@@ -1,0 +1,24 @@
+async page => {
+ const assert=(v,m)=>{if(!v)throw Error(m);};await page.setViewportSize({width:1280,height:900});
+ for(const [id,label,x,shape] of [['a','Prepared observations',40,'roundrect'],['b','Review supplied graph',340,'diamond'],['c','Publish representation',650,'ellipse']]){
+  await page.getByRole('combobox',{name:'New shape',exact:true}).selectOption(shape);await page.getByRole('button',{name:'Add node',exact:true}).click();
+  await page.getByRole('textbox',{name:'Identity',exact:true}).fill(id);await page.getByRole('textbox',{name:'Label',exact:true}).fill(label);await page.getByRole('spinbutton',{name:'x',exact:true}).fill(String(x));await page.getByRole('spinbutton',{name:'y',exact:true}).fill('100');await page.getByRole('button',{name:'Apply properties',exact:true}).click();
+ }
+ const source=page.locator(`[data-de-node='"a"'] .react-flow__handle[data-handleid="p-__source"]`),target=page.locator(`[data-de-node='"b"'] .react-flow__handle[data-handleid="p-__target"]`);
+ const a=await source.boundingBox(),b=await target.boundingBox();await page.mouse.move(a.x+a.width/2,a.y+a.height/2);await page.mouse.down();await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:20});await page.mouse.up();
+ let doc=await page.evaluate(()=>document.querySelector('[data-de-mount]').diagramEngine.Save());assert(doc.edges.length===1,'Native handle connection missing');
+ await page.locator('.react-flow__edge').first().click();await page.getByRole('textbox',{name:'Label',exact:true}).fill('declared');await page.getByRole('combobox',{name:'target',exact:true}).selectOption({label:'Publish representation (string)'});await page.getByRole('button',{name:'Apply properties',exact:true}).click();
+ doc=await page.evaluate(()=>document.querySelector('[data-de-mount]').diagramEngine.Save());assert(doc.edges[0].target==='c','Point-and-click reconnection failed');
+ // Native resize handles, not a host geometry update.
+ await page.locator(`[data-de-node='"a"']`).click();const handle=page.locator(`[data-de-node='"a"'] .react-flow__resize-control.bottom.right.handle`);const h=await handle.boundingBox();assert(h,'Native resize handle missing');await page.mouse.move(h.x+h.width/2,h.y+h.height/2);await page.mouse.down();await page.mouse.move(h.x+h.width/2+40,h.y+h.height/2+30,{steps:10});await page.mouse.up();
+ doc=await page.evaluate(()=>document.querySelector('[data-de-mount]').diagramEngine.Save());assert(doc.nodes.find(n=>n.id==='a').NodeParams.width>180,'Native resize missing');
+ // Real multi-selection and visual grouping.
+ await page.locator(`[data-de-node='"a"']`).click();await page.locator(`[data-de-node='"b"']`).click({modifiers:['Shift']});await page.getByRole('button',{name:'Group',exact:true}).click();
+ doc=await page.evaluate(()=>document.querySelector('[data-de-mount]').diagramEngine.Save());assert(doc.nodes.filter(n=>n.NodeParams.parent!==null).length===2,'Visual grouping failed');
+ await page.getByRole('button',{name:'Duplicate',exact:true}).click();doc=await page.evaluate(()=>document.querySelector('[data-de-mount]').diagramEngine.Save());assert(doc.nodes.length===7,'Group duplication lost children');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await page.getByRole('button',{name:'Redo',exact:true}).click();
+ await page.getByRole('button',{name:'Fit',exact:true}).click();await page.screenshot({path:'blank-authored-ink.png'});
+ for(const [format,name] of [['json','blank-authored.json'],['python','blank-authored.py'],['r','blank-authored.R'],['png','blank-authored.png']]){await page.getByRole('combobox',{name:'Export format',exact:true}).selectOption(format);const event=page.waitForEvent('download');await page.getByRole('button',{name:'Export',exact:true}).click();await (await event).saveAs(name);}
+ const responsive=[];for(const width of [390,768,1280])for(const height of [500,800]){await page.setViewportSize({width,height});await page.getByRole('button',{name:'Diagram properties',exact:true}).click();await page.getByRole('button',{name:'Apply properties',exact:true}).scrollIntoViewIfNeeded();const state=await page.evaluate(()=>{const f=document.querySelector('.de-inspector-actions').getBoundingClientRect(),box=document.querySelector('.de-inspector').getBoundingClientRect();return {width:innerWidth,height:innerHeight,scroll:document.documentElement.scrollWidth,buttonVisible:f.top>=box.top&&f.bottom<=box.bottom+1,engine:document.querySelector('[data-de-mount]').diagramEngine.engineId};});assert(state.scroll<=width&&state.buttonVisible,'Short-window inspector access failed');responsive.push(state);await page.screenshot({path:'blank-'+width+'-'+height+'.png'});}
+ return {nativeConnect:true,manualReconnect:true,nativeResize:true,visualMultiSelectionAndGrouping:true,nestedDuplication:true,responsive};
+}

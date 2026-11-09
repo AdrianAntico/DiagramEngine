@@ -1,0 +1,245 @@
+# Public API
+
+Discover returns actual installed signatures. Python imports diagramengine; R uses library(DiagramEngine). Named configuration records replace the specified complete configuration.
+
+## NodeParams
+
+```python
+NodeParams(x: float | None = None, y: float | None = None, width: float = 180, height: float = 90, shape: str = 'roundrect', parent: str | int | None = None, z_index: int = 0) -> None
+```
+
+| Field | Type | Default | Choices / bounds |
+|---|---|---|---|
+| `x` | number or null | `None` | -1000000 / 1000000 |
+| `y` | number or null | `None` | -1000000 / 1000000 |
+| `width` | number | `180` | 40 / 4000 |
+| `height` | number | `90` | 30 / 4000 |
+| `shape` | string | `roundrect` | rectangle, roundrect, ellipse, diamond, note, group, image |
+| `parent` | id or null | `None` |  |
+| `z_index` | integer | `0` | -1000 / 1000 |
+
+## NodeStyleParams
+
+```python
+NodeStyleParams(fill: str | None = None, color: str | None = None, border_color: str | None = None, border_width: float = 1.5, border_style: str = 'solid', font_size: float = 14, font_family: str | None = None, font_weight: int = 600, opacity: float = 1, shadow: bool = True) -> None
+```
+
+| Field | Type | Default | Choices / bounds |
+|---|---|---|---|
+| `fill` | color or null | `None` |  |
+| `color` | color or null | `None` |  |
+| `border_color` | color or null | `None` |  |
+| `border_width` | number | `1.5` | 0 / 20 |
+| `border_style` | string | `solid` | solid, dashed, dotted |
+| `font_size` | number | `14` | 6 / 100 |
+| `font_family` | font or null | `None` |  |
+| `font_weight` | integer | `600` | 100 / 900 |
+| `opacity` | number | `1` | 0 / 1 |
+| `shadow` | boolean | `True` |  |
+
+## EdgeParams
+
+```python
+EdgeParams(direction: str = 'directed', routing: str = 'curve', arrowhead: str = 'triangle', arrow_size: float = 8, source_port: str | None = None, target_port: str | None = None, z_index: int = 0) -> None
+```
+
+| Field | Type | Default | Choices / bounds |
+|---|---|---|---|
+| `direction` | string | `directed` | directed, undirected, bidirectional |
+| `routing` | string | `curve` | curve, straight, orthogonal |
+| `arrowhead` | string | `triangle` | triangle, arrow, circle, none |
+| `arrow_size` | number | `8` | 3 / 30 |
+| `source_port` | string or null | `None` |  |
+| `target_port` | string or null | `None` |  |
+| `z_index` | integer | `0` | -1000 / 1000 |
+
+## EdgeStyleParams
+
+```python
+EdgeStyleParams(color: str | None = None, width: float = 2, dash: str = 'solid', font_size: float = 12, font_family: str | None = None, opacity: float = 1) -> None
+```
+
+| Field | Type | Default | Choices / bounds |
+|---|---|---|---|
+| `color` | color or null | `None` |  |
+| `width` | number | `2` | 0.5 / 15 |
+| `dash` | string | `solid` | solid, dashed, dotted |
+| `font_size` | number | `12` | 6 / 60 |
+| `font_family` | font or null | `None` |  |
+| `opacity` | number | `1` | 0 / 1 |
+
+## ImageParams
+
+```python
+ImageParams(src: str = '', alt: str = '', fit: str = 'contain') -> None
+```
+
+| Field | Type | Default | Choices / bounds |
+|---|---|---|---|
+| `src` | image | `` |  |
+| `alt` | string | `` |  |
+| `fit` | string | `contain` | contain, cover |
+
+## Port
+
+```python
+Port(id: str, side: str = 'right', offset: float = 0.5, label: str = '', direction: str = 'both') -> None
+```
+
+| Field | Type | Default | Choices / bounds |
+|---|---|---|---|
+| `id` | port | `None` |  |
+| `side` | string | `right` | left, right, top, bottom |
+| `offset` | number | `0.5` | 0 / 1 |
+| `label` | string | `` |  |
+| `direction` | string | `both` | input, output, both |
+
+## ThemeParams
+
+```python
+ThemeParams(mode: str = 'paper', accent: str | None = None, background: str | None = None, foreground: str | None = None, muted: str | None = None, grid_color: str | None = None, font_family: str = 'Inter,system-ui,sans-serif') -> None
+```
+
+| Field | Type | Default | Choices / bounds |
+|---|---|---|---|
+| `mode` | string | `paper` | paper, ink |
+| `accent` | color or null | `None` |  |
+| `background` | color or null | `None` |  |
+| `foreground` | color or null | `None` |  |
+| `muted` | color or null | `None` |  |
+| `grid_color` | color or null | `None` |  |
+| `font_family` | font | `Inter,system-ui,sans-serif` |  |
+
+## LayoutParams
+
+```python
+LayoutParams(algorithm: str = 'dagre', direction: str = 'LR', gap: float = 40, rank_gap: float = 80, columns: int = 3, snap: bool = True, grid: float = 20) -> None
+```
+
+| Field | Type | Default | Choices / bounds |
+|---|---|---|---|
+| `algorithm` | string | `dagre` | dagre, grid |
+| `direction` | string | `LR` | LR, TB, RL, BT |
+| `gap` | number | `40` | 0 / 500 |
+| `rank_gap` | number | `80` | 0 / 500 |
+| `columns` | integer | `3` | 1 / 30 |
+| `snap` | boolean | `True` |  |
+| `grid` | number | `20` | 1 / 100 |
+
+## EditorParams
+
+```python
+EditorParams(editable: bool = True, toolbar: bool = True, inspector: bool = True, minimap: bool = True, height: int = 680) -> None
+```
+
+| Field | Type | Default | Choices / bounds |
+|---|---|---|---|
+| `editable` | boolean | `True` |  |
+| `toolbar` | boolean | `True` |  |
+| `inspector` | boolean | `True` |  |
+| `minimap` | boolean | `True` |  |
+| `height` | integer | `680` | 280 / 2000 |
+
+## InteractionParams
+
+```python
+InteractionParams(min_zoom: float = 0.15, max_zoom: float = 3, pan: bool = True, selection: bool = True, connectable: bool = True) -> None
+```
+
+| Field | Type | Default | Choices / bounds |
+|---|---|---|---|
+| `min_zoom` | number | `0.15` | 0.05 / 4 |
+| `max_zoom` | number | `3` | 0.1 / 8 |
+| `pan` | boolean | `True` |  |
+| `selection` | boolean | `True` |  |
+| `connectable` | boolean | `True` |  |
+
+## ViewportParams
+
+```python
+ViewportParams(x: float = 0, y: float = 0, zoom: float = 1) -> None
+```
+
+| Field | Type | Default | Choices / bounds |
+|---|---|---|---|
+| `x` | number | `0` | -1000000 / 1000000 |
+| `y` | number | `0` | -1000000 / 1000000 |
+| `zoom` | number | `1` | 0.05 / 8 |
+
+## Node
+
+```python
+Node(id, label='', NodeParams=None, NodeStyleParams=None, ImageParams=None, ports=(), metadata=None)
+```
+
+## Edge
+
+```python
+Edge(id, source, target, label='', EdgeParams=None, EdgeStyleParams=None, metadata=None)
+```
+
+## Diagram
+
+```python
+Diagram(nodes=(), edges=(), id=None, title='Untitled diagram', ThemeParams=None, LayoutParams=None, EditorParams=None, InteractionParams=None, ViewportParams=None, metadata=None)
+```
+
+## Update
+
+```python
+Update(document, target=None, kind='node', label=None, title=None, source_id=None, target_id=None, NodeParams=None, NodeStyleParams=None, ImageParams=None, ports=None, EdgeParams=None, EdgeStyleParams=None, metadata=None, nodes=None, edges=None, remove_nodes=(), remove_edges=(), cascade=False, ThemeParams=None, LayoutParams=None, EditorParams=None, InteractionParams=None, ViewportParams=None)
+```
+
+## Rename
+
+```python
+Rename(document, target, new_id, kind='node')
+```
+
+## Inspect
+
+```python
+Inspect(document, target=None, kind='node')
+```
+
+## Save
+
+```python
+Save(document, path)
+```
+
+## Open
+
+```python
+Open(source)
+```
+
+## Code
+
+```python
+Code(document, language='python')
+```
+
+## Render
+
+```python
+Render(document, assets=True)
+```
+
+## Assets
+
+```python
+Assets()
+```
+
+## Export
+
+```python
+Export(document, path, format=None)
+```
+
+## Return values
+
+Node and Edge return native records; *Params and Port return typed configuration records. Diagram, Open, Update and Rename return validated detached native documents. Inspect returns a detached element or {id, nodes, edges, document}. Save/Export write local files; Code returns readable source; Render/Assets return embeddable executable HTML; Discover returns public signatures.
+
+Host Update appends new node/edge identities through nodes/edges; existing identities require target. Browser Update replaces explicitly supplied arrays. Use source_id/target_id for endpoint editing. R/Python Update does not contact a live mount. See [the full contract](CONTRACT.md).

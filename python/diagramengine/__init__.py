@@ -1,0 +1,283 @@
+"""Typed diagrams with one renderer-independent native model."""
+from __future__ import annotations
+from dataclasses import asdict
+from copy import deepcopy
+from importlib.resources import files
+from pathlib import Path
+from uuid import uuid4
+import inspect,json,math,re,html
+from .params import *
+_SCHEMA=json.loads(files(__package__).joinpath('assets/schema.json').read_text(encoding='utf8'))
+_PARAMS=tuple(_SCHEMA['params'])
+_LIMIT=9007199254740991
+
+def _fail(message):raise ValueError('DIAGRAMENGINE: '+message)
+def _key(x):return ('s',x) if isinstance(x,str) else ('n',x)
+def _id(x):
+    if isinstance(x,str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}',x):return
+    if type(x) in (int,float) and abs(x)<=_LIMIT and math.isfinite(x) and int(x)==x:return
+    _fail('Identity must be a nonempty ASCII identifier or safe integer; strings and numbers stay distinct')
+def _data(x,depth=0):
+    if depth>30:_fail('Metadata nesting exceeds 30')
+    if isinstance(x,str):
+        if chr(0) in x:_fail('NUL text is not portable to R')
+        try:x.encode('utf8')
+        except UnicodeEncodeError:_fail('Use well-formed Unicode text')
+        return
+    if x is None or type(x) is bool:return
+    if type(x) in (int,float):
+        if abs(x)>_LIMIT or not math.isfinite(x):_fail('Use exact strings for nonfinite or out-of-safe-range metadata values')
+        return
+    if isinstance(x,list):
+        for a in x:_data(a,depth+1)
+        return
+    if isinstance(x,dict) and all(isinstance(k,str) for k in x):
+        for k,a in x.items():_data(k,depth+1);_data(a,depth+1)
+        return
+    _fail('Metadata must be finite JSON data; scientific precision stays in supplied strings')
+def _scalar(v,s):
+    if v is None and s.get('nullable'):return
+    t=s['type'];ok=False
+    if t=='id':_id(v);return
+    if t in ('string','port'):ok=isinstance(v,str) and (t!='port' or bool(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}',v)))
+    elif t=='boolean':ok=type(v) is bool
+    elif t in ('number','integer'):ok=type(v) in (int,float) and s.get('min',-_LIMIT)<=v<=s.get('max',_LIMIT) and math.isfinite(v) and (t!='integer' or int(v)==v)
+    elif t=='color':ok=isinstance(v,str) and bool(re.fullmatch('#[0-9a-fA-F]{6}',v))
+    elif t=='font':ok=isinstance(v,str) and bool(re.fullmatch(r"[A-Za-z0-9 ,_'-]{1,120}",v))
+    elif t=='image':ok=isinstance(v,str) and (not v or bool(re.fullmatch(r'https://[^\s<>"\x00-\x20]+|data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}',v)))
+    if not ok or ('choices' in s and v not in s['choices']):_fail('Invalid '+t+' value '+repr(v))
+def _record(v,name):
+    spec=_SCHEMA['params'][name]
+    if not isinstance(v,dict) or set(v)!=set(spec):_fail('Use complete '+name+'; unknown or missing fields refuse')
+    for key,field in spec.items():_scalar(v[key],field)
+    return v
+def _config(v,name):
+    if not isinstance(v,globals()[name]):_fail('Use named '+name+' constructor')
+    return _record(asdict(v),name)
+def Node(id,label='',NodeParams=None,NodeStyleParams=None,ImageParams=None,ports=(),metadata=None):
+    """A stable typed node; omitted coordinates receive a starting grid in Diagram."""
+    _id(id)
+    return {'id':id,'label':label,'NodeParams':_config(NodeParams if NodeParams is not None else globals()['NodeParams'](),'NodeParams'),'NodeStyleParams':_config(NodeStyleParams if NodeStyleParams is not None else globals()['NodeStyleParams'](),'NodeStyleParams'),'ImageParams':_config(ImageParams if ImageParams is not None else globals()['ImageParams'](),'ImageParams'),'ports':[_config(p,'Port') for p in ports],'metadata':deepcopy({} if metadata is None else metadata)}
+def Edge(id,source,target,label='',EdgeParams=None,EdgeStyleParams=None,metadata=None):
+    """A declared relationship, never inferred causality or workflow execution."""
+    for x in (id,source,target):_id(x)
+    return {'id':id,'source':source,'target':target,'label':label,'EdgeParams':_config(EdgeParams if EdgeParams is not None else globals()['EdgeParams'](),'EdgeParams'),'EdgeStyleParams':_config(EdgeStyleParams if EdgeStyleParams is not None else globals()['EdgeStyleParams'](),'EdgeStyleParams'),'metadata':deepcopy({} if metadata is None else metadata)}
+def _table(values,kind):
+    if hasattr(values,'to_dicts') and type(values).__module__.startswith('polars'):
+        rows=values.to_dicts();out=[]
+        for row in rows:
+            known={'id','label',*(_SCHEMA['params']['NodeParams'] if kind=='node' else ['source','target'])}
+            data={k:v for k,v in row.items() if k not in known and k!='metadata'}
+            metadata=row.get('metadata')
+            if metadata is not None:
+                if not isinstance(metadata,dict):_fail('Prepared metadata column must contain objects or null')
+                if set(data)&set(metadata):_fail('Metadata keys conflict with supplied extra columns')
+                data.update(metadata)
+            if kind=='node':out.append(Node(row['id'],row.get('label',''),NodeParams=globals()['NodeParams'](**{k:row[k] for k in _SCHEMA['params']['NodeParams'] if k in row}),metadata=data))
+            else:out.append(Edge(row['id'],row['source'],row['target'],row.get('label',''),metadata=data))
+        return out
+    if values is None:return []
+    if not isinstance(values,(tuple,list)):_fail('Use typed nodes/edges or prepared Polars tables')
+    return deepcopy(list(values))
+def _positions(d,old=None):
+    old={_key(n['id']):n for n in (old or {}).get('nodes',[])}
+    for i,n in enumerate(d['nodes']):
+        g=n['NodeParams'];previous=old.get(_key(n['id']))
+        if (g['x'] is None)!=(g['y'] is None):_fail('Supply both x and y, or omit both')
+        if g['x'] is None:
+            if previous:g['x'],g['y']=previous['NodeParams']['x'],previous['NodeParams']['y']
+            else:g['x'],g['y']=(i%d['LayoutParams']['columns'])*220,(i//d['LayoutParams']['columns'])*150
+    return d
+def _validate(d):
+    if not isinstance(d,dict) or set(d)!={'format','version','id','title','nodes','edges','metadata',*['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']} or d['format']!='DiagramEngine' or type(d['version']) is not int or d['version']!=1:_fail('Invalid native diagram envelope')
+    _id(d['id']);_data(d)
+    if not isinstance(d['metadata'],dict):_fail('Diagram metadata must be an object')
+    if not isinstance(d['title'],str):_fail('Title must be text')
+    for name in ['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']:_record(d[name],name)
+    if not d['InteractionParams']['min_zoom']<=d['ViewportParams']['zoom']<=d['InteractionParams']['max_zoom']:_fail('Viewport zoom must be inside declared interaction range')
+    if not isinstance(d['nodes'],list) or not isinstance(d['edges'],list) or len(d['nodes'])>5000 or len(d['edges'])>10000:_fail('Diagram supports up to 5000 nodes and 10000 edges')
+    if len(json.dumps(d,allow_nan=False).encode())>10000000:_fail('Native diagram exceeds 10 MB')
+    index={}
+    for n in d['nodes']:
+        if not isinstance(n,dict) or set(n)!={'id','label','NodeParams','NodeStyleParams','ImageParams','ports','metadata'}:_fail('Invalid native node')
+        _id(n['id']);k=_key(n['id'])
+        if k in index:_fail('Duplicate node identity')
+        index[k]=n
+        if not isinstance(n['label'],str) or not isinstance(n['metadata'],dict) or not isinstance(n['ports'],list):_fail('Invalid node label, ports or metadata')
+        for name in ['NodeParams','NodeStyleParams','ImageParams']:_record(n[name],name)
+        if n['NodeParams']['x'] is None or n['NodeParams']['y'] is None:_fail('Persisted coordinates must be resolved')
+        seen=set()
+        for p in n['ports']:
+            _record(p,'Port')
+            if p['id'] in seen:_fail('Duplicate port identity')
+            seen.add(p['id'])
+    for n in d['nodes']:
+        seen={_key(n['id'])};parent=n['NodeParams']['parent']
+        while parent is not None:
+            k=_key(parent)
+            if k not in index or index[k]['NodeParams']['shape']!='group':_fail('Parent must identify a group node')
+            if k in seen:_fail('Container cycle')
+            seen.add(k);parent=index[k]['NodeParams']['parent']
+    edges=set()
+    for edge in d['edges']:
+        if not isinstance(edge,dict) or set(edge)!={'id','source','target','label','EdgeParams','EdgeStyleParams','metadata'}:_fail('Invalid native edge')
+        for x in ['id','source','target']:_id(edge[x])
+        k=_key(edge['id'])
+        if k in edges:_fail('Duplicate edge identity')
+        edges.add(k)
+        if not isinstance(edge['label'],str) or not isinstance(edge['metadata'],dict):_fail('Invalid edge label or metadata')
+        for name in ['EdgeParams','EdgeStyleParams']:_record(edge[name],name)
+        for role in ['source','target']:
+            if _key(edge[role]) not in index:_fail('Dangling edge endpoint')
+            port=edge['EdgeParams'][role+'_port']
+            if port is not None:
+                p=next((p for p in index[_key(edge[role])]['ports'] if p['id']==port),None)
+                if p is None or p['direction']==('input' if role=='source' else 'output'):_fail('Unknown or incompatible endpoint port')
+    return d
+
+def Diagram(nodes=(),edges=(),id=None,title='Untitled diagram',ThemeParams=None,LayoutParams=None,EditorParams=None,InteractionParams=None,ViewportParams=None,metadata=None):
+    """Create from typed elements or prepared Polars tables. No layout is rerun implicitly."""
+    d={'format':'DiagramEngine','version':1,'id':id if id is not None else 'diagram-'+uuid4().hex,'title':title,'nodes':_table(nodes,'node'),'edges':_table(edges,'edge'),'metadata':deepcopy({} if metadata is None else metadata)}
+    for name,value in [('ThemeParams',ThemeParams),('LayoutParams',LayoutParams),('EditorParams',EditorParams),('InteractionParams',InteractionParams),('ViewportParams',ViewportParams)]:d[name]=_config(value if value is not None else globals()[name](),name)
+    return _validate(_positions(d))
+def Inspect(document,target=None,kind='node'):
+    """Detached native readback; typed identities are not converted into strings."""
+    d=Open(document)
+    if target is None:return {'id':d['id'],'nodes':[n['id'] for n in d['nodes']],'edges':[e['id'] for e in d['edges']],'document':d}
+    if kind not in ('node','edge'):_fail('kind is node or edge')
+    found=next((n for n in d[kind+'s'] if _key(n['id'])==_key(target)),None)
+    if found is None:_fail('Unknown '+kind+' target')
+    return found
+
+def Update(document,target=None,kind='node',label=None,title=None,source_id=None,target_id=None,NodeParams=None,NodeStyleParams=None,ImageParams=None,ports=None,EdgeParams=None,EdgeStyleParams=None,metadata=None,nodes=None,edges=None,remove_nodes=(),remove_edges=(),cascade=False,ThemeParams=None,LayoutParams=None,EditorParams=None,InteractionParams=None,ViewportParams=None):
+    """Targeted immutable edit; label-only changes preserve manual geometry and ports."""
+    d=Open(document);before=deepcopy(d)
+    configs=dict(NodeParams=NodeParams,NodeStyleParams=NodeStyleParams,ImageParams=ImageParams,EdgeParams=EdgeParams,EdgeStyleParams=EdgeStyleParams)
+    globalsup=dict(ThemeParams=ThemeParams,LayoutParams=LayoutParams,EditorParams=EditorParams,InteractionParams=InteractionParams,ViewportParams=ViewportParams)
+    if type(cascade) is not bool:_fail('cascade must be boolean')
+    if target is not None:
+        if kind not in ('node','edge'):_fail('kind is node or edge')
+        if title is not None or nodes is not None or edges is not None or remove_nodes or remove_edges or any(v is not None for v in globalsup.values()):_fail('Target edits cannot contain diagram operations')
+        item=next((n for n in d[kind+'s'] if _key(n['id'])==_key(target)),None)
+        if item is None:_fail('Unknown target')
+        allowed=['NodeParams','NodeStyleParams','ImageParams'] if kind=='node' else ['EdgeParams','EdgeStyleParams']
+        for name,value in configs.items():
+            if value is not None:
+                if name not in allowed:_fail(name+' is incompatible with '+kind)
+                item[name]=_config(value,name)
+        if ports is not None:
+            if kind!='node':_fail('Only nodes own ports')
+            item['ports']=[_config(p,'Port') for p in ports]
+        if source_id is not None or target_id is not None:
+            if kind!='edge':_fail('Endpoints belong to edges')
+            if source_id is not None:item['source']=source_id
+            if target_id is not None:item['target']=target_id
+        if label is not None:item['label']=label
+        if metadata is not None:item['metadata']=deepcopy(metadata)
+        if not any(v is not None for v in [label,ports,metadata,source_id,target_id,*configs.values()]):_fail('Specify a targeted property')
+    else:
+        if any(v is not None for v in [label,ports,source_id,target_id,*configs.values()]):_fail('Specify a target for node/edge properties')
+        if title is not None:d['title']=title
+        for name,value in globalsup.items():
+            if value is not None:d[name]=_config(value,name)
+        if metadata is not None:d['metadata']=deepcopy(metadata)
+        for name,values in [('nodes',nodes),('edges',edges)]:
+            for item in _table(values,name[:-1]):
+                if any(_key(x['id'])==_key(item['id']) for x in d[name]):_fail('Use target to edit an existing identity')
+                d[name].append(item)
+        removed={_key(x) for x in remove_nodes};removededges={_key(x) for x in remove_edges}
+        if not removed<={_key(n['id']) for n in d['nodes']} or not removededges<={_key(n['id']) for n in d['edges']}:_fail('Unknown removal target')
+        if cascade:
+            while True:
+                more={_key(n['id']) for n in d['nodes'] if n['NodeParams']['parent'] is not None and _key(n['NodeParams']['parent']) in removed}-removed
+                if not more:break
+                removed|=more
+            removededges|={_key(x['id']) for x in d['edges'] if _key(x['source']) in removed or _key(x['target']) in removed}
+        d['nodes']=[n for n in d['nodes'] if _key(n['id']) not in removed];d['edges']=[n for n in d['edges'] if _key(n['id']) not in removededges]
+    return _validate(_positions(d,before))
+
+def Rename(document,target,new_id,kind='node'):
+    """Explicit identity change, updating dependent endpoint/container references atomically."""
+    d=Open(document);_id(new_id)
+    if kind not in ('node','edge'):_fail('kind is node or edge')
+    old=next((x for x in d[kind+'s'] if _key(x['id'])==_key(target)),None)
+    if old is None:_fail('Unknown target')
+    old['id']=new_id
+    if kind=='node':
+        for n in d['nodes']:
+            if n['NodeParams']['parent'] is not None and _key(n['NodeParams']['parent'])==_key(target):n['NodeParams']['parent']=new_id
+        for edge in d['edges']:
+            for role in ['source','target']:
+                if _key(edge[role])==_key(target):edge[role]=new_id
+    return _validate(d)
+def Save(document,path):
+    Path(path).write_text(json.dumps(Open(document),ensure_ascii=False,allow_nan=False,indent=2)+'\n',encoding='utf8');return str(path)
+def Open(source):
+    if isinstance(source,dict):return _validate(deepcopy(source))
+    def pairs(items):
+        out={}
+        for k,v in items:
+            if k in out:_fail('Duplicate JSON key')
+            out[k]=v
+        return out
+    return _validate(json.loads(Path(source).read_text(encoding='utf8'),object_pairs_hook=pairs,parse_constant=lambda x:_fail('Nonfinite JSON')))
+
+def _literal(v,language):
+    if language=='python':return repr(v)
+    if v is None:return 'NULL'
+    if type(v) is bool:return 'TRUE' if v else 'FALSE'
+    if isinstance(v,str):
+        raw=json.dumps(v,ensure_ascii=False)
+        return ''.join(c if ord(c)<128 else chr(92)+('u'+format(ord(c),'04x') if ord(c)<=65535 else 'U'+format(ord(c),'08x')) for c in raw)
+    if type(v) in (int,float):return repr(v)
+    if isinstance(v,dict) and not v:return 'structure(list(), names=character())'
+    if isinstance(v,list):return 'list('+', '.join(_literal(x,language) for x in v)+')'
+    return 'list('+', '.join(_literal(k,language)+' = '+_literal(x,language) for k,x in v.items())+')'
+def Code(document,language='python'):
+    """Readable public constructors, including every persistent field; no opaque model blob."""
+    d=Open(document)
+    if language not in ('python','r'):_fail('Code language is python or r')
+    eq='=' if language=='python' else ' = ';seq=lambda x:'['+', '.join(x)+']' if language=='python' else 'list('+', '.join(x)+')'
+    param=lambda name,value:name+'('+', '.join(k+eq+_literal(v,language) for k,v in value.items())+')'
+    node=[]
+    for n in d['nodes']:
+        fields=['id'+eq+_literal(n['id'],language),'label'+eq+_literal(n['label'],language)]
+        fields += [name+eq+param(name,n[name]) for name in ['NodeParams','NodeStyleParams','ImageParams']]
+        fields += ['ports'+eq+seq([param('Port',p) for p in n['ports']]),'metadata'+eq+_literal(n['metadata'],language)]
+        node.append('Node(\n      '+',\n      '.join(fields)+'\n    )')
+    edge=[]
+    for n in d['edges']:
+        fields=[k+eq+_literal(n[k],language) for k in ['id','source','target','label']]
+        fields += [name+eq+param(name,n[name]) for name in ['EdgeParams','EdgeStyleParams']]
+        fields += ['metadata'+eq+_literal(n['metadata'],language)]
+        edge.append('Edge(\n      '+',\n      '.join(fields)+'\n    )')
+    args=['nodes'+eq+seq(node),'edges'+eq+seq(edge),'id'+eq+_literal(d['id'],language),'title'+eq+_literal(d['title'],language)]
+    args += [name+eq+param(name,d[name]) for name in ['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']]
+    args += ['metadata'+eq+_literal(d['metadata'],language)]
+    return ('from diagramengine import *\n\ndiagram = ' if language=='python' else 'library(DiagramEngine)\n\ndiagram <- ')+'Diagram(\n  '+',\n  '.join(args)+'\n)\n'
+class ComponentHTML:
+    def __init__(self,html):self.html=html
+    def __str__(self):return self.html
+    def _repr_html_(self):return self.html
+
+def Assets():
+    asset=files(__package__).joinpath('assets')
+    return ComponentHTML('<style data-diagramengine-assets="style">'+asset.joinpath('style.css').read_text(encoding='utf8')+'</style><script data-diagramengine-assets="runtime">'+asset.joinpath('runtime.js').read_text(encoding='utf8').replace('</script','<'+chr(92)+'/script')+'</script>')
+def Render(document,assets=True):
+    if type(assets) is not bool:_fail('assets must be boolean')
+    raw=json.dumps(Open(document),ensure_ascii=True,allow_nan=False).replace('<','\\u003c')
+    return ComponentHTML('<section class="diagramengine-embed">'+(str(Assets()) if assets else '')+'<div data-de-mount></div><script type="application/json" data-de-value>'+raw+'</script><script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");if(!globalThis.DiagramEngineRuntime)throw Error("Load DiagramEngine Assets first");DiagramEngineRuntime.mount(w.querySelector("[data-de-mount]"),DiagramEngineRuntime.parseJSON(w.querySelector("[data-de-value]").textContent));})();</script></section>')
+def Export(document,path,format=None):
+    """Native JSON, standalone HTML and readable code. Browser supplies SVG/PNG."""
+    d=Open(document);fmt=format or Path(path).suffix.lower().lstrip('.')
+    if fmt=='json':return Save(d,path)
+    if fmt in ('python','py','r'):raw=Code(d,'python' if fmt in ('python','py') else 'r')
+    elif fmt=='html':raw='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+html.escape(d['title'])+'</title><body style="margin:0">'+str(Render(d))+'</body></html>'
+    elif fmt=='svg':_fail('SVG is a browser export: Render, then Export > svg or component.Export(\'svg\')')
+    else:_fail('Export format is json, html, svg, python or r; PNG is a browser operation')
+    Path(path).write_text(raw,encoding='utf8');return str(path)
+def Discover(operation=None):
+    names=[*list(_PARAMS),'Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export']
+    if operation is not None and operation not in names:_fail('Unknown public operation')
+    return {n:str(inspect.signature(globals()[n])) for n in names if operation is None or n==operation}
+__all__=[*Discover(),'Discover']

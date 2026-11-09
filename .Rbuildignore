@@ -1,0 +1,13 @@
+^node_modules$
+^build$
+^dist$
+^python$
+^js$
+^tools$
+^pyproject[.]toml$
+^package(-lock)?[.]json$
+^[.]pytest_cache$
+^[.]playwright-cli$
+^tests/.*[.]py$
+^tests/__pycache__$
+^[.]gitattributes$

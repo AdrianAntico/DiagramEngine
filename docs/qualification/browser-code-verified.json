@@ -1,0 +1,9 @@
+{
+  "browserToR": true,
+  "browserToPython": true,
+  "RToPython": true,
+  "completeNativePropertyEquality": true,
+  "binary64ULPWitness": true,
+  "unicodeAndSlash": true,
+  "emptyObjectsAndArrays": true
+}

@@ -1,0 +1,39 @@
+{
+  "setup": {
+    "ids": [
+      "de-0d34d811-ff21-4717-ba27-f15cd0c3a0cf",
+      "de-fd8f6b5b-54e1-464f-953e-b68ab1628da6"
+    ],
+    "revision": 0
+  },
+  "retained": {
+    "sameEngine": true,
+    "sameFlow": true,
+    "sameUnchangedNode": true,
+    "otherExact": true,
+    "selected": [
+      1
+    ],
+    "staleRefused": true
+  },
+  "structural": {
+    "sameFlow": true,
+    "ids": [
+      "system",
+      1,
+      "1",
+      "report",
+      "note"
+    ],
+    "metadata": {
+      "scope": "Supplied observations; no inference",
+      "witness": "1.0000000000000002"
+    },
+    "groupUngroupAndLayout": true
+  },
+  "teardown": {
+    "empty": true,
+    "otherExact": true,
+    "newExplicitMount": true
+  }
+}

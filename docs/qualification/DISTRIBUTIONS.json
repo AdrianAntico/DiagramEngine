@@ -1,0 +1,19 @@
+{
+  "artifacts": [
+    {
+      "name": "diagramengine-1.0.0-py3-none-any.whl",
+      "bytes": 171189,
+      "sha256": "e2eae319efe9d31398d25631afc0074742a646bf907e76bd12eb6282803ccb2b"
+    },
+    {
+      "name": "DiagramEngine_1.0.0.tar.gz",
+      "bytes": 393073,
+      "sha256": "19291ab9d81c1b892d37405a7c1196626f9be218506bf3a71541610f5f457fbb"
+    }
+  ],
+  "qualification": "Native code and assets bound to source. Documentation-only evidence, Git attributes and notice-path correction added after archive build.",
+  "python": "3.12",
+  "R": "4.5.2 Windows",
+  "Polars": "1.35.2 existing runtime",
+  "data.table": "1.17.8 existing runtime"
+}

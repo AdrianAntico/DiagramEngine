@@ -1,0 +1,85 @@
+{
+  "pythonFiles": [
+    {
+      "path": "__init__.py",
+      "source": "f12d8ad1ca91123234568b975814924e81ab985b7fa2836856ee721df96ee073",
+      "wheel": "f12d8ad1ca91123234568b975814924e81ab985b7fa2836856ee721df96ee073",
+      "installed": "f12d8ad1ca91123234568b975814924e81ab985b7fa2836856ee721df96ee073"
+    },
+    {
+      "path": "assets/runtime.js",
+      "source": "d051485f1f16339e705162ae0c2fb728627f6d29c2dc1337bd07623a49af4b8b",
+      "wheel": "d051485f1f16339e705162ae0c2fb728627f6d29c2dc1337bd07623a49af4b8b",
+      "installed": "d051485f1f16339e705162ae0c2fb728627f6d29c2dc1337bd07623a49af4b8b"
+    },
+    {
+      "path": "assets/schema.json",
+      "source": "25d5a9344a55324dda55c6c78560d0e8ffeac69165b60f1367e099e222d91797",
+      "wheel": "25d5a9344a55324dda55c6c78560d0e8ffeac69165b60f1367e099e222d91797",
+      "installed": "25d5a9344a55324dda55c6c78560d0e8ffeac69165b60f1367e099e222d91797"
+    },
+    {
+      "path": "assets/style.css",
+      "source": "481e462cb7bbbc93f3142287b2422cec44207b07115d6b8f139a397a541fb53b",
+      "wheel": "481e462cb7bbbc93f3142287b2422cec44207b07115d6b8f139a397a541fb53b",
+      "installed": "481e462cb7bbbc93f3142287b2422cec44207b07115d6b8f139a397a541fb53b"
+    },
+    {
+      "path": "assets/THIRD-PARTY-NOTICES.txt",
+      "source": "3ed5fa780cbf77f52026e1829fbc7e6131435e95e94d7bd8d1e0f0305c7361f6",
+      "wheel": "3ed5fa780cbf77f52026e1829fbc7e6131435e95e94d7bd8d1e0f0305c7361f6",
+      "installed": "3ed5fa780cbf77f52026e1829fbc7e6131435e95e94d7bd8d1e0f0305c7361f6"
+    },
+    {
+      "path": "params.py",
+      "source": "cb517e3eed4a2f6cba8527f7cacedc560a7346dfcc3378cba6834ac3bf012762",
+      "wheel": "cb517e3eed4a2f6cba8527f7cacedc560a7346dfcc3378cba6834ac3bf012762",
+      "installed": "cb517e3eed4a2f6cba8527f7cacedc560a7346dfcc3378cba6834ac3bf012762"
+    }
+  ],
+  "count": 6,
+  "pairedRAndPythonAssets": [
+    {
+      "name": "runtime.js",
+      "sha256": "d051485f1f16339e705162ae0c2fb728627f6d29c2dc1337bd07623a49af4b8b"
+    },
+    {
+      "name": "schema.json",
+      "sha256": "25d5a9344a55324dda55c6c78560d0e8ffeac69165b60f1367e099e222d91797"
+    },
+    {
+      "name": "style.css",
+      "sha256": "481e462cb7bbbc93f3142287b2422cec44207b07115d6b8f139a397a541fb53b"
+    },
+    {
+      "name": "THIRD-PARTY-NOTICES.txt",
+      "sha256": "3ed5fa780cbf77f52026e1829fbc7e6131435e95e94d7bd8d1e0f0305c7361f6"
+    }
+  ],
+  "schemaTopLevelEqual": true,
+  "publicOperations": {
+    "NodeParams": "(x: float | None = None, y: float | None = None, width: float = 180, height: float = 90, shape: str = 'roundrect', parent: str | int | None = None, z_index: int = 0) -> None",
+    "NodeStyleParams": "(fill: str | None = None, color: str | None = None, border_color: str | None = None, border_width: float = 1.5, border_style: str = 'solid', font_size: float = 14, font_family: str | None = None, font_weight: int = 600, opacity: float = 1, shadow: bool = True) -> None",
+    "EdgeParams": "(direction: str = 'directed', routing: str = 'curve', arrowhead: str = 'triangle', arrow_size: float = 8, source_port: str | None = None, target_port: str | None = None, z_index: int = 0) -> None",
+    "EdgeStyleParams": "(color: str | None = None, width: float = 2, dash: str = 'solid', font_size: float = 12, font_family: str | None = None, opacity: float = 1) -> None",
+    "ImageParams": "(src: str = '', alt: str = '', fit: str = 'contain') -> None",
+    "Port": "(id: str, side: str = 'right', offset: float = 0.5, label: str = '', direction: str = 'both') -> None",
+    "ThemeParams": "(mode: str = 'paper', accent: str | None = None, background: str | None = None, foreground: str | None = None, muted: str | None = None, grid_color: str | None = None, font_family: str = 'Inter,system-ui,sans-serif') -> None",
+    "LayoutParams": "(algorithm: str = 'dagre', direction: str = 'LR', gap: float = 40, rank_gap: float = 80, columns: int = 3, snap: bool = True, grid: float = 20) -> None",
+    "EditorParams": "(editable: bool = True, toolbar: bool = True, inspector: bool = True, minimap: bool = True, height: int = 680) -> None",
+    "InteractionParams": "(min_zoom: float = 0.15, max_zoom: float = 3, pan: bool = True, selection: bool = True, connectable: bool = True) -> None",
+    "ViewportParams": "(x: float = 0, y: float = 0, zoom: float = 1) -> None",
+    "Node": "(id, label='', NodeParams=None, NodeStyleParams=None, ImageParams=None, ports=(), metadata=None)",
+    "Edge": "(id, source, target, label='', EdgeParams=None, EdgeStyleParams=None, metadata=None)",
+    "Diagram": "(nodes=(), edges=(), id=None, title='Untitled diagram', ThemeParams=None, LayoutParams=None, EditorParams=None, InteractionParams=None, ViewportParams=None, metadata=None)",
+    "Update": "(document, target=None, kind='node', label=None, title=None, source_id=None, target_id=None, NodeParams=None, NodeStyleParams=None, ImageParams=None, ports=None, EdgeParams=None, EdgeStyleParams=None, metadata=None, nodes=None, edges=None, remove_nodes=(), remove_edges=(), cascade=False, ThemeParams=None, LayoutParams=None, EditorParams=None, InteractionParams=None, ViewportParams=None)",
+    "Rename": "(document, target, new_id, kind='node')",
+    "Inspect": "(document, target=None, kind='node')",
+    "Save": "(document, path)",
+    "Open": "(source)",
+    "Code": "(document, language='python')",
+    "Render": "(document, assets=True)",
+    "Assets": "()",
+    "Export": "(document, path, format=None)"
+  }
+}

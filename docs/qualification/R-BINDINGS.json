@@ -1,0 +1,155 @@
+{
+  "functions": {
+    ".de_fail": {
+      "formals": true,
+      "body": true
+    },
+    ".de_map": {
+      "formals": true,
+      "body": true
+    },
+    ".de_key": {
+      "formals": true,
+      "body": true
+    },
+    ".de_id": {
+      "formals": true,
+      "body": true
+    },
+    ".de_data": {
+      "formals": true,
+      "body": true
+    },
+    ".de_scalar": {
+      "formals": true,
+      "body": true
+    },
+    ".de_record": {
+      "formals": true,
+      "body": true
+    },
+    ".de_config": {
+      "formals": true,
+      "body": true
+    },
+    "Node": {
+      "formals": true,
+      "body": true
+    },
+    "Edge": {
+      "formals": true,
+      "body": true
+    },
+    ".de_table": {
+      "formals": true,
+      "body": true
+    },
+    ".de_positions": {
+      "formals": true,
+      "body": true
+    },
+    ".de_validate": {
+      "formals": true,
+      "body": true
+    },
+    "Diagram": {
+      "formals": true,
+      "body": true
+    },
+    "Inspect": {
+      "formals": true,
+      "body": true
+    },
+    "Update": {
+      "formals": true,
+      "body": true
+    },
+    "Rename": {
+      "formals": true,
+      "body": true
+    },
+    ".de_json": {
+      "formals": true,
+      "body": true
+    },
+    "Save": {
+      "formals": true,
+      "body": true
+    },
+    "Open": {
+      "formals": true,
+      "body": true
+    },
+    ".de_literal": {
+      "formals": true,
+      "body": true
+    },
+    "Code": {
+      "formals": true,
+      "body": true
+    },
+    "Assets": {
+      "formals": true,
+      "body": true
+    },
+    "Render": {
+      "formals": true,
+      "body": true
+    },
+    "Export": {
+      "formals": true,
+      "body": true
+    },
+    "Discover": {
+      "formals": true,
+      "body": true
+    },
+    "NodeParams": {
+      "formals": true,
+      "body": true
+    },
+    "NodeStyleParams": {
+      "formals": true,
+      "body": true
+    },
+    "EdgeParams": {
+      "formals": true,
+      "body": true
+    },
+    "EdgeStyleParams": {
+      "formals": true,
+      "body": true
+    },
+    "ImageParams": {
+      "formals": true,
+      "body": true
+    },
+    "Port": {
+      "formals": true,
+      "body": true
+    },
+    "ThemeParams": {
+      "formals": true,
+      "body": true
+    },
+    "LayoutParams": {
+      "formals": true,
+      "body": true
+    },
+    "EditorParams": {
+      "formals": true,
+      "body": true
+    },
+    "InteractionParams": {
+      "formals": true,
+      "body": true
+    },
+    "ViewportParams": {
+      "formals": true,
+      "body": true
+    }
+  },
+  "count": 37,
+  "public": ["Assets", "Code", "Diagram", "Discover", "Edge", "EdgeParams", "EdgeStyleParams", "EditorParams", "Export", "ImageParams", "Inspect", "InteractionParams", "LayoutParams", "Node", "NodeParams", "NodeStyleParams", "Open", "Port", "Rename", "Render", "Save", "ThemeParams", "Update", "ViewportParams"],
+  "scope": "Direct function definitions: normalized deparse body and formals; shared schema/assets checked separately"
+}

@@ -1,0 +1,8 @@
+{
+  "status": "PASS",
+  "comparison": "Complete parsed native JSON equality: original final, Python executed export, R executed export",
+  "python_execution_and_comparison_seconds": 0.005998800043016672,
+  "node_count": 3,
+  "edge_count": 1,
+  "html_bytes": 507237
+}

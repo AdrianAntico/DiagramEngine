@@ -1,0 +1,51 @@
+{
+  "nativeConnect": true,
+  "manualReconnect": true,
+  "nativeResize": true,
+  "visualMultiSelectionAndGrouping": true,
+  "nestedDuplication": true,
+  "responsive": [
+    {
+      "width": 390,
+      "height": 500,
+      "scroll": 390,
+      "buttonVisible": true,
+      "engine": "de-488606f7-9b81-4561-8e20-ed7c9012e464"
+    },
+    {
+      "width": 390,
+      "height": 800,
+      "scroll": 390,
+      "buttonVisible": true,
+      "engine": "de-488606f7-9b81-4561-8e20-ed7c9012e464"
+    },
+    {
+      "width": 768,
+      "height": 500,
+      "scroll": 768,
+      "buttonVisible": true,
+      "engine": "de-488606f7-9b81-4561-8e20-ed7c9012e464"
+    },
+    {
+      "width": 768,
+      "height": 800,
+      "scroll": 768,
+      "buttonVisible": true,
+      "engine": "de-488606f7-9b81-4561-8e20-ed7c9012e464"
+    },
+    {
+      "width": 1280,
+      "height": 500,
+      "scroll": 1280,
+      "buttonVisible": true,
+      "engine": "de-488606f7-9b81-4561-8e20-ed7c9012e464"
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "scroll": 1280,
+      "buttonVisible": true,
+      "engine": "de-488606f7-9b81-4561-8e20-ed7c9012e464"
+    }
+  ]
+}

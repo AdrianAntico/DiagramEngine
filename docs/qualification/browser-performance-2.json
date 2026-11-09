@@ -1,0 +1,13 @@
+{
+  "nodes": 1000,
+  "edges": 999,
+  "updates": 20,
+  "modelAndDOMUpdateMilliseconds": 2221.800000190735,
+  "sameFlow": true,
+  "unchangedNativeRecordsExact": true,
+  "unchangedNodeDOM": true,
+  "visibleDOMNodes": 1000,
+  "navigationAndFirstVisibleNodeMilliseconds": 1232,
+  "actualFinalLabelObserved": true,
+  "scope": "One local Chrome run; 1000 native node DOM records observed at measurement; no FPS/compositor or general performance claim"
+}

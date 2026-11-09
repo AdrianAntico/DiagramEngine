@@ -1,0 +1,9 @@
+{
+  "allNativePropertiesEqual": true,
+  "RGeneratedPythonExact": true,
+  "nestedEmptyObjectVsArray": true,
+  "unicodeAndSlashExact": true,
+  "binary64ULPExact": true,
+  "nodes": 8,
+  "edges": 3
+}

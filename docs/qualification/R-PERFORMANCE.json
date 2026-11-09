@@ -1,0 +1,8 @@
+{
+  "nodes": 1000,
+  "edges": 999,
+  "constructionSeconds": 1.14,
+  "standaloneExportSeconds": 7.21,
+  "twentyNativeHostUpdatesSeconds": 21.83,
+  "scope": "One local ordered run; reused R dependencies"
+}

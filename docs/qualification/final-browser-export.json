@@ -1,0 +1,27 @@
+{
+  "native": {
+    "nodes": 8,
+    "edges": 3,
+    "ulp": 1.0000000000000002,
+    "unicode": "Supplied / \u03bb \ud83d\ude00\nrectangle",
+    "objects": [
+      {},
+      []
+    ],
+    "idTypes": [
+      "string",
+      "number",
+      "string",
+      "number",
+      "number",
+      "number",
+      "number",
+      "number"
+    ]
+  },
+  "visualFieldControls": 34,
+  "propertyCoverage": true,
+  "actualNativeFileOpen": true,
+  "standaloneReopenExact": true,
+  "svgAndPngExport": true
+}

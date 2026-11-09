@@ -1,0 +1,8 @@
+{
+  "nodes": 1000,
+  "edges": 999,
+  "constructionSeconds": 0.13577370019629598,
+  "standaloneExportSeconds": 0.18600279977545142,
+  "twentyNativeHostUpdatesSeconds": 3.5208708001300693,
+  "scope": "One local ordered run, no causal baseline or cross-platform performance claim"
+}

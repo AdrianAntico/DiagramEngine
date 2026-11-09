@@ -1,0 +1,30 @@
+python.exe : test_bad_params (test_native.NativeTests.test_bad_params) ... ok
+At line:24 char:100
++ ... al-python'; & C:/Python312/python.exe -m unittest discover -s C:/User ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (test_bad_params..._params) ... ok:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+test_cascade (test_native.NativeTests.test_cascade) ... ok
+test_detached (test_native.NativeTests.test_detached) ... ok
+test_extreme_values_refuse (test_native.NativeTests.test_extreme_values_refuse) ... ok
+test_group_cycle (test_native.NativeTests.test_group_cycle) ... ok
+test_nonfinite (test_native.NativeTests.test_nonfinite) ... ok
+test_portable_objects_and_text (test_native.NativeTests.test_portable_objects_and_text) ... ok
+test_ports (test_native.NativeTests.test_ports) ... ok
+test_prepared_metadata_refusal (test_native.NativeTests.test_prepared_metadata_refusal) ... ok
+test_prepared_polars (test_native.NativeTests.test_prepared_polars) ... ok
+test_readable_python (test_native.NativeTests.test_readable_python) ... ok
+test_reconnect (test_native.NativeTests.test_reconnect) ... ok
+test_rename (test_native.NativeTests.test_rename) ... ok
+test_safe_payload (test_native.NativeTests.test_safe_payload) ... ok
+test_save_open (test_native.NativeTests.test_save_open) ... ok
+test_signature_schema (test_native.NativeTests.test_signature_schema) ... ok
+test_target_geometry (test_native.NativeTests.test_target_geometry) ... ok
+test_typed_identity (test_native.NativeTests.test_typed_identity) ... ok
+test_unknown (test_native.NativeTests.test_unknown) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 0.027s
+
+OK

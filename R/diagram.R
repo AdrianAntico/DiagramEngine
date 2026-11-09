@@ -1,0 +1,213 @@
+.de_fail <- function(message) stop(paste0("DIAGRAMENGINE: ",message),call.=FALSE)
+.de_schema <- local({value <- NULL;function(){if(is.null(value))value <<- jsonlite::fromJSON(system.file("assets/schema.json",package="DiagramEngine",mustWork=TRUE),simplifyVector=FALSE);value}})
+.de_map <- function(x=NULL) {if(is.null(x)||!length(x))structure(list(),names=character()) else x}
+.de_key <- function(x) {if(is.character(x))paste0("s:",x) else paste0("n:",format(x,scientific=FALSE,trim=TRUE,digits=22))}
+.de_id <- function(x) {if(is.object(x)).de_fail("Use plain string or safe integer identities");if(length(x)==1L&&!is.na(x)&&((is.character(x)&&grepl("^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}\\z",x,perl=TRUE))||(is.numeric(x)&&is.finite(x)&&abs(x)<=9007199254740991&&x==trunc(x))))return(invisible(TRUE));.de_fail("Identity must be an ASCII identifier or safe integer; strings and numbers stay distinct")}
+.de_data <- function(x,depth=0L) {
+ if(depth>30L).de_fail("Metadata nesting exceeds 30")
+ if(is.object(x)).de_fail("Use plain finite JSON values; convert classed R objects to supplied strings")
+ if(is.null(x))return(invisible(TRUE))
+ if(is.list(x)){if(anyDuplicated(names(x))).de_fail("Duplicate JSON key");for(v in x).de_data(v,depth+1L);return(invisible(TRUE))}
+ if((is.character(x)||is.logical(x))&&length(x)==1L){if(anyNA(x)).de_fail("Missing values require explicit NULL");return(invisible(TRUE))}
+ if(length(x)==1L&&is.numeric(x)&&!inherits(x,c("Date","POSIXt"))&&all(is.finite(x))&&all(abs(x)<=9007199254740991))return(invisible(TRUE))
+ .de_fail("Use finite JSON metadata; preserve precise values as supplied strings")
+}
+.de_scalar <- function(v,s) {
+ if(is.null(v)&&isTRUE(s$nullable))return(invisible(TRUE))
+ if(s$type=="id")return(.de_id(v))
+ scalar <- !is.object(v)&&length(v)==1L&&!is.na(v)&&!is.list(v);ok <- FALSE
+ if(s$type %in% c("string","port"))ok <- scalar&&is.character(v)&&(s$type!="port"||grepl("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\\z",v,perl=TRUE))
+ if(s$type=="boolean")ok <- scalar&&is.logical(v)
+ if(s$type %in% c("number","integer"))ok <- scalar&&is.numeric(v)&&is.finite(v)&&v>=(if(is.null(s$min))-9007199254740991 else s$min)&&v<=(if(is.null(s$max))9007199254740991 else s$max)&&(s$type!="integer"||v==trunc(v))
+ if(s$type=="color")ok <- scalar&&is.character(v)&&grepl("^#[0-9a-fA-F]{6}\\z",v,perl=TRUE)
+ if(s$type=="font")ok <- scalar&&is.character(v)&&grepl("^[A-Za-z0-9 ,_'-]{1,120}\\z",v,perl=TRUE)
+ if(s$type=="image")ok <- scalar&&is.character(v)&&(!nzchar(v)||grepl('^(https://[^[:space:]<>"[:cntrl:]]+|data:image/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2})\\z',v,perl=TRUE))
+ if(!isTRUE(ok)||(!is.null(s$choices)&&!v %in% unlist(s$choices))).de_fail(paste("Invalid",s$type,"value"))
+ invisible(TRUE)
+}
+.de_record <- function(value,name) {
+ spec <- .de_schema()$params[[name]]
+ if(!is.list(value)||anyDuplicated(names(value))||!setequal(names(value),names(spec))).de_fail(paste("Use complete",name,"configuration"))
+ for(k in names(spec)).de_scalar(value[[k]],spec[[k]])
+ value
+}
+.de_config <- function(value,name){if(!inherits(value,name)).de_fail(paste("Use named",name,"constructor"));.de_record(unclass(value),name)}
+Node <- function(id,label="",NodeParams=NULL,NodeStyleParams=NULL,ImageParams=NULL,ports=list(),metadata=NULL) {
+ .de_id(id)
+ list(id=id,label=label,NodeParams=.de_config(if(is.null(NodeParams))DiagramEngine::NodeParams() else NodeParams,"NodeParams"),NodeStyleParams=.de_config(if(is.null(NodeStyleParams))DiagramEngine::NodeStyleParams() else NodeStyleParams,"NodeStyleParams"),ImageParams=.de_config(if(is.null(ImageParams))DiagramEngine::ImageParams() else ImageParams,"ImageParams"),ports=lapply(ports,function(p).de_config(p,"Port")),metadata=.de_map(metadata))
+}
+Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,metadata=NULL) {
+ for(x in list(id,source,target)).de_id(x)
+ list(id=id,source=source,target=target,label=label,EdgeParams=.de_config(if(is.null(EdgeParams))DiagramEngine::EdgeParams() else EdgeParams,"EdgeParams"),EdgeStyleParams=.de_config(if(is.null(EdgeStyleParams))DiagramEngine::EdgeStyleParams() else EdgeStyleParams,"EdgeStyleParams"),metadata=.de_map(metadata))
+}
+.de_table <- function(values,kind) {
+ if(is.null(values))return(list())
+ if(inherits(values,"data.table"))return(lapply(seq_len(nrow(values)),function(i){
+   row <- lapply(values,function(column)column[[i]])
+   geometry <- names(.de_schema()$params$NodeParams)
+   known <- c("id","label",if(kind=="node")geometry else c("source","target"))
+   meta <- row[setdiff(names(row),c(known,"metadata"))];if(!is.null(row$metadata)){m <- .de_map(row$metadata);if(!is.list(m)||is.null(names(m))).de_fail("Prepared metadata column must contain named objects or NULL");meta <- c(meta,m)}
+   if(kind=="node")Node(row$id,if(is.null(row$label))"" else row$label,NodeParams=do.call(NodeParams,row[intersect(names(row),geometry)]),metadata=.de_map(meta)) else Edge(row$id,row$source,row$target,if(is.null(row$label))"" else row$label,metadata=.de_map(meta))
+ }))
+ if(!is.list(values)).de_fail("Use typed elements or prepared data.table tables")
+ values
+}
+.de_positions <- function(d,old=NULL) {
+ for(i in seq_along(d$nodes)) {
+  g <- d$nodes[[i]]$NodeParams
+  if(xor(is.null(g$x),is.null(g$y))).de_fail("Supply both x and y or omit both")
+  if(is.null(g$x)) {
+   previous <- Filter(function(n)identical(.de_key(n$id),.de_key(d$nodes[[i]]$id)),old$nodes)
+   g$x <- if(length(previous))previous[[1]]$NodeParams$x else ((i-1L)%%d$LayoutParams$columns)*220
+   g$y <- if(length(previous))previous[[1]]$NodeParams$y else floor((i-1L)/d$LayoutParams$columns)*150
+  }
+  d$nodes[[i]]$NodeParams <- g
+ }
+ d
+}
+.de_validate <- function(d) {
+ expected <- c("format","version","id","title","nodes","edges","metadata","ThemeParams","LayoutParams","EditorParams","InteractionParams","ViewportParams")
+ .de_data(d)
+ if(!is.list(d)||!setequal(names(d),expected)||!identical(d$format,"DiagramEngine")||!is.numeric(d$version)||length(d$version)!=1L||d$version!=1).de_fail("Invalid native diagram envelope")
+ .de_id(d$id);if(!is.list(d$metadata)||is.null(names(d$metadata))).de_fail("Metadata is a named JSON object");if(!is.character(d$title)||length(d$title)!=1L).de_fail("Title must be text")
+ for(name in c("ThemeParams","LayoutParams","EditorParams","InteractionParams","ViewportParams")) .de_record(d[[name]],name)
+ if(d$InteractionParams$min_zoom>d$ViewportParams$zoom||d$InteractionParams$max_zoom<d$ViewportParams$zoom).de_fail("Viewport zoom outside interaction range")
+ if(!is.list(d$nodes)||!is.list(d$edges)||length(d$nodes)>5000L||length(d$edges)>10000L).de_fail("Diagram supports up to 5000 nodes and 10000 edges")
+ index <- list()
+ for(n in d$nodes) {
+  if(!is.list(n)||!setequal(names(n),c("id","label","NodeParams","NodeStyleParams","ImageParams","ports","metadata"))).de_fail("Invalid native node")
+  .de_id(n$id);key <- .de_key(n$id);if(!is.null(index[[key]])).de_fail("Duplicate node identity")
+  index[[key]] <- n
+  if(!is.character(n$label)||length(n$label)!=1L||!is.list(n$ports)||(!is.list(n$metadata)||is.null(names(n$metadata)))).de_fail("Invalid node label/ports/metadata")
+  for(name in c("NodeParams","NodeStyleParams","ImageParams")) .de_record(n[[name]],name)
+  if(is.null(n$NodeParams$x)||is.null(n$NodeParams$y)).de_fail("Persisted coordinates must be resolved")
+  seen <- character();for(p in n$ports){.de_record(p,"Port");if(p$id %in% seen).de_fail("Duplicate port identity");seen <- c(seen,p$id)}
+ }
+ for(n in d$nodes) {
+  seen <- .de_key(n$id);parent <- n$NodeParams$parent
+  while(!is.null(parent)) {
+   key <- .de_key(parent);if(is.null(index[[key]])||index[[key]]$NodeParams$shape!="group").de_fail("Parent must identify a group")
+   if(key %in% seen).de_fail("Container cycle")
+   seen <- c(seen,key);parent <- index[[key]]$NodeParams$parent
+  }
+ }
+ seen <- character()
+ for(edge in d$edges) {
+  if(!is.list(edge)||!setequal(names(edge),c("id","source","target","label","EdgeParams","EdgeStyleParams","metadata"))).de_fail("Invalid native edge")
+  for(k in c("id","source","target")) .de_id(edge[[k]])
+  key <- .de_key(edge$id);if(key %in% seen).de_fail("Duplicate edge identity");seen <- c(seen,key)
+  if(!is.character(edge$label)||length(edge$label)!=1L||(!is.list(edge$metadata)||is.null(names(edge$metadata)))).de_fail("Invalid edge label/metadata")
+  for(name in c("EdgeParams","EdgeStyleParams")) .de_record(edge[[name]],name)
+  for(role in c("source","target")) {
+   node <- index[[.de_key(edge[[role]])]];if(is.null(node)).de_fail("Dangling edge endpoint")
+   port <- edge$EdgeParams[[paste0(role,"_port")]]
+   if(!is.null(port)) {p <- Filter(function(p)identical(p$id,port),node$ports);if(!length(p)||p[[1]]$direction==if(role=="source")"input" else "output").de_fail("Unknown or incompatible endpoint port")}
+  }
+ }
+ d
+}
+Diagram <- function(nodes=list(),edges=list(),id=NULL,title="Untitled diagram",ThemeParams=NULL,LayoutParams=NULL,EditorParams=NULL,InteractionParams=NULL,ViewportParams=NULL,metadata=NULL) {
+ if(is.null(id))id <- basename(tempfile("diagram-"))
+ d <- list(format="DiagramEngine",version=1L,id=id,title=title,nodes=.de_table(nodes,"node"),edges=.de_table(edges,"edge"),metadata=.de_map(metadata))
+ values <- list(ThemeParams=ThemeParams,LayoutParams=LayoutParams,EditorParams=EditorParams,InteractionParams=InteractionParams,ViewportParams=ViewportParams)
+ for(name in names(values))d[[name]] <- .de_config(if(is.null(values[[name]]))getExportedValue("DiagramEngine",name)() else values[[name]],name)
+ .de_validate(.de_positions(d))
+}
+Inspect <- function(document,target=NULL,kind="node") {
+ d <- Open(document)
+ if(is.null(target))return(list(id=d$id,nodes=lapply(d$nodes,function(n)n$id),edges=lapply(d$edges,function(n)n$id),document=d))
+ if(!kind %in% c("node","edge")).de_fail("kind is node or edge")
+ x <- Filter(function(n)identical(.de_key(n$id),.de_key(target)),d[[paste0(kind,"s")]])
+ if(!length(x)).de_fail("Unknown target")
+ x[[1]]
+}
+Update <- function(document,target=NULL,kind="node",label=NULL,title=NULL,source_id=NULL,target_id=NULL,NodeParams=NULL,NodeStyleParams=NULL,ImageParams=NULL,ports=NULL,EdgeParams=NULL,EdgeStyleParams=NULL,metadata=NULL,nodes=NULL,edges=NULL,remove_nodes=list(),remove_edges=list(),cascade=FALSE,ThemeParams=NULL,LayoutParams=NULL,EditorParams=NULL,InteractionParams=NULL,ViewportParams=NULL) {
+ d <- Open(document);before <- d
+ configs <- list(NodeParams=NodeParams,NodeStyleParams=NodeStyleParams,ImageParams=ImageParams,EdgeParams=EdgeParams,EdgeStyleParams=EdgeStyleParams)
+ global <- list(ThemeParams=ThemeParams,LayoutParams=LayoutParams,EditorParams=EditorParams,InteractionParams=InteractionParams,ViewportParams=ViewportParams)
+ if(!is.logical(cascade)||length(cascade)!=1L||is.na(cascade)).de_fail("cascade must be boolean")
+ if(!is.null(target)) {
+  if(!kind %in% c("node","edge")).de_fail("kind is node or edge")
+  if(!is.null(title)||!is.null(nodes)||!is.null(edges)||length(remove_nodes)||length(remove_edges)||any(!vapply(global,is.null,logical(1)))).de_fail("Target edits cannot contain diagram operations")
+  collection <- paste0(kind,"s");i <- which(vapply(d[[collection]],function(n)identical(.de_key(n$id),.de_key(target)),logical(1)))
+  if(!length(i)).de_fail("Unknown target")
+  item <- d[[collection]][[i]];allowed <- if(kind=="node")c("NodeParams","NodeStyleParams","ImageParams") else c("EdgeParams","EdgeStyleParams")
+  for(name in names(configs))if(!is.null(configs[[name]])){if(!name %in% allowed).de_fail(paste(name,"incompatible with",kind));item[[name]] <- .de_config(configs[[name]],name)}
+  if(!is.null(ports)){if(kind!="node").de_fail("Only nodes own ports");item$ports <- lapply(ports,function(p).de_config(p,"Port"))}
+  if(!is.null(source_id)||!is.null(target_id)){if(kind!="edge").de_fail("Endpoints belong to edges");if(!is.null(source_id))item$source <- source_id;if(!is.null(target_id))item$target <- target_id}
+  if(!is.null(label))item$label <- label
+  if(!is.null(metadata))item$metadata <- .de_map(metadata)
+  if(all(vapply(c(list(label,ports,metadata,source_id,target_id),configs),is.null,logical(1)))).de_fail("Specify a targeted property")
+  d[[collection]][[i]] <- item
+ } else {
+  if(any(!vapply(c(list(label,ports,source_id,target_id),configs),is.null,logical(1)))).de_fail("Specify target for node/edge properties")
+  if(!is.null(title))d$title <- title
+  for(name in names(global))if(!is.null(global[[name]]))d[[name]] <- .de_config(global[[name]],name)
+  if(!is.null(metadata))d$metadata <- .de_map(metadata)
+  for(name in c("nodes","edges")) for(item in .de_table(if(name=="nodes")nodes else edges,if(name=="nodes")"node" else "edge")) {
+    if(any(vapply(d[[name]],function(n)identical(.de_key(n$id),.de_key(item$id)),logical(1)))).de_fail("Use target to edit an existing identity")
+    d[[name]] <- append(d[[name]],list(item))
+  }
+  removed <- vapply(remove_nodes,.de_key,character(1));removededges <- vapply(remove_edges,.de_key,character(1))
+  if(length(setdiff(removed,vapply(d$nodes,function(n).de_key(n$id),character(1))))||length(setdiff(removededges,vapply(d$edges,function(n).de_key(n$id),character(1))))).de_fail("Unknown removal target")
+  if(cascade) {
+   repeat {more <- setdiff(vapply(Filter(function(n)!is.null(n$NodeParams$parent)&&.de_key(n$NodeParams$parent) %in% removed,d$nodes),function(n).de_key(n$id),character(1)),removed);if(!length(more))break;removed <- c(removed,more)}
+   removededges <- unique(c(removededges,vapply(Filter(function(x).de_key(x$source) %in% removed||.de_key(x$target) %in% removed,d$edges),function(x).de_key(x$id),character(1))))
+  }
+  d$nodes <- Filter(function(n)!.de_key(n$id) %in% removed,d$nodes);d$edges <- Filter(function(n)!.de_key(n$id) %in% removededges,d$edges)
+ }
+ .de_validate(.de_positions(d,before))
+}
+Rename <- function(document,target,new_id,kind="node") {
+ d <- Open(document);.de_id(new_id);if(!kind %in% c("node","edge")).de_fail("kind is node or edge")
+ i <- which(vapply(d[[paste0(kind,"s")]],function(n)identical(.de_key(n$id),.de_key(target)),logical(1)));if(!length(i)).de_fail("Unknown target")
+ d[[paste0(kind,"s")]][[i]]$id <- new_id
+ if(kind=="node") {
+  d$nodes <- lapply(d$nodes,function(n){if(!is.null(n$NodeParams$parent)&&identical(.de_key(n$NodeParams$parent),.de_key(target)))n$NodeParams$parent <- new_id;n})
+  d$edges <- lapply(d$edges,function(x){for(role in c("source","target"))if(identical(.de_key(x[[role]]),.de_key(target)))x[[role]] <- new_id;x})
+ }
+ .de_validate(d)
+}
+.de_json <- function(d){
+ if(is.null(d))return("null")
+ if(is.list(d)){named <- !is.null(names(d));return(paste0(if(named)"{" else "[",paste(vapply(seq_along(d),function(i)paste0(if(named)paste0(as.character(jsonlite::toJSON(names(d)[i],auto_unbox=TRUE)),":") else "",.de_json(d[[i]])),character(1)),collapse=","),if(named)"}" else "]"))}
+ if(length(d)!=1L).de_fail("Use lists for JSON arrays; scalar metadata only outside lists")
+ if(is.numeric(d))return(trimws(formatC(d,digits=17,format="g")))
+ as.character(jsonlite::toJSON(d,auto_unbox=TRUE,null="null",digits=NA))
+}
+Save <- function(document,path){writeLines(enc2utf8(.de_json(Open(document))),path,useBytes=TRUE);invisible(path)}
+Open <- function(source){if(is.list(source))return(.de_validate(source));if(!is.character(source)||length(source)!=1L||!file.exists(source)).de_fail("Open requires a native value or existing file");.de_validate(jsonlite::fromJSON(paste(readLines(source,encoding="UTF-8",warn=FALSE),collapse="\n"),simplifyVector=FALSE))}
+.de_literal <- function(v,language) {
+ if(is.null(v))return(if(language=="python")"None" else "NULL")
+ if(is.list(v)) {
+  names <- names(v);named <- !is.null(names)
+  if(language=="python")return(paste0(if(named)"{" else "[",paste(vapply(seq_along(v),function(i)paste0(if(named)paste0(.de_literal(names[[i]],language),": ") else "",.de_literal(v[[i]],language)),character(1)),collapse=", "),if(named)"}" else "]"))
+  return(paste0(if(named&&!length(v))"structure(list(), names=character())" else "list(",paste(vapply(seq_along(v),function(i)paste0(if(named)paste0(.de_literal(names[[i]],language)," = ") else "",.de_literal(v[[i]],language)),character(1)),collapse=", "),if(named&&!length(v))"" else ")"))
+ }
+ if(is.logical(v))return(if(language=="python")if(v)"True" else "False" else if(v)"TRUE" else "FALSE")
+ if(is.numeric(v))return(trimws(formatC(v,digits=17,format="g")))
+ raw <- gsub(paste0(intToUtf8(92),"/"),"/",as.character(jsonlite::toJSON(v,auto_unbox=TRUE,digits=NA)),fixed=TRUE)
+ paste(vapply(utf8ToInt(enc2utf8(raw)),function(cp)if(cp<128L)intToUtf8(cp) else paste0(intToUtf8(92),if(cp<=65535L)paste0("u",sprintf("%04x",cp)) else paste0("U",sprintf("%08x",cp))),character(1)),collapse="")
+}
+Code <- function(document,language="r") {
+ d <- Open(document);if(!language %in% c("r","python")).de_fail("Code language is r or python")
+ eq <- if(language=="python")"=" else " = "
+ param <- function(name,value)paste0(name,"(",paste(vapply(names(value),function(k)paste0(k,eq,.de_literal(value[[k]],language)),character(1)),collapse=", "),")")
+ seq <- function(x)paste0(if(language=="python")"[" else "list(",paste(x,collapse=", "),if(language=="python")"]" else ")")
+ ns <- vapply(d$nodes,function(n){a <- vapply(c("id","label"),function(k)paste0(k,eq,.de_literal(n[[k]],language)),character(1));a <- c(a,vapply(c("NodeParams","NodeStyleParams","ImageParams"),function(k)paste0(k,eq,param(k,n[[k]])),character(1)),paste0("ports",eq,seq(vapply(n$ports,function(p)param("Port",p),character(1)))),paste0("metadata",eq,.de_literal(n$metadata,language)));paste0("Node(\n      ",paste(a,collapse=",\n      "),"\n    )")},character(1))
+ es <- vapply(d$edges,function(n){a <- vapply(c("id","source","target","label"),function(k)paste0(k,eq,.de_literal(n[[k]],language)),character(1));a <- c(a,vapply(c("EdgeParams","EdgeStyleParams"),function(k)paste0(k,eq,param(k,n[[k]])),character(1)),paste0("metadata",eq,.de_literal(n$metadata,language)));paste0("Edge(\n      ",paste(a,collapse=",\n      "),"\n    )")},character(1))
+ args <- c(paste0("nodes",eq,seq(ns)),paste0("edges",eq,seq(es)),paste0("id",eq,.de_literal(d$id,language)),paste0("title",eq,.de_literal(d$title,language)),vapply(c("ThemeParams","LayoutParams","EditorParams","InteractionParams","ViewportParams"),function(k)paste0(k,eq,param(k,d[[k]])),character(1)),paste0("metadata",eq,.de_literal(d$metadata,language)))
+ paste0(if(language=="python")"from diagramengine import *\n\ndiagram = " else "library(DiagramEngine)\n\ndiagram <- ","Diagram(\n  ",paste(args,collapse=",\n  "),"\n)\n")
+}
+Assets <- function(){read <- function(name)paste(readLines(system.file("assets",name,package="DiagramEngine",mustWork=TRUE),encoding="UTF-8",warn=FALSE),collapse="\n");htmltools::HTML(paste0('<style data-diagramengine-assets="style">',read("style.css"),'</style><script data-diagramengine-assets="runtime">',gsub("</script",paste0("<",intToUtf8(92),"/script"),read("runtime.js"),fixed=TRUE),'</script>'))}
+Render <- function(document,assets=TRUE){if(!is.logical(assets)||length(assets)!=1L||is.na(assets)).de_fail("assets must be boolean");raw <- gsub("<",paste0(intToUtf8(92),"u003c"),.de_json(Open(document)),fixed=TRUE);htmltools::HTML(paste0('<section class="diagramengine-embed">',if(assets)Assets() else "",'<div data-de-mount></div><script type="application/json" data-de-value>',raw,'</script><script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");if(!globalThis.DiagramEngineRuntime)throw Error("Load DiagramEngine Assets first");DiagramEngineRuntime.mount(w.querySelector("[data-de-mount]"),DiagramEngineRuntime.parseJSON(w.querySelector("[data-de-value]").textContent));})();</script></section>'))}
+Export <- function(document,path,format=NULL) {
+ d <- Open(document);if(is.null(format))format <- tolower(tools::file_ext(path))
+ if(format=="json")return(Save(d,path))
+ if(format %in% c("r","py","python"))raw <- Code(d,if(format=="r")"r" else "python")
+ else if(format=="html")raw <- paste0('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>',htmltools::htmlEscape(d$title),'</title><body style="margin:0">',Render(d),'</body></html>')
+ else if(format=="svg").de_fail("SVG is a browser export: Render, then Export > svg or component.Export('svg')")
+ else .de_fail("Export format is json, html, svg, python or r; PNG is a browser operation")
+ writeLines(enc2utf8(raw),path,useBytes=TRUE);invisible(path)
+}
+Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"Node","Edge","Diagram","Update","Rename","Inspect","Save","Open","Code","Render","Assets","Export");if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}

@@ -1,0 +1,9 @@
+# Architecture decision
+
+The existing shinycapabilities canvas uses React Flow's custom nodes, handles, selection and NodeResizer with Dagre. Its Shiny transport also owns workflow revisions and execution; that domain authority is deliberately not part of DiagramEngine. This package reuses pinned React Flow 12.11.2, Dagre 3.1.1 and React 19.2.8 interaction primitives with one independent, renderer-neutral diagram model.
+
+[React Flow](https://reactflow.dev/) supplies a native editing canvas and [relative parent/child positions](https://reactflow.dev/learn/layouting/sub-flows). [Cytoscape.js](https://js.cytoscape.org/) is strong for graph analysis and compound graphs, while a complete property editor would require more assembly. [AntV X6](https://x6.antv.antgroup.com/en/tutorial/about/) is a capable alternative SVG/HTML editor, but would add a new canvas stack to this ecosystem. React Flow is the smallest practical reuse choice here. No claim that these alternatives lack the requested capabilities is made.
+
+R and Python construct the same JSON model. A shared schema validates explicit parameter records in all three languages. Bundled browser code validates before committing, uses native React Flow drag/resize/connect mechanics, and exports readable public R/Python constructors. Structural operations are pure transformations; manual editing and host updates share one canonical document per mount. Native SVG export reuses React Flow route utilities. A second canvas, workflow engine, scientific estimator, global theme registry and MCP transport are unnecessary.
+
+Run npm ci and npm run build to reproduce the paired R/Python runtime assets. Third-party licenses are bundled in both packages. npm's initial dependency audit reported zero advisories at installation; that is not a comprehensive security assessment.

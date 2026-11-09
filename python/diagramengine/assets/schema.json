@@ -1,0 +1,419 @@
+{
+  "format": "DiagramEngine",
+  "version": 1,
+  "params": {
+    "NodeParams": {
+      "x": {
+        "type": "number",
+        "default": null,
+        "nullable": true,
+        "min": -1000000,
+        "max": 1000000
+      },
+      "y": {
+        "type": "number",
+        "default": null,
+        "nullable": true,
+        "min": -1000000,
+        "max": 1000000
+      },
+      "width": {
+        "type": "number",
+        "default": 180,
+        "min": 40,
+        "max": 4000
+      },
+      "height": {
+        "type": "number",
+        "default": 90,
+        "min": 30,
+        "max": 4000
+      },
+      "shape": {
+        "type": "string",
+        "default": "roundrect",
+        "choices": [
+          "rectangle",
+          "roundrect",
+          "ellipse",
+          "diamond",
+          "note",
+          "group",
+          "image"
+        ]
+      },
+      "parent": {
+        "type": "id",
+        "default": null,
+        "nullable": true
+      },
+      "z_index": {
+        "type": "integer",
+        "default": 0,
+        "min": -1000,
+        "max": 1000
+      }
+    },
+    "NodeStyleParams": {
+      "fill": {
+        "type": "color",
+        "default": null,
+        "nullable": true
+      },
+      "color": {
+        "type": "color",
+        "default": null,
+        "nullable": true
+      },
+      "border_color": {
+        "type": "color",
+        "default": null,
+        "nullable": true
+      },
+      "border_width": {
+        "type": "number",
+        "default": 1.5,
+        "min": 0,
+        "max": 20
+      },
+      "border_style": {
+        "type": "string",
+        "default": "solid",
+        "choices": [
+          "solid",
+          "dashed",
+          "dotted"
+        ]
+      },
+      "font_size": {
+        "type": "number",
+        "default": 14,
+        "min": 6,
+        "max": 100
+      },
+      "font_family": {
+        "type": "font",
+        "default": null,
+        "nullable": true
+      },
+      "font_weight": {
+        "type": "integer",
+        "default": 600,
+        "min": 100,
+        "max": 900
+      },
+      "opacity": {
+        "type": "number",
+        "default": 1,
+        "min": 0,
+        "max": 1
+      },
+      "shadow": {
+        "type": "boolean",
+        "default": true
+      }
+    },
+    "EdgeParams": {
+      "direction": {
+        "type": "string",
+        "default": "directed",
+        "choices": [
+          "directed",
+          "undirected",
+          "bidirectional"
+        ]
+      },
+      "routing": {
+        "type": "string",
+        "default": "curve",
+        "choices": [
+          "curve",
+          "straight",
+          "orthogonal"
+        ]
+      },
+      "arrowhead": {
+        "type": "string",
+        "default": "triangle",
+        "choices": [
+          "triangle",
+          "arrow",
+          "circle",
+          "none"
+        ]
+      },
+      "arrow_size": {
+        "type": "number",
+        "default": 8,
+        "min": 3,
+        "max": 30
+      },
+      "source_port": {
+        "type": "string",
+        "default": null,
+        "nullable": true
+      },
+      "target_port": {
+        "type": "string",
+        "default": null,
+        "nullable": true
+      },
+      "z_index": {
+        "type": "integer",
+        "default": 0,
+        "min": -1000,
+        "max": 1000
+      }
+    },
+    "EdgeStyleParams": {
+      "color": {
+        "type": "color",
+        "default": null,
+        "nullable": true
+      },
+      "width": {
+        "type": "number",
+        "default": 2,
+        "min": 0.5,
+        "max": 15
+      },
+      "dash": {
+        "type": "string",
+        "default": "solid",
+        "choices": [
+          "solid",
+          "dashed",
+          "dotted"
+        ]
+      },
+      "font_size": {
+        "type": "number",
+        "default": 12,
+        "min": 6,
+        "max": 60
+      },
+      "font_family": {
+        "type": "font",
+        "default": null,
+        "nullable": true
+      },
+      "opacity": {
+        "type": "number",
+        "default": 1,
+        "min": 0,
+        "max": 1
+      }
+    },
+    "ImageParams": {
+      "src": {
+        "type": "image",
+        "default": ""
+      },
+      "alt": {
+        "type": "string",
+        "default": ""
+      },
+      "fit": {
+        "type": "string",
+        "default": "contain",
+        "choices": [
+          "contain",
+          "cover"
+        ]
+      }
+    },
+    "Port": {
+      "id": {
+        "type": "port",
+        "default": null,
+        "required": true
+      },
+      "side": {
+        "type": "string",
+        "default": "right",
+        "choices": [
+          "left",
+          "right",
+          "top",
+          "bottom"
+        ]
+      },
+      "offset": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1
+      },
+      "label": {
+        "type": "string",
+        "default": ""
+      },
+      "direction": {
+        "type": "string",
+        "default": "both",
+        "choices": [
+          "input",
+          "output",
+          "both"
+        ]
+      }
+    },
+    "ThemeParams": {
+      "mode": {
+        "type": "string",
+        "default": "paper",
+        "choices": [
+          "paper",
+          "ink"
+        ]
+      },
+      "accent": {
+        "type": "color",
+        "default": null,
+        "nullable": true
+      },
+      "background": {
+        "type": "color",
+        "default": null,
+        "nullable": true
+      },
+      "foreground": {
+        "type": "color",
+        "default": null,
+        "nullable": true
+      },
+      "muted": {
+        "type": "color",
+        "default": null,
+        "nullable": true
+      },
+      "grid_color": {
+        "type": "color",
+        "default": null,
+        "nullable": true
+      },
+      "font_family": {
+        "type": "font",
+        "default": "Inter,system-ui,sans-serif"
+      }
+    },
+    "LayoutParams": {
+      "algorithm": {
+        "type": "string",
+        "default": "dagre",
+        "choices": [
+          "dagre",
+          "grid"
+        ]
+      },
+      "direction": {
+        "type": "string",
+        "default": "LR",
+        "choices": [
+          "LR",
+          "TB",
+          "RL",
+          "BT"
+        ]
+      },
+      "gap": {
+        "type": "number",
+        "default": 40,
+        "min": 0,
+        "max": 500
+      },
+      "rank_gap": {
+        "type": "number",
+        "default": 80,
+        "min": 0,
+        "max": 500
+      },
+      "columns": {
+        "type": "integer",
+        "default": 3,
+        "min": 1,
+        "max": 30
+      },
+      "snap": {
+        "type": "boolean",
+        "default": true
+      },
+      "grid": {
+        "type": "number",
+        "default": 20,
+        "min": 1,
+        "max": 100
+      }
+    },
+    "EditorParams": {
+      "editable": {
+        "type": "boolean",
+        "default": true
+      },
+      "toolbar": {
+        "type": "boolean",
+        "default": true
+      },
+      "inspector": {
+        "type": "boolean",
+        "default": true
+      },
+      "minimap": {
+        "type": "boolean",
+        "default": true
+      },
+      "height": {
+        "type": "integer",
+        "default": 680,
+        "min": 280,
+        "max": 2000
+      }
+    },
+    "InteractionParams": {
+      "min_zoom": {
+        "type": "number",
+        "default": 0.15,
+        "min": 0.05,
+        "max": 4
+      },
+      "max_zoom": {
+        "type": "number",
+        "default": 3,
+        "min": 0.1,
+        "max": 8
+      },
+      "pan": {
+        "type": "boolean",
+        "default": true
+      },
+      "selection": {
+        "type": "boolean",
+        "default": true
+      },
+      "connectable": {
+        "type": "boolean",
+        "default": true
+      }
+    },
+    "ViewportParams": {
+      "x": {
+        "type": "number",
+        "default": 0,
+        "min": -1000000,
+        "max": 1000000
+      },
+      "y": {
+        "type": "number",
+        "default": 0,
+        "min": -1000000,
+        "max": 1000000
+      },
+      "zoom": {
+        "type": "number",
+        "default": 1,
+        "min": 0.05,
+        "max": 8
+      }
+    }
+  }
+}
