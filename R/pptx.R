@@ -59,7 +59,7 @@
   transform <- if(a[3] %in% c(0,2)&&g$routing!='straight')xfrm(x+(dx-dy)/2,y+(dy-dx)/2,dy,dx,paste0(' rot="5400000"',if(b[2]<a[2])' flipH="1"' else '',if(b[1]>=a[1])' flipV="1"' else '')) else xfrm(x,y,dx,dy,extra)
   props <- paste0(transform,'<a:prstGeom prst="',c(straight='line',orthogonal='bentConnector3',curve='curvedConnector3')[[g$routing]],'"><a:avLst/></a:prstGeom><a:ln w="',emu(s$width),'">',fill(first(s$color,theme$accent),s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$dash]],'"/>',markers,'</a:ln>')
   result <- paste0('<p:cxnSp>',cnv,'<p:spPr>',props,'</p:spPr></p:cxnSp>')
-  if(nzchar(e$label))result <- paste0(result,'<p:sp>',nv('sp',nextid(),paste0('DE edge label ',.de_key(e$id))),'<p:spPr>',xfrm((a[1]+b[1])/2-origin[1]-100,(a[2]+b[2])/2-origin[2]-15,200,30),'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>',text(e$label,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),opacity=s$opacity),'</p:sp>')
+  if(nzchar(e$label))result <- paste0(result,'<p:sp>',nv('sp',nextid(),paste0('DE edge label ',.de_key(e$id))),'<p:spPr>',xfrm((a[1]+b[1])/2-origin[1]-100+g$label_offset_x,(a[2]+b[2])/2-origin[2]-15+g$label_offset_y,200,30),'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>',text(e$label,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),opacity=s$opacity),'</p:sp>')
   result
  }
  contents <- function(parent=NULL){origin <- if(is.null(parent))c(minx,miny) else world[[parent]];result <- '';children <- Filter(function(n)identical(if(is.null(n$NodeParams$parent))NULL else .de_key(n$NodeParams$parent),parent),d$nodes)

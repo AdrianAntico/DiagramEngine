@@ -5,7 +5,7 @@ Discover returns actual installed signatures. Python imports diagramengine; R us
 ## NodeParams
 
 ```python
-NodeParams(x: float | None = None, y: float | None = None, width: float = 180, height: float = 90, shape: str = 'roundrect', parent: str | int | None = None, z_index: int = 0) -> None
+NodeParams(x: float | None = None, y: float | None = None, width: float = 180, height: float = 90, shape: Literal['rectangle', 'roundrect', 'ellipse', 'diamond', 'note', 'group', 'image'] = 'roundrect', parent: str | int | None = None, z_index: int = 0) -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
@@ -21,7 +21,7 @@ NodeParams(x: float | None = None, y: float | None = None, width: float = 180, h
 ## NodeStyleParams
 
 ```python
-NodeStyleParams(fill: str | None = None, color: str | None = None, border_color: str | None = None, border_width: float = 1.5, border_style: str = 'solid', font_size: float = 14, font_family: str | None = None, font_weight: int = 600, opacity: float = 1, shadow: bool = True, radius: float = 12) -> None
+NodeStyleParams(fill: str | None = None, color: str | None = None, border_color: str | None = None, border_width: float = 1.5, border_style: Literal['solid', 'dashed', 'dotted'] = 'solid', font_size: float = 14, font_family: str | None = None, font_weight: int = 600, opacity: float = 1, shadow: bool = True, radius: float = 12) -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
@@ -41,7 +41,7 @@ NodeStyleParams(fill: str | None = None, color: str | None = None, border_color:
 ## EdgeParams
 
 ```python
-EdgeParams(direction: str = 'directed', routing: str = 'curve', arrowhead: str = 'triangle', arrow_size: float = 8, source_port: str | None = None, target_port: str | None = None, z_index: int = 0) -> None
+EdgeParams(direction: Literal['directed', 'undirected', 'bidirectional'] = 'directed', routing: Literal['curve', 'straight', 'orthogonal'] = 'curve', arrowhead: Literal['triangle', 'arrow', 'circle', 'none'] = 'triangle', arrow_size: float = 8, source_port: str | None = None, target_port: str | None = None, z_index: int = 0, label_offset_x: float = 0, label_offset_y: float = 0) -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
@@ -53,11 +53,13 @@ EdgeParams(direction: str = 'directed', routing: str = 'curve', arrowhead: str =
 | `source_port` | string or null | `None` |  |
 | `target_port` | string or null | `None` |  |
 | `z_index` | integer | `0` | -1000 / 1000 |
+| `label_offset_x` | number | `0` | -1000000 / 1000000 |
+| `label_offset_y` | number | `0` | -1000000 / 1000000 |
 
 ## EdgeStyleParams
 
 ```python
-EdgeStyleParams(color: str | None = None, width: float = 2, dash: str = 'solid', font_size: float = 12, font_family: str | None = None, opacity: float = 1) -> None
+EdgeStyleParams(color: str | None = None, width: float = 2, dash: Literal['solid', 'dashed', 'dotted'] = 'solid', font_size: float = 12, font_family: str | None = None, opacity: float = 1) -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
@@ -72,7 +74,7 @@ EdgeStyleParams(color: str | None = None, width: float = 2, dash: str = 'solid',
 ## ImageParams
 
 ```python
-ImageParams(src: str = '', alt: str = '', fit: str = 'contain') -> None
+ImageParams(src: str = '', alt: str = '', fit: Literal['contain', 'cover'] = 'contain') -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
@@ -84,7 +86,7 @@ ImageParams(src: str = '', alt: str = '', fit: str = 'contain') -> None
 ## Port
 
 ```python
-Port(id: str, side: str = 'right', offset: float = 0.5, label: str = '', direction: str = 'both') -> None
+Port(id: str, side: Literal['left', 'right', 'top', 'bottom'] = 'right', offset: float = 0.5, label: str = '', direction: Literal['input', 'output', 'both'] = 'both') -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
@@ -98,7 +100,7 @@ Port(id: str, side: str = 'right', offset: float = 0.5, label: str = '', directi
 ## ThemeParams
 
 ```python
-ThemeParams(mode: str = 'paper', accent: str | None = None, background: str | None = None, foreground: str | None = None, muted: str | None = None, grid_color: str | None = None, font_family: str = 'Inter,system-ui,sans-serif', node_background: str | None = None, selection_color: str | None = None) -> None
+ThemeParams(mode: Literal['paper', 'ink'] = 'paper', accent: str | None = None, background: str | None = None, foreground: str | None = None, muted: str | None = None, grid_color: str | None = None, font_family: str = 'Inter,system-ui,sans-serif', node_background: str | None = None, selection_color: str | None = None) -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
@@ -116,7 +118,7 @@ ThemeParams(mode: str = 'paper', accent: str | None = None, background: str | No
 ## LayoutParams
 
 ```python
-LayoutParams(algorithm: str = 'dagre', direction: str = 'LR', gap: float = 40, rank_gap: float = 80, columns: int = 3, snap: bool = True, grid: float = 20, fit_groups: bool = True, padding: float = 28, header: float = 40) -> None
+LayoutParams(algorithm: Literal['dagre', 'grid'] = 'dagre', direction: Literal['LR', 'TB', 'RL', 'BT'] = 'LR', gap: float = 40, rank_gap: float = 80, columns: int = 3, snap: bool = True, grid: float = 20, fit_groups: bool = True, padding: float = 28, header: float = 40) -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
@@ -226,7 +228,7 @@ Open(source)
 ## Code
 
 ```python
-Code(document, language='python')
+Code(document, language='python', mode='concise')
 ```
 
 ## Render

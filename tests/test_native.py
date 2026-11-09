@@ -11,7 +11,7 @@ class NativeTests(unittest.TestCase):
         self.d=Diagram([Node(1,"number"),Node("1","text",metadata={"precision":"1.0000000000000002","tiny":0.0000000000000002})],[Edge("e",1,"1")],id=0)
     def test_authoring2_parameters(self):
         d=Diagram([Node('a',NodeStyleParams=NodeStyleParams(radius=22))],ThemeParams=ThemeParams(node_background='#123456',selection_color='#abcdef'),LayoutParams=LayoutParams(fit_groups=False,padding=36,header=48),EditorParams=EditorParams(palette=False,grid_visible=False,guides=False))
-        self.assertEqual(d['version'],2)
+        self.assertEqual(d['version'],3)
         self.assertEqual(Open(d),d)
         ns={};exec(Code(d),ns);self.assertEqual(ns['diagram'],d)
         self.assertIn('radius',Discover('NodeStyleParams')['NodeStyleParams'])
@@ -26,6 +26,21 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(old,original);self.assertEqual(new,self.d)
         del old['nodes'][0]['NodeParams']['width']
         with self.assertRaises(ValueError):Open(old)
+    def test_codegen_modes_exact_and_geometry(self):
+        d=Diagram([Node('a','',NodeParams=NodeParams(x=0,y=0),NodeStyleParams=NodeStyleParams(fill='#ffffff')),Node('b','λ',metadata={'ulp':1.0000000000000002,'object':{},'array':[]})],[Edge('e','a','b','caption',EdgeParams=EdgeParams(label_offset_x=13.25,label_offset_y=-7.5))],ThemeParams=ThemeParams(mode='ink'))
+        for mode in ['concise','complete']:
+            scope={};exec(Code(d,mode=mode),scope);self.assertEqual(scope['diagram'],d)
+        concise=Code(d);self.assertNotIn('ImageParams',concise);self.assertIn("fill='#ffffff'",concise);self.assertIn('x=0',concise)
+        self.assertLess(len(concise),len(Code(d,mode='complete')))
+        with self.assertRaisesRegex(ValueError,'Code mode'):Code(d,mode='invalid')
+    def test_v2_caption_migration(self):
+        old=copy.deepcopy(self.d);old['version']=2
+        for e in old['edges']:
+            del e['EdgeParams']['label_offset_x'];del e['EdgeParams']['label_offset_y']
+        prior=copy.deepcopy(old);self.assertEqual(Open(old),self.d);self.assertEqual(old,prior)
+    def test_discovery_exposes_enum_choices(self):
+        self.assertIn('orthogonal',Discover('EdgeParams')['EdgeParams'])
+        self.assertIn('diamond',Discover('NodeParams')['NodeParams'])
     def test_typed_identity(self):self.assertEqual(Inspect(self.d)["nodes"],[1,"1"]);self.assertEqual(self.d["id"],0)
     def test_readable_python(self):
         scope={};exec(Code(self.d),scope);self.assertEqual(scope['diagram'],self.d);self.assertNotIn('json.loads',Code(self.d))

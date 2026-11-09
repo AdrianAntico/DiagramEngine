@@ -655,3 +655,7 @@ svg.react-flow__connectionline {
 @container(max-width:650px){.de-header>div:last-child{max-width:none}.de-header button{flex-shrink:0}.de-app .react-flow__minimap{width:100px;height:64px}}
 
 .de-node-label{pointer-events:auto;user-select:none}
+
+.de-edge-label{cursor:move;user-select:none}.de-edge-label:focus-visible{outline:2px solid var(--de-selection);outline-offset:3px}.de-shape-diamond>.de-node-label{max-width:70%}
+
+.de-shape-group>.de-node-label,.react-flow__node .react-flow__resize-control{pointer-events:auto}

@@ -89,7 +89,7 @@ def _positions(d,old=None):
             else:g['x'],g['y']=(i%d['LayoutParams']['columns'])*220,(i//d['LayoutParams']['columns'])*150
     return d
 def _validate(d):
-    if not isinstance(d,dict) or set(d)!={'format','version','id','title','nodes','edges','metadata',*['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']} or d['format']!='DiagramEngine' or type(d['version']) is not int or d['version']!=2:_fail('Invalid native diagram envelope')
+    if not isinstance(d,dict) or set(d)!={'format','version','id','title','nodes','edges','metadata',*['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']} or d['format']!='DiagramEngine' or type(d['version']) is not int or d['version']!=3:_fail('Invalid native diagram envelope')
     _id(d['id']);_data(d)
     if not isinstance(d['metadata'],dict):_fail('Diagram metadata must be an object')
     if not isinstance(d['title'],str):_fail('Title must be text')
@@ -137,7 +137,7 @@ def _validate(d):
 
 def Diagram(nodes=(),edges=(),id=None,title='Untitled diagram',ThemeParams=None,LayoutParams=None,EditorParams=None,InteractionParams=None,ViewportParams=None,metadata=None):
     """Create from typed elements or prepared Polars tables. No layout is rerun implicitly."""
-    d={'format':'DiagramEngine','version':2,'id':id if id is not None else 'diagram-'+uuid4().hex,'title':title,'nodes':_table(nodes,'node'),'edges':_table(edges,'edge'),'metadata':deepcopy({} if metadata is None else metadata)}
+    d={'format':'DiagramEngine','version':3,'id':id if id is not None else 'diagram-'+uuid4().hex,'title':title,'nodes':_table(nodes,'node'),'edges':_table(edges,'edge'),'metadata':deepcopy({} if metadata is None else metadata)}
     for name,value in [('ThemeParams',ThemeParams),('LayoutParams',LayoutParams),('EditorParams',EditorParams),('InteractionParams',InteractionParams),('ViewportParams',ViewportParams)]:d[name]=_config(value if value is not None else globals()[name](),name)
     return _validate(_positions(d))
 def Inspect(document,target=None,kind='node'):
@@ -216,11 +216,16 @@ def _upgrade(d):
     if isinstance(d,dict) and d.get('format')=='DiagramEngine' and d.get('version')==1:
         fields={'NodeStyleParams': ['radius'], 'ThemeParams': ['node_background', 'selection_color'], 'LayoutParams': ['fit_groups', 'padding', 'header'], 'EditorParams': ['palette', 'grid_visible', 'guides']}
         for name,keys in fields.items():
-            records=[n.get(name) for n in d.get('nodes',[])] if name=='NodeStyleParams' else [d.get(name)]
+            records=[n.get(name) for n in d.get('nodes',[]) if isinstance(n,dict)] if name=='NodeStyleParams' else [d.get(name)]
             for value in records:
                 if isinstance(value,dict):
                     for key in keys:value.setdefault(key,deepcopy(_SCHEMA['params'][name][key]['default']))
         d['version']=2
+    if isinstance(d,dict) and d.get('format')=='DiagramEngine' and d.get('version')==2:
+        for e in (d.get('edges') if isinstance(d.get('edges'),list) else []):
+            if isinstance(e,dict) and isinstance(e.get('EdgeParams'),dict):
+                for k in ['label_offset_x','label_offset_y']:e['EdgeParams'].setdefault(k,0)
+        d['version']=3
     return d
 
 def Open(source):
@@ -244,27 +249,44 @@ def _literal(v,language):
     if isinstance(v,dict) and not v:return 'structure(list(), names=character())'
     if isinstance(v,list):return 'list('+', '.join(_literal(x,language) for x in v)+')'
     return 'list('+', '.join(_literal(k,language)+' = '+_literal(x,language) for k,x in v.items())+')'
-def Code(document,language='python'):
-    """Readable public constructors, including every persistent field; no opaque model blob."""
+def Code(document,language='python',mode='concise'):
+    """Generate executable public constructors; concise omits equal defaults, complete lists all fields."""
     d=Open(document)
     if language not in ('python','r'):_fail('Code language is python or r')
-    eq='=' if language=='python' else ' = ';seq=lambda x:'['+', '.join(x)+']' if language=='python' else 'list('+', '.join(x)+')'
-    param=lambda name,value:name+'('+', '.join(k+eq+_literal(v,language) for k,v in value.items())+')'
-    node=[]
+    if mode not in ('concise','complete'):_fail('Code mode is concise or complete')
+    full=mode=='complete';eq='=' if language=='python' else ' = '
+    lit=lambda v:_literal(v,language)
+    pair=lambda k,v:k+eq+lit(v)
+    def param(name,value):
+        fields=[pair(k,v) for k,v in value.items() if full or _SCHEMA['params'][name][k].get('required') or v!=_SCHEMA['params'][name][k]['default']]
+        return name+'('+', '.join(fields)+')' if fields else None
+    def config(fields,names,value):
+        for name in names:
+            rendered=param(name,value[name])
+            if rendered is not None:fields.append(name+eq+rendered)
+    def seq(values):
+        return ('[' if language=='python' else 'list(')+('\n    '+',\n    '.join(values)+'\n  ' if values else '')+(']' if language=='python' else ')')
+    def call(name,fields):
+        line=name+'('+', '.join(fields)+')'
+        return line if len(line)<=110 else name+'(\n      '+',\n      '.join(fields)+'\n    )'
+    nodes=[]
     for n in d['nodes']:
-        fields=['id'+eq+_literal(n['id'],language),'label'+eq+_literal(n['label'],language)]
-        fields += [name+eq+param(name,n[name]) for name in ['NodeParams','NodeStyleParams','ImageParams']]
-        fields += ['ports'+eq+seq([param('Port',p) for p in n['ports']]),'metadata'+eq+_literal(n['metadata'],language)]
-        node.append('Node(\n      '+',\n      '.join(fields)+'\n    )')
-    edge=[]
+        fields=[pair('id',n['id'])]
+        if full or n['label']:fields.append(pair('label',n['label']))
+        config(fields,['NodeParams','NodeStyleParams','ImageParams'],n)
+        if full or n['ports']:fields.append('ports'+eq+('[' if language=='python' else 'list(')+', '.join(param('Port',p) for p in n['ports'])+(']' if language=='python' else ')'))
+        if full or n['metadata']:fields.append(pair('metadata',n['metadata']))
+        nodes.append(call('Node',fields))
+    edges=[]
     for n in d['edges']:
-        fields=[k+eq+_literal(n[k],language) for k in ['id','source','target','label']]
-        fields += [name+eq+param(name,n[name]) for name in ['EdgeParams','EdgeStyleParams']]
-        fields += ['metadata'+eq+_literal(n['metadata'],language)]
-        edge.append('Edge(\n      '+',\n      '.join(fields)+'\n    )')
-    args=['nodes'+eq+seq(node),'edges'+eq+seq(edge),'id'+eq+_literal(d['id'],language),'title'+eq+_literal(d['title'],language)]
-    args += [name+eq+param(name,d[name]) for name in ['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']]
-    args += ['metadata'+eq+_literal(d['metadata'],language)]
+        fields=[pair(k,n[k]) for k in ['id','source','target']]
+        if full or n['label']:fields.append(pair('label',n['label']))
+        config(fields,['EdgeParams','EdgeStyleParams'],n)
+        if full or n['metadata']:fields.append(pair('metadata',n['metadata']))
+        edges.append(call('Edge',fields))
+    args=['nodes'+eq+seq(nodes),'edges'+eq+seq(edges),pair('id',d['id']),pair('title',d['title'])]
+    config(args,['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams'],d)
+    if full or d['metadata']:args.append(pair('metadata',d['metadata']))
     return ('from diagramengine import *\n\ndiagram = ' if language=='python' else 'library(DiagramEngine)\n\ndiagram <- ')+'Diagram(\n  '+',\n  '.join(args)+'\n)\n'
 class ComponentHTML:
     def __init__(self,html):self.html=html

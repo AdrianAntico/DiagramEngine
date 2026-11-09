@@ -11,3 +11,4 @@
 ^tests/.*[.]py$
 ^tests/__pycache__$
 ^[.]gitattributes$
+^[.]git$

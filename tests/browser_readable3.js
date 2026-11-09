@@ -1,0 +1,10 @@
+async page => {
+ const state=()=>page.evaluate(()=>document.querySelector('[data-de-mount]').diagramEngine.Inspect());
+ await page.getByRole('button',{name:'Fit labels',exact:true}).click();await page.getByRole('button',{name:'Arrange',exact:true}).click();await page.getByRole('button',{name:'Fit',exact:true}).click();
+ await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+ const label=page.locator('.de-edge-label').first();await label.dblclick();await page.getByRole('textbox',{name:'Direct label',exact:true}).fill('Caption edited through native dialog');await page.getByRole('button',{name:'Save label',exact:true}).click();
+ const before=await state(),l=page.locator('.de-edge-label').filter({hasText:'Caption edited through native dialog'}),b=await l.evaluate(e=>e.getBoundingClientRect().toJSON());await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();await page.mouse.move(b.x+b.width/2+32,b.y+b.height/2-20,{steps:10});await page.mouse.up();
+ await page.waitForFunction(rev=>document.querySelector('[data-de-mount]').diagramEngine.Inspect().revision>rev,before.revision);const moved=await state();if(JSON.stringify(moved.document.nodes)!==JSON.stringify(before.document.nodes))throw Error('Caption drag changed nodes');if(JSON.stringify(moved.document.edges)===JSON.stringify(before.document.edges))throw Error('Caption drag did not commit');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();const undo=await state();if(JSON.stringify(undo.document)!==JSON.stringify(before.document))throw Error('Undo lost exact state');await page.getByRole('button',{name:'Redo',exact:true}).click();const redo=await state();if(JSON.stringify(redo.document)!==JSON.stringify(moved.document))throw Error('Redo lost exact state');
+ return await page.evaluate(()=>{const a=document.querySelector('[data-de-mount]').diagramEngine;return{document:a.Save(),concise:a.Code('python'),complete:a.Code('python','complete'),rConcise:a.Code('r'),rComplete:a.Code('r','complete')};});
+}

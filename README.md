@@ -2,11 +2,36 @@
 
 Create diagrams in R or Python, edit them visually, and export readable code that reconstructs the edited result.
 
-![Installed DiagramEngine 2.0 architecture editor](docs/images/authoring-architecture.png)
+![Installed DiagramEngine architecture editor](docs/images/hierarchy-3-panel.png)
 
 A standalone React Flow editor with typed nodes, connections, nested containers, ports, geometry, styles and metadata. Drag, resize, connect, inspect, group, arrange, undo and save directly in the canvas. The same native document powers both language packages and browser editing.
 
-[Quick start](#quick-start) | [Visual editing](#visual-editing) | [Code round trips](#code-round-trips) | [API reference](docs/API.md) | [Embedding](docs/CONTRACT.md#retained-editing) | [Qualification](docs/qualification/AUTHORING-2.md) | [Limits](#current-limits)
+[Quick start](#quick-start) | [Visual editing](#visual-editing) | [Code round trips](#code-round-trips) | [API reference](docs/API.md) | [Embedding](docs/CONTRACT.md#retained-editing) | [Qualification](docs/qualification/PRODUCT-EXCELLENCE-3.md) | [Limits](#current-limits)
+
+## Readable code and assisted layout
+
+`Code(diagram)` now returns concise public constructors. It omits equal defaults while keeping exact identities, manual geometry, inheritance choices, ports, metadata and overrides. Use `Code(diagram, mode="complete")` for an explicit listing of every field. Both modes reconstruct the same native document. The editor's Code mode selector controls its preview and source downloads.
+
+Choose **Fit labels** to enlarge selected nodes (including a selected group's descendants) for their text, then **Arrange** to place them. These are explicit geometry changes; ordinary updates preserve manual positions. Dagre receives measured caption sizes. Caption offsets are stored in `EdgeParams(label_offset_x=..., label_offset_y=...)`: drag a caption to move it, double-click to edit its text, or use the inspector. Offsets follow the route midpoint and survive code export, Save/Open and native PowerPoint export. Native Office routes still approximate browser routes.
+
+## Substantial examples
+
+These are installed, browser-edited diagrams. Each self-contained program reconstructs the edited native document and exports HTML plus editable PowerPoint. Supplied workflow relationships are illustrative, not scientific findings.
+
+| Example | Python | R |
+|---|---|---|
+| Publication service architecture | [Program](examples/architecture-3.py) | [Program](examples/architecture-3.R) |
+| Review, revision and publication flow | [Program](examples/process-3.py) | [Program](examples/process-3.R) |
+| Nested product capability map | [Program](examples/hierarchy-3.py) | [Program](examples/hierarchy-3.R) |
+| Dense delivery dependencies | [Program](examples/dependency-3.py) | [Program](examples/dependency-3.R) |
+
+<details><summary>Architecture, process and dependency editor screenshots</summary>
+
+![Architecture editor](docs/images/architecture-3-panel.png)
+![Process editor](docs/images/process-3-panel.png)
+![Dependency editor](docs/images/dependency-3-panel.png)
+
+</details>
 
 ## Visual authoring 2.0
 

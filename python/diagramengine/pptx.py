@@ -95,7 +95,7 @@ def export_pptx(d,path):
         props=transform+'<a:prstGeom prst="'+{'straight':'line','orthogonal':'bentConnector3','curve':'curvedConnector3'}[g['routing']]+'"><a:avLst/></a:prstGeom><a:ln w="'+_emu(s['width'])+'">'+_fill(s['color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['dash']]+'"/>'+markers+'</a:ln>'
         result='<p:cxnSp>'+nv+'<p:spPr>'+props+'</p:spPr></p:cxnSp>'
         if e['label']:
-            labelid=nextid();result+='<p:sp>'+_nv('sp',labelid,'DE edge label '+_key(e['id']))+'<p:spPr>'+_xfrm((x1+x2)/2-origin[0]-100,(y1+y2)/2-origin[1]-15,200,30)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(e['label'],s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],opacity=s['opacity'])+'</p:sp>'
+            labelid=nextid();result+='<p:sp>'+_nv('sp',labelid,'DE edge label '+_key(e['id']))+'<p:spPr>'+_xfrm((x1+x2)/2-origin[0]-100+g['label_offset_x'],(y1+y2)/2-origin[1]-15+g['label_offset_y'],200,30)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(e['label'],s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],opacity=s['opacity'])+'</p:sp>'
         return result
     def contents(parent=None):
         origin=world[parent] if parent is not None else (minx,miny);result=''

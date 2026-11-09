@@ -1,5 +1,6 @@
 """Typed public configuration generated from schema.json by tools/build_params.py."""
 from dataclasses import dataclass
+from typing import Literal
 
 @dataclass(frozen=True)
 class NodeParams:
@@ -7,7 +8,7 @@ class NodeParams:
     y: float | None = None
     width: float = 180
     height: float = 90
-    shape: str = 'roundrect'
+    shape: Literal['rectangle', 'roundrect', 'ellipse', 'diamond', 'note', 'group', 'image'] = 'roundrect'
     parent: str | int | None = None
     z_index: int = 0
 
@@ -17,7 +18,7 @@ class NodeStyleParams:
     color: str | None = None
     border_color: str | None = None
     border_width: float = 1.5
-    border_style: str = 'solid'
+    border_style: Literal['solid', 'dashed', 'dotted'] = 'solid'
     font_size: float = 14
     font_family: str | None = None
     font_weight: int = 600
@@ -27,19 +28,21 @@ class NodeStyleParams:
 
 @dataclass(frozen=True)
 class EdgeParams:
-    direction: str = 'directed'
-    routing: str = 'curve'
-    arrowhead: str = 'triangle'
+    direction: Literal['directed', 'undirected', 'bidirectional'] = 'directed'
+    routing: Literal['curve', 'straight', 'orthogonal'] = 'curve'
+    arrowhead: Literal['triangle', 'arrow', 'circle', 'none'] = 'triangle'
     arrow_size: float = 8
     source_port: str | None = None
     target_port: str | None = None
     z_index: int = 0
+    label_offset_x: float = 0
+    label_offset_y: float = 0
 
 @dataclass(frozen=True)
 class EdgeStyleParams:
     color: str | None = None
     width: float = 2
-    dash: str = 'solid'
+    dash: Literal['solid', 'dashed', 'dotted'] = 'solid'
     font_size: float = 12
     font_family: str | None = None
     opacity: float = 1
@@ -48,19 +51,19 @@ class EdgeStyleParams:
 class ImageParams:
     src: str = ''
     alt: str = ''
-    fit: str = 'contain'
+    fit: Literal['contain', 'cover'] = 'contain'
 
 @dataclass(frozen=True)
 class Port:
     id: str
-    side: str = 'right'
+    side: Literal['left', 'right', 'top', 'bottom'] = 'right'
     offset: float = 0.5
     label: str = ''
-    direction: str = 'both'
+    direction: Literal['input', 'output', 'both'] = 'both'
 
 @dataclass(frozen=True)
 class ThemeParams:
-    mode: str = 'paper'
+    mode: Literal['paper', 'ink'] = 'paper'
     accent: str | None = None
     background: str | None = None
     foreground: str | None = None
@@ -72,8 +75,8 @@ class ThemeParams:
 
 @dataclass(frozen=True)
 class LayoutParams:
-    algorithm: str = 'dagre'
-    direction: str = 'LR'
+    algorithm: Literal['dagre', 'grid'] = 'dagre'
+    direction: Literal['LR', 'TB', 'RL', 'BT'] = 'LR'
     gap: float = 40
     rank_gap: float = 80
     columns: int = 3

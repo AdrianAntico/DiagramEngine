@@ -1,6 +1,6 @@
 {
   "format": "DiagramEngine",
-  "version": 2,
+  "version": 3,
   "params": {
     "NodeParams": {
       "x": {
@@ -169,6 +169,18 @@
         "default": 0,
         "min": -1000,
         "max": 1000
+      },
+      "label_offset_x": {
+        "type": "number",
+        "default": 0,
+        "min": -1000000,
+        "max": 1000000
+      },
+      "label_offset_y": {
+        "type": "number",
+        "default": 0,
+        "min": -1000000,
+        "max": 1000000
       }
     },
     "EdgeStyleParams": {

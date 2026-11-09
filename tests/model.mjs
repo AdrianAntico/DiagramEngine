@@ -3,7 +3,7 @@ import {writeFile,readFile} from 'node:fs/promises';
 import os from 'node:os';import path from 'node:path';import assert from 'node:assert/strict';
 const result=await build({entryPoints:['js/model.js'],bundle:true,platform:'node',format:'esm',write:false});const temp=path.join(os.tmpdir(),'diagramengine-model-'+process.pid+'.mjs');await writeFile(temp,result.outputFiles[0].text);const m=await import('file:///'+temp.replaceAll('\\','/'));
 const d=m.parseJSON(await readFile(process.argv[2],'utf8'));assert.throws(()=>m.parseData('{"supplied":1,"supplied":2}'));assert.deepEqual(m.parseJSON(JSON.stringify(d)),d);
-assert.throws(()=>m.parseJSON(JSON.stringify(d).replace('"version":2','"version":2,"version":2')));
+assert.throws(()=>m.parseJSON(JSON.stringify(d).replace('"version":3','"version":3,"version":3')));
 const grouped=m.group(d,[1,'1'],'newgroup');m.validate(grouped);const world=m.positions(d),other=m.positions(grouped);for(const id of [1,'1'])assert.deepEqual(world.get(m.key(id)),other.get(m.key(id)));
 const ungrouped=m.ungroup(grouped,['newgroup']);for(const id of [1,'1'])assert.deepEqual(world.get(m.key(id)),m.positions(ungrouped).get(m.key(id)));
 const doubled=m.duplicate(d,['system']);assert.equal(doubled.nodes.length,d.nodes.length+4);assert.equal(doubled.edges.length,d.edges.length*2);
@@ -12,7 +12,7 @@ assert.throws(()=>m.align(d,[1,'1'],'diagonal'));assert.throws(()=>m.update(d,{t
 console.log(JSON.stringify({nativeValidation:true,duplicateKeyRefusal:true,groupUngroupWorldCoordinatesExact:true,nestedDuplicate:true,explicitLayout:true,unknownAlignmentRefusal:true}));
 
 // Authoring 2: migration, bottom-up containment, partial layout, clipboard.
-assert.equal(d.version,2);
+assert.equal(d.version,3);
 for(const n of laid.nodes.filter(n=>n.NodeParams.parent!==null)){
  const parent=laid.nodes.find(g=>m.key(g.id)===m.key(n.NodeParams.parent));
  assert.ok(n.NodeParams.x>=0&&n.NodeParams.y>=0);
@@ -28,3 +28,5 @@ for(const n of pasted.document.nodes.slice(d.nodes.length))assert.ok(!d.nodes.so
 assert.deepEqual(d.nodes.map(n=>n.metadata),pasted.document.nodes.slice(0,d.nodes.length).map(n=>n.metadata));
 assert.deepEqual(m.defaultSides('TB'),['bottom','top']);
 console.log(JSON.stringify({groupContainment:true,repeatLayoutStable:true,fitPreservesLeafWorldPositions:true,clipboardFreshIds:true}));
+
+assert.throws(()=>m.code(d,'python','typo'));assert.ok(m.code(d,'python','concise').length<m.code(d,'python','complete').length);

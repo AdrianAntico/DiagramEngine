@@ -71,7 +71,7 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
 .de_validate <- function(d) {
  expected <- c("format","version","id","title","nodes","edges","metadata","ThemeParams","LayoutParams","EditorParams","InteractionParams","ViewportParams")
  .de_data(d)
- if(!is.list(d)||!setequal(names(d),expected)||!identical(d$format,"DiagramEngine")||!is.numeric(d$version)||length(d$version)!=1L||d$version!=2).de_fail("Invalid native diagram envelope")
+ if(!is.list(d)||!setequal(names(d),expected)||!identical(d$format,"DiagramEngine")||!is.numeric(d$version)||length(d$version)!=1L||d$version!=3).de_fail("Invalid native diagram envelope")
  .de_id(d$id);if(!is.list(d$metadata)||is.null(names(d$metadata))).de_fail("Metadata is a named JSON object");if(!is.character(d$title)||length(d$title)!=1L).de_fail("Title must be text")
  for(name in c("ThemeParams","LayoutParams","EditorParams","InteractionParams","ViewportParams")) .de_record(d[[name]],name)
  if(d$InteractionParams$min_zoom>d$ViewportParams$zoom||d$InteractionParams$max_zoom<d$ViewportParams$zoom).de_fail("Viewport zoom outside interaction range")
@@ -111,7 +111,7 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
 }
 Diagram <- function(nodes=list(),edges=list(),id=NULL,title="Untitled diagram",ThemeParams=NULL,LayoutParams=NULL,EditorParams=NULL,InteractionParams=NULL,ViewportParams=NULL,metadata=NULL) {
  if(is.null(id))id <- basename(tempfile("diagram-"))
- d <- list(format="DiagramEngine",version=2L,id=id,title=title,nodes=.de_table(nodes,"node"),edges=.de_table(edges,"edge"),metadata=.de_map(metadata))
+ d <- list(format="DiagramEngine",version=3L,id=id,title=title,nodes=.de_table(nodes,"node"),edges=.de_table(edges,"edge"),metadata=.de_map(metadata))
  values <- list(ThemeParams=ThemeParams,LayoutParams=LayoutParams,EditorParams=EditorParams,InteractionParams=InteractionParams,ViewportParams=ViewportParams)
  for(name in names(values))d[[name]] <- .de_config(if(is.null(values[[name]]))getExportedValue("DiagramEngine",name)() else values[[name]],name)
  .de_validate(.de_positions(d))
@@ -200,6 +200,9 @@ Save <- function(document,path){writeLines(enc2utf8(.de_json(Open(document))),pa
   add <- function(value,name){if(is.list(value))for(k in additions[[name]])if(!k %in% names(value))value[k] <- list(.de_schema()$params[[name]][[k]]$default);value}
   for(name in names(additions))if(name=="NodeStyleParams")d$nodes <- lapply(d$nodes,function(n){n[[name]] <- add(n[[name]],name);n}) else d[[name]] <- add(d[[name]],name)
   d$version <- 2L
+ }
+ if(is.list(d)&&identical(d$format,"DiagramEngine")&&is.numeric(d$version)&&length(d$version)==1L&&d$version==2){
+  d$edges <- lapply(d$edges,function(e){if(is.list(e)&&is.list(e$EdgeParams))for(k in c("label_offset_x","label_offset_y"))if(!k %in% names(e$EdgeParams))e$EdgeParams[k] <- list(0);e});d$version <- 3L
  };d
 }
 Open <- function(source){if(is.list(source))return(.de_validate(.de_upgrade(source)));if(!is.character(source)||length(source)!=1L||!file.exists(source)).de_fail("Open requires a native value or existing file");.de_validate(.de_upgrade(jsonlite::fromJSON(paste(readLines(source,encoding="UTF-8",warn=FALSE),collapse="\n"),simplifyVector=FALSE)))}
@@ -215,14 +218,21 @@ Open <- function(source){if(is.list(source))return(.de_validate(.de_upgrade(sour
  raw <- gsub(paste0(intToUtf8(92),"/"),"/",as.character(jsonlite::toJSON(v,auto_unbox=TRUE,digits=NA)),fixed=TRUE)
  paste(vapply(utf8ToInt(enc2utf8(raw)),function(cp)if(cp<128L)intToUtf8(cp) else paste0(intToUtf8(92),if(cp<=65535L)paste0("u",sprintf("%04x",cp)) else paste0("U",sprintf("%08x",cp))),character(1)),collapse="")
 }
-Code <- function(document,language="r") {
- d <- Open(document);if(!language %in% c("r","python")).de_fail("Code language is r or python")
- eq <- if(language=="python")"=" else " = "
- param <- function(name,value)paste0(name,"(",paste(vapply(names(value),function(k)paste0(k,eq,.de_literal(value[[k]],language)),character(1)),collapse=", "),")")
- seq <- function(x)paste0(if(language=="python")"[" else "list(",paste(x,collapse=", "),if(language=="python")"]" else ")")
- ns <- vapply(d$nodes,function(n){a <- vapply(c("id","label"),function(k)paste0(k,eq,.de_literal(n[[k]],language)),character(1));a <- c(a,vapply(c("NodeParams","NodeStyleParams","ImageParams"),function(k)paste0(k,eq,param(k,n[[k]])),character(1)),paste0("ports",eq,seq(vapply(n$ports,function(p)param("Port",p),character(1)))),paste0("metadata",eq,.de_literal(n$metadata,language)));paste0("Node(\n      ",paste(a,collapse=",\n      "),"\n    )")},character(1))
- es <- vapply(d$edges,function(n){a <- vapply(c("id","source","target","label"),function(k)paste0(k,eq,.de_literal(n[[k]],language)),character(1));a <- c(a,vapply(c("EdgeParams","EdgeStyleParams"),function(k)paste0(k,eq,param(k,n[[k]])),character(1)),paste0("metadata",eq,.de_literal(n$metadata,language)));paste0("Edge(\n      ",paste(a,collapse=",\n      "),"\n    )")},character(1))
- args <- c(paste0("nodes",eq,seq(ns)),paste0("edges",eq,seq(es)),paste0("id",eq,.de_literal(d$id,language)),paste0("title",eq,.de_literal(d$title,language)),vapply(c("ThemeParams","LayoutParams","EditorParams","InteractionParams","ViewportParams"),function(k)paste0(k,eq,param(k,d[[k]])),character(1)),paste0("metadata",eq,.de_literal(d$metadata,language)))
+Code <- function(document,language="r",mode="concise") {
+ d <- Open(document)
+ if(!is.character(language)||length(language)!=1L||!language %in% c("r","python")).de_fail("Code language is r or python")
+ if(!is.character(mode)||length(mode)!=1L||!mode %in% c("concise","complete")).de_fail("Code mode is concise or complete")
+ full <- mode=="complete";eq <- if(language=="python")"=" else " = "
+ pair <- function(k,v)paste0(k,eq,.de_literal(v,language))
+ param <- function(name,value){fields <- names(value);if(!full)fields <- fields[vapply(fields,function(k)isTRUE(.de_schema()$params[[name]][[k]]$required)||!isTRUE(all.equal(value[[k]],.de_schema()$params[[name]][[k]]$default,tolerance=0,check.attributes=FALSE)),logical(1))];if(!length(fields))return(NULL);paste0(name,"(",paste(vapply(fields,function(k)pair(k,value[[k]]),character(1)),collapse=", "),")")}
+ configs <- function(fields,names,value){for(name in names){rendered <- param(name,value[[name]]);if(!is.null(rendered))fields <- c(fields,paste0(name,eq,rendered))};fields}
+ seq <- function(x)paste0(if(language=="python")"[" else "list(",if(length(x))paste0("\n    ",paste(x,collapse=",\n    "),"\n  ") else "",if(language=="python")"]" else ")")
+ call <- function(name,fields){line <- paste0(name,"(",paste(fields,collapse=", "),")");if(nchar(line)<=110L)line else paste0(name,"(\n      ",paste(fields,collapse=",\n      "),"\n    )")}
+ ns <- vapply(d$nodes,function(n){fields <- pair("id",n$id);if(full||nzchar(n$label))fields <- c(fields,pair("label",n$label));fields <- configs(fields,c("NodeParams","NodeStyleParams","ImageParams"),n);if(full||length(n$ports))fields <- c(fields,paste0("ports",eq,if(language=="python")"[" else "list(",paste(vapply(n$ports,function(p)param("Port",p),character(1)),collapse=", "),if(language=="python")"]" else ")"));if(full||length(n$metadata))fields <- c(fields,pair("metadata",n$metadata));call("Node",fields)},character(1))
+ es <- vapply(d$edges,function(n){fields <- vapply(c("id","source","target"),function(k)pair(k,n[[k]]),character(1));if(full||nzchar(n$label))fields <- c(fields,pair("label",n$label));fields <- configs(fields,c("EdgeParams","EdgeStyleParams"),n);if(full||length(n$metadata))fields <- c(fields,pair("metadata",n$metadata));call("Edge",fields)},character(1))
+ args <- c(paste0("nodes",eq,seq(ns)),paste0("edges",eq,seq(es)),pair("id",d$id),pair("title",d$title))
+ args <- configs(args,c("ThemeParams","LayoutParams","EditorParams","InteractionParams","ViewportParams"),d)
+ if(full||length(d$metadata))args <- c(args,pair("metadata",d$metadata))
  paste0(if(language=="python")"from diagramengine import *\n\ndiagram = " else "library(DiagramEngine)\n\ndiagram <- ","Diagram(\n  ",paste(args,collapse=",\n  "),"\n)\n")
 }
 Assets <- function(){read <- function(name)paste(readLines(system.file("assets",name,package="DiagramEngine",mustWork=TRUE),encoding="UTF-8",warn=FALSE),collapse="\n");htmltools::HTML(paste0('<style data-diagramengine-assets="style">',read("style.css"),'</style><script data-diagramengine-assets="runtime">',gsub("</script",paste0("<",intToUtf8(92),"/script"),read("runtime.js"),fixed=TRUE),'</script>'))}
