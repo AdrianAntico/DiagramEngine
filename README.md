@@ -2,11 +2,36 @@
 
 Create diagrams in R or Python, edit them visually, and export readable code that reconstructs the edited result.
 
-![Installed DiagramEngine editor](docs/images/editor-paper.png)
+![Installed DiagramEngine 2.0 architecture editor](docs/images/authoring-architecture.png)
 
 A standalone React Flow editor with typed nodes, connections, nested containers, ports, geometry, styles and metadata. Drag, resize, connect, inspect, group, arrange, undo and save directly in the canvas. The same native document powers both language packages and browser editing.
 
-[Quick start](#quick-start) | [Visual editing](#visual-editing) | [Code round trips](#code-round-trips) | [API reference](docs/API.md) | [Embedding](docs/CONTRACT.md#retained-editing) | [Qualification](docs/qualification/POWERPOINT-PERFORMANCE.md) | [Limits](#current-limits)
+[Quick start](#quick-start) | [Visual editing](#visual-editing) | [Code round trips](#code-round-trips) | [API reference](docs/API.md) | [Embedding](docs/CONTRACT.md#retained-editing) | [Qualification](docs/qualification/AUTHORING-2.md) | [Limits](#current-limits)
+
+## Visual authoring 2.0
+
+Drag a shape onto the canvas or into a container. Double-click a label to edit it. Choose connection endpoints before creating a relationship; default handles follow the requested layout direction. Apply properties keeps the current selection.
+
+Arrange now lays out nested groups from the inside out and fits their bounds. Arrange selection targets sibling nodes; Fit containers preserves their world positions. Copy/paste includes descendants and internal edges with fresh identities. Alignment, equal-gap distribution, visual guides, layering and undo remain explicit authoring operations.
+
+| Installed example | Reproduce in Python | Reproduce in R |
+|---|---|---|
+| Service architecture | [Program](examples/architecture-2.py) | [Program](examples/architecture-2.R) |
+| Review process | [Program](examples/process-2.py) | [Program](examples/process-2.R) |
+| Dependency hierarchy | [Program](examples/hierarchy-2.py) | [Program](examples/hierarchy-2.R) |
+| Analytical workflow | [Program](examples/analytical-workflow-2.py) | [Program](examples/analytical-workflow-2.R) |
+
+<details><summary>See the process, hierarchy and grouped workflow editors</summary>
+
+![Process editor](docs/images/authoring-process.png)
+![Hierarchy editor](docs/images/authoring-hierarchy.png)
+![Analytical workflow editor](docs/images/authoring-workflow.png)
+
+</details>
+
+Use `NodeStyleParams(radius=18)`, `ThemeParams(node_background="#193441", selection_color="#67d9dc")`, `LayoutParams(fit_groups=True, padding=28, header=40)` and `EditorParams(palette=True, grid_visible=True, guides=True)` in Python; use `TRUE` in R. [Discover](docs/API.md) exposes every actual signature. These settings round-trip through code, JSON and the visual inspector.
+
+On a short phone-width browser, Properties opens a scrollable overlay; toggle it to work on the full canvas. Save the edited JSON, then use installed R/Python `Open` and `Export(..., "diagram.pptx")` for native editable PowerPoint. The browser export menu does not generate PowerPoint. [Fidelity limits](docs/POWERPOINT.md) remain explicit; Office edits are not reverse-imported.
 
 ## Quick start
 
@@ -60,7 +85,7 @@ Start with `Diagram()` for a blank canvas. Use **Add node**, then edit its label
 - Arrange explicitly applies Dagre or grid layout. Manual geometry persists until you request a layout change.
 - Pan with right-drag, zoom or Fit, then save the authored viewport.
 - Undo/redo restores structural and property edits. The Properties button keeps the inspector reachable when toolbar preferences change.
-- The inspector scrolls independently. On narrow screens it moves below the canvas.
+- The inspector scrolls independently. On narrow screens it overlays the canvas; toggle Properties to return to the full canvas.
 
 ![A diagram created from a blank canvas](docs/images/editor-ink.png)
 

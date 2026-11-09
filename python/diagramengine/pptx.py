@@ -32,7 +32,7 @@ def export_pptx(d,path):
         raise ValueError('DIAGRAMENGINE: PowerPoint labels must contain XML-compatible text')
     parts=json.loads(Path(__file__).with_name('assets').joinpath('pptx/template.json').read_text(encoding='utf8'))
     t=d['ThemeParams'];ink=t['mode']=='ink'
-    theme={'accent':t['accent'] or ('#67d9dc' if ink else '#087f8c'),'background':t['background'] or ('#10212c' if ink else '#f4f7fb'),'foreground':t['foreground'] or ('#e8f1f7' if ink else '#203448'),'node':'#193441' if ink else '#ffffff','font':t['font_family']}
+    theme={'accent':t['accent'] or ('#67d9dc' if ink else '#087f8c'),'background':t['background'] or ('#10212c' if ink else '#f4f7fb'),'foreground':t['foreground'] or ('#e8f1f7' if ink else '#203448'),'node':t.get('node_background') or ('#193441' if ink else '#ffffff'),'font':t['font_family']}
     nodes={_key(n['id']):n for n in d['nodes']};world={}
     def position(n):
         k=_key(n['id'])
@@ -52,7 +52,8 @@ def export_pptx(d,path):
     def shape(n,x,y,id,group=False):
         g=n['NodeParams'];s=n['NodeStyleParams'];name='DE node '+_key(n['id'])
         geom={'roundrect':'roundRect','rectangle':'rect','ellipse':'ellipse','diamond':'diamond','note':'foldedCorner','group':'rect','image':'rect'}[g['shape']]
-        props=_xfrm(x,y,g['width'],g['height'])+'<a:prstGeom prst="'+geom+'"><a:avLst/></a:prstGeom>'+_fill(s['fill'] or theme['node'],s['opacity'])+'<a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['border_style']]+'"/></a:ln>'
+        adjust='<a:avLst><a:gd name="adj" fmla="val '+str(round(min(.5,s['radius']/min(g['width'],g['height']))*100000))+'"/></a:avLst>' if g['shape']=='roundrect' else '<a:avLst/>'
+        props=_xfrm(x,y,g['width'],g['height'])+'<a:prstGeom prst="'+geom+'">'+adjust+'</a:prstGeom>'+_fill(s['fill'] or theme['node'],s['opacity'])+'<a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['border_style']]+'"/></a:ln>'
         if s['shadow']:props+='<a:effectLst><a:outerShdw blurRad="38100" dist="19050" dir="5400000" algn="ctr" rotWithShape="0">'+_color('#000000',.12*s['opacity'])+'</a:outerShdw></a:effectLst>'
         text=_text(n['label'],s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600,group,s['opacity'])
         result='<p:sp>'+_nv('sp',id,name,json.dumps(n['id'],ensure_ascii=True))+'<p:spPr>'+props+'</p:spPr>'+text+'</p:sp>'
@@ -75,7 +76,7 @@ def export_pptx(d,path):
         a=ancestors(nodes[_key(e['source'])]);b=ancestors(nodes[_key(e['target'])]);return next((k for k in a if k in b),None)
     def endpoint(e,role):
         n=nodes[_key(e[role])];g=n['NodeParams'];x,y=position(n);p=e['EdgeParams'][role+'_port']
-        side='right' if role=='source' else 'left';offset=.5
+        side={'LR':('right','left'),'RL':('left','right'),'TB':('bottom','top'),'BT':('top','bottom')}[d['LayoutParams']['direction']][0 if role=='source' else 1];offset=.5
         if p is not None:
             port=next(v for v in n['ports'] if v['id']==p);side=port['side'];offset=port['offset']
         dx,dy,idx={'top':(g['width']*offset,0,0),'right':(g['width'],g['height']*offset,3),'bottom':(g['width']*offset,g['height'],2),'left':(0,g['height']*offset,1)}[side]
@@ -87,7 +88,11 @@ def export_pptx(d,path):
         arrow={'triangle':'triangle','arrow':'arrow','circle':'oval','none':'none'}[g['arrowhead']]
         markers='';size='sm' if g['arrow_size']<7 else 'lg' if g['arrow_size']>10 else 'med'
         for part,on in [('headEnd',g['direction']=='bidirectional'),('tailEnd',g['direction']!='undirected')]:markers+='<a:'+part+' type="'+(arrow if on else 'none')+'" w="'+size+'" len="'+size+'"/>'
-        props=_xfrm(x,y,dx,dy,(' flipH="1"' if x2<x1 else '')+(' flipV="1"' if y2<y1 else ''))+'<a:prstGeom prst="'+{'straight':'line','orthogonal':'bentConnector3','curve':'curvedConnector3'}[g['routing']]+'"><a:avLst/></a:prstGeom><a:ln w="'+_emu(s['width'])+'">'+_fill(s['color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['dash']]+'"/>'+markers+'</a:ln>'
+        # Preset connectors run horizontally; rotate their local frame for vertical ports.
+        if i1 in (0,2) and g['routing']!='straight':
+            transform=_xfrm(x+(dx-dy)/2,y+(dy-dx)/2,dy,dx,' rot="5400000"'+(' flipH="1"' if y2<y1 else '')+(' flipV="1"' if x2>=x1 else ''))
+        else:transform=_xfrm(x,y,dx,dy,(' flipH="1"' if x2<x1 else '')+(' flipV="1"' if y2<y1 else ''))
+        props=transform+'<a:prstGeom prst="'+{'straight':'line','orthogonal':'bentConnector3','curve':'curvedConnector3'}[g['routing']]+'"><a:avLst/></a:prstGeom><a:ln w="'+_emu(s['width'])+'">'+_fill(s['color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['dash']]+'"/>'+markers+'</a:ln>'
         result='<p:cxnSp>'+nv+'<p:spPr>'+props+'</p:spPr></p:cxnSp>'
         if e['label']:
             labelid=nextid();result+='<p:sp>'+_nv('sp',labelid,'DE edge label '+_key(e['id']))+'<p:spPr>'+_xfrm((x1+x2)/2-origin[0]-100,(y1+y2)/2-origin[1]-15,200,30)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(e['label'],s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],opacity=s['opacity'])+'</p:sp>'

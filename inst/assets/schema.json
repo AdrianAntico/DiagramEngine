@@ -1,6 +1,6 @@
 {
   "format": "DiagramEngine",
-  "version": 1,
+  "version": 2,
   "params": {
     "NodeParams": {
       "x": {
@@ -111,6 +111,12 @@
       "shadow": {
         "type": "boolean",
         "default": true
+      },
+      "radius": {
+        "type": "number",
+        "default": 12,
+        "min": 0,
+        "max": 200
       }
     },
     "EdgeParams": {
@@ -295,6 +301,16 @@
       "font_family": {
         "type": "font",
         "default": "Inter,system-ui,sans-serif"
+      },
+      "node_background": {
+        "type": "color",
+        "default": null,
+        "nullable": true
+      },
+      "selection_color": {
+        "type": "color",
+        "default": null,
+        "nullable": true
       }
     },
     "LayoutParams": {
@@ -343,6 +359,22 @@
         "default": 20,
         "min": 1,
         "max": 100
+      },
+      "fit_groups": {
+        "type": "boolean",
+        "default": true
+      },
+      "padding": {
+        "type": "number",
+        "default": 28,
+        "min": 0,
+        "max": 200
+      },
+      "header": {
+        "type": "number",
+        "default": 40,
+        "min": 0,
+        "max": 200
       }
     },
     "EditorParams": {
@@ -367,6 +399,18 @@
         "default": 680,
         "min": 280,
         "max": 2000
+      },
+      "palette": {
+        "type": "boolean",
+        "default": true
+      },
+      "grid_visible": {
+        "type": "boolean",
+        "default": true
+      },
+      "guides": {
+        "type": "boolean",
+        "default": true
       }
     },
     "InteractionParams": {

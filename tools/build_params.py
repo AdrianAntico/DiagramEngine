@@ -1,0 +1,18 @@
+"""Generate explicit host configuration signatures from the maintained schema."""
+from pathlib import Path
+import json
+root=Path(__file__).resolve().parents[1];schema=json.loads((root/'schema.json').read_text(encoding='utf8'))
+py=['"""Typed public configuration generated from schema.json by tools/build_params.py."""','from dataclasses import dataclass','']
+r=[]
+for name,fields in schema['params'].items():
+ py+=['@dataclass(frozen=True)','class '+name+':']
+ args=[]
+ for key,spec in fields.items():
+  typ={'number':'float','integer':'int','boolean':'bool','id':'str | int','string':'str','font':'str','image':'str','color':'str','port':'str'}[spec['type']]
+  if spec.get('nullable'):typ+=' | None'
+  value=spec.get('default');required=name=='Port' and key=='id'
+  py+=['    '+key+': '+typ+('' if required else ' = '+repr(value))]
+  rv='NULL' if value is None else 'TRUE' if value is True else 'FALSE' if value is False else json.dumps(value)
+  args+=[key+('' if required else ' = '+rv)]
+ py+=[''];r+=[name+' <- function('+', '.join(args)+') structure(as.list(environment()), class=c("'+name+'","list"))']
+(root/'python/diagramengine/params.py').write_text('\n'.join(py)+'\n',encoding='utf8');(root/'R/params.R').write_text('\n'.join(r)+'\n',encoding='utf8')

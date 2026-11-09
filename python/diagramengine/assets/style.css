@@ -630,3 +630,28 @@ svg.react-flow__connectionline {
 @container(max-width:450px){.de-workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(80px,1fr) minmax(100px,.75fr)}.de-no-inspector{grid-template-rows:1fr}.de-inspector{border-left:0;border-top:1px solid var(--de-line)}.de-field{grid-template-columns:minmax(80px,1fr) minmax(0,1.3fr)}.de-status span{display:none}.de-header small{font-size:8px}}
 
 .de-header h2{font-size:17px;line-height:1.25;margin:3px 0;max-width:650px;overflow-wrap:anywhere}.de-eyebrow{font-size:9px;letter-spacing:1.6px;color:var(--de-muted)}
+/* Authoring 2.0: controls share report tokens; no canvas-only persisted model. */
+.de-palette{display:flex;align-items:center;gap:6px;padding:8px 12px;overflow-x:auto;flex:none;border-bottom:1px solid var(--de-line);background:var(--de-node)}
+.de-palette>span{font-size:11px;line-height:1.3;color:var(--de-muted);min-width:100px}.de-palette small{font-size:10px}
+.de-app .de-palette button{display:flex;align-items:center;gap:6px;padding:7px 9px;flex:none;cursor:grab;font-size:11px}.de-palette button:active{cursor:grabbing}.de-palette svg{width:30px;height:20px;fill:var(--de-bg);stroke:var(--de-accent);stroke-width:1.5;flex:none}
+.de-context{display:flex;align-items:center;gap:10px;flex:none;min-height:38px;padding:5px 12px;background:var(--de-node);border-bottom:1px solid var(--de-line);overflow-x:auto;font-size:11px}.de-context strong{white-space:nowrap;font-size:11px;color:var(--de-muted)}.de-context label{display:flex;align-items:center;gap:5px;white-space:nowrap}.de-app .de-context input[type=color]{width:30px;height:26px;padding:2px}.de-app .de-context button{padding:4px 7px;font-size:11px}
+.de-node-shape{pointer-events:none}.de-app .react-flow__node.selected{outline-color:var(--de-selection)}.de-app .react-flow__edge.selected .react-flow__edge-path{filter:drop-shadow(0 0 3px var(--de-selection))}
+.de-guide{position:absolute;pointer-events:none;z-index:30;background:var(--de-selection);opacity:.8}.de-guide-x{top:0;bottom:0;width:1px}.de-guide-y{left:0;right:0;height:1px}
+.de-label-overlay{position:absolute;z-index:100;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,90%);max-height:85%;display:flex;flex-direction:column;background:var(--de-node);color:var(--de-ink);border:1px solid var(--de-line);border-radius:12px;box-shadow:0 16px 70px #0004;overflow:hidden}.de-label-overlay header,.de-label-overlay footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px}.de-label-overlay header span{font-size:10px;color:var(--de-muted)}.de-app .de-label-overlay textarea{min-height:90px;max-height:35vh;resize:vertical;margin:0 12px;padding:12px;line-height:1.5}.de-label-overlay footer{justify-content:flex-end}
+@container(max-width:650px){.de-palette{padding:5px 7px;gap:4px}.de-palette>span{display:none}.de-app .de-palette button{padding:5px;font-size:10px}.de-palette svg{width:22px;height:16px}.de-context{padding:4px 6px;gap:7px}.de-tools{max-height:92px}.de-header{flex:none}.de-hint{display:none}}
+@container(max-width:450px){.de-context strong{display:none}.de-workspace{grid-template-rows:minmax(70px,1fr) minmax(90px,.85fr)}.de-no-inspector{grid-template-rows:1fr}.de-palette button span{font-size:10px}.de-label-overlay header span{display:none}}
+
+/* Short/narrow editors keep the canvas useful; Properties toggles the overlay. */
+@container(max-width:650px){
+ .de-header{padding:8px;gap:6px;flex-direction:column;align-items:stretch}
+ .de-header h2{margin:0;font-size:16px}.de-eyebrow{font-size:8px}
+ .de-header>div:last-child{flex-wrap:nowrap;justify-content:flex-start}
+ .de-header button{padding:5px 7px}.de-tools{max-height:76px;padding:5px}
+ .de-workspace{display:block;position:relative}.de-canvas{height:100%;min-height:100%}
+ .de-inspector{position:absolute;inset:0 0 0 auto;width:min(300px,88%);z-index:8;box-shadow:-6px 0 18px #0002}
+ .de-palette{padding:4px}.de-status{padding:5px 8px}
+}
+
+@container(max-width:650px){.de-header>div:last-child{max-width:none}.de-header button{flex-shrink:0}.de-app .react-flow__minimap{width:100px;height:64px}}
+
+.de-node-label{pointer-events:auto;user-select:none}

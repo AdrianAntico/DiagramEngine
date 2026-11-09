@@ -21,7 +21,7 @@ NodeParams(x: float | None = None, y: float | None = None, width: float = 180, h
 ## NodeStyleParams
 
 ```python
-NodeStyleParams(fill: str | None = None, color: str | None = None, border_color: str | None = None, border_width: float = 1.5, border_style: str = 'solid', font_size: float = 14, font_family: str | None = None, font_weight: int = 600, opacity: float = 1, shadow: bool = True) -> None
+NodeStyleParams(fill: str | None = None, color: str | None = None, border_color: str | None = None, border_width: float = 1.5, border_style: str = 'solid', font_size: float = 14, font_family: str | None = None, font_weight: int = 600, opacity: float = 1, shadow: bool = True, radius: float = 12) -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
@@ -36,6 +36,7 @@ NodeStyleParams(fill: str | None = None, color: str | None = None, border_color:
 | `font_weight` | integer | `600` | 100 / 900 |
 | `opacity` | number | `1` | 0 / 1 |
 | `shadow` | boolean | `True` |  |
+| `radius` | number | `12` | 0 / 200 |
 
 ## EdgeParams
 
@@ -97,7 +98,7 @@ Port(id: str, side: str = 'right', offset: float = 0.5, label: str = '', directi
 ## ThemeParams
 
 ```python
-ThemeParams(mode: str = 'paper', accent: str | None = None, background: str | None = None, foreground: str | None = None, muted: str | None = None, grid_color: str | None = None, font_family: str = 'Inter,system-ui,sans-serif') -> None
+ThemeParams(mode: str = 'paper', accent: str | None = None, background: str | None = None, foreground: str | None = None, muted: str | None = None, grid_color: str | None = None, font_family: str = 'Inter,system-ui,sans-serif', node_background: str | None = None, selection_color: str | None = None) -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
@@ -109,11 +110,13 @@ ThemeParams(mode: str = 'paper', accent: str | None = None, background: str | No
 | `muted` | color or null | `None` |  |
 | `grid_color` | color or null | `None` |  |
 | `font_family` | font | `Inter,system-ui,sans-serif` |  |
+| `node_background` | color or null | `None` |  |
+| `selection_color` | color or null | `None` |  |
 
 ## LayoutParams
 
 ```python
-LayoutParams(algorithm: str = 'dagre', direction: str = 'LR', gap: float = 40, rank_gap: float = 80, columns: int = 3, snap: bool = True, grid: float = 20) -> None
+LayoutParams(algorithm: str = 'dagre', direction: str = 'LR', gap: float = 40, rank_gap: float = 80, columns: int = 3, snap: bool = True, grid: float = 20, fit_groups: bool = True, padding: float = 28, header: float = 40) -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
@@ -125,11 +128,14 @@ LayoutParams(algorithm: str = 'dagre', direction: str = 'LR', gap: float = 40, r
 | `columns` | integer | `3` | 1 / 30 |
 | `snap` | boolean | `True` |  |
 | `grid` | number | `20` | 1 / 100 |
+| `fit_groups` | boolean | `True` |  |
+| `padding` | number | `28` | 0 / 200 |
+| `header` | number | `40` | 0 / 200 |
 
 ## EditorParams
 
 ```python
-EditorParams(editable: bool = True, toolbar: bool = True, inspector: bool = True, minimap: bool = True, height: int = 680) -> None
+EditorParams(editable: bool = True, toolbar: bool = True, inspector: bool = True, minimap: bool = True, height: int = 680, palette: bool = True, grid_visible: bool = True, guides: bool = True) -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
@@ -139,6 +145,9 @@ EditorParams(editable: bool = True, toolbar: bool = True, inspector: bool = True
 | `inspector` | boolean | `True` |  |
 | `minimap` | boolean | `True` |  |
 | `height` | integer | `680` | 280 / 2000 |
+| `palette` | boolean | `True` |  |
+| `grid_visible` | boolean | `True` |  |
+| `guides` | boolean | `True` |  |
 
 ## InteractionParams
 

@@ -19,6 +19,18 @@ class PowerPoint(unittest.TestCase):
     self.assertEqual(payload['document'],d);self.assertEqual(Open(f.with_suffix('.diagram.json')),d);self.assertEqual(len(tree.findall('.//p:cxnSp',ns)),6);self.assertEqual(len(tree.findall('.//p:grpSp',ns)),2)
     self.assertEqual(len(payload['objects']),len(nodes)+len(edges));self.assertNotIn('ppt/media/',z.namelist())
   self.assertEqual(json.dumps(d),before)
+ def test_vertical_connectors_and_radius(self):
+  with tempfile.TemporaryDirectory() as t:
+   for direction in ['TB','BT']:
+    d=Diagram([Node('a',NodeParams=NodeParams(x=0,y=0),NodeStyleParams=NodeStyleParams(radius=18)),Node('b',NodeParams=NodeParams(x=240,y=240))],[Edge('e','a','b',EdgeParams=EdgeParams(routing='orthogonal'))],LayoutParams=LayoutParams(direction=direction))
+    f=Path(t)/'vertical.pptx';Export(d,f)
+    with ZipFile(f) as z:
+     ns={'p':'http://schemas.openxmlformats.org/presentationml/2006/main','a':'http://schemas.openxmlformats.org/drawingml/2006/main'}
+     tree=E.fromstring(z.read('ppt/slides/slide1.xml'));cx=tree.find('.//p:cxnSp',ns)
+     self.assertEqual(cx.find('p:spPr/a:xfrm',ns).get('rot'),'5400000')
+     self.assertEqual(cx.find('.//a:stCxn',ns).get('idx'),'2' if direction=='TB' else '0')
+     self.assertEqual(cx.find('.//a:endCxn',ns).get('idx'),'0' if direction=='TB' else '2')
+     self.assertEqual(tree.find('.//a:gd',ns).get('fmla'),'val 20000')
  def test_pptx_refuses_unrepresentable_control_text(self):
   with tempfile.TemporaryDirectory() as t:
    with self.assertRaisesRegex(ValueError,'XML-compatible'):Export(Diagram([Node('a','bad\x01')]),Path(t)/'x.pptx')

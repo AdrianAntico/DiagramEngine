@@ -1,5 +1,6 @@
 .libPaths(c(Sys.getenv("DIAGRAMENGINE_R_LIBRARY"),.libPaths()))
 library(DiagramEngine)
+evidence <- Sys.getenv("DIAGRAMENGINE_EVIDENCE",unset=tempdir())
 count <- 0L
 check <- function(x){stopifnot(isTRUE(x));count <<- count+1L}
 refuse <- function(expr){value <- tryCatch({force(expr);FALSE},error=function(e)grepl("DIAGRAMENGINE|unused argument",conditionMessage(e)));check(value)}
@@ -43,7 +44,7 @@ if(requireNamespace("data.table",quietly=TRUE)) {
 refuse(Diagram(list(Node("n",I("supplied")))))
 refuse(Diagram(metadata=list(value=I(1))))
 refuse(Node(I(1)))
-Save(d,file.path(Sys.getenv("DIAGRAMENGINE_EVIDENCE"),"r-native.json"))
-writeLines(Code(d,"python"),file.path(Sys.getenv("DIAGRAMENGINE_EVIDENCE"),"r-native.py"),useBytes=TRUE)
-Export(d,file.path(Sys.getenv("DIAGRAMENGINE_EVIDENCE"),"r-native.html"))
+Save(d,file.path(evidence,"r-native.json"))
+writeLines(Code(d,"python"),file.path(evidence,"r-native.py"),useBytes=TRUE)
+Export(d,file.path(evidence,"r-native.html"))
 cat(count,"native R assertions passed\n")

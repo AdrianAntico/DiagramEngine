@@ -9,6 +9,23 @@ except ImportError:
 class NativeTests(unittest.TestCase):
     def setUp(self):
         self.d=Diagram([Node(1,"number"),Node("1","text",metadata={"precision":"1.0000000000000002","tiny":0.0000000000000002})],[Edge("e",1,"1")],id=0)
+    def test_authoring2_parameters(self):
+        d=Diagram([Node('a',NodeStyleParams=NodeStyleParams(radius=22))],ThemeParams=ThemeParams(node_background='#123456',selection_color='#abcdef'),LayoutParams=LayoutParams(fit_groups=False,padding=36,header=48),EditorParams=EditorParams(palette=False,grid_visible=False,guides=False))
+        self.assertEqual(d['version'],2)
+        self.assertEqual(Open(d),d)
+        ns={};exec(Code(d),ns);self.assertEqual(ns['diagram'],d)
+        self.assertIn('radius',Discover('NodeStyleParams')['NodeStyleParams'])
+        with self.assertRaises(ValueError):Diagram([Node('a',NodeStyleParams=NodeStyleParams(radius=-1))])
+    def test_v1_additive_migration(self):
+        old=copy.deepcopy(self.d);old['version']=1
+        additions={'NodeStyleParams':['radius'],'ThemeParams':['node_background','selection_color'],'LayoutParams':['fit_groups','padding','header'],'EditorParams':['palette','grid_visible','guides']}
+        for name,keys in additions.items():
+            for rec in ([n[name] for n in old['nodes']] if name=='NodeStyleParams' else [old[name]]):
+                for key in keys:del rec[key]
+        original=copy.deepcopy(old);new=Open(old)
+        self.assertEqual(old,original);self.assertEqual(new,self.d)
+        del old['nodes'][0]['NodeParams']['width']
+        with self.assertRaises(ValueError):Open(old)
     def test_typed_identity(self):self.assertEqual(Inspect(self.d)["nodes"],[1,"1"]);self.assertEqual(self.d["id"],0)
     def test_readable_python(self):
         scope={};exec(Code(self.d),scope);self.assertEqual(scope['diagram'],self.d);self.assertNotIn('json.loads',Code(self.d))

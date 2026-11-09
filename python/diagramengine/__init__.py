@@ -89,7 +89,7 @@ def _positions(d,old=None):
             else:g['x'],g['y']=(i%d['LayoutParams']['columns'])*220,(i//d['LayoutParams']['columns'])*150
     return d
 def _validate(d):
-    if not isinstance(d,dict) or set(d)!={'format','version','id','title','nodes','edges','metadata',*['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']} or d['format']!='DiagramEngine' or type(d['version']) is not int or d['version']!=1:_fail('Invalid native diagram envelope')
+    if not isinstance(d,dict) or set(d)!={'format','version','id','title','nodes','edges','metadata',*['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']} or d['format']!='DiagramEngine' or type(d['version']) is not int or d['version']!=2:_fail('Invalid native diagram envelope')
     _id(d['id']);_data(d)
     if not isinstance(d['metadata'],dict):_fail('Diagram metadata must be an object')
     if not isinstance(d['title'],str):_fail('Title must be text')
@@ -137,7 +137,7 @@ def _validate(d):
 
 def Diagram(nodes=(),edges=(),id=None,title='Untitled diagram',ThemeParams=None,LayoutParams=None,EditorParams=None,InteractionParams=None,ViewportParams=None,metadata=None):
     """Create from typed elements or prepared Polars tables. No layout is rerun implicitly."""
-    d={'format':'DiagramEngine','version':1,'id':id if id is not None else 'diagram-'+uuid4().hex,'title':title,'nodes':_table(nodes,'node'),'edges':_table(edges,'edge'),'metadata':deepcopy({} if metadata is None else metadata)}
+    d={'format':'DiagramEngine','version':2,'id':id if id is not None else 'diagram-'+uuid4().hex,'title':title,'nodes':_table(nodes,'node'),'edges':_table(edges,'edge'),'metadata':deepcopy({} if metadata is None else metadata)}
     for name,value in [('ThemeParams',ThemeParams),('LayoutParams',LayoutParams),('EditorParams',EditorParams),('InteractionParams',InteractionParams),('ViewportParams',ViewportParams)]:d[name]=_config(value if value is not None else globals()[name](),name)
     return _validate(_positions(d))
 def Inspect(document,target=None,kind='node'):
@@ -212,15 +212,26 @@ def Rename(document,target,new_id,kind='node'):
     return _validate(d)
 def Save(document,path):
     Path(path).write_text(json.dumps(Open(document),ensure_ascii=False,allow_nan=False,indent=2)+'\n',encoding='utf8');return str(path)
+def _upgrade(d):
+    if isinstance(d,dict) and d.get('format')=='DiagramEngine' and d.get('version')==1:
+        fields={'NodeStyleParams': ['radius'], 'ThemeParams': ['node_background', 'selection_color'], 'LayoutParams': ['fit_groups', 'padding', 'header'], 'EditorParams': ['palette', 'grid_visible', 'guides']}
+        for name,keys in fields.items():
+            records=[n.get(name) for n in d.get('nodes',[])] if name=='NodeStyleParams' else [d.get(name)]
+            for value in records:
+                if isinstance(value,dict):
+                    for key in keys:value.setdefault(key,deepcopy(_SCHEMA['params'][name][key]['default']))
+        d['version']=2
+    return d
+
 def Open(source):
-    if isinstance(source,dict):return _validate(deepcopy(source))
+    if isinstance(source,dict):return _validate(_upgrade(deepcopy(source)))
     def pairs(items):
         out={}
         for k,v in items:
             if k in out:_fail('Duplicate JSON key')
             out[k]=v
         return out
-    return _validate(json.loads(Path(source).read_text(encoding='utf8'),object_pairs_hook=pairs,parse_constant=lambda x:_fail('Nonfinite JSON')))
+    return _validate(_upgrade(json.loads(Path(source).read_text(encoding='utf8'),object_pairs_hook=pairs,parse_constant=lambda x:_fail('Nonfinite JSON'))))
 
 def _literal(v,language):
     if language=='python':return repr(v)

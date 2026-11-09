@@ -71,7 +71,7 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
 .de_validate <- function(d) {
  expected <- c("format","version","id","title","nodes","edges","metadata","ThemeParams","LayoutParams","EditorParams","InteractionParams","ViewportParams")
  .de_data(d)
- if(!is.list(d)||!setequal(names(d),expected)||!identical(d$format,"DiagramEngine")||!is.numeric(d$version)||length(d$version)!=1L||d$version!=1).de_fail("Invalid native diagram envelope")
+ if(!is.list(d)||!setequal(names(d),expected)||!identical(d$format,"DiagramEngine")||!is.numeric(d$version)||length(d$version)!=1L||d$version!=2).de_fail("Invalid native diagram envelope")
  .de_id(d$id);if(!is.list(d$metadata)||is.null(names(d$metadata))).de_fail("Metadata is a named JSON object");if(!is.character(d$title)||length(d$title)!=1L).de_fail("Title must be text")
  for(name in c("ThemeParams","LayoutParams","EditorParams","InteractionParams","ViewportParams")) .de_record(d[[name]],name)
  if(d$InteractionParams$min_zoom>d$ViewportParams$zoom||d$InteractionParams$max_zoom<d$ViewportParams$zoom).de_fail("Viewport zoom outside interaction range")
@@ -111,7 +111,7 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
 }
 Diagram <- function(nodes=list(),edges=list(),id=NULL,title="Untitled diagram",ThemeParams=NULL,LayoutParams=NULL,EditorParams=NULL,InteractionParams=NULL,ViewportParams=NULL,metadata=NULL) {
  if(is.null(id))id <- basename(tempfile("diagram-"))
- d <- list(format="DiagramEngine",version=1L,id=id,title=title,nodes=.de_table(nodes,"node"),edges=.de_table(edges,"edge"),metadata=.de_map(metadata))
+ d <- list(format="DiagramEngine",version=2L,id=id,title=title,nodes=.de_table(nodes,"node"),edges=.de_table(edges,"edge"),metadata=.de_map(metadata))
  values <- list(ThemeParams=ThemeParams,LayoutParams=LayoutParams,EditorParams=EditorParams,InteractionParams=InteractionParams,ViewportParams=ViewportParams)
  for(name in names(values))d[[name]] <- .de_config(if(is.null(values[[name]]))getExportedValue("DiagramEngine",name)() else values[[name]],name)
  .de_validate(.de_positions(d))
@@ -194,7 +194,15 @@ Rename <- function(document,target,new_id,kind="node") {
  encode(d)
 }
 Save <- function(document,path){writeLines(enc2utf8(.de_json(Open(document))),path,useBytes=TRUE);invisible(path)}
-Open <- function(source){if(is.list(source))return(.de_validate(source));if(!is.character(source)||length(source)!=1L||!file.exists(source)).de_fail("Open requires a native value or existing file");.de_validate(jsonlite::fromJSON(paste(readLines(source,encoding="UTF-8",warn=FALSE),collapse="\n"),simplifyVector=FALSE))}
+.de_upgrade <- function(d){
+ if(is.list(d)&&identical(d$format,"DiagramEngine")&&is.numeric(d$version)&&length(d$version)==1L&&d$version==1){
+  additions <- list(NodeStyleParams=c("radius"),ThemeParams=c("node_background","selection_color"),LayoutParams=c("fit_groups","padding","header"),EditorParams=c("palette","grid_visible","guides"))
+  add <- function(value,name){if(is.list(value))for(k in additions[[name]])if(!k %in% names(value))value[k] <- list(.de_schema()$params[[name]][[k]]$default);value}
+  for(name in names(additions))if(name=="NodeStyleParams")d$nodes <- lapply(d$nodes,function(n){n[[name]] <- add(n[[name]],name);n}) else d[[name]] <- add(d[[name]],name)
+  d$version <- 2L
+ };d
+}
+Open <- function(source){if(is.list(source))return(.de_validate(.de_upgrade(source)));if(!is.character(source)||length(source)!=1L||!file.exists(source)).de_fail("Open requires a native value or existing file");.de_validate(.de_upgrade(jsonlite::fromJSON(paste(readLines(source,encoding="UTF-8",warn=FALSE),collapse="\n"),simplifyVector=FALSE)))}
 .de_literal <- function(v,language) {
  if(is.null(v))return(if(language=="python")"None" else "NULL")
  if(is.list(v)) {
