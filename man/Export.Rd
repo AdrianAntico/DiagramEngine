@@ -5,8 +5,8 @@
 \usage{Export(document, path, format = NULL) }
 \arguments{
 \item{document}{Validated native Diagram value.}
-\item{path}{Local output path.}
-\item{format}{Typed format value. See docs/API.md and schema.json for choices and bounds.}
+\item{path}{Local output path; PowerPoint also writes a .diagram.json source companion.}
+\item{format}{Host format: json, html, pptx, python or r. SVG/PNG are browser operations. R PowerPoint requires optional zip.}
 }
 \value{A typed configuration, native diagram, detached inspection, readable code, HTML or output path according to the operation. Update is immutable in R and Python.}
 

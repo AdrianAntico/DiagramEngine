@@ -268,13 +268,18 @@ def Render(document,assets=True):
     raw=json.dumps(Open(document),ensure_ascii=True,allow_nan=False).replace('<','\\u003c')
     return ComponentHTML('<section class="diagramengine-embed">'+(str(Assets()) if assets else '')+'<div data-de-mount></div><script type="application/json" data-de-value>'+raw+'</script><script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");if(!globalThis.DiagramEngineRuntime)throw Error("Load DiagramEngine Assets first");DiagramEngineRuntime.mount(w.querySelector("[data-de-mount]"),DiagramEngineRuntime.parseJSON(w.querySelector("[data-de-value]").textContent));})();</script></section>')
 def Export(document,path,format=None):
-    """Native JSON, standalone HTML and readable code. Browser supplies SVG/PNG."""
+    """Native JSON, editable PowerPoint, standalone HTML and readable code. Browser supplies SVG/PNG."""
     d=Open(document);fmt=format or Path(path).suffix.lower().lstrip('.')
     if fmt=='json':return Save(d,path)
+    if fmt=='pptx':
+        from .pptx import export_pptx
+        result=export_pptx(d,path)
+        Save(d,Path(path).with_suffix(".diagram.json"))
+        return result
     if fmt in ('python','py','r'):raw=Code(d,'python' if fmt in ('python','py') else 'r')
     elif fmt=='html':raw='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+html.escape(d['title'])+'</title><body style="margin:0">'+str(Render(d))+'</body></html>'
     elif fmt=='svg':_fail('SVG is a browser export: Render, then Export > svg or component.Export(\'svg\')')
-    else:_fail('Export format is json, html, svg, python or r; PNG is a browser operation')
+    else:_fail('Export format is json, html, pptx, svg, python or r; PNG is a browser operation')
     Path(path).write_text(raw,encoding='utf8');return str(path)
 def Discover(operation=None):
     names=[*list(_PARAMS),'Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export']

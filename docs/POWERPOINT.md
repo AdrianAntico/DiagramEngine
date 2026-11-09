@@ -1,0 +1,32 @@
+# Editable PowerPoint export contract
+
+`Export(document, "diagram.pptx")` in R and Python converts the validated canonical document into one slide of native Office Open XML objects. It does not rasterize the diagram. Python uses standard-library `zipfile`; R requires optional `zip`. Export does not need Office, Node or an online service. All changes remain within DiagramEngine.
+
+| Canonical field | Editable PowerPoint representation |
+|---|---|
+| rectangle, roundrect, ellipse, diamond, note | Native preset shape with editable text and DrawingML style |
+| group and nested parents | Native nested group with an editable background/header shape; authored relative coordinates retained |
+| label, font family/size/color | Native text paragraphs with explicit line breaks; font weights mapped to normal/bold |
+| fill, border, dash, opacity, shadow | Native fill/line/alpha and outer-shadow properties |
+| manual x/y/width/height | 9,525 EMU per diagram pixel (96 dpi), with a 30-pixel canvas margin; no automatic relayout |
+| curve, straight, orthogonal | Editable native curved/bent/straight connectors, preserving declared direction and supported arrowhead kind (size mapped to native small/medium/large) |
+| supplied ports | Side-based native attachment where compatible; arbitrary offsets and visible port glyphs/labels are not reproduced exactly |
+| node/edge identity | Stable typed names (`DE node n:1` versus `DE node s:1`) and a complete object-ID map |
+| inline PNG/JPEG | Individual native picture objects; pixels stay raster and are stretched to the node bounds |
+| scientific/numeric metadata | Exact original canonical document embedded in `customXml/item1.xml` with the shape mapping |
+
+Use [the Python example](../examples/powerpoint.py) or [the equivalent R example](../examples/powerpoint.R). Both construct their own complete fixture. [Python artifact](examples/editable-architecture-python.pptx), [R artifact](examples/editable-architecture-r.pptx), [actual PowerPoint render](images/powerpoint-native.png).
+
+## Fidelity and editing boundaries
+
+Every exported node, text box, group and connector remains individually editable. The exporter does not create SmartArt or a second graph model. Native endpoint references connect shapes across container boundaries. Actual Office opening/saving retained both nested groups and attached connectors. Default ports use native shape connection sites. Custom side offsets may snap to native midpoint sites during Office edits. Native connector routing can cross authored shapes; it is an approximation of browser routing, not collision avoidance. Edge labels are separate editable text boxes and do not automatically follow moved connectors.
+
+Multiline labels are plain editable text. HTML, mixed rich-text runs and automatic browser text wrapping are not imported. Office font availability, normal/bold mapping, corner radii, shadows and glyph metrics can differ. Existing diagram values, manual bounds and supplied metadata are not changed to accommodate those differences. Unsupported external/GIF/WebP images, invalid XML control text and canvases exceeding 56 inches refuse explicitly. Picture fit currently stretches to authored bounds; keep the original native document for its contain/cover intent.
+
+The custom XML stores the **original source**, not a bidirectional PowerPoint synchronization model. PowerPoint edits do not update it or round-trip into DiagramEngine. Save the native JSON/code alongside the presentation; the existing code -> visual editor -> code workflow remains the lossless editing path. Actual PowerPoint SaveAs removed custom XML in this qualification. Every PPTX export therefore also writes `<stem>.diagram.json`; preserve that native companion. It retains the exact original document independently of Office. It does not contain later manual PowerPoint edits.
+
+## Verification
+
+`tools/inspect_pptx.py` checks package relationships, native objects, unique object IDs, connector references and exact embedded source. `tools/verify_powerpoint.ps1 -base <fixture-directory>` opens the R/Python architecture exports in installed PowerPoint, renders them, edits native text/position/fill and saves copies. PowerPoint COM flattens nested `GroupItems` enumeration; nested groups are separately verified in the XML, including after Office saves.
+
+[Current test, browser and performance evidence](qualification/POWERPOINT-PERFORMANCE.md). These checks establish native editability and bounded fidelity, not exact browser/Office pixel equivalence or lossless import of manual PowerPoint edits.

@@ -1,0 +1,136 @@
+{
+  "browser-blank": {
+    "nativeConnect": true,
+    "manualReconnect": true,
+    "nativeResize": true,
+    "visualMultiSelectionAndGrouping": true,
+    "nestedDuplication": true,
+    "responsive": [
+      {
+        "width": 390,
+        "height": 500,
+        "scroll": 390,
+        "buttonVisible": true,
+        "engine": "de-585baba0-7414-43c0-9877-cac649c0acc6"
+      },
+      {
+        "width": 390,
+        "height": 800,
+        "scroll": 390,
+        "buttonVisible": true,
+        "engine": "de-585baba0-7414-43c0-9877-cac649c0acc6"
+      },
+      {
+        "width": 768,
+        "height": 500,
+        "scroll": 768,
+        "buttonVisible": true,
+        "engine": "de-585baba0-7414-43c0-9877-cac649c0acc6"
+      },
+      {
+        "width": 768,
+        "height": 800,
+        "scroll": 768,
+        "buttonVisible": true,
+        "engine": "de-585baba0-7414-43c0-9877-cac649c0acc6"
+      },
+      {
+        "width": 1280,
+        "height": 500,
+        "scroll": 1280,
+        "buttonVisible": true,
+        "engine": "de-585baba0-7414-43c0-9877-cac649c0acc6"
+      },
+      {
+        "width": 1280,
+        "height": 800,
+        "scroll": 1280,
+        "buttonVisible": true,
+        "engine": "de-585baba0-7414-43c0-9877-cac649c0acc6"
+      }
+    ]
+  },
+  "browser-embed": {
+    "setup": {
+      "ids": [
+        "de-5497112b-6da1-42c1-9958-fe25f413a367",
+        "de-3415e96d-17ba-4623-a864-003861faa8ff"
+      ],
+      "revision": 0
+    },
+    "retained": {
+      "sameEngine": true,
+      "sameFlow": true,
+      "sameUnchangedNode": true,
+      "otherExact": true,
+      "selected": [
+        1
+      ],
+      "staleRefused": true
+    },
+    "structural": {
+      "sameFlow": true,
+      "ids": [
+        "system",
+        1,
+        "1",
+        "report",
+        "note"
+      ],
+      "metadata": {
+        "scope": "Supplied observations; no inference",
+        "witness": "1.0000000000000002"
+      },
+      "groupUngroupAndLayout": true
+    },
+    "teardown": {
+      "empty": true,
+      "otherExact": true,
+      "newExplicitMount": true
+    }
+  },
+  "browser-r-cycle": {
+    "handAuthoredInstalledR": true,
+    "actualManualLabelGeometryStyleEdits": true,
+    "typedIdsAndSuppliedStringExact": true,
+    "readableRAndPythonExport": true
+  },
+  "browser-security": {
+    "readonlyKeyboard": true,
+    "duplicateMetadataRefused": true,
+    "invalidDocumentUnchanged": true,
+    "literalLabelMarkup": true
+  },
+  "browser-keyboard-final": {
+    "nativeKeyboardMove": true,
+    "revisionCommitted": true,
+    "undoExact": true
+  },
+  "browser-export-complete": {
+    "native": {
+      "nodes": 8,
+      "edges": 3,
+      "ulp": 1.0000000000000002,
+      "unicode": "Supplied / \u03bb \ud83d\ude00\nrectangle",
+      "objects": [
+        {},
+        []
+      ],
+      "idTypes": [
+        "string",
+        "number",
+        "string",
+        "number",
+        "number",
+        "number",
+        "number",
+        "number"
+      ]
+    },
+    "visualFieldControls": 34,
+    "propertyCoverage": true,
+    "actualNativeFileOpen": true,
+    "standaloneReopenExact": true,
+    "svgAndPngExport": true
+  }
+}

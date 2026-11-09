@@ -1,0 +1,2 @@
+31 native R assertions passed
+20 R optimization and PPTX assertions passed

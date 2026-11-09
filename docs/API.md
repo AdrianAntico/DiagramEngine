@@ -238,6 +238,8 @@ Assets()
 Export(document, path, format=None)
 ```
 
+Host formats: JSON, HTML, editable PowerPoint (`pptx`), readable R/Python. Browser-only SVG/PNG. R PowerPoint needs optional `zip`; see [PowerPoint fidelity](POWERPOINT.md).
+
 ## Return values
 
 Node and Edge return native records; *Params and Port return typed configuration records. Diagram, Open, Update and Rename return validated detached native documents. Inspect returns a detached element or {id, nodes, edges, document}. Save/Export write local files; Code returns readable source; Render/Assets return embeddable executable HTML; Discover returns public signatures.

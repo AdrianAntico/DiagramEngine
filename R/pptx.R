@@ -1,0 +1,85 @@
+# Native DrawingML export: the same canonical document and shared OPC template as Python.
+.de_pptx <- function(d,path) {
+ if(!requireNamespace("zip",quietly=TRUE)).de_fail("Install the optional zip package for PowerPoint export")
+ labels <- c(d$title,vapply(d$nodes,function(n)n$label,character(1)),vapply(d$nodes,function(n)n$ImageParams$alt,character(1)),vapply(d$edges,function(e)e$label,character(1)))
+ if(any(grepl("[\\x01-\\x08\\x0b\\x0c\\x0e-\\x1f]",labels,perl=TRUE))).de_fail("PowerPoint labels must contain XML-compatible text")
+ parts <- jsonlite::fromJSON(system.file("pptx/template.json",package="DiagramEngine",mustWork=TRUE),simplifyVector=FALSE)
+ esc <- function(x)gsub('"','&quot;',gsub("'","&apos;",gsub('>','&gt;',gsub('<','&lt;',gsub('&','&amp;',enc2utf8(as.character(x)),fixed=TRUE),fixed=TRUE),fixed=TRUE),fixed=TRUE),fixed=TRUE)
+ emu <- function(x)sprintf("%.0f",round(x*9525))
+ color <- function(c,opacity=1)paste0('<a:srgbClr val="',toupper(substring(c,2)),'"><a:alpha val="',sprintf("%.0f",round(opacity*100000)),'"/></a:srgbClr>')
+ fill <- function(c,opacity=1)paste0('<a:solidFill>',color(c,opacity),'</a:solidFill>')
+ first <- function(a,b)if(is.null(a))b else a
+ font <- function(x)gsub("^['\"]|['\"]$","",trimws(strsplit(x,',',fixed=TRUE)[[1]][1]))
+ text <- function(label,size,f,c,bold=FALSE,group=FALSE,opacity=1) {
+  lines <- strsplit(paste0(label,'\n'),"\n",fixed=TRUE)[[1]];if(!length(lines))lines <- ""
+  runs <- paste0('<a:p><a:pPr algn="',if(group)'l' else 'ctr','"/><a:r><a:rPr lang="en-US" sz="',round(size*75),'" b="',as.integer(bold),'">',fill(c,opacity),'<a:latin typeface="',esc(font(f)),'"/><a:ea typeface="',esc(font(f)),'"/><a:cs typeface="',esc(font(f)),'"/></a:rPr><a:t xml:space="preserve">',esc(lines),'</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>',collapse='')
+  paste0('<p:txBody><a:bodyPr wrap="square" lIns="76200" rIns="76200" tIns="38100" bIns="38100" anchor="',if(group)'t' else 'ctr','"><a:normAutofit/></a:bodyPr><a:lstStyle/>',runs,'</p:txBody>')
+ }
+ nv <- function(tag,id,name,descr=''){sub <- if(tag=='cxnSp')'Cxn' else if(tag=='grpSp')'Grp' else '';paste0('<p:nv',sub,'SpPr><p:cNvPr id="',id,'" name="',esc(name),'" descr="',esc(descr),'"/><p:cNv',sub,'SpPr/><p:nvPr/></p:nv',sub,'SpPr>')}
+ xfrm <- function(x,y,w,h,extra='')paste0('<a:xfrm',extra,'><a:off x="',emu(x),'" y="',emu(y),'"/><a:ext cx="',emu(w),'" cy="',emu(h),'"/></a:xfrm>')
+ t <- d$ThemeParams;ink <- t$mode=='ink';theme <- list(accent=first(t$accent,if(ink)'#67d9dc' else '#087f8c'),background=first(t$background,if(ink)'#10212c' else '#f4f7fb'),foreground=first(t$foreground,if(ink)'#e8f1f7' else '#203448'),node=if(ink)'#193441' else '#ffffff',font=t$font_family)
+ nodes <- new.env(hash=TRUE,parent=emptyenv());world <- new.env(hash=TRUE,parent=emptyenv());ids <- new.env(hash=TRUE,parent=emptyenv());media <- list();mapping <- list();counter <- length(d$nodes)+2L
+ for(i in seq_along(d$nodes)){k <- .de_key(d$nodes[[i]]$id);nodes[[k]] <- d$nodes[[i]];ids[[k]] <- i+1L}
+ position <- function(n){k <- .de_key(n$id);if(is.null(world[[k]])){g <- n$NodeParams;p <- if(is.null(g$parent))c(0,0) else position(nodes[[.de_key(g$parent)]]);world[[k]] <- c(g$x,g$y)+p};world[[k]]}
+ for(n in d$nodes)position(n)
+ minx <- min(c(0,vapply(d$nodes,function(n)position(n)[1],numeric(1))))-30;miny <- min(c(0,vapply(d$nodes,function(n)position(n)[2],numeric(1))))-30
+ w <- max(c(300,vapply(d$nodes,function(n)position(n)[1]+n$NodeParams$width,numeric(1))))-minx+30;h <- max(c(180,vapply(d$nodes,function(n)position(n)[2]+n$NodeParams$height,numeric(1))))-miny+30
+ if(max(w,h)>5376).de_fail("PowerPoint canvas exceeds 56 inches; reduce manual coordinates/dimensions")
+ nextid <- function(){id <- counter;counter <<- counter+1L;id}
+ shape <- function(n,x,y,id,group=FALSE){
+  g <- n$NodeParams;s <- n$NodeStyleParams
+  geom <- c(roundrect='roundRect',rectangle='rect',ellipse='ellipse',diamond='diamond',note='foldedCorner',group='rect',image='rect')[[g$shape]]
+  props <- paste0(xfrm(x,y,g$width,g$height),'<a:prstGeom prst="',geom,'"><a:avLst/></a:prstGeom>',fill(first(s$fill,theme$node),s$opacity),'<a:ln w="',emu(s$border_width),'">',fill(first(s$border_color,theme$accent),s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$border_style]],'"/></a:ln>')
+  if(s$shadow)props <- paste0(props,'<a:effectLst><a:outerShdw blurRad="38100" dist="19050" dir="5400000" algn="ctr" rotWithShape="0">',color('#000000',.12*s$opacity),'</a:outerShdw></a:effectLst>')
+  txt <- text(n$label,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),s$font_weight>=600,group,s$opacity)
+  result <- paste0('<p:sp>',nv('sp',id,paste0('DE node ',.de_key(n$id)),.de_json(n$id)),'<p:spPr>',props,'</p:spPr>',txt,'</p:sp>')
+  src <- n$ImageParams$src
+  if(nzchar(src)&&g$shape=="image"){
+   result <- sub(txt,"",result,fixed=TRUE)
+   if(!grepl('^data:image/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$',src)).de_fail('PowerPoint images require inline PNG/JPEG; external/other formats are not fetched or silently dropped')
+   ext <- if(startsWith(src,'data:image/png'))'png' else 'jpeg';rid <- paste0('rIdImage',length(media)+1L);filename <- paste0('image',length(media)+1L,'.',ext);media[[rid]] <<- list(name=filename,data=jsonlite::base64_dec(sub('^[^,]+,','',src)))
+   result <- paste0(result,'<p:pic><p:nvPicPr><p:cNvPr id="',nextid(),'" name="',esc(paste0('DE image ',.de_key(n$id))),'" descr="',esc(n$ImageParams$alt),'"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="',rid,'"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>',xfrm(x,y,g$width,g$height),'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>')
+   result <- paste0(result,'<p:sp>',nv('sp',nextid(),paste0('DE image label ',.de_key(n$id))),'<p:spPr>',xfrm(x,y,g$width,g$height),'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>',txt,'</p:sp>')
+  };result
+ }
+ ancestors <- function(n){result <- character();p <- n$NodeParams$parent;while(!is.null(p)){k <- .de_key(p);result <- c(result,k);p <- nodes[[k]]$NodeParams$parent};result}
+ edgeparent <- function(e){a <- ancestors(nodes[[.de_key(e$source)]]);b <- ancestors(nodes[[.de_key(e$target)]]);k <- a[a %in% b];if(length(k))k[1] else NULL}
+ endpoint <- function(e,role){n <- nodes[[.de_key(e[[role]])]];g <- n$NodeParams;xy <- position(n);p <- e$EdgeParams[[paste0(role,'_port')]];side <- if(role=='source')'right' else 'left';offset <- .5
+  if(!is.null(p)){port <- Filter(function(v)v$id==p,n$ports)[[1]];side <- port$side;offset <- port$offset}
+  delta <- switch(side,top=c(g$width*offset,0,0),right=c(g$width,g$height*offset,3),bottom=c(g$width*offset,g$height,2),left=c(0,g$height*offset,1));c(xy+delta[1:2],delta[3])}
+ edge <- function(e,origin){
+  g <- e$EdgeParams;s <- e$EdgeStyleParams;a <- endpoint(e,'source');b <- endpoint(e,'target');id <- nextid();mapping[[length(mapping)+1L]] <<- list(kind='edge',id=e$id,object=id)
+  x <- min(a[1],b[1])-origin[1];y <- min(a[2],b[2])-origin[2];dx <- max(abs(b[1]-a[1]),.01);dy <- max(abs(b[2]-a[2]),.01)
+  cnv <- paste0('<p:nvCxnSpPr><p:cNvPr id="',id,'" name="',esc(paste0('DE edge ',.de_key(e$id))),'"/><p:cNvCxnSpPr><a:stCxn id="',ids[[.de_key(e$source)]],'" idx="',a[3],'"/><a:endCxn id="',ids[[.de_key(e$target)]],'" idx="',b[3],'"/></p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr>')
+  arrow <- c(triangle='triangle',arrow='arrow',circle='oval',none='none')[[g$arrowhead]];size <- if(g$arrow_size<7)'sm' else if(g$arrow_size>10)'lg' else 'med'
+  markers <- paste0('<a:headEnd type="',if(g$direction=='bidirectional')arrow else 'none','" w="',size,'" len="',size,'"/><a:tailEnd type="',if(g$direction!='undirected')arrow else 'none','" w="',size,'" len="',size,'"/>')
+  extra <- paste0(if(b[1]<a[1])' flipH="1"' else '',if(b[2]<a[2])' flipV="1"' else '')
+  props <- paste0(xfrm(x,y,dx,dy,extra),'<a:prstGeom prst="',c(straight='line',orthogonal='bentConnector3',curve='curvedConnector3')[[g$routing]],'"><a:avLst/></a:prstGeom><a:ln w="',emu(s$width),'">',fill(first(s$color,theme$accent),s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$dash]],'"/>',markers,'</a:ln>')
+  result <- paste0('<p:cxnSp>',cnv,'<p:spPr>',props,'</p:spPr></p:cxnSp>')
+  if(nzchar(e$label))result <- paste0(result,'<p:sp>',nv('sp',nextid(),paste0('DE edge label ',.de_key(e$id))),'<p:spPr>',xfrm((a[1]+b[1])/2-origin[1]-100,(a[2]+b[2])/2-origin[2]-15,200,30),'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>',text(e$label,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),opacity=s$opacity),'</p:sp>')
+  result
+ }
+ contents <- function(parent=NULL){origin <- if(is.null(parent))c(minx,miny) else world[[parent]];result <- '';children <- Filter(function(n)identical(if(is.null(n$NodeParams$parent))NULL else .de_key(n$NodeParams$parent),parent),d$nodes)
+  children <- children[order(vapply(children,function(n)n$NodeParams$z_index,numeric(1)))]
+  for(n in children){k <- .de_key(n$id);g <- n$NodeParams;xy <- position(n)-origin;mapping[[length(mapping)+1L]] <<- list(kind='node',id=n$id,object=ids[[k]])
+   if(g$shape=='group'){
+    xf <- paste0('<a:xfrm><a:off x="',emu(xy[1]),'" y="',emu(xy[2]),'"/><a:ext cx="',emu(g$width),'" cy="',emu(g$height),'"/><a:chOff x="0" y="0"/><a:chExt cx="',emu(g$width),'" cy="',emu(g$height),'"/></a:xfrm>')
+    result <- paste0(result,'<p:grpSp>',nv('grpSp',nextid(),paste0('DE group ',k)),'<p:grpSpPr>',xf,'</p:grpSpPr>',shape(n,0,0,ids[[k]],TRUE),contents(k),'</p:grpSp>')
+   }else result <- paste0(result,shape(n,xy[1],xy[2],ids[[k]]))
+  }
+  es <- d$edges[order(vapply(d$edges,function(e)e$EdgeParams$z_index,numeric(1)))]
+  for(e in es)if(identical(edgeparent(e),parent))result <- paste0(result,edge(e,origin));result
+ }
+ body <- contents();header <- '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';a <- 'http://schemas.openxmlformats.org/drawingml/2006/main';p <- 'http://schemas.openxmlformats.org/presentationml/2006/main';r <- 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+ parts[['ppt/slides/slide1.xml']] <- paste0(header,'<p:sld xmlns:a="',a,'" xmlns:r="',r,'" xmlns:p="',p,'"><p:cSld name="',esc(d$title),'"><p:bg><p:bgPr>',fill(theme$background),'<a:effectLst/></p:bgPr></p:bg><p:spTree>',nv('grpSp',1,''),'<p:grpSpPr/>',body,'</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>')
+ parts[['ppt/presentation.xml']] <- paste0(header,'<p:presentation xmlns:a="',a,'" xmlns:r="',r,'" xmlns:p="',p,'"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst><p:sldSz cx="',emu(w),'" cy="',emu(h),'" type="custom"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>')
+ payload <- list(document=d,objects=mapping,units='diagram pixels at 96dpi; 9525 EMU/pixel',limitations='PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; native connector routes differ; custom ports use nearest native side; images stretched to bounds')
+ parts[['customXml/item1.xml']] <- paste0(header,'<diagramengine xmlns="https://diagramengine.local/pptx/v1">',esc(.de_json(payload)),'</diagramengine>')
+ overrides <- c('/ppt/presentation.xml','/ppt/slideMasters/slideMaster1.xml','/ppt/slideLayouts/slideLayout1.xml','/ppt/slides/slide1.xml','/ppt/theme/theme1.xml');types <- paste0('application/vnd.openxmlformats-officedocument.presentationml.',c('presentation','slideMaster','slideLayout','slide','theme'),'+xml');types[1] <- 'application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml';types[5] <- 'application/vnd.openxmlformats-officedocument.theme+xml'
+ parts[['[Content_Types].xml']] <- paste0(header,'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/>',paste0('<Override PartName="',overrides,'" ContentType="',types,'"/>',collapse=''),'</Types>')
+ for(rid in names(media)){v <- media[[rid]];parts[[paste0('ppt/media/',v$name)]] <- v$data;parts[['ppt/slides/_rels/slide1.xml.rels']] <- sub('</Relationships>',paste0('<Relationship Id="',rid,'" Type="',r,'/image" Target="../media/',v$name,'"/></Relationships>'),parts[['ppt/slides/_rels/slide1.xml.rels']],fixed=TRUE)}
+ temp <- tempfile('diagramengine-pptx-');dir.create(temp);on.exit(unlink(temp,recursive=TRUE),add=TRUE)
+ for(name in names(parts)){f <- file.path(temp,name);dir.create(dirname(f),recursive=TRUE,showWarnings=FALSE);writeBin(if(is.raw(parts[[name]]))parts[[name]] else charToRaw(enc2utf8(parts[[name]])),f)}
+ destination <- file.path(normalizePath(dirname(path),winslash="/",mustWork=TRUE),basename(path))
+ zip::zipr(destination,files=names(parts),root=temp,mode="mirror",include_directories=FALSE);invisible(path)
+}

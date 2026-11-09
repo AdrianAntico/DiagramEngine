@@ -25,10 +25,13 @@
  if(!isTRUE(ok)||(!is.null(s$choices)&&!v %in% unlist(s$choices))).de_fail(paste("Invalid",s$type,"value"))
  invisible(TRUE)
 }
+.de_record_cache <- new.env(parent=emptyenv())
 .de_record <- function(value,name) {
+ if(!is.null(value)&&identical(value,.de_record_cache[[name]]))return(value)
  spec <- .de_schema()$params[[name]]
  if(!is.list(value)||anyDuplicated(names(value))||!setequal(names(value),names(spec))).de_fail(paste("Use complete",name,"configuration"))
  for(k in names(spec)).de_scalar(value[[k]],spec[[k]])
+ .de_record_cache[[name]] <- value
  value
 }
 .de_config <- function(value,name){if(!inherits(value,name)).de_fail(paste("Use named",name,"constructor"));.de_record(unclass(value),name)}
@@ -73,7 +76,7 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
  for(name in c("ThemeParams","LayoutParams","EditorParams","InteractionParams","ViewportParams")) .de_record(d[[name]],name)
  if(d$InteractionParams$min_zoom>d$ViewportParams$zoom||d$InteractionParams$max_zoom<d$ViewportParams$zoom).de_fail("Viewport zoom outside interaction range")
  if(!is.list(d$nodes)||!is.list(d$edges)||length(d$nodes)>5000L||length(d$edges)>10000L).de_fail("Diagram supports up to 5000 nodes and 10000 edges")
- index <- list()
+ index <- new.env(hash=TRUE,parent=emptyenv())
  for(n in d$nodes) {
   if(!is.list(n)||!setequal(names(n),c("id","label","NodeParams","NodeStyleParams","ImageParams","ports","metadata"))).de_fail("Invalid native node")
   .de_id(n$id);key <- .de_key(n$id);if(!is.null(index[[key]])).de_fail("Duplicate node identity")
@@ -156,6 +159,13 @@ Update <- function(document,target=NULL,kind="node",label=NULL,title=NULL,source
   }
   d$nodes <- Filter(function(n)!.de_key(n$id) %in% removed,d$nodes);d$edges <- Filter(function(n)!.de_key(n$id) %in% removededges,d$edges)
  }
+ # The input was fully validated by Open. Non-structural edits cannot alter
+ # endpoint, port or containment invariants; validate only their changed record.
+ if(!is.null(target)&&is.null(NodeParams)&&is.null(ports)&&is.null(source_id)&&is.null(target_id)&&is.null(EdgeParams)) {
+  .de_data(item)
+  if(!is.character(item$label)||length(item$label)!=1L||is.null(names(item$metadata))).de_fail("Invalid label or metadata")
+  return(d)
+ }
  .de_validate(.de_positions(d,before))
 }
 Rename <- function(document,target,new_id,kind="node") {
@@ -169,11 +179,19 @@ Rename <- function(document,target,new_id,kind="node") {
  .de_validate(d)
 }
 .de_json <- function(d){
- if(is.null(d))return("null")
- if(is.list(d)){named <- !is.null(names(d));return(paste0(if(named)"{" else "[",paste(vapply(seq_along(d),function(i)paste0(if(named)paste0(as.character(jsonlite::toJSON(names(d)[i],auto_unbox=TRUE)),":") else "",.de_json(d[[i]])),character(1)),collapse=","),if(named)"}" else "]"))}
- if(length(d)!=1L).de_fail("Use lists for JSON arrays; scalar metadata only outside lists")
- if(is.numeric(d))return(trimws(formatC(d,digits=17,format="g")))
- as.character(jsonlite::toJSON(d,auto_unbox=TRUE,null="null",digits=NA))
+ # Cache repeated keys/string literals per serialization. Numeric formatting stays
+ # at 17 significant digits; jsonlite's shorter numeric output is not substituted.
+ strings <- new.env(hash=TRUE,parent=emptyenv())
+ quote <- function(x){k <- if(Encoding(x)=="UTF-8")paste0("u",paste(as.integer(charToRaw(enc2utf8(x))),collapse=",")) else paste0("s",x);v <- strings[[k]];if(is.null(v)){v <- as.character(jsonlite::toJSON(x,auto_unbox=TRUE));strings[[k]] <- v};v}
+ encode <- function(x){
+  if(is.null(x))return("null")
+  if(is.list(x)){n <- names(x);named <- !is.null(n);parts <- vapply(seq_along(x),function(i)paste0(if(named)paste0(quote(n[i]),":") else "",encode(x[[i]])),character(1));return(paste0(if(named)"{" else "[",paste(parts,collapse=","),if(named)"}" else "]"))}
+  if(length(x)!=1L).de_fail("Use lists for JSON arrays; scalar metadata only outside lists")
+  if(is.numeric(x))return(trimws(formatC(x,digits=17,format="g")))
+  if(is.logical(x))return(if(x)"true" else "false")
+  quote(x)
+ }
+ encode(d)
 }
 Save <- function(document,path){writeLines(enc2utf8(.de_json(Open(document))),path,useBytes=TRUE);invisible(path)}
 Open <- function(source){if(is.list(source))return(.de_validate(source));if(!is.character(source)||length(source)!=1L||!file.exists(source)).de_fail("Open requires a native value or existing file");.de_validate(jsonlite::fromJSON(paste(readLines(source,encoding="UTF-8",warn=FALSE),collapse="\n"),simplifyVector=FALSE))}
@@ -204,10 +222,11 @@ Render <- function(document,assets=TRUE){if(!is.logical(assets)||length(assets)!
 Export <- function(document,path,format=NULL) {
  d <- Open(document);if(is.null(format))format <- tolower(tools::file_ext(path))
  if(format=="json")return(Save(d,path))
+ if(format=="pptx"){.de_pptx(d,path);Save(d,paste0(tools::file_path_sans_ext(path),".diagram.json"));return(invisible(path))}
  if(format %in% c("r","py","python"))raw <- Code(d,if(format=="r")"r" else "python")
  else if(format=="html")raw <- paste0('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>',htmltools::htmlEscape(d$title),'</title><body style="margin:0">',Render(d),'</body></html>')
  else if(format=="svg").de_fail("SVG is a browser export: Render, then Export > svg or component.Export('svg')")
- else .de_fail("Export format is json, html, svg, python or r; PNG is a browser operation")
+ else .de_fail("Export format is json, html, pptx, svg, python or r; PNG is a browser operation")
  writeLines(enc2utf8(raw),path,useBytes=TRUE);invisible(path)
 }
 Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"Node","Edge","Diagram","Update","Rename","Inspect","Save","Open","Code","Render","Assets","Export");if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}

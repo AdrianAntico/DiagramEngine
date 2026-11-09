@@ -6,7 +6,7 @@ Create diagrams in R or Python, edit them visually, and export readable code tha
 
 A standalone React Flow editor with typed nodes, connections, nested containers, ports, geometry, styles and metadata. Drag, resize, connect, inspect, group, arrange, undo and save directly in the canvas. The same native document powers both language packages and browser editing.
 
-[Quick start](#quick-start) ? [Visual editing](#visual-editing) ? [Code round trips](#code-round-trips) ? [API reference](docs/API.md) ? [Embedding](docs/CONTRACT.md#retained-editing) ? [Qualification](docs/qualification/RESULTS.md) ? [Limits](#current-limits)
+[Quick start](#quick-start) | [Visual editing](#visual-editing) | [Code round trips](#code-round-trips) | [API reference](docs/API.md) | [Embedding](docs/CONTRACT.md#retained-editing) | [Qualification](docs/qualification/POWERPOINT-PERFORMANCE.md) | [Limits](#current-limits)
 
 ## Quick start
 
@@ -167,17 +167,30 @@ ThemeParams supports paper/ink plus explicit background, foreground, accent, mut
 | HTML | Self-contained interactive editor |
 | SVG | Static vector diagram through the browser export menu/API |
 | PNG | Static raster through the browser export menu/API; inline images supported |
+| PowerPoint | Native editable shapes, text, groups and connectors through installed R/Python Export |
 
-SVG/PNG use the existing browser routing implementation. Host Export writes JSON, HTML or readable code; it directs SVG/PNG requests to the browser. Keep JSON or code for future editing. Editable PowerPoint shapes/connectors are not implemented.
+SVG/PNG use the existing browser routing implementation. Host Export writes JSON, HTML, editable PowerPoint (`.pptx`) or readable code; it directs SVG/PNG requests to the browser. Keep JSON or code for DiagramEngine editing.
+
+## Editable PowerPoint
+
+Use the same installed API in R and Python: `Export(diagram, "diagram.pptx")`. R additionally needs the optional **zip** package (`install.packages("zip")`); Python uses its standard library. PowerPoint is not required to export.
+
+![Actual PowerPoint rendering of native diagram objects](docs/images/powerpoint-native.png)
+
+[Download the Python export](docs/examples/editable-architecture-python.pptx) or [the R export](docs/examples/editable-architecture-r.pptx). Both were opened and rendered in Microsoft PowerPoint; text, fill and position edits were saved successfully. These are native shapes, text, nested groups and connectors, not a slide-sized image. [Executable Python example](examples/powerpoint.py) / [R example](examples/powerpoint.R).
+
+Export also writes a `.diagram.json` companion containing the original native document. The full original document, exact metadata and typed identity-to-object mapping are embedded in `customXml/item1.xml`. This retains the original source; it does **not** import subsequent PowerPoint edits. Native connector routing and font metrics can differ from the browser. Native connectors retain endpoint references across nested groups; custom ports approximate native side sites. Edge labels are independent editable text boxes. Inline PNG/JPEG are editable picture objects, stretched to node bounds; other/remote images refuse. Office may remove the embedded XML on save; keep the automatically written companion. See the [export contract](docs/POWERPOINT.md).
+
+The identical 1,000-node/999-edge R workload measured **1.14 to 0.52 s** construction, **7.92 to 2.77 s** HTML export, and **24.02 to 6.78 s** for 20 immutable label updates. Saved native JSON was byte-identical. These are scoped local measurements, not general performance guarantees. [Current verification](docs/qualification/POWERPOINT-PERFORMANCE.md).
 
 ## Current limits
 
 Initial verification covers installed Python 3.12, Windows R 4.5.2 and Chrome. Other platforms/browsers and full accessibility certification remain unqualified. Native values are finite JSON; browser serialization does not preserve the textual spelling of signed zero. Use exact supplied strings for those quantities. Group dimensions remain authored; Arrange can require resizing a container. Images accept inline raster data or explicit HTTPS URLs; PNG refuses external images. SVG font fallback/wrapping can differ from editor CSS. Undo history and selection are session state, while document properties and viewport persist.
 
-[Detailed limitations and reproducible evidence](docs/qualification/RESULTS.md) ? [Architecture and library comparison](docs/ARCHITECTURE.md) ? [Native model/security contract](docs/CONTRACT.md)
+[Detailed limitations and reproducible evidence](docs/qualification/POWERPOINT-PERFORMANCE.md) | [Architecture and library comparison](docs/ARCHITECTURE.md) | [Native model/security contract](docs/CONTRACT.md)
 
 ## Development
 
-`npm ci && npm run build` reproduces paired R/Python assets. Run `python -m unittest discover -s tests -v`, `Rscript tests/native.R` with the installed package, and `node tests/model.mjs <architecture.json>`. Maintained Chrome drivers are in tests/browser_*.js; their fixture/output directory is external to source. Build/install identity and actual browser evidence are recorded with the qualification report.
+`npm ci && npm run build` reproduces paired R/Python assets. Run `python -m unittest discover -s tests -v`, `Rscript tests/native.R` with the installed package and `DIAGRAMENGINE_EVIDENCE` set to an existing external output directory, and `node tests/model.mjs <architecture.json>`. Maintained Chrome drivers are in tests/browser_*.js; their fixture/output directory is external to source. Build/install identity and actual browser evidence are recorded with the qualification report.
 
 This repository is private. See [LICENSE](LICENSE); third-party software notices ship with both packages.

@@ -1,0 +1,16 @@
+{
+  "python.pptx": {
+    "nativeNodes": 6,
+    "nativeConnectors": 3,
+    "nestedGroups": 2,
+    "objectMappings": 9,
+    "exactNativeDocument": true
+  },
+  "r.pptx": {
+    "nativeNodes": 6,
+    "nativeConnectors": 3,
+    "nestedGroups": 2,
+    "objectMappings": 9,
+    "exactNativeDocument": true
+  }
+}

@@ -8,6 +8,7 @@ schema=json.loads(files('diagramengine').joinpath('assets/schema.json').read_tex
 lines=['# Public API','', 'Discover returns actual installed signatures. Python imports diagramengine; R uses library(DiagramEngine). Named configuration records replace the specified complete configuration.','']
 for name,signature in de.Discover().items():
     lines+=['## '+name,'','```python',name+signature,'```','']
+    if name=='Export':lines+=['Host formats: JSON, HTML, editable PowerPoint (`pptx`), readable R/Python. Browser-only SVG/PNG. R PowerPoint needs optional `zip`; see [PowerPoint fidelity](POWERPOINT.md).','']
     if name in schema['params']:
         lines+=['| Field | Type | Default | Choices / bounds |','|---|---|---|---|']
         for k,v in schema['params'][name].items():

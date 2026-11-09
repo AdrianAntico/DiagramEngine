@@ -1,0 +1,39 @@
+import unittest,tempfile,json
+from pathlib import Path
+from zipfile import ZipFile
+import xml.etree.ElementTree as E
+from diagramengine import *
+
+class PowerPoint(unittest.TestCase):
+ def test_native_shapes_groups_routes_styles_and_metadata(self):
+  nodes=[Node('g','Container',NodeParams=NodeParams(shape='group',x=-40,y=-30,width=600,height=260))]
+  shapes=['rectangle','roundrect','ellipse','diamond','note','group','image']
+  nodes += [Node(str(i),f'Label {i}\n\u03bb & < >',NodeParams=NodeParams(parent='g',shape=s,x=i*65,y=45,width=60,height=100),metadata={'ulp':1.0000000000000002,'zero':'-0'}) for i,s in enumerate(shapes)]
+  edges=[Edge(str(i),str(i),str(i+1),EdgeParams=EdgeParams(routing=['straight','orthogonal','curve'][i%3],direction=['directed','undirected','bidirectional'][i%3],arrowhead=['triangle','arrow','circle','none'][i%4])) for i in range(6)]
+  d=Diagram(nodes,edges,id='pptx');before=json.dumps(d)
+  with tempfile.TemporaryDirectory() as t:
+   f=Path(t)/'diagram.pptx';Export(d,f)
+   with ZipFile(f) as z:
+    ns={'p':'http://schemas.openxmlformats.org/presentationml/2006/main','a':'http://schemas.openxmlformats.org/drawingml/2006/main'}
+    tree=E.fromstring(z.read('ppt/slides/slide1.xml'));payload=json.loads(E.fromstring(z.read('customXml/item1.xml')).text)
+    self.assertEqual(payload['document'],d);self.assertEqual(Open(f.with_suffix('.diagram.json')),d);self.assertEqual(len(tree.findall('.//p:cxnSp',ns)),6);self.assertEqual(len(tree.findall('.//p:grpSp',ns)),2)
+    self.assertEqual(len(payload['objects']),len(nodes)+len(edges));self.assertNotIn('ppt/media/',z.namelist())
+  self.assertEqual(json.dumps(d),before)
+ def test_pptx_refuses_unrepresentable_control_text(self):
+  with tempfile.TemporaryDirectory() as t:
+   with self.assertRaisesRegex(ValueError,'XML-compatible'):Export(Diagram([Node('a','bad\x01')]),Path(t)/'x.pptx')
+ def test_numeric_identity_storage_is_one_kind(self):
+  with tempfile.TemporaryDirectory() as t:
+   d=Diagram([Node(1.0),Node(2)], [Edge('e',1,2.0)])
+   Export(d,Path(t)/'numeric.pptx')
+ def test_external_image_not_fetched(self):
+  with tempfile.TemporaryDirectory() as t:
+   with self.assertRaisesRegex(ValueError,'inline PNG/JPEG'):Export(Diagram([Node('a',NodeParams=NodeParams(shape='image'),ImageParams=ImageParams(src='https://example.com/image.png'))]),Path(t)/'x.pptx')
+ def test_extreme_canvas_refused(self):
+  with tempfile.TemporaryDirectory() as t:
+   with self.assertRaisesRegex(ValueError,'56 inches'):Export(Diagram([Node('a',NodeParams=NodeParams(x=6000,y=0))]),Path(t)/'x.pptx')
+ def test_export_does_not_require_presentation_runtime(self):
+  with tempfile.TemporaryDirectory() as t:
+   f=Path(t)/'empty.pptx';self.assertEqual(Export(Diagram(id='empty'),f),str(f));self.assertTrue(f.exists())
+
+if __name__=='__main__':unittest.main()

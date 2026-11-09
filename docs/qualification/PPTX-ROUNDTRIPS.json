@@ -1,0 +1,50 @@
+[
+  {
+    "fixture": "browser-edited",
+    "language": "python",
+    "completeNativeEqual": true,
+    "decoding": "UTF-8"
+  },
+  {
+    "fixture": "browser-edited",
+    "language": "r",
+    "completeNativeEqual": true,
+    "decoding": "UTF-8"
+  },
+  {
+    "fixture": "r-visual-edited",
+    "language": "python",
+    "completeNativeEqual": true,
+    "decoding": "UTF-8"
+  },
+  {
+    "fixture": "r-visual-edited",
+    "language": "r",
+    "completeNativeEqual": true,
+    "decoding": "UTF-8"
+  },
+  {
+    "fixture": "browser-all-properties",
+    "language": "python",
+    "completeNativeEqual": true,
+    "decoding": "UTF-8"
+  },
+  {
+    "fixture": "browser-all-properties",
+    "language": "r",
+    "completeNativeEqual": true,
+    "decoding": "UTF-8"
+  },
+  {
+    "fixture": "blank-authored",
+    "language": "python",
+    "completeNativeEqual": true,
+    "decoding": "UTF-8"
+  },
+  {
+    "fixture": "blank-authored",
+    "language": "r",
+    "completeNativeEqual": true,
+    "decoding": "UTF-8"
+  }
+]

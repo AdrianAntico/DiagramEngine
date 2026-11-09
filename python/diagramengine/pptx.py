@@ -1,0 +1,121 @@
+"""Native editable DrawingML export; no Office installation or Python dependency."""
+from pathlib import Path
+from zipfile import ZipFile, ZIP_DEFLATED
+import json, math, base64, re
+from xml.sax.saxutils import escape, quoteattr
+
+A='http://schemas.openxmlformats.org/drawingml/2006/main'
+P='http://schemas.openxmlformats.org/presentationml/2006/main'
+R='http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+HEADER='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+def _key(x):return ('s:' if isinstance(x,str) else 'n:')+(x if isinstance(x,str) else str(int(x)))
+def _emu(x):return str(round(x*9525))
+def _color(c,opacity=1):
+    return '<a:srgbClr val="'+c.lstrip('#').upper()+'"><a:alpha val="'+str(round(opacity*100000))+'"/></a:srgbClr>'
+def _fill(c,opacity=1):return '<a:solidFill>'+_color(c,opacity)+'</a:solidFill>'
+def _font(value):return (value or 'Arial').split(',')[0].strip().strip("'\"")
+def _text(label,size,font,color,bold=False,group=False,opacity=1):
+    runs=''.join('<a:p><a:pPr algn="'+('l' if group else 'ctr')+'"/><a:r><a:rPr lang="en-US" sz="'+str(round(size*75))+'" b="'+str(int(bold))+'">'+_fill(color,opacity)+'<a:latin typeface='+quoteattr(_font(font))+'/><a:ea typeface='+quoteattr(_font(font))+'/><a:cs typeface='+quoteattr(_font(font))+'/></a:rPr><a:t xml:space="preserve">'+escape(line)+'</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>' for line in label.split('\n'))
+    return '<p:txBody><a:bodyPr wrap="square" lIns="76200" rIns="76200" tIns="38100" bIns="38100" anchor="'+('t' if group else 'ctr')+'"><a:normAutofit/></a:bodyPr><a:lstStyle/>'+runs+'</p:txBody>'
+def _nv(tag,id,name,descr=''):
+    subtype='Cxn' if tag=='cxnSp' else 'Grp' if tag=='grpSp' else ''
+    return '<p:nv'+subtype+'SpPr><p:cNvPr id="'+str(id)+'" name='+quoteattr(name)+' descr='+quoteattr(descr)+'/><p:cNv'+subtype+'SpPr/><p:nvPr/></p:nv'+subtype+'SpPr>'
+def _xfrm(x,y,w,h,extra=''):
+    return '<a:xfrm'+extra+'><a:off x="'+_emu(x)+'" y="'+_emu(y)+'"/><a:ext cx="'+_emu(w)+'" cy="'+_emu(h)+'"/></a:xfrm>'
+def export_pptx(d,path):
+    """Convert an already validated canonical document into one editable slide.
+
+    The complete native document and shape mapping are embedded as custom XML.
+    Manual PowerPoint edits are not reverse-imported into that original document.
+    """
+    if any(re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f]',v) for v in [d['title'],*[n['label'] for n in d['nodes']],*[n['ImageParams']['alt'] for n in d['nodes']],*[e['label'] for e in d['edges']]]):
+        raise ValueError('DIAGRAMENGINE: PowerPoint labels must contain XML-compatible text')
+    parts=json.loads(Path(__file__).with_name('assets').joinpath('pptx/template.json').read_text(encoding='utf8'))
+    t=d['ThemeParams'];ink=t['mode']=='ink'
+    theme={'accent':t['accent'] or ('#67d9dc' if ink else '#087f8c'),'background':t['background'] or ('#10212c' if ink else '#f4f7fb'),'foreground':t['foreground'] or ('#e8f1f7' if ink else '#203448'),'node':'#193441' if ink else '#ffffff','font':t['font_family']}
+    nodes={_key(n['id']):n for n in d['nodes']};world={}
+    def position(n):
+        k=_key(n['id'])
+        if k not in world:
+            g=n['NodeParams'];p=position(nodes[_key(g['parent'])]) if g['parent'] is not None else (0,0)
+            world[k]=(g['x']+p[0],g['y']+p[1])
+        return world[k]
+    for n in d['nodes']:position(n)
+    minx=min([0]+[xy[0] for xy in world.values()])-30;miny=min([0]+[xy[1] for xy in world.values()])-30
+    w=max([300]+[world[k][0]+n['NodeParams']['width'] for k,n in nodes.items()])-minx+30
+    h=max([180]+[world[k][1]+n['NodeParams']['height'] for k,n in nodes.items()])-miny+30
+    if max(w,h)>5376:raise ValueError('DIAGRAMENGINE: PowerPoint canvas exceeds 56 inches; reduce manual coordinates/dimensions')
+    ids={k:i+2 for i,k in enumerate(nodes)};counter=len(ids)+2;mapping=[];media={}
+    def nextid():
+        nonlocal counter
+        value=counter;counter+=1;return value
+    def shape(n,x,y,id,group=False):
+        g=n['NodeParams'];s=n['NodeStyleParams'];name='DE node '+_key(n['id'])
+        geom={'roundrect':'roundRect','rectangle':'rect','ellipse':'ellipse','diamond':'diamond','note':'foldedCorner','group':'rect','image':'rect'}[g['shape']]
+        props=_xfrm(x,y,g['width'],g['height'])+'<a:prstGeom prst="'+geom+'"><a:avLst/></a:prstGeom>'+_fill(s['fill'] or theme['node'],s['opacity'])+'<a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['border_style']]+'"/></a:ln>'
+        if s['shadow']:props+='<a:effectLst><a:outerShdw blurRad="38100" dist="19050" dir="5400000" algn="ctr" rotWithShape="0">'+_color('#000000',.12*s['opacity'])+'</a:outerShdw></a:effectLst>'
+        text=_text(n['label'],s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600,group,s['opacity'])
+        result='<p:sp>'+_nv('sp',id,name,json.dumps(n['id'],ensure_ascii=True))+'<p:spPr>'+props+'</p:spPr>'+text+'</p:sp>'
+        src=n['ImageParams']['src']
+        if src and g['shape']=='image':
+            result=result.replace(text,'',1)
+            match=re.fullmatch(r'data:image/(png|jpeg);base64,([A-Za-z0-9+/]+=*)',src)
+            if not match:raise ValueError('DIAGRAMENGINE: PowerPoint images require inline PNG/JPEG; external/other formats are not fetched or silently dropped')
+            data=base64.b64decode(match[2],validate=True);rid='rIdImage'+str(len(media)+1);name='image'+str(len(media)+1)+('.png' if match[1]=='png' else '.jpeg');media[rid]=(name,data)
+            # Shape background remains editable. Picture placement follows the node bounds.
+            picid=nextid();result+='<p:pic><p:nvPicPr><p:cNvPr id="'+str(picid)+'" name='+quoteattr('DE image '+_key(n['id']))+' descr='+quoteattr(n['ImageParams']['alt'])+'/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="'+rid+'"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>'+_xfrm(x,y,g['width'],g['height'])+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>'
+            labelid=nextid()
+            result+='<p:sp>'+_nv('sp',labelid,'DE image label '+_key(n['id']))+'<p:spPr>'+_xfrm(x,y,g['width'],g['height'])+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+text+'</p:sp>'
+        return result
+    def ancestors(n):
+        result=[];p=n['NodeParams']['parent']
+        while p is not None:result.append(_key(p));p=nodes[_key(p)]['NodeParams']['parent']
+        return result
+    def edge_parent(e):
+        a=ancestors(nodes[_key(e['source'])]);b=ancestors(nodes[_key(e['target'])]);return next((k for k in a if k in b),None)
+    def endpoint(e,role):
+        n=nodes[_key(e[role])];g=n['NodeParams'];x,y=position(n);p=e['EdgeParams'][role+'_port']
+        side='right' if role=='source' else 'left';offset=.5
+        if p is not None:
+            port=next(v for v in n['ports'] if v['id']==p);side=port['side'];offset=port['offset']
+        dx,dy,idx={'top':(g['width']*offset,0,0),'right':(g['width'],g['height']*offset,3),'bottom':(g['width']*offset,g['height'],2),'left':(0,g['height']*offset,1)}[side]
+        return x+dx,y+dy,idx
+    def edge(e,origin):
+        g=e['EdgeParams'];s=e['EdgeStyleParams'];x1,y1,i1=endpoint(e,'source');x2,y2,i2=endpoint(e,'target');id=nextid();mapping.append({'kind':'edge','id':e['id'],'object':id})
+        x=min(x1,x2)-origin[0];y=min(y1,y2)-origin[1];dx=max(abs(x2-x1),.01);dy=max(abs(y2-y1),.01)
+        nv='<p:nvCxnSpPr><p:cNvPr id="'+str(id)+'" name='+quoteattr('DE edge '+_key(e['id']))+'/><p:cNvCxnSpPr><a:stCxn id="'+str(ids[_key(e['source'])])+'" idx="'+str(i1)+'"/><a:endCxn id="'+str(ids[_key(e['target'])])+'" idx="'+str(i2)+'"/></p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr>'
+        arrow={'triangle':'triangle','arrow':'arrow','circle':'oval','none':'none'}[g['arrowhead']]
+        markers='';size='sm' if g['arrow_size']<7 else 'lg' if g['arrow_size']>10 else 'med'
+        for part,on in [('headEnd',g['direction']=='bidirectional'),('tailEnd',g['direction']!='undirected')]:markers+='<a:'+part+' type="'+(arrow if on else 'none')+'" w="'+size+'" len="'+size+'"/>'
+        props=_xfrm(x,y,dx,dy,(' flipH="1"' if x2<x1 else '')+(' flipV="1"' if y2<y1 else ''))+'<a:prstGeom prst="'+{'straight':'line','orthogonal':'bentConnector3','curve':'curvedConnector3'}[g['routing']]+'"><a:avLst/></a:prstGeom><a:ln w="'+_emu(s['width'])+'">'+_fill(s['color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['dash']]+'"/>'+markers+'</a:ln>'
+        result='<p:cxnSp>'+nv+'<p:spPr>'+props+'</p:spPr></p:cxnSp>'
+        if e['label']:
+            labelid=nextid();result+='<p:sp>'+_nv('sp',labelid,'DE edge label '+_key(e['id']))+'<p:spPr>'+_xfrm((x1+x2)/2-origin[0]-100,(y1+y2)/2-origin[1]-15,200,30)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(e['label'],s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],opacity=s['opacity'])+'</p:sp>'
+        return result
+    def contents(parent=None):
+        origin=world[parent] if parent is not None else (minx,miny);result=''
+        children=[n for n in d['nodes'] if (None if n['NodeParams']['parent'] is None else _key(n['NodeParams']['parent']))==parent]
+        for n in sorted(children,key=lambda n:n['NodeParams']['z_index']):
+            k=_key(n['id']);g=n['NodeParams'];x,y=world[k][0]-origin[0],world[k][1]-origin[1];mapping.append({'kind':'node','id':n['id'],'object':ids[k]})
+            if g['shape']=='group':
+                container=nextid();xf='<a:xfrm><a:off x="'+_emu(x)+'" y="'+_emu(y)+'"/><a:ext cx="'+_emu(g['width'])+'" cy="'+_emu(g['height'])+'"/><a:chOff x="0" y="0"/><a:chExt cx="'+_emu(g['width'])+'" cy="'+_emu(g['height'])+'"/></a:xfrm>'
+                result+='<p:grpSp>'+_nv('grpSp',container,'DE group '+k)+'<p:grpSpPr>'+xf+'</p:grpSpPr>'+shape(n,0,0,ids[k],True)+contents(k)+'</p:grpSp>'
+            else:result+=shape(n,x,y,ids[k])
+        for e in sorted(d['edges'],key=lambda e:e['EdgeParams']['z_index']):
+            if edge_parent(e)==parent:result+=edge(e,origin)
+        return result
+    body=contents()
+    rootnv=_nv('grpSp',1,'')+'<p:grpSpPr/>'
+    parts['ppt/slides/slide1.xml']=HEADER+f'<p:sld xmlns:a="{A}" xmlns:r="{R}" xmlns:p="{P}"><p:cSld name='+quoteattr(d['title'])+'><p:bg><p:bgPr>'+_fill(theme['background'])+'<a:effectLst/></p:bgPr></p:bg><p:spTree>'+rootnv+body+'</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>'
+    parts['ppt/presentation.xml']=HEADER+f'<p:presentation xmlns:a="{A}" xmlns:r="{R}" xmlns:p="{P}"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst><p:sldSz cx="'+_emu(w)+'" cy="'+_emu(h)+'" type="custom"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>'
+    payload={'document':d,'objects':mapping,'units':'diagram pixels at 96dpi; 9525 EMU/pixel','limitations':'PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; native connector routes differ; custom ports use nearest native side; images stretched to bounds'}
+    parts['customXml/item1.xml']=HEADER+'<diagramengine xmlns="https://diagramengine.local/pptx/v1">'+escape(json.dumps(payload,ensure_ascii=True,allow_nan=False))+'</diagramengine>'
+    overrides=['/ppt/presentation.xml','/ppt/slideMasters/slideMaster1.xml','/ppt/slideLayouts/slideLayout1.xml','/ppt/slides/slide1.xml','/ppt/theme/theme1.xml']
+    types=['presentation','slideMaster','slideLayout','slide','theme'];content=['application/vnd.openxmlformats-officedocument.presentationml.'+v+'+xml' for v in types];content[0]='application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml';content[-1]='application/vnd.openxmlformats-officedocument.theme+xml'
+    parts['[Content_Types].xml']=HEADER+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/>'+''.join('<Override PartName="'+part+'" ContentType="'+typ+'"/>' for part,typ in zip(overrides,content))+'</Types>'
+    for rid,(name,data) in media.items():
+        parts['ppt/media/'+name]=data
+        parts['ppt/slides/_rels/slide1.xml.rels']=parts['ppt/slides/_rels/slide1.xml.rels'].replace('</Relationships>','<Relationship Id="'+rid+'" Type="'+R+'/image" Target="../media/'+name+'"/></Relationships>')
+    with ZipFile(path,'w',ZIP_DEFLATED) as z:
+        for name,data in parts.items():z.writestr(name,data.encode('utf8') if isinstance(data,str) else data)
+    return str(path)

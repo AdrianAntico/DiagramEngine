@@ -14,4 +14,5 @@ for file in sorted((root/'inst/assets').iterdir()):
  if file.is_file():
   source=file.read_bytes();assert source==(root/'python/diagramengine/assets'/file.name).read_bytes()==(r/'DiagramEngine/assets'/file.name).read_bytes()
   assets.append({'name':file.name,'sha256':sha(source)})
-report={'pythonFiles':records,'count':len(records),'pairedRAndPythonAssets':assets,'schemaTopLevelEqual':(root/'schema.json').read_bytes()==(root/'inst/assets/schema.json').read_bytes(),'publicOperations':diagramengine.Discover()};assert report['schemaTopLevelEqual'];out.write_text(json.dumps(report,indent=2),encoding='utf8');print(len(records),'Python source/wheel/installed bindings and',len(assets),'paired R assets passed')
+template=(root/'inst/pptx/template.json').read_bytes();assert template==(root/'python/diagramengine/assets/pptx/template.json').read_bytes()==(r/'DiagramEngine/pptx/template.json').read_bytes()
+report={'powerPointTemplate':sha(template),'pythonFiles':records,'count':len(records),'pairedRAndPythonAssets':assets,'schemaTopLevelEqual':(root/'schema.json').read_bytes()==(root/'inst/assets/schema.json').read_bytes(),'publicOperations':diagramengine.Discover()};assert report['schemaTopLevelEqual'];out.write_text(json.dumps(report,indent=2),encoding='utf8');print(len(records),'Python source/wheel/installed bindings and',len(assets),'paired R assets passed')

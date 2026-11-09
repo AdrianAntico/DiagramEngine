@@ -1,0 +1,90 @@
+{
+  "nativeEditChecks": {
+    "python": {
+      "crossGroupSource": "DE node s:out",
+      "text": 9,
+      "groups": 1,
+      "moveAndFillEdited": true,
+      "originalLabel": "Supplied observations",
+      "connectors": 3,
+      "nativeTextEdit": "Edited directly in PowerPoint",
+      "crossGroupEndpointsAttached": true,
+      "shapes": 13
+    },
+    "r": {
+      "crossGroupSource": "DE node s:out",
+      "text": 9,
+      "groups": 1,
+      "moveAndFillEdited": true,
+      "originalLabel": "Supplied observations",
+      "connectors": 3,
+      "nativeTextEdit": "Edited directly in PowerPoint",
+      "crossGroupEndpointsAttached": true,
+      "shapes": 13
+    }
+  },
+  "rendered": [
+    {
+      "nativeTopLevelObjects": 2,
+      "file": "browser-edited-r-reconstructed.pptx",
+      "opened": true,
+      "rendered": true
+    },
+    {
+      "nativeTopLevelObjects": 2,
+      "file": "browser-edited-python-reconstructed.pptx",
+      "opened": true,
+      "rendered": true
+    },
+    {
+      "nativeTopLevelObjects": 3,
+      "file": "r-visual-edited-r-reconstructed.pptx",
+      "opened": true,
+      "rendered": true
+    },
+    {
+      "nativeTopLevelObjects": 3,
+      "file": "r-visual-edited-python-reconstructed.pptx",
+      "opened": true,
+      "rendered": true
+    },
+    {
+      "nativeTopLevelObjects": 1,
+      "file": "browser-all-properties-r-reconstructed.pptx",
+      "opened": true,
+      "rendered": true
+    },
+    {
+      "nativeTopLevelObjects": 1,
+      "file": "browser-all-properties-python-reconstructed.pptx",
+      "opened": true,
+      "rendered": true
+    },
+    {
+      "nativeTopLevelObjects": 5,
+      "file": "blank-authored-r-reconstructed.pptx",
+      "opened": true,
+      "rendered": true
+    },
+    {
+      "nativeTopLevelObjects": 5,
+      "file": "blank-authored-python-reconstructed.pptx",
+      "opened": true,
+      "rendered": true
+    }
+  ],
+  "afterOfficeSave": {
+    "python": {
+      "nativeEditedTextPersisted": true,
+      "nestedGroupsAfterSave": 2,
+      "customXMLPresentAfterOfficeSave": false,
+      "nativeCompanionExact": true
+    },
+    "r": {
+      "nativeEditedTextPersisted": true,
+      "nestedGroupsAfterSave": 2,
+      "customXMLPresentAfterOfficeSave": false,
+      "nativeCompanionExact": true
+    }
+  }
+}

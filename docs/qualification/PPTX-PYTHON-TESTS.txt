@@ -1,0 +1,39 @@
+C:/Python312/python.exe : test_bad_params (test_native.NativeTests.test_bad_params) ... ok
+At line:8 char:1
++ C:/Python312/python.exe -m unittest discover -s tests -p 'test_*.py'  ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (test_bad_params..._params) ... ok:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+test_cascade (test_native.NativeTests.test_cascade) ... ok
+test_detached (test_native.NativeTests.test_detached) ... ok
+test_extreme_values_refuse (test_native.NativeTests.test_extreme_values_refuse) ... ok
+test_group_cycle (test_native.NativeTests.test_group_cycle) ... ok
+test_nonfinite (test_native.NativeTests.test_nonfinite) ... ok
+test_portable_objects_and_text (test_native.NativeTests.test_portable_objects_and_text) ... ok
+test_ports (test_native.NativeTests.test_ports) ... ok
+test_prepared_metadata_refusal (test_native.NativeTests.test_prepared_metadata_refusal) ... ok
+test_prepared_polars (test_native.NativeTests.test_prepared_polars) ... ok
+test_readable_python (test_native.NativeTests.test_readable_python) ... ok
+test_reconnect (test_native.NativeTests.test_reconnect) ... ok
+test_rename (test_native.NativeTests.test_rename) ... ok
+test_safe_payload (test_native.NativeTests.test_safe_payload) ... ok
+test_save_open (test_native.NativeTests.test_save_open) ... ok
+test_signature_schema (test_native.NativeTests.test_signature_schema) ... ok
+test_target_geometry (test_native.NativeTests.test_target_geometry) ... ok
+test_typed_identity (test_native.NativeTests.test_typed_identity) ... ok
+test_unknown (test_native.NativeTests.test_unknown) ... ok
+test_export_does_not_require_presentation_runtime
+(test_pptx.PowerPoint.test_export_does_not_require_presentation_runtime) ... ok
+test_external_image_not_fetched (test_pptx.PowerPoint.test_external_image_not_fetched) ... ok
+test_extreme_canvas_refused (test_pptx.PowerPoint.test_extreme_canvas_refused) ... ok
+test_native_shapes_groups_routes_styles_and_metadata
+(test_pptx.PowerPoint.test_native_shapes_groups_routes_styles_and_metadata) ... ok
+test_numeric_identity_storage_is_one_kind (test_pptx.PowerPoint.test_numeric_identity_storage_is_one_kind) ... ok
+test_pptx_refuses_unrepresentable_control_text (test_pptx.PowerPoint.test_pptx_refuses_unrepresentable_control_text)
+... ok
+
+----------------------------------------------------------------------
+Ran 25 tests in 0.695s
+
+OK

@@ -1,0 +1,18 @@
+{
+  "nodes": 1000,
+  "edges": 999,
+  "updates": 20,
+  "baseline": {
+    "construct": 1.14,
+    "html": 7.92,
+    "updates20": 24.02
+  },
+  "final": {
+    "construct": 0.52,
+    "html": 2.77,
+    "updates20": 6.78
+  },
+  "nativeBytesIdentical": true,
+  "nativeSHA256": "22e0e03c376c5c164b43b0047335937765104788b673a3db3a947bf297411e65",
+  "scope": "One local ordered installed run; not a general performance guarantee"
+}
