@@ -57,7 +57,7 @@ Reproduction uses examples/architecture.py or examples/architecture.R, tests/nat
 
 ## Final package checks
 
-The clean wheel installation passed all 19 Python tests; the clean R source-archive installation passed 31 native assertions. Standard R CMD check --no-manual --no-vignettes completed with Status: OK (0 errors, 0 warnings, 0 notes) under a supported C locale. Six Python source/wheel/install files, 37 R body/formal pairs and four paired browser assets matched. Four README programs executed successfully and local Markdown references were checked. [Phone-width editor capture](../images/editor-phone.png).
+The clean wheel installation passed all 19 Python tests; the clean R source-archive installation passed 31 native assertions. Standard R CMD check --no-manual --no-vignettes completed with Status: OK (0 errors, 0 warnings, 0 notes) under a supported C locale. Six Python source/wheel/install files, 37 R body/formal pairs and four paired browser assets matched. Four README programs executed successfully and local Markdown references were checked. [Phone-width editor capture](../history/3.0/images/editor-phone.png).
 
 A separate hand-authored R ? actual manual label/geometry/style edit ? exported R/Python ? reconstruction cycle preserved the complete native document, numeric/string IDs and exact supplied metadata. A final native keyboard/security check verifies read-only shortcuts, duplicate metadata refusal, atomic failure and literal markup rendering. Prepared metadata columns now refuse unsupported scalar values and key conflicts rather than dropping or overwriting supplied data.
 

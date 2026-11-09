@@ -22,9 +22,6 @@
  for(i in seq_along(d$nodes)){k <- .de_key(d$nodes[[i]]$id);nodes[[k]] <- d$nodes[[i]];ids[[k]] <- i+1L}
  position <- function(n){k <- .de_key(n$id);if(is.null(world[[k]])){g <- n$NodeParams;p <- if(is.null(g$parent))c(0,0) else position(nodes[[.de_key(g$parent)]]);world[[k]] <- c(g$x,g$y)+p};world[[k]]}
  for(n in d$nodes)position(n)
- minx <- min(c(0,vapply(d$nodes,function(n)position(n)[1],numeric(1))))-30;miny <- min(c(0,vapply(d$nodes,function(n)position(n)[2],numeric(1))))-30
- w <- max(c(300,vapply(d$nodes,function(n)position(n)[1]+n$NodeParams$width,numeric(1))))-minx+30;h <- max(c(180,vapply(d$nodes,function(n)position(n)[2]+n$NodeParams$height,numeric(1))))-miny+30
- if(max(w,h)>5376).de_fail("PowerPoint canvas exceeds 56 inches; reduce manual coordinates/dimensions")
  nextid <- function(){id <- counter;counter <<- counter+1L;id}
  shape <- function(n,x,y,id,group=FALSE){
   g <- n$NodeParams;s <- n$NodeStyleParams
@@ -48,6 +45,16 @@
  endpoint <- function(e,role){n <- nodes[[.de_key(e[[role]])]];g <- n$NodeParams;xy <- position(n);p <- e$EdgeParams[[paste0(role,'_port')]];side <- switch(d$LayoutParams$direction,LR=c('right','left'),RL=c('left','right'),TB=c('bottom','top'),BT=c('top','bottom'))[if(role=='source')1 else 2];offset <- .5
   if(!is.null(p)){port <- Filter(function(v)v$id==p,n$ports)[[1]];side <- port$side;offset <- port$offset}
   delta <- switch(side,top=c(g$width*offset,0,0),right=c(g$width,g$height*offset,3),bottom=c(g$width*offset,g$height,2),left=c(0,g$height*offset,1));c(xy+delta[1:2],delta[3])}
+ # Canvas bounds and exported caption objects share the same native rectangle.
+ caption <- function(e){a <- endpoint(e,'source');b <- endpoint(e,'target');g <- e$EdgeParams;size <- e$EdgeStyleParams$font_size;width <- max(200,size*2+16)
+  lines <- strsplit(paste0(e$label,'\n'),'\n',fixed=TRUE)[[1]];height <- max(30,sum(pmax(1,ceiling(nchar(lines,type='chars')*size/(width-16))))*size*1.4+8)
+  c((a[1]+b[1])/2+g$label_offset_x-width/2,(a[2]+b[2])/2+g$label_offset_y-height/2,width,height)}
+ captions <- lapply(Filter(function(e)nzchar(e$label),d$edges),caption)
+ minx <- min(c(0,vapply(d$nodes,function(n)position(n)[1],numeric(1)),vapply(captions,function(c)c[1],numeric(1))))-30
+ miny <- min(c(0,vapply(d$nodes,function(n)position(n)[2],numeric(1)),vapply(captions,function(c)c[2],numeric(1))))-30
+ w <- max(c(300,vapply(d$nodes,function(n)position(n)[1]+n$NodeParams$width,numeric(1)),vapply(captions,function(c)c[1]+c[3],numeric(1))))-minx+30
+ h <- max(c(180,vapply(d$nodes,function(n)position(n)[2]+n$NodeParams$height,numeric(1)),vapply(captions,function(c)c[2]+c[4],numeric(1))))-miny+30
+ if(max(w,h)>5376).de_fail('PowerPoint canvas exceeds 56 inches including captions; reduce manual coordinates/dimensions or caption offsets')
  edge <- function(e,origin){
   g <- e$EdgeParams;s <- e$EdgeStyleParams;a <- endpoint(e,'source');b <- endpoint(e,'target');id <- nextid();mapping[[length(mapping)+1L]] <<- list(kind='edge',id=e$id,object=id)
   x <- min(a[1],b[1])-origin[1];y <- min(a[2],b[2])-origin[2];dx <- max(abs(b[1]-a[1]),.01);dy <- max(abs(b[2]-a[2]),.01)
@@ -59,7 +66,7 @@
   transform <- if(a[3] %in% c(0,2)&&g$routing!='straight')xfrm(x+(dx-dy)/2,y+(dy-dx)/2,dy,dx,paste0(' rot="5400000"',if(b[2]<a[2])' flipH="1"' else '',if(b[1]>=a[1])' flipV="1"' else '')) else xfrm(x,y,dx,dy,extra)
   props <- paste0(transform,'<a:prstGeom prst="',c(straight='line',orthogonal='bentConnector3',curve='curvedConnector3')[[g$routing]],'"><a:avLst/></a:prstGeom><a:ln w="',emu(s$width),'">',fill(first(s$color,theme$accent),s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$dash]],'"/>',markers,'</a:ln>')
   result <- paste0('<p:cxnSp>',cnv,'<p:spPr>',props,'</p:spPr></p:cxnSp>')
-  if(nzchar(e$label))result <- paste0(result,'<p:sp>',nv('sp',nextid(),paste0('DE edge label ',.de_key(e$id))),'<p:spPr>',xfrm((a[1]+b[1])/2-origin[1]-100+g$label_offset_x,(a[2]+b[2])/2-origin[2]-15+g$label_offset_y,200,30),'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>',text(e$label,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),opacity=s$opacity),'</p:sp>')
+  if(nzchar(e$label)){rect <- caption(e);labelid <- nextid();mapping[[length(mapping)+1L]] <<- list(kind='edge-label',id=e$id,object=labelid);result <- paste0(result,'<p:sp>',nv('sp',labelid,paste0('DE edge label ',.de_key(e$id))),'<p:spPr>',xfrm(rect[1]-origin[1],rect[2]-origin[2],rect[3],rect[4]),'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>',text(e$label,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),opacity=s$opacity),'</p:sp>')}
   result
  }
  contents <- function(parent=NULL){origin <- if(is.null(parent))c(minx,miny) else world[[parent]];result <- '';children <- Filter(function(n)identical(if(is.null(n$NodeParams$parent))NULL else .de_key(n$NodeParams$parent),parent),d$nodes)

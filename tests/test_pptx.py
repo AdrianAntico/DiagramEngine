@@ -19,6 +19,38 @@ class PowerPoint(unittest.TestCase):
     self.assertEqual(payload['document'],d);self.assertEqual(Open(f.with_suffix('.diagram.json')),d);self.assertEqual(len(tree.findall('.//p:cxnSp',ns)),6);self.assertEqual(len(tree.findall('.//p:grpSp',ns)),2)
     self.assertEqual(len(payload['objects']),len(nodes)+len(edges));self.assertNotIn('ppt/media/',z.namelist())
   self.assertEqual(json.dumps(d),before)
+ def test_dragged_caption_bounds_mapping_and_unchanged_document(self):
+  ns={'p':'http://schemas.openxmlformats.org/presentationml/2006/main','a':'http://schemas.openxmlformats.org/drawingml/2006/main'}
+  for dx,dy in [(1200,800),(-1200,-800),(0,0)]:
+   d=Diagram([Node('g',NodeParams=NodeParams(shape='group',x=-70,y=40,width=550,height=200)),Node(1,NodeParams=NodeParams(parent='g',x=20,y=50)),Node('1',NodeParams=NodeParams(parent='g',x=300,y=50))],[Edge('caption',1,'1','Supplied \u03bb label\nSecond line',EdgeParams=EdgeParams(label_offset_x=dx,label_offset_y=dy))],metadata={'ulp':1.0000000000000002})
+   before=json.dumps(d)
+   with tempfile.TemporaryDirectory() as t:
+    f=Path(t)/'caption.pptx';Export(d,f)
+    with ZipFile(f) as z:
+     tree=E.fromstring(z.read('ppt/slides/slide1.xml'));size=E.fromstring(z.read('ppt/presentation.xml')).find('p:sldSz',ns)
+     ids=[v.get('id') for v in tree.findall('.//p:cNvPr',ns)];self.assertEqual(len(ids),len(set(ids)))
+     # Transform child coordinates through every native group, without flattening it.
+     def walk(parent,ox=0,oy=0):
+      for v in parent:
+       if v.tag=='{'+ns['p']+'}grpSp':
+        xf=v.find('p:grpSpPr/a:xfrm',ns);off=xf.find('a:off',ns);child=xf.find('a:chOff',ns)
+        walk(v,ox+int(off.get('x'))-int(child.get('x')),oy+int(off.get('y'))-int(child.get('y')))
+       elif v.tag=='{'+ns['p']+'}sp':
+        xf=v.find('p:spPr/a:xfrm',ns);off=xf.find('a:off',ns);ext=xf.find('a:ext',ns)
+        x=ox+int(off.get('x'));y=oy+int(off.get('y'))
+        self.assertGreaterEqual(x,0);self.assertGreaterEqual(y,0)
+        self.assertLessEqual(x+int(ext.get('cx')),int(size.get('cx')))
+        self.assertLessEqual(y+int(ext.get('cy')),int(size.get('cy')))
+     walk(tree.find('p:cSld/p:spTree',ns))
+     payload=json.loads(E.fromstring(z.read('customXml/item1.xml')).text)
+     self.assertEqual(payload['document'],d)
+     self.assertEqual(len([o for o in payload['objects'] if o['kind']=='edge-label']),1)
+     for connection in tree.findall('.//a:stCxn',ns)+tree.findall('.//a:endCxn',ns):self.assertIn(connection.get('id'),ids)
+   self.assertEqual(json.dumps(d),before)
+ def test_caption_beyond_office_limit_refuses(self):
+  with tempfile.TemporaryDirectory() as t:
+   d=Diagram([Node('a'),Node('b')],[Edge('e','a','b','Far caption',EdgeParams=EdgeParams(label_offset_x=6000))])
+   with self.assertRaisesRegex(ValueError,'including captions'):Export(d,Path(t)/'far.pptx')
  def test_vertical_connectors_and_radius(self):
   with tempfile.TemporaryDirectory() as t:
    for direction in ['TB','BT']:

@@ -8,7 +8,7 @@ Installed R/Python `Export(document, "diagram.pptx")` creates editable native Dr
 
 The full original document and typed object map are embedded in custom XML. Actual Office SaveAs removed that custom XML, so export **also writes a `.diagram.json` companion**. Keep it for exact source recovery. PowerPoint edits are not imported into DiagramEngine.
 
-[Actual native artifact](../examples/editable-architecture-python.pptx) | [R artifact](../examples/editable-architecture-r.pptx) | [Original native source](../examples/editable-architecture.json) | [PowerPoint render](../images/powerpoint-native.png) | [Native text/position/fill edit](../images/powerpoint-edited.png) | [All-property ink fixture](../images/powerpoint-properties.png)
+[Actual native artifact](../examples/editable-architecture-python.pptx) | [R artifact](../examples/editable-architecture-r.pptx) | [Original native source](../examples/editable-architecture.json) | [PowerPoint render](../history/3.0/images/powerpoint-native.png) | [Native text/position/fill edit](../history/3.0/images/powerpoint-edited.png) | [All-property ink fixture](../history/3.0/images/powerpoint-properties.png)
 
 ## Verification boundaries
 

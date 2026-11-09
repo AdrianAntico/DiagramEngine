@@ -47,3 +47,12 @@ Code's concise mode omits only equal current defaults, not nondefault authored v
 Native version3 adds two finite caption offsets; Open upgrades versions1/2 additively. Caption offsets are relative to the native route's label anchor, remain editable and move with endpoint geometry. Explicit Arrange may replace offsets while placing measured captions; manual drag stores offsets in the same EdgeParams record and is one undo transaction. Native SVG includes the offsets. Office applies them to its approximated native midpoint; exact cross-renderer label pixels are not promised.
 
 FitLabels is an explicit browser action, preserving positions while enlarging selected non-group nodes. Selecting a group includes descendants. It measures current browser fonts, never shrinks authored sizes, and respects the existing4,000px bound. Group headers remain caller-owned. Apply FitLabels then Layout to reflow larger nodes. Layout reserves caption dimensions using the existing Dagre engine. This can produce a larger canvas and does not guarantee collision-free arbitrary graphs or readability of an entire dense graph at one zoom.
+
+
+## Export isolation and navigation in 4.0
+
+Each static SVG export gets a fresh safe identifier scope. Marker, clip-path and shadow references resolve inside that export, even if multiple copies share every canonical diagram/node/edge ID. Consumers must retain this scope rather than rewrite SVG IDs. Native identities and metadata remain unchanged; the serialized SVG bytes are intentionally not deterministic. Live mount scopes remain independent.
+
+The existing Fit toolbar button and Home shortcut include displaced captions as well as nodes. Native React Flow's small fit-view control still uses node bounds. These are viewport operations, never graph rearrangement. Caption arrow keys move one pixel, Shift-arrow ten; Enter edits text. Keyboard focus follows the caption through the existing React Flow label portal. Ordinary pointer/focus navigation clears that intent.
+
+PowerPoint bounds use the exact generated caption rectangle as well as authored node rectangles. Export translates the common canvas origin, not the canonical positions. The 56-inch Office bound applies to captions too; extreme offsets refuse rather than crop. Object mappings now include `edge-label` entries alongside nodes and connectors. Those are export metadata, not a second diagram model.

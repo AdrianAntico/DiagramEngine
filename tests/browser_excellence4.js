@@ -1,0 +1,32 @@
+async page => {
+ const assert=(v,m)=>{if(!v)throw Error(m);};
+ await page.setViewportSize({width:1440,height:1000});await page.goto(new URL('two-diagrams.html',page.url()).href);
+ await page.waitForFunction(()=>document.querySelectorAll('[data-de-mount]')[1]?.diagramEngine?.flow);
+ const root=page.locator('[data-de-mount]').first();
+ await root.getByRole('button',{name:'Fit',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('.de-status')?.textContent.startsWith('viewport'));
+ await page.waitForFunction(()=>[...document.querySelectorAll('[data-de-mount]')][0].querySelectorAll('.de-edge-label').length===2);
+ await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+ await root.screenshot({path:'fidelity-4-fitted.png'});
+ const before=await page.evaluate(()=>{const roots=[...document.querySelectorAll('[data-de-mount]')];window.de4={a:roots[0].diagramEngine,b:roots[1].diagramEngine,flow:roots[0].diagramEngine.flow,other:JSON.stringify(roots[1].diagramEngine.Save()),native:roots[0].diagramEngine.Save()};return window.de4.native;});
+ const caption=root.getByRole('button',{name:'Connection caption: Supplied / reviewed',exact:true});
+ await caption.focus();await page.keyboard.press('ArrowRight');await page.waitForFunction(()=>document.activeElement.hasAttribute('data-edge-caption'));await page.keyboard.press('Shift+ArrowDown');
+ const keyboard=await page.evaluate(()=>{const a=window.de4.a,d=a.Save();return{dx:d.edges[0].EdgeParams.label_offset_x,dy:d.edges[0].EdgeParams.label_offset_y,nodes:JSON.stringify(d.nodes)===JSON.stringify(window.de4.native.nodes),sameFlow:a.flow===window.de4.flow,other:JSON.stringify(window.de4.b.Save())===window.de4.other};});
+ assert(keyboard.dx===before.edges[0].EdgeParams.label_offset_x+1&&keyboard.dy===before.edges[0].EdgeParams.label_offset_y+10,'Keyboard caption offsets');assert(keyboard.nodes&&keyboard.sameFlow&&keyboard.other,'Keyboard isolation');
+ await root.getByRole('button',{name:'Undo',exact:true}).click();await root.getByRole('button',{name:'Undo',exact:true}).click();
+ assert(await page.evaluate(()=>JSON.stringify(window.de4.a.Save())===JSON.stringify(window.de4.native)),'Keyboard undo exact');
+ await root.getByRole('button',{name:'Redo',exact:true}).click();await root.getByRole('button',{name:'Redo',exact:true}).click();
+ const rect=await caption.boundingBox();await page.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2);await page.mouse.down();await page.mouse.move(rect.x+rect.width/2+36,rect.y+rect.height/2+24,{steps:8});await page.mouse.up();
+ const moved=await page.evaluate(()=>window.de4.a.Save());assert(JSON.stringify(moved.nodes)===JSON.stringify(before.nodes),'Drag changed nodes');assert(moved.edges[0].EdgeParams.label_offset_x!==keyboard.dx,'Physical drag did not move caption');
+ const exports=await page.evaluate(()=>{const roots=[...document.querySelectorAll('[data-de-mount]')],a=roots[0].diagramEngine,b=roots[1].diagramEngine;return{first:a.Export('svg'),second:b.Export('svg'),repeat:a.Export('svg'),json:a.Save(),python:a.Code('python'),r:a.Code('r'),html:a.Export('html')};});
+ for(const [name,value]of Object.entries(exports)){const event=page.waitForEvent('download');await page.evaluate(({name,value})=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([typeof value==='string'?value:JSON.stringify(value)]));a.download=name;a.click();},{name,value});await(await event).saveAs('edited-4.'+({first:'svg',second:'second.svg',repeat:'repeat.svg',json:'json',python:'py',r:'R',html:'html'}[name]));}
+ const svg=await page.evaluate(({first,second,repeat})=>{const section=document.createElement('section');section.id='static-exports';section.innerHTML=first+second+repeat;document.body.append(section);const list=[...section.querySelectorAll('svg')],ids=[...section.querySelectorAll('[id]')].map(e=>e.id),duplicates=ids.filter((v,i)=>ids.indexOf(v)!==i);let references=0;for(const root of list){for(const e of root.querySelectorAll('*'))for(const a of [...e.attributes])for(const m of a.value.matchAll(/url\(#([^)]*)\)/g)){const target=document.getElementById(m[1]);if(!target||target.closest('svg')!==root)throw Error('SVG cross-document reference');references++;}const view=root.viewBox.baseVal;for(const e of root.querySelectorAll('g')){if(e.hasAttribute('data-node-id'))continue;const rect=e.querySelector('rect');if(!rect)continue;const x=+rect.getAttribute('x'),y=+rect.getAttribute('y'),w=+rect.getAttribute('width'),h=+rect.getAttribute('height');if(x<view.x||y<view.y||x+w>view.x+view.width||y+h>view.y+view.height)throw Error('SVG caption clipped');}}return{svgCount:list.length,duplicates,references};},exports);
+ assert(!svg.duplicates.length&&svg.references>0,'Static SVG identities collide');
+ await page.locator('#static-exports').screenshot({path:'combined-svg-4.png'});await page.pdf({path:'combined-svg-4.pdf',printBackground:true});
+ await page.locator('#static-exports').evaluate(e=>e.remove());
+ const responsive=[];for(const width of [768,390,1440]){await page.setViewportSize({width,height:900});if(width===390)await root.getByRole('button',{name:'Properties',exact:true}).click();await root.getByRole('button',{name:'Fit',exact:true}).click();await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));await root.screenshot({path:'fidelity-4-'+width+'.png'});responsive.push(await page.evaluate(()=>{const r=document.querySelector('[data-de-mount]'),c=r.querySelector('.de-canvas').getBoundingClientRect();return{width:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth,sameFlow:r.diagramEngine.flow===window.de4.flow,labels:[...r.querySelectorAll('.de-edge-label')].map(e=>{const b=e.getBoundingClientRect();return{x:b.x,y:b.y,w:b.width,h:b.height,inside:b.left>=c.left-1&&b.right<=c.right+1&&b.top>=c.top-1&&b.bottom<=c.bottom+1};})};}));}
+ assert(responsive.every(r=>!r.overflow&&r.sameFlow&&r.labels.every(l=>l.inside)),'Fit/responsive label visibility');
+ await page.goto(new URL('edited-4.html',page.url()).href);await page.waitForFunction(()=>!!document.querySelector('[data-de-mount]')?.diagramEngine?.flow);
+ assert(await page.evaluate(expected=>JSON.stringify(document.querySelector('[data-de-mount]').diagramEngine.Save())===JSON.stringify(expected),exports.json),'Standalone reopen exact');
+ return{keyboard,physicalCaptionDrag:true,svg,responsive,standaloneReopen:true,codeExport:true};
+}

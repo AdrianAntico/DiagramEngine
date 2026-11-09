@@ -41,10 +41,6 @@ def export_pptx(d,path):
             world[k]=(g['x']+p[0],g['y']+p[1])
         return world[k]
     for n in d['nodes']:position(n)
-    minx=min([0]+[xy[0] for xy in world.values()])-30;miny=min([0]+[xy[1] for xy in world.values()])-30
-    w=max([300]+[world[k][0]+n['NodeParams']['width'] for k,n in nodes.items()])-minx+30
-    h=max([180]+[world[k][1]+n['NodeParams']['height'] for k,n in nodes.items()])-miny+30
-    if max(w,h)>5376:raise ValueError('DIAGRAMENGINE: PowerPoint canvas exceeds 56 inches; reduce manual coordinates/dimensions')
     ids={k:i+2 for i,k in enumerate(nodes)};counter=len(ids)+2;mapping=[];media={}
     def nextid():
         nonlocal counter
@@ -81,6 +77,20 @@ def export_pptx(d,path):
             port=next(v for v in n['ports'] if v['id']==p);side=port['side'];offset=port['offset']
         dx,dy,idx={'top':(g['width']*offset,0,0),'right':(g['width'],g['height']*offset,3),'bottom':(g['width']*offset,g['height'],2),'left':(0,g['height']*offset,1)}[side]
         return x+dx,y+dy,idx
+    # Use the same Office caption rectangle for both canvas bounds and objects.
+    # Conservative wrapping reserves readable height; Office retains editable text.
+    def caption(e):
+        a=endpoint(e,'source');b=endpoint(e,'target');g=e['EdgeParams'];size=e['EdgeStyleParams']['font_size']
+        width=max(200,size*2+16)
+        lines=sum(max(1,math.ceil(len(line)*size/(width-16))) for line in e['label'].split('\n'))
+        height=max(30,lines*size*1.4+8)
+        return ((a[0]+b[0])/2+g['label_offset_x']-width/2,(a[1]+b[1])/2+g['label_offset_y']-height/2,width,height)
+    captions={_key(e['id']):caption(e) for e in d['edges'] if e['label']}
+    minx=min([0]+[xy[0] for xy in world.values()]+[c[0] for c in captions.values()])-30
+    miny=min([0]+[xy[1] for xy in world.values()]+[c[1] for c in captions.values()])-30
+    w=max([300]+[world[k][0]+n['NodeParams']['width'] for k,n in nodes.items()]+[c[0]+c[2] for c in captions.values()])-minx+30
+    h=max([180]+[world[k][1]+n['NodeParams']['height'] for k,n in nodes.items()]+[c[1]+c[3] for c in captions.values()])-miny+30
+    if max(w,h)>5376:raise ValueError('DIAGRAMENGINE: PowerPoint canvas exceeds 56 inches including captions; reduce manual coordinates/dimensions or caption offsets')
     def edge(e,origin):
         g=e['EdgeParams'];s=e['EdgeStyleParams'];x1,y1,i1=endpoint(e,'source');x2,y2,i2=endpoint(e,'target');id=nextid();mapping.append({'kind':'edge','id':e['id'],'object':id})
         x=min(x1,x2)-origin[0];y=min(y1,y2)-origin[1];dx=max(abs(x2-x1),.01);dy=max(abs(y2-y1),.01)
@@ -95,7 +105,8 @@ def export_pptx(d,path):
         props=transform+'<a:prstGeom prst="'+{'straight':'line','orthogonal':'bentConnector3','curve':'curvedConnector3'}[g['routing']]+'"><a:avLst/></a:prstGeom><a:ln w="'+_emu(s['width'])+'">'+_fill(s['color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['dash']]+'"/>'+markers+'</a:ln>'
         result='<p:cxnSp>'+nv+'<p:spPr>'+props+'</p:spPr></p:cxnSp>'
         if e['label']:
-            labelid=nextid();result+='<p:sp>'+_nv('sp',labelid,'DE edge label '+_key(e['id']))+'<p:spPr>'+_xfrm((x1+x2)/2-origin[0]-100+g['label_offset_x'],(y1+y2)/2-origin[1]-15+g['label_offset_y'],200,30)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(e['label'],s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],opacity=s['opacity'])+'</p:sp>'
+            lx,ly,lw,lh=captions[_key(e['id'])]
+            labelid=nextid();mapping.append({'kind':'edge-label','id':e['id'],'object':labelid});result+='<p:sp>'+_nv('sp',labelid,'DE edge label '+_key(e['id']))+'<p:spPr>'+_xfrm(lx-origin[0],ly-origin[1],lw,lh)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(e['label'],s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],opacity=s['opacity'])+'</p:sp>'
         return result
     def contents(parent=None):
         origin=world[parent] if parent is not None else (minx,miny);result=''

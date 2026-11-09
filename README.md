@@ -2,21 +2,23 @@
 
 Create diagrams in R or Python, edit them visually, and export readable code that reconstructs the edited result.
 
-![Installed DiagramEngine architecture editor](docs/images/hierarchy-3-panel.png)
+![DiagramEngine 4.0: publication service architecture, installed Python editor](docs/images/architecture-4-editor.png)
 
 A standalone React Flow editor with typed nodes, connections, nested containers, ports, geometry, styles and metadata. Drag, resize, connect, inspect, group, arrange, undo and save directly in the canvas. The same native document powers both language packages and browser editing.
 
-[Quick start](#quick-start) | [Visual editing](#visual-editing) | [Code round trips](#code-round-trips) | [API reference](docs/API.md) | [Embedding](docs/CONTRACT.md#retained-editing) | [Qualification](docs/qualification/PRODUCT-EXCELLENCE-3.md) | [Limits](#current-limits)
+[Quick start](#quick-start) | [Visual editing](#visual-editing) | [Code round trips](#code-round-trips) | [API reference](docs/API.md) | [Embedding](docs/CONTRACT.md#retained-editing) | [Verification](docs/qualification/VISUAL-EXCELLENCE-4.md) | [Limits](#current-limits)
 
-## Readable code and assisted layout
+## Visual authoring and export fidelity in 4.0
 
-`Code(diagram)` now returns concise public constructors. It omits equal defaults while keeping exact identities, manual geometry, inheritance choices, ports, metadata and overrides. Use `Code(diagram, mode="complete")` for an explicit listing of every field. Both modes reconstruct the same native document. The editor's Code mode selector controls its preview and source downloads.
+Move connection captions by dragging or with arrow keys; Shift moves ten diagram pixels. Caption edits remain undoable and reconstruct through R/Python code. **Fit** and **Home** include displaced captions without changing node positions. On a small screen, toggle Properties to use the full canvas; zoom and pan for detail.
 
-Choose **Fit labels** to enlarge selected nodes (including a selected group's descendants) for their text, then **Arrange** to place them. These are explicit geometry changes; ordinary updates preserve manual positions. Dagre receives measured caption sizes. Caption offsets are stored in `EdgeParams(label_offset_x=..., label_offset_y=...)`: drag a caption to move it, double-click to edit its text, or use the inspector. Offsets follow the route midpoint and survive code export, Save/Open and native PowerPoint export. Native Office routes still approximate browser routes.
+PowerPoint sizes its canvas around both nodes and captions, preserving their authored relative positions. R and Python export editable shapes, attached connectors, native groups and caption text boxes. SVG exports scope every marker, clip path and shadow independently, including repeated exports of the same diagram in one page.
 
-## Substantial examples
+[Reproduce the fidelity fixture in Python](examples/export-fidelity-4.py) / [R](examples/export-fidelity-4.R) - [Export contract](docs/POWERPOINT.md) - [Before/after evidence](docs/qualification/VISUAL-EXCELLENCE-4.md)
 
-These are installed, browser-edited diagrams. Each self-contained program reconstructs the edited native document and exports HTML plus editable PowerPoint. Supplied workflow relationships are illustrative, not scientific findings.
+## Current gallery
+
+These screenshots come from the installed 4.0 package and the executable examples below. Relationships are illustrative supplied structure, not scientific findings. The hero above is the publication service architecture.
 
 | Example | Python | R |
 |---|---|---|
@@ -25,38 +27,15 @@ These are installed, browser-edited diagrams. Each self-contained program recons
 | Nested product capability map | [Program](examples/hierarchy-3.py) | [Program](examples/hierarchy-3.R) |
 | Dense delivery dependencies | [Program](examples/dependency-3.py) | [Program](examples/dependency-3.R) |
 
-<details><summary>Architecture, process and dependency editor screenshots</summary>
+<details><summary>Process, nested capability map and dependency editors - installed 4.0</summary>
 
-![Architecture editor](docs/images/architecture-3-panel.png)
-![Process editor](docs/images/process-3-panel.png)
-![Dependency editor](docs/images/dependency-3-panel.png)
-
-</details>
-
-## Visual authoring 2.0
-
-Drag a shape onto the canvas or into a container. Double-click a label to edit it. Choose connection endpoints before creating a relationship; default handles follow the requested layout direction. Apply properties keeps the current selection.
-
-Arrange now lays out nested groups from the inside out and fits their bounds. Arrange selection targets sibling nodes; Fit containers preserves their world positions. Copy/paste includes descendants and internal edges with fresh identities. Alignment, equal-gap distribution, visual guides, layering and undo remain explicit authoring operations.
-
-| Installed example | Reproduce in Python | Reproduce in R |
-|---|---|---|
-| Service architecture | [Program](examples/architecture-2.py) | [Program](examples/architecture-2.R) |
-| Review process | [Program](examples/process-2.py) | [Program](examples/process-2.R) |
-| Dependency hierarchy | [Program](examples/hierarchy-2.py) | [Program](examples/hierarchy-2.R) |
-| Analytical workflow | [Program](examples/analytical-workflow-2.py) | [Program](examples/analytical-workflow-2.R) |
-
-<details><summary>See the process, hierarchy and grouped workflow editors</summary>
-
-![Process editor](docs/images/authoring-process.png)
-![Hierarchy editor](docs/images/authoring-hierarchy.png)
-![Analytical workflow editor](docs/images/authoring-workflow.png)
+![Review, revise and publish - installed 4.0](docs/images/process-4-editor.png)
+![Nested product capability map - installed 4.0](docs/images/hierarchy-4-editor.png)
+![Data product delivery dependencies - installed 4.0](docs/images/dependency-4-editor.png)
 
 </details>
 
-Use `NodeStyleParams(radius=18)`, `ThemeParams(node_background="#193441", selection_color="#67d9dc")`, `LayoutParams(fit_groups=True, padding=28, header=40)` and `EditorParams(palette=True, grid_visible=True, guides=True)` in Python; use `TRUE` in R. [Discover](docs/API.md) exposes every actual signature. These settings round-trip through code, JSON and the visual inspector.
-
-On a short phone-width browser, Properties opens a scrollable overlay; toggle it to work on the full canvas. Save the edited JSON, then use installed R/Python `Open` and `Export(..., "diagram.pptx")` for native editable PowerPoint. The browser export menu does not generate PowerPoint. [Fidelity limits](docs/POWERPOINT.md) remain explicit; Office edits are not reverse-imported.
+Historical screenshots and prior measurements remain in the [versioned 3.0 documentation](docs/history/3.0/README.md).
 
 ## Quick start
 
@@ -112,9 +91,9 @@ Start with `Diagram()` for a blank canvas. Use **Add node**, then edit its label
 - Undo/redo restores structural and property edits. The Properties button keeps the inspector reachable when toolbar preferences change.
 - The inspector scrolls independently. On narrow screens it overlays the canvas; toggle Properties to return to the full canvas.
 
-![A diagram created from a blank canvas](docs/images/editor-ink.png)
+![Current caption and export fixture - installed 4.0](docs/images/fidelity-4-fitted.png)
 
-The screenshot shows actual blank-canvas creation, native connection drawing, resizing, grouping. Complete containers can also be duplicated and arranged.
+The current fixture includes typed identities, a group, inherited styling and manually displaced captions. Fit keeps the full authored content within view. Blank-canvas creation, native connection drawing, resizing, grouping and explicit Arrange remain available.
 
 ## Code round trips
 
@@ -225,19 +204,19 @@ SVG/PNG use the existing browser routing implementation. Host Export writes JSON
 
 Use the same installed API in R and Python: `Export(diagram, "diagram.pptx")`. R additionally needs the optional **zip** package (`install.packages("zip")`); Python uses its standard library. PowerPoint is not required to export.
 
-![Actual PowerPoint rendering of native diagram objects](docs/images/powerpoint-native.png)
+![DiagramEngine 4.0 export rendered in Microsoft PowerPoint, including displaced captions](docs/images/powerpoint-4.png)
 
-[Download the Python export](docs/examples/editable-architecture-python.pptx) or [the R export](docs/examples/editable-architecture-r.pptx). Both were opened and rendered in Microsoft PowerPoint; text, fill and position edits were saved successfully. These are native shapes, text, nested groups and connectors, not a slide-sized image. [Executable Python example](examples/powerpoint.py) / [R example](examples/powerpoint.R).
+[Download the Python export](docs/examples/fidelity-4-python.pptx) or [the R export](docs/examples/fidelity-4-r.pptx). Both were opened and rendered in Microsoft PowerPoint; text, fill and position edits were saved successfully. These are native shapes, text, nested groups and connectors, not a slide-sized image. [Executable Python example](examples/export-fidelity-4.py) / [R example](examples/export-fidelity-4.R).
 
 Export also writes a `.diagram.json` companion containing the original native document. The full original document, exact metadata and typed identity-to-object mapping are embedded in `customXml/item1.xml`. This retains the original source; it does **not** import subsequent PowerPoint edits. Native connector routing and font metrics can differ from the browser. Native connectors retain endpoint references across nested groups; custom ports approximate native side sites. Edge labels are independent editable text boxes. Inline PNG/JPEG are editable picture objects, stretched to node bounds; other/remote images refuse. Office may remove the embedded XML on save; keep the automatically written companion. See the [export contract](docs/POWERPOINT.md).
 
-The identical 1,000-node/999-edge R workload measured **1.14 to 0.52 s** construction, **7.92 to 2.77 s** HTML export, and **24.02 to 6.78 s** for 20 immutable label updates. Saved native JSON was byte-identical. These are scoped local measurements, not general performance guarantees. [Current verification](docs/qualification/POWERPOINT-PERFORMANCE.md).
+[Historical performance measurements](docs/qualification/POWERPOINT-PERFORMANCE.md) remain source-specific; 4.0 makes no new performance claim.
 
 ## Current limits
 
-Initial verification covers installed Python 3.12, Windows R 4.5.2 and Chrome. Other platforms/browsers and full accessibility certification remain unqualified. Native values are finite JSON; browser serialization does not preserve the textual spelling of signed zero. Use exact supplied strings for those quantities. Group dimensions remain authored; Arrange can require resizing a container. Images accept inline raster data or explicit HTTPS URLs; PNG refuses external images. SVG font fallback/wrapping can differ from editor CSS. Undo history and selection are session state, while document properties and viewport persist.
+4.0 verification covers installed Python 3.12, Windows R 4.5.2, Chrome and Microsoft PowerPoint. Other platforms/browsers and full accessibility certification remain unqualified. Native values are finite JSON; browser serialization does not preserve the textual spelling of signed zero. Use exact supplied strings for those quantities. Group dimensions remain authored; Arrange can require resizing a container. Images accept inline raster data or explicit HTTPS URLs; PNG refuses external images. SVG font fallback/wrapping can differ from editor CSS. Undo history and selection are session state, while document properties and viewport persist. Fitting very spread-out annotations can make text small; zoom and pan rather than expecting every dense diagram to be readable at one scale. The phone inspector overlays the canvas until toggled closed.
 
-[Detailed limitations and reproducible evidence](docs/qualification/POWERPOINT-PERFORMANCE.md) | [Architecture and library comparison](docs/ARCHITECTURE.md) | [Native model/security contract](docs/CONTRACT.md)
+[Current verification and limitations](docs/qualification/VISUAL-EXCELLENCE-4.md) | [Architecture and library comparison](docs/ARCHITECTURE.md) | [Native model/security contract](docs/CONTRACT.md)
 
 ## Development
 

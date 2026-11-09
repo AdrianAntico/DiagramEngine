@@ -8,14 +8,14 @@
 | group and nested parents | Native nested group with an editable background/header shape; authored relative coordinates retained |
 | label, font family/size/color | Native text paragraphs with explicit line breaks; font weights mapped to normal/bold |
 | fill, border, dash, opacity, shadow | Native fill/line/alpha and outer-shadow properties |
-| manual x/y/width/height | 9,525 EMU per diagram pixel (96 dpi), with a 30-pixel canvas margin; no automatic relayout |
+| manual x/y/width/height | 9,525 EMU per diagram pixel (96 dpi), with a 30-pixel canvas margin around nodes and caption text boxes; no automatic relayout |
 | curve, straight, orthogonal | Editable native curved/bent/straight connectors, preserving declared direction and supported arrowhead kind (size mapped to native small/medium/large) |
 | supplied ports | Side-based native attachment where compatible; arbitrary offsets and visible port glyphs/labels are not reproduced exactly |
-| node/edge identity | Stable typed names (`DE node n:1` versus `DE node s:1`) and a complete object-ID map |
+| node/edge identity | Stable typed names (`DE node n:1` versus `DE node s:1`) and a complete object-ID map, including edge-label text boxes |
 | inline PNG/JPEG | Individual native picture objects; pixels stay raster and are stretched to the node bounds |
 | scientific/numeric metadata | Exact original canonical document embedded in `customXml/item1.xml` with the shape mapping |
 
-Use [the Python example](../examples/powerpoint.py) or [the equivalent R example](../examples/powerpoint.R). Both construct their own complete fixture. [Python artifact](examples/editable-architecture-python.pptx), [R artifact](examples/editable-architecture-r.pptx), [actual PowerPoint render](images/powerpoint-native.png).
+Use [the Python example](../examples/powerpoint.py) or [the equivalent R example](../examples/powerpoint.R). Both construct their own complete fixture. [Python artifact](examples/editable-architecture-python.pptx), [R artifact](examples/editable-architecture-r.pptx), [actual PowerPoint render](history/3.0/images/powerpoint-native.png).
 
 ## Fidelity and editing boundaries
 
@@ -30,3 +30,8 @@ The custom XML stores the **original source**, not a bidirectional PowerPoint sy
 `tools/inspect_pptx.py` checks package relationships, native objects, unique object IDs, connector references and exact embedded source. `tools/verify_powerpoint.ps1 -base <fixture-directory>` opens the R/Python architecture exports in installed PowerPoint, renders them, edits native text/position/fill and saves copies. PowerPoint COM flattens nested `GroupItems` enumeration; nested groups are separately verified in the XML, including after Office saves.
 
 [Current test, browser and performance evidence](qualification/POWERPOINT-PERFORMANCE.md). These checks establish native editability and bounded fidelity, not exact browser/Office pixel equivalence or lossless import of manual PowerPoint edits.
+
+
+## 4.0 caption regression
+
+Manually displaced captions now participate in slide bounds in both languages. Conservative text-box height reserves space for wrapping and explicit line breaks; native Office text remains editable. The canvas grows without changing authored node/group/caption coordinates. The 56-inch limit includes these captions. [Current executable evidence and limitations](qualification/VISUAL-EXCELLENCE-4.md).

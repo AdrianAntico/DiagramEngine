@@ -1,0 +1,30 @@
+[
+  {
+    "path": "docs/images/architecture-4-editor.png",
+    "sha256": "cc8bea7ee57a5618dae593ec970e6cbe907e2e42b35b59304703e9a2b8f34a26"
+  },
+  {
+    "path": "docs/images/dependency-4-editor.png",
+    "sha256": "8d146d05b38f16d97039d6ca7f7b41c3c5cd8c907208c99b671e591a37d23614"
+  },
+  {
+    "path": "docs/images/fidelity-4-fitted.png",
+    "sha256": "81b7c39ecc7dd0cc0fb4024763263fdcdaffd9f33dd0fde1260cb62b192ec951"
+  },
+  {
+    "path": "docs/images/hierarchy-4-editor.png",
+    "sha256": "dfb2be07d4e37c80ec9575964b558c6fadedc43404faee386ad22792d8da2fca"
+  },
+  {
+    "path": "docs/images/powerpoint-4.png",
+    "sha256": "a7af2a863a20167a4ae5137482d3f861fac20a9295d1c2dd07adea32a54f56b9"
+  },
+  {
+    "path": "docs/images/powerpoint-before-4.png",
+    "sha256": "dc1beed109bc2aaed04febcd7f86adf55ad488a11e0ecc97fd3f4a8830125400"
+  },
+  {
+    "path": "docs/images/process-4-editor.png",
+    "sha256": "c2e2eee31e25cfbd34f527011e0ebd829e1bfe2a1406d3a9facc8c6b0da70d66"
+  }
+]
