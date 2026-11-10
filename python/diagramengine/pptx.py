@@ -57,7 +57,7 @@ def export_pptx(d,path):
         nonlocal counter
         value=counter;counter+=1;return value
     def shape(n,x,y,id,group=False):
-        g=n['NodeParams'];s=n['NodeStyleParams'];name='DE node '+_key(n['id'])
+        g=n['NodeParams'];s=dict(n['NodeStyleParams']);s['border_width']*=3 if n['NodeContentParams']['kind']=='bpmn-end' else 1;name='DE node '+_key(n['id'])
         geom={'roundrect':'roundRect','rectangle':'rect','ellipse':'ellipse','diamond':'diamond','note':'foldedCorner','group':'rect','image':'rect'}[g['shape']]
         adjust='<a:avLst><a:gd name="adj" fmla="val '+str(round(min(.5,s['radius']/min(g['width'],g['height']))*100000))+'"/></a:avLst>' if g['shape']=='roundrect' else '<a:avLst/>'
         props=_xfrm(x,y,g['width'],g['height'])+'<a:prstGeom prst="'+geom+'">'+adjust+'</a:prstGeom>'+_fill(s['fill'] or theme['node'],s['opacity'])+'<a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['border_style']]+'"/></a:ln>'

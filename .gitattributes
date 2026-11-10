@@ -1,3 +1,9 @@
 # Preserve byte-qualified package and browser assets.
 * -text
 * whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+
+# Machine bundles preserve upstream whitespace inside diagnostic string literals.
+inst/assets/runtime.js -whitespace linguist-generated=true
+inst/assets/kernel.mjs -whitespace linguist-generated=true
+python/diagramengine/assets/runtime.js -whitespace linguist-generated=true
+python/diagramengine/assets/kernel.mjs -whitespace linguist-generated=true

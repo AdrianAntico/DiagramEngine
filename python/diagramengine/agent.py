@@ -1,5 +1,6 @@
 """Optional official MCP adapter. Native diagrams remain the sole state format."""
 from pathlib import Path
+from collections.abc import Mapping
 import json
 from typing import Any
 from importlib.resources import files
@@ -21,7 +22,9 @@ def server(workspace):
     """Create an optional stdio server. No hidden document registry or network listener."""
     try:
         from mcp.server import MCPServer
-        from pydantic import create_model, Field, StrictStr, StrictInt, StrictFloat, StrictBool
+        from mcp.types import CallToolResult,TextContent
+        from jsonschema import Draft202012Validator
+        from pydantic import create_model, ConfigDict, Field, StrictStr, StrictInt, StrictFloat, StrictBool
         from typing import Literal
     except ImportError as e:
         raise RuntimeError('Install diagramengine[agent] with Python3.11+ for the MCP adapter') from e
@@ -37,7 +40,7 @@ def server(workspace):
             if spec.get('nullable'):typ=typ|None
             bounds={k:spec[v] for k,v in [('ge','min'),('le','max')] if v in spec}
             values[key]=(typ,Field(... if (spec.get('required') or name=='Port' and key=='id') else spec.get('default'),**bounds))
-        models[name]=create_model(name+'Input',**values)
+        models[name]=create_model(name+'Input',__config__=ConfigDict(extra='forbid',strict=True),**values)
     # Strict transport input schemas derive from the installed canonical schema.
     # Conversion still invokes the public named constructor and native validator.
     def params(name,value):return None if value is None else getattr(de,name)(**value.model_dump())
@@ -113,4 +116,20 @@ def server(workspace):
         """Export native editable or presentation artifacts. SVG/PNG require the actual browser renderer; no simulated export."""
         de.Export(document,workspace_path(root,path),format,mode)
         return {'path':path,'format':format,'exported':True}
+    async def strict_arguments(ctx,call_next):
+        # The SDK's default function adapter can coerce or ignore extra arguments.
+        # Validate raw wire arguments against its public schema before adaptation.
+        if ctx.method=='tools/call' and isinstance(ctx.params,Mapping):
+            tool=next((t for t in await m.list_tools() if t.name==ctx.params.get('name')),None)
+            if tool is not None:
+                schema={**tool.input_schema,'additionalProperties':False}
+                error=next(Draft202012Validator(schema).iter_errors(ctx.params.get('arguments') or {}),None)
+                if error is not None:
+                    location='/'.join(str(v) for v in error.absolute_path) or '<arguments>'
+                    return CallToolResult(content=[TextContent(type='text',text='DIAGRAMENGINE: Invalid tool arguments at '+location+' ('+error.validator+'); inspect the declared tool schema')],is_error=True)
+        result=await call_next(ctx)
+        if ctx.method=='tools/list' and hasattr(result,'tools'):
+            return result.model_copy(update={'tools':[t.model_copy(update={'input_schema':{**t.input_schema,'additionalProperties':False}}) for t in result.tools]})
+        return result
+    m.middleware.append(strict_arguments)
     return m

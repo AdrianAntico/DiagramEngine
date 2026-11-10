@@ -16,7 +16,7 @@ async def main():
     async with Client(transport) as client:
         tools=await client.list_tools();assert len(tools.tools)==13
         node_schema=next(t.input_schema for t in tools.tools if t.name=='diagram_node')
-        assert 'NodeContentParams' in node_schema['properties'] and '$defs' in node_schema
+        assert 'NodeContentParams' in node_schema['properties'] and '$defs' in node_schema and node_schema['additionalProperties'] is False
         call=lambda name,args:client.call_tool(name,args)
         a=native(await call('diagram_node',{'id':1,'label':'Prepared observation','NodeContentParams':{'kind':'erd-entity','details':'PK observation_id\nquantity: supplied string'},'metadata':{'ulp':1.0000000000000002}}))
         b=native(await call('diagram_node',{'id':'1','label':'Review service','NodeContentParams':{'kind':'service','details':'Explicit relationship'}}))
@@ -35,7 +35,9 @@ async def main():
         for path in ['../escape.json',str(root/'absolute.json')]:
             refused=await call('diagram_save',{'document':d2,'path':path});assert refused.is_error
         bad=await call('diagram_node',{'id':True});assert bad.is_error
+        bad=await call('diagram_node',{'id':'bad','widht':400});assert bad.is_error
         bad=await call('diagram_node',{'id':'bad','NodeParams':{'width':'400'}});assert bad.is_error
+        bad=await call('diagram_node',{'id':'bad','NodeParams':{'widht':400}});assert bad.is_error
         report={'transport':'actual official MCP stdio client/server','tools':len(tools.tools),'structuredResults':True,'typedIds':True,'binary64':True,'targetedGeometryPreserved':True,'companionUntouched':True,'saveReopenExact':True,'powerpointAndHTML':True,'interchangeExact':True,'pathEscapesRefuse':True,'strictNumericRefusal':True}
         (root/'AGENT-VERIFIED.json').write_text(json.dumps(report,indent=2),encoding='utf8');print(json.dumps(report))
 if __name__=='__main__':asyncio.run(main())

@@ -30,7 +30,7 @@
   y <- 0;out <- list();for(role in names(values)){body <- values[[role]];lines <- sum(pmax(1,ceiling(nchar(strsplit(paste0(body,"\n"),"\n",fixed=TRUE)[[1]],type="chars")*size*.65/(n$NodeParams$width-24))));h <- max(if(role=="header")40 else 0,lines*size*1.4+16);out[[length(out)+1L]] <- list(role=role,text=body,y=y,height=h);y <- y+h};out
  }
  shape <- function(n,x,y,id,group=FALSE){
-  g <- n$NodeParams;s <- n$NodeStyleParams
+  g <- n$NodeParams;s <- n$NodeStyleParams;if(n$NodeContentParams$kind=="bpmn-end")s$border_width <- s$border_width*3
   geom <- c(roundrect='roundRect',rectangle='rect',ellipse='ellipse',diamond='diamond',note='foldedCorner',group='rect',image='rect')[[g$shape]]
   adjust <- if(g$shape=='roundrect')paste0('<a:avLst><a:gd name="adj" fmla="val ',sprintf('%.0f',round(min(.5,s$radius/min(g$width,g$height))*100000)),'"/></a:avLst>') else '<a:avLst/>'
   props <- paste0(xfrm(x,y,g$width,g$height),'<a:prstGeom prst="',geom,'">',adjust,'</a:prstGeom>',fill(first(s$fill,theme$node),s$opacity),'<a:ln w="',emu(s$border_width),'">',fill(first(s$border_color,theme$accent),s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$border_style]],'"/></a:ln>')

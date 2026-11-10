@@ -58,7 +58,7 @@ def Node(id,label='',NodeParams=None,NodeStyleParams=None,ImageParams=None,NodeC
     """A stable typed node; omitted coordinates receive a starting grid in Diagram."""
     _id(id)
     if NodeParams is None and NodeContentParams is not None:
-        c=_config(NodeContentParams,'NodeContentParams');shape={'bpmn-start':'ellipse','bpmn-end':'ellipse','bpmn-gateway':'diamond'}.get(c['kind'],'roundrect')
+        c=_config(NodeContentParams,'NodeContentParams');shape={'bpmn-start':'ellipse','bpmn-end':'ellipse','bpmn-gateway':'diamond'}.get(c['kind'],'rectangle' if c['kind'] in ('uml-class','erd-entity') else 'roundrect')
         if c['kind']!='plain':
             style=_config(NodeStyleParams if NodeStyleParams is not None else globals()['NodeStyleParams'](),'NodeStyleParams');size=style['font_size'];width=90 if shape=='ellipse' else 280
             texts=[('header',('«'+c['stereotype']+'»\n' if c['stereotype'] else '')+label)]+[(k,c[k]) for k in ('details','footer') if c[k]]
@@ -318,7 +318,12 @@ def Render(document,assets=True,mode="author"):
     raw=json.dumps(Open(document),ensure_ascii=True,allow_nan=False).replace('<','\\u003c')
     return ComponentHTML('<section class="diagramengine-embed">'+(str(Assets()) if assets else '')+'<div data-de-mount></div><script type="application/json" data-de-value>'+raw+'</script><script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");if(!globalThis.DiagramEngineRuntime)throw Error("Load DiagramEngine Assets first");DiagramEngineRuntime.mount(w.querySelector("[data-de-mount]"),DiagramEngineRuntime.parseJSON(w.querySelector("[data-de-value]").textContent),{mode:'+json.dumps(mode)+'});})();</script></section>')
 def Export(document,path,format=None,mode="author",node="node",timeout=60):
-    """Native JSON, editable PowerPoint, standalone HTML and readable code. Browser supplies SVG/PNG."""
+    """Export json, html, pptx, python/r, mermaid/mmd, dot or drawio/xml.
+
+    Extension inference is supported. Only host external-format export requires
+    Node.js18+. SVG/PNG require the actual browser, never a simulated render.
+    mode applies only to HTML and preserves the native document.
+    """
     if mode not in ('author','reader'):_fail('mode must be author or reader')
     d=Open(document);fmt=format or Path(path).suffix.lower().lstrip('.')
     if mode!='author' and fmt!='html':_fail('mode applies only to HTML presentation; native/code exports preserve the canonical document')
@@ -391,7 +396,12 @@ def _semantic_node(n):
         if wanted and any(c[k] for k in ['details','footer','stereotype']):_fail('Event and gateway bodies cannot contain compartments')
         if kind in ('bpmn-start','bpmn-end') and n['NodeParams']['width']!=n['NodeParams']['height']:_fail('BPMN events require equal width and height')
 def _semantic_edges(d):
-    kinds={_key(n['id']):n['NodeContentParams']['kind'] for n in d['nodes']}
+    starts=set();ends=set()
+    for n in d['nodes']:
+        kind=n['NodeContentParams']['kind']
+        if kind=='bpmn-start':starts.add(_key(n['id']))
+        elif kind=='bpmn-end':ends.add(_key(n['id']))
+    if not starts and not ends:return
     for e in d['edges']:
-        a,b=kinds[_key(e['source'])],kinds[_key(e['target'])]
-        if a=='bpmn-end' or b=='bpmn-start' or (a=='bpmn-start' or b=='bpmn-end') and e['EdgeParams']['direction']!='directed':_fail('BPMN end cannot have outgoing links; start cannot have incoming links')
+        a,b=_key(e['source']),_key(e['target'])
+        if a in ends or b in starts or (a in starts or b in ends) and e['EdgeParams']['direction']!='directed':_fail('BPMN end cannot have outgoing links; start cannot have incoming links')

@@ -53,6 +53,8 @@ class TechnicalContentTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             for format in ['mermaid','dot','drawio']:
                 p=Path(folder)/('external.'+format);Export(d,p,format=format);self.assertEqual(Import(p),d)
+                if format=='drawio':
+                    xml=ET.fromstring(p.read_text(encoding='utf8'));self.assertTrue(any('\n' in cell.get('value','') for cell in xml.findall('.//mxCell')))
                 parsed=Import(p,preserve=False);self.assertEqual(len(parsed['nodes']),3)
                 p.write_text(p.read_text(encoding='utf8').replace('Review service','Changed service'),encoding='utf8')
                 with self.assertRaisesRegex(ValueError,'stale'):Import(p)

@@ -40,7 +40,7 @@ Node <- function(id,label="",NodeParams=NULL,NodeStyleParams=NULL,ImageParams=NU
  if(is.null(NodeParams)&&!is.null(NodeContentParams)){
   content <- .de_config(NodeContentParams,"NodeContentParams");kind <- content$kind
   if(kind!="plain"){
-   shape <- if(kind %in% c("bpmn-start","bpmn-end"))"ellipse" else if(kind=="bpmn-gateway")"diamond" else "roundrect"
+   shape <- if(kind %in% c("bpmn-start","bpmn-end"))"ellipse" else if(kind=="bpmn-gateway")"diamond" else if(kind %in% c("uml-class","erd-entity"))"rectangle" else "roundrect"
    style <- .de_config(if(is.null(NodeStyleParams))DiagramEngine::NodeStyleParams() else NodeStyleParams,"NodeStyleParams");size <- style$font_size;width <- if(shape=="ellipse")90 else 280
    texts <- list(header=paste0(if(nzchar(content$stereotype))paste0("«",content$stereotype,"»\n") else "",label));for(k in c("details","footer"))if(nzchar(content[[k]]))texts[[k]] <- content[[k]]
    height <- sum(vapply(names(texts),function(role){lines <- strsplit(paste0(texts[[role]],"\n"),"\n",fixed=TRUE)[[1]];max(if(role=="header")40 else 0,sum(pmax(1,ceiling(nchar(lines,type="chars")*size*.65/(width-24))))*size*1.4+16)},numeric(1)))
@@ -299,4 +299,9 @@ Import <- function(path,format=NULL,preserve=TRUE,node="node",timeout=60) {
   if(kind %in% c("bpmn-start","bpmn-end")&&n$NodeParams$width!=n$NodeParams$height).de_fail("BPMN events require equal width and height")
  }
 }
-.de_semantic_edges <- function(d){kinds <- new.env(hash=TRUE,parent=emptyenv());for(n in d$nodes)kinds[[.de_key(n$id)]] <- n$NodeContentParams$kind;for(e in d$edges)if(kinds[[.de_key(e$source)]]=="bpmn-end"||kinds[[.de_key(e$target)]]=="bpmn-start"||((kinds[[.de_key(e$source)]]=="bpmn-start"||kinds[[.de_key(e$target)]]=="bpmn-end")&&e$EdgeParams$direction!="directed")).de_fail("BPMN end cannot have outgoing links; start cannot have incoming links")}
+.de_semantic_edges <- function(d){
+ starts <- new.env(hash=TRUE,parent=emptyenv());ends <- new.env(hash=TRUE,parent=emptyenv());count <- 0L
+ for(n in d$nodes){kind <- n$NodeContentParams$kind;if(kind=="bpmn-start"){starts[[.de_key(n$id)]] <- TRUE;count <- count+1L}else if(kind=="bpmn-end"){ends[[.de_key(n$id)]] <- TRUE;count <- count+1L}}
+ if(!count)return(invisible(NULL))
+ for(e in d$edges){a <- .de_key(e$source);b <- .de_key(e$target);if(isTRUE(ends[[a]])||isTRUE(starts[[b]])||((isTRUE(starts[[a]])||isTRUE(ends[[b]]))&&e$EdgeParams$direction!="directed")).de_fail("BPMN end cannot have outgoing links; start cannot have incoming links")}
+}
