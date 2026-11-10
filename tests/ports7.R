@@ -2,6 +2,13 @@
 refuse <- function(expr)stopifnot(inherits(tryCatch({force(expr);NULL},error=identity),"error"))
 d <- Diagram(list(Node(1,"Producer",ports=list(Port("out",direction="output",value_type="Observation",max_connections=1)),metadata=list(ulp=1.0000000000000002,zero="-0")),Node("1","Consumer",NodeContentParams=NodeContentParams(kind="uml-component",details="Prepared input"),ports=list(Port("in",side="left",direction="input",value_type="Observation",max_connections=1)))),list(Edge("link",1,"1",EdgeParams=EdgeParams(source_port="out",target_port="in"))),id="ports7")
 original <- serialize(d,NULL)
+for(id in list("missing",2)) {
+ bad <- d
+ bad$edges[[1]]$target <- id
+ problem <- tryCatch(Open(bad),error=conditionMessage)
+ expected <- if(is.character(id)) '"missing"' else '2'
+ stopifnot(grepl(paste0('edge "link" target ',expected,' does not identify a node'),problem,fixed=TRUE))
+}
 for(mode in c("concise","complete")){env <- new.env();eval(parse(text=Code(d,mode=mode)),env);stopifnot(isTRUE(all.equal(d,env$diagram,tolerance=0,check.attributes=FALSE)))}
 path <- file.path(Sys.getenv("DIAGRAMENGINE_EVIDENCE"),"ports-r.json");Save(d,path);stopifnot(isTRUE(all.equal(Open(path),d,tolerance=0,check.attributes=FALSE)))
 Export(d,sub("json$","html",path));Export(d,sub("json$","pptx",path))

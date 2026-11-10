@@ -142,7 +142,11 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
   if(!is.character(edge$label)||length(edge$label)!=1L||(!is.list(edge$metadata)||is.null(names(edge$metadata)))).de_fail("Invalid edge label/metadata")
   for(name in c("EdgeParams","EdgeStyleParams")) .de_record(edge[[name]],name)
   for(role in c("source","target")) {
-   node <- index[[.de_key(edge[[role]])]];if(is.null(node)).de_fail("Dangling edge endpoint")
+   node <- index[[.de_key(edge[[role]])]]
+   if(is.null(node)) {
+    identity_text <- function(id) if(is.character(id)) encodeString(id, quote='"') else format(id, scientific=FALSE, trim=TRUE, digits=22)
+    .de_fail(sprintf("Dangling edge endpoint: edge %s %s %s does not identify a node",identity_text(edge$id),role,identity_text(edge[[role]])))
+   }
    port <- edge$EdgeParams[[paste0(role,"_port")]]
    if(!is.null(port)) {p <- Filter(function(p)identical(p$id,port),node$ports);if(!length(p)||p[[1]]$direction==if(role=="source")"input" else "output").de_fail("Unknown or incompatible endpoint port")}
   }

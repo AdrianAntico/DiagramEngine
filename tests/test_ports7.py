@@ -19,6 +19,15 @@ class DeclaredPorts7(unittest.TestCase):
   self.assertEqual(d,original)
   # Untyped default-node attachments are a distinct supported choice.
   untyped=copy.deepcopy(d);untyped['edges'].append(Edge('default',1,'1'));self.assertEqual(len(Open(untyped)['edges']),2)
+ def test_missing_typed_endpoint_diagnostic(self):
+  d=self.fixture()
+  original=copy.deepcopy(d)
+  for missing,display in [('missing','"missing"'),(2,'2')]:
+   broken=copy.deepcopy(d)
+   broken['edges'][0]['target']=missing
+   with self.assertRaisesRegex(ValueError,f'edge "link" target {display} does not identify a node'):
+    Open(broken)
+  self.assertEqual(d,original)
  def test_prepared_tables(self):
   import polars as pl
   nodes=pl.DataFrame({'id':['a','b'],'label':['Producer','Consumer'],'kind':['service','uml-component'],'ports':[[{'id':'out','direction':'output','value_type':'Observation','max_connections':1}],[{'id':'in','direction':'input','value_type':'Observation','max_connections':1}]],'supplied':[1.0000000000000002,0.0000000000000002]})

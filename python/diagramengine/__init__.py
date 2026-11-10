@@ -172,7 +172,8 @@ def _validate(d):
         if not isinstance(edge['label'],str) or not isinstance(edge['metadata'],dict):_fail('Invalid edge label or metadata')
         for name in ['EdgeParams','EdgeStyleParams']:_record(edge[name],name)
         for role in ['source','target']:
-            if _key(edge[role]) not in index:_fail('Dangling edge endpoint')
+            if _key(edge[role]) not in index:
+                _fail(f"Dangling edge endpoint: edge {json.dumps(edge['id'])} {role} {json.dumps(edge[role])} does not identify a node")
             port=edge['EdgeParams'][role+'_port']
             if port is not None:
                 p=next((p for p in index[_key(edge[role])]['ports'] if p['id']==port),None)
