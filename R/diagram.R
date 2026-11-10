@@ -196,7 +196,7 @@ Rename <- function(document,target,new_id,kind="node") {
  # Cache repeated keys/string literals per serialization. Numeric formatting stays
  # at 17 significant digits; jsonlite's shorter numeric output is not substituted.
  strings <- new.env(hash=TRUE,parent=emptyenv())
- quote <- function(x){k <- if(Encoding(x)=="UTF-8")paste0("u",paste(as.integer(charToRaw(enc2utf8(x))),collapse=",")) else paste0("s",x);v <- strings[[k]];if(is.null(v)){v <- as.character(jsonlite::toJSON(x,auto_unbox=TRUE));strings[[k]] <- v};v}
+ quote <- function(x){if(nchar(x,type="bytes")>1024L)return(as.character(jsonlite::toJSON(x,auto_unbox=TRUE)));k <- if(Encoding(x)=="UTF-8")paste0("u",paste(as.integer(charToRaw(enc2utf8(x))),collapse=",")) else paste0("s",x);v <- strings[[k]];if(is.null(v)){v <- as.character(jsonlite::toJSON(x,auto_unbox=TRUE));strings[[k]] <- v};v}
  encode <- function(x){
   if(is.null(x))return("null")
   if(is.list(x)){n <- names(x);named <- !is.null(n);parts <- vapply(seq_along(x),function(i)paste0(if(named)paste0(quote(n[i]),":") else "",encode(x[[i]])),character(1));return(paste0(if(named)"{" else "[",paste(parts,collapse=","),if(named)"}" else "]"))}

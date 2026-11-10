@@ -22,35 +22,35 @@ diagram <- Diagram(
     Node(
       id = "collect",
       label = "Collect supplied rows",
-      NodeParams = NodeParams(x = 0, y = 150, width = 300, height = 210, parent = "prepare"),
+      NodeParams = NodeParams(x = 0, y = 150, width = 201, height = 130, parent = "prepare"),
       NodeContentParams = NodeContentParams(kind = "bpmn-task", details = "Prepare identifiers\nRetain numeric values"),
       metadata = list("supplied_id" = "collect")
     ),
     Node(
       id = "check",
       label = "Check the contract",
-      NodeParams = NodeParams(x = 220, y = 150, width = 300, height = 210, parent = "approve"),
+      NodeParams = NodeParams(x = 220, y = 150, width = 276, height = 115, parent = "approve"),
       NodeContentParams = NodeContentParams(kind = "bpmn-task", details = "Inspect source-specific claims\nDo not infer missing facts"),
       metadata = list("supplied_id" = "check")
     ),
     Node(
       id = "decision",
       label = "Approved?",
-      NodeParams = NodeParams(x = 440, y = 150, width = 300, height = 210, shape = "diamond", parent = "approve"),
+      NodeParams = NodeParams(x = 440, y = 150, width = 140, height = 140, shape = "diamond", parent = "approve"),
       NodeContentParams = NodeContentParams(kind = "bpmn-gateway"),
       metadata = list("supplied_id" = "decision")
     ),
     Node(
       id = "revise",
       label = "Revise presentation",
-      NodeParams = NodeParams(x = 0, y = 300, width = 300, height = 210, parent = "prepare"),
+      NodeParams = NodeParams(x = 0, y = 300, width = 251, height = 100, parent = "prepare"),
       NodeContentParams = NodeContentParams(kind = "bpmn-task", details = "Preserve scientific meaning"),
       metadata = list("supplied_id" = "revise")
     ),
     Node(
       id = "publish",
       label = "Publish artifact",
-      NodeParams = NodeParams(x = 220, y = 300, width = 300, height = 210, parent = "approve"),
+      NodeParams = NodeParams(x = 220, y = 300, width = 218, height = 115, parent = "approve"),
       NodeContentParams = NodeContentParams(kind = "bpmn-task", details = "Save native source\nExport editable objects"),
       metadata = list("supplied_id" = "publish")
     ),

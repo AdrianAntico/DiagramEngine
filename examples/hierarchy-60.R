@@ -10,35 +10,35 @@ diagram <- Diagram(
     Node(
       id = "document",
       label = "Diagram",
-      NodeParams = NodeParams(x = 220, y = 0, width = 300, height = 210, shape = "rectangle", parent = "domain"),
+      NodeParams = NodeParams(x = 220, y = 0, width = 218, height = 205, shape = "rectangle", parent = "domain"),
       NodeContentParams = NodeContentParams(kind = "uml-class", details = "+ id: supplied identity\n+ metadata: finite JSON", footer = "+ inspect()\n+ save()", stereotype = "aggregate"),
       metadata = list("supplied_id" = "document")
     ),
     Node(
       id = "component",
       label = "Component",
-      NodeParams = NodeParams(x = 440, y = 0, width = 300, height = 210, shape = "rectangle", parent = "domain"),
+      NodeParams = NodeParams(x = 440, y = 0, width = 209, height = 151, shape = "rectangle", parent = "domain"),
       NodeContentParams = NodeContentParams(kind = "uml-class", details = "+ id: integer | string\n+ position: binary64", footer = "+ update()"),
       metadata = list("supplied_id" = "component")
     ),
     Node(
       id = "node",
       label = "Node",
-      NodeParams = NodeParams(x = 0, y = 150, width = 300, height = 210, shape = "rectangle", parent = "domain"),
+      NodeParams = NodeParams(x = 0, y = 150, width = 276, height = 151, shape = "rectangle", parent = "domain"),
       NodeContentParams = NodeContentParams(kind = "uml-class", details = "+ parent: group identity\n+ ports: supplied declarations", footer = "+ move() / resize()"),
       metadata = list("supplied_id" = "node")
     ),
     Node(
       id = "edge",
       label = "Connection",
-      NodeParams = NodeParams(x = 220, y = 150, width = 300, height = 210, shape = "rectangle", parent = "domain"),
+      NodeParams = NodeParams(x = 220, y = 150, width = 234, height = 170, shape = "rectangle", parent = "domain"),
       NodeContentParams = NodeContentParams(kind = "uml-class", details = "+ source: stable identity\n+ target: stable identity", footer = "+ reconnect()"),
       metadata = list("supplied_id" = "edge")
     ),
     Node(
       id = "source",
       label = "Code artifact",
-      NodeParams = NodeParams(x = 440, y = 150, width = 300, height = 210, shape = "rectangle"),
+      NodeParams = NodeParams(x = 440, y = 150, width = 209, height = 170, shape = "rectangle"),
       NodeContentParams = NodeContentParams(kind = "uml-class", details = "+ language: R | Python\n+ source: literal text", footer = "+ reconstruct()"),
       metadata = list("supplied_id" = "source")
     )

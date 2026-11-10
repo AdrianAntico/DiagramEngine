@@ -17,7 +17,12 @@ class PowerPoint(unittest.TestCase):
     ns={'p':'http://schemas.openxmlformats.org/presentationml/2006/main','a':'http://schemas.openxmlformats.org/drawingml/2006/main'}
     tree=E.fromstring(z.read('ppt/slides/slide1.xml'));payload=json.loads(E.fromstring(z.read('customXml/item1.xml')).text)
     self.assertEqual(payload['document'],d);self.assertEqual(Open(f.with_suffix('.diagram.json')),d);self.assertEqual(len(tree.findall('.//p:cxnSp',ns)),6);self.assertEqual(len(tree.findall('.//p:grpSp',ns)),2)
-    self.assertEqual(len(payload['objects']),len(nodes)+len(edges));self.assertNotIn('ppt/media/',z.namelist())
+    groups=[n for n in nodes if n['NodeParams']['shape']=='group']
+    self.assertEqual(len(payload['objects']),len(nodes)+len(edges)+len(groups))
+    self.assertEqual({v['id'] for v in payload['objects'] if v['kind']=='group'},{n['id'] for n in groups})
+    object_ids={v.get('id') for v in tree.findall('.//p:cNvPr',ns)}
+    self.assertTrue(all(str(v['object']) in object_ids for v in payload['objects']))
+    self.assertNotIn('ppt/media/',z.namelist())
   self.assertEqual(json.dumps(d),before)
  def test_dragged_caption_bounds_mapping_and_unchanged_document(self):
   ns={'p':'http://schemas.openxmlformats.org/presentationml/2006/main','a':'http://schemas.openxmlformats.org/drawingml/2006/main'}

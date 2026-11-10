@@ -107,8 +107,9 @@
   children <- children[order(vapply(children,function(n)n$NodeParams$z_index,numeric(1)))]
   for(n in children){k <- .de_key(n$id);g <- n$NodeParams;xy <- position(n)-origin;mapping[[length(mapping)+1L]] <<- list(kind='node',id=n$id,object=ids[[k]])
    if(g$shape=='group'||length(sections(n))){
+    container <- nextid();mapping[[length(mapping)+1L]] <<- list(kind=if(g$shape=='group')'group' else 'content-group',id=n$id,object=container)
     xf <- paste0('<a:xfrm><a:off x="',emu(xy[1]),'" y="',emu(xy[2]),'"/><a:ext cx="',emu(g$width),'" cy="',emu(g$height),'"/><a:chOff x="0" y="0"/><a:chExt cx="',emu(g$width),'" cy="',emu(g$height),'"/></a:xfrm>')
-    result <- paste0(result,'<p:grpSp>',nv('grpSp',nextid(),paste0('DE group ',k)),'<p:grpSpPr>',xf,'</p:grpSpPr>',shape(n,0,0,ids[[k]],g$shape=='group'),if(g$shape=='group')contents(k) else '','</p:grpSp>')
+    result <- paste0(result,'<p:grpSp>',nv('grpSp',container,paste0('DE group ',k)),'<p:grpSpPr>',xf,'</p:grpSpPr>',shape(n,0,0,ids[[k]],g$shape=='group'),if(g$shape=='group')contents(k) else '','</p:grpSp>')
    }else result <- paste0(result,shape(n,xy[1],xy[2],ids[[k]]))
   }
   es <- d$edges[order(vapply(d$edges,function(e)e$EdgeParams$z_index,numeric(1)))]

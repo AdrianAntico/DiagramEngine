@@ -10,35 +10,35 @@ diagram <- Diagram(
     Node(
       id = 1,
       label = "Observation",
-      NodeParams = NodeParams(x = 220, y = 0, width = 300, height = 210, shape = "rectangle", parent = "schema"),
+      NodeParams = NodeParams(x = 220, y = 0, width = 234, height = 170, shape = "rectangle", parent = "schema"),
       NodeContentParams = NodeContentParams(kind = "erd-entity", details = "PK observation_id: string\nFK sample_id: string", footer = "value: supplied binary64"),
       metadata = list("supplied_id" = "1", "quantity" = "12345678901234567890.123456789", "ulp" = 1.0000000000000002, "tiny" = 2e-16, "negative_zero" = "-0")
     ),
     Node(
       id = "1",
       label = "Sample",
-      NodeParams = NodeParams(x = 440, y = 0, width = 300, height = 210, shape = "rectangle", parent = "schema"),
+      NodeParams = NodeParams(x = 440, y = 0, width = 209, height = 151, shape = "rectangle", parent = "schema"),
       NodeContentParams = NodeContentParams(kind = "erd-entity", details = "PK sample_id: string\nlabel: supplied text", footer = "No inferred population"),
       metadata = list("supplied_id" = "1")
     ),
     Node(
       id = "method",
       label = "Method",
-      NodeParams = NodeParams(x = 0, y = 150, width = 300, height = 210, shape = "rectangle", parent = "schema"),
+      NodeParams = NodeParams(x = 0, y = 150, width = 226, height = 151, shape = "rectangle", parent = "schema"),
       NodeContentParams = NodeContentParams(kind = "erd-entity", details = "PK method_id: string\nversion: supplied string", footer = "No estimator executed"),
       metadata = list("supplied_id" = "method")
     ),
     Node(
       id = "result",
       label = "Result",
-      NodeParams = NodeParams(x = 220, y = 150, width = 300, height = 210, shape = "rectangle", parent = "schema"),
+      NodeParams = NodeParams(x = 220, y = 150, width = 280, height = 151, shape = "rectangle", parent = "schema"),
       NodeContentParams = NodeContentParams(kind = "erd-entity", details = "PK result_id: string\nFK observation_id: string", footer = "quantity: supplied decimal string"),
       metadata = list("supplied_id" = "result")
     ),
     Node(
       id = "provenance",
       label = "Provenance",
-      NodeParams = NodeParams(x = 440, y = 150, width = 300, height = 210),
+      NodeParams = NodeParams(x = 440, y = 150, width = 226, height = 151),
       NodeContentParams = NodeContentParams(kind = "service", details = "Exact typed identities\nFinite supplied metadata", footer = "No confidence claim"),
       metadata = list("supplied_id" = "provenance")
     )

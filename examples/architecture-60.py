@@ -20,42 +20,42 @@ diagram = Diagram(
     Node(
       id='source',
       label='Observation store',
-      NodeParams=NodeParams(x=0, y=150, width=300, height=210, parent='inputs'),
+      NodeParams=NodeParams(x=0, y=150, width=184, height=130, parent='inputs'),
       NodeContentParams=NodeContentParams(kind='service', details='Prepared records\nStable supplied IDs', stereotype='data source'),
       metadata={'supplied_id': 'source'}
     ),
     Node(
       id='manifest',
       label='Source manifest',
-      NodeParams=NodeParams(x=220, y=150, width=300, height=210, parent='inputs'),
+      NodeParams=NodeParams(x=220, y=150, width=209, height=115, parent='inputs'),
       NodeContentParams=NodeContentParams(kind='service', details='Literal provenance\nNo inferred confidence'),
       metadata={'supplied_id': 'manifest'}
     ),
     Node(
       id='api',
       label='Typed public API',
-      NodeParams=NodeParams(x=440, y=150, width=300, height=210, parent='analysis'),
+      NodeParams=NodeParams(x=440, y=150, width=218, height=150, parent='analysis'),
       NodeContentParams=NodeContentParams(kind='service', details='Inspect / Update / Save\nExplicit execution only', stereotype='service'),
       metadata={'supplied_id': 'api'}
     ),
     Node(
       id='review',
       label='Independent review',
-      NodeParams=NodeParams(x=0, y=300, width=300, height=210, parent='analysis'),
+      NodeParams=NodeParams(x=0, y=300, width=234, height=115, parent='analysis'),
       NodeContentParams=NodeContentParams(kind='service', details='Source-specific contracts\nPreserved evidence'),
       metadata={'supplied_id': 'review'}
     ),
     Node(
       id='artifact',
       label='Editable artifact',
-      NodeParams=NodeParams(x=220, y=300, width=300, height=210, parent='analysis'),
+      NodeParams=NodeParams(x=220, y=300, width=251, height=135, parent='analysis'),
       NodeContentParams=NodeContentParams(kind='service', details='Native JSON / readable code\nSVG / editable PowerPoint'),
       metadata={'supplied_id': 'artifact'}
     ),
     Node(
       id='reader',
       label='Report reader',
-      NodeParams=NodeParams(x=440, y=300, width=300, height=210),
+      NodeParams=NodeParams(x=440, y=300, width=192, height=115),
       NodeContentParams=NodeContentParams(kind='service', details='Pan / zoom / inspect\nNo visual mutation'),
       metadata={'supplied_id': 'reader'}
     )
