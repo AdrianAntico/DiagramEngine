@@ -44,3 +44,5 @@
 .de-node-compartments{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:auto}.de-node-compartments>div{box-sizing:border-box;padding:8px 12px;white-space:pre;overflow:hidden;line-height:1.4;text-align:left}.de-node-compartments>.de-content-header{text-align:center}
 
 .de-node-compartments>[role=button]:focus-visible{outline:2px solid var(--de-selection);outline-offset:-3px}
+
+.de-explorer-body{padding:10px;min-width:0}.de-explorer-body>label{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.de-explorer-body input{flex:1;min-width:140px;max-width:100%;background:var(--de-node);color:var(--de-ink);border:1px solid var(--de-line);border-radius:6px;padding:7px}.de-explorer-paging{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0}.de-explorer-paging>span{margin-right:auto}.de-explorer-paging button{font-size:12px}
