@@ -1,7 +1,7 @@
 Package: DiagramEngine
 Type: Package
 Title: Bidirectional Diagram Authoring and Visual Editing
-Version: 6.0.0
+Version: 7.0.0
 Authors@R: person("Adrian", "Antico", role = c("aut", "cre"), email = "adrian@example.invalid")
 Description: Author structured diagrams with typed constructors and a bundled standalone React Flow editor. Preserve native identities and generate readable R and Python code from visual edits. Does not execute workflows or infer causality.
 License: file LICENSE

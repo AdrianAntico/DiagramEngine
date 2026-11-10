@@ -18,9 +18,10 @@ def _text(label,size,font,color,bold=False,group=False,opacity=1):
     runs=''.join('<a:p><a:pPr algn="'+('l' if group else 'ctr')+'"/><a:r><a:rPr lang="en-US" sz="'+str(round(size*75))+'" b="'+str(int(bold))+'">'+_fill(color,opacity)+'<a:latin typeface='+quoteattr(_font(font))+'/><a:ea typeface='+quoteattr(_font(font))+'/><a:cs typeface='+quoteattr(_font(font))+'/></a:rPr><a:t xml:space="preserve">'+escape(line)+'</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>' for line in label.split('\n'))
     return '<p:txBody><a:bodyPr wrap="square" lIns="76200" rIns="76200" tIns="38100" bIns="38100" anchor="'+('t' if group else 'ctr')+'"><a:normAutofit/></a:bodyPr><a:lstStyle/>'+runs+'</p:txBody>'
 def _sections(n):
+    from . import _content_header
     c=n['NodeContentParams'];size=n['NodeStyleParams']['font_size']
-    if c['kind'] not in ('uml-class','erd-entity','service','bpmn-task'):return []
-    values=[('header',('«'+c['stereotype']+'»\n' if c['stereotype'] else '')+n['label'])]+[(k,c[k]) for k in ('details','footer') if c[k]]
+    if c['kind'] not in ('uml-class','uml-component','erd-entity','service','bpmn-task'):return []
+    values=[('header',_content_header(c,n['label']))]+[(k,c[k]) for k in ('details','footer') if c[k]]
     result=[];y=0
     for role,text in values:
         lines=sum(max(1,math.ceil(len(line)*size*.65/(n['NodeParams']['width']-24))) for line in text.split('\n'))

@@ -1,6 +1,6 @@
 {
   "format": "DiagramEngine",
-  "version": 3,
+  "version": 5,
   "params": {
     "NodeParams": {
       "x": {
@@ -274,6 +274,17 @@
           "output",
           "both"
         ]
+      },
+      "value_type": {
+        "type": "string",
+        "default": ""
+      },
+      "max_connections": {
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "min": 0,
+        "max": 10000
       }
     },
     "ThemeParams": {
@@ -479,6 +490,7 @@
         "choices": [
           "plain",
           "uml-class",
+          "uml-component",
           "erd-entity",
           "service",
           "bpmn-task",

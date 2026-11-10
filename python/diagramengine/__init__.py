@@ -54,15 +54,19 @@ def _record(v,name):
 def _config(v,name):
     if not isinstance(v,globals()[name]):_fail('Use named '+name+' constructor')
     return _record(asdict(v),name)
+def _content_header(content,label):
+    tag=content['stereotype'] or ('component' if content['kind']=='uml-component' else '')
+    return (chr(171)+tag+chr(187)+'\n' if tag else '')+label
+
 def Node(id,label='',NodeParams=None,NodeStyleParams=None,ImageParams=None,NodeContentParams=None,ports=(),metadata=None):
     """A stable typed node; omitted coordinates receive a starting grid in Diagram."""
     _id(id)
     if type(label) is not str:_fail('Node label must be text')
     if NodeParams is None and NodeContentParams is not None:
-        c=_config(NodeContentParams,'NodeContentParams');shape={'bpmn-start':'ellipse','bpmn-end':'ellipse','bpmn-gateway':'diamond'}.get(c['kind'],'rectangle' if c['kind'] in ('uml-class','erd-entity') else 'roundrect')
+        c=_config(NodeContentParams,'NodeContentParams');shape={'bpmn-start':'ellipse','bpmn-end':'ellipse','bpmn-gateway':'diamond'}.get(c['kind'],'rectangle' if c['kind'] in ('uml-class','uml-component','erd-entity') else 'roundrect')
         if c['kind']!='plain':
             style=_config(NodeStyleParams if NodeStyleParams is not None else globals()['NodeStyleParams'](),'NodeStyleParams');size=style['font_size']
-            texts=[('header',('«'+c['stereotype']+'»\n' if c['stereotype'] else '')+label)]+[(k,c[k]) for k in ('details','footer') if c[k]]
+            texts=[('header',_content_header(c,label))]+[(k,c[k]) for k in ('details','footer') if c[k]]
             longest=max(len(line) for _,text in texts for line in text.split('\n'));width=90 if shape=='ellipse' else math.ceil(min(280,max(180,longest*size*.6+24)))
             if shape=='diamond':width=math.ceil(max(100,min(180,longest*size*.6/.7+32)))
             height=sum(max(40 if role=='header' else 0,sum(max(1,math.ceil(len(line)*size*.65/(width-24))) for line in text.split('\n'))*size*1.4+16) for role,text in texts)
@@ -72,11 +76,23 @@ def Edge(id,source,target,label='',EdgeParams=None,EdgeStyleParams=None,metadata
     """A declared relationship, never inferred causality or workflow execution."""
     for x in (id,source,target):_id(x)
     return {'id':id,'source':source,'target':target,'label':label,'EdgeParams':_config(EdgeParams if EdgeParams is not None else globals()['EdgeParams'](),'EdgeParams'),'EdgeStyleParams':_config(EdgeStyleParams if EdgeStyleParams is not None else globals()['EdgeStyleParams'](),'EdgeStyleParams'),'metadata':deepcopy({} if metadata is None else metadata)}
+def _prepared_ports(value):
+    if value is None:return []
+    if not isinstance(value,(list,tuple)):_fail('Prepared ports must be a list of Port records')
+    out=[]
+    for p in value:
+        if isinstance(p,globals()['Port']):out.append(p)
+        elif type(p) is dict:
+            if 'id' not in p or set(p)-set(_SCHEMA['params']['Port']):_fail('Prepared ports require id and supported named Port fields')
+            out.append(globals()['Port'](**p))
+        else:_fail('Prepared ports must contain Port records')
+    return out
+
 def _table(values,kind):
     if hasattr(values,'to_dicts') and type(values).__module__.startswith('polars'):
         rows=values.to_dicts();out=[]
         for row in rows:
-            known={'id','label',*([*_SCHEMA['params']['NodeParams'],*_SCHEMA['params']['NodeContentParams']] if kind=='node' else ['source','target'])}
+            known={'id','label',*([*_SCHEMA['params']['NodeParams'],*_SCHEMA['params']['NodeContentParams'],'ports'] if kind=='node' else ['source','target',*_SCHEMA['params']['EdgeParams']])}
             data={k:v for k,v in row.items() if k not in known and k!='metadata'}
             metadata=row.get('metadata')
             if metadata is not None:
@@ -85,8 +101,10 @@ def _table(values,kind):
                 data.update(metadata)
             if kind=='node':
                 geometry={k:row[k] for k in _SCHEMA['params']['NodeParams'] if k in row};content={k:row[k] for k in _SCHEMA['params']['NodeContentParams'] if k in row}
-                out.append(Node(row['id'],row.get('label',''),NodeParams=globals()['NodeParams'](**geometry) if geometry else None,NodeContentParams=globals()['NodeContentParams'](**content) if content else None,metadata=data))
-            else:out.append(Edge(row['id'],row['source'],row['target'],row.get('label',''),metadata=data))
+                out.append(Node(row['id'],row.get('label',''),NodeParams=globals()['NodeParams'](**geometry) if geometry else None,NodeContentParams=globals()['NodeContentParams'](**content) if content else None,ports=_prepared_ports(row.get('ports')),metadata=data))
+            else:
+                edge_config={k:row[k] for k in _SCHEMA['params']['EdgeParams'] if k in row}
+                out.append(Edge(row['id'],row['source'],row['target'],row.get('label',''),EdgeParams=globals()['EdgeParams'](**edge_config) if edge_config else None,metadata=data))
         return out
     if values is None:return []
     if not isinstance(values,(tuple,list)):_fail('Use typed nodes/edges or prepared Polars tables')
@@ -100,8 +118,21 @@ def _positions(d,old=None):
             if previous:g['x'],g['y']=previous['NodeParams']['x'],previous['NodeParams']['y']
             else:g['x'],g['y']=(i%d['LayoutParams']['columns'])*220,(i//d['LayoutParams']['columns'])*150
     return d
+def _validate_port_connections(d,index):
+    if not any(p['value_type'] or p['max_connections'] is not None for n in d['nodes'] for p in n['ports']):return
+    ports={(_key(n['id']),p['id']):p for n in d['nodes'] for p in n['ports']};used={}
+    for e in d['edges']:
+        touched=set();chosen=[]
+        for role in ['source','target']:
+            name=e['EdgeParams'][role+'_port'];k=(_key(e[role]),name);p=ports.get(k) if name is not None else None;chosen.append(p)
+            if p is not None:touched.add(k)
+        if chosen[0] is not None and chosen[1] is not None and chosen[0]['value_type'] and chosen[1]['value_type'] and chosen[0]['value_type']!=chosen[1]['value_type']:_fail('Declared port value types must match')
+        for k in touched:
+            used[k]=used.get(k,0)+1
+            if ports[k]['max_connections'] is not None and used[k]>ports[k]['max_connections']:_fail('Port capacity exceeded: '+k[1])
+
 def _validate(d):
-    if not isinstance(d,dict) or set(d)!={'format','version','id','title','nodes','edges','metadata',*['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']} or d['format']!='DiagramEngine' or type(d['version']) is not int or d['version']!=4:_fail('Invalid native diagram envelope')
+    if not isinstance(d,dict) or set(d)!={'format','version','id','title','nodes','edges','metadata',*['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']} or d['format']!='DiagramEngine' or type(d['version']) is not int or d['version']!=5:_fail('Invalid native diagram envelope')
     _id(d['id']);_data(d)
     if not isinstance(d['metadata'],dict):_fail('Diagram metadata must be an object')
     if not isinstance(d['title'],str):_fail('Title must be text')
@@ -146,12 +177,13 @@ def _validate(d):
             if port is not None:
                 p=next((p for p in index[_key(edge[role])]['ports'] if p['id']==port),None)
                 if p is None or p['direction']==('input' if role=='source' else 'output'):_fail('Unknown or incompatible endpoint port')
+    _validate_port_connections(d,index)
     _semantic_edges(d)
     return d
 
 def Diagram(nodes=(),edges=(),id=None,title='Untitled diagram',ThemeParams=None,LayoutParams=None,EditorParams=None,InteractionParams=None,ViewportParams=None,metadata=None):
     """Create from typed elements or prepared Polars tables. No layout is rerun implicitly."""
-    d={'format':'DiagramEngine','version':4,'id':id if id is not None else 'diagram-'+uuid4().hex,'title':title,'nodes':_table(nodes,'node'),'edges':_table(edges,'edge'),'metadata':deepcopy({} if metadata is None else metadata)}
+    d={'format':'DiagramEngine','version':5,'id':id if id is not None else 'diagram-'+uuid4().hex,'title':title,'nodes':_table(nodes,'node'),'edges':_table(edges,'edge'),'metadata':deepcopy({} if metadata is None else metadata)}
     for name,value in [('ThemeParams',ThemeParams),('LayoutParams',LayoutParams),('EditorParams',EditorParams),('InteractionParams',InteractionParams),('ViewportParams',ViewportParams)]:d[name]=_config(value if value is not None else globals()[name](),name)
     return _validate(_positions(d))
 def Inspect(document,target=None,kind='node'):
@@ -244,6 +276,13 @@ def _upgrade(d):
         for n in d.get('nodes',[]):
             if isinstance(n,dict):n.setdefault('NodeContentParams',asdict(globals()['NodeContentParams']()))
         d['version']=4
+    if isinstance(d,dict) and d.get('format')=='DiagramEngine' and d.get('version')==4:
+        for n in d.get('nodes',[]):
+            if isinstance(n,dict):
+                for p in n.get('ports',[]) if isinstance(n.get('ports'),list) else []:
+                    if isinstance(p,dict):
+                        for k in ['value_type','max_connections']:p.setdefault(k,deepcopy(_SCHEMA['params']['Port'][k]['default']))
+        d['version']=5
     return d
 
 def Open(source):

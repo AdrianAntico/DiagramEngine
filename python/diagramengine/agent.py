@@ -45,7 +45,7 @@ def server(workspace):
     # Conversion still invokes the public named constructor and native validator.
     def params(name,value):return None if value is None else getattr(de,name)(**value.model_dump())
     NodeInput=models['NodeParams'];StyleInput=models['NodeStyleParams'];ContentInput=models['NodeContentParams'];ImageInput=models['ImageParams'];PortInput=models['Port'];EdgeInput=models['EdgeParams'];EdgeStyleInput=models['EdgeStyleParams'];LayoutInput=models['LayoutParams'];ThemeInput=models['ThemeParams']
-    m=MCPServer('DiagramEngine',version='6.0.0',instructions='Create typed nodes and edges, then a native diagram. Inspect before updating. All edits return native values; save explicitly. Arrange is explicit. No workflow execution or inferred scientific relationships. File paths are relative to the configured workspace.')
+    m=MCPServer('DiagramEngine',version='7.0.0',instructions='Create typed nodes and edges, then a native diagram. Inspect before updating. All edits return native values; save explicitly. Arrange is explicit. No workflow execution or inferred scientific relationships. File paths are relative to the configured workspace.')
 
     @m.tool(structured_output=True)
     def diagram_discover(operation: str|None=None)->dict[str,Any]:

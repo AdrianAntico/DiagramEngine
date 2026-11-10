@@ -60,6 +60,8 @@ class Port:
     offset: float = 0.5
     label: str = ''
     direction: Literal['input', 'output', 'both'] = 'both'
+    value_type: str = ''
+    max_connections: int | None = None
 
 @dataclass(frozen=True)
 class ThemeParams:
@@ -113,7 +115,7 @@ class ViewportParams:
 
 @dataclass(frozen=True)
 class NodeContentParams:
-    kind: Literal['plain', 'uml-class', 'erd-entity', 'service', 'bpmn-task', 'bpmn-start', 'bpmn-end', 'bpmn-gateway'] = 'plain'
+    kind: Literal['plain', 'uml-class', 'uml-component', 'erd-entity', 'service', 'bpmn-task', 'bpmn-start', 'bpmn-end', 'bpmn-gateway'] = 'plain'
     details: str = ''
     footer: str = ''
     stereotype: str = ''

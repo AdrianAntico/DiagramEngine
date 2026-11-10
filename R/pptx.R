@@ -25,8 +25,8 @@
  nextid <- function(){id <- counter;counter <<- counter+1L;id}
  sections <- function(n){
   c <- n$NodeContentParams;size <- n$NodeStyleParams$font_size
-  if(!c$kind %in% c("uml-class","erd-entity","service","bpmn-task"))return(list())
-  values <- list(header=paste0(if(nzchar(c$stereotype))paste0("«",c$stereotype,"»\n") else "",n$label));for(k in c("details","footer"))if(nzchar(c[[k]]))values[[k]] <- c[[k]]
+  if(!c$kind %in% c("uml-class","uml-component","erd-entity","service","bpmn-task"))return(list())
+  values <- list(header=.de_content_header(c,n$label));for(k in c("details","footer"))if(nzchar(c[[k]]))values[[k]] <- c[[k]]
   y <- 0;out <- list();for(role in names(values)){body <- values[[role]];lines <- sum(pmax(1,ceiling(nchar(strsplit(paste0(body,"\n"),"\n",fixed=TRUE)[[1]],type="chars")*size*.65/(n$NodeParams$width-24))));h <- max(if(role=="header")40 else 0,lines*size*1.4+16);out[[length(out)+1L]] <- list(role=role,text=body,y=y,height=h);y <- y+h};out
  }
  shape <- function(n,x,y,id,group=FALSE){

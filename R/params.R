@@ -3,7 +3,7 @@ NodeStyleParams <- function(fill = NULL, color = NULL, border_color = NULL, bord
 EdgeParams <- function(direction = "directed", routing = "curve", arrowhead = "triangle", arrow_size = 8, source_port = NULL, target_port = NULL, z_index = 0, label_offset_x = 0, label_offset_y = 0) structure(as.list(environment()), class=c("EdgeParams","list"))
 EdgeStyleParams <- function(color = NULL, width = 2, dash = "solid", font_size = 12, font_family = NULL, opacity = 1) structure(as.list(environment()), class=c("EdgeStyleParams","list"))
 ImageParams <- function(src = "", alt = "", fit = "contain") structure(as.list(environment()), class=c("ImageParams","list"))
-Port <- function(id, side = "right", offset = 0.5, label = "", direction = "both") structure(as.list(environment()), class=c("Port","list"))
+Port <- function(id, side = "right", offset = 0.5, label = "", direction = "both", value_type = "", max_connections = NULL) structure(as.list(environment()), class=c("Port","list"))
 ThemeParams <- function(mode = "paper", accent = NULL, background = NULL, foreground = NULL, muted = NULL, grid_color = NULL, font_family = "Inter,system-ui,sans-serif", node_background = NULL, selection_color = NULL) structure(as.list(environment()), class=c("ThemeParams","list"))
 LayoutParams <- function(algorithm = "dagre", direction = "LR", gap = 40, rank_gap = 80, columns = 3, snap = TRUE, grid = 20, fit_groups = TRUE, padding = 28, header = 40) structure(as.list(environment()), class=c("LayoutParams","list"))
 EditorParams <- function(editable = TRUE, toolbar = TRUE, inspector = TRUE, minimap = TRUE, height = 680, palette = TRUE, grid_visible = TRUE, guides = TRUE) structure(as.list(environment()), class=c("EditorParams","list"))

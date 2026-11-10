@@ -35,15 +35,26 @@
  value
 }
 .de_config <- function(value,name){if(!inherits(value,name)).de_fail(paste("Use named",name,"constructor"));.de_record(unclass(value),name)}
+.de_content_header <- function(content,label){tag <- if(nzchar(content$stereotype))content$stereotype else if(content$kind=="uml-component")"component" else "";paste0(if(nzchar(tag))paste0(intToUtf8(171),tag,intToUtf8(187),"\n") else "",label)}
+.de_validate_port_connections <- function(d,index){
+ if(!any(vapply(d$nodes,function(n)any(vapply(n$ports,function(p)nzchar(p$value_type)||!is.null(p$max_connections),logical(1))),logical(1))))return(invisible(NULL))
+ ports <- new.env(hash=TRUE,parent=emptyenv());counts <- new.env(hash=TRUE,parent=emptyenv())
+ for(n in d$nodes)for(p in n$ports)ports[[paste0(.de_key(n$id),"/",p$id)]] <- p
+ for(edge in d$edges){chosen <- list(NULL,NULL);touched <- character();i <- 0L
+  for(role in c("source","target")){i <- i+1L;name <- edge$EdgeParams[[paste0(role,"_port")]];if(!is.null(name)){key <- paste0(.de_key(edge[[role]]),"/",name);p <- ports[[key]];chosen[i] <- list(p);touched <- unique(c(touched,key))}}
+  if(!is.null(chosen[[1]])&&!is.null(chosen[[2]])&&nzchar(chosen[[1]]$value_type)&&nzchar(chosen[[2]]$value_type)&&!identical(chosen[[1]]$value_type,chosen[[2]]$value_type)).de_fail("Declared port value types must match")
+  for(key in touched){value <- counts[[key]];if(is.null(value))value <- 0L;value <- value+1L;counts[[key]] <- value;if(!is.null(ports[[key]]$max_connections)&&value>ports[[key]]$max_connections).de_fail(paste0("Port capacity exceeded: ",ports[[key]]$id))}
+ };invisible(NULL)
+}
 Node <- function(id,label="",NodeParams=NULL,NodeStyleParams=NULL,ImageParams=NULL,NodeContentParams=NULL,ports=list(),metadata=NULL) {
  .de_id(id)
  if(!is.character(label)||length(label)!=1L||is.na(label)||is.object(label)).de_fail("Node label must be text")
  if(is.null(NodeParams)&&!is.null(NodeContentParams)){
   content <- .de_config(NodeContentParams,"NodeContentParams");kind <- content$kind
   if(kind!="plain"){
-   shape <- if(kind %in% c("bpmn-start","bpmn-end"))"ellipse" else if(kind=="bpmn-gateway")"diamond" else if(kind %in% c("uml-class","erd-entity"))"rectangle" else "roundrect"
+   shape <- if(kind %in% c("bpmn-start","bpmn-end"))"ellipse" else if(kind=="bpmn-gateway")"diamond" else if(kind %in% c("uml-class","uml-component","erd-entity"))"rectangle" else "roundrect"
    style <- .de_config(if(is.null(NodeStyleParams))DiagramEngine::NodeStyleParams() else NodeStyleParams,"NodeStyleParams");size <- style$font_size
-   texts <- list(header=paste0(if(nzchar(content$stereotype))paste0("«",content$stereotype,"»\n") else "",label));for(k in c("details","footer"))if(nzchar(content[[k]]))texts[[k]] <- content[[k]]
+   texts <- list(header=.de_content_header(content,label));for(k in c("details","footer"))if(nzchar(content[[k]]))texts[[k]] <- content[[k]]
    longest <- max(nchar(unlist(lapply(texts,function(x)strsplit(paste0(x,"\n"),"\n",fixed=TRUE)[[1]])),type="chars"));width <- if(shape=="ellipse")90 else ceiling(min(280,max(180,longest*size*.6+24)));if(shape=="diamond")width <- ceiling(max(100,min(180,longest*size*.6/.7+32)))
    height <- sum(vapply(names(texts),function(role){lines <- strsplit(paste0(texts[[role]],"\n"),"\n",fixed=TRUE)[[1]];max(if(role=="header")40 else 0,sum(pmax(1,ceiling(nchar(lines,type="chars")*size*.65/(width-24))))*size*1.4+16)},numeric(1)))
    NodeParams <- DiagramEngine::NodeParams(shape=shape,width=width,height=if(shape=="ellipse")90 else if(shape=="diamond")width else max(100,ceiling(height)))
@@ -55,14 +66,18 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
  for(x in list(id,source,target)).de_id(x)
  list(id=id,source=source,target=target,label=label,EdgeParams=.de_config(if(is.null(EdgeParams))DiagramEngine::EdgeParams() else EdgeParams,"EdgeParams"),EdgeStyleParams=.de_config(if(is.null(EdgeStyleParams))DiagramEngine::EdgeStyleParams() else EdgeStyleParams,"EdgeStyleParams"),metadata=.de_map(metadata))
 }
+.de_prepared_ports <- function(value){
+ if(is.null(value))return(list());if(!is.list(value)).de_fail("Prepared ports must be a list of Port records")
+ lapply(value,function(p){if(inherits(p,"Port"))return(p);if(!is.list(p)||is.null(names(p))||anyDuplicated(names(p))||!"id" %in% names(p)||length(setdiff(names(p),names(.de_schema()$params$Port)))).de_fail("Prepared ports require id and supported named Port fields");do.call(DiagramEngine::Port,p)})
+}
 .de_table <- function(values,kind) {
  if(is.null(values))return(list())
  if(inherits(values,"data.table"))return(lapply(seq_len(nrow(values)),function(i){
    row <- lapply(values,function(column)column[[i]])
    geometry <- names(.de_schema()$params$NodeParams);content <- names(.de_schema()$params$NodeContentParams)
-   known <- c("id","label",if(kind=="node")c(geometry,content) else c("source","target"))
+   known <- c("id","label",if(kind=="node")c(geometry,content,"ports") else c("source","target",names(.de_schema()$params$EdgeParams)))
    meta <- row[setdiff(names(row),c(known,"metadata"))];if(!is.null(row$metadata)){m <- .de_map(row$metadata);if(!is.list(m)||is.null(names(m))).de_fail("Prepared metadata column must contain named objects or NULL");meta <- c(meta,m)}
-   if(kind=="node")Node(row$id,if(is.null(row$label))"" else row$label,NodeParams=if(length(intersect(names(row),geometry)))do.call(NodeParams,row[intersect(names(row),geometry)]) else NULL,NodeContentParams=if(length(intersect(names(row),content)))do.call(NodeContentParams,row[intersect(names(row),content)]) else NULL,metadata=.de_map(meta)) else Edge(row$id,row$source,row$target,if(is.null(row$label))"" else row$label,metadata=.de_map(meta))
+   if(kind=="node")Node(row$id,if(is.null(row$label))"" else row$label,NodeParams=if(length(intersect(names(row),geometry)))do.call(NodeParams,row[intersect(names(row),geometry)]) else NULL,NodeContentParams=if(length(intersect(names(row),content)))do.call(NodeContentParams,row[intersect(names(row),content)]) else NULL,ports=.de_prepared_ports(row$ports),metadata=.de_map(meta)) else Edge(row$id,row$source,row$target,if(is.null(row$label))"" else row$label,EdgeParams=if(length(intersect(names(row),names(.de_schema()$params$EdgeParams))))do.call(EdgeParams,row[intersect(names(row),names(.de_schema()$params$EdgeParams))]) else NULL,metadata=.de_map(meta))
  }))
  if(!is.list(values)).de_fail("Use typed elements or prepared data.table tables")
  values
@@ -83,7 +98,7 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
 .de_validate <- function(d) {
  expected <- c("format","version","id","title","nodes","edges","metadata","ThemeParams","LayoutParams","EditorParams","InteractionParams","ViewportParams")
  .de_data(d)
- if(!is.list(d)||!setequal(names(d),expected)||!identical(d$format,"DiagramEngine")||!is.numeric(d$version)||length(d$version)!=1L||d$version!=4).de_fail("Invalid native diagram envelope")
+ if(!is.list(d)||!setequal(names(d),expected)||!identical(d$format,"DiagramEngine")||!is.numeric(d$version)||length(d$version)!=1L||d$version!=5).de_fail("Invalid native diagram envelope")
  .de_id(d$id);if(!is.list(d$metadata)||is.null(names(d$metadata))).de_fail("Metadata is a named JSON object");if(!is.character(d$title)||length(d$title)!=1L).de_fail("Title must be text")
  for(name in c("ThemeParams","LayoutParams","EditorParams","InteractionParams","ViewportParams")) .de_record(d[[name]],name)
  if(d$InteractionParams$min_zoom>d$ViewportParams$zoom||d$InteractionParams$max_zoom<d$ViewportParams$zoom).de_fail("Viewport zoom outside interaction range")
@@ -107,11 +122,11 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
    seen <- c(seen,key);parent <- index[[key]]$NodeParams$parent
   }
  }
- seen <- character()
+ seen <- new.env(hash=TRUE,parent=emptyenv())
  for(edge in d$edges) {
   if(!is.list(edge)||!setequal(names(edge),c("id","source","target","label","EdgeParams","EdgeStyleParams","metadata"))).de_fail("Invalid native edge")
   for(k in c("id","source","target")) .de_id(edge[[k]])
-  key <- .de_key(edge$id);if(key %in% seen).de_fail("Duplicate edge identity");seen <- c(seen,key)
+  key <- .de_key(edge$id);if(exists(key,envir=seen,inherits=FALSE)).de_fail("Duplicate edge identity");seen[[key]] <- TRUE
   if(!is.character(edge$label)||length(edge$label)!=1L||(!is.list(edge$metadata)||is.null(names(edge$metadata)))).de_fail("Invalid edge label/metadata")
   for(name in c("EdgeParams","EdgeStyleParams")) .de_record(edge[[name]],name)
   for(role in c("source","target")) {
@@ -120,12 +135,13 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
    if(!is.null(port)) {p <- Filter(function(p)identical(p$id,port),node$ports);if(!length(p)||p[[1]]$direction==if(role=="source")"input" else "output").de_fail("Unknown or incompatible endpoint port")}
   }
  }
+ .de_validate_port_connections(d,index)
  .de_semantic_edges(d)
  d
 }
 Diagram <- function(nodes=list(),edges=list(),id=NULL,title="Untitled diagram",ThemeParams=NULL,LayoutParams=NULL,EditorParams=NULL,InteractionParams=NULL,ViewportParams=NULL,metadata=NULL) {
  if(is.null(id))id <- basename(tempfile("diagram-"))
- d <- list(format="DiagramEngine",version=4L,id=id,title=title,nodes=.de_table(nodes,"node"),edges=.de_table(edges,"edge"),metadata=.de_map(metadata))
+ d <- list(format="DiagramEngine",version=5L,id=id,title=title,nodes=.de_table(nodes,"node"),edges=.de_table(edges,"edge"),metadata=.de_map(metadata))
  values <- list(ThemeParams=ThemeParams,LayoutParams=LayoutParams,EditorParams=EditorParams,InteractionParams=InteractionParams,ViewportParams=ViewportParams)
  for(name in names(values))d[[name]] <- .de_config(if(is.null(values[[name]]))getExportedValue("DiagramEngine",name)() else values[[name]],name)
  .de_validate(.de_positions(d))
@@ -218,7 +234,8 @@ Save <- function(document,path){writeLines(enc2utf8(.de_json(Open(document))),pa
  if(is.list(d)&&identical(d$format,"DiagramEngine")&&is.numeric(d$version)&&length(d$version)==1L&&d$version==2){
   d$edges <- lapply(d$edges,function(e){if(is.list(e)&&is.list(e$EdgeParams))for(k in c("label_offset_x","label_offset_y"))if(!k %in% names(e$EdgeParams))e$EdgeParams[k] <- list(0);e});d$version <- 3L
  }
- if(is.list(d)&&identical(d$format,"DiagramEngine")&&is.numeric(d$version)&&length(d$version)==1L&&d$version==3){d$nodes <- lapply(d$nodes,function(n){if(is.list(n)&&!"NodeContentParams" %in% names(n))n$NodeContentParams <- .de_config(DiagramEngine::NodeContentParams(),"NodeContentParams");n});d$version <- 4L};d
+ if(is.list(d)&&identical(d$format,"DiagramEngine")&&is.numeric(d$version)&&length(d$version)==1L&&d$version==3){d$nodes <- lapply(d$nodes,function(n){if(is.list(n)&&!"NodeContentParams" %in% names(n))n$NodeContentParams <- .de_config(DiagramEngine::NodeContentParams(),"NodeContentParams");n});d$version <- 4L}
+ if(is.list(d)&&identical(d$format,"DiagramEngine")&&is.numeric(d$version)&&length(d$version)==1L&&d$version==4){d$nodes <- lapply(d$nodes,function(n){if(is.list(n)&&is.list(n$ports))n$ports <- lapply(n$ports,function(p){if(is.list(p))for(k in c("value_type","max_connections"))if(!k %in% names(p))p[k] <- list(.de_schema()$params$Port[[k]]$default);p});n});d$version <- 5L};d
 }
 Open <- function(source){if(is.list(source))return(.de_validate(.de_upgrade(source)));if(!is.character(source)||length(source)!=1L||!file.exists(source)).de_fail("Open requires a native value or existing file");.de_validate(.de_upgrade(jsonlite::fromJSON(paste(readLines(source,encoding="UTF-8",warn=FALSE),collapse="\n"),simplifyVector=FALSE)))}
 .de_literal <- function(v,language) {
