@@ -28,7 +28,7 @@ diagram = Diagram(
     Node(
       id='manifest',
       label='Source manifest',
-      NodeParams=NodeParams(x=220, y=150, width=209, height=115, parent='inputs'),
+      NodeParams=NodeParams(x=220, y=150, width=209, height=130, parent='inputs'),
       NodeContentParams=NodeContentParams(kind='uml-component', details='Literal provenance\nNo inferred confidence'),
       ports=[Port(id='out', direction='output', value_type='PreparedArtifact', max_connections=1)],
       metadata={'supplied_id': 'manifest'}
@@ -44,7 +44,7 @@ diagram = Diagram(
     Node(
       id='review',
       label='Independent review',
-      NodeParams=NodeParams(x=0, y=300, width=234, height=115, parent='analysis'),
+      NodeParams=NodeParams(x=0, y=300, width=234, height=130, parent='analysis'),
       NodeContentParams=NodeContentParams(kind='uml-component', details='Source-specific contracts\nPreserved evidence'),
       ports=[Port(id='in', side='left', direction='input', value_type='PreparedArtifact', max_connections=2), Port(id='out', direction='output', value_type='PreparedArtifact', max_connections=1)],
       metadata={'supplied_id': 'review'}
@@ -52,7 +52,7 @@ diagram = Diagram(
     Node(
       id='artifact',
       label='Editable artifact',
-      NodeParams=NodeParams(x=220, y=300, width=251, height=135, parent='analysis'),
+      NodeParams=NodeParams(x=220, y=300, width=251, height=150, parent='analysis'),
       NodeContentParams=NodeContentParams(kind='uml-component', details='Native JSON / readable code\nSVG / editable PowerPoint'),
       ports=[Port(id='in', side='left', direction='input', value_type='PreparedArtifact', max_connections=1), Port(id='out', direction='output', value_type='PreparedArtifact', max_connections=1)],
       metadata={'supplied_id': 'artifact'}
@@ -60,7 +60,7 @@ diagram = Diagram(
     Node(
       id='reader',
       label='Report reader',
-      NodeParams=NodeParams(x=440, y=300, width=192, height=115),
+      NodeParams=NodeParams(x=440, y=300, width=192, height=130),
       NodeContentParams=NodeContentParams(kind='uml-component', details='Pan / zoom / inspect\nNo visual mutation'),
       ports=[Port(id='in', side='left', direction='input', value_type='PreparedArtifact', max_connections=1)],
       metadata={'supplied_id': 'reader'}

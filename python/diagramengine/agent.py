@@ -101,12 +101,12 @@ def server(workspace):
     @m.tool(structured_output=True)
     def diagram_code(document: dict,language: Literal['python','r']='python',mode: Literal['concise','complete']='concise')->dict[str,Any]:
         """Generate readable public source that reconstructs the exact native diagram."""
-        return {'language':language,'code':de.Code(document,language,mode)}
+        return {'language':language,'code':native_call(de.Code,document,language,mode)}
 
     @m.tool(structured_output=True)
     def diagram_save(document: dict,path: str)->dict[str,Any]:
         """Save validated native JSON to an explicit relative workspace file."""
-        target=workspace_path(root,path);de.Save(document,target)
+        target=workspace_path(root,path);native_call(de.Save,document,target)
         return {'path':path,'saved':True}
 
     @m.tool(structured_output=True)

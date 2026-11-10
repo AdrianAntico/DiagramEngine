@@ -1,11 +1,11 @@
 import dot from '@dagrejs/graphlib-dot';
 import {XMLParser,XMLValidator} from 'fast-xml-parser';
-import {clone,defaults,newNode,newEdge,validate,parseJSON,key,fail,theme} from './model';
+import {clone,defaults,newNode,newEdge,validate,parseJSON,key,fail,theme,contentHeader} from './model';
 
 const formats=['mermaid','dot','drawio'];
 const clean=s=>String(s).replaceAll('\r\n','\n').trim();
 const quote=s=>JSON.stringify(String(s));
-const visibleLabel=n=>n.NodeContentParams.kind==='plain'?n.label:[n.NodeContentParams.stereotype?'«'+n.NodeContentParams.stereotype+'»':null,n.label,n.NodeContentParams.details,n.NodeContentParams.footer].filter(Boolean).join('\n');
+const visibleLabel=n=>n.NodeContentParams.kind==='plain'?n.label:[contentHeader(n.NodeContentParams,n.label),n.NodeContentParams.details,n.NodeContentParams.footer].filter(Boolean).join('\n');
 const xml=s=>String(s).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('\n','&#10;').replaceAll('\r','&#13;').replaceAll('\t','&#9;');
 const encode=text=>{const a=new TextEncoder().encode(text);let s='';for(const v of a)s+=String.fromCharCode(v);return btoa(s);};
 const decode=text=>{try{return new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(text),c=>c.charCodeAt(0)));}catch{fail('Invalid native interchange envelope');}};

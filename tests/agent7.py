@@ -28,6 +28,9 @@ async def main():
   await call('diagram_update',{'document':d,'target':'validate','ports':[{'id':'in','direction':'input','value_type':'Wrong'},{'id':'out','direction':'output','value_type':'Validated'}]},True)
   d=await call('diagram_update',{'document':d,'target':'validate','ports':[{'id':'in','direction':'input','value_type':'Observation','max_connections':2},{'id':'out','direction':'output','value_type':'Validated','max_connections':1}]})
   assert d['nodes'][0]==initial['nodes'][0] and d['nodes'][2]==initial['nodes'][2] and d['nodes'][1]['NodeParams']==initial['nodes'][1]['NodeParams'] and d['edges']==initial['edges']
+  invalid=copy.deepcopy(d);invalid['nodes'][1]['ports'][0]['value_type']='Wrong'
+  await call('diagram_code',{'document':invalid,'language':'python'},True)
+  await call('diagram_save',{'document':invalid,'path':'invalid.json'},True);assert not (root/'invalid.json').exists()
   await call('diagram_validate',{'document':d});await call('diagram_save',{'document':d,'path':'agent7.json'});opened=await call('diagram_open',{'path':'agent7.json'});assert opened==d
   for language,ext in [('python','py'),('r','R')]:
    value=await call('diagram_code',{'document':d,'language':language});(root/('agent7.'+ext)).write_text(value['code'],encoding='utf8')

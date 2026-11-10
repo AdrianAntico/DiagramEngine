@@ -28,7 +28,10 @@ for family in ['architecture','process']:
   if incoming:ports.append(de.Port('in',side='top' if vertical else 'left',direction='input',value_type='Control' if family=='process' else 'PreparedArtifact',max_connections=incoming))
   if outgoing:ports.append(de.Port('out',side='bottom' if vertical else 'right',direction='output',value_type='Control' if family=='process' else 'PreparedArtifact',max_connections=outgoing))
   d=de.Update(d,n['id'],ports=ports)
-  if family=='architecture' and n['NodeContentParams']['kind']=='service':d=de.Update(d,n['id'],NodeContentParams=de.NodeContentParams(**{**n['NodeContentParams'],'kind':'uml-component'}))
+  if family=='architecture' and n['NodeContentParams']['kind']=='service':
+   content=de.NodeContentParams(**{**n['NodeContentParams'],'kind':'uml-component'})
+   sizing=de.Node(n['id'],n['label'],NodeContentParams=content,NodeStyleParams=de.NodeStyleParams(**n['NodeStyleParams']))['NodeParams']
+   d=de.Update(d,n['id'],NodeContentParams=content,NodeParams=de.NodeParams(**{**n['NodeParams'],'width':max(n['NodeParams']['width'],sizing['width']),'height':max(n['NodeParams']['height'],sizing['height'])}))
  for e in list(d['edges']):d=de.Update(d,e['id'],kind='edge',EdgeParams=de.EdgeParams(**{**e['EdgeParams'],'source_port':'out','target_port':'in'}))
  fixtures[family]=d
 version=json.loads((root/'package.json').read_text(encoding='utf8'))['version'];tag=''.join(version.split('.')[:2])
