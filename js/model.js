@@ -181,8 +181,9 @@ export function code(document,lang='python',mode='concise'){
  const call=(name,fields)=>{const line=name+'('+fields.join(', ')+')';return line.length<=110?line:name+'(\n      '+fields.join(',\n      ')+'\n    )';};
  const nodes=d.nodes.map(n=>{const f=[pair('id',n.id)];if(full||n.label)f.push(pair('label',n.label));config(f,['NodeParams','NodeStyleParams','ImageParams','NodeContentParams'],n);if(full||n.ports.length)f.push('ports'+eq+(lang==='r'?'list(':'[')+n.ports.map(p=>param('Port',p)).join(', ')+(lang==='r'?')':']'));if(full||Object.keys(n.metadata).length)f.push(pair('metadata',n.metadata));return call('Node',f);});
  const edges=d.edges.map(n=>{const f=['id','source','target'].map(k=>pair(k,n[k]));if(full||n.label)f.push(pair('label',n.label));config(f,['EdgeParams','EdgeStyleParams'],n);if(full||Object.keys(n.metadata).length)f.push(pair('metadata',n.metadata));return call('Edge',f);});
- const args=['nodes'+eq+seq(nodes),'edges'+eq+seq(edges),pair('id',d.id),pair('title',d.title)];config(args,['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams'],d);if(full||Object.keys(d.metadata).length)args.push(pair('metadata',d.metadata));
- return (lang==='r'?'library(DiagramEngine)\n\ndiagram <- ':'from diagramengine import *\n\ndiagram = ')+'Diagram(\n  '+args.join(',\n  ')+'\n)\n';
+ const incremental=lang==='r'&&nodes.length+edges.length>128,prelude=incremental?'diagram_nodes <- vector("list", '+nodes.length+')\n'+nodes.map((n,i)=>'diagram_nodes[['+(i+1)+']] <- '+n).join('\n')+'\ndiagram_edges <- vector("list", '+edges.length+')\n'+edges.map((e,i)=>'diagram_edges[['+(i+1)+']] <- '+e).join('\n')+'\n\n':'';
+ const args=['nodes'+eq+(incremental?'diagram_nodes':seq(nodes)),'edges'+eq+(incremental?'diagram_edges':seq(edges)),pair('id',d.id),pair('title',d.title)];config(args,['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams'],d);if(full||Object.keys(d.metadata).length)args.push(pair('metadata',d.metadata));
+ return (lang==='r'?'library(DiagramEngine)\n\n'+prelude+'diagram <- ':'from diagramengine import *\n\ndiagram = ')+'Diagram(\n  '+args.join(',\n  ')+'\n)\n';
 }
 export const escape=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 function wrapped(text,width,size,font,weight){

@@ -341,10 +341,12 @@ def Code(document,language='python',mode='concise'):
         config(fields,['EdgeParams','EdgeStyleParams'],n)
         if full or n['metadata']:fields.append(pair('metadata',n['metadata']))
         edges.append(call('Edge',fields))
-    args=['nodes'+eq+seq(nodes),'edges'+eq+seq(edges),pair('id',d['id']),pair('title',d['title'])]
+    incremental=language=='r' and len(nodes)+len(edges)>128
+    prelude=('diagram_nodes <- vector("list", '+str(len(nodes))+')\n'+'\n'.join('diagram_nodes[['+str(i+1)+']] <- '+n for i,n in enumerate(nodes))+'\ndiagram_edges <- vector("list", '+str(len(edges))+')\n'+'\n'.join('diagram_edges[['+str(i+1)+']] <- '+e for i,e in enumerate(edges))+'\n\n') if incremental else ''
+    args=['nodes'+eq+('diagram_nodes' if incremental else seq(nodes)),'edges'+eq+('diagram_edges' if incremental else seq(edges)),pair('id',d['id']),pair('title',d['title'])]
     config(args,['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams'],d)
     if full or d['metadata']:args.append(pair('metadata',d['metadata']))
-    return ('from diagramengine import *\n\ndiagram = ' if language=='python' else 'library(DiagramEngine)\n\ndiagram <- ')+'Diagram(\n  '+',\n  '.join(args)+'\n)\n'
+    return ('from diagramengine import *\n\ndiagram = ' if language=='python' else 'library(DiagramEngine)\n\n'+prelude+'diagram <- ')+'Diagram(\n  '+',\n  '.join(args)+'\n)\n'
 class ComponentHTML:
     def __init__(self,html):self.html=html
     def __str__(self):return self.html

@@ -6,3 +6,5 @@ for(const format of ['mermaid','dot','drawio'])assert(m.equalNative(await m.impo
 for(const language of ['python','r'])for(const mode of ['concise','complete']){const code=m.code(d,language,mode);assert(code.includes('x'+(language==='r'?' = ':'=')+'-0.0'));assert(code.includes('-0.0'));}
 let reads=0;const hostile={};Object.defineProperty(hostile,'bad',{get(){reads++;return 1;},enumerable:true});assert.throws(()=>m.stringifyData(hostile),/data-only/);assert.equal(reads,0);
 console.log(JSON.stringify({numericSignedZero:true,positiveZero:true,ULP:true,literalStrings:true,interchange:3,codeModes:4,gettersNotExecuted:true,svgCompanion:"requires browser"}));
+
+const big=m.clone(d);big.nodes=Array.from({length:150},(_,i)=>m.newNode('n'+i,'Node '+i,i*200,0));big.edges=[];for(const mode of ['concise','complete']){const source=m.code(big,'r',mode);assert(source.includes('diagram_nodes <- vector("list", 150)'));assert.equal((source.match(/diagram_nodes\[\[/g)||[]).length,150);}console.log('Large browser R code uses explicit incremental constructors PASS');
