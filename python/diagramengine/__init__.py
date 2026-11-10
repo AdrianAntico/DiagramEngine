@@ -57,13 +57,16 @@ def _config(v,name):
 def Node(id,label='',NodeParams=None,NodeStyleParams=None,ImageParams=None,NodeContentParams=None,ports=(),metadata=None):
     """A stable typed node; omitted coordinates receive a starting grid in Diagram."""
     _id(id)
+    if type(label) is not str:_fail('Node label must be text')
     if NodeParams is None and NodeContentParams is not None:
         c=_config(NodeContentParams,'NodeContentParams');shape={'bpmn-start':'ellipse','bpmn-end':'ellipse','bpmn-gateway':'diamond'}.get(c['kind'],'rectangle' if c['kind'] in ('uml-class','erd-entity') else 'roundrect')
         if c['kind']!='plain':
-            style=_config(NodeStyleParams if NodeStyleParams is not None else globals()['NodeStyleParams'](),'NodeStyleParams');size=style['font_size'];width=90 if shape=='ellipse' else 280
+            style=_config(NodeStyleParams if NodeStyleParams is not None else globals()['NodeStyleParams'](),'NodeStyleParams');size=style['font_size']
             texts=[('header',('«'+c['stereotype']+'»\n' if c['stereotype'] else '')+label)]+[(k,c[k]) for k in ('details','footer') if c[k]]
+            longest=max(len(line) for _,text in texts for line in text.split('\n'));width=90 if shape=='ellipse' else math.ceil(min(280,max(180,longest*size*.6+24)))
+            if shape=='diamond':width=math.ceil(max(100,min(180,longest*size*.6/.7+32)))
             height=sum(max(40 if role=='header' else 0,sum(max(1,math.ceil(len(line)*size*.65/(width-24))) for line in text.split('\n'))*size*1.4+16) for role,text in texts)
-            NodeParams=globals()['NodeParams'](shape=shape,width=width,height=90 if shape=='ellipse' else max(100,math.ceil(height)))
+            NodeParams=globals()['NodeParams'](shape=shape,width=width,height=90 if shape=='ellipse' else width if shape=='diamond' else max(100,math.ceil(height)))
     return {'id':id,'label':label,'NodeParams':_config(NodeParams if NodeParams is not None else globals()['NodeParams'](),'NodeParams'),'NodeStyleParams':_config(NodeStyleParams if NodeStyleParams is not None else globals()['NodeStyleParams'](),'NodeStyleParams'),'ImageParams':_config(ImageParams if ImageParams is not None else globals()['ImageParams'](),'ImageParams'),'NodeContentParams':_config(NodeContentParams if NodeContentParams is not None else globals()['NodeContentParams'](),'NodeContentParams'),'ports':[_config(p,'Port') for p in ports],'metadata':deepcopy({} if metadata is None else metadata)}
 def Edge(id,source,target,label='',EdgeParams=None,EdgeStyleParams=None,metadata=None):
     """A declared relationship, never inferred causality or workflow execution."""

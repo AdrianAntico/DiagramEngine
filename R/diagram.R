@@ -37,14 +37,16 @@
 .de_config <- function(value,name){if(!inherits(value,name)).de_fail(paste("Use named",name,"constructor"));.de_record(unclass(value),name)}
 Node <- function(id,label="",NodeParams=NULL,NodeStyleParams=NULL,ImageParams=NULL,NodeContentParams=NULL,ports=list(),metadata=NULL) {
  .de_id(id)
+ if(!is.character(label)||length(label)!=1L||is.na(label)||is.object(label)).de_fail("Node label must be text")
  if(is.null(NodeParams)&&!is.null(NodeContentParams)){
   content <- .de_config(NodeContentParams,"NodeContentParams");kind <- content$kind
   if(kind!="plain"){
    shape <- if(kind %in% c("bpmn-start","bpmn-end"))"ellipse" else if(kind=="bpmn-gateway")"diamond" else if(kind %in% c("uml-class","erd-entity"))"rectangle" else "roundrect"
-   style <- .de_config(if(is.null(NodeStyleParams))DiagramEngine::NodeStyleParams() else NodeStyleParams,"NodeStyleParams");size <- style$font_size;width <- if(shape=="ellipse")90 else 280
+   style <- .de_config(if(is.null(NodeStyleParams))DiagramEngine::NodeStyleParams() else NodeStyleParams,"NodeStyleParams");size <- style$font_size
    texts <- list(header=paste0(if(nzchar(content$stereotype))paste0("«",content$stereotype,"»\n") else "",label));for(k in c("details","footer"))if(nzchar(content[[k]]))texts[[k]] <- content[[k]]
+   longest <- max(nchar(unlist(lapply(texts,function(x)strsplit(paste0(x,"\n"),"\n",fixed=TRUE)[[1]])),type="chars"));width <- if(shape=="ellipse")90 else ceiling(min(280,max(180,longest*size*.6+24)));if(shape=="diamond")width <- ceiling(max(100,min(180,longest*size*.6/.7+32)))
    height <- sum(vapply(names(texts),function(role){lines <- strsplit(paste0(texts[[role]],"\n"),"\n",fixed=TRUE)[[1]];max(if(role=="header")40 else 0,sum(pmax(1,ceiling(nchar(lines,type="chars")*size*.65/(width-24))))*size*1.4+16)},numeric(1)))
-   NodeParams <- DiagramEngine::NodeParams(shape=shape,width=width,height=if(shape=="ellipse")90 else max(100,ceiling(height)))
+   NodeParams <- DiagramEngine::NodeParams(shape=shape,width=width,height=if(shape=="ellipse")90 else if(shape=="diamond")width else max(100,ceiling(height)))
   }
  }
  list(id=id,label=label,NodeParams=.de_config(if(is.null(NodeParams))DiagramEngine::NodeParams() else NodeParams,"NodeParams"),NodeStyleParams=.de_config(if(is.null(NodeStyleParams))DiagramEngine::NodeStyleParams() else NodeStyleParams,"NodeStyleParams"),ImageParams=.de_config(if(is.null(ImageParams))DiagramEngine::ImageParams() else ImageParams,"ImageParams"),NodeContentParams=.de_config(if(is.null(NodeContentParams))DiagramEngine::NodeContentParams() else NodeContentParams,"NodeContentParams"),ports=lapply(ports,function(p).de_config(p,"Port")),metadata=.de_map(metadata))

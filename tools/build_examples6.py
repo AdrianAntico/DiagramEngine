@@ -4,8 +4,11 @@ import diagramengine as de
 root=Path(__file__).resolve().parents[1]
 
 def node(id,label,kind='service',details='',footer='',parent=None,stereotype=''):
-    shape='rectangle' if kind in ('uml-class','erd-entity') else 'ellipse' if kind in ('bpmn-start','bpmn-end') else 'diamond' if kind=='bpmn-gateway' else 'roundrect'
-    return de.Node(id,label,NodeParams=de.NodeParams(shape=shape,width=90 if shape=='ellipse' else 300,height=90 if shape=='ellipse' else 210,parent=parent),NodeContentParams=de.NodeContentParams(kind=kind,details=details,footer=footer,stereotype=stereotype),metadata={'supplied_id':str(id)})
+    content=de.NodeContentParams(kind=kind,details=details,footer=footer,stereotype=stereotype)
+    initial=de.Node(id,label,NodeContentParams=content)['NodeParams']
+    geometry=de.NodeParams(shape=initial['shape'],width=initial['width'],height=initial['height'],parent=parent)
+    return de.Node(id,label,NodeParams=geometry,NodeContentParams=content,metadata={'supplied_id':str(id)})
+
 def group(id,label,parent=None):return de.Node(id,label,NodeParams=de.NodeParams(shape='group',width=80,height=120,parent=parent))
 def edge(id,a,b,label='',dashed=False):return de.Edge(id,a,b,label,EdgeParams=de.EdgeParams(routing='orthogonal'),EdgeStyleParams=de.EdgeStyleParams(dash='dashed' if dashed else 'solid'))
 def diagram(name,nodes,edges,direction='LR',ink=False):return de.Diagram(nodes,edges,id=name+'-60',title={'architecture':'Explicit technical architecture','process':'Review and publication process','hierarchy':'UML classes and declared dependencies','scientific':'Prepared scientific observation schema'}[name],LayoutParams=de.LayoutParams(algorithm='elk-layered',direction=direction,gap=48,rank_gap=100),ThemeParams=de.ThemeParams(mode='ink' if ink else 'paper'),EditorParams=de.EditorParams(inspector=False,height=900),metadata={'scope':'Illustrative supplied technical structure, not analytical findings or executable workflow','precision':'Exact supplied values and identities; no inferred relationships'})
