@@ -37,3 +37,21 @@ With Python3.11+ and `pip install 'diagramengine[agent]'`, run `python -m diagra
 ## Qualification scope
 
 See the source-specific 6.0 qualification report when published. Passing model tests alone does not establish browser visibility, Office editability, universal collision avoidance, commercial superiority or an independent product-readiness score.
+
+
+## 7.0 declared interfaces and literal flowcharts
+
+`Port(id, ..., value_type="Observation", max_connections=1)` adds explicit interface constraints to the existing attachment record. R uses `NULL` and Python `None` for unlimited capacity; zero blocks that named port. Types compare literally when both endpoints declare a nonempty type. A self-loop using one port at both ends counts as one incident edge. These rules validate declared structure, not dataflow execution or scientific compatibility. Default node connections remain explicitly untyped and separate from named-port capacities. Both host `Update(..., ports=...)` and the existing MCP `diagram_update` replace the typed port list; invalid resulting connectivity refuses atomically.
+
+Prepared Polars/data.table node tables may carry a `ports` list column containing the same named Port fields. Prepared edge tables accept named EdgeParams columns, including `source_port`, `target_port` and `routing`. Other supplied columns remain metadata. `NodeContentParams(kind="uml-component")` provides literal component compartments and a default component heading; this is not full UML conformance or inferred interface implementation.
+
+Bounded Mermaid import also accepts literal inline declarations and chains, for example:
+
+```text
+flowchart LR
+source["Prepared rows"] -->|"supplied"| model{"Validate"} --> report(["Publish"])
+```
+
+Bare node identities create nodes bearing those identities as labels. Repeated inline declarations must agree; conflicting labels/shapes refuse. Quoted edge labels and rectangle, diamond, and stadium declarations are supported. Directives, clickable links, classes, HTML execution, unsupported syntax, and ambiguous conflicting declarations remain unsupported. Exact native interchange still uses its hash-bound companion. No Mermaid renderer or second model is introduced.
+
+Native version 5 persists declared port types/capacities. Older native versions normalize to default unspecified/unlimited ports without changing supplied identities, coordinates or metadata. PowerPoint retains exact declarations in its native companion; named-port labels/types are not yet native Office port UI, and custom port offsets may snap to shape connection sites during Office edits.

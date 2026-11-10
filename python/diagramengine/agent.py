@@ -22,6 +22,7 @@ def server(workspace):
     """Create an optional stdio server. No hidden document registry or network listener."""
     try:
         from mcp.server import MCPServer
+        from mcp.server.mcpserver.exceptions import ToolError
         from mcp.types import CallToolResult,TextContent
         from jsonschema import Draft202012Validator
         from pydantic import create_model, ConfigDict, Field, StrictStr, StrictInt, StrictFloat, StrictBool
@@ -41,6 +42,13 @@ def server(workspace):
             bounds={k:spec[v] for k,v in [('ge','min'),('le','max')] if v in spec}
             values[key]=(typ,Field(... if (spec.get('required') or name=='Port' and key=='id') else spec.get('default'),**bounds))
         models[name]=create_model(name+'Input',__config__=ConfigDict(extra='forbid',strict=True),**values)
+    def native_call(function,*args,**kwargs):
+        # Only anticipated DiagramEngine refusals are model-visible. Unexpected
+        # exceptions remain masked by the official transport's crash boundary.
+        try:return function(*args,**kwargs)
+        except ValueError as error:
+            if str(error).startswith('DIAGRAMENGINE:'):raise ToolError(str(error)) from None
+            raise
     # Strict transport input schemas derive from the installed canonical schema.
     # Conversion still invokes the public named constructor and native validator.
     def params(name,value):return None if value is None else getattr(de,name)(**value.model_dump())
@@ -55,40 +63,40 @@ def server(workspace):
     @m.tool(structured_output=True)
     def diagram_node(id: str|StrictInt,label: str='',NodeParams: NodeInput|None=None,NodeStyleParams: StyleInput|None=None,NodeContentParams: ContentInput|None=None,ImageParams: ImageInput|None=None,ports: list[PortInput]|None=None,metadata: dict|None=None)->dict[str,Any]:
         """Construct a typed node record; string and integer identities remain distinct."""
-        return de.Node(id,label,NodeParams=params('NodeParams',NodeParams),NodeStyleParams=params('NodeStyleParams',NodeStyleParams),NodeContentParams=params('NodeContentParams',NodeContentParams),ImageParams=params('ImageParams',ImageParams),ports=[params('Port',p) for p in ports or []],metadata=metadata)
+        return native_call(de.Node,id,label,NodeParams=params('NodeParams',NodeParams),NodeStyleParams=params('NodeStyleParams',NodeStyleParams),NodeContentParams=params('NodeContentParams',NodeContentParams),ImageParams=params('ImageParams',ImageParams),ports=[params('Port',p) for p in ports or []],metadata=metadata)
 
     @m.tool(structured_output=True)
     def diagram_edge(id: str|StrictInt,source: str|StrictInt,target: str|StrictInt,label: str='',EdgeParams: EdgeInput|None=None,EdgeStyleParams: EdgeStyleInput|None=None,metadata: dict|None=None)->dict[str,Any]:
         """Construct an explicit supplied relationship; no inferred causality."""
-        return de.Edge(id,source,target,label,EdgeParams=params('EdgeParams',EdgeParams),EdgeStyleParams=params('EdgeStyleParams',EdgeStyleParams),metadata=metadata)
+        return native_call(de.Edge,id,source,target,label,EdgeParams=params('EdgeParams',EdgeParams),EdgeStyleParams=params('EdgeStyleParams',EdgeStyleParams),metadata=metadata)
 
     @m.tool(structured_output=True)
     def diagram_create(nodes: list[dict],edges: list[dict],id: str|StrictInt,title: str='Untitled diagram',LayoutParams: LayoutInput|None=None,ThemeParams: ThemeInput|None=None,metadata: dict|None=None)->dict[str,Any]:
         """Combine records returned by diagram_node/diagram_edge into a validated native diagram."""
-        return de.Diagram(nodes,edges,id=id,title=title,LayoutParams=params('LayoutParams',LayoutParams),ThemeParams=params('ThemeParams',ThemeParams),metadata=metadata)
+        return native_call(de.Diagram,nodes,edges,id=id,title=title,LayoutParams=params('LayoutParams',LayoutParams),ThemeParams=params('ThemeParams',ThemeParams),metadata=metadata)
 
     @m.tool(structured_output=True)
     def diagram_inspect(document: dict,target: str|StrictInt|None=None,kind: Literal['node','edge']='node')->dict[str,Any]:
         """Read detached current state or an exact typed component identity."""
-        return de.Inspect(document,target,kind)
+        return native_call(de.Inspect,document,target,kind)
 
     @m.tool(structured_output=True)
     def diagram_update(document: dict,target: str|StrictInt|None=None,kind: Literal['node','edge']='node',ports: list[PortInput]|None=None,label: str|None=None,title: str|None=None,source_id: str|StrictInt|None=None,target_id: str|StrictInt|None=None,NodeParams: NodeInput|None=None,NodeStyleParams: StyleInput|None=None,NodeContentParams: ContentInput|None=None,EdgeParams: EdgeInput|None=None,EdgeStyleParams: EdgeStyleInput|None=None,LayoutParams: LayoutInput|None=None,ThemeParams: ThemeInput|None=None,metadata: dict|None=None)->dict[str,Any]:
         """Apply an immutable targeted edit through public Update. Complete Params records replace; omitted coordinates preserve manual positions."""
         values=dict(document=document,target=target,kind=kind,ports=None if ports is None else [params('Port',p) for p in ports],label=label,title=title,source_id=source_id,target_id=target_id,NodeParams=NodeParams,NodeStyleParams=NodeStyleParams,NodeContentParams=NodeContentParams,EdgeParams=EdgeParams,EdgeStyleParams=EdgeStyleParams,LayoutParams=LayoutParams,ThemeParams=ThemeParams,metadata=metadata)
         for name in ['NodeParams','NodeStyleParams','NodeContentParams','EdgeParams','EdgeStyleParams','LayoutParams','ThemeParams']:values[name]=params(name,values[name])
-        return de.Update(**values)
+        return native_call(de.Update,**values)
 
     @m.tool(structured_output=True)
     def diagram_validate(document: dict)->dict[str,Any]:
         """Validate actual native semantics and report identity/counts without mutating input."""
-        d=de.Open(document)
+        d=native_call(de.Open,document)
         return {'valid':True,'id':d['id'],'nodes':len(d['nodes']),'edges':len(d['edges']),'version':d['version']}
 
     @m.tool(structured_output=True)
     def diagram_arrange(document: dict,ids: list[str|StrictInt]|None=None,fixed: list[str|StrictInt]|None=None,LayoutParams: LayoutInput|None=None)->dict[str,Any]:
         """Explicit compound ELK, Dagre or grid arrangement. Anchors/selection require siblings; no layout on save/open."""
-        return de.Arrange(document,ids,fixed or [],LayoutParams=params('LayoutParams',LayoutParams))
+        return native_call(de.Arrange,document,ids,fixed or [],LayoutParams=params('LayoutParams',LayoutParams))
 
     @m.tool(structured_output=True)
     def diagram_code(document: dict,language: Literal['python','r']='python',mode: Literal['concise','complete']='concise')->dict[str,Any]:
@@ -104,17 +112,17 @@ def server(workspace):
     @m.tool(structured_output=True)
     def diagram_open(path: str)->dict[str,Any]:
         """Open a saved native document from a relative workspace path."""
-        return de.Open(workspace_path(root,path))
+        return native_call(de.Open,workspace_path(root,path))
 
     @m.tool(structured_output=True)
     def diagram_import(path: str,format: Literal['mermaid','dot','drawio'],preserve: bool=True)->dict[str,Any]:
         """Import supported external syntax; stale exact-native companions refuse unless preserve=False explicitly requests structural import."""
-        return de.Import(workspace_path(root,path),format,preserve)
+        return native_call(de.Import,workspace_path(root,path),format,preserve)
 
     @m.tool(structured_output=True)
     def diagram_export(document: dict,path: str,format: Literal['html','pptx','json','python','r','mermaid','dot','drawio'],mode: Literal['author','reader']='author')->dict[str,Any]:
         """Export native editable or presentation artifacts. SVG/PNG require the actual browser renderer; no simulated export."""
-        de.Export(document,workspace_path(root,path),format,mode)
+        native_call(de.Export,document,workspace_path(root,path),format,mode)
         return {'path':path,'format':format,'exported':True}
     async def strict_arguments(ctx,call_next):
         # The SDK's default function adapter can coerce or ignore extra arguments.
