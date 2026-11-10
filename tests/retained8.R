@@ -23,3 +23,22 @@ nextValue <- Update(d,"1",NodeStyleParams=NodeStyleParams(fill="#abcdef"),metada
 path <- file.path(Sys.getenv("DIAGRAMENGINE_EVIDENCE"),"retained8.json");Save(nextValue,path);back <- Open(path)
 stopifnot(identical(bits(back$nodes[[1]]$metadata$zero),bits(-0)),identical(bits(back$nodes[[2]]$metadata$zero),bits(0)),identical(bits(back$nodes[[2]]$metadata$ulp),bits(1.0000000000000002)),back$nodes[[2]]$NodeStyleParams$fill=="#abcdef",isTRUE(all.equal(back,nextValue,tolerance=0)))
 cat("Exact bounded R validation reuse, mutation refusals, caller isolation, signed zero/ULP, changed styles and Save/Open PASS\n")
+
+# Inspect, Open, Update and construction must detach caller-owned native lists.
+base <- Diagram(list(Node("n",metadata=list(table=list(field="kept",value=1)))),id="isolated8")
+original <- serialize(base,NULL)
+for(value in list(Inspect(base)$document,Open(base),Update(base,"n",label="Edited"),Diagram(base$nodes,id="isolated8"))){
+ data.table::setDT(value$nodes[[1]]$metadata$table)
+ value$nodes[[1]]$metadata$table[,value:=Inf]
+ data.table::setattr(value$nodes[[1]]$metadata$table,"class",NULL)
+ refuse(Open(value));stopifnot(identical(serialize(base,NULL),original),Inspect(base,"n")$metadata$table$value==1)
+}
+cat("Detached canonical values withstand data.table by-reference mutation PASS\n")
+
+for(kind in c("node","edge")){
+ supplied <- list(table=list(field="kept",value=1))
+ item <- if(kind=="node")Node("isolated",metadata=supplied) else Edge("isolated","a","b",metadata=supplied)
+ before <- serialize(item,NULL);data.table::setDT(supplied$table);supplied$table[,value:=Inf];data.table::setattr(supplied$table,"class",NULL)
+ stopifnot(identical(before,serialize(item,NULL)),item$metadata$table$value==1)
+}
+cat("Node and Edge detach supplied nested metadata PASS\n")

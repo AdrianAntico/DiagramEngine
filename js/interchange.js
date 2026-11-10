@@ -1,6 +1,6 @@
 import dot from '@dagrejs/graphlib-dot';
 import {XMLParser,XMLValidator} from 'fast-xml-parser';
-import {clone,defaults,newNode,newEdge,validate,parseJSON,key,fail,theme,contentHeader} from './model';
+import {clone,defaults,newNode,newEdge,stringifyData,validate,parseJSON,key,fail,theme,contentHeader} from './model';
 
 const formats=['mermaid','dot','drawio'];
 const clean=s=>String(s).replaceAll('\r\n','\n').trim();
@@ -38,7 +38,7 @@ export async function exportInterchange(document,format){scope(format);const d=v
   for(const [i,e] of d.edges.entries()){const start=e.EdgeParams.direction==='bidirectional'&&e.EdgeParams.arrowhead!=='none',end=e.EdgeParams.direction!=='undirected'&&e.EdgeParams.arrowhead!=='none',style='html=0;edgeStyle='+(e.EdgeParams.routing==='orthogonal'?'orthogonalEdgeStyle':'none')+';startArrow='+(start?'classic':'none')+';endArrow='+(end?'classic':'none')+';strokeColor='+(e.EdgeStyleParams.color||t.accent)+';';cells.push('<mxCell id="e'+i+'" value="'+xml(e.label)+'" edge="1" parent="1" source="'+ids.get(key(e.source))+'" target="'+ids.get(key(e.target))+'" style="'+xml(style)+'"><mxGeometry relative="1" as="geometry"/></mxCell>');}
   body='<mxfile><diagram id="diagramengine" name="'+xml(d.title)+'"><mxGraphModel><root>'+cells.join('')+'</root></mxGraphModel></diagram></mxfile>';
  }
- const envelope='DiagramEngine-native-v1 '+await digest(body)+' '+encode(JSON.stringify(d));return format==='drawio'?'<!-- '+envelope+' -->\n'+body:(format==='dot'?'// ':'%% ')+envelope+'\n'+body;
+ const envelope='DiagramEngine-native-v1 '+await digest(body)+' '+encode(stringifyData(d));return format==='drawio'?'<!-- '+envelope+' -->\n'+body:(format==='dot'?'// ':'%% ')+envelope+'\n'+body;
 }
 
 export async function importInterchange(text,format,preserve=true){scope(format);limited(text);if(typeof preserve!=='boolean')fail('preserve must be boolean');let body=clean(text),match=body.match(format==='drawio'?/^<!-- DiagramEngine-native-v1 ([0-9a-f]{64}) ([A-Za-z0-9+/=]+) -->\n/:format==='dot'?/^\/\/ DiagramEngine-native-v1 ([0-9a-f]{64}) ([A-Za-z0-9+/=]+)\n/:/^%% DiagramEngine-native-v1 ([0-9a-f]{64}) ([A-Za-z0-9+/=]+)\n/);

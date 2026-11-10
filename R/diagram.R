@@ -1,5 +1,6 @@
 .de_fail <- function(message) stop(paste0("DIAGRAMENGINE: ",message),call.=FALSE)
 .de_schema <- local({value <- NULL;function(){if(is.null(value))value <<- jsonlite::fromJSON(system.file("assets/schema.json",package="DiagramEngine",mustWork=TRUE),simplifyVector=FALSE);value}})
+.de_detach <- function(x)unserialize(serialize(x,NULL,version=3))
 .de_map <- function(x=NULL) {if(is.null(x)||!length(x))structure(list(),names=character()) else x}
 .de_key <- function(x) {if(is.character(x))paste0("s:",x) else paste0("n:",format(x,scientific=FALSE,trim=TRUE,digits=22))}
 .de_id <- function(x) {if(is.object(x)).de_fail("Use plain string or safe integer identities");if(length(x)==1L&&!is.na(x)&&((is.character(x)&&grepl("^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}\\z",x,perl=TRUE))||(is.numeric(x)&&is.finite(x)&&abs(x)<=9007199254740991&&x==trunc(x))))return(invisible(TRUE));.de_fail("Identity must be an ASCII identifier or safe integer; strings and numbers stay distinct")}
@@ -60,11 +61,11 @@ Node <- function(id,label="",NodeParams=NULL,NodeStyleParams=NULL,ImageParams=NU
    NodeParams <- DiagramEngine::NodeParams(shape=shape,width=width,height=if(shape=="ellipse")90 else if(shape=="diamond")width else max(100,ceiling(height)))
   }
  }
- list(id=id,label=label,NodeParams=.de_config(if(is.null(NodeParams))DiagramEngine::NodeParams() else NodeParams,"NodeParams"),NodeStyleParams=.de_config(if(is.null(NodeStyleParams))DiagramEngine::NodeStyleParams() else NodeStyleParams,"NodeStyleParams"),ImageParams=.de_config(if(is.null(ImageParams))DiagramEngine::ImageParams() else ImageParams,"ImageParams"),NodeContentParams=.de_config(if(is.null(NodeContentParams))DiagramEngine::NodeContentParams() else NodeContentParams,"NodeContentParams"),ports=lapply(ports,function(p).de_config(p,"Port")),metadata=.de_map(metadata))
+ .de_detach(list(id=id,label=label,NodeParams=.de_config(if(is.null(NodeParams))DiagramEngine::NodeParams() else NodeParams,"NodeParams"),NodeStyleParams=.de_config(if(is.null(NodeStyleParams))DiagramEngine::NodeStyleParams() else NodeStyleParams,"NodeStyleParams"),ImageParams=.de_config(if(is.null(ImageParams))DiagramEngine::ImageParams() else ImageParams,"ImageParams"),NodeContentParams=.de_config(if(is.null(NodeContentParams))DiagramEngine::NodeContentParams() else NodeContentParams,"NodeContentParams"),ports=lapply(ports,function(p).de_config(p,"Port")),metadata=.de_map(metadata)))
 }
 Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,metadata=NULL) {
  for(x in list(id,source,target)).de_id(x)
- list(id=id,source=source,target=target,label=label,EdgeParams=.de_config(if(is.null(EdgeParams))DiagramEngine::EdgeParams() else EdgeParams,"EdgeParams"),EdgeStyleParams=.de_config(if(is.null(EdgeStyleParams))DiagramEngine::EdgeStyleParams() else EdgeStyleParams,"EdgeStyleParams"),metadata=.de_map(metadata))
+ .de_detach(list(id=id,source=source,target=target,label=label,EdgeParams=.de_config(if(is.null(EdgeParams))DiagramEngine::EdgeParams() else EdgeParams,"EdgeParams"),EdgeStyleParams=.de_config(if(is.null(EdgeStyleParams))DiagramEngine::EdgeStyleParams() else EdgeStyleParams,"EdgeStyleParams"),metadata=.de_map(metadata)))
 }
 .de_prepared_ports <- function(value){
  if(is.null(value))return(list());if(!is.list(value)).de_fail("Prepared ports must be a list of Port records")
@@ -102,8 +103,8 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
  previous <- NULL
  function(value,remember=FALSE){
   bytes <- serialize(value,NULL,version=3)
-  if(remember){previous <<- bytes;return(value)}
-  !is.null(previous)&&identical(bytes,previous)
+  if(remember){previous <<- bytes;return(unserialize(bytes))}
+  if(!is.null(previous)&&identical(bytes,previous))unserialize(bytes) else NULL
  }
 })
 .de_validate <- function(d) {
@@ -252,7 +253,7 @@ Save <- function(document,path){writeLines(enc2utf8(.de_json(Open(document))),pa
  if(is.list(d)&&identical(d$format,"DiagramEngine")&&is.numeric(d$version)&&length(d$version)==1L&&d$version==3){d$nodes <- lapply(d$nodes,function(n){if(is.list(n)&&!"NodeContentParams" %in% names(n))n$NodeContentParams <- .de_config(DiagramEngine::NodeContentParams(),"NodeContentParams");n});d$version <- 4L}
  if(is.list(d)&&identical(d$format,"DiagramEngine")&&is.numeric(d$version)&&length(d$version)==1L&&d$version==4){d$nodes <- lapply(d$nodes,function(n){if(is.list(n)&&is.list(n$ports))n$ports <- lapply(n$ports,function(p){if(is.list(p))for(k in c("value_type","max_connections"))if(!k %in% names(p))p[k] <- list(.de_schema()$params$Port[[k]]$default);p});n});d$version <- 5L};d
 }
-Open <- function(source){if(is.list(source)){if(.de_checked(source))return(source);return(.de_validate(.de_upgrade(source)))};if(!is.character(source)||length(source)!=1L||!file.exists(source)).de_fail("Open requires a native value or existing file");.de_validate(.de_upgrade(jsonlite::fromJSON(paste(readLines(source,encoding="UTF-8",warn=FALSE),collapse="\n"),simplifyVector=FALSE)))}
+Open <- function(source){if(is.list(source)){cached <- .de_checked(source);if(!is.null(cached))return(cached);return(.de_validate(.de_upgrade(source)))};if(!is.character(source)||length(source)!=1L||!file.exists(source)).de_fail("Open requires a native value or existing file");.de_validate(.de_upgrade(jsonlite::fromJSON(paste(readLines(source,encoding="UTF-8",warn=FALSE),collapse="\n"),simplifyVector=FALSE)))}
 .de_literal <- function(v,language) {
  if(is.null(v))return(if(language=="python")"None" else "NULL")
  if(is.list(v)) {

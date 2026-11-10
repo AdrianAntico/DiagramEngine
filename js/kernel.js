@@ -3,11 +3,11 @@ import {readFileSync} from 'node:fs';
 import {webcrypto} from 'node:crypto';
 import {arrangeGraph} from './layout';
 import {importInterchange,exportInterchange} from './interchange';
-import {validate,parseData} from './model';
+import {stringifyData,validate,parseData} from './model';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 try{const request=parseData(readFileSync(0,'utf8'));let value;
  if(request.operation==='arrange')value=await arrangeGraph(validate(request.document),request.ids??null,request.fixed??[],()=>new ELK());
  else if(request.operation==='import')value=await importInterchange(request.text,request.format,request.preserve??true);
  else if(request.operation==='export')value=await exportInterchange(request.document,request.format);
- else throw Error('Unknown native operation');process.stdout.write(JSON.stringify(value));
+ else throw Error('Unknown native operation');process.stdout.write(stringifyData(value));
 }catch(e){process.stderr.write(String(e.message));process.exitCode=1;}

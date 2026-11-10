@@ -315,7 +315,7 @@ def Code(document,language='python',mode='concise'):
     lit=lambda v:_literal(v,language)
     pair=lambda k,v:k+eq+lit(v)
     def param(name,value):
-        fields=[pair(k,v) for k,v in value.items() if full or _SCHEMA['params'][name][k].get('required') or v!=_SCHEMA['params'][name][k]['default']]
+        fields=[pair(k,v) for k,v in value.items() if full or _SCHEMA['params'][name][k].get('required') or v!=_SCHEMA['params'][name][k]['default'] or (type(v) is float and v==0 and math.copysign(1,v)<0)]
         return name+'('+', '.join(fields)+')' if fields else None
     def config(fields,names,value):
         for name in names:
