@@ -1,5 +1,5 @@
 async page=>{
-await page.setViewportSize({width:1440,height:1000});await page.goto(new URL('/ports-final/author.html',page.url()).href);await page.waitForFunction(()=>!!document.querySelector('[data-de-mount]')?.diagramEngine?.flow);
+await page.setViewportSize({width:1440,height:1000});await page.goto(new URL('/ports-current-e82/author.html',page.url()).href);await page.waitForFunction(()=>!!document.querySelector('[data-de-mount]')?.diagramEngine?.flow);
 await page.evaluate(()=>{const a=document.querySelector('[data-de-mount]').diagramEngine;window.ports7={a,flow:a.flow,before:a.Save()}});
 const dialog=page.getByRole('dialog',{name:'Create connection',exact:true});
 await page.getByRole('button',{name:'Add connection',exact:true}).click();

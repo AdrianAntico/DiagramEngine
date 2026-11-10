@@ -33,5 +33,7 @@ api=(root/"docs/API.md").read_text(encoding="utf8")
 for name in ["NodeContentParams","Arrange","Import"]:
     assert "## "+name+"\n" in api, "Missing installed API operation: "+name
 assert "elk-layered" in api and "preserve=False" in api
-assert "6.0" in readme and "NodeContentParams" in readme
+assert version in readme and "NodeContentParams" in readme
+assert "value_type" in readme and "max_connections" in readme
+assert "## Port\n" in api and "max_connections" in api
 print("Technical API and current workflow documentation checks passed")

@@ -1,0 +1,709 @@
+{
+  "runtimeCommit": "e82a29412c7ea0cf8fd61a57cfcf1f0fcb6d9c5b",
+  "runtimeTree": "247b8179acc95d374789675b728cdff66b00364c",
+  "baselineCommit": "7053619682fae68ddbd415d91cb5a8bde79f5ba4",
+  "tests": {
+    "installedPython": 49,
+    "installedRFunctionalScripts": 12,
+    "nativeJSSuites": 8,
+    "interchangeAssertions": 57,
+    "pythonSourceWheelInstalledFiles": 11,
+    "normalizedRBodyFormals": 48,
+    "pairedRuntimeAssets": 5
+  },
+  "browser": {
+    "currentBilingualReaderResponsiveCases": 24,
+    "currentReaderSelections": 8,
+    "currentLargeExplorerCases": 6,
+    "largeExplorerNodes": 5000,
+    "largeExplorerEdges": 9998,
+    "phoneKeyboardEditing": true,
+    "nativePointerNamedPortCreateReconnect": true,
+    "sameDOMAndChangedSVGPartialLayout": true,
+    "workerConcurrencyStaleReaderDestroyCSP": true,
+    "actualPointerEditedNativeBrowserCodeReconstructsInstalledRAndPythonExactly": true
+  },
+  "agent": {
+    "sourceTask": "Three supplied typed technical services; one intentionally wrong type and one invalid edit, corrected using the returned native type refusal and discoverable port contract",
+    "transport": "Official MCP stdio; actual coding-agent-authored workflow, not an independent model trial",
+    "toolsAvailable": 13,
+    "toolsUsed": 13,
+    "calls": 23,
+    "expectedRefusals": 4,
+    "unexpectedFailures": 0,
+    "exactCompanionsAndGeometry": true,
+    "exactPythonReconstruction": true,
+    "saveReopen": true,
+    "tokens": null,
+    "overallAuthoringTime": null
+  },
+  "pairedPerformanceSource": "4dbf0a09c9aab5c26fc9378313218dce71910ed2",
+  "pairedPerformance": [
+    {
+      "nodes": 50,
+      "density": 1,
+      "version": "acceptance-candidate",
+      "synchronous30Milliseconds": 152.19999933242798,
+      "observedDOMMedianMilliseconds": 33.30000019073486,
+      "eventLoop": {
+        "samples": 155,
+        "p95": 13.599999904632568,
+        "p99": 14.900000095367432,
+        "maximum": 15.700000286102295
+      },
+      "heapBytes": {
+        "beforeCollected": 6951584,
+        "afterUnforced": 9545424,
+        "afterCollected": 8165840,
+        "scope": "CDP JS heap; not process RSS or peak memory"
+      },
+      "sameInstance": true,
+      "sameTargetDOM": true,
+      "exactUnchangedGraph": true
+    },
+    {
+      "nodes": 50,
+      "density": 1,
+      "version": "baseline",
+      "synchronous30Milliseconds": 362.1000008583069,
+      "observedDOMMedianMilliseconds": 33.30000019073486,
+      "eventLoop": {
+        "samples": 107,
+        "p95": 27.800000190734863,
+        "p99": 30.5,
+        "maximum": 30.699999809265137
+      },
+      "heapBytes": {
+        "beforeCollected": 6887728,
+        "afterUnforced": 12720304,
+        "afterCollected": 9676828,
+        "scope": "CDP JS heap; not process RSS or peak memory"
+      },
+      "sameInstance": true,
+      "sameTargetDOM": true,
+      "exactUnchangedGraph": true
+    },
+    {
+      "nodes": 50,
+      "density": 2,
+      "version": "acceptance-candidate",
+      "synchronous30Milliseconds": 201.19999933242798,
+      "observedDOMMedianMilliseconds": 33.30000019073486,
+      "eventLoop": {
+        "samples": 140,
+        "p95": 15.700000286102295,
+        "p99": 18.200000286102295,
+        "maximum": 20.59999990463257
+      },
+      "heapBytes": {
+        "beforeCollected": 7522108,
+        "afterUnforced": 12239224,
+        "afterCollected": 8761040,
+        "scope": "CDP JS heap; not process RSS or peak memory"
+      },
+      "sameInstance": true,
+      "sameTargetDOM": true,
+      "exactUnchangedGraph": true
+    },
+    {
+      "nodes": 50,
+      "density": 2,
+      "version": "baseline",
+      "synchronous30Milliseconds": 469.99999952316284,
+      "observedDOMMedianMilliseconds": 50.0,
+      "eventLoop": {
+        "samples": 81,
+        "p95": 56.299999713897705,
+        "p99": 78.2000002861023,
+        "maximum": 78.2000002861023
+      },
+      "heapBytes": {
+        "beforeCollected": 7425684,
+        "afterUnforced": 36796924,
+        "afterCollected": 11140612,
+        "scope": "CDP JS heap; not process RSS or peak memory"
+      },
+      "sameInstance": true,
+      "sameTargetDOM": true,
+      "exactUnchangedGraph": true
+    },
+    {
+      "nodes": 250,
+      "density": 1,
+      "version": "baseline",
+      "synchronous30Milliseconds": 1261.5000009536743,
+      "observedDOMMedianMilliseconds": 83.30000019073486,
+      "eventLoop": {
+        "samples": 80,
+        "p95": 95.89999961853027,
+        "p99": 121,
+        "maximum": 121
+      },
+      "heapBytes": {
+        "beforeCollected": 8730588,
+        "afterUnforced": 47845104,
+        "afterCollected": 17353184,
+        "scope": "CDP JS heap; not process RSS or peak memory"
+      },
+      "sameInstance": true,
+      "sameTargetDOM": true,
+      "exactUnchangedGraph": true
+    },
+    {
+      "nodes": 250,
+      "density": 1,
+      "version": "acceptance-candidate",
+      "synchronous30Milliseconds": 385.3999996185303,
+      "observedDOMMedianMilliseconds": 33.299999713897705,
+      "eventLoop": {
+        "samples": 118,
+        "p95": 23.800000190734863,
+        "p99": 29,
+        "maximum": 29.300000190734863
+      },
+      "heapBytes": {
+        "beforeCollected": 8905192,
+        "afterUnforced": 28263952,
+        "afterCollected": 10350192,
+        "scope": "CDP JS heap; not process RSS or peak memory"
+      },
+      "sameInstance": true,
+      "sameTargetDOM": true,
+      "exactUnchangedGraph": true
+    },
+    {
+      "nodes": 250,
+      "density": 2,
+      "version": "baseline",
+      "synchronous30Milliseconds": 1718.3000016212463,
+      "observedDOMMedianMilliseconds": 216.60000014305115,
+      "eventLoop": {
+        "samples": 88,
+        "p95": 235.2000002861023,
+        "p99": 275.09999990463257,
+        "maximum": 275.09999990463257
+      },
+      "heapBytes": {
+        "beforeCollected": 10441140,
+        "afterUnforced": 64197952,
+        "afterCollected": 22345200,
+        "scope": "CDP JS heap; not process RSS or peak memory"
+      },
+      "sameInstance": true,
+      "sameTargetDOM": true,
+      "exactUnchangedGraph": true
+    },
+    {
+      "nodes": 250,
+      "density": 2,
+      "version": "acceptance-candidate",
+      "synchronous30Milliseconds": 597.0999999046326,
+      "observedDOMMedianMilliseconds": 33.30000019073486,
+      "eventLoop": {
+        "samples": 92,
+        "p95": 33.10000038146973,
+        "p99": 46.30000019073486,
+        "maximum": 46.30000019073486
+      },
+      "heapBytes": {
+        "beforeCollected": 10603316,
+        "afterUnforced": 37507268,
+        "afterCollected": 12319388,
+        "scope": "CDP JS heap; not process RSS or peak memory"
+      },
+      "sameInstance": true,
+      "sameTargetDOM": true,
+      "exactUnchangedGraph": true
+    },
+    {
+      "nodes": 1000,
+      "density": 1,
+      "version": "acceptance-candidate",
+      "synchronous30Milliseconds": 882.8999996185303,
+      "observedDOMMedianMilliseconds": 33.549999952316284,
+      "eventLoop": {
+        "samples": 78,
+        "p95": 44.59999990463257,
+        "p99": 57.69999980926514,
+        "maximum": 57.69999980926514
+      },
+      "heapBytes": {
+        "beforeCollected": 12845624,
+        "afterUnforced": 25270672,
+        "afterCollected": 14721252,
+        "scope": "CDP JS heap; not process RSS or peak memory"
+      },
+      "sameInstance": true,
+      "sameTargetDOM": true,
+      "exactUnchangedGraph": true
+    },
+    {
+      "nodes": 1000,
+      "density": 1,
+      "version": "baseline",
+      "synchronous30Milliseconds": 4904.000000476837,
+      "observedDOMMedianMilliseconds": 433.7000000476837,
+      "eventLoop": {
+        "samples": 88,
+        "p95": 473.09999990463257,
+        "p99": 529.0999999046326,
+        "maximum": 529.0999999046326
+      },
+      "heapBytes": {
+        "beforeCollected": 12388568,
+        "afterUnforced": 56806300,
+        "afterCollected": 41091784,
+        "scope": "CDP JS heap; not process RSS or peak memory"
+      },
+      "sameInstance": true,
+      "sameTargetDOM": true,
+      "exactUnchangedGraph": true
+    },
+    {
+      "nodes": 1000,
+      "density": 2,
+      "version": "acceptance-candidate",
+      "synchronous30Milliseconds": 1407.2000002861023,
+      "observedDOMMedianMilliseconds": 66.60000038146973,
+      "eventLoop": {
+        "samples": 97,
+        "p95": 62.799999713897705,
+        "p99": 79.80000019073486,
+        "maximum": 79.80000019073486
+      },
+      "heapBytes": {
+        "beforeCollected": 15257092,
+        "afterUnforced": 74650720,
+        "afterCollected": 17739332,
+        "scope": "CDP JS heap; not process RSS or peak memory"
+      },
+      "sameInstance": true,
+      "sameTargetDOM": true,
+      "exactUnchangedGraph": true
+    },
+    {
+      "nodes": 1000,
+      "density": 2,
+      "version": "baseline",
+      "synchronous30Milliseconds": 6296.700000762939,
+      "observedDOMMedianMilliseconds": 616.6999998092651,
+      "eventLoop": {
+        "samples": 88,
+        "p95": 647.5,
+        "p99": 707.9000000953674,
+        "maximum": 707.9000000953674
+      },
+      "heapBytes": {
+        "beforeCollected": 14822948,
+        "afterUnforced": 112491396,
+        "afterCollected": 55913844,
+        "scope": "CDP JS heap; not process RSS or peak memory"
+      },
+      "sameInstance": true,
+      "sameTargetDOM": true,
+      "exactUnchangedGraph": true
+    },
+    {
+      "nodes": 5000,
+      "density": 1,
+      "version": "baseline",
+      "synchronous30Milliseconds": 27138.40000152588,
+      "observedDOMMedianMilliseconds": 5974.700000047684,
+      "eventLoop": {
+        "samples": 87,
+        "p95": 6161.800000190735,
+        "p99": 6277.700000286102,
+        "maximum": 6277.700000286102
+      },
+      "heapBytes": {
+        "beforeCollected": 31041504,
+        "afterUnforced": 560740096,
+        "afterCollected": 170008920,
+        "scope": "CDP JS heap; not process RSS or peak memory"
+      },
+      "sameInstance": true,
+      "sameTargetDOM": true,
+      "exactUnchangedGraph": true
+    },
+    {
+      "nodes": 5000,
+      "density": 1,
+      "version": "acceptance-candidate",
+      "synchronous30Milliseconds": 4321.900000572205,
+      "observedDOMMedianMilliseconds": 166.39999985694885,
+      "eventLoop": {
+        "samples": 86,
+        "p95": 167,
+        "p99": 206.19999980926514,
+        "maximum": 206.19999980926514
+      },
+      "heapBytes": {
+        "beforeCollected": 32414364,
+        "afterUnforced": 68322548,
+        "afterCollected": 37447468,
+        "scope": "CDP JS heap; not process RSS or peak memory"
+      },
+      "sameInstance": true,
+      "sameTargetDOM": true,
+      "exactUnchangedGraph": true
+    },
+    {
+      "nodes": 5000,
+      "density": 2,
+      "version": "baseline",
+      "synchronous30Milliseconds": 35203.49999952316,
+      "observedDOMMedianMilliseconds": 6374.599999904633,
+      "eventLoop": {
+        "samples": 83,
+        "p95": 6578,
+        "p99": 6741.300000190735,
+        "maximum": 6741.300000190735
+      },
+      "heapBytes": {
+        "beforeCollected": 38498932,
+        "afterUnforced": 878623544,
+        "afterCollected": 238895432,
+        "scope": "CDP JS heap; not process RSS or peak memory"
+      },
+      "sameInstance": true,
+      "sameTargetDOM": true,
+      "exactUnchangedGraph": true
+    },
+    {
+      "nodes": 5000,
+      "density": 2,
+      "version": "acceptance-candidate",
+      "synchronous30Milliseconds": 6283.000000953674,
+      "observedDOMMedianMilliseconds": 216.85000014305115,
+      "eventLoop": {
+        "samples": 89,
+        "p95": 236.30000019073486,
+        "p99": 711.2000002861023,
+        "maximum": 711.2000002861023
+      },
+      "heapBytes": {
+        "beforeCollected": 39354628,
+        "afterUnforced": 215676408,
+        "afterCollected": 46311392,
+        "scope": "CDP JS heap; not process RSS or peak memory"
+      },
+      "sameInstance": true,
+      "sameTargetDOM": true,
+      "exactUnchangedGraph": true
+    }
+  ],
+  "finalLargestPerformance": {
+    "nodes": 5000,
+    "density": 2,
+    "version": "performance-e82",
+    "synchronous30Milliseconds": 6573.800000190735,
+    "observedDOMMedianMilliseconds": 233.39999985694885,
+    "eventLoop": {
+      "samples": 86,
+      "p95": 239.39999961853027,
+      "p99": 291.5,
+      "maximum": 291.5
+    },
+    "heapBytes": {
+      "beforeCollected": 39475016,
+      "afterUnforced": 210448516,
+      "afterCollected": 46363168,
+      "scope": "CDP JS heap; not process RSS or peak memory"
+    },
+    "sameInstance": true,
+    "sameTargetDOM": true,
+    "exactUnchangedGraph": true
+  },
+  "timingScope": "Synchronous public API calls plus actual DOM/text/bounds and two frame opportunities; not compositor completion. Ordered paired engineering runs, not calibrated general superiority or human productivity. CDP JS heap is not process RSS or peak. Initial occluded-window run is diagnostic only.",
+  "partialLayoutFinal": {
+    "nodes": 5000,
+    "edges": 9998,
+    "selectedNodes": 20,
+    "priorObservedDOMMilliseconds": 6888.6,
+    "finalObservedDOMMilliseconds": 948.9,
+    "finalModelMilliseconds": 889.4,
+    "finalMaxEventLoopGapMilliseconds": 940.7,
+    "sameSelectedUnselectedDOM": true,
+    "changedSVGPathObserved": true,
+    "unselectedRecordsMetadataEdgesExact": true
+  },
+  "hostPython": [
+    {
+      "nodes": 50,
+      "edges": 49,
+      "constructFromPolarsSeconds": [
+        0.009607300162315369,
+        0.009595199953764677,
+        0.00933580007404089
+      ],
+      "constructMedianSeconds": 0.009595199953764677,
+      "hostUpdates20Seconds": 0.2547233998775482,
+      "standaloneHTMLSeconds": 0.02712919982150197,
+      "exactSourceAndCompanions": true,
+      "scope": "Host model/serialization; no browser paint or total authoring-time claim"
+    },
+    {
+      "nodes": 250,
+      "edges": 249,
+      "constructFromPolarsSeconds": [
+        0.046000400092452765,
+        0.04648949997499585,
+        0.0471370997838676
+      ],
+      "constructMedianSeconds": 0.04648949997499585,
+      "hostUpdates20Seconds": 1.3410815997049212,
+      "standaloneHTMLSeconds": 0.0941949998959899,
+      "exactSourceAndCompanions": true,
+      "scope": "Host model/serialization; no browser paint or total authoring-time claim"
+    },
+    {
+      "nodes": 1000,
+      "edges": 999,
+      "constructFromPolarsSeconds": [
+        0.1916856998577714,
+        0.21835470013320446,
+        0.23202059976756573
+      ],
+      "constructMedianSeconds": 0.21835470013320446,
+      "hostUpdates20Seconds": 5.331166899763048,
+      "standaloneHTMLSeconds": 0.2911248002201319,
+      "exactSourceAndCompanions": true,
+      "scope": "Host model/serialization; no browser paint or total authoring-time claim"
+    },
+    {
+      "nodes": 5000,
+      "edges": 4999,
+      "constructFromPolarsSeconds": [
+        0.9206371000036597,
+        0.9144362001679838,
+        0.8835251000709832
+      ],
+      "constructMedianSeconds": 0.9144362001679838,
+      "hostUpdates20Seconds": 27.61690009990707,
+      "standaloneHTMLSeconds": 1.461479099933058,
+      "exactSourceAndCompanions": true,
+      "scope": "Host model/serialization; no browser paint or total authoring-time claim"
+    }
+  ],
+  "hostR": [
+    {
+      "nodes": 50,
+      "edges": 49,
+      "constructFromDataTableSeconds": [
+        0.06,
+        0.07,
+        0.039999999999999925
+      ],
+      "constructMedianSeconds": 0.06,
+      "hostUpdates20Seconds": 0.4,
+      "standaloneHTMLSeconds": 0.3999999999999999,
+      "exactSourceAndCompanions": true,
+      "scope": "Host model/serialization; no browser paint or total authoring-time claim"
+    },
+    {
+      "nodes": 250,
+      "edges": 249,
+      "constructFromDataTableSeconds": [
+        0.24,
+        0.25,
+        0.25
+      ],
+      "constructMedianSeconds": 0.25,
+      "hostUpdates20Seconds": 1.8400000000000003,
+      "standaloneHTMLSeconds": 0.8900000000000006,
+      "exactSourceAndCompanions": true,
+      "scope": "Host model/serialization; no browser paint or total authoring-time claim"
+    },
+    {
+      "nodes": 1000,
+      "edges": 999,
+      "constructFromDataTableSeconds": [
+        0.9899999999999993,
+        0.9799999999999995,
+        1.0099999999999998
+      ],
+      "constructMedianSeconds": 0.9899999999999993,
+      "hostUpdates20Seconds": 7.1800000000000015,
+      "standaloneHTMLSeconds": 3.0700000000000003,
+      "exactSourceAndCompanions": true,
+      "scope": "Host model/serialization; no browser paint or total authoring-time claim"
+    },
+    {
+      "nodes": 5000,
+      "edges": 4999,
+      "constructFromDataTableSeconds": [
+        5.189999999999998,
+        5.280000000000001,
+        5.100000000000001
+      ],
+      "constructMedianSeconds": 5.189999999999998,
+      "hostUpdates20Seconds": 36.24999999999999,
+      "standaloneHTMLSeconds": 16.120000000000005,
+      "exactSourceAndCompanions": true,
+      "scope": "Host model/serialization; no browser paint or total authoring-time claim"
+    }
+  ],
+  "publicHostConsumer": [
+    {
+      "folder": "report-consumer7",
+      "initial": {
+        "ids": [
+          "agent7",
+          "agent7"
+        ],
+        "explicitReaderOptIn": true
+      },
+      "state": {
+        "sameInstances": true,
+        "independentCompanion": true,
+        "exactMetadata": true,
+        "explicitStyleRetained": true,
+        "captureRestore": true
+      },
+      "printed": {
+        "nativeSVGs": 2,
+        "uniqueIds": true,
+        "scopedReferences": 22
+      },
+      "phoneNoOverflow": true,
+      "scope": "Existing qualified RI host with explicit DiagramEngine reader opt-in; no RI production changes or claim of default host adoption"
+    },
+    {
+      "folder": "report-r-consumer7",
+      "initial": {
+        "ids": [
+          "agent7",
+          "agent7"
+        ],
+        "explicitReaderOptIn": true
+      },
+      "state": {
+        "sameInstances": true,
+        "independentCompanion": true,
+        "exactMetadata": true,
+        "explicitStyleRetained": true,
+        "captureRestore": true
+      },
+      "printed": {
+        "nativeSVGs": 2,
+        "uniqueIds": true,
+        "scopedReferences": 22
+      },
+      "phoneNoOverflow": true,
+      "scope": "Existing qualified RI host with explicit DiagramEngine reader opt-in; no RI production changes or claim of default host adoption"
+    }
+  ],
+  "referenceCases": [
+    {
+      "name": "architecture",
+      "mermaidRenderMs": 399.09999990463257,
+      "actual": {
+        "graphviz": {
+          "nodes": 6,
+          "groups": 3,
+          "edges": 5
+        },
+        "mermaid": {
+          "nodes": 6,
+          "groups": 3,
+          "edges": 5
+        }
+      },
+      "scope": "One browser render; not an equal-cost editor or persistence performance comparison"
+    },
+    {
+      "name": "architecture",
+      "rawReactFlow": {
+        "nodes": 9,
+        "edges": 5,
+        "sameInstance": true,
+        "physicalDrag": true,
+        "scope": "Default renderer reference; custom React Flow nodes can implement richer appearance"
+      }
+    },
+    {
+      "name": "process",
+      "mermaidRenderMs": 173.59999990463257,
+      "actual": {
+        "graphviz": {
+          "nodes": 7,
+          "groups": 2,
+          "edges": 7
+        },
+        "mermaid": {
+          "nodes": 7,
+          "groups": 2,
+          "edges": 7
+        }
+      },
+      "scope": "One browser render; not an equal-cost editor or persistence performance comparison"
+    },
+    {
+      "name": "process",
+      "rawReactFlow": {
+        "nodes": 9,
+        "edges": 7,
+        "sameInstance": true,
+        "physicalDrag": true,
+        "scope": "Default renderer reference; custom React Flow nodes can implement richer appearance"
+      }
+    },
+    {
+      "name": "hierarchy",
+      "mermaidRenderMs": 111.90000009536743,
+      "actual": {
+        "graphviz": {
+          "nodes": 5,
+          "groups": 1,
+          "edges": 4
+        },
+        "mermaid": {
+          "nodes": 5,
+          "groups": 1,
+          "edges": 4
+        }
+      },
+      "scope": "One browser render; not an equal-cost editor or persistence performance comparison"
+    },
+    {
+      "name": "hierarchy",
+      "rawReactFlow": {
+        "nodes": 6,
+        "edges": 4,
+        "sameInstance": true,
+        "physicalDrag": true,
+        "scope": "Default renderer reference; custom React Flow nodes can implement richer appearance"
+      }
+    },
+    {
+      "name": "scientific",
+      "mermaidRenderMs": 124.59999990463257,
+      "actual": {
+        "graphviz": {
+          "nodes": 5,
+          "groups": 1,
+          "edges": 4
+        },
+        "mermaid": {
+          "nodes": 5,
+          "groups": 1,
+          "edges": 4
+        }
+      },
+      "scope": "One browser render; not an equal-cost editor or persistence performance comparison"
+    },
+    {
+      "name": "scientific",
+      "rawReactFlow": {
+        "nodes": 6,
+        "edges": 4,
+        "sameInstance": true,
+        "physicalDrag": true,
+        "scope": "Default renderer reference; custom React Flow nodes can implement richer appearance"
+      }
+    }
+  ],
+  "commercialProductsDirectlyTested": false,
+  "independentProductReadinessCertification": false,
+  "readmeStandalonePrograms": 6
+}

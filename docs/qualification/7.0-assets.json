@@ -1,0 +1,73 @@
+[
+  {
+    "path": "docs/images/architecture-detail-70.png",
+    "sha256": "390fe24d7ba0320bacf2dfa181718c40aa41dc25458199612924a2c8657e5342",
+    "producerSourceCommit": "e82a29412c7ea0cf8fd61a57cfcf1f0fcb6d9c5b",
+    "kind": "Native Chrome reader; explicit analysis-group camera only",
+    "imageEditing": false,
+    "nativeSourceSHA256": "2f3e588decd0ed4f92366e7cfb68c6092018372e2d1488b394d42207df5724de"
+  },
+  {
+    "path": "docs/images/architecture-70-reader.png",
+    "sha256": "3265de1393669774b11311425a0b37ef53ee6620b2b9332d8ed27a4bedc24dd4",
+    "producerSourceCommit": "e82a29412c7ea0cf8fd61a57cfcf1f0fcb6d9c5b",
+    "kind": "Native Chrome reader after public Fit",
+    "imageEditing": false,
+    "nativeSourceSHA256": "2f3e588decd0ed4f92366e7cfb68c6092018372e2d1488b394d42207df5724de"
+  },
+  {
+    "path": "docs/images/process-70-reader.png",
+    "sha256": "2da849a65978f8e4166c28a8c9edbaa86d67e95bcb07994736c035f3f19532e7",
+    "producerSourceCommit": "e82a29412c7ea0cf8fd61a57cfcf1f0fcb6d9c5b",
+    "kind": "Native Chrome reader after public Fit",
+    "imageEditing": false,
+    "nativeSourceSHA256": "99a7bd961217eb4d0155e352db0f6c402ad7abc575d16f05220a8a4d99670252"
+  },
+  {
+    "path": "docs/images/hierarchy-70-reader.png",
+    "sha256": "65e2336d72d89a442f1978c9146ab1b734aa5c5fee7edbc1d1979ecce41295af",
+    "producerSourceCommit": "e82a29412c7ea0cf8fd61a57cfcf1f0fcb6d9c5b",
+    "kind": "Native Chrome reader after public Fit",
+    "imageEditing": false,
+    "nativeSourceSHA256": "9ec5e2d47f3e32239d5a82bf8855eb033017a83b9ba3e12d7e0a9d3e0cf41675"
+  },
+  {
+    "path": "docs/images/scientific-70-reader.png",
+    "sha256": "64c241609fb700bdb2128ad747db91585d98c023c2b850e120d48d12cff96c41",
+    "producerSourceCommit": "e82a29412c7ea0cf8fd61a57cfcf1f0fcb6d9c5b",
+    "kind": "Native Chrome reader after public Fit",
+    "imageEditing": false,
+    "nativeSourceSHA256": "c048c5b6689240af305fa36b906f3e21baf16d7ab1456508152344a182694a5a"
+  },
+  {
+    "path": "docs/images/technical-70-author.png",
+    "sha256": "6e7edd9b1f996d6991bc2367d83b2238a2cbc394700c91e9bc11253a8cbc9a0a",
+    "producerSourceCommit": "e82a29412c7ea0cf8fd61a57cfcf1f0fcb6d9c5b",
+    "kind": "Native Chrome author",
+    "imageEditing": false,
+    "nativeSourceSHA256": "2f3e588decd0ed4f92366e7cfb68c6092018372e2d1488b394d42207df5724de"
+  },
+  {
+    "path": "docs/images/process-70-phone.png",
+    "sha256": "981d71113fb100f4b949c650e505afd06fe887658e3b3fe0d0751a48cd12fd2e",
+    "producerSourceCommit": "e82a29412c7ea0cf8fd61a57cfcf1f0fcb6d9c5b",
+    "kind": "Native Chrome reader at390px",
+    "imageEditing": false,
+    "nativeSourceSHA256": "99a7bd961217eb4d0155e352db0f6c402ad7abc575d16f05220a8a4d99670252"
+  },
+  {
+    "path": "docs/images/explorer-70-phone.png",
+    "sha256": "c0abc8d53b2dbc8ae4493771d960836d47916e78d9429be85d10646ef50c40d5",
+    "producerSourceCommit": "e82a29412c7ea0cf8fd61a57cfcf1f0fcb6d9c5b",
+    "kind": "Native Chrome reader: 5000 nodes/9998 edges, one requested search result focused",
+    "imageEditing": false
+  },
+  {
+    "path": "docs/images/powerpoint-70.png",
+    "sha256": "652c1caf16278a6ca49c6e9d3eb41f53601ea95e4ee7cb579be1bca9f1630880",
+    "producerSourceCommit": "e82a29412c7ea0cf8fd61a57cfcf1f0fcb6d9c5b",
+    "kind": "Actual installed PowerPoint native slide rendering",
+    "imageEditing": false,
+    "nativeSourceSHA256": "c048c5b6689240af305fa36b906f3e21baf16d7ab1456508152344a182694a5a"
+  }
+]
