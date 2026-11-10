@@ -1,7 +1,7 @@
 # Native DrawingML export: the same canonical document and shared OPC template as Python.
 .de_pptx <- function(d,path) {
  if(!requireNamespace("zip",quietly=TRUE)).de_fail("Install the optional zip package for PowerPoint export")
- labels <- c(d$title,vapply(d$nodes,function(n)n$label,character(1)),vapply(d$nodes,function(n)n$ImageParams$alt,character(1)),vapply(d$edges,function(e)e$label,character(1)))
+ labels <- c(d$title,vapply(d$nodes,function(n)n$label,character(1)),vapply(d$nodes,function(n)n$ImageParams$alt,character(1)),unlist(lapply(d$nodes,function(n)unlist(n$NodeContentParams[c("details","footer","stereotype")]))),vapply(d$edges,function(e)e$label,character(1)))
  if(any(grepl("[\\x01-\\x08\\x0b\\x0c\\x0e-\\x1f]",labels,perl=TRUE))).de_fail("PowerPoint labels must contain XML-compatible text")
  parts <- jsonlite::fromJSON(system.file("pptx/template.json",package="DiagramEngine",mustWork=TRUE),simplifyVector=FALSE)
  esc <- function(x)gsub('"','&quot;',gsub("'","&apos;",gsub('>','&gt;',gsub('<','&lt;',gsub('&','&amp;',enc2utf8(as.character(x)),fixed=TRUE),fixed=TRUE),fixed=TRUE),fixed=TRUE),fixed=TRUE)
@@ -23,6 +23,12 @@
  position <- function(n){k <- .de_key(n$id);if(is.null(world[[k]])){g <- n$NodeParams;p <- if(is.null(g$parent))c(0,0) else position(nodes[[.de_key(g$parent)]]);world[[k]] <- c(g$x,g$y)+p};world[[k]]}
  for(n in d$nodes)position(n)
  nextid <- function(){id <- counter;counter <<- counter+1L;id}
+ sections <- function(n){
+  c <- n$NodeContentParams;size <- n$NodeStyleParams$font_size
+  if(!c$kind %in% c("uml-class","erd-entity","service","bpmn-task"))return(list())
+  values <- list(header=paste0(if(nzchar(c$stereotype))paste0("«",c$stereotype,"»\n") else "",n$label));for(k in c("details","footer"))if(nzchar(c[[k]]))values[[k]] <- c[[k]]
+  y <- 0;out <- list();for(role in names(values)){body <- values[[role]];lines <- sum(pmax(1,ceiling(nchar(strsplit(paste0(body,"\n"),"\n",fixed=TRUE)[[1]],type="chars")*size*.65/(n$NodeParams$width-24))));h <- max(if(role=="header")40 else 0,lines*size*1.4+16);out[[length(out)+1L]] <- list(role=role,text=body,y=y,height=h);y <- y+h};out
+ }
  shape <- function(n,x,y,id,group=FALSE){
   g <- n$NodeParams;s <- n$NodeStyleParams
   geom <- c(roundrect='roundRect',rectangle='rect',ellipse='ellipse',diamond='diamond',note='foldedCorner',group='rect',image='rect')[[g$shape]]
@@ -31,6 +37,15 @@
   if(s$shadow)props <- paste0(props,'<a:effectLst><a:outerShdw blurRad="38100" dist="19050" dir="5400000" algn="ctr" rotWithShape="0">',color('#000000',.12*s$opacity),'</a:outerShdw></a:effectLst>')
   txt <- text(n$label,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),s$font_weight>=600,group,s$opacity)
   result <- paste0('<p:sp>',nv('sp',id,paste0('DE node ',.de_key(n$id)),.de_json(n$id)),'<p:spPr>',props,'</p:spPr>',txt,'</p:sp>')
+  parts <- sections(n)
+  if(length(parts)){
+   if(sum(vapply(parts,`[[`,numeric(1),"height"))>g$height+.01).de_fail("Technical compartments exceed node height; enlarge node or use browser Fit labels before PowerPoint export")
+   result <- sub(txt,"",result,fixed=TRUE)
+   for(v in parts){contentid <- nextid();mapping[[length(mapping)+1L]] <<- list(kind='node-content',id=n$id,role=v$role,object=contentid)
+    result <- paste0(result,'<p:sp>',nv('sp',contentid,paste0('DE ',v$role,' ',.de_key(n$id))),'<p:spPr>',xfrm(x,y+v$y,g$width,v$height),'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>',text(v$text,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),if(v$role=='header')s$font_weight>=600 else FALSE,v$role!='header',s$opacity),'</p:sp>')
+    if(v$y>0)result <- paste0(result,'<p:sp>',nv('sp',nextid(),'DE compartment divider'),'<p:spPr>',xfrm(x,y+v$y,g$width,0),'<a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="',emu(s$border_width),'">',fill(first(s$border_color,theme$accent),s$opacity),'</a:ln></p:spPr></p:sp>')
+   }
+  }
   src <- n$ImageParams$src
   if(nzchar(src)&&g$shape=="image"){
    result <- sub(txt,"",result,fixed=TRUE)
@@ -91,9 +106,9 @@
  contents <- function(parent=NULL){origin <- if(is.null(parent))c(minx,miny) else world[[parent]];result <- '';children <- Filter(function(n)identical(if(is.null(n$NodeParams$parent))NULL else .de_key(n$NodeParams$parent),parent),d$nodes)
   children <- children[order(vapply(children,function(n)n$NodeParams$z_index,numeric(1)))]
   for(n in children){k <- .de_key(n$id);g <- n$NodeParams;xy <- position(n)-origin;mapping[[length(mapping)+1L]] <<- list(kind='node',id=n$id,object=ids[[k]])
-   if(g$shape=='group'){
+   if(g$shape=='group'||length(sections(n))){
     xf <- paste0('<a:xfrm><a:off x="',emu(xy[1]),'" y="',emu(xy[2]),'"/><a:ext cx="',emu(g$width),'" cy="',emu(g$height),'"/><a:chOff x="0" y="0"/><a:chExt cx="',emu(g$width),'" cy="',emu(g$height),'"/></a:xfrm>')
-    result <- paste0(result,'<p:grpSp>',nv('grpSp',nextid(),paste0('DE group ',k)),'<p:grpSpPr>',xf,'</p:grpSpPr>',shape(n,0,0,ids[[k]],TRUE),contents(k),'</p:grpSp>')
+    result <- paste0(result,'<p:grpSp>',nv('grpSp',nextid(),paste0('DE group ',k)),'<p:grpSpPr>',xf,'</p:grpSpPr>',shape(n,0,0,ids[[k]],g$shape=='group'),if(g$shape=='group')contents(k) else '','</p:grpSp>')
    }else result <- paste0(result,shape(n,xy[1],xy[2],ids[[k]]))
   }
   es <- d$edges[order(vapply(d$edges,function(e)e$EdgeParams$z_index,numeric(1)))]

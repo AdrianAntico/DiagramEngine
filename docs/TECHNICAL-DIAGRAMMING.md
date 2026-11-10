@@ -1,0 +1,39 @@
+# Technical diagramming in 6.0
+
+All operations use the existing native diagram, React Flow editor, Params constructors, undo history and exports. There is no separate layout or agent document store.
+
+## Compound arrangement
+
+Use `LayoutParams(algorithm="elk-layered")`, then explicit host `Arrange(document)` or browser `await component.Layout()`. The bundled ELK layered solver sees nested groups and cross-hierarchy connections together. Header/padding are reserved in each container. Existing Dagre and grid remain available. R/Python host arrangement requires Node.js18+; standalone browser editing does not.
+
+`ids` and `fixed` are typed sibling identities. Anchors keep their exact authored records; movable siblings are separated around them after solving. This is bounded anchored arrangement, not a globally optimal constrained layout. Selected groups are atomic. Full arrangement can grow groups when `fit_groups` is enabled; otherwise insufficient authored bounds refuse. Save/Open never arrange. Browser compound solving runs in an owned ELK Web Worker (CSP must permit `worker-src blob:`); blocked workers refuse, with no main-thread fallback. Each mount allows one active solve and destroys its worker on completion or unmount. Browser asynchronous completion refuses if the revision or editing permission changes while solving.
+
+## Technical content
+
+`NodeContentParams(kind, details, footer, stereotype)` is persistent, typed, inspectable and editor-accessible. `uml-class`, `erd-entity`, `service` and `bpmn-task` render separate literal compartments in the browser, SVG and native editable PowerPoint. Properties and method/type text are supplied annotations, not executable code or inferred schema.
+
+BPMN start/end/gateway kinds validate their declared shapes; events require equal width/height. Start nodes cannot have incoming links; end nodes cannot have outgoing links. Links touching start/end must be directed. These are a bounded BPMN vocabulary, not complete BPMN/UML/ERD standards conformance or workflow execution. Dependencies/processes remain explicit supplied edges. Cardinalities and relation labels are caller-supplied text.
+
+When NodeParams is omitted, the host provides initial semantic shape/sizing. Explicit geometry is preserved. Browser **Fit labels** explicitly enlarges compartments. Tiny authored nodes can clip; PowerPoint refuses a technical body that exceeds its estimated node height rather than silently dropping it. Font wrapping can differ between browsers and Office. Native version4 adds NodeContentParams; older documents gain only plain-content defaults.
+
+Prepared data.table/Polars node tables accept the explicit `kind`, `details`, `footer`, and `stereotype` columns alongside existing geometry columns. Extra columns remain supplied metadata. These four names are reserved technical-content fields in 6.0; use the metadata column for literal properties with those names. No relationships or types are inferred.
+
+## Interchange
+
+R/Python `Import(path, format=NULL/None, preserve=TRUE/True)` and `Export(document, path, format=...)` support Mermaid, DOT and drawio. Browser Export and Open expose the same compiler; `await component.Import(text, format, preserve=true)` uses the existing mount. Host interchange requires Node.js18+. Browser interchange requires Web Crypto in a secure context. It never executes diagram text.
+
+- Mermaid: bounded literal flowcharts with declared nodes/subgraphs, four directions, labels and directed/undirected/bidirectional links. Unsupported directives, styles, callbacks and other diagram languages refuse.
+- DOT: the maintained graphlib-dot parser handles directed graphs, compound subgraphs, labels and a bounded set of styling attributes. Unsupported attributes/shapes refuse. Group-endpoint DOT export refuses rather than introducing fake proxy vertices.
+- drawio: one uncompressed mxGraphModel page, native cells/groups/geometry/attached edges, literal labels and bounded shape/style mappings. Compressed/multiple pages, HTML labels, relative vertices, custom routes and unsupported shapes/styles refuse. No remote resources are fetched.
+
+An exported file includes a native JSON companion bound by SHA-256 to the visible external body. Matching companions restore exact metadata, typed IDs, positions and configurations. An externally changed body refuses by default. `preserve=FALSE/False` explicitly imports supported external structure instead, with string IDs and no inferred metadata. External formats approximate presentation; they do not encode every native feature. Technical body text remains visible as literal external labels. The hash checks correspondence; it is not authentication. Retain native JSON for scientific interchange.
+
+## Agents and command line
+
+`python -m diagramengine --workspace PATH inspect native.json` inspects an explicit file. Other commands validate, arrange, import, export and generate code. Paths are relative to the selected workspace and resolved against traversal/symlinks. No server-side document registry is installed.
+
+With Python3.11+ and `pip install 'diagramengine[agent]'`, run `python -m diagramengine --workspace PATH mcp` for the official MCP SDK stdio adapter. It exposes typed node/edge creation, creation, inspection, validation, targeted updates, explicit arrangement, code, save/open and exports. Tool input schemas derive from the installed native schema; native validation remains authoritative. Calls return structured values and save only when explicitly requested. There is no network listener, workflow execution or automatic persistent state.
+
+## Qualification scope
+
+See the source-specific 6.0 qualification report when published. Passing model tests alone does not establish browser visibility, Office editability, universal collision avoidance, commercial superiority or an independent product-readiness score.

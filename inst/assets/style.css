@@ -666,3 +666,5 @@ svg.react-flow__connectionline {
 .de-context{height:44px;min-height:44px;max-height:44px;flex-wrap:nowrap;flex-shrink:0;overflow-x:auto;overflow-y:hidden}.de-context>*{flex-shrink:0}.de-selection-hint{color:var(--de-muted);font-size:11px}
 
 .de-reader .de-header{padding:12px 18px}.de-reader-content{flex-shrink:0;max-height:35%;overflow:auto;border-top:1px solid var(--de-line);background:var(--de-node);padding:9px 14px}.de-reader-content summary{cursor:pointer}.de-reader-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;padding:10px 0}.de-reader-list article{border:1px solid var(--de-line);padding:9px;border-radius:8px;min-width:0}.de-reader-list pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}.de-reader-list small{display:block;color:var(--de-muted)}.de-reader .de-edge-label{cursor:default}
+
+.de-node-compartments{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:auto}.de-node-compartments>div{box-sizing:border-box;padding:8px 12px;white-space:pre;overflow:hidden;line-height:1.4;text-align:left}.de-node-compartments>.de-content-header{text-align:center}

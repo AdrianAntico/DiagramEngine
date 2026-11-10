@@ -1,0 +1,116 @@
+"""Optional official MCP adapter. Native diagrams remain the sole state format."""
+from pathlib import Path
+import json
+from typing import Any
+from importlib.resources import files
+import diagramengine as de
+
+
+def workspace_path(root, path):
+    root=Path(root).resolve(strict=True)
+    if not root.is_dir():raise ValueError('DIAGRAMENGINE: workspace must be a directory')
+    if not isinstance(path,str) or not path or '\x00' in path:raise ValueError('DIAGRAMENGINE: path must be a relative workspace path')
+    value=Path(path)
+    if value.is_absolute() or value.drive:raise ValueError('DIAGRAMENGINE: absolute file paths are not accepted by the agent adapter')
+    target=(root/value).resolve()
+    if target==root or root not in target.parents:raise ValueError('DIAGRAMENGINE: file path escapes the selected workspace')
+    return target
+
+
+def server(workspace):
+    """Create an optional stdio server. No hidden document registry or network listener."""
+    try:
+        from mcp.server import MCPServer
+        from pydantic import create_model, Field, StrictStr, StrictInt, StrictFloat, StrictBool
+        from typing import Literal
+    except ImportError as e:
+        raise RuntimeError('Install diagramengine[agent] with Python3.11+ for the MCP adapter') from e
+    root=Path(workspace).resolve(strict=True)
+    if not root.is_dir():raise ValueError('Workspace must be a directory')
+    schema=json.loads(files('diagramengine').joinpath('assets/schema.json').read_text(encoding='utf8'))
+    models={}
+    for name,fields in schema['params'].items():
+        values={}
+        for key,spec in fields.items():
+            typ={'number':StrictFloat,'integer':StrictInt,'boolean':StrictBool,'id':StrictStr|StrictInt}.get(spec['type'],StrictStr)
+            if spec.get('choices'):typ=Literal[tuple(spec['choices'])]
+            if spec.get('nullable'):typ=typ|None
+            bounds={k:spec[v] for k,v in [('ge','min'),('le','max')] if v in spec}
+            values[key]=(typ,Field(... if (spec.get('required') or name=='Port' and key=='id') else spec.get('default'),**bounds))
+        models[name]=create_model(name+'Input',**values)
+    # Strict transport input schemas derive from the installed canonical schema.
+    # Conversion still invokes the public named constructor and native validator.
+    def params(name,value):return None if value is None else getattr(de,name)(**value.model_dump())
+    NodeInput=models['NodeParams'];StyleInput=models['NodeStyleParams'];ContentInput=models['NodeContentParams'];ImageInput=models['ImageParams'];PortInput=models['Port'];EdgeInput=models['EdgeParams'];EdgeStyleInput=models['EdgeStyleParams'];LayoutInput=models['LayoutParams'];ThemeInput=models['ThemeParams']
+    m=MCPServer('DiagramEngine',version='6.0.0',instructions='Create typed nodes and edges, then a native diagram. Inspect before updating. All edits return native values; save explicitly. Arrange is explicit. No workflow execution or inferred scientific relationships. File paths are relative to the configured workspace.')
+
+    @m.tool(structured_output=True)
+    def diagram_discover(operation: str|None=None)->dict[str,Any]:
+        """Inspect actual installed public operations and explicit constructor signatures."""
+        return de.Discover(operation)
+
+    @m.tool(structured_output=True)
+    def diagram_node(id: str|StrictInt,label: str='',NodeParams: NodeInput|None=None,NodeStyleParams: StyleInput|None=None,NodeContentParams: ContentInput|None=None,ImageParams: ImageInput|None=None,ports: list[PortInput]|None=None,metadata: dict|None=None)->dict[str,Any]:
+        """Construct a typed node record; string and integer identities remain distinct."""
+        return de.Node(id,label,NodeParams=params('NodeParams',NodeParams),NodeStyleParams=params('NodeStyleParams',NodeStyleParams),NodeContentParams=params('NodeContentParams',NodeContentParams),ImageParams=params('ImageParams',ImageParams),ports=[params('Port',p) for p in ports or []],metadata=metadata)
+
+    @m.tool(structured_output=True)
+    def diagram_edge(id: str|StrictInt,source: str|StrictInt,target: str|StrictInt,label: str='',EdgeParams: EdgeInput|None=None,EdgeStyleParams: EdgeStyleInput|None=None,metadata: dict|None=None)->dict[str,Any]:
+        """Construct an explicit supplied relationship; no inferred causality."""
+        return de.Edge(id,source,target,label,EdgeParams=params('EdgeParams',EdgeParams),EdgeStyleParams=params('EdgeStyleParams',EdgeStyleParams),metadata=metadata)
+
+    @m.tool(structured_output=True)
+    def diagram_create(nodes: list[dict],edges: list[dict],id: str|StrictInt,title: str='Untitled diagram',LayoutParams: LayoutInput|None=None,ThemeParams: ThemeInput|None=None,metadata: dict|None=None)->dict[str,Any]:
+        """Combine records returned by diagram_node/diagram_edge into a validated native diagram."""
+        return de.Diagram(nodes,edges,id=id,title=title,LayoutParams=params('LayoutParams',LayoutParams),ThemeParams=params('ThemeParams',ThemeParams),metadata=metadata)
+
+    @m.tool(structured_output=True)
+    def diagram_inspect(document: dict,target: str|StrictInt|None=None,kind: Literal['node','edge']='node')->dict[str,Any]:
+        """Read detached current state or an exact typed component identity."""
+        return de.Inspect(document,target,kind)
+
+    @m.tool(structured_output=True)
+    def diagram_update(document: dict,target: str|StrictInt|None=None,kind: Literal['node','edge']='node',label: str|None=None,title: str|None=None,source_id: str|StrictInt|None=None,target_id: str|StrictInt|None=None,NodeParams: NodeInput|None=None,NodeStyleParams: StyleInput|None=None,NodeContentParams: ContentInput|None=None,EdgeParams: EdgeInput|None=None,EdgeStyleParams: EdgeStyleInput|None=None,LayoutParams: LayoutInput|None=None,ThemeParams: ThemeInput|None=None,metadata: dict|None=None)->dict[str,Any]:
+        """Apply an immutable targeted edit through public Update. Complete Params records replace; omitted coordinates preserve manual positions."""
+        values=dict(document=document,target=target,kind=kind,label=label,title=title,source_id=source_id,target_id=target_id,NodeParams=NodeParams,NodeStyleParams=NodeStyleParams,NodeContentParams=NodeContentParams,EdgeParams=EdgeParams,EdgeStyleParams=EdgeStyleParams,LayoutParams=LayoutParams,ThemeParams=ThemeParams,metadata=metadata)
+        for name in ['NodeParams','NodeStyleParams','NodeContentParams','EdgeParams','EdgeStyleParams','LayoutParams','ThemeParams']:values[name]=params(name,values[name])
+        return de.Update(**values)
+
+    @m.tool(structured_output=True)
+    def diagram_validate(document: dict)->dict[str,Any]:
+        """Validate actual native semantics and report identity/counts without mutating input."""
+        d=de.Open(document)
+        return {'valid':True,'id':d['id'],'nodes':len(d['nodes']),'edges':len(d['edges']),'version':d['version']}
+
+    @m.tool(structured_output=True)
+    def diagram_arrange(document: dict,ids: list[str|StrictInt]|None=None,fixed: list[str|StrictInt]|None=None,LayoutParams: LayoutInput|None=None)->dict[str,Any]:
+        """Explicit compound ELK, Dagre or grid arrangement. Anchors/selection require siblings; no layout on save/open."""
+        return de.Arrange(document,ids,fixed or [],LayoutParams=params('LayoutParams',LayoutParams))
+
+    @m.tool(structured_output=True)
+    def diagram_code(document: dict,language: Literal['python','r']='python',mode: Literal['concise','complete']='concise')->dict[str,Any]:
+        """Generate readable public source that reconstructs the exact native diagram."""
+        return {'language':language,'code':de.Code(document,language,mode)}
+
+    @m.tool(structured_output=True)
+    def diagram_save(document: dict,path: str)->dict[str,Any]:
+        """Save validated native JSON to an explicit relative workspace file."""
+        target=workspace_path(root,path);de.Save(document,target)
+        return {'path':path,'saved':True}
+
+    @m.tool(structured_output=True)
+    def diagram_open(path: str)->dict[str,Any]:
+        """Open a saved native document from a relative workspace path."""
+        return de.Open(workspace_path(root,path))
+
+    @m.tool(structured_output=True)
+    def diagram_import(path: str,format: Literal['mermaid','dot','drawio'],preserve: bool=True)->dict[str,Any]:
+        """Import supported external syntax; stale exact-native companions refuse unless preserve=False explicitly requests structural import."""
+        return de.Import(workspace_path(root,path),format,preserve)
+
+    @m.tool(structured_output=True)
+    def diagram_export(document: dict,path: str,format: Literal['html','pptx','json','python','r','mermaid','dot','drawio'],mode: Literal['author','reader']='author')->dict[str,Any]:
+        """Export native editable or presentation artifacts. SVG/PNG require the actual browser renderer; no simulated export."""
+        de.Export(document,workspace_path(root,path),format,mode)
+        return {'path':path,'format':format,'exported':True}
+    return m

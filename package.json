@@ -1,14 +1,17 @@
 {
   "name": "diagramengine-editor",
   "private": true,
-  "version": "5.2.0",
+  "version": "6.0.0",
   "type": "module",
   "scripts": {
     "build": "node tools/build.mjs"
   },
   "dependencies": {
-    "@xyflow/react": "12.11.2",
     "@dagrejs/dagre": "3.1.1",
+    "@dagrejs/graphlib-dot": "1.0.2",
+    "@xyflow/react": "12.11.2",
+    "elkjs": "0.12.1",
+    "fast-xml-parser": "5.12.0",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },

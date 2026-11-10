@@ -75,7 +75,7 @@ class ThemeParams:
 
 @dataclass(frozen=True)
 class LayoutParams:
-    algorithm: Literal['dagre', 'grid'] = 'dagre'
+    algorithm: Literal['dagre', 'grid', 'elk-layered'] = 'dagre'
     direction: Literal['LR', 'TB', 'RL', 'BT'] = 'LR'
     gap: float = 40
     rank_gap: float = 80
@@ -110,4 +110,11 @@ class ViewportParams:
     x: float = 0
     y: float = 0
     zoom: float = 1
+
+@dataclass(frozen=True)
+class NodeContentParams:
+    kind: Literal['plain', 'uml-class', 'erd-entity', 'service', 'bpmn-task', 'bpmn-start', 'bpmn-end', 'bpmn-gateway'] = 'plain'
+    details: str = ''
+    footer: str = ''
+    stereotype: str = ''
 

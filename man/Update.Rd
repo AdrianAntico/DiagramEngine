@@ -2,7 +2,7 @@
 \alias{Update}
 \title{Update diagram authoring operation}
 \description{Typed standalone diagram authoring and editing. See the installed Discover operation and repository docs/CONTRACT.md for model and lifecycle semantics.}
-\usage{Update(document, target = NULL, kind = "node", label = NULL, title = NULL, source_id = NULL, target_id = NULL, NodeParams = NULL, NodeStyleParams = NULL, ImageParams = NULL, ports = NULL, EdgeParams = NULL, EdgeStyleParams = NULL, metadata = NULL, nodes = NULL, edges = NULL, remove_nodes = list(), remove_edges = list(), cascade = FALSE, ThemeParams = NULL, LayoutParams = NULL, EditorParams = NULL, InteractionParams = NULL, ViewportParams = NULL) }
+\usage{Update(document, target = NULL, kind = "node", label = NULL, title = NULL, source_id = NULL, target_id = NULL, NodeParams = NULL, NodeStyleParams = NULL, ImageParams = NULL, NodeContentParams = NULL, ports = NULL, EdgeParams = NULL, EdgeStyleParams = NULL, metadata = NULL, nodes = NULL, edges = NULL, remove_nodes = list(), remove_edges = list(), cascade = FALSE, ThemeParams = NULL, LayoutParams = NULL, EditorParams = NULL, InteractionParams = NULL, ViewportParams = NULL) }
 \arguments{
 \item{document}{Validated native Diagram value.}
 \item{target}{Exact typed identity of the node or edge to edit or inspect.}
@@ -14,6 +14,7 @@
 \item{NodeParams}{Named typed configuration constructor; supplied records replace that configuration.}
 \item{NodeStyleParams}{Named typed configuration constructor; supplied records replace that configuration.}
 \item{ImageParams}{Named typed configuration constructor; supplied records replace that configuration.}
+\item{NodeContentParams}{Explicit technical kind, literal compartments and stereotype; complete named record.}
 \item{ports}{Typed ports value. See docs/API.md and schema.json for choices and bounds.}
 \item{EdgeParams}{Named typed configuration constructor; supplied records replace that configuration.}
 \item{EdgeStyleParams}{Named typed configuration constructor; supplied records replace that configuration.}

@@ -4,7 +4,7 @@
 \description{Typed standalone diagram authoring and editing. See the installed Discover operation and repository docs/CONTRACT.md for model and lifecycle semantics.}
 \usage{LayoutParams(algorithm = "dagre", direction = "LR", gap = 40, rank_gap = 80, columns = 3, snap = TRUE, grid = 20, fit_groups = TRUE, padding = 28, header = 40) }
 \arguments{
-\item{algorithm}{Typed algorithm value. See docs/API.md and schema.json for choices and bounds.}
+\item{algorithm}{Explicit dagre, grid, or elk-layered arrangement. The layered solver includes nested groups and cross-hierarchy connections. Save/Open never runs layout.}
 \item{direction}{Typed direction value. See docs/API.md and schema.json for choices and bounds.}
 \item{gap}{Typed gap value. See docs/API.md and schema.json for choices and bounds.}
 \item{rank_gap}{Typed rank gap value. See docs/API.md and schema.json for choices and bounds.}

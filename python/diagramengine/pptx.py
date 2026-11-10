@@ -17,6 +17,17 @@ def _font(value):return (value or 'Arial').split(',')[0].strip().strip("'\"")
 def _text(label,size,font,color,bold=False,group=False,opacity=1):
     runs=''.join('<a:p><a:pPr algn="'+('l' if group else 'ctr')+'"/><a:r><a:rPr lang="en-US" sz="'+str(round(size*75))+'" b="'+str(int(bold))+'">'+_fill(color,opacity)+'<a:latin typeface='+quoteattr(_font(font))+'/><a:ea typeface='+quoteattr(_font(font))+'/><a:cs typeface='+quoteattr(_font(font))+'/></a:rPr><a:t xml:space="preserve">'+escape(line)+'</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>' for line in label.split('\n'))
     return '<p:txBody><a:bodyPr wrap="square" lIns="76200" rIns="76200" tIns="38100" bIns="38100" anchor="'+('t' if group else 'ctr')+'"><a:normAutofit/></a:bodyPr><a:lstStyle/>'+runs+'</p:txBody>'
+def _sections(n):
+    c=n['NodeContentParams'];size=n['NodeStyleParams']['font_size']
+    if c['kind'] not in ('uml-class','erd-entity','service','bpmn-task'):return []
+    values=[('header',('«'+c['stereotype']+'»\n' if c['stereotype'] else '')+n['label'])]+[(k,c[k]) for k in ('details','footer') if c[k]]
+    result=[];y=0
+    for role,text in values:
+        lines=sum(max(1,math.ceil(len(line)*size*.65/(n['NodeParams']['width']-24))) for line in text.split('\n'))
+        height=max(40 if role=='header' else 0,lines*size*1.4+16)
+        result.append((role,text,y,height));y+=height
+    return result
+
 def _nv(tag,id,name,descr=''):
     subtype='Cxn' if tag=='cxnSp' else 'Grp' if tag=='grpSp' else ''
     return '<p:nv'+subtype+'SpPr><p:cNvPr id="'+str(id)+'" name='+quoteattr(name)+' descr='+quoteattr(descr)+'/><p:cNv'+subtype+'SpPr/><p:nvPr/></p:nv'+subtype+'SpPr>'
@@ -28,7 +39,7 @@ def export_pptx(d,path):
     The complete native document and shape mapping are embedded as custom XML.
     Manual PowerPoint edits are not reverse-imported into that original document.
     """
-    if any(re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f]',v) for v in [d['title'],*[n['label'] for n in d['nodes']],*[n['ImageParams']['alt'] for n in d['nodes']],*[e['label'] for e in d['edges']]]):
+    if any(re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f]',v) for v in [d['title'],*[n['label'] for n in d['nodes']],*[n['ImageParams']['alt'] for n in d['nodes']],*[n['NodeContentParams'][k] for n in d['nodes'] for k in ('details','footer','stereotype')],*[e['label'] for e in d['edges']]]):
         raise ValueError('DIAGRAMENGINE: PowerPoint labels must contain XML-compatible text')
     parts=json.loads(Path(__file__).with_name('assets').joinpath('pptx/template.json').read_text(encoding='utf8'))
     t=d['ThemeParams'];ink=t['mode']=='ink'
@@ -53,6 +64,15 @@ def export_pptx(d,path):
         if s['shadow']:props+='<a:effectLst><a:outerShdw blurRad="38100" dist="19050" dir="5400000" algn="ctr" rotWithShape="0">'+_color('#000000',.12*s['opacity'])+'</a:outerShdw></a:effectLst>'
         text=_text(n['label'],s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600,group,s['opacity'])
         result='<p:sp>'+_nv('sp',id,name,json.dumps(n['id'],ensure_ascii=True))+'<p:spPr>'+props+'</p:spPr>'+text+'</p:sp>'
+        sections=_sections(n)
+        if sections:
+            if sum(v[3] for v in sections)>g['height']+.01:raise ValueError('DIAGRAMENGINE: Technical compartments exceed node height; enlarge node or use browser Fit labels before PowerPoint export')
+            result=result.replace(text,'',1)
+            for role,body,top,height in sections:
+                contentid=nextid();mapping.append({'kind':'node-content','id':n['id'],'role':role,'object':contentid})
+                result+='<p:sp>'+_nv('sp',contentid,'DE '+role+' '+_key(n['id']))+'<p:spPr>'+_xfrm(x,y+top,g['width'],height)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(body,s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600 if role=='header' else False,role!='header',s['opacity'])+'</p:sp>'
+                if top:
+                    result+='<p:sp>'+_nv('sp',nextid(),'DE compartment divider')+'<p:spPr>'+_xfrm(x,y+top,g['width'],0)+'<a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'</a:ln></p:spPr></p:sp>'
         src=n['ImageParams']['src']
         if src and g['shape']=='image':
             result=result.replace(text,'',1)
@@ -141,9 +161,10 @@ def export_pptx(d,path):
         children=[n for n in d['nodes'] if (None if n['NodeParams']['parent'] is None else _key(n['NodeParams']['parent']))==parent]
         for n in sorted(children,key=lambda n:n['NodeParams']['z_index']):
             k=_key(n['id']);g=n['NodeParams'];x,y=world[k][0]-origin[0],world[k][1]-origin[1];mapping.append({'kind':'node','id':n['id'],'object':ids[k]})
-            if g['shape']=='group':
+            if g['shape']=='group' or _sections(n):
                 container=nextid();xf='<a:xfrm><a:off x="'+_emu(x)+'" y="'+_emu(y)+'"/><a:ext cx="'+_emu(g['width'])+'" cy="'+_emu(g['height'])+'"/><a:chOff x="0" y="0"/><a:chExt cx="'+_emu(g['width'])+'" cy="'+_emu(g['height'])+'"/></a:xfrm>'
-                result+='<p:grpSp>'+_nv('grpSp',container,'DE group '+k)+'<p:grpSpPr>'+xf+'</p:grpSpPr>'+shape(n,0,0,ids[k],True)+contents(k)+'</p:grpSp>'
+                mapping.append({'kind':'content-group' if g['shape']!='group' else 'group','id':n['id'],'object':container})
+                result+='<p:grpSp>'+_nv('grpSp',container,'DE group '+k)+'<p:grpSpPr>'+xf+'</p:grpSpPr>'+shape(n,0,0,ids[k],g['shape']=='group')+(contents(k) if g['shape']=='group' else '')+'</p:grpSp>'
             else:result+=shape(n,x,y,ids[k])
         for e in sorted(d['edges'],key=lambda e:e['EdgeParams']['z_index']):
             if edge_parent(e)==parent:result+=edge(e,origin)

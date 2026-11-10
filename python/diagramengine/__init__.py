@@ -54,10 +54,17 @@ def _record(v,name):
 def _config(v,name):
     if not isinstance(v,globals()[name]):_fail('Use named '+name+' constructor')
     return _record(asdict(v),name)
-def Node(id,label='',NodeParams=None,NodeStyleParams=None,ImageParams=None,ports=(),metadata=None):
+def Node(id,label='',NodeParams=None,NodeStyleParams=None,ImageParams=None,NodeContentParams=None,ports=(),metadata=None):
     """A stable typed node; omitted coordinates receive a starting grid in Diagram."""
     _id(id)
-    return {'id':id,'label':label,'NodeParams':_config(NodeParams if NodeParams is not None else globals()['NodeParams'](),'NodeParams'),'NodeStyleParams':_config(NodeStyleParams if NodeStyleParams is not None else globals()['NodeStyleParams'](),'NodeStyleParams'),'ImageParams':_config(ImageParams if ImageParams is not None else globals()['ImageParams'](),'ImageParams'),'ports':[_config(p,'Port') for p in ports],'metadata':deepcopy({} if metadata is None else metadata)}
+    if NodeParams is None and NodeContentParams is not None:
+        c=_config(NodeContentParams,'NodeContentParams');shape={'bpmn-start':'ellipse','bpmn-end':'ellipse','bpmn-gateway':'diamond'}.get(c['kind'],'roundrect')
+        if c['kind']!='plain':
+            style=_config(NodeStyleParams if NodeStyleParams is not None else globals()['NodeStyleParams'](),'NodeStyleParams');size=style['font_size'];width=90 if shape=='ellipse' else 280
+            texts=[('header',('«'+c['stereotype']+'»\n' if c['stereotype'] else '')+label)]+[(k,c[k]) for k in ('details','footer') if c[k]]
+            height=sum(max(40 if role=='header' else 0,sum(max(1,math.ceil(len(line)*size*.65/(width-24))) for line in text.split('\n'))*size*1.4+16) for role,text in texts)
+            NodeParams=globals()['NodeParams'](shape=shape,width=width,height=90 if shape=='ellipse' else max(100,math.ceil(height)))
+    return {'id':id,'label':label,'NodeParams':_config(NodeParams if NodeParams is not None else globals()['NodeParams'](),'NodeParams'),'NodeStyleParams':_config(NodeStyleParams if NodeStyleParams is not None else globals()['NodeStyleParams'](),'NodeStyleParams'),'ImageParams':_config(ImageParams if ImageParams is not None else globals()['ImageParams'](),'ImageParams'),'NodeContentParams':_config(NodeContentParams if NodeContentParams is not None else globals()['NodeContentParams'](),'NodeContentParams'),'ports':[_config(p,'Port') for p in ports],'metadata':deepcopy({} if metadata is None else metadata)}
 def Edge(id,source,target,label='',EdgeParams=None,EdgeStyleParams=None,metadata=None):
     """A declared relationship, never inferred causality or workflow execution."""
     for x in (id,source,target):_id(x)
@@ -66,14 +73,16 @@ def _table(values,kind):
     if hasattr(values,'to_dicts') and type(values).__module__.startswith('polars'):
         rows=values.to_dicts();out=[]
         for row in rows:
-            known={'id','label',*(_SCHEMA['params']['NodeParams'] if kind=='node' else ['source','target'])}
+            known={'id','label',*([*_SCHEMA['params']['NodeParams'],*_SCHEMA['params']['NodeContentParams']] if kind=='node' else ['source','target'])}
             data={k:v for k,v in row.items() if k not in known and k!='metadata'}
             metadata=row.get('metadata')
             if metadata is not None:
                 if not isinstance(metadata,dict):_fail('Prepared metadata column must contain objects or null')
                 if set(data)&set(metadata):_fail('Metadata keys conflict with supplied extra columns')
                 data.update(metadata)
-            if kind=='node':out.append(Node(row['id'],row.get('label',''),NodeParams=globals()['NodeParams'](**{k:row[k] for k in _SCHEMA['params']['NodeParams'] if k in row}),metadata=data))
+            if kind=='node':
+                geometry={k:row[k] for k in _SCHEMA['params']['NodeParams'] if k in row};content={k:row[k] for k in _SCHEMA['params']['NodeContentParams'] if k in row}
+                out.append(Node(row['id'],row.get('label',''),NodeParams=globals()['NodeParams'](**geometry) if geometry else None,NodeContentParams=globals()['NodeContentParams'](**content) if content else None,metadata=data))
             else:out.append(Edge(row['id'],row['source'],row['target'],row.get('label',''),metadata=data))
         return out
     if values is None:return []
@@ -89,7 +98,7 @@ def _positions(d,old=None):
             else:g['x'],g['y']=(i%d['LayoutParams']['columns'])*220,(i//d['LayoutParams']['columns'])*150
     return d
 def _validate(d):
-    if not isinstance(d,dict) or set(d)!={'format','version','id','title','nodes','edges','metadata',*['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']} or d['format']!='DiagramEngine' or type(d['version']) is not int or d['version']!=3:_fail('Invalid native diagram envelope')
+    if not isinstance(d,dict) or set(d)!={'format','version','id','title','nodes','edges','metadata',*['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']} or d['format']!='DiagramEngine' or type(d['version']) is not int or d['version']!=4:_fail('Invalid native diagram envelope')
     _id(d['id']);_data(d)
     if not isinstance(d['metadata'],dict):_fail('Diagram metadata must be an object')
     if not isinstance(d['title'],str):_fail('Title must be text')
@@ -99,12 +108,13 @@ def _validate(d):
     if len(json.dumps(d,allow_nan=False).encode())>10000000:_fail('Native diagram exceeds 10 MB')
     index={}
     for n in d['nodes']:
-        if not isinstance(n,dict) or set(n)!={'id','label','NodeParams','NodeStyleParams','ImageParams','ports','metadata'}:_fail('Invalid native node')
+        if not isinstance(n,dict) or set(n)!={'id','label','NodeParams','NodeStyleParams','ImageParams','NodeContentParams','ports','metadata'}:_fail('Invalid native node')
         _id(n['id']);k=_key(n['id'])
         if k in index:_fail('Duplicate node identity')
         index[k]=n
         if not isinstance(n['label'],str) or not isinstance(n['metadata'],dict) or not isinstance(n['ports'],list):_fail('Invalid node label, ports or metadata')
-        for name in ['NodeParams','NodeStyleParams','ImageParams']:_record(n[name],name)
+        for name in ['NodeParams','NodeStyleParams','ImageParams','NodeContentParams']:_record(n[name],name)
+        _semantic_node(n)
         if n['NodeParams']['x'] is None or n['NodeParams']['y'] is None:_fail('Persisted coordinates must be resolved')
         seen=set()
         for p in n['ports']:
@@ -133,11 +143,12 @@ def _validate(d):
             if port is not None:
                 p=next((p for p in index[_key(edge[role])]['ports'] if p['id']==port),None)
                 if p is None or p['direction']==('input' if role=='source' else 'output'):_fail('Unknown or incompatible endpoint port')
+    _semantic_edges(d)
     return d
 
 def Diagram(nodes=(),edges=(),id=None,title='Untitled diagram',ThemeParams=None,LayoutParams=None,EditorParams=None,InteractionParams=None,ViewportParams=None,metadata=None):
     """Create from typed elements or prepared Polars tables. No layout is rerun implicitly."""
-    d={'format':'DiagramEngine','version':3,'id':id if id is not None else 'diagram-'+uuid4().hex,'title':title,'nodes':_table(nodes,'node'),'edges':_table(edges,'edge'),'metadata':deepcopy({} if metadata is None else metadata)}
+    d={'format':'DiagramEngine','version':4,'id':id if id is not None else 'diagram-'+uuid4().hex,'title':title,'nodes':_table(nodes,'node'),'edges':_table(edges,'edge'),'metadata':deepcopy({} if metadata is None else metadata)}
     for name,value in [('ThemeParams',ThemeParams),('LayoutParams',LayoutParams),('EditorParams',EditorParams),('InteractionParams',InteractionParams),('ViewportParams',ViewportParams)]:d[name]=_config(value if value is not None else globals()[name](),name)
     return _validate(_positions(d))
 def Inspect(document,target=None,kind='node'):
@@ -149,10 +160,10 @@ def Inspect(document,target=None,kind='node'):
     if found is None:_fail('Unknown '+kind+' target')
     return found
 
-def Update(document,target=None,kind='node',label=None,title=None,source_id=None,target_id=None,NodeParams=None,NodeStyleParams=None,ImageParams=None,ports=None,EdgeParams=None,EdgeStyleParams=None,metadata=None,nodes=None,edges=None,remove_nodes=(),remove_edges=(),cascade=False,ThemeParams=None,LayoutParams=None,EditorParams=None,InteractionParams=None,ViewportParams=None):
+def Update(document,target=None,kind='node',label=None,title=None,source_id=None,target_id=None,NodeParams=None,NodeStyleParams=None,ImageParams=None,NodeContentParams=None,ports=None,EdgeParams=None,EdgeStyleParams=None,metadata=None,nodes=None,edges=None,remove_nodes=(),remove_edges=(),cascade=False,ThemeParams=None,LayoutParams=None,EditorParams=None,InteractionParams=None,ViewportParams=None):
     """Targeted immutable edit; label-only changes preserve manual geometry and ports."""
     d=Open(document);before=deepcopy(d)
-    configs=dict(NodeParams=NodeParams,NodeStyleParams=NodeStyleParams,ImageParams=ImageParams,EdgeParams=EdgeParams,EdgeStyleParams=EdgeStyleParams)
+    configs=dict(NodeParams=NodeParams,NodeStyleParams=NodeStyleParams,ImageParams=ImageParams,NodeContentParams=NodeContentParams,EdgeParams=EdgeParams,EdgeStyleParams=EdgeStyleParams)
     globalsup=dict(ThemeParams=ThemeParams,LayoutParams=LayoutParams,EditorParams=EditorParams,InteractionParams=InteractionParams,ViewportParams=ViewportParams)
     if type(cascade) is not bool:_fail('cascade must be boolean')
     if target is not None:
@@ -160,7 +171,7 @@ def Update(document,target=None,kind='node',label=None,title=None,source_id=None
         if title is not None or nodes is not None or edges is not None or remove_nodes or remove_edges or any(v is not None for v in globalsup.values()):_fail('Target edits cannot contain diagram operations')
         item=next((n for n in d[kind+'s'] if _key(n['id'])==_key(target)),None)
         if item is None:_fail('Unknown target')
-        allowed=['NodeParams','NodeStyleParams','ImageParams'] if kind=='node' else ['EdgeParams','EdgeStyleParams']
+        allowed=['NodeParams','NodeStyleParams','ImageParams','NodeContentParams'] if kind=='node' else ['EdgeParams','EdgeStyleParams']
         for name,value in configs.items():
             if value is not None:
                 if name not in allowed:_fail(name+' is incompatible with '+kind)
@@ -226,6 +237,10 @@ def _upgrade(d):
             if isinstance(e,dict) and isinstance(e.get('EdgeParams'),dict):
                 for k in ['label_offset_x','label_offset_y']:e['EdgeParams'].setdefault(k,0)
         d['version']=3
+    if isinstance(d,dict) and d.get('format')=='DiagramEngine' and d.get('version')==3:
+        for n in d.get('nodes',[]):
+            if isinstance(n,dict):n.setdefault('NodeContentParams',asdict(globals()['NodeContentParams']()))
+        d['version']=4
     return d
 
 def Open(source):
@@ -273,7 +288,7 @@ def Code(document,language='python',mode='concise'):
     for n in d['nodes']:
         fields=[pair('id',n['id'])]
         if full or n['label']:fields.append(pair('label',n['label']))
-        config(fields,['NodeParams','NodeStyleParams','ImageParams'],n)
+        config(fields,['NodeParams','NodeStyleParams','ImageParams','NodeContentParams'],n)
         if full or n['ports']:fields.append('ports'+eq+('[' if language=='python' else 'list(')+', '.join(param('Port',p) for p in n['ports'])+(']' if language=='python' else ')'))
         if full or n['metadata']:fields.append(pair('metadata',n['metadata']))
         nodes.append(call('Node',fields))
@@ -302,12 +317,16 @@ def Render(document,assets=True,mode="author"):
     if type(assets) is not bool:_fail('assets must be boolean')
     raw=json.dumps(Open(document),ensure_ascii=True,allow_nan=False).replace('<','\\u003c')
     return ComponentHTML('<section class="diagramengine-embed">'+(str(Assets()) if assets else '')+'<div data-de-mount></div><script type="application/json" data-de-value>'+raw+'</script><script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");if(!globalThis.DiagramEngineRuntime)throw Error("Load DiagramEngine Assets first");DiagramEngineRuntime.mount(w.querySelector("[data-de-mount]"),DiagramEngineRuntime.parseJSON(w.querySelector("[data-de-value]").textContent),{mode:'+json.dumps(mode)+'});})();</script></section>')
-def Export(document,path,format=None,mode="author"):
+def Export(document,path,format=None,mode="author",node="node",timeout=60):
     """Native JSON, editable PowerPoint, standalone HTML and readable code. Browser supplies SVG/PNG."""
     if mode not in ('author','reader'):_fail('mode must be author or reader')
     d=Open(document);fmt=format or Path(path).suffix.lower().lstrip('.')
     if mode!='author' and fmt!='html':_fail('mode applies only to HTML presentation; native/code exports preserve the canonical document')
     if fmt=='json':return Save(d,path)
+    if fmt in ('mermaid','mmd','dot','drawio','xml'):
+        fmt={'mmd':'mermaid','xml':'drawio'}.get(fmt,fmt)
+        raw=_kernel({'operation':'export','document':d,'format':fmt},node,timeout)
+        Path(path).write_text(raw,encoding='utf8');return str(path)
     if fmt=='pptx':
         from .pptx import export_pptx
         result=export_pptx(d,path)
@@ -318,8 +337,61 @@ def Export(document,path,format=None,mode="author"):
     elif fmt=='svg':_fail('SVG is a browser export: Render, then Export > svg or component.Export(\'svg\')')
     else:_fail('Export format is json, html, pptx, svg, python or r; PNG is a browser operation')
     Path(path).write_text(raw,encoding='utf8');return str(path)
+def _kernel(request, node="node", timeout=60):
+    import subprocess, shutil
+    if type(node) is not str or not node:_fail('node must name a Node.js18+ executable')
+    if type(timeout) not in (int,float) or not math.isfinite(timeout) or timeout<=0:_fail('timeout must be positive seconds')
+    executable=shutil.which(node)
+    if executable is None:_fail('This operation requires Node.js18+; set node to its executable path')
+    payload=json.dumps(request,allow_nan=False)
+    try:
+        result=subprocess.run([executable,str(files(__package__).joinpath('assets/kernel.mjs'))],input=payload,capture_output=True,text=True,encoding='utf8',timeout=timeout)
+    except (OSError,subprocess.TimeoutExpired) as e:_fail('Native process failed: '+str(e))
+    if result.returncode:_fail('Native operation refused: '+result.stderr[:2000])
+    return json.loads(result.stdout)
+
+def Arrange(document, ids=None, fixed=(), LayoutParams=None, node="node", timeout=60):
+    """Explicit compound/Dagre/grid layout; return a detached native diagram.
+
+    elk-layered includes nested groups and cross-hierarchy connections. Selected
+    and fixed IDs must be siblings. Node.js18+ is needed only for host Arrange.
+    Save/Open never arrange. Browser Layout runs the same solver directly.
+    """
+    d=Open(document)
+    if LayoutParams is not None:d['LayoutParams']=_config(LayoutParams,'LayoutParams')
+    if ids is not None and not isinstance(ids,(list,tuple)):_fail('ids must be an explicit sequence')
+    if not isinstance(fixed,(list,tuple)):_fail('fixed must be an explicit sequence')
+    return Open(_kernel({'operation':'arrange','document':d,'ids':ids,'fixed':list(fixed)},node,timeout))
+
+def Import(path, format=None, preserve=True, node="node", timeout=60):
+    """Import a supported literal Mermaid flowchart, directed DOT or uncompressed
+    single-page drawio file. Unknown syntax refuses. Node.js18+ is required.
+
+    Exact native companions restore all identities/values only while the external
+    body hash still matches. preserve=False explicitly imports supported external
+    structure instead, with string identities and no inferred scientific metadata.
+    """
+    if type(preserve) is not bool:_fail('preserve must be boolean')
+    fmt=format or {'.mmd':'mermaid','.mermaid':'mermaid','.dot':'dot','.drawio':'drawio','.xml':'drawio'}.get(Path(path).suffix.lower())
+    return Open(_kernel({'operation':'import','text':Path(path).read_text(encoding='utf8'),'format':fmt,'preserve':preserve},node,timeout))
+
 def Discover(operation=None):
-    names=[*list(_PARAMS),'Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export']
+    names=[*list(_PARAMS),'Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Arrange','Import']
     if operation is not None and operation not in names:_fail('Unknown public operation')
     return {n:str(inspect.signature(globals()[n])) for n in names if operation is None or n==operation}
 __all__=[*Discover(),'Discover']
+
+# Semantic kinds add explicit, bounded structural meaning; no workflow execution.
+def _semantic_node(n):
+    c=n['NodeContentParams'];kind=c['kind'];shape=n['NodeParams']['shape']
+    if kind=='plain' and any(c[k] for k in ['details','footer','stereotype']):_fail('Technical content requires an explicit semantic kind')
+    if kind!='plain':
+        wanted='ellipse' if kind in ('bpmn-start','bpmn-end') else 'diamond' if kind=='bpmn-gateway' else None
+        if wanted and shape!=wanted or not wanted and shape not in ('rectangle','roundrect'):_fail('Semantic kind is incompatible with node shape')
+        if wanted and any(c[k] for k in ['details','footer','stereotype']):_fail('Event and gateway bodies cannot contain compartments')
+        if kind in ('bpmn-start','bpmn-end') and n['NodeParams']['width']!=n['NodeParams']['height']:_fail('BPMN events require equal width and height')
+def _semantic_edges(d):
+    kinds={_key(n['id']):n['NodeContentParams']['kind'] for n in d['nodes']}
+    for e in d['edges']:
+        a,b=kinds[_key(e['source'])],kinds[_key(e['target'])]
+        if a=='bpmn-end' or b=='bpmn-start' or (a=='bpmn-start' or b=='bpmn-end') and e['EdgeParams']['direction']!='directed':_fail('BPMN end cannot have outgoing links; start cannot have incoming links')

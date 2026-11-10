@@ -1,0 +1,38 @@
+"""Explicit workspace CLI and optional official MCP stdio adapter."""
+import argparse,json,sys
+from pathlib import Path
+from . import Open,Inspect,Arrange,LayoutParams,Import,Export,Code
+from .agent import workspace_path
+
+def main():
+    p=argparse.ArgumentParser(prog='python -m diagramengine');p.add_argument('--workspace',required=True,type=Path)
+    commands=p.add_subparsers(dest='command',required=True)
+    commands.add_parser('mcp',help='Run the optional official MCP stdio adapter')
+    for name in ['inspect','validate','code']:
+        c=commands.add_parser(name);c.add_argument('input')
+        if name=='code':c.add_argument('--language',choices=['r','python'],default='python');c.add_argument('--mode',choices=['concise','complete'],default='concise')
+    for name in ['arrange','import','export']:
+        c=commands.add_parser(name);c.add_argument('input');c.add_argument('output')
+        if name=='arrange':c.add_argument('--algorithm',choices=['dagre','grid','elk-layered'],default='elk-layered');c.add_argument('--direction',choices=['LR','RL','TB','BT'],default='LR')
+        else:c.add_argument('--format',required=True)
+    args=p.parse_args()
+    try:
+        if args.command=='mcp':
+            from .agent import server
+            server(args.workspace).run(transport='stdio');return
+        source=workspace_path(args.workspace,args.input)
+        if args.command=='import':
+            value=Import(source,args.format);Export(value,workspace_path(args.workspace,args.output),'json');result={'imported':True,'output':args.output}
+        else:
+            d=Open(source)
+            if args.command=='inspect':result=Inspect(d)
+            elif args.command=='validate':result={'valid':True,'nodes':len(d['nodes']),'edges':len(d['edges'])}
+            elif args.command=='code':result={'code':Code(d,args.language,args.mode)}
+            elif args.command=='arrange':
+                value=Arrange(d,LayoutParams=LayoutParams(algorithm=args.algorithm,direction=args.direction));Export(value,workspace_path(args.workspace,args.output),'json');result={'arranged':True,'output':args.output}
+            else:Export(d,workspace_path(args.workspace,args.output),args.format);result={'exported':True,'output':args.output}
+        print(json.dumps(result,ensure_ascii=True,allow_nan=False))
+    except Exception as e:
+        print(json.dumps({'error':str(e)},ensure_ascii=True),file=sys.stderr);raise SystemExit(1)
+
+if __name__=='__main__':main()
