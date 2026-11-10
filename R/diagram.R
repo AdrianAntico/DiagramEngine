@@ -95,6 +95,17 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
  }
  d
 }
+# One private, bounded exact-byte validation witness, not a caller certificate.
+# A serialized snapshot also detects by-reference mutation (e.g. setattr); it
+# never shares the caller list. Bytes include signed zero, types and attributes.
+.de_checked <- local({
+ previous <- NULL
+ function(value,remember=FALSE){
+  bytes <- serialize(value,NULL,version=3)
+  if(remember){previous <<- bytes;return(value)}
+  !is.null(previous)&&identical(bytes,previous)
+ }
+})
 .de_validate <- function(d) {
  expected <- c("format","version","id","title","nodes","edges","metadata","ThemeParams","LayoutParams","EditorParams","InteractionParams","ViewportParams")
  .de_data(d)
@@ -137,7 +148,7 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
  }
  .de_validate_port_connections(d,index)
  .de_semantic_edges(d)
- d
+ .de_checked(d,remember=TRUE)
 }
 Diagram <- function(nodes=list(),edges=list(),id=NULL,title="Untitled diagram",ThemeParams=NULL,LayoutParams=NULL,EditorParams=NULL,InteractionParams=NULL,ViewportParams=NULL,metadata=NULL) {
  if(is.null(id))id <- basename(tempfile("diagram-"))
@@ -194,7 +205,7 @@ Update <- function(document,target=NULL,kind="node",label=NULL,title=NULL,source
  if(!is.null(target)&&is.null(NodeParams)&&is.null(NodeContentParams)&&is.null(ports)&&is.null(source_id)&&is.null(target_id)&&is.null(EdgeParams)) {
   .de_data(item)
   if(!is.character(item$label)||length(item$label)!=1L||is.null(names(item$metadata))).de_fail("Invalid label or metadata")
-  return(d)
+  return(.de_checked(d,remember=TRUE))
  }
  .de_validate(.de_positions(d,before))
 }
@@ -208,16 +219,20 @@ Rename <- function(document,target,new_id,kind="node") {
  }
  .de_validate(d)
 }
+.de_number <- function(x){if(x==0&&1/x == -Inf)"-0.0" else trimws(formatC(x,digits=17,format="g"))}
 .de_json <- function(d){
  # Cache repeated keys/string literals per serialization. Numeric formatting stays
  # at 17 significant digits; jsonlite's shorter numeric output is not substituted.
+ records <- new.env(hash=TRUE,parent=emptyenv())
  strings <- new.env(hash=TRUE,parent=emptyenv())
  quote <- function(x){if(nchar(x,type="bytes")>1024L)return(as.character(jsonlite::toJSON(x,auto_unbox=TRUE)));k <- if(Encoding(x)=="UTF-8")paste0("u",paste(as.integer(charToRaw(enc2utf8(x))),collapse=",")) else paste0("s",x);v <- strings[[k]];if(is.null(v)){v <- as.character(jsonlite::toJSON(x,auto_unbox=TRUE));strings[[k]] <- v};v}
- encode <- function(x){
+ encode <- function(x,role=""){
+  cacheable <- role %in% names(.de_schema()$params)
+  if(cacheable){previous <- records[[role]];if(!is.null(previous)&&identical(x,previous$value,num.eq=FALSE,single.NA=FALSE,attrib.as.set=FALSE))return(previous$json)}
   if(is.null(x))return("null")
-  if(is.list(x)){n <- names(x);named <- !is.null(n);parts <- vapply(seq_along(x),function(i)paste0(if(named)paste0(quote(n[i]),":") else "",encode(x[[i]])),character(1));return(paste0(if(named)"{" else "[",paste(parts,collapse=","),if(named)"}" else "]"))}
+  if(is.list(x)){n <- names(x);named <- !is.null(n);parts <- vapply(seq_along(x),function(i)paste0(if(named)paste0(quote(n[i]),":") else "",encode(x[[i]],if(named)n[i] else "")),character(1));json <- paste0(if(named)"{" else "[",paste(parts,collapse=","),if(named)"}" else "]");if(cacheable)records[[role]] <- list(value=x,json=json);return(json)}
   if(length(x)!=1L).de_fail("Use lists for JSON arrays; scalar metadata only outside lists")
-  if(is.numeric(x))return(trimws(formatC(x,digits=17,format="g")))
+  if(is.numeric(x))return(.de_number(x))
   if(is.logical(x))return(if(x)"true" else "false")
   quote(x)
  }
@@ -237,7 +252,7 @@ Save <- function(document,path){writeLines(enc2utf8(.de_json(Open(document))),pa
  if(is.list(d)&&identical(d$format,"DiagramEngine")&&is.numeric(d$version)&&length(d$version)==1L&&d$version==3){d$nodes <- lapply(d$nodes,function(n){if(is.list(n)&&!"NodeContentParams" %in% names(n))n$NodeContentParams <- .de_config(DiagramEngine::NodeContentParams(),"NodeContentParams");n});d$version <- 4L}
  if(is.list(d)&&identical(d$format,"DiagramEngine")&&is.numeric(d$version)&&length(d$version)==1L&&d$version==4){d$nodes <- lapply(d$nodes,function(n){if(is.list(n)&&is.list(n$ports))n$ports <- lapply(n$ports,function(p){if(is.list(p))for(k in c("value_type","max_connections"))if(!k %in% names(p))p[k] <- list(.de_schema()$params$Port[[k]]$default);p});n});d$version <- 5L};d
 }
-Open <- function(source){if(is.list(source))return(.de_validate(.de_upgrade(source)));if(!is.character(source)||length(source)!=1L||!file.exists(source)).de_fail("Open requires a native value or existing file");.de_validate(.de_upgrade(jsonlite::fromJSON(paste(readLines(source,encoding="UTF-8",warn=FALSE),collapse="\n"),simplifyVector=FALSE)))}
+Open <- function(source){if(is.list(source)){if(.de_checked(source))return(source);return(.de_validate(.de_upgrade(source)))};if(!is.character(source)||length(source)!=1L||!file.exists(source)).de_fail("Open requires a native value or existing file");.de_validate(.de_upgrade(jsonlite::fromJSON(paste(readLines(source,encoding="UTF-8",warn=FALSE),collapse="\n"),simplifyVector=FALSE)))}
 .de_literal <- function(v,language) {
  if(is.null(v))return(if(language=="python")"None" else "NULL")
  if(is.list(v)) {
@@ -246,7 +261,7 @@ Open <- function(source){if(is.list(source))return(.de_validate(.de_upgrade(sour
   return(paste0(if(named&&!length(v))"structure(list(), names=character())" else "list(",paste(vapply(seq_along(v),function(i)paste0(if(named)paste0(.de_literal(names[[i]],language)," = ") else "",.de_literal(v[[i]],language)),character(1)),collapse=", "),if(named&&!length(v))"" else ")"))
  }
  if(is.logical(v))return(if(language=="python")if(v)"True" else "False" else if(v)"TRUE" else "FALSE")
- if(is.numeric(v))return(trimws(formatC(v,digits=17,format="g")))
+ if(is.numeric(v))return(.de_number(v))
  raw <- gsub(paste0(intToUtf8(92),"/"),"/",as.character(jsonlite::toJSON(v,auto_unbox=TRUE,digits=NA)),fixed=TRUE)
  paste(vapply(utf8ToInt(enc2utf8(raw)),function(cp)if(cp<128L)intToUtf8(cp) else paste0(intToUtf8(92),if(cp<=65535L)paste0("u",sprintf("%04x",cp)) else paste0("U",sprintf("%08x",cp))),character(1)),collapse="")
 }
@@ -256,7 +271,7 @@ Code <- function(document,language="r",mode="concise") {
  if(!is.character(mode)||length(mode)!=1L||!mode %in% c("concise","complete")).de_fail("Code mode is concise or complete")
  full <- mode=="complete";eq <- if(language=="python")"=" else " = "
  pair <- function(k,v)paste0(k,eq,.de_literal(v,language))
- param <- function(name,value){fields <- names(value);if(!full)fields <- fields[vapply(fields,function(k)isTRUE(.de_schema()$params[[name]][[k]]$required)||!isTRUE(all.equal(value[[k]],.de_schema()$params[[name]][[k]]$default,tolerance=0,check.attributes=FALSE)),logical(1))];if(!length(fields))return(NULL);paste0(name,"(",paste(vapply(fields,function(k)pair(k,value[[k]]),character(1)),collapse=", "),")")}
+ param <- function(name,value){fields <- names(value);if(!full)fields <- fields[vapply(fields,function(k)isTRUE(.de_schema()$params[[name]][[k]]$required)||!identical(value[[k]],.de_schema()$params[[name]][[k]]$default,num.eq=FALSE),logical(1))];if(!length(fields))return(NULL);paste0(name,"(",paste(vapply(fields,function(k)pair(k,value[[k]]),character(1)),collapse=", "),")")}
  configs <- function(fields,names,value){for(name in names){rendered <- param(name,value[[name]]);if(!is.null(rendered))fields <- c(fields,paste0(name,eq,rendered))};fields}
  seq <- function(x)paste0(if(language=="python")"[" else "list(",if(length(x))paste0("\n    ",paste(x,collapse=",\n    "),"\n  ") else "",if(language=="python")"]" else ")")
  call <- function(name,fields){line <- paste0(name,"(",paste(fields,collapse=", "),")");if(nchar(line)<=110L)line else paste0(name,"(\n      ",paste(fields,collapse=",\n      "),"\n    )")}
