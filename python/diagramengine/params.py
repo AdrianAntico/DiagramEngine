@@ -55,6 +55,7 @@ class ImageParams:
 
 @dataclass(frozen=True)
 class Port:
+    'Named attachment. Nonempty value_type values must match across an edge. max_connections counts distinct incident edges: None is unlimited, zero blocks this named port. Default node attachments are separate and untyped.'
     id: str
     side: Literal['left', 'right', 'top', 'bottom'] = 'right'
     offset: float = 0.5

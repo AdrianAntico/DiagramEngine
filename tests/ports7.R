@@ -1,4 +1,4 @@
-﻿.libPaths(c(Sys.getenv("DIAGRAMENGINE_R_LIBRARY"),.libPaths()));library(DiagramEngine)
+.libPaths(c(Sys.getenv("DIAGRAMENGINE_R_LIBRARY"),.libPaths()));library(DiagramEngine)
 refuse <- function(expr)stopifnot(inherits(tryCatch({force(expr);NULL},error=identity),"error"))
 d <- Diagram(list(Node(1,"Producer",ports=list(Port("out",direction="output",value_type="Observation",max_connections=1)),metadata=list(ulp=1.0000000000000002,zero="-0")),Node("1","Consumer",NodeContentParams=NodeContentParams(kind="uml-component",details="Prepared input"),ports=list(Port("in",side="left",direction="input",value_type="Observation",max_connections=1)))),list(Edge("link",1,"1",EdgeParams=EdgeParams(source_port="out",target_port="in"))),id="ports7")
 original <- serialize(d,NULL)

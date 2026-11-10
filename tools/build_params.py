@@ -6,6 +6,7 @@ py=['"""Typed public configuration generated from schema.json by tools/build_par
 r=[]
 for name,fields in schema['params'].items():
  py+=['@dataclass(frozen=True)','class '+name+':']
+ if name=='Port':py+=['    '+repr('Named attachment. Nonempty value_type values must match across an edge. max_connections counts distinct incident edges: None is unlimited, zero blocks this named port. Default node attachments are separate and untyped.')]
  args=[]
  for key,spec in fields.items():
   typ={'number':'float','integer':'int','boolean':'bool','id':'str | int','string':'str','font':'str','image':'str','color':'str','port':'str'}[spec['type']]

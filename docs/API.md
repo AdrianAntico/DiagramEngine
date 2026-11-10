@@ -86,8 +86,10 @@ ImageParams(src: str = '', alt: str = '', fit: Literal['contain', 'cover'] = 'co
 ## Port
 
 ```python
-Port(id: str, side: Literal['left', 'right', 'top', 'bottom'] = 'right', offset: float = 0.5, label: str = '', direction: Literal['input', 'output', 'both'] = 'both') -> None
+Port(id: str, side: Literal['left', 'right', 'top', 'bottom'] = 'right', offset: float = 0.5, label: str = '', direction: Literal['input', 'output', 'both'] = 'both', value_type: str = '', max_connections: int | None = None) -> None
 ```
+
+Named ports constrain attachment roles. Literal nonempty `value_type` values must match across a connection. `max_connections=None` (R `NULL`) is unlimited; zero blocks the named port; one self-loop using the same port counts as one incident edge. Default node connections remain a separate, explicitly untyped choice. Browser connection controls reject mismatches and exhausted ports before creating an edge. Prepared Polars/data.table `ports` list columns accept the same named record fields.
 
 | Field | Type | Default | Choices / bounds |
 |---|---|---|---|
@@ -96,6 +98,8 @@ Port(id: str, side: Literal['left', 'right', 'top', 'bottom'] = 'right', offset:
 | `offset` | number | `0.5` | 0 / 1 |
 | `label` | string | `` |  |
 | `direction` | string | `both` | input, output, both |
+| `value_type` | string | `` |  |
+| `max_connections` | integer or null | `None` | 0 / 10000 |
 
 ## ThemeParams
 
@@ -180,12 +184,12 @@ ViewportParams(x: float = 0, y: float = 0, zoom: float = 1) -> None
 ## NodeContentParams
 
 ```python
-NodeContentParams(kind: Literal['plain', 'uml-class', 'erd-entity', 'service', 'bpmn-task', 'bpmn-start', 'bpmn-end', 'bpmn-gateway'] = 'plain', details: str = '', footer: str = '', stereotype: str = '') -> None
+NodeContentParams(kind: Literal['plain', 'uml-class', 'uml-component', 'erd-entity', 'service', 'bpmn-task', 'bpmn-start', 'bpmn-end', 'bpmn-gateway'] = 'plain', details: str = '', footer: str = '', stereotype: str = '') -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
 |---|---|---|---|
-| `kind` | string | `plain` | plain, uml-class, erd-entity, service, bpmn-task, bpmn-start, bpmn-end, bpmn-gateway |
+| `kind` | string | `plain` | plain, uml-class, uml-component, erd-entity, service, bpmn-task, bpmn-start, bpmn-end, bpmn-gateway |
 | `details` | string | `` |  |
 | `footer` | string | `` |  |
 | `stereotype` | string | `` |  |

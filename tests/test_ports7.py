@@ -1,4 +1,4 @@
-﻿import unittest,copy,tempfile,json
+import unittest,copy,tempfile,json
 from pathlib import Path
 from diagramengine import *
 class DeclaredPorts7(unittest.TestCase):

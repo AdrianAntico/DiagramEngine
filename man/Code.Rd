@@ -9,4 +9,3 @@
 \item{mode}{Source mode: concise omits equal defaults; complete emits every persistent field. Both reconstruct the native document.}
 }
 \value{A typed configuration, native diagram, detached inspection, readable code, HTML or output path according to the operation. Update is immutable in R and Python.}
-

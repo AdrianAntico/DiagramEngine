@@ -16,4 +16,3 @@
 \item{metadata}{Named list of supplied finite JSON metadata; use lists for arrays.}
 }
 \value{A typed configuration, native diagram, detached inspection, readable code, HTML or output path according to the operation. Update is immutable in R and Python.}
-

@@ -8,6 +8,7 @@ schema=json.loads(files('diagramengine').joinpath('assets/schema.json').read_tex
 lines=['# Public API','', 'Discover returns actual installed signatures. Python imports diagramengine; R uses library(DiagramEngine). Named configuration records replace the specified complete configuration.','']
 for name,signature in de.Discover().items():
     lines+=['## '+name,'','```python',name+signature,'```','']
+    if name=='Port':lines+=['Named ports constrain attachment roles. Literal nonempty `value_type` values must match across a connection. `max_connections=None` (R `NULL`) is unlimited; zero blocks the named port; one self-loop using the same port counts as one incident edge. Default node connections remain a separate, explicitly untyped choice. Browser connection controls reject mismatches and exhausted ports before creating an edge. Prepared Polars/data.table `ports` list columns accept the same named record fields.','']
     if name=='Export':lines+=['Host formats: JSON, HTML, editable PowerPoint (`pptx`), readable R/Python, Mermaid, Graphviz DOT and uncompressed draw.io XML. Browser-only SVG/PNG. Arrange and interchange require Node.js 18+ on the host. R PowerPoint needs optional `zip`; see [PowerPoint fidelity](POWERPOINT.md).','']
     if name in schema['params']:
         lines+=['| Field | Type | Default | Choices / bounds |','|---|---|---|---|']

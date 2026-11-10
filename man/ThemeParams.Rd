@@ -15,4 +15,3 @@
 \item{selection_color}{Typed selection color value. See docs/API.md and schema.json for choices and bounds.}
 }
 \value{A typed configuration, native diagram, detached inspection, readable code, HTML or output path according to the operation. Update is immutable in R and Python.}
-
