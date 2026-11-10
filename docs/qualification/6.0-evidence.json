@@ -1,0 +1,1036 @@
+{
+  "python": {
+    "tests": 46,
+    "failures": 0,
+    "installedWheelSha256": "fa98e5da9f739912f0ce7ce89380fbf3a5618b97a03fa90953ebe8b99893d1e7",
+    "runtimeSource": "14117a8f3e9f24c036388ee49cad1a82e4531969"
+  },
+  "r": {
+    "source": "ada6129572ff73ebf1b40eb4502eb66cc4bf76c9",
+    "scripts": [
+      {
+        "test": "authoring2.R",
+        "exit": 0
+      },
+      {
+        "test": "codegen3.R",
+        "exit": 0
+      },
+      {
+        "test": "content6.R",
+        "exit": 0
+      },
+      {
+        "test": "export4.R",
+        "exit": 0
+      },
+      {
+        "test": "layout6.R",
+        "exit": 0
+      },
+      {
+        "test": "native.R",
+        "exit": 0
+      },
+      {
+        "test": "performance_pptx.R",
+        "exit": 0
+      },
+      {
+        "test": "reader51.R",
+        "exit": 0
+      },
+      {
+        "test": "routes5.R",
+        "exit": 0
+      },
+      {
+        "test": "routes51.R",
+        "exit": 0
+      },
+      {
+        "test": "serialization6.R",
+        "exit": 0
+      }
+    ],
+    "library": "Own package installed from immutable source archive; existing Windows R 4.5.2 dependencies reused"
+  },
+  "sharedUnitModules": [
+    "model",
+    "model5",
+    "model51",
+    "model52",
+    "layout6",
+    "interchange6"
+  ],
+  "interchangeAssertions": 42,
+  "pythonBindingCount": 11,
+  "rBodyFormalBindings": 45,
+  "pairedAssets": 5,
+  "browserGallery": [
+    {
+      "name": "architecture",
+      "language": "python",
+      "width": 1440,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 9,
+        "edges": 5,
+        "expectedNodes": 9,
+        "expectedEdges": 5,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "architecture",
+      "language": "python",
+      "width": 768,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 9,
+        "edges": 5,
+        "expectedNodes": 9,
+        "expectedEdges": 5,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "architecture",
+      "language": "python",
+      "width": 390,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 9,
+        "edges": 5,
+        "expectedNodes": 9,
+        "expectedEdges": 5,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "architecture",
+      "language": "python",
+      "selected": {
+        "typedId": "source",
+        "unchanged": true
+      }
+    },
+    {
+      "name": "architecture",
+      "language": "r",
+      "width": 1440,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 9,
+        "edges": 5,
+        "expectedNodes": 9,
+        "expectedEdges": 5,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "architecture",
+      "language": "r",
+      "width": 768,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 9,
+        "edges": 5,
+        "expectedNodes": 9,
+        "expectedEdges": 5,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "architecture",
+      "language": "r",
+      "width": 390,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 9,
+        "edges": 5,
+        "expectedNodes": 9,
+        "expectedEdges": 5,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "architecture",
+      "language": "r",
+      "selected": {
+        "typedId": "source",
+        "unchanged": true
+      }
+    },
+    {
+      "name": "process",
+      "language": "python",
+      "width": 1440,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 9,
+        "edges": 7,
+        "expectedNodes": 9,
+        "expectedEdges": 7,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "process",
+      "language": "python",
+      "width": 768,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 9,
+        "edges": 7,
+        "expectedNodes": 9,
+        "expectedEdges": 7,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "process",
+      "language": "python",
+      "width": 390,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 9,
+        "edges": 7,
+        "expectedNodes": 9,
+        "expectedEdges": 7,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "process",
+      "language": "python",
+      "selected": {
+        "typedId": "start",
+        "unchanged": true
+      }
+    },
+    {
+      "name": "process",
+      "language": "r",
+      "width": 1440,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 9,
+        "edges": 7,
+        "expectedNodes": 9,
+        "expectedEdges": 7,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "process",
+      "language": "r",
+      "width": 768,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 9,
+        "edges": 7,
+        "expectedNodes": 9,
+        "expectedEdges": 7,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "process",
+      "language": "r",
+      "width": 390,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 9,
+        "edges": 7,
+        "expectedNodes": 9,
+        "expectedEdges": 7,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "process",
+      "language": "r",
+      "selected": {
+        "typedId": "start",
+        "unchanged": true
+      }
+    },
+    {
+      "name": "hierarchy",
+      "language": "python",
+      "width": 1440,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 6,
+        "edges": 4,
+        "expectedNodes": 6,
+        "expectedEdges": 4,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "hierarchy",
+      "language": "python",
+      "width": 768,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 6,
+        "edges": 4,
+        "expectedNodes": 6,
+        "expectedEdges": 4,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "hierarchy",
+      "language": "python",
+      "width": 390,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 6,
+        "edges": 4,
+        "expectedNodes": 6,
+        "expectedEdges": 4,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "hierarchy",
+      "language": "python",
+      "selected": {
+        "typedId": "document",
+        "unchanged": true
+      }
+    },
+    {
+      "name": "hierarchy",
+      "language": "r",
+      "width": 1440,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 6,
+        "edges": 4,
+        "expectedNodes": 6,
+        "expectedEdges": 4,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "hierarchy",
+      "language": "r",
+      "width": 768,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 6,
+        "edges": 4,
+        "expectedNodes": 6,
+        "expectedEdges": 4,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "hierarchy",
+      "language": "r",
+      "width": 390,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 6,
+        "edges": 4,
+        "expectedNodes": 6,
+        "expectedEdges": 4,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "hierarchy",
+      "language": "r",
+      "selected": {
+        "typedId": "document",
+        "unchanged": true
+      }
+    },
+    {
+      "name": "scientific",
+      "language": "python",
+      "width": 1440,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 6,
+        "edges": 4,
+        "expectedNodes": 6,
+        "expectedEdges": 4,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "scientific",
+      "language": "python",
+      "width": 768,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 6,
+        "edges": 4,
+        "expectedNodes": 6,
+        "expectedEdges": 4,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "scientific",
+      "language": "python",
+      "width": 390,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 6,
+        "edges": 4,
+        "expectedNodes": 6,
+        "expectedEdges": 4,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "scientific",
+      "language": "python",
+      "selected": {
+        "typedId": 1,
+        "unchanged": true
+      }
+    },
+    {
+      "name": "scientific",
+      "language": "r",
+      "width": 1440,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 6,
+        "edges": 4,
+        "expectedNodes": 6,
+        "expectedEdges": 4,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "scientific",
+      "language": "r",
+      "width": 768,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 6,
+        "edges": 4,
+        "expectedNodes": 6,
+        "expectedEdges": 4,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "scientific",
+      "language": "r",
+      "width": 390,
+      "state": {
+        "same": true,
+        "exact": true,
+        "overflow": false,
+        "nodes": 6,
+        "edges": 4,
+        "expectedNodes": 6,
+        "expectedEdges": 4,
+        "authorTools": false
+      }
+    },
+    {
+      "name": "scientific",
+      "language": "r",
+      "selected": {
+        "typedId": 1,
+        "unchanged": true
+      }
+    }
+  ],
+  "browserWorker": [
+    {
+      "sameFlow": true,
+      "busyRefuses": true,
+      "staleRefuses": true,
+      "readerTransitionRefuses": true,
+      "destroyCancels": true
+    },
+    {
+      "blockedWorkerRefuses": true,
+      "noMainThreadFallback": true,
+      "exactDocument": true,
+      "sameFlow": true,
+      "retryResourcesReleased": true,
+      "messages": [
+        "Error: DIAGRAMENGINE: Compound-layout worker failed; check worker-src CSP: worker unavailable or blocked",
+        "Error: DIAGRAMENGINE: Compound-layout worker failed; check worker-src CSP: worker unavailable or blocked"
+      ]
+    }
+  ],
+  "browserPerformanceMilliseconds": [
+    {
+      "size": 50,
+      "svgTimes": [
+        9.099999904632568,
+        7.099999904632568,
+        7
+      ],
+      "updates20": 182.80000019073486,
+      "sameInstance": true,
+      "unchangedDOM": true,
+      "physicalDragWall": 7132,
+      "layout": {
+        "solveAndModel": 210,
+        "maxEventLoopGap": 39.69999980926514,
+        "ticks": 10,
+        "sameInstance": true,
+        "exactValues": true
+      }
+    },
+    {
+      "size": 250,
+      "svgTimes": [
+        26.90000009536743,
+        26.399999618530273,
+        32.59999990463257
+      ],
+      "updates20": 716.0999999046326,
+      "sameInstance": true,
+      "unchangedDOM": true,
+      "physicalDragWall": 5307,
+      "layout": {
+        "solveAndModel": 360.30000019073486,
+        "maxEventLoopGap": 60.40000009536743,
+        "ticks": 17,
+        "sameInstance": true,
+        "exactValues": true
+      }
+    },
+    {
+      "size": 1000,
+      "svgTimes": [
+        109.7000002861023,
+        159.90000009536743,
+        105.40000009536743
+      ],
+      "updates20": 2648.5,
+      "sameInstance": true,
+      "unchangedDOM": true,
+      "physicalDragWall": 7589,
+      "layout": {
+        "solveAndModel": 874,
+        "maxEventLoopGap": 296.2999997138977,
+        "ticks": 23,
+        "sameInstance": true,
+        "exactValues": true
+      }
+    }
+  ],
+  "hostPythonSeconds": [
+    {
+      "nodes": 50,
+      "edges": 47,
+      "construct": 0.008871799800544977,
+      "html": 0.02365619968622923,
+      "updates20": 0.20680319983512163,
+      "save": 0.00871940003708005,
+      "open": 0.011160799767822027,
+      "nativeExact": true,
+      "sourceSha256": "62a8960221924b8583017fe536749c98adcda93d3502b67268656f5eb44246ac"
+    },
+    {
+      "nodes": 250,
+      "edges": 237,
+      "construct": 0.040648399852216244,
+      "html": 0.06689630029723048,
+      "updates20": 1.0196161000058055,
+      "save": 0.039522099774330854,
+      "open": 0.027315299957990646,
+      "nativeExact": true,
+      "sourceSha256": "62b7524d5a08963d785330c42fc5acbaef9eb82037c70279db36b4780551578c"
+    },
+    {
+      "nodes": 1000,
+      "edges": 950,
+      "construct": 0.1592622003518045,
+      "html": 0.22684190003201365,
+      "updates20": 4.068501099944115,
+      "save": 0.1581476000137627,
+      "open": 0.0960431001149118,
+      "nativeExact": true,
+      "sourceSha256": "6a994745dcb74df890e599f6147607a60fe72a975d07e95f43a65bf7ce6e5299"
+    }
+  ],
+  "hostRSeconds": [
+    {
+      "nodes": 50,
+      "edges": 47,
+      "construct": 0.03,
+      "html": 0.33,
+      "updates20": 0.29,
+      "save": 0.12,
+      "open": 0.02,
+      "nativeExact": true
+    },
+    {
+      "nodes": 250,
+      "edges": 237,
+      "construct": 0.12,
+      "html": 0.72,
+      "updates20": 1.53,
+      "save": 0.58,
+      "open": 0.1,
+      "nativeExact": true
+    },
+    {
+      "nodes": 1000,
+      "edges": 950,
+      "construct": 0.55,
+      "html": 2.71,
+      "updates20": 6.3,
+      "save": 2.31,
+      "open": 0.38,
+      "nativeExact": true
+    }
+  ],
+  "publicHostAdapter": [
+    {
+      "language": "python",
+      "updated": {
+        "same": true,
+        "other": true,
+        "reader": true,
+        "ulp": 1.0000000000000002
+      },
+      "design": {
+        "theme": "dark",
+        "fill": "#345678",
+        "same": true
+      },
+      "printed": {
+        "roots": 2,
+        "refs": 14,
+        "duplicateIds": false
+      },
+      "restore": {
+        "nativeExact": true,
+        "reader": true
+      },
+      "phoneOverflow": false
+    },
+    {
+      "language": "r",
+      "updated": {
+        "same": true,
+        "other": true,
+        "reader": true,
+        "ulp": 1.0000000000000002
+      },
+      "design": {
+        "theme": "dark",
+        "fill": "#345678",
+        "same": true
+      },
+      "printed": {
+        "roots": 2,
+        "refs": 14,
+        "duplicateIds": false
+      },
+      "restore": {
+        "nativeExact": true,
+        "reader": true
+      },
+      "phoneOverflow": false
+    }
+  ],
+  "referenceBrowserCases": [
+    {
+      "name": "architecture",
+      "mermaidRenderMs": 341.09999990463257,
+      "actual": {
+        "graphviz": {
+          "nodes": 6,
+          "groups": 3,
+          "edges": 5
+        },
+        "mermaid": {
+          "nodes": 6,
+          "groups": 3,
+          "edges": 5
+        }
+      },
+      "scope": "One browser render; not an equal-cost editor or persistence performance comparison"
+    },
+    {
+      "name": "architecture",
+      "rawReactFlow": {
+        "nodes": 9,
+        "edges": 5,
+        "sameInstance": true,
+        "physicalDrag": true,
+        "scope": "Default renderer reference; custom React Flow nodes can implement richer appearance"
+      }
+    },
+    {
+      "name": "process",
+      "mermaidRenderMs": 152.5,
+      "actual": {
+        "graphviz": {
+          "nodes": 7,
+          "groups": 2,
+          "edges": 7
+        },
+        "mermaid": {
+          "nodes": 7,
+          "groups": 2,
+          "edges": 7
+        }
+      },
+      "scope": "One browser render; not an equal-cost editor or persistence performance comparison"
+    },
+    {
+      "name": "process",
+      "rawReactFlow": {
+        "nodes": 9,
+        "edges": 7,
+        "sameInstance": true,
+        "physicalDrag": true,
+        "scope": "Default renderer reference; custom React Flow nodes can implement richer appearance"
+      }
+    },
+    {
+      "name": "hierarchy",
+      "mermaidRenderMs": 97.7999997138977,
+      "actual": {
+        "graphviz": {
+          "nodes": 5,
+          "groups": 1,
+          "edges": 4
+        },
+        "mermaid": {
+          "nodes": 5,
+          "groups": 1,
+          "edges": 4
+        }
+      },
+      "scope": "One browser render; not an equal-cost editor or persistence performance comparison"
+    },
+    {
+      "name": "hierarchy",
+      "rawReactFlow": {
+        "nodes": 6,
+        "edges": 4,
+        "sameInstance": true,
+        "physicalDrag": true,
+        "scope": "Default renderer reference; custom React Flow nodes can implement richer appearance"
+      }
+    },
+    {
+      "name": "scientific",
+      "mermaidRenderMs": 97.40000009536743,
+      "actual": {
+        "graphviz": {
+          "nodes": 5,
+          "groups": 1,
+          "edges": 4
+        },
+        "mermaid": {
+          "nodes": 5,
+          "groups": 1,
+          "edges": 4
+        }
+      },
+      "scope": "One browser render; not an equal-cost editor or persistence performance comparison"
+    },
+    {
+      "name": "scientific",
+      "rawReactFlow": {
+        "nodes": 6,
+        "edges": 4,
+        "sameInstance": true,
+        "physicalDrag": true,
+        "scope": "Default renderer reference; custom React Flow nodes can implement richer appearance"
+      }
+    }
+  ],
+  "referenceGraphviz": {
+    "initializationMs": 16.293700000000058,
+    "report": [
+      {
+        "name": "architecture",
+        "graphvizVersion": "16.1.0",
+        "renderMs": 24.09960000000001,
+        "expected": {
+          "nodes": 9,
+          "edges": 5
+        },
+        "scope": "Graphviz SVG render call only; initialization separately measured; no editor/persistence costs included"
+      },
+      {
+        "name": "process",
+        "graphvizVersion": "16.1.0",
+        "renderMs": 2.0956999999999653,
+        "expected": {
+          "nodes": 9,
+          "edges": 7
+        },
+        "scope": "Graphviz SVG render call only; initialization separately measured; no editor/persistence costs included"
+      },
+      {
+        "name": "hierarchy",
+        "graphvizVersion": "16.1.0",
+        "renderMs": 1.2198999999999387,
+        "expected": {
+          "nodes": 6,
+          "edges": 4
+        },
+        "scope": "Graphviz SVG render call only; initialization separately measured; no editor/persistence costs included"
+      },
+      {
+        "name": "scientific",
+        "graphvizVersion": "16.1.0",
+        "renderMs": 1.287900000000036,
+        "expected": {
+          "nodes": 6,
+          "edges": 4
+        },
+        "scope": "Graphviz SVG render call only; initialization separately measured; no editor/persistence costs included"
+      }
+    ]
+  },
+  "nativePowerPointStructure": [
+    {
+      "case": "architecture",
+      "language": "python",
+      "nativeNodes": 9,
+      "nativeConnectors": 5,
+      "nestedGroups": 9,
+      "objectMappings": 40,
+      "exactNativeDocument": true
+    },
+    {
+      "case": "architecture",
+      "language": "r",
+      "nativeNodes": 9,
+      "nativeConnectors": 5,
+      "nestedGroups": 9,
+      "objectMappings": 40,
+      "exactNativeDocument": true
+    },
+    {
+      "case": "process",
+      "language": "python",
+      "nativeNodes": 9,
+      "nativeConnectors": 7,
+      "nestedGroups": 6,
+      "objectMappings": 34,
+      "exactNativeDocument": true
+    },
+    {
+      "case": "process",
+      "language": "r",
+      "nativeNodes": 9,
+      "nativeConnectors": 7,
+      "nestedGroups": 6,
+      "objectMappings": 34,
+      "exactNativeDocument": true
+    },
+    {
+      "case": "hierarchy",
+      "language": "python",
+      "nativeNodes": 6,
+      "nativeConnectors": 4,
+      "nestedGroups": 6,
+      "objectMappings": 35,
+      "exactNativeDocument": true
+    },
+    {
+      "case": "hierarchy",
+      "language": "r",
+      "nativeNodes": 6,
+      "nativeConnectors": 4,
+      "nestedGroups": 6,
+      "objectMappings": 35,
+      "exactNativeDocument": true
+    },
+    {
+      "case": "scientific",
+      "language": "python",
+      "nativeNodes": 6,
+      "nativeConnectors": 4,
+      "nestedGroups": 6,
+      "objectMappings": 35,
+      "exactNativeDocument": true
+    },
+    {
+      "case": "scientific",
+      "language": "r",
+      "nativeNodes": 6,
+      "nativeConnectors": 4,
+      "nestedGroups": 6,
+      "objectMappings": 35,
+      "exactNativeDocument": true
+    }
+  ],
+  "nativeOffice": [
+    {
+      "connectors": 5,
+      "nodes": 9,
+      "name": "architecture",
+      "language": "python",
+      "editableText": true,
+      "groups": 2,
+      "attached": true
+    },
+    {
+      "connectors": 5,
+      "nodes": 9,
+      "name": "architecture",
+      "language": "r",
+      "editableText": true,
+      "groups": 2,
+      "attached": true
+    },
+    {
+      "connectors": 7,
+      "nodes": 9,
+      "name": "process",
+      "language": "python",
+      "editableText": true,
+      "groups": 2,
+      "attached": true
+    },
+    {
+      "connectors": 7,
+      "nodes": 9,
+      "name": "process",
+      "language": "r",
+      "editableText": true,
+      "groups": 2,
+      "attached": true
+    },
+    {
+      "connectors": 4,
+      "nodes": 6,
+      "name": "hierarchy",
+      "language": "python",
+      "editableText": true,
+      "groups": 2,
+      "attached": true
+    },
+    {
+      "connectors": 4,
+      "nodes": 6,
+      "name": "hierarchy",
+      "language": "r",
+      "editableText": true,
+      "groups": 2,
+      "attached": true
+    },
+    {
+      "connectors": 4,
+      "nodes": 6,
+      "name": "scientific",
+      "language": "python",
+      "editableText": true,
+      "groups": 2,
+      "attached": true
+    },
+    {
+      "connectors": 4,
+      "nodes": 6,
+      "name": "scientific",
+      "language": "r",
+      "editableText": true,
+      "groups": 2,
+      "attached": true
+    }
+  ],
+  "mcp": {
+    "tools": 13,
+    "actualOfficialStdioClient": true,
+    "strictRawArguments": true,
+    "exactTargetedSaveOpenAndExports": true,
+    "absoluteAndTraversalPathsRefuse": true
+  },
+  "limits": [
+    "Windows R4.5.2, Python3.12.6, Chrome and Microsoft PowerPoint only",
+    "No direct hosted draw.io or commercial Lucidchart/Visio test",
+    "No universal collision-free or standards-conformance claim"
+  ],
+  "readmePrograms": [
+    {
+      "example": "0",
+      "exit": 0
+    },
+    {
+      "example": "1",
+      "exit": 0
+    },
+    {
+      "example": "2",
+      "exit": 0
+    },
+    {
+      "example": "3",
+      "exit": 0
+    },
+    {
+      "example": "4",
+      "exit": 0
+    },
+    {
+      "example": "5",
+      "exit": 0
+    }
+  ],
+  "browserCodeReconstructionPrograms": 8,
+  "documentationLocalLinks": 356,
+  "documentationBrokenLinks": 0
+}

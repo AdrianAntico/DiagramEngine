@@ -23,7 +23,10 @@ def inspect(path,expected=None):
    for end in cxn.findall('.//a:stCxn',NS)+cxn.findall('.//a:endCxn',NS):assert end.get('id') in shapeids
   assert len(tree.findall('.//p:cxnSp',NS))==len(payload['document']['edges'])
   assert len([v for v in shapeids.values() if v.startswith('DE node ')])==len(payload['document']['nodes'])
-  groups=len(tree.findall('.//p:grpSp',NS));assert groups==sum(n['NodeParams']['shape']=='group' for n in payload['document']['nodes'])
+  groups=len(tree.findall('.//p:grpSp',NS));assert groups==sum(n['NodeParams']['shape']=='group' or n.get('NodeContentParams',{}).get('kind','plain') in ('uml-class','erd-entity','service','bpmn-task') for n in payload['document']['nodes'])
+  for kind in ['group','content-group']:
+   expected_ids={n['id'] for n in payload['document']['nodes'] if (n['NodeParams']['shape']=='group' if kind=='group' else n.get('NodeContentParams',{}).get('kind','plain') in ('uml-class','erd-entity','service','bpmn-task'))}
+   assert {o['id'] for o in payload['objects'] if o['kind']==kind}==expected_ids
   for numeric in tree.findall('.//a:off',NS)+tree.findall('.//a:ext',NS)+tree.findall('.//a:alpha',NS):
    for value in numeric.attrib.values():int(value)
   return {'nativeNodes':len(payload['document']['nodes']),'nativeConnectors':len(payload['document']['edges']),'nestedGroups':groups,'objectMappings':len(payload['objects']),'exactNativeDocument':expected is not None,'slideXML':E.canonicalize(z.read('ppt/slides/slide1.xml'))}

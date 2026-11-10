@@ -9,3 +9,5 @@ Save/Open native JSON; export readable Code to reconstruct. Preserve manual geom
 Do not modify other ecosystem packages. Tests live in tests; keep temporary installs/screenshots/logs outside source.
 
 5.2 browser Layout(ids=null,fixed=[]) explicitly arranges siblings around preserved sibling anchors; ordinary Save/Open never arranges. Routing() is read-only bounded orthogonal obstacle diagnostics, not a universal collision certificate. See docs/GRAPH-AUTHORING.md.
+
+6.0 technical content, compound Arrange, bounded foreign interchange and optional stateless MCP reuse this same model. Await browser Layout for ELK; no timers or second state store. Native version 4 adds literal NodeContentParams, with additive version-3 opening. See docs/TECHNICAL-DIAGRAMMING.md for exact import, solver, semantic and persistence limits.

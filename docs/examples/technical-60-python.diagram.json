@@ -1,0 +1,203 @@
+{
+  "format": "DiagramEngine",
+  "version": 4,
+  "id": "technical-content-6",
+  "title": "Typed technical content λ",
+  "nodes": [
+    {
+      "id": "order",
+      "label": "Order",
+      "NodeParams": {
+        "x": 107,
+        "y": 68,
+        "width": 201,
+        "height": 186,
+        "shape": "rectangle",
+        "parent": null,
+        "z_index": 0
+      },
+      "NodeStyleParams": {
+        "fill": null,
+        "color": null,
+        "border_color": null,
+        "border_width": 1.5,
+        "border_style": "solid",
+        "font_size": 14,
+        "font_family": null,
+        "font_weight": 600,
+        "opacity": 1,
+        "shadow": true,
+        "radius": 12
+      },
+      "ImageParams": {
+        "src": "",
+        "alt": "",
+        "fit": "contain"
+      },
+      "NodeContentParams": {
+        "kind": "uml-class",
+        "details": "+ id: supplied string\n+ amount: binary64",
+        "footer": "+ approve(): Decision",
+        "stereotype": "domain"
+      },
+      "ports": [],
+      "metadata": {
+        "ulp": 1.0000000000000002
+      }
+    },
+    {
+      "id": "entity",
+      "label": "PreparedObservation",
+      "NodeParams": {
+        "x": 28,
+        "y": 294,
+        "width": 280,
+        "height": 151,
+        "shape": "rectangle",
+        "parent": null,
+        "z_index": 0
+      },
+      "NodeStyleParams": {
+        "fill": null,
+        "color": null,
+        "border_color": null,
+        "border_width": 1.5,
+        "border_style": "solid",
+        "font_size": 14,
+        "font_family": null,
+        "font_weight": 600,
+        "opacity": 1,
+        "shadow": true,
+        "radius": 12
+      },
+      "ImageParams": {
+        "src": "",
+        "alt": "",
+        "fit": "contain"
+      },
+      "NodeContentParams": {
+        "kind": "erd-entity",
+        "details": "PK observation_id\nFK batch_id",
+        "footer": "quantity: supplied decimal string",
+        "stereotype": ""
+      },
+      "ports": [],
+      "metadata": {}
+    },
+    {
+      "id": "service",
+      "label": "Review service",
+      "NodeParams": {
+        "x": 513.2,
+        "y": 105.5,
+        "width": 276,
+        "height": 111,
+        "shape": "roundrect",
+        "parent": null,
+        "z_index": 0
+      },
+      "NodeStyleParams": {
+        "fill": null,
+        "color": null,
+        "border_color": null,
+        "border_width": 1.5,
+        "border_style": "solid",
+        "font_size": 14,
+        "font_family": null,
+        "font_weight": 600,
+        "opacity": 1,
+        "shadow": true,
+        "radius": 12
+      },
+      "ImageParams": {
+        "src": "",
+        "alt": "",
+        "fit": "contain"
+      },
+      "NodeContentParams": {
+        "kind": "service",
+        "details": "Explicit supplied dependencies",
+        "footer": "",
+        "stereotype": "component"
+      },
+      "ports": [],
+      "metadata": {}
+    }
+  ],
+  "edges": [
+    {
+      "id": "uses",
+      "source": "order",
+      "target": "service",
+      "label": "uses",
+      "EdgeParams": {
+        "direction": "directed",
+        "routing": "orthogonal",
+        "arrowhead": "triangle",
+        "arrow_size": 8,
+        "source_port": null,
+        "target_port": null,
+        "z_index": 0,
+        "label_offset_x": 0,
+        "label_offset_y": 14.400000000000006
+      },
+      "EdgeStyleParams": {
+        "color": null,
+        "width": 2,
+        "dash": "solid",
+        "font_size": 12,
+        "font_family": null,
+        "opacity": 1
+      },
+      "metadata": {}
+    }
+  ],
+  "metadata": {
+    "scope": "Illustrative supplied technical structure; no inferred science"
+  },
+  "ThemeParams": {
+    "mode": "paper",
+    "accent": null,
+    "background": null,
+    "foreground": null,
+    "muted": null,
+    "grid_color": null,
+    "font_family": "Inter,system-ui,sans-serif",
+    "node_background": null,
+    "selection_color": null
+  },
+  "LayoutParams": {
+    "algorithm": "elk-layered",
+    "direction": "LR",
+    "gap": 40,
+    "rank_gap": 80,
+    "columns": 3,
+    "snap": true,
+    "grid": 20,
+    "fit_groups": true,
+    "padding": 28,
+    "header": 40
+  },
+  "EditorParams": {
+    "editable": true,
+    "toolbar": true,
+    "inspector": true,
+    "minimap": true,
+    "height": 680,
+    "palette": true,
+    "grid_visible": true,
+    "guides": true
+  },
+  "InteractionParams": {
+    "min_zoom": 0.15,
+    "max_zoom": 3,
+    "pan": true,
+    "selection": true,
+    "connectable": true
+  },
+  "ViewportParams": {
+    "x": 0,
+    "y": 0,
+    "zoom": 1
+  }
+}

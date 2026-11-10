@@ -118,12 +118,12 @@ ThemeParams(mode: Literal['paper', 'ink'] = 'paper', accent: str | None = None, 
 ## LayoutParams
 
 ```python
-LayoutParams(algorithm: Literal['dagre', 'grid'] = 'dagre', direction: Literal['LR', 'TB', 'RL', 'BT'] = 'LR', gap: float = 40, rank_gap: float = 80, columns: int = 3, snap: bool = True, grid: float = 20, fit_groups: bool = True, padding: float = 28, header: float = 40) -> None
+LayoutParams(algorithm: Literal['dagre', 'grid', 'elk-layered'] = 'dagre', direction: Literal['LR', 'TB', 'RL', 'BT'] = 'LR', gap: float = 40, rank_gap: float = 80, columns: int = 3, snap: bool = True, grid: float = 20, fit_groups: bool = True, padding: float = 28, header: float = 40) -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
 |---|---|---|---|
-| `algorithm` | string | `dagre` | dagre, grid |
+| `algorithm` | string | `dagre` | dagre, grid, elk-layered |
 | `direction` | string | `LR` | LR, TB, RL, BT |
 | `gap` | number | `40` | 0 / 500 |
 | `rank_gap` | number | `80` | 0 / 500 |
@@ -177,10 +177,23 @@ ViewportParams(x: float = 0, y: float = 0, zoom: float = 1) -> None
 | `y` | number | `0` | -1000000 / 1000000 |
 | `zoom` | number | `1` | 0.05 / 8 |
 
+## NodeContentParams
+
+```python
+NodeContentParams(kind: Literal['plain', 'uml-class', 'erd-entity', 'service', 'bpmn-task', 'bpmn-start', 'bpmn-end', 'bpmn-gateway'] = 'plain', details: str = '', footer: str = '', stereotype: str = '') -> None
+```
+
+| Field | Type | Default | Choices / bounds |
+|---|---|---|---|
+| `kind` | string | `plain` | plain, uml-class, erd-entity, service, bpmn-task, bpmn-start, bpmn-end, bpmn-gateway |
+| `details` | string | `` |  |
+| `footer` | string | `` |  |
+| `stereotype` | string | `` |  |
+
 ## Node
 
 ```python
-Node(id, label='', NodeParams=None, NodeStyleParams=None, ImageParams=None, ports=(), metadata=None)
+Node(id, label='', NodeParams=None, NodeStyleParams=None, ImageParams=None, NodeContentParams=None, ports=(), metadata=None)
 ```
 
 ## Edge
@@ -198,7 +211,7 @@ Diagram(nodes=(), edges=(), id=None, title='Untitled diagram', ThemeParams=None,
 ## Update
 
 ```python
-Update(document, target=None, kind='node', label=None, title=None, source_id=None, target_id=None, NodeParams=None, NodeStyleParams=None, ImageParams=None, ports=None, EdgeParams=None, EdgeStyleParams=None, metadata=None, nodes=None, edges=None, remove_nodes=(), remove_edges=(), cascade=False, ThemeParams=None, LayoutParams=None, EditorParams=None, InteractionParams=None, ViewportParams=None)
+Update(document, target=None, kind='node', label=None, title=None, source_id=None, target_id=None, NodeParams=None, NodeStyleParams=None, ImageParams=None, NodeContentParams=None, ports=None, EdgeParams=None, EdgeStyleParams=None, metadata=None, nodes=None, edges=None, remove_nodes=(), remove_edges=(), cascade=False, ThemeParams=None, LayoutParams=None, EditorParams=None, InteractionParams=None, ViewportParams=None)
 ```
 
 ## Rename
@@ -234,7 +247,7 @@ Code(document, language='python', mode='concise')
 ## Render
 
 ```python
-Render(document, assets=True, mode="author")
+Render(document, assets=True, mode='author')
 ```
 
 ## Assets
@@ -246,10 +259,22 @@ Assets()
 ## Export
 
 ```python
-Export(document, path, format=None, mode="author")
+Export(document, path, format=None, mode='author', node='node', timeout=60)
 ```
 
-Host formats: JSON, HTML, editable PowerPoint (`pptx`), readable R/Python. Browser-only SVG/PNG. R PowerPoint needs optional `zip`; see [PowerPoint fidelity](POWERPOINT.md).
+Host formats: JSON, HTML, editable PowerPoint (`pptx`), readable R/Python, Mermaid, Graphviz DOT and uncompressed draw.io XML. Browser-only SVG/PNG. Arrange and interchange require Node.js 18+ on the host. R PowerPoint needs optional `zip`; see [PowerPoint fidelity](POWERPOINT.md).
+
+## Arrange
+
+```python
+Arrange(document, ids=None, fixed=(), LayoutParams=None, node='node', timeout=60)
+```
+
+## Import
+
+```python
+Import(path, format=None, preserve=True, node='node', timeout=60)
+```
 
 ## Return values
 
@@ -274,3 +299,14 @@ Group retains a common parent lane; Ungroup handles nested selected groups while
 Browser `component.Layout(ids=null, fixed=[])` extends the existing explicit layout transaction. Fixed IDs must be distinct known siblings in the selected set. With `ids=null`, their whole sibling set is arranged. Anchor NodeParams stay exact, including nested group context; unrelated nodes and supplied metadata remain unchanged. Selected descendants of fixed groups remain in their authored context. Invalid mixed-parent anchors refuse. `Undo`/`Redo` apply normally. Use `FitContainers` explicitly if new sibling bounds exceed an authored container.
 
 `component.Routing()` is a read-only diagnostic returning each orthogonal edge's typed `id`, SVG `path`, `collisions`, and `selfLoop`. The count is intersecting segment/obstacle pairs, not distinct obstacles. Self-loop assessment is `null`, not a success claim. It does not mutate native data, selection or history. The folded **Align & layers** menu exposes both route checking and **Arrange around selection**. See [bounded routing](GRAPH-AUTHORING.md).
+
+
+## Technical diagrams and explicit compound layout in 6.0
+
+`NodeContentParams(kind, details, footer, stereotype)` is shared by R, Python and the visual inspector. Technical compartments are literal supplied text, not executable methods or inferred database relationships. Omitted geometry receives bounded content-aware dimensions; explicit NodeParams remains caller-owned. Prepared Polars/data.table columns `kind`, `details`, `footer` and `stereotype` map to this record.
+
+`Arrange(document, ids=None, fixed=(), LayoutParams=None, node="node", timeout=60)` (R uses NULL and character vectors) explicitly requests layout. `LayoutParams(algorithm="elk-layered")` uses the bundled ELK compound solver with nested groups, named ports, captions and four directions. Existing dagre/grid remain available. Browser `await component.Layout(ids, fixed)` uses a dedicated worker for ELK and commits one undoable result only if the revision is still current and editing remains authorized. Save/Open never invokes layout. CSP must permit blob workers; blocked workers refuse without a fallback that freezes the UI.
+
+`Import(path, format=None, preserve=True, node="node", timeout=60)` imports supported literal diagram subsets. R uses NULL/TRUE. The hash-bound native companion preserves exact DiagramEngine records; changed visible source refuses until callers explicitly choose `preserve=False`. This is integrity checking, not authentication. Browser Import and Mermaid/DOT/draw.io Export are asynchronous. Read the exact grammar/refusal boundaries in [technical diagramming](TECHNICAL-DIAGRAMMING.md).
+
+Optional `diagramengine[agent]` provides the official MCP stdio transport on Python 3.11+, with 13 schema-described tools through `python -m diagramengine --workspace PATH mcp`. No network listener or persistent second document store is introduced. Paths are confined to the explicit workspace; this is not a formal hostile-process sandbox.

@@ -28,3 +28,10 @@ for record in records:
     assert hashlib.sha256((root/record['path']).read_bytes()).hexdigest()==record['sha256'],record['path']
 assert 'mode="reader"' in readme and 'docs/READER-MODE.md' in readme
 print(f'Current {version} screenshot provenance and reader gallery checks passed')
+
+api=(root/"docs/API.md").read_text(encoding="utf8")
+for name in ["NodeContentParams","Arrange","Import"]:
+    assert "## "+name+"\n" in api, "Missing installed API operation: "+name
+assert "elk-layered" in api and "preserve=False" in api
+assert "6.0" in readme and "NodeContentParams" in readme
+print("Technical API and current workflow documentation checks passed")

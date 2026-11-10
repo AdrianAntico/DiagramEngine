@@ -10,6 +10,8 @@ description: Author and visually edit DiagramEngine diagrams with typed R/Python
 5. Inspect the edited native value. Use the editor's R/Python export; execute the readable public constructors and compare the native model.
 6. For hosts, load Assets once, use Render(assets=False), retain component instances, call Update and listen for diagramengine:change. Read actual DOM/rendered results separately from model acknowledgment.
 7. Save native JSON. Host Export can also create editable PowerPoint (`.pptx`; optional R zip package). Keep JSON/code: PowerPoint edits are not imported. SVG/PNG are browser image exports, never editable diagram sources.
-8. Report unsupported export/embedding limits explicitly. Do not add MCP or workflow execution to solve ordinary diagram authoring.
+8. Report unsupported export/embedding limits explicitly. Use the optional existing MCP stdio tools only when an agent transport is needed; never execute workflow nodes.
 
 Use Code(document, mode="concise") for readable source or mode="complete" for every persistent field. Both reconstruct the native document. Python Literal annotations and docs/API.md expose enum choices. Browser Fit labels explicitly enlarges leaf text boxes; Arrange then applies layout. Caption drag offsets persist in EdgeParams. Layout and fit are explicit geometry edits; ordinary Update preserves manual geometry.
+
+For 6.0, use NodeContentParams for literal technical compartments and explicit Arrange with elk-layered for compound layout. Node.js 18+ is required for host Arrange/interchange. Browser ELK layout is asynchronous and revision guarded. Read docs/TECHNICAL-DIAGRAMMING.md before importing foreign formats; never represent bounded subset import as arbitrary format fidelity.

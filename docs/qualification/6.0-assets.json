@@ -1,0 +1,66 @@
+[
+  {
+    "path": "docs/images/architecture-detail-60.png",
+    "sha256": "63d839c1591f9b559bfe93632e518a0674aa131a4c675055aa57e7dc7b88d4e3",
+    "runtimeSource": "14117a8f3e9f24c036388ee49cad1a82e4531969",
+    "installedWheelSha256": "fa98e5da9f739912f0ce7ce89380fbf3a5618b97a03fa90953ebe8b99893d1e7",
+    "capture": "Actual Chrome or Microsoft PowerPoint; pixels unchanged",
+    "driver": "React Flow camera-only fitView; native document exact"
+  },
+  {
+    "path": "docs/images/architecture-60-reader.png",
+    "sha256": "65a98167b61de2e1aa5ca9c96de85c279eb58c44d0fe1f765c60dec04b067079",
+    "runtimeSource": "14117a8f3e9f24c036388ee49cad1a82e4531969",
+    "installedWheelSha256": "fa98e5da9f739912f0ce7ce89380fbf3a5618b97a03fa90953ebe8b99893d1e7",
+    "capture": "Actual Chrome or Microsoft PowerPoint; pixels unchanged",
+    "driver": "tests/browser_gallery6.js"
+  },
+  {
+    "path": "docs/images/process-60-reader.png",
+    "sha256": "19c5415e41eb621d009bfe718c09ce9858dee14ac2575c1b908c892d9fdd4a84",
+    "runtimeSource": "14117a8f3e9f24c036388ee49cad1a82e4531969",
+    "installedWheelSha256": "fa98e5da9f739912f0ce7ce89380fbf3a5618b97a03fa90953ebe8b99893d1e7",
+    "capture": "Actual Chrome or Microsoft PowerPoint; pixels unchanged",
+    "driver": "tests/browser_gallery6.js"
+  },
+  {
+    "path": "docs/images/hierarchy-60-reader.png",
+    "sha256": "9bc4e875e52306b6b2552b05238d9cffb2de7b1a8eb2d116c19952a8dfad49b9",
+    "runtimeSource": "14117a8f3e9f24c036388ee49cad1a82e4531969",
+    "installedWheelSha256": "fa98e5da9f739912f0ce7ce89380fbf3a5618b97a03fa90953ebe8b99893d1e7",
+    "capture": "Actual Chrome or Microsoft PowerPoint; pixels unchanged",
+    "driver": "tests/browser_gallery6.js"
+  },
+  {
+    "path": "docs/images/scientific-60-reader.png",
+    "sha256": "dee1bce369b6495f4423f817e04a990637f64bf5da06f1a21775b97932757d09",
+    "runtimeSource": "14117a8f3e9f24c036388ee49cad1a82e4531969",
+    "installedWheelSha256": "fa98e5da9f739912f0ce7ce89380fbf3a5618b97a03fa90953ebe8b99893d1e7",
+    "capture": "Actual Chrome or Microsoft PowerPoint; pixels unchanged",
+    "driver": "tests/browser_gallery6.js"
+  },
+  {
+    "path": "docs/images/process-60-phone.png",
+    "sha256": "38601032c12aa341821fb506670e409ac809e719cf3e6e9ab0c90a0166ff34f0",
+    "runtimeSource": "14117a8f3e9f24c036388ee49cad1a82e4531969",
+    "installedWheelSha256": "fa98e5da9f739912f0ce7ce89380fbf3a5618b97a03fa90953ebe8b99893d1e7",
+    "capture": "Actual Chrome or Microsoft PowerPoint; pixels unchanged",
+    "driver": "tests/browser_gallery6.js"
+  },
+  {
+    "path": "docs/images/technical-60-author.png",
+    "sha256": "fb9a9481aaebbd12f3b0243c36ca81ee3a97f7953e9f8e004dee596708296a2c",
+    "runtimeSource": "14117a8f3e9f24c036388ee49cad1a82e4531969",
+    "installedWheelSha256": "fa98e5da9f739912f0ce7ce89380fbf3a5618b97a03fa90953ebe8b99893d1e7",
+    "capture": "Actual Chrome or Microsoft PowerPoint; pixels unchanged",
+    "driver": "tests/browser_content6.js"
+  },
+  {
+    "path": "docs/images/powerpoint-60.png",
+    "sha256": "41eb613566fa7168d85f3b68626528c2d3a57df99cb3caede427c151d3128822",
+    "runtimeSource": "14117a8f3e9f24c036388ee49cad1a82e4531969",
+    "installedWheelSha256": "fa98e5da9f739912f0ce7ce89380fbf3a5618b97a03fa90953ebe8b99893d1e7",
+    "capture": "Actual Chrome or Microsoft PowerPoint; pixels unchanged",
+    "driver": "tools/verify_content6.ps1"
+  }
+]
