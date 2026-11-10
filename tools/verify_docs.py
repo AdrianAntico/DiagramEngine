@@ -17,9 +17,13 @@ if len(sys.argv)>1:
 print(json.dumps({'localMarkdownReferences':checked,'broken':errors,'readmePrograms':len(re.findall(r'```(?:python|r)\n',readme))}))
 
 # Current-product visuals must not silently regress to a historical gallery.
-assert 'docs/images/architecture-4-editor.png' in readme
+major=(root/'package.json').read_text(); major=str(json.loads(major)['version']).split('.')[0]
+assert f'docs/images/architecture-{major}-editor.png' in readme
 assert not re.search(r'!\[[^\]]*\]\([^)]*history/',readme)
-for record in json.loads((root/'docs/qualification/4.0-assets.json').read_text()):
+records=json.loads((root/f'docs/qualification/{major}.0-assets.json').read_text(encoding='utf8'))
+current_images={p.relative_to(root).as_posix() for p in (root/'docs/images').glob(f'*{major}*.png')}
+assert current_images <= {record['path'] for record in records}, 'Unbound current gallery image'
+for record in records:
     import hashlib
     assert hashlib.sha256((root/record['path']).read_bytes()).hexdigest()==record['sha256'],record['path']
-print('Current 4.0 screenshot provenance and gallery checks passed')
+print(f'Current {major}.0 screenshot provenance and gallery checks passed')

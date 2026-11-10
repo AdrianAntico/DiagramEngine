@@ -64,7 +64,13 @@
   extra <- paste0(if(b[1]<a[1])' flipH="1"' else '',if(b[2]<a[2])' flipV="1"' else '')
   # OOXML connector presets are horizontal; rotate their local frame for vertical ports.
   transform <- if(a[3] %in% c(0,2)&&g$routing!='straight')xfrm(x+(dx-dy)/2,y+(dy-dx)/2,dy,dx,paste0(' rot="5400000"',if(b[2]<a[2])' flipH="1"' else '',if(b[1]>=a[1])' flipV="1"' else '')) else xfrm(x,y,dx,dy,extra)
-  props <- paste0(transform,'<a:prstGeom prst="',c(straight='line',orthogonal='bentConnector3',curve='curvedConnector3')[[g$routing]],'"><a:avLst/></a:prstGeom><a:ln w="',emu(s$width),'">',fill(first(s$color,theme$accent),s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$dash]],'"/>',markers,'</a:ln>')
+  preset <- c(straight='line',orthogonal='bentConnector3',curve='curvedConnector3')[[g$routing]];adjust <- '<a:avLst/>'
+  # Preserve outward legs at backward horizontal ports, rather than crossing nodes.
+  if(g$routing=='orthogonal'&&abs(b[2]-a[2])>1&&((a[3]==3&&b[3]==1&&b[1]<a[1])||(a[3]==1&&b[3]==3&&b[1]>a[1]))){
+   preset <- 'bentConnector5';stub <- 30/dx*100000
+   adjust <- paste0('<a:avLst>',paste0('<a:gd name="',c('adj1','adj2','adj3'),'" fmla="val ',sprintf('%.0f',round(c(-stub,50000,100000+stub))),'"/>',collapse=''),'</a:avLst>')
+  }
+  props <- paste0(transform,'<a:prstGeom prst="',preset,'">',adjust,'</a:prstGeom><a:ln w="',emu(s$width),'">',fill(first(s$color,theme$accent),s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$dash]],'"/>',markers,'</a:ln>')
   result <- paste0('<p:cxnSp>',cnv,'<p:spPr>',props,'</p:spPr></p:cxnSp>')
   if(nzchar(e$label)){rect <- caption(e);labelid <- nextid();mapping[[length(mapping)+1L]] <<- list(kind='edge-label',id=e$id,object=labelid);result <- paste0(result,'<p:sp>',nv('sp',labelid,paste0('DE edge label ',.de_key(e$id))),'<p:spPr>',xfrm(rect[1]-origin[1],rect[2]-origin[2],rect[3],rect[4]),'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>',text(e$label,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),opacity=s$opacity),'</p:sp>')}
   result

@@ -33,3 +33,8 @@
 .de-edge-label{cursor:move;user-select:none}.de-edge-label:focus-visible{outline:2px solid var(--de-selection);outline-offset:3px}.de-shape-diamond>.de-node-label{max-width:70%}
 
 .de-shape-group>.de-node-label,.react-flow__node .react-flow__resize-control{pointer-events:auto}
+
+.de-bulk-field{padding:8px 0;border-bottom:1px solid var(--de-line)}.de-bulk-toggle{display:flex;gap:7px;align-items:center;font-size:11px;color:var(--de-muted)}.de-bulk-toggle input{margin:0}.de-inspector-actions{z-index:2}.de-bulk-field .de-field{margin-bottom:4px}
+
+/* Selection must never shift the canvas between pointer clicks. */
+.de-context{height:44px;min-height:44px;max-height:44px;flex-wrap:nowrap;flex-shrink:0;overflow-x:auto;overflow-y:hidden}.de-context>*{flex-shrink:0}.de-selection-hint{color:var(--de-muted);font-size:11px}

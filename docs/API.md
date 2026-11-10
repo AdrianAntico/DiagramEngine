@@ -256,3 +256,11 @@ Host formats: JSON, HTML, editable PowerPoint (`pptx`), readable R/Python. Brows
 Node and Edge return native records; *Params and Port return typed configuration records. Diagram, Open, Update and Rename return validated detached native documents. Inspect returns a detached element or {id, nodes, edges, document}. Save/Export write local files; Code returns readable source; Render/Assets return embeddable executable HTML; Discover returns public signatures.
 
 Host Update appends new node/edge identities through nodes/edges; existing identities require target. Browser Update replaces explicitly supplied arrays. Use source_id/target_id for endpoint editing. R/Python Update does not contact a live mount. See [the full contract](CONTRACT.md).
+
+## Selection and caption assistance in 5.0
+
+In the browser, select multiple objects and use **Edit selection**. Check only the scalar fields to change; mixed unchecked fields remain independent. Apply validates the whole transaction and refuses stale revisions. The full single-object inspector remains the interface for identities, ports, metadata and complete records.
+
+`component.SeparateCaptions(ids = null)` explicitly separates selected edge captions, or all when omitted. It uses existing EdgeParams offsets, commits through the existing undo/revision lifecycle and reports moved/unresolved counts in the editor. Its canonical offsets reconstruct through R/Python Code. There is no automatic re-layout on loading.
+
+Group retains a common parent lane; Ungroup handles nested selected groups while preserving surviving objects' world coordinates. Selecting an ancestor and its descendant for Group/Align/Arrange refuses rather than distorting geometry.

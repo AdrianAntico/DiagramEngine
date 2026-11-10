@@ -1,0 +1,94 @@
+[
+  {
+    "path": "docs/examples/process-5-python.diagram.json",
+    "sha256": "9acf8af70b24979da2fb83a4b1124bc19d15dd458e71ab4c076c7495b5802644"
+  },
+  {
+    "path": "docs/examples/process-5-python.pptx",
+    "sha256": "3fd5c830a0f13f0df9e9815c54cfdba6e73e78924028028448057c89d247d951"
+  },
+  {
+    "path": "docs/examples/process-5-r.diagram.json",
+    "sha256": "be8ffc14bbec3589052cf17852bd24f2c9cccfdb71cb373c3ccb4c2400aafe6b"
+  },
+  {
+    "path": "docs/examples/process-5-r.pptx",
+    "sha256": "98906379bdbdee869658f4f4b49ddbf2511ddd4c0f868b6d9616731cea1e35e3"
+  },
+  {
+    "path": "docs/images/architecture-5-editor.png",
+    "sha256": "7a3c84694da35b0775f6f7223deef6c8f3468a437394083b06e4d59d9396dbe9"
+  },
+  {
+    "path": "docs/images/authoring-5-390.png",
+    "sha256": "1bfa1a095d17badc8e1ebe004dc29e8c4f3d3f28d5c72f28f66bba4e6ff44280"
+  },
+  {
+    "path": "docs/images/bulk-selection-5.png",
+    "sha256": "626310e7b739e80295c834d6180f86a0216754d83ebf77765bfb65a88948303d"
+  },
+  {
+    "path": "docs/images/hierarchy-5-editor.png",
+    "sha256": "64f3afd3f8c7b56aa957510642d21a87346cfeeea5b623b72fdcca03d0797648"
+  },
+  {
+    "path": "docs/images/powerpoint-5.png",
+    "sha256": "2cd4937cad744b2e05f781381cb773fcd1a54a8aa13918a1f51ed2f280097699"
+  },
+  {
+    "path": "docs/images/powerpoint-before-route-5.png",
+    "sha256": "be773de712528fbebe2703d6c578037510ee78b3c5d3816db7466d6b98c9f355"
+  },
+  {
+    "path": "docs/images/process-5-editor.png",
+    "sha256": "86bd63b28a10e1ec4967693834d9a2d471b961e0e2244e298dd4a82c6bd0b3b4"
+  },
+  {
+    "path": "docs/images/ri-python-5.png",
+    "sha256": "64b3fd4d14f23ed73e2260efbe320bda0e7091770a78539d05127416b349faa7"
+  },
+  {
+    "path": "docs/images/scientific-5-editor.png",
+    "sha256": "3aad515e4dc7ac41e10e2f25f3b04668c08950b8daf69156b64604b183d5b1e0"
+  },
+  {
+    "path": "docs/images/selection-candidate-5.png",
+    "sha256": "859eba4a393841fcf8326ee02fe1e7c1df39ed854a4b6060db4098f03045acce"
+  },
+  {
+    "path": "docs/images/selection-parent-5.png",
+    "sha256": "de5238b4ee1911307623e0481ad9efdda941bd6a2a3953db36254849bfd527ea"
+  },
+  {
+    "path": "examples/architecture-5.py",
+    "sha256": "050c6a6a86634ee6b2262a9e697e70c2448c7810be285aec3245e9cb9b00bce7"
+  },
+  {
+    "path": "examples/architecture-5.R",
+    "sha256": "d876447147fdb96c9f9643d6888cecb33b095f5fbe9c02483e4bd385d6262a9a"
+  },
+  {
+    "path": "examples/hierarchy-5.py",
+    "sha256": "ecc2ee4fd11a331dfcef108e056fd339e4669d06a0f3ffb2480180525895a7ae"
+  },
+  {
+    "path": "examples/hierarchy-5.R",
+    "sha256": "e3792b7dabe10412fd1e9210e594976c8188c04073e801708e1918a71135815f"
+  },
+  {
+    "path": "examples/process-5.py",
+    "sha256": "2708158e2c261d934e77ee6308ac2db165533f0a855db425657ebaae6558e079"
+  },
+  {
+    "path": "examples/process-5.R",
+    "sha256": "e2f25ae32ab7c00ef2d1dbf7104cb127f0c0892ee3c8f02a23c330a0f24f8f30"
+  },
+  {
+    "path": "examples/scientific-5.py",
+    "sha256": "c39763632ab9328e8ef86f810f8d2083fa93bbe98c4249347aa11ab914c22eb0"
+  },
+  {
+    "path": "examples/scientific-5.R",
+    "sha256": "d67c92d6f2beeaa1dd6437477f96ba9d660455988b12ffec4f7804bfe3efe7c4"
+  }
+]

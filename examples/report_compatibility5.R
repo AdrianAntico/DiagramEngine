@@ -1,0 +1,12 @@
+# Optional installed ReportIntelligence integration; no source injection.
+library(DiagramEngine)
+native <- Diagram(list(Node('group','Supplied workflow',NodeParams=NodeParams(shape='group',x=0,y=0,width=540,height=310)),Node('supplied','Supplied records',NodeParams=NodeParams(parent='group',x=35,y=70,width=180,height=80),metadata=list(ulp=1+2^-52)),Node('review','Review records',NodeParams=NodeParams(parent='group',x=300,y=70,width=180,height=80),NodeStyleParams=NodeStyleParams(fill='#fff8e8',color='#243444'))),list(Edge('same-edge','supplied','review','Declared relationship')),id='same-diagram-id',title='Supplied workflow',EditorParams=EditorParams(height=600,inspector=FALSE),metadata=list(scope='Supplied illustrative relationship, not scientific inference'))
+app <- reportintelligence::Application('diagram-integration-5-r','Two independent native diagrams',template=reportintelligence::ReportTemplate(id='documentation',design=reportintelligence::ReportDesign(identity='editorial')))
+reportintelligence::AddSection(app,'native','Editable supplied structures','Duplicate native IDs remain independent across report components.')
+for(name in c('diagram-a','diagram-b'))reportintelligence::AddComponent(app,reportintelligence::EngineComponent(name,'diagram',native,'native',name,span=1,height=650))
+reportintelligence::AddControl(app,reportintelligence::Control('caption','Review label','Declared',kind='select',options=list('Declared','Revised')))
+reportintelligence::AddBinding(app,reportintelligence::Binding('caption','diagram-a','diagram_label',node='review',prefix='Review: '))
+reportintelligence::Save(app,'report-r-archive-5')
+restored <- reportintelligence::Open('report-r-archive-5')
+for(component in restored$components)stopifnot(isTRUE(all.equal(DiagramEngine::Open(component$value),native,tolerance=0,check.attributes=FALSE)))
+reportintelligence::Export(restored,'report-r-5')

@@ -102,7 +102,13 @@ def export_pptx(d,path):
         if i1 in (0,2) and g['routing']!='straight':
             transform=_xfrm(x+(dx-dy)/2,y+(dy-dx)/2,dy,dx,' rot="5400000"'+(' flipH="1"' if y2<y1 else '')+(' flipV="1"' if x2>=x1 else ''))
         else:transform=_xfrm(x,y,dx,dy,(' flipH="1"' if x2<x1 else '')+(' flipV="1"' if y2<y1 else ''))
-        props=transform+'<a:prstGeom prst="'+{'straight':'line','orthogonal':'bentConnector3','curve':'curvedConnector3'}[g['routing']]+'"><a:avLst/></a:prstGeom><a:ln w="'+_emu(s['width'])+'">'+_fill(s['color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['dash']]+'"/>'+markers+'</a:ln>'
+        preset={'straight':'line','orthogonal':'bentConnector3','curve':'curvedConnector3'}[g['routing']];adjust='<a:avLst/>'
+        # Backward horizontal ports need an outward leg at both ends. A three-
+        # segment preset runs back through the endpoint nodes after flipH.
+        if g['routing']=='orthogonal' and abs(y2-y1)>1 and ((i1==3 and i2==1 and x2<x1) or (i1==1 and i2==3 and x2>x1)):
+            preset='bentConnector5';stub=30/dx*100000
+            adjust='<a:avLst>'+''.join('<a:gd name="'+name+'" fmla="val '+str(round(value))+'"/>' for name,value in [('adj1',-stub),('adj2',50000),('adj3',100000+stub)])+'</a:avLst>'
+        props=transform+'<a:prstGeom prst="'+preset+'">'+adjust+'</a:prstGeom><a:ln w="'+_emu(s['width'])+'">'+_fill(s['color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['dash']]+'"/>'+markers+'</a:ln>'
         result='<p:cxnSp>'+nv+'<p:spPr>'+props+'</p:spPr></p:cxnSp>'
         if e['label']:
             lx,ly,lw,lh=captions[_key(e['id'])]

@@ -56,3 +56,9 @@ Each static SVG export gets a fresh safe identifier scope. Marker, clip-path and
 The existing Fit toolbar button and Home shortcut include displaced captions as well as nodes. Native React Flow's small fit-view control still uses node bounds. These are viewport operations, never graph rearrangement. Caption arrow keys move one pixel, Shift-arrow ten; Enter edits text. Keyboard focus follows the caption through the existing React Flow label portal. Ordinary pointer/focus navigation clears that intent.
 
 PowerPoint bounds use the exact generated caption rectangle as well as authored node rectangles. Export translates the common canvas origin, not the canonical positions. The 56-inch Office bound applies to captions too; extreme offsets refuse rather than crop. Object mappings now include `edge-label` entries alongside nodes and connectors. Those are export metadata, not a second diagram model.
+
+## 5.0 explicit authoring operations
+
+Multi-selection inspector updates only checked schema fields in one validated revision; it preserves unrelated per-object values. Invalid or stale transactions leave the document unchanged. Grouping common-parent siblings retains that parent. Ungrouping selected nested containers computes surviving children's local positions from their unchanged world positions.
+
+`component.SeparateCaptions(ids = null)` is an explicit geometry edit through existing caption offsets and the native undo/change lifecycle. It does not alter nodes, endpoints, supplied metadata or analytical relationships. It uses bounded collision search and reports unresolved cases. It is not an automatic collision-free layout authority.
