@@ -14,4 +14,16 @@ for(let i=0;i<70;i++)store.commit(m.update(store.get(),{target:1,label:'Revision
 // A validated whole-result replacement must retain equal records/configuration.
 const reconciler=m.makeStore(new EventTarget(),native,'author'),prior=reconciler.get(),replacement=m.clone(prior);replacement.nodes[0].NodeParams.x+=100;reconciler.commit(replacement,'partial layout');const reconciled=reconciler.get();assert.equal(reconciled.nodes[1],prior.nodes[1]);assert.equal(reconciled.edges,prior.edges);assert.equal(reconciled.ThemeParams,prior.ThemeParams);assert.equal(reconciled.nodes[0].NodeStyleParams,prior.nodes[0].NodeStyleParams);assert.notEqual(reconciled.nodes[0].NodeParams,prior.nodes[0].NodeParams);replacement.nodes[0].metadata.ulp=0;assert.equal(reconciled.nodes[0].metadata.ulp,prior.nodes[0].metadata.ulp);reconciler.history('undo');assert.equal(reconciler.get(),prior);reconciler.history('redo');assert.equal(reconciler.get(),reconciled);
 const malicious=m.clone(reconciled);let replacementGetterCalls=0;Object.defineProperty(malicious.nodes[0].metadata,'attack',{enumerable:true,get(){replacementGetterCalls++;return 1;}});assert.throws(()=>m.immutableSnapshot(malicious,reconciled),/data-only JSON/);assert.equal(replacementGetterCalls,0);let prototypeReads=0;Object.defineProperty(Object.prototype,'deSnapshotProbe',{configurable:true,get(){prototypeReads++;return {bad:true};}});try{const supplied=m.clone(reconciled);Object.defineProperty(supplied.nodes[0].metadata,'deSnapshotProbe',{value:{value:1},enumerable:true,configurable:true,writable:true});m.immutableSnapshot(supplied,reconciled);assert.equal(prototypeReads,0);}finally{delete Object.prototype.deSnapshotProbe;}reconciler.destroy();
+const labelDocument=m.immutableSnapshot(native),edgeLabel=m.update(labelDocument,{target:'edge',kind:'edge',label:'Reviewed ??'});
+assert.equal(edgeLabel.nodes,labelDocument.nodes);assert.equal(edgeLabel.edges[0].EdgeParams,labelDocument.edges[0].EdgeParams);
+assert(m.equalNative(edgeLabel,m.parseJSON(m.stringifyData(edgeLabel))));
+for(const label of [null,2,'\0','\uD800'])assert.throws(()=>m.update(labelDocument,{target:1,label}));
+const limit=m.clone(native);limit.metadata.filler='';limit.metadata.filler='x'.repeat(10_000_000-JSON.stringify(limit).length-3);
+const nearLimit=m.immutableSnapshot(limit);
+const escaped=m.update(nearLimit,{target:1,label:'\nA"Z'});
+assert.equal(JSON.stringify(escaped).length,10_000_000);
+assert.throws(()=>m.update(escaped,{target:1,label:'\nA"Z!'}),/size limit/);
+assert.equal(m.update(escaped,{target:1,label:'One'}).nodes[0].label,'One');
+assert.equal(m.update(labelDocument,{target:1,label:'Typed numeric'}).nodes[1],labelDocument.nodes[1]);
+
 console.log(JSON.stringify({replacementReconciliation:true,replacementStillValidates:true,immutableOwnership:true,callerIsolation:true,structuralSharing:true,typedIds:true,exactValues:true,invalidRequestsRefuse:true,cachedDepthGuard:true,historySnapshotsExact:true,unchangedOpenClearsSession:true,boundedHistory:true,events:events.length}));
