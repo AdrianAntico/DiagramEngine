@@ -2,15 +2,17 @@
 
 Create diagrams in R or Python, edit them visually, and export readable code that reconstructs the edited result.
 
-![DiagramEngine 7.0: zoomed technical compartments in the actual reader](docs/images/architecture-detail-70.png)
+![DiagramEngine 8.0 architecture in the installed reader](docs/images/architecture-80-reader.png)
 
-Actual installed reader, zoomed to the explicit review group. [See the complete architecture](#current-gallery); no node geometry was changed for this camera view.
+A nested technical architecture built by the [executable Python and R gallery programs](#current-gallery).
 
 A standalone React Flow editor with typed nodes, connections, nested containers, ports, geometry, styles and metadata. Drag, resize, connect, inspect, group, arrange, undo and save directly in the canvas. The same native document powers both language packages and browser editing.
 
-[Quick start](#quick-start) | [Visual editing](#visual-editing) | [Code round trips](#code-round-trips) | [API reference](docs/API.md) | [Embedding](docs/CONTRACT.md#retained-editing) | [Verification](docs/qualification/TECHNICAL-DIAGRAMMING-7.0.md) | [Limits](#current-limits)
+[Quick start](#quick-start) | [Visual editing](#visual-editing) | [Code round trips](#code-round-trips) | [API reference](docs/API.md) | [Embedding](docs/CONTRACT.md#retained-editing) | [Verification](docs/qualification/TECHNICAL-DIAGRAMMING-8.0.md) | [Limits](#current-limits)
 
-## Technical diagramming in 7.0
+## Technical diagramming in 8.0
+
+Use the **New shape** palette to add one of eight existing technical node kinds. Right-click a node or use **Shift+F10** on a focused node to reach its editing actions. Large R code exports use smaller explicit constructor statements, and native round trips retain numeric signed zero.
 
 Use typed UML-class, UML-component, ERD-entity, service and bounded BPMN content with readable compartments. Explicit ELK layered layout arranges nested groups, ports, labels and cross-container edges in four directions. The browser runs the solver in a disposable worker, then applies one undoable revision; concurrent edits or reader transitions reject stale results. Manual geometry and Save/Open remain independent of layout.
 
@@ -18,13 +20,13 @@ Named `Port()` records now support literal `value_type` and `max_connections` co
 
 Import and export declared Mermaid flowcharts, Graphviz DOT and uncompressed draw.io XML. Hash-bound native companions preserve exact DiagramEngine structure; external parsing uses explicit supported subsets and rejects unsupported syntax. Optional MCP stdio tools expose the same typed operations, with an explicit workspace and no second document registry.
 
-[Technical APIs and limits](docs/TECHNICAL-DIAGRAMMING.md) | [Installed verification](docs/qualification/TECHNICAL-DIAGRAMMING-7.0.md) | [Existing alignment and routing assistance](docs/GRAPH-AUTHORING.md)
+[Technical APIs and limits](docs/TECHNICAL-DIAGRAMMING.md) | [Installed verification](docs/qualification/TECHNICAL-DIAGRAMMING-8.0.md) | [Existing alignment and routing assistance](docs/GRAPH-AUTHORING.md)
 
 ### Find and focus without losing the full graph
 
 The author and reader explorers search supplied labels, kinds and typed identities. Results show fifty items per page; exact properties expand only when requested. Select a result and use **Focus selection** or **F** to reveal it. These operations move the camera without rearranging authored nodes. All source nodes and edges remain in the canonical diagram, including offscreen content.
 
-![One focused result from a complete supplied 5000-node graph](docs/images/explorer-70-phone.png)
+![Keyboard-accessible node context actions in the Ink editor at 390 pixels](docs/images/context-80-phone.png)
 
 On a phone, the canvas starts clear. **Properties** opens or closes the inspector; the session drawer does not rewrite authored positions. Named-port dialogs show declared types and limits and explain refused connections. Native React Flow editing, explicit layout, undo/redo and readable code export remain the same operations.
 
@@ -93,28 +95,28 @@ The contextual strip stays in place when selection changes, so the canvas no lon
 
 ## Current gallery
 
-Actual installed 7.0 output from four self-contained bilingual programs. Relationships are illustrative supplied structure, not scientific findings. Each program exports editable JSON, reader and author HTML, native PowerPoint, Mermaid, DOT and draw.io.
+Actual installed 8.0 output from four self-contained bilingual programs. Relationships are illustrative supplied structure, not scientific findings. Each program exports editable JSON, reader and author HTML, native PowerPoint, Mermaid, DOT and draw.io.
 
 | Example | Python | R |
 |---|---|---|
-| Nested system architecture | [Program](examples/architecture-70.py) | [Program](examples/architecture-70.R) |
-| Process lanes and review loop | [Program](examples/process-70.py) | [Program](examples/process-70.R) |
-| UML compartments and declared dependencies | [Program](examples/hierarchy-70.py) | [Program](examples/hierarchy-70.R) |
-| Prepared observation schema and typed identities | [Program](examples/scientific-70.py) | [Program](examples/scientific-70.R) |
+| Nested system architecture | [Program](examples/architecture-80.py) | [Program](examples/architecture-80.R) |
+| Process lanes and review loop | [Program](examples/process-80.py) | [Program](examples/process-80.R) |
+| UML compartments and declared dependencies | [Program](examples/hierarchy-80.py) | [Program](examples/hierarchy-80.R) |
+| Prepared observation schema and typed identities | [Program](examples/scientific-80.py) | [Program](examples/scientific-80.R) |
 
 <details><summary>Complete architecture, process, UML and supplied scientific schema</summary>
 
-![Full installed compound architecture](docs/images/architecture-70-reader.png)
-![Process lanes with bounded BPMN roles](docs/images/process-70-reader.png)
-![UML literal compartments and declared dependencies](docs/images/hierarchy-70-reader.png)
-![Prepared scientific schema without inferred relationships](docs/images/scientific-70-reader.png)
+![Full installed compound architecture](docs/images/architecture-80-reader.png)
+![Process lanes with bounded BPMN roles](docs/images/process-80-reader.png)
+![UML literal compartments and declared dependencies](docs/images/hierarchy-80-reader.png)
+![Prepared scientific schema without inferred relationships](docs/images/scientific-80-reader.png)
 
 </details>
 
 <details><summary>Actual technical authoring and phone-width reader</summary>
 
-![Typed compartments in the installed authoring canvas](docs/images/technical-70-author.png)
-![Process reader at 390px](docs/images/process-70-phone.png)
+![Typed compartments in the installed authoring canvas](docs/images/technical-80-author.png)
+![Process reader at 390px](docs/images/process-80-phone.png)
 
 Fit provides an overview; zoom, pan or Explore diagram content to read a dense graph. Phone fit does not promise that every label is readable simultaneously.
 
@@ -180,7 +182,7 @@ Start with `Diagram()` for a blank canvas. Use **Add node**, then edit its label
 - Undo/redo restores structural and property edits. The Properties button keeps the inspector reachable when toolbar preferences change.
 - The inspector scrolls independently. On narrow screens it overlays the canvas; toggle Properties to return to the full canvas.
 
-![Current typed technical compartment editor](docs/images/technical-70-author.png)
+![Current typed technical compartment editor](docs/images/technical-80-author.png)
 
 Each object's full typed properties remain available in its single-object inspector. Batch editing changes supported common scalar fields, while identities, ports and metadata remain individual edits.
 
@@ -294,21 +296,21 @@ SVG/PNG use the existing browser routing implementation. Host Export writes JSON
 
 Use the same installed API in R and Python: `Export(diagram, "diagram.pptx")`. R additionally needs the optional **zip** package (`install.packages("zip")`); Python uses its standard library. PowerPoint is not required to export.
 
-![Installed 7.0 technical compartments rendered in Microsoft PowerPoint](docs/images/powerpoint-70.png)
+![DiagramEngine scientific fixture rendered in Microsoft PowerPoint](docs/images/powerpoint-80.png)
 
-[Python presentation](docs/examples/technical-70-python.pptx) / [R presentation](docs/examples/technical-70-r.pptx), with [Python native companion](docs/examples/technical-70-python.diagram.json) / [R companion](docs/examples/technical-70-r.diagram.json). All eight bilingual flagship exports were opened, rendered and individually edited in Microsoft PowerPoint. Compartments remain independent native text objects inside movable groups; connectors retain attachments.
+[Python presentation](docs/examples/technical-80-python.pptx) / [R presentation](docs/examples/technical-80-r.pptx), with [Python native companion](docs/examples/technical-80-python.diagram.json) / [R companion](docs/examples/technical-80-r.diagram.json). The linked bilingual examples export native objects. The separate Office qualification exercised editing and connector attachments across nine presentations. Compartments remain independent native text objects inside movable groups; connectors retain attachments.
 
 Export also writes a `.diagram.json` companion containing the original native document. The full original document, exact metadata and typed identity-to-object mapping are embedded in `customXml/item1.xml`. This retains the original source; it does **not** import subsequent PowerPoint edits. Native connector routing and font metrics can differ from the browser. Native connectors retain endpoint references across nested groups; custom ports approximate native side sites. Edge labels are independent editable text boxes. Inline PNG/JPEG are editable picture objects, stretched to node bounds; other/remote images refuse. Office may remove the embedded XML on save; keep the automatically written companion. See the [export contract](docs/POWERPOINT.md).
 
-[Current 7.0 browser and host measurements](docs/qualification/TECHNICAL-DIAGRAMMING-7.0.md#performance-measured-boundaries) separate model work, observed DOM application and collected JavaScript heap. Large R host updates and whole-result layout validation remain material costs.
+[DiagramEngine 8.0 browser and host measurements](docs/qualification/TECHNICAL-DIAGRAMMING-8.0.md#performance-measured-boundaries) separate model work, observed DOM application and collected JavaScript heap. Large R host updates and whole-result layout validation remain material costs.
 
 [Scoped 6.0 measurements](docs/qualification/TECHNICAL-DIAGRAMMING-6.0.md#performance) cover SVG export, layout and host updates. Historical measurements remain [source-specific](docs/qualification/POWERPOINT-PERFORMANCE.md).
 
 ## Current limits
 
-7.0 verification covers installed Python 3.12, Windows R 4.5.2, Chrome and Microsoft PowerPoint. Other platforms/browsers and full accessibility certification remain unqualified. Native values are finite JSON; browser serialization does not preserve the textual spelling of signed zero. Use exact supplied strings for those quantities. Explicit geometry remains authored; compound Arrange with fit_groups can resize requested groups, while insufficient fixed group bounds refuse. Save/Open never rearranges diagrams. Images accept inline raster data or explicit HTTPS URLs; PNG refuses external images. SVG font fallback/wrapping can differ from editor CSS. Undo history and selection are session state, while document properties and viewport persist. Fitting very spread-out annotations can make text small; zoom and pan rather than expecting every dense diagram to be readable at one scale. The phone inspector is a session drawer opened with Properties; it overlays the canvas while requested. Large diagrams still require zoom, pan or focused selection for readable detail. Orthogonal routing searches bounded candidate channels and can leave unresolved crossings; it does not optimize edge-edge crossings or guarantee containment within every authored group. PowerPoint retains native attached connectors rather than reproducing browser obstacle detours. Anchored arrangement preserves selected sibling records; it may require an explicit Fit containers afterward. Caption separation uses a bounded search and may leave collisions unresolved; it now keeps new placements within a valid common group. Reader mode is a presentation policy, not authentication. Hosts select reader mode through the public embedding contract; their adapter behavior is governed in their own repository. Multi-selection scalar editing is contextual; complete record replacement and metadata editing remain single-object operations. No independent human-usability certification or universal collision-free layout is claimed.
+8.0 verification covers installed Python 3.12, Windows R 4.5.2, Chrome and Microsoft PowerPoint. Other platforms/browsers and full accessibility certification remain unqualified. Native values are finite JSON. DiagramEngine preserves numeric signed zero in its tested native serialization and code paths. Use strings for quantities that must retain their exact decimal spelling or exceed binary64 precision. Explicit geometry remains authored; compound Arrange with fit_groups can resize requested groups, while insufficient fixed group bounds refuse. Save/Open never rearranges diagrams. Images accept inline raster data or explicit HTTPS URLs; PNG refuses external images. SVG font fallback/wrapping can differ from editor CSS. Undo history and selection are session state, while document properties and viewport persist. Fitting very spread-out annotations can make text small; zoom and pan rather than expecting every dense diagram to be readable at one scale. The phone inspector is a session drawer opened with Properties; it overlays the canvas while requested. Large diagrams still require zoom, pan or focused selection for readable detail. Orthogonal routing searches bounded candidate channels and can leave unresolved crossings; it does not optimize edge-edge crossings or guarantee containment within every authored group. PowerPoint retains native attached connectors rather than reproducing browser obstacle detours. Anchored arrangement preserves selected sibling records; it may require an explicit Fit containers afterward. Caption separation uses a bounded search and may leave collisions unresolved; it now keeps new placements within a valid common group. Reader mode is a presentation policy, not authentication. Hosts select reader mode through the public embedding contract; their adapter behavior is governed in their own repository. Multi-selection scalar editing is contextual; complete record replacement and metadata editing remain single-object operations. No independent human-usability certification or universal collision-free layout is claimed.
 
-[Current verification and limitations](docs/qualification/TECHNICAL-DIAGRAMMING-7.0.md) | [Architecture and library comparison](docs/ARCHITECTURE.md) | [Native model/security contract](docs/CONTRACT.md)
+[Current verification and limitations](docs/qualification/TECHNICAL-DIAGRAMMING-8.0.md) | [Architecture and library comparison](docs/ARCHITECTURE.md) | [Native model/security contract](docs/CONTRACT.md)
 
 ## Development
 

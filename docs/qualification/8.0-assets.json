@@ -1,0 +1,58 @@
+[
+  {
+    "path": "docs/images/architecture-80-reader.png",
+    "sha256": "3265de1393669774b11311425a0b37ef53ee6620b2b9332d8ed27a4bedc24dd4",
+    "sourceCommit": "ef998642eba9f3d72cbf826ed7959fb2bc0701f8",
+    "capture": "Chrome",
+    "fixture": "architecture-reader-python-1440-80.png"
+  },
+  {
+    "path": "docs/images/process-80-reader.png",
+    "sha256": "87006058c04125b8b55221526a643064e98941ff97846f6fa0388486f3cbd37d",
+    "sourceCommit": "ef998642eba9f3d72cbf826ed7959fb2bc0701f8",
+    "capture": "Chrome",
+    "fixture": "process-reader-python-1440-80.png"
+  },
+  {
+    "path": "docs/images/hierarchy-80-reader.png",
+    "sha256": "f31340af69498b3db4368ef676b78ac13754b791bb731c11e74c59efe269fcc5",
+    "sourceCommit": "ef998642eba9f3d72cbf826ed7959fb2bc0701f8",
+    "capture": "Chrome",
+    "fixture": "hierarchy-reader-python-1440-80.png"
+  },
+  {
+    "path": "docs/images/scientific-80-reader.png",
+    "sha256": "64c241609fb700bdb2128ad747db91585d98c023c2b850e120d48d12cff96c41",
+    "sourceCommit": "ef998642eba9f3d72cbf826ed7959fb2bc0701f8",
+    "capture": "Chrome",
+    "fixture": "scientific-reader-python-1440-80.png"
+  },
+  {
+    "path": "docs/images/technical-80-author.png",
+    "sha256": "7041e5a58aa39a28dd59a497076ae94cd3dfe42ca1665159bb356007dba3931c",
+    "sourceCommit": "ef998642eba9f3d72cbf826ed7959fb2bc0701f8",
+    "capture": "Chrome",
+    "fixture": "scientific-author-python-80.png"
+  },
+  {
+    "path": "docs/images/process-80-phone.png",
+    "sha256": "3840c89484a68c9a4b8e91a294048b9b9ae6f346c1837c5a9589d44b2dff1001",
+    "sourceCommit": "ef998642eba9f3d72cbf826ed7959fb2bc0701f8",
+    "capture": "Chrome",
+    "fixture": "process-reader-r-390-80.png"
+  },
+  {
+    "path": "docs/images/context-80-phone.png",
+    "sha256": "1ace06662a50e1df5f677ab33bbf3f335248db2e92108844fa419f66d54a2a19",
+    "sourceCommit": "1d6836a188e3a186e5b21ada0b3f96be57d34a93",
+    "capture": "Chrome",
+    "fixture": "context8-ink-390.png"
+  },
+  {
+    "path": "docs/images/powerpoint-80.png",
+    "sha256": "644dec17460a2c3a4ecfdc6289fade5820427df3b0733e7a3c3e62c6af3d7587",
+    "sourceCommit": "1d6836a188e3a186e5b21ada0b3f96be57d34a93",
+    "capture": "Microsoft PowerPoint",
+    "fixture": "scientific.png"
+  }
+]
