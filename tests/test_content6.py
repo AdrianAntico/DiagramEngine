@@ -13,7 +13,7 @@ class TechnicalContentTests(unittest.TestCase):
             id='technical-content-6',title='Typed technical content \u03bb',LayoutParams=LayoutParams(algorithm='elk-layered'),metadata={'scope':'Illustrative supplied technical structure; no inferred science'})
     def test_semantic_records_and_code(self):
         d=self.fixture();original=copy.deepcopy(d)
-        self.assertEqual(d['version'],4)
+        self.assertEqual(d['version'],5)
         for mode in ['concise','complete']:
             scope={};exec(Code(d,mode=mode),scope);self.assertEqual(scope['diagram'],d)
         changed=Update(d,'order',NodeContentParams=NodeContentParams(kind='uml-class',details='Only supplied rows',footer='No execution'))

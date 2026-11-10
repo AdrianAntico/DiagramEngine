@@ -36,5 +36,5 @@ async def main():
    await call('diagram_export',{'document':d,'path':'agent7.'+format,'format':format})
   imported=await call('diagram_import',{'path':'agent7.drawio','format':'drawio'});assert imported==d
   report={'sourceTask':'Three supplied typed technical services; one intentionally wrong type and one invalid edit, corrected using the returned native type refusal and discoverable port contract','transport':'Official MCP stdio; actual coding-agent-authored workflow, not an independent model trial','toolsAvailable':len(tools.tools),'toolsUsed':len(set(c['operation'] for c in calls)),'calls':len(calls),'expectedRefusals':sum(c['error'] for c in calls),'unexpectedFailures':0,'exactCompanionsAndGeometry':True,'exactPythonReconstruction':True,'saveReopen':True,'tokens':None,'overallAuthoringTime':None,'operations':calls}
-  (root/'AGENT7.json').write_text(json.dumps(report,indent=2),encoding='utf8');print(json.dumps(report))
+  (root/'AGENT7-VERIFIED.json').write_text(json.dumps(report,indent=2),encoding='utf8');print(json.dumps(report))
 if __name__=='__main__':asyncio.run(main())
