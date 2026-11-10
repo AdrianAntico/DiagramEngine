@@ -86,14 +86,33 @@ def export_pptx(d,path):
         height=max(30,lines*size*1.4+8)
         return ((a[0]+b[0])/2+g['label_offset_x']-width/2,(a[1]+b[1])/2+g['label_offset_y']-height/2,width,height)
     captions={_key(e['id']):caption(e) for e in d['edges'] if e['label']}
-    minx=min([0]+[xy[0] for xy in world.values()]+[c[0] for c in captions.values()])-30
-    miny=min([0]+[xy[1] for xy in world.values()]+[c[1] for c in captions.values()])-30
-    w=max([300]+[world[k][0]+n['NodeParams']['width'] for k,n in nodes.items()]+[c[0]+c[2] for c in captions.values()])-minx+30
-    h=max([180]+[world[k][1]+n['NodeParams']['height'] for k,n in nodes.items()]+[c[1]+c[3] for c in captions.values()])-miny+30
+    detours={};route_bounds=[]
+    for e in d['edges']:
+        if e['EdgeParams']['routing']!='orthogonal' or e['source']==e['target']:continue
+        a=endpoint(e,'source');b=endpoint(e,'target');ns=[nodes[_key(e['source'])],nodes[_key(e['target'])]]
+        horizontal=(a[2]==3 and b[2]==1 and b[0]<=a[0]) or (a[2]==1 and b[2]==3 and b[0]>=a[0])
+        vertical=(a[2]==2 and b[2]==0 and b[1]<=a[1]) or (a[2]==0 and b[2]==2 and b[1]>=a[1])
+        if horizontal:route_bounds.extend([(a[0]+(30 if a[2]==3 else -30),a[1]),(b[0]+(30 if b[2]==3 else -30),b[1])])
+        elif vertical:route_bounds.extend([(a[0],a[1]+(30 if a[2]==2 else -30)),(b[0],b[1]+(30 if b[2]==2 else -30))])
+        if horizontal and abs(b[1]-a[1])<1:
+            coordinate=max(position(n)[1]+n['NodeParams']['height'] for n in ns)+30 if b[1]<a[1] else min(position(n)[1] for n in ns)-30
+            detours[_key(e['id'])]=(abs(coordinate-a[1]),((a[0]+b[0])/2,coordinate))
+        elif vertical and abs(b[0]-a[0])<1:
+            coordinate=min(position(n)[0] for n in ns)-30 if b[0]>=a[0] else max(position(n)[0]+n['NodeParams']['width'] for n in ns)+30
+            detours[_key(e['id'])]=(abs(coordinate-a[0]),(coordinate,(a[1]+b[1])/2))
+    extra=route_bounds+[v[1] for v in detours.values()]
+
+    minx=min([0]+[xy[0] for xy in world.values()]+[c[0] for c in captions.values()]+[v[0] for v in extra])-30
+    miny=min([0]+[xy[1] for xy in world.values()]+[c[1] for c in captions.values()]+[v[1] for v in extra])-30
+    w=max([300]+[world[k][0]+n['NodeParams']['width'] for k,n in nodes.items()]+[c[0]+c[2] for c in captions.values()]+[v[0] for v in extra])-minx+30
+    h=max([180]+[world[k][1]+n['NodeParams']['height'] for k,n in nodes.items()]+[c[1]+c[3] for c in captions.values()]+[v[1] for v in extra])-miny+30
     if max(w,h)>5376:raise ValueError('DIAGRAMENGINE: PowerPoint canvas exceeds 56 inches including captions; reduce manual coordinates/dimensions or caption offsets')
     def edge(e,origin):
         g=e['EdgeParams'];s=e['EdgeStyleParams'];x1,y1,i1=endpoint(e,'source');x2,y2,i2=endpoint(e,'target');id=nextid();mapping.append({'kind':'edge','id':e['id'],'object':id})
         x=min(x1,x2)-origin[0];y=min(y1,y2)-origin[1];dx=max(abs(x2-x1),.01);dy=max(abs(y2-y1),.01)
+        if _key(e['id']) in detours:
+            if i1 in (0,2):dx=max(dx,.25)
+            else:dy=max(dy,.25)
         nv='<p:nvCxnSpPr><p:cNvPr id="'+str(id)+'" name='+quoteattr('DE edge '+_key(e['id']))+'/><p:cNvCxnSpPr><a:stCxn id="'+str(ids[_key(e['source'])])+'" idx="'+str(i1)+'"/><a:endCxn id="'+str(ids[_key(e['target'])])+'" idx="'+str(i2)+'"/></p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr>'
         arrow={'triangle':'triangle','arrow':'arrow','circle':'oval','none':'none'}[g['arrowhead']]
         markers='';size='sm' if g['arrow_size']<7 else 'lg' if g['arrow_size']>10 else 'med'
@@ -105,9 +124,12 @@ def export_pptx(d,path):
         preset={'straight':'line','orthogonal':'bentConnector3','curve':'curvedConnector3'}[g['routing']];adjust='<a:avLst/>'
         # Backward horizontal ports need an outward leg at both ends. A three-
         # segment preset runs back through the endpoint nodes after flipH.
-        if g['routing']=='orthogonal' and abs(y2-y1)>1 and ((i1==3 and i2==1 and x2<x1) or (i1==1 and i2==3 and x2>x1)):
-            preset='bentConnector5';stub=30/dx*100000
-            adjust='<a:avLst>'+''.join('<a:gd name="'+name+'" fmla="val '+str(round(value))+'"/>' for name,value in [('adj1',-stub),('adj2',50000),('adj3',100000+stub)])+'</a:avLst>'
+        backward_horizontal=(i1==3 and i2==1 and x2<=x1) or (i1==1 and i2==3 and x2>=x1)
+        backward_vertical=(i1==2 and i2==0 and y2<=y1) or (i1==0 and i2==2 and y2>=y1)
+        if g['routing']=='orthogonal' and e['source']!=e['target'] and (backward_horizontal or backward_vertical):
+            preset='bentConnector5';length,cross=(dy,dx) if backward_vertical else (dx,dy);stub=30/length*100000
+            middle=-detours[_key(e['id'])][0]/cross*100000 if _key(e['id']) in detours else 50000
+            adjust='<a:avLst>'+''.join('<a:gd name="'+name+'" fmla="val '+str(round(value))+'"/>' for name,value in [('adj1',-stub),('adj2',middle),('adj3',100000+stub)])+'</a:avLst>'
         props=transform+'<a:prstGeom prst="'+preset+'">'+adjust+'</a:prstGeom><a:ln w="'+_emu(s['width'])+'">'+_fill(s['color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['dash']]+'"/>'+markers+'</a:ln>'
         result='<p:cxnSp>'+nv+'<p:spPr>'+props+'</p:spPr></p:cxnSp>'
         if e['label']:

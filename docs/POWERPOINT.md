@@ -35,3 +35,7 @@ The custom XML stores the **original source**, not a bidirectional PowerPoint sy
 ## 4.0 caption regression
 
 Manually displaced captions now participate in slide bounds in both languages. Conservative text-box height reserves space for wrapping and explicit line breaks; native Office text remains editable. The canvas grows without changing authored node/group/caption coordinates. The 56-inch limit includes these captions. [Current executable evidence and limitations](qualification/VISUAL-EXCELLENCE-4.md).
+
+## 5.1 endpoint routing
+
+Backward orthogonal connections with opposite horizontal or vertical ports use native five-segment connectors, including same-level endpoints. Detours clear the actual endpoint rectangles and remain included in slide bounds. Attachments, editable geometry and the exact canonical companion remain intact. The zero-cross-axis native export frame is at least0.25px to bound adjustment values. Arbitrary unrelated-node avoidance, custom routing shapes and exact browser/Office path identity are not promised.

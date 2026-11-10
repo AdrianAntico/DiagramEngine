@@ -296,13 +296,17 @@ class ComponentHTML:
 def Assets():
     asset=files(__package__).joinpath('assets')
     return ComponentHTML('<style data-diagramengine-assets="style">'+asset.joinpath('style.css').read_text(encoding='utf8')+'</style><script data-diagramengine-assets="runtime">'+asset.joinpath('runtime.js').read_text(encoding='utf8').replace('</script','<'+chr(92)+'/script')+'</script>')
-def Render(document,assets=True):
+def Render(document,assets=True,mode="author"):
+    """Embed the same document in author or non-editing reader presentation."""
+    if mode not in ("author","reader"):_fail("mode must be author or reader")
     if type(assets) is not bool:_fail('assets must be boolean')
     raw=json.dumps(Open(document),ensure_ascii=True,allow_nan=False).replace('<','\\u003c')
-    return ComponentHTML('<section class="diagramengine-embed">'+(str(Assets()) if assets else '')+'<div data-de-mount></div><script type="application/json" data-de-value>'+raw+'</script><script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");if(!globalThis.DiagramEngineRuntime)throw Error("Load DiagramEngine Assets first");DiagramEngineRuntime.mount(w.querySelector("[data-de-mount]"),DiagramEngineRuntime.parseJSON(w.querySelector("[data-de-value]").textContent));})();</script></section>')
-def Export(document,path,format=None):
+    return ComponentHTML('<section class="diagramengine-embed">'+(str(Assets()) if assets else '')+'<div data-de-mount></div><script type="application/json" data-de-value>'+raw+'</script><script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");if(!globalThis.DiagramEngineRuntime)throw Error("Load DiagramEngine Assets first");DiagramEngineRuntime.mount(w.querySelector("[data-de-mount]"),DiagramEngineRuntime.parseJSON(w.querySelector("[data-de-value]").textContent),{mode:'+json.dumps(mode)+'});})();</script></section>')
+def Export(document,path,format=None,mode="author"):
     """Native JSON, editable PowerPoint, standalone HTML and readable code. Browser supplies SVG/PNG."""
+    if mode not in ('author','reader'):_fail('mode must be author or reader')
     d=Open(document);fmt=format or Path(path).suffix.lower().lstrip('.')
+    if mode!='author' and fmt!='html':_fail('mode applies only to HTML presentation; native/code exports preserve the canonical document')
     if fmt=='json':return Save(d,path)
     if fmt=='pptx':
         from .pptx import export_pptx
@@ -310,7 +314,7 @@ def Export(document,path,format=None):
         Save(d,Path(path).with_suffix(".diagram.json"))
         return result
     if fmt in ('python','py','r'):raw=Code(d,'python' if fmt in ('python','py') else 'r')
-    elif fmt=='html':raw='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+html.escape(d['title'])+'</title><body style="margin:0">'+str(Render(d))+'</body></html>'
+    elif fmt=='html':raw='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+html.escape(d['title'])+'</title><body style="margin:0">'+str(Render(d,mode=mode))+'</body></html>'
     elif fmt=='svg':_fail('SVG is a browser export: Render, then Export > svg or component.Export(\'svg\')')
     else:_fail('Export format is json, html, pptx, svg, python or r; PNG is a browser operation')
     Path(path).write_text(raw,encoding='utf8');return str(path)

@@ -50,14 +50,25 @@
   lines <- strsplit(paste0(e$label,'\n'),'\n',fixed=TRUE)[[1]];height <- max(30,sum(pmax(1,ceiling(nchar(lines,type='chars')*size/(width-16))))*size*1.4+8)
   c((a[1]+b[1])/2+g$label_offset_x-width/2,(a[2]+b[2])/2+g$label_offset_y-height/2,width,height)}
  captions <- lapply(Filter(function(e)nzchar(e$label),d$edges),caption)
- minx <- min(c(0,vapply(d$nodes,function(n)position(n)[1],numeric(1)),vapply(captions,function(c)c[1],numeric(1))))-30
- miny <- min(c(0,vapply(d$nodes,function(n)position(n)[2],numeric(1)),vapply(captions,function(c)c[2],numeric(1))))-30
- w <- max(c(300,vapply(d$nodes,function(n)position(n)[1]+n$NodeParams$width,numeric(1)),vapply(captions,function(c)c[1]+c[3],numeric(1))))-minx+30
- h <- max(c(180,vapply(d$nodes,function(n)position(n)[2]+n$NodeParams$height,numeric(1)),vapply(captions,function(c)c[2]+c[4],numeric(1))))-miny+30
+ detours <- new.env(hash=TRUE,parent=emptyenv());extra <- list()
+ for(e in d$edges){if(e$EdgeParams$routing!='orthogonal'||identical(e$source,e$target))next
+  a <- endpoint(e,'source');b <- endpoint(e,'target');ns <- list(nodes[[.de_key(e$source)]],nodes[[.de_key(e$target)]])
+  horizontal <- (a[3]==3&&b[3]==1&&b[1]<=a[1])||(a[3]==1&&b[3]==3&&b[1]>=a[1]);vertical <- (a[3]==2&&b[3]==0&&b[2]<=a[2])||(a[3]==0&&b[3]==2&&b[2]>=a[2])
+  if(horizontal){extra[[length(extra)+1L]] <- c(a[1]+if(a[3]==3)30 else -30,a[2]);extra[[length(extra)+1L]] <- c(b[1]+if(b[3]==3)30 else -30,b[2])}
+  else if(vertical){extra[[length(extra)+1L]] <- c(a[1],a[2]+if(a[3]==2)30 else -30);extra[[length(extra)+1L]] <- c(b[1],b[2]+if(b[3]==2)30 else -30)}
+  if(horizontal&&abs(b[2]-a[2])<1){coordinate <- if(b[2]<a[2])max(vapply(ns,function(n)position(n)[2]+n$NodeParams$height,numeric(1)))+30 else min(vapply(ns,function(n)position(n)[2],numeric(1)))-30;detours[[.de_key(e$id)]] <- abs(coordinate-a[2]);extra[[length(extra)+1L]] <- c((a[1]+b[1])/2,coordinate)}
+  else if(vertical&&abs(b[1]-a[1])<1){coordinate <- if(b[1]>=a[1])min(vapply(ns,function(n)position(n)[1],numeric(1)))-30 else max(vapply(ns,function(n)position(n)[1]+n$NodeParams$width,numeric(1)))+30;detours[[.de_key(e$id)]] <- abs(coordinate-a[1]);extra[[length(extra)+1L]] <- c(coordinate,(a[2]+b[2])/2)}
+ }
+
+ minx <- min(c(0,vapply(d$nodes,function(n)position(n)[1],numeric(1)),vapply(captions,function(c)c[1],numeric(1)),vapply(extra,function(v)v[1],numeric(1))))-30
+ miny <- min(c(0,vapply(d$nodes,function(n)position(n)[2],numeric(1)),vapply(captions,function(c)c[2],numeric(1)),vapply(extra,function(v)v[2],numeric(1))))-30
+ w <- max(c(300,vapply(d$nodes,function(n)position(n)[1]+n$NodeParams$width,numeric(1)),vapply(captions,function(c)c[1]+c[3],numeric(1)),vapply(extra,function(v)v[1],numeric(1))))-minx+30
+ h <- max(c(180,vapply(d$nodes,function(n)position(n)[2]+n$NodeParams$height,numeric(1)),vapply(captions,function(c)c[2]+c[4],numeric(1)),vapply(extra,function(v)v[2],numeric(1))))-miny+30
  if(max(w,h)>5376).de_fail('PowerPoint canvas exceeds 56 inches including captions; reduce manual coordinates/dimensions or caption offsets')
  edge <- function(e,origin){
   g <- e$EdgeParams;s <- e$EdgeStyleParams;a <- endpoint(e,'source');b <- endpoint(e,'target');id <- nextid();mapping[[length(mapping)+1L]] <<- list(kind='edge',id=e$id,object=id)
   x <- min(a[1],b[1])-origin[1];y <- min(a[2],b[2])-origin[2];dx <- max(abs(b[1]-a[1]),.01);dy <- max(abs(b[2]-a[2]),.01)
+  if(!is.null(detours[[.de_key(e$id)]])){if(a[3] %in% c(0,2))dx <- max(dx,.25) else dy <- max(dy,.25)}
   cnv <- paste0('<p:nvCxnSpPr><p:cNvPr id="',id,'" name="',esc(paste0('DE edge ',.de_key(e$id))),'"/><p:cNvCxnSpPr><a:stCxn id="',ids[[.de_key(e$source)]],'" idx="',a[3],'"/><a:endCxn id="',ids[[.de_key(e$target)]],'" idx="',b[3],'"/></p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr>')
   arrow <- c(triangle='triangle',arrow='arrow',circle='oval',none='none')[[g$arrowhead]];size <- if(g$arrow_size<7)'sm' else if(g$arrow_size>10)'lg' else 'med'
   markers <- paste0('<a:headEnd type="',if(g$direction=='bidirectional')arrow else 'none','" w="',size,'" len="',size,'"/><a:tailEnd type="',if(g$direction!='undirected')arrow else 'none','" w="',size,'" len="',size,'"/>')
@@ -66,9 +77,11 @@
   transform <- if(a[3] %in% c(0,2)&&g$routing!='straight')xfrm(x+(dx-dy)/2,y+(dy-dx)/2,dy,dx,paste0(' rot="5400000"',if(b[2]<a[2])' flipH="1"' else '',if(b[1]>=a[1])' flipV="1"' else '')) else xfrm(x,y,dx,dy,extra)
   preset <- c(straight='line',orthogonal='bentConnector3',curve='curvedConnector3')[[g$routing]];adjust <- '<a:avLst/>'
   # Preserve outward legs at backward horizontal ports, rather than crossing nodes.
-  if(g$routing=='orthogonal'&&abs(b[2]-a[2])>1&&((a[3]==3&&b[3]==1&&b[1]<a[1])||(a[3]==1&&b[3]==3&&b[1]>a[1]))){
-   preset <- 'bentConnector5';stub <- 30/dx*100000
-   adjust <- paste0('<a:avLst>',paste0('<a:gd name="',c('adj1','adj2','adj3'),'" fmla="val ',sprintf('%.0f',round(c(-stub,50000,100000+stub))),'"/>',collapse=''),'</a:avLst>')
+  horizontal <- (a[3]==3&&b[3]==1&&b[1]<=a[1])||(a[3]==1&&b[3]==3&&b[1]>=a[1])
+  vertical <- (a[3]==2&&b[3]==0&&b[2]<=a[2])||(a[3]==0&&b[3]==2&&b[2]>=a[2])
+  if(g$routing=='orthogonal'&&!identical(e$source,e$target)&&(horizontal||vertical)){
+   preset <- 'bentConnector5';length <- if(vertical)dy else dx;cross <- if(vertical)dx else dy;stub <- 30/length*100000;middle <- if(!is.null(detours[[.de_key(e$id)]]))-detours[[.de_key(e$id)]]/cross*100000 else 50000
+   adjust <- paste0('<a:avLst>',paste0('<a:gd name="',c('adj1','adj2','adj3'),'" fmla="val ',sprintf('%.0f',round(c(-stub,middle,100000+stub))),'"/>',collapse=''),'</a:avLst>')
   }
   props <- paste0(transform,'<a:prstGeom prst="',preset,'">',adjust,'</a:prstGeom><a:ln w="',emu(s$width),'">',fill(first(s$color,theme$accent),s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$dash]],'"/>',markers,'</a:ln>')
   result <- paste0('<p:cxnSp>',cnv,'<p:spPr>',props,'</p:spPr></p:cxnSp>')

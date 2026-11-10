@@ -2,8 +2,9 @@
 \alias{Render}
 \title{Render diagram authoring operation}
 \description{Typed standalone diagram authoring and editing. See the installed Discover operation and repository docs/CONTRACT.md for model and lifecycle semantics.}
-\usage{Render(document, assets = TRUE) }
+\usage{Render(document, assets = TRUE, mode = "author") }
 \arguments{
+\item{mode}{Presentation mode: "author" (default) or "reader". Reader disables native editing and suppresses authoring UI without changing the canonical document. Export accepts mode only for HTML. Not authentication.}
 \item{document}{Validated native Diagram value.}
 \item{assets}{Typed assets value. See docs/API.md and schema.json for choices and bounds.}
 }

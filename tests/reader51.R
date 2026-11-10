@@ -1,0 +1,7 @@
+library(DiagramEngine)
+d <- Diagram(list(Node(1,'Supplied value',metadata=list(ulp=1.0000000000000002,zero='-0'))));before <- serialize(d,NULL)
+stopifnot('mode'%in%names(formals(Render)),'mode'%in%names(Discover('Export')$Export),grepl('{mode:"reader"}',as.character(Render(d,mode='reader')),fixed=TRUE),identical(before,serialize(d,NULL)))
+folder <- Sys.getenv('DIAGRAMENGINE_EVIDENCE');stopifnot(dir.exists(folder));Export(d,file.path(folder,'r-reader-test.html'),mode='reader');Save(d,file.path(folder,'r-reader-test.json'));stopifnot(isTRUE(all.equal(Open(file.path(folder,'r-reader-test.json')),d,tolerance=0)))
+for(v in list('read',NULL,1,list()))stopifnot(inherits(try(Render(d,mode=v),silent=TRUE),'try-error'))
+stopifnot(inherits(try(Export(d,file.path(folder,'reader.json'),mode='reader'),silent=TRUE),'try-error'))
+cat('10 reader presentation R contract checks passed\n')

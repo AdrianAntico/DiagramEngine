@@ -17,13 +17,14 @@ if len(sys.argv)>1:
 print(json.dumps({'localMarkdownReferences':checked,'broken':errors,'readmePrograms':len(re.findall(r'```(?:python|r)\n',readme))}))
 
 # Current-product visuals must not silently regress to a historical gallery.
-major=(root/'package.json').read_text(); major=str(json.loads(major)['version']).split('.')[0]
-assert f'docs/images/architecture-{major}-editor.png' in readme
+version='.'.join(json.loads((root/'package.json').read_text(encoding='utf8'))['version'].split('.')[:2]);tag=version.replace('.','')
+assert f'docs/images/architecture-{tag}-reader.png' in readme
 assert not re.search(r'!\[[^\]]*\]\([^)]*history/',readme)
-records=json.loads((root/f'docs/qualification/{major}.0-assets.json').read_text(encoding='utf8'))
-current_images={p.relative_to(root).as_posix() for p in (root/'docs/images').glob(f'*{major}*.png')}
+records=json.loads((root/f'docs/qualification/{version}-assets.json').read_text(encoding='utf8'))
+current_images={p.relative_to(root).as_posix() for p in (root/'docs/images').glob(f'*{tag}*.png')}
 assert current_images <= {record['path'] for record in records}, 'Unbound current gallery image'
 for record in records:
     import hashlib
     assert hashlib.sha256((root/record['path']).read_bytes()).hexdigest()==record['sha256'],record['path']
-print(f'Current {major}.0 screenshot provenance and gallery checks passed')
+assert 'mode="reader"' in readme and 'docs/READER-MODE.md' in readme
+print(f'Current {version} screenshot provenance and reader gallery checks passed')

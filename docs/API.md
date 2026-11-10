@@ -264,3 +264,7 @@ In the browser, select multiple objects and use **Edit selection**. Check only t
 `component.SeparateCaptions(ids = null)` explicitly separates selected edge captions, or all when omitted. It uses existing EdgeParams offsets, commits through the existing undo/revision lifecycle and reports moved/unresolved counts in the editor. Its canonical offsets reconstruct through R/Python Code. There is no automatic re-layout on loading.
 
 Group retains a common parent lane; Ungroup handles nested selected groups while preserving surviving objects' world coordinates. Selecting an ancestor and its descendant for Group/Align/Arrange refuses rather than distorting geometry.
+
+## Reader presentation in 5.1
+
+`Render(document, assets=True, mode="author")` and `Export(document, path, format=None, mode="author")` expose explicit author/reader configuration in Python; R uses TRUE/NULL equivalents. Non-author mode applies only to HTML export. `Discover()` and installed signatures/help include mode. See [the reader and host contract](READER-MODE.md) for native Mode switching, inspection, selection events and trusted Update semantics.

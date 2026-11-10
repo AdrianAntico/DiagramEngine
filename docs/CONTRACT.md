@@ -62,3 +62,11 @@ PowerPoint bounds use the exact generated caption rectangle as well as authored 
 Multi-selection inspector updates only checked schema fields in one validated revision; it preserves unrelated per-object values. Invalid or stale transactions leave the document unchanged. Grouping common-parent siblings retains that parent. Ungrouping selected nested containers computes surviving children's local positions from their unchanged world positions.
 
 `component.SeparateCaptions(ids = null)` is an explicit geometry edit through existing caption offsets and the native undo/change lifecycle. It does not alter nodes, endpoints, supplied metadata or analytical relationships. It uses bounded collision search and reports unresolved cases. It is not an automatic collision-free layout authority.
+
+## 5.1 presentation and assistance
+
+Reader mode is a mount/HTML presentation option, outside the canonical schema. It suppresses author UI and disables native editing while retaining exploration. Reader pan/zoom and selection remain ephemeral; an explicit trusted host ViewportParams update is honored. Mode changes preserve instances, native values and history. Public host Update/Open remain deliberate host actions; reader mode does not authenticate script callers. Unknown mount options refuse before creating the component. See [the public reader contract](READER-MODE.md).
+
+SeparateCaptions prefers collision-free candidates inside a valid common container. A crowded common group reports unresolved collisions rather than escaping into unrelated lanes. Placement is explicit and undoable; manual captions never move merely on Open. Local spatial buckets avoid scanning all rectangles for every candidate.
+
+Native PowerPoint detours extend to same-level backward horizontal and vertical opposite ports. Outward stubs clear endpoint bounds; generated slide bounds include all stubs and detours. An otherwise zero cross-axis export extent uses a 0.25px native frame to keep DrawingML adjustments in range; canonical coordinates and embedded source remain exact. This is bounded endpoint routing, not a global obstacle-avoiding router.

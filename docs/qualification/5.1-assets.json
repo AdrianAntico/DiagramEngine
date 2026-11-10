@@ -1,0 +1,122 @@
+[
+  {
+    "path": "docs/examples/process-51-python.diagram.json",
+    "sha256": "9acf8af70b24979da2fb83a4b1124bc19d15dd458e71ab4c076c7495b5802644"
+  },
+  {
+    "path": "docs/examples/process-51-python.pptx",
+    "sha256": "ebe1da258e2b41883e13bedf18c21230c467c19f1ea4dd0aec3eb594363a5b3d"
+  },
+  {
+    "path": "docs/examples/process-51-r.diagram.json",
+    "sha256": "be8ffc14bbec3589052cf17852bd24f2c9cccfdb71cb373c3ccb4c2400aafe6b"
+  },
+  {
+    "path": "docs/examples/process-51-r.pptx",
+    "sha256": "7f7ce3082bf8d09aaac6a92a55aa8e38c5d245ebd74c3c2cd5efdb4c6f8958d0"
+  },
+  {
+    "path": "docs/images/architecture-51-author.png",
+    "sha256": "e7247fe78d80956ab072d1930ee612f9a244cd4a8f4808667d5670d1d1d38549"
+  },
+  {
+    "path": "docs/images/architecture-51-phone.png",
+    "sha256": "c348135cd2e1cfd6e2ad9112f719fdbe2a343c1ea83c7f7cae20ab82d585e091"
+  },
+  {
+    "path": "docs/images/architecture-51-reader.png",
+    "sha256": "7855a63bc1945abe07ca0471dbae878c8434803ba8adbfddb5085cd61fe280f3"
+  },
+  {
+    "path": "docs/images/caption-51-crowded.png",
+    "sha256": "a40582b66b0e4a6b76b675df9d27da3c8918cb7009426375b2732cbfe7736539"
+  },
+  {
+    "path": "docs/images/caption-51-layout.png",
+    "sha256": "faf98bdb55c386d693861a8174536b31c74c881d5b4052f15aaf332727ed9c2b"
+  },
+  {
+    "path": "docs/images/caption-51-roomy.png",
+    "sha256": "3d923bbd58fda3a6d6e2f3f28685d418a01a5c5bb2172a899a5029c2c4b01d22"
+  },
+  {
+    "path": "docs/images/hierarchy-51-author.png",
+    "sha256": "2ba5007c4f2861b07ef15e0736a8886872725044cb9cc26d413f1f711e0e5ee3"
+  },
+  {
+    "path": "docs/images/hierarchy-51-phone.png",
+    "sha256": "f1e863cd0efb9a2ef8f033db9212564bb5bb80be2ddc748369f11c07497bdacb"
+  },
+  {
+    "path": "docs/images/hierarchy-51-reader.png",
+    "sha256": "d60f2cc468acfcf9ed7c4f7b8d0f95b72a9b511949cae1885328f908ae8d887e"
+  },
+  {
+    "path": "docs/images/powerpoint-51.png",
+    "sha256": "2cd4937cad744b2e05f781381cb773fcd1a54a8aa13918a1f51ed2f280097699"
+  },
+  {
+    "path": "docs/images/process-51-author.png",
+    "sha256": "19436ce2aeeb73c874b7f7eff3399ee459b5f1ef8df3c1a5dcdf6866087b9f54"
+  },
+  {
+    "path": "docs/images/process-51-phone.png",
+    "sha256": "a3202ad9e196b99dfb125dbaba54b9a23cdeb00d50a3555b73540f9fe91b575d"
+  },
+  {
+    "path": "docs/images/process-51-reader.png",
+    "sha256": "0948c4dce150a052e04584463715096d71128f3de92037d46ae79139c9a9dc62"
+  },
+  {
+    "path": "docs/images/report-51-reader.png",
+    "sha256": "d51e07041e3dfd8200e8aa0259d300bd63c686bef3b8c7143d930b4ac33f9aae"
+  },
+  {
+    "path": "docs/images/routing-51-vertical.png",
+    "sha256": "4a3e1583e31c78a1396eb32ea9aaac9439b3aa43849047827b24873196cbb678"
+  },
+  {
+    "path": "docs/images/scientific-51-author.png",
+    "sha256": "8456b12481d734f469131170a20a6ff8686e2ea44aad322867a40993dfb5a78d"
+  },
+  {
+    "path": "docs/images/scientific-51-phone.png",
+    "sha256": "9a53767e9322d0b683cab41e23f51b7ee863374e0c5e07c59b49a54d0518fad6"
+  },
+  {
+    "path": "docs/images/scientific-51-reader.png",
+    "sha256": "7b1ba83ad5662ab2a7e5db62b2cfa6afaa9a2c365ea729f70d7f20e5608e7570"
+  },
+  {
+    "path": "examples/architecture-51.py",
+    "sha256": "03989a15468b682206ee21cbd4ffa6b359d63a792e9dd0d55e1efd88a86e3bbe"
+  },
+  {
+    "path": "examples/architecture-51.R",
+    "sha256": "4aebb6f1c7908ddfb7d02146a3cbb266f1696cfe6bd2dd34deed340b573fdfd5"
+  },
+  {
+    "path": "examples/hierarchy-51.py",
+    "sha256": "2a3835647beaa0ed76784c45dad1a603646e496d04973e808d0f7999e7e4de51"
+  },
+  {
+    "path": "examples/hierarchy-51.R",
+    "sha256": "14f9a9f34fe8bbc2f80d69147f5375e5001852eff9818eb3b159b8eb09255c00"
+  },
+  {
+    "path": "examples/process-51.py",
+    "sha256": "3de6492b4485a2641610fb28a787042f9071f1602a9a4df7ea720c18ea2ceb41"
+  },
+  {
+    "path": "examples/process-51.R",
+    "sha256": "01fa8a292b5582b75d63ea84e73e5dffd718aadcf1360cccdcbbd08143cb3316"
+  },
+  {
+    "path": "examples/scientific-51.py",
+    "sha256": "8c6f8f666d0d7a0254d89129f80da7480caa311927c3fe5bda73d3f5b4c34105"
+  },
+  {
+    "path": "examples/scientific-51.R",
+    "sha256": "ca361d5f2fbc857dbb9a6e05a67800ca1d6176acd6a3705672786d604dcf7ad5"
+  }
+]

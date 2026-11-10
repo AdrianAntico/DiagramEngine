@@ -1,0 +1,690 @@
+{
+  "format": "DiagramEngine",
+  "version": 3,
+  "id": "process-5",
+  "title": "A multi-lane evidence review process",
+  "nodes": [
+    {
+      "id": "requestor",
+      "label": "REQUESTOR / DECLARE AND REVISE",
+      "NodeParams": {
+        "x": 30,
+        "y": 40,
+        "width": 1100,
+        "height": 180,
+        "shape": "group",
+        "parent": null,
+        "z_index": 0
+      },
+      "NodeStyleParams": {
+        "fill": null,
+        "color": null,
+        "border_color": null,
+        "border_width": 1,
+        "border_style": "solid",
+        "font_size": 14,
+        "font_family": null,
+        "font_weight": 600,
+        "opacity": 1,
+        "shadow": false,
+        "radius": 12
+      },
+      "ImageParams": {
+        "src": "",
+        "alt": "",
+        "fit": "contain"
+      },
+      "ports": [],
+      "metadata": {}
+    },
+    {
+      "id": "analyst",
+      "label": "ANALYST / PREPARE AND REVIEW",
+      "NodeParams": {
+        "x": 30,
+        "y": 250,
+        "width": 1100,
+        "height": 180,
+        "shape": "group",
+        "parent": null,
+        "z_index": 0
+      },
+      "NodeStyleParams": {
+        "fill": null,
+        "color": null,
+        "border_color": null,
+        "border_width": 1,
+        "border_style": "solid",
+        "font_size": 14,
+        "font_family": null,
+        "font_weight": 600,
+        "opacity": 1,
+        "shadow": false,
+        "radius": 12
+      },
+      "ImageParams": {
+        "src": "",
+        "alt": "",
+        "fit": "contain"
+      },
+      "ports": [],
+      "metadata": {}
+    },
+    {
+      "id": "reviewer",
+      "label": "GOVERNANCE / APPROVE AND RETAIN",
+      "NodeParams": {
+        "x": 30,
+        "y": 460,
+        "width": 1100,
+        "height": 180,
+        "shape": "group",
+        "parent": null,
+        "z_index": 0
+      },
+      "NodeStyleParams": {
+        "fill": null,
+        "color": null,
+        "border_color": null,
+        "border_width": 1,
+        "border_style": "solid",
+        "font_size": 14,
+        "font_family": null,
+        "font_weight": 600,
+        "opacity": 1,
+        "shadow": false,
+        "radius": 12
+      },
+      "ImageParams": {
+        "src": "",
+        "alt": "",
+        "fit": "contain"
+      },
+      "ports": [],
+      "metadata": {}
+    },
+    {
+      "id": "request",
+      "label": "Declare evidence",
+      "NodeParams": {
+        "x": 35,
+        "y": 65,
+        "width": 200,
+        "height": 80,
+        "shape": "roundrect",
+        "parent": "requestor",
+        "z_index": 0
+      },
+      "NodeStyleParams": {
+        "fill": null,
+        "color": null,
+        "border_color": null,
+        "border_width": 1.25,
+        "border_style": "solid",
+        "font_size": 15,
+        "font_family": null,
+        "font_weight": 600,
+        "opacity": 1,
+        "shadow": true,
+        "radius": 14
+      },
+      "ImageParams": {
+        "src": "",
+        "alt": "",
+        "fit": "contain"
+      },
+      "ports": [],
+      "metadata": {}
+    },
+    {
+      "id": "clarify",
+      "label": "Clarify scope",
+      "NodeParams": {
+        "x": 380,
+        "y": 65,
+        "width": 200,
+        "height": 80,
+        "shape": "roundrect",
+        "parent": "requestor",
+        "z_index": 0
+      },
+      "NodeStyleParams": {
+        "fill": null,
+        "color": null,
+        "border_color": null,
+        "border_width": 1.25,
+        "border_style": "solid",
+        "font_size": 15,
+        "font_family": null,
+        "font_weight": 600,
+        "opacity": 1,
+        "shadow": true,
+        "radius": 14
+      },
+      "ImageParams": {
+        "src": "",
+        "alt": "",
+        "fit": "contain"
+      },
+      "ports": [],
+      "metadata": {}
+    },
+    {
+      "id": "revise",
+      "label": "Revise supplied inputs",
+      "NodeParams": {
+        "x": 770,
+        "y": 65,
+        "width": 200,
+        "height": 80,
+        "shape": "roundrect",
+        "parent": "requestor",
+        "z_index": 0
+      },
+      "NodeStyleParams": {
+        "fill": null,
+        "color": null,
+        "border_color": null,
+        "border_width": 1.25,
+        "border_style": "solid",
+        "font_size": 15,
+        "font_family": null,
+        "font_weight": 600,
+        "opacity": 1,
+        "shadow": true,
+        "radius": 14
+      },
+      "ImageParams": {
+        "src": "",
+        "alt": "",
+        "fit": "contain"
+      },
+      "ports": [],
+      "metadata": {}
+    },
+    {
+      "id": 1,
+      "label": "Prepare observations",
+      "NodeParams": {
+        "x": 35,
+        "y": 65,
+        "width": 200,
+        "height": 80,
+        "shape": "roundrect",
+        "parent": "analyst",
+        "z_index": 0
+      },
+      "NodeStyleParams": {
+        "fill": null,
+        "color": null,
+        "border_color": null,
+        "border_width": 2.25,
+        "border_style": "solid",
+        "font_size": 15,
+        "font_family": null,
+        "font_weight": 700,
+        "opacity": 1,
+        "shadow": true,
+        "radius": 14
+      },
+      "ImageParams": {
+        "src": "",
+        "alt": "",
+        "fit": "contain"
+      },
+      "ports": [],
+      "metadata": {}
+    },
+    {
+      "id": "1",
+      "label": "Review complete?",
+      "NodeParams": {
+        "x": 380,
+        "y": 65,
+        "width": 200,
+        "height": 80,
+        "shape": "diamond",
+        "parent": "analyst",
+        "z_index": 0
+      },
+      "NodeStyleParams": {
+        "fill": "#fff8e8",
+        "color": null,
+        "border_color": "#b67a25",
+        "border_width": 2.25,
+        "border_style": "solid",
+        "font_size": 14,
+        "font_family": null,
+        "font_weight": 700,
+        "opacity": 1,
+        "shadow": true,
+        "radius": 10
+      },
+      "ImageParams": {
+        "src": "",
+        "alt": "",
+        "fit": "contain"
+      },
+      "ports": [],
+      "metadata": {}
+    },
+    {
+      "id": "assemble",
+      "label": "Assemble evidence",
+      "NodeParams": {
+        "x": 770,
+        "y": 65,
+        "width": 200,
+        "height": 80,
+        "shape": "roundrect",
+        "parent": "analyst",
+        "z_index": 0
+      },
+      "NodeStyleParams": {
+        "fill": null,
+        "color": null,
+        "border_color": null,
+        "border_width": 1.25,
+        "border_style": "solid",
+        "font_size": 15,
+        "font_family": null,
+        "font_weight": 600,
+        "opacity": 1,
+        "shadow": true,
+        "radius": 14
+      },
+      "ImageParams": {
+        "src": "",
+        "alt": "",
+        "fit": "contain"
+      },
+      "ports": [],
+      "metadata": {}
+    },
+    {
+      "id": "approve",
+      "label": "Approve publication",
+      "NodeParams": {
+        "x": 35,
+        "y": 65,
+        "width": 200,
+        "height": 80,
+        "shape": "roundrect",
+        "parent": "reviewer",
+        "z_index": 0
+      },
+      "NodeStyleParams": {
+        "fill": null,
+        "color": null,
+        "border_color": null,
+        "border_width": 1.25,
+        "border_style": "solid",
+        "font_size": 15,
+        "font_family": null,
+        "font_weight": 600,
+        "opacity": 1,
+        "shadow": true,
+        "radius": 14
+      },
+      "ImageParams": {
+        "src": "",
+        "alt": "",
+        "fit": "contain"
+      },
+      "ports": [],
+      "metadata": {}
+    },
+    {
+      "id": "retain",
+      "label": "Retain revision",
+      "NodeParams": {
+        "x": 380,
+        "y": 65,
+        "width": 200,
+        "height": 80,
+        "shape": "note",
+        "parent": "reviewer",
+        "z_index": 0
+      },
+      "NodeStyleParams": {
+        "fill": null,
+        "color": null,
+        "border_color": null,
+        "border_width": 1.25,
+        "border_style": "solid",
+        "font_size": 15,
+        "font_family": null,
+        "font_weight": 600,
+        "opacity": 1,
+        "shadow": true,
+        "radius": 14
+      },
+      "ImageParams": {
+        "src": "",
+        "alt": "",
+        "fit": "contain"
+      },
+      "ports": [],
+      "metadata": {}
+    },
+    {
+      "id": "release",
+      "label": "Deliver artifact",
+      "NodeParams": {
+        "x": 770,
+        "y": 65,
+        "width": 200,
+        "height": 80,
+        "shape": "roundrect",
+        "parent": "reviewer",
+        "z_index": 0
+      },
+      "NodeStyleParams": {
+        "fill": null,
+        "color": null,
+        "border_color": null,
+        "border_width": 1.25,
+        "border_style": "solid",
+        "font_size": 15,
+        "font_family": null,
+        "font_weight": 600,
+        "opacity": 1,
+        "shadow": true,
+        "radius": 14
+      },
+      "ImageParams": {
+        "src": "",
+        "alt": "",
+        "fit": "contain"
+      },
+      "ports": [],
+      "metadata": {}
+    }
+  ],
+  "edges": [
+    {
+      "id": "p1",
+      "source": "request",
+      "target": "clarify",
+      "label": "Scope",
+      "EdgeParams": {
+        "direction": "directed",
+        "routing": "orthogonal",
+        "arrowhead": "triangle",
+        "arrow_size": 8,
+        "source_port": null,
+        "target_port": null,
+        "z_index": 0,
+        "label_offset_x": 0,
+        "label_offset_y": 0
+      },
+      "EdgeStyleParams": {
+        "color": null,
+        "width": 1.75,
+        "dash": "solid",
+        "font_size": 11,
+        "font_family": null,
+        "opacity": 1
+      },
+      "metadata": {}
+    },
+    {
+      "id": "p2",
+      "source": "clarify",
+      "target": 1,
+      "label": "Prepare",
+      "EdgeParams": {
+        "direction": "directed",
+        "routing": "orthogonal",
+        "arrowhead": "triangle",
+        "arrow_size": 8,
+        "source_port": null,
+        "target_port": null,
+        "z_index": 0,
+        "label_offset_x": 0,
+        "label_offset_y": -33.4
+      },
+      "EdgeStyleParams": {
+        "color": null,
+        "width": 1.75,
+        "dash": "solid",
+        "font_size": 11,
+        "font_family": null,
+        "opacity": 1
+      },
+      "metadata": {}
+    },
+    {
+      "id": "p3",
+      "source": 1,
+      "target": "1",
+      "label": "Check",
+      "EdgeParams": {
+        "direction": "directed",
+        "routing": "orthogonal",
+        "arrowhead": "triangle",
+        "arrow_size": 8,
+        "source_port": null,
+        "target_port": null,
+        "z_index": 0,
+        "label_offset_x": 0,
+        "label_offset_y": 0
+      },
+      "EdgeStyleParams": {
+        "color": null,
+        "width": 1.75,
+        "dash": "solid",
+        "font_size": 11,
+        "font_family": null,
+        "opacity": 1
+      },
+      "metadata": {}
+    },
+    {
+      "id": "p4",
+      "source": "1",
+      "target": "assemble",
+      "label": "Yes",
+      "EdgeParams": {
+        "direction": "directed",
+        "routing": "orthogonal",
+        "arrowhead": "triangle",
+        "arrow_size": 8,
+        "source_port": null,
+        "target_port": null,
+        "z_index": 0,
+        "label_offset_x": 0,
+        "label_offset_y": 0
+      },
+      "EdgeStyleParams": {
+        "color": null,
+        "width": 1.75,
+        "dash": "solid",
+        "font_size": 11,
+        "font_family": null,
+        "opacity": 1
+      },
+      "metadata": {}
+    },
+    {
+      "id": "p5",
+      "source": "1",
+      "target": "revise",
+      "label": "No",
+      "EdgeParams": {
+        "direction": "directed",
+        "routing": "orthogonal",
+        "arrowhead": "triangle",
+        "arrow_size": 8,
+        "source_port": null,
+        "target_port": null,
+        "z_index": 0,
+        "label_offset_x": 0,
+        "label_offset_y": -33.4
+      },
+      "EdgeStyleParams": {
+        "color": null,
+        "width": 1.75,
+        "dash": "solid",
+        "font_size": 11,
+        "font_family": null,
+        "opacity": 1
+      },
+      "metadata": {}
+    },
+    {
+      "id": "p6",
+      "source": "revise",
+      "target": 1,
+      "label": "New revision",
+      "EdgeParams": {
+        "direction": "directed",
+        "routing": "orthogonal",
+        "arrowhead": "triangle",
+        "arrow_size": 8,
+        "source_port": null,
+        "target_port": null,
+        "z_index": 0,
+        "label_offset_x": 0,
+        "label_offset_y": -33.4
+      },
+      "EdgeStyleParams": {
+        "color": null,
+        "width": 1.75,
+        "dash": "solid",
+        "font_size": 11,
+        "font_family": null,
+        "opacity": 1
+      },
+      "metadata": {}
+    },
+    {
+      "id": "p7",
+      "source": "assemble",
+      "target": "approve",
+      "label": "Submit",
+      "EdgeParams": {
+        "direction": "directed",
+        "routing": "orthogonal",
+        "arrowhead": "triangle",
+        "arrow_size": 8,
+        "source_port": null,
+        "target_port": null,
+        "z_index": 0,
+        "label_offset_x": 0,
+        "label_offset_y": -33.4
+      },
+      "EdgeStyleParams": {
+        "color": null,
+        "width": 1.75,
+        "dash": "solid",
+        "font_size": 11,
+        "font_family": null,
+        "opacity": 1
+      },
+      "metadata": {}
+    },
+    {
+      "id": "p8",
+      "source": "approve",
+      "target": "retain",
+      "label": "Accept",
+      "EdgeParams": {
+        "direction": "directed",
+        "routing": "orthogonal",
+        "arrowhead": "triangle",
+        "arrow_size": 8,
+        "source_port": null,
+        "target_port": null,
+        "z_index": 0,
+        "label_offset_x": 0,
+        "label_offset_y": 0
+      },
+      "EdgeStyleParams": {
+        "color": null,
+        "width": 1.75,
+        "dash": "solid",
+        "font_size": 11,
+        "font_family": null,
+        "opacity": 1
+      },
+      "metadata": {}
+    },
+    {
+      "id": "p9",
+      "source": "retain",
+      "target": "release",
+      "label": "Deliver",
+      "EdgeParams": {
+        "direction": "directed",
+        "routing": "orthogonal",
+        "arrowhead": "triangle",
+        "arrow_size": 8,
+        "source_port": null,
+        "target_port": null,
+        "z_index": 0,
+        "label_offset_x": 0,
+        "label_offset_y": 0
+      },
+      "EdgeStyleParams": {
+        "color": null,
+        "width": 1.75,
+        "dash": "solid",
+        "font_size": 11,
+        "font_family": null,
+        "opacity": 1
+      },
+      "metadata": {}
+    }
+  ],
+  "metadata": {
+    "scope": "Illustrative supplied relationships; no analytical inference or execution",
+    "quantity": "1.0000000000000002",
+    "zero": "-0"
+  },
+  "ThemeParams": {
+    "mode": "paper",
+    "accent": null,
+    "background": null,
+    "foreground": null,
+    "muted": null,
+    "grid_color": null,
+    "font_family": "Inter,system-ui,sans-serif",
+    "node_background": null,
+    "selection_color": null
+  },
+  "LayoutParams": {
+    "algorithm": "dagre",
+    "direction": "LR",
+    "gap": 55,
+    "rank_gap": 105,
+    "columns": 3,
+    "snap": true,
+    "grid": 20,
+    "fit_groups": true,
+    "padding": 28,
+    "header": 40
+  },
+  "EditorParams": {
+    "editable": true,
+    "toolbar": true,
+    "inspector": false,
+    "minimap": true,
+    "height": 850,
+    "palette": true,
+    "grid_visible": true,
+    "guides": true
+  },
+  "InteractionParams": {
+    "min_zoom": 0.15,
+    "max_zoom": 3,
+    "pan": true,
+    "selection": true,
+    "connectable": true
+  },
+  "ViewportParams": {
+    "x": 251.63333333333333,
+    "y": 3.7333333333333485,
+    "zoom": 0.8066666666666666
+  }
+}
