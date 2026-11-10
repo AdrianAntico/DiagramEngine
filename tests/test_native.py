@@ -11,11 +11,18 @@ class NativeTests(unittest.TestCase):
         self.d=Diagram([Node(1,"number"),Node("1","text",metadata={"precision":"1.0000000000000002","tiny":0.0000000000000002})],[Edge("e",1,"1")],id=0)
     def test_authoring2_parameters(self):
         d=Diagram([Node('a',NodeStyleParams=NodeStyleParams(radius=22))],ThemeParams=ThemeParams(node_background='#123456',selection_color='#abcdef'),LayoutParams=LayoutParams(fit_groups=False,padding=36,header=48),EditorParams=EditorParams(palette=False,grid_visible=False,guides=False))
-        self.assertEqual(d['version'],3)
+        self.assertEqual(d['version'],4)
         self.assertEqual(Open(d),d)
         ns={};exec(Code(d),ns);self.assertEqual(ns['diagram'],d)
         self.assertIn('radius',Discover('NodeStyleParams')['NodeStyleParams'])
         with self.assertRaises(ValueError):Diagram([Node('a',NodeStyleParams=NodeStyleParams(radius=-1))])
+    def test_v3_content_migration_preserves_values(self):
+        old=copy.deepcopy(self.d);old['version']=3
+        for node in old['nodes']:del node['NodeContentParams']
+        before=copy.deepcopy(old)
+        self.assertEqual(Open(old),self.d);self.assertEqual(old,before)
+        invalid=copy.deepcopy(self.d);del invalid['nodes'][0]['NodeContentParams']['kind']
+        with self.assertRaises(ValueError):Open(invalid)
     def test_v1_additive_migration(self):
         old=copy.deepcopy(self.d);old['version']=1
         additions={'NodeStyleParams':['radius'],'ThemeParams':['node_background','selection_color'],'LayoutParams':['fit_groups','padding','header'],'EditorParams':['palette','grid_visible','guides']}

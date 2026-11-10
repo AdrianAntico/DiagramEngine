@@ -128,6 +128,8 @@ def server(workspace):
                     location='/'.join(str(v) for v in error.absolute_path) or '<arguments>'
                     return CallToolResult(content=[TextContent(type='text',text='DIAGRAMENGINE: Invalid tool arguments at '+location+' ('+error.validator+'); inspect the declared tool schema')],is_error=True)
         result=await call_next(ctx)
+        if ctx.method=='tools/list' and isinstance(result,dict) and 'tools' in result:
+            return {**result,'tools':[{**t,'inputSchema':{**t['inputSchema'],'additionalProperties':False}} for t in result['tools']]}
         if ctx.method=='tools/list' and hasattr(result,'tools'):
             return result.model_copy(update={'tools':[t.model_copy(update={'input_schema':{**t.input_schema,'additionalProperties':False}}) for t in result.tools]})
         return result
