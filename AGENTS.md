@@ -7,3 +7,5 @@ Use Inspect before targeted Update. Host Update returns a new native value. Brow
 Save/Open native JSON; export readable Code to reconstruct. Preserve manual geometry unless the caller requests Arrange. Browser SVG/PNG are static images, not editable diagram files. Keep native JSON or readable source for future editing. Native events acknowledge model changes, not compositor completion.
 
 Do not modify other ecosystem packages. Tests live in tests; keep temporary installs/screenshots/logs outside source.
+
+5.2 browser Layout(ids=null,fixed=[]) explicitly arranges siblings around preserved sibling anchors; ordinary Save/Open never arranges. Routing() is read-only bounded orthogonal obstacle diagnostics, not a universal collision certificate. See docs/GRAPH-AUTHORING.md.

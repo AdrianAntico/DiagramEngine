@@ -2,13 +2,46 @@
 
 Create diagrams in R or Python, edit them visually, and export readable code that reconstructs the edited result.
 
-![DiagramEngine 5.1: system architecture in native reader mode](docs/images/architecture-51-reader.png)
+![DiagramEngine 5.2: system architecture in native reader mode](docs/images/architecture-52-reader.png)
 
 A standalone React Flow editor with typed nodes, connections, nested containers, ports, geometry, styles and metadata. Drag, resize, connect, inspect, group, arrange, undo and save directly in the canvas. The same native document powers both language packages and browser editing.
 
-[Quick start](#quick-start) | [Visual editing](#visual-editing) | [Code round trips](#code-round-trips) | [API reference](docs/API.md) | [Embedding](docs/CONTRACT.md#retained-editing) | [Verification](docs/qualification/READER-LAYOUT-5.1.md) | [Limits](#current-limits)
+[Quick start](#quick-start) | [Visual editing](#visual-editing) | [Code round trips](#code-round-trips) | [API reference](docs/API.md) | [Embedding](docs/CONTRACT.md#retained-editing) | [Verification](docs/qualification/GRAPH-AUTHORING-5.2.md) | [Limits](#current-limits)
 
-## Author and reader experiences in 5.1
+## Explicit graph arrangement and routing in 5.2
+
+**Arrange around selection** holds selected sibling nodes or groups at their exact authored positions and arranges their siblings around them. It is one reversible operation; Save/Open never runs layout. Existing LR/RL/TB/BT directions, nested Dagre layout, alignment, distribution and Fit containers remain available.
+
+Orthogonal connectors now inspect nearby supplied geometry, support outward backward/vertical port stubs, and separate parallel routes using stable supplied edge order. The live editor, SVG, Fit and caption assistance share this routing path. Open **Align & layers ? Check connector routes** to report unresolved obstacle crossings. This is bounded assistance, not a universal crossing-free router.
+
+![Installed orthogonal routes and explicitly separated captions](docs/images/routing-separated-52.png)
+
+<details><summary>Before 5.1: the identical supplied obstacle witness</summary>
+
+![Actual installed 5.1 routes crossing the supplied obstacle](docs/images/routing-before-52.png)
+
+The 5.2 image above uses the new routes and an explicit Separate captions operation; neither operation changes supplied node geometry or relationships.
+
+</details>
+
+[Routing example (Python)](examples/routing-52.py) ? [Routing example (R)](examples/routing-52.R) ? [Layout and routing contract](docs/GRAPH-AUTHORING.md)
+
+<details><summary>Browser operations: keep anchors, inspect routes, and undo</summary>
+
+```javascript
+const component = document.querySelector("[data-de-mount]").diagramEngine;
+const fixed = [component.Save().nodes[0].id];
+component.Layout(null, fixed); // arrange siblings; preserve these exact positions
+component.Routing();          // supplied edge IDs and bounded crossing diagnostics
+component.SeparateCaptions(); // explicit caption-offset edit, independently undoable
+component.Undo();
+```
+
+Both R and Python export the same native document and editor. Resulting geometry reconstructs through either language's `Code()` and persists in `Save()`; anchors are operation arguments, not a second persistent layout policy. [Actual browser workflow](tests/browser_graph52.js).
+
+</details>
+
+## Author and reader experiences
 
 Use `Render(diagram, mode="reader")` for an interactive presentation without authoring tools, or `Export(diagram, "reader.html", mode="reader")` for standalone reading. R uses the same named parameter. Zoom, pan, Fit/Home, typed selection and accessible supplied-content inspection remain available; native editing is disabled. A trusted host switches the retained instance with `component.Mode("author")` / `component.Mode("reader")`. Reader exploration does not overwrite saved diagram data or the authored viewport. [Reader API and ReportIntelligence contract](docs/READER-MODE.md).
 
@@ -18,35 +51,35 @@ Select several objects, open **Edit selection**, and change only the checked fie
 
 The contextual strip stays in place when selection changes, so the canvas no longer jumps between clicks. Reconnect native edge handles, edit labels directly, align, distribute, duplicate, reorder and undo through the same canonical document.
 
-**Separate captions** explicitly adjusts conflicting caption offsets. It preserves nodes and relationships and reports unresolved collisions; manual geometry stays unchanged until you request an operation. [Authoring and verification](docs/qualification/READER-LAYOUT-5.1.md).
+**Separate captions** explicitly adjusts conflicting caption offsets. It preserves nodes and relationships and reports unresolved collisions; manual geometry stays unchanged until you request an operation. [Authoring and verification](docs/qualification/GRAPH-AUTHORING-5.2.md).
 
 ## Current gallery
 
-Actual installed 5.1 readers and editors, reconstructed from browser-edited code using the public R/Python packages. All relationships are illustrative supplied structure, not scientific findings. Every program writes native JSON, standalone HTML and editable PowerPoint.
+Actual installed 5.2 readers and editors, reconstructed from browser-edited code using the public R/Python packages. All relationships are illustrative supplied structure, not scientific findings. Every program writes native JSON, standalone HTML and editable PowerPoint.
 
 | Example | Python | R |
 |---|---|---|
-| Multi-stage system architecture | [Program](examples/architecture-51.py) | [Program](examples/architecture-51.R) |
-| Multi-lane review and publication process | [Program](examples/process-51.py) | [Program](examples/process-51.R) |
-| Nested capability dependency hierarchy | [Program](examples/hierarchy-51.py) | [Program](examples/hierarchy-51.R) |
-| Supplied scientific review workflow | [Program](examples/scientific-51.py) | [Program](examples/scientific-51.R) |
+| Multi-stage system architecture | [Program](examples/architecture-52.py) | [Program](examples/architecture-52.R) |
+| Multi-lane review and publication process | [Program](examples/process-52.py) | [Program](examples/process-52.R) |
+| Nested capability dependency hierarchy | [Program](examples/hierarchy-52.py) | [Program](examples/hierarchy-52.R) |
+| Supplied scientific review workflow | [Program](examples/scientific-52.py) | [Program](examples/scientific-52.R) |
 
-<details><summary>Multi-lane process, dependency hierarchy and scientific workflow â€” installed 5.0</summary>
+<details><summary>Multi-lane process, dependency hierarchy and scientific workflow - installed 5.2</summary>
 
-![Multi-lane review and publication process](docs/images/process-51-reader.png)
-![Nested capability dependency hierarchy](docs/images/hierarchy-51-reader.png)
-![Supplied scientific review workflow](docs/images/scientific-51-reader.png)
+![Multi-lane review and publication process](docs/images/process-52-reader.png)
+![Nested capability dependency hierarchy](docs/images/hierarchy-52-reader.png)
+![Supplied scientific review workflow](docs/images/scientific-52-reader.png)
 
 </details>
 
 <details><summary>Author the architecture and explore the process on a phone</summary>
 
-![Architecture authoring in 5.1](docs/images/architecture-51-author.png)
-![Process reader on a phone](docs/images/process-51-phone.png)
+![Architecture authoring in 5.2](docs/images/architecture-52-author.png)
+![Process reader on a phone](docs/images/process-52-phone.png)
 
 </details>
 
-[Reusable templates and typed styles](examples/authoring5.py) build the initial fixtures. The examples above reconstruct their manually edited final documents. [Versioned 5.0 documentation](docs/history/5.0/README.md), [4.0 documentation](docs/history/4.0/README.md) and [3.0 documentation](docs/history/3.0/README.md) retain previous galleries and measurements.
+[Reusable templates and typed styles](examples/authoring5.py) build the initial fixtures. The examples above reconstruct their manually edited final documents. [Versioned 5.1 documentation](docs/history/5.1/README.md), [5.0 documentation](docs/history/5.0/README.md), [4.0 documentation](docs/history/4.0/README.md) and [3.0 documentation](docs/history/3.0/README.md) retain previous galleries and measurements.
 
 ## Quick start
 
@@ -219,19 +252,19 @@ SVG/PNG use the existing browser routing implementation. Host Export writes JSON
 
 Use the same installed API in R and Python: `Export(diagram, "diagram.pptx")`. R additionally needs the optional **zip** package (`install.packages("zip")`); Python uses its standard library. PowerPoint is not required to export.
 
-![DiagramEngine 5.1 multi-lane process rendered in Microsoft PowerPoint](docs/images/powerpoint-51.png)
+![DiagramEngine 5.2 multi-lane process rendered in Microsoft PowerPoint](docs/images/powerpoint-52.png)
 
-[Download the Python process export](docs/examples/process-51-python.pptx) or [the R process export](docs/examples/process-51-r.pptx), with their [Python companion](docs/examples/process-51-python.diagram.json) / [R companion](docs/examples/process-51-r.diagram.json). All eight flagship R/Python exports were opened, rendered and individually edited in Microsoft PowerPoint. These are native shapes, text, groups and attached connectors. [Executable Python example](examples/process-51.py) / [R example](examples/process-51.R).
+[Download the Python process export](docs/examples/process-52-python.pptx) or [the R process export](docs/examples/process-52-r.pptx), with their [Python companion](docs/examples/process-52-python.diagram.json) / [R companion](docs/examples/process-52-r.diagram.json). All eight flagship R/Python exports were opened, rendered and individually edited in Microsoft PowerPoint. These are native shapes, text, groups and attached connectors. [Executable Python example](examples/process-52.py) / [R example](examples/process-52.R).
 
 Export also writes a `.diagram.json` companion containing the original native document. The full original document, exact metadata and typed identity-to-object mapping are embedded in `customXml/item1.xml`. This retains the original source; it does **not** import subsequent PowerPoint edits. Native connector routing and font metrics can differ from the browser. Native connectors retain endpoint references across nested groups; custom ports approximate native side sites. Edge labels are independent editable text boxes. Inline PNG/JPEG are editable picture objects, stretched to node bounds; other/remote images refuse. Office may remove the embedded XML on save; keep the automatically written companion. See the [export contract](docs/POWERPOINT.md).
 
-[Scoped 5.1 measurements](docs/qualification/READER-LAYOUT-5.1.md#performance) cover SVG export, layout and host updates. Historical measurements remain [source-specific](docs/qualification/POWERPOINT-PERFORMANCE.md).
+[Scoped 5.2 measurements](docs/qualification/GRAPH-AUTHORING-5.2.md#performance) cover SVG export, layout and host updates. Historical measurements remain [source-specific](docs/qualification/POWERPOINT-PERFORMANCE.md).
 
 ## Current limits
 
-5.1 verification covers installed Python 3.12, Windows R 4.5.2, Chrome and Microsoft PowerPoint. Other platforms/browsers and full accessibility certification remain unqualified. Native values are finite JSON; browser serialization does not preserve the textual spelling of signed zero. Use exact supplied strings for those quantities. Group dimensions remain authored; Arrange can require resizing a container. Images accept inline raster data or explicit HTTPS URLs; PNG refuses external images. SVG font fallback/wrapping can differ from editor CSS. Undo history and selection are session state, while document properties and viewport persist. Fitting very spread-out annotations can make text small; zoom and pan rather than expecting every dense diagram to be readable at one scale. The phone inspector overlays the canvas until toggled closed. Caption separation uses a bounded search and may leave collisions unresolved; it now keeps new placements within a valid common group. Reader mode is a presentation policy, not authentication. ReportIntelligence must adopt the public mode contract in its own adapter; that host change is not shipped here. Multi-selection scalar editing is contextual; complete record replacement and metadata editing remain single-object operations. No independent human-usability certification or universal collision-free layout is claimed.
+5.2 verification covers installed Python 3.12, Windows R 4.5.2, Chrome and Microsoft PowerPoint. Other platforms/browsers and full accessibility certification remain unqualified. Native values are finite JSON; browser serialization does not preserve the textual spelling of signed zero. Use exact supplied strings for those quantities. Group dimensions remain authored; Arrange can require resizing a container. Images accept inline raster data or explicit HTTPS URLs; PNG refuses external images. SVG font fallback/wrapping can differ from editor CSS. Undo history and selection are session state, while document properties and viewport persist. Fitting very spread-out annotations can make text small; zoom and pan rather than expecting every dense diagram to be readable at one scale. The phone inspector overlays the canvas until toggled closed. Orthogonal routing searches bounded candidate channels and can leave unresolved crossings; it does not optimize edge-edge crossings or guarantee containment within every authored group. PowerPoint retains native attached connectors rather than reproducing browser obstacle detours. Anchored arrangement preserves selected sibling records; it may require an explicit Fit containers afterward. Caption separation uses a bounded search and may leave collisions unresolved; it now keeps new placements within a valid common group. Reader mode is a presentation policy, not authentication. Hosts select reader mode through the public embedding contract; their adapter behavior is governed in their own repository. Multi-selection scalar editing is contextual; complete record replacement and metadata editing remain single-object operations. No independent human-usability certification or universal collision-free layout is claimed.
 
-[Current verification and limitations](docs/qualification/READER-LAYOUT-5.1.md) | [Architecture and library comparison](docs/ARCHITECTURE.md) | [Native model/security contract](docs/CONTRACT.md)
+[Current verification and limitations](docs/qualification/GRAPH-AUTHORING-5.2.md) | [Architecture and library comparison](docs/ARCHITECTURE.md) | [Native model/security contract](docs/CONTRACT.md)
 
 ## Development
 

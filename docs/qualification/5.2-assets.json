@@ -1,0 +1,137 @@
+[
+  {
+    "path": "docs/images/architecture-52-reader.png",
+    "sha256": "c9895f400a96880a0d2a423644d58df13d7688f1bb5a22132f4d9e9208c744ec",
+    "sourceCapture": "architecture-reader-python-52.png",
+    "origin": "Actual installed Chrome browser"
+  },
+  {
+    "path": "docs/images/architecture-52-author.png",
+    "sha256": "5a5ccacc4a1b2d4e3d5938d9a8ed868b995af369b42a245536576435a117c7b1",
+    "sourceCapture": "architecture-author-python-52.png",
+    "origin": "Actual installed Chrome browser"
+  },
+  {
+    "path": "docs/images/process-52-reader.png",
+    "sha256": "da103e16f76e0b9fb4df0fbafcea6bbdc543a7363442ef193a35e0043467bee6",
+    "sourceCapture": "process-reader-python-52.png",
+    "origin": "Actual installed Chrome browser"
+  },
+  {
+    "path": "docs/images/process-52-phone.png",
+    "sha256": "874cb3ca5219f286e84824ab13dbcde033e86396e09971c4d84cd6563f973d39",
+    "sourceCapture": "process-reader-python-phone-52.png",
+    "origin": "Actual installed Chrome browser"
+  },
+  {
+    "path": "docs/images/hierarchy-52-reader.png",
+    "sha256": "e9ede7a0e0c90a4263d44114b085cfdd8a43199aa063b543b41ff7cff89ebc29",
+    "sourceCapture": "hierarchy-reader-python-52.png",
+    "origin": "Actual installed Chrome browser"
+  },
+  {
+    "path": "docs/images/scientific-52-reader.png",
+    "sha256": "0486e0643c94c0a88047d006e1b03dc313386e30c9babfa33c6067eb30bd98d3",
+    "sourceCapture": "scientific-reader-python-52.png",
+    "origin": "Actual installed Chrome browser"
+  },
+  {
+    "path": "docs/images/routing-separated-52.png",
+    "sha256": "742cd0a0b801d7c47fec8fb33b66a38cfff6e3a373009f37aefb9117d3bad651",
+    "sourceCapture": "routing-separated-52.png",
+    "origin": "Actual installed Chrome browser"
+  },
+  {
+    "path": "docs/images/anchored-52.png",
+    "sha256": "02fa3cfbc3927af958188ff1b9a896a767a8f8d564aa642cd13b1ad0e829cb13",
+    "sourceCapture": "anchored-python-52.png",
+    "origin": "Actual installed Chrome browser"
+  },
+  {
+    "path": "docs/images/routing-r-phone-52.png",
+    "sha256": "a2977c58a52871174c4b50c2213b45cfe24945dfbeaebcdb830ecb25d98b94f5",
+    "sourceCapture": "routing-r-390-52.png",
+    "origin": "Actual installed Chrome browser"
+  },
+  {
+    "path": "docs/images/powerpoint-52.png",
+    "sha256": "2cd4937cad744b2e05f781381cb773fcd1a54a8aa13918a1f51ed2f280097699",
+    "sourceCapture": "office/process-python-office.png",
+    "origin": "Native Microsoft PowerPoint rendering"
+  },
+  {
+    "path": "docs/examples/process-52-python.pptx",
+    "sha256": "e02ef1e78a6fb1baa246486b57c8144fd7da3ae7f079b5ad8e12cda46d051b1a",
+    "origin": "Installed public Export"
+  },
+  {
+    "path": "docs/examples/process-52-python.diagram.json",
+    "sha256": "9acf8af70b24979da2fb83a4b1124bc19d15dd458e71ab4c076c7495b5802644",
+    "origin": "Installed public Export"
+  },
+  {
+    "path": "docs/examples/process-52-r.pptx",
+    "sha256": "56c782e4d9089f1aa479e38fbf9c4477316f55105d5442531b3fb08433e9c5bf",
+    "origin": "Installed public Export"
+  },
+  {
+    "path": "docs/examples/process-52-r.diagram.json",
+    "sha256": "be8ffc14bbec3589052cf17852bd24f2c9cccfdb71cb373c3ccb4c2400aafe6b",
+    "origin": "Installed public Export"
+  },
+  {
+    "path": "examples/architecture-52.py",
+    "sha256": "01fd93588842b5eac766e3a6e067c7113a70259293934d6eaed134dbc9b681ea",
+    "origin": "Self-contained executed installed public program"
+  },
+  {
+    "path": "examples/architecture-52.R",
+    "sha256": "b9948f59ec7ad28c8b558d18cd8edb92c4cfa24efdb24ca08e73904b07a4aad6",
+    "origin": "Self-contained executed installed public program"
+  },
+  {
+    "path": "examples/process-52.py",
+    "sha256": "5ca196379a87a2618985ce271e8780b4c878a51ed813fb115b9e11488b6f4adf",
+    "origin": "Self-contained executed installed public program"
+  },
+  {
+    "path": "examples/process-52.R",
+    "sha256": "481aa243bb15aafd8e90a5a7b1fe14dbcbef275ad29d62847971a7d679be33d7",
+    "origin": "Self-contained executed installed public program"
+  },
+  {
+    "path": "examples/hierarchy-52.py",
+    "sha256": "17be848f246888b6a2943bbb47824165671dc807de7af1e7fb1328538b665e10",
+    "origin": "Self-contained executed installed public program"
+  },
+  {
+    "path": "examples/hierarchy-52.R",
+    "sha256": "79aa55b992a5f8b4ae284b4b7382f23c487569e17c4ee83649000660cc52157c",
+    "origin": "Self-contained executed installed public program"
+  },
+  {
+    "path": "examples/scientific-52.py",
+    "sha256": "a9d173cf3ae0ebe5287ae2ab81a8847d62cf92e8c6a690146213a2b241078835",
+    "origin": "Self-contained executed installed public program"
+  },
+  {
+    "path": "examples/scientific-52.R",
+    "sha256": "28d49984835f36c53832f04e0b4319b7f1e8972473037c52dcf31a1d6a601816",
+    "origin": "Self-contained executed installed public program"
+  },
+  {
+    "path": "examples/routing-52.py",
+    "sha256": "99ec07da2a9770b79e810f169db657ae8f2d8a9e8f6d283f32d04ca26912e473",
+    "origin": "Self-contained executed installed public program"
+  },
+  {
+    "path": "examples/routing-52.R",
+    "sha256": "b798915e4dedadb38656f9a7f0ec9c7f64eeca1acc7eb95db525770f074e3652",
+    "origin": "Self-contained executed installed public program"
+  },
+  {
+    "path": "docs/images/routing-before-52.png",
+    "sha256": "03b42f36bf38a3147a94d2189292078d69197088064f5cfbd3de61a6b62f4540",
+    "origin": "Actual installed parent b0aa9167 Chrome capture, identical supplied native witness"
+  }
+]
