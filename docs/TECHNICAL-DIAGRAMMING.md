@@ -10,7 +10,7 @@ Use `LayoutParams(algorithm="elk-layered")`, then explicit host `Arrange(documen
 
 ## Technical content
 
-`NodeContentParams(kind, details, footer, stereotype)` is persistent, typed, inspectable and editor-accessible. `uml-class`, `erd-entity`, `service` and `bpmn-task` render separate literal compartments in the browser, SVG and native editable PowerPoint. Properties and method/type text are supplied annotations, not executable code or inferred schema.
+`NodeContentParams(kind, details, footer, stereotype)` is persistent, typed, inspectable and editor-accessible. `uml-class`, `erd-entity`, `service` and `bpmn-task` render separate literal compartments in the browser, SVG and native editable PowerPoint. Double-click a details/footer block or focus it and press Enter to edit through the existing revision-guarded dialog and one undo transaction. Properties and method/type text are supplied annotations, not executable code or inferred schema.
 
 BPMN start/end/gateway kinds validate their declared shapes; events require equal width/height, and end events use a three-times-weight circle outline. UML/ER nodes default to rectangular compartments when geometry is omitted. Start nodes cannot have incoming links; end nodes cannot have outgoing links. Links touching start/end must be directed. These are a bounded BPMN vocabulary, not complete BPMN/UML/ERD standards conformance or workflow execution. Dependencies/processes remain explicit supplied edges. Cardinalities and relation labels are caller-supplied text.
 
