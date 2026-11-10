@@ -331,7 +331,8 @@
         "default": "dagre",
         "choices": [
           "dagre",
-          "grid"
+          "grid",
+          "elk-layered"
         ]
       },
       "direction": {
@@ -469,6 +470,34 @@
         "default": 1,
         "min": 0.05,
         "max": 8
+      }
+    },
+    "NodeContentParams": {
+      "kind": {
+        "type": "string",
+        "default": "plain",
+        "choices": [
+          "plain",
+          "uml-class",
+          "erd-entity",
+          "service",
+          "bpmn-task",
+          "bpmn-start",
+          "bpmn-end",
+          "bpmn-gateway"
+        ]
+      },
+      "details": {
+        "type": "string",
+        "default": ""
+      },
+      "footer": {
+        "type": "string",
+        "default": ""
+      },
+      "stereotype": {
+        "type": "string",
+        "default": ""
       }
     }
   }
