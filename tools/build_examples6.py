@@ -1,6 +1,7 @@
 """Generate four self-contained bilingual flagships through an installed package."""
 from pathlib import Path
 import diagramengine as de
+import json
 root=Path(__file__).resolve().parents[1]
 
 def node(id,label,kind='service',details='',footer='',parent=None,stereotype=''):
@@ -18,6 +19,19 @@ fixtures={
 'hierarchy':diagram('hierarchy',[group('domain','Authored domain model'),node('document','Diagram','uml-class','+ id: supplied identity\n+ metadata: finite JSON','+ inspect()\n+ save()',parent='domain',stereotype='aggregate'),node('component','Component','uml-class','+ id: integer | string\n+ position: binary64','+ update()',parent='domain'),node('node','Node','uml-class','+ parent: group identity\n+ ports: supplied declarations','+ move() / resize()',parent='domain'),node('edge','Connection','uml-class','+ source: stable identity\n+ target: stable identity','+ reconnect()',parent='domain'),node('source','Code artifact','uml-class','+ language: R | Python\n+ source: literal text','+ reconstruct()')],[edge('owns','document','component','owns supplied components'),edge('node-type','component','node','declared node role',True),edge('edge-type','component','edge','declared connection role',True),edge('code','document','source','readable reconstruction')],direction='TB'),
 'scientific':diagram('scientific',[group('schema','Supplied observation schema'),node(1,'Observation','erd-entity','PK observation_id: string\nFK sample_id: string','value: supplied binary64',parent='schema'),node('1','Sample','erd-entity','PK sample_id: string\nlabel: supplied text','No inferred population',parent='schema'),node('method','Method','erd-entity','PK method_id: string\nversion: supplied string','No estimator executed',parent='schema'),node('result','Result','erd-entity','PK result_id: string\nFK observation_id: string','quantity: supplied decimal string',parent='schema'),node('provenance','Provenance','service','Exact typed identities\nFinite supplied metadata','No confidence claim')],[edge('sample-ref',1,'1','supplied FK sample_id'),edge('method-ref',1,'method','supplied method_id'),edge('result-ref','result',1,'supplied observation_id'),edge('audit','result','provenance','source-specific evidence',True)],ink=True)}
 fixtures['scientific']['nodes'][1]['metadata'].update({'quantity':'12345678901234567890.123456789','ulp':1.0000000000000002,'tiny':2e-16,'negative_zero':'-0'})
+# Current flagships use explicit prepared interfaces, not inferred relationships.
+for family in ['architecture','process']:
+ d=fixtures[family];vertical=d['LayoutParams']['direction']=='TB'
+ for n in list(d['nodes']):
+  if n['NodeParams']['shape']=='group':continue
+  incoming=sum(e['target']==n['id'] for e in d['edges']);outgoing=sum(e['source']==n['id'] for e in d['edges']);ports=[]
+  if incoming:ports.append(de.Port('in',side='top' if vertical else 'left',direction='input',value_type='Control' if family=='process' else 'PreparedArtifact',max_connections=incoming))
+  if outgoing:ports.append(de.Port('out',side='bottom' if vertical else 'right',direction='output',value_type='Control' if family=='process' else 'PreparedArtifact',max_connections=outgoing))
+  d=de.Update(d,n['id'],ports=ports)
+  if family=='architecture' and n['NodeContentParams']['kind']=='service':d=de.Update(d,n['id'],NodeContentParams=de.NodeContentParams(**{**n['NodeContentParams'],'kind':'uml-component'}))
+ for e in list(d['edges']):d=de.Update(d,e['id'],kind='edge',EdgeParams=de.EdgeParams(**{**e['EdgeParams'],'source_port':'out','target_port':'in'}))
+ fixtures[family]=d
+version=json.loads((root/'package.json').read_text(encoding='utf8'))['version'];tag=''.join(version.split('.')[:2])
 for name,d in fixtures.items():
  for language,suffix in [('python','py'),('r','R')]:
   code=de.Code(d,language)
@@ -50,5 +64,5 @@ Export(diagram,file.path(output,"NAME.drawio"))
 Export(diagram,file.path(output,"NAME.mmd"))
 Export(diagram,file.path(output,"NAME.dot"))
 """
-  (root/'examples'/f'{name}-60.{suffix}').write_text(code+tail.replace('NAME',name),encoding='utf8')
+  (root/'examples'/f'{name}-{tag}.{suffix}').write_text(code+tail.replace('NAME',name),encoding='utf8')
 print('Generated four bilingual installed-API examples; no renderer or demo HTML was authored.')
