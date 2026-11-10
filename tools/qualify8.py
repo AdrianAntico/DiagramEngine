@@ -3,7 +3,7 @@ from pathlib import Path
 import argparse,os,sys,subprocess,json
 p=argparse.ArgumentParser();p.add_argument('--python',required=True);p.add_argument('--rscript',required=True);p.add_argument('--python-library',required=True);p.add_argument('--r-library',required=True);p.add_argument('--evidence',required=True);a=p.parse_args()
 root=Path(__file__).resolve().parents[1];out=Path(a.evidence).resolve();out.mkdir(parents=True,exist_ok=True);fixtures=out/'fixtures';fixtures.mkdir(exist_ok=True)
-env=dict(os.environ,PYTHONPATH=str(Path(a.python_library).resolve()),DIAGRAMENGINE_R_LIBRARY=str(Path(a.r_library).resolve()),DIAGRAMENGINE_EVIDENCE=str(fixtures));env['R_LIBS_USER']=a.r_library+os.pathsep+env.get('R_LIBS_USER','');results=[]
+env=dict(os.environ,PYTHONPATH=str(Path(a.python_library).resolve()),DIAGRAMENGINE_R_LIBRARY=str(Path(a.r_library).resolve()),DIAGRAMENGINE_EVIDENCE=str(fixtures));env['R_LIBS']=a.r_library+os.pathsep+env.get('R_LIBS','');results=[]
 def run(name,args):
  result=subprocess.run(args,cwd=root,env=env,capture_output=True);(out/(name+'.stdout')).write_bytes(result.stdout);(out/(name+'.stderr')).write_bytes(result.stderr);results.append({'name':name,'command':args,'exit':result.returncode});print(name,result.returncode,flush=True);return result.returncode
 run('prepare',[a.python,str(root/'tools/prepare_qualification6.py'),str(fixtures)])

@@ -50,9 +50,9 @@
   },
   {
     "path": "docs/images/powerpoint-80.png",
-    "sha256": "644dec17460a2c3a4ecfdc6289fade5820427df3b0733e7a3c3e62c6af3d7587",
-    "sourceCommit": "1d6836a188e3a186e5b21ada0b3f96be57d34a93",
+    "sha256": "652c1caf16278a6ca49c6e9d3eb41f53601ea95e4ee7cb579be1bca9f1630880",
+    "sourceCommit": "04c016798807a1683ca23730a4e4556176632450",
     "capture": "Microsoft PowerPoint",
-    "fixture": "scientific.png"
+    "fixture": "scientific-80.py"
   }
 ]
