@@ -184,7 +184,7 @@ Start with `Diagram()` for a blank canvas. Use **Add node**, then edit its label
 - Undo/redo restores structural and property edits. The Properties button keeps the inspector reachable when toolbar preferences change.
 - The inspector scrolls independently. On narrow screens it overlays the canvas; toggle Properties to return to the full canvas.
 
-### Insert a step into a process
+### Insert or remove a step in a process
 
 Select a directed connection and choose **Insert step**. With a connection focused, press **Shift+F10**, then choose **Insert step** from the context menu. DiagramEngine places a new node in available space, keeps the original connection?s caption and metadata on the upstream segment, and attaches the downstream segment to the original target. Undo reverses the entire edit.
 
@@ -196,7 +196,7 @@ Select a directed connection and choose **Insert step**. With a connection focus
 <summary>Python ? insert, save and export a review step</summary>
 
 ```python
-from diagramengine import Diagram, Edge, Export, InsertStep, Node, NodeParams, Save
+from diagramengine import Diagram, Edge, Export, InsertStep, Node, NodeParams, RemoveStep, Save
 
 flow = Diagram(
     [Node("receive", "Receive", NodeParams(x=40, y=80)),
@@ -206,6 +206,7 @@ flow = Diagram(
 reviewed = InsertStep(flow, "process", Node("review", "Review"), "after-review")
 Save(reviewed, "reviewed-flow.json")
 Export(reviewed, "reviewed-flow.pptx")
+Save(RemoveStep(reviewed, "review"), "reconnected-flow.json")
 ```
 
 </details>
@@ -224,11 +225,22 @@ flow <- Diagram(
 reviewed <- InsertStep(flow, "process", Node("review", "Review"), "after-review")
 Save(reviewed, "reviewed-flow.json")
 Export(reviewed, "reviewed-flow.pptx")
+Save(RemoveStep(reviewed, "review"), "reconnected-flow.json")
 ```
 
 </details>
 
-For typed connections, supply matching step ports through `input_port` and `output_port`. Host insertion requires Node.js 18+. See [API details](docs/API.md#insertstep) for placement and refusal rules.
+For typed connections, supply matching step ports through `input_port` and `output_port`. Automatic insertion between groups uses the nearest shared container when the new step fits clear of existing shapes. Existing nodes stay in place.
+
+To remove a linear step, select it and choose **Remove step and reconnect**. The same command is available through **Shift+F10**. Both outer ports stay attached and the upstream connection keeps its ID. DiagramEngine refuses branches, type changes, cross-container removals, and conflicting connector captions or metadata. Use explicit edits for those cases.
+
+![A linear process after a step is removed and its neighboring nodes are reconnected](docs/images/process-remove-after.png)
+
+[Before removal](docs/images/process-remove-before.png) ? [Insertion across containers](docs/images/process-cross-container.png)
+
+Open the [linear process](examples/process-review.json) or [grouped delivery](examples/process-delivery.json) template from the editor. In R or Python, load a template with `Open(path)`. The [qualification report](docs/qualification/PROFESSIONAL-8.md) shows the tested limits.
+
+Both examples above use `RemoveStep(reviewed, "review")` to reconnect the original endpoints. MCP exposes `diagram_insert_step` and `diagram_remove_step`. Host edits require Node.js 18+. See [insertion](docs/API.md#insertstep) and [removal](docs/API.md#removestep) for the exact contracts.
 
 ![Current typed technical compartment editor](docs/images/technical-80-author.png)
 

@@ -16,4 +16,4 @@ InsertStep(document, connection, step, next_id, input_port = NULL,
 \item{timeout}{Positive operation timeout in seconds.}
 }
 \value{The updated native diagram. The supplied document and node remain unchanged.}
-\details{Automatic placement tests a bounded set of positions and refuses if they are occupied. Explicit coordinates are required for cross-container insertion. The downstream segment inherits routing and line style. Its caption and metadata start empty.}
+\details{Automatic placement tests a bounded set of positions and refuses if they are occupied. Across containers, automatic placement uses the nearest shared parent or the diagram root if a clear position exists. Explicit coordinates may select a different parent. The downstream segment inherits routing and line style. Its caption and metadata start empty.}

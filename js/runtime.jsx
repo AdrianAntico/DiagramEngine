@@ -15,7 +15,7 @@ import {flushSync} from 'react-dom';
 import {ReactFlow,ReactFlowProvider,Handle,Position,NodeResizer,Background,Controls,MiniMap,BaseEdge,EdgeLabelRenderer,ConnectionMode,useStoreApi,getViewportForBounds} from '@xyflow/react';
 import {getEdgePosition,getNodesInside,isEdgeVisible} from '@xyflow/system';
 
-import {insertStep,stepEndpoints} from './process-edit';
+import {insertStep,removeStep,stepEndpoints} from './process-edit';
 import {schema,clone,key,fail,defaults,validate,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,port,labelMeasure,contentSections,connectionContext,code,svg} from './model';
 
 export {validate,parseJSON,code,svg};
@@ -689,6 +689,14 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
   setActive({kind:'node',key:key(step.id)});
   api._canvas.focus();
  };
+ const canRemoveStep=id=>editable&&d.InteractionParams.connectable&&d.edges.some(edge=>
+  edge.source===id||edge.target===id);
+ const removeSelectedStep=id=>{
+  api.RemoveStep(id,store.getRevision());
+  store.select();
+  setActive({kind:'diagram',key:''});
+  api._canvas.focus();
+ };
  const contextRun=fn=>run(()=>{if(!editable||contextMenu.revision!==store.getRevision())fail('Diagram changed; reopen context menu');return fn();});
  const contextItems=contextMenu?(contextMenu.kind==='diagram'?[
  {label:'Add '+elementName(shape),action:()=>contextRun(()=>createNode(shape,{x:contextMenu.x,y:contextMenu.y}))},
@@ -697,6 +705,8 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  ]:[{label:'Edit label',action:()=>contextRun(()=>labelEdit(contextMenu.kind,contextMenu.id))},
  ...(contextMenu.kind==='node'?[{label:'Copy selection',action:()=>contextRun(copySelection)},{label:'Duplicate selection',action:()=>contextRun(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'))}]:[]),
  ...(contextMenu.kind==='edge'&&canInsert(contextMenu.id)?[{label:'Insert step',action:()=>contextRun(()=>insertSelectedStep(contextMenu.id))}]:[]),
+ ...(contextMenu.kind==='node'&&canRemoveStep(contextMenu.id)?[
+ {label:'Remove step and reconnect',action:()=>contextRun(()=>removeSelectedStep(contextMenu.id))}]:[]),
  {label:'Delete selection',action:()=>contextRun(()=>store.commit(remove(store.get(),selectedNodes,selectedEdges),'delete'))}]):[];
  useEffect(()=>{if(contextMenu&&contextMenu.revision!==state.revision)setContextMenu(null);},[state.revision]);
 
@@ -823,7 +833,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  </nav>}
 
- {!reader&&<div className="de-context" aria-label="Selection styling">{selectedNodes.length+selectedEdges.length===0?<span className="de-selection-hint">Select objects to edit together. Shift-click adds to selection.</span>:<><strong>{selectedNodes.length} nodes / {selectedEdges.length} connections</strong>{selectedNodes.length+selectedEdges.length>1&&<button onClick={()=>{setActive({kind:'selection',key:''});if(!d.EditorParams.inspector)store.commit({...clone(store.get()),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector');}}>Edit selection</button>}<button disabled={!editable||(selectedNodes.length+selectedEdges.length!==1)} onClick={()=>labelEdit(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0])}>Edit label</button>{selectedNodes.length===0&&selectedEdges.length===1&&canInsert(selectedEdges[0])&&<button onClick={()=>run(()=>insertSelectedStep(selectedEdges[0]))}>Insert step</button>}{selectedNodes.length>0&&<><label>Fill <input type="color" aria-label="Selection fill" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.fill||t.node} onChange={e=>quickStyle('fill',e.target.value,'node')}/></label><label>Border <input type="color" aria-label="Selection border" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.border_color||t.accent} onChange={e=>quickStyle('border_color',e.target.value,'node')}/></label></>}{selectedEdges.length>0&&<label>Line <input type="color" aria-label="Selection line" disabled={!editable} value={d.edges.find(n=>key(n.id)===key(selectedEdges[0]))?.EdgeStyleParams.color||t.accent} onChange={e=>quickStyle('color',e.target.value,'edge')}/></label>}</>}</div>}
+ {!reader&&<div className="de-context" aria-label="Selection styling">{selectedNodes.length+selectedEdges.length===0?<span className="de-selection-hint">Select objects to edit together. Shift-click adds to selection.</span>:<><strong>{selectedNodes.length} nodes / {selectedEdges.length} connections</strong>{selectedNodes.length+selectedEdges.length>1&&<button onClick={()=>{setActive({kind:'selection',key:''});if(!d.EditorParams.inspector)store.commit({...clone(store.get()),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector');}}>Edit selection</button>}<button disabled={!editable||(selectedNodes.length+selectedEdges.length!==1)} onClick={()=>labelEdit(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0])}>Edit label</button>{selectedNodes.length===1&&selectedEdges.length===0&&canRemoveStep(selectedNodes[0])&&<button onClick={()=>run(()=>removeSelectedStep(selectedNodes[0]))}>Remove step and reconnect</button>}{selectedNodes.length===0&&selectedEdges.length===1&&canInsert(selectedEdges[0])&&<button onClick={()=>run(()=>insertSelectedStep(selectedEdges[0]))}>Insert step</button>}{selectedNodes.length>0&&<><label>Fill <input type="color" aria-label="Selection fill" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.fill||t.node} onChange={e=>quickStyle('fill',e.target.value,'node')}/></label><label>Border <input type="color" aria-label="Selection border" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.border_color||t.accent} onChange={e=>quickStyle('border_color',e.target.value,'node')}/></label></>}{selectedEdges.length>0&&<label>Line <input type="color" aria-label="Selection line" disabled={!editable} value={d.edges.find(n=>key(n.id)===key(selectedEdges[0]))?.EdgeStyleParams.color||t.accent} onChange={e=>quickStyle('color',e.target.value,'edge')}/></label>}</>}</div>}
 
  <div className={'de-workspace' +(!inspectorVisible?' de-no-inspector':'')}><div className="de-canvas" ref={v=>api._canvas=v} role="region" aria-label="Diagram canvas" tabIndex={-1} onDragOver={e=>{if(editable&&e.dataTransfer.types.includes('application/x-diagramengine-shape')){e.preventDefault();e.dataTransfer.dropEffect='copy';}}} onDrop={e=>{const type=e.dataTransfer.getData('application/x-diagramengine-shape');if(type){e.preventDefault();createNode(type,{x:e.clientX,y:e.clientY});}}}>
 
@@ -954,7 +964,14 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
   }
  };
 
- const api={InsertStep:(connection,step,nextId,inputPort=null,outputPort=null,expectedRevision=null)=>{
+ const api={RemoveStep:(nodeId,expectedRevision=null)=>{
+  editable();
+  if(!store.get().InteractionParams.connectable)fail('Connection editing is disabled');
+  if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');
+  let result;
+  flushSync(()=>{result=store.commit(removeStep(store.get(),nodeId),'remove step and reconnect');});
+  return result;
+ },InsertStep:(connection,step,nextId,inputPort=null,outputPort=null,expectedRevision=null)=>{
   editable();
   if(!store.get().InteractionParams.connectable)fail('Connection editing is disabled');
   if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');

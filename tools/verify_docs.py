@@ -30,7 +30,7 @@ assert 'mode="reader"' in readme and 'docs/READER-MODE.md' in readme
 print(f'Current {version} screenshot provenance and reader gallery checks passed')
 
 api=(root/"docs/API.md").read_text(encoding="utf8")
-for name in ["NodeContentParams","Arrange","InsertStep","Import"]:
+for name in ["NodeContentParams","Arrange","InsertStep","RemoveStep","Import"]:
     assert "## "+name+"\n" in api, "Missing installed API operation: "+name
 assert "elk-layered" in api and "preserve=False" in api
 assert version in readme and "NodeContentParams" in readme

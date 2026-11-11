@@ -6,6 +6,8 @@ Use Inspect before targeted Update. In the browser, activate a Find in diagram r
 
 Use InsertStep to add a prepared node to a directed connection in one edit. Keep the existing upstream connection identity and supply a new downstream identity. Match any declared endpoint types with explicit ports on the new node. In MCP, discover InsertStep and call diagram_insert_step. In the browser, select a connection and choose Insert step, or open its keyboard context menu with Shift+F10.
 
+Use RemoveStep for a linear reconnection within one container. Inspect the returned upstream edge and both outer port attachments. Refusals leave the diagram intact. The MCP operation is diagram_remove_step. Treat cross-container and branching removal as explicit edits.
+
 Save/Open native JSON; export readable Code to reconstruct. Preserve manual geometry unless the caller requests Arrange. Browser SVG/PNG are static images, not editable diagram files. Keep native JSON or readable source for future editing. Native events acknowledge model changes, not compositor completion.
 
 Do not modify other ecosystem packages. Tests live in tests; keep temporary installs/screenshots/logs outside source.

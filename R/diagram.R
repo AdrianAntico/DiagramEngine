@@ -383,7 +383,7 @@ Export <- function(document,path,format=NULL,mode="author",node="node",timeout=6
  else .de_fail("Export format is json, html, pptx, svg, python or r; PNG is a browser operation")
  writeLines(enc2utf8(raw),path,useBytes=TRUE);invisible(path)
 }
-Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"Node","Edge","Diagram","Update","Rename","Inspect","Save","Open","Code","Render","Assets","Export","Arrange","InsertStep","Import");if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
+Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"Node","Edge","Diagram","Update","Rename","Inspect","Save","Open","Code","Render","Assets","Export","Arrange","InsertStep","RemoveStep","Import");if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
 
 # One compiler for host layout and external formats; no second model or shell evaluation.
 .de_kernel <- function(request,node="node",timeout=60) {
@@ -405,6 +405,10 @@ Arrange <- function(document,ids=NULL,fixed=list(),LayoutParams=NULL,node="node"
 InsertStep <- function(document,connection,step,next_id,input_port=NULL,output_port=NULL,node="node",timeout=60) {
  request <- list(operation="insertStep",document=Open(document),connection=connection,
                  step=step,next_id=next_id,input_port=input_port,output_port=output_port)
+ Open(.de_kernel(request,node,timeout))
+}
+RemoveStep <- function(document,node_id,node="node",timeout=60) {
+ request <- list(operation="removeStep",document=Open(document),node_id=node_id)
  Open(.de_kernel(request,node,timeout))
 }
 Import <- function(path,format=NULL,preserve=TRUE,node="node",timeout=60) {

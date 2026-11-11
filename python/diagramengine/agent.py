@@ -107,6 +107,11 @@ def server(workspace):
         return native_call(de.InsertStep,document,connection,step,next_id,input_port,output_port)
 
     @m.tool(structured_output=True)
+    def diagram_remove_step(document: dict, node_id: str|StrictInt)->dict[str,Any]:
+        """Remove a linear step and reconnect matching typed endpoints, refusing ambiguous rewires."""
+        return native_call(de.RemoveStep,document,node_id)
+
+    @m.tool(structured_output=True)
     def diagram_code(document: dict,language: Literal['python','r']='python',mode: Literal['concise','complete']='concise')->dict[str,Any]:
         """Generate readable public source that reconstructs the exact native diagram."""
         return {'language':language,'code':native_call(de.Code,document,language,mode)}

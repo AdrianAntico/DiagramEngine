@@ -500,11 +500,21 @@ def InsertStep(document, connection, step, next_id, input_port=None, output_port
     The original connection retains its identity, caption and metadata upstream.
     The downstream connection receives next_id. Match any declared endpoint
     types with explicit ports on the new node. Supply both coordinates for
-    manual placement or omit both for bounded placement among siblings.
+    manual placement or omit both for bounded placement in the shared parent.
     """
     return Open(_kernel({'operation':'insertStep','document':Open(document),
                          'connection':connection,'step':step,'next_id':next_id,
                          'input_port':input_port,'output_port':output_port},node,timeout))
+
+def RemoveStep(document, node_id, node="node", timeout=60):
+    """Remove a linear process step and reconnect its neighbors in one edit.
+
+    Refuses ambiguous, cross-container, or type-changing reconnections.
+    Retains the upstream edge ID and merges compatible captions and metadata.
+    The document is unchanged on refusal. Requires Node.js 18+.
+    """
+    return Open(_kernel({'operation':'removeStep','document':Open(document),
+                         'node_id':node_id},node,timeout))
 
 def Import(path, format=None, preserve=True, node="node", timeout=60):
     """Import a supported literal Mermaid flowchart, directed DOT or uncompressed
@@ -519,7 +529,7 @@ def Import(path, format=None, preserve=True, node="node", timeout=60):
     return Open(_kernel({'operation':'import','text':Path(path).read_text(encoding='utf8'),'format':fmt,'preserve':preserve},node,timeout))
 
 def Discover(operation=None):
-    names=[*list(_PARAMS),'Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Arrange','InsertStep','Import']
+    names=[*list(_PARAMS),'Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Arrange','InsertStep','RemoveStep','Import']
     if operation is not None and operation not in names:_fail('Unknown public operation')
     return {n:str(inspect.signature(globals()[n])) for n in names if operation is None or n==operation}
 __all__=[*Discover(),'Discover']

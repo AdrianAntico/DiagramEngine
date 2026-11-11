@@ -24,6 +24,7 @@ export(Export)
 export(Discover)
 export(Arrange)
 export(InsertStep)
+export(RemoveStep)
 
 export(Import)
 export(NodeContentParams)
