@@ -124,6 +124,21 @@ function updateOwnedPresentation(doc,collection,index,values){
  return next;
 }
 
+// The retained document already certifies the graph. Only the camera changes.
+export function moveOwnedViewport(doc,viewport){
+ if(!ownedDocuments.has(doc))fail('Camera movement requires a retained diagram');
+ data(viewport);
+ record(viewport,'ViewportParams');
+ if(viewport.zoom<doc.InteractionParams.min_zoom||viewport.zoom>doc.InteractionParams.max_zoom)fail('Viewport outside interaction zoom range');
+ if(equalNative(viewport,doc.ViewportParams))return doc;
+ const length=wireLengths.get(doc)+JSON.stringify(viewport).length-JSON.stringify(doc.ViewportParams).length;
+ if(length>maxWireLength)fail('Native graph size limit');
+ const next=freezeOwned({...doc,ViewportParams:detachOwned(viewport,doc.ViewportParams)});
+ ownedDocuments.add(next);
+ wireLengths.set(next,length);
+ return next;
+}
+
 // Pointer positions come from the retained React Flow canvas. Topology,
  // style, ports and authored companion values are already validated and frozen.
 export function moveOwnedNodes(doc,positions){
@@ -332,18 +347,27 @@ export function routeContext(d,previous=null){
   if(tileCount(bounds)>1024)return rects;
   const key=bounds.join(':');
   const cached=queries.get(key);
-  if(cached)return cached;
+  if(cached){
+   queries.delete(key);
+   queries.set(key,cached);
+   return cached;
+  }
   const found=new Set(large);
   visitRouteTiles(bounds,k=>{for(const r of buckets.get(k)||[])found.add(r);});
   const result=[...found];
-  if(queries.size<256)queries.set(key,result);
+  // The visible region changes as the camera moves. Retain recent queries
+  // instead of filling the cache permanently with the first viewport.
+  if(queries.size>=256)queries.delete(queries.keys().next().value);
+  queries.set(key,result);
   return result;
  };
  return {index,lanes,rects,tiles,edges:d.edges,buckets,large,query,cache};
 }
 export function edgePath(e,source,target,sameNode=false,context=null){
  if(!context||sameNode||e.EdgeParams.routing!=='orthogonal')return nativeEdgePath(e,source,target,sameNode);
- const cacheKey=[source.x,source.y,source.position,target.x,target.y,target.position].join('|'),previous=context.cache.get(e.id);if(previous?.coordinates===cacheKey)return previous.path;const vector=p=>p.position==='left'?[-1,0]:p.position==='right'?[1,0]:p.position==='top'?[0,-1]:[0,1],a=vector(source),b=vector(target),lane=context.lanes.get(key(e.id))||0,stub=24+Math.abs(lane),S={x:source.x+a[0]*stub,y:source.y+a[1]*stub},T={x:target.x+b[0]*stub,y:target.y+b[1]*stub};
+ const cacheKey=[source.x,source.y,source.position,target.x,target.y,target.position].join('|'),previous=context.cache.get(e.id);
+ if(previous?.coordinates===cacheKey)return previous.path;
+ const vector=p=>p.position==='left'?[-1,0]:p.position==='right'?[1,0]:p.position==='top'?[0,-1]:[0,1],a=vector(source),b=vector(target),lane=context.lanes.get(key(e.id))||0,stub=24+Math.abs(lane),S={x:source.x+a[0]*stub,y:source.y+a[1]*stub},T={x:target.x+b[0]*stub,y:target.y+b[1]*stub};
  let footprint=[Infinity,Infinity,-Infinity,-Infinity],global=false;
  const query=(x,y,right,bottom)=>{
   const bounds=routeTiles(x,y,right,bottom);
