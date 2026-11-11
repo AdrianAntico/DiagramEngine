@@ -535,6 +535,13 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  const [canvasSize,setCanvasSize]=useState(null),[inspectorOpen,setInspectorOpen]=useState(false);
  const [showAllConnections,setShowAllConnections]=useState(false);
  const compact=canvasSize!==null&&canvasSize.width<600,inspectorVisible=!reader&&d.EditorParams.inspector&&(!compact||inspectorOpen);
+ const showDiagramProperties=()=>{
+  setActive({kind:'diagram',key:''});
+  setInspectorOpen(true);
+  const document=store.get();
+  if(!document.EditorParams.inspector)
+   run(()=>store.commit({...document,EditorParams:{...document.EditorParams,inspector:true}},'inspector'));
+ };
  useEffect(()=>{
   const element=api._canvas;
   if(!element)return;
@@ -789,7 +796,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  <details className="de-tool-details"><summary>Align & layers</summary><button onClick={()=>run(()=>{const routes=api.Routing(),unresolved=routes.filter(r=>r.collisions!==null&&r.collisions>0);store.say(routes.length+" orthogonal connections; "+unresolved.length+" with unresolved obstacle crossings. Self-loops are not assessed.");})}>Check connector routes</button><button disabled={!editable||arranging||!selectedNodes.length} title="Keep selected sibling positions; arrange their siblings around them" onClick={()=>run(()=>api.Layout(null,selectedNodes))}>Arrange around selection</button>{[['left','Align left'],['right','Align right'],['top','Align top'],['bottom','Align bottom'],['center-x','Center horizontally'],['center-y','Center vertically'],['distribute-x','Distribute horizontally'],['distribute-y','Distribute vertically']].map(([v,label])=><button key={v} disabled={!editable||selectedNodes.length<2} onClick={()=>run(()=>store.commit(align(store.get(),selectedNodes,v),'align'))}>{label}</button>)}{[['Front',true],['Back',false]].map(([name,front])=><button key={name} disabled={!editable||(!selectedNodes.length&&!selectedEdges.length)} onClick={()=>shiftLayer(front)}>{name}</button>)}</details>
 
- <button onClick={()=>setActive({kind:'diagram',key:''})}>Diagram properties</button><select aria-label="Export format" value={format} onChange={e=>setFormat(e.target.value)}>{['python','r','json','html','svg','png','mermaid','dot','drawio'].map(v=><option key={v}>{v}</option>)}</select><button onClick={()=>run(()=>exportFile(format))}>Export</button>{['python','r'].includes(format)&&<><select aria-label="Code mode" value={codeMode} onChange={e=>setCodeMode(e.target.value)}><option value="concise">Concise code</option><option value="complete">Complete code</option></select><button onClick={()=>run(()=>exportFile('preview'))}>View code</button></>}
+ <button onClick={showDiagramProperties}>Diagram properties</button><select aria-label="Export format" value={format} onChange={e=>setFormat(e.target.value)}>{['python','r','json','html','svg','png','mermaid','dot','drawio'].map(v=><option key={v}>{v}</option>)}</select><button onClick={()=>run(()=>exportFile(format))}>Export</button>{['python','r'].includes(format)&&<><select aria-label="Code mode" value={codeMode} onChange={e=>setCodeMode(e.target.value)}><option value="concise">Concise code</option><option value="complete">Complete code</option></select><button onClick={()=>run(()=>exportFile('preview'))}>View code</button></>}
 
  </nav>}
 
