@@ -23,6 +23,8 @@ async page => {
       return active.matches('.react-flow__'+kind) && chosen.length===1 && Object.is(chosen[0],id);
      },{kind,id},{timeout:5000});
     }
+    if (await page.locator('.de-reader-list article p').textContent()!=='number 1 -> string 1')
+     throw Error('Explorer must distinguish typed endpoints');
     const result = await page.evaluate(() => {
      const {api,flow,before,trusted}=focusWitness,after=api.Save(),target=document.activeElement;
      const exact=(a,b)=>Object.is(a,b)||(a&&b&&typeof a==='object'&&typeof b==='object'&&
