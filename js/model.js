@@ -442,8 +442,6 @@ export function edgePath(e,source,target,sameNode=false,context=null,inside=null
  if(!context||sameNode||e.EdgeParams.routing!=='orthogonal')return nativeEdgePath(e,source,target,sameNode);
  const cacheKey=[source.x,source.y,source.position,target.x,target.y,target.position].join('|'),previous=context.cache.get(e.id);
  if(previous?.coordinates===cacheKey)return previous.path;
- const prepared=context.prepared?.get(e.id);
- if(prepared?.coordinates===cacheKey){context.cache.set(e.id,prepared);return prepared.path;}
  const vector=p=>p.position==='left'?[-1,0]:p.position==='right'?[1,0]:p.position==='top'?[0,-1]:[0,1],a=vector(source),b=vector(target),lane=context.lanes.get(key(e.id))||0,stub=24+Math.abs(lane),S={x:source.x+a[0]*stub,y:source.y+a[1]*stub},T={x:target.x+b[0]*stub,y:target.y+b[1]*stub};
  let footprint=[Infinity,Infinity,-Infinity,-Infinity],global=false;
  const track=(x,y,right,bottom)=>{

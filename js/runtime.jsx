@@ -62,7 +62,7 @@ function projectedHandles(node,direction){
 }
 
 // Measure only the fixed boxes and ports. Live React Flow measurement remains
-// authoritative; prepared routes are used only on an exact coordinate match.
+// authoritative. The controlled projection receives the same fixed boxes.
 async function measureDestination(canvas,nodes,view,direction,current){
  const host=canvas?.querySelector('.react-flow__viewport')?.parentElement;
  const result=new Map();
@@ -305,22 +305,20 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
    const destination=getNodesInside(nodeLookup,{x:0,y:0,width,height},transform,true);
    const measured=visible.length>=512?await measureDestination(api._canvas,destination,transform,direction,current):new Map();
    if(!measured||!current())return false;
-   const prepared={...routing,cache:new Map()};
-   const warm=(edge,record,sourceNode,targetNode,context)=>{
+   const warm=(edge,record,sourceNode,targetNode)=>{
     const points=sourceNode&&targetNode&&getEdgePosition({...edge,sourceNode,targetNode,connectionMode:ConnectionMode.Loose});
     if(points)edgePath(record,
      {x:points.sourceX,y:points.sourceY,position:points.sourcePosition},
      {x:points.targetX,y:points.targetY,position:points.targetPosition},
-     edge.source===edge.target,context);
+     edge.source===edge.target,routing);
    };
    let started=performance.now();
    for(const edge of visible){
     const record=doc.edges[edge.data?.index];
     if(record?.EdgeParams.routing==='orthogonal'){
-     const source=nodeLookup.get(edge.source),target=nodeLookup.get(edge.target);
-     warm(edge,record,source,target,routing);
-     if(measured.has(edge.source)||measured.has(edge.target))
-      warm(edge,record,measured.get(edge.source)||source,measured.get(edge.target)||target,prepared);
+     const source=measured.get(edge.source)||nodeLookup.get(edge.source);
+     const target=measured.get(edge.target)||nodeLookup.get(edge.target);
+     warm(edge,record,source,target);
     }
     if(performance.now()-started>=8){
      await yieldToBrowser();
@@ -329,20 +327,31 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
     }
    }
    if(!current())return false;
-   // Keep the origin camera live throughout preparation. The camera moves
-   // with the full native edge collection and both exact-coordinate caches.
-   routing.prepared=prepared.cache;
+   // Keep the origin live while preparing. At commit, use the regular
+   // controlled node projection and camera without changing edge visibility.
    const canvas=api._canvas,focus=canvas?.contains(document.activeElement)?document.activeElement:null;
-   try{
-    if(!await fit())return false;
-    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-    const snapshot=store.snapshot(),view=flowStore.getState();
-    if(request===fitRequest.current&&focus&&canvas?.isConnected&&!focus.isConnected&&document.activeElement===document.body)
-     canvas.focus({preventScroll:true});
-    return request===fitRequest.current&&snapshot?.mode===mode&&
-     snapshot.doc.nodes===doc.nodes&&snapshot.doc.edges===doc.edges&&
-     transform.every((value,index)=>value===view.transform[index]);
-   }finally{if(routing.prepared===prepared.cache)delete routing.prepared;}
+   let moving;
+   flushSync(()=>{
+    const view=flowStore.getState();
+    if(measured.size&&view.panZoom){
+     view.setNodes(view.nodes.map(node=>{
+      const handles=measured.get(node.id)?.internals.handleBounds;
+      if(!handles)return node;
+      const projected={...node,handles:[...handles.source,...handles.target]};
+      if(nodeCache.current.get(node.id)===node)nodeCache.current.set(node.id,projected);
+      return projected;
+     }));
+    }
+    moving=fit();
+   });
+   if(!await moving)return false;
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   const snapshot=store.snapshot(),view=flowStore.getState();
+   if(request===fitRequest.current&&focus&&canvas?.isConnected&&!focus.isConnected&&document.activeElement===document.body)
+    canvas.focus({preventScroll:true});
+   return request===fitRequest.current&&snapshot?.mode===mode&&
+    snapshot.doc.nodes===doc.nodes&&snapshot.doc.edges===doc.edges&&
+    transform.every((value,index)=>value===view.transform[index]);
   };
   const previous=nodeIds===null?fullFit.current.get(doc.nodes)?.get(doc.edges):null;
   if(previous?.font===font&&previous.direction===direction)return await apply(previous.bounds);
