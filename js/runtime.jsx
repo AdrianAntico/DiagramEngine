@@ -13,7 +13,7 @@ import {createRoot} from 'react-dom/client';
 import {flushSync} from 'react-dom';
 
 import {ReactFlow,ReactFlowProvider,Handle,Position,NodeResizer,Background,Controls,MiniMap,BaseEdge,EdgeLabelRenderer,ConnectionMode,useStoreApi,getViewportForBounds} from '@xyflow/react';
-import {getEdgePosition,isEdgeVisible} from '@xyflow/system';
+import {getEdgePosition,getNodesInside,isEdgeVisible} from '@xyflow/system';
 
 import {schema,clone,key,fail,defaults,validate,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,port,labelMeasure,contentSections,connectionContext,code,svg} from './model';
 
@@ -61,6 +61,56 @@ function projectedHandles(node,direction){
  });
 }
 
+// Measure only the fixed boxes and ports. Live React Flow measurement remains
+// authoritative; prepared routes are used only on an exact coordinate match.
+async function measureDestination(canvas,nodes,view,direction,current){
+ const host=canvas?.querySelector('.react-flow__viewport')?.parentElement;
+ const result=new Map();
+ if(!host)return result;
+ const [x,y,zoom]=view;
+ for(let offset=0;offset<nodes.length;offset+=128){
+  const layer=document.createElement('div');
+  layer.className='react-flow__viewport';
+  layer.setAttribute('aria-hidden','true');
+  layer.inert=true;
+  Object.assign(layer.style,{transform:`translate(${x}px,${y}px) scale(${zoom})`,visibility:'hidden',pointerEvents:'none'});
+  const boxes=[];
+  for(const node of nodes.slice(offset,offset+128)){
+   const box=document.createElement('div'),article=document.createElement('article');
+   const at=node.internals.positionAbsolute,record=node.data.node,g=record.NodeParams;
+   box.className='react-flow__node react-flow__node-diagram';
+   Object.assign(box.style,{width:g.width+'px',height:g.height+'px',transform:`translate(${at.x}px,${at.y}px)`});
+   article.className='de-node';
+   article.style.width=article.style.height='100%';
+   const handles=nodePorts(record,direction).map(p=>{
+    const element=document.createElement('div'),type=p.direction==='input'?'target':'source';
+    element.className='react-flow__handle react-flow__handle-'+p.side+' '+type;
+    element.style[p.side==='left'||p.side==='right'?'top':'left']=p.offset*100+'%';
+    article.append(element);
+    return {element,port:p,type};
+   });
+   box.append(article);
+   layer.append(box);
+   boxes.push({node,box,handles});
+  }
+  host.append(layer);
+  try{
+   for(const {node,box,handles} of boxes){
+    const bounds=box.getBoundingClientRect(),handleBounds={source:[],target:[]};
+    for(const {element,port,type} of handles){
+     const point=element.getBoundingClientRect();
+     handleBounds[type].push({id:'p-'+port.id,type,nodeId:node.id,position:sides[port.side],
+      x:(point.left-bounds.left)/zoom,y:(point.top-bounds.top)/zoom,width:element.offsetWidth,height:element.offsetHeight});
+    }
+    result.set(node.id,{...node,internals:{...node.internals,handleBounds}});
+   }
+  }finally{layer.remove();}
+  await yieldToBrowser();
+  if(!current())return null;
+ }
+ return result;
+}
+
 const DiagramNode=memo(({id,data,selected})=>{const n=useSyncExternalStore(data.subscribe,data.read),g=n.NodeParams,s=n.NodeStyleParams,t=data.theme;const ports=nodePorts(n,data.direction);return <article className={'de-node de-shape-'+g.shape+(s.shadow?' de-shadow':'')} id={data.scope+'-node-name-'+id} data-de-node={JSON.stringify(n.id)} aria-label={n.label||nodeIdentity(n.id)} title={n.label} style={{width:'100%',height:'100%',opacity:s.opacity,color:s.color||t.foreground,fontFamily:s.font_family||t.font,fontSize:s.font_size,fontWeight:s.font_weight}}>
 
  <NodeResizer minWidth={40} minHeight={30} isVisible={selected&&data.editable} onResizeStart={()=>data.gesture()} onResize={(_,v)=>data.resize(n.id,v,false)} onResizeEnd={(_,v)=>data.resize(n.id,v,true)}/>
@@ -76,7 +126,7 @@ const DiagramNode=memo(({id,data,selected})=>{const n=useSyncExternalStore(data.
 function Marker({id,shape,color,size}){return <marker id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth={size} markerHeight={size} orient="auto-start-reverse">{shape==='circle'?<circle cx="5" cy="5" r="4" fill={color}/>:<path d={'M 0 0 L 10 5 L 0 10'+(shape==='arrow'?'':' Z')} fill={shape==='arrow'?'none':color} stroke={color}/>}</marker>;}
 
 const RoutingContext=createContext(null);
-function DiagramEdge(props){const routing=useContext(RoutingContext),e=useSyncExternalStore(props.data.subscribe,props.data.read),t=props.data.theme,p=e.EdgeParams,s=e.EdgeStyleParams,color=s.color||t.accent,[path,x,y]=edgePath(e,{x:props.sourceX,y:props.sourceY,position:props.sourcePosition},{x:props.targetX,y:props.targetY,position:props.targetPosition},props.source===props.target,routing),id=props.data.scope+'-edge-'+Array.from(key(e.id),c=>c.codePointAt(0).toString(16)).join('-'),marker='url(#'+id+')',labelRef=useRef(null);useEffect(()=>{if(props.data.captionFocus.current===key(e.id))labelRef.current?.focus({preventScroll:true});});return <><title id={props.data.scope+'-edge-name-'+props.id}>{e.label||('Connection from '+nodeIdentity(e.source)+' to '+nodeIdentity(e.target))}</title><defs><Marker id={id} shape={p.arrowhead} color={color} size={p.arrow_size}/></defs><BaseEdge id={props.id} path={path} markerStart={p.direction==='bidirectional'&&p.arrowhead!=='none'?marker:undefined} markerEnd={p.direction!=='undirected'&&p.arrowhead!=='none'?marker:undefined} style={{stroke:color,strokeWidth:s.width,strokeDasharray:s.dash==='dashed'?'7 5':s.dash==='dotted'?'2 4':undefined,opacity:s.opacity}} interactionWidth={20}/>{e.label&&<EdgeLabelRenderer><div className="de-edge-label nodrag nopan" data-edge-caption={key(e.id)} ref={labelRef} role="button" tabIndex={0} aria-label={'Connection caption: '+e.label} title={props.data.editable?"Drag or use arrow keys to move caption; Shift moves 10 pixels; Enter edits text":e.label} onClick={()=>{if(!props.data.editable)props.data.select(e.id);}} onDoubleClick={ev=>{ev.stopPropagation();props.data.labelEdit(e.id);}} onKeyDown={ev=>{if(ev.key==='Enter'){ev.stopPropagation();if(props.data.editable)props.data.labelEdit(e.id);else props.data.select(e.id);}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(ev.key)&&props.data.editable){ev.preventDefault();ev.stopPropagation();const step=ev.shiftKey?10:1;props.data.captionFocus.current=key(e.id);props.data.moveLabel(e.id,(ev.key==='ArrowRight'?step:ev.key==='ArrowLeft'?-step:0),(ev.key==='ArrowDown'?step:ev.key==='ArrowUp'?-step:0));}else props.data.captionFocus.current=null;}} onPointerDown={ev=>props.data.startLabelDrag(ev,e.id)} style={{transform:`translate(-50%,-50%) translate(${x+p.label_offset_x}px,${y+p.label_offset_y}px)`,color,fontSize:s.font_size,fontFamily:s.font_family||t.font,opacity:s.opacity}}>{e.label}</div></EdgeLabelRenderer>}</>;}
+function DiagramEdge(props){const routing=useContext(RoutingContext),e=useSyncExternalStore(props.data.subscribe,props.data.read),t=props.data.theme,p=e.EdgeParams,s=e.EdgeStyleParams,color=s.color||t.accent,[path,x,y]=edgePath(e,{x:props.sourceX,y:props.sourceY,position:props.sourcePosition},{x:props.targetX,y:props.targetY,position:props.targetPosition},props.source===props.target,routing),shared=p.arrowhead===schema.params.EdgeParams.arrowhead.default&&p.arrow_size===schema.params.EdgeParams.arrow_size.default&&color===t.accent,usesMarker=p.direction!=='undirected'&&p.arrowhead!=='none',id=shared?props.data.scope+'-default-arrow':props.data.scope+'-edge-'+Array.from(key(e.id),c=>c.codePointAt(0).toString(16)).join('-'),marker='url(#'+id+')',labelRef=useRef(null);useEffect(()=>{if(props.data.captionFocus.current===key(e.id))labelRef.current?.focus({preventScroll:true});});return <><title id={props.data.scope+'-edge-name-'+props.id}>{e.label||('Connection from '+nodeIdentity(e.source)+' to '+nodeIdentity(e.target))}</title>{usesMarker&&!shared&&<defs><Marker id={id} shape={p.arrowhead} color={color} size={p.arrow_size}/></defs>}<BaseEdge id={props.id} path={path} markerStart={p.direction==='bidirectional'&&p.arrowhead!=='none'?marker:undefined} markerEnd={p.direction!=='undirected'&&p.arrowhead!=='none'?marker:undefined} style={{stroke:color,strokeWidth:s.width,strokeDasharray:s.dash==='dashed'?'7 5':s.dash==='dotted'?'2 4':undefined,opacity:s.opacity}} interactionWidth={20}/>{e.label&&<EdgeLabelRenderer><div className="de-edge-label nodrag nopan" data-edge-caption={key(e.id)} ref={labelRef} role="button" tabIndex={0} aria-label={'Connection caption: '+e.label} title={props.data.editable?"Drag or use arrow keys to move caption; Shift moves 10 pixels; Enter edits text":e.label} onClick={()=>{if(!props.data.editable)props.data.select(e.id);}} onDoubleClick={ev=>{ev.stopPropagation();props.data.labelEdit(e.id);}} onKeyDown={ev=>{if(ev.key==='Enter'){ev.stopPropagation();if(props.data.editable)props.data.labelEdit(e.id);else props.data.select(e.id);}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(ev.key)&&props.data.editable){ev.preventDefault();ev.stopPropagation();const step=ev.shiftKey?10:1;props.data.captionFocus.current=key(e.id);props.data.moveLabel(e.id,(ev.key==='ArrowRight'?step:ev.key==='ArrowLeft'?-step:0),(ev.key==='ArrowDown'?step:ev.key==='ArrowUp'?-step:0));}else props.data.captionFocus.current=null;}} onPointerDown={ev=>props.data.startLabelDrag(ev,e.id)} style={{transform:`translate(-50%,-50%) translate(${x+p.label_offset_x}px,${y+p.label_offset_y}px)`,color,fontSize:s.font_size,fontFamily:s.font_family||t.font,opacity:s.opacity}}>{e.label}</div></EdgeLabelRenderer>}</>;}
 
 const nodeTypes={diagram:DiagramNode},edgeTypes={diagram:memo(DiagramEdge)};
 
@@ -175,7 +225,40 @@ function Inspector({store,active,setActive}){const state=useSyncExternalStore(st
 }
 
 const SuppliedProperties=memo(function SuppliedProperties({value,edge=false}){const[open,setOpen]=useState(false);return <details onToggle={e=>setOpen(e.currentTarget.open)}><summary>{edge?'Supplied connection properties':'Supplied properties'}</summary>{open&&<pre>{stringifyData(value,2)}</pre>}</details>;});
-const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,reader}){const[open,setOpen]=useState(false),[query,setQuery]=useState(''),[page,setPage]=useState(0);const items=useMemo(()=>open?[...doc.nodes.map(value=>({kind:'node',value})),...doc.edges.map(value=>({kind:'edge',value}))]:[],[open,doc.nodes,doc.edges]);const matches=useMemo(()=>{if(!open)return [];const text=query.trim().toLowerCase();return text?items.filter(({kind,value})=>(value.label+' '+kind+' '+typeof value.id+' '+String(value.id)).toLowerCase().includes(text)):items;},[items,query,open]);const pages=Math.max(1,Math.ceil(matches.length/50)),current=Math.min(page,pages-1),visible=matches.slice(current*50,(current+1)*50);return <details className="de-reader-content" onToggle={e=>{if(e.target===e.currentTarget)setOpen(e.currentTarget.open);}}><summary>{reader?'Explore diagram content':'Find in diagram'} - {doc.nodes.length} nodes, {doc.edges.length} connections</summary>{open&&<div className="de-explorer-body"><label>Find by label or typed identity<input type="search" aria-label="Find diagram content" placeholder="Label, node, edge, number 1, string 1" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label><div className="de-explorer-paging"><span aria-live="polite">{matches.length?current*50+1:0}-{Math.min((current+1)*50,matches.length)} of {matches.length} matches</span><button disabled={!current} onClick={()=>setPage(current-1)}>Previous results</button><button disabled={current>=pages-1} onClick={()=>setPage(current+1)}>Next results</button></div><div className="de-reader-list">{visible.map(({kind,value})=><article key={kind+key(value.id)}><button title="Select and focus this object" onClick={event=>reveal(kind,value.id,event.currentTarget)}>{value.label||String(value.id)}</button><small>{kind} / {typeof value.id} {String(value.id)}</small>{kind==='edge'&&<p>{typeof value.source} {String(value.source)} {'->'} {typeof value.target} {String(value.target)}</p>}<SuppliedProperties value={value} edge={kind==='edge'}/></article>)}</div></div>}</details>;});
+const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,reader}){
+ const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[page,setPage]=useState(0);
+ const items=useMemo(()=>open?[...doc.nodes.map(value=>({kind:'node',value})),...doc.edges.map(value=>({kind:'edge',value}))]:[],[open,doc.nodes,doc.edges]);
+ const nodes=useMemo(()=>open?new Map(doc.nodes.map(value=>[key(value.id),value])):null,[open,doc.nodes]);
+ const matches=useMemo(()=>{
+  const text=query.trim().toLowerCase();
+  return text?items.filter(({kind,value})=>(value.label+' '+kind+' '+typeof value.id+' '+String(value.id)).toLowerCase().includes(text)):items;
+ },[items,query]);
+ const pages=Math.max(1,Math.ceil(matches.length/50)),current=Math.min(page,pages-1);
+ const visible=matches.slice(current*50,(current+1)*50);
+ return <details className="de-reader-content" onToggle={event=>{if(event.target===event.currentTarget)setOpen(event.currentTarget.open);}}>
+  <summary>{reader?'Explore diagram content':'Find in diagram'} - {doc.nodes.length} nodes, {doc.edges.length} connections</summary>
+  {open&&<div className="de-explorer-body">
+   <label>Find by label or typed identity<input type="search" aria-label="Find diagram content" placeholder="Label, node, edge, number 1, string 1" value={query} onChange={event=>{setQuery(event.target.value);setPage(0);}}/></label>
+   <div className="de-explorer-paging">
+    <span aria-live="polite">{matches.length?current*50+1:0}-{Math.min((current+1)*50,matches.length)} of {matches.length} matches</span>
+    <button disabled={!current} onClick={()=>setPage(current-1)}>Previous results</button>
+    <button disabled={current>=pages-1} onClick={()=>setPage(current+1)}>Next results</button>
+   </div>
+   <div className="de-reader-list">{visible.map(({kind,value})=><article key={kind+key(value.id)}>
+    <button title="Select and focus this object" onClick={event=>reveal(kind,value.id,event.currentTarget)}>{value.label||String(value.id)}</button>
+    <small>{kind} / {typeof value.id} {String(value.id)}</small>
+    {kind==='edge'&&<div className="de-explorer-endpoints">{['source','target'].map(role=>{
+     const id=value[role],label=nodes.get(key(id)).label,typed=typeof id+' '+String(id);
+     const endpoint=role==='source'?'Source':'Target';
+     return <button key={role} title={'Focus '+role+' node'} onClick={event=>reveal('node',id,event.currentTarget)}>
+      <span>{endpoint}: {label||typed}</span>{label&&<small>{typed}</small>}
+     </button>;
+    })}</div>}
+    <SuppliedProperties value={value} edge={kind==='edge'}/>
+   </article>)}</div>
+  </div>}
+ </details>;
+});
 
 // Transient authoring menu; all actions delegate to the existing store/API.
 function ContextActions({at,items,onClose}){const ref=useRef();useLayoutEffect(()=>{const el=ref.current,place=()=>{const r=el.getBoundingClientRect();el.style.left=Math.min(Math.max(8,at.x),Math.max(8,innerWidth-r.width-8))+'px';el.style.top=Math.min(Math.max(8,at.y),Math.max(8,innerHeight-r.height-8))+'px';};place();el.querySelector('button:not(:disabled)')?.focus();window.addEventListener('resize',place);return()=>window.removeEventListener('resize',place);},[at]);return <div ref={ref} className="de-context-menu" role="menu" aria-label="Diagram context actions" style={{left:at.x,top:at.y}} onKeyDown={e=>{const buttons=[...ref.current.querySelectorAll('button:not(:disabled)')],i=buttons.indexOf(document.activeElement);if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();e.stopPropagation();buttons[e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus();}if(e.key==='Tab'){onClose(true);}if(e.key==='Escape'){e.preventDefault();e.stopPropagation();onClose(true);}}}>{items.map(item=><button role="menuitem" key={item.label} disabled={item.disabled} onClick={()=>{onClose(false);item.action();}}>{item.label}</button>)}</div>;}
@@ -185,12 +268,22 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  const run=fn=>{try{const result=fn();if(result?.catch)result.catch(e=>store.say(e.message));}catch(e){store.say(e.message);}};
 
  // Explicit Fit includes manually displaced captions; ordinary updates never relayout.
- const fitRequest=useRef(0),fullFit=useRef(new WeakMap()),flowStore=useStoreApi();
- const drawing=useRef(null),[fitHidden,setFitHidden]=useState(null);
+ const fitRequest=useRef(0),fitStatus=useRef(null),fullFit=useRef(new WeakMap()),flowStore=useStoreApi();
  useEffect(()=>()=>{fitRequest.current++;},[]);
  const fitContent=useCallback(async(nodeIds=null,edgeIds=[])=>{
   const request=++fitRequest.current,doc=store.get(),mode=store.snapshot().mode;
-  const current=()=>request===fitRequest.current&&store.snapshot()?.doc===doc&&store.snapshot().mode===mode;
+  const status=fitStatus.current;
+  if(status){
+   status.dataset.request=String(request);
+   status.textContent=doc.edges.length>=5000?'Preparing view':'';
+  }
+  try{
+  const {width:originWidth,height:originHeight,transform:origin}=flowStore.getState();
+  const current=()=>{
+   const snapshot=store.snapshot(),view=flowStore.getState();
+   return request===fitRequest.current&&snapshot?.doc===doc&&snapshot.mode===mode&&
+    view.width===originWidth&&view.height===originHeight&&origin.every((value,index)=>value===view.transform[index]);
+  };
   const font=theme(doc).font,direction=doc.LayoutParams.direction;
   const apply=async bounds=>{
    if(!current()||!api.flow)return false;
@@ -202,66 +295,57 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
    const {x,y,zoom}=getViewportForBounds(bounds,width,height,minZoom,maxZoom,.15);
    const transform=[x,y,zoom];
    if(transform.every((value,index)=>value===from[index]))return fit();
-   const mounted=new Set([...api._canvas.querySelectorAll('.react-flow__edge[data-id]')].map(node=>node.dataset.id));
-   const visible=[],pending=[];
+   const visible=[];
    for(const edge of edges){
     const sourceNode=nodeLookup.get(edge.source),targetNode=nodeLookup.get(edge.target);
     if(!sourceNode||!targetNode||!isEdgeVisible({sourceNode,targetNode,width,height,transform}))continue;
     visible.push(edge);
-    if(!edge.selected&&!mounted.has(edge.id))pending.push(edge);
    }
-   const prepare=async(items,alive)=>{
-    const nodes=flowStore.getState().nodeLookup;
-    let started=performance.now();
-    for(const edge of items){
-     const record=doc.edges[edge.data?.index];
-     if(record?.EdgeParams.routing==='orthogonal'){
-      const sourceNode=nodes.get(edge.source),targetNode=nodes.get(edge.target);
-      const points=sourceNode&&targetNode&&getEdgePosition({...edge,sourceNode,targetNode,connectionMode:ConnectionMode.Loose});
-      if(points)edgePath(record,
-       {x:points.sourceX,y:points.sourceY,position:points.sourcePosition},
-       {x:points.targetX,y:points.targetY,position:points.targetPosition},
-       edge.source===edge.target,live.value);
-     }
-     if(performance.now()-started>=8){
-      await yieldToBrowser();
-      if(!alive())return false;
-      started=performance.now();
-     }
+   const routing=live.value;
+   const destination=getNodesInside(nodeLookup,{x:0,y:0,width,height},transform,true);
+   const measured=visible.length>=512?await measureDestination(api._canvas,destination,transform,direction,current):new Map();
+   if(!measured||!current())return false;
+   const prepared={...routing,cache:new Map()};
+   const warm=(edge,record,sourceNode,targetNode,context)=>{
+    const points=sourceNode&&targetNode&&getEdgePosition({...edge,sourceNode,targetNode,connectionMode:ConnectionMode.Loose});
+    if(points)edgePath(record,
+     {x:points.sourceX,y:points.sourceY,position:points.sourcePosition},
+     {x:points.targetX,y:points.targetY,position:points.targetPosition},
+     edge.source===edge.target,context);
+   };
+   let started=performance.now();
+   for(const edge of visible){
+    const record=doc.edges[edge.data?.index];
+    if(record?.EdgeParams.routing==='orthogonal'){
+     const source=nodeLookup.get(edge.source),target=nodeLookup.get(edge.target);
+     warm(edge,record,source,target,routing);
+     if(measured.has(edge.source)||measured.has(edge.target))
+      warm(edge,record,measured.get(edge.source)||source,measured.get(edge.target)||target,prepared);
     }
-    return alive();
-   };
-   if(pending.length<512)return await prepare(visible,current)?fit():false;
-   const job={};
-   drawing.current=job;
-   const stage=value=>flushSync(()=>setFitHidden(value));
-   const active=()=>{
-    const snapshot=store.snapshot(),camera=flowStore.getState().transform;
-    return drawing.current===job&&request===fitRequest.current&&snapshot?.mode===mode&&
-     snapshot.doc.nodes===doc.nodes&&snapshot.doc.edges===doc.edges&&
-     transform.every((value,index)=>value===camera[index]);
-   };
-   let cleared=false;
+    if(performance.now()-started>=8){
+     await yieldToBrowser();
+     if(!current())return false;
+     started=performance.now();
+    }
+   }
+   if(!current())return false;
+   // Keep the origin camera live throughout preparation. The camera moves
+   // with the full native edge collection and both exact-coordinate caches.
+   routing.prepared=prepared.cache;
+   const canvas=api._canvas,focus=canvas?.contains(document.activeElement)?document.activeElement:null;
    try{
-    // React Flow measures the newly visible nodes at the actual camera.
-    // Prepare edges against those handles before mounting their SVG.
-    stage(new Set(pending.map(edge=>edge.id)));
     if(!await fit())return false;
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-    if(!active()||!await prepare(pending,active))return false;
-    stage(null);
-    cleared=true;
-    await new Promise(requestAnimationFrame);
-    return active();
-   }finally{
-    if(drawing.current===job){
-     drawing.current=null;
-     if(!cleared&&store.snapshot())stage(null);
-    }
-   }
+    const snapshot=store.snapshot(),view=flowStore.getState();
+    if(request===fitRequest.current&&focus&&canvas?.isConnected&&!focus.isConnected&&document.activeElement===document.body)
+     canvas.focus({preventScroll:true});
+    return request===fitRequest.current&&snapshot?.mode===mode&&
+     snapshot.doc.nodes===doc.nodes&&snapshot.doc.edges===doc.edges&&
+     transform.every((value,index)=>value===view.transform[index]);
+   }finally{if(routing.prepared===prepared.cache)delete routing.prepared;}
   };
   const previous=nodeIds===null?fullFit.current.get(doc.nodes)?.get(doc.edges):null;
-  if(previous?.font===font&&previous.direction===direction)return apply(previous.bounds);
+  if(previous?.font===font&&previous.direction===direction)return await apply(previous.bounds);
   const world=positions(doc),index=new Map();
   const chosen=nodeIds===null?null:new Set(nodeIds.map(key)),chosenEdges=new Set(edgeIds.map(key));
   for(const node of doc.nodes)index.set(key(node.id),node);
@@ -324,7 +408,10 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
    if(!byEdges){byEdges=new WeakMap();fullFit.current.set(doc.nodes,byEdges);}
    byEdges.set(doc.edges,{font,direction,bounds});
   }
-  return apply(bounds);
+  return await apply(bounds);
+  }finally{
+   if(status?.dataset.request===String(request))status.textContent='';
+  }
  },[store,api,flowStore]);
  const reveal=useCallback(async(kind,id,origin)=>{
   const nodes=kind==='node'?[id]:[],edges=kind==='edge'?[id]:[],objectKey=key(id);
@@ -533,11 +620,11 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  // continue to follow React Flow; final paths use the committed geometry.
  const routingSource=!reader&&gesture.current&&gesture.current.edges===d.edges&&gesture.current.nodes.length===d.nodes.length?gesture.current:d;
  const routing=useMemo(()=>{if(preparingRoutes)return null;const d=routingSource,prior=routeCache.current,same=prior&&prior.nodes.length===d.nodes.length&&prior.edges.length===d.edges.length&&d.nodes.every((n,i)=>n.id===prior.nodes[i].id&&n.NodeParams===prior.nodes[i].NodeParams&&n.ports===prior.nodes[i].ports)&&d.edges.every((e,i)=>e.id===prior.edges[i].id&&e.source===prior.edges[i].source&&e.target===prior.edges[i].target&&e.EdgeParams===prior.edges[i].EdgeParams);if(same)return prior.value;const value=d.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(d,prior?.value):null;routeCache.current={nodes:d.nodes,edges:d.edges,value};return value;},[preparingRoutes,projectionKey(routingSource.nodes),projectionKey(routingSource.edges)]);
- const edges=useMemo(()=>{const selectedKeys=new Set(selectedEdges.map(key)),result=[];for(let index=0;index<d.edges.length;index++){const e=d.edges[index];if(initialVisible&&(!initialVisible.has(e.source)||!initialVisible.has(e.target)))continue;const k=key(e.id),selected=selectedKeys.has(k);if(visibleEndpoints&&!selected&&(hubNodes.has(e.source)||hubNodes.has(e.target))&&(!visibleEndpoints.has(e.source)||!visibleEndpoints.has(e.target)))continue;const prior=edgeCache.current.get(k);if(prior&&prior.data.record===e&&prior.data.index===index&&prior.data.theme===stableTheme&&prior.data.editable===editable&&prior.selected===selected){result.push(fitHidden?.has(k)&&!selected?{...prior,hidden:true}:prior);continue;}const read=recordReader(store,'edges',index,e);const wrapper={id:k,source:key(e.source),target:key(e.target),sourceHandle:'p-'+(e.EdgeParams.source_port??'__source'),targetHandle:'p-'+(e.EdgeParams.target_port??'__target'),type:'diagram',domAttributes:{'aria-labelledby':scope+'-edge-name-'+k},data:Object.defineProperty({read,subscribe:store.subscribe,record:e,index,theme:stableTheme,scope,editable,select:id=>{if(store.get().InteractionParams.selection)store.select([],[id]);},startLabelDrag,captionFocus,moveLabel:(id,dx,dy)=>run(()=>{const next=clone(store.get()),edge=next.edges.find(e=>key(e.id)===key(id));edge.EdgeParams.label_offset_x+=dx;edge.EdgeParams.label_offset_y+=dy;flushSync(()=>store.commit(next,'move caption'));}),labelEdit:id=>labelEdit('edge',id)},'edge',{get:read,enumerable:true}),selected,zIndex:e.EdgeParams.z_index};edgeCache.current.set(k,wrapper);result.push(fitHidden?.has(k)&&!selected?{...wrapper,hidden:true}:wrapper);}if(edgeCache.current.size!==result.length){const keep=new Set(result.map(e=>e.id));for(const k of edgeCache.current.keys())if(!keep.has(k))edgeCache.current.delete(k);}
+ const edges=useMemo(()=>{const selectedKeys=new Set(selectedEdges.map(key)),result=[];for(let index=0;index<d.edges.length;index++){const e=d.edges[index];if(initialVisible&&(!initialVisible.has(e.source)||!initialVisible.has(e.target)))continue;const k=key(e.id),selected=selectedKeys.has(k);if(visibleEndpoints&&!selected&&(hubNodes.has(e.source)||hubNodes.has(e.target))&&(!visibleEndpoints.has(e.source)||!visibleEndpoints.has(e.target)))continue;const prior=edgeCache.current.get(k);if(prior&&prior.data.record===e&&prior.data.index===index&&prior.data.theme===stableTheme&&prior.data.editable===editable&&prior.selected===selected){result.push(prior);continue;}const read=recordReader(store,'edges',index,e);const wrapper={id:k,source:key(e.source),target:key(e.target),sourceHandle:'p-'+(e.EdgeParams.source_port??'__source'),targetHandle:'p-'+(e.EdgeParams.target_port??'__target'),type:'diagram',domAttributes:{'aria-labelledby':scope+'-edge-name-'+k},data:Object.defineProperty({read,subscribe:store.subscribe,record:e,index,theme:stableTheme,scope,editable,select:id=>{if(store.get().InteractionParams.selection)store.select([],[id]);},startLabelDrag,captionFocus,moveLabel:(id,dx,dy)=>run(()=>{const next=clone(store.get()),edge=next.edges.find(e=>key(e.id)===key(id));edge.EdgeParams.label_offset_x+=dx;edge.EdgeParams.label_offset_y+=dy;flushSync(()=>store.commit(next,'move caption'));}),labelEdit:id=>labelEdit('edge',id)},'edge',{get:read,enumerable:true}),selected,zIndex:e.EdgeParams.z_index};edgeCache.current.set(k,wrapper);result.push(wrapper);}if(edgeCache.current.size!==result.length){const keep=new Set(result.map(e=>e.id));for(const k of edgeCache.current.keys())if(!keep.has(k))edgeCache.current.delete(k);}
  const previous=edgeList.current;
  if(previous.length===result.length&&previous.every((edge,i)=>edge===result[i]))return previous;
  edgeList.current=result;
- return result;},[edgeProjection,initialVisible,stableTheme,editable,selectedEdges,visibleEndpoints,hubNodes,fitHidden]);
+ return result;},[edgeProjection,initialVisible,stableTheme,editable,selectedEdges,visibleEndpoints,hubNodes]);
 
  function exportFile(type){if(['mermaid','dot','drawio'].includes(type))return exportInterchange(store.get(),type).then(raw=>download('diagram.'+(type==='mermaid'?'mmd':type),raw,'text/plain')); if(type==='preview'){setPreview(code(store.get(),format,codeMode));return;}if(type==='python'||type==='r')download('diagram.'+(type==='python'?'py':'R'),code(store.get(),type,codeMode));else if(type==='json')download('diagram.json',stringifyData(store.get(),2),'application/json');else if(type==='html')download('diagram.html',html(store.get(),store.snapshot().mode),'text/html');else if(type==='svg')download('diagram.svg',svg(store.get()),'image/svg+xml');else if(type==='png')return png(store.get()).then(blob=>download('diagram.png',blob,'image/png'));}
 
@@ -582,7 +669,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  const flowEvents=useMemo(()=>Object.fromEntries(Object.keys(currentHandlers).map(name=>[name,(...args)=>eventHandlers.current?.[name](...args)])),[]);
  const snapGrid=useMemo(()=>[d.LayoutParams.grid,d.LayoutParams.grid],[d.LayoutParams.grid]);
 
- return <div className={"de-app"+(reader?" de-reader":"")} data-mode={state.mode} data-theme={d.ThemeParams.mode} data-canvas-state={canvasReady?"complete":"preparing"} data-fit-state={fitHidden?"drawing":"ready"} data-route-state={preparingRoutes?"preparing":routingSource!==d?"preview":"settled"} style={{'--de-bg':t.background,'--de-ink':t.foreground,'--de-muted':t.muted,'--de-accent':t.accent,'--de-node':t.node,'--de-line':t.grid,'--de-selection':t.selection,fontFamily:t.font,height:d.EditorParams.height}} onPointerDownCapture={e=>{captionFocus.current=null;if(!e.target.closest('.de-context-menu'))setContextMenu(null);}} onFocusCapture={e=>{if(!e.target.hasAttribute('data-edge-caption'))captionFocus.current=null;}} onKeyDown={e=>{if(e.target.closest('input,textarea,select,[contenteditable]'))return;if(['Enter',' '].includes(e.key)&&e.target.closest('button,a[href],summary'))return;const command=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();if(editable&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))){keyboardContext(e);return;}if(command&&k==='c'&&selectedNodes.length){e.preventDefault();copySelection();}else if(command&&k==='v'&&editable){e.preventDefault();pasteSelection();}else if(command&&k==='x'&&editable&&selectedNodes.length){e.preventDefault();copySelection();run(()=>store.commit(remove(store.get(),selectedNodes),'cut'));}else if(command&&k==='d'&&editable&&selectedNodes.length){e.preventDefault();run(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'));}else if(command&&k==='g'&&editable){e.preventDefault();run(()=>e.shiftKey?store.commit(ungroup(store.get(),selectedNodes),'ungroup'):store.commit(group(store.get(),selectedNodes,uuid('group')),'group'));}else if(command&&k==='a'&&d.InteractionParams.selection){e.preventDefault();store.select(d.nodes.filter(n=>n.NodeParams.parent===null).map(n=>n.id));}else if(command&&k==='z'&&editable){e.preventDefault();run(()=>store.history(e.shiftKey?'redo':'undo'));}else if((e.key==='Delete'||e.key==='Backspace')&&editable){e.preventDefault();run(()=>store.commit(remove(store.get(),selectedNodes,selectedEdges),'delete'));}else if(e.key==='Escape'){store.select();setEditing(null);setConnecting(null);}else if(e.key==='Enter'&&editable){e.preventDefault();if(selectedNodes.length===1)labelEdit('node',selectedNodes[0]);else if(selectedEdges.length===1)labelEdit('edge',selectedEdges[0]);}else if(!command&&k==='f'){e.preventDefault();run(()=>selectedNodes.length||selectedEdges.length?fitContent(selectedNodes,selectedEdges):fitContent());}else if(e.key==='Home'){e.preventDefault();fitContent();}}}>
+ return <div className={"de-app"+(reader?" de-reader":"")} data-mode={state.mode} data-theme={d.ThemeParams.mode} data-canvas-state={canvasReady?"complete":"preparing"} data-route-state={preparingRoutes?"preparing":routingSource!==d?"preview":"settled"} style={{'--de-bg':t.background,'--de-ink':t.foreground,'--de-muted':t.muted,'--de-accent':t.accent,'--de-node':t.node,'--de-line':t.grid,'--de-selection':t.selection,fontFamily:t.font,height:d.EditorParams.height}} onPointerDownCapture={e=>{captionFocus.current=null;if(!e.target.closest('.de-context-menu'))setContextMenu(null);}} onFocusCapture={e=>{if(!e.target.hasAttribute('data-edge-caption'))captionFocus.current=null;}} onKeyDown={e=>{if(e.target.closest('input,textarea,select,[contenteditable]'))return;if(['Enter',' '].includes(e.key)&&e.target.closest('button,a[href],summary'))return;const command=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();if(editable&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))){keyboardContext(e);return;}if(command&&k==='c'&&selectedNodes.length){e.preventDefault();copySelection();}else if(command&&k==='v'&&editable){e.preventDefault();pasteSelection();}else if(command&&k==='x'&&editable&&selectedNodes.length){e.preventDefault();copySelection();run(()=>store.commit(remove(store.get(),selectedNodes),'cut'));}else if(command&&k==='d'&&editable&&selectedNodes.length){e.preventDefault();run(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'));}else if(command&&k==='g'&&editable){e.preventDefault();run(()=>e.shiftKey?store.commit(ungroup(store.get(),selectedNodes),'ungroup'):store.commit(group(store.get(),selectedNodes,uuid('group')),'group'));}else if(command&&k==='a'&&d.InteractionParams.selection){e.preventDefault();store.select(d.nodes.filter(n=>n.NodeParams.parent===null).map(n=>n.id));}else if(command&&k==='z'&&editable){e.preventDefault();run(()=>store.history(e.shiftKey?'redo':'undo'));}else if((e.key==='Delete'||e.key==='Backspace')&&editable){e.preventDefault();run(()=>store.commit(remove(store.get(),selectedNodes,selectedEdges),'delete'));}else if(e.key==='Escape'){store.select();setEditing(null);setConnecting(null);}else if(e.key==='Enter'&&editable){e.preventDefault();if(selectedNodes.length===1)labelEdit('node',selectedNodes[0]);else if(selectedEdges.length===1)labelEdit('edge',selectedEdges[0]);}else if(!command&&k==='f'){e.preventDefault();run(()=>selectedNodes.length||selectedEdges.length?fitContent(selectedNodes,selectedEdges):fitContent());}else if(e.key==='Home'){e.preventDefault();fitContent();}}}>
 
  <header className="de-header"><div><span className="de-eyebrow">{reader?"DIAGRAMENGINE / EXPLORE":"DIAGRAMENGINE / VISUAL AUTHORING"}</span><h2>{d.title}</h2></div><div><button disabled={!selectedNodes.length&&!selectedEdges.length} title="Focus selected nodes or connections (F); Home fits the whole diagram" onClick={()=>run(()=>fitContent(selectedNodes,selectedEdges))}>Focus selection</button>{reader?<><button onClick={()=>run(fitContent)}>Fit</button><button onClick={()=>run(()=>api.Home())}>Home</button></>:<><button onClick={()=>run(()=>store.history('undo'))} disabled={!editable||!state.undo}>Undo</button><button onClick={()=>run(()=>store.history('redo'))} disabled={!editable||!state.redo}>Redo</button><button aria-expanded={inspectorVisible} title="Show or hide diagram properties" onClick={()=>{if(compact){if(!store.get().EditorParams.inspector)run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector'));setInspectorOpen(!inspectorVisible);}else run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:!store.get().EditorParams.inspector}},'inspector'));}}>Properties</button><button onClick={()=>run(()=>exportFile('json'))}>Save</button><button onClick={()=>file.current.click()}>Open</button></>}</div></header>
 
@@ -612,7 +699,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  {/* Geometry changes refresh visible paths without reinstalling the full
      React Flow edge collection and its connection indexes. */}
- <RoutingContext.Provider value={routing}><ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onInit={flow=>{api.flow=flow;}} defaultViewport={d.ViewportParams} viewport={viewport} onMoveStart={flowEvents.onMoveStart} onMoveEnd={flowEvents.onMoveEnd} onViewportChange={v=>{if(reader){store.view(v);return;}const current=store.get(),next=moveOwnedViewport(current,v);if(next!==current)store.live(next);}}
+ <svg aria-hidden="true" width="0" height="0" style={{position:"absolute",pointerEvents:"none"}}><defs><Marker id={scope+"-default-arrow"} shape={schema.params.EdgeParams.arrowhead.default} color={stableTheme.accent} size={schema.params.EdgeParams.arrow_size.default}/></defs></svg><RoutingContext.Provider value={routing}><ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onInit={flow=>{api.flow=flow;}} defaultViewport={d.ViewportParams} viewport={viewport} onMoveStart={flowEvents.onMoveStart} onMoveEnd={flowEvents.onMoveEnd} onViewportChange={v=>{if(reader){store.view(v);return;}const current=store.get(),next=moveOwnedViewport(current,v);if(next!==current)store.live(next);}}
 
  onNodesChange={flowEvents.onNodesChange}
 
@@ -631,7 +718,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  {d.EditorParams.grid_visible&&<Background color={t.grid} gap={d.LayoutParams.grid}/>}<Controls showInteractive={false} showFitView={!reader}/>{d.EditorParams.minimap&&!compact&&<MiniMap style={{width:100,height:64}} pannable zoomable nodeColor={t.accent} maskColor={d.ThemeParams.mode==='ink'?'#10212c99':'#f4f7fb99'}/>}
 
- </ReactFlow></RoutingContext.Provider>{guides.map((g,i)=>{const canvas=api._canvas?.getBoundingClientRect(),p=api.flow.flowToScreenPosition({x:g.axis==='x'?g.value:0,y:g.axis==='y'?g.value:0});return <div key={i} className={'de-guide de-guide-'+g.axis} style={g.axis==='x'?{left:p.x-(canvas?.left||0)}:{top:p.y-(canvas?.top||0)}}/>;})}<div className="de-fit-status" role="status">{fitHidden&&"Drawing connections"}</div><div className="de-hint">{!canvasReady?(preparingRoutes?"Preparing full canvas and obstacle routes":"Preparing full canvas"):routingSource!==d?"Obstacle routes settle after the move":reader?"Drag background to pan | Scroll to zoom | Home restores authored view":"Double-click edits labels | Ctrl/Cmd C/V/D | Shift selects | Space/right-drag pans"}</div></div>{inspectorVisible&&(selectedNodes.length+selectedEdges.length>1&&active.kind!=='diagram'?<SelectionInspector key={selectedNodes.map(key).join(',')+'|'+selectedEdges.map(key).join(',')} store={store} setActive={setActive}/>:<Inspector key={active.kind+':'+active.key} store={store} active={active.kind==='selection'?{kind:'diagram',key:''}:active} setActive={setActive}/>)}</div>
+ </ReactFlow></RoutingContext.Provider>{guides.map((g,i)=>{const canvas=api._canvas?.getBoundingClientRect(),p=api.flow.flowToScreenPosition({x:g.axis==='x'?g.value:0,y:g.axis==='y'?g.value:0});return <div key={i} className={'de-guide de-guide-'+g.axis} style={g.axis==='x'?{left:p.x-(canvas?.left||0)}:{top:p.y-(canvas?.top||0)}}/>;})}<div className="de-fit-status" ref={fitStatus} role="status"/><div className="de-hint">{!canvasReady?(preparingRoutes?"Preparing full canvas and obstacle routes":"Preparing full canvas"):routingSource!==d?"Obstacle routes settle after the move":reader?"Drag background to pan | Scroll to zoom | Home restores authored view":"Double-click edits labels | Ctrl/Cmd C/V/D | Shift selects | Space/right-drag pans"}</div></div>{inspectorVisible&&(selectedNodes.length+selectedEdges.length>1&&active.kind!=='diagram'?<SelectionInspector key={selectedNodes.map(key).join(',')+'|'+selectedEdges.map(key).join(',')} store={store} setActive={setActive}/>:<Inspector key={active.kind+':'+active.key} store={store} active={active.kind==='selection'?{kind:'diagram',key:''}:active} setActive={setActive}/>)}</div>
 
  <DiagramExplorer doc={d} reveal={reveal} reader={reader}/>
 
