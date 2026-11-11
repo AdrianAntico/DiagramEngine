@@ -1,0 +1,822 @@
+{
+  "baseline": "7e62cdf6e5ae55ae1be692b5e61096e6b40d8e2d",
+  "runtime": "fb818448d674c0deddf7a2651f971abf0af315ee",
+  "runtimeTree": "2ba42ce6002196527d4cf866daef43299c6f3630",
+  "opening": [
+    {
+      "variant": "baseline",
+      "driverWallMs": 4019,
+      "visible": 1055.0999999046326,
+      "flowReady": 1120.3000001907349,
+      "selected": 4163.700000286102,
+      "routesSettled": 1256.9000000953674,
+      "initialProjection": 63,
+      "fullProjection": 3286.300000190735,
+      "firstPaint": 1100,
+      "firstContentfulPaint": 1100,
+      "responseEnd": 224.5,
+      "nodes": 10000,
+      "edges": 19998,
+      "rendered": 40
+    },
+    {
+      "variant": "paths",
+      "driverWallMs": 5817,
+      "visible": 5061.199999809265,
+      "flowReady": 5117.199999809265,
+      "selected": 5889.199999809265,
+      "routesSettled": 5251.5,
+      "initialProjection": 63,
+      "fullProjection": 5787.400000095367,
+      "firstPaint": 5100,
+      "firstContentfulPaint": 5100,
+      "responseEnd": 4189,
+      "nodes": 10000,
+      "edges": 19998,
+      "rendered": 40
+    },
+    {
+      "variant": "paths",
+      "driverWallMs": 1767,
+      "visible": 1038.1999998092651,
+      "flowReady": 1090.1999998092651,
+      "selected": 1860,
+      "routesSettled": 1223.6999998092651,
+      "initialProjection": 90,
+      "fullProjection": 1736.0999999046326,
+      "firstPaint": 1080,
+      "firstContentfulPaint": 1080,
+      "responseEnd": 212.90000009536743,
+      "nodes": 10000,
+      "edges": 19998,
+      "rendered": 40
+    },
+    {
+      "variant": "baseline",
+      "driverWallMs": 4044,
+      "visible": 1039.5999999046326,
+      "flowReady": 1095.5,
+      "selected": 4134.39999961853,
+      "routesSettled": 1230.0999999046326,
+      "initialProjection": 90,
+      "fullProjection": 3311.3999996185303,
+      "firstPaint": 1092,
+      "firstContentfulPaint": 1092,
+      "responseEnd": 214.09999990463257,
+      "nodes": 10000,
+      "edges": 19998,
+      "rendered": 40
+    },
+    {
+      "variant": "paths",
+      "driverWallMs": 1886,
+      "visible": 1057.3000001907349,
+      "flowReady": 1103.1000003814697,
+      "selected": 1933.4000000953674,
+      "routesSettled": 1220.3000001907349,
+      "initialProjection": 63,
+      "fullProjection": 1856.4000000953674,
+      "firstPaint": 1100,
+      "firstContentfulPaint": 1100,
+      "responseEnd": 209.7000002861023,
+      "nodes": 10000,
+      "edges": 19998,
+      "rendered": 40
+    },
+    {
+      "variant": "baseline",
+      "driverWallMs": 3960,
+      "visible": 1034.9000000953674,
+      "flowReady": 1096.5,
+      "selected": 4021.800000190735,
+      "routesSettled": 1219.9000000953674,
+      "initialProjection": 63,
+      "fullProjection": 3236.4000000953674,
+      "firstPaint": 1088,
+      "firstContentfulPaint": 1088,
+      "responseEnd": 208.80000019073486,
+      "nodes": 10000,
+      "edges": 19998,
+      "rendered": 40
+    }
+  ],
+  "drag": [
+    {
+      "variant": "baseline",
+      "samples": [
+        {
+          "dom": 90.7999997138977,
+          "twoFrames": 98.09999990463257
+        },
+        {
+          "dom": 96,
+          "twoFrames": 107.19999980926514
+        },
+        {
+          "dom": 87.69999980926514,
+          "twoFrames": 95.19999980926514
+        },
+        {
+          "dom": 88,
+          "twoFrames": 94.90000009536743
+        },
+        {
+          "dom": 81.09999990463257,
+          "twoFrames": 88.5
+        },
+        {
+          "dom": 90,
+          "twoFrames": 96.7999997138977
+        },
+        {
+          "dom": 88.40000009536743,
+          "twoFrames": 95.90000009536743
+        },
+        {
+          "dom": 81.5,
+          "twoFrames": 88.2999997138977
+        },
+        {
+          "dom": 91.10000038146973,
+          "twoFrames": 98.2000002861023
+        },
+        {
+          "dom": 88.59999990463257,
+          "twoFrames": 95.5
+        },
+        {
+          "dom": 89.7000002861023,
+          "twoFrames": 96.40000009536743
+        },
+        {
+          "dom": 90.19999980926514,
+          "twoFrames": 97.90000009536743
+        }
+      ],
+      "p95DOM": 96,
+      "p95TwoFrames": 107.19999980926514,
+      "exact": true
+    },
+    {
+      "variant": "paths",
+      "samples": [
+        {
+          "dom": 37,
+          "twoFrames": 44.09999990463257
+        },
+        {
+          "dom": 41.40000009536743,
+          "twoFrames": 48.30000019073486
+        },
+        {
+          "dom": 39.5,
+          "twoFrames": 47
+        },
+        {
+          "dom": 43.19999980926514,
+          "twoFrames": 52.59999990463257
+        },
+        {
+          "dom": 42,
+          "twoFrames": 49.40000009536743
+        },
+        {
+          "dom": 34.19999980926514,
+          "twoFrames": 40.90000009536743
+        },
+        {
+          "dom": 39.89999961853027,
+          "twoFrames": 47.19999980926514
+        },
+        {
+          "dom": 34.10000038146973,
+          "twoFrames": 41
+        },
+        {
+          "dom": 40,
+          "twoFrames": 47.19999980926514
+        },
+        {
+          "dom": 37.5,
+          "twoFrames": 44.299999713897705
+        },
+        {
+          "dom": 39.700000286102295,
+          "twoFrames": 47
+        },
+        {
+          "dom": 37.80000019073486,
+          "twoFrames": 44.5
+        }
+      ],
+      "p95DOM": 43.19999980926514,
+      "p95TwoFrames": 52.59999990463257,
+      "exact": true
+    }
+  ],
+  "style": [
+    {
+      "build": "baseline",
+      "samples": [
+        {
+          "dom": 7.300000190734863,
+          "frames": 27.300000190734863
+        },
+        {
+          "dom": 6.299999713897705,
+          "frames": 29.09999990463257
+        },
+        {
+          "dom": 6.300000190734863,
+          "frames": 28.59999990463257
+        },
+        {
+          "dom": 6.900000095367432,
+          "frames": 29.09999990463257
+        },
+        {
+          "dom": 6.300000190734863,
+          "frames": 28.700000286102295
+        },
+        {
+          "dom": 6,
+          "frames": 29.40000009536743
+        },
+        {
+          "dom": 6.799999713897705,
+          "frames": 27.40000009536743
+        },
+        {
+          "dom": 6.199999809265137,
+          "frames": 28.59999990463257
+        },
+        {
+          "dom": 6,
+          "frames": 28.59999990463257
+        },
+        {
+          "dom": 5.900000095367432,
+          "frames": 28.5
+        },
+        {
+          "dom": 6.299999713897705,
+          "frames": 29.09999990463257
+        },
+        {
+          "dom": 6.5,
+          "frames": 29.199999809265137
+        }
+      ],
+      "domP95": 7.300000190734863,
+      "twoFrameP95": 29.40000009536743,
+      "exact": true
+    },
+    {
+      "build": "paths",
+      "samples": [
+        {
+          "dom": 6.699999809265137,
+          "frames": 27.09999990463257
+        },
+        {
+          "dom": 6.399999618530273,
+          "frames": 28.899999618530273
+        },
+        {
+          "dom": 6.599999904632568,
+          "frames": 28.09999990463257
+        },
+        {
+          "dom": 6.599999904632568,
+          "frames": 28.5
+        },
+        {
+          "dom": 6.899999618530273,
+          "frames": 28.09999990463257
+        },
+        {
+          "dom": 7.5,
+          "frames": 21.5
+        },
+        {
+          "dom": 11.400000095367432,
+          "frames": 26.59999990463257
+        },
+        {
+          "dom": 6.900000095367432,
+          "frames": 28.600000381469727
+        },
+        {
+          "dom": 6.699999809265137,
+          "frames": 28.300000190734863
+        },
+        {
+          "dom": 6.099999904632568,
+          "frames": 29.09999990463257
+        },
+        {
+          "dom": 6.900000095367432,
+          "frames": 29.800000190734863
+        },
+        {
+          "dom": 5.900000095367432,
+          "frames": 29.59999990463257
+        }
+      ],
+      "domP95": 11.400000095367432,
+      "twoFrameP95": 29.800000190734863,
+      "exact": true
+    }
+  ],
+  "label": [
+    {
+      "build": "paths",
+      "size": 5000,
+      "density": 2,
+      "result": {
+        "nodes": 5000,
+        "edges": 9998,
+        "renderedNodes": 40,
+        "syncWithDOM": {
+          "p50": 6.100000381469727,
+          "p95": 7.300000190734863,
+          "p99": 8,
+          "raw": [
+            8,
+            7.300000190734863,
+            7.200000286102295,
+            6.599999904632568,
+            6.300000190734863,
+            6.599999904632568,
+            6.400000095367432,
+            6.099999904632568,
+            6.900000095367432,
+            6.300000190734863,
+            6,
+            6.5,
+            6.799999713897705,
+            6,
+            6.300000190734863,
+            5.699999809265137,
+            6,
+            5.600000381469727,
+            6.400000095367432,
+            5.599999904632568,
+            5.799999713897705,
+            5.800000190734863,
+            6.300000190734863,
+            6,
+            5.5,
+            5.5,
+            5.699999809265137,
+            6.100000381469727,
+            5.400000095367432,
+            6.299999713897705
+          ]
+        },
+        "domPlusTwoFrameOpportunities": {
+          "p50": 33.299999713897705,
+          "p95": 33.799999713897705,
+          "p99": 34.10000038146973,
+          "raw": [
+            33.09999990463257,
+            33.09999990463257,
+            33.40000009536743,
+            33.5,
+            33.200000286102295,
+            33.19999980926514,
+            33.59999990463257,
+            33.59999990463257,
+            33,
+            33.200000286102295,
+            33.799999713897705,
+            33.200000286102295,
+            33.299999713897705,
+            33.5,
+            34.10000038146973,
+            32.19999980926514,
+            33.19999980926514,
+            33.5,
+            33.40000009536743,
+            33.30000019073486,
+            33.09999990463257,
+            33.59999990463257,
+            33.59999990463257,
+            32.80000019073486,
+            33.30000019073486,
+            33.5,
+            33.299999713897705,
+            33.40000009536743,
+            33.200000286102295,
+            33.19999980926514
+          ]
+        },
+        "sameInstance": true,
+        "sameNodeElement": true,
+        "exactValues": true,
+        "undoRedo": true
+      },
+      "memoryBefore": {
+        "usedSize": 44876236,
+        "totalSize": 47779840,
+        "embedderHeapUsedSize": 16514384,
+        "backingStorageSize": 4018065
+      },
+      "memoryAfter": {
+        "usedSize": 46748648,
+        "totalSize": 50925568,
+        "embedderHeapUsedSize": 16471120,
+        "backingStorageSize": 4018102
+      }
+    },
+    {
+      "build": "baseline",
+      "size": 5000,
+      "density": 2,
+      "result": {
+        "nodes": 5000,
+        "edges": 9998,
+        "renderedNodes": 40,
+        "syncWithDOM": {
+          "p50": 6.300000190734863,
+          "p95": 8,
+          "p99": 8,
+          "raw": [
+            8,
+            8,
+            6.900000095367432,
+            6.599999904632568,
+            6.300000190734863,
+            7.099999904632568,
+            5.5,
+            5.699999809265137,
+            6.199999809265137,
+            5.400000095367432,
+            7.800000190734863,
+            6.599999904632568,
+            6.599999904632568,
+            6.300000190734863,
+            6.599999904632568,
+            6.599999904632568,
+            6.399999618530273,
+            5.900000095367432,
+            5.600000381469727,
+            5.800000190734863,
+            6.099999904632568,
+            6.300000190734863,
+            5.900000095367432,
+            6.399999618530273,
+            5.600000381469727,
+            6.699999809265137,
+            5.899999618530273,
+            6.400000095367432,
+            5.599999904632568,
+            6.099999904632568
+          ]
+        },
+        "domPlusTwoFrameOpportunities": {
+          "p50": 33.30000019073486,
+          "p95": 33.90000009536743,
+          "p99": 34,
+          "raw": [
+            33.69999980926514,
+            33.09999990463257,
+            33.200000286102295,
+            33.299999713897705,
+            33.10000038146973,
+            34,
+            32.69999980926514,
+            33.30000019073486,
+            33.39999961853027,
+            33.90000009536743,
+            32.90000009536743,
+            33.09999990463257,
+            33.5,
+            33.200000286102295,
+            33.5,
+            33.5,
+            33.09999990463257,
+            33.19999980926514,
+            33.30000019073486,
+            33.30000019073486,
+            33.69999980926514,
+            32.90000009536743,
+            33.40000009536743,
+            33.39999961853027,
+            33.30000019073486,
+            33.30000019073486,
+            33.19999980926514,
+            33.40000009536743,
+            33.40000009536743,
+            33.299999713897705
+          ]
+        },
+        "sameInstance": true,
+        "sameNodeElement": true,
+        "exactValues": true,
+        "undoRedo": true
+      },
+      "memoryBefore": {
+        "usedSize": 44609332,
+        "totalSize": 50044928,
+        "embedderHeapUsedSize": 17176776,
+        "backingStorageSize": 4188612
+      },
+      "memoryAfter": {
+        "usedSize": 45001984,
+        "totalSize": 48996352,
+        "embedderHeapUsedSize": 16556528,
+        "backingStorageSize": 4188632
+      }
+    }
+  ],
+  "trace": {
+    "baseline": {
+      "sha256": "fd68926d8d80682d0bdafff54860bbf4bb1e8b80dfd762d058f5528d86ffc8f7",
+      "events": 1680,
+      "counts": {
+        "EventDispatch": 36,
+        "Paint": 38,
+        "Layout": 17,
+        "PrePaint": 56
+      },
+      "mouseUpMs": [
+        104.611
+      ]
+    },
+    "candidate": {
+      "sha256": "b9e232d4db0250cc5b126c0cbad64ef18a35b0df804b8c5078cedd27326f94f3",
+      "events": 1808,
+      "counts": {
+        "EventDispatch": 36,
+        "Paint": 38,
+        "Layout": 12,
+        "PrePaint": 53
+      },
+      "mouseUpMs": [
+        52.007
+      ]
+    }
+  },
+  "cpuProfileLogHashes": {
+    "BASELINE-OPEN-PROFILE.stdout": "85f5ee1950027666f2432b66fbb1e97d44418c3b431e1e72a4c95ddabda3b2f1",
+    "FINAL-profile.stdout": "1124eb37869e41e56f30d15c241d7d622587e322d4b09dd9f58eafabaa7ca710",
+    "DRAG-CPU-PROFILE.stdout": "5e44be02bb11e8039443c55031bb05021943cd0ddb595758710c41118642bd9c"
+  },
+  "scale": [
+    {
+      "name": "sparse",
+      "nodes": 10000,
+      "edges": 9999,
+      "visibleNodes": 40,
+      "visibleEdges": 45,
+      "last": "Supplied 9999",
+      "openDriverWallMs": 5192,
+      "heapAfterGC": 64109504,
+      "interactionDriverWallMs": 845,
+      "nativeExact": true,
+      "allCompanions": true,
+      "signedZero": true,
+      "ulp": true,
+      "keyboardEdit": true,
+      "undoRedo": true,
+      "reopen": true,
+      "sameFlow": true
+    },
+    {
+      "name": "dense",
+      "nodes": 10000,
+      "edges": 19998,
+      "visibleNodes": 40,
+      "visibleEdges": 140,
+      "last": "Supplied 9999",
+      "openDriverWallMs": 5162,
+      "heapAfterGC": 80667164,
+      "interactionDriverWallMs": 994,
+      "nativeExact": true,
+      "allCompanions": true,
+      "signedZero": true,
+      "ulp": true,
+      "keyboardEdit": true,
+      "undoRedo": true,
+      "reopen": true,
+      "sameFlow": true
+    },
+    {
+      "name": "nested",
+      "nodes": 10000,
+      "edges": 19038,
+      "visibleNodes": 39,
+      "visibleEdges": 115,
+      "last": "Supplied 9519",
+      "openDriverWallMs": 5068,
+      "heapAfterGC": 75146144,
+      "interactionDriverWallMs": 939,
+      "nativeExact": true,
+      "allCompanions": true,
+      "signedZero": true,
+      "ulp": true,
+      "keyboardEdit": true,
+      "undoRedo": true,
+      "reopen": true,
+      "sameFlow": true
+    },
+    {
+      "name": "hub",
+      "nodes": 10000,
+      "edges": 9999,
+      "visibleNodes": 40,
+      "visibleEdges": 44,
+      "last": "Supplied 9999",
+      "openDriverWallMs": 4808,
+      "heapAfterGC": 47145140,
+      "interactionDriverWallMs": 785,
+      "nativeExact": true,
+      "allCompanions": true,
+      "signedZero": true,
+      "ulp": true,
+      "keyboardEdit": true,
+      "undoRedo": true,
+      "reopen": true,
+      "sameFlow": true
+    }
+  ],
+  "reader": [
+    {
+      "width": 1440,
+      "mode": "reader",
+      "nodes": 10000,
+      "edges": 19998,
+      "viewport": {
+        "x": 30,
+        "y": 30,
+        "zoom": 0.8
+      },
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "mode": "reader",
+      "nodes": 10000,
+      "edges": 19998,
+      "viewport": {
+        "x": 30,
+        "y": 30,
+        "zoom": 0.8
+      },
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "mode": "reader",
+      "nodes": 10000,
+      "edges": 19998,
+      "viewport": {
+        "x": 30,
+        "y": 30,
+        "zoom": 0.8
+      },
+      "overflow": false
+    }
+  ],
+  "resize": {
+    "before": {
+      "x": 0,
+      "y": 0,
+      "width": 180,
+      "height": 90,
+      "shape": "roundrect",
+      "parent": null,
+      "z_index": 0
+    },
+    "result": {
+      "width": 240,
+      "height": 130,
+      "sameFlow": true,
+      "path": "M243,65 C270,65 270,45 297,45",
+      "companionExact": true
+    },
+    "undo": true
+  },
+  "routingBrowser": {
+    "previewVisible": true,
+    "routeSettled": true,
+    "undoRestoredPath": true,
+    "movedY": 360,
+    "edgePreserved": true,
+    "zero": true,
+    "ulp": true
+  },
+  "routes": [
+    {
+      "edges": 167,
+      "reused": 158,
+      "exactBeforeAndAfter": true,
+      "moved": "n0"
+    },
+    {
+      "edges": 260,
+      "reused": 191,
+      "exactBeforeAndAfter": true,
+      "moved": "outer0"
+    }
+  ],
+  "hostPersistence": {
+    "r-baseline": {
+      "nodes": 10000,
+      "edges": 19998,
+      "openSeconds": 6.16,
+      "saveSeconds": 11.04,
+      "reopenSeconds": 6.27,
+      "outputBytes": 12764950,
+      "exactValuesAndStructure": true
+    },
+    "r-candidate": {
+      "nodes": 10000,
+      "edges": 19998,
+      "openSeconds": 6.22,
+      "saveSeconds": 8.95,
+      "reopenSeconds": 6.3,
+      "outputBytes": 12764950,
+      "exactValuesAndStructure": true
+    },
+    "python-baseline": {
+      "nodes": 10000,
+      "edges": 19998,
+      "openSeconds": 1.3414277001284063,
+      "saveSeconds": 1.853504200000316,
+      "reopenSeconds": 1.3525122003629804,
+      "outputBytes": 12764919,
+      "outputSHA256": "8f3ef2e2995a8df97a7876eec19f9a5b3fc94d092286065f8ab1ac59da4cfa0e",
+      "exactValuesAndStructure": true
+    },
+    "python-candidate": {
+      "nodes": 10000,
+      "edges": 19998,
+      "openSeconds": 1.1812567999586463,
+      "saveSeconds": 1.7212935998104513,
+      "reopenSeconds": 1.206383999902755,
+      "outputBytes": 12764919,
+      "outputSHA256": "8f3ef2e2995a8df97a7876eec19f9a5b3fc94d092286065f8ab1ac59da4cfa0e",
+      "exactValuesAndStructure": true
+    }
+  },
+  "pythonTarget": {
+    "baseline": {
+      "seconds": [
+        3.487194299697876,
+        3.435148200020194,
+        3.481470599770546
+      ],
+      "nodes": 10000,
+      "edges": 19998,
+      "exactCompanions": true
+    },
+    "candidate": {
+      "seconds": [
+        2.5133449998684227,
+        2.545056300237775,
+        2.489502700045705
+      ],
+      "nodes": 10000,
+      "edges": 19998,
+      "exactCompanions": true
+    }
+  },
+  "fixtureHashes": {
+    "dense.json": "8bd3106a55a7b974b7948124ab5810181a9207595918de4f4a32d5f941ee0bc4",
+    "hub.json": "7814d1941e095229bf8b0a395dca4249ddf69b1b0086789c2b95257a6b5d40af",
+    "nested.json": "f32ebf15b484cfad6c978eaf29ca7d517865264e60316b4ab43185d6b4c1b0f4",
+    "sparse.json": "465acc9eae7aea93931f2512a1b0d99d45870ec15603ca64afd1d865e8bcbeeb"
+  },
+  "dragFixtureSha256": "600ea42e90ce4dd4e24fe47268ffd793d8850575f7657e954c62792af51dbed0",
+  "rSaveSha256": "6a3220758337b611a5dbb4223949dec841455879f7e2a18ee634ec41b2d17367",
+  "office": [
+    {
+      "name": "python",
+      "attachedNativeConnectors": 4,
+      "textObjects": 20,
+      "groups": 2,
+      "nativeTextEdited": true,
+      "nativeFillEdited": true,
+      "nativeGroupMoved": true,
+      "actualOfficeRender": true,
+      "originalCanonicalCompanionUnmodified": true
+    },
+    {
+      "name": "r",
+      "attachedNativeConnectors": 4,
+      "textObjects": 20,
+      "groups": 2,
+      "nativeTextEdited": true,
+      "nativeFillEdited": true,
+      "nativeGroupMoved": true,
+      "actualOfficeRender": true,
+      "originalCanonicalCompanionUnmodified": true
+    }
+  ],
+  "asset": {
+    "path": "docs/images/diagram93-dense-focused.png",
+    "sha256": "f46a044b24f543904492907b97c4f0fcdca5b156411891dc72dc26ed0cdc1d39"
+  }
+}

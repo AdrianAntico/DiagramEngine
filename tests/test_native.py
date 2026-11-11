@@ -61,6 +61,20 @@ class NativeTests(unittest.TestCase):
     def test_rename(self):
         d=Rename(self.d,1,'renamed');self.assertEqual(d['edges'][0]['source'],'renamed');self.assertEqual(d['nodes'][1]['id'],'1')
     def test_reconnect(self):self.assertEqual(Update(self.d,'e',kind='edge',target_id=1)['edges'][0]['target'],1)
+    def test_repeated_style_still_checks_scalar_types(self):
+        invalid=copy.deepcopy(self.d)
+        invalid['nodes'][1]['NodeStyleParams']['shadow']=1
+        with self.assertRaisesRegex(ValueError,'Invalid boolean'):
+            Open(invalid)
+
+    def test_target_geometry_defaults_keep_previous_position(self):
+        prior=self.d['nodes'][1]['NodeParams']
+        updated=Update(self.d,'1',NodeParams=NodeParams(width=250))
+        geometry=updated['nodes'][1]['NodeParams']
+        self.assertEqual((geometry['x'],geometry['y']),(prior['x'],prior['y']))
+        self.assertEqual(geometry['width'],250)
+        self.assertEqual(updated['nodes'][0],self.d['nodes'][0])
+
     def test_bad_params(self):
         for f in [lambda:Node('n',NodeParams={}),lambda:Diagram([Node('n'),Node('n')]),lambda:Diagram([Node('n')],[Edge('e','n','missing')]),lambda:Diagram([Node('n',NodeParams=NodeParams(x=0))]),lambda:Update(self.d,1,EdgeParams=EdgeParams()),lambda:Update(self.d,source_id=1),lambda:Diagram(metadata=[]),lambda:Diagram([Node('n',NodeStyleParams=NodeStyleParams(fill='red'))])]:
             with self.assertRaises((ValueError,TypeError)):f()
