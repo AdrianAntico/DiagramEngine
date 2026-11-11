@@ -374,3 +374,31 @@ Browser `component.Layout(ids=null, fixed=[])` extends the existing explicit lay
 `Import(path, format=None, preserve=True, node="node", timeout=60)` imports supported literal diagram subsets. R uses NULL/TRUE. The hash-bound native companion preserves exact DiagramEngine records; changed visible source refuses until callers explicitly choose `preserve=False`. This is integrity checking, not authentication. Browser Import and Mermaid/DOT/draw.io Export are asynchronous. Read the exact grammar/refusal boundaries in [technical diagramming](TECHNICAL-DIAGRAMMING.md).
 
 Optional `diagramengine[agent]` provides the official MCP stdio transport on Python 3.11+, with 13 schema-described tools through `python -m diagramengine --workspace PATH mcp`. No network listener or persistent second document store is introduced. Paths are confined to the explicit workspace; this is not a formal hostile-process sandbox.
+
+
+### Connector waypoints
+
+In the editor, right-click a connector and choose **Add waypoint here**. With a connector selected, its inspector also offers **Add waypoint**, which places a point midway along its longest anchor-to-anchor leg. Drag a numbered handle, or focus it and use the arrow keys. Shift multiplies the keyboard step by ten. Delete removes the focused waypoint. Grid snapping follows the document's existing layout setting. Each completed edit is one Undo step.
+
+Use ordered diagram-world coordinate pairs in EdgeParams. A connector can have up to 64 pairs, with each coordinate between -1,000,000 and 1,000,000. Clear the points to resume automatic routing. Ordinary node movement keeps manual points fixed while the port endpoints and automatic segments adjust.
+
+R:
+
+    route <- Edge("handoff", "prepare", "review",
+      EdgeParams = EdgeParams(
+        routing = "orthogonal",
+        waypoints = list(c(245, 92), c(390, 92))
+      ))
+
+Python:
+
+    route = Edge("handoff", "prepare", "review",
+        EdgeParams=EdgeParams(
+            routing="orthogonal",
+            waypoints=[(245, 92), (390, 92)],
+        ),
+    )
+
+Use Update with kind="edge" and a complete EdgeParams value to modify an existing connector. MCP exposes the same pairs in diagram_edge and diagram_update. Orthogonal routing can detour between fixed points. A point inside an obstacle may leave reported intersections. Straight routing uses line segments, and curved routing interpolates through the points.
+
+Browser SVG uses the displayed route. PowerPoint emits native attached connectors. Three- and five-segment orthogonal routes can map to native adjustable geometry. Other manual routes keep their exact points in the .diagram.json companion, with the native slide connector using its preset route. The embedded PowerPoint object map identifies native-orthogonal or companion-only geometry for edges with waypoints. Office can recalculate native bends when editing endpoints. Uncompressed draw.io stores top-level waypoint coordinates, while DOT and Mermaid preserve manual points through the native companion.

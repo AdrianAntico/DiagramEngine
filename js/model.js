@@ -72,6 +72,7 @@ export function record(v,name){const fields=parameterFields[name];if(!v||Array.i
  if(['string','port'].includes(s.type))ok=typeof x==='string'&&(s.type!=='port'||/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(x));
  if(s.type==='boolean')ok=typeof x==='boolean';
  if(['number','integer'].includes(s.type))ok=typeof x==='number'&&Number.isFinite(x)&&x>=(s.min??-Number.MAX_SAFE_INTEGER)&&x<=(s.max??Number.MAX_SAFE_INTEGER)&&(s.type!=='integer'||Number.isInteger(x));
+ if(s.type==='points')ok=Array.isArray(x)&&x.length<=s.max_items&&x.every(pair=>Array.isArray(pair)&&pair.length===2&&pair.every(v=>Number.isFinite(v)&&Math.abs(v)<=s.coordinate_limit));
  if(s.type==='color')ok=typeof x==='string'&&/^#[0-9a-fA-F]{6}$/.test(x);
  if(s.type==='font')ok=typeof x==='string'&&/^[A-Za-z0-9 ,_'-]{1,120}$/.test(x);
  if(s.type==='image')ok=typeof x==='string'&&(!x||/^(https:\/\/[^\s<>"\x00-\x20]+|data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2})$/.test(x));
@@ -79,10 +80,17 @@ export function record(v,name){const fields=parameterFields[name];if(!v||Array.i
  }return v;
 }
 function fields(x,names){if(!x||Array.isArray(x)||(Object.keys(x).length!==names.length||names.some(name=>!Object.hasOwn(x,name))))fail('Malformed native record');}
-export function upgrade(d){if(d?.format==='DiagramEngine'&&d.version===1){d=clone(d);const additions={"NodeStyleParams": ["radius"], "ThemeParams": ["node_background", "selection_color"], "LayoutParams": ["fit_groups", "padding", "header"], "EditorParams": ["palette", "grid_visible", "guides"]};for(const [name,keys]of Object.entries(additions)){const records=name==='NodeStyleParams'?(Array.isArray(d.nodes)?d.nodes:[]).map(n=>n?.[name]):[d[name]];for(const value of records)if(value&&typeof value==='object'&&!Array.isArray(value))for(const k of keys)if(!(k in value))value[k]=clone(schema.params[name][k].default);}d.version=2;}if(d?.format==='DiagramEngine'&&d.version===2){d=clone(d);for(const e of Array.isArray(d.edges)?d.edges:[])if(e?.EdgeParams)for(const k of ['label_offset_x','label_offset_y'])if(!(k in e.EdgeParams))e.EdgeParams[k]=0;d.version=3;}if(d?.format==='DiagramEngine'&&d.version===3){d=clone(d);for(const n of d.nodes||[])if(n&&!Object.hasOwn(n,'NodeContentParams'))n.NodeContentParams=defaults('NodeContentParams');d.version=4;}if(d?.format==='DiagramEngine'&&d.version===4){d=clone(d);for(const n of d.nodes||[])if(Array.isArray(n?.ports))for(const p of n.ports)if(p&&typeof p==='object'&&!Array.isArray(p))for(const k of ['value_type','max_connections'])if(!(k in p))p[k]=clone(schema.params.Port[k].default);d.version=5;}return d;}
+export function upgrade(d){if(d?.format==='DiagramEngine'&&d.version===1){d=clone(d);const additions={"NodeStyleParams": ["radius"], "ThemeParams": ["node_background", "selection_color"], "LayoutParams": ["fit_groups", "padding", "header"], "EditorParams": ["palette", "grid_visible", "guides"]};for(const [name,keys]of Object.entries(additions)){const records=name==='NodeStyleParams'?(Array.isArray(d.nodes)?d.nodes:[]).map(n=>n?.[name]):[d[name]];for(const value of records)if(value&&typeof value==='object'&&!Array.isArray(value))for(const k of keys)if(!(k in value))value[k]=clone(schema.params[name][k].default);}d.version=2;}if(d?.format==='DiagramEngine'&&d.version===2){d=clone(d);for(const e of Array.isArray(d.edges)?d.edges:[])if(e?.EdgeParams)for(const k of ['label_offset_x','label_offset_y'])if(!(k in e.EdgeParams))e.EdgeParams[k]=0;d.version=3;}if(d?.format==='DiagramEngine'&&d.version===3){d=clone(d);for(const n of d.nodes||[])if(n&&!Object.hasOwn(n,'NodeContentParams'))n.NodeContentParams=defaults('NodeContentParams');d.version=4;}if(d?.format==='DiagramEngine'&&d.version===4){d=clone(d);for(const n of d.nodes||[])if(Array.isArray(n?.ports))for(const p of n.ports)if(p&&typeof p==='object'&&!Array.isArray(p))for(const k of ['value_type','max_connections'])if(!(k in p))p[k]=clone(schema.params.Port[k].default);d.version=5;}
+ if(d?.format==='DiagramEngine'&&d.version===5){
+  d=clone(d);
+  for(const edge of Array.isArray(d.edges)?d.edges:[])if(edge?.EdgeParams&&!Object.hasOwn(edge.EdgeParams,'waypoints'))edge.EdgeParams.waypoints=[];
+  d.version=6;
+ }
+ return d;
+}
 
 export function validate(d){return validateDocument(d,false);}
-function validateDocument(d,parsed){if(d&&ownedDocuments.has(d))return d;data(d,0,parsed);d=upgrade(d);fields(d,['format','version','id','title','nodes','edges','metadata','ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']);if(d.format!=='DiagramEngine'||d.version!==5)fail('Unsupported native diagram');id(d.id);if(typeof d.title!=='string'||!d.metadata||typeof d.metadata!=='object'||Array.isArray(d.metadata))fail('Title/metadata malformed');
+function validateDocument(d,parsed){if(d&&ownedDocuments.has(d))return d;data(d,0,parsed);d=upgrade(d);fields(d,['format','version','id','title','nodes','edges','metadata','ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']);if(d.format!=='DiagramEngine'||d.version!==6)fail('Unsupported native diagram');id(d.id);if(typeof d.title!=='string'||!d.metadata||typeof d.metadata!=='object'||Array.isArray(d.metadata))fail('Title/metadata malformed');
  for(const n of ['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams'])record(d[n],n);
  if(!(d.InteractionParams.min_zoom<=d.ViewportParams.zoom&&d.InteractionParams.max_zoom>=d.ViewportParams.zoom))fail('Viewport outside interaction zoom range');
  if(!Array.isArray(d.nodes)||!Array.isArray(d.edges)||d.nodes.length>schema.limits.nodes||d.edges.length>schema.limits.edges)fail('Native graph size limit');
@@ -213,7 +221,7 @@ export function ungroup(d,ids){
  for(const n of next.nodes){let parent=n.NodeParams.parent;if(parent===null||!groups.has(key(parent)))continue;while(parent!==null&&groups.has(key(parent)))parent=index.get(key(parent)).NodeParams.parent;const origin=parent===null?{x:0,y:0}:world.get(key(parent)),at=world.get(key(n.id));Object.assign(n.NodeParams,{parent,x:at.x-origin.x,y:at.y-origin.y});}
  return remove(next,d.nodes.filter(n=>groups.has(key(n.id))).map(n=>n.id));
 }
-export function duplicate(d,ids){const next=clone(d),selected=new Set(ids.map(key));let more=true;while(more){more=false;for(const n of d.nodes)if(n.NodeParams.parent!==null&&selected.has(key(n.NodeParams.parent))&&!selected.has(key(n.id))){selected.add(key(n.id));more=true;}}const map=new Map([...selected].map(k=>[k,'node-'+crypto.randomUUID()]));for(const n of d.nodes)if(map.has(key(n.id))){const copy=clone(n);copy.id=map.get(key(n.id));if(copy.NodeParams.parent!==null&&map.has(key(copy.NodeParams.parent)))copy.NodeParams.parent=map.get(key(copy.NodeParams.parent));else{copy.NodeParams.x+=24;copy.NodeParams.y+=24;}next.nodes.push(copy);}for(const e of d.edges)if(map.has(key(e.source))&&map.has(key(e.target))){const copy=clone(e);copy.id='edge-'+crypto.randomUUID();copy.source=map.get(key(e.source));copy.target=map.get(key(e.target));next.edges.push(copy);}return validate(next);}
+export function duplicate(d,ids){const next=clone(d),selected=new Set(ids.map(key));let more=true;while(more){more=false;for(const n of d.nodes)if(n.NodeParams.parent!==null&&selected.has(key(n.NodeParams.parent))&&!selected.has(key(n.id))){selected.add(key(n.id));more=true;}}const map=new Map([...selected].map(k=>[k,'node-'+crypto.randomUUID()]));for(const n of d.nodes)if(map.has(key(n.id))){const copy=clone(n);copy.id=map.get(key(n.id));if(copy.NodeParams.parent!==null&&map.has(key(copy.NodeParams.parent)))copy.NodeParams.parent=map.get(key(copy.NodeParams.parent));else{copy.NodeParams.x+=24;copy.NodeParams.y+=24;}next.nodes.push(copy);}for(const e of d.edges)if(map.has(key(e.source))&&map.has(key(e.target))){const copy=clone(e);copy.id='edge-'+crypto.randomUUID();copy.source=map.get(key(e.source));copy.target=map.get(key(e.target));copy.EdgeParams.waypoints=copy.EdgeParams.waypoints.map(([x,y])=>[x+24,y+24]);next.edges.push(copy);}return validate(next);}
 const parentKey=n=>n.NodeParams.parent===null?null:key(n.NodeParams.parent);
 function chosenNodes(d,ids){if(!Array.isArray(ids)||!ids.length||new Set(ids.map(key)).size!==ids.length)fail('Choose distinct node identities');const set=new Set(ids.map(key)),ns=d.nodes.filter(n=>set.has(key(n.id)));if(ns.length!==set.size)fail('Unknown selected node');const index=new Map(d.nodes.map(n=>[key(n.id),n]));for(const n of ns){let p=n.NodeParams.parent;while(p!==null){if(set.has(key(p)))fail('Choose a group or its descendants, not both');p=index.get(key(p)).NodeParams.parent;}}return ns;}
 export function fitContainers(d,ids=null){if(ids!==null&&chosenNodes(d,ids).some(n=>n.NodeParams.shape!=='group'))fail('Fit containers requires group nodes');const next=clone(d),set=ids===null?null:new Set(chosenNodes(d,ids).map(n=>key(n.id))),groups=next.nodes.filter(n=>n.NodeParams.shape==='group'&&(!set||set.has(key(n.id)))),index=new Map(next.nodes.map(n=>[key(n.id),n]));
@@ -254,7 +262,7 @@ export function align(d,ids,mode){if(!['left','right','top','bottom','center-x',
 }
 export function copyFragment(d,ids){if(!Array.isArray(ids)||!ids.length||ids.some(id=>!d.nodes.some(n=>same(n.id,id))))fail('Select nodes to copy');const selected=new Set(ids.map(key));let more=true;while(more){more=false;for(const n of d.nodes)if(n.NodeParams.parent!==null&&selected.has(key(n.NodeParams.parent))&&!selected.has(key(n.id))){selected.add(key(n.id));more=true;}}const world=positions(d),fragment=clone(d);fragment.nodes=fragment.nodes.filter(n=>selected.has(key(n.id)));for(const n of fragment.nodes)if(n.NodeParams.parent!==null&&!selected.has(key(n.NodeParams.parent))){const p=world.get(key(n.id));Object.assign(n.NodeParams,{parent:null,x:p.x,y:p.y});}fragment.edges=fragment.edges.filter(e=>selected.has(key(e.source))&&selected.has(key(e.target)));return validate(fragment);}
 export function pasteFragment(d,fragment,point=null){const native=validate(clone(fragment)),next=clone(d),map=new Map(native.nodes.map(n=>[key(n.id),'node-'+crypto.randomUUID()])),roots=native.nodes.filter(n=>n.NodeParams.parent===null),minX=Math.min(...roots.map(n=>n.NodeParams.x)),minY=Math.min(...roots.map(n=>n.NodeParams.y));if(!roots.length)fail('Clipboard has no nodes');const dx=point?point.x-minX:32,dy=point?point.y-minY:32;
- for(const n of native.nodes){const old=key(n.id);n.id=map.get(old);if(n.NodeParams.parent!==null)n.NodeParams.parent=map.get(key(n.NodeParams.parent));else{n.NodeParams.x+=dx;n.NodeParams.y+=dy;}next.nodes.push(n);}for(const e of native.edges){e.id='edge-'+crypto.randomUUID();e.source=map.get(key(e.source));e.target=map.get(key(e.target));next.edges.push(e);}return {document:validate(next),ids:native.nodes.filter(n=>n.NodeParams.parent===null).map(n=>n.id)};
+ for(const n of native.nodes){const old=key(n.id);n.id=map.get(old);if(n.NodeParams.parent!==null)n.NodeParams.parent=map.get(key(n.NodeParams.parent));else{n.NodeParams.x+=dx;n.NodeParams.y+=dy;}next.nodes.push(n);}for(const e of native.edges){e.id='edge-'+crypto.randomUUID();e.source=map.get(key(e.source));e.target=map.get(key(e.target));e.EdgeParams.waypoints=e.EdgeParams.waypoints.map(([x,y])=>[dx?x+dx:x,dy?y+dy:y]);next.edges.push(e);}return {document:validate(next),ids:native.nodes.filter(n=>n.NodeParams.parent===null).map(n=>n.id)};
 }
 // Merge only explicitly staged fields; validate the complete transaction once.
 export function editSelection(d,ids,kind,patch){
@@ -438,11 +446,82 @@ export function routeContext(d,previous=null){
   (horizontal??=segmentIndex(rects,tiles,false))(line,low,high);
  return {index,lanes,rects,tiles,edges:d.edges,buckets,large,query,cache,rectById,count};
 }
+const directionVector=side=>side==='left'?[-1,0]:side==='right'?[1,0]:side==='top'?[0,-1]:[0,1];
+const segmentHits=(p,q,r)=>p.x===q.x?p.x>r.x&&p.x<r.right&&Math.max(p.y,q.y)>r.y&&Math.min(p.y,q.y)<r.bottom:p.y>r.y&&p.y<r.bottom&&Math.max(p.x,q.x)>r.x&&Math.min(p.x,q.x)<r.right;
+function routeAncestorIds(e,context){
+ const ignore=new Set();
+ for(const id of [e.source,e.target]){
+  let node=context.index.get(key(id));
+  while(node&&node.NodeParams.parent!==null){
+   ignore.add(key(node.NodeParams.parent));
+   node=context.index.get(key(node.NodeParams.parent));
+  }
+ }
+ return ignore;
+}
+function manualEdgePath(e,source,target,context){
+ const params=e.EdgeParams;
+ const anchors=[source,...params.waypoints.map(([x,y])=>({x,y})),target];
+ const vector=(a,b)=>[b.x-a.x,b.y-a.y];
+ const shift=(p,[dx,dy],s)=>({x:p.x+dx*s,y:p.y+dy*s});
+ const xy=p=>p.x+','+p.y;
+ const distance=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
+ const start='M '+xy(source);
+ if(params.routing==='curve'){
+  const unit=([x,y])=>{const length=Math.hypot(x,y);return length?[x/length,y/length]:[0,0];};
+  const tangents=anchors.map((p,i)=>i===0?directionVector(source.position):
+   i===anchors.length-1?directionVector(target.position).map(v=>-v):unit(vector(anchors[i-1],anchors[i+1])));
+  const curves=anchors.slice(1).map((b,i)=>{
+   const a=anchors[i],length=distance(a,b)/3;
+   return [a,shift(a,tangents[i],length),shift(b,tangents[i+1],-length),b];
+  });
+  const middle=curves[Math.floor((curves.length-1)/2)];
+  const center=axis=>(middle[0][axis]+3*middle[1][axis]+3*middle[2][axis]+middle[3][axis])/8;
+  return [start+curves.map(([,a,b,c])=>' C '+[a,b,c].map(xy).join(' ')).join(''),center('x'),center('y'),{points:curves.flat()}];
+ }
+ let points=anchors,collisions=0;
+ if(params.routing==='orthogonal'){
+  const stub=(at,pin)=>shift(at,directionVector(at.position),Math.min(16,distance(at,pin)/2));
+  const interior=[stub(source,anchors[1]),...anchors.slice(1,-1),stub(target,anchors.at(-2))];
+  const ignore=context?routeAncestorIds(e,context):null;
+  const collisionsAt=(p,q,endpoint=null)=>{
+   if(!context)return 0;
+   const left=Math.min(p.x,q.x),top=Math.min(p.y,q.y),right=Math.max(p.x,q.x),bottom=Math.max(p.y,q.y);
+   return context.query(routeTiles(left,top,right,bottom)).filter(r=>r.id!==endpoint&&!ignore.has(r.id)&&segmentHits(p,q,r)).length;
+  };
+  points=[source,interior[0]];
+  collisions=collisionsAt(source,interior[0],key(e.source))+collisionsAt(interior.at(-1),target,key(e.target));
+  for(let i=1;i<interior.length;i++){
+   const a=interior[i-1],b=interior[i];
+   const elbow={x:b.x,y:a.y};
+   const count=collisionsAt(a,elbow)+collisionsAt(elbow,b);
+   const detour=count&&automaticOrthogonalPath(e,a,b,context,null,true)?.[3];
+   if(detour&&detour.collisions<count){
+    points.push(...detour.points.slice(1));collisions+=detour.collisions;
+   }else{
+    if(a.x!==b.x&&a.y!==b.y)points.push(elbow);
+    points.push(b);collisions+=count;
+   }
+  }
+  points.push(target);
+ }
+ let remaining=points.slice(1).reduce((sum,p,i)=>sum+distance(points[i],p),0)/2,center=source;
+ for(let i=1;i<points.length;i++){
+  const a=points[i-1],b=points[i],length=distance(a,b);
+  if(length&&remaining<=length){center=shift(a,vector(a,b),remaining/length);break;}
+  remaining-=length;
+ }
+ return [start+points.slice(1).filter((p,i)=>distance(points[i],p)>0).map(p=>' L '+xy(p)).join(''),center.x,center.y,{points,collisions}];
+}
 export function edgePath(e,source,target,sameNode=false,context=null,inside=null){
+ if(e.EdgeParams.waypoints.length)return manualEdgePath(e,source,target,context);
  if(!context||sameNode||e.EdgeParams.routing!=='orthogonal')return nativeEdgePath(e,source,target,sameNode);
- const cacheKey=[source.x,source.y,source.position,target.x,target.y,target.position].join('|'),previous=context.cache.get(e.id);
+ return automaticOrthogonalPath(e,source,target,context,inside);
+}
+function automaticOrthogonalPath(e,source,target,context,inside,freeLeg=false){
+ const cacheKey=[source.x,source.y,source.position,target.x,target.y,target.position].join('|'),previous=freeLeg?null:context.cache.get(e.id);
  if(previous?.coordinates===cacheKey)return previous.path;
- const vector=p=>p.position==='left'?[-1,0]:p.position==='right'?[1,0]:p.position==='top'?[0,-1]:[0,1],a=vector(source),b=vector(target),lane=context.lanes.get(key(e.id))||0,stub=24+Math.abs(lane),S={x:source.x+a[0]*stub,y:source.y+a[1]*stub},T={x:target.x+b[0]*stub,y:target.y+b[1]*stub};
+ const a=directionVector(source.position),b=directionVector(target.position),lane=freeLeg?0:context.lanes.get(key(e.id))||0,stub=freeLeg?0:24+Math.abs(lane),S={x:source.x+a[0]*stub,y:source.y+a[1]*stub},T={x:target.x+b[0]*stub,y:target.y+b[1]*stub};
  let footprint=[Infinity,Infinity,-Infinity,-Infinity],global=false;
  const track=(x,y,right,bottom)=>{
   const bounds=routeTiles(x,y,right,bottom);
@@ -454,11 +533,10 @@ export function edgePath(e,source,target,sameNode=false,context=null,inside=null
   return bounds;
  };
  const query=(x,y,right,bottom)=>context.query(track(x,y,right,bottom));
- const sourceId=key(e.source),targetId=key(e.target),ignore=new Set();for(const id of [e.source,e.target]){let n=context.index.get(key(id));while(n?.NodeParams.parent!==null&&n){ignore.add(key(n.NodeParams.parent));n=context.index.get(key(n.NodeParams.parent));}}
- const hits=(p,q,r)=>p.x===q.x?p.x>r.x&&p.x<r.right&&Math.max(p.y,q.y)>r.y&&Math.min(p.y,q.y)<r.bottom:p.y>r.y&&p.y<r.bottom&&Math.max(p.x,q.x)>r.x&&Math.min(p.x,q.x)<r.right;
+ const sourceId=key(e.source),targetId=key(e.target),ignore=routeAncestorIds(e,context);
  // A clear facing connection needs no channel search (including short port gaps).
  const facing=(a[0]===-b[0]&&a[0]!==0&&source.y===target.y&&(target.x-source.x)*a[0]>0)||(a[1]===-b[1]&&a[1]!==0&&source.x===target.x&&(target.y-source.y)*a[1]>0);
- if(!lane&&facing&&!query(Math.min(source.x,target.x),Math.min(source.y,target.y),Math.max(source.x,target.x),Math.max(source.y,target.y)).some(r=>!ignore.has(r.id)&&r.id!==sourceId&&r.id!==targetId&&hits(source,target,r))){const value=[`M ${source.x},${source.y} L ${target.x},${target.y}`,(source.x+target.x)/2,(source.y+target.y)/2,{collisions:0,points:[source,target]}];context.cache.set(e.id,{coordinates:cacheKey,path:value,footprint,global});return value;}
+ if(!freeLeg&&!lane&&facing&&!query(Math.min(source.x,target.x),Math.min(source.y,target.y),Math.max(source.x,target.x),Math.max(source.y,target.y)).some(r=>!ignore.has(r.id)&&r.id!==sourceId&&r.id!==targetId&&segmentHits(source,target,r))){const value=[`M ${source.x},${source.y} L ${target.x},${target.y}`,(source.x+target.x)/2,(source.y+target.y)/2,{collisions:0,points:[source,target]}];context.cache.set(e.id,{coordinates:cacheKey,path:value,footprint,global});return value;}
  const loX=Math.min(S.x,T.x),hiX=Math.max(S.x,T.x),loY=Math.min(S.y,T.y),hiY=Math.max(S.y,T.y),near=[];
  for(const rectangle of query(loX-160,loY-160,hiX+160,hiY+160)){
   if(!ignore.has(rectangle.id))near.push(rectangle);
@@ -494,9 +572,9 @@ export function edgePath(e,source,target,sameNode=false,context=null,inside=null
   track(left,top,right,bottom);
   const vertical=p.x===q.x;
   let count=context.count(vertical,vertical?p.x:p.y,vertical?top:left,vertical?bottom:right);
-  for(const id of ignore)if(hits(p,q,context.rectById.get(id)))count--;
-  if(first&&!ignore.has(sourceId)&&hits(p,q,context.rectById.get(sourceId)))count--;
-  if(last&&!ignore.has(targetId)&&hits(p,q,context.rectById.get(targetId)))count--;
+  for(const id of ignore)if(segmentHits(p,q,context.rectById.get(id)))count--;
+  if(!freeLeg&&first&&!ignore.has(sourceId)&&segmentHits(p,q,context.rectById.get(sourceId)))count--;
+  if(!freeLeg&&last&&!ignore.has(targetId)&&segmentHits(p,q,context.rectById.get(targetId)))count--;
   segments.set(k,count);
   return count;
  };
@@ -529,7 +607,7 @@ export function edgePath(e,source,target,sameNode=false,context=null,inside=null
  }
  if(!best)return nativeEdgePath(e,source,target,false);
  let distance=best.length/2,x=source.x,y=source.y;for(let i=1;i<best.points.length;i++){const p=best.points[i-1],q=best.points[i],n=Math.abs(q.x-p.x)+Math.abs(q.y-p.y);if(distance<=n){const t=n?distance/n:0;x=p.x+(q.x-p.x)*t;y=p.y+(q.y-p.y)*t;break;}distance-=n;}
- const value=[best.points.map((p,i)=>(i?'L ':'M ')+p.x+','+p.y).join(' '),x,y,{collisions:best.collisions,points:best.points}];context.cache.set(e.id,{coordinates:cacheKey,path:value,footprint,global});return value;
+ const value=[best.points.map((p,i)=>(i?'L ':'M ')+p.x+','+p.y).join(' '),x,y,{collisions:best.collisions,points:best.points}];if(!freeLeg)context.cache.set(e.id,{coordinates:cacheKey,path:value,footprint,global});return value;
 }
 
 export function code(document,lang='python',mode='concise'){

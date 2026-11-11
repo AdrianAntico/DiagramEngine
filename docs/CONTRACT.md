@@ -107,3 +107,6 @@ Large host HTML exports can store the native JSON as a deflate payload when this
 Embed the synchronous Render fragment with the shared Assets markup. Standalone packed HTML owns its empty mount during decode. A packed request refuses a root claimed by another mount. Destroy restores the host attributes and clears retired editor callbacks. Its event still carries the document ID and revision.
 
 Full Fit may complete asynchronously. A superseding fit, manual camera move, native edit, or teardown can cancel pending camera application. Fit includes native orthogonal paths and displaced captions, and uses the authored zoom bounds.
+
+
+Native version 6 adds ordered EdgeParams.waypoints pairs. Open upgrades version 5 by supplying an empty array for each connector. The values remain part of the native edge record across Code, Save, Open and undo. Automatic bends and curve controls are derived geometry. Copying to another canvas translates waypoints by the same offset as the copied root shapes. Step rewiring refuses ambiguous connectors with authored points. Native node identities, port attachments, captions and arrows remain independent fields.

@@ -140,6 +140,6 @@ export function makeTemplate(name,title=null,appearance=null,id=null){
   .map(name=>[name,defaults(name)]));
  if(example.direction)config.LayoutParams.direction=example.direction;
  if(appearance!==null)config.ThemeParams=appearance;
- return validate({format:'DiagramEngine',version:5,id:id??'template-'+name,title:title??example.title,
+ return validate({format:'DiagramEngine',version:6,id:id??'template-'+name,title:title??example.title,
   nodes,edges,metadata:{template:name},...config});
 }

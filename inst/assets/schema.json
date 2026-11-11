@@ -1,6 +1,6 @@
 {
   "format": "DiagramEngine",
-  "version": 5,
+  "version": 6,
   "limits": {"nodes": 10000, "edges": 20000, "native_json_units": 20000000},
   "params": {
     "NodeParams": {
@@ -184,6 +184,12 @@
         "default": 0,
         "min": -1000000,
         "max": 1000000
+      },
+      "waypoints": {
+        "type": "points",
+        "default": [],
+        "max_items": 64,
+        "coordinate_limit": 1000000
       }
     },
     "EdgeStyleParams": {

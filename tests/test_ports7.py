@@ -52,5 +52,5 @@ class DeclaredPorts7(unittest.TestCase):
   old=self.fixture();old['version']=4
   for n in old['nodes']:
    for p in n['ports']:p.pop('value_type');p.pop('max_connections')
-  original=copy.deepcopy(old);current=Open(old);self.assertEqual(current['version'],5);self.assertEqual(old,original);self.assertIsNone(current['nodes'][0]['ports'][0]['max_connections'])
+  original=copy.deepcopy(old);current=Open(old);self.assertEqual(current['version'],6);self.assertEqual(old,original);self.assertIsNone(current['nodes'][0]['ports'][0]['max_connections'])
 if __name__=='__main__':unittest.main()

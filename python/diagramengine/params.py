@@ -28,6 +28,7 @@ class NodeStyleParams:
 
 @dataclass(frozen=True)
 class EdgeParams:
+    'Connector configuration. Waypoints are ordered diagram-coordinate (x, y) pairs. Empty uses automatic routing.'
     direction: Literal['directed', 'undirected', 'bidirectional'] = 'directed'
     routing: Literal['curve', 'straight', 'orthogonal'] = 'curve'
     arrowhead: Literal['triangle', 'arrow', 'circle', 'none'] = 'triangle'
@@ -37,6 +38,7 @@ class EdgeParams:
     z_index: int = 0
     label_offset_x: float = 0
     label_offset_y: float = 0
+    waypoints: tuple[tuple[float, float], ...] | list[list[float] | tuple[float, float]] = ()
 
 @dataclass(frozen=True)
 class EdgeStyleParams:

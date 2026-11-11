@@ -28,6 +28,11 @@ async def main():
   await call('diagram_update',{'document':d,'target':'validate','ports':[{'id':'in','direction':'input','value_type':'Wrong'},{'id':'out','direction':'output','value_type':'Validated'}]},True)
   d=await call('diagram_update',{'document':d,'target':'validate','ports':[{'id':'in','direction':'input','value_type':'Observation','max_connections':2},{'id':'out','direction':'output','value_type':'Validated','max_connections':1}]})
   assert d['nodes'][0]==initial['nodes'][0] and d['nodes'][2]==initial['nodes'][2] and d['nodes'][1]['NodeParams']==initial['nodes'][1]['NodeParams'] and d['edges']==initial['edges']
+  waypoints=[[-0.0,1.0000000000000002],[220,80]]
+  e=await call('diagram_edge',{'id':'pinned','source':'source','target':'validate','EdgeParams':{'waypoints':waypoints}})
+  assert e['EdgeParams']['waypoints']==waypoints and str(e['EdgeParams']['waypoints'][0][0])=='-0.0'
+  e=await call('diagram_update',{'document':d,'target':'source-validation','kind':'edge','EdgeParams':{**d['edges'][0]['EdgeParams'],'waypoints':waypoints}})
+  assert e['edges'][0]['EdgeParams']['waypoints']==waypoints and e['nodes']==d['nodes'] and e['edges'][1]==d['edges'][1]
   invalid=copy.deepcopy(d);invalid['nodes'][1]['ports'][0]['value_type']='Wrong'
   await call('diagram_code',{'document':invalid,'language':'python'},True)
   await call('diagram_save',{'document':invalid,'path':'invalid.json'},True);assert not (root/'invalid.json').exists()

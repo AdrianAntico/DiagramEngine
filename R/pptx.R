@@ -60,13 +60,65 @@
  endpoint <- function(e,role){n <- nodes[[.de_key(e[[role]])]];g <- n$NodeParams;xy <- position(n);p <- e$EdgeParams[[paste0(role,'_port')]];side <- switch(d$LayoutParams$direction,LR=c('right','left'),RL=c('left','right'),TB=c('bottom','top'),BT=c('top','bottom'))[if(role=='source')1 else 2];offset <- .5
   if(!is.null(p)){port <- Filter(function(v)v$id==p,n$ports)[[1]];side <- port$side;offset <- port$offset}
   delta <- switch(side,top=c(g$width*offset,0,0),right=c(g$width,g$height*offset,3),bottom=c(g$width*offset,g$height,2),left=c(0,g$height*offset,1));c(xy+delta[1:2],delta[3])}
+ manual_preset <- function(e){
+  g <- e$EdgeParams
+  if(g$routing!='orthogonal'||!length(g$waypoints))return(NULL)
+  a <- endpoint(e,'source');b <- endpoint(e,'target');axis <- if(a[3] %in% c(0,2))2L else 1L
+  if(axis!=(if(b[3] %in% c(0,2))2L else 1L)||min(abs(a[1:2]-b[1:2]))<.01)return(NULL)
+  distance <- function(p,q)sqrt(sum((p-q)^2))
+  stub <- function(at,pin){
+   direction <- list(c(0,-1),c(-1,0),c(0,1),c(1,0))[[at[3]+1]]
+   at[1:2]+direction*min(16,distance(at[1:2],pin)/2)
+  }
+  pins <- lapply(g$waypoints,unlist)
+  interior <- c(list(stub(a,pins[[1]])),pins,list(stub(b,tail(pins,1)[[1]])))
+  path <- list(a[1:2],interior[[1]])
+  for(i in seq_len(length(interior)-1L)){
+   p <- interior[[i]];q <- interior[[i+1L]];path <- c(path,list(c(q[1],p[2]),q))
+  }
+  path <- c(path,list(b[1:2]));corners <- list()
+  for(p in path){
+   n <- length(corners)
+   if(n&&all(p==corners[[n]]))next
+   if(n>=2L){
+    u <- corners[[n-1L]];v <- corners[[n]]
+    on_segment <- any(vapply(1:2,function(i){
+     j <- 3L-i;u[i]==v[i]&&v[i]==p[i]&&v[j]>=min(u[j],p[j])&&v[j]<=max(u[j],p[j])
+    },logical(1)))
+    if(on_segment){corners[[n]] <- p;next}
+   }
+   corners[[n+1L]] <- p
+  }
+  n <- length(corners)
+  if(!n %in% c(4L,6L))return(NULL)
+  lengths <- numeric(n-1L)
+  for(i in seq_len(n-1L)){
+   j <- if(i%%2L)axis else 3L-axis
+   if(corners[[i]][3L-j]!=corners[[i+1L]][3L-j])return(NULL)
+   lengths[i] <- distance(corners[[i]],corners[[i+1L]])
+  }
+  adj <- function(p,i)(p[i]-a[i])/(b[i]-a[i])*100000
+  values <- adj(corners[[2L]],axis)
+  if(n==6L)values <- c(values,adj(corners[[3L]],3L-axis),adj(corners[[4L]],axis))
+  if(any(abs(values)>2147483647))return(NULL)
+  half <- sum(lengths)/2;i <- which(cumsum(lengths)>=half)[1]
+  p <- corners[[i]];q <- corners[[i+1L]]
+  center <- p+(q-p)*(half-sum(lengths[seq_len(i-1L)]))/lengths[i]
+  list(preset=if(n==4L)'bentConnector3' else 'bentConnector5',values=values,points=corners,center=center)
+ }
+ authored <- Filter(function(e)length(e$EdgeParams$waypoints)>0L,d$edges)
+ manual <- setNames(lapply(authored,manual_preset),vapply(authored,function(e).de_key(e$id),character(1)))
  # Canvas bounds and exported caption objects share the same native rectangle.
  caption <- function(e){a <- endpoint(e,'source');b <- endpoint(e,'target');g <- e$EdgeParams;size <- e$EdgeStyleParams$font_size;width <- max(200,size*2+16)
   lines <- strsplit(paste0(e$label,'\n'),'\n',fixed=TRUE)[[1]];height <- max(30,sum(pmax(1,ceiling(nchar(lines,type='chars')*size/(width-16))))*size*1.4+8)
-  c((a[1]+b[1])/2+g$label_offset_x-width/2,(a[2]+b[2])/2+g$label_offset_y-height/2,width,height)}
+  route <- manual[[.de_key(e$id)]];xy <- if(is.null(route))(a[1:2]+b[1:2])/2 else route$center
+  c(xy[1]+g$label_offset_x-width/2,xy[2]+g$label_offset_y-height/2,width,height)}
  captions <- lapply(Filter(function(e)nzchar(e$label),d$edges),caption)
  detours <- new.env(hash=TRUE,parent=emptyenv());extra <- list()
- for(e in d$edges){if(e$EdgeParams$routing!='orthogonal'||identical(e$source,e$target))next
+ for(e in d$edges){
+  route <- manual[[.de_key(e$id)]]
+  if(!is.null(route)){extra <- c(extra,route$points);next}
+  if(e$EdgeParams$routing!='orthogonal'||identical(e$source,e$target))next
   a <- endpoint(e,'source');b <- endpoint(e,'target');ns <- list(nodes[[.de_key(e$source)]],nodes[[.de_key(e$target)]])
   horizontal <- (a[3]==3&&b[3]==1&&b[1]<=a[1])||(a[3]==1&&b[3]==3&&b[1]>=a[1]);vertical <- (a[3]==2&&b[3]==0&&b[2]<=a[2])||(a[3]==0&&b[3]==2&&b[2]>=a[2])
   if(horizontal){extra[[length(extra)+1L]] <- c(a[1]+if(a[3]==3)30 else -30,a[2]);extra[[length(extra)+1L]] <- c(b[1]+if(b[3]==3)30 else -30,b[2])}
@@ -82,6 +134,8 @@
  if(max(w,h)>5376).de_fail('PowerPoint canvas exceeds 56 inches including captions; reduce manual coordinates/dimensions or caption offsets')
  edge <- function(e,origin){
   g <- e$EdgeParams;s <- e$EdgeStyleParams;a <- endpoint(e,'source');b <- endpoint(e,'target');id <- nextid();mapping[[length(mapping)+1L]] <<- list(kind='edge',id=e$id,object=id)
+  route <- manual[[.de_key(e$id)]]
+  if(length(g$waypoints))mapping[[length(mapping)]]$waypointGeometry <<- if(is.null(route))'companion-only' else 'native-orthogonal'
   x <- min(a[1],b[1])-origin[1];y <- min(a[2],b[2])-origin[2];dx <- max(abs(b[1]-a[1]),.01);dy <- max(abs(b[2]-a[2]),.01)
   if(!is.null(detours[[.de_key(e$id)]])){if(a[3] %in% c(0,2))dx <- max(dx,.25) else dy <- max(dy,.25)}
   cnv <- paste0('<p:nvCxnSpPr><p:cNvPr id="',id,'" name="',esc(paste0('DE edge ',.de_key(e$id))),'"/><p:cNvCxnSpPr><a:stCxn id="',ids[[.de_key(e$source)]],'" idx="',a[3],'"/><a:endCxn id="',ids[[.de_key(e$target)]],'" idx="',b[3],'"/></p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr>')
@@ -97,6 +151,10 @@
   if(g$routing=='orthogonal'&&!identical(e$source,e$target)&&(horizontal||vertical)){
    preset <- 'bentConnector5';length <- if(vertical)dy else dx;cross <- if(vertical)dx else dy;stub <- 30/length*100000;middle <- if(!is.null(detours[[.de_key(e$id)]]))-detours[[.de_key(e$id)]]/cross*100000 else 50000
    adjust <- paste0('<a:avLst>',paste0('<a:gd name="',c('adj1','adj2','adj3'),'" fmla="val ',sprintf('%.0f',round(c(-stub,middle,100000+stub))),'"/>',collapse=''),'</a:avLst>')
+  }
+  if(!is.null(route)){
+   preset <- route$preset
+   adjust <- paste0('<a:avLst>',paste0('<a:gd name="adj',seq_along(route$values),'" fmla="val ',sprintf('%.0f',round(route$values)),'"/>',collapse=''),'</a:avLst>')
   }
   props <- paste0(transform,'<a:prstGeom prst="',preset,'">',adjust,'</a:prstGeom><a:ln w="',emu(s$width),'">',fill(first(s$color,theme$accent),s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$dash]],'"/>',markers,'</a:ln>')
   result <- paste0('<p:cxnSp>',cnv,'<p:spPr>',props,'</p:spPr></p:cxnSp>')
@@ -118,7 +176,7 @@
  body <- contents();header <- '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';a <- 'http://schemas.openxmlformats.org/drawingml/2006/main';p <- 'http://schemas.openxmlformats.org/presentationml/2006/main';r <- 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
  parts[['ppt/slides/slide1.xml']] <- paste0(header,'<p:sld xmlns:a="',a,'" xmlns:r="',r,'" xmlns:p="',p,'"><p:cSld name="',esc(d$title),'"><p:bg><p:bgPr>',fill(theme$background),'<a:effectLst/></p:bgPr></p:bg><p:spTree>',nv('grpSp',1,''),'<p:grpSpPr/>',body,'</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>')
  parts[['ppt/presentation.xml']] <- paste0(header,'<p:presentation xmlns:a="',a,'" xmlns:r="',r,'" xmlns:p="',p,'"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst><p:sldSz cx="',emu(w),'" cy="',emu(h),'" type="custom"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>')
- payload <- list(document=d,objects=mapping,units='diagram pixels at 96dpi; 9525 EMU/pixel',limitations='PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; native connector routes differ; custom ports use nearest native side; images stretched to bounds')
+ payload <- list(document=d,objects=mapping,units='diagram pixels at 96dpi; 9525 EMU/pixel',limitations='PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; waypoints in representable orthogonal routes use editable presets; other pins stay in the companion; custom ports use nearest native side; images stretched to bounds')
  parts[['customXml/item1.xml']] <- paste0(header,'<diagramengine xmlns="https://diagramengine.local/pptx/v1">',esc(.de_json(payload)),'</diagramengine>')
  overrides <- c('/ppt/presentation.xml','/ppt/slideMasters/slideMaster1.xml','/ppt/slideLayouts/slideLayout1.xml','/ppt/slides/slide1.xml','/ppt/theme/theme1.xml');types <- paste0('application/vnd.openxmlformats-officedocument.presentationml.',c('presentation','slideMaster','slideLayout','slide','theme'),'+xml');types[1] <- 'application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml';types[5] <- 'application/vnd.openxmlformats-officedocument.theme+xml'
  parts[['[Content_Types].xml']] <- paste0(header,'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/>',paste0('<Override PartName="',overrides,'" ContentType="',types,'"/>',collapse=''),'</Types>')

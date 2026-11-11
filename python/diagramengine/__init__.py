@@ -54,6 +54,12 @@ def _scalar(v,s):
     if t in ('string','port'):ok=isinstance(v,str) and (t!='port' or bool(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}',v)))
     elif t=='boolean':ok=type(v) is bool
     elif t in ('number','integer'):ok=type(v) in (int,float) and s.get('min',-_LIMIT)<=v<=s.get('max',_LIMIT) and math.isfinite(v) and (t!='integer' or int(v)==v)
+    elif t=='points':
+        limit=s['coordinate_limit']
+        ok=type(v) is list and len(v)<=s['max_items'] and all(
+            type(pair) is list and len(pair)==2 and
+            all(type(x) in (int,float) and -limit<=x<=limit for x in pair)
+            for pair in v)
     elif t=='color':ok=isinstance(v,str) and bool(re.fullmatch('#[0-9a-fA-F]{6}',v))
     elif t=='font':ok=isinstance(v,str) and bool(re.fullmatch(r"[A-Za-z0-9 ,_'-]{1,120}",v))
     elif t=='image':ok=isinstance(v,str) and (not v or bool(re.fullmatch(r'https://[^\s<>"\x00-\x20]+|data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}',v)))
@@ -65,7 +71,11 @@ def _record(v,name):
     return v
 def _config(v,name):
     if not isinstance(v,globals()[name]):_fail('Use named '+name+' constructor')
-    return _record(asdict(v),name)
+    record=asdict(v)
+    if name=='EdgeParams' and type(record['waypoints']) in (tuple,list):
+        record['waypoints']=[list(pair) if type(pair) in (tuple,list) else pair
+                             for pair in record['waypoints']]
+    return _record(record,name)
 def _content_header(content,label):
     tag=content['stereotype'] or ('component' if content['kind']=='uml-component' else '')
     return (chr(171)+tag+chr(187)+'\n' if tag else '')+label
@@ -152,7 +162,7 @@ def _validate(d):
     return _validate_and_measure(d)[0]
 
 def _validate_and_measure(d,detach=False):
-    if not isinstance(d,dict) or set(d)!={'format','version','id','title','nodes','edges','metadata',*['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']} or d['format']!='DiagramEngine' or type(d['version']) is not int or d['version']!=5:_fail('Invalid native diagram envelope')
+    if not isinstance(d,dict) or set(d)!={'format','version','id','title','nodes','edges','metadata',*['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']} or d['format']!='DiagramEngine' or type(d['version']) is not int or d['version']!=6:_fail('Invalid native diagram envelope')
     d=_data(d,detach=detach);_id(d['id'])
     if not isinstance(d['metadata'],dict):_fail('Diagram metadata must be an object')
     if not isinstance(d['title'],str):_fail('Title must be text')
@@ -218,7 +228,7 @@ def _validate_and_measure(d,detach=False):
 
 def Diagram(nodes=(),edges=(),id=None,title='Untitled diagram',ThemeParams=None,LayoutParams=None,EditorParams=None,InteractionParams=None,ViewportParams=None,metadata=None):
     """Create from typed elements or prepared Polars tables. No layout is rerun implicitly."""
-    d={'format':'DiagramEngine','version':5,'id':id if id is not None else 'diagram-'+uuid4().hex,'title':title,'nodes':_table(nodes,'node'),'edges':_table(edges,'edge'),'metadata':deepcopy({} if metadata is None else metadata)}
+    d={'format':'DiagramEngine','version':6,'id':id if id is not None else 'diagram-'+uuid4().hex,'title':title,'nodes':_table(nodes,'node'),'edges':_table(edges,'edge'),'metadata':deepcopy({} if metadata is None else metadata)}
     for name,value in [('ThemeParams',ThemeParams),('LayoutParams',LayoutParams),('EditorParams',EditorParams),('InteractionParams',InteractionParams),('ViewportParams',ViewportParams)]:d[name]=_config(value if value is not None else globals()[name](),name)
     return _validate(_positions(d))
 def Inspect(document,target=None,kind='node'):
@@ -332,6 +342,11 @@ def _upgrade(d):
                     if isinstance(p,dict):
                         for k in ['value_type','max_connections']:p.setdefault(k,deepcopy(_SCHEMA['params']['Port'][k]['default']))
         d['version']=5
+    if isinstance(d,dict) and d.get('format')=='DiagramEngine' and d.get('version')==5:
+        for edge in d.get('edges',[]) if isinstance(d.get('edges'),list) else []:
+            if isinstance(edge,dict) and isinstance(edge.get('EdgeParams'),dict):
+                edge['EdgeParams'].setdefault('waypoints',[])
+        d['version']=6
     return d
 
 def _read_native(source):
@@ -345,7 +360,7 @@ def _read_native(source):
     return _upgrade(json.loads(Path(source).read_text(encoding='utf8'),object_pairs_hook=pairs,parse_constant=lambda x:_fail('Nonfinite JSON')))
 
 def _open_and_measure(source):
-    if type(source) is dict and source.get('format')=='DiagramEngine' and type(source.get('version')) is int and source['version']==5:
+    if type(source) is dict and source.get('format')=='DiagramEngine' and type(source.get('version')) is int and source['version']==6:
         return _validate_and_measure(source,detach=True)
     return _validate_and_measure(_read_native(source))
 

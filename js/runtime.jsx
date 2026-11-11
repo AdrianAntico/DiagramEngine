@@ -133,15 +133,58 @@ const DiagramNode=memo(({id,data,selected})=>{const n=useSyncExternalStore(data.
 function Marker({id,shape,color,size}){return <marker id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth={size} markerHeight={size} orient="auto-start-reverse">{shape==='circle'?<circle cx="5" cy="5" r="4" fill={color}/>:<path d={'M 0 0 L 10 5 L 0 10'+(shape==='arrow'?'':' Z')} fill={shape==='arrow'?'none':color} stroke={color}/>}</marker>;}
 
 const RoutingContext=createContext(null);
+function WaypointHandle({index,point,data,onDraft,onChange,onRemove,focus}){
+ const gesture=useRef(null),button=useRef(null);
+ useEffect(()=>{if(focus)button.current?.focus({preventScroll:true});},[focus]);
+ const cancel=()=>{gesture.current=null;onDraft(null);};
+ const pointAt=(event,drag)=>data.snapWaypoint([drag.point[0]+(event.clientX-drag.x)/drag.zoom,drag.point[1]+(event.clientY-drag.y)/drag.zoom]);
+ const pointerDown=event=>{
+  if(event.button!==0)return;
+  event.stopPropagation();event.currentTarget.focus({preventScroll:true});
+  event.currentTarget.setPointerCapture(event.pointerId);
+  gesture.current={id:event.pointerId,x:event.clientX,y:event.clientY,zoom:data.getZoom(),revision:data.getRevision(),point};
+ };
+ const pointerMove=event=>{
+  const drag=gesture.current;
+  if(drag?.id!==event.pointerId)return;
+  if(Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<2&&!drag.moved)return;
+  drag.moved=true;onDraft(pointAt(event,drag));
+ };
+ const pointerUp=event=>{
+  const drag=gesture.current;
+  if(drag?.id!==event.pointerId)return;
+  cancel();
+  if(drag.moved)onChange(pointAt(event,drag),drag.revision);
+ };
+ const keyDown=event=>{
+  const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
+  if(event.key==='Escape'&&gesture.current){event.stopPropagation();cancel();return;}
+  if(!delta&&event.key!=='Delete'&&event.key!=='Backspace')return;
+  event.preventDefault();event.stopPropagation();
+  if(!delta){onRemove();return;}
+  const step=data.waypointStep()*(event.shiftKey?10:1);
+  onChange(data.snapWaypoint([point[0]+delta[0]*step,point[1]+delta[1]*step]));
+ };
+ return <button ref={button} type="button" className="de-waypoint nodrag nopan"
+  aria-label={'Waypoint '+(index+1)} title="Drag or use arrow keys to move. Delete removes."
+  onClick={event=>event.stopPropagation()} onPointerDown={pointerDown} onPointerMove={pointerMove}
+  onPointerUp={pointerUp} onPointerCancel={cancel} onLostPointerCapture={cancel} onKeyDown={keyDown}
+  style={{left:point[0],top:point[1]}}>{index+1}</button>;
+}
 function DiagramEdge(props){
- const routing=useContext(RoutingContext),e=useSyncExternalStore(props.data.subscribe,props.data.read),p=e.EdgeParams,labelRef=useRef(null);
+ const routing=useContext(RoutingContext),e=useSyncExternalStore(props.data.subscribe,props.data.read),p=e.EdgeParams,labelRef=useRef(null),[draft,setDraft]=useState(null),[focus,setFocus]=useState(null);
+ const pins=props.selected&&props.data.editable,preview=pins&&draft?.base===p?{...e,EdgeParams:{...p,waypoints:p.waypoints.map((point,i)=>i===draft.index?draft.point:point)}}:e;
  useEffect(()=>{if(props.data.captionFocus.current===key(e.id))labelRef.current?.focus({preventScroll:true});});
  // React Flow can still hold the prior projection during an undo or reconnection.
  const projected=props.data.record;
  if(e.source!==projected.source||e.target!==projected.target||
     p.source_port!==projected.EdgeParams.source_port||p.target_port!==projected.EdgeParams.target_port||
     (p.routing==='orthogonal'&&routing&&(!routing.rectById.has(props.source)||!routing.rectById.has(props.target))))return null;
- const t=props.data.theme,s=e.EdgeStyleParams,color=s.color||t.accent,[path,x,y]=edgePath(e,{x:props.sourceX,y:props.sourceY,position:props.sourcePosition},{x:props.targetX,y:props.targetY,position:props.targetPosition},props.source===props.target,routing),shared=p.arrowhead===schema.params.EdgeParams.arrowhead.default&&p.arrow_size===schema.params.EdgeParams.arrow_size.default&&color===t.accent,usesMarker=p.direction!=='undirected'&&p.arrowhead!=='none',id=shared?props.data.scope+'-default-arrow':props.data.scope+'-edge-'+Array.from(key(e.id),c=>c.codePointAt(0).toString(16)).join('-'),marker='url(#'+id+')';return <><title id={props.data.scope+'-edge-name-'+props.id}>{e.label||('Connection from '+nodeIdentity(e.source)+' to '+nodeIdentity(e.target))}</title>{usesMarker&&!shared&&<defs><Marker id={id} shape={p.arrowhead} color={color} size={p.arrow_size}/></defs>}<BaseEdge id={props.id} path={path} markerStart={p.direction==='bidirectional'&&p.arrowhead!=='none'?marker:undefined} markerEnd={p.direction!=='undirected'&&p.arrowhead!=='none'?marker:undefined} style={{stroke:color,strokeWidth:s.width,strokeDasharray:s.dash==='dashed'?'7 5':s.dash==='dotted'?'2 4':undefined,opacity:s.opacity}} interactionWidth={20}/>{e.label&&<EdgeLabelRenderer><div className="de-edge-label nodrag nopan" data-edge-caption={key(e.id)} data-de-fit-stage={props.deFitToken} ref={labelRef} role="button" tabIndex={0} aria-label={'Connection caption: '+e.label} title={props.data.editable?"Drag or use arrow keys to move caption; Shift moves 10 pixels; Enter edits text":e.label} onClick={()=>{if(!props.data.editable)props.data.select(e.id);}} onDoubleClick={ev=>{ev.stopPropagation();props.data.labelEdit(e.id);}} onKeyDown={ev=>{if(ev.key==='Enter'){ev.stopPropagation();if(props.data.editable)props.data.labelEdit(e.id);else props.data.select(e.id);}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(ev.key)&&props.data.editable){ev.preventDefault();ev.stopPropagation();const step=ev.shiftKey?10:1;props.data.captionFocus.current=key(e.id);props.data.moveLabel(e.id,(ev.key==='ArrowRight'?step:ev.key==='ArrowLeft'?-step:0),(ev.key==='ArrowDown'?step:ev.key==='ArrowUp'?-step:0));}else props.data.captionFocus.current=null;}} onPointerDown={ev=>props.data.startLabelDrag(ev,e.id)} style={{transform:`translate(-50%,-50%) translate(${x+p.label_offset_x}px,${y+p.label_offset_y}px)`,color,fontSize:s.font_size,fontFamily:s.font_family||t.font,opacity:s.opacity}}>{e.label}</div></EdgeLabelRenderer>}</>;}
+ const t=props.data.theme,s=e.EdgeStyleParams,color=s.color||t.accent,[path,x,y]=edgePath(preview,{x:props.sourceX,y:props.sourceY,position:props.sourcePosition},{x:props.targetX,y:props.targetY,position:props.targetPosition},props.source===props.target,routing),shared=p.arrowhead===schema.params.EdgeParams.arrowhead.default&&p.arrow_size===schema.params.EdgeParams.arrow_size.default&&color===t.accent,usesMarker=p.direction!=='undirected'&&p.arrowhead!=='none',id=shared?props.data.scope+'-default-arrow':props.data.scope+'-edge-'+Array.from(key(e.id),c=>c.codePointAt(0).toString(16)).join('-'),marker='url(#'+id+')';return <><title id={props.data.scope+'-edge-name-'+props.id}>{e.label||('Connection from '+nodeIdentity(e.source)+' to '+nodeIdentity(e.target))}</title>{usesMarker&&!shared&&<defs><Marker id={id} shape={p.arrowhead} color={color} size={p.arrow_size}/></defs>}<BaseEdge id={props.id} path={path} markerStart={p.direction==='bidirectional'&&p.arrowhead!=='none'?marker:undefined} markerEnd={p.direction!=='undirected'&&p.arrowhead!=='none'?marker:undefined} style={{stroke:color,strokeWidth:s.width,strokeDasharray:s.dash==='dashed'?'7 5':s.dash==='dotted'?'2 4':undefined,opacity:s.opacity}} interactionWidth={20}/>{pins&&<EdgeLabelRenderer>{preview.EdgeParams.waypoints.map((point,i)=><WaypointHandle key={i}
+  index={i} point={point} data={props.data} focus={focus===i}
+  onDraft={value=>setDraft(value?{base:p,index:i,point:value}:null)}
+  onChange={(value,revision)=>{setFocus(null);props.data.setWaypoints(e,p.waypoints.map((v,j)=>i===j?value:v),revision);}}
+  onRemove={()=>{setFocus(Math.min(i,p.waypoints.length-2));props.data.setWaypoints(e,p.waypoints.filter((_,j)=>j!==i));}}/>)}</EdgeLabelRenderer>}{e.label&&<EdgeLabelRenderer><div className="de-edge-label nodrag nopan" data-edge-caption={key(e.id)} data-de-fit-stage={props.deFitToken} ref={labelRef} role="button" tabIndex={0} aria-label={'Connection caption: '+e.label} title={props.data.editable?"Drag or use arrow keys to move caption; Shift moves 10 pixels; Enter edits text":e.label} onClick={()=>{if(!props.data.editable)props.data.select(e.id);}} onDoubleClick={ev=>{ev.stopPropagation();props.data.labelEdit(e.id);}} onKeyDown={ev=>{if(ev.key==='Enter'){ev.stopPropagation();if(props.data.editable)props.data.labelEdit(e.id);else props.data.select(e.id);}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(ev.key)&&props.data.editable){ev.preventDefault();ev.stopPropagation();const step=ev.shiftKey?10:1;props.data.captionFocus.current=key(e.id);props.data.moveLabel(e.id,(ev.key==='ArrowRight'?step:ev.key==='ArrowLeft'?-step:0),(ev.key==='ArrowDown'?step:ev.key==='ArrowUp'?-step:0));}else props.data.captionFocus.current=null;}} onPointerDown={ev=>props.data.startLabelDrag(ev,e.id)} style={{transform:`translate(-50%,-50%) translate(${x+p.label_offset_x}px,${y+p.label_offset_y}px)`,color,fontSize:s.font_size,fontFamily:s.font_family||t.font,opacity:s.opacity}}>{e.label}</div></EdgeLabelRenderer>}</>;}
 
 const nodeTypes={diagram:DiagramNode},edgeTypes={diagram:memo(DiagramEdge)};
 
@@ -165,7 +208,7 @@ function Field({name,spec,value,onChange,doc,element}){const label=name.replaceA
 
 }
 
-function Params({name,value,set,doc,element}){return <details className="de-param" open={name==='NodeParams'||name==='EdgeParams'||name==='NodeContentParams'&&value.kind!=='plain'}><summary>{name}</summary>{Object.entries(schema.params[name]).map(([k,s])=><Field key={k} name={k} spec={s} value={value[k]} doc={doc} element={element} onChange={v=>set({...value,[k]:v})}/>)}</details>;}
+function Params({name,value,set,doc,element}){return <details className="de-param" open={name==='NodeParams'||name==='EdgeParams'||name==='NodeContentParams'&&value.kind!=='plain'}><summary>{name}</summary>{Object.entries(schema.params[name]).filter(([,s])=>s.type!=='points').map(([k,s])=><Field key={k} name={k} spec={s} value={value[k]} doc={doc} element={element} onChange={v=>set({...value,[k]:v})}/>)}</details>;}
 
 function SelectionInspector({store,setActive}){
 
@@ -185,10 +228,32 @@ function SelectionInspector({store,setActive}){
 
  <label className="de-field"><span>Apply to</span><select aria-label="Selection kind" value={kind} onChange={e=>{setKind(e.target.value);reset();}}><option value="node" disabled={!state.selection.nodes.length}>Selected nodes</option><option value="edge" disabled={!state.selection.edges.length}>Selected connections</option></select></label>
 
- {first&&names.map(name=><details key={name} className="de-param" open={name.endsWith('StyleParams')}><summary>{name} - {items.length} selected</summary>{Object.entries(schema.params[name]).map(([k,spec])=>{const staged=Object.prototype.hasOwnProperty.call(patch[name]||{},k),mixed=items.some(item=>JSON.stringify(item[name][k])!==JSON.stringify(first[name][k]));return <div className="de-bulk-field" key={k}><label className="de-bulk-toggle"><input type="checkbox" aria-label={'Apply '+name+'.'+k} checked={staged} onChange={e=>e.target.checked?stage(name,k,first[name][k]):unstage(name,k)}/><span>{mixed?'Mixed values - choose to replace':'Apply this field'}</span></label><Field name={k} spec={spec} value={staged?patch[name][k]:first[name][k]} onChange={v=>stage(name,k,v)} doc={d} element={first}/></div>;})}</details>)}
+ {first&&names.map(name=><details key={name} className="de-param" open={name.endsWith('StyleParams')}><summary>{name} - {items.length} selected</summary>{Object.entries(schema.params[name]).filter(([,s])=>s.type!=='points').map(([k,spec])=>{const staged=Object.prototype.hasOwnProperty.call(patch[name]||{},k),mixed=items.some(item=>JSON.stringify(item[name][k])!==JSON.stringify(first[name][k]));return <div className="de-bulk-field" key={k}><label className="de-bulk-toggle"><input type="checkbox" aria-label={'Apply '+name+'.'+k} checked={staged} onChange={e=>e.target.checked?stage(name,k,first[name][k]):unstage(name,k)}/><span>{mixed?'Mixed values - choose to replace':'Apply this field'}</span></label><Field name={k} spec={spec} value={staged?patch[name][k]:first[name][k]} onChange={v=>stage(name,k,v)} doc={d} element={first}/></div>;})}</details>)}
 
  <footer className="de-inspector-actions">{base!==state.revision&&count>0&&<p role="alert">Changed externally; reload fields first.</p>}<button className="de-primary" disabled={!d.EditorParams.editable||!count||!ids.length} onClick={apply}>Apply {count} checked {count===1?'field':'fields'}</button><button onClick={reset}>Reload selection</button></footer></aside>;
 
+}
+
+function addEdgeWaypoint(store,edge,click=null){
+ const d=store.get(),p=edge.EdgeParams,world=positions(d),endpoint=role=>{
+  const n=d.nodes.find(n=>key(n.id)===key(edge[role]));
+  const {x,y}=port(n,world.get(key(n.id)),p[role+'_port'],role,d.LayoutParams.direction);
+  return [x,y];
+ };
+ const anchors=[endpoint('source'),...p.waypoints,endpoint('target')];
+ let index=0,best=Infinity;
+ for(let i=0;i<anchors.length-1;i++){
+  const [x,y]=anchors[i],[u,v]=anchors[i+1],dx=u-x,dy=v-y,length=dx*dx+dy*dy;
+  const t=click&&length?Math.max(0,Math.min(1,((click.x-x)*dx+(click.y-y)*dy)/length)):0;
+  const score=click?Math.hypot(click.x-x-t*dx,click.y-y-t*dy):-length;
+  if(score<best){index=i;best=score;}
+ }
+ const [x,y]=anchors[index],[u,v]=anchors[index+1],grid=d.LayoutParams.grid;
+ const point=(click?[click.x,click.y]:[(x+u)/2,(y+v)/2]).map(n=>d.LayoutParams.snap?Math.round(n/grid)*grid:n);
+ if(anchors.some(([x,y])=>x===point[0]&&y===point[1]))fail('Waypoint coincides with another anchor at this grid spacing');
+ const waypoints=[...p.waypoints.slice(0,index),point,...p.waypoints.slice(index)];
+ store.commit(update(d,{target:edge.id,kind:'edge',EdgeParams:{...p,waypoints}}),'add waypoint');
+ store.select([],[edge.id]);
 }
 
 function Inspector({store,active,setActive}){const state=useSyncExternalStore(store.subscribe,store.snapshot),d=state.doc,kind=active.kind,current=kind==='diagram'?d:d[kind+'s'].find(x=>key(x.id)===active.key);const [draft,setDraft]=useState(null),[meta,setMeta]=useState('{}'),[identity,setIdentity]=useState(''),[idType,setIdType]=useState('string'),[base,setBase]=useState(state.revision),[dirty,setDirty]=useState(false);const last=useRef('');
@@ -199,6 +264,10 @@ function Inspector({store,active,setActive}){const state=useSyncExternalStore(st
 
  if(!current||!draft)return <aside className="de-inspector"><p>Select a node, connection or diagram.</p><button onClick={()=>setActive({kind:'diagram',key:''})}>Diagram properties</button></aside>;
 
+ const addWaypoint=()=>{try{
+  if(dirty)fail('Apply or reload pending properties before adding a waypoint');
+  addEdgeWaypoint(store,current);
+ }catch(error){store.say(error.message);}};
  const set=(k,v)=>{setDraft({...draft,[k]:v});setDirty(true);};
 
  const apply=()=>{try{if(base!==store.getRevision())fail('Properties changed while editing. Reload before applying.');const document=store.get(),value=clone(draft);let next;value.metadata=parseData(meta);if(!value.metadata||Array.isArray(value.metadata))fail('Metadata is a JSON object');if(!identity.trim())fail('Identity cannot be empty');const newId=idType==='number'?Number(identity):identity;
@@ -229,6 +298,10 @@ function Inspector({store,active,setActive}){const state=useSyncExternalStore(st
 
  {(kind==='diagram'?['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']:kind==='node'?['NodeParams','NodeStyleParams','ImageParams','NodeContentParams']:['EdgeParams','EdgeStyleParams']).map(name=><Params key={name} name={name} value={draft[name]} set={v=>set(name,v)} doc={d} element={draft}/>)}
 
+ {kind==='edge'&&d.EditorParams.editable&&<section aria-label="Connector waypoints" className="de-param">
+  <p>{current.EdgeParams.waypoints.length} waypoints. Drag a numbered handle or use its arrow keys. Delete removes the focused waypoint.</p>
+  <button type="button" disabled={dirty||current.EdgeParams.waypoints.length>=schema.params.EdgeParams.waypoints.max_items} onClick={addWaypoint}>Add waypoint</button>
+ </section>}
  {kind==='node'&&<details className="de-param"><summary>Ports and connection points</summary><p>Declare an optional value type and maximum distinct links per named port. Blank maximum is unlimited; zero blocks this port.</p>{draft.ports.map((p,i)=><fieldset key={i}><legend>Port {i+1}</legend>{Object.entries(schema.params.Port).map(([name,s])=><Field key={name} name={name} spec={s} value={p[name]} doc={d} onChange={v=>set('ports',draft.ports.map((x,j)=>i===j?{...x,[name]:v}:x))}/>)}<button onClick={()=>set('ports',draft.ports.filter((_,j)=>j!==i))}>Remove port {i+1}</button></fieldset>)}<button onClick={()=>set('ports',[...draft.ports,{...defaults('Port'),id:'port-'+(draft.ports.length+1)}])}>Add port</button></details>}
 
  <details className="de-param"><summary>Metadata / supplied JSON data</summary><textarea aria-label="Metadata" value={meta} rows={7} onChange={e=>{setMeta(e.target.value);setDirty(true);}}/></details>
@@ -490,7 +563,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
   let routing,started=performance.now();
   for(const edge of doc.edges){
    const params=edge.EdgeParams,orthogonal=params.routing==='orthogonal';
-   if(!orthogonal&&!edge.label)continue;
+   if(!orthogonal&&!edge.label&&!params.waypoints.length)continue;
    const source=key(edge.source),target=key(edge.target);
    if(chosen&&!chosenEdges.has(key(edge.id))&&!(chosen.has(source)&&chosen.has(target)))continue;
    if(orthogonal&&!routing){
@@ -747,6 +820,11 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  {label:'Fit diagram',action:()=>run(()=>fitContent())}
  ]:[{label:'Edit label',action:()=>contextRun(()=>labelEdit(contextMenu.kind,contextMenu.id))},
  ...(contextMenu.kind==='node'?[{label:'Copy selection',action:()=>contextRun(copySelection)},{label:'Duplicate selection',action:()=>contextRun(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'))}]:[]),
+ ...(contextMenu.kind==='edge'?[{label:'Add waypoint here',action:()=>contextRun(()=>{
+  const edge=store.get().edges.find(e=>key(e.id)===key(contextMenu.id));
+  addEdgeWaypoint(store,edge,api.flow.screenToFlowPosition({x:contextMenu.x,y:contextMenu.y}));
+  setActive({kind:'edge',key:key(edge.id)});
+ })}]:[]),
  ...(contextMenu.kind==='edge'&&canInsert(contextMenu.id)?[
  {label:'Insert step',action:()=>contextRun(()=>insertSelectedStep(contextMenu.id))},
  ...(transferCurrent&&transfer.kind==='step'?[{label:'Move step here',action:()=>contextRun(()=>finishTransfer(contextMenu.id))}]:[]),
@@ -810,7 +888,15 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  // continue to follow React Flow; final paths use the committed geometry.
  const routingSource=!reader&&gesture.current&&gesture.current.edges===d.edges&&gesture.current.nodes.length===d.nodes.length?gesture.current:d;
  const routing=useMemo(()=>{if(preparingRoutes)return null;const d=routingSource,prior=routeCache.current,same=prior&&prior.nodes.length===d.nodes.length&&prior.edges.length===d.edges.length&&d.nodes.every((n,i)=>n.id===prior.nodes[i].id&&n.NodeParams===prior.nodes[i].NodeParams&&n.ports===prior.nodes[i].ports)&&d.edges.every((e,i)=>e.id===prior.edges[i].id&&e.source===prior.edges[i].source&&e.target===prior.edges[i].target&&e.EdgeParams===prior.edges[i].EdgeParams);if(same)return prior.value;const value=d.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(d,prior?.value):null;routeCache.current={nodes:d.nodes,edges:d.edges,value};return value;},[preparingRoutes,projectionKey(routingSource.nodes),projectionKey(routingSource.edges)]);
- const edges=useMemo(()=>{const selectedKeys=new Set(selectedEdges.map(key)),result=[];for(let index=0;index<d.edges.length;index++){const e=d.edges[index];if(initialVisible&&(!initialVisible.has(e.source)||!initialVisible.has(e.target)))continue;const k=key(e.id),selected=selectedKeys.has(k);if(visibleEndpoints&&!selected&&(hubNodes.has(e.source)||hubNodes.has(e.target))&&(!visibleEndpoints.has(e.source)||!visibleEndpoints.has(e.target)))continue;const prior=edgeCache.current.get(k);if(prior&&prior.data.record===e&&prior.data.index===index&&prior.data.theme===stableTheme&&prior.data.editable===editable&&prior.selected===selected){result.push(prior);continue;}const read=recordReader(store,'edges',index,e);const wrapper={id:k,source:key(e.source),target:key(e.target),sourceHandle:'p-'+(e.EdgeParams.source_port??'__source'),targetHandle:'p-'+(e.EdgeParams.target_port??'__target'),type:'diagram',domAttributes:{'aria-labelledby':scope+'-edge-name-'+k},data:Object.defineProperty({read,subscribe:store.subscribe,record:e,index,theme:stableTheme,scope,editable,select:id=>{if(store.get().InteractionParams.selection)store.select([],[id]);},startLabelDrag,captionFocus,moveLabel:(id,dx,dy)=>run(()=>{const next=clone(store.get()),edge=next.edges.find(e=>key(e.id)===key(id));edge.EdgeParams.label_offset_x+=dx;edge.EdgeParams.label_offset_y+=dy;flushSync(()=>store.commit(next,'move caption'));}),labelEdit:id=>labelEdit('edge',id)},'edge',{get:read,enumerable:true}),selected,zIndex:e.EdgeParams.z_index};edgeCache.current.set(k,wrapper);result.push(wrapper);}if(edgeCache.current.size!==result.length){const keep=new Set(result.map(e=>e.id));for(const k of edgeCache.current.keys())if(!keep.has(k))edgeCache.current.delete(k);}
+ const edges=useMemo(()=>{const selectedKeys=new Set(selectedEdges.map(key)),result=[];for(let index=0;index<d.edges.length;index++){const e=d.edges[index];if(initialVisible&&(!initialVisible.has(e.source)||!initialVisible.has(e.target)))continue;const k=key(e.id),selected=selectedKeys.has(k);if(visibleEndpoints&&!selected&&(hubNodes.has(e.source)||hubNodes.has(e.target))&&(!visibleEndpoints.has(e.source)||!visibleEndpoints.has(e.target)))continue;const prior=edgeCache.current.get(k);if(prior&&prior.data.record===e&&prior.data.index===index&&prior.data.theme===stableTheme&&prior.data.editable===editable&&prior.selected===selected){result.push(prior);continue;}const read=recordReader(store,'edges',index,e);const wrapper={id:k,source:key(e.source),target:key(e.target),sourceHandle:'p-'+(e.EdgeParams.source_port??'__source'),targetHandle:'p-'+(e.EdgeParams.target_port??'__target'),type:'diagram',domAttributes:{'aria-labelledby':scope+'-edge-name-'+k},data:Object.defineProperty({read,subscribe:store.subscribe,record:e,index,theme:stableTheme,scope,editable,select:id=>{if(store.get().InteractionParams.selection)store.select([],[id]);},startLabelDrag,captionFocus,
+ getRevision:store.getRevision,getZoom:()=>api.flow.getZoom(),
+ waypointStep:()=>store.get().LayoutParams.snap?store.get().LayoutParams.grid:1,
+ snapWaypoint:point=>{const p=store.get().LayoutParams;return p.snap?point.map(value=>Math.round(value/p.grid)*p.grid):point;},
+ setWaypoints:(edge,waypoints,revision)=>run(()=>{
+  const doc=store.get(),current=doc.edges.find(e=>key(e.id)===key(edge.id));
+  if(current!==edge||(revision!==undefined&&store.getRevision()!==revision))fail('Connection changed during waypoint edit; retry');
+  store.commit(update(doc,{target:edge.id,kind:'edge',EdgeParams:{...edge.EdgeParams,waypoints}}),'edit waypoints');
+ }),moveLabel:(id,dx,dy)=>run(()=>{const next=clone(store.get()),edge=next.edges.find(e=>key(e.id)===key(id));edge.EdgeParams.label_offset_x+=dx;edge.EdgeParams.label_offset_y+=dy;flushSync(()=>store.commit(next,'move caption'));}),labelEdit:id=>labelEdit('edge',id)},'edge',{get:read,enumerable:true}),selected,zIndex:e.EdgeParams.z_index};edgeCache.current.set(k,wrapper);result.push(wrapper);}if(edgeCache.current.size!==result.length){const keep=new Set(result.map(e=>e.id));for(const k of edgeCache.current.keys())if(!keep.has(k))edgeCache.current.delete(k);}
  const previous=edgeList.current;
  if(previous.length===result.length&&previous.every((edge,i)=>edge===result[i]))return previous;
  edgeList.current=result;

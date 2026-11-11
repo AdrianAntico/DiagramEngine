@@ -156,6 +156,7 @@ export function insertStep(document,connection,step,nextId,inputPort=null,output
  if(typeof makeRoom!=='boolean')fail('make_room must be boolean');
  document=validate(document);
  const {edge,source,target,sourcePort,targetPort}=stepEndpoints(document,connection);
+ if(edge.EdgeParams.waypoints.length)fail("Clear manual waypoints before splitting a connection");
  if(!step?.NodeParams||!Array.isArray(step.ports))fail('Insert step requires a prepared Node');
  if(sourcePort?.value_type&&step.ports.find(port=>port.id===inputPort)?.value_type!==sourcePort.value_type)
   fail('Step input port must match the declared source value type');
@@ -193,6 +194,7 @@ export function removeStep(document,nodeId){
  if(incoming.length!==1||outgoing.length!==1)
   fail('Reconnection requires exactly one incoming and one outgoing connection');
  const [upstream]=incoming,[downstream]=outgoing;
+ if(upstream.EdgeParams.waypoints.length||downstream.EdgeParams.waypoints.length)fail("Clear manual waypoints before reconnecting steps");
  if(upstream===downstream||upstream.source===downstream.target||
     upstream.EdgeParams.direction!=='directed'||downstream.EdgeParams.direction!=='directed')
   fail('Reconnection requires two directed connections and distinct neighbors');
@@ -240,7 +242,7 @@ export function reorderStep(document,nodeId,direction){
     segments.some(e=>e.EdgeParams.direction!=='directed'))
   fail('Reorder requires four distinct nodes on a directed path');
  if(segments.some(e=>e.label||Object.keys(e.metadata).length||
-                    e.EdgeParams.label_offset_x!==0||e.EdgeParams.label_offset_y!==0))
+                    e.EdgeParams.waypoints.length||e.EdgeParams.label_offset_x!==0||e.EdgeParams.label_offset_y!==0))
   fail('Resolve authored connector captions, offsets or metadata before changing the process order');
  const p=a.NodeParams,q=b.NodeParams;
  if(p.parent!==q.parent||p.width!==q.width||p.height!==q.height||
@@ -288,7 +290,7 @@ export function moveStep(document,nodeId,connection,makeRoom=false){
  if([before,after].includes(destination.edge))
   fail('Choose a destination connection away from this step');
  if([before,after].some(e=>e.label||Object.keys(e.metadata).length||
-                            e.EdgeParams.label_offset_x!==0||e.EdgeParams.label_offset_y!==0)||
+                            e.EdgeParams.waypoints.length||e.EdgeParams.label_offset_x!==0||e.EdgeParams.label_offset_y!==0)||
     Object.keys(destination.edge.metadata).length)
   fail('Resolve authored connector annotations before moving the step');
  const input=before.EdgeParams.target_port,output=after.EdgeParams.source_port;

@@ -26,6 +26,7 @@
  if(s$type %in% c("string","port"))ok <- scalar&&is.character(v)&&(s$type!="port"||grepl("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\\z",v,perl=TRUE))
  if(s$type=="boolean")ok <- scalar&&is.logical(v)
  if(s$type %in% c("number","integer"))ok <- scalar&&is.numeric(v)&&is.finite(v)&&v>=(if(is.null(s$min))-9007199254740991 else s$min)&&v<=(if(is.null(s$max))9007199254740991 else s$max)&&(s$type!="integer"||v==trunc(v))
+ if(s$type=="points")ok <- is.list(v)&&!is.object(v)&&is.null(names(v))&&length(v)<=s$max_items&&all(vapply(v,function(pair) is.list(pair)&&!is.object(pair)&&is.null(names(pair))&&length(pair)==2L&&all(vapply(pair,function(x) is.numeric(x)&&!is.object(x)&&length(x)==1L&&is.finite(x)&&abs(x)<=s$coordinate_limit,logical(1))),logical(1)))
  if(s$type=="color")ok <- scalar&&is.character(v)&&grepl("^#[0-9a-fA-F]{6}\\z",v,perl=TRUE)
  if(s$type=="font")ok <- scalar&&is.character(v)&&grepl("^[A-Za-z0-9 ,_'-]{1,120}\\z",v,perl=TRUE)
  if(s$type=="image")ok <- scalar&&is.character(v)&&(!nzchar(v)||grepl('^(https://[^[:space:]<>"[:cntrl:]]+|data:image/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2})\\z',v,perl=TRUE))
@@ -46,7 +47,16 @@
  .de_record_cache[[name]] <- value
  value
 }
-.de_config <- function(value,name){if(!inherits(value,name)).de_fail(paste("Use named",name,"constructor"));.de_record(unclass(value),name)}
+.de_config <- function(value,name){
+ if(!inherits(value,name)).de_fail(paste("Use named",name,"constructor"))
+ record <- unclass(value)
+ if(name=="EdgeParams"&&is.list(record$waypoints)&&is.null(names(record$waypoints))){
+  record$waypoints <- lapply(record$waypoints,function(pair){
+   if(is.numeric(pair)&&!is.object(pair)&&is.null(dim(pair))&&is.null(names(pair)))as.list(pair) else pair
+  })
+ }
+ .de_record(record,name)
+}
 .de_content_header <- function(content,label){tag <- if(nzchar(content$stereotype))content$stereotype else if(content$kind=="uml-component")"component" else "";paste0(if(nzchar(tag))paste0(intToUtf8(171),tag,intToUtf8(187),"\n") else "",label)}
 .de_validate_port_connections <- function(d,index){
  if(!any(vapply(d$nodes,function(n)any(vapply(n$ports,function(p)nzchar(p$value_type)||!is.null(p$max_connections),logical(1))),logical(1))))return(invisible(NULL))
@@ -121,7 +131,7 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
 .de_validate <- function(d) {
  expected <- c("format","version","id","title","nodes","edges","metadata","ThemeParams","LayoutParams","EditorParams","InteractionParams","ViewportParams")
  .de_data(d)
- if(!.de_fields(d,expected)||!identical(d$format,"DiagramEngine")||!is.numeric(d$version)||length(d$version)!=1L||d$version!=5).de_fail("Invalid native diagram envelope")
+ if(!.de_fields(d,expected)||!identical(d$format,"DiagramEngine")||!is.numeric(d$version)||length(d$version)!=1L||d$version!=6).de_fail("Invalid native diagram envelope")
  .de_id(d$id);if(!is.list(d$metadata)||is.null(names(d$metadata))).de_fail("Metadata is a named JSON object");if(!is.character(d$title)||length(d$title)!=1L).de_fail("Title must be text")
  for(name in c("ThemeParams","LayoutParams","EditorParams","InteractionParams","ViewportParams")) .de_record(d[[name]],name)
  if(d$InteractionParams$min_zoom>d$ViewportParams$zoom||d$InteractionParams$max_zoom<d$ViewportParams$zoom).de_fail("Viewport zoom outside interaction range")
@@ -175,7 +185,7 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
 }
 Diagram <- function(nodes=list(),edges=list(),id=NULL,title="Untitled diagram",ThemeParams=NULL,LayoutParams=NULL,EditorParams=NULL,InteractionParams=NULL,ViewportParams=NULL,metadata=NULL) {
  if(is.null(id))id <- basename(tempfile("diagram-"))
- d <- list(format="DiagramEngine",version=5L,id=id,title=title,nodes=.de_table(nodes,"node"),edges=.de_table(edges,"edge"),metadata=.de_map(metadata))
+ d <- list(format="DiagramEngine",version=6L,id=id,title=title,nodes=.de_table(nodes,"node"),edges=.de_table(edges,"edge"),metadata=.de_map(metadata))
  values <- list(ThemeParams=ThemeParams,LayoutParams=LayoutParams,EditorParams=EditorParams,InteractionParams=InteractionParams,ViewportParams=ViewportParams)
  for(name in names(values))d[[name]] <- .de_config(if(is.null(values[[name]]))getExportedValue("DiagramEngine",name)() else values[[name]],name)
  .de_validate(.de_positions(d))
@@ -309,7 +319,11 @@ Save <- function(document,path){writeLines(enc2utf8(.de_json(Open(document))),pa
   d$edges <- lapply(d$edges,function(e){if(is.list(e)&&is.list(e$EdgeParams))for(k in c("label_offset_x","label_offset_y"))if(!k %in% names(e$EdgeParams))e$EdgeParams[k] <- list(0);e});d$version <- 3L
  }
  if(is.list(d)&&identical(d$format,"DiagramEngine")&&is.numeric(d$version)&&length(d$version)==1L&&d$version==3){d$nodes <- lapply(d$nodes,function(n){if(is.list(n)&&!"NodeContentParams" %in% names(n))n$NodeContentParams <- .de_config(DiagramEngine::NodeContentParams(),"NodeContentParams");n});d$version <- 4L}
- if(is.list(d)&&identical(d$format,"DiagramEngine")&&is.numeric(d$version)&&length(d$version)==1L&&d$version==4){d$nodes <- lapply(d$nodes,function(n){if(is.list(n)&&is.list(n$ports))n$ports <- lapply(n$ports,function(p){if(is.list(p))for(k in c("value_type","max_connections"))if(!k %in% names(p))p[k] <- list(.de_schema()$params$Port[[k]]$default);p});n});d$version <- 5L};d
+ if(is.list(d)&&identical(d$format,"DiagramEngine")&&is.numeric(d$version)&&length(d$version)==1L&&d$version==4){d$nodes <- lapply(d$nodes,function(n){if(is.list(n)&&is.list(n$ports))n$ports <- lapply(n$ports,function(p){if(is.list(p))for(k in c("value_type","max_connections"))if(!k %in% names(p))p[k] <- list(.de_schema()$params$Port[[k]]$default);p});n});d$version <- 5L}
+ if(is.list(d)&&identical(d$format,"DiagramEngine")&&is.numeric(d$version)&&length(d$version)==1L&&d$version==5){
+  d$edges <- lapply(d$edges,function(e){if(is.list(e)&&is.list(e$EdgeParams)&&!"waypoints" %in% names(e$EdgeParams))e$EdgeParams$waypoints <- list();e})
+  d$version <- 6L
+ };d
 }
 Open <- function(source){if(is.list(source)){cached <- .de_checked(source);if(!is.null(cached))return(cached);return(.de_validate(.de_upgrade(source)))};if(!is.character(source)||length(source)!=1L||!file.exists(source)).de_fail("Open requires a native value or existing file");.de_validate(.de_upgrade(jsonlite::fromJSON(paste(readLines(source,encoding="UTF-8",warn=FALSE),collapse="\n"),simplifyVector=FALSE)))}
 .de_literal <- function(v,language) {

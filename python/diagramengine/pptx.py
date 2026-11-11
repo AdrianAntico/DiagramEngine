@@ -98,6 +98,57 @@ def export_pptx(d,path):
             port=next(v for v in n['ports'] if v['id']==p);side=port['side'];offset=port['offset']
         dx,dy,idx={'top':(g['width']*offset,0,0),'right':(g['width'],g['height']*offset,3),'bottom':(g['width']*offset,g['height'],2),'left':(0,g['height']*offset,1)}[side]
         return x+dx,y+dy,idx
+    def manual_preset(e):
+        params=e['EdgeParams']
+        if params['routing']!='orthogonal' or not params['waypoints']:
+            return None
+        a,b=endpoint(e,'source'),endpoint(e,'target')
+        axis=1 if a[2] in (0,2) else 0
+        if axis!=(1 if b[2] in (0,2) else 0) or min(abs(a[i]-b[i]) for i in (0,1))<.01:
+            return None
+        directions=((0,-1),(-1,0),(0,1),(1,0))
+        def stub(at,pin):
+            distance=min(16,math.hypot(at[0]-pin[0],at[1]-pin[1])/2)
+            return tuple(at[i]+directions[at[2]][i]*distance for i in (0,1))
+        pins=[stub(a,params['waypoints'][0]),*map(tuple,params['waypoints']),stub(b,params['waypoints'][-1])]
+        path=[a[:2],pins[0]]
+        for p,q in zip(pins,pins[1:]):
+            path.extend(((q[0],p[1]),q))
+        path.append(b[:2])
+        corners=[]
+        for p in path:
+            if corners and p==corners[-1]:
+                continue
+            if len(corners)>=2:
+                u,v=corners[-2:]
+                if any(u[i]==v[i]==p[i] and min(u[1-i],p[1-i])<=v[1-i]<=max(u[1-i],p[1-i]) for i in (0,1)):
+                    corners[-1]=p
+                    continue
+            corners.append(p)
+        if len(corners) not in (4,6):
+            return None
+        for i,(p,q) in enumerate(zip(corners,corners[1:])):
+            cross=1-(axis+i)%2
+            if p[cross]!=q[cross]:
+                return None
+        def adj(p,i):
+            return (p[i]-a[i])/(b[i]-a[i])*100000
+        if len(corners)==4:
+            preset,values='bentConnector3',[adj(corners[1],axis)]
+        else:
+            preset,values='bentConnector5',[adj(corners[1],axis),adj(corners[2],1-axis),adj(corners[3],axis)]
+        if any(abs(value)>2147483647 for value in values):
+            return None
+        half=sum(math.dist(p,q) for p,q in zip(corners,corners[1:]))/2
+        for p,q in zip(corners,corners[1:]):
+            length=math.dist(p,q)
+            if half<=length:
+                center=tuple(p[i]+(q[i]-p[i])*half/length for i in (0,1))
+                return preset,values,corners,center
+            half-=length
+        return None
+
+    manual={_key(e['id']):manual_preset(e) for e in d['edges'] if e['EdgeParams']['waypoints']}
     # Use the same Office caption rectangle for both canvas bounds and objects.
     # Conservative wrapping reserves readable height; Office retains editable text.
     def caption(e):
@@ -105,10 +156,15 @@ def export_pptx(d,path):
         width=max(200,size*2+16)
         lines=sum(max(1,math.ceil(len(line)*size/(width-16))) for line in e['label'].split('\n'))
         height=max(30,lines*size*1.4+8)
-        return ((a[0]+b[0])/2+g['label_offset_x']-width/2,(a[1]+b[1])/2+g['label_offset_y']-height/2,width,height)
+        route=manual.get(_key(e['id']))
+        x,y=route[3] if route else ((a[0]+b[0])/2,(a[1]+b[1])/2)
+        return (x+g['label_offset_x']-width/2,y+g['label_offset_y']-height/2,width,height)
     captions={_key(e['id']):caption(e) for e in d['edges'] if e['label']}
     detours={};route_bounds=[]
     for e in d['edges']:
+        if manual.get(_key(e['id'])):
+            route_bounds.extend(manual[_key(e['id'])][2])
+            continue
         if e['EdgeParams']['routing']!='orthogonal' or e['source']==e['target']:continue
         a=endpoint(e,'source');b=endpoint(e,'target');ns=[nodes[_key(e['source'])],nodes[_key(e['target'])]]
         horizontal=(a[2]==3 and b[2]==1 and b[0]<=a[0]) or (a[2]==1 and b[2]==3 and b[0]>=a[0])
@@ -131,6 +187,9 @@ def export_pptx(d,path):
     def edge(e,origin):
         g=e['EdgeParams'];s=e['EdgeStyleParams'];x1,y1,i1=endpoint(e,'source');x2,y2,i2=endpoint(e,'target');id=nextid();mapping.append({'kind':'edge','id':e['id'],'object':id})
         x=min(x1,x2)-origin[0];y=min(y1,y2)-origin[1];dx=max(abs(x2-x1),.01);dy=max(abs(y2-y1),.01)
+        route=manual.get(_key(e['id']))
+        if _key(e['id']) in manual:
+            mapping[-1]['waypointGeometry']='native-orthogonal' if route else 'companion-only'
         if _key(e['id']) in detours:
             if i1 in (0,2):dx=max(dx,.25)
             else:dy=max(dy,.25)
@@ -151,6 +210,9 @@ def export_pptx(d,path):
             preset='bentConnector5';length,cross=(dy,dx) if backward_vertical else (dx,dy);stub=30/length*100000
             middle=-detours[_key(e['id'])][0]/cross*100000 if _key(e['id']) in detours else 50000
             adjust='<a:avLst>'+''.join('<a:gd name="'+name+'" fmla="val '+str(round(value))+'"/>' for name,value in [('adj1',-stub),('adj2',middle),('adj3',100000+stub)])+'</a:avLst>'
+        if route:
+            preset,values,_,_=route
+            adjust='<a:avLst>'+''.join(f'<a:gd name="adj{i}" fmla="val {round(value)}"/>' for i,value in enumerate(values,1))+'</a:avLst>'
         props=transform+'<a:prstGeom prst="'+preset+'">'+adjust+'</a:prstGeom><a:ln w="'+_emu(s['width'])+'">'+_fill(s['color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['dash']]+'"/>'+markers+'</a:ln>'
         result='<p:cxnSp>'+nv+'<p:spPr>'+props+'</p:spPr></p:cxnSp>'
         if e['label']:
@@ -174,7 +236,7 @@ def export_pptx(d,path):
     rootnv=_nv('grpSp',1,'')+'<p:grpSpPr/>'
     parts['ppt/slides/slide1.xml']=HEADER+f'<p:sld xmlns:a="{A}" xmlns:r="{R}" xmlns:p="{P}"><p:cSld name='+quoteattr(d['title'])+'><p:bg><p:bgPr>'+_fill(theme['background'])+'<a:effectLst/></p:bgPr></p:bg><p:spTree>'+rootnv+body+'</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>'
     parts['ppt/presentation.xml']=HEADER+f'<p:presentation xmlns:a="{A}" xmlns:r="{R}" xmlns:p="{P}"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst><p:sldSz cx="'+_emu(w)+'" cy="'+_emu(h)+'" type="custom"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>'
-    payload={'document':d,'objects':mapping,'units':'diagram pixels at 96dpi; 9525 EMU/pixel','limitations':'PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; native connector routes differ; custom ports use nearest native side; images stretched to bounds'}
+    payload={'document':d,'objects':mapping,'units':'diagram pixels at 96dpi; 9525 EMU/pixel','limitations':'PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; waypoints in representable orthogonal routes use editable presets; other pins stay in the companion; custom ports use nearest native side; images stretched to bounds'}
     parts['customXml/item1.xml']=HEADER+'<diagramengine xmlns="https://diagramengine.local/pptx/v1">'+escape(json.dumps(payload,ensure_ascii=True,allow_nan=False))+'</diagramengine>'
     overrides=['/ppt/presentation.xml','/ppt/slideMasters/slideMaster1.xml','/ppt/slideLayouts/slideLayout1.xml','/ppt/slides/slide1.xml','/ppt/theme/theme1.xml']
     types=['presentation','slideMaster','slideLayout','slide','theme'];content=['application/vnd.openxmlformats-officedocument.presentationml.'+v+'+xml' for v in types];content[0]='application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml';content[-1]='application/vnd.openxmlformats-officedocument.theme+xml'

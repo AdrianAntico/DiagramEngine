@@ -2,7 +2,7 @@
 from pathlib import Path
 from collections.abc import Mapping
 import json
-from typing import Any
+from typing import Annotated, Any
 from importlib.metadata import version
 from importlib.resources import files
 import diagramengine as de
@@ -37,10 +37,12 @@ def server(workspace):
     for name,fields in schema['params'].items():
         values={}
         for key,spec in fields.items():
-            typ={'number':StrictFloat,'integer':StrictInt,'boolean':StrictBool,'id':StrictStr|StrictInt}.get(spec['type'],StrictStr)
+            typ={'number':StrictFloat,'integer':StrictInt,'boolean':StrictBool,'id':StrictStr|StrictInt,'points':list[Annotated[list[StrictFloat|StrictInt],Field(min_length=2,max_length=2)]]}.get(spec['type'],StrictStr)
             if spec.get('choices'):typ=Literal[tuple(spec['choices'])]
             if spec.get('nullable'):typ=typ|None
             bounds={k:spec[v] for k,v in [('ge','min'),('le','max')] if v in spec}
+            if spec['type']=='points':
+                bounds.update(max_length=spec['max_items'],description='Ordered [x, y] pairs in diagram coordinates. Empty restores automatic routing.')
             values[key]=(typ,Field(... if (spec.get('required') or name=='Port' and key=='id') else spec.get('default'),**bounds))
         models[name]=create_model(name+'Input',__config__=ConfigDict(extra='forbid',strict=True),**values)
     def native_call(function,*args,**kwargs):

@@ -61,3 +61,6 @@
 .de-fit-status:not(:empty)+.de-hint{visibility:hidden}
 .de-incident-connections ul{list-style:none;margin:5px 0 0;padding:0}
 .de-incident-connections li{padding:5px 0;border-bottom:1px solid var(--de-line)}
+
+.de-waypoint{position:absolute;pointer-events:auto;touch-action:none;transform:translate(-50%,-50%);display:grid;place-items:center;width:26px;height:26px;padding:0;border:2px solid var(--de-selection);border-radius:50%;background:var(--de-bg);color:var(--de-ink);cursor:grab;font-size:11px;font-weight:700;z-index:2}
+.de-waypoint:active{cursor:grabbing}.de-waypoint:focus-visible{outline:2px solid var(--de-selection);outline-offset:2px}
