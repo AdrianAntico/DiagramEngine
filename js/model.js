@@ -2,7 +2,17 @@ import schema from '../schema.json';
 import dagre from '@dagrejs/dagre';
 import {getBezierPath,getSmoothStepPath,getStraightPath,Position} from '@xyflow/react';
 export {schema};
-export const clone=x=>structuredClone(x),key=x=>(typeof x==='number'?'n-':'s-')+String(x).split('').map(c=>c.charCodeAt(0).toString(16).padStart(4,'0')).join('');
+export const clone=x=>structuredClone(x);
+const asciiHex=Array.from({length:128},(_,i)=>i.toString(16).padStart(4,'0'));
+export function key(value){
+ const text=String(value);
+ let result=typeof value==='number'?'n-':'s-';
+ for(let i=0;i<text.length;i++){
+  const code=text.charCodeAt(i);
+  result+=asciiHex[code]??code.toString(16).padStart(4,'0');
+ }
+ return result;
+}
 export const fail=m=>{throw Error('DIAGRAMENGINE: '+m);};
 // Owned immutable values belong to this canonical model, never to a caller.
 // Weak caches certify only validated, frozen data and cannot retain dead diagrams.
@@ -18,7 +28,28 @@ export function projectionKey(records){
 function freezeOwned(value){if(value===null||typeof value!=='object'||ownedData.has(value))return value;let depth=0;for(const child of Object.values(value)){freezeOwned(child);depth=Math.max(depth,1+(child!==null&&typeof child==='object'?ownedDepth.get(child):0));}Object.freeze(value);ownedData.add(value);ownedDepth.set(value,depth);return value;}
 const priorChild=(previous,k)=>previous&&typeof previous==='object'&&Object.hasOwn(previous,k)?previous[k]:undefined;
 function detachOwned(value,previous){if(value===null||typeof value!=='object'||ownedData.has(value))return value;if(previous&&ownedData.has(previous)&&equalNative(value,previous))return previous;if(Array.isArray(value))return value.map((v,i)=>detachOwned(v,priorChild(previous,i)));return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,detachOwned(v,priorChild(previous,k))]));}
-export function immutableSnapshot(value,previous=null){if(ownedDocuments.has(value))return value;value=validate(value);const next=detachOwned(value,ownedDocuments.has(previous)?previous:null);freezeOwned(next);for(const n of next.nodes)ownedNodes.add(n);for(const e of next.edges)ownedEdges.add(e);ownedDocuments.add(next);wireLengths.set(next,wireLengths.get(value));return next;}
+function certifySnapshot(next,length){
+ freezeOwned(next);
+ for(const n of next.nodes)ownedNodes.add(n);
+ for(const e of next.edges)ownedEdges.add(e);
+ ownedDocuments.add(next);
+ wireLengths.set(next,length);
+ return next;
+}
+
+export function immutableSnapshot(value,previous=null){
+ if(ownedDocuments.has(value))return value;
+ value=validate(value);
+ return certifySnapshot(detachOwned(value,ownedDocuments.has(previous)?previous:null),wireLengths.get(value));
+}
+
+// The parsed graph has never been exposed to callers. Adopt it directly on
+// mount, or reconcile it with the prior snapshot when opening a new revision.
+export function parseSnapshot(text,previous=null){
+ const value=validateDocument(parseData(text),true);
+ const next=ownedDocuments.has(previous)?detachOwned(value,previous):value;
+ return certifySnapshot(next,wireLengths.get(value));
+}
 export function equalNative(a,b){if(Object.is(a,b))return true;if(a===null||b===null||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;const ak=Object.keys(a),bk=Object.keys(b);if(ak.length!==bk.length)return false;for(let i=0;i<ak.length;i++)if(ak[i]!==bk[i]||!equalNative(a[ak[i]],b[bk[i]]))return false;return true;}
 
 // JSON number text must retain IEEE-754 negative zero, including metadata.
@@ -28,9 +59,10 @@ export function stringifyData(value,space=0){data(value);const step=' '.repeat(M
 export const defaults=name=>Object.fromEntries(Object.entries(schema.params[name]).map(([k,v])=>[k,clone(v.default)]));
 const same=(a,b)=>key(a)===key(b);
 function id(x){if(typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/.test(x))return;if(typeof x==='number'&&Number.isSafeInteger(x))return;fail('Identity must be an ASCII identifier or safe integer');}
-function data(x,depth=0){if(x!==null&&typeof x==='object'&&ownedData.has(x)){if(depth+ownedDepth.get(x)>30)fail('Metadata nesting exceeds 30');return;}if(depth>30)fail('Metadata nesting exceeds 30');if(typeof x==='string'){if(x.includes(String.fromCharCode(0)))fail('NUL text is not portable to R');for(const c of x)if(c.length===1&&c.charCodeAt(0)>=0xd800&&c.charCodeAt(0)<=0xdfff)fail('Use well-formed Unicode text');return;}if(x===null||typeof x==='boolean')return;if(typeof x==='number'){if(!Number.isFinite(x)||Math.abs(x)>Number.MAX_SAFE_INTEGER)fail('Use exact strings for out-of-range metadata');return;}if(!x||typeof x!=='object'||(!Array.isArray(x)&&![Object.prototype,null].includes(Object.getPrototypeOf(x))))fail('Finite plain JSON data required');if(Object.getOwnPropertySymbols(x).length||Object.values(Object.getOwnPropertyDescriptors(x)).some(v=>v.get||v.set))fail('Accessor and symbol properties are not data-only JSON');if(Array.isArray(x)&&(Object.getPrototypeOf(x)!==Array.prototype||Object.getOwnPropertyNames(x).length!==x.length+1||Object.keys(x).some((k,i)=>k!==String(i))||Object.keys(x).length!==x.length))fail('Use dense plain JSON arrays without custom properties');for(const [k,v]of Object.entries(x)){data(k,depth+1);data(v,depth+1);}}
-export function record(v,name){const fields=schema.params[name];if(!v||Array.isArray(v)||Object.keys(v).sort().join()!==Object.keys(fields).sort().join())fail('Use complete '+name);
- for(const [k,s]of Object.entries(fields)){const x=v[k];if(x===null&&s.nullable)continue;let ok=false;
+function data(x,depth=0,parsed=false){if(x!==null&&typeof x==='object'&&ownedData.has(x)){if(depth+ownedDepth.get(x)>30)fail('Metadata nesting exceeds 30');return;}if(depth>30)fail('Metadata nesting exceeds 30');if(typeof x==='string'){if(x.includes(String.fromCharCode(0)))fail('NUL text is not portable to R');if(/[\uD800-\uDFFF]/u.test(x))fail('Use well-formed Unicode text');return;}if(x===null||typeof x==='boolean')return;if(typeof x==='number'){if(!Number.isFinite(x)||Math.abs(x)>Number.MAX_SAFE_INTEGER)fail('Use exact strings for out-of-range metadata');return;}if(parsed){if(Array.isArray(x)){for(const value of x)data(value,depth+1,true);}else for(const k of Object.keys(x)){data(k,depth+1,true);data(x[k],depth+1,true);}return;}if(!x||typeof x!=='object'||(!Array.isArray(x)&&![Object.prototype,null].includes(Object.getPrototypeOf(x))))fail('Finite plain JSON data required');if(Object.getOwnPropertySymbols(x).length||Object.values(Object.getOwnPropertyDescriptors(x)).some(v=>v.get||v.set))fail('Accessor and symbol properties are not data-only JSON');if(Array.isArray(x)&&(Object.getPrototypeOf(x)!==Array.prototype||Object.getOwnPropertyNames(x).length!==x.length+1||Object.keys(x).some((k,i)=>k!==String(i))||Object.keys(x).length!==x.length))fail('Use dense plain JSON arrays without custom properties');for(const [k,v]of Object.entries(x)){data(k,depth+1);data(v,depth+1);}}
+const parameterFields=Object.fromEntries(Object.entries(schema.params).map(([name,fields])=>[name,Object.entries(fields)]));
+export function record(v,name){const fields=parameterFields[name];if(!v||Array.isArray(v)||Object.keys(v).length!==fields.length)fail('Use complete '+name);
+ for(const [k,s]of fields){if(!Object.hasOwn(v,k))fail('Use complete '+name);const x=v[k];if(x===null&&s.nullable)continue;let ok=false;
  if(s.type==='id'){id(x);continue;}
  if(['string','port'].includes(s.type))ok=typeof x==='string'&&(s.type!=='port'||/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(x));
  if(s.type==='boolean')ok=typeof x==='boolean';
@@ -41,10 +73,11 @@ export function record(v,name){const fields=schema.params[name];if(!v||Array.isA
  if(!ok||(s.choices&&!s.choices.includes(x)))fail('Invalid '+name+'.'+k);
  }return v;
 }
-function fields(x,names){if(!x||Array.isArray(x)||Object.keys(x).sort().join()!==names.sort().join())fail('Malformed native record');}
+function fields(x,names){if(!x||Array.isArray(x)||(Object.keys(x).length!==names.length||names.some(name=>!Object.hasOwn(x,name))))fail('Malformed native record');}
 export function upgrade(d){if(d?.format==='DiagramEngine'&&d.version===1){d=clone(d);const additions={"NodeStyleParams": ["radius"], "ThemeParams": ["node_background", "selection_color"], "LayoutParams": ["fit_groups", "padding", "header"], "EditorParams": ["palette", "grid_visible", "guides"]};for(const [name,keys]of Object.entries(additions)){const records=name==='NodeStyleParams'?(Array.isArray(d.nodes)?d.nodes:[]).map(n=>n?.[name]):[d[name]];for(const value of records)if(value&&typeof value==='object'&&!Array.isArray(value))for(const k of keys)if(!(k in value))value[k]=clone(schema.params[name][k].default);}d.version=2;}if(d?.format==='DiagramEngine'&&d.version===2){d=clone(d);for(const e of Array.isArray(d.edges)?d.edges:[])if(e?.EdgeParams)for(const k of ['label_offset_x','label_offset_y'])if(!(k in e.EdgeParams))e.EdgeParams[k]=0;d.version=3;}if(d?.format==='DiagramEngine'&&d.version===3){d=clone(d);for(const n of d.nodes||[])if(n&&!Object.hasOwn(n,'NodeContentParams'))n.NodeContentParams=defaults('NodeContentParams');d.version=4;}if(d?.format==='DiagramEngine'&&d.version===4){d=clone(d);for(const n of d.nodes||[])if(Array.isArray(n?.ports))for(const p of n.ports)if(p&&typeof p==='object'&&!Array.isArray(p))for(const k of ['value_type','max_connections'])if(!(k in p))p[k]=clone(schema.params.Port[k].default);d.version=5;}return d;}
 
-export function validate(d){if(d&&ownedDocuments.has(d))return d;data(d);d=upgrade(d);fields(d,['format','version','id','title','nodes','edges','metadata','ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']);if(d.format!=='DiagramEngine'||d.version!==5)fail('Unsupported native diagram');id(d.id);if(typeof d.title!=='string'||!d.metadata||typeof d.metadata!=='object'||Array.isArray(d.metadata))fail('Title/metadata malformed');
+export function validate(d){return validateDocument(d,false);}
+function validateDocument(d,parsed){if(d&&ownedDocuments.has(d))return d;data(d,0,parsed);d=upgrade(d);fields(d,['format','version','id','title','nodes','edges','metadata','ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']);if(d.format!=='DiagramEngine'||d.version!==5)fail('Unsupported native diagram');id(d.id);if(typeof d.title!=='string'||!d.metadata||typeof d.metadata!=='object'||Array.isArray(d.metadata))fail('Title/metadata malformed');
  for(const n of ['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams'])record(d[n],n);
  if(!(d.InteractionParams.min_zoom<=d.ViewportParams.zoom&&d.InteractionParams.max_zoom>=d.ViewportParams.zoom))fail('Viewport outside interaction zoom range');
  if(!Array.isArray(d.nodes)||!Array.isArray(d.edges)||d.nodes.length>schema.limits.nodes||d.edges.length>schema.limits.edges)fail('Native graph size limit');
@@ -53,7 +86,7 @@ export function validate(d){if(d&&ownedDocuments.has(d))return d;data(d);d=upgra
  for(const n of d.nodes){let p=n.NodeParams.parent;const seen=new Set([key(n.id)]);while(p!==null){const k=key(p);if(!index.has(k)||index.get(k).NodeParams.shape!=='group')fail('Parent must identify a group');if(seen.has(k))fail('Container cycle');seen.add(k);p=index.get(k).NodeParams.parent;}}
  const ids=new Set();for(const e of d.edges){fields(e,['id','source','target','label','EdgeParams','EdgeStyleParams','metadata']);for(const k of ['id','source','target'])id(e[k]);if(ids.has(key(e.id)))fail('Duplicate edge identity');ids.add(key(e.id));if(typeof e.label!=='string'||!e.metadata||typeof e.metadata!=='object'||Array.isArray(e.metadata))fail('Invalid edge label/metadata');record(e.EdgeParams,'EdgeParams');record(e.EdgeStyleParams,'EdgeStyleParams');for(const role of ['source','target']){const n=index.get(key(e[role]));if(!n)fail(`Dangling edge endpoint: edge ${JSON.stringify(e.id)} ${role} ${JSON.stringify(e[role])} does not identify a node`);const name=e.EdgeParams[role+'_port'];if(name!==null){const p=n.ports.find(p=>p.id===name);if(!p||p.direction===(role==='source'?'input':'output'))fail('Unknown or incompatible endpoint port');}}}validatePortConnections(d,index);semanticEdges(d);wireLengths.set(d,wireLength);return d;
 }
-export function parseData(text){const value=JSON.parse(text),stack=[];for(const token of text.matchAll(/"(?:\\[\s\S]|[^"\\])*"|[{}\[\],:]/g)){const t=token[0];if(t==='{')stack.push({object:true,keys:new Set(),key:true});else if(t==='[')stack.push({object:false});else if(t==='}'||t===']')stack.pop();else if(t===','){if(stack.at(-1)?.object)stack.at(-1).key=true;}else if(t===':'){if(stack.at(-1)?.object)stack.at(-1).key=false;}else if(t.startsWith('"')&&stack.at(-1)?.object&&stack.at(-1).key){const k=JSON.parse(t),f=stack.at(-1);if(f.keys.has(k))fail('Duplicate JSON key');f.keys.add(k);f.key=false;}}return value;}
+export function parseData(text){const value=JSON.parse(text),stack=[];for(const token of text.matchAll(/"(?:\\[\s\S]|[^"\\])*"|[{}\[\],:]/g)){const t=token[0];if(t==='{')stack.push({object:true,keys:new Set(),key:true});else if(t==='[')stack.push({object:false});else if(t==='}'||t===']')stack.pop();else if(t===','){if(stack.at(-1)?.object)stack.at(-1).key=true;}else if(t===':'){if(stack.at(-1)?.object)stack.at(-1).key=false;}else if(t.startsWith('"')&&stack.at(-1)?.object&&stack.at(-1).key){const k=t.includes('\\')?JSON.parse(t):t.slice(1,-1),f=stack.at(-1);if(f.keys.has(k))fail('Duplicate JSON key');f.keys.add(k);f.key=false;}}return value;}
 export function parseJSON(text){return validate(parseData(text));}
 export function newNode(id,label='New step',x=0,y=0,shape='roundrect'){const g=defaults('NodeParams');Object.assign(g,{x,y,shape});if(shape==='group')Object.assign(g,{width:460,height:280});return {id,label,NodeParams:g,NodeStyleParams:defaults('NodeStyleParams'),ImageParams:defaults('ImageParams'),NodeContentParams:defaults('NodeContentParams'),ports:[],metadata:{}};}
 export function newEdge(id,source,target,source_port=null,target_port=null){const p=defaults('EdgeParams');Object.assign(p,{source_port,target_port});return {id,source,target,label:'',EdgeParams:p,EdgeStyleParams:defaults('EdgeStyleParams'),metadata:{}};}
@@ -227,7 +260,34 @@ export function edgePath(e,source,target,sameNode=false,context=null){
  const candidates=[];for(const x of xs)if(!(lane&&a[0]&&b[0]&&S.y===T.y))candidates.push([S,{x,y:S.y},{x,y:T.y},T]);for(const y of ys)if(!(lane&&a[1]&&b[1]&&S.x===T.x))candidates.push([S,{x:S.x,y},{x:T.x,y},T]);
  // Extra corner channels handle vertical/horizontal port combinations and backward links.
  for(const x of xs.slice(0,6))for(const y of ys.slice(0,6)){candidates.push([S,{x,y:S.y},{x,y},{x:T.x,y},T]);candidates.push([S,{x:S.x,y},{x,y},{x,y:T.y},T]);}
- let best=null;for(const inner of candidates){const points=[source,...inner,target].filter((p,i,all)=>!i||p.x!==all[i-1].x||p.y!==all[i-1].y);let collisions=0,length=0;for(let i=1;i<points.length;i++){const p=points[i-1],q=points[i];length+=Math.abs(p.x-q.x)+Math.abs(p.y-q.y);for(const r of context.query(Math.min(p.x,q.x),Math.min(p.y,q.y),Math.max(p.x,q.x),Math.max(p.y,q.y))){if(ignore.has(r.id))continue;if(i===1&&r.id===key(e.source)||i===points.length-1&&r.id===key(e.target))continue;if(hits(p,q,r))collisions++;}}const score=length+points.length*8;if(!best||collisions<best.collisions||collisions===best.collisions&&score<best.score)best={points,collisions,score,length};if(!lane&&!collisions&&length===Math.abs(source.x-target.x)+Math.abs(source.y-target.y))break;}
+ // The same channel segments recur across candidates. Cache exact collision
+ // counts, including the endpoint exemption for the first and last segments.
+ const segments=new Map(),sourceId=key(e.source),targetId=key(e.target);
+ const countSegment=(p,q,first,last)=>{
+  const k=[p.x,p.y,q.x,q.y,first,last].join('|');
+  if(segments.has(k))return segments.get(k);
+  let count=0;
+  for(const r of context.query(Math.min(p.x,q.x),Math.min(p.y,q.y),Math.max(p.x,q.x),Math.max(p.y,q.y))){
+   if(ignore.has(r.id)||(first&&r.id===sourceId)||(last&&r.id===targetId))continue;
+   if(hits(p,q,r))count++;
+  }
+  segments.set(k,count);
+  return count;
+ };
+ let best=null;
+ for(const inner of candidates){
+  const points=[source,...inner,target].filter((p,i,all)=>!i||p.x!==all[i-1].x||p.y!==all[i-1].y);
+  let collisions=0,length=0;
+  for(let i=1;i<points.length;i++){
+   const p=points[i-1],q=points[i];
+   length+=Math.abs(p.x-q.x)+Math.abs(p.y-q.y);
+   collisions+=countSegment(p,q,i===1,i===points.length-1);
+   if(best&&collisions>best.collisions)break;
+  }
+  const score=length+points.length*8;
+  if(!best||collisions<best.collisions||collisions===best.collisions&&score<best.score)best={points,collisions,score,length};
+  if(!lane&&!collisions&&length===Math.abs(source.x-target.x)+Math.abs(source.y-target.y))break;
+ }
  if(!best)return nativeEdgePath(e,source,target,false);
  let distance=best.length/2,x=source.x,y=source.y;for(let i=1;i<best.points.length;i++){const p=best.points[i-1],q=best.points[i],n=Math.abs(q.x-p.x)+Math.abs(q.y-p.y);if(distance<=n){const t=n?distance/n:0;x=p.x+(q.x-p.x)*t;y=p.y+(q.y-p.y)*t;break;}distance-=n;}
  const value=[best.points.map((p,i)=>(i?'L ':'M ')+p.x+','+p.y).join(' '),x,y,{collisions:best.collisions,points:best.points}];context.cache.set(e.id,{coordinates:cacheKey,path:value});return value;

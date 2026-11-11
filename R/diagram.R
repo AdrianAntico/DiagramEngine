@@ -234,9 +234,14 @@ Rename <- function(document,target,new_id,kind="node") {
  # at 17 significant digits; jsonlite's shorter numeric output is not substituted.
  records <- new.env(hash=TRUE,parent=emptyenv())
  strings <- new.env(hash=TRUE,parent=emptyenv())
- quote <- function(x){if(nchar(x,type="bytes")>1024L)return(as.character(jsonlite::toJSON(x,auto_unbox=TRUE)));k <- if(Encoding(x)=="UTF-8")paste0("u",paste(as.integer(charToRaw(enc2utf8(x))),collapse=",")) else paste0("s",x);v <- strings[[k]];if(is.null(v)){v <- as.character(jsonlite::toJSON(x,auto_unbox=TRUE));strings[[k]] <- v};v}
+ configurations <- names(.de_schema()$params)
+ slash <- intToUtf8(92)
+ quote <- function(x){
+  if(grepl("^[ -~]*\\z",x,perl=TRUE,useBytes=TRUE)&&!grepl('"',x,fixed=TRUE)&&!grepl(slash,x,fixed=TRUE))
+   return(paste0('"',x,'"'))
+if(nchar(x,type="bytes")>1024L)return(as.character(jsonlite::toJSON(x,auto_unbox=TRUE)));k <- if(Encoding(x)=="UTF-8")paste0("u",paste(as.integer(charToRaw(enc2utf8(x))),collapse=",")) else paste0("s",x);v <- strings[[k]];if(is.null(v)){v <- as.character(jsonlite::toJSON(x,auto_unbox=TRUE));strings[[k]] <- v};v}
  encode <- function(x,role=""){
-  cacheable <- role %in% names(.de_schema()$params)
+  cacheable <- role %in% configurations
   if(cacheable){previous <- records[[role]];if(!is.null(previous)&&identical(x,previous$value,num.eq=FALSE,single.NA=FALSE,attrib.as.set=FALSE))return(previous$json)}
   if(is.null(x))return("null")
   if(is.list(x)){n <- names(x);named <- !is.null(n);parts <- vapply(seq_along(x),function(i)paste0(if(named)paste0(quote(n[i]),":") else "",encode(x[[i]],if(named)n[i] else "")),character(1));json <- paste0(if(named)"{" else "[",paste(parts,collapse=","),if(named)"}" else "]");if(cacheable)records[[role]] <- list(value=x,json=json);return(json)}
@@ -294,7 +299,7 @@ Code <- function(document,language="r",mode="concise") {
  paste0(if(language=="python")"from diagramengine import *\n\ndiagram = " else paste0("library(DiagramEngine)\n\n",prelude,"diagram <- "),"Diagram(\n  ",paste(args,collapse=",\n  "),"\n)\n")
 }
 Assets <- function(){read <- function(name)paste(readLines(system.file("assets",name,package="DiagramEngine",mustWork=TRUE),encoding="UTF-8",warn=FALSE),collapse="\n");htmltools::HTML(paste0('<style data-diagramengine-assets="style">',read("style.css"),'</style><script data-diagramengine-assets="runtime">',gsub("</script",paste0("<",intToUtf8(92),"/script"),read("runtime.js"),fixed=TRUE),'</script>'))}
-Render <- function(document,assets=TRUE,mode="author"){if(!is.character(mode)||length(mode)!=1L||is.na(mode)||!mode %in% c("author","reader")).de_fail("mode must be author or reader");if(!is.logical(assets)||length(assets)!=1L||is.na(assets)).de_fail("assets must be boolean");raw <- gsub("<",paste0(intToUtf8(92),"u003c"),.de_json(Open(document)),fixed=TRUE);htmltools::HTML(paste0('<section class="diagramengine-embed">',if(assets)Assets() else "",'<div data-de-mount></div><script type="application/json" data-de-value>',raw,'</script><script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");if(!globalThis.DiagramEngineRuntime)throw Error("Load DiagramEngine Assets first");DiagramEngineRuntime.mount(w.querySelector("[data-de-mount]"),DiagramEngineRuntime.parseJSON(w.querySelector("[data-de-value]").textContent),{mode:',.de_json(mode),'});})();</script></section>'))}
+Render <- function(document,assets=TRUE,mode="author"){if(!is.character(mode)||length(mode)!=1L||is.na(mode)||!mode %in% c("author","reader")).de_fail("mode must be author or reader");if(!is.logical(assets)||length(assets)!=1L||is.na(assets)).de_fail("assets must be boolean");raw <- gsub("<",paste0(intToUtf8(92),"u003c"),.de_json(Open(document)),fixed=TRUE);htmltools::HTML(paste0('<section class="diagramengine-embed">',if(assets)Assets() else "",'<div data-de-mount></div><script type="application/json" data-de-value>',raw,'</script><script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");if(!globalThis.DiagramEngineRuntime)throw Error("Load DiagramEngine Assets first");DiagramEngineRuntime.mount(w.querySelector("[data-de-mount]"),w.querySelector("[data-de-value]").textContent,{mode:',.de_json(mode),'});})();</script></section>'))}
 Export <- function(document,path,format=NULL,mode="author",node="node",timeout=60) {
  if(!is.character(mode)||length(mode)!=1L||is.na(mode)||!mode %in% c("author","reader")).de_fail("mode must be author or reader")
  d <- Open(document);if(is.null(format))format <- tolower(tools::file_ext(path))

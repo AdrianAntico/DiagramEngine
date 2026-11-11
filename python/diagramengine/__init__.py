@@ -283,7 +283,7 @@ def Rename(document,target,new_id,kind='node'):
                 if _key(edge[role])==_key(target):edge[role]=new_id
     return _validate(d)
 def Save(document,path):
-    Path(path).write_text(json.dumps(Open(document),ensure_ascii=False,allow_nan=False,indent=2)+'\n',encoding='utf8');return str(path)
+    Path(path).write_text(json.dumps(Open(document),ensure_ascii=False,allow_nan=False,separators=(',',':'))+'\n',encoding='utf8');return str(path)
 def _upgrade(d):
     if isinstance(d,dict) and d.get('format')=='DiagramEngine' and d.get('version')==1:
         fields={'NodeStyleParams': ['radius'], 'ThemeParams': ['node_background', 'selection_color'], 'LayoutParams': ['fit_groups', 'padding', 'header'], 'EditorParams': ['palette', 'grid_visible', 'guides']}
@@ -389,7 +389,7 @@ def Render(document,assets=True,mode="author"):
     if mode not in ("author","reader"):_fail("mode must be author or reader")
     if type(assets) is not bool:_fail('assets must be boolean')
     raw=json.dumps(Open(document),ensure_ascii=True,allow_nan=False).replace('<','\\u003c')
-    return ComponentHTML('<section class="diagramengine-embed">'+(str(Assets()) if assets else '')+'<div data-de-mount></div><script type="application/json" data-de-value>'+raw+'</script><script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");if(!globalThis.DiagramEngineRuntime)throw Error("Load DiagramEngine Assets first");DiagramEngineRuntime.mount(w.querySelector("[data-de-mount]"),DiagramEngineRuntime.parseJSON(w.querySelector("[data-de-value]").textContent),{mode:'+json.dumps(mode)+'});})();</script></section>')
+    return ComponentHTML('<section class="diagramengine-embed">'+(str(Assets()) if assets else '')+'<div data-de-mount></div><script type="application/json" data-de-value>'+raw+'</script><script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");if(!globalThis.DiagramEngineRuntime)throw Error("Load DiagramEngine Assets first");DiagramEngineRuntime.mount(w.querySelector("[data-de-mount]"),w.querySelector("[data-de-value]").textContent,{mode:'+json.dumps(mode)+'});})();</script></section>')
 def Export(document,path,format=None,mode="author",node="node",timeout=60):
     """Export json, html, pptx, python/r, mermaid/mmd, dot or drawio/xml.
 

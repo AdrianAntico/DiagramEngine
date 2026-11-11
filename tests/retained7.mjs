@@ -2,6 +2,15 @@ import {build} from 'esbuild';import {writeFile}from'node:fs/promises';import os
 const built=await build({stdin:{contents:"export * from './js/model.js';export {makeStore} from './js/store.js';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false}),file=path.join(os.tmpdir(),'de-retained7-'+process.pid+'.mjs');await writeFile(file,built.outputFiles[0].text);const m=await import('file:///'+file.replaceAll('\\','/'));
 const source={format:'DiagramEngine',version:5,id:'retained7',title:'Supplied records',nodes:[m.newNode(1,'One',0,0),m.newNode('1','String one',250,0)],edges:[m.newEdge('edge',1,'1')],metadata:{ulp:1.0000000000000002,zero:'-0'},...Object.fromEntries(['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams'].map(n=>[n,m.defaults(n)]))};
 const native=m.clone(source),owned=m.immutableSnapshot(source);source.nodes[0].label='Caller mutation';assert.equal(owned.nodes[0].label,'One');assert(Object.isFrozen(owned.nodes[0].NodeParams));assert.throws(()=>{owned.nodes[0].label='mutate'});assert.equal(m.validate(owned),owned);
+const fromText=m.parseSnapshot(m.stringifyData(native));
+assert(m.equalNative(fromText,native));assert(Object.isFrozen(fromText.nodes[0].NodeParams));
+assert(m.equalNative(m.parseSnapshot(m.stringifyData(native),owned),owned));
+assert.throws(()=>m.parseSnapshot(m.stringifyData(native).replace('"version":5','"version":5,"ver'+String.fromCharCode(92)+'u0073ion":5')),/Duplicate JSON key/);
+for(const bad of ['1e999','"'+String.fromCharCode(92)+'ud800"']){
+ assert.throws(()=>m.parseSnapshot(m.stringifyData(native).replace('"zero":"-0"','"zero":'+bad)));
+}
+assert.equal(m.key('9A-'+String.fromCodePoint(0x1f310)),'s-00390041002dd83cdf10');
+
 const legacy=m.clone(native);legacy.version=3;for(const n of legacy.nodes)delete n.NodeContentParams;const upgraded=m.immutableSnapshot(legacy);assert.equal(upgraded.version,5);assert.equal(upgraded.nodes[0].NodeContentParams.kind,'plain');assert.equal(legacy.version,3);assert.equal(upgraded.metadata.ulp,native.metadata.ulp);
 const patch={target:1,metadata:{ulp:1.0000000000000002,items:[1,'1',null]}};const next=m.update(owned,patch);patch.metadata.items[0]='Changed outside';assert.equal(next.nodes[0].metadata.items[0],1);assert.equal(next.nodes[1],owned.nodes[1]);assert.equal(next.edges,owned.edges);assert.equal(next.nodes[0].NodeParams,owned.nodes[0].NodeParams);assert.equal(m.update(next,{target:1,label:next.nodes[0].label}),next);assert.equal(owned.metadata.ulp,1.0000000000000002);
 assert.throws(()=>m.update(next,{target:1,metadata:{date:new Date()}}),/plain JSON/);assert.throws(()=>m.update(next,{target:1,metadata:{map:new Map()}}),/plain JSON/);assert.throws(()=>m.update(next,{target:1,metadata:{bad:undefined}}),/JSON/);assert.throws(()=>m.update(next,{target:1,metadata:{bad:Infinity}}));assert.throws(()=>m.update(next,{target:1,unsupported:1}));assert.throws(()=>m.update(next,{target:'edge',kind:'edge',target_id:'absent'}),/Dangling/);
