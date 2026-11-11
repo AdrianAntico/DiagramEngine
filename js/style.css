@@ -55,7 +55,7 @@
 .de-app .de-context-menu button:hover,.de-app .de-context-menu button:focus-visible{background:var(--de-bg);border-color:var(--de-accent)}
 
 .de-explorer-endpoints{display:flex;flex-wrap:wrap;gap:6px;margin:5px 0}
-.de-explorer-endpoints button{flex:1 1 130px;min-width:0;text-align:left;overflow-wrap:anywhere}
+.de-explorer-endpoints button{flex:1 1 130px;min-width:0;text-align:left;white-space:normal;overflow-wrap:anywhere}
 .de-explorer-endpoints small{display:block}
 .de-fit-status:not(:empty){position:absolute;bottom:7px;left:54px;max-width:calc(100% - 64px);z-index:5;color:var(--de-ink);background:var(--de-node);border:1px solid var(--de-line);padding:4px 8px;border-radius:5px;font-size:11px;pointer-events:none}
 .de-fit-status:not(:empty)+.de-hint{visibility:hidden}
