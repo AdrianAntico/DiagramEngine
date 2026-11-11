@@ -91,7 +91,32 @@ function validateDocument(d,parsed){if(d&&ownedDocuments.has(d))return d;data(d,
  for(const n of d.nodes){let p=n.NodeParams.parent;const seen=new Set([key(n.id)]);while(p!==null){const k=key(p);if(!index.has(k)||index.get(k).NodeParams.shape!=='group')fail('Parent must identify a group');if(seen.has(k))fail('Container cycle');seen.add(k);p=index.get(k).NodeParams.parent;}}
  const ids=new Set();for(const e of d.edges){fields(e,['id','source','target','label','EdgeParams','EdgeStyleParams','metadata']);for(const k of ['id','source','target'])id(e[k]);if(ids.has(key(e.id)))fail('Duplicate edge identity');ids.add(key(e.id));if(typeof e.label!=='string'||!e.metadata||typeof e.metadata!=='object'||Array.isArray(e.metadata))fail('Invalid edge label/metadata');record(e.EdgeParams,'EdgeParams');record(e.EdgeStyleParams,'EdgeStyleParams');for(const role of ['source','target']){const n=index.get(key(e[role]));if(!n)fail(`Dangling edge endpoint: edge ${JSON.stringify(e.id)} ${role} ${JSON.stringify(e[role])} does not identify a node`);const name=e.EdgeParams[role+'_port'];if(name!==null){const p=n.ports.find(p=>p.id===name);if(!p||p.direction===(role==='source'?'input':'output'))fail('Unknown or incompatible endpoint port');}}}validatePortConnections(d,index);semanticEdges(d);wireLengths.set(d,wireLength);return d;
 }
-export function parseData(text){const value=JSON.parse(text),stack=[];for(const token of text.matchAll(/"(?:\\[\s\S]|[^"\\])*"|[{}\[\],:]/g)){const t=token[0];if(t==='{')stack.push({object:true,keys:new Set(),key:true});else if(t==='[')stack.push({object:false});else if(t==='}'||t===']')stack.pop();else if(t===','){if(stack.at(-1)?.object)stack.at(-1).key=true;}else if(t===':'){if(stack.at(-1)?.object)stack.at(-1).key=false;}else if(t.startsWith('"')&&stack.at(-1)?.object&&stack.at(-1).key){const k=t.includes('\\')?JSON.parse(t):t.slice(1,-1),f=stack.at(-1);if(f.keys.has(k))fail('Duplicate JSON key');f.keys.add(k);f.key=false;}}return value;}
+export function parseData(text){
+ if(typeof text!=='string')fail('Native JSON must be text');
+ // JSON.parse validates the grammar and owns all number conversion. This
+ // pass only checks object keys, including aliases created by escapes.
+ const value=JSON.parse(text),stack=[];
+ for(let i=0;i<text.length;i++){
+  const code=text.charCodeAt(i);
+  if(code===34){
+   const start=i++,frame=stack[stack.length-1];
+   let escaped=false;
+   for(;text.charCodeAt(i)!==34;i++)if(text.charCodeAt(i)===92){escaped=true;i++;}
+   if(frame?.key){
+    const key=escaped?JSON.parse(text.slice(start,i+1)):text.slice(start+1,i);
+    if(frame.keys.has(key))fail('Duplicate JSON key');
+    frame.keys.add(key);
+   }
+  }else if(code===123)stack.push({keys:new Set(),key:true});
+  else if(code===91)stack.push(null);
+  else if(code===125||code===93)stack.pop();
+  else if(code===44||code===58){
+   const frame=stack[stack.length-1];
+   if(frame)frame.key=code===44;
+  }
+ }
+ return value;
+}
 export function parseJSON(text){return validate(parseData(text));}
 export function newNode(id,label='New step',x=0,y=0,shape='roundrect'){const g=defaults('NodeParams');Object.assign(g,{x,y,shape});if(shape==='group')Object.assign(g,{width:460,height:280});return {id,label,NodeParams:g,NodeStyleParams:defaults('NodeStyleParams'),ImageParams:defaults('ImageParams'),NodeContentParams:defaults('NodeContentParams'),ports:[],metadata:{}};}
 export function newEdge(id,source,target,source_port=null,target_port=null){const p=defaults('EdgeParams');Object.assign(p,{source_port,target_port});return {id,source,target,label:'',EdgeParams:p,EdgeStyleParams:defaults('EdgeStyleParams'),metadata:{}};}

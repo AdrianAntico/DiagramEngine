@@ -10,3 +10,18 @@ console.log(JSON.stringify({numericSignedZero:true,positiveZero:true,ULP:true,li
 const big=m.clone(d);big.nodes=Array.from({length:150},(_,i)=>m.newNode('n'+i,'Node '+i,i*200,0));big.edges=[];for(const mode of ['concise','complete']){const source=m.code(big,'r',mode);assert(source.includes('diagram_nodes <- vector("list", 150)'));assert.equal((source.match(/diagram_nodes\[\[/g)||[]).length,150);}console.log('Large browser R code uses explicit incremental constructors PASS');
 
 let arrayCallbacks=0;class CustomArray extends Array{map(){arrayCallbacks++;return [];}}const custom=new CustomArray();custom.push(1);assert.throws(()=>m.stringifyData(custom),/plain JSON arrays/);assert.equal(arrayCallbacks,0);for(const bad of [Array(2),Object.assign([1],{extra:2})])assert.throws(()=>m.stringifyData(bad),/plain JSON arrays/);assert(m.equalNative(JSON.parse(m.stringifyData([-0,0,1.0000000000000002])),[-0,0,1.0000000000000002]));console.log(JSON.stringify({arraySubclassCodeNeverExecuted:true,sparseArraysRefuse:true,customArrayPropertiesRefuse:true,denseArraysExact:true}));
+
+const literalKeys=String.raw`{"meta":[{"a":[-0,0,1.0000000000000002,5e-324,9007199254740991]}],"}{":":,[]","quoted\"key":"backslash\\"}`;
+assert.deepEqual(m.parseData(literalKeys),JSON.parse(literalKeys));
+for(const duplicate of [
+ '{"a":1,"a":2}',
+ String.raw`{"a":1,"\u0061":2}`,
+ String.raw`{"inside":[{"a":1,"\u0061":2}]}`,
+ String.raw`{"quoted\"key":1,"quoted\u0022key":2}`,
+ '{"__proto__":1,"__proto__":2}'
+])assert.throws(()=>m.parseData(duplicate),/Duplicate JSON key/);
+let coercions=0;
+assert.throws(()=>m.parseData({toString(){coercions++;return '{}';}}),/must be text/);
+assert.equal(coercions,0);
+assert.throws(()=>m.parseData('{"a":'),SyntaxError);
+console.log('Exact native numbers, escaped duplicate keys and text-only parsing PASS');
