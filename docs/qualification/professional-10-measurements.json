@@ -1,0 +1,523 @@
+{
+  "browser": [
+    {
+      "file": "sequence",
+      "width": 1440,
+      "reorder": true,
+      "undoRedo": true,
+      "precision": true
+    },
+    {
+      "file": "sequence-r",
+      "width": 900,
+      "reorder": true,
+      "undoRedo": true,
+      "precision": true
+    },
+    {
+      "template": {
+        "svg": 3,
+        "dom": 3,
+        "refused": true,
+        "focus": "Diagram canvas"
+      },
+      "undo": true,
+      "phone": {
+        "overflow": false,
+        "reader": true
+      }
+    }
+  ],
+  "bench": [
+    {
+      "objects": 25,
+      "repeat": 0,
+      "reorder": 7.300000004470348,
+      "undo": 3.5
+    },
+    {
+      "objects": 25,
+      "repeat": 1,
+      "reorder": 3.600000001490116,
+      "undo": 7
+    },
+    {
+      "objects": 25,
+      "repeat": 2,
+      "reorder": 4.699999995529652,
+      "undo": 11.299999997019768
+    },
+    {
+      "objects": 25,
+      "repeat": 3,
+      "reorder": 4.600000001490116,
+      "undo": 11.399999998509884
+    },
+    {
+      "objects": 25,
+      "repeat": 4,
+      "reorder": 5,
+      "undo": 10.900000005960464
+    },
+    {
+      "objects": 25,
+      "repeat": 5,
+      "reorder": 4.600000001490116,
+      "undo": 11.5
+    },
+    {
+      "objects": 25,
+      "repeat": 6,
+      "reorder": 4.300000004470348,
+      "undo": 11.700000002980232
+    },
+    {
+      "objects": 25,
+      "repeat": 7,
+      "reorder": 3.899999998509884,
+      "undo": 12.299999997019768
+    },
+    {
+      "objects": 60,
+      "repeat": 0,
+      "reorder": 8.400000005960464,
+      "undo": 3.7999999970197678
+    },
+    {
+      "objects": 60,
+      "repeat": 1,
+      "reorder": 5.200000002980232,
+      "undo": 4.100000001490116
+    },
+    {
+      "objects": 60,
+      "repeat": 2,
+      "reorder": 5.199999995529652,
+      "undo": 4.799999997019768
+    },
+    {
+      "objects": 60,
+      "repeat": 3,
+      "reorder": 5.700000002980232,
+      "undo": 6.600000001490116
+    },
+    {
+      "objects": 60,
+      "repeat": 4,
+      "reorder": 4.9000000059604645,
+      "undo": 10.399999998509884
+    },
+    {
+      "objects": 60,
+      "repeat": 5,
+      "reorder": 4.699999995529652,
+      "undo": 11.099999994039536
+    },
+    {
+      "objects": 60,
+      "repeat": 6,
+      "reorder": 4.5,
+      "undo": 11
+    },
+    {
+      "objects": 60,
+      "repeat": 7,
+      "reorder": 4.4000000059604645,
+      "undo": 11.700000002980232
+    },
+    {
+      "objects": 100,
+      "repeat": 0,
+      "reorder": 9.699999995529652,
+      "undo": 3.8000000044703484
+    },
+    {
+      "objects": 100,
+      "repeat": 1,
+      "reorder": 6,
+      "undo": 4.0999999940395355
+    },
+    {
+      "objects": 100,
+      "repeat": 2,
+      "reorder": 6.299999997019768,
+      "undo": 4.600000001490116
+    },
+    {
+      "objects": 100,
+      "repeat": 3,
+      "reorder": 5.799999997019768,
+      "undo": 6.5
+    },
+    {
+      "objects": 100,
+      "repeat": 4,
+      "reorder": 5.800000004470348,
+      "undo": 9.200000002980232
+    },
+    {
+      "objects": 100,
+      "repeat": 5,
+      "reorder": 5.600000001490116,
+      "undo": 9.5
+    },
+    {
+      "objects": 100,
+      "repeat": 6,
+      "reorder": 6,
+      "undo": 9.299999997019768
+    },
+    {
+      "objects": 100,
+      "repeat": 7,
+      "reorder": 5.199999995529652,
+      "undo": 10.300000004470348
+    },
+    {
+      "objects": 250,
+      "repeat": 0,
+      "reorder": 14.599999994039536,
+      "undo": 8.599999994039536
+    },
+    {
+      "objects": 250,
+      "repeat": 1,
+      "reorder": 10.100000001490116,
+      "undo": 5.5
+    },
+    {
+      "objects": 250,
+      "repeat": 2,
+      "reorder": 9.399999998509884,
+      "undo": 7.600000001490116
+    },
+    {
+      "objects": 250,
+      "repeat": 3,
+      "reorder": 9.399999998509884,
+      "undo": 4.799999997019768
+    },
+    {
+      "objects": 250,
+      "repeat": 4,
+      "reorder": 8.5,
+      "undo": 4.5
+    },
+    {
+      "objects": 250,
+      "repeat": 5,
+      "reorder": 10.399999998509884,
+      "undo": 4.799999997019768
+    },
+    {
+      "objects": 250,
+      "repeat": 6,
+      "reorder": 10.099999994039536,
+      "undo": 4.5999999940395355
+    },
+    {
+      "objects": 250,
+      "repeat": 7,
+      "reorder": 10.199999995529652,
+      "undo": 3.899999998509884
+    },
+    {
+      "objects": 500,
+      "repeat": 0,
+      "reorder": 25.899999998509884,
+      "undo": 11.299999997019768
+    },
+    {
+      "objects": 500,
+      "repeat": 1,
+      "reorder": 16,
+      "undo": 8.199999995529652
+    },
+    {
+      "objects": 500,
+      "repeat": 2,
+      "reorder": 16.100000001490116,
+      "undo": 7.4000000059604645
+    },
+    {
+      "objects": 500,
+      "repeat": 3,
+      "reorder": 23.799999997019768,
+      "undo": 9
+    },
+    {
+      "objects": 500,
+      "repeat": 4,
+      "reorder": 26,
+      "undo": 8.399999998509884
+    },
+    {
+      "objects": 500,
+      "repeat": 5,
+      "reorder": 13.900000005960464,
+      "undo": 5.5999999940395355
+    },
+    {
+      "objects": 500,
+      "repeat": 6,
+      "reorder": 14.199999995529652,
+      "undo": 6
+    },
+    {
+      "objects": 500,
+      "repeat": 7,
+      "reorder": 16.30000000447035,
+      "undo": 6.300000004470348
+    },
+    {
+      "objects": 1000,
+      "repeat": 0,
+      "reorder": 35.70000000298023,
+      "undo": 14.799999997019768
+    },
+    {
+      "objects": 1000,
+      "repeat": 1,
+      "reorder": 29.600000001490116,
+      "undo": 13.200000002980232
+    },
+    {
+      "objects": 1000,
+      "repeat": 2,
+      "reorder": 28,
+      "undo": 11.399999998509884
+    },
+    {
+      "objects": 1000,
+      "repeat": 3,
+      "reorder": 27.299999997019768,
+      "undo": 9
+    },
+    {
+      "objects": 1000,
+      "repeat": 4,
+      "reorder": 27,
+      "undo": 9.600000001490116
+    },
+    {
+      "objects": 1000,
+      "repeat": 5,
+      "reorder": 27,
+      "undo": 9.100000001490116
+    },
+    {
+      "objects": 1000,
+      "repeat": 6,
+      "reorder": 24.600000001490116,
+      "undo": 10.100000001490116
+    },
+    {
+      "objects": 1000,
+      "repeat": 7,
+      "reorder": 24.30000000447035,
+      "undo": 8.899999998509884
+    }
+  ],
+  "office": [
+    {
+      "name": "pipeline-python",
+      "attachedNativeConnectors": 3,
+      "textObjects": 4,
+      "groups": 0,
+      "nativeTextEdited": true,
+      "nativeFillEdited": true,
+      "nativeGroupMoved": false,
+      "actualOfficeRender": true,
+      "originalCanonicalCompanionUnmodified": true
+    },
+    {
+      "name": "pipeline-r",
+      "attachedNativeConnectors": 3,
+      "textObjects": 4,
+      "groups": 0,
+      "nativeTextEdited": true,
+      "nativeFillEdited": true,
+      "nativeGroupMoved": false,
+      "actualOfficeRender": true,
+      "originalCanonicalCompanionUnmodified": true
+    },
+    {
+      "name": "reordered-python",
+      "attachedNativeConnectors": 4,
+      "textObjects": 7,
+      "groups": 1,
+      "nativeTextEdited": true,
+      "nativeFillEdited": true,
+      "nativeGroupMoved": true,
+      "actualOfficeRender": true,
+      "originalCanonicalCompanionUnmodified": true
+    },
+    {
+      "name": "reordered-r",
+      "attachedNativeConnectors": 4,
+      "textObjects": 7,
+      "groups": 1,
+      "nativeTextEdited": true,
+      "nativeFillEdited": true,
+      "nativeGroupMoved": true,
+      "actualOfficeRender": true,
+      "originalCanonicalCompanionUnmodified": true
+    }
+  ],
+  "officePresets": {
+    "python": [
+      "can",
+      "roundRect",
+      "can",
+      "flowChartDocument",
+      "bentConnector3",
+      "bentConnector3",
+      "bentConnector3"
+    ],
+    "r": [
+      "can",
+      "roundRect",
+      "can",
+      "flowChartDocument",
+      "bentConnector3",
+      "bentConnector3",
+      "bentConnector3"
+    ]
+  },
+  "screenshots": {
+    "docs/images/process-reorder-before.png": "43cc0754ccddfba19a34a5e549614e6236b19a490a5e04adccb9671d53d1103a",
+    "docs/images/process-reorder-after.png": "a7f441d0baa89f9f3a75a719345565f64d9e8afffabf687624b896707a40c935",
+    "docs/images/template-pipeline.png": "fdcf1c923dd91436161128b200da796b853f6669eabb45249bf3bd08c8b73e44",
+    "docs/images/template-approval.png": "7bcee85f868d2569670320d86c4388a2e657cffbded3f999c218636ec0cef243",
+    "docs/images/template-experiment.png": "1ec005a0801eccbea737b0e2a89eafa21020627472341f34ff6fc957e9166601",
+    "docs/images/template-pipeline-phone.png": "7f61864b46b21ee0f502dc11d56e11475879861a09e4b8ff9883b468fbe7ca4f"
+  },
+  "package": {
+    "powerPointTemplate": "6f3016c63767fd825552de01e2969473f136479d63e0bc7c1121a3720afadd58",
+    "pythonFiles": [
+      {
+        "path": "__init__.py",
+        "source": "d3910aab44610e7228b401b33cd9243d9301b07e025269c06475ddf10dfe76a9",
+        "wheel": "d3910aab44610e7228b401b33cd9243d9301b07e025269c06475ddf10dfe76a9",
+        "installed": "d3910aab44610e7228b401b33cd9243d9301b07e025269c06475ddf10dfe76a9"
+      },
+      {
+        "path": "__main__.py",
+        "source": "83ef798a7f0bfda10f205f5ce9ac331e9ff27e99ec462ed9b5e32f2f32cd38fc",
+        "wheel": "83ef798a7f0bfda10f205f5ce9ac331e9ff27e99ec462ed9b5e32f2f32cd38fc",
+        "installed": "83ef798a7f0bfda10f205f5ce9ac331e9ff27e99ec462ed9b5e32f2f32cd38fc"
+      },
+      {
+        "path": "agent.py",
+        "source": "dfa6fec2f780bd17091a13251341f6fa5a0a712a31d25c2b1fc5862230ca9880",
+        "wheel": "dfa6fec2f780bd17091a13251341f6fa5a0a712a31d25c2b1fc5862230ca9880",
+        "installed": "dfa6fec2f780bd17091a13251341f6fa5a0a712a31d25c2b1fc5862230ca9880"
+      },
+      {
+        "path": "assets/kernel.mjs",
+        "source": "18553c281ba184d5e97600fda1e6a51e1757fa9118d5efc534132aaee871ed51",
+        "wheel": "18553c281ba184d5e97600fda1e6a51e1757fa9118d5efc534132aaee871ed51",
+        "installed": "18553c281ba184d5e97600fda1e6a51e1757fa9118d5efc534132aaee871ed51"
+      },
+      {
+        "path": "assets/pptx/template.json",
+        "source": "6f3016c63767fd825552de01e2969473f136479d63e0bc7c1121a3720afadd58",
+        "wheel": "6f3016c63767fd825552de01e2969473f136479d63e0bc7c1121a3720afadd58",
+        "installed": "6f3016c63767fd825552de01e2969473f136479d63e0bc7c1121a3720afadd58"
+      },
+      {
+        "path": "assets/runtime.js",
+        "source": "52dba42aa2568c40fcd756e5b069ea1364cd2f4492f61e1a9795489015e0a75d",
+        "wheel": "52dba42aa2568c40fcd756e5b069ea1364cd2f4492f61e1a9795489015e0a75d",
+        "installed": "52dba42aa2568c40fcd756e5b069ea1364cd2f4492f61e1a9795489015e0a75d"
+      },
+      {
+        "path": "assets/schema.json",
+        "source": "d034e1e90b76b47d439fd1ee1c937d47b4cd1038b50e0cdf65411eb5ec1fe00b",
+        "wheel": "d034e1e90b76b47d439fd1ee1c937d47b4cd1038b50e0cdf65411eb5ec1fe00b",
+        "installed": "d034e1e90b76b47d439fd1ee1c937d47b4cd1038b50e0cdf65411eb5ec1fe00b"
+      },
+      {
+        "path": "assets/style.css",
+        "source": "2844f860e198d3979019e2cf1d93b57b5eacbfcf99bcee08dad94e899ba1192c",
+        "wheel": "2844f860e198d3979019e2cf1d93b57b5eacbfcf99bcee08dad94e899ba1192c",
+        "installed": "2844f860e198d3979019e2cf1d93b57b5eacbfcf99bcee08dad94e899ba1192c"
+      },
+      {
+        "path": "assets/THIRD-PARTY-NOTICES.txt",
+        "source": "4f14d7faa108294f5d6a5cd9c6e48a94c4b21b0f6119c9c3514b8d38c17c341a",
+        "wheel": "4f14d7faa108294f5d6a5cd9c6e48a94c4b21b0f6119c9c3514b8d38c17c341a",
+        "installed": "4f14d7faa108294f5d6a5cd9c6e48a94c4b21b0f6119c9c3514b8d38c17c341a"
+      },
+      {
+        "path": "params.py",
+        "source": "d236f1c4a9fd9c2f4e5a1fa0960cd4b39526c5db7a19063656907429e9f5d6bf",
+        "wheel": "d236f1c4a9fd9c2f4e5a1fa0960cd4b39526c5db7a19063656907429e9f5d6bf",
+        "installed": "d236f1c4a9fd9c2f4e5a1fa0960cd4b39526c5db7a19063656907429e9f5d6bf"
+      },
+      {
+        "path": "pptx.py",
+        "source": "934305db0f679772549c667a687a6c8dd191929499b480ed414b6380ab79bf7c",
+        "wheel": "934305db0f679772549c667a687a6c8dd191929499b480ed414b6380ab79bf7c",
+        "installed": "934305db0f679772549c667a687a6c8dd191929499b480ed414b6380ab79bf7c"
+      }
+    ],
+    "count": 11,
+    "pairedRAndPythonAssets": [
+      {
+        "name": "kernel.mjs",
+        "sha256": "18553c281ba184d5e97600fda1e6a51e1757fa9118d5efc534132aaee871ed51"
+      },
+      {
+        "name": "runtime.js",
+        "sha256": "52dba42aa2568c40fcd756e5b069ea1364cd2f4492f61e1a9795489015e0a75d"
+      },
+      {
+        "name": "schema.json",
+        "sha256": "d034e1e90b76b47d439fd1ee1c937d47b4cd1038b50e0cdf65411eb5ec1fe00b"
+      },
+      {
+        "name": "style.css",
+        "sha256": "2844f860e198d3979019e2cf1d93b57b5eacbfcf99bcee08dad94e899ba1192c"
+      },
+      {
+        "name": "THIRD-PARTY-NOTICES.txt",
+        "sha256": "4f14d7faa108294f5d6a5cd9c6e48a94c4b21b0f6119c9c3514b8d38c17c341a"
+      }
+    ],
+    "schemaTopLevelEqual": true,
+    "publicOperations": {
+      "NodeParams": "(x: float | None = None, y: float | None = None, width: float = 180, height: float = 90, shape: Literal['rectangle', 'roundrect', 'ellipse', 'diamond', 'document', 'database', 'note', 'group', 'image'] = 'roundrect', parent: str | int | None = None, z_index: int = 0) -> None",
+      "NodeStyleParams": "(fill: str | None = None, color: str | None = None, border_color: str | None = None, border_width: float = 1.5, border_style: Literal['solid', 'dashed', 'dotted'] = 'solid', font_size: float = 14, font_family: str | None = None, font_weight: int = 600, opacity: float = 1, shadow: bool = True, radius: float = 12) -> None",
+      "EdgeParams": "(direction: Literal['directed', 'undirected', 'bidirectional'] = 'directed', routing: Literal['curve', 'straight', 'orthogonal'] = 'curve', arrowhead: Literal['triangle', 'arrow', 'circle', 'none'] = 'triangle', arrow_size: float = 8, source_port: str | None = None, target_port: str | None = None, z_index: int = 0, label_offset_x: float = 0, label_offset_y: float = 0) -> None",
+      "EdgeStyleParams": "(color: str | None = None, width: float = 2, dash: Literal['solid', 'dashed', 'dotted'] = 'solid', font_size: float = 12, font_family: str | None = None, opacity: float = 1) -> None",
+      "ImageParams": "(src: str = '', alt: str = '', fit: Literal['contain', 'cover'] = 'contain') -> None",
+      "Port": "(id: str, side: Literal['left', 'right', 'top', 'bottom'] = 'right', offset: float = 0.5, label: str = '', direction: Literal['input', 'output', 'both'] = 'both', value_type: str = '', max_connections: int | None = None) -> None",
+      "ThemeParams": "(mode: Literal['paper', 'ink'] = 'paper', accent: str | None = None, background: str | None = None, foreground: str | None = None, muted: str | None = None, grid_color: str | None = None, font_family: str = 'Inter,system-ui,sans-serif', node_background: str | None = None, selection_color: str | None = None) -> None",
+      "LayoutParams": "(algorithm: Literal['dagre', 'grid', 'elk-layered'] = 'dagre', direction: Literal['LR', 'TB', 'RL', 'BT'] = 'LR', gap: float = 40, rank_gap: float = 80, columns: int = 3, snap: bool = True, grid: float = 20, fit_groups: bool = True, padding: float = 28, header: float = 40) -> None",
+      "EditorParams": "(editable: bool = True, toolbar: bool = True, inspector: bool = True, minimap: bool = True, height: int = 680, palette: bool = True, grid_visible: bool = True, guides: bool = True) -> None",
+      "InteractionParams": "(min_zoom: float = 0.15, max_zoom: float = 3, pan: bool = True, selection: bool = True, connectable: bool = True) -> None",
+      "ViewportParams": "(x: float = 0, y: float = 0, zoom: float = 1) -> None",
+      "NodeContentParams": "(kind: Literal['plain', 'uml-class', 'uml-component', 'erd-entity', 'service', 'bpmn-task', 'bpmn-start', 'bpmn-end', 'bpmn-gateway'] = 'plain', details: str = '', footer: str = '', stereotype: str = '') -> None",
+      "Node": "(id, label='', NodeParams=None, NodeStyleParams=None, ImageParams=None, NodeContentParams=None, ports=(), metadata=None)",
+      "Edge": "(id, source, target, label='', EdgeParams=None, EdgeStyleParams=None, metadata=None)",
+      "Diagram": "(nodes=(), edges=(), id=None, title='Untitled diagram', ThemeParams=None, LayoutParams=None, EditorParams=None, InteractionParams=None, ViewportParams=None, metadata=None)",
+      "Update": "(document, target=None, kind='node', label=None, title=None, source_id=None, target_id=None, NodeParams=None, NodeStyleParams=None, ImageParams=None, NodeContentParams=None, ports=None, EdgeParams=None, EdgeStyleParams=None, metadata=None, nodes=None, edges=None, remove_nodes=(), remove_edges=(), cascade=False, ThemeParams=None, LayoutParams=None, EditorParams=None, InteractionParams=None, ViewportParams=None)",
+      "Rename": "(document, target, new_id, kind='node')",
+      "Inspect": "(document, target=None, kind='node')",
+      "Save": "(document, path)",
+      "Open": "(source)",
+      "Code": "(document, language='python', mode='concise')",
+      "Render": "(document, assets=True, mode='author')",
+      "Assets": "()",
+      "Export": "(document, path, format=None, mode='author', node='node', timeout=60)",
+      "Arrange": "(document, ids=None, fixed=(), LayoutParams=None, node='node', timeout=60)",
+      "InsertStep": "(document, connection, step, next_id, input_port=None, output_port=None, node='node', timeout=60, *, make_room=False)",
+      "ReplaceShape": "(document, node_id, shape, node='node', timeout=60)",
+      "ReorderStep": "(document, node_id, direction, node='node', timeout=60)",
+      "Template": "(name, title=None, ThemeParams=None, id=None, node='node', timeout=60)",
+      "RemoveStep": "(document, node_id, node='node', timeout=60)",
+      "Import": "(path, format=None, preserve=True, node='node', timeout=60)"
+    }
+  }
+}

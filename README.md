@@ -175,6 +175,10 @@ Export(diagram, "reader.html", mode = "reader")
 
 In an empty editor, choose **Start from template** to open an editable approval workflow, prepared-data pipeline, or grouped experiment. Each starter includes ordinary nodes and connections. Undo restores the empty diagram. The pipeline uses the new **Database** and **Document** stencils, which are also available in the shape palette.
 
+![Prepared-data pipeline with editable database and document shapes](docs/images/template-pipeline.png)
+
+[Approval starter](docs/images/template-approval.png) ? [Grouped experiment](docs/images/template-experiment.png) ? [Phone reader](docs/images/template-pipeline-phone.png) ? [Qualification report](docs/qualification/PROFESSIONAL-10.md)
+
 <details>
 <summary>Python ? customize the pipeline and export editable PowerPoint</summary>
 
