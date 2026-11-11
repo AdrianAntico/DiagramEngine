@@ -113,9 +113,10 @@ def _table(values,kind):
 def _positions(d,old=None):
     old={_key(n['id']):n for n in (old or {}).get('nodes',[])}
     for i,n in enumerate(d['nodes']):
-        g=n['NodeParams'];previous=old.get(_key(n['id']))
+        g=n['NodeParams']
         if (g['x'] is None)!=(g['y'] is None):_fail('Supply both x and y, or omit both')
         if g['x'] is None:
+            previous=old.get(_key(n['id']))
             if previous:g['x'],g['y']=previous['NodeParams']['x'],previous['NodeParams']['y']
             else:g['x'],g['y']=(i%d['LayoutParams']['columns'])*220,(i//d['LayoutParams']['columns'])*150
     return d
@@ -151,6 +152,17 @@ def _validate_and_measure(d):
     # json.dumps escapes non-ASCII, so text length is also encoded byte length.
     wire_size=len(json.dumps(d,allow_nan=False))
     _check_native_size(wire_size)
+    checked_records={}
+    def check_record(value,name):
+        previous=checked_records.get(name)
+        if (type(value) is dict and previous is not None and value==previous
+                and all(type(item) is type(previous[key]) for key,item in value.items())):
+            return
+        _record(value,name)
+        if type(value) is dict and all(type(key) is str and type(item) in (str,int,float,bool,type(None))
+                                       for key,item in value.items()):
+            checked_records[name]=value
+
     index={}
     for n in d['nodes']:
         if not isinstance(n,dict) or set(n)!={'id','label','NodeParams','NodeStyleParams','ImageParams','NodeContentParams','ports','metadata'}:_fail('Invalid native node')
@@ -158,7 +170,7 @@ def _validate_and_measure(d):
         if k in index:_fail('Duplicate node identity')
         index[k]=n
         if not isinstance(n['label'],str) or not isinstance(n['metadata'],dict) or not isinstance(n['ports'],list):_fail('Invalid node label, ports or metadata')
-        for name in ['NodeParams','NodeStyleParams','ImageParams','NodeContentParams']:_record(n[name],name)
+        for name in ['NodeParams','NodeStyleParams','ImageParams','NodeContentParams']:check_record(n[name],name)
         _semantic_node(n)
         if n['NodeParams']['x'] is None or n['NodeParams']['y'] is None:_fail('Persisted coordinates must be resolved')
         seen=set()
@@ -181,7 +193,7 @@ def _validate_and_measure(d):
         if k in edges:_fail('Duplicate edge identity')
         edges.add(k)
         if not isinstance(edge['label'],str) or not isinstance(edge['metadata'],dict):_fail('Invalid edge label or metadata')
-        for name in ['EdgeParams','EdgeStyleParams']:_record(edge[name],name)
+        for name in ['EdgeParams','EdgeStyleParams']:check_record(edge[name],name)
         for role in ['source','target']:
             if _key(edge[role]) not in index:
                 _fail(f"Dangling edge endpoint: edge {json.dumps(edge['id'])} {role} {json.dumps(edge[role])} does not identify a node")
@@ -230,7 +242,7 @@ def Update(document,target=None,kind='node',label=None,title=None,source_id=None
             _check_native_size(wire_size+len(json.dumps(label))-len(json.dumps(item['label'])))
             item['label']=label
             return d
-        before=deepcopy(d)
+        before={'nodes':[dict(item)]} if kind=='node' and NodeParams is not None else None
         allowed=['NodeParams','NodeStyleParams','ImageParams','NodeContentParams'] if kind=='node' else ['EdgeParams','EdgeStyleParams']
         for name,value in configs.items():
             if value is not None:
@@ -248,7 +260,7 @@ def Update(document,target=None,kind='node',label=None,title=None,source_id=None
         if not any(v is not None for v in [label,ports,metadata,source_id,target_id,*configs.values()]):_fail('Specify a targeted property')
     else:
         if any(v is not None for v in [label,ports,source_id,target_id,*configs.values()]):_fail('Specify a target for node/edge properties')
-        before=deepcopy(d)
+        before=None
         if title is not None:d['title']=title
         for name,value in globalsup.items():
             if value is not None:d[name]=_config(value,name)

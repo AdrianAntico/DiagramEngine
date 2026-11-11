@@ -18,11 +18,16 @@ export const fail=m=>{throw Error('DIAGRAMENGINE: '+m);};
 // Weak caches certify only validated, frozen data and cannot retain dead diagrams.
 const ownedDocuments=new WeakSet(),ownedData=new WeakSet(),ownedDepth=new WeakMap(),ownedNodes=new WeakSet(),ownedEdges=new WeakSet();
 const wireLengths=new WeakMap(),maxWireLength=schema.limits.native_json_units;
-const projectionKeys=new WeakMap();
+const projectionKeys=new WeakMap(),nodeOrderKeys=new WeakMap();
 // Presentation-only edits preserve the React Flow geometry projection.
 export function projectionKey(records){
  let token=projectionKeys.get(records);
  if(!token){token={};projectionKeys.set(records,token);}
+ return token;
+}
+export function nodeOrderKey(nodes){
+ let token=nodeOrderKeys.get(nodes);
+ if(!token){token={};nodeOrderKeys.set(nodes,token);}
  return token;
 }
 function freezeOwned(value){if(value===null||typeof value!=='object'||ownedData.has(value))return value;let depth=0;for(const child of Object.values(value)){freezeOwned(child);depth=Math.max(depth,1+(child!==null&&typeof child==='object'?ownedDepth.get(child):0));}Object.freeze(value);ownedData.add(value);ownedDepth.set(value,depth);return value;}
@@ -112,6 +117,7 @@ function updateOwnedPresentation(doc,collection,index,values){
  const items=doc[collection].slice();
  items[index]=freezeOwned(edited);
  projectionKeys.set(items,projectionKey(doc[collection]));
+ if(collection==='nodes')nodeOrderKeys.set(items,nodeOrderKey(doc.nodes));
  const next=freezeOwned({...doc,[collection]:items});
  (collection==='nodes'?ownedNodes:ownedEdges).add(edited);
  ownedDocuments.add(next);wireLengths.set(next,length);
@@ -126,9 +132,9 @@ export function moveOwnedNodes(doc,positions){
  for(let i=0;i<doc.nodes.length;i++){
   const node=doc.nodes[i],position=positions.get(key(node.id));
   if(!position)continue;
-  const geometry=node.NodeParams,{x,y}=position;
-  if(Object.is(x,geometry.x)&&Object.is(y,geometry.y))continue;
-  const next={...geometry,x,y};
+  const geometry=node.NodeParams,{x,y,width=geometry.width,height=geometry.height}=position;
+  if(Object.is(x,geometry.x)&&Object.is(y,geometry.y)&&Object.is(width,geometry.width)&&Object.is(height,geometry.height))continue;
+  const next={...geometry,x,y,width,height};
   record(next,'NodeParams');
   if(x===null||y===null)fail('Unresolved coordinates');
   length+=JSON.stringify(next).length-JSON.stringify(geometry).length;
@@ -139,6 +145,7 @@ export function moveOwnedNodes(doc,positions){
  }
  if(!nodes)return doc;
  if(length>maxWireLength)fail('Native graph size limit');
+ nodeOrderKeys.set(nodes,nodeOrderKey(doc.nodes));
  const next=freezeOwned({...doc,nodes});
  ownedDocuments.add(next);wireLengths.set(next,length);
  return next;
@@ -246,45 +253,87 @@ const routeTiles=(x,y,right,bottom)=>[Math.floor(x/160),Math.floor(y/160),Math.f
 const tileCount=([left,top,right,bottom])=>(right-left+1)*(bottom-top+1);
 const intersectsTiles=(a,b)=>a[0]<=b[2]&&a[2]>=b[0]&&a[1]<=b[3]&&a[3]>=b[1];
 
-export function routeContext(d,previous=null){const world=positions(d),index=new Map(d.nodes.map(n=>[key(n.id),n])),peers=new Map();
- for(const e of d.edges){const pair=[key(e.source),key(e.target)].sort().join('|');if(!peers.has(pair))peers.set(pair,[]);peers.get(pair).push(e);}
- const lanes=new Map();for(const list of peers.values())list.forEach((e,i)=>lanes.set(key(e.id),(i-(list.length-1)/2)*12));
- const rects=d.nodes.map(n=>{const p=world.get(key(n.id)),g=n.NodeParams;return{id:key(n.id),group:g.shape==='group',x:p.x-8,y:p.y-8,right:p.x+g.width+8,bottom:p.y+g.height+8};});
- const buckets=new Map(),large=[],tiles=[];
- for(const r of rects){
-  const bounds=routeTiles(r.x,r.y,r.right,r.bottom),[left,top,right,bottom]=bounds;
+function routingLanes(edges){
+ const peers=new Map();
+ for(const e of edges){
+  const pair=[key(e.source),key(e.target)].sort().join('|');
+  if(!peers.has(pair))peers.set(pair,[]);
+  peers.get(pair).push(e);
+ }
+ const lanes=new Map();
+ for(const list of peers.values())list.forEach((e,i)=>lanes.set(key(e.id),(i-(list.length-1)/2)*12));
+ return lanes;
+}
+function visitRouteTiles([left,top,right,bottom],visit){
+ for(let x=left;x<=right;x++)for(let y=top;y<=bottom;y++)visit(x+':'+y);
+}
+
+export function routeContext(d,previous=null){
+ const world=positions(d),index=new Map(),rects=[],tiles=[],dirty=[];
+ const lanes=previous?.edges===d.edges?previous.lanes:routingLanes(d.edges);
+ let incremental=previous?.edges===d.edges&&previous.rects.length===d.nodes.length;
+ for(let i=0;i<d.nodes.length;i++){
+  const n=d.nodes[i],id=key(n.id),p=world.get(id),g=n.NodeParams;
+  index.set(id,n);
+  const next={id,order:i,group:g.shape==='group',x:p.x-8,y:p.y-8,right:p.x+g.width+8,bottom:p.y+g.height+8};
+  const old=previous?.rects[i];
+  if(incremental&&(old.id!==id||old.group!==next.group||previous.index.get(id).NodeParams.parent!==g.parent))incremental=false;
+  if(incremental&&old.x===next.x&&old.y===next.y&&old.right===next.right&&old.bottom===next.bottom){
+   rects.push(old);
+   tiles.push(previous.tiles[i]);
+   continue;
+  }
+  const bounds=routeTiles(next.x,next.y,next.right,next.bottom);
+  rects.push(next);
   tiles.push(bounds);
-  if(tileCount(bounds)>256){large.push(r);continue;}
-  for(let x=left;x<=right;x++)for(let y=top;y<=bottom;y++){
-   const k=x+':'+y;
-   if(!buckets.has(k))buckets.set(k,[]);
-   buckets.get(k).push(r);
+  if(incremental){
+   if(tileCount(previous.tiles[i])>256||tileCount(bounds)>256||dirty.length>=256)incremental=false;
+   else dirty.push(i);
+  }
+ }
+ let buckets,large;
+ const cache=new Map();
+ if(incremental){
+  buckets=dirty.length?new Map(previous.buckets):previous.buckets;
+  large=previous.large;
+  const affected=new Map(),changed=new Set(dirty),dirtyTiles=[];
+  for(const i of dirty){
+   dirtyTiles.push(previous.tiles[i],tiles[i]);
+   visitRouteTiles(previous.tiles[i],k=>{if(!affected.has(k))affected.set(k,[]);});
+   visitRouteTiles(tiles[i],k=>{
+    if(!affected.has(k))affected.set(k,[]);
+    affected.get(k).push(rects[i]);
+   });
+  }
+  for(const [k,added] of affected){
+   const list=(previous.buckets.get(k)||[]).filter(r=>!changed.has(r.order)).concat(added);
+   if(list.length)buckets.set(k,list.sort((a,b)=>a.order-b.order));
+   else buckets.delete(k);
+  }
+  // Keep paths only when all candidate queries see the same obstacles, in
+  // the same order. Both the old and new tile bounds invalidate a path.
+  for(const [id,result] of previous.cache){
+   if(!dirty.length||(!result.global&&!dirtyTiles.some(tile=>intersectsTiles(tile,result.footprint))))cache.set(id,result);
+  }
+ }else{
+  buckets=new Map();
+  large=[];
+  for(const r of rects){
+   const bounds=tiles[r.order];
+   if(tileCount(bounds)>256){large.push(r);continue;}
+   visitRouteTiles(bounds,k=>{
+    if(!buckets.has(k))buckets.set(k,[]);
+    buckets.get(k).push(r);
+   });
   }
  }
  const query=bounds=>{
   if(tileCount(bounds)>1024)return rects;
-  const [left,top,right,bottom]=bounds,found=new Set(large);
-  for(let x=left;x<=right;x++)for(let y=top;y<=bottom;y++)for(const r of buckets.get(x+':'+y)||[])found.add(r);
+  const found=new Set(large);
+  visitRouteTiles(bounds,k=>{for(const r of buckets.get(k)||[])found.add(r);});
   return [...found];
  };
- // A cached path is unchanged if all candidate queries see the same
- // obstacles in the same order. Dirty tiles include both old and new bounds.
- const cache=new Map();
- if(previous?.edges===d.edges&&previous.rects.length===rects.length){
-  const dirty=[];
-  let reusable=true;
-  for(let i=0;i<rects.length;i++){
-   const old=previous.rects[i],next=rects[i];
-   if(old.id!==next.id||previous.index.get(old.id).NodeParams.parent!==index.get(next.id).NodeParams.parent){reusable=false;break;}
-   if(old.x===next.x&&old.y===next.y&&old.right===next.right&&old.bottom===next.bottom)continue;
-   if(tileCount(previous.tiles[i])>256||tileCount(tiles[i])>256){reusable=false;break;}
-   dirty.push(previous.tiles[i],tiles[i]);
-  }
-  if(reusable)for(const [id,result] of previous.cache){
-   if(!dirty.length||(!result.global&&!dirty.some(tile=>intersectsTiles(tile,result.footprint))))cache.set(id,result);
-  }
- }
- return {index,lanes,rects,tiles,edges:d.edges,query,cache};
+ return {index,lanes,rects,tiles,edges:d.edges,buckets,large,query,cache};
 }
 export function edgePath(e,source,target,sameNode=false,context=null){
  if(!context||sameNode||e.EdgeParams.routing!=='orthogonal')return nativeEdgePath(e,source,target,sameNode);

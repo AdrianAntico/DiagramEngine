@@ -56,4 +56,13 @@ assert.throws(()=>m.moveOwnedNodes(labelDocument,new Map([[m.key(1),{x:Infinity,
 assert.throws(()=>m.moveOwnedNodes(labelDocument,new Map([[m.key(1),{x:null,y:null}]])),/Unresolved/);
 assert.throws(()=>m.moveOwnedNodes(escaped,new Map([[m.key(1),{x:111,y:0}]])),/size limit/);
 
+const resized=m.moveOwnedNodes(labelDocument,new Map([[m.key(1),{x:12,y:18,width:220,height:130}]]));
+assert.equal(resized.nodes[0].NodeParams.width,220);
+assert.equal(resized.nodes[0].NodeParams.height,130);
+assert.equal(resized.nodes[1],labelDocument.nodes[1]);
+assert.equal(m.nodeOrderKey(resized.nodes),m.nodeOrderKey(labelDocument.nodes));
+assert.throws(()=>m.moveOwnedNodes(labelDocument,new Map([[m.key(1),{x:12,y:18,width:0}]])),/Invalid/);
+const reader=m.makeStore(root,m.stringifyData(labelDocument),'reader');
+assert.deepEqual(reader.snapshot().viewport,labelDocument.ViewportParams);
+
 console.log(JSON.stringify({replacementReconciliation:true,replacementStillValidates:true,immutableOwnership:true,callerIsolation:true,structuralSharing:true,typedIds:true,exactValues:true,invalidRequestsRefuse:true,cachedDepthGuard:true,historySnapshotsExact:true,unchangedOpenClearsSession:true,boundedHistory:true,events:events.length}));
