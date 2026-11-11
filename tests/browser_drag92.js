@@ -15,12 +15,9 @@ async page=>{
   for(let i=-2;i<12;i++){
    const box=await node.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2,sign=i%2===0?1:-1;
    await page.mouse.move(x,y);
-   await page.mouse.down();
-   await page.mouse.move(x+sign*52,y+sign*38,{steps:6});
-   await page.getByText('Obstacle routes settle after the move',{exact:true}).waitFor();
    await page.evaluate(()=>{
     window.drag92.timing=new Promise(resolve=>{
-     document.addEventListener('mouseup',()=>{
+     window.addEventListener('mouseup',()=>{
       const start=performance.now(),app=document.querySelector('.de-app');
       const obs=new MutationObserver(()=>{
        if(app.querySelector('.de-hint').textContent==='Obstacle routes settle after the move')return;
@@ -32,8 +29,11 @@ async page=>{
      },{once:true,capture:true});
     });
    });
+   await page.mouse.down();
+   await page.mouse.move(x+sign*52,y+sign*38,{steps:6});
+   await page.getByText('Obstacle routes settle after the move',{exact:true}).waitFor();
    await page.mouse.up();
-   const result=await page.evaluate(()=>drag92.timing);
+   const result=await page.evaluate(()=>Promise.race([drag92.timing,new Promise((_,reject)=>setTimeout(()=>reject(Error('Mouseup settlement observation timed out')),5000))]));
    if(i>=0)samples.push(result);
   }
   const exact=await page.evaluate(()=>{
