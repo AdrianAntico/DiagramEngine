@@ -26,4 +26,16 @@ assert.throws(()=>m.update(escaped,{target:1,label:'\nA"Z!'}),/size limit/);
 assert.equal(m.update(escaped,{target:1,label:'One'}).nodes[0].label,'One');
 assert.equal(m.update(labelDocument,{target:1,label:'Typed numeric'}).nodes[1],labelDocument.nodes[1]);
 
+const moves=new Map([[m.key(1),{x:-0,y:18}],[m.key('1'),{x:321,y:2}]]);
+const moved=m.moveOwnedNodes(labelDocument,moves);
+assert(Object.is(moved.nodes[0].NodeParams.x,-0));
+assert.equal(moved.nodes[1].NodeParams.x,321);
+assert.equal(moved.nodes[0].metadata,labelDocument.nodes[0].metadata);
+assert.equal(moved.edges,labelDocument.edges);
+assert(m.equalNative(moved,m.parseJSON(m.stringifyData(moved))));
+assert.equal(m.moveOwnedNodes(moved,moves),moved);
+assert.throws(()=>m.moveOwnedNodes(labelDocument,new Map([[m.key(1),{x:Infinity,y:0}]])),/Invalid/);
+assert.throws(()=>m.moveOwnedNodes(labelDocument,new Map([[m.key(1),{x:null,y:null}]])),/Unresolved/);
+assert.throws(()=>m.moveOwnedNodes(escaped,new Map([[m.key(1),{x:111,y:0}]])),/size limit/);
+
 console.log(JSON.stringify({replacementReconciliation:true,replacementStillValidates:true,immutableOwnership:true,callerIsolation:true,structuralSharing:true,typedIds:true,exactValues:true,invalidRequestsRefuse:true,cachedDepthGuard:true,historySnapshotsExact:true,unchangedOpenClearsSession:true,boundedHistory:true,events:events.length}));

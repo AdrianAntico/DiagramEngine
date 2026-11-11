@@ -67,6 +67,32 @@ function updateOwnedLabel(doc,collection,index,label){
  return next;
 }
 
+// Pointer positions come from the retained React Flow canvas. Topology,
+ // style, ports and authored companion values are already validated and frozen.
+export function moveOwnedNodes(doc,positions){
+ if(!ownedDocuments.has(doc))fail('Node movement requires a retained diagram');
+ let nodes,length=wireLengths.get(doc);
+ for(let i=0;i<doc.nodes.length;i++){
+  const node=doc.nodes[i],position=positions.get(key(node.id));
+  if(!position)continue;
+  const geometry=node.NodeParams,{x,y}=position;
+  if(Object.is(x,geometry.x)&&Object.is(y,geometry.y))continue;
+  const next={...geometry,x,y};
+  record(next,'NodeParams');
+  if(x===null||y===null)fail('Unresolved coordinates');
+  length+=JSON.stringify(next).length-JSON.stringify(geometry).length;
+  const moved=freezeOwned({...node,NodeParams:next});
+  ownedNodes.add(moved);
+  if(!nodes)nodes=doc.nodes.slice();
+  nodes[i]=moved;
+ }
+ if(!nodes)return doc;
+ if(length>maxWireLength)fail('Native graph size limit');
+ const next=freezeOwned({...doc,nodes});
+ ownedDocuments.add(next);wireLengths.set(next,length);
+ return next;
+}
+
 export function update(d,patch){d=validate(d);if(!patch||typeof patch!=='object'||Array.isArray(patch))fail('Update requires a plain JSON object');data(patch);const retained=ownedDocuments.has(d),next=retained?{...d}:clone(d),{target=null,kind='node',...values}=patch;if(!['node','edge'].includes(kind))fail('kind must be node or edge');
  if(target!==null){const collection=kind+'s',items=d[collection],index=items?.findIndex(n=>same(n.id,target))??-1;if(index<0)fail('Unknown target');if(retained&&Object.keys(values).length===1&&Object.hasOwn(values,'label'))return updateOwnedLabel(d,collection,index,values.label);if(retained){next[collection]=items.slice();next[collection][index]={...items[index]};}const n=next[collection][index];const allowed=kind==='node'?['label','NodeParams','NodeStyleParams','ImageParams','NodeContentParams','ports','metadata']:['label','EdgeParams','EdgeStyleParams','source_id','target_id','metadata'];if(!Object.keys(values).length||Object.keys(values).some(k=>!allowed.includes(k)))fail('Unsupported targeted property');for(const [k,v]of Object.entries(values))n[k==='source_id'?'source':k==='target_id'?'target':k]=clone(v);}
  else for(const [k,v]of Object.entries(values)){if(!['nodes','edges','title','metadata','ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams'].includes(k))fail('Unknown diagram property');next[k]=clone(v);}

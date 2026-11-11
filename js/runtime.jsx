@@ -14,7 +14,7 @@ import {flushSync} from 'react-dom';
 
 import {ReactFlow,ReactFlowProvider,Handle,Position,NodeResizer,Background,Controls,MiniMap,BaseEdge,EdgeLabelRenderer,ConnectionMode} from '@xyflow/react';
 
-import {schema,clone,key,fail,defaults,validate,parseJSON,parseData,stringifyData,newNode,newEdge,positions,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,port,labelMeasure,contentSections,connectionContext,code,svg} from './model';
+import {schema,clone,key,fail,defaults,validate,moveOwnedNodes,parseJSON,parseData,stringifyData,newNode,newEdge,positions,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,port,labelMeasure,contentSections,connectionContext,code,svg} from './model';
 
 export {validate,parseJSON,code,svg};
 
@@ -274,7 +274,26 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onInit={flow=>{api.flow=flow;}} defaultViewport={d.ViewportParams} viewport={reader?state.viewport:d.ViewportParams} onMoveStart={()=>{if(!reader)viewportGesture.current=store.get();}} onMoveEnd={(_,v)=>{if(reader){store.view(v);return;}const before=viewportGesture.current;if(before)run(()=>store.commit({...store.get(),ViewportParams:v},'viewport',before,false));viewportGesture.current=null;}} onViewportChange={v=>{if(reader){store.view(v);return;}if(JSON.stringify(v)!==JSON.stringify(store.get().ViewportParams))store.live({...store.get(),ViewportParams:v});}}
 
- onNodesChange={changes=>{let next=store.get(),changed=false,sel=[...store.snapshot().selection.nodes];for(const c of changes){const n=next.nodes.find(n=>key(n.id)===c.id);if(!n)continue;if(c.type==='select'){sel=sel.filter(id=>key(id)!==c.id);if(c.selected)sel.push(n.id);}if(c.type==='position'&&c.position&&editable){if(!changed)next={...next,nodes:next.nodes.slice()};const index=next.nodes.indexOf(n);next.nodes[index]={...n,NodeParams:{...n.NodeParams,...c.position}};changed=true;}}if(changed)run(()=>{if(!gesture.current&&!changes.some(c=>c.type==='position'&&c.dragging))store.commit(next,'keyboard move');else store.live(next);});store.select(sel,store.snapshot().selection.edges);}}
+ onNodesChange={changes=>{
+  const current=store.get(),moves=new Map();
+  let selected=store.snapshot().selection.nodes;
+  for(const change of changes){
+   if(change.type==='select'){
+    const node=current.nodes.find(node=>key(node.id)===change.id);
+    if(!node)continue;
+    selected=selected.filter(id=>key(id)!==change.id);
+    if(change.selected)selected.push(node.id);
+   }
+   if(editable&&change.type==='position'&&change.position)moves.set(change.id,change.position);
+  }
+  if(moves.size)run(()=>{
+   const next=moveOwnedNodes(current,moves);
+   if(next===current)return;
+   if(!gesture.current&&!changes.some(change=>change.type==='position'&&change.dragging))store.commit(next,'keyboard move');
+   else store.live(next);
+  });
+  if(selected!==store.snapshot().selection.nodes)store.select(selected,store.snapshot().selection.edges);
+ }}
 
  onEdgesChange={changes=>{let sel=[...store.snapshot().selection.edges];for(const c of changes)if(c.type==='select'){const e=store.get().edges.find(e=>key(e.id)===c.id);if(e){sel=sel.filter(id=>key(id)!==c.id);if(c.selected)sel.push(e.id);}}store.select(store.snapshot().selection.nodes,sel);}}
 
