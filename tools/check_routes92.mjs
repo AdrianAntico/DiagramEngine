@@ -14,7 +14,7 @@ async function load(root,name){
 }
 const original=await load(baseline,'baseline'),current=await load(process.cwd(),'candidate');
 const raw=await readFile(input,'utf8'),doc=current.parseSnapshot(raw);
-const edges=doc.edges.filter((_,i)=>i<64||i%97===0);
+const edges=process.argv[5]==='--all'?doc.edges:doc.edges.filter((_,i)=>i<64||i%97===0);
 const paths=(model,d,context)=>{
  const world=model.positions(d);
  return edges.map(edge=>{
