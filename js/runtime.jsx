@@ -15,8 +15,8 @@ import {flushSync} from 'react-dom';
 import {ReactFlow,ReactFlowProvider,Handle,Position,NodeResizer,Background,Controls,MiniMap,BaseEdge,EdgeLabelRenderer,ConnectionMode,useStoreApi,getViewportForBounds} from '@xyflow/react';
 import {getEdgePosition,getNodesInside,isEdgeVisible} from '@xyflow/system';
 
-import {makeTemplate,templateNames} from './templates';
-import {insertStep,removeStep,reorderStep,replaceShape,replacementShapes,stepEndpoints} from './process-edit';
+import {makeTemplate,templateLabel,templateNames} from './templates';
+import {insertStep,moveStep,removeStep,reorderStep,replaceShape,replacementShapes,stepEndpoints} from './process-edit';
 import {schema,clone,key,fail,defaults,validate,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,port,labelMeasure,contentSections,connectionContext,code,svg,stencilPaths} from './model';
 
 export {validate,parseJSON,code,svg};
@@ -709,6 +709,16 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
   setActive({kind:'diagram',key:''});
   api._canvas.focus();
  };
+ const [transfer,setTransfer]=useState(null);
+ const transferCurrent=editable&&transfer?.revision===state.revision;
+ const beginTransfer=id=>setTransfer({id,revision:store.getRevision()});
+ const finishTransfer=id=>{
+  api.MoveStep(transfer.id,id,transfer.revision);
+  store.select([transfer.id]);
+  setActive({kind:'node',key:key(transfer.id)});
+  setTransfer(null);
+  api._canvas.focus();
+ };
  const moveSelectedStep=(id,direction)=>api.ReorderStep(id,direction,store.getRevision());
  const contextRun=fn=>run(()=>{if(!editable||contextMenu.revision!==store.getRevision())fail('Diagram changed; reopen context menu');return fn();});
  const contextItems=contextMenu?(contextMenu.kind==='diagram'?[
@@ -719,10 +729,12 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  ...(contextMenu.kind==='node'?[{label:'Copy selection',action:()=>contextRun(copySelection)},{label:'Duplicate selection',action:()=>contextRun(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'))}]:[]),
  ...(contextMenu.kind==='edge'&&canInsert(contextMenu.id)?[
  {label:'Insert step',action:()=>contextRun(()=>insertSelectedStep(contextMenu.id))},
+ ...(transferCurrent?[{label:'Move step here',action:()=>contextRun(()=>finishTransfer(contextMenu.id))}]:[]),
  {label:'Insert step and make room',action:()=>contextRun(()=>insertSelectedStep(contextMenu.id,true))}
  ]:[]),
  ...(contextMenu.kind==='node'&&canRemoveStep(contextMenu.id)?[
  {label:'Remove step and reconnect',action:()=>contextRun(()=>removeSelectedStep(contextMenu.id))},
+ {label:'Move to another connection',action:()=>contextRun(()=>beginTransfer(contextMenu.id))},
  {label:'Move step earlier',action:()=>contextRun(()=>moveSelectedStep(contextMenu.id,'earlier'))},
  {label:'Move step later',action:()=>contextRun(()=>moveSelectedStep(contextMenu.id,'later'))}]:[]),
  {label:'Delete selection',action:()=>contextRun(()=>store.commit(remove(store.get(),selectedNodes,selectedEdges),'delete'))}]):[];
@@ -835,7 +847,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  {!reader&&d.EditorParams.toolbar&&<nav className="de-tools" aria-label="Diagram tools">{editable&&!d.nodes.length&&<select aria-label="Start from template" value="" onChange={event=>run(()=>{
   if(event.target.value){api.LoadTemplate(event.target.value,store.getRevision());api._canvas.focus();}
- })}><option value="">Start from template</option>{templateNames.map(name=><option key={name} value={name}>{name[0].toUpperCase()+name.slice(1)}</option>)}</select>}<select aria-label="New shape" value={shape} onChange={e=>setShape(e.target.value)}><optgroup label="Shapes">{schema.params.NodeParams.shape.choices.map(v=><option key={v} value={v}>{v}</option>)}</optgroup><optgroup label="Technical elements">{technicalKinds.map(v=><option key={v} value={v}>{elementName(v)}</option>)}</optgroup></select><button disabled={!editable} className="de-primary" onClick={()=>createNode(shape)}>Add node</button>
+ })}><option value="">Start from template</option>{templateNames.map(name=><option key={name} value={name}>{templateLabel(name)}</option>)}</select>}<select aria-label="New shape" value={shape} onChange={e=>setShape(e.target.value)}><optgroup label="Shapes">{schema.params.NodeParams.shape.choices.map(v=><option key={v} value={v}>{v}</option>)}</optgroup><optgroup label="Technical elements">{technicalKinds.map(v=><option key={v} value={v}>{elementName(v)}</option>)}</optgroup></select><button disabled={!editable} className="de-primary" onClick={()=>createNode(shape)}>Add node</button>
 
  <button disabled={!editable||d.nodes.length<1} title="Choose source and target, or drag a connection handle" onClick={()=>setConnecting({source:key(selectedNodes[0]??d.nodes[0].id),target:key(selectedNodes[1]??d.nodes[1]?.id??d.nodes[0].id),label:'',routing:'curve',source_port:null,target_port:null,revision:store.getRevision()})}>Add connection</button>
 
@@ -853,9 +865,12 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  </nav>}
 
+ {transferCurrent&&<div className="de-context" role="group" aria-label="Move process step"><span>Choose the destination connection.</span>
+ <button disabled={selectedEdges.length!==1||selectedNodes.length!==0} onClick={()=>run(()=>finishTransfer(selectedEdges[0]))}>Move step here</button>
+ <button onClick={()=>{setTransfer(null);api._canvas.focus();}}>Cancel move</button></div>}
  {!reader&&<div className="de-context" aria-label="Selection styling">{selectedNodes.length+selectedEdges.length===0?<span className="de-selection-hint">Select objects to edit together. Shift-click adds to selection.</span>:<><strong>{selectedNodes.length} nodes / {selectedEdges.length} connections</strong>{selectedNodes.length+selectedEdges.length>1&&<button onClick={()=>{setActive({kind:'selection',key:''});if(!d.EditorParams.inspector)store.commit({...clone(store.get()),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector');}}>Edit selection</button>}<button disabled={!editable||(selectedNodes.length+selectedEdges.length!==1)} onClick={()=>labelEdit(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0])}>Edit label</button>{replaceable&&<label>Change shape <select aria-label="Change shape" value={selectedShape.NodeParams.shape}
  onChange={event=>run(()=>api.ReplaceShape(selectedShape.id,event.target.value,store.getRevision()))}>
- {replacementShapes.map(value=><option key={value} value={value}>{elementName(value)}</option>)}</select></label>}{selectedNodes.length===1&&selectedEdges.length===0&&canRemoveStep(selectedNodes[0])&&<><button onClick={()=>run(()=>removeSelectedStep(selectedNodes[0]))}>Remove step and reconnect</button><button onClick={()=>run(()=>moveSelectedStep(selectedNodes[0],'earlier'))}>Move step earlier</button><button onClick={()=>run(()=>moveSelectedStep(selectedNodes[0],'later'))}>Move step later</button></>}{selectedNodes.length===0&&selectedEdges.length===1&&canInsert(selectedEdges[0])&&<><button onClick={()=>run(()=>insertSelectedStep(selectedEdges[0]))}>Insert step</button><button onClick={()=>run(()=>insertSelectedStep(selectedEdges[0],true))}>Insert step and make room</button></>}{selectedNodes.length>0&&<><label>Fill <input type="color" aria-label="Selection fill" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.fill||t.node} onChange={e=>quickStyle('fill',e.target.value,'node')}/></label><label>Border <input type="color" aria-label="Selection border" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.border_color||t.accent} onChange={e=>quickStyle('border_color',e.target.value,'node')}/></label></>}{selectedEdges.length>0&&<label>Line <input type="color" aria-label="Selection line" disabled={!editable} value={d.edges.find(n=>key(n.id)===key(selectedEdges[0]))?.EdgeStyleParams.color||t.accent} onChange={e=>quickStyle('color',e.target.value,'edge')}/></label>}</>}</div>}
+ {replacementShapes.map(value=><option key={value} value={value}>{elementName(value)}</option>)}</select></label>}{selectedNodes.length===1&&selectedEdges.length===0&&canRemoveStep(selectedNodes[0])&&<><button onClick={()=>run(()=>removeSelectedStep(selectedNodes[0]))}>Remove step and reconnect</button><button onClick={()=>beginTransfer(selectedNodes[0])}>Move to another connection</button><button onClick={()=>run(()=>moveSelectedStep(selectedNodes[0],'earlier'))}>Move step earlier</button><button onClick={()=>run(()=>moveSelectedStep(selectedNodes[0],'later'))}>Move step later</button></>}{selectedNodes.length===0&&selectedEdges.length===1&&canInsert(selectedEdges[0])&&<><button onClick={()=>run(()=>insertSelectedStep(selectedEdges[0]))}>Insert step</button><button onClick={()=>run(()=>insertSelectedStep(selectedEdges[0],true))}>Insert step and make room</button></>}{selectedNodes.length>0&&<><label>Fill <input type="color" aria-label="Selection fill" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.fill||t.node} onChange={e=>quickStyle('fill',e.target.value,'node')}/></label><label>Border <input type="color" aria-label="Selection border" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.border_color||t.accent} onChange={e=>quickStyle('border_color',e.target.value,'node')}/></label></>}{selectedEdges.length>0&&<label>Line <input type="color" aria-label="Selection line" disabled={!editable} value={d.edges.find(n=>key(n.id)===key(selectedEdges[0]))?.EdgeStyleParams.color||t.accent} onChange={e=>quickStyle('color',e.target.value,'edge')}/></label>}</>}</div>}
 
  <div className={'de-workspace' +(!inspectorVisible?' de-no-inspector':'')}><div className="de-canvas" ref={v=>api._canvas=v} role="region" aria-label="Diagram canvas" tabIndex={-1} onDragOver={e=>{if(editable&&e.dataTransfer.types.includes('application/x-diagramengine-shape')){e.preventDefault();e.dataTransfer.dropEffect='copy';}}} onDrop={e=>{const type=e.dataTransfer.getData('application/x-diagramengine-shape');if(type){e.preventDefault();createNode(type,{x:e.clientX,y:e.clientY});}}}>
 
@@ -986,7 +1001,14 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
   }
  };
 
- const api={LoadTemplate:(name,expectedRevision=null)=>{
+ const api={MoveStep:(nodeId,connection,expectedRevision=null,makeRoom=false)=>{
+  editable();
+  if(!store.get().InteractionParams.connectable)fail('Connection editing is disabled');
+  if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; select the step again');
+  let result;
+  flushSync(()=>{result=store.commit(moveStep(store.get(),nodeId,connection,makeRoom),'move process step');});
+  return result;
+ },LoadTemplate:(name,expectedRevision=null)=>{
   editable();
   if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');
   if(store.get().nodes.length)fail('Start with an empty diagram to load a template');

@@ -274,3 +274,37 @@ export function reorderStep(document,nodeId,direction){
  return validate({...document,nodes:document.nodes.map(n=>n===a?swap(a,q):n===b?swap(b,p):n),
   edges:document.edges.map(e=>replacement.get(e)??e)});
 }
+
+export function moveStep(document,nodeId,connection,makeRoom=false){
+ document=validate(document);
+ const node=document.nodes.find(n=>n.id===nodeId);
+ if(!node)fail('Unknown step identity');
+ const destination=stepEndpoints(document,connection);
+ const incoming=document.edges.filter(e=>e.target===nodeId);
+ const outgoing=document.edges.filter(e=>e.source===nodeId);
+ if(incoming.length!==1||outgoing.length!==1)
+  fail('Choose a linear step with one incoming and one outgoing connection');
+ const [before]=incoming,[after]=outgoing;
+ if([before,after].includes(destination.edge))
+  fail('Choose a destination connection away from this step');
+ if([before,after,destination.edge].some(e=>e.label||Object.keys(e.metadata).length||
+                                       e.EdgeParams.label_offset_x!==0||e.EdgeParams.label_offset_y!==0))
+  fail('Resolve authored connector captions, offsets or metadata before moving the step');
+ const input=before.EdgeParams.target_port,output=after.EdgeParams.source_port;
+ const types=[node.ports.find(p=>p.id===input),node.ports.find(p=>p.id===output),
+              destination.sourcePort,destination.targetPort].map(port=>port?.value_type||null);
+ const type=types.find(Boolean);
+ if(type&&types.some(t=>t!==type))fail('Move requires matching declared types at all four destination ports');
+ const shortened=removeStep(document,nodeId);
+ const movable={...node,NodeParams:{...node.NodeParams,x:null,y:null,parent:null}};
+ const moved=insertStep(shortened,connection,movable,after.id,input,output,makeRoom);
+ const relocated=moved.nodes.at(-1);
+ const oldOrder=document.nodes.filter(n=>n.id!==nodeId).map((n,i)=>[n.id,moved.nodes[i]]);
+ const positions=new Map([...oldOrder,[nodeId,relocated]]);
+ const attached=moved.edges.at(-1);
+ const trailing={...after,source:nodeId,target:attached.target,
+  EdgeParams:{...after.EdgeParams,target_port:attached.EdgeParams.target_port}};
+ const edges=new Map(moved.edges.map(e=>[e.id,e.id===after.id?trailing:e]));
+ return validate({...moved,nodes:document.nodes.map(n=>positions.get(n.id)),
+  edges:document.edges.map(e=>edges.get(e.id))});
+}

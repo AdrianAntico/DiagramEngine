@@ -522,10 +522,15 @@ def PasteSection(document, section, x=None, y=None, node="node", timeout=60):
                          'x':x,'y':y},node,timeout))
 
 def Template(name, title=None, ThemeParams=None, id=None, node="node", timeout=60):
-    """Create a detached approval, pipeline or experiment starter diagram."""
+    """Create one of the editable workflow, architecture or analysis starters."""
     appearance=None if ThemeParams is None else _config(ThemeParams,'ThemeParams')
     return Open(_kernel({'operation':'template','name':name,'title':title,
                          'appearance':appearance,'id':id},node,timeout))
+
+def MoveStep(document, node_id, connection, make_room=False, node="node", timeout=60):
+    """Reconnect the old linear path and move its step into a chosen connection."""
+    return Open(_kernel({'operation':'moveStep','document':Open(document),'node_id':node_id,
+                         'connection':connection,'make_room':make_room},node,timeout))
 
 def ReorderStep(document, node_id, direction, node="node", timeout=60):
     """Swap two adjacent interior steps on a typed linear path."""
@@ -555,7 +560,7 @@ def Import(path, format=None, preserve=True, node="node", timeout=60):
     return Open(_kernel({'operation':'import','text':Path(path).read_text(encoding='utf8'),'format':fmt,'preserve':preserve},node,timeout))
 
 def Discover(operation=None):
-    names=[*list(_PARAMS),'Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Arrange','InsertStep','ReplaceShape','ReorderStep','Template','CopySection','PasteSection','RemoveStep','Import']
+    names=[*list(_PARAMS),'Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Arrange','InsertStep','ReplaceShape','ReorderStep','MoveStep','Template','CopySection','PasteSection','RemoveStep','Import']
     if operation is not None and operation not in names:_fail('Unknown public operation')
     return {n:str(inspect.signature(globals()[n])) for n in names if operation is None or n==operation}
 __all__=[*Discover(),'Discover']

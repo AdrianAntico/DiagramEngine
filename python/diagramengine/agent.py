@@ -123,10 +123,16 @@ def server(workspace):
         return native_call(de.PasteSection,document,section,x,y)
 
     @m.tool(structured_output=True)
-    def diagram_template(name: Literal['approval','pipeline','experiment'], title: str|None=None,
+    def diagram_template(name: Literal['approval', 'pipeline', 'experiment', 'incident', 'onboarding', 'organization', 'eligibility', 'service', 'cloud', 'release', 'dependencies', 'handoff'], title: str|None=None,
                          ThemeParams: ThemeInput|None=None, id: str|StrictInt|None=None)->dict[str,Any]:
         """Create an editable workflow template with optional title and theme."""
         return native_call(de.Template,name,title,params('ThemeParams',ThemeParams),id)
+
+    @m.tool(structured_output=True)
+    def diagram_move_step(document: dict, node_id: str|StrictInt, connection: str|StrictInt,
+                          make_room: StrictBool=False)->dict[str,Any]:
+        """Move a linear step to an explicitly chosen compatible connection."""
+        return native_call(de.MoveStep,document,node_id,connection,make_room)
 
     @m.tool(structured_output=True)
     def diagram_reorder_step(document: dict, node_id: str|StrictInt,

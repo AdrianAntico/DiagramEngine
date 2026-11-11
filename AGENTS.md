@@ -8,7 +8,7 @@ Use InsertStep to add a prepared node to a directed connection in one edit. Keep
 
 Opt in to make_room only for an aligned same-container process. Verify the moved run and preserve all other authored positions. ReplaceShape changes one basic shape while retaining its ports and connections. Use diagram_replace_shape over MCP.
 
-Use Template for editable approval, pipeline and experiment starters. ReorderStep swaps adjacent interior nodes and refuses authored relationship annotations, branches and type changes. Inspect the reordered edges and retain their declared identities. The MCP names are diagram_template and diagram_reorder_step.
+Use Template for the twelve editable starters. Use MoveStep to relocate a linear step into an explicitly chosen compatible connection, including a different lane. Inspect the retained connectors and typed endpoints. ReorderStep swaps adjacent interior nodes and refuses authored relationship annotations, branches and type changes. Inspect the reordered edges and retain their declared identities. The MCP names are diagram_template and diagram_reorder_step.
 
 Use CopySection and PasteSection to persist and reuse connected sections. Check the remapped parent and edge references. Edges to unselected nodes stay with the source. The MCP operations are diagram_copy_section and diagram_paste_section.
 

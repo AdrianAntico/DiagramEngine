@@ -173,7 +173,7 @@ Export(diagram, "reader.html", mode = "reader")
 
 ## Start from a workflow template
 
-In an empty editor, choose **Start from template** to open an editable approval workflow, prepared-data pipeline, or grouped experiment. Each starter includes ordinary nodes and connections. To reuse a connected section, select its nodes or group and use **Copy** and **Paste**. R, Python and MCP can save a copied section as a native diagram and paste it into another diagram. See [section reuse](docs/API.md#copysection). Undo restores the empty diagram. The pipeline uses the new **Database** and **Document** stencils, which are also available in the shape palette.
+In an empty editor, choose **Start from template** to open one of twelve editable workflows, including approval, data pipelines, organization charts, swimlanes, cloud zones, and experiments. Each starter includes ordinary nodes and connections. To reuse a connected section, select its nodes or group and use **Copy** and **Paste**. R, Python and MCP can save a copied section as a native diagram and paste it into another diagram. See [section reuse](docs/API.md#copysection). Undo restores the empty diagram. See the [twelve-template gallery](docs/TEMPLATES-11.md) for the named starters. The pipeline uses the new **Database** and **Document** stencils, which are also available in the shape palette.
 
 ![Prepared-data pipeline with editable database and document shapes](docs/images/template-pipeline.png)
 
@@ -277,6 +277,34 @@ Select a basic node and use **Change shape** beside **Edit label**. The node kee
 [Before insertion](docs/images/process-room-before.png) ? [Shape replacement](docs/images/process-shape-replaced.png) ? [Open the crowded process template](examples/process-crowded.json) ? [Qualification report](docs/qualification/PROFESSIONAL-9.md)
 
 To change the order of two adjacent interior steps, select a step and choose **Move step earlier** or **Move step later**. The two steps exchange positions and connections in one undoable edit. The operation refuses a branch, a port-type change, or a connector with authored captions, offsets, or metadata in the affected segment. R and Python expose `ReorderStep(document, node_id, direction)`.
+
+To transfer a linear step, select it and choose **Move to another connection**. Select the destination connection and choose **Move step here**. The editor reconnects the original neighbors and inserts the step into the chosen connection in one Undo entry. A transfer can cross lanes when the source path and destination ports are compatible.
+
+<details>
+<summary>Python ? transfer a step across lanes</summary>
+
+```python
+from diagramengine import MoveStep, Save, Template
+
+handoff = Template("handoff")
+moved = MoveStep(handoff, "review", "flow-3")
+Save(moved, "transferred-handoff.json")
+```
+
+</details>
+
+<details>
+<summary>R ? transfer a step across lanes</summary>
+
+```r
+library(DiagramEngine)
+
+handoff <- Template("handoff")
+moved <- MoveStep(handoff, "review", "flow-3")
+Save(moved, "transferred-handoff.json")
+```
+
+</details>
 
 To remove a linear step, select it and choose **Remove step and reconnect**. The same command is available through **Shift+F10**. Both outer ports stay attached and the upstream connection keeps its ID. DiagramEngine refuses branches, type changes, cross-container removals, and conflicting connector captions or metadata. Use explicit edits for those cases.
 

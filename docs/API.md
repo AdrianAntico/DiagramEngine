@@ -292,6 +292,12 @@ In a mounted editor, `InsertStep(connection, step, nextId, inputPort, outputPort
 
 The editor exposes **Change shape** for a single basic node. `component.ReplaceShape(nodeId, shape, expectedRevision)` makes one undoable edit. The MCP operation is `diagram_replace_shape`. The host operation requires Node.js 18+.
 
+## MoveStep
+
+`MoveStep(document, node_id, connection, make_room=False, node="node", timeout=60)` reconnects a linear step's original neighbors and moves the same node into a distinct, explicitly chosen directed connection. In R, use `make_room = TRUE` to allow existing aligned room-making at the destination. The move retains node, edge, port and metadata identities where applicable, and keeps all unaffected geometry. The affected connections must have no authored captions, caption offsets, or metadata. Declared destination port types must match the moving step. The existing removal safeguards also apply to the original lane.
+
+The browser exposes the two-stage **Move to another connection** action and `MoveStep(nodeId, connection, expectedRevision, makeRoom)`. The MCP operation is `diagram_move_step`.
+
 ## ReorderStep
 
 `ReorderStep(document, node_id, direction, node="node", timeout=60)` swaps a step with its adjacent predecessor or successor. The direction is `earlier` or `later`. The four nodes on the affected segment must be aligned in one container, the two interior nodes must share dimensions, and the segment must be unambiguous and directed. Authored labels, caption offsets, and metadata on the three affected connectors cause a refusal. If any of the six ports declares a type, all six must declare the same type.
@@ -300,7 +306,7 @@ The two nodes retain their IDs, metadata, and ports and exchange coordinates. Th
 
 ## Template
 
-`Template(name, title=None, ThemeParams=None, id=None, node="node", timeout=60)` creates an editable native diagram from `approval`, `pipeline`, or `experiment`. Supply a typed `id` to distinguish multiple instances of one starter. Each diagram uses the existing node, edge and theme schema. The editor's **Start from template** control is available when the canvas is empty and preserves the mounted diagram ID. MCP exposes `diagram_template`.
+`Template(name, title=None, ThemeParams=None, id=None, node="node", timeout=60)` creates an editable native diagram from `approval`, `pipeline`, `experiment`, `incident`, `onboarding`, `organization`, `eligibility`, `service`, `cloud`, `release`, `dependencies`, or `handoff`. Supply a typed `id` to distinguish multiple instances of one starter. Each diagram uses the existing node, edge and theme schema. The editor's **Start from template** control is available when the canvas is empty and preserves the mounted diagram ID. MCP exposes `diagram_template`.
 
 The document and database shapes use shared SVG geometry in the browser and SVG export. PowerPoint uses its editable document and cylinder presets. The draw.io mapping uses document and cylinder3. Native companion imports preserve the complete diagram, while literal imports preserve the supported external representation.
 

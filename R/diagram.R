@@ -383,7 +383,7 @@ Export <- function(document,path,format=NULL,mode="author",node="node",timeout=6
  else .de_fail("Export format is json, html, pptx, svg, python or r; PNG is a browser operation")
  writeLines(enc2utf8(raw),path,useBytes=TRUE);invisible(path)
 }
-Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"Node","Edge","Diagram","Update","Rename","Inspect","Save","Open","Code","Render","Assets","Export","Arrange","InsertStep","ReplaceShape","ReorderStep","Template","CopySection","PasteSection","RemoveStep","Import");if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
+Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"Node","Edge","Diagram","Update","Rename","Inspect","Save","Open","Code","Render","Assets","Export","Arrange","InsertStep","ReplaceShape","ReorderStep","MoveStep","Template","CopySection","PasteSection","RemoveStep","Import");if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
 
 # One compiler for host layout and external formats; no second model or shell evaluation.
 .de_kernel <- function(request,node="node",timeout=60) {
@@ -420,6 +420,9 @@ PasteSection <- function(document,section,x=NULL,y=NULL,node="node",timeout=60) 
 Template <- function(name,title=NULL,ThemeParams=NULL,id=NULL,node="node",timeout=60) {
  appearance <- if(is.null(ThemeParams))NULL else .de_config(ThemeParams,"ThemeParams")
  Open(.de_kernel(list(operation="template",name=name,title=title,appearance=appearance,id=id),node,timeout))
+}
+MoveStep <- function(document,node_id,connection,make_room=FALSE,node="node",timeout=60) {
+ Open(.de_kernel(list(operation="moveStep",document=Open(document),node_id=node_id,connection=connection,make_room=make_room),node,timeout))
 }
 ReorderStep <- function(document,node_id,direction,node="node",timeout=60) {
  Open(.de_kernel(list(operation="reorderStep",document=Open(document),node_id=node_id,direction=direction),node,timeout))
