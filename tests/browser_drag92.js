@@ -12,7 +12,7 @@ async page=>{
    window.drag92={a,flow:a.flow,before:a.Save()};
   });
   const samples=[];
-  for(let i=-2;i<12;i++){
+  for(let i=-4;i<30;i++){
    const box=await node.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2,sign=i%2===0?1:-1;
    await page.mouse.move(x,y);
    await page.evaluate(()=>{

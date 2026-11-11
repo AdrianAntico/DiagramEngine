@@ -97,3 +97,7 @@ While an object is moving, the canvas reuses obstacle geometry for routing previ
 At 5,000 nodes or more the initial canvas projects the starting viewport and its containing groups. The complete validated native document is available to search, Inspect, Save, and the host while the visible preparation state is active. React Flow's node and edge collections are canvas projections. Obstacle paths settle against committed geometry. Retained paths are reused only when changed obstacles cannot affect their original routing queries. The canvas projection and routing caches are transient and do not become part of the saved document.
 
 Offscreen nodes carry their authored dimensions and derived port boxes so React Flow can cull their DOM. Visible paths use committed routing geometry without replacing the connection collection. These projections are transient. Native node order, ports, endpoints and routes remain available through the existing document and browser contracts.
+
+### Packed standalone HTML
+
+Large host HTML exports can store the native JSON as a deflate payload when this reduces the file size. A browser with a built-in deflate decoder loads and validates the document before it exposes the mounted instance. Corrupt input or decompressed text above the existing native wire limit yields an alert in the empty mount. The standalone page opens without network dependencies. Ordinary host Render fragments initialize synchronously.
