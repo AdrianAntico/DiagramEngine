@@ -1,9 +1,10 @@
 import {build} from 'esbuild';
+import {reactFlowFit} from './react-flow-fit.mjs';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 const lock=JSON.parse(await readFile('package-lock.json','utf8')),manifest=JSON.parse(await readFile('package.json','utf8'));
 if(lock.version!==manifest.version||lock.packages[''].version!==manifest.version)throw Error('Root package/lock version mismatch; run npm ci');
 const workerPlugin={name:'diagramengine-elk-worker',setup(b){b.onResolve({filter:/^elk-worker-source$/},()=>({path:'elk-worker-source',namespace:'diagramengine'}));b.onLoad({filter:/.*/,namespace:'diagramengine'},async()=>({contents:'export default '+JSON.stringify(await readFile('node_modules/elkjs/lib/elk-worker.min.js','utf8')),loader:'js'}));}};
-const result=await build({plugins:[workerPlugin],entryPoints:['js/runtime.jsx'],bundle:true,format:'iife',globalName:'DiagramEngineRuntime',target:['es2022'],minify:true,legalComments:'eof',write:false,define:{'process.env.NODE_ENV':'"production"'}});
+const result=await build({plugins:[workerPlugin,reactFlowFit],entryPoints:['js/runtime.jsx'],bundle:true,format:'iife',globalName:'DiagramEngineRuntime',target:['es2022'],minify:true,legalComments:'eof',write:false,define:{'process.env.NODE_ENV':'"production"'}});
 const kernel=await build({entryPoints:['js/kernel.js'],bundle:true,platform:'node',format:'esm',target:['node18'],minify:true,legalComments:'eof',write:false});
 const css=await readFile('node_modules/@xyflow/react/dist/style.css','utf8')+'\n'+await readFile('js/style.css','utf8');
 let notices='DiagramEngine third-party software notices\n\n';

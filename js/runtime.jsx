@@ -111,13 +111,13 @@ async function measureDestination(canvas,nodes,view,direction,current){
  return result;
 }
 
-const DiagramNode=memo(({id,data,selected})=>{const n=useSyncExternalStore(data.subscribe,data.read),g=n.NodeParams,s=n.NodeStyleParams,t=data.theme;const ports=nodePorts(n,data.direction);return <article className={'de-node de-shape-'+g.shape+(s.shadow?' de-shadow':'')} id={data.scope+'-node-name-'+id} data-de-node={JSON.stringify(n.id)} aria-label={n.label||nodeIdentity(n.id)} title={n.label} style={{width:'100%',height:'100%',opacity:s.opacity,color:s.color||t.foreground,fontFamily:s.font_family||t.font,fontSize:s.font_size,fontWeight:s.font_weight}}>
+const DiagramNode=memo(({id,data,selected})=>{const n=useSyncExternalStore(data.subscribe,data.read),g=n.NodeParams,s=n.NodeStyleParams,t=data.theme;const ports=nodePorts(n,data.direction),sections=contentSections(n,t);return <article className={'de-node de-shape-'+g.shape+(s.shadow?' de-shadow':'')} id={data.scope+'-node-name-'+id} data-de-node={JSON.stringify(n.id)} aria-label={n.label||nodeIdentity(n.id)} title={n.label} style={{width:'100%',height:'100%',opacity:s.opacity,color:s.color||t.foreground,fontFamily:s.font_family||t.font,fontSize:s.font_size,fontWeight:s.font_weight}}>
 
- <NodeResizer minWidth={40} minHeight={30} isVisible={selected&&data.editable} onResizeStart={()=>data.gesture()} onResize={(_,v)=>data.resize(n.id,v,false)} onResizeEnd={(_,v)=>data.resize(n.id,v,true)}/>
+ {selected&&data.editable&&<NodeResizer minWidth={40} minHeight={30} isVisible onResizeStart={()=>data.gesture()} onResize={(_,v)=>data.resize(n.id,v,false)} onResizeEnd={(_,v)=>data.resize(n.id,v,true)}/>}
 
  <Shape g={g} s={n.NodeContentParams.kind==='bpmn-end'?{...s,border_width:s.border_width*3}:s} t={t}/>{g.shape==='image'&&n.ImageParams.src&&<img className="de-node-image" src={n.ImageParams.src} alt={n.ImageParams.alt} style={{objectFit:n.ImageParams.fit}} draggable={false}/>}
 
- {contentSections(n,t).length?<div className="de-node-compartments">{contentSections(n,t).map((v,i)=><div key={v.role} data-content-role={v.role} role={v.role!=='header'&&data.editable?'button':undefined} tabIndex={v.role!=='header'&&data.editable?0:undefined} aria-label={v.role!=='header'&&data.editable?'Edit '+v.role+' for '+n.label:undefined} title={v.role!=='header'&&data.editable?'Double-click or press Enter to edit this compartment':undefined} onDoubleClick={event=>{if(v.role!=='header'&&data.editable){event.stopPropagation();data.contentEdit(n.id,v.role);}}} onKeyDown={event=>{if(v.role!=='header'&&data.editable&&['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();data.contentEdit(n.id,v.role);}}} className={'de-content-'+v.role} style={{height:v.height,borderTop:i?s.border_width+'px '+s.border_style+' '+(s.border_color||t.accent):undefined,fontWeight:v.role==='header'?s.font_weight:400}}>{v.lines.join('\n')}</div>)}</div>:<div className="de-node-label">{n.label}</div>}{g.shape==='note'&&<span className="de-note-fold"/>}
+ {sections.length?<div className="de-node-compartments">{sections.map((v,i)=><div key={v.role} data-content-role={v.role} role={v.role!=='header'&&data.editable?'button':undefined} tabIndex={v.role!=='header'&&data.editable?0:undefined} aria-label={v.role!=='header'&&data.editable?'Edit '+v.role+' for '+n.label:undefined} title={v.role!=='header'&&data.editable?'Double-click or press Enter to edit this compartment':undefined} onDoubleClick={event=>{if(v.role!=='header'&&data.editable){event.stopPropagation();data.contentEdit(n.id,v.role);}}} onKeyDown={event=>{if(v.role!=='header'&&data.editable&&['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();data.contentEdit(n.id,v.role);}}} className={'de-content-'+v.role} style={{height:v.height,borderTop:i?s.border_width+'px '+s.border_style+' '+(s.border_color||t.accent):undefined,fontWeight:v.role==='header'?s.font_weight:400}}>{v.lines.join('\n')}</div>)}</div>:<div className="de-node-label">{n.label}</div>}{g.shape==='note'&&<span className="de-note-fold"/>}
 
  {ports.map(p=><React.Fragment key={p.id}><Handle type={p.direction==='input'?'target':'source'} id={'p-'+p.id} position={sides[p.side]} aria-label={(p.direction==='input'?'Input':p.direction==='output'?'Output':'Bidirectional')+' port '+(p.label||p.id)+(p.value_type?' : '+p.value_type:' (untyped)')} title={(p.label||p.id)+(p.value_type?' : '+p.value_type:' (untyped)')+(p.max_connections!==null&&p.max_connections!==undefined?' / max '+p.max_connections+' connections':'')} isConnectable={data.editable&&data.connectable&&p.max_connections!==0} style={{...(p.side==='left'||p.side==='right'?{top:p.offset*100+'%'}:{left:p.offset*100+'%'}),background:t.accent,visibility:data.reader?'hidden':undefined}}/><span className={'de-port-label de-port-'+p.side} style={p.side==='left'||p.side==='right'?{top:p.offset*100+'%'}:{left:p.offset*100+'%'}}>{p.label}</span></React.Fragment>)}
 
@@ -126,7 +126,7 @@ const DiagramNode=memo(({id,data,selected})=>{const n=useSyncExternalStore(data.
 function Marker({id,shape,color,size}){return <marker id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth={size} markerHeight={size} orient="auto-start-reverse">{shape==='circle'?<circle cx="5" cy="5" r="4" fill={color}/>:<path d={'M 0 0 L 10 5 L 0 10'+(shape==='arrow'?'':' Z')} fill={shape==='arrow'?'none':color} stroke={color}/>}</marker>;}
 
 const RoutingContext=createContext(null);
-function DiagramEdge(props){const routing=useContext(RoutingContext),e=useSyncExternalStore(props.data.subscribe,props.data.read),t=props.data.theme,p=e.EdgeParams,s=e.EdgeStyleParams,color=s.color||t.accent,[path,x,y]=edgePath(e,{x:props.sourceX,y:props.sourceY,position:props.sourcePosition},{x:props.targetX,y:props.targetY,position:props.targetPosition},props.source===props.target,routing),shared=p.arrowhead===schema.params.EdgeParams.arrowhead.default&&p.arrow_size===schema.params.EdgeParams.arrow_size.default&&color===t.accent,usesMarker=p.direction!=='undirected'&&p.arrowhead!=='none',id=shared?props.data.scope+'-default-arrow':props.data.scope+'-edge-'+Array.from(key(e.id),c=>c.codePointAt(0).toString(16)).join('-'),marker='url(#'+id+')',labelRef=useRef(null);useEffect(()=>{if(props.data.captionFocus.current===key(e.id))labelRef.current?.focus({preventScroll:true});});return <><title id={props.data.scope+'-edge-name-'+props.id}>{e.label||('Connection from '+nodeIdentity(e.source)+' to '+nodeIdentity(e.target))}</title>{usesMarker&&!shared&&<defs><Marker id={id} shape={p.arrowhead} color={color} size={p.arrow_size}/></defs>}<BaseEdge id={props.id} path={path} markerStart={p.direction==='bidirectional'&&p.arrowhead!=='none'?marker:undefined} markerEnd={p.direction!=='undirected'&&p.arrowhead!=='none'?marker:undefined} style={{stroke:color,strokeWidth:s.width,strokeDasharray:s.dash==='dashed'?'7 5':s.dash==='dotted'?'2 4':undefined,opacity:s.opacity}} interactionWidth={20}/>{e.label&&<EdgeLabelRenderer><div className="de-edge-label nodrag nopan" data-edge-caption={key(e.id)} ref={labelRef} role="button" tabIndex={0} aria-label={'Connection caption: '+e.label} title={props.data.editable?"Drag or use arrow keys to move caption; Shift moves 10 pixels; Enter edits text":e.label} onClick={()=>{if(!props.data.editable)props.data.select(e.id);}} onDoubleClick={ev=>{ev.stopPropagation();props.data.labelEdit(e.id);}} onKeyDown={ev=>{if(ev.key==='Enter'){ev.stopPropagation();if(props.data.editable)props.data.labelEdit(e.id);else props.data.select(e.id);}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(ev.key)&&props.data.editable){ev.preventDefault();ev.stopPropagation();const step=ev.shiftKey?10:1;props.data.captionFocus.current=key(e.id);props.data.moveLabel(e.id,(ev.key==='ArrowRight'?step:ev.key==='ArrowLeft'?-step:0),(ev.key==='ArrowDown'?step:ev.key==='ArrowUp'?-step:0));}else props.data.captionFocus.current=null;}} onPointerDown={ev=>props.data.startLabelDrag(ev,e.id)} style={{transform:`translate(-50%,-50%) translate(${x+p.label_offset_x}px,${y+p.label_offset_y}px)`,color,fontSize:s.font_size,fontFamily:s.font_family||t.font,opacity:s.opacity}}>{e.label}</div></EdgeLabelRenderer>}</>;}
+function DiagramEdge(props){const routing=useContext(RoutingContext),e=useSyncExternalStore(props.data.subscribe,props.data.read),t=props.data.theme,p=e.EdgeParams,s=e.EdgeStyleParams,color=s.color||t.accent,[path,x,y]=edgePath(e,{x:props.sourceX,y:props.sourceY,position:props.sourcePosition},{x:props.targetX,y:props.targetY,position:props.targetPosition},props.source===props.target,routing),shared=p.arrowhead===schema.params.EdgeParams.arrowhead.default&&p.arrow_size===schema.params.EdgeParams.arrow_size.default&&color===t.accent,usesMarker=p.direction!=='undirected'&&p.arrowhead!=='none',id=shared?props.data.scope+'-default-arrow':props.data.scope+'-edge-'+Array.from(key(e.id),c=>c.codePointAt(0).toString(16)).join('-'),marker='url(#'+id+')',labelRef=useRef(null);useEffect(()=>{if(props.data.captionFocus.current===key(e.id))labelRef.current?.focus({preventScroll:true});});return <><title id={props.data.scope+'-edge-name-'+props.id}>{e.label||('Connection from '+nodeIdentity(e.source)+' to '+nodeIdentity(e.target))}</title>{usesMarker&&!shared&&<defs><Marker id={id} shape={p.arrowhead} color={color} size={p.arrow_size}/></defs>}<BaseEdge id={props.id} path={path} markerStart={p.direction==='bidirectional'&&p.arrowhead!=='none'?marker:undefined} markerEnd={p.direction!=='undirected'&&p.arrowhead!=='none'?marker:undefined} style={{stroke:color,strokeWidth:s.width,strokeDasharray:s.dash==='dashed'?'7 5':s.dash==='dotted'?'2 4':undefined,opacity:s.opacity}} interactionWidth={20}/>{e.label&&<EdgeLabelRenderer><div className="de-edge-label nodrag nopan" data-edge-caption={key(e.id)} data-de-fit-stage={props.deFitToken} ref={labelRef} role="button" tabIndex={0} aria-label={'Connection caption: '+e.label} title={props.data.editable?"Drag or use arrow keys to move caption; Shift moves 10 pixels; Enter edits text":e.label} onClick={()=>{if(!props.data.editable)props.data.select(e.id);}} onDoubleClick={ev=>{ev.stopPropagation();props.data.labelEdit(e.id);}} onKeyDown={ev=>{if(ev.key==='Enter'){ev.stopPropagation();if(props.data.editable)props.data.labelEdit(e.id);else props.data.select(e.id);}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(ev.key)&&props.data.editable){ev.preventDefault();ev.stopPropagation();const step=ev.shiftKey?10:1;props.data.captionFocus.current=key(e.id);props.data.moveLabel(e.id,(ev.key==='ArrowRight'?step:ev.key==='ArrowLeft'?-step:0),(ev.key==='ArrowDown'?step:ev.key==='ArrowUp'?-step:0));}else props.data.captionFocus.current=null;}} onPointerDown={ev=>props.data.startLabelDrag(ev,e.id)} style={{transform:`translate(-50%,-50%) translate(${x+p.label_offset_x}px,${y+p.label_offset_y}px)`,color,fontSize:s.font_size,fontFamily:s.font_family||t.font,opacity:s.opacity}}>{e.label}</div></EdgeLabelRenderer>}</>;}
 
 const nodeTypes={diagram:DiagramNode},edgeTypes={diagram:memo(DiagramEdge)};
 
@@ -225,6 +225,44 @@ function Inspector({store,active,setActive}){const state=useSyncExternalStore(st
 }
 
 const SuppliedProperties=memo(function SuppliedProperties({value,edge=false}){const[open,setOpen]=useState(false);return <details onToggle={e=>setOpen(e.currentTarget.open)}><summary>{edge?'Supplied connection properties':'Supplied properties'}</summary>{open&&<pre>{stringifyData(value,2)}</pre>}</details>;});
+const IncidentConnections=memo(function IncidentConnections({node,edges,nodes,reveal}){
+ const [open,setOpen]=useState(false),[page,setPage]=useState(0);
+ const id=key(node.id);
+ const matches=useMemo(()=>open?edges.filter(edge=>key(edge.source)===id||key(edge.target)===id):[],[open,edges,id]);
+ const pageSize=20,pages=Math.max(1,Math.ceil(matches.length/pageSize)),current=Math.min(page,pages-1);
+ const first=current*pageSize,last=Math.min(first+pageSize,matches.length);
+ return <details className="de-incident-connections" onToggle={event=>setOpen(event.currentTarget.open)}>
+  <summary>Declared connections</summary>
+  {open&&(matches.length===0?<p>No connections for this node.</p>:<>
+   <div className="de-explorer-paging">
+    <span aria-live="polite">{first+1}-{last} of {matches.length} connections</span>
+    {pages>1&&<>
+     <button disabled={!current} onClick={()=>setPage(current-1)}>Previous connections</button>
+     <button disabled={current>=pages-1} onClick={()=>setPage(current+1)}>Next connections</button>
+    </>}
+   </div>
+   <ul>{matches.slice(first,last).map(edge=>{
+    const outgoing=key(edge.source)===id,peerId=outgoing?edge.target:edge.source;
+    const peer=nodes.get(key(peerId)),direction=key(peerId)===id?'Self connection':
+     edge.EdgeParams.direction==='undirected'?'Undirected':
+     edge.EdgeParams.direction==='bidirectional'?'Bidirectional':outgoing?'Outgoing':'Incoming';
+    const connectionLabel=edge.label||String(edge.id),nodeLabel=peer.label||String(peer.id);
+    return <li key={key(edge.id)}>
+     <small>{direction}</small>
+     <div className="de-explorer-endpoints">
+      <button onClick={event=>reveal('edge',edge.id,event.currentTarget)}>
+       <span>Connection: {connectionLabel}</span><small>{typeof edge.id} {String(edge.id)}</small>
+      </button>
+      <button onClick={event=>reveal('node',peer.id,event.currentTarget)}>
+       <span>Node: {nodeLabel}</span><small>{typeof peer.id} {String(peer.id)}</small>
+      </button>
+     </div>
+    </li>;
+   })}</ul>
+  </>)}
+ </details>;
+});
+
 const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,reader}){
  const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[page,setPage]=useState(0);
  const items=useMemo(()=>open?[...doc.nodes.map(value=>({kind:'node',value})),...doc.edges.map(value=>({kind:'edge',value}))]:[],[open,doc.nodes,doc.edges]);
@@ -254,6 +292,7 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,reader}){
       <span>{endpoint}: {label||typed}</span>{label&&<small>{typed}</small>}
      </button>;
     })}</div>}
+    {kind==='node'&&<IncidentConnections node={value} edges={doc.edges} nodes={nodes} reveal={reveal}/>}
     <SuppliedProperties value={value} edge={kind==='edge'}/>
    </article>)}</div>
   </div>}
@@ -268,10 +307,11 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  const run=fn=>{try{const result=fn();if(result?.catch)result.catch(e=>store.say(e.message));}catch(e){store.say(e.message);}};
 
  // Explicit Fit includes manually displaced captions; ordinary updates never relayout.
- const fitRequest=useRef(0),fitStatus=useRef(null),fullFit=useRef(new WeakMap()),flowStore=useStoreApi();
- useEffect(()=>()=>{fitRequest.current++;},[]);
+ const fitRequest=useRef(0),fitStage=useRef(null),fitStatus=useRef(null),fullFit=useRef(new WeakMap()),flowStore=useStoreApi();
+ useEffect(()=>()=>{fitRequest.current++;fitStage.current?.dispose(false);},[]);
  const fitContent=useCallback(async(nodeIds=null,edgeIds=[])=>{
   const request=++fitRequest.current,doc=store.get(),mode=store.snapshot().mode;
+  fitStage.current?.dispose();
   const status=fitStatus.current;
   if(status){
    status.dataset.request=String(request);
@@ -305,9 +345,17 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
    const destination=getNodesInside(nodeLookup,{x:0,y:0,width,height},transform,true);
    const measured=visible.length>=512?await measureDestination(api._canvas,destination,transform,direction,current):new Map();
    if(!measured||!current())return false;
+   const prepared=new Map();
+   const originEdges=new Set();
+   for(const edge of visible){
+    const sourceNode=nodeLookup.get(edge.source),targetNode=nodeLookup.get(edge.target);
+    if(sourceNode&&targetNode&&isEdgeVisible({sourceNode,targetNode,width,height,transform:origin}))originEdges.add(edge.id);
+   }
    const warm=(edge,record,sourceNode,targetNode)=>{
     const points=sourceNode&&targetNode&&getEdgePosition({...edge,sourceNode,targetNode,connectionMode:ConnectionMode.Loose});
-    if(points)edgePath(record,
+    if(!points)return;
+    if(!originEdges.has(edge.id))prepared.set(edge.id,points);
+    if(record?.EdgeParams.routing==='orthogonal')edgePath(record,
      {x:points.sourceX,y:points.sourceY,position:points.sourcePosition},
      {x:points.targetX,y:points.targetY,position:points.targetPosition},
      edge.source===edge.target,routing);
@@ -315,11 +363,9 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
    let started=performance.now();
    for(const edge of visible){
     const record=doc.edges[edge.data?.index];
-    if(record?.EdgeParams.routing==='orthogonal'){
-     const source=measured.get(edge.source)||nodeLookup.get(edge.source);
-     const target=measured.get(edge.target)||nodeLookup.get(edge.target);
-     warm(edge,record,source,target);
-    }
+    const source=measured.get(edge.source)||nodeLookup.get(edge.source);
+    const target=measured.get(edge.target)||nodeLookup.get(edge.target);
+    warm(edge,record,source,target);
     if(performance.now()-started>=8){
      await yieldToBrowser();
      if(!current())return false;
@@ -329,8 +375,50 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
    if(!current())return false;
    // Keep the origin live while preparing. At commit, use the regular
    // controlled node projection and camera without changing edge visibility.
-   const canvas=api._canvas,focus=canvas?.contains(document.activeElement)?document.activeElement:null;
+   const canvas=api._canvas;
+   let staged;
+   if(measured.size&&prepared.size>=512){
+    const {nodes:baseNodes,edges:baseEdges}=flowStore.getState();
+    const originNodes=new Set(getNodesInside(nodeLookup,{x:0,y:0,width,height},origin,true).map(node=>node.id));
+    const extraNodes=destination.filter(node=>!originNodes.has(node.id)).map(node=>node.id);
+    const existingEdges=new Set();
+    for(const edge of baseEdges){
+     const sourceNode=nodeLookup.get(edge.source),targetNode=nodeLookup.get(edge.target);
+     if(sourceNode&&targetNode&&isEdgeVisible({sourceNode,targetNode,width,height,transform:origin}))existingEdges.add(edge.id);
+    }
+    const extraEdges=[...prepared];
+    const token=scope+'-'+request,shield=document.createElement('style');
+    const selector='[data-de-fit-stage="'+token+'"]';
+    shield.dataset.deFitShield=token;
+    shield.textContent=selector+','+selector+' *{visibility:hidden!important;pointer-events:none!important}';
+    canvas.append(shield);
+    const nodes=new Set(),edges=new Map();
+    const unsubscribe=flowStore.subscribe(view=>{
+     if(staged.committing&&transform.every((value,index)=>value===view.transform[index]))shield.remove();
+     if(!staged.committing&&(view.width!==width||view.height!==height||origin.some((value,index)=>value!==view.transform[index])))
+      queueMicrotask(()=>staged.dispose());
+    });
+    staged={committing:false,dispose(reset=true){
+     if(fitStage.current!==staged)return;
+     fitStage.current=null;
+     unsubscribe();
+     if(reset&&canvas.isConnected)flushSync(()=>flowStore.setState({deFitStage:null}));
+     shield.remove();
+    }};
+    fitStage.current=staged;
+    for(let offset=0;offset<Math.max(extraNodes.length,extraEdges.length);offset+=64){
+     for(const id of extraNodes.slice(offset,offset+64))nodes.add(id);
+     for(const [id,points] of extraEdges.slice(offset,offset+64))edges.set(id,points);
+     const nodeIds=baseNodes.filter(n=>originNodes.has(n.id)||nodes.has(n.id)).map(n=>n.id);
+     const edgeIds=baseEdges.filter(e=>existingEdges.has(e.id)||edges.has(e.id)).map(e=>e.id);
+     flushSync(()=>flowStore.setState({deFitStage:{token,nodes,edges,baseNodes,baseEdges,width,height,origin,nodeIds,edgeIds}}));
+     await yieldToBrowser();
+     if(!current()){staged.dispose();return false;}
+    }
+   }
+   const focus=canvas?.contains(document.activeElement)?document.activeElement:null;
    let moving;
+   if(staged)staged.committing=true;
    flushSync(()=>{
     const view=flowStore.getState();
     if(measured.size&&view.panZoom){
@@ -344,7 +432,9 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
     }
     moving=fit();
    });
-   if(!await moving)return false;
+   const moved=await moving;
+   if(staged)staged.dispose();
+   if(!moved)return false;
    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
    const snapshot=store.snapshot(),view=flowStore.getState();
    if(request===fitRequest.current&&focus&&canvas?.isConnected&&!focus.isConnected&&document.activeElement===document.body)
@@ -419,6 +509,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
   }
   return await apply(bounds);
   }finally{
+   if(request===fitRequest.current)fitStage.current?.dispose();
    if(status?.dataset.request===String(request))status.textContent='';
   }
  },[store,api,flowStore]);
@@ -641,12 +732,12 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  api._exportDownload=exportFile;
 
- api.Fit=fitContent;api.Home=()=>{fitRequest.current++;return api.flow.setViewport(store.get().ViewportParams);};
+ api.Fit=fitContent;api.Home=()=>{fitRequest.current++;fitStage.current?.dispose();return api.flow.setViewport(store.get().ViewportParams);};
 
  api.SeparateCaptions=(ids=null)=>{if(!(store.snapshot().mode==='author'&&store.get().EditorParams.editable))fail('Editor is read-only');const result=separateCaptions(store.get(),ids);const applied=store.commit(result.document,'separate captions');store.say('Separated '+result.moved+' captions; '+result.remaining+' unresolved - explicit geometry edit');return{...applied,moved:result.moved,remaining:result.remaining};};
 
  const eventHandlers=useRef(null);
- const currentHandlers={onMoveStart:event=>{if(event)fitRequest.current++;if(!reader)viewportGesture.current=store.get();},
+ const currentHandlers={onMoveStart:event=>{if(event){fitRequest.current++;fitStage.current?.dispose();}if(!reader)viewportGesture.current=store.get();},
  onMoveEnd:(_,v)=>{if(reader){store.view(v);return;}const before=viewportGesture.current;if(before)run(()=>store.commit(moveOwnedViewport(store.get(),v),'viewport',before,false));viewportGesture.current=null;},
  onNodesChange:changes=>{
   const current=store.get(),moves=new Map();

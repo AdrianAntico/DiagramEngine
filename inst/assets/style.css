@@ -685,3 +685,5 @@ svg.react-flow__connectionline {
 .de-explorer-endpoints small{display:block}
 .de-fit-status:not(:empty){position:absolute;bottom:7px;left:54px;max-width:calc(100% - 64px);z-index:5;color:var(--de-ink);background:var(--de-node);border:1px solid var(--de-line);padding:4px 8px;border-radius:5px;font-size:11px;pointer-events:none}
 .de-fit-status:not(:empty)+.de-hint{visibility:hidden}
+.de-incident-connections ul{list-style:none;margin:5px 0 0;padding:0}
+.de-incident-connections li{padding:5px 0;border-bottom:1px solid var(--de-line)}
