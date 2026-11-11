@@ -28,6 +28,19 @@ class DeclaredPorts7(unittest.TestCase):
    with self.assertRaisesRegex(ValueError,f'edge "link" target {display} does not identify a node'):
     Open(broken)
   self.assertEqual(d,original)
+ def test_retained_labels_keep_typed_identity_and_detachment(self):
+  d=self.fixture()
+  d['nodes'][0]['metadata']['zero']=-0.0
+  edited=Update(d,target=1,label='Reviewed '+chr(955))
+  self.assertEqual(edited['nodes'][1],d['nodes'][1])
+  self.assertEqual(edited['edges'],d['edges'])
+  self.assertEqual(edited['nodes'][0]['metadata']['zero'].hex(),'-0x0.0p+0')
+  edited['nodes'][1]['metadata']['detached']=True
+  self.assertNotIn('detached',d['nodes'][1]['metadata'])
+  for bad in [False,17,chr(0),chr(0xD800)]:
+   with self.assertRaises(ValueError):Update(d,target=1,label=bad)
+  with self.assertRaisesRegex(ValueError,'exceeds 10 MB'):
+   Update(d,target=1,label='x'*10_000_000)
  def test_prepared_tables(self):
   import polars as pl
   nodes=pl.DataFrame({'id':['a','b'],'label':['Producer','Consumer'],'kind':['service','uml-component'],'ports':[[{'id':'out','direction':'output','value_type':'Observation','max_connections':1}],[{'id':'in','direction':'input','value_type':'Observation','max_connections':1}]],'supplied':[1.0000000000000002,0.0000000000000002]})

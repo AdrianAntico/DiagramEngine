@@ -178,7 +178,9 @@ Update <- function(document,target=NULL,kind="node",label=NULL,title=NULL,source
  if(!is.null(target)) {
   if(!kind %in% c("node","edge")).de_fail("kind is node or edge")
   if(!is.null(title)||!is.null(nodes)||!is.null(edges)||length(remove_nodes)||length(remove_edges)||any(!vapply(global,is.null,logical(1)))).de_fail("Target edits cannot contain diagram operations")
-  collection <- paste0(kind,"s");i <- which(vapply(d[[collection]],function(n)identical(.de_key(n$id),.de_key(target)),logical(1)))
+  .de_id(target)
+  collection <- paste0(kind,"s");text_id <- is.character(target)
+  i <- which(vapply(d[[collection]],function(n)is.character(n$id)==text_id&&n$id==target,logical(1)))
   if(!length(i)).de_fail("Unknown target")
   item <- d[[collection]][[i]];allowed <- if(kind=="node")c("NodeParams","NodeStyleParams","ImageParams","NodeContentParams") else c("EdgeParams","EdgeStyleParams")
   for(name in names(configs))if(!is.null(configs[[name]])){if(!name %in% allowed).de_fail(paste(name,"incompatible with",kind));item[[name]] <- .de_config(configs[[name]],name)}

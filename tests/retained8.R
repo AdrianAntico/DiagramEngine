@@ -3,6 +3,11 @@ refuse <- function(x)stopifnot(inherits(tryCatch({force(x);NULL},error=identity)
 bits <- function(x)writeBin(x,raw(),size=8)
 d <- Diagram(list(Node(1,"A",ports=list(Port("out",direction="output",value_type="X",max_connections=1)),metadata=list(ulp=1.0000000000000002,zero=-0)),Node("1","B",ports=list(Port("in",direction="input",value_type="X")))),list(Edge("e",1,"1",EdgeParams=EdgeParams(source_port="out",target_port="in"))),id="retained8")
 original <- serialize(d,NULL)
+stringEdit <- Update(d,"1",label="String only")
+numericEdit <- Update(d,1L,label="Number only")
+stopifnot(stringEdit$nodes[[1]]$label=="A",stringEdit$nodes[[2]]$label=="String only",
+          numericEdit$nodes[[1]]$label=="Number only",numericEdit$nodes[[2]]$label=="B",
+          identical(numericEdit$edges,d$edges))
 for(i in 1:20){nextValue <- Update(d,1,label=paste("Label",i));stopifnot(identical(serialize(d,NULL),original),identical(bits(nextValue$nodes[[1]]$metadata$ulp),bits(d$nodes[[1]]$metadata$ulp)),identical(bits(nextValue$nodes[[1]]$metadata$zero),bits(-0)));stopifnot(identical(Open(nextValue),nextValue))}
 # Every externally changed value must leave the fast path and receive full checks.
 mutations <- list(

@@ -131,6 +131,9 @@ def _validate_port_connections(d,index):
             used[k]=used.get(k,0)+1
             if ports[k]['max_connections'] is not None and used[k]>ports[k]['max_connections']:_fail('Port capacity exceeded: '+k[1])
 
+def _check_native_size(d):
+    if len(json.dumps(d,allow_nan=False).encode())>10000000:_fail('Native diagram exceeds 10 MB')
+
 def _validate(d):
     if not isinstance(d,dict) or set(d)!={'format','version','id','title','nodes','edges','metadata',*['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']} or d['format']!='DiagramEngine' or type(d['version']) is not int or d['version']!=5:_fail('Invalid native diagram envelope')
     _id(d['id']);_data(d)
@@ -139,7 +142,7 @@ def _validate(d):
     for name in ['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']:_record(d[name],name)
     if not d['InteractionParams']['min_zoom']<=d['ViewportParams']['zoom']<=d['InteractionParams']['max_zoom']:_fail('Viewport zoom must be inside declared interaction range')
     if not isinstance(d['nodes'],list) or not isinstance(d['edges'],list) or len(d['nodes'])>5000 or len(d['edges'])>10000:_fail('Diagram supports up to 5000 nodes and 10000 edges')
-    if len(json.dumps(d,allow_nan=False).encode())>10000000:_fail('Native diagram exceeds 10 MB')
+    _check_native_size(d)
     index={}
     for n in d['nodes']:
         if not isinstance(n,dict) or set(n)!={'id','label','NodeParams','NodeStyleParams','ImageParams','NodeContentParams','ports','metadata'}:_fail('Invalid native node')
@@ -198,7 +201,7 @@ def Inspect(document,target=None,kind='node'):
 
 def Update(document,target=None,kind='node',label=None,title=None,source_id=None,target_id=None,NodeParams=None,NodeStyleParams=None,ImageParams=None,NodeContentParams=None,ports=None,EdgeParams=None,EdgeStyleParams=None,metadata=None,nodes=None,edges=None,remove_nodes=(),remove_edges=(),cascade=False,ThemeParams=None,LayoutParams=None,EditorParams=None,InteractionParams=None,ViewportParams=None):
     """Targeted immutable edit; label-only changes preserve manual geometry and ports."""
-    d=Open(document);before=deepcopy(d)
+    d=Open(document)
     configs=dict(NodeParams=NodeParams,NodeStyleParams=NodeStyleParams,ImageParams=ImageParams,NodeContentParams=NodeContentParams,EdgeParams=EdgeParams,EdgeStyleParams=EdgeStyleParams)
     globalsup=dict(ThemeParams=ThemeParams,LayoutParams=LayoutParams,EditorParams=EditorParams,InteractionParams=InteractionParams,ViewportParams=ViewportParams)
     if type(cascade) is not bool:_fail('cascade must be boolean')
@@ -207,6 +210,15 @@ def Update(document,target=None,kind='node',label=None,title=None,source_id=None
         if title is not None or nodes is not None or edges is not None or remove_nodes or remove_edges or any(v is not None for v in globalsup.values()):_fail('Target edits cannot contain diagram operations')
         item=next((n for n in d[kind+'s'] if _key(n['id'])==_key(target)),None)
         if item is None:_fail('Unknown target')
+        if label is not None and all(value is None for value in (ports,metadata,source_id,target_id,*configs.values())):
+            # Open already validated and detached the entire document. A label
+            # has no effect on coordinates, topology or typed port invariants.
+            _data(label)
+            if not isinstance(label,str):_fail('Invalid '+kind+' label or metadata')
+            item['label']=label
+            _check_native_size(d)
+            return d
+        before=deepcopy(d)
         allowed=['NodeParams','NodeStyleParams','ImageParams','NodeContentParams'] if kind=='node' else ['EdgeParams','EdgeStyleParams']
         for name,value in configs.items():
             if value is not None:
@@ -224,6 +236,7 @@ def Update(document,target=None,kind='node',label=None,title=None,source_id=None
         if not any(v is not None for v in [label,ports,metadata,source_id,target_id,*configs.values()]):_fail('Specify a targeted property')
     else:
         if any(v is not None for v in [label,ports,source_id,target_id,*configs.values()]):_fail('Specify a target for node/edge properties')
+        before=deepcopy(d)
         if title is not None:d['title']=title
         for name,value in globalsup.items():
             if value is not None:d[name]=_config(value,name)
