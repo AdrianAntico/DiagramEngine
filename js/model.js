@@ -9,7 +9,7 @@ export const fail=m=>{throw Error('DIAGRAMENGINE: '+m);};
 const ownedDocuments=new WeakSet(),ownedData=new WeakSet(),ownedDepth=new WeakMap(),ownedNodes=new WeakSet(),ownedEdges=new WeakSet();
 const wireLengths=new WeakMap(),maxWireLength=schema.limits.native_json_units;
 const projectionKeys=new WeakMap();
-// Only label edits preserve the React Flow geometry projection.
+// Presentation-only edits preserve the React Flow geometry projection.
 export function projectionKey(records){
  let token=projectionKeys.get(records);
  if(!token){token={};projectionKeys.set(records,token);}
@@ -59,18 +59,28 @@ export function newNode(id,label='New step',x=0,y=0,shape='roundrect'){const g=d
 export function newEdge(id,source,target,source_port=null,target_port=null){const p=defaults('EdgeParams');Object.assign(p,{source_port,target_port});return {id,source,target,label:'',EdgeParams:p,EdgeStyleParams:defaults('EdgeStyleParams'),metadata:{}};}
 export function positions(d){const result=new Map(),map=new Map(d.nodes.map(n=>[key(n.id),n]));function one(n){const k=key(n.id);if(result.has(k))return result.get(k);const g=n.NodeParams,parent=g.parent===null?{x:0,y:0}:one(map.get(key(g.parent))),p={x:parent.x+g.x,y:parent.y+g.y};result.set(k,p);return p;}for(const n of d.nodes)one(n);return result;}
 export function rename(d,target,value,kind='node'){const next=clone(d),item=next[kind+'s'].find(n=>same(n.id,target));if(!item)fail('Unknown target');item.id=value;if(kind==='node'){for(const n of next.nodes)if(n.NodeParams.parent!==null&&same(n.NodeParams.parent,target))n.NodeParams.parent=value;for(const e of next.edges)for(const r of ['source','target'])if(same(e[r],target))e[r]=value;}return validate(next);}
-// A label cannot change topology, geometry, ports, or other validated records.
-function updateOwnedLabel(doc,collection,index,label){
- const prior=doc[collection][index];
- if(typeof label!=='string')fail(collection==='nodes'?'Invalid node metadata or label':'Invalid edge label or metadata');
- if(label===prior.label)return doc;
- const length=wireLengths.get(doc)+JSON.stringify(label).length-JSON.stringify(prior.label).length;
+// These scalar configurations affect rendering, but not validated geometry,
+ // endpoints, ports or other native records.
+function updateOwnedPresentation(doc,collection,index,values){
+ const prior=doc[collection][index],edited={...prior};
+ let length=wireLengths.get(doc),changed=false;
+ for(const [field,value] of Object.entries(values)){
+  if(field==='label'){
+   if(typeof value!=='string')fail(collection==='nodes'?'Invalid node metadata or label':'Invalid edge label or metadata');
+  }else record(value,field);
+  if(equalNative(value,prior[field]))continue;
+  const next=detachOwned(value,prior[field]);
+  length+=JSON.stringify(next).length-JSON.stringify(prior[field]).length;
+  edited[field]=next;
+  changed=true;
+ }
+ if(!changed)return doc;
  if(length>maxWireLength)fail('Native graph size limit');
- const record=freezeOwned({...prior,label}),items=doc[collection].slice();
- items[index]=record;
+ const items=doc[collection].slice();
+ items[index]=freezeOwned(edited);
  projectionKeys.set(items,projectionKey(doc[collection]));
  const next=freezeOwned({...doc,[collection]:items});
- (collection==='nodes'?ownedNodes:ownedEdges).add(record);
+ (collection==='nodes'?ownedNodes:ownedEdges).add(edited);
  ownedDocuments.add(next);wireLengths.set(next,length);
  return next;
 }
@@ -102,7 +112,7 @@ export function moveOwnedNodes(doc,positions){
 }
 
 export function update(d,patch){d=validate(d);if(!patch||typeof patch!=='object'||Array.isArray(patch))fail('Update requires a plain JSON object');data(patch);const retained=ownedDocuments.has(d),next=retained?{...d}:clone(d),{target=null,kind='node',...values}=patch;if(!['node','edge'].includes(kind))fail('kind must be node or edge');
- if(target!==null){const collection=kind+'s',items=d[collection],index=items?.findIndex(n=>same(n.id,target))??-1;if(index<0)fail('Unknown target');if(retained&&Object.keys(values).length===1&&Object.hasOwn(values,'label'))return updateOwnedLabel(d,collection,index,values.label);if(retained){next[collection]=items.slice();next[collection][index]={...items[index]};}const n=next[collection][index];const allowed=kind==='node'?['label','NodeParams','NodeStyleParams','ImageParams','NodeContentParams','ports','metadata']:['label','EdgeParams','EdgeStyleParams','source_id','target_id','metadata'];if(!Object.keys(values).length||Object.keys(values).some(k=>!allowed.includes(k)))fail('Unsupported targeted property');for(const [k,v]of Object.entries(values))n[k==='source_id'?'source':k==='target_id'?'target':k]=clone(v);}
+ if(target!==null){const collection=kind+'s',items=d[collection],index=items?.findIndex(n=>same(n.id,target))??-1;if(index<0)fail('Unknown target');const fields=Object.keys(values),style=kind==='node'?'NodeStyleParams':'EdgeStyleParams';if(retained&&fields.length&&fields.every(k=>k==='label'||k===style))return updateOwnedPresentation(d,collection,index,values);if(retained){next[collection]=items.slice();next[collection][index]={...items[index]};}const n=next[collection][index];const allowed=kind==='node'?['label','NodeParams','NodeStyleParams','ImageParams','NodeContentParams','ports','metadata']:['label','EdgeParams','EdgeStyleParams','source_id','target_id','metadata'];if(!Object.keys(values).length||Object.keys(values).some(k=>!allowed.includes(k)))fail('Unsupported targeted property');for(const [k,v]of Object.entries(values))n[k==='source_id'?'source':k==='target_id'?'target':k]=clone(v);}
  else for(const [k,v]of Object.entries(values)){if(!['nodes','edges','title','metadata','ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams'].includes(k))fail('Unknown diagram property');next[k]=clone(v);}
  if(!retained)return validate(next);const result=immutableSnapshot(next);return equalNative(d,result)?d:result;
 }

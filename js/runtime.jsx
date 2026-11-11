@@ -14,7 +14,7 @@ import {flushSync} from 'react-dom';
 
 import {ReactFlow,ReactFlowProvider,Handle,Position,NodeResizer,Background,Controls,MiniMap,BaseEdge,EdgeLabelRenderer,ConnectionMode} from '@xyflow/react';
 
-import {schema,clone,key,fail,defaults,validate,moveOwnedNodes,parseJSON,parseData,projectionKey,stringifyData,newNode,newEdge,positions,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,port,labelMeasure,contentSections,connectionContext,code,svg} from './model';
+import {schema,clone,key,fail,defaults,validate,moveOwnedNodes,parseJSON,parseData,projectionKey,equalNative,stringifyData,newNode,newEdge,positions,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,port,labelMeasure,contentSections,connectionContext,code,svg} from './model';
 
 export {validate,parseJSON,code,svg};
 
@@ -114,9 +114,19 @@ function Inspector({store,active,setActive}){const state=useSyncExternalStore(st
 
  const set=(k,v)=>{setDraft({...draft,[k]:v});setDirty(true);};
 
- const apply=()=>{try{if(base!==store.getRevision())fail('Properties changed while editing. Reload before applying.');let next=clone(store.get()),value=clone(draft);value.metadata=parseData(meta);if(!value.metadata||Array.isArray(value.metadata))fail('Metadata is a JSON object');if(!identity.trim())fail('Identity cannot be empty');const newId=idType==='number'?Number(identity):identity;
+ const apply=()=>{try{if(base!==store.getRevision())fail('Properties changed while editing. Reload before applying.');const document=store.get(),value=clone(draft);let next;value.metadata=parseData(meta);if(!value.metadata||Array.isArray(value.metadata))fail('Metadata is a JSON object');if(!identity.trim())fail('Identity cannot be empty');const newId=idType==='number'?Number(identity):identity;
 
- if(kind==='diagram'){value.id=newId;next=value;}else {value.id=current.id;next[kind+'s']=next[kind+'s'].map(x=>key(x.id)===active.key?value:x);if(key(newId)!==key(current.id))next=rename(next,current.id,newId,kind);}
+ if(kind==='diagram'){value.id=newId;next=value;}
+ else if(key(newId)===key(current.id)){
+  const fields=Object.entries(value).filter(([name,v])=>name!=='id'&&!equalNative(v,current[name]));
+  const patch=Object.fromEntries(fields.map(([name,v])=>[name==='source'||name==='target'?name+'_id':name,v]));
+  next=fields.length?update(document,{target:current.id,kind,...patch}):document;
+ }else{
+  value.id=current.id;
+  next=clone(document);
+  next[kind+'s']=next[kind+'s'].map(x=>key(x.id)===active.key?value:x);
+  next=rename(next,current.id,newId,kind);
+ }
 
  store.commit(next,'properties');if(kind==='node')store.select([...new Set([...state.selection.nodes.map(id=>key(id)===key(current.id)?newId:id),newId])],state.selection.edges);else if(kind==='edge')store.select(state.selection.nodes,[...new Set([...state.selection.edges.map(id=>key(id)===key(current.id)?newId:id),newId])]);setDirty(false);setActive({kind,key:kind==='diagram'?'':key(newId)});}catch(e){store.say(e.message);}};
 
@@ -209,7 +219,9 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  {label:'Delete selection',action:()=>contextRun(()=>store.commit(remove(store.get(),selectedNodes,selectedEdges),'delete'))}]):[];
  useEffect(()=>{if(contextMenu&&contextMenu.revision!==state.revision)setContextMenu(null);},[state.revision]);
 
- const quickStyle=(name,value,kind)=>run(()=>{const next=clone(store.get()),selected=new Set((kind==='node'?selectedNodes:selectedEdges).map(key));for(const item of next[kind+'s'])if(selected.has(key(item.id)))item[kind==='node'?'NodeStyleParams':'EdgeStyleParams'][name]=value;store.commit(next,'selection style');});
+ const quickStyle=(name,value,kind)=>run(()=>{const document=store.get(),ids=kind==='node'?selectedNodes:selectedEdges,field=kind==='node'?'NodeStyleParams':'EdgeStyleParams';
+ if(ids.length===1){const target=ids[0],item=document[kind+'s'].find(n=>key(n.id)===key(target));if(!item)fail('Unknown target');store.commit(update(document,{target,kind,[field]:{...item[field],[name]:value}}),'selection style');return;}
+ const next=clone(document),selected=new Set(ids.map(key));for(const item of next[kind+'s'])if(selected.has(key(item.id)))item[kind==='node'?'NodeStyleParams':'EdgeStyleParams'][name]=value;store.commit(next,'selection style');});
 
  const shiftLayer=front=>run(()=>{const next=clone(store.get());for(const [kind,ids,field]of [['nodes',selectedNodes,'NodeParams'],['edges',selectedEdges,'EdgeParams']]){const set=new Set(ids.map(key)),chosen=next[kind].filter(n=>set.has(key(n.id))),others=next[kind].filter(n=>!set.has(key(n.id)));if(!chosen.length)continue;const bound=front?Math.max(-1000,...others.map(n=>n[field].z_index)):Math.min(1000,...others.map(n=>n[field].z_index));if(chosen.every(n=>front?n[field].z_index>bound:n[field].z_index<bound))continue;const base=front?bound+1:bound-chosen.length;if(base < -1000||base+chosen.length-1>1000)fail('Layer limit reached; adjust other layers first');chosen.sort((a,b)=>a[field].z_index-b[field].z_index).forEach((n,i)=>n[field].z_index=base+i);}store.commit(next,'layer order');});
 
