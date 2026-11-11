@@ -424,14 +424,13 @@ def _render_native(document,assets,mode,standalone=False):
             packed=True
     payload_type='application/octet-stream' if packed else 'application/json'
     payload=raw if packed else raw.replace('<','\\u003c')
-    mount=('DiagramEngineRuntime.mountPacked(root,payload.textContent,' if packed
-           else 'DiagramEngineRuntime.mount(root,payload.textContent,')
+    operation='mountPacked' if packed else 'mount'
     return ComponentHTML('<section class="diagramengine-embed">'+(str(Assets()) if assets else '')
         +'<div data-de-mount></div><script type="'+payload_type+'" data-de-value>'+payload+'</script>'
         +'<script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");'
         +'if(!globalThis.DiagramEngineRuntime)throw Error("Load DiagramEngine Assets first");'
-        +'const root=w.querySelector("[data-de-mount]"),payload=w.querySelector("[data-de-value]");'
-        +mount+'{mode:'+json.dumps(mode)+'});})();</script></section>')
+        +'DiagramEngineRuntime.'+operation+'(w.querySelector("[data-de-mount]"),'
+        +'w.querySelector("[data-de-value]").textContent,{mode:'+json.dumps(mode)+'});})();</script></section>')
 
 def Render(document,assets=True,mode="author"):
     """Embed the same document in author or non-editing reader presentation."""

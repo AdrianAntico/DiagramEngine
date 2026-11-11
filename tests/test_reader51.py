@@ -21,6 +21,13 @@ class ReaderMode(unittest.TestCase):
    self.assertEqual(decoded,d)
    self.assertEqual(math.copysign(1,decoded['nodes'][0]['metadata']['zero']),-1)
    self.assertIn('application/json',str(Render(d,assets=False)))
+ def test_host_fragment_mount_contract(self):
+  d=Diagram([Node(1,'Technical diagram')])
+  expected=('<script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");'
+            'if(!globalThis.DiagramEngineRuntime)throw Error("Load DiagramEngine Assets first");'
+            'DiagramEngineRuntime.mount(w.querySelector("[data-de-mount]"),'
+            'w.querySelector("[data-de-value]").textContent,{mode:"reader"});})();</script>')
+  self.assertIn(expected,str(Render(d,assets=False,mode='reader')))
  def test_invalid_presentation_refuses(self):
   d=Diagram()
   for v in ['read',None,1,{},[]]:

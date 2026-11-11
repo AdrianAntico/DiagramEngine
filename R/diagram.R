@@ -356,8 +356,8 @@ Assets <- function(){read <- function(name)paste(readLines(system.file("assets",
   '<div data-de-mount></div><script type="',if(packed)"application/octet-stream" else "application/json",
   '" data-de-value>',raw,'</script><script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");',
   'if(!globalThis.DiagramEngineRuntime)throw Error("Load DiagramEngine Assets first");',
-  'const root=w.querySelector("[data-de-mount]"),payload=w.querySelector("[data-de-value]");',
-  'DiagramEngineRuntime.',if(packed)"mountPacked" else "mount",'(root,payload.textContent,{mode:',.de_json(mode),'});})();</script></section>'))
+  'DiagramEngineRuntime.',if(packed)"mountPacked" else "mount",
+  '(w.querySelector("[data-de-mount]"),w.querySelector("[data-de-value]").textContent,{mode:',.de_json(mode),'});})();</script></section>'))
 }
 Render <- function(document,assets=TRUE,mode="author"){
  if(!is.character(mode)||length(mode)!=1L||is.na(mode)||!mode %in% c("author","reader")).de_fail("mode must be author or reader")
