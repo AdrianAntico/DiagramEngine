@@ -23,6 +23,7 @@ export(Assets)
 export(Export)
 export(Discover)
 export(Arrange)
+export(InsertStep)
 
 export(Import)
 export(NodeContentParams)

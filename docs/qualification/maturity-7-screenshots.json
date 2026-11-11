@@ -1,0 +1,17 @@
+[
+  {
+    "path": "docs/images/process-insert-before.png",
+    "sha256": "9c7b49da3d679a6236cd827b191730a49acd2f52ca0ec4416b11abe47c4c6348",
+    "engine": "Installed DiagramEngine; actual Chrome"
+  },
+  {
+    "path": "docs/images/process-insert-after.png",
+    "sha256": "acf6b6454b02fb87c84e283c6d5514e43019211967c70c0eae832b560f6c17fa",
+    "engine": "Installed DiagramEngine; actual Chrome"
+  },
+  {
+    "path": "docs/images/process-insert-phone.png",
+    "sha256": "bc37fd813d9866935e3db14a51d9e2bfbb426d144e1f9eb47f93c0a874138ef3",
+    "engine": "Installed DiagramEngine; actual Chrome"
+  }
+]

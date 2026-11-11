@@ -274,6 +274,16 @@ Host formats: JSON, HTML, editable PowerPoint (`pptx`), readable R/Python, Merma
 Arrange(document, ids=None, fixed=(), LayoutParams=None, node='node', timeout=60)
 ```
 
+## InsertStep
+
+`InsertStep(document, connection, step, next_id, input_port=None, output_port=None, node="node", timeout=60)` returns a detached diagram. Use `NULL` for omitted optional ports in R. The operation requires Node.js 18+ in R and Python and is available through MCP as `diagram_insert_step`.
+
+Supply a new `Node()` and an unused downstream connection identity. The original directed connection retains its identity, caption, authored caption offsets, source attachment and metadata on the upstream segment. The downstream segment inherits its line and routing settings and attaches to the original target and port. It starts with an empty caption and metadata.
+
+Supply both coordinates for manual placement. If you omit both, DiagramEngine tries five clear positions between or alongside sibling endpoints and uses their common container. It refuses occupied positions and requires explicit coordinates across containers. Existing nodes never move during insertion. During automatic placement the existing caption separation can move a default caption clear of shapes. Authored nonzero offsets remain unchanged. Named ports on the inserted node must match any declared types on the corresponding original endpoints. Both resulting connections pass native port, capacity and semantic validation.
+
+In a mounted editor, `InsertStep(connection, step, nextId, inputPort, outputPort, expectedRevision)` applies one undoable transaction. It requires an editable authoring session with connection editing enabled. The selection toolbar and keyboard context menu offer a shortcut that prepares a simple node and copies declared port types where needed.
+
 ## Import
 
 ```python

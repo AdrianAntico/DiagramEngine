@@ -184,6 +184,52 @@ Start with `Diagram()` for a blank canvas. Use **Add node**, then edit its label
 - Undo/redo restores structural and property edits. The Properties button keeps the inspector reachable when toolbar preferences change.
 - The inspector scrolls independently. On narrow screens it overlays the canvas; toggle Properties to return to the full canvas.
 
+### Insert a step into a process
+
+Select a directed connection and choose **Insert step**. With a connection focused, press **Shift+F10**, then choose **Insert step** from the context menu. DiagramEngine places a new node in available space, keeps the original connection?s caption and metadata on the upstream segment, and attaches the downstream segment to the original target. Undo reverses the entire edit.
+
+![A review step inserted between existing nodes in the DiagramEngine editor](docs/images/process-insert-after.png)
+
+[Before the edit](docs/images/process-insert-before.png) ? [Phone-width editor](docs/images/process-insert-phone.png)
+
+<details>
+<summary>Python ? insert, save and export a review step</summary>
+
+```python
+from diagramengine import Diagram, Edge, Export, InsertStep, Node, NodeParams, Save
+
+flow = Diagram(
+    [Node("receive", "Receive", NodeParams(x=40, y=80)),
+     Node("publish", "Publish", NodeParams(x=690, y=80))],
+    [Edge("process", "receive", "publish", "Prepared observations")],
+)
+reviewed = InsertStep(flow, "process", Node("review", "Review"), "after-review")
+Save(reviewed, "reviewed-flow.json")
+Export(reviewed, "reviewed-flow.pptx")
+```
+
+</details>
+
+<details>
+<summary>R ? insert, save and export a review step</summary>
+
+```r
+library(DiagramEngine)
+
+flow <- Diagram(
+  list(Node("receive", "Receive", NodeParams(x = 40, y = 80)),
+       Node("publish", "Publish", NodeParams(x = 690, y = 80))),
+  list(Edge("process", "receive", "publish", "Prepared observations"))
+)
+reviewed <- InsertStep(flow, "process", Node("review", "Review"), "after-review")
+Save(reviewed, "reviewed-flow.json")
+Export(reviewed, "reviewed-flow.pptx")
+```
+
+</details>
+
+For typed connections, supply matching step ports through `input_port` and `output_port`. Host insertion requires Node.js 18+. See [API details](docs/API.md#insertstep) for placement and refusal rules.
+
 ![Current typed technical compartment editor](docs/images/technical-80-author.png)
 
 Each object's full typed properties remain available in its single-object inspector. Batch editing changes supported common scalar fields, while identities, ports and metadata remain individual edits.

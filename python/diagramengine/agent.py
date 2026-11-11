@@ -100,6 +100,13 @@ def server(workspace):
         return native_call(de.Arrange,document,ids,fixed or [],LayoutParams=params('LayoutParams',LayoutParams))
 
     @m.tool(structured_output=True)
+    def diagram_insert_step(document: dict, connection: str|StrictInt, step: dict,
+                            next_id: str|StrictInt, input_port: str|None=None,
+                            output_port: str|None=None)->dict[str,Any]:
+        """Insert a prepared node into a directed connection. Match declared endpoint port types."""
+        return native_call(de.InsertStep,document,connection,step,next_id,input_port,output_port)
+
+    @m.tool(structured_output=True)
     def diagram_code(document: dict,language: Literal['python','r']='python',mode: Literal['concise','complete']='concise')->dict[str,Any]:
         """Generate readable public source that reconstructs the exact native diagram."""
         return {'language':language,'code':native_call(de.Code,document,language,mode)}

@@ -4,6 +4,8 @@ Read README.md and docs/CONTRACT.md. Use installed `diagramengine` or `DiagramEn
 
 Use Inspect before targeted Update. In the browser, activate a Find in diagram result to focus its typed node or connection without rearranging it. A connection result links its declared Source and Target for individual focus on wide diagrams. A node result lists only its declared connections. Use those typed links to follow a relationship rather than inferring one from proximity. Host Update returns a new native value. Browser component.Update changes the mounted editor with an optional expected revision. Configurations replace complete typed records; omitted NodeParams x/y preserve positions in host Update. Rename updates dependent references. Removing dependent nodes requires explicit cascade in host APIs; visual Delete is an explicit cascade action.
 
+Use InsertStep to add a prepared node to a directed connection in one edit. Keep the existing upstream connection identity and supply a new downstream identity. Match any declared endpoint types with explicit ports on the new node. In MCP, discover InsertStep and call diagram_insert_step. In the browser, select a connection and choose Insert step, or open its keyboard context menu with Shift+F10.
+
 Save/Open native JSON; export readable Code to reconstruct. Preserve manual geometry unless the caller requests Arrange. Browser SVG/PNG are static images, not editable diagram files. Keep native JSON or readable source for future editing. Native events acknowledge model changes, not compositor completion.
 
 Do not modify other ecosystem packages. Tests live in tests; keep temporary installs/screenshots/logs outside source.
