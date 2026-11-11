@@ -40,7 +40,25 @@ function recordReader(store,collection,index,original){
  };
 }
 
-const DiagramNode=memo(({id,data,selected})=>{const n=useSyncExternalStore(data.subscribe,data.read),g=n.NodeParams,s=n.NodeStyleParams,t=data.theme;const ports=[{id:'__target',side:data.sides[1],offset:0.5,label:'',direction:'input'},{id:'__source',side:data.sides[0],offset:0.5,label:'',direction:'output'},...n.ports];return <article className={'de-node de-shape-'+g.shape+(s.shadow?' de-shadow':'')} data-de-node={JSON.stringify(n.id)} title={n.label} style={{width:'100%',height:'100%',opacity:s.opacity,color:s.color||t.foreground,fontFamily:s.font_family||t.font,fontSize:s.font_size,fontWeight:s.font_weight}}>
+function nodePorts(node, direction) {
+ const [source,target]=defaultSides(direction);
+ return [{id:'__target',side:target,offset:0.5,label:'',direction:'input'},
+  {id:'__source',side:source,offset:0.5,label:'',direction:'output'},...node.ports];
+}
+
+// Supply the same fixed port boxes that React Flow normally discovers in the
+// DOM. An offscreen node can then stay unmounted while its edges remain usable.
+function projectedHandles(node,direction){
+ const {width,height}=node.NodeParams,size=6,half=size/2;
+ return nodePorts(node,direction).map(p=>{
+  const x=p.side==='left'?0:p.side==='right'?width:width*p.offset;
+  const y=p.side==='top'?0:p.side==='bottom'?height:height*p.offset;
+  return {id:'p-'+p.id,type:p.direction==='input'?'target':'source',
+   position:sides[p.side],x:x-half,y:y-half,width:size,height:size};
+ });
+}
+
+const DiagramNode=memo(({id,data,selected})=>{const n=useSyncExternalStore(data.subscribe,data.read),g=n.NodeParams,s=n.NodeStyleParams,t=data.theme;const ports=nodePorts(n,data.direction);return <article className={'de-node de-shape-'+g.shape+(s.shadow?' de-shadow':'')} data-de-node={JSON.stringify(n.id)} title={n.label} style={{width:'100%',height:'100%',opacity:s.opacity,color:s.color||t.foreground,fontFamily:s.font_family||t.font,fontSize:s.font_size,fontWeight:s.font_weight}}>
 
  <NodeResizer minWidth={40} minHeight={30} isVisible={selected&&data.editable} onResizeStart={()=>data.gesture()} onResize={(_,v)=>data.resize(n.id,v,false)} onResizeEnd={(_,v)=>data.resize(n.id,v,true)}/>
 
@@ -302,7 +320,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  const nodes=useMemo(()=>{ const ordered=[],orderedKeys=new Set(),nodeIndex=new Map(d.nodes.map(n=>[key(n.id),n])),indices=new Map(d.nodes.map((n,i)=>[n,i]));const add=n=>{if(orderedKeys.has(key(n.id)))return;if(n.NodeParams.parent!==null)add(nodeIndex.get(key(n.NodeParams.parent)));orderedKeys.add(key(n.id));ordered.push(n);};for(const n of d.nodes)if(!initialVisible||initialVisible.has(n.id))add(n);
 
- const selectedKeys=new Set(selectedNodes.map(key));const result=ordered.map(n=>{const g=n.NodeParams,k=key(n.id);const index=indices.get(n);let cached=dataCache.current.get(k);if(!cached||cached.record!==n||cached.index!==index||cached.theme!==stableTheme||cached.editable!==editable||cached.reader!==reader||cached.connectable!==d.InteractionParams.connectable||cached.direction!==d.LayoutParams.direction){const read=recordReader(store,'nodes',index,n);cached=Object.defineProperty({read,subscribe:store.subscribe,record:n,index,theme:stableTheme,editable,reader,connectable:d.InteractionParams.connectable,direction:d.LayoutParams.direction,sides:defaultSides(d.LayoutParams.direction),gesture:begin,resize,contentEdit},'node',{get:read,enumerable:true});dataCache.current.set(k,cached);}const selected=selectedKeys.has(k),prior=nodeCache.current.get(k);if(prior&&prior.data===cached&&prior.selected===selected)return prior;const wrapper={id:k,type:'diagram',data:cached,position:{x:g.x,y:g.y},width:g.width,height:g.height,style:{width:g.width,height:g.height,pointerEvents:g.shape==='group'?'none':undefined},parentId:g.parent===null?undefined:key(g.parent),selected,zIndex:g.z_index+(g.shape==='group'?-100:0),draggable:editable};nodeCache.current.set(k,wrapper);return wrapper;});const keep=new Set(result.map(n=>n.id));for(const k of nodeCache.current.keys())if(!keep.has(k)){nodeCache.current.delete(k);dataCache.current.delete(k);}return result;
+ const selectedKeys=new Set(selectedNodes.map(key));const result=ordered.map(n=>{const g=n.NodeParams,k=key(n.id);const index=indices.get(n);let cached=dataCache.current.get(k);if(!cached||cached.record!==n||cached.index!==index||cached.theme!==stableTheme||cached.editable!==editable||cached.reader!==reader||cached.connectable!==d.InteractionParams.connectable||cached.direction!==d.LayoutParams.direction){const read=recordReader(store,'nodes',index,n);cached=Object.defineProperty({read,subscribe:store.subscribe,record:n,index,theme:stableTheme,editable,reader,connectable:d.InteractionParams.connectable,direction:d.LayoutParams.direction,gesture:begin,resize,contentEdit},'node',{get:read,enumerable:true});dataCache.current.set(k,cached);}const selected=selectedKeys.has(k),prior=nodeCache.current.get(k);if(prior&&prior.data===cached&&prior.selected===selected)return prior;const wrapper={id:k,type:'diagram',data:cached,position:{x:g.x,y:g.y},width:g.width,height:g.height,measured:{width:g.width,height:g.height},handles:projectedHandles(n,d.LayoutParams.direction),style:{width:g.width,height:g.height,pointerEvents:g.shape==='group'?'none':undefined},parentId:g.parent===null?undefined:key(g.parent),selected,zIndex:g.z_index+(g.shape==='group'?-100:0),draggable:editable};nodeCache.current.set(k,wrapper);return wrapper;});const keep=new Set(result.map(n=>n.id));for(const k of nodeCache.current.keys())if(!keep.has(k)){nodeCache.current.delete(k);dataCache.current.delete(k);}return result;
 },[nodeProjection,initialVisible,stableTheme,editable,reader,d.InteractionParams.connectable,d.LayoutParams.direction,selectedNodes]);
  useEffect(()=>{const dbl=event=>{const click=captionClick.current;if(!click||!api._canvas?.contains(event.target)||performance.now()-click.time>700||Math.abs(event.clientX-click.x)+Math.abs(event.clientY-click.y)>8||!(store.snapshot().mode==='author'&&store.get().EditorParams.editable))return;const edge=store.get().edges.find(e=>key(e.id)===key(click.id));if(!edge)return;event.preventDefault();event.stopImmediatePropagation();captionClick.current=null;store.select([],[edge.id]);setActive({kind:'edge',key:key(edge.id)});setEditing({kind:'edge',id:edge.id,label:edge.label,revision:store.getRevision()});};window.addEventListener('dblclick',dbl,true);return()=>{captionCleanup.current?.();window.removeEventListener('dblclick',dbl,true);};},[]);
 

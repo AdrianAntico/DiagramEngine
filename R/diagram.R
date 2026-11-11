@@ -238,14 +238,35 @@ Rename <- function(document,target,new_id,kind="node") {
  # at 17 significant digits; jsonlite's shorter numeric output is not substituted.
  records <- new.env(hash=TRUE,parent=emptyenv())
  strings <- new.env(hash=TRUE,parent=emptyenv())
+ numbers <- new.env(hash=TRUE,parent=emptyenv())
+ param_names <- names(.de_schema()$params)
  quote <- function(x){if(nchar(x,type="bytes")>1024L)return(as.character(jsonlite::toJSON(x,auto_unbox=TRUE)));k <- if(Encoding(x)=="UTF-8")paste0("u",paste(as.integer(charToRaw(enc2utf8(x))),collapse=",")) else paste0("s",x);v <- strings[[k]];if(is.null(v)){v <- as.character(jsonlite::toJSON(x,auto_unbox=TRUE));strings[[k]] <- v};v}
  encode <- function(x,role=""){
-  cacheable <- role %in% names(.de_schema()$params)
-  if(cacheable){previous <- records[[role]];if(!is.null(previous)&&identical(x,previous$value,num.eq=FALSE,single.NA=FALSE,attrib.as.set=FALSE))return(previous$json)}
   if(is.null(x))return("null")
-  if(is.list(x)){n <- names(x);named <- !is.null(n);parts <- vapply(seq_along(x),function(i)paste0(if(named)paste0(quote(n[i]),":") else "",encode(x[[i]],if(named)n[i] else "")),character(1));json <- paste0(if(named)"{" else "[",paste(parts,collapse=","),if(named)"}" else "]");if(cacheable)records[[role]] <- list(value=x,json=json);return(json)}
+  if(is.list(x)){
+   cacheable <- role %in% param_names
+   if(cacheable){
+    previous <- records[[role]]
+    if(!is.null(previous)&&identical(x,previous$value,num.eq=FALSE,single.NA=FALSE,attrib.as.set=FALSE))return(previous$json)
+   }
+   n <- names(x)
+   if(is.null(n))json <- paste0("[",paste(vapply(x,encode,character(1)),collapse=","),"]")
+   else {
+    fields <- vapply(seq_along(x),function(i)encode(x[[i]],n[[i]]),character(1))
+    json <- paste0("{",if(length(x))paste(paste0(vapply(n,quote,character(1),USE.NAMES=FALSE),":",fields),collapse=",") else "","}")
+   }
+   if(cacheable)records[[role]] <- list(value=x,json=json)
+   return(json)
+  }
   if(length(x)!=1L).de_fail("Use lists for JSON arrays; scalar metadata only outside lists")
-  if(is.numeric(x))return(.de_number(x))
+  if(is.numeric(x)){
+   if(x==0||x==trunc(x)||!nzchar(role)||nchar(role,type="bytes")>128L)return(.de_number(x))
+   previous <- numbers[[role]]
+   if(!is.null(previous)&&identical(x,previous$value,num.eq=FALSE))return(previous$json)
+   json <- .de_number(x)
+   numbers[[role]] <- list(value=x,json=json)
+   return(json)
+  }
   if(is.logical(x))return(if(x)"true" else "false")
   quote(x)
  }
