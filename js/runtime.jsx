@@ -475,6 +475,45 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
 }
 
+// Generated large standalone HTML stores only its native JSON in deflate.
+ // Embedded Render and ordinary direct mount retain synchronous bootstrap.
+export async function mountPacked(root,payload,options){
+ const limit=schema.limits.native_json_units;
+ try{
+  root.setAttribute('aria-busy','true');
+  if(typeof DecompressionStream!=='function')fail('Open this packed standalone file in a browser with deflate support');
+  if(payload.length>limit*4)fail('Native graph size limit');
+  const binary=atob(payload);
+  const compressed=new Uint8Array(binary.length);
+  for(let i=0;i<binary.length;i++)compressed[i]=binary.charCodeAt(i);
+  const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate'));
+  const reader=stream.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
+  const chunks=[];
+  let length=0;
+  try{
+   while(true){
+    const {done,value}=await reader.read();
+    const chunk=done?decoder.decode():decoder.decode(value,{stream:true});
+    length+=chunk.length;
+    if(length>limit)fail('Native graph size limit');
+    chunks.push(chunk);
+    if(done)break;
+   }
+  }catch(error){
+   await reader.cancel().catch(()=>{});
+   throw error;
+  }finally{
+   reader.releaseLock();
+  }
+  root.removeAttribute('aria-busy');
+  mount(root,chunks.join(''),options);
+ }catch(error){
+  root.removeAttribute('aria-busy');
+  root.setAttribute('role','alert');
+  root.textContent=error instanceof Error?error.message:String(error);
+ }
+}
+
 export function mount(root,documentValue,options={}){if(!options||typeof options!=="object"||Array.isArray(options)||Object.keys(options).some(k=>k!=="mode"))fail("Mount options accept only mode");const {mode="author"}=options;if(!["author","reader"].includes(mode))fail("mode must be author or reader");if(!(root instanceof HTMLElement)||root.childNodes.length||root.diagramEngine)fail('Mount requires an empty, unmounted HTMLElement');const attrs=[...root.attributes].map(a=>[a.name,a.value]),store=makeStore(root,documentValue,mode),react=createRoot(root),scope=uuid('de');let destroyed=false;root.classList.add('diagramengine-component');
 
  const editable=()=>{if(store.snapshot().mode!=="author"||!store.get().EditorParams.editable)fail("Editing requires author mode and editable document");};

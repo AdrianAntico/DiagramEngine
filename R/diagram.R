@@ -8,9 +8,15 @@
  if(depth>30L).de_fail("Metadata nesting exceeds 30")
  if(is.object(x)).de_fail("Use plain finite JSON values; convert classed R objects to supplied strings")
  if(is.null(x))return(invisible(TRUE))
- if(is.list(x)){if(anyDuplicated(names(x))).de_fail("Duplicate JSON key");for(v in x).de_data(v,depth+1L);return(invisible(TRUE))}
+ if(is.list(x)){
+  n <- names(x)
+  if(!is.null(n)&&anyDuplicated(n)).de_fail("Duplicate JSON key")
+  next_depth <- depth+1L
+  for(v in x).de_data(v,next_depth)
+  return(invisible(TRUE))
+ }
  if((is.character(x)||is.logical(x))&&length(x)==1L){if(anyNA(x)).de_fail("Missing values require explicit NULL");return(invisible(TRUE))}
- if(length(x)==1L&&is.numeric(x)&&!inherits(x,c("Date","POSIXt"))&&all(is.finite(x))&&all(abs(x)<=9007199254740991))return(invisible(TRUE))
+ if(length(x)==1L&&is.numeric(x)&&is.finite(x)&&abs(x)<=9007199254740991)return(invisible(TRUE))
  .de_fail("Use finite JSON metadata; preserve precise values as supplied strings")
 }
 .de_scalar <- function(v,s) {
@@ -26,11 +32,16 @@
  if(!isTRUE(ok)||(!is.null(s$choices)&&!v %in% unlist(s$choices))).de_fail(paste("Invalid",s$type,"value"))
  invisible(TRUE)
 }
+.de_fields <- function(x, expected) {
+ if(!is.list(x))return(FALSE)
+ n <- names(x)
+ identical(n,expected)||(length(n)==length(expected)&&!anyDuplicated(n)&&all(n %in% expected))
+}
 .de_record_cache <- new.env(parent=emptyenv())
 .de_record <- function(value,name) {
  if(!is.null(value)&&identical(value,.de_record_cache[[name]]))return(value)
  spec <- .de_schema()$params[[name]]
- if(!is.list(value)||anyDuplicated(names(value))||!setequal(names(value),names(spec))).de_fail(paste("Use complete",name,"configuration"))
+ if(!.de_fields(value,names(spec))).de_fail(paste("Use complete",name,"configuration"))
  for(k in names(spec)).de_scalar(value[[k]],spec[[k]])
  .de_record_cache[[name]] <- value
  value
@@ -110,16 +121,18 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
 .de_validate <- function(d) {
  expected <- c("format","version","id","title","nodes","edges","metadata","ThemeParams","LayoutParams","EditorParams","InteractionParams","ViewportParams")
  .de_data(d)
- if(!is.list(d)||!setequal(names(d),expected)||!identical(d$format,"DiagramEngine")||!is.numeric(d$version)||length(d$version)!=1L||d$version!=5).de_fail("Invalid native diagram envelope")
+ if(!.de_fields(d,expected)||!identical(d$format,"DiagramEngine")||!is.numeric(d$version)||length(d$version)!=1L||d$version!=5).de_fail("Invalid native diagram envelope")
  .de_id(d$id);if(!is.list(d$metadata)||is.null(names(d$metadata))).de_fail("Metadata is a named JSON object");if(!is.character(d$title)||length(d$title)!=1L).de_fail("Title must be text")
  for(name in c("ThemeParams","LayoutParams","EditorParams","InteractionParams","ViewportParams")) .de_record(d[[name]],name)
  if(d$InteractionParams$min_zoom>d$ViewportParams$zoom||d$InteractionParams$max_zoom<d$ViewportParams$zoom).de_fail("Viewport zoom outside interaction range")
  limits <- .de_schema()$limits
  if(!is.list(d$nodes)||!is.list(d$edges)||length(d$nodes)>limits$nodes||length(d$edges)>limits$edges)
   .de_fail(sprintf("Diagram supports up to %d nodes and %d edges",limits$nodes,limits$edges))
+ node_fields <- c("id","label","NodeParams","NodeStyleParams","ImageParams","NodeContentParams","ports","metadata")
+ edge_fields <- c("id","source","target","label","EdgeParams","EdgeStyleParams","metadata")
  index <- new.env(hash=TRUE,parent=emptyenv())
  for(n in d$nodes) {
-  if(!is.list(n)||!setequal(names(n),c("id","label","NodeParams","NodeStyleParams","ImageParams","NodeContentParams","ports","metadata"))).de_fail("Invalid native node")
+  if(!.de_fields(n,node_fields)).de_fail("Invalid native node")
   .de_id(n$id);key <- .de_key(n$id);if(!is.null(index[[key]])).de_fail("Duplicate node identity")
   index[[key]] <- n
   if(!is.character(n$label)||length(n$label)!=1L||!is.list(n$ports)||(!is.list(n$metadata)||is.null(names(n$metadata)))).de_fail("Invalid node label/ports/metadata")
@@ -138,14 +151,17 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
  }
  seen <- new.env(hash=TRUE,parent=emptyenv())
  for(edge in d$edges) {
-  if(!is.list(edge)||!setequal(names(edge),c("id","source","target","label","EdgeParams","EdgeStyleParams","metadata"))).de_fail("Invalid native edge")
-  for(k in c("id","source","target")) .de_id(edge[[k]])
+  if(!.de_fields(edge,edge_fields)).de_fail("Invalid native edge")
+  .de_id(edge$id)
   key <- .de_key(edge$id);if(exists(key,envir=seen,inherits=FALSE)).de_fail("Duplicate edge identity");seen[[key]] <- TRUE
   if(!is.character(edge$label)||length(edge$label)!=1L||(!is.list(edge$metadata)||is.null(names(edge$metadata)))).de_fail("Invalid edge label/metadata")
   for(name in c("EdgeParams","EdgeStyleParams")) .de_record(edge[[name]],name)
   for(role in c("source","target")) {
-   node <- index[[.de_key(edge[[role]])]]
+   endpoint <- edge[[role]]
+   if(length(endpoint)!=1L||!is.character(endpoint)) .de_id(endpoint)
+   node <- index[[.de_key(endpoint)]]
    if(is.null(node)) {
+    .de_id(endpoint)
     identity_text <- function(id) if(is.character(id)) encodeString(id, quote='"') else format(id, scientific=FALSE, trim=TRUE, digits=22)
     .de_fail(sprintf("Dangling edge endpoint: edge %s %s %s does not identify a node",identity_text(edge$id),role,identity_text(edge[[role]])))
    }
@@ -240,7 +256,16 @@ Rename <- function(document,target,new_id,kind="node") {
  strings <- new.env(hash=TRUE,parent=emptyenv())
  numbers <- new.env(hash=TRUE,parent=emptyenv())
  param_names <- names(.de_schema()$params)
- quote <- function(x){if(nchar(x,type="bytes")>1024L)return(as.character(jsonlite::toJSON(x,auto_unbox=TRUE)));k <- if(Encoding(x)=="UTF-8")paste0("u",paste(as.integer(charToRaw(enc2utf8(x))),collapse=",")) else paste0("s",x);v <- strings[[k]];if(is.null(v)){v <- as.character(jsonlite::toJSON(x,auto_unbox=TRUE));strings[[k]] <- v};v}
+ quote <- function(x){
+  if(nchar(x,type="bytes")>1024L)return(as.character(jsonlite::toJSON(x,auto_unbox=TRUE)))
+  k <- if(Encoding(x)=="UTF-8")paste0("u",paste(as.integer(charToRaw(enc2utf8(x))),collapse=",")) else paste0("s",x)
+  v <- strings[[k]]
+  if(!is.null(v))return(v)
+  simple <- !grepl('[^ -~]',x,perl=TRUE,useBytes=TRUE)&&!grepl('"',x,fixed=TRUE)&&!grepl(intToUtf8(92),x,fixed=TRUE)
+  v <- if(simple)paste0('"',x,'"') else as.character(jsonlite::toJSON(x,auto_unbox=TRUE))
+  strings[[k]] <- v
+  v
+ }
  encode <- function(x,role=""){
   if(is.null(x))return("null")
   if(is.list(x)){
@@ -319,7 +344,26 @@ Code <- function(document,language="r",mode="concise") {
  paste0(if(language=="python")"from diagramengine import *\n\ndiagram = " else paste0("library(DiagramEngine)\n\n",prelude,"diagram <- "),"Diagram(\n  ",paste(args,collapse=",\n  "),"\n)\n")
 }
 Assets <- function(){read <- function(name)paste(readLines(system.file("assets",name,package="DiagramEngine",mustWork=TRUE),encoding="UTF-8",warn=FALSE),collapse="\n");htmltools::HTML(paste0('<style data-diagramengine-assets="style">',read("style.css"),'</style><script data-diagramengine-assets="runtime">',gsub("</script",paste0("<",intToUtf8(92),"/script"),read("runtime.js"),fixed=TRUE),'</script>'))}
-Render <- function(document,assets=TRUE,mode="author"){if(!is.character(mode)||length(mode)!=1L||is.na(mode)||!mode %in% c("author","reader")).de_fail("mode must be author or reader");if(!is.logical(assets)||length(assets)!=1L||is.na(assets)).de_fail("assets must be boolean");raw <- gsub("<",paste0(intToUtf8(92),"u003c"),.de_json(Open(document)),fixed=TRUE);htmltools::HTML(paste0('<section class="diagramengine-embed">',if(assets)Assets() else "",'<div data-de-mount></div><script type="application/json" data-de-value>',raw,'</script><script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");if(!globalThis.DiagramEngineRuntime)throw Error("Load DiagramEngine Assets first");DiagramEngineRuntime.mount(w.querySelector("[data-de-mount]"),w.querySelector("[data-de-value]").textContent,{mode:',.de_json(mode),'});})();</script></section>'))}
+.de_render_native <- function(document,assets,mode,standalone=FALSE){
+ raw <- .de_json(document)
+ packed <- FALSE
+ if(standalone&&nchar(raw,type="bytes")>=256L*1024L){
+  encoded <- jsonlite::base64_enc(memCompress(charToRaw(enc2utf8(raw)),type="gzip"))
+  if(nchar(encoded,type="bytes")<nchar(raw,type="bytes")){raw <- encoded;packed <- TRUE}
+ }
+ if(!packed)raw <- gsub("<",paste0(intToUtf8(92),"u003c"),raw,fixed=TRUE)
+ htmltools::HTML(paste0('<section class="diagramengine-embed">',if(assets)Assets() else "",
+  '<div data-de-mount></div><script type="',if(packed)"application/octet-stream" else "application/json",
+  '" data-de-value>',raw,'</script><script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");',
+  'if(!globalThis.DiagramEngineRuntime)throw Error("Load DiagramEngine Assets first");',
+  'const root=w.querySelector("[data-de-mount]"),payload=w.querySelector("[data-de-value]");',
+  'DiagramEngineRuntime.',if(packed)"mountPacked" else "mount",'(root,payload.textContent,{mode:',.de_json(mode),'});})();</script></section>'))
+}
+Render <- function(document,assets=TRUE,mode="author"){
+ if(!is.character(mode)||length(mode)!=1L||is.na(mode)||!mode %in% c("author","reader")).de_fail("mode must be author or reader")
+ if(!is.logical(assets)||length(assets)!=1L||is.na(assets)).de_fail("assets must be boolean")
+ .de_render_native(Open(document),assets,mode)
+}
 Export <- function(document,path,format=NULL,mode="author",node="node",timeout=60) {
  if(!is.character(mode)||length(mode)!=1L||is.na(mode)||!mode %in% c("author","reader")).de_fail("mode must be author or reader")
  d <- Open(document);if(is.null(format))format <- tolower(tools::file_ext(path))
@@ -328,7 +372,7 @@ Export <- function(document,path,format=NULL,mode="author",node="node",timeout=6
  if(format %in% c("mermaid","mmd","dot","drawio","xml")){fmt <- switch(format,mmd="mermaid",xml="drawio",format);raw <- .de_kernel(list(operation="export",document=d,format=fmt),node,timeout);writeLines(enc2utf8(raw),path,useBytes=TRUE);return(invisible(path))}
  if(format=="pptx"){.de_pptx(d,path);Save(d,paste0(tools::file_path_sans_ext(path),".diagram.json"));return(invisible(path))}
  if(format %in% c("r","py","python"))raw <- Code(d,if(format=="r")"r" else "python")
- else if(format=="html")raw <- paste0('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>',htmltools::htmlEscape(d$title),'</title><body style="margin:0">',Render(d,mode=mode),'</body></html>')
+ else if(format=="html")raw <- paste0('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>',htmltools::htmlEscape(d$title),'</title><body style="margin:0">',.de_render_native(d,TRUE,mode,standalone=TRUE),'</body></html>')
  else if(format=="svg").de_fail("SVG is a browser export: Render, then Export > svg or component.Export('svg')")
  else .de_fail("Export format is json, html, pptx, svg, python or r; PNG is a browser operation")
  writeLines(enc2utf8(raw),path,useBytes=TRUE);invisible(path)

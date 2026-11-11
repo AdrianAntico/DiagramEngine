@@ -5,3 +5,11 @@ folder <- Sys.getenv('DIAGRAMENGINE_EVIDENCE');stopifnot(dir.exists(folder));Exp
 for(v in list('read',NULL,1,list()))stopifnot(inherits(try(Render(d,mode=v),silent=TRUE),'try-error'))
 stopifnot(inherits(try(Export(d,file.path(folder,'reader.json'),mode='reader'),silent=TRUE),'try-error'))
 cat('10 reader presentation R contract checks passed\n')
+big <- Diagram(list(Node(1,"Supplied <text>",metadata=list(ulp=1.0000000000000002,zero=-0.0,notes=strrep("x",270000L)))))
+packed <- file.path(folder,"r-reader-packed.html")
+Export(big,packed,mode="reader")
+html <- paste(readLines(packed,warn=FALSE),collapse="\n")
+marker <- '<script type="application/octet-stream" data-de-value>'
+payload <- strsplit(strsplit(html,marker,fixed=TRUE)[[1L]][[2L]],'</script>',fixed=TRUE)[[1L]][[1L]]
+decoded <- jsonlite::fromJSON(rawToChar(memDecompress(jsonlite::base64_dec(payload),type="gzip")),simplifyVector=FALSE)
+stopifnot(isTRUE(all.equal(decoded,big,tolerance=0)), identical(writeBin(decoded$nodes[[1L]]$metadata$zero,raw()),writeBin(-0.0,raw())),grepl('<script type="application/json" data-de-value>',as.character(Render(big,assets=FALSE)),fixed=TRUE))

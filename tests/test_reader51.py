@@ -9,6 +9,18 @@ class ReaderMode(unittest.TestCase):
   with tempfile.TemporaryDirectory()as folder:
    p=Path(folder);Export(d,p/'reader.html',mode='reader');self.assertIn('{mode:"reader"}',(p/'reader.html').read_text(encoding='utf8'));Save(d,p/'source.json');self.assertEqual(Open(p/'source.json'),d)
   self.assertEqual(d,before)
+ def test_packed_standalone_retains_native_data(self):
+  import base64,json,math,re,zlib
+  d=Diagram([Node(1,'Supplied <text>',metadata={'ulp':1.0000000000000002,'zero':-0.0,'notes':'x'*270000})])
+  with tempfile.TemporaryDirectory() as folder:
+   p=Path(folder)/'packed.html'
+   Export(d,p,mode='reader')
+   html=p.read_text(encoding='utf8')
+   payload=re.search(r'<script type="application/octet-stream" data-de-value>([^<]+)</script>',html).group(1)
+   decoded=json.loads(zlib.decompress(base64.b64decode(payload)))
+   self.assertEqual(decoded,d)
+   self.assertEqual(math.copysign(1,decoded['nodes'][0]['metadata']['zero']),-1)
+   self.assertIn('application/json',str(Render(d,assets=False)))
  def test_invalid_presentation_refuses(self):
   d=Diagram()
   for v in ['read',None,1,{},[]]:

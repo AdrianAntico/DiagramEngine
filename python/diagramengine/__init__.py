@@ -18,23 +18,34 @@ def _id(x):
     if isinstance(x,str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}',x):return
     if type(x) in (int,float) and abs(x)<=_LIMIT and math.isfinite(x) and int(x)==x:return
     _fail('Identity must be a nonempty ASCII identifier or safe integer; strings and numbers stay distinct')
-def _data(x,depth=0):
+def _data(x,depth=0,detach=False):
     if depth>30:_fail('Metadata nesting exceeds 30')
-    if isinstance(x,str):
-        if chr(0) in x:_fail('NUL text is not portable to R')
-        try:x.encode('utf8')
-        except UnicodeEncodeError:_fail('Use well-formed Unicode text')
-        return
-    if x is None or type(x) is bool:return
-    if type(x) in (int,float):
+    kind=type(x)
+    if x is None or kind is bool:return x
+    if kind in (int,float):
         if abs(x)>_LIMIT or not math.isfinite(x):_fail('Use exact strings for nonfinite or out-of-safe-range metadata values')
-        return
+        return x
+    if isinstance(x,str):
+        if "\x00" in x:_fail('NUL text is not portable to R')
+        if kind is not str or not x.isascii():
+            try:x.encode('utf8')
+            except UnicodeEncodeError:_fail('Use well-formed Unicode text')
+        return deepcopy(x) if detach and kind is not str else x
+    if detach and kind not in (list,dict):
+        return _data(deepcopy(x),depth)
     if isinstance(x,list):
-        for a in x:_data(a,depth+1)
-        return
-    if isinstance(x,dict) and all(isinstance(k,str) for k in x):
-        for k,a in x.items():_data(k,depth+1);_data(a,depth+1)
-        return
+        if detach:return [_data(item,depth+1,True) for item in x]
+        for item in x:_data(item,depth+1)
+        return x
+    if isinstance(x,dict):
+        result={} if detach else x
+        for key,item in x.items():
+            if not isinstance(key,str):break
+            if depth>=30 or type(key) is not str or not key.isascii() or "\x00" in key:
+                _data(key,depth+1)
+            value=_data(item,depth+1,detach)
+            if detach:result[key if type(key) is str else deepcopy(key)]=value
+        else:return result
     _fail('Metadata must be finite JSON data; scientific precision stays in supplied strings')
 def _scalar(v,s):
     if v is None and s.get('nullable'):return
@@ -140,9 +151,9 @@ def _check_native_size(size):
 def _validate(d):
     return _validate_and_measure(d)[0]
 
-def _validate_and_measure(d):
+def _validate_and_measure(d,detach=False):
     if not isinstance(d,dict) or set(d)!={'format','version','id','title','nodes','edges','metadata',*['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']} or d['format']!='DiagramEngine' or type(d['version']) is not int or d['version']!=5:_fail('Invalid native diagram envelope')
-    _id(d['id']);_data(d)
+    d=_data(d,detach=detach);_id(d['id'])
     if not isinstance(d['metadata'],dict):_fail('Diagram metadata must be an object')
     if not isinstance(d['title'],str):_fail('Title must be text')
     for name in ['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']:_record(d[name],name)
@@ -225,7 +236,7 @@ def Update(document,target=None,kind='node',label=None,title=None,source_id=None
     globalsup=dict(ThemeParams=ThemeParams,LayoutParams=LayoutParams,EditorParams=EditorParams,InteractionParams=InteractionParams,ViewportParams=ViewportParams)
     label_only=target is not None and label is not None and all(value is None for value in (ports,metadata,source_id,target_id,*configs.values()))
     if label_only:
-        d,wire_size=_validate_and_measure(_read_native(document))
+        d,wire_size=_open_and_measure(document)
     else:
         d=Open(document)
     if type(cascade) is not bool:_fail('cascade must be boolean')
@@ -333,8 +344,13 @@ def _read_native(source):
         return out
     return _upgrade(json.loads(Path(source).read_text(encoding='utf8'),object_pairs_hook=pairs,parse_constant=lambda x:_fail('Nonfinite JSON')))
 
+def _open_and_measure(source):
+    if type(source) is dict and source.get('format')=='DiagramEngine' and type(source.get('version')) is int and source['version']==5:
+        return _validate_and_measure(source,detach=True)
+    return _validate_and_measure(_read_native(source))
+
 def Open(source):
-    return _validate(_read_native(source))
+    return _open_and_measure(source)[0]
 
 def _literal(v,language):
     if language=='python':return repr(v)
@@ -396,12 +412,33 @@ class ComponentHTML:
 def Assets():
     asset=files(__package__).joinpath('assets')
     return ComponentHTML('<style data-diagramengine-assets="style">'+asset.joinpath('style.css').read_text(encoding='utf8')+'</style><script data-diagramengine-assets="runtime">'+asset.joinpath('runtime.js').read_text(encoding='utf8').replace('</script','<'+chr(92)+'/script')+'</script>')
+def _render_native(document,assets,mode,standalone=False):
+    raw=json.dumps(document,ensure_ascii=True,allow_nan=False,separators=(',',':') if standalone else None)
+    packed=False
+    if standalone and len(raw)>=256*1024:
+        from base64 import b64encode
+        from zlib import compress
+        encoded=b64encode(compress(raw.encode('ascii'),level=1)).decode('ascii')
+        if len(encoded)<len(raw):
+            raw=encoded
+            packed=True
+    payload_type='application/octet-stream' if packed else 'application/json'
+    payload=raw if packed else raw.replace('<','\\u003c')
+    mount=('DiagramEngineRuntime.mountPacked(root,payload.textContent,' if packed
+           else 'DiagramEngineRuntime.mount(root,payload.textContent,')
+    return ComponentHTML('<section class="diagramengine-embed">'+(str(Assets()) if assets else '')
+        +'<div data-de-mount></div><script type="'+payload_type+'" data-de-value>'+payload+'</script>'
+        +'<script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");'
+        +'if(!globalThis.DiagramEngineRuntime)throw Error("Load DiagramEngine Assets first");'
+        +'const root=w.querySelector("[data-de-mount]"),payload=w.querySelector("[data-de-value]");'
+        +mount+'{mode:'+json.dumps(mode)+'});})();</script></section>')
+
 def Render(document,assets=True,mode="author"):
     """Embed the same document in author or non-editing reader presentation."""
     if mode not in ("author","reader"):_fail("mode must be author or reader")
     if type(assets) is not bool:_fail('assets must be boolean')
-    raw=json.dumps(Open(document),ensure_ascii=True,allow_nan=False).replace('<','\\u003c')
-    return ComponentHTML('<section class="diagramengine-embed">'+(str(Assets()) if assets else '')+'<div data-de-mount></div><script type="application/json" data-de-value>'+raw+'</script><script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");if(!globalThis.DiagramEngineRuntime)throw Error("Load DiagramEngine Assets first");DiagramEngineRuntime.mount(w.querySelector("[data-de-mount]"),w.querySelector("[data-de-value]").textContent,{mode:'+json.dumps(mode)+'});})();</script></section>')
+    return _render_native(Open(document),assets,mode)
+
 def Export(document,path,format=None,mode="author",node="node",timeout=60):
     """Export json, html, pptx, python/r, mermaid/mmd, dot or drawio/xml.
 
@@ -423,7 +460,7 @@ def Export(document,path,format=None,mode="author",node="node",timeout=60):
         Save(d,Path(path).with_suffix(".diagram.json"))
         return result
     if fmt in ('python','py','r'):raw=Code(d,'python' if fmt in ('python','py') else 'r')
-    elif fmt=='html':raw='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+html.escape(d['title'])+'</title><body style="margin:0">'+str(Render(d,mode=mode))+'</body></html>'
+    elif fmt=='html':raw='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+html.escape(d['title'])+'</title><body style="margin:0">'+str(_render_native(d,True,mode,standalone=True))+'</body></html>'
     elif fmt=='svg':_fail('SVG is a browser export: Render, then Export > svg or component.Export(\'svg\')')
     else:_fail('Export format is json, html, pptx, svg, python or r; PNG is a browser operation')
     Path(path).write_text(raw,encoding='utf8');return str(path)
