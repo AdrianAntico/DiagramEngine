@@ -173,7 +173,7 @@ Export(diagram, "reader.html", mode = "reader")
 
 ## Start from a workflow template
 
-In an empty editor, choose **Start from template** to open an editable approval workflow, prepared-data pipeline, or grouped experiment. Each starter includes ordinary nodes and connections. Undo restores the empty diagram. The pipeline uses the new **Database** and **Document** stencils, which are also available in the shape palette.
+In an empty editor, choose **Start from template** to open an editable approval workflow, prepared-data pipeline, or grouped experiment. Each starter includes ordinary nodes and connections. To reuse a connected section, select its nodes or group and use **Copy** and **Paste**. R, Python and MCP can save a copied section as a native diagram and paste it into another diagram. See [section reuse](docs/API.md#copysection). Undo restores the empty diagram. The pipeline uses the new **Database** and **Document** stencils, which are also available in the shape palette.
 
 ![Prepared-data pipeline with editable database and document shapes](docs/images/template-pipeline.png)
 

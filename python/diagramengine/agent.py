@@ -112,6 +112,17 @@ def server(workspace):
         return native_call(de.ReplaceShape,document,node_id,shape)
 
     @m.tool(structured_output=True)
+    def diagram_copy_section(document: dict, ids: list[str|StrictInt])->dict[str,Any]:
+        """Copy selected nodes, descendants and internal edges into a native section."""
+        return native_call(de.CopySection,document,ids)
+
+    @m.tool(structured_output=True)
+    def diagram_paste_section(document: dict, section: dict,
+                             x: StrictFloat|StrictInt|None=None, y: StrictFloat|StrictInt|None=None)->dict[str,Any]:
+        """Paste a section with fresh IDs and optional finite x and y coordinates."""
+        return native_call(de.PasteSection,document,section,x,y)
+
+    @m.tool(structured_output=True)
     def diagram_template(name: Literal['approval','pipeline','experiment'], title: str|None=None,
                          ThemeParams: ThemeInput|None=None, id: str|StrictInt|None=None)->dict[str,Any]:
         """Create an editable workflow template with optional title and theme."""

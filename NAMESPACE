@@ -28,6 +28,8 @@ export(RemoveStep)
 export(ReplaceShape)
 export(ReorderStep)
 export(Template)
+export(CopySection)
+export(PasteSection)
 
 export(Import)
 export(NodeContentParams)

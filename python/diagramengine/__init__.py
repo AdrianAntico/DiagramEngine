@@ -511,6 +511,16 @@ def ReplaceShape(document, node_id, shape, node="node", timeout=60):
     return Open(_kernel({'operation':'replaceShape','document':Open(document),
                          'node_id':node_id,'shape':shape},node,timeout))
 
+def CopySection(document, ids, node="node", timeout=60):
+    """Copy a set of nodes, their descendants and internal edges into a native diagram."""
+    if not isinstance(ids,(list,tuple)):_fail('ids must be a sequence')
+    return Open(_kernel({'operation':'copySection','document':Open(document),'ids':list(ids)},node,timeout))
+
+def PasteSection(document, section, x=None, y=None, node="node", timeout=60):
+    """Paste a copied native section with new IDs and an optional top-left position."""
+    return Open(_kernel({'operation':'pasteSection','document':Open(document),'section':Open(section),
+                         'x':x,'y':y},node,timeout))
+
 def Template(name, title=None, ThemeParams=None, id=None, node="node", timeout=60):
     """Create a detached approval, pipeline or experiment starter diagram."""
     appearance=None if ThemeParams is None else _config(ThemeParams,'ThemeParams')
@@ -545,7 +555,7 @@ def Import(path, format=None, preserve=True, node="node", timeout=60):
     return Open(_kernel({'operation':'import','text':Path(path).read_text(encoding='utf8'),'format':fmt,'preserve':preserve},node,timeout))
 
 def Discover(operation=None):
-    names=[*list(_PARAMS),'Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Arrange','InsertStep','ReplaceShape','ReorderStep','Template','RemoveStep','Import']
+    names=[*list(_PARAMS),'Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Arrange','InsertStep','ReplaceShape','ReorderStep','Template','CopySection','PasteSection','RemoveStep','Import']
     if operation is not None and operation not in names:_fail('Unknown public operation')
     return {n:str(inspect.signature(globals()[n])) for n in names if operation is None or n==operation}
 __all__=[*Discover(),'Discover']

@@ -1,0 +1,145 @@
+{
+  "browser": {
+    "nodes": 9,
+    "edges": 4,
+    "internal": true,
+    "hierarchy": true,
+    "exact": true,
+    "scope": "internal",
+    "undo": true
+  },
+  "asset": {
+    "path": "docs/images/template-section-pasted.png",
+    "sha256": "74321ebcb35ccd74f507e5240793116df930d671e45caa0ae19ac297aad48631"
+  },
+  "package": {
+    "powerPointTemplate": "6f3016c63767fd825552de01e2969473f136479d63e0bc7c1121a3720afadd58",
+    "pythonFiles": [
+      {
+        "path": "__init__.py",
+        "source": "0720d884b0d3ba09d433d258060a4fec8686895185742dd1157ed536d48a388f",
+        "wheel": "0720d884b0d3ba09d433d258060a4fec8686895185742dd1157ed536d48a388f",
+        "installed": "0720d884b0d3ba09d433d258060a4fec8686895185742dd1157ed536d48a388f"
+      },
+      {
+        "path": "__main__.py",
+        "source": "83ef798a7f0bfda10f205f5ce9ac331e9ff27e99ec462ed9b5e32f2f32cd38fc",
+        "wheel": "83ef798a7f0bfda10f205f5ce9ac331e9ff27e99ec462ed9b5e32f2f32cd38fc",
+        "installed": "83ef798a7f0bfda10f205f5ce9ac331e9ff27e99ec462ed9b5e32f2f32cd38fc"
+      },
+      {
+        "path": "agent.py",
+        "source": "1d2391a80e7061461fa9dc3bff170b5cd4d18f2abd19d948c469873e42708497",
+        "wheel": "1d2391a80e7061461fa9dc3bff170b5cd4d18f2abd19d948c469873e42708497",
+        "installed": "1d2391a80e7061461fa9dc3bff170b5cd4d18f2abd19d948c469873e42708497"
+      },
+      {
+        "path": "assets/kernel.mjs",
+        "source": "af5c1c30b8e4e2072c5be77a1af2e09cba96414249657dc5462b504eac16e649",
+        "wheel": "af5c1c30b8e4e2072c5be77a1af2e09cba96414249657dc5462b504eac16e649",
+        "installed": "af5c1c30b8e4e2072c5be77a1af2e09cba96414249657dc5462b504eac16e649"
+      },
+      {
+        "path": "assets/pptx/template.json",
+        "source": "6f3016c63767fd825552de01e2969473f136479d63e0bc7c1121a3720afadd58",
+        "wheel": "6f3016c63767fd825552de01e2969473f136479d63e0bc7c1121a3720afadd58",
+        "installed": "6f3016c63767fd825552de01e2969473f136479d63e0bc7c1121a3720afadd58"
+      },
+      {
+        "path": "assets/runtime.js",
+        "source": "52dba42aa2568c40fcd756e5b069ea1364cd2f4492f61e1a9795489015e0a75d",
+        "wheel": "52dba42aa2568c40fcd756e5b069ea1364cd2f4492f61e1a9795489015e0a75d",
+        "installed": "52dba42aa2568c40fcd756e5b069ea1364cd2f4492f61e1a9795489015e0a75d"
+      },
+      {
+        "path": "assets/schema.json",
+        "source": "d034e1e90b76b47d439fd1ee1c937d47b4cd1038b50e0cdf65411eb5ec1fe00b",
+        "wheel": "d034e1e90b76b47d439fd1ee1c937d47b4cd1038b50e0cdf65411eb5ec1fe00b",
+        "installed": "d034e1e90b76b47d439fd1ee1c937d47b4cd1038b50e0cdf65411eb5ec1fe00b"
+      },
+      {
+        "path": "assets/style.css",
+        "source": "2844f860e198d3979019e2cf1d93b57b5eacbfcf99bcee08dad94e899ba1192c",
+        "wheel": "2844f860e198d3979019e2cf1d93b57b5eacbfcf99bcee08dad94e899ba1192c",
+        "installed": "2844f860e198d3979019e2cf1d93b57b5eacbfcf99bcee08dad94e899ba1192c"
+      },
+      {
+        "path": "assets/THIRD-PARTY-NOTICES.txt",
+        "source": "4f14d7faa108294f5d6a5cd9c6e48a94c4b21b0f6119c9c3514b8d38c17c341a",
+        "wheel": "4f14d7faa108294f5d6a5cd9c6e48a94c4b21b0f6119c9c3514b8d38c17c341a",
+        "installed": "4f14d7faa108294f5d6a5cd9c6e48a94c4b21b0f6119c9c3514b8d38c17c341a"
+      },
+      {
+        "path": "params.py",
+        "source": "d236f1c4a9fd9c2f4e5a1fa0960cd4b39526c5db7a19063656907429e9f5d6bf",
+        "wheel": "d236f1c4a9fd9c2f4e5a1fa0960cd4b39526c5db7a19063656907429e9f5d6bf",
+        "installed": "d236f1c4a9fd9c2f4e5a1fa0960cd4b39526c5db7a19063656907429e9f5d6bf"
+      },
+      {
+        "path": "pptx.py",
+        "source": "934305db0f679772549c667a687a6c8dd191929499b480ed414b6380ab79bf7c",
+        "wheel": "934305db0f679772549c667a687a6c8dd191929499b480ed414b6380ab79bf7c",
+        "installed": "934305db0f679772549c667a687a6c8dd191929499b480ed414b6380ab79bf7c"
+      }
+    ],
+    "count": 11,
+    "pairedRAndPythonAssets": [
+      {
+        "name": "kernel.mjs",
+        "sha256": "af5c1c30b8e4e2072c5be77a1af2e09cba96414249657dc5462b504eac16e649"
+      },
+      {
+        "name": "runtime.js",
+        "sha256": "52dba42aa2568c40fcd756e5b069ea1364cd2f4492f61e1a9795489015e0a75d"
+      },
+      {
+        "name": "schema.json",
+        "sha256": "d034e1e90b76b47d439fd1ee1c937d47b4cd1038b50e0cdf65411eb5ec1fe00b"
+      },
+      {
+        "name": "style.css",
+        "sha256": "2844f860e198d3979019e2cf1d93b57b5eacbfcf99bcee08dad94e899ba1192c"
+      },
+      {
+        "name": "THIRD-PARTY-NOTICES.txt",
+        "sha256": "4f14d7faa108294f5d6a5cd9c6e48a94c4b21b0f6119c9c3514b8d38c17c341a"
+      }
+    ],
+    "schemaTopLevelEqual": true,
+    "publicOperations": {
+      "NodeParams": "(x: float | None = None, y: float | None = None, width: float = 180, height: float = 90, shape: Literal['rectangle', 'roundrect', 'ellipse', 'diamond', 'document', 'database', 'note', 'group', 'image'] = 'roundrect', parent: str | int | None = None, z_index: int = 0) -> None",
+      "NodeStyleParams": "(fill: str | None = None, color: str | None = None, border_color: str | None = None, border_width: float = 1.5, border_style: Literal['solid', 'dashed', 'dotted'] = 'solid', font_size: float = 14, font_family: str | None = None, font_weight: int = 600, opacity: float = 1, shadow: bool = True, radius: float = 12) -> None",
+      "EdgeParams": "(direction: Literal['directed', 'undirected', 'bidirectional'] = 'directed', routing: Literal['curve', 'straight', 'orthogonal'] = 'curve', arrowhead: Literal['triangle', 'arrow', 'circle', 'none'] = 'triangle', arrow_size: float = 8, source_port: str | None = None, target_port: str | None = None, z_index: int = 0, label_offset_x: float = 0, label_offset_y: float = 0) -> None",
+      "EdgeStyleParams": "(color: str | None = None, width: float = 2, dash: Literal['solid', 'dashed', 'dotted'] = 'solid', font_size: float = 12, font_family: str | None = None, opacity: float = 1) -> None",
+      "ImageParams": "(src: str = '', alt: str = '', fit: Literal['contain', 'cover'] = 'contain') -> None",
+      "Port": "(id: str, side: Literal['left', 'right', 'top', 'bottom'] = 'right', offset: float = 0.5, label: str = '', direction: Literal['input', 'output', 'both'] = 'both', value_type: str = '', max_connections: int | None = None) -> None",
+      "ThemeParams": "(mode: Literal['paper', 'ink'] = 'paper', accent: str | None = None, background: str | None = None, foreground: str | None = None, muted: str | None = None, grid_color: str | None = None, font_family: str = 'Inter,system-ui,sans-serif', node_background: str | None = None, selection_color: str | None = None) -> None",
+      "LayoutParams": "(algorithm: Literal['dagre', 'grid', 'elk-layered'] = 'dagre', direction: Literal['LR', 'TB', 'RL', 'BT'] = 'LR', gap: float = 40, rank_gap: float = 80, columns: int = 3, snap: bool = True, grid: float = 20, fit_groups: bool = True, padding: float = 28, header: float = 40) -> None",
+      "EditorParams": "(editable: bool = True, toolbar: bool = True, inspector: bool = True, minimap: bool = True, height: int = 680, palette: bool = True, grid_visible: bool = True, guides: bool = True) -> None",
+      "InteractionParams": "(min_zoom: float = 0.15, max_zoom: float = 3, pan: bool = True, selection: bool = True, connectable: bool = True) -> None",
+      "ViewportParams": "(x: float = 0, y: float = 0, zoom: float = 1) -> None",
+      "NodeContentParams": "(kind: Literal['plain', 'uml-class', 'uml-component', 'erd-entity', 'service', 'bpmn-task', 'bpmn-start', 'bpmn-end', 'bpmn-gateway'] = 'plain', details: str = '', footer: str = '', stereotype: str = '') -> None",
+      "Node": "(id, label='', NodeParams=None, NodeStyleParams=None, ImageParams=None, NodeContentParams=None, ports=(), metadata=None)",
+      "Edge": "(id, source, target, label='', EdgeParams=None, EdgeStyleParams=None, metadata=None)",
+      "Diagram": "(nodes=(), edges=(), id=None, title='Untitled diagram', ThemeParams=None, LayoutParams=None, EditorParams=None, InteractionParams=None, ViewportParams=None, metadata=None)",
+      "Update": "(document, target=None, kind='node', label=None, title=None, source_id=None, target_id=None, NodeParams=None, NodeStyleParams=None, ImageParams=None, NodeContentParams=None, ports=None, EdgeParams=None, EdgeStyleParams=None, metadata=None, nodes=None, edges=None, remove_nodes=(), remove_edges=(), cascade=False, ThemeParams=None, LayoutParams=None, EditorParams=None, InteractionParams=None, ViewportParams=None)",
+      "Rename": "(document, target, new_id, kind='node')",
+      "Inspect": "(document, target=None, kind='node')",
+      "Save": "(document, path)",
+      "Open": "(source)",
+      "Code": "(document, language='python', mode='concise')",
+      "Render": "(document, assets=True, mode='author')",
+      "Assets": "()",
+      "Export": "(document, path, format=None, mode='author', node='node', timeout=60)",
+      "Arrange": "(document, ids=None, fixed=(), LayoutParams=None, node='node', timeout=60)",
+      "InsertStep": "(document, connection, step, next_id, input_port=None, output_port=None, node='node', timeout=60, *, make_room=False)",
+      "ReplaceShape": "(document, node_id, shape, node='node', timeout=60)",
+      "ReorderStep": "(document, node_id, direction, node='node', timeout=60)",
+      "Template": "(name, title=None, ThemeParams=None, id=None, node='node', timeout=60)",
+      "CopySection": "(document, ids, node='node', timeout=60)",
+      "PasteSection": "(document, section, x=None, y=None, node='node', timeout=60)",
+      "RemoveStep": "(document, node_id, node='node', timeout=60)",
+      "Import": "(path, format=None, preserve=True, node='node', timeout=60)"
+    }
+  }
+}

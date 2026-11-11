@@ -48,3 +48,14 @@ Eight reorder/Undo cycles per size on the same installed Chrome runtime. Values 
 [Raw benchmark and verification evidence](professional-10-measurements.json)
 
 This checkpoint qualifies three capability families. Cross-branch and cross-lane moves, path splitting and merging, manual waypoints, wider professional stencil and template coverage, VSDX fidelity, performance and memory coverage of the full workflow set, and independent comparative and accessibility qualification remain open. The evidence does not support Product-Ready 10 or a 12?24-month freeze.
+
+
+## Section reuse checkpoint
+
+The section API exposes the browser's existing fragment operations to R, Python, and MCP. `CopySection` collects selected nodes and their descendants, keeping internal edges and leaving external links with the source. A section can be saved and reopened as native data. `PasteSection` places it in another diagram with fresh IDs and remaps parent and connector references. The destination keeps its existing records. The browser runtime is byte-identical to the editing, stencil, and template checkpoint.
+
+Installed R and Python tests copied a two-node collection group, reopened the section, and pasted it into an approval diagram at an explicit position. They verified exact internal geometry, metadata, signed zero, the adjacent binary64 value and connector attachments. Both MCP calls passed the same structure checks. Chrome's Copy and Paste controls retained the nested group and internal connector and restored the source through Undo. The Chrome test granted clipboard access to the local fixture. The published section checkpoint binds 11 Python files, 59 R bodies/formals and five shared assets.
+
+[Section pasted into another diagram](../images/template-section-pasted.png)
+
+[Section reuse evidence](professional-10-section-measurements.json)

@@ -5,12 +5,18 @@ import {makeTemplate} from './templates';
 import {arrangeGraph} from './layout';
 import {insertStep,removeStep,reorderStep,replaceShape} from './process-edit';
 import {importInterchange,exportInterchange} from './interchange';
-import {stringifyData,validate,parseData} from './model';
+import {copyFragment,fail,pasteFragment,stringifyData,validate,parseData} from './model';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 try{const request=parseData(readFileSync(0,'utf8'));let value;
  if(request.operation==='arrange')value=await arrangeGraph(validate(request.document),request.ids??null,request.fixed??[],()=>new ELK());
  else if(request.operation==='insertStep')value=insertStep(request.document,request.connection,request.step,request.next_id,request.input_port,request.output_port,request.make_room);
  else if(request.operation==='replaceShape')value=replaceShape(request.document,request.node_id,request.shape);
+ else if(request.operation==='copySection')value=copyFragment(validate(request.document),request.ids);
+ else if(request.operation==='pasteSection'){
+  const {x=null,y=null}=request;
+  if((x!==null||y!==null)&&(!Number.isFinite(x)||!Number.isFinite(y)))fail('Supply two finite section coordinates');
+  value=pasteFragment(validate(request.document),request.section,x===null?null:{x,y}).document;
+ }
  else if(request.operation==='template')value=makeTemplate(request.name,request.title,request.appearance,request.id);
  else if(request.operation==='reorderStep')value=reorderStep(request.document,request.node_id,request.direction);
  else if(request.operation==='removeStep')value=removeStep(request.document,request.node_id);

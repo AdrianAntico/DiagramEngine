@@ -304,6 +304,16 @@ The two nodes retain their IDs, metadata, and ports and exchange coordinates. Th
 
 The document and database shapes use shared SVG geometry in the browser and SVG export. PowerPoint uses its editable document and cylinder presets. The draw.io mapping uses document and cylinder3. Native companion imports preserve the complete diagram, while literal imports preserve the supported external representation.
 
+## CopySection
+
+`CopySection(document, ids, node="node", timeout=60)` returns a native diagram containing the selected nodes, descendants and internal edges. Use a list for mixed numeric and string identities in R. Edges to unselected nodes stay with the source. The section uses native Save/Open.
+
+## PasteSection
+
+`PasteSection(document, section, x=None, y=None, node="node", timeout=60)` places the section with fresh node and edge IDs and remaps parent and endpoint references. Supply both coordinates to set the top-left corner of the pasted roots. With neither coordinate, the existing paste offset applies. The destination's existing nodes, edges, and configuration stay in place. The host operations require Node.js 18+.
+
+These operations use the same model as the editor's **Copy** and **Paste** controls. The mounted methods are `Copy(ids)` and `Paste(section, point)`, and the MCP operations are `diagram_copy_section` and `diagram_paste_section`.
+
 ## RemoveStep
 
 `RemoveStep(document, node_id, node="node", timeout=60)` returns a detached diagram and requires Node.js 18+. Use `diagram_remove_step` over MCP or `component.RemoveStep(nodeId, expectedRevision)` in an editable browser authoring session. The selection toolbar and keyboard context menu call the same operation and commit one undoable revision.
