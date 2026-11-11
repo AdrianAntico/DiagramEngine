@@ -29,7 +29,9 @@ async page=>{
    const a=document.querySelector('[data-de-mount]').diagramEngine,d=a.Save(),nav=performance.getEntriesByType('navigation')[0];
    if(d.nodes.length!==10000||d.edges.length!==19998||!Object.is(d.nodes[0].metadata.zero,-0)||d.nodes[0].metadata.ulp!==1.0000000000000002)
     throw Error('Native fidelity');
-   return {...closureStartup,responseStart:nav.responseStart,responseEnd:nav.responseEnd,
+   return {...closureStartup,timeOrigin:performance.timeOrigin,fetchStart:nav.fetchStart,
+    connectStart:nav.connectStart,connectEnd:nav.connectEnd,requestStart:nav.requestStart,
+    responseStart:nav.responseStart,responseEnd:nav.responseEnd,
     transferSize:nav.transferSize,encodedBodySize:nav.encodedBodySize,
     paint:performance.getEntriesByName('first-contentful-paint')[0]?.startTime??null};
   });
@@ -40,7 +42,7 @@ async page=>{
   for(const cache of ['cold','warm']){
    await cdp.send('Network.setCacheDisabled',{cacheDisabled:cache==='cold'});
    if(cache==='warm')for(const variant of ['baseline','final'])await measure(variant,'prime');
-   for(let i=0;i<12;i++)for(const variant of (i%2?['final','baseline']:['baseline','final']))await measure(variant,cache);
+   for(let i=0;i<20;i++)for(const variant of (i%2?['final','baseline']:['baseline','final']))await measure(variant,cache);
   }
   return rows;
  }finally{
