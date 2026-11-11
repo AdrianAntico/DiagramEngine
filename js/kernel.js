@@ -11,7 +11,7 @@ try{const request=parseData(readFileSync(0,'utf8'));let value;
  if(request.operation==='arrange')value=await arrangeGraph(validate(request.document),request.ids??null,request.fixed??[],()=>new ELK());
  else if(request.operation==='insertStep')value=insertStep(request.document,request.connection,request.step,request.next_id,request.input_port,request.output_port,request.make_room);
  else if(request.operation==='replaceShape')value=replaceShape(request.document,request.node_id,request.shape);
- else if(request.operation==='copySection')value=copyFragment(validate(request.document),request.ids);
+ else if(request.operation==='copySection')value=copyFragment(validate(request.document),request.ids,request.title);
  else if(request.operation==='pasteSection'){
   const {x=null,y=null}=request;
   if((x!==null||y!==null)&&(!Number.isFinite(x)||!Number.isFinite(y)))fail('Supply two finite section coordinates');

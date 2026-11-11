@@ -114,9 +114,9 @@ def server(workspace):
         return native_call(de.ReplaceShape,document,node_id,shape)
 
     @m.tool(structured_output=True)
-    def diagram_copy_section(document: dict, ids: list[str|StrictInt])->dict[str,Any]:
-        """Copy selected nodes, descendants and internal edges into a native section."""
-        return native_call(de.CopySection,document,ids)
+    def diagram_copy_section(document: dict, ids: list[str|StrictInt], title: str | None=None)->dict[str,Any]:
+        """Copy selected nodes, descendants and internal edges into an optionally named native component."""
+        return native_call(de.CopySection,document,ids,title=title)
 
     @m.tool(structured_output=True)
     def diagram_paste_section(document: dict, section: dict,

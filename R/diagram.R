@@ -424,9 +424,9 @@ InsertStep <- function(document,connection,step,next_id,input_port=NULL,output_p
 ReplaceShape <- function(document,node_id,shape,node="node",timeout=60) {
  Open(.de_kernel(list(operation="replaceShape",document=Open(document),node_id=node_id,shape=shape),node,timeout))
 }
-CopySection <- function(document,ids,node="node",timeout=60) {
+CopySection <- function(document,ids,node="node",timeout=60,title=NULL) {
  if(!is.list(ids)&&!is.atomic(ids)).de_fail("ids must be a sequence")
- Open(.de_kernel(list(operation="copySection",document=Open(document),ids=as.list(ids)),node,timeout))
+ Open(.de_kernel(list(operation="copySection",document=Open(document),ids=as.list(ids),title=title),node,timeout))
 }
 PasteSection <- function(document,section,x=NULL,y=NULL,node="node",timeout=60) {
  Open(.de_kernel(list(operation="pasteSection",document=Open(document),section=Open(section),x=x,y=y),node,timeout))

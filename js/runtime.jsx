@@ -390,7 +390,7 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,reader}){
 // Transient authoring menu; all actions delegate to the existing store/API.
 function ContextActions({at,items,onClose}){const ref=useRef();useLayoutEffect(()=>{const el=ref.current,place=()=>{const r=el.getBoundingClientRect();el.style.left=Math.min(Math.max(8,at.x),Math.max(8,innerWidth-r.width-8))+'px';el.style.top=Math.min(Math.max(8,at.y),Math.max(8,innerHeight-r.height-8))+'px';};place();el.querySelector('button:not(:disabled)')?.focus();window.addEventListener('resize',place);return()=>window.removeEventListener('resize',place);},[at]);return <div ref={ref} className="de-context-menu" role="menu" aria-label="Diagram context actions" style={{left:at.x,top:at.y}} onKeyDown={e=>{const buttons=[...ref.current.querySelectorAll('button:not(:disabled)')],i=buttons.indexOf(document.activeElement);if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();e.stopPropagation();buttons[e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus();}if(e.key==='Tab'){onClose(true);}if(e.key==='Escape'){e.preventDefault();e.stopPropagation();onClose(true);}}}>{items.map(item=><button role="menuitem" key={item.label} disabled={item.disabled} onClick={()=>{onClose(false);item.action();}}>{item.label}</button>)}</div>;}
 
-function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe,store.snapshot),d=state.doc,reader=state.mode==='reader',t=theme(d),[active,setActive]=useState({kind:'diagram',key:''}),[shape,setShape]=useState('roundrect'),[preview,setPreview]=useState(null),[format,setFormat]=useState('python'),[codeMode,setCodeMode]=useState('concise'),[editing,setEditing]=useState(null),[connecting,setConnecting]=useState(null),[contextMenu,setContextMenu]=useState(null),[guides,setGuides]=useState([]),gesture=useRef(null),captionCleanup=useRef(null),captionClick=useRef(null),captionFocus=useRef(null),viewportGesture=useRef(null),file=useRef(),arrangeControl=useRef(null),dataCache=useRef(new Map()),nodeCache=useRef(new Map()),edgeCache=useRef(new Map()),edgeList=useRef([]),routeCache=useRef(),portCache=useRef(),reconnecting=useRef(null),themeCache=useRef();if(!themeCache.current||themeCache.current.source!==d.ThemeParams)themeCache.current={source:d.ThemeParams,value:t};const stableTheme=themeCache.current.value;
+function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe,store.snapshot),d=state.doc,reader=state.mode==='reader',t=theme(d),[active,setActive]=useState({kind:'diagram',key:''}),[shape,setShape]=useState('roundrect'),[preview,setPreview]=useState(null),[format,setFormat]=useState('python'),[codeMode,setCodeMode]=useState('concise'),[editing,setEditing]=useState(null),[connecting,setConnecting]=useState(null),[contextMenu,setContextMenu]=useState(null),[guides,setGuides]=useState([]),[componentName,setComponentName]=useState(""),componentFile=useRef(null),componentPoint=useRef(null),componentDialog=useRef(null),componentTrigger=useRef(null),gesture=useRef(null),captionCleanup=useRef(null),captionClick=useRef(null),captionFocus=useRef(null),viewportGesture=useRef(null),file=useRef(),arrangeControl=useRef(null),dataCache=useRef(new Map()),nodeCache=useRef(new Map()),edgeCache=useRef(new Map()),edgeList=useRef([]),routeCache=useRef(),portCache=useRef(),reconnecting=useRef(null),themeCache=useRef();if(!themeCache.current||themeCache.current.source!==d.ThemeParams)themeCache.current={source:d.ThemeParams,value:t};const stableTheme=themeCache.current.value;
 
  const run=fn=>{try{const result=fn();if(result?.catch)result.catch(e=>store.say(e.message));}catch(e){store.say(e.message);}};
 
@@ -743,6 +743,33 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  const pasteSelection=async()=>{try{let fragment=null;try{if(navigator.clipboard?.readText){const raw=await navigator.clipboard.readText();if(raw){const value=parseData(raw);if(value.format!=='DiagramEngineClipboard')fail('Clipboard is not a DiagramEngine fragment');fragment=value.document;}}}catch(e){if(e.message?.startsWith('DIAGRAMENGINE:'))throw e;}api.Paste(fragment);setActive({kind:'diagram',key:''});}catch(e){store.say(e.message);}};
 
+ const saveComponent=()=>run(()=>{
+  const fragment=copyFragment(store.get(),selectedNodes,componentName);
+  const filename=fragment.title.replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/[. ]+$/,'')||'component';
+  download(filename+'.diagram.json',stringifyData(fragment,2),'application/json');
+  componentDialog.current?.close();
+  store.say('Saved component '+fragment.title+' with '+fragment.nodes.length+' nodes');
+ });
+ const chooseComponent=(point=null)=>{
+  componentPoint.current=point;
+  componentFile.current?.click();
+ };
+ const insertComponent=async event=>{
+  const input=event.currentTarget,source=input.files[0],revision=store.getRevision();
+  const point=componentPoint.current;
+  input.value='';componentPoint.current=null;
+  if(!source)return;
+  try{
+   const section=parseJSON(await source.text());
+   if(store.getRevision()!==revision)fail('Diagram changed while reading the component; insert again');
+   const {left,top}=api._canvas.getBoundingClientRect();
+   const placement=point||api.flow.screenToFlowPosition({x:left+32,y:top+32});
+   api.Paste(section,placement);
+   setActive({kind:'diagram',key:''});
+   componentDialog.current?.close();
+   store.say('Inserted component '+section.title+' with '+section.nodes.length+' nodes');
+  }catch(error){store.say(error.message);}
+ };
  const closeContext=(restore=false)=>{if(restore)contextMenu?.focus?.focus();setContextMenu(null);};
  const openContext=(event,kind='diagram',id=null)=>{if(!editable)return;event.preventDefault();event.stopPropagation();if(kind==='node'&&!store.snapshot().selection.nodes.some(v=>key(v)===key(id)))store.select([id]);if(kind==='edge'&&!store.snapshot().selection.edges.some(v=>key(v)===key(id)))store.select([],[id]);const target=event.target.closest('.react-flow__node,.react-flow__edge')||api._canvas;setContextMenu({kind,id,x:event.clientX,y:event.clientY,revision:store.getRevision(),focus:target});};
  const keyboardContext=event=>{
@@ -817,6 +844,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  const contextItems=contextMenu?(contextMenu.kind==='diagram'?[
  {label:'Add '+elementName(shape),action:()=>contextRun(()=>createNode(shape,{x:contextMenu.x,y:contextMenu.y}))},
  {label:'Paste copied nodes',disabled:!api._clipboard,action:()=>contextRun(()=>api.Paste(null,api.flow.screenToFlowPosition({x:contextMenu.x,y:contextMenu.y})))},
+ {label:'Insert component here',action:()=>contextRun(()=>chooseComponent(api.flow.screenToFlowPosition({x:contextMenu.x,y:contextMenu.y})))},
  {label:'Fit diagram',action:()=>run(()=>fitContent())}
  ]:[{label:'Edit label',action:()=>contextRun(()=>labelEdit(contextMenu.kind,contextMenu.id))},
  ...(contextMenu.kind==='node'?[{label:'Copy selection',action:()=>contextRun(copySelection)},{label:'Duplicate selection',action:()=>contextRun(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'))}]:[]),
@@ -958,6 +986,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  <button ref={connectionTrigger} disabled={!editable||!d.InteractionParams.connectable||d.nodes.length<1} title="Choose source and target, or drag a connection handle" onClick={()=>setConnecting({source:key(selectedNodes[0]??d.nodes[0].id),target:key(selectedNodes[1]??d.nodes[1]?.id??d.nodes[0].id),label:'',routing:'curve',source_port:null,target_port:null,revision:store.getRevision()})}>Add connection</button>
 
  <button disabled={!selectedNodes.length} onClick={copySelection}>Copy</button><button disabled={!editable} onClick={pasteSelection}>Paste</button>
+ <button ref={componentTrigger} onClick={()=>componentDialog.current?.showModal()}>Components</button>
 
  <button disabled={!editable||!selectedNodes.length} onClick={()=>run(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'))}>Duplicate</button><button disabled={!editable||!selectedNodes.length} onClick={()=>run(()=>{const id=uuid('group');store.commit(group(store.get(),selectedNodes,id),'group');store.select([id]);setActive({kind:'node',key:key(id)});})}>Group</button><button disabled={!editable||!selectedNodes.some(id=>d.nodes.find(n=>key(n.id)===key(id))?.NodeParams.shape==='group')} onClick={()=>run(()=>store.commit(ungroup(store.get(),selectedNodes),'ungroup'))}>Ungroup</button>
 
@@ -1027,6 +1056,21 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  {hubNodes&&<div className="de-context" aria-label="Connection detail"><span>{focusConnections?edges.length+' of '+d.edges.length+' connections shown. Search includes all connections.':d.edges.length+' connections available to the canvas.'}</span><button aria-pressed={showAllConnections} onClick={()=>setShowAllConnections(value=>!value)}>{showAllConnections?'Focus high-degree connections':'Show all connections'}</button></div>}
  <footer className="de-status" role="status" aria-live="polite">{state.status}<span>{d.nodes.length} nodes | {d.edges.length} connections | revision {state.revision}</span></footer>
 
+ {!reader&&<dialog ref={componentDialog} className="de-label-overlay de-component-dialog"
+  aria-labelledby={scope+'-component-title'} onClose={()=>componentTrigger.current?.focus()}
+  onKeyDown={event=>event.stopPropagation()}>
+  <header><strong id={scope+'-component-title'}>Reusable components</strong>
+   <button type="button" onClick={()=>componentDialog.current.close()}>Close</button></header>
+  <div className="de-component-actions">
+   <p>Save selected nodes and their internal connections as a named file, or insert a saved component.</p>
+   <label className="de-component-name"><span>Component name</span><input value={componentName}
+    maxLength={120} placeholder="e.g. Review and approval" onChange={event=>setComponentName(event.target.value)}/></label>
+   <button disabled={!selectedNodes.length||!componentName.trim()} onClick={saveComponent}>Save selection as component</button>
+   <button disabled={!editable} onClick={()=>chooseComponent()}>Insert component</button>
+   <output>{state.status}</output>
+  </div>
+  <input ref={componentFile} type="file" accept=".json,application/json" aria-label="Insert component file" hidden onChange={insertComponent}/>
+ </dialog>}
  {!reader&&<input ref={file} type="file" accept=".json,.mmd,.mermaid,.dot,.drawio,.xml,application/json" aria-label="Open diagram file" hidden onChange={async e=>{try{if(e.target.files[0]){const f=e.target.files[0],ext=f.name.split('.').at(-1).toLowerCase(),format={mmd:'mermaid',mermaid:'mermaid',dot:'dot',drawio:'drawio',xml:'drawio'}[ext];if(format)await api.Import(await f.text(),format);else store.open(await f.text());}}catch(err){store.say(err.message);}e.target.value='';}}/>}
 
  {!reader&&contextMenu&&<ContextActions at={contextMenu} items={contextItems} onClose={closeContext}/>}

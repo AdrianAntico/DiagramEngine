@@ -318,11 +318,13 @@ The document and database shapes use shared SVG geometry in the browser and SVG 
 
 ## CopySection
 
-`CopySection(document, ids, node="node", timeout=60)` returns a native diagram containing the selected nodes, descendants and internal edges. Use a list for mixed numeric and string identities in R. Edges to unselected nodes stay with the source. The section uses native Save/Open.
+`CopySection(document, ids, node="node", timeout=60, title=None)` returns a native diagram containing the selected nodes, descendants and internal edges. Use a list for mixed numeric and string identities in R. Edges to unselected nodes stay with the source. The section uses native Save/Open.
 
 ## PasteSection
 
 `PasteSection(document, section, x=None, y=None, node="node", timeout=60)` places the section with fresh node and edge IDs and remaps parent and endpoint references. Supply both coordinates to set the top-left corner of the pasted roots. With neither coordinate, the existing paste offset applies. The destination's existing nodes, edges, and configuration stay in place. The host operations require Node.js 18+.
+
+Give a section a reusable name with title, then use Save and Open on its native .diagram.json file. In the editor, select the nodes and open **Components**. Enter a name and choose **Save selection as component**. Choose **Insert component** to add that file to the current view, or right-click a blank point and choose **Insert component here** to control placement. Each insert has fresh identities and one Undo step. The destination keeps its own settings. The component file includes the selected records and the source diagram-level settings and metadata.
 
 These operations use the same model as the editor's **Copy** and **Paste** controls. The mounted methods are `Copy(ids)` and `Paste(section, point)`, and the MCP operations are `diagram_copy_section` and `diagram_paste_section`.
 

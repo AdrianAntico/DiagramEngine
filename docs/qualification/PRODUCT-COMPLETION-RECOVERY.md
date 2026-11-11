@@ -6,8 +6,10 @@ The gate statuses and checkpoint evidence are in [Product Completion 11.0](PRODU
 
 Manual waypoint authoring is implemented in EdgeParams, with one canonical record shared by R, Python, the browser and MCP. Browser and SVG geometry use the route solver. PowerPoint uses attached, editable presets; the native sidecar carries every supplied point. Existing diagrams migrate additively from version 5. The current editor and R/Python binding checks remain reproducible using tests/waypoints_browser.js, tests/waypoints.R, tests/test_waypoints.py and tests/waypoints.mjs.
 
+The Components dialog now exports and inserts named native section files. R, Python and MCP name the same detached section through CopySection. There is no application-wide component index or external dependency. Cross-document insertion is one reversible edit.
+
 ## Resume sequence
 
-1. Complete named reusable sections using the native section representation, and verify insertion in the editor and both installed hosts.
-2. Extend the existing ELK and process operations to cover measured branch and lane edits while retaining unrelated geometry.
+1. Extend the existing ELK and process operations to cover measured branch and lane edits while retaining unrelated geometry.
+2. Expand the technical stencil coverage where workflows need additional native shapes or semantics.
 3. Close the remaining export, performance, human, assistive technology and independent evidence in the acceptance matrix. Use target-application observations for editing and export claims.

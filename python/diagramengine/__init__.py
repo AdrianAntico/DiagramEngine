@@ -526,10 +526,10 @@ def ReplaceShape(document, node_id, shape, node="node", timeout=60):
     return Open(_kernel({'operation':'replaceShape','document':Open(document),
                          'node_id':node_id,'shape':shape},node,timeout))
 
-def CopySection(document, ids, node="node", timeout=60):
-    """Copy a set of nodes, their descendants and internal edges into a native diagram."""
+def CopySection(document, ids, node="node", timeout=60, *, title: str | None = None):
+    """Copy nodes, their descendants and internal edges into an optionally named native component."""
     if not isinstance(ids,(list,tuple)):_fail('ids must be a sequence')
-    return Open(_kernel({'operation':'copySection','document':Open(document),'ids':list(ids)},node,timeout))
+    return Open(_kernel({'operation':'copySection','document':Open(document),'ids':list(ids),'title':title},node,timeout))
 
 def PasteSection(document, section, x=None, y=None, node="node", timeout=60):
     """Paste a copied native section with new IDs and an optional top-left position."""
