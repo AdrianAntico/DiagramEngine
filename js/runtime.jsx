@@ -173,11 +173,45 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  useEffect(()=>{if(reader){gesture.current=null;setContextMenu(null);setEditing(null);setConnecting(null);setPreview(null);setGuides([]);captionCleanup.current?.();captionClick.current=null;}},[reader]);
 
- const [compact,setCompact]=useState(false),[inspectorOpen,setInspectorOpen]=useState(false);const inspectorVisible=!reader&&d.EditorParams.inspector&&(!compact||inspectorOpen);useEffect(()=>{const element=api._canvas;if(!element)return;const observer=new ResizeObserver(entries=>setCompact(entries[0].contentRect.width<600));observer.observe(element);return()=>observer.disconnect();},[]);
+ const [canvasSize,setCanvasSize]=useState(null),[inspectorOpen,setInspectorOpen]=useState(false);
+ const [showAllConnections,setShowAllConnections]=useState(false);
+ const compact=canvasSize!==null&&canvasSize.width<600,inspectorVisible=!reader&&d.EditorParams.inspector&&(!compact||inspectorOpen);
+ useEffect(()=>{
+  const element=api._canvas;
+  if(!element)return;
+  const observer=new ResizeObserver(([{contentRect:{width,height}}])=>setCanvasSize(previous=>previous?.width===width&&previous?.height===height?previous:{width,height}));
+  observer.observe(element);
+  return()=>observer.disconnect();
+ },[]);
 
  const selectedNodes=state.selection.nodes,selectedEdges=state.selection.edges,editable=!reader&&d.EditorParams.editable;
  const arranging=api._layoutRunning();
  const nodeProjection=projectionKey(d.nodes),edgeProjection=projectionKey(d.edges);
+ const hubNodes=useMemo(()=>{
+  if(d.edges.length<512)return null;
+  const degree=new Map();
+  for(const {source,target} of d.edges){
+   degree.set(source,(degree.get(source)||0)+1);
+   if(source!==target)degree.set(target,(degree.get(target)||0)+1);
+  }
+  const hubs=new Set([...degree].filter(([,count])=>count>=512).map(([id])=>id));
+  return hubs.size?hubs:null;
+ },[edgeProjection]);
+ const focusConnections=hubNodes!==null&&!showAllConnections;
+ const world=useMemo(()=>focusConnections?positions(d):null,[focusConnections,nodeProjection]);
+ const viewport=reader?state.viewport:d.ViewportParams;
+ const visibleEndpoints=useMemo(()=>{
+  if(!world)return null;
+  const visible=new Set();
+  if(!canvasSize)return visible;
+  const {x,y,zoom}=viewport,{width,height}=canvasSize;
+  for(const node of d.nodes){
+   const at=world.get(key(node.id)),g=node.NodeParams,left=at.x*zoom+x,top=at.y*zoom+y;
+   if(left<=width&&top<=height&&left+g.width*zoom>=0&&top+g.height*zoom>=0)visible.add(node.id);
+  }
+  return visible;
+ },[world,canvasSize,viewport]);
+
  const rules=useMemo(()=>{const prior=portCache.current,same=prior&&prior.nodes.length===d.nodes.length&&prior.edges.length===d.edges.length&&d.nodes.every((n,i)=>n.id===prior.nodes[i].id&&n.ports===prior.nodes[i].ports)&&d.edges.every((e,i)=>e.id===prior.edges[i].id&&e.source===prior.edges[i].source&&e.target===prior.edges[i].target&&e.EdgeParams.source_port===prior.edges[i].EdgeParams.source_port&&e.EdgeParams.target_port===prior.edges[i].EdgeParams.target_port);const value=same?prior.value:connectionContext(d);portCache.current={document:d,nodes:d.nodes,edges:d.edges,value};return value;},[nodeProjection,edgeProjection]);
  const portName=(value,role)=>!value||value==='p-__'+role?null:value.startsWith('p-')?value.slice(2):value;
  const connectionError=(value,ignoreEdge=null)=>{const current=store.get();if(store.snapshot().mode!=='author'||!current.EditorParams.editable||!current.InteractionParams.connectable)return 'Connection editing is disabled';const context=portCache.current&&projectionKey(portCache.current.nodes)===projectionKey(current.nodes)&&projectionKey(portCache.current.edges)===projectionKey(current.edges)?rules:connectionContext(current),from=context.index.get(value.source),to=context.index.get(value.target);if(!from||!to)return 'Choose current connection endpoints';return context.error(from.id,to.id,portName(value.sourceHandle,'source'),portName(value.targetHandle,'target'),ignoreEdge);};
@@ -256,7 +290,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  // Keep obstacle geometry stable during direct manipulation. Edge endpoints
  // continue to follow React Flow; final paths use the committed geometry.
  const routingSource=!reader&&gesture.current&&gesture.current.edges===d.edges&&gesture.current.nodes.length===d.nodes.length?gesture.current:d;
- const routing=useMemo(()=>{const d=routingSource,prior=routeCache.current,same=prior&&prior.nodes.length===d.nodes.length&&prior.edges.length===d.edges.length&&d.nodes.every((n,i)=>n.id===prior.nodes[i].id&&n.NodeParams===prior.nodes[i].NodeParams&&n.ports===prior.nodes[i].ports)&&d.edges.every((e,i)=>e.id===prior.edges[i].id&&e.source===prior.edges[i].source&&e.target===prior.edges[i].target&&e.EdgeParams===prior.edges[i].EdgeParams);if(same)return prior.value;const value=d.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(d):null;routeCache.current={nodes:d.nodes,edges:d.edges,value};return value;},[projectionKey(routingSource.nodes),projectionKey(routingSource.edges)]);const edges=useMemo(()=>{const selectedKeys=new Set(selectedEdges.map(key)),result=d.edges.map((e,index)=>{const k=key(e.id),selected=selectedKeys.has(k),prior=edgeCache.current.get(k);if(prior&&prior.data.record===e&&prior.data.index===index&&prior.data.routing===routing&&prior.data.theme===stableTheme&&prior.data.editable===editable&&prior.selected===selected)return prior;const read=recordReader(store,'edges',index,e);const wrapper={id:k,source:key(e.source),target:key(e.target),sourceHandle:'p-'+(e.EdgeParams.source_port??'__source'),targetHandle:'p-'+(e.EdgeParams.target_port??'__target'),type:'diagram',data:Object.defineProperty({read,subscribe:store.subscribe,record:e,index,routing,theme:stableTheme,scope,editable,select:id=>{if(store.get().InteractionParams.selection)store.select([],[id]);},startLabelDrag,captionFocus,moveLabel:(id,dx,dy)=>run(()=>{const next=clone(store.get()),edge=next.edges.find(e=>key(e.id)===key(id));edge.EdgeParams.label_offset_x+=dx;edge.EdgeParams.label_offset_y+=dy;flushSync(()=>store.commit(next,'move caption'));}),labelEdit:id=>labelEdit('edge',id)},'edge',{get:read,enumerable:true}),selected,zIndex:e.EdgeParams.z_index};edgeCache.current.set(k,wrapper);return wrapper;});const keep=new Set(result.map(e=>e.id));for(const k of edgeCache.current.keys())if(!keep.has(k))edgeCache.current.delete(k);return result;},[edgeProjection,routing,stableTheme,editable,selectedEdges]);
+ const routing=useMemo(()=>{const d=routingSource,prior=routeCache.current,same=prior&&prior.nodes.length===d.nodes.length&&prior.edges.length===d.edges.length&&d.nodes.every((n,i)=>n.id===prior.nodes[i].id&&n.NodeParams===prior.nodes[i].NodeParams&&n.ports===prior.nodes[i].ports)&&d.edges.every((e,i)=>e.id===prior.edges[i].id&&e.source===prior.edges[i].source&&e.target===prior.edges[i].target&&e.EdgeParams===prior.edges[i].EdgeParams);if(same)return prior.value;const value=d.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(d):null;routeCache.current={nodes:d.nodes,edges:d.edges,value};return value;},[projectionKey(routingSource.nodes),projectionKey(routingSource.edges)]);const edges=useMemo(()=>{const selectedKeys=new Set(selectedEdges.map(key)),result=d.edges.flatMap((e,index)=>{const k=key(e.id),selected=selectedKeys.has(k);if(visibleEndpoints&&!selected&&(hubNodes.has(e.source)||hubNodes.has(e.target))&&(!visibleEndpoints.has(e.source)||!visibleEndpoints.has(e.target)))return [];const prior=edgeCache.current.get(k);if(prior&&prior.data.record===e&&prior.data.index===index&&prior.data.routing===routing&&prior.data.theme===stableTheme&&prior.data.editable===editable&&prior.selected===selected)return prior;const read=recordReader(store,'edges',index,e);const wrapper={id:k,source:key(e.source),target:key(e.target),sourceHandle:'p-'+(e.EdgeParams.source_port??'__source'),targetHandle:'p-'+(e.EdgeParams.target_port??'__target'),type:'diagram',data:Object.defineProperty({read,subscribe:store.subscribe,record:e,index,routing,theme:stableTheme,scope,editable,select:id=>{if(store.get().InteractionParams.selection)store.select([],[id]);},startLabelDrag,captionFocus,moveLabel:(id,dx,dy)=>run(()=>{const next=clone(store.get()),edge=next.edges.find(e=>key(e.id)===key(id));edge.EdgeParams.label_offset_x+=dx;edge.EdgeParams.label_offset_y+=dy;flushSync(()=>store.commit(next,'move caption'));}),labelEdit:id=>labelEdit('edge',id)},'edge',{get:read,enumerable:true}),selected,zIndex:e.EdgeParams.z_index};edgeCache.current.set(k,wrapper);return wrapper;});const keep=new Set(result.map(e=>e.id));for(const k of edgeCache.current.keys())if(!keep.has(k))edgeCache.current.delete(k);return result;},[edgeProjection,routing,stableTheme,editable,selectedEdges,visibleEndpoints,hubNodes]);
 
  function exportFile(type){if(['mermaid','dot','drawio'].includes(type))return exportInterchange(store.get(),type).then(raw=>download('diagram.'+(type==='mermaid'?'mmd':type),raw,'text/plain')); if(type==='preview'){setPreview(code(store.get(),format,codeMode));return;}if(type==='python'||type==='r')download('diagram.'+(type==='python'?'py':'R'),code(store.get(),type,codeMode));else if(type==='json')download('diagram.json',stringifyData(store.get(),2),'application/json');else if(type==='html')download('diagram.html',html(store.get(),store.snapshot().mode),'text/html');else if(type==='svg')download('diagram.svg',svg(store.get()),'image/svg+xml');else if(type==='png')return png(store.get()).then(blob=>download('diagram.png',blob,'image/png'));}
 
@@ -329,7 +363,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  <div className={'de-workspace' +(!inspectorVisible?' de-no-inspector':'')}><div className="de-canvas" ref={v=>api._canvas=v} aria-label="Diagram canvas" onDragOver={e=>{if(editable&&e.dataTransfer.types.includes('application/x-diagramengine-shape')){e.preventDefault();e.dataTransfer.dropEffect='copy';}}} onDrop={e=>{const type=e.dataTransfer.getData('application/x-diagramengine-shape');if(type){e.preventDefault();createNode(type,{x:e.clientX,y:e.clientY});}}}>
 
- <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onInit={flow=>{api.flow=flow;}} defaultViewport={d.ViewportParams} viewport={reader?state.viewport:d.ViewportParams} onMoveStart={flowEvents.onMoveStart} onMoveEnd={flowEvents.onMoveEnd} onViewportChange={v=>{if(reader){store.view(v);return;}if(JSON.stringify(v)!==JSON.stringify(store.get().ViewportParams))store.live({...store.get(),ViewportParams:v});}}
+ <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onInit={flow=>{api.flow=flow;}} defaultViewport={d.ViewportParams} viewport={viewport} onMoveStart={flowEvents.onMoveStart} onMoveEnd={flowEvents.onMoveEnd} onViewportChange={v=>{if(reader){store.view(v);return;}if(JSON.stringify(v)!==JSON.stringify(store.get().ViewportParams))store.live({...store.get(),ViewportParams:v});}}
 
  onNodesChange={flowEvents.onNodesChange}
 
@@ -352,6 +386,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  <DiagramExplorer doc={d} reveal={reveal} reader={reader}/>
 
+ {hubNodes&&<div className="de-context" aria-label="Connection detail"><span>{focusConnections?edges.length+' of '+d.edges.length+' connections shown. Search includes all connections.':d.edges.length+' connections available to the canvas.'}</span><button aria-pressed={showAllConnections} onClick={()=>setShowAllConnections(value=>!value)}>{showAllConnections?'Focus high-degree connections':'Show all connections'}</button></div>}
  <footer className="de-status" role="status" aria-live="polite">{state.status}<span>{d.nodes.length} nodes | {d.edges.length} connections | revision {state.revision}</span></footer>
 
  {!reader&&<input ref={file} type="file" accept=".json,.mmd,.mermaid,.dot,.drawio,.xml,application/json" aria-label="Open diagram file" hidden onChange={async e=>{try{if(e.target.files[0]){const f=e.target.files[0],ext=f.name.split('.').at(-1).toLowerCase(),format={mmd:'mermaid',mermaid:'mermaid',dot:'dot',drawio:'drawio',xml:'drawio'}[ext];if(format)await api.Import(await f.text(),format);else store.open(await f.text());}}catch(err){store.say(err.message);}e.target.value='';}}/>}
