@@ -1,6 +1,6 @@
 async page=>{
  const rows=[];
- for(const variant of ['baseline','qualified']){
+ for(const variant of ['baseline','final']){
   await page.setViewportSize({width:1440,height:1000});
   await page.goto(new URL('/'+variant+'/5000-2.html',page.url()).href);
   await page.bringToFront();

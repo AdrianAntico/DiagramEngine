@@ -91,3 +91,7 @@ Native version4 adds typed NodeContentParams. Compound ELK arrangement, literal 
 When a node has at least 512 incident connections, the mounted canvas initially focuses its incident edges on visible endpoints. Selected edges remain available to the canvas. The connection detail control reports the focused count and offers Show all connections. Find, Inspect, Save and export still use the complete native document. React Flow's edge collection represents the current canvas projection.
 
 While an object is moving, the canvas reuses obstacle geometry for routing previews. Committed geometry determines settled paths. This does not change native endpoints, saved coordinates, or authored routing settings.
+
+### Large canvas preparation
+
+At 5,000 nodes or more the initial canvas projects the starting viewport and its containing groups. The complete validated native document is available to search, Inspect, Save, and the host while the visible preparation state is active. React Flow's node and edge collections are canvas projections. Obstacle paths settle against committed geometry. Retained paths are reused only when changed obstacles cannot affect their original routing queries. The canvas projection and routing caches are transient and do not become part of the saved document.
