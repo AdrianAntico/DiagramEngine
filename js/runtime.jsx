@@ -182,12 +182,73 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  const run=fn=>{try{const result=fn();if(result?.catch)result.catch(e=>store.say(e.message));}catch(e){store.say(e.message);}};
 
  // Explicit Fit includes manually displaced captions; ordinary updates never relayout.
-
- const fitContent=useCallback((nodeIds=null,edgeIds=[])=>{const doc=store.get(),routing=doc.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(doc):null,world=positions(doc),t=theme(doc),index=new Map(doc.nodes.map(n=>[key(n.id),n])),chosen=nodeIds===null?null:new Set(nodeIds.map(key)),chosenEdges=new Set(edgeIds.map(key));if(chosen){for(const e of doc.edges)if(chosenEdges.has(key(e.id))){chosen.add(key(e.source));chosen.add(key(e.target));}for(const n of doc.nodes){let parent=n.NodeParams.parent;while(parent!==null){if(chosen.has(key(parent))){chosen.add(key(n.id));break;}parent=index.get(key(parent)).NodeParams.parent;}}}const boxes=doc.nodes.filter(n=>chosen===null||chosen.has(key(n.id))).map(n=>({...world.get(key(n.id)),width:n.NodeParams.width,height:n.NodeParams.height}));
-
-  for(const e of doc.edges){if(chosen!==null&&!chosenEdges.has(key(e.id))&&!(chosen.has(key(e.source))&&chosen.has(key(e.target))))continue;const from=index.get(key(e.source)),to=index.get(key(e.target)),[,x,y,route]=edgePath(e,port(from,world.get(key(from.id)),e.EdgeParams.source_port,'source',doc.LayoutParams.direction),port(to,world.get(key(to.id)),e.EdgeParams.target_port,'target',doc.LayoutParams.direction),key(from.id)===key(to.id),routing),m=labelMeasure(e.label,e.EdgeStyleParams.font_size,e.EdgeStyleParams.font_family||t.font);for(const p of route?.points||[])boxes.push({x:p.x,y:p.y,width:1,height:1});if(!e.label)continue;boxes.push({x:x+e.EdgeParams.label_offset_x-m.width/2,y:y+e.EdgeParams.label_offset_y-m.height/2,width:m.width,height:m.height});}
-
-  if(!boxes.length)return;const x=Math.min(...boxes.map(b=>b.x)),y=Math.min(...boxes.map(b=>b.y));return api.flow.fitBounds({x,y,width:Math.max(...boxes.map(b=>b.x+b.width))-x,height:Math.max(...boxes.map(b=>b.y+b.height))-y},{padding:.15});},[store,api]);
+ const fitRequest=useRef(0),fullFit=useRef(new WeakMap());
+ useEffect(()=>()=>{fitRequest.current++;},[]);
+ const fitContent=useCallback(async(nodeIds=null,edgeIds=[])=>{
+  const request=++fitRequest.current,doc=store.get(),mode=store.snapshot().mode;
+  const current=()=>request===fitRequest.current&&store.snapshot()?.doc===doc&&store.snapshot().mode===mode;
+  const font=theme(doc).font,direction=doc.LayoutParams.direction;
+  const apply=bounds=>current()&&api.flow?api.flow.fitBounds(bounds,{padding:.15}):false;
+  const previous=nodeIds===null?fullFit.current.get(doc.nodes)?.get(doc.edges):null;
+  if(previous?.font===font&&previous.direction===direction)return apply(previous.bounds);
+  const world=positions(doc),index=new Map();
+  const chosen=nodeIds===null?null:new Set(nodeIds.map(key)),chosenEdges=new Set(edgeIds.map(key));
+  for(const node of doc.nodes)index.set(key(node.id),node);
+  if(chosen){
+   if(chosenEdges.size)for(const edge of doc.edges)if(chosenEdges.has(key(edge.id))){
+    chosen.add(key(edge.source));chosen.add(key(edge.target));
+   }
+   for(const node of doc.nodes){
+    let parent=node.NodeParams.parent;
+    while(parent!==null){
+     const id=key(parent);
+     if(chosen.has(id)){chosen.add(key(node.id));break;}
+     parent=index.get(id).NodeParams.parent;
+    }
+   }
+  }
+  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+  const include=(x,y,width,height)=>{
+   left=Math.min(left,x);top=Math.min(top,y);
+   right=Math.max(right,x+width);bottom=Math.max(bottom,y+height);
+  };
+  for(const [id,node] of index){
+   if(chosen&&!chosen.has(id))continue;
+   const {x,y}=world.get(id);
+   include(x,y,node.NodeParams.width,node.NodeParams.height);
+  }
+  let routing,started=performance.now();
+  for(const edge of doc.edges){
+   const params=edge.EdgeParams,orthogonal=params.routing==='orthogonal';
+   if(!orthogonal&&!edge.label)continue;
+   const source=key(edge.source),target=key(edge.target);
+   if(chosen&&!chosenEdges.has(key(edge.id))&&!(chosen.has(source)&&chosen.has(target)))continue;
+   if(orthogonal&&!routing)routing=routeContext(doc);
+   const [,x,y,route]=edgePath(edge,
+    port(index.get(source),world.get(source),params.source_port,'source',direction),
+    port(index.get(target),world.get(target),params.target_port,'target',direction),
+    source===target,orthogonal?routing:null);
+   for(const point of route?.points||[])include(point.x,point.y,1,1);
+   if(edge.label){
+    const style=edge.EdgeStyleParams,m=labelMeasure(edge.label,style.font_size,style.font_family||font);
+    include(x+params.label_offset_x-m.width/2,y+params.label_offset_y-m.height/2,m.width,m.height);
+   }
+   if(performance.now()-started>=10){
+    if(globalThis.scheduler?.yield)await globalThis.scheduler.yield();
+    else await new Promise(resolve=>setTimeout(resolve,0));
+    if(!current())return false;
+    started=performance.now();
+   }
+  }
+  if(!current()||left===Infinity)return false;
+  const bounds={x:left,y:top,width:right-left,height:bottom-top};
+  if(nodeIds===null){
+   let byEdges=fullFit.current.get(doc.nodes);
+   if(!byEdges){byEdges=new WeakMap();fullFit.current.set(doc.nodes,byEdges);}
+   byEdges.set(doc.edges,{font,direction,bounds});
+  }
+  return apply(bounds);
+ },[store,api]);
  const reveal=useCallback((kind,id)=>{try{api.Select(kind==='node'?[id]:[],kind==='edge'?[id]:[]);setActive({kind,key:key(id)});const pending=fitContent(kind==='node'?[id]:[],kind==='edge'?[id]:[]);pending?.catch(e=>store.say(e.message));}catch(e){store.say(e.message);}},[api,fitContent,store]);
 
  useEffect(()=>{if(reader){gesture.current=null;setContextMenu(null);setEditing(null);setConnecting(null);setPreview(null);setGuides([]);captionCleanup.current?.();captionClick.current=null;}},[reader]);
@@ -369,12 +430,12 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  api._exportDownload=exportFile;
 
- api.Fit=fitContent;api.Home=()=>api.flow.setViewport(store.get().ViewportParams);
+ api.Fit=fitContent;api.Home=()=>{fitRequest.current++;return api.flow.setViewport(store.get().ViewportParams);};
 
  api.SeparateCaptions=(ids=null)=>{if(!(store.snapshot().mode==='author'&&store.get().EditorParams.editable))fail('Editor is read-only');const result=separateCaptions(store.get(),ids);const applied=store.commit(result.document,'separate captions');store.say('Separated '+result.moved+' captions; '+result.remaining+' unresolved - explicit geometry edit');return{...applied,moved:result.moved,remaining:result.remaining};};
 
  const eventHandlers=useRef(null);
- const currentHandlers={onMoveStart:()=>{if(!reader)viewportGesture.current=store.get();},
+ const currentHandlers={onMoveStart:event=>{if(event)fitRequest.current++;if(!reader)viewportGesture.current=store.get();},
  onMoveEnd:(_,v)=>{if(reader){store.view(v);return;}const before=viewportGesture.current;if(before)run(()=>store.commit({...store.get(),ViewportParams:v},'viewport',before,false));viewportGesture.current=null;},
  onNodesChange:changes=>{
   const current=store.get(),moves=new Map();
@@ -475,12 +536,20 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
 }
 
-// Generated large standalone HTML stores only its native JSON in deflate.
- // Embedded Render and ordinary direct mount retain synchronous bootstrap.
+// Generated standalone files decode bounded JSON before claiming their root.
+const packedMounts=new WeakSet();
 export async function mountPacked(root,payload,options){
- const limit=schema.limits.native_json_units;
+ if(!(root instanceof HTMLElement)||root.childNodes.length||root.diagramEngine||packedMounts.has(root))
+  fail('Mount requires an empty, unmounted HTMLElement');
+ const limit=schema.limits.native_json_units,busy=root.getAttribute('aria-busy');
+ packedMounts.add(root);
+ root.setAttribute('aria-busy','true');
+ const release=()=>{
+  packedMounts.delete(root);
+  if(busy===null)root.removeAttribute('aria-busy');
+  else root.setAttribute('aria-busy',busy);
+ };
  try{
-  root.setAttribute('aria-busy','true');
   if(typeof DecompressionStream!=='function')fail('Open this packed standalone file in a browser with deflate support');
   if(payload.length>limit*4)fail('Native graph size limit');
   const binary=atob(payload);
@@ -505,16 +574,18 @@ export async function mountPacked(root,payload,options){
   }finally{
    reader.releaseLock();
   }
-  root.removeAttribute('aria-busy');
+  release();
   mount(root,chunks.join(''),options);
  }catch(error){
-  root.removeAttribute('aria-busy');
-  root.setAttribute('role','alert');
-  root.textContent=error instanceof Error?error.message:String(error);
+  release();
+  if(!root.diagramEngine&&!root.childNodes.length){
+   root.setAttribute('role','alert');
+   root.textContent=error instanceof Error?error.message:String(error);
+  }
  }
 }
 
-export function mount(root,documentValue,options={}){if(!options||typeof options!=="object"||Array.isArray(options)||Object.keys(options).some(k=>k!=="mode"))fail("Mount options accept only mode");const {mode="author"}=options;if(!["author","reader"].includes(mode))fail("mode must be author or reader");if(!(root instanceof HTMLElement)||root.childNodes.length||root.diagramEngine)fail('Mount requires an empty, unmounted HTMLElement');const attrs=[...root.attributes].map(a=>[a.name,a.value]),store=makeStore(root,documentValue,mode),react=createRoot(root),scope=uuid('de');let destroyed=false;root.classList.add('diagramengine-component');
+export function mount(root,documentValue,options={}){if(!options||typeof options!=="object"||Array.isArray(options)||Object.keys(options).some(k=>k!=="mode"))fail("Mount options accept only mode");const {mode="author"}=options;if(!["author","reader"].includes(mode))fail("mode must be author or reader");if(!(root instanceof HTMLElement)||root.childNodes.length||root.diagramEngine||packedMounts.has(root))fail('Mount requires an empty, unmounted HTMLElement');const attrs=[...root.attributes].map(a=>[a.name,a.value]),store=makeStore(root,documentValue,mode),react=createRoot(root),scope=uuid('de');let destroyed=false;root.classList.add('diagramengine-component');
 
  const editable=()=>{if(store.snapshot().mode!=="author"||!store.get().EditorParams.editable)fail("Editing requires author mode and editable document");};
 
@@ -540,7 +611,7 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
   }
  };
 
- const api={Mode:value=>{let result;flushSync(()=>{result=store.mode(value);});return result;},engineId:scope,flow:null,Inspect:()=>({...store.inspect(),engineId:scope}),Routing:()=>{const d=store.get(),c=routeContext(d),w=positions(d);return d.edges.filter(e=>e.EdgeParams.routing==='orthogonal').map(e=>{const from=c.index.get(key(e.source)),to=c.index.get(key(e.target)),r=edgePath(e,port(from,w.get(key(from.id)),e.EdgeParams.source_port,'source',d.LayoutParams.direction),port(to,w.get(key(to.id)),e.EdgeParams.target_port,'target',d.LayoutParams.direction),key(from.id)===key(to.id),c);return{id:e.id,collisions:r[3]?.collisions??null,path:r[0],selfLoop:key(from.id)===key(to.id)};});},Update:(patch,expectedRevision=null)=>{if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');let result;flushSync(()=>{result=store.commit(update(store.get(),patch),'update');});return result;},Rename:(target,value,kind='node')=>{editable();let result;flushSync(()=>{result=store.commit(rename(store.get(),target,value,kind),'rename');});return result;},Import:async(text,format,preserve=true)=>{editable();const revision=store.getRevision(),next=await importInterchange(text,format,preserve);editable();if(destroyed||store.getRevision()!==revision)fail('Stale import result; inspect and retry');let result;flushSync(()=>{result=store.open(next);});return result;},Open:value=>{let result;flushSync(()=>{result=store.open(value);});return result;},Select:(nodes=[],edges=[])=>{for(const id of nodes)if(!store.get().nodes.some(n=>key(n.id)===key(id)))fail('Unknown selected node');for(const id of edges)if(!store.get().edges.some(n=>key(n.id)===key(id)))fail('Unknown selected edge');flushSync(()=>store.select(nodes,edges));},_layoutRunning:()=>layoutJobs.size>0,CancelLayout:cancelLayout,Layout:(ids=null,fixed=[])=>{editable();if(layoutJobs.size)fail('A compound layout is already running for this diagram');if(!store.get().LayoutParams.algorithm.startsWith('elk-'))return store.commit(arrange(store.get(),ids,fixed),'layout');return layout(ids,fixed);},FitLabels:(ids=null)=>{editable();return store.commit(fitLabels(store.get(),ids),'fit labels');},FitContainers:(ids=null)=>{editable();return store.commit(fitContainers(store.get(),ids),'fit containers');},Copy:(ids=store.snapshot().selection.nodes)=>{const fragment=copyFragment(store.get(),ids);api._clipboard=clone(fragment);return fragment;},Paste:(fragment=null,point=null)=>{editable();const value=fragment||api._clipboard;if(!value)fail('Copy nodes before pasting');const pasted=pasteFragment(store.get(),value,point);const result=store.commit(pasted.document,'paste');store.select(pasted.ids);return result;},Group:(ids,id,label)=>{editable();return store.commit(group(store.get(),ids,id,label),'group');},Ungroup:ids=>{editable();return store.commit(ungroup(store.get(),ids),'ungroup');},Align:(ids,mode)=>{editable();return store.commit(align(store.get(),ids,mode),'align');},Undo:()=>{editable();return store.history('undo');},Redo:()=>{editable();return store.history('redo');},Save:()=>clone(store.get()),Code:(language='python',mode='concise')=>code(store.get(),language,mode),Destroy:()=>{if(destroyed)return;for(const job of [...layoutJobs])job.dispose();const state=store.inspect();react.unmount();store.destroy();root.replaceChildren();delete root.diagramEngine;for(const a of [...root.attributes])root.removeAttribute(a.name);for(const [k,v]of attrs)root.setAttribute(k,v);destroyed=true;root.dispatchEvent(new CustomEvent('diagramengine:destroy',{detail:{id:state.document.id,revision:state.revision},bubbles:true}));}};
+ const api={Mode:value=>{let result;flushSync(()=>{result=store.mode(value);});return result;},engineId:scope,flow:null,Inspect:()=>({...store.inspect(),engineId:scope}),Routing:()=>{const d=store.get(),c=routeContext(d),w=positions(d);return d.edges.filter(e=>e.EdgeParams.routing==='orthogonal').map(e=>{const from=c.index.get(key(e.source)),to=c.index.get(key(e.target)),r=edgePath(e,port(from,w.get(key(from.id)),e.EdgeParams.source_port,'source',d.LayoutParams.direction),port(to,w.get(key(to.id)),e.EdgeParams.target_port,'target',d.LayoutParams.direction),key(from.id)===key(to.id),c);return{id:e.id,collisions:r[3]?.collisions??null,path:r[0],selfLoop:key(from.id)===key(to.id)};});},Update:(patch,expectedRevision=null)=>{if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');let result;flushSync(()=>{result=store.commit(update(store.get(),patch),'update');});return result;},Rename:(target,value,kind='node')=>{editable();let result;flushSync(()=>{result=store.commit(rename(store.get(),target,value,kind),'rename');});return result;},Import:async(text,format,preserve=true)=>{editable();const revision=store.getRevision(),next=await importInterchange(text,format,preserve);editable();if(destroyed||store.getRevision()!==revision)fail('Stale import result; inspect and retry');let result;flushSync(()=>{result=store.open(next);});return result;},Open:value=>{let result;flushSync(()=>{result=store.open(value);});return result;},Select:(nodes=[],edges=[])=>{for(const id of nodes)if(!store.get().nodes.some(n=>key(n.id)===key(id)))fail('Unknown selected node');for(const id of edges)if(!store.get().edges.some(n=>key(n.id)===key(id)))fail('Unknown selected edge');flushSync(()=>store.select(nodes,edges));},_layoutRunning:()=>layoutJobs.size>0,CancelLayout:cancelLayout,Layout:(ids=null,fixed=[])=>{editable();if(layoutJobs.size)fail('A compound layout is already running for this diagram');if(!store.get().LayoutParams.algorithm.startsWith('elk-'))return store.commit(arrange(store.get(),ids,fixed),'layout');return layout(ids,fixed);},FitLabels:(ids=null)=>{editable();return store.commit(fitLabels(store.get(),ids),'fit labels');},FitContainers:(ids=null)=>{editable();return store.commit(fitContainers(store.get(),ids),'fit containers');},Copy:(ids=store.snapshot().selection.nodes)=>{const fragment=copyFragment(store.get(),ids);api._clipboard=clone(fragment);return fragment;},Paste:(fragment=null,point=null)=>{editable();const value=fragment||api._clipboard;if(!value)fail('Copy nodes before pasting');const pasted=pasteFragment(store.get(),value,point);const result=store.commit(pasted.document,'paste');store.select(pasted.ids);return result;},Group:(ids,id,label)=>{editable();return store.commit(group(store.get(),ids,id,label),'group');},Ungroup:ids=>{editable();return store.commit(ungroup(store.get(),ids),'ungroup');},Align:(ids,mode)=>{editable();return store.commit(align(store.get(),ids,mode),'align');},Undo:()=>{editable();return store.history('undo');},Redo:()=>{editable();return store.history('redo');},Save:()=>clone(store.get()),Code:(language='python',mode='concise')=>code(store.get(),language,mode),Destroy:()=>{if(destroyed)return;for(const job of [...layoutJobs])job.dispose();const state={id:store.get().id,revision:store.getRevision()};react.unmount();store.destroy();api._clipboard=null;for(const name of ['Fit','Home','Export','SeparateCaptions','_exportDownload'])api[name]=()=>fail('Component was destroyed');root.replaceChildren();delete root.diagramEngine;for(const a of [...root.attributes])root.removeAttribute(a.name);for(const [k,v]of attrs)root.setAttribute(k,v);destroyed=true;root.dispatchEvent(new CustomEvent('diagramengine:destroy',{detail:state,bubbles:true}));}};
 
  root.diagramEngine=api;flushSync(()=>react.render(<ReactFlowProvider><App store={store} api={api} scope={scope}/></ReactFlowProvider>));return api;
 
