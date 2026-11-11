@@ -1,0 +1,676 @@
+{
+  "baseline": "a2b3cfc9021968fa6c05dd14478414226966f84c",
+  "installedRuntime": "c18a3f4d50b32d15696f5ec912f5017355099491",
+  "installedTree": "0b96c7d25c1d27bc7d7ca7132d3ff82ae5911155",
+  "units": {
+    "browser": "milliseconds",
+    "host": "seconds",
+    "heap": "bytes"
+  },
+  "label": [
+    {
+      "build": "candidate",
+      "size": 5000,
+      "density": 2,
+      "result": {
+        "nodes": 5000,
+        "edges": 9998,
+        "renderedNodes": 45,
+        "syncWithDOM": {
+          "p50": 7.800000190734863,
+          "p95": 8.600000381469727,
+          "p99": 10.599999904632568,
+          "raw": [
+            8.300000190734863,
+            8.099999904632568,
+            8,
+            8,
+            8.099999904632568,
+            7.700000286102295,
+            7.099999904632568,
+            7.400000095367432,
+            7.5,
+            8.600000381469727,
+            8.099999904632568,
+            7.199999809265137,
+            8.199999809265137,
+            7.799999713897705,
+            7.700000286102295,
+            7.800000190734863,
+            8,
+            7.800000190734863,
+            8.300000190734863,
+            7.800000190734863,
+            8.400000095367432,
+            8.100000381469727,
+            7.199999809265137,
+            10.599999904632568,
+            7.800000190734863,
+            7.5,
+            6.900000095367432,
+            8.400000095367432,
+            6.900000095367432,
+            8.100000381469727
+          ]
+        },
+        "domPlusTwoFrameOpportunities": {
+          "p50": 33.30000019073486,
+          "p95": 33.5,
+          "p99": 34,
+          "raw": [
+            33.40000009536743,
+            33.40000009536743,
+            33.19999980926514,
+            33.30000019073486,
+            33.39999961853027,
+            33.40000009536743,
+            33.40000009536743,
+            33.19999980926514,
+            33.5,
+            33.200000286102295,
+            33.40000009536743,
+            33.19999980926514,
+            33.30000019073486,
+            33.39999961853027,
+            33.30000019073486,
+            33.40000009536743,
+            33.299999713897705,
+            33.30000019073486,
+            33.40000009536743,
+            33.19999980926514,
+            34,
+            32.700000286102295,
+            33.40000009536743,
+            33.19999980926514,
+            33.40000009536743,
+            33.299999713897705,
+            33.30000019073486,
+            33.40000009536743,
+            33.299999713897705,
+            33.200000286102295
+          ]
+        },
+        "sameInstance": true,
+        "sameNodeElement": true,
+        "exactValues": true,
+        "undoRedo": true
+      },
+      "memoryBefore": {
+        "usedSize": 43610720,
+        "totalSize": 49520640,
+        "embedderHeapUsedSize": 17684632,
+        "backingStorageSize": 4182668
+      },
+      "memoryAfter": {
+        "usedSize": 44400436,
+        "totalSize": 47423488,
+        "embedderHeapUsedSize": 17371736,
+        "backingStorageSize": 4182684
+      }
+    },
+    {
+      "build": "baseline",
+      "size": 5000,
+      "density": 2,
+      "result": {
+        "nodes": 5000,
+        "edges": 9998,
+        "renderedNodes": 45,
+        "syncWithDOM": {
+          "p50": 63.30000019073486,
+          "p95": 72.10000038146973,
+          "p99": 89.89999961853027,
+          "raw": [
+            67.5,
+            67.7999997138977,
+            66.30000019073486,
+            67.7000002861023,
+            65.69999980926514,
+            89.89999961853027,
+            72.09999990463257,
+            64.19999980926514,
+            64.90000009536743,
+            72.10000038146973,
+            63.30000019073486,
+            62.19999980926514,
+            60.5,
+            61.200000286102295,
+            59.59999990463257,
+            58.09999990463257,
+            60.30000019073486,
+            58.80000019073486,
+            64.2999997138977,
+            63.80000019073486,
+            64.40000009536743,
+            64.39999961853027,
+            64,
+            61.799999713897705,
+            60.89999961853027,
+            58.90000009536743,
+            58.40000009536743,
+            55.799999713897705,
+            59,
+            63.09999990463257
+          ]
+        },
+        "domPlusTwoFrameOpportunities": {
+          "p50": 83.30000019073486,
+          "p95": 100,
+          "p99": 116.69999980926514,
+          "raw": [
+            83.09999990463257,
+            83.59999990463257,
+            83.19999980926514,
+            83.30000019073486,
+            83.30000019073486,
+            116.69999980926514,
+            100,
+            83.40000009536743,
+            83.2999997138977,
+            100,
+            83.30000019073486,
+            83.40000009536743,
+            83.2999997138977,
+            83.2000002861023,
+            83.5,
+            83.19999980926514,
+            83.40000009536743,
+            83.30000019073486,
+            83.39999961853027,
+            83.30000019073486,
+            83.30000019073486,
+            83.39999961853027,
+            83.2000002861023,
+            83.40000009536743,
+            83.2999997138977,
+            83.30000019073486,
+            83.40000009536743,
+            83.2999997138977,
+            83.30000019073486,
+            83.2999997138977
+          ]
+        },
+        "sameInstance": true,
+        "sameNodeElement": true,
+        "exactValues": true,
+        "undoRedo": true
+      },
+      "memoryBefore": {
+        "usedSize": 36870732,
+        "totalSize": 42442752,
+        "embedderHeapUsedSize": 18043168,
+        "backingStorageSize": 4178632
+      },
+      "memoryAfter": {
+        "usedSize": 38079024,
+        "totalSize": 42704896,
+        "embedderHeapUsedSize": 17425088,
+        "backingStorageSize": 4179420
+      }
+    }
+  ],
+  "properties": [
+    {
+      "build": "baseline",
+      "samples": [
+        {
+          "dom": 399.80000019073486,
+          "frames": 413.09999990463257
+        },
+        {
+          "dom": 413.19999980926514,
+          "frames": 425.5
+        },
+        {
+          "dom": 403.69999980926514,
+          "frames": 417
+        },
+        {
+          "dom": 428.59999990463257,
+          "frames": 441.09999990463257
+        },
+        {
+          "dom": 404.1000003814697,
+          "frames": 416.80000019073486
+        },
+        {
+          "dom": 412.90000009536743,
+          "frames": 425.69999980926514
+        },
+        {
+          "dom": 401.19999980926514,
+          "frames": 413.59999990463257
+        },
+        {
+          "dom": 401.09999990463257,
+          "frames": 413.59999990463257
+        },
+        {
+          "dom": 396.30000019073486,
+          "frames": 408.90000009536743
+        },
+        {
+          "dom": 398.30000019073486,
+          "frames": 411
+        },
+        {
+          "dom": 407.59999990463257,
+          "frames": 420.2999997138977
+        },
+        {
+          "dom": 399.40000009536743,
+          "frames": 412
+        }
+      ],
+      "domP95": 428.59999990463257,
+      "twoFrameP95": 441.09999990463257,
+      "exact": true
+    },
+    {
+      "build": "qualified",
+      "samples": [
+        {
+          "dom": 7.200000286102295,
+          "frames": 27.600000381469727
+        },
+        {
+          "dom": 7.600000381469727,
+          "frames": 27.800000190734863
+        },
+        {
+          "dom": 7.599999904632568,
+          "frames": 28
+        },
+        {
+          "dom": 7.600000381469727,
+          "frames": 27.700000286102295
+        },
+        {
+          "dom": 7.599999904632568,
+          "frames": 27.699999809265137
+        },
+        {
+          "dom": 7.199999809265137,
+          "frames": 29.399999618530273
+        },
+        {
+          "dom": 8.099999904632568,
+          "frames": 28.59999990463257
+        },
+        {
+          "dom": 7.5,
+          "frames": 28.699999809265137
+        },
+        {
+          "dom": 7.099999904632568,
+          "frames": 29.199999809265137
+        },
+        {
+          "dom": 7.300000190734863,
+          "frames": 28.90000009536743
+        },
+        {
+          "dom": 7.599999904632568,
+          "frames": 27.09999990463257
+        },
+        {
+          "dom": 7.700000286102295,
+          "frames": 27.800000190734863
+        }
+      ],
+      "domP95": 8.099999904632568,
+      "twoFrameP95": 29.399999618530273,
+      "exact": true
+    }
+  ],
+  "drag": [
+    {
+      "build": "baseline",
+      "frameSamples": [
+        33.40000000000009,
+        16.699999999999818,
+        16.59999999999991,
+        16.59999999999991,
+        16.700000000000273,
+        133.29999999999973,
+        16.700000000000273,
+        16.59999999999991,
+        333.4000000000001,
+        16.59999999999991,
+        316.5999999999999,
+        16.700000000000273,
+        300,
+        16.59999999999991,
+        16.799999999999727,
+        16.600000000000364,
+        316.6999999999998,
+        16.600000000000364,
+        300,
+        16.699999999999818,
+        299.89999999999964,
+        16.699999999999818,
+        50,
+        16.700000000000728,
+        16.699999999999818
+      ],
+      "maxFrameGapMs": 333.4000000000001,
+      "moved": true,
+      "undo": true,
+      "sameFlow": true,
+      "exactCompanions": true,
+      "keyboardMove": true
+    },
+    {
+      "build": "candidate",
+      "frameSamples": [
+        16.699999999999818,
+        16.800000000000182,
+        16.5,
+        16.799999999999727,
+        100,
+        16.600000000000364,
+        16.59999999999991,
+        316.6999999999998,
+        16.59999999999991,
+        300.10000000000036,
+        16.699999999999818,
+        283.3000000000002,
+        16.59999999999991,
+        16.699999999999818,
+        16.59999999999991,
+        283.40000000000055,
+        16.599999999999454,
+        283.3000000000002,
+        16.699999999999818,
+        283.3000000000002,
+        16.600000000000364,
+        16.699999999999818,
+        16.699999999999818,
+        16.600000000000364
+      ],
+      "maxFrameGapMs": 316.6999999999998,
+      "moved": true,
+      "undo": true,
+      "sameFlow": true,
+      "exactCompanions": true,
+      "keyboardMove": true
+    }
+  ],
+  "obstacleRelease": {
+    "previewVisible": true,
+    "routeSettled": true,
+    "undoRestoredPath": true,
+    "movedY": 360,
+    "edgePreserved": true,
+    "zero": true,
+    "ulp": true
+  },
+  "largeGraphs": [
+    {
+      "name": "sparse",
+      "nodes": 10000,
+      "edges": 9999,
+      "visibleNodes": 45,
+      "visibleEdges": 50,
+      "last": "Supplied 9999",
+      "openDriverWallMs": 8261,
+      "heapAfterGC": 62619324,
+      "interactionDriverWallMs": 1171,
+      "nativeExact": true,
+      "allCompanions": true,
+      "signedZero": true,
+      "ulp": true,
+      "keyboardEdit": true,
+      "undoRedo": true,
+      "reopen": true,
+      "sameFlow": true
+    },
+    {
+      "name": "dense",
+      "nodes": 10000,
+      "edges": 19998,
+      "visibleNodes": 45,
+      "visibleEdges": 156,
+      "last": "Supplied 9999",
+      "openDriverWallMs": 9260,
+      "heapAfterGC": 80006304,
+      "interactionDriverWallMs": 1613,
+      "nativeExact": true,
+      "allCompanions": true,
+      "signedZero": true,
+      "ulp": true,
+      "keyboardEdit": true,
+      "undoRedo": true,
+      "reopen": true,
+      "sameFlow": true
+    },
+    {
+      "name": "nested",
+      "nodes": 10000,
+      "edges": 19038,
+      "visibleNodes": 39,
+      "visibleEdges": 115,
+      "last": "Supplied 9519",
+      "openDriverWallMs": 9209,
+      "heapAfterGC": 78635016,
+      "interactionDriverWallMs": 1640,
+      "nativeExact": true,
+      "allCompanions": true,
+      "signedZero": true,
+      "ulp": true,
+      "keyboardEdit": true,
+      "undoRedo": true,
+      "reopen": true,
+      "sameFlow": true
+    },
+    {
+      "name": "hub",
+      "nodes": 10000,
+      "edges": 9999,
+      "visibleNodes": 45,
+      "visibleEdges": 44,
+      "last": "Supplied 9999",
+      "openDriverWallMs": 8272,
+      "heapAfterGC": 45497200,
+      "interactionDriverWallMs": 1203,
+      "nativeExact": true,
+      "allCompanions": true,
+      "signedZero": true,
+      "ulp": true,
+      "keyboardEdit": true,
+      "undoRedo": true,
+      "reopen": true,
+      "sameFlow": true
+    }
+  ],
+  "largeInputs": {
+    "sparse": {
+      "nodes": 10000,
+      "edges": 9999,
+      "groups": 0,
+      "nativeSHA256": "57e9707564916a18c1e671aee9359e22137640a1506ee99eb5799dd8cb6654bb"
+    },
+    "dense": {
+      "nodes": 10000,
+      "edges": 19998,
+      "groups": 0,
+      "nativeSHA256": "5acd963dc6e5ba7f8f7ced84f629e0dc27879a73ed76bff30595b15a36cee807"
+    },
+    "nested": {
+      "nodes": 10000,
+      "edges": 19038,
+      "groups": 480,
+      "nativeSHA256": "e1f90cb4e50b143e9df2f7fea8ae63063b34279bd37dfa23868a1713035970c7"
+    },
+    "hub": {
+      "nodes": 10000,
+      "edges": 9999,
+      "groups": 0,
+      "nativeSHA256": "8dd6631e1fe4fb1f5e99cdc51cec53df82529354be46b7da772ec9d165ea412c"
+    }
+  },
+  "hubDetail": {
+    "initialFocusedEdges": 44,
+    "nativeEdges": 9999,
+    "edgeSearchExact": true,
+    "fullViewAvailable": true,
+    "exactNative": true,
+    "sameFlow": true
+  },
+  "rawReactFlowHub": {
+    "openDriverWallMs": 25811,
+    "heapAfterGC": 105261012,
+    "nodes": 10000,
+    "edges": 9999,
+    "renderedNodes": 72,
+    "renderedEdges": 9999
+  },
+  "pythonHost": {
+    "baseline": [
+      {
+        "nodes": 50,
+        "edges": 49,
+        "constructFromPolarsSeconds": [
+          0.010798899922519922,
+          0.01038879994302988,
+          0.010284500196576118
+        ],
+        "constructMedianSeconds": 0.01038879994302988,
+        "hostUpdates20Seconds": 0.14854210009798408,
+        "standaloneHTMLSeconds": 0.029723600018769503,
+        "exactSourceAndCompanions": true,
+        "scope": "Host model/serialization; no browser paint or total authoring-time claim"
+      },
+      {
+        "nodes": 250,
+        "edges": 249,
+        "constructFromPolarsSeconds": [
+          0.05481459992006421,
+          0.09283440001308918,
+          0.05498340027406812
+        ],
+        "constructMedianSeconds": 0.05498340027406812,
+        "hostUpdates20Seconds": 0.7544286996126175,
+        "standaloneHTMLSeconds": 0.08694760035723448,
+        "exactSourceAndCompanions": true,
+        "scope": "Host model/serialization; no browser paint or total authoring-time claim"
+      },
+      {
+        "nodes": 1000,
+        "edges": 999,
+        "constructFromPolarsSeconds": [
+          0.21173870004713535,
+          0.20814430015161633,
+          0.2188178999349475
+        ],
+        "constructMedianSeconds": 0.21173870004713535,
+        "hostUpdates20Seconds": 3.081031299661845,
+        "standaloneHTMLSeconds": 0.303630200214684,
+        "exactSourceAndCompanions": true,
+        "scope": "Host model/serialization; no browser paint or total authoring-time claim"
+      },
+      {
+        "nodes": 5000,
+        "edges": 4999,
+        "constructFromPolarsSeconds": [
+          1.0237501999363303,
+          1.035670000128448,
+          1.0344170997850597
+        ],
+        "constructMedianSeconds": 1.0344170997850597,
+        "hostUpdates20Seconds": 15.006302899681032,
+        "standaloneHTMLSeconds": 1.4932928001508117,
+        "exactSourceAndCompanions": true,
+        "scope": "Host model/serialization; no browser paint or total authoring-time claim"
+      }
+    ],
+    "candidate": [
+      {
+        "nodes": 50,
+        "edges": 49,
+        "constructFromPolarsSeconds": [
+          0.009495799895375967,
+          0.008874600287526846,
+          0.00885910028591752
+        ],
+        "constructMedianSeconds": 0.008874600287526846,
+        "hostUpdates20Seconds": 0.1354077998548746,
+        "standaloneHTMLSeconds": 0.030793300364166498,
+        "exactSourceAndCompanions": true,
+        "scope": "Host model/serialization; no browser paint or total authoring-time claim"
+      },
+      {
+        "nodes": 250,
+        "edges": 249,
+        "constructFromPolarsSeconds": [
+          0.05102850031107664,
+          0.056633600033819675,
+          0.06018030038103461
+        ],
+        "constructMedianSeconds": 0.056633600033819675,
+        "hostUpdates20Seconds": 0.6908377995714545,
+        "standaloneHTMLSeconds": 0.08140179980546236,
+        "exactSourceAndCompanions": true,
+        "scope": "Host model/serialization; no browser paint or total authoring-time claim"
+      },
+      {
+        "nodes": 1000,
+        "edges": 999,
+        "constructFromPolarsSeconds": [
+          0.2018295000307262,
+          0.22539859963580966,
+          0.21079899976029992
+        ],
+        "constructMedianSeconds": 0.21079899976029992,
+        "hostUpdates20Seconds": 2.8934882995672524,
+        "standaloneHTMLSeconds": 0.29947629990056157,
+        "exactSourceAndCompanions": true,
+        "scope": "Host model/serialization; no browser paint or total authoring-time claim"
+      },
+      {
+        "nodes": 5000,
+        "edges": 4999,
+        "constructFromPolarsSeconds": [
+          0.987829000223428,
+          0.9946499997749925,
+          1.0127581995911896
+        ],
+        "constructMedianSeconds": 0.9946499997749925,
+        "hostUpdates20Seconds": 13.95652770018205,
+        "standaloneHTMLSeconds": 1.414391600061208,
+        "exactSourceAndCompanions": true,
+        "scope": "Host model/serialization; no browser paint or total authoring-time claim"
+      }
+    ]
+  },
+  "touch": {
+    "width": 390,
+    "devicePixelRatio": 2.0000000596046448,
+    "reduceMotion": true,
+    "touchPoints": 5,
+    "added": true,
+    "sameFlow": true,
+    "exactCompanions": true,
+    "accessibleAddNode": true
+  },
+  "chromeTrace": {
+    "events": 1822,
+    "counts": {
+      "EventDispatch": 36,
+      "FunctionCall": 137,
+      "Layout": 15,
+      "Paint": 33,
+      "PrePaint": 54,
+      "FireAnimationFrame": 25
+    }
+  },
+  "installedTests": {
+    "Python": 53,
+    "R": 14,
+    "JavaScript": 10
+  },
+  "figure": {
+    "path": "docs/images/hub-detail-91.png",
+    "sha256": "f8e6298c691cd9335dc71abff3917b44e2f39011da496dbcb3dd2b1fd10b2a21"
+  }
+}

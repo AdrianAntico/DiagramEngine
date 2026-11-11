@@ -24,7 +24,7 @@ ThemeParams exposes explicit background/foreground/accent/muted/grid_color/font_
 
 Native JSON and readable R/Python code preserve editable structure. HTML embeds the complete interactive editor. SVG and PNG are browser exports using the bundled route geometry; host Export refuses those formats with actionable guidance. PNG is raster and limited to 16 million output pixels. Inline raster images work; linked HTTPS images remain external and PNG refuses them rather than exporting an unreliable canvas. SVG text uses explicit line breaks, with no guarantee of identical browser font fallback or wrapping. CSS shadows/selection handles are editor decorations. Native editable PowerPoint export is available from installed R/Python Export. It uses the same document and shared OPC template, native shapes/text/connectors/nested groups and an embedded exact original document. See [the PowerPoint contract](POWERPOINT.md) for mapping, optional R zip dependency and fidelity limits. PowerPoint edits are not reverse-imported.
 
-Graph count limits are 5,000 nodes / 10,000 edges with bounded metadata depth. Browser and Python additionally bound serialized payload length; R count/depth validation is separate and oversized transport is refused by the browser. These are validation limits, not an interactive-performance promise. Initial qualification is Windows R 4.5.2 / Python 3.12 / Chrome. Keyboard use includes native selectable nodes, arrow movement, inspector controls and undo/redo; full accessibility certification, touch-only connection authoring and cross-browser qualification are not claimed. The optional official MCP stdio adapter exposes the same installed public operations without a document registry; see [technical diagramming](TECHNICAL-DIAGRAMMING.md).
+Graph count limits are 10,000 nodes / 20,000 edges with bounded metadata depth. Browser and Python additionally bound serialized payload length; R count/depth validation is separate and oversized transport is refused by the browser. These are validation limits, not an interactive-performance promise. Initial qualification is Windows R 4.5.2 / Python 3.12 / Chrome. Keyboard use includes native selectable nodes, arrow movement, inspector controls and undo/redo; full accessibility certification, touch-only connection authoring and cross-browser qualification are not claimed. The optional official MCP stdio adapter exposes the same installed public operations without a document registry; see [technical diagramming](TECHNICAL-DIAGRAMMING.md).
 
 
 ## Authoring 2.0
@@ -85,3 +85,9 @@ Native version4 adds typed NodeContentParams. Compound ELK arrangement, literal 
 ### Cancel a running compound arrangement
 
 `CancelLayout()` terminates the current ELK worker and returns true. With no active compound layout it returns false. A cancelled `Layout()` promise rejects and leaves the native document, revision, and undo history intact. Grid and Dagre remain synchronous explicit operations.
+
+### Connection detail on large hubs
+
+When a node has at least 512 incident connections, the mounted canvas initially focuses its incident edges on visible endpoints. Selected edges remain available to the canvas. The connection detail control reports the focused count and offers Show all connections. Find, Inspect, Save and export still use the complete native document. React Flow's edge collection represents the current canvas projection.
+
+While an object is moving, the canvas reuses obstacle geometry for routing previews. Committed geometry determines settled paths. This does not change native endpoints, saved coordinates, or authored routing settings.
