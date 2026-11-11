@@ -1,7 +1,7 @@
 async page => {
  const open = async () => {
   await page.setViewportSize({width:1440,height:1000});
-  await page.goto(new URL('/candidate/dense.html',page.url()).href);
+  await page.goto(new URL('/native/dense.html',page.url()).href);
   await page.waitForFunction(() => document.querySelector('[data-de-mount]')?.diagramEngine?.flow?.getNodes().length===10000);
  };
  await open();
@@ -32,6 +32,32 @@ async page => {
     !transition.selection.includes('n0')||!['pointerdown','keydown'].every(name=>transition.events.some(e=>e.name===name&&e.atOrigin)))
   throw Error(JSON.stringify(transition));
 
+ const destination=await page.evaluate(()=>{
+  const api=fit5.api;
+  for(const node of document.querySelectorAll('[data-de-node]')){
+   const box=node.getBoundingClientRect(),x=box.x+box.width/2,y=box.y+box.height/2;
+   if(document.elementFromPoint(x,y)?.closest('[data-de-node]')!==node)continue;
+   const id=JSON.parse(node.dataset.deNode),before=api.Save().nodes.find(record=>Object.is(record.id,id));
+   return {x,y,id,before:before.NodeParams};
+  }
+  throw Error('No physically hittable destination node');
+ });
+ await page.mouse.move(destination.x,destination.y);
+ await page.mouse.down();
+ await page.mouse.move(destination.x+24,destination.y+18,{steps:6});
+ await page.mouse.up();
+ const editing=await page.evaluate(({id,before})=>{
+  const {api,flow}=fit5,position=()=>api.Save().nodes.find(node=>Object.is(node.id,id)).NodeParams;
+  const moved=position(),different=moved.x!==before.x||moved.y!==before.y;
+  api.Undo();
+  const undone=position();
+  api.Redo();
+  const redone=position();
+  return {different,restored:undone.x===before.x&&undone.y===before.y,
+   repeated:redone.x===moved.x&&redone.y===moved.y,sameFlow:api.flow===flow};
+ },destination);
+ if(!Object.values(editing).every(Boolean))throw Error(JSON.stringify(editing));
+
  await open();
  const cancellation=await page.evaluate(async()=>{
   const api=document.querySelector('[data-de-mount]').diagramEngine,origin=api.flow.getViewport(),before=api.Save();
@@ -46,5 +72,5 @@ async page => {
  });
  if(!cancellation.cancelled||!cancellation.sameCamera||!cancellation.sameEdges||!cancellation.signedZero||
     cancellation.label!=='Superseding origin edit'||cancellation.probes)throw Error(JSON.stringify(cancellation));
- return {transition,cancellation};
+ return {transition,editing,cancellation};
 }

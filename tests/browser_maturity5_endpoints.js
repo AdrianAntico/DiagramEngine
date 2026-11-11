@@ -4,7 +4,7 @@ async page=>{
  try{
   for(const host of ['python','r'])for(const mode of ['reader','author'])for(const width of [1440,768,390]){
    await page.setViewportSize({width,height:850});
-   await page.goto(new URL('/'+host+'/'+mode+'.html',page.url()).href);
+   await page.goto(new URL('/native-'+host+'/'+mode+'.html',page.url()).href);
    await page.waitForFunction(()=>document.querySelector('[data-de-mount]')?.diagramEngine?.flow);
    await page.evaluate(()=>{
     const api=document.querySelector('[data-de-mount]').diagramEngine;
@@ -27,11 +27,11 @@ async page=>{
      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     }else await control.press('Enter');
-    await page.waitForFunction(id=>{
+    await page.waitForFunction(({id,requireFocus})=>{
      const {api}=endpointTest,chosen=api.Inspect().selection.nodes;
      const target=[...document.querySelectorAll('[data-de-node]')].find(n=>n.dataset.deNode===JSON.stringify(id));
-     return chosen.length===1&&Object.is(chosen[0],id)&&api.flow.getViewport().zoom>=.9&&target?.getBoundingClientRect().width>120;
-    },id);
+     return chosen.length===1&&Object.is(chosen[0],id)&&api.flow.getViewport().zoom>=.9&&target?.getBoundingClientRect().width>120&&(!requireFocus||target.closest(".react-flow__node")===document.activeElement);
+    },{id,requireFocus:width!==390});
     read.push(await page.evaluate(id=>{
      const {api}=endpointTest;
      const node=[...document.querySelectorAll('[data-de-node]')].find(n=>n.dataset.deNode===JSON.stringify(id));
