@@ -15,8 +15,9 @@ import {flushSync} from 'react-dom';
 import {ReactFlow,ReactFlowProvider,Handle,Position,NodeResizer,Background,Controls,MiniMap,BaseEdge,EdgeLabelRenderer,ConnectionMode,useStoreApi,getViewportForBounds} from '@xyflow/react';
 import {getEdgePosition,getNodesInside,isEdgeVisible} from '@xyflow/system';
 
-import {insertStep,removeStep,replaceShape,replacementShapes,stepEndpoints} from './process-edit';
-import {schema,clone,key,fail,defaults,validate,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,port,labelMeasure,contentSections,connectionContext,code,svg} from './model';
+import {makeTemplate,templateNames} from './templates';
+import {insertStep,removeStep,reorderStep,replaceShape,replacementShapes,stepEndpoints} from './process-edit';
+import {schema,clone,key,fail,defaults,validate,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,port,labelMeasure,contentSections,connectionContext,code,svg,stencilPaths} from './model';
 
 export {validate,parseJSON,code,svg};
 
@@ -34,7 +35,12 @@ async function png(doc){if(doc.nodes.some(n=>n.ImageParams.src.startsWith('https
 
 
 
-const Shape=({g,s,t})=>{const attrs={fill:s.fill||t.node,stroke:s.border_color||t.accent,strokeWidth:s.border_width,strokeDasharray:s.border_style==='dashed'?'7 5':s.border_style==='dotted'?'2 4':undefined};return <svg className="de-node-shape" viewBox={`0 0 ${g.width} ${g.height}`} preserveAspectRatio="none" aria-hidden="true">{g.shape==='ellipse'?<ellipse cx={g.width/2} cy={g.height/2} rx={g.width/2-s.border_width/2} ry={g.height/2-s.border_width/2} {...attrs}/>:g.shape==='diamond'?<polygon points={`${g.width/2},1 ${g.width-1},${g.height/2} ${g.width/2},${g.height-1} 1,${g.height/2}`} {...attrs}/>:<rect x={s.border_width/2} y={s.border_width/2} width={g.width-s.border_width} height={g.height-s.border_width} rx={g.shape==='roundrect'?s.radius:g.shape==='note'?Math.min(s.radius,3):0} {...attrs}/>}</svg>;};
+const Shape=({g,s,t})=>{const attrs={fill:s.fill||t.node,stroke:s.border_color||t.accent,strokeWidth:s.border_width,strokeDasharray:s.border_style==='dashed'?'7 5':s.border_style==='dotted'?'2 4':undefined};const stencil=stencilPaths(g,s.border_width/2);return <svg className="de-node-shape" viewBox={`0 0 ${g.width} ${g.height}`} preserveAspectRatio="none" aria-hidden="true">{stencil?<><path data-stencil={g.shape} d={stencil.body} {...attrs}/>{stencil.detail&&<path d={stencil.detail} {...attrs} fill="none"/>}</>:g.shape==='ellipse'?<ellipse cx={g.width/2} cy={g.height/2} rx={g.width/2-s.border_width/2} ry={g.height/2-s.border_width/2} {...attrs}/>:g.shape==='diamond'?<polygon points={`${g.width/2},1 ${g.width-1},${g.height/2} ${g.width/2},${g.height-1} 1,${g.height/2}`} {...attrs}/>:<rect x={s.border_width/2} y={s.border_width/2} width={g.width-s.border_width} height={g.height-s.border_width} rx={g.shape==='roundrect'?s.radius:g.shape==='note'?Math.min(s.radius,3):0} {...attrs}/>}</svg>;};
+
+function PaletteStencil({shape}){
+ const {body,detail}=stencilPaths({shape,width:36,height:22},2);
+ return <><path d={body}/>{detail&&<path d={detail} fill="none"/>}</>;
+}
 
 // Read the native record directly, even when its canvas wrapper is unchanged.
 function recordReader(store,collection,index,original){
@@ -703,6 +709,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
   setActive({kind:'diagram',key:''});
   api._canvas.focus();
  };
+ const moveSelectedStep=(id,direction)=>api.ReorderStep(id,direction,store.getRevision());
  const contextRun=fn=>run(()=>{if(!editable||contextMenu.revision!==store.getRevision())fail('Diagram changed; reopen context menu');return fn();});
  const contextItems=contextMenu?(contextMenu.kind==='diagram'?[
  {label:'Add '+elementName(shape),action:()=>contextRun(()=>createNode(shape,{x:contextMenu.x,y:contextMenu.y}))},
@@ -715,7 +722,9 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  {label:'Insert step and make room',action:()=>contextRun(()=>insertSelectedStep(contextMenu.id,true))}
  ]:[]),
  ...(contextMenu.kind==='node'&&canRemoveStep(contextMenu.id)?[
- {label:'Remove step and reconnect',action:()=>contextRun(()=>removeSelectedStep(contextMenu.id))}]:[]),
+ {label:'Remove step and reconnect',action:()=>contextRun(()=>removeSelectedStep(contextMenu.id))},
+ {label:'Move step earlier',action:()=>contextRun(()=>moveSelectedStep(contextMenu.id,'earlier'))},
+ {label:'Move step later',action:()=>contextRun(()=>moveSelectedStep(contextMenu.id,'later'))}]:[]),
  {label:'Delete selection',action:()=>contextRun(()=>store.commit(remove(store.get(),selectedNodes,selectedEdges),'delete'))}]):[];
  useEffect(()=>{if(contextMenu&&contextMenu.revision!==state.revision)setContextMenu(null);},[state.revision]);
 
@@ -822,9 +831,11 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  <header className="de-header"><div><span className="de-eyebrow">{reader?"DIAGRAMENGINE / EXPLORE":"DIAGRAMENGINE / VISUAL AUTHORING"}</span><h2>{d.title}</h2></div><div><button disabled={!selectedNodes.length&&!selectedEdges.length} title="Focus selected nodes or connections (F); Home fits the whole diagram" onClick={()=>run(()=>fitContent(selectedNodes,selectedEdges))}>Focus selection</button>{reader?<><button onClick={()=>run(fitContent)}>Fit</button><button onClick={()=>run(()=>api.Home())}>Home</button></>:<><button onClick={()=>run(()=>store.history('undo'))} disabled={!editable||!state.undo}>Undo</button><button onClick={()=>run(()=>store.history('redo'))} disabled={!editable||!state.redo}>Redo</button><button aria-expanded={inspectorVisible} title="Show or hide diagram properties" onClick={()=>{if(compact){if(!store.get().EditorParams.inspector)run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector'));setInspectorOpen(!inspectorVisible);}else run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:!store.get().EditorParams.inspector}},'inspector'));}}>Properties</button><button onClick={()=>run(()=>exportFile('json'))}>Save</button><button onClick={()=>file.current.click()}>Open</button></>}</div></header>
 
- {!reader&&d.EditorParams.palette&&<nav className="de-palette" aria-label="Shape palette"><span>Drag a shape <br/><small>or click to add</small></span>{[...schema.params.NodeParams.shape.choices,...technicalKinds].map(type=><button key={type} aria-label={'Create '+type} title={'Drag '+type+' onto canvas or container'} draggable={editable} disabled={!editable} onDragStart={e=>{e.dataTransfer.setData('application/x-diagramengine-shape',type);e.dataTransfer.effectAllowed='copy';}} onClick={()=>createNode(type)}><svg viewBox="0 0 36 22" aria-hidden="true">{(type==='diamond'||type==='bpmn-gateway')?<polygon points="18,1 35,11 18,21 1,11"/>:(type==='ellipse'||type==='bpmn-start'||type==='bpmn-end')?<ellipse cx="18" cy="11" rx="16" ry="9"/>:<rect x="2" y="2" width="32" height="18" rx={type==='roundrect'?5:1}/>}</svg><span>{elementName(type)}</span></button>)}</nav>}
+ {!reader&&d.EditorParams.palette&&<nav className="de-palette" aria-label="Shape palette"><span>Drag a shape <br/><small>or click to add</small></span>{[...schema.params.NodeParams.shape.choices,...technicalKinds].map(type=><button key={type} aria-label={'Create '+type} title={'Drag '+type+' onto canvas or container'} draggable={editable} disabled={!editable} onDragStart={e=>{e.dataTransfer.setData('application/x-diagramengine-shape',type);e.dataTransfer.effectAllowed='copy';}} onClick={()=>createNode(type)}><svg viewBox="0 0 36 22" aria-hidden="true">{type==='document'||type==='database'?<PaletteStencil shape={type}/>: (type==='diamond'||type==='bpmn-gateway')?<polygon points="18,1 35,11 18,21 1,11"/>:(type==='ellipse'||type==='bpmn-start'||type==='bpmn-end')?<ellipse cx="18" cy="11" rx="16" ry="9"/>:<rect x="2" y="2" width="32" height="18" rx={type==='roundrect'?5:1}/>}</svg><span>{elementName(type)}</span></button>)}</nav>}
 
- {!reader&&d.EditorParams.toolbar&&<nav className="de-tools" aria-label="Diagram tools"><select aria-label="New shape" value={shape} onChange={e=>setShape(e.target.value)}><optgroup label="Shapes">{schema.params.NodeParams.shape.choices.map(v=><option key={v} value={v}>{v}</option>)}</optgroup><optgroup label="Technical elements">{technicalKinds.map(v=><option key={v} value={v}>{elementName(v)}</option>)}</optgroup></select><button disabled={!editable} className="de-primary" onClick={()=>createNode(shape)}>Add node</button>
+ {!reader&&d.EditorParams.toolbar&&<nav className="de-tools" aria-label="Diagram tools">{editable&&!d.nodes.length&&<select aria-label="Start from template" value="" onChange={event=>run(()=>{
+  if(event.target.value){api.LoadTemplate(event.target.value,store.getRevision());api._canvas.focus();}
+ })}><option value="">Start from template</option>{templateNames.map(name=><option key={name} value={name}>{name[0].toUpperCase()+name.slice(1)}</option>)}</select>}<select aria-label="New shape" value={shape} onChange={e=>setShape(e.target.value)}><optgroup label="Shapes">{schema.params.NodeParams.shape.choices.map(v=><option key={v} value={v}>{v}</option>)}</optgroup><optgroup label="Technical elements">{technicalKinds.map(v=><option key={v} value={v}>{elementName(v)}</option>)}</optgroup></select><button disabled={!editable} className="de-primary" onClick={()=>createNode(shape)}>Add node</button>
 
  <button disabled={!editable||d.nodes.length<1} title="Choose source and target, or drag a connection handle" onClick={()=>setConnecting({source:key(selectedNodes[0]??d.nodes[0].id),target:key(selectedNodes[1]??d.nodes[1]?.id??d.nodes[0].id),label:'',routing:'curve',source_port:null,target_port:null,revision:store.getRevision()})}>Add connection</button>
 
@@ -844,7 +855,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  {!reader&&<div className="de-context" aria-label="Selection styling">{selectedNodes.length+selectedEdges.length===0?<span className="de-selection-hint">Select objects to edit together. Shift-click adds to selection.</span>:<><strong>{selectedNodes.length} nodes / {selectedEdges.length} connections</strong>{selectedNodes.length+selectedEdges.length>1&&<button onClick={()=>{setActive({kind:'selection',key:''});if(!d.EditorParams.inspector)store.commit({...clone(store.get()),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector');}}>Edit selection</button>}<button disabled={!editable||(selectedNodes.length+selectedEdges.length!==1)} onClick={()=>labelEdit(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0])}>Edit label</button>{replaceable&&<label>Change shape <select aria-label="Change shape" value={selectedShape.NodeParams.shape}
  onChange={event=>run(()=>api.ReplaceShape(selectedShape.id,event.target.value,store.getRevision()))}>
- {replacementShapes.map(value=><option key={value} value={value}>{elementName(value)}</option>)}</select></label>}{selectedNodes.length===1&&selectedEdges.length===0&&canRemoveStep(selectedNodes[0])&&<button onClick={()=>run(()=>removeSelectedStep(selectedNodes[0]))}>Remove step and reconnect</button>}{selectedNodes.length===0&&selectedEdges.length===1&&canInsert(selectedEdges[0])&&<><button onClick={()=>run(()=>insertSelectedStep(selectedEdges[0]))}>Insert step</button><button onClick={()=>run(()=>insertSelectedStep(selectedEdges[0],true))}>Insert step and make room</button></>}{selectedNodes.length>0&&<><label>Fill <input type="color" aria-label="Selection fill" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.fill||t.node} onChange={e=>quickStyle('fill',e.target.value,'node')}/></label><label>Border <input type="color" aria-label="Selection border" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.border_color||t.accent} onChange={e=>quickStyle('border_color',e.target.value,'node')}/></label></>}{selectedEdges.length>0&&<label>Line <input type="color" aria-label="Selection line" disabled={!editable} value={d.edges.find(n=>key(n.id)===key(selectedEdges[0]))?.EdgeStyleParams.color||t.accent} onChange={e=>quickStyle('color',e.target.value,'edge')}/></label>}</>}</div>}
+ {replacementShapes.map(value=><option key={value} value={value}>{elementName(value)}</option>)}</select></label>}{selectedNodes.length===1&&selectedEdges.length===0&&canRemoveStep(selectedNodes[0])&&<><button onClick={()=>run(()=>removeSelectedStep(selectedNodes[0]))}>Remove step and reconnect</button><button onClick={()=>run(()=>moveSelectedStep(selectedNodes[0],'earlier'))}>Move step earlier</button><button onClick={()=>run(()=>moveSelectedStep(selectedNodes[0],'later'))}>Move step later</button></>}{selectedNodes.length===0&&selectedEdges.length===1&&canInsert(selectedEdges[0])&&<><button onClick={()=>run(()=>insertSelectedStep(selectedEdges[0]))}>Insert step</button><button onClick={()=>run(()=>insertSelectedStep(selectedEdges[0],true))}>Insert step and make room</button></>}{selectedNodes.length>0&&<><label>Fill <input type="color" aria-label="Selection fill" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.fill||t.node} onChange={e=>quickStyle('fill',e.target.value,'node')}/></label><label>Border <input type="color" aria-label="Selection border" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.border_color||t.accent} onChange={e=>quickStyle('border_color',e.target.value,'node')}/></label></>}{selectedEdges.length>0&&<label>Line <input type="color" aria-label="Selection line" disabled={!editable} value={d.edges.find(n=>key(n.id)===key(selectedEdges[0]))?.EdgeStyleParams.color||t.accent} onChange={e=>quickStyle('color',e.target.value,'edge')}/></label>}</>}</div>}
 
  <div className={'de-workspace' +(!inspectorVisible?' de-no-inspector':'')}><div className="de-canvas" ref={v=>api._canvas=v} role="region" aria-label="Diagram canvas" tabIndex={-1} onDragOver={e=>{if(editable&&e.dataTransfer.types.includes('application/x-diagramengine-shape')){e.preventDefault();e.dataTransfer.dropEffect='copy';}}} onDrop={e=>{const type=e.dataTransfer.getData('application/x-diagramengine-shape');if(type){e.preventDefault();createNode(type,{x:e.clientX,y:e.clientY});}}}>
 
@@ -975,7 +986,21 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
   }
  };
 
- const api={ReplaceShape:(nodeId,shape,expectedRevision=null)=>{
+ const api={LoadTemplate:(name,expectedRevision=null)=>{
+  editable();
+  if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');
+  if(store.get().nodes.length)fail('Start with an empty diagram to load a template');
+  let result;
+  flushSync(()=>{result=store.commit(makeTemplate(name,null,null,store.get().id),'load template');});
+  return result;
+ },ReorderStep:(nodeId,direction,expectedRevision=null)=>{
+  editable();
+  if(!store.get().InteractionParams.connectable)fail('Connection editing is disabled');
+  if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');
+  let result;
+  flushSync(()=>{result=store.commit(reorderStep(store.get(),nodeId,direction),'reorder process step');});
+  return result;
+ },ReplaceShape:(nodeId,shape,expectedRevision=null)=>{
   editable();
   if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');
   let result;

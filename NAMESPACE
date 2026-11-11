@@ -26,6 +26,8 @@ export(Arrange)
 export(InsertStep)
 export(RemoveStep)
 export(ReplaceShape)
+export(ReorderStep)
+export(Template)
 
 export(Import)
 export(NodeContentParams)

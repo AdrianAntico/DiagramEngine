@@ -52,7 +52,7 @@ async page=>{
   await page.locator('.react-flow__node').filter({hasText:'Validate schema'}).click();
   const choose=page.getByRole('combobox',{name:'Change shape',exact:true});
   await choose.focus();
-  await page.keyboard.press('End');
+  await page.keyboard.press('d');
   await page.keyboard.press('Enter');
   await page.waitForFunction(()=>document.querySelector('[data-de-mount]').diagramEngine.Save().nodes
        .find(n=>n.id==='1').NodeParams.shape==='diamond');

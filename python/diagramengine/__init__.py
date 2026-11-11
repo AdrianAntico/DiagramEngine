@@ -511,6 +511,17 @@ def ReplaceShape(document, node_id, shape, node="node", timeout=60):
     return Open(_kernel({'operation':'replaceShape','document':Open(document),
                          'node_id':node_id,'shape':shape},node,timeout))
 
+def Template(name, title=None, ThemeParams=None, id=None, node="node", timeout=60):
+    """Create a detached approval, pipeline or experiment starter diagram."""
+    appearance=None if ThemeParams is None else _config(ThemeParams,'ThemeParams')
+    return Open(_kernel({'operation':'template','name':name,'title':title,
+                         'appearance':appearance,'id':id},node,timeout))
+
+def ReorderStep(document, node_id, direction, node="node", timeout=60):
+    """Swap two adjacent interior steps on a typed linear path."""
+    return Open(_kernel({'operation':'reorderStep','document':Open(document),
+                         'node_id':node_id,'direction':direction},node,timeout))
+
 def RemoveStep(document, node_id, node="node", timeout=60):
     """Remove a linear process step and reconnect its neighbors in one edit.
 
@@ -534,7 +545,7 @@ def Import(path, format=None, preserve=True, node="node", timeout=60):
     return Open(_kernel({'operation':'import','text':Path(path).read_text(encoding='utf8'),'format':fmt,'preserve':preserve},node,timeout))
 
 def Discover(operation=None):
-    names=[*list(_PARAMS),'Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Arrange','InsertStep','ReplaceShape','RemoveStep','Import']
+    names=[*list(_PARAMS),'Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Arrange','InsertStep','ReplaceShape','ReorderStep','Template','RemoveStep','Import']
     if operation is not None and operation not in names:_fail('Unknown public operation')
     return {n:str(inspect.signature(globals()[n])) for n in names if operation is None or n==operation}
 __all__=[*Discover(),'Discover']

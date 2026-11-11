@@ -138,7 +138,7 @@ function makeRoomForStep(document,step,source,target,connection){
  return document.nodes.map(node=>moved.has(node.id)?{...node,NodeParams:moved.get(node.id)}:node);
 }
 
-export const replacementShapes=['rectangle','roundrect','ellipse','diamond'];
+export const replacementShapes=['rectangle','roundrect','ellipse','diamond','document','database'];
 
 export function replaceShape(document,nodeId,shape){
  document=validate(document);
@@ -220,4 +220,57 @@ export function removeStep(document,nodeId){
    label_offset_x:caption.EdgeParams.label_offset_x,label_offset_y:caption.EdgeParams.label_offset_y}};
  return validate({...document,nodes:document.nodes.filter(node=>node!==step),
   edges:document.edges.filter(item=>item!==downstream).map(item=>item===upstream?edge:item)});
+}
+
+export function reorderStep(document,nodeId,direction){
+ document=validate(document);
+ if(direction!=='earlier'&&direction!=='later')fail('Choose earlier or later');
+ const node=document.nodes.find(n=>n.id===nodeId);
+ if(!node)fail('Unknown step identity');
+ const inbound=id=>document.edges.filter(e=>e.target===id);
+ const outbound=id=>document.edges.filter(e=>e.source===id);
+ const adjacent=direction==='earlier'?inbound(nodeId):outbound(nodeId);
+ if(adjacent.length!==1)fail('Choose an interior step with a single connection in each direction');
+ const middle=adjacent[0],a=document.nodes.find(n=>n.id===middle.source),b=document.nodes.find(n=>n.id===middle.target);
+ const incoming=inbound(a.id),outgoing=outbound(b.id);
+ if(incoming.length!==1||outgoing.length!==1||inbound(b.id).length!==1||outbound(a.id).length!==1)
+  fail('Reorder requires two interior steps on one linear path');
+ const first=incoming[0],last=outgoing[0],segments=[first,middle,last];
+ if(new Set([first.source,a.id,b.id,last.target]).size!==4||
+    segments.some(e=>e.EdgeParams.direction!=='directed'))
+  fail('Reorder requires four distinct nodes on a directed path');
+ if(segments.some(e=>e.label||Object.keys(e.metadata).length||
+                    e.EdgeParams.label_offset_x!==0||e.EdgeParams.label_offset_y!==0))
+  fail('Resolve authored connector captions, offsets or metadata before changing the process order');
+ const p=a.NodeParams,q=b.NodeParams;
+ if(p.parent!==q.parent||p.width!==q.width||p.height!==q.height||
+    p.shape==='group'||q.shape==='group'||p.shape==='image'||q.shape==='image'||
+    ![a,b].every(n=>['plain','bpmn-task'].includes(n.NodeContentParams.kind)))
+  fail('Reorder requires same-sized process steps in the same container');
+ const left=document.nodes.find(n=>n.id===first.source),right=document.nodes.find(n=>n.id===last.target);
+ const axis=p.y===q.y&&p.x!==q.x?'x':p.x===q.x&&p.y!==q.y?'y':null;
+ const cross=axis==='x'?'y':'x';
+ const track=[left.NodeParams,p,q,right.NodeParams];
+ const extent=axis==='x'?'width':'height',crossExtent=axis==='x'?'height':'width';
+ const sign=Math.sign(q[axis]-p[axis]);
+ if(!axis||track.some((g,i)=>g.parent!==p.parent||
+    g[cross]+g[crossExtent]/2!==p[cross]+p[crossExtent]/2||
+    (i>0&&(sign>0?track[i-1][axis]+track[i-1][extent]>g[axis]:g[axis]+g[extent]>track[i-1][axis]))))
+  fail('Reorder requires four aligned steps with room between their positions');
+ const portType=(n,id)=>n.ports.find(p=>p.id===id)?.value_type||null;
+ const leftType=portType(left,first.EdgeParams.source_port),rightType=portType(right,last.EdgeParams.target_port);
+ const types=[leftType,rightType,portType(a,first.EdgeParams.target_port),portType(a,middle.EdgeParams.source_port),
+              portType(b,middle.EdgeParams.target_port),portType(b,last.EdgeParams.source_port)];
+ const type=types.find(Boolean);
+ if(type&&types.some(t=>t!==type))fail('Reorder requires the same declared type at all six ports');
+ const swap=(n,position)=>({...n,NodeParams:{...n.NodeParams,x:position.x,y:position.y}});
+ const wire=(e,source,target,sourcePort,targetPort)=>({...e,source,target,
+  EdgeParams:{...e.EdgeParams,source_port:sourcePort,target_port:targetPort}});
+ const replacement=new Map([
+  [first,wire(first,left.id,b.id,first.EdgeParams.source_port,middle.EdgeParams.target_port)],
+  [middle,wire(middle,b.id,a.id,last.EdgeParams.source_port,first.EdgeParams.target_port)],
+  [last,wire(last,a.id,right.id,middle.EdgeParams.source_port,last.EdgeParams.target_port)]
+ ]);
+ return validate({...document,nodes:document.nodes.map(n=>n===a?swap(a,q):n===b?swap(b,p):n),
+  edges:document.edges.map(e=>replacement.get(e)??e)});
 }

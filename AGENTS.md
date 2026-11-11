@@ -8,6 +8,8 @@ Use InsertStep to add a prepared node to a directed connection in one edit. Keep
 
 Opt in to make_room only for an aligned same-container process. Verify the moved run and preserve all other authored positions. ReplaceShape changes one basic shape while retaining its ports and connections. Use diagram_replace_shape over MCP.
 
+Use Template for editable approval, pipeline and experiment starters. ReorderStep swaps adjacent interior nodes and refuses authored relationship annotations, branches and type changes. Inspect the reordered edges and retain their declared identities. The MCP names are diagram_template and diagram_reorder_step.
+
 Use RemoveStep for a linear reconnection within one container. Inspect the returned upstream edge and both outer port attachments. Refusals leave the diagram intact. The MCP operation is diagram_remove_step. Treat cross-container and branching removal as explicit edits.
 
 Save/Open native JSON; export readable Code to reconstruct. Preserve manual geometry unless the caller requests Arrange. Browser SVG/PNG are static images, not editable diagram files. Keep native JSON or readable source for future editing. Native events acknowledge model changes, not compositor completion.

@@ -5,7 +5,7 @@
 \arguments{
 \item{document}{A native diagram.}
 \item{node_id}{The typed identity of a plain node.}
-\item{shape}{One of rectangle, roundrect, ellipse or diamond.}
+\item{shape}{One of rectangle, roundrect, ellipse, diamond, document or database.}
 \item{node}{Node.js 18 or later executable.}
 \item{timeout}{Positive operation timeout in seconds.}
 }

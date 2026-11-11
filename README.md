@@ -171,6 +171,36 @@ Export(diagram, "reader.html", mode = "reader")
 
 </details>
 
+## Start from a workflow template
+
+In an empty editor, choose **Start from template** to open an editable approval workflow, prepared-data pipeline, or grouped experiment. Each starter includes ordinary nodes and connections. Undo restores the empty diagram. The pipeline uses the new **Database** and **Document** stencils, which are also available in the shape palette.
+
+<details>
+<summary>Python ? customize the pipeline and export editable PowerPoint</summary>
+
+```python
+from diagramengine import Export, Save, Template, ThemeParams
+
+pipeline = Template("pipeline", title="Evidence pipeline", ThemeParams=ThemeParams(mode="ink"))
+Save(pipeline, "evidence-pipeline.json")
+Export(pipeline, "evidence-pipeline.pptx")
+```
+
+</details>
+
+<details>
+<summary>R ? customize the pipeline and export editable PowerPoint</summary>
+
+```r
+library(DiagramEngine)
+
+pipeline <- Template("pipeline", title = "Evidence pipeline", ThemeParams = ThemeParams(mode = "ink"))
+Save(pipeline, "evidence-pipeline.json")
+Export(pipeline, "evidence-pipeline.pptx")
+```
+
+</details>
+
 ## Visual editing
 
 Start with `Diagram()` for a blank canvas. Use **Add node**, then edit its label, shape, dimensions, style or metadata in the inspector. Draw connections between handles or use **Add connection** and choose its endpoints. Connections expose routing, direction, ports, arrowheads and appearance.
@@ -241,6 +271,8 @@ Select a basic node and use **Change shape** beside **Edit label**. The node kee
 ![A crowded process after DiagramEngine makes room for a step](docs/images/process-room-after.png)
 
 [Before insertion](docs/images/process-room-before.png) ? [Shape replacement](docs/images/process-shape-replaced.png) ? [Open the crowded process template](examples/process-crowded.json) ? [Qualification report](docs/qualification/PROFESSIONAL-9.md)
+
+To change the order of two adjacent interior steps, select a step and choose **Move step earlier** or **Move step later**. The two steps exchange positions and connections in one undoable edit. The operation refuses a branch, a port-type change, or a connector with authored captions, offsets, or metadata in the affected segment. R and Python expose `ReorderStep(document, node_id, direction)`.
 
 To remove a linear step, select it and choose **Remove step and reconnect**. The same command is available through **Shift+F10**. Both outer ports stay attached and the upstream connection keeps its ID. DiagramEngine refuses branches, type changes, cross-container removals, and conflicting connector captions or metadata. Use explicit edits for those cases.
 

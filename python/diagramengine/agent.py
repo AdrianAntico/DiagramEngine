@@ -107,9 +107,21 @@ def server(workspace):
         return native_call(de.InsertStep,document,connection,step,next_id,input_port,output_port,make_room=make_room)
 
     @m.tool(structured_output=True)
-    def diagram_replace_shape(document: dict, node_id: str|StrictInt, shape: Literal['rectangle','roundrect','ellipse','diamond'])->dict[str,Any]:
+    def diagram_replace_shape(document: dict, node_id: str|StrictInt, shape: Literal['rectangle','roundrect','ellipse','diamond','document','database'])->dict[str,Any]:
         """Change a basic shape without changing its identity, geometry or connections."""
         return native_call(de.ReplaceShape,document,node_id,shape)
+
+    @m.tool(structured_output=True)
+    def diagram_template(name: Literal['approval','pipeline','experiment'], title: str|None=None,
+                         ThemeParams: ThemeInput|None=None, id: str|StrictInt|None=None)->dict[str,Any]:
+        """Create an editable workflow template with optional title and theme."""
+        return native_call(de.Template,name,title,params('ThemeParams',ThemeParams),id)
+
+    @m.tool(structured_output=True)
+    def diagram_reorder_step(document: dict, node_id: str|StrictInt,
+                             direction: Literal['earlier','later'])->dict[str,Any]:
+        """Swap adjacent interior steps while retaining compatible ports and connector slots."""
+        return native_call(de.ReorderStep,document,node_id,direction)
 
     @m.tool(structured_output=True)
     def diagram_remove_step(document: dict, node_id: str|StrictInt)->dict[str,Any]:

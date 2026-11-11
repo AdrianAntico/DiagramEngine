@@ -38,6 +38,8 @@
           "roundrect",
           "ellipse",
           "diamond",
+          "document",
+          "database",
           "note",
           "group",
           "image"
