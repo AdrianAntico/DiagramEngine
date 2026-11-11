@@ -3,7 +3,16 @@ async page=>{
  await page.goto(new URL('/final/5000-2.html',page.url()).href);
  await page.waitForFunction(()=>document.querySelector('[data-de-mount]')?.diagramEngine?.flow?.getNodes().length===5000);
  const cdp=await page.context().newCDPSession(page);
- const sample=async()=>{await cdp.send('HeapProfiler.collectGarbage');return {...await cdp.send('Runtime.getHeapUsage'),...await cdp.send('Memory.getDOMCounters')};};
+ const sample=async(inspectDetached=false)=>{
+  await cdp.send('HeapProfiler.collectGarbage');
+  const usage=await cdp.send('Runtime.getHeapUsage'),dom=await cdp.send('Memory.getDOMCounters');
+  let detachedTrees=null;
+  if(inspectDetached)try{
+   const {detachedNodes}=await cdp.send('DOM.getDetachedDomNodes');
+   detachedTrees=detachedNodes.map(node=>({name:node.treeNode?.nodeName,children:node.treeNode?.childNodeCount}));
+  }catch(error){if(!String(error).includes('getDetachedDomNodes'))throw error;}
+  return {...usage,...dom,detachedTrees};
+ };
  try{
   await page.evaluate(async()=>{
    const a=document.querySelector('[data-de-mount]').diagramEngine,source=a.Save(),root=document.createElement('div');
@@ -48,6 +57,8 @@ async page=>{
      const host=document.createElement('div');
      document.body.append(host);
      const m=DiagramEngineRuntime.mount(host,small);
+     const deadline=performance.now()+5000;
+     while(!m.flow){if(performance.now()>deadline)throw Error('Small mount did not initialize');await new Promise(requestAnimationFrame);}
      if(i===0){
       const svg=new DOMParser().parseFromString(m.Export('svg'),'image/svg+xml');
       if(!exact(JSON.parse(svg.querySelector('metadata').textContent),small))throw Error('SVG native companion drift');
@@ -60,14 +71,14 @@ async page=>{
    rows.push({edits:(batch+1)*256,...result,heap:await sample()});
   }
   const end=await page.evaluate(()=>{
-   const {a,b,root,retired,source,exact}=maturityLife;
+   const {a,b,root,retired,source,exact,flows}=maturityLife;
    a.Open(source);b.Open(source);
    if(!exact(a.Save(),source)||!exact(b.Save(),source))throw Error('Original restore failed');
-   b.Destroy();root.remove();let refused=0;
+   b.Destroy();root.remove();flows[1]=null;maturityLife.root=null;let refused=0;
    for(const m of retired)try{m.Save();}catch(e){if(e.message.includes('destroyed'))refused++;}
    if(refused!==64||a.Save().nodes.length!==5000)throw Error('Destroy affected another mount');
    return {retired:retired.length,refused,sameNative:true};
   });
-  return {rows,end,heapAfterCompanionDestroy:await sample()};
+  return {rows,end,heapAfterCompanionDestroy:await sample(true)};
  }finally{await cdp.detach();}
 }
