@@ -14,7 +14,7 @@ async def main():
     env=dict(os.environ)
     transport=StdioServerParameters(command=sys.executable,args=['-m','diagramengine','--workspace',str(root),'mcp'],env=env)
     async with Client(transport) as client:
-        tools=await client.list_tools();assert len(tools.tools)==21
+        tools=await client.list_tools();assert len(tools.tools)==22
         node_schema=next(t.input_schema for t in tools.tools if t.name=='diagram_node')
         assert 'NodeContentParams' in node_schema['properties'] and '$defs' in node_schema and node_schema['additionalProperties'] is False
         call=lambda name,args:client.call_tool(name,args)

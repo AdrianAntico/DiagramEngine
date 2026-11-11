@@ -278,7 +278,7 @@ Select a basic node and use **Change shape** beside **Edit label**. The node kee
 
 To change the order of two adjacent interior steps, select a step and choose **Move step earlier** or **Move step later**. The two steps exchange positions and connections in one undoable edit. The operation refuses a branch, a port-type change, or a connector with authored captions, offsets, or metadata in the affected segment. R and Python expose `ReorderStep(document, node_id, direction)`.
 
-To transfer a linear step, select it and choose **Move to another connection**. Select the destination connection and choose **Move step here**. The editor reconnects the original neighbors and inserts the step into the chosen connection in one Undo entry. A transfer can cross lanes when the source path and destination ports are compatible.
+To transfer a linear step, select it and choose **Move to another connection**. Select the destination connection and choose **Move step here**. The editor reconnects the original neighbors and inserts the step into the chosen connection in one Undo entry. A transfer can cross lanes when the source path and destination ports are compatible. To move several connected shapes without rewiring them, select sibling shapes, choose **Move section to group**, and select the destination group. **Move section here** keeps internal and external attachments.
 
 <details>
 <summary>Python ? transfer a step across lanes</summary>

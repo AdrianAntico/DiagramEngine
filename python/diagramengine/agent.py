@@ -129,6 +129,12 @@ def server(workspace):
         return native_call(de.Template,name,title,params('ThemeParams',ThemeParams),id)
 
     @m.tool(structured_output=True)
+    def diagram_move_section(document: dict, ids: list[str|StrictInt], parent: str|StrictInt|None=None,
+                             x: StrictFloat|StrictInt|None=None, y: StrictFloat|StrictInt|None=None)->dict[str,Any]:
+        """Move sibling nodes into a group or to the root, keeping their connectors."""
+        return native_call(de.MoveSection,document,ids,parent,x,y)
+
+    @m.tool(structured_output=True)
     def diagram_move_step(document: dict, node_id: str|StrictInt, connection: str|StrictInt,
                           make_room: StrictBool=False)->dict[str,Any]:
         """Move a linear step to an explicitly chosen compatible connection."""

@@ -10,7 +10,7 @@ Opt in to make_room only for an aligned same-container process. Verify the moved
 
 Use Template for the twelve editable starters. Use MoveStep to relocate a linear step into an explicitly chosen compatible connection, including a different lane. Inspect the retained connectors and typed endpoints. ReorderStep swaps adjacent interior nodes and refuses authored relationship annotations, branches and type changes. Inspect the reordered edges and retain their declared identities. The MCP names are diagram_template and diagram_reorder_step.
 
-Use CopySection and PasteSection to persist and reuse connected sections. Check the remapped parent and edge references. Edges to unselected nodes stay with the source. The MCP operations are diagram_copy_section and diagram_paste_section.
+Use MoveSection to relocate siblings as a unit and retain their existing internal and external attachments. CopySection and PasteSection persist and reuse connected sections with fresh IDs. Check the remapped parent and edge references. Edges to unselected nodes stay with the source. The MCP operations are diagram_copy_section and diagram_paste_section.
 
 Use RemoveStep for a linear reconnection within one container. Inspect the returned upstream edge and both outer port attachments. Refusals leave the diagram intact. The MCP operation is diagram_remove_step. Treat cross-container and branching removal as explicit edits.
 

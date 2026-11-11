@@ -1,0 +1,465 @@
+{
+  "browser": {
+    "both": true,
+    "spacing": 230,
+    "internal": "internal relationship",
+    "precision": true,
+    "undoRedo": true,
+    "splitMerge": true,
+    "dialogFocus": true,
+    "branch": [
+      [
+        "Yes",
+        "review"
+      ],
+      [
+        "No",
+        "revision"
+      ]
+    ]
+  },
+  "dialog": [
+    {
+      "file": "split-merge-baseline",
+      "keyboardActions": 1,
+      "focus": "Add connection",
+      "dialogVisibleMs": 12
+    },
+    {
+      "file": "split-merge",
+      "keyboardActions": 1,
+      "focus": "Connection source",
+      "dialogVisibleMs": 10
+    }
+  ],
+  "matchedBrowserTasks": [
+    {
+      "variant": "baseline",
+      "task": "add-shape",
+      "actions": 1,
+      "wallMs": 76,
+      "nodesAdded": 1,
+      "edgesAdded": 0,
+      "positionChanges": 0,
+      "focus": null,
+      "file": null,
+      "corrections": 0,
+      "errors": 0
+    },
+    {
+      "variant": "baseline",
+      "task": "change-shape",
+      "actions": 2,
+      "wallMs": 79,
+      "nodesAdded": 0,
+      "edgesAdded": 0,
+      "positionChanges": 0,
+      "focus": null,
+      "file": null,
+      "corrections": 0,
+      "errors": 0
+    },
+    {
+      "variant": "baseline",
+      "task": "duplicate",
+      "actions": 2,
+      "wallMs": 90,
+      "nodesAdded": 1,
+      "edgesAdded": 0,
+      "positionChanges": 0,
+      "focus": null,
+      "file": null,
+      "corrections": 0,
+      "errors": 0
+    },
+    {
+      "variant": "baseline",
+      "task": "group",
+      "actions": 3,
+      "wallMs": 148,
+      "nodesAdded": 1,
+      "edgesAdded": 0,
+      "positionChanges": 2,
+      "focus": null,
+      "file": null,
+      "corrections": 0,
+      "errors": 0
+    },
+    {
+      "variant": "baseline",
+      "task": "align",
+      "actions": 4,
+      "wallMs": 174,
+      "nodesAdded": 0,
+      "edgesAdded": 0,
+      "positionChanges": 1,
+      "focus": null,
+      "file": null,
+      "corrections": 0,
+      "errors": 0
+    },
+    {
+      "variant": "baseline",
+      "task": "connect",
+      "actions": 5,
+      "wallMs": 160,
+      "nodesAdded": 0,
+      "edgesAdded": 1,
+      "positionChanges": 0,
+      "focus": "Add connection",
+      "file": null,
+      "corrections": 0,
+      "errors": 0
+    },
+    {
+      "variant": "baseline",
+      "task": "save-open",
+      "actions": 3,
+      "wallMs": 241,
+      "nodesAdded": 0,
+      "edgesAdded": 0,
+      "positionChanges": 0,
+      "focus": null,
+      "file": "diagram.json",
+      "corrections": 0,
+      "errors": 0
+    },
+    {
+      "variant": "baseline",
+      "task": "export-svg",
+      "actions": 2,
+      "wallMs": 125,
+      "nodesAdded": 0,
+      "edgesAdded": 0,
+      "positionChanges": 0,
+      "focus": null,
+      "file": "diagram.svg",
+      "corrections": 0,
+      "errors": 0
+    },
+    {
+      "variant": "candidate",
+      "task": "add-shape",
+      "actions": 1,
+      "wallMs": 62,
+      "nodesAdded": 1,
+      "edgesAdded": 0,
+      "positionChanges": 0,
+      "focus": null,
+      "file": null,
+      "corrections": 0,
+      "errors": 0
+    },
+    {
+      "variant": "candidate",
+      "task": "change-shape",
+      "actions": 2,
+      "wallMs": 51,
+      "nodesAdded": 0,
+      "edgesAdded": 0,
+      "positionChanges": 0,
+      "focus": null,
+      "file": null,
+      "corrections": 0,
+      "errors": 0
+    },
+    {
+      "variant": "candidate",
+      "task": "duplicate",
+      "actions": 2,
+      "wallMs": 89,
+      "nodesAdded": 1,
+      "edgesAdded": 0,
+      "positionChanges": 0,
+      "focus": null,
+      "file": null,
+      "corrections": 0,
+      "errors": 0
+    },
+    {
+      "variant": "candidate",
+      "task": "group",
+      "actions": 3,
+      "wallMs": 146,
+      "nodesAdded": 1,
+      "edgesAdded": 0,
+      "positionChanges": 2,
+      "focus": null,
+      "file": null,
+      "corrections": 0,
+      "errors": 0
+    },
+    {
+      "variant": "candidate",
+      "task": "align",
+      "actions": 4,
+      "wallMs": 164,
+      "nodesAdded": 0,
+      "edgesAdded": 0,
+      "positionChanges": 1,
+      "focus": null,
+      "file": null,
+      "corrections": 0,
+      "errors": 0
+    },
+    {
+      "variant": "candidate",
+      "task": "connect",
+      "actions": 5,
+      "wallMs": 122,
+      "nodesAdded": 0,
+      "edgesAdded": 1,
+      "positionChanges": 0,
+      "focus": "Connection source",
+      "file": null,
+      "corrections": 0,
+      "errors": 0
+    },
+    {
+      "variant": "candidate",
+      "task": "save-open",
+      "actions": 3,
+      "wallMs": 194,
+      "nodesAdded": 0,
+      "edgesAdded": 0,
+      "positionChanges": 0,
+      "focus": null,
+      "file": "diagram.json",
+      "corrections": 0,
+      "errors": 0
+    },
+    {
+      "variant": "candidate",
+      "task": "export-svg",
+      "actions": 2,
+      "wallMs": 129,
+      "nodesAdded": 0,
+      "edgesAdded": 0,
+      "positionChanges": 0,
+      "focus": null,
+      "file": "diagram.svg",
+      "corrections": 0,
+      "errors": 0
+    }
+  ],
+  "assets": {
+    "docs/images/product11-approval-moved.png": "5598d0592cce5446e342df8342fff1a24abb20f83c45d85e82ad6c45ea01c298",
+    "docs/images/product11-section-moved.png": "3f30a8250f5825a186c836750e385ff1fe736db20f3dc818b06a274dd04dd0e1",
+    "docs/images/product11-service-arranged.png": "27f52613a5c631b611f613dbdc6e0a5f7344ab731d75fa166e1de54723ee9d4b",
+    "docs/images/product11-onboarding-arranged.png": "b56b36ef0bce27ffb43d4fa26c990bfabc02e6a7591d7321ce403ad1ee26dd92"
+  },
+  "layout": {
+    "rows": [
+      {
+        "family": "linear",
+        "name": "pipeline",
+        "hostMs": 436.3473999983398,
+        "overlapsBefore": 0,
+        "overlapsAfter": 0
+      },
+      {
+        "family": "branching",
+        "name": "release",
+        "hostMs": 446.8309000003501,
+        "overlapsBefore": 0,
+        "overlapsAfter": 0
+      },
+      {
+        "family": "decision",
+        "name": "eligibility",
+        "hostMs": 424.62979999982053,
+        "overlapsBefore": 0,
+        "overlapsAfter": 0
+      },
+      {
+        "family": "hierarchy",
+        "name": "organization",
+        "hostMs": 441.72550000075717,
+        "overlapsBefore": 0,
+        "overlapsAfter": 0
+      },
+      {
+        "family": "swimlane",
+        "name": "onboarding",
+        "hostMs": 470.9826999969664,
+        "overlapsBefore": 0,
+        "overlapsAfter": 0
+      },
+      {
+        "family": "nested",
+        "name": "cloud",
+        "hostMs": 460.9296999988146,
+        "overlapsBefore": 0,
+        "overlapsAfter": 0
+      },
+      {
+        "family": "architecture",
+        "name": "service",
+        "hostMs": 442.48050000169314,
+        "overlapsBefore": 0,
+        "overlapsAfter": 0
+      },
+      {
+        "family": "data",
+        "name": "dependencies",
+        "hostMs": 464.4406000006711,
+        "overlapsBefore": 0,
+        "overlapsAfter": 0
+      }
+    ],
+    "explicitAnchorExact": true
+  },
+  "office": [
+    {
+      "name": "external-drawio",
+      "attachedNativeConnectors": 1,
+      "textObjects": 3,
+      "groups": 0,
+      "nativeTextEdited": true,
+      "nativeFillEdited": true,
+      "nativeGroupMoved": false,
+      "actualOfficeRender": true,
+      "originalCanonicalCompanionUnmodified": true
+    }
+  ],
+  "package": {
+    "powerPointTemplate": "6f3016c63767fd825552de01e2969473f136479d63e0bc7c1121a3720afadd58",
+    "pythonFiles": [
+      {
+        "path": "__init__.py",
+        "source": "217409270e76d5064289151e9676c296d40a4cb7d86817c79e82e0b4decb0ceb",
+        "wheel": "217409270e76d5064289151e9676c296d40a4cb7d86817c79e82e0b4decb0ceb",
+        "installed": "217409270e76d5064289151e9676c296d40a4cb7d86817c79e82e0b4decb0ceb"
+      },
+      {
+        "path": "__main__.py",
+        "source": "83ef798a7f0bfda10f205f5ce9ac331e9ff27e99ec462ed9b5e32f2f32cd38fc",
+        "wheel": "83ef798a7f0bfda10f205f5ce9ac331e9ff27e99ec462ed9b5e32f2f32cd38fc",
+        "installed": "83ef798a7f0bfda10f205f5ce9ac331e9ff27e99ec462ed9b5e32f2f32cd38fc"
+      },
+      {
+        "path": "agent.py",
+        "source": "0f1b9a6847322ed739fc83027e06ed54ddd7f40a486fe9ca77b789966d2e3f69",
+        "wheel": "0f1b9a6847322ed739fc83027e06ed54ddd7f40a486fe9ca77b789966d2e3f69",
+        "installed": "0f1b9a6847322ed739fc83027e06ed54ddd7f40a486fe9ca77b789966d2e3f69"
+      },
+      {
+        "path": "assets/kernel.mjs",
+        "source": "41e932d8f53d85115b101e959a41935e749c3cf7a59cbadc5e68361449b66902",
+        "wheel": "41e932d8f53d85115b101e959a41935e749c3cf7a59cbadc5e68361449b66902",
+        "installed": "41e932d8f53d85115b101e959a41935e749c3cf7a59cbadc5e68361449b66902"
+      },
+      {
+        "path": "assets/pptx/template.json",
+        "source": "6f3016c63767fd825552de01e2969473f136479d63e0bc7c1121a3720afadd58",
+        "wheel": "6f3016c63767fd825552de01e2969473f136479d63e0bc7c1121a3720afadd58",
+        "installed": "6f3016c63767fd825552de01e2969473f136479d63e0bc7c1121a3720afadd58"
+      },
+      {
+        "path": "assets/runtime.js",
+        "source": "ec349904bfb74155a6b75141555f4ec6d21b1ade967377bb56a3241a6342c5f2",
+        "wheel": "ec349904bfb74155a6b75141555f4ec6d21b1ade967377bb56a3241a6342c5f2",
+        "installed": "ec349904bfb74155a6b75141555f4ec6d21b1ade967377bb56a3241a6342c5f2"
+      },
+      {
+        "path": "assets/schema.json",
+        "source": "d034e1e90b76b47d439fd1ee1c937d47b4cd1038b50e0cdf65411eb5ec1fe00b",
+        "wheel": "d034e1e90b76b47d439fd1ee1c937d47b4cd1038b50e0cdf65411eb5ec1fe00b",
+        "installed": "d034e1e90b76b47d439fd1ee1c937d47b4cd1038b50e0cdf65411eb5ec1fe00b"
+      },
+      {
+        "path": "assets/style.css",
+        "source": "2844f860e198d3979019e2cf1d93b57b5eacbfcf99bcee08dad94e899ba1192c",
+        "wheel": "2844f860e198d3979019e2cf1d93b57b5eacbfcf99bcee08dad94e899ba1192c",
+        "installed": "2844f860e198d3979019e2cf1d93b57b5eacbfcf99bcee08dad94e899ba1192c"
+      },
+      {
+        "path": "assets/THIRD-PARTY-NOTICES.txt",
+        "source": "4f14d7faa108294f5d6a5cd9c6e48a94c4b21b0f6119c9c3514b8d38c17c341a",
+        "wheel": "4f14d7faa108294f5d6a5cd9c6e48a94c4b21b0f6119c9c3514b8d38c17c341a",
+        "installed": "4f14d7faa108294f5d6a5cd9c6e48a94c4b21b0f6119c9c3514b8d38c17c341a"
+      },
+      {
+        "path": "params.py",
+        "source": "d236f1c4a9fd9c2f4e5a1fa0960cd4b39526c5db7a19063656907429e9f5d6bf",
+        "wheel": "d236f1c4a9fd9c2f4e5a1fa0960cd4b39526c5db7a19063656907429e9f5d6bf",
+        "installed": "d236f1c4a9fd9c2f4e5a1fa0960cd4b39526c5db7a19063656907429e9f5d6bf"
+      },
+      {
+        "path": "pptx.py",
+        "source": "934305db0f679772549c667a687a6c8dd191929499b480ed414b6380ab79bf7c",
+        "wheel": "934305db0f679772549c667a687a6c8dd191929499b480ed414b6380ab79bf7c",
+        "installed": "934305db0f679772549c667a687a6c8dd191929499b480ed414b6380ab79bf7c"
+      }
+    ],
+    "count": 11,
+    "pairedRAndPythonAssets": [
+      {
+        "name": "kernel.mjs",
+        "sha256": "41e932d8f53d85115b101e959a41935e749c3cf7a59cbadc5e68361449b66902"
+      },
+      {
+        "name": "runtime.js",
+        "sha256": "ec349904bfb74155a6b75141555f4ec6d21b1ade967377bb56a3241a6342c5f2"
+      },
+      {
+        "name": "schema.json",
+        "sha256": "d034e1e90b76b47d439fd1ee1c937d47b4cd1038b50e0cdf65411eb5ec1fe00b"
+      },
+      {
+        "name": "style.css",
+        "sha256": "2844f860e198d3979019e2cf1d93b57b5eacbfcf99bcee08dad94e899ba1192c"
+      },
+      {
+        "name": "THIRD-PARTY-NOTICES.txt",
+        "sha256": "4f14d7faa108294f5d6a5cd9c6e48a94c4b21b0f6119c9c3514b8d38c17c341a"
+      }
+    ],
+    "schemaTopLevelEqual": true,
+    "publicOperations": {
+      "NodeParams": "(x: float | None = None, y: float | None = None, width: float = 180, height: float = 90, shape: Literal['rectangle', 'roundrect', 'ellipse', 'diamond', 'document', 'database', 'note', 'group', 'image'] = 'roundrect', parent: str | int | None = None, z_index: int = 0) -> None",
+      "NodeStyleParams": "(fill: str | None = None, color: str | None = None, border_color: str | None = None, border_width: float = 1.5, border_style: Literal['solid', 'dashed', 'dotted'] = 'solid', font_size: float = 14, font_family: str | None = None, font_weight: int = 600, opacity: float = 1, shadow: bool = True, radius: float = 12) -> None",
+      "EdgeParams": "(direction: Literal['directed', 'undirected', 'bidirectional'] = 'directed', routing: Literal['curve', 'straight', 'orthogonal'] = 'curve', arrowhead: Literal['triangle', 'arrow', 'circle', 'none'] = 'triangle', arrow_size: float = 8, source_port: str | None = None, target_port: str | None = None, z_index: int = 0, label_offset_x: float = 0, label_offset_y: float = 0) -> None",
+      "EdgeStyleParams": "(color: str | None = None, width: float = 2, dash: Literal['solid', 'dashed', 'dotted'] = 'solid', font_size: float = 12, font_family: str | None = None, opacity: float = 1) -> None",
+      "ImageParams": "(src: str = '', alt: str = '', fit: Literal['contain', 'cover'] = 'contain') -> None",
+      "Port": "(id: str, side: Literal['left', 'right', 'top', 'bottom'] = 'right', offset: float = 0.5, label: str = '', direction: Literal['input', 'output', 'both'] = 'both', value_type: str = '', max_connections: int | None = None) -> None",
+      "ThemeParams": "(mode: Literal['paper', 'ink'] = 'paper', accent: str | None = None, background: str | None = None, foreground: str | None = None, muted: str | None = None, grid_color: str | None = None, font_family: str = 'Inter,system-ui,sans-serif', node_background: str | None = None, selection_color: str | None = None) -> None",
+      "LayoutParams": "(algorithm: Literal['dagre', 'grid', 'elk-layered'] = 'dagre', direction: Literal['LR', 'TB', 'RL', 'BT'] = 'LR', gap: float = 40, rank_gap: float = 80, columns: int = 3, snap: bool = True, grid: float = 20, fit_groups: bool = True, padding: float = 28, header: float = 40) -> None",
+      "EditorParams": "(editable: bool = True, toolbar: bool = True, inspector: bool = True, minimap: bool = True, height: int = 680, palette: bool = True, grid_visible: bool = True, guides: bool = True) -> None",
+      "InteractionParams": "(min_zoom: float = 0.15, max_zoom: float = 3, pan: bool = True, selection: bool = True, connectable: bool = True) -> None",
+      "ViewportParams": "(x: float = 0, y: float = 0, zoom: float = 1) -> None",
+      "NodeContentParams": "(kind: Literal['plain', 'uml-class', 'uml-component', 'erd-entity', 'service', 'bpmn-task', 'bpmn-start', 'bpmn-end', 'bpmn-gateway'] = 'plain', details: str = '', footer: str = '', stereotype: str = '') -> None",
+      "Node": "(id, label='', NodeParams=None, NodeStyleParams=None, ImageParams=None, NodeContentParams=None, ports=(), metadata=None)",
+      "Edge": "(id, source, target, label='', EdgeParams=None, EdgeStyleParams=None, metadata=None)",
+      "Diagram": "(nodes=(), edges=(), id=None, title='Untitled diagram', ThemeParams=None, LayoutParams=None, EditorParams=None, InteractionParams=None, ViewportParams=None, metadata=None)",
+      "Update": "(document, target=None, kind='node', label=None, title=None, source_id=None, target_id=None, NodeParams=None, NodeStyleParams=None, ImageParams=None, NodeContentParams=None, ports=None, EdgeParams=None, EdgeStyleParams=None, metadata=None, nodes=None, edges=None, remove_nodes=(), remove_edges=(), cascade=False, ThemeParams=None, LayoutParams=None, EditorParams=None, InteractionParams=None, ViewportParams=None)",
+      "Rename": "(document, target, new_id, kind='node')",
+      "Inspect": "(document, target=None, kind='node')",
+      "Save": "(document, path)",
+      "Open": "(source)",
+      "Code": "(document, language='python', mode='concise')",
+      "Render": "(document, assets=True, mode='author')",
+      "Assets": "()",
+      "Export": "(document, path, format=None, mode='author', node='node', timeout=60)",
+      "Arrange": "(document, ids=None, fixed=(), LayoutParams=None, node='node', timeout=60)",
+      "InsertStep": "(document, connection, step, next_id, input_port=None, output_port=None, node='node', timeout=60, *, make_room=False)",
+      "ReplaceShape": "(document, node_id, shape, node='node', timeout=60)",
+      "ReorderStep": "(document, node_id, direction, node='node', timeout=60)",
+      "MoveStep": "(document, node_id, connection, make_room=False, node='node', timeout=60)",
+      "MoveSection": "(document, ids, parent=None, x=None, y=None, node='node', timeout=60)",
+      "Template": "(name, title=None, ThemeParams=None, id=None, node='node', timeout=60)",
+      "CopySection": "(document, ids, node='node', timeout=60)",
+      "PasteSection": "(document, section, x=None, y=None, node='node', timeout=60)",
+      "RemoveStep": "(document, node_id, node='node', timeout=60)",
+      "Import": "(path, format=None, preserve=True, node='node', timeout=60)"
+    }
+  },
+  "installedRegression": {
+    "pythonTests": 58,
+    "rScripts": 21,
+    "readmePrograms": 12,
+    "mcpTools": 22,
+    "mcpExistingTaskCalls": 23,
+    "expectedRefusals": 4
+  }
+}

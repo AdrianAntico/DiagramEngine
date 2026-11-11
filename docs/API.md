@@ -294,9 +294,15 @@ The editor exposes **Change shape** for a single basic node. `component.ReplaceS
 
 ## MoveStep
 
-`MoveStep(document, node_id, connection, make_room=False, node="node", timeout=60)` reconnects a linear step's original neighbors and moves the same node into a distinct, explicitly chosen directed connection. In R, use `make_room = TRUE` to allow existing aligned room-making at the destination. The move retains node, edge, port and metadata identities where applicable, and keeps all unaffected geometry. The affected connections must have no authored captions, caption offsets, or metadata. Declared destination port types must match the moving step. The existing removal safeguards also apply to the original lane.
+`MoveStep(document, node_id, connection, make_room=False, node="node", timeout=60)` reconnects a linear step's original neighbors and moves the same node into a distinct, explicitly chosen directed connection. In R, use `make_room = TRUE` to allow existing aligned room-making at the destination. The move retains node, edge, port and metadata identities where applicable, and keeps all unaffected geometry. The original two connections must have no authored captions, caption offsets, or metadata. A destination caption stays on the upstream segment of the chosen connection. Authored metadata on the destination refuses. Declared destination port types must match the moving step. The existing removal safeguards also apply to the original lane.
 
 The browser exposes the two-stage **Move to another connection** action and `MoveStep(nodeId, connection, expectedRevision, makeRoom)`. The MCP operation is `diagram_move_step`.
+
+## MoveSection
+
+`MoveSection(document, ids, parent=None, x=None, y=None, node="node", timeout=60)` moves distinct sibling nodes as a unit. Supply both destination-local coordinates to set the section?s top-left position or omit both for bounded placement. Use `parent=None` in Python or `NULL` in R to choose the root. The destination may not be a descendant of the selection and must have enough room for its bounding box. Relative positions and descendants are retained. Existing internal and external connector records are unchanged.
+
+The browser exposes **Move section to group** and **Move section here**. Mounted authors can call `MoveSection(ids, parent, x, y, expectedRevision)`; MCP exposes `diagram_move_section`.
 
 ## ReorderStep
 

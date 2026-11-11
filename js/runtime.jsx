@@ -16,7 +16,7 @@ import {ReactFlow,ReactFlowProvider,Handle,Position,NodeResizer,Background,Contr
 import {getEdgePosition,getNodesInside,isEdgeVisible} from '@xyflow/system';
 
 import {makeTemplate,templateLabel,templateNames} from './templates';
-import {insertStep,moveStep,removeStep,reorderStep,replaceShape,replacementShapes,stepEndpoints} from './process-edit';
+import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,replacementShapes,stepEndpoints} from './process-edit';
 import {schema,clone,key,fail,defaults,validate,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,port,labelMeasure,contentSections,connectionContext,code,svg,stencilPaths} from './model';
 
 export {validate,parseJSON,code,svg};
@@ -710,10 +710,30 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
   api._canvas.focus();
  };
  const [transfer,setTransfer]=useState(null);
- const transferCurrent=editable&&transfer?.revision===state.revision;
- const beginTransfer=id=>setTransfer({id,revision:store.getRevision()});
+ const connectionTrigger=useRef(null);
+ const closeConnection=()=>{setConnecting(null);connectionTrigger.current?.focus();};
+ const connectionKeys=event=>{
+  if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeConnection();return;}
+  if(event.key!=='Tab')return;
+  const fields=[...event.currentTarget.querySelectorAll('select:not([disabled]),input:not([disabled]),button:not([disabled])')];
+  const first=fields[0],last=fields.at(-1);
+  if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}
+  else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
+ };
+ const transferCurrent=editable&&transfer?.nodes===d.nodes&&transfer.edges===d.edges&&transfer.layout===d.LayoutParams;
+ const rememberTransfer=choice=>setTransfer({...choice,nodes:d.nodes,edges:d.edges,layout:d.LayoutParams});
+ const beginTransfer=id=>rememberTransfer({kind:'step',id});
+ const beginSectionTransfer=()=>rememberTransfer({kind:'section',ids:selectedNodes.slice()});
+ useEffect(()=>{if(transfer&&!transferCurrent)setTransfer(null);},[transfer,transferCurrent]);
+ const finishSectionTransfer=id=>{
+  api.MoveSection(transfer.ids,id,null,null,store.getRevision());
+  store.select(transfer.ids);
+  setActive({kind:'diagram',key:''});
+  setTransfer(null);
+  api._canvas.focus();
+ };
  const finishTransfer=id=>{
-  api.MoveStep(transfer.id,id,transfer.revision);
+  api.MoveStep(transfer.id,id,store.getRevision());
   store.select([transfer.id]);
   setActive({kind:'node',key:key(transfer.id)});
   setTransfer(null);
@@ -729,7 +749,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  ...(contextMenu.kind==='node'?[{label:'Copy selection',action:()=>contextRun(copySelection)},{label:'Duplicate selection',action:()=>contextRun(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'))}]:[]),
  ...(contextMenu.kind==='edge'&&canInsert(contextMenu.id)?[
  {label:'Insert step',action:()=>contextRun(()=>insertSelectedStep(contextMenu.id))},
- ...(transferCurrent?[{label:'Move step here',action:()=>contextRun(()=>finishTransfer(contextMenu.id))}]:[]),
+ ...(transferCurrent&&transfer.kind==='step'?[{label:'Move step here',action:()=>contextRun(()=>finishTransfer(contextMenu.id))}]:[]),
  {label:'Insert step and make room',action:()=>contextRun(()=>insertSelectedStep(contextMenu.id,true))}
  ]:[]),
  ...(contextMenu.kind==='node'&&canRemoveStep(contextMenu.id)?[
@@ -849,7 +869,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
   if(event.target.value){api.LoadTemplate(event.target.value,store.getRevision());api._canvas.focus();}
  })}><option value="">Start from template</option>{templateNames.map(name=><option key={name} value={name}>{templateLabel(name)}</option>)}</select>}<select aria-label="New shape" value={shape} onChange={e=>setShape(e.target.value)}><optgroup label="Shapes">{schema.params.NodeParams.shape.choices.map(v=><option key={v} value={v}>{v}</option>)}</optgroup><optgroup label="Technical elements">{technicalKinds.map(v=><option key={v} value={v}>{elementName(v)}</option>)}</optgroup></select><button disabled={!editable} className="de-primary" onClick={()=>createNode(shape)}>Add node</button>
 
- <button disabled={!editable||d.nodes.length<1} title="Choose source and target, or drag a connection handle" onClick={()=>setConnecting({source:key(selectedNodes[0]??d.nodes[0].id),target:key(selectedNodes[1]??d.nodes[1]?.id??d.nodes[0].id),label:'',routing:'curve',source_port:null,target_port:null,revision:store.getRevision()})}>Add connection</button>
+ <button ref={connectionTrigger} disabled={!editable||!d.InteractionParams.connectable||d.nodes.length<1} title="Choose source and target, or drag a connection handle" onClick={()=>setConnecting({source:key(selectedNodes[0]??d.nodes[0].id),target:key(selectedNodes[1]??d.nodes[1]?.id??d.nodes[0].id),label:'',routing:'curve',source_port:null,target_port:null,revision:store.getRevision()})}>Add connection</button>
 
  <button disabled={!selectedNodes.length} onClick={copySelection}>Copy</button><button disabled={!editable} onClick={pasteSelection}>Paste</button>
 
@@ -865,10 +885,29 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  </nav>}
 
- {transferCurrent&&<div className="de-context" role="group" aria-label="Move process step"><span>Choose the destination connection.</span>
- <button disabled={selectedEdges.length!==1||selectedNodes.length!==0} onClick={()=>run(()=>finishTransfer(selectedEdges[0]))}>Move step here</button>
+ {transferCurrent&&<div className="de-context" role="group" aria-label="Move selection">
+ {transfer.kind==='step'?<>
+ <select aria-label="Destination connection" value={selectedEdges.length===1?key(selectedEdges[0]):''}
+  onChange={event=>{const edge=d.edges.find(e=>key(e.id)===event.target.value);store.select([],edge?[edge.id]:[]);}}>
+  <option value="">Choose destination connection</option>
+  {d.edges.filter(e=>e.EdgeParams.direction==='directed'&&e.source!==e.target).map(e=><option key={key(e.id)} value={key(e.id)}>
+   {d.nodes.find(n=>n.id===e.source)?.label||String(e.source)} to {d.nodes.find(n=>n.id===e.target)?.label||String(e.target)}{e.label?' / '+e.label:''} ({typeof e.id} {String(e.id)})
+  </option>)}
+ </select>
+ <button disabled={selectedEdges.length!==1||selectedNodes.length!==0} onClick={()=>run(()=>finishTransfer(selectedEdges[0]))}>Move step here</button></>:
+ <>
+ <select aria-label="Destination group" value={selectedNodes.length===1&&d.nodes.some(n=>n.id===selectedNodes[0]&&n.NodeParams.shape==='group')?key(selectedNodes[0]):''}
+  onChange={event=>{const node=d.nodes.find(n=>key(n.id)===event.target.value);store.select(node?[node.id]:[]);}}>
+  <option value="">Choose destination group</option>
+  {d.nodes.filter(n=>n.NodeParams.shape==='group').map(n=><option key={key(n.id)} value={key(n.id)}>
+   {n.label||String(n.id)} ({typeof n.id} {String(n.id)})
+  </option>)}
+ </select><button disabled={selectedNodes.length!==1||selectedEdges.length!==0||
+  !d.nodes.some(n=>n.id===selectedNodes[0]&&n.NodeParams.shape==='group')}
+  onClick={()=>run(()=>finishSectionTransfer(selectedNodes[0]))}>Move section here</button></>}
  <button onClick={()=>{setTransfer(null);api._canvas.focus();}}>Cancel move</button></div>}
- {!reader&&<div className="de-context" aria-label="Selection styling">{selectedNodes.length+selectedEdges.length===0?<span className="de-selection-hint">Select objects to edit together. Shift-click adds to selection.</span>:<><strong>{selectedNodes.length} nodes / {selectedEdges.length} connections</strong>{selectedNodes.length+selectedEdges.length>1&&<button onClick={()=>{setActive({kind:'selection',key:''});if(!d.EditorParams.inspector)store.commit({...clone(store.get()),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector');}}>Edit selection</button>}<button disabled={!editable||(selectedNodes.length+selectedEdges.length!==1)} onClick={()=>labelEdit(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0])}>Edit label</button>{replaceable&&<label>Change shape <select aria-label="Change shape" value={selectedShape.NodeParams.shape}
+ {!reader&&<div className="de-context" aria-label="Selection styling">{selectedNodes.length+selectedEdges.length===0?<span className="de-selection-hint">Select objects to edit together. Shift-click adds to selection.</span>:<><strong>{selectedNodes.length} nodes / {selectedEdges.length} connections</strong>{selectedNodes.length+selectedEdges.length>1&&<button onClick={()=>{setActive({kind:'selection',key:''});if(!d.EditorParams.inspector)store.commit({...clone(store.get()),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector');}}>Edit selection</button>}<button disabled={!editable||(selectedNodes.length+selectedEdges.length!==1)} onClick={()=>labelEdit(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0])}>Edit label</button>{editable&&selectedNodes.length>0&&!selectedEdges.length&&
+ <button onClick={beginSectionTransfer}>Move section to group</button>}{replaceable&&<label>Change shape <select aria-label="Change shape" value={selectedShape.NodeParams.shape}
  onChange={event=>run(()=>api.ReplaceShape(selectedShape.id,event.target.value,store.getRevision()))}>
  {replacementShapes.map(value=><option key={value} value={value}>{elementName(value)}</option>)}</select></label>}{selectedNodes.length===1&&selectedEdges.length===0&&canRemoveStep(selectedNodes[0])&&<><button onClick={()=>run(()=>removeSelectedStep(selectedNodes[0]))}>Remove step and reconnect</button><button onClick={()=>beginTransfer(selectedNodes[0])}>Move to another connection</button><button onClick={()=>run(()=>moveSelectedStep(selectedNodes[0],'earlier'))}>Move step earlier</button><button onClick={()=>run(()=>moveSelectedStep(selectedNodes[0],'later'))}>Move step later</button></>}{selectedNodes.length===0&&selectedEdges.length===1&&canInsert(selectedEdges[0])&&<><button onClick={()=>run(()=>insertSelectedStep(selectedEdges[0]))}>Insert step</button><button onClick={()=>run(()=>insertSelectedStep(selectedEdges[0],true))}>Insert step and make room</button></>}{selectedNodes.length>0&&<><label>Fill <input type="color" aria-label="Selection fill" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.fill||t.node} onChange={e=>quickStyle('fill',e.target.value,'node')}/></label><label>Border <input type="color" aria-label="Selection border" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.border_color||t.accent} onChange={e=>quickStyle('border_color',e.target.value,'node')}/></label></>}{selectedEdges.length>0&&<label>Line <input type="color" aria-label="Selection line" disabled={!editable} value={d.edges.find(n=>key(n.id)===key(selectedEdges[0]))?.EdgeStyleParams.color||t.accent} onChange={e=>quickStyle('color',e.target.value,'edge')}/></label>}</>}</div>}
 
@@ -905,7 +944,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  {!reader&&<input ref={file} type="file" accept=".json,.mmd,.mermaid,.dot,.drawio,.xml,application/json" aria-label="Open diagram file" hidden onChange={async e=>{try{if(e.target.files[0]){const f=e.target.files[0],ext=f.name.split('.').at(-1).toLowerCase(),format={mmd:'mermaid',mermaid:'mermaid',dot:'dot',drawio:'drawio',xml:'drawio'}[ext];if(format)await api.Import(await f.text(),format);else store.open(await f.text());}}catch(err){store.say(err.message);}e.target.value='';}}/>}
 
  {!reader&&contextMenu&&<ContextActions at={contextMenu} items={contextItems} onClose={closeContext}/>}
- {!reader&&connecting&&<div className="de-label-overlay" role="dialog" aria-modal="true" aria-label="Create connection" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();setConnecting(null);}}}><header><strong>Create a declared connection</strong></header>{['source','target'].map(role=>{const n=d.nodes.find(n=>key(n.id)===connecting[role]);return <React.Fragment key={role}><label className="de-field"><span>{role}</span><select aria-label={'Connection '+role} value={connecting[role]} onChange={e=>setConnecting({...connecting,[role]:e.target.value,[role+'_port']:null})}>{d.nodes.map(n=><option key={key(n.id)} value={key(n.id)}>{n.label||String(n.id)} / {typeof n.id} {String(n.id)}</option>)}</select></label><label className="de-field"><span>{role} port</span><select aria-label={'Connection '+role+' port'} value={connecting[role+'_port']??''} onChange={e=>setConnecting({...connecting,[role+'_port']:e.target.value||null})}><option value="">Node connection (untyped)</option>{n?.ports.filter(p=>p.direction!==(role==='source'?'input':'output')).map(p=><option key={p.id} value={p.id}>{p.label||p.id}{p.value_type?' : '+p.value_type:''}{p.max_connections!==null?' / max '+p.max_connections:''}</option>)}</select></label></React.Fragment>;})}<label className="de-field"><span>Label</span><input aria-label="Connection label" value={connecting.label} onChange={e=>setConnecting({...connecting,label:e.target.value})}/></label><label className="de-field"><span>Routing</span><select aria-label="Connection routing" value={connecting.routing} onChange={e=>setConnecting({...connecting,routing:e.target.value})}>{schema.params.EdgeParams.routing.choices.map(r=><option key={r}>{r}</option>)}</select></label><p>Named port types must match when both are declared. Node connections remain untyped.</p>{connectionProblem&&<p role="alert">{connectionProblem}</p>}<footer><button onClick={()=>setConnecting(null)}>Cancel connection</button><button disabled={!editable||!!connectionProblem} className="de-primary" onClick={()=>run(()=>{if(connecting.revision!==store.getRevision())fail('Diagram changed; reopen connection dialog');const current=store.get(),from=current.nodes.find(n=>key(n.id)===connecting.source),to=current.nodes.find(n=>key(n.id)===connecting.target);if(!from||!to)fail('Choose current endpoints');if(store.snapshot().mode!=='author'||!current.EditorParams.editable||!current.InteractionParams.connectable)fail('Connection editing is disabled');const edge=newEdge(uuid('edge'),from.id,to.id,connecting.source_port,connecting.target_port);edge.label=connecting.label;edge.EdgeParams.routing=connecting.routing;store.commit({...current,edges:[...current.edges,edge]},'create connection');store.select([],[edge.id]);setActive({kind:'edge',key:key(edge.id)});setConnecting(null);})}>Create connection</button></footer></div>}
+ {!reader&&connecting&&<div className="de-label-overlay" role="dialog" aria-modal="true" aria-label="Create connection" onKeyDown={connectionKeys}><header><strong>Create a declared connection</strong></header>{['source','target'].map(role=>{const n=d.nodes.find(n=>key(n.id)===connecting[role]);return <React.Fragment key={role}><label className="de-field"><span>{role}</span><select autoFocus={role==='source'} aria-label={'Connection '+role} value={connecting[role]} onChange={e=>setConnecting({...connecting,[role]:e.target.value,[role+'_port']:null})}>{d.nodes.map(n=><option key={key(n.id)} value={key(n.id)}>{n.label||String(n.id)} / {typeof n.id} {String(n.id)}</option>)}</select></label><label className="de-field"><span>{role} port</span><select aria-label={'Connection '+role+' port'} value={connecting[role+'_port']??''} onChange={e=>setConnecting({...connecting,[role+'_port']:e.target.value||null})}><option value="">Node connection (untyped)</option>{n?.ports.filter(p=>p.direction!==(role==='source'?'input':'output')).map(p=><option key={p.id} value={p.id}>{p.label||p.id}{p.value_type?' : '+p.value_type:''}{p.max_connections!==null?' / max '+p.max_connections:''}</option>)}</select></label></React.Fragment>;})}<label className="de-field"><span>Label</span><input aria-label="Connection label" value={connecting.label} onChange={e=>setConnecting({...connecting,label:e.target.value})}/></label><label className="de-field"><span>Routing</span><select aria-label="Connection routing" value={connecting.routing} onChange={e=>setConnecting({...connecting,routing:e.target.value})}>{schema.params.EdgeParams.routing.choices.map(r=><option key={r}>{r}</option>)}</select></label><p>Named port types must match when both are declared. Node connections remain untyped.</p>{connectionProblem&&<p role="alert">{connectionProblem}</p>}<footer><button onClick={closeConnection}>Cancel connection</button><button disabled={!editable||!!connectionProblem} className="de-primary" onClick={()=>run(()=>{if(connecting.revision!==store.getRevision())fail('Diagram changed; reopen connection dialog');const current=store.get(),from=current.nodes.find(n=>key(n.id)===connecting.source),to=current.nodes.find(n=>key(n.id)===connecting.target);if(!from||!to)fail('Choose current endpoints');if(store.snapshot().mode!=='author'||!current.EditorParams.editable||!current.InteractionParams.connectable)fail('Connection editing is disabled');const edge=newEdge(uuid('edge'),from.id,to.id,connecting.source_port,connecting.target_port);edge.label=connecting.label;edge.EdgeParams.routing=connecting.routing;store.commit({...current,edges:[...current.edges,edge]},'create connection');store.select([],[edge.id]);setActive({kind:'edge',key:key(edge.id)});closeConnection();})}>Create connection</button></footer></div>}
 
  {!reader&&editing&&<div className="de-label-overlay" role="dialog" aria-modal="true" aria-label={editing.field?'Edit '+editing.field+' compartment':'Edit '+editing.kind+' label'} onKeyDown={labelKeyDown}><header><strong>{editing.field?'Edit '+editing.field+' compartment':'Edit '+editing.kind+' label'}</strong><span>Ctrl/Cmd + Enter to save</span></header><textarea aria-label={editing.field?'Direct '+editing.field:'Direct label'} autoFocus value={editing.label} onChange={e=>setEditing({...editing,label:e.target.value})}/><footer><button onClick={closeLabel}>{editing.field?'Cancel content':'Cancel label'}</button><button className="de-primary" disabled={!editable} onClick={saveLabel}>{editing.field?'Save content':'Save label'}</button></footer></div>}
 
@@ -1001,7 +1040,13 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
   }
  };
 
- const api={MoveStep:(nodeId,connection,expectedRevision=null,makeRoom=false)=>{
+ const api={MoveSection:(ids,parent,x=null,y=null,expectedRevision=null)=>{
+  editable();
+  if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; select the section again');
+  let result;
+  flushSync(()=>{result=store.commit(moveSection(store.get(),ids,parent,x,y),'move section');});
+  return result;
+ },MoveStep:(nodeId,connection,expectedRevision=null,makeRoom=false)=>{
   editable();
   if(!store.get().InteractionParams.connectable)fail('Connection editing is disabled');
   if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; select the step again');

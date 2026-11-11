@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {webcrypto} from 'node:crypto';
 import {makeTemplate} from './templates';
 import {arrangeGraph} from './layout';
-import {insertStep,moveStep,removeStep,reorderStep,replaceShape} from './process-edit';
+import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape} from './process-edit';
 import {importInterchange,exportInterchange} from './interchange';
 import {copyFragment,fail,pasteFragment,stringifyData,validate,parseData} from './model';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
@@ -18,6 +18,7 @@ try{const request=parseData(readFileSync(0,'utf8'));let value;
   value=pasteFragment(validate(request.document),request.section,x===null?null:{x,y}).document;
  }
  else if(request.operation==='template')value=makeTemplate(request.name,request.title,request.appearance,request.id);
+ else if(request.operation==='moveSection')value=moveSection(request.document,request.ids,request.parent,request.x,request.y);
  else if(request.operation==='moveStep')value=moveStep(request.document,request.node_id,request.connection,request.make_room);
  else if(request.operation==='reorderStep')value=reorderStep(request.document,request.node_id,request.direction);
  else if(request.operation==='removeStep')value=removeStep(request.document,request.node_id);

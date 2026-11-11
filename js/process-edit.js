@@ -287,9 +287,10 @@ export function moveStep(document,nodeId,connection,makeRoom=false){
  const [before]=incoming,[after]=outgoing;
  if([before,after].includes(destination.edge))
   fail('Choose a destination connection away from this step');
- if([before,after,destination.edge].some(e=>e.label||Object.keys(e.metadata).length||
-                                       e.EdgeParams.label_offset_x!==0||e.EdgeParams.label_offset_y!==0))
-  fail('Resolve authored connector captions, offsets or metadata before moving the step');
+ if([before,after].some(e=>e.label||Object.keys(e.metadata).length||
+                            e.EdgeParams.label_offset_x!==0||e.EdgeParams.label_offset_y!==0)||
+    Object.keys(destination.edge.metadata).length)
+  fail('Resolve authored connector annotations before moving the step');
  const input=before.EdgeParams.target_port,output=after.EdgeParams.source_port;
  const types=[node.ports.find(p=>p.id===input),node.ports.find(p=>p.id===output),
               destination.sourcePort,destination.targetPort].map(port=>port?.value_type||null);
@@ -307,4 +308,51 @@ export function moveStep(document,nodeId,connection,makeRoom=false){
  const edges=new Map(moved.edges.map(e=>[e.id,e.id===after.id?trailing:e]));
  return validate({...moved,nodes:document.nodes.map(n=>positions.get(n.id)),
   edges:document.edges.map(e=>edges.get(e.id))});
+}
+
+export function moveSection(document,ids,parent,x=null,y=null){
+ document=validate(document);
+ if(!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length)
+  fail('Choose distinct section nodes');
+ const index=new Map(document.nodes.map(n=>[n.id,n]));
+ const roots=ids.map(id=>index.get(id));
+ if(roots.some(n=>!n))fail('Unknown section node');
+ const origin=roots[0].NodeParams.parent;
+ if(roots.some(n=>n.NodeParams.parent!==origin))fail('Choose sibling section nodes');
+ const destination=parent===null?null:index.get(parent);
+ if(parent!==null&&destination?.NodeParams.shape!=='group')fail('Choose a destination group');
+ const chosen=new Set(ids);
+ for(let ancestor=destination;ancestor;ancestor=index.get(ancestor.NodeParams.parent)){
+  if(chosen.has(ancestor.id))fail('Cannot move a section into itself');
+ }
+ if((x!==null||y!==null)&&(!Number.isFinite(x)||!Number.isFinite(y)))
+  fail('Supply both finite section coordinates or neither');
+ const left=Math.min(...roots.map(n=>n.NodeParams.x)),top=Math.min(...roots.map(n=>n.NodeParams.y));
+ const width=Math.max(...roots.map(n=>n.NodeParams.x+n.NodeParams.width))-left;
+ const height=Math.max(...roots.map(n=>n.NodeParams.y+n.NodeParams.height))-top;
+ const obstacles=document.nodes.filter(n=>n.NodeParams.parent===parent&&!chosen.has(n.id)).map(n=>n.NodeParams);
+ const gap=16,header=destination?document.LayoutParams.header+gap:0;
+ const cap=destination?.NodeParams;
+ const clear=(x,y)=>(!cap||(x>=gap&&y>=header&&x+width+gap<=cap.width&&y+height+gap<=cap.height))&&
+  obstacles.every(p=>x>=p.x+p.width+gap||x+width+gap<=p.x||y>=p.y+p.height+gap||y+height+gap<=p.y);
+ if(x===null){
+  const grid=document.LayoutParams.snap?document.LayoutParams.grid:1;
+  const snap=n=>Math.ceil(n/grid)*grid;
+  const columns=[...obstacles].sort((a,b)=>a.x-b.x);
+  const rows=[...new Set([snap(header),...obstacles.map(p=>snap(p.y+p.height+gap))])].sort((a,b)=>a-b);
+  for(const row of rows){
+   if(cap&&row+height+gap>cap.height)break;
+   let column=snap(gap);
+   for(const p of columns){
+    if(row>=p.y+p.height+gap||row+height+gap<=p.y||column>=p.x+p.width+gap)continue;
+    if(column+width+gap<=p.x)break;
+    column=snap(p.x+p.width+gap);
+   }
+   if(clear(column,row)){x=column;y=row;break;}
+  }
+ }
+ if(x===null||!clear(x,y))fail('Section does not fit clear of existing shapes in the chosen container');
+ const nodes=document.nodes.map(n=>chosen.has(n.id)?{...n,
+  NodeParams:{...n.NodeParams,parent,x:n.NodeParams.x-left+x,y:n.NodeParams.y-top+y}}:n);
+ return validate({...document,nodes});
 }
