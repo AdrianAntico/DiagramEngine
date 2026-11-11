@@ -283,6 +283,51 @@ function visitRouteTiles([left,top,right,bottom],visit){
  for(let x=left;x<=right;x++)for(let y=top;y<=bottom;y++)visit(x+':'+y);
 }
 
+// Segment scoring only needs strict overlap counts. Candidate discovery
+// still uses the ordered two-dimensional tile query.
+function segmentIndex(rects,tiles,vertical){
+ const bands=new Map(),wide=[],lines=new Map();
+ const first=vertical?0:1,last=vertical?2:3;
+ for(const r of rects){
+  const bounds=tiles[r.order];
+  if(bounds[last]-bounds[first]>=256){wide.push(r);continue;}
+  for(let band=bounds[first];band<=bounds[last];band++){
+   let items=bands.get(band);
+   if(!items){items=[];bands.set(band,items);}
+   items.push(r);
+  }
+ }
+ function rank(values,point,inclusive){
+  let lo=0,hi=values.length;
+  while(lo<hi){
+   const mid=(lo+hi)>>>1,value=values[mid];
+   if(value<point||(inclusive&&value===point))lo=mid+1;
+   else hi=mid;
+  }
+  return lo;
+ }
+ return (line,low,high)=>{
+  let intervals=lines.get(line);
+  if(!intervals){
+   const starts=[],ends=[];
+   for(const items of [bands.get(Math.floor(line/160))||[],wide])for(const r of items){
+    if(vertical?r.x<line&&line<r.right:r.y<line&&line<r.bottom){
+     starts.push(vertical?r.y:r.x);
+     ends.push(vertical?r.bottom:r.right);
+    }
+   }
+   starts.sort((a,b)=>a-b);
+   ends.sort((a,b)=>a-b);
+   intervals={starts,ends};
+   if(lines.size>=512)lines.delete(lines.keys().next().value);
+   lines.set(line,intervals);
+  }
+  // All rectangles have positive extent. Ends at low form a subset of
+  // starts below high, including the existing zero-length segment rule.
+  return rank(intervals.starts,high,false)-rank(intervals.ends,low,true);
+ };
+}
+
 export function routeContext(d,previous=null){
  const world=positions(d),index=new Map(),rects=[],tiles=[],dirty=[];
  const lanes=previous?.edges===d.edges?previous.lanes:routingLanes(d.edges);
@@ -361,7 +406,12 @@ export function routeContext(d,previous=null){
   queries.set(key,result);
   return result;
  };
- return {index,lanes,rects,tiles,edges:d.edges,buckets,large,query,cache};
+ const rectById=new Map(rects.map(r=>[r.id,r]));
+ let vertical,horizontal;
+ const count=(isVertical,line,low,high)=>isVertical?
+  (vertical??=segmentIndex(rects,tiles,true))(line,low,high):
+  (horizontal??=segmentIndex(rects,tiles,false))(line,low,high);
+ return {index,lanes,rects,tiles,edges:d.edges,buckets,large,query,cache,rectById,count};
 }
 export function edgePath(e,source,target,sameNode=false,context=null){
  if(!context||sameNode||e.EdgeParams.routing!=='orthogonal')return nativeEdgePath(e,source,target,sameNode);
@@ -369,12 +419,16 @@ export function edgePath(e,source,target,sameNode=false,context=null){
  if(previous?.coordinates===cacheKey)return previous.path;
  const vector=p=>p.position==='left'?[-1,0]:p.position==='right'?[1,0]:p.position==='top'?[0,-1]:[0,1],a=vector(source),b=vector(target),lane=context.lanes.get(key(e.id))||0,stub=24+Math.abs(lane),S={x:source.x+a[0]*stub,y:source.y+a[1]*stub},T={x:target.x+b[0]*stub,y:target.y+b[1]*stub};
  let footprint=[Infinity,Infinity,-Infinity,-Infinity],global=false;
- const query=(x,y,right,bottom)=>{
+ const track=(x,y,right,bottom)=>{
   const bounds=routeTiles(x,y,right,bottom);
   if(tileCount(bounds)>1024)global=true;
-  footprint=[Math.min(footprint[0],bounds[0]),Math.min(footprint[1],bounds[1]),Math.max(footprint[2],bounds[2]),Math.max(footprint[3],bounds[3])];
-  return context.query(bounds);
+  footprint[0]=Math.min(footprint[0],bounds[0]);
+  footprint[1]=Math.min(footprint[1],bounds[1]);
+  footprint[2]=Math.max(footprint[2],bounds[2]);
+  footprint[3]=Math.max(footprint[3],bounds[3]);
+  return bounds;
  };
+ const query=(x,y,right,bottom)=>context.query(track(x,y,right,bottom));
  const sourceId=key(e.source),targetId=key(e.target),ignore=new Set();for(const id of [e.source,e.target]){let n=context.index.get(key(id));while(n?.NodeParams.parent!==null&&n){ignore.add(key(n.NodeParams.parent));n=context.index.get(key(n.NodeParams.parent));}}
  const hits=(p,q,r)=>p.x===q.x?p.x>r.x&&p.x<r.right&&Math.max(p.y,q.y)>r.y&&Math.min(p.y,q.y)<r.bottom:p.y>r.y&&p.y<r.bottom&&Math.max(p.x,q.x)>r.x&&Math.min(p.x,q.x)<r.right;
  // A clear facing connection needs no channel search (including short port gaps).
@@ -396,11 +450,13 @@ export function edgePath(e,source,target,sameNode=false,context=null){
   const k=p.x+'|'+p.y+'|'+q.x+'|'+q.y+'|'+(+first+2*last);
   const cached=segments.get(k);
   if(cached!==undefined)return cached;
-  let count=0;
-  for(const r of query(Math.min(p.x,q.x),Math.min(p.y,q.y),Math.max(p.x,q.x),Math.max(p.y,q.y))){
-   if(ignore.has(r.id)||(first&&r.id===sourceId)||(last&&r.id===targetId))continue;
-   if(hits(p,q,r))count++;
-  }
+  const left=Math.min(p.x,q.x),top=Math.min(p.y,q.y),right=Math.max(p.x,q.x),bottom=Math.max(p.y,q.y);
+  track(left,top,right,bottom);
+  const vertical=p.x===q.x;
+  let count=context.count(vertical,vertical?p.x:p.y,vertical?top:left,vertical?bottom:right);
+  for(const id of ignore)if(hits(p,q,context.rectById.get(id)))count--;
+  if(first&&!ignore.has(sourceId)&&hits(p,q,context.rectById.get(sourceId)))count--;
+  if(last&&!ignore.has(targetId)&&hits(p,q,context.rectById.get(targetId)))count--;
   segments.set(k,count);
   return count;
  };
