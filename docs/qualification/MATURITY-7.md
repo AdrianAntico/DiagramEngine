@@ -33,3 +33,32 @@ The editor uses the same structural operation as R, Python and MCP. Chrome expos
 - Build/install the R package and Python wheel from this source.
 - Run `python tests/process_insert.py <evidence>` and `Rscript tests/process_insert.R <evidence>` with those installs. Run `python tests/agent_maturity7.py <evidence>` with the optional MCP dependencies.
 - Use `tools/prepare_process7.py <evidence>/final 25 60 100 250 500 1000` with the candidate Python install, and repeat into `baseline` with the baseline install. Serve the evidence directory on loopback. In Chrome, run `tests/browser_maturity7_insert.js` and `tests/browser_maturity7_bench.js` against that server.
+
+## Installed evidence
+
+- Python installed wheel: 58 unit tests passed, plus the insertion witness. R installed package: all 15 maintained scripts passed, including exact Python/R layout and technical content comparisons. Ten JavaScript model scripts passed. The installed bindings covered 53 R bodies/formals, 11 Python package files and five paired browser/kernel assets.
+- Chrome executed pointer insertion at 1440 and 390 px and keyboard context insertion at 800 px. Each run added a node and a connection, retained exact upstream caption text and typed attachments, preserved signed zero and the adjacent binary64 value, kept focus in the canvas, and consumed one undo entry. All three captions cleared the other shapes and no page horizontal overflow was measured. The test used responsive emulation, not a touch device or a screen-reader audit.
+- Bilingual native Save/Open and generated code reconstructed the typed connection and preserved exact metadata. R's existing JSON reader may decode integral coordinates into integer storage; tests check numeric equality without tolerance and signed-zero sign separately.
+- Microsoft PowerPoint rendered the R and Python presentations. Both retained two attached native connectors before and after native text and fill edits. The new ungrouped fixture did not exercise native nested group editing.
+- Installed MCP stdio exposed 14 tools. A three-call insertion workflow discovered the signature, rejected an invalid typed insertion, and returned the exact intended document. The existing longer workflow passed 23 calls with four planned refusals and exact reconstruction. No independent agent trial, human study, token baseline or competitor latency comparison was conducted.
+
+[Before](../images/process-insert-before.png) ? [After](../images/process-insert-after.png) ? [Phone width](../images/process-insert-phone.png) ? [Screenshot hashes](maturity-7-screenshots.json) ? [Raw measurements](maturity-7-measurements.json)
+
+## Realistic workload timings
+
+Chrome on the same Windows workstation and loopback server. Five samples per variant and size, alternating baseline/candidate order. Values below are median / maximum milliseconds. Mount is navigation-to-observation of the full node projection, so it includes scheduling and loading. Update/Insert/Undo end at a DOM observation and are not compositor measures. Save is a browser native value snapshot, not disk persistence.
+
+| Objects | Baseline mount | Candidate mount | Baseline update | Candidate update | Candidate insert | Candidate undo | Candidate snapshot |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 25 | 86.0 / 105.8 | 83.2 / 87.5 | 2.1 / 2.4 | 1.9 / 2.2 | 8.2 / 9.7 | 3.4 / 4.2 | 0.2 / 0.3 |
+| 60 | 87.9 / 93.1 | 87.4 / 3607.5 | 2.2 / 2.4 | 2.3 / 2.9 | 10.7 / 13.0 | 3.9 / 5.2 | 0.4 / 0.5 |
+| 100 | 89.8 / 94.4 | 95.5 / 3608.5 | 2.2 / 2.3 | 2.4 / 3.2 | 13.6 / 17.2 | 4.7 / 12.2 | 0.6 / 0.7 |
+| 250 | 93.4 / 110.5 | 95.7 / 3604.7 | 2.2 / 2.3 | 2.2 / 3.0 | 22.9 / 28.3 | 5.7 / 10.7 | 1.4 / 1.5 |
+| 500 | 103.9 / 113.4 | 106.7 / 3664.4 | 2.1 / 2.8 | 2.1 / 2.7 | 44.7 / 46.7 | 7.7 / 8.7 | 2.6 / 2.8 |
+| 1000 | 134.2 / 139.6 | 140.7 / 3783.0 | 2.2 / 2.5 | 2.5 / 3.0 | 73.8 / 78.2 | 12.8 / 15.6 | 5.1 / 5.3 |
+
+Candidate mount samples from 60 through 1,000 objects included first-navigation outliers around 3.6?3.8 seconds. An earlier run showed similarly sized first-navigation outliers on both builds. Cause and cold-start parity remain unresolved. The small sample supports scoped medians and maxima, rather than a stable p95 estimate. The suite did not repeat the extreme-scale or broad competitive latency campaigns.
+
+## Assessment
+
+This is a qualified professional authoring improvement. The evidence supports atomic insertion, preservation of declared connections and geometry, and an editable export. Automatic placement is bounded to sibling layouts with room; explicit placement is required across containers. Automatic deletion healing, broader stencil and template editing, collaborative history, VSDX fidelity, and full accessibility and comparative usability remain open. The evidence does not establish competitive superiority or Product-Ready 10. No long-term freeze is recommended.
