@@ -12,7 +12,7 @@ Render(diagram, mode = "reader")
 Export(diagram, "reader.html", mode = "reader")
 ```
 
-`mode` is a presentation setting, not a canonical diagram property. Save/Open and concise/complete Code reconstruct exactly the same model. Standalone HTML retains its chosen presentation. Reader navigation and selection are ephemeral; they do not overwrite the author's saved viewport. Reader HTML export starts from the authored viewport. Use Fit or Home for navigation. For a wide connection, search its label in **Explore diagram content**, then choose **Source** or **Target** to read each endpoint at its own zoom. The explorer keeps the declared endpoint types visible, including numeric and string identities with the same spelling.
+`mode` is a presentation setting, not a canonical diagram property. Save/Open and concise/complete Code reconstruct exactly the same model. Standalone HTML retains its chosen presentation. Reader navigation and selection are ephemeral; they do not overwrite the author's saved viewport. Reader HTML export starts from the authored viewport. Use Fit or Home for navigation. For a wide connection, search its label in **Explore diagram content**, then choose **Source** or **Target** to read each endpoint at its own zoom. The explorer keeps the declared endpoint types visible, including numeric and string identities with the same spelling. A node result opens **Declared connections** on demand. Choose a connection or its adjacent node to continue exploring without losing the search result.
 
 ## Retained browser embedding
 

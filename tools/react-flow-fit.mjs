@@ -11,6 +11,11 @@ function replaceOnce(source,before,after){
 export const reactFlowFit={
  name:'diagramengine-react-flow-fit',
  setup(build){
+  let applied=false;
+  build.onEnd(result=>{
+   if(!applied&&!result.errors.length)
+    return {errors:[{text:'The pinned React Flow Fit adapter did not load the expected renderer entry point.'}]};
+  });
   build.onLoad({filter:/[\\/]@xyflow[\\/]react[\\/]dist[\\/]esm[\\/]index\.js$/},async ({path})=>{
    let source=await readFile(path,'utf8');
    const edit=(a,b)=>{source=replaceOnce(source,a,b);};
@@ -47,6 +52,7 @@ const selector$c = (onlyRenderVisible) => (s) => {`);
     'const edgePosition = store.deFitStage?.edges.get(id) ?? getEdgePosition({\n            id,');
    edit('"data-testid": `rf__edge-${id}`, "aria-label":','"data-testid": `rf__edge-${id}`, "data-de-fit-stage": deFitToken, "aria-label":');
    edit('jsx(EdgeComponent, { id: id, source:','jsx(EdgeComponent, { id: id, deFitToken, source:');
+   applied=true;
    return {contents:source,loader:'js'};
   });
  }

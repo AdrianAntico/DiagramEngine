@@ -8,7 +8,7 @@ A nested technical architecture built by the [executable Python and R gallery pr
 
 A standalone React Flow editor with typed nodes, connections, nested containers, ports, geometry, styles and metadata. Drag, resize, connect, inspect, group, arrange, undo and save directly in the canvas. The same native document powers both language packages and browser editing.
 
-[Quick start](#quick-start) | [Visual editing](#visual-editing) | [Code round trips](#code-round-trips) | [API reference](docs/API.md) | [Embedding](docs/CONTRACT.md#retained-editing) | [Verification](docs/qualification/TECHNICAL-DIAGRAMMING-8.0.md) | [Limits](#current-limits) | [Engineering qualification](docs/qualification/MATURITY-5.md)
+[Quick start](#quick-start) | [Visual editing](#visual-editing) | [Code round trips](#code-round-trips) | [API reference](docs/API.md) | [Embedding](docs/CONTRACT.md#retained-editing) | [Verification](docs/qualification/TECHNICAL-DIAGRAMMING-8.0.md) | [Limits](#current-limits) | [Engineering qualification](docs/qualification/MATURITY-6.md)
 
 ## Technical diagramming in 8.0
 
@@ -24,9 +24,11 @@ Import and export declared Mermaid flowcharts, Graphviz DOT and uncompressed dra
 
 ### Find and focus without losing the full graph
 
-The author and reader explorers search supplied labels, kinds and typed identities. Results show fifty items per page; exact properties expand only when requested. Activate a result to select it, bring it into view, and move keyboard focus to its canvas object. Use **Focus selection** or **F** to bring an existing selection back into view. These operations move the camera without rearranging authored nodes. All source nodes and edges remain in the canonical diagram, including offscreen content. When a connection spans a wide diagram, find it by name, then choose its **Source** or **Target** to inspect each node at a readable zoom. The result shows each endpoint's type and identity.
+The author and reader explorers search supplied labels, kinds and typed identities. Results show fifty items per page; exact properties expand only when requested. Activate a result to select it, bring it into view, and move keyboard focus to its canvas object. Use **Focus selection** or **F** to bring an existing selection back into view. These operations move the camera without rearranging authored nodes. All source nodes and edges remain in the canonical diagram, including offscreen content. When a connection spans a wide diagram, find it by name, then choose its **Source** or **Target** to inspect each node at a readable zoom. The result shows each endpoint's type and identity. Open **Declared connections** on a node result to follow its incoming, outgoing, bidirectional, or undirected links. Each link offers the connection and the adjacent node.
 
-![Keyboard-accessible node context actions in the Ink editor at 390 pixels](docs/images/context-80-phone.png)
+![Following a declared connection to its typed target at 390 pixels](docs/qualification/maturity-6/declared-connections-phone.png)
+
+[Keyboard-accessible node context actions](docs/images/context-80-phone.png)
 
 On a phone, the canvas starts clear. **Properties** opens or closes the inspector; the session drawer does not rewrite authored positions. Named-port dialogs show declared types and limits and explain refused connections. Native React Flow editing, explicit layout, undo/redo and readable code export remain the same operations.
 
