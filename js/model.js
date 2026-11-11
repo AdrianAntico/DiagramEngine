@@ -8,6 +8,13 @@ export const fail=m=>{throw Error('DIAGRAMENGINE: '+m);};
 // Weak caches certify only validated, frozen data and cannot retain dead diagrams.
 const ownedDocuments=new WeakSet(),ownedData=new WeakSet(),ownedDepth=new WeakMap(),ownedNodes=new WeakSet(),ownedEdges=new WeakSet();
 const wireLengths=new WeakMap(),maxWireLength=10000000;
+const projectionKeys=new WeakMap();
+// Only label edits preserve the React Flow geometry projection.
+export function projectionKey(records){
+ let token=projectionKeys.get(records);
+ if(!token){token={};projectionKeys.set(records,token);}
+ return token;
+}
 function freezeOwned(value){if(value===null||typeof value!=='object'||ownedData.has(value))return value;let depth=0;for(const child of Object.values(value)){freezeOwned(child);depth=Math.max(depth,1+(child!==null&&typeof child==='object'?ownedDepth.get(child):0));}Object.freeze(value);ownedData.add(value);ownedDepth.set(value,depth);return value;}
 const priorChild=(previous,k)=>previous&&typeof previous==='object'&&Object.hasOwn(previous,k)?previous[k]:undefined;
 function detachOwned(value,previous){if(value===null||typeof value!=='object'||ownedData.has(value))return value;if(previous&&ownedData.has(previous)&&equalNative(value,previous))return previous;if(Array.isArray(value))return value.map((v,i)=>detachOwned(v,priorChild(previous,i)));return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,detachOwned(v,priorChild(previous,k))]));}
@@ -61,6 +68,7 @@ function updateOwnedLabel(doc,collection,index,label){
  if(length>maxWireLength)fail('Native graph size limit');
  const record=freezeOwned({...prior,label}),items=doc[collection].slice();
  items[index]=record;
+ projectionKeys.set(items,projectionKey(doc[collection]));
  const next=freezeOwned({...doc,[collection]:items});
  (collection==='nodes'?ownedNodes:ownedEdges).add(record);
  ownedDocuments.add(next);wireLengths.set(next,length);
