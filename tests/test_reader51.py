@@ -21,6 +21,9 @@ class ReaderMode(unittest.TestCase):
    self.assertEqual(decoded,d)
    self.assertEqual(math.copysign(1,decoded['nodes'][0]['metadata']['zero']),-1)
    self.assertIn('application/json',str(Render(d,assets=False)))
+ def test_host_assets_have_one_outer_style_script_boundary(self):
+  from diagramengine import Assets
+  self.assertEqual(str(Assets()).count('</style><script'),1)
  def test_host_fragment_mount_contract(self):
   d=Diagram([Node(1,'Technical diagram')])
   expected=('<script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");'

@@ -411,7 +411,12 @@ class ComponentHTML:
 
 def Assets():
     asset=files(__package__).joinpath('assets')
-    return ComponentHTML('<style data-diagramengine-assets="style">'+asset.joinpath('style.css').read_text(encoding='utf8')+'</style><script data-diagramengine-assets="runtime">'+asset.joinpath('runtime.js').read_text(encoding='utf8').replace('</script','<'+chr(92)+'/script')+'</script>')
+    script=asset.joinpath('runtime.js').read_text(encoding='utf8')
+    script=script.replace('</script','<'+chr(92)+'/script')
+    # Keep the embedded HTML template's delimiters inside the JS literal.
+    script=script.replace('</style><script','<'+chr(92)+'/style><script')
+    return ComponentHTML('<style data-diagramengine-assets="style">'+asset.joinpath('style.css').read_text(encoding='utf8')
+                         +'</style><script data-diagramengine-assets="runtime">'+script+'</script>')
 def _render_native(document,assets,mode,standalone=False):
     raw=json.dumps(document,ensure_ascii=True,allow_nan=False,separators=(',',':') if standalone else None)
     packed=False

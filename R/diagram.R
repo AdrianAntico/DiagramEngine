@@ -343,7 +343,13 @@ Code <- function(document,language="r",mode="concise") {
  if(full||length(d$metadata))args <- c(args,pair("metadata",d$metadata))
  paste0(if(language=="python")"from diagramengine import *\n\ndiagram = " else paste0("library(DiagramEngine)\n\n",prelude,"diagram <- "),"Diagram(\n  ",paste(args,collapse=",\n  "),"\n)\n")
 }
-Assets <- function(){read <- function(name)paste(readLines(system.file("assets",name,package="DiagramEngine",mustWork=TRUE),encoding="UTF-8",warn=FALSE),collapse="\n");htmltools::HTML(paste0('<style data-diagramengine-assets="style">',read("style.css"),'</style><script data-diagramengine-assets="runtime">',gsub("</script",paste0("<",intToUtf8(92),"/script"),read("runtime.js"),fixed=TRUE),'</script>'))}
+Assets <- function(){
+ read <- function(name)paste(readLines(system.file("assets",name,package="DiagramEngine",mustWork=TRUE),encoding="UTF-8",warn=FALSE),collapse="\n")
+ script <- gsub("</script",paste0("<",intToUtf8(92),"/script"),read("runtime.js"),fixed=TRUE)
+ # Keep the embedded HTML template's delimiters inside the JS literal.
+ script <- gsub("</style><script",paste0("<",intToUtf8(92),"/style><script"),script,fixed=TRUE)
+ htmltools::HTML(paste0('<style data-diagramengine-assets="style">',read("style.css"),'</style><script data-diagramengine-assets="runtime">',script,'</script>'))
+}
 .de_render_native <- function(document,assets,mode,standalone=FALSE){
  raw <- .de_json(document)
  packed <- FALSE

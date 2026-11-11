@@ -13,3 +13,4 @@ marker <- '<script type="application/octet-stream" data-de-value>'
 payload <- strsplit(strsplit(html,marker,fixed=TRUE)[[1L]][[2L]],'</script>',fixed=TRUE)[[1L]][[1L]]
 decoded <- jsonlite::fromJSON(rawToChar(memDecompress(jsonlite::base64_dec(payload),type="gzip")),simplifyVector=FALSE)
 stopifnot(isTRUE(all.equal(decoded,big,tolerance=0)), identical(writeBin(decoded$nodes[[1L]]$metadata$zero,raw()),writeBin(-0.0,raw())),grepl('<script type="application/json" data-de-value>',as.character(Render(big,assets=FALSE)),fixed=TRUE))
+stopifnot(lengths(regmatches(as.character(Assets()),gregexpr('</style><script',as.character(Assets()),fixed=TRUE)))==1L)
