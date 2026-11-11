@@ -114,7 +114,9 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
  .de_id(d$id);if(!is.list(d$metadata)||is.null(names(d$metadata))).de_fail("Metadata is a named JSON object");if(!is.character(d$title)||length(d$title)!=1L).de_fail("Title must be text")
  for(name in c("ThemeParams","LayoutParams","EditorParams","InteractionParams","ViewportParams")) .de_record(d[[name]],name)
  if(d$InteractionParams$min_zoom>d$ViewportParams$zoom||d$InteractionParams$max_zoom<d$ViewportParams$zoom).de_fail("Viewport zoom outside interaction range")
- if(!is.list(d$nodes)||!is.list(d$edges)||length(d$nodes)>5000L||length(d$edges)>10000L).de_fail("Diagram supports up to 5000 nodes and 10000 edges")
+ limits <- .de_schema()$limits
+ if(!is.list(d$nodes)||!is.list(d$edges)||length(d$nodes)>limits$nodes||length(d$edges)>limits$edges)
+  .de_fail(sprintf("Diagram supports up to %d nodes and %d edges",limits$nodes,limits$edges))
  index <- new.env(hash=TRUE,parent=emptyenv())
  for(n in d$nodes) {
   if(!is.list(n)||!setequal(names(n),c("id","label","NodeParams","NodeStyleParams","ImageParams","NodeContentParams","ports","metadata"))).de_fail("Invalid native node")

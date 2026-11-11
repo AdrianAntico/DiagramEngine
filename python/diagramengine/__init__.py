@@ -10,6 +10,7 @@ from .params import *
 _SCHEMA=json.loads(files(__package__).joinpath('assets/schema.json').read_text(encoding='utf8'))
 _PARAMS=tuple(_SCHEMA['params'])
 _LIMIT=9007199254740991
+_GRAPH_LIMITS=_SCHEMA['limits']
 
 def _fail(message):raise ValueError('DIAGRAMENGINE: '+message)
 def _key(x):return ('s',x) if isinstance(x,str) else ('n',x)
@@ -131,18 +132,25 @@ def _validate_port_connections(d,index):
             used[k]=used.get(k,0)+1
             if ports[k]['max_connections'] is not None and used[k]>ports[k]['max_connections']:_fail('Port capacity exceeded: '+k[1])
 
-def _check_native_size(d):
-    if len(json.dumps(d,allow_nan=False).encode())>10000000:_fail('Native diagram exceeds 10 MB')
+def _check_native_size(size):
+    if size>_GRAPH_LIMITS['native_json_units']:
+        _fail(f"Native diagram exceeds {_GRAPH_LIMITS['native_json_units']//1_000_000} MB")
 
 def _validate(d):
+    return _validate_and_measure(d)[0]
+
+def _validate_and_measure(d):
     if not isinstance(d,dict) or set(d)!={'format','version','id','title','nodes','edges','metadata',*['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']} or d['format']!='DiagramEngine' or type(d['version']) is not int or d['version']!=5:_fail('Invalid native diagram envelope')
     _id(d['id']);_data(d)
     if not isinstance(d['metadata'],dict):_fail('Diagram metadata must be an object')
     if not isinstance(d['title'],str):_fail('Title must be text')
     for name in ['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']:_record(d[name],name)
     if not d['InteractionParams']['min_zoom']<=d['ViewportParams']['zoom']<=d['InteractionParams']['max_zoom']:_fail('Viewport zoom must be inside declared interaction range')
-    if not isinstance(d['nodes'],list) or not isinstance(d['edges'],list) or len(d['nodes'])>5000 or len(d['edges'])>10000:_fail('Diagram supports up to 5000 nodes and 10000 edges')
-    _check_native_size(d)
+    if not isinstance(d['nodes'],list) or not isinstance(d['edges'],list) or len(d['nodes'])>_GRAPH_LIMITS['nodes'] or len(d['edges'])>_GRAPH_LIMITS['edges']:
+        _fail(f"Diagram supports up to {_GRAPH_LIMITS['nodes']} nodes and {_GRAPH_LIMITS['edges']} edges")
+    # json.dumps escapes non-ASCII, so text length is also encoded byte length.
+    wire_size=len(json.dumps(d,allow_nan=False))
+    _check_native_size(wire_size)
     index={}
     for n in d['nodes']:
         if not isinstance(n,dict) or set(n)!={'id','label','NodeParams','NodeStyleParams','ImageParams','NodeContentParams','ports','metadata'}:_fail('Invalid native node')
@@ -183,7 +191,7 @@ def _validate(d):
                 if p is None or p['direction']==('input' if role=='source' else 'output'):_fail('Unknown or incompatible endpoint port')
     _validate_port_connections(d,index)
     _semantic_edges(d)
-    return d
+    return d,wire_size
 
 def Diagram(nodes=(),edges=(),id=None,title='Untitled diagram',ThemeParams=None,LayoutParams=None,EditorParams=None,InteractionParams=None,ViewportParams=None,metadata=None):
     """Create from typed elements or prepared Polars tables. No layout is rerun implicitly."""
@@ -201,22 +209,26 @@ def Inspect(document,target=None,kind='node'):
 
 def Update(document,target=None,kind='node',label=None,title=None,source_id=None,target_id=None,NodeParams=None,NodeStyleParams=None,ImageParams=None,NodeContentParams=None,ports=None,EdgeParams=None,EdgeStyleParams=None,metadata=None,nodes=None,edges=None,remove_nodes=(),remove_edges=(),cascade=False,ThemeParams=None,LayoutParams=None,EditorParams=None,InteractionParams=None,ViewportParams=None):
     """Targeted immutable edit; label-only changes preserve manual geometry and ports."""
-    d=Open(document)
     configs=dict(NodeParams=NodeParams,NodeStyleParams=NodeStyleParams,ImageParams=ImageParams,NodeContentParams=NodeContentParams,EdgeParams=EdgeParams,EdgeStyleParams=EdgeStyleParams)
     globalsup=dict(ThemeParams=ThemeParams,LayoutParams=LayoutParams,EditorParams=EditorParams,InteractionParams=InteractionParams,ViewportParams=ViewportParams)
+    label_only=target is not None and label is not None and all(value is None for value in (ports,metadata,source_id,target_id,*configs.values()))
+    if label_only:
+        d,wire_size=_validate_and_measure(_read_native(document))
+    else:
+        d=Open(document)
     if type(cascade) is not bool:_fail('cascade must be boolean')
     if target is not None:
         if kind not in ('node','edge'):_fail('kind is node or edge')
         if title is not None or nodes is not None or edges is not None or remove_nodes or remove_edges or any(v is not None for v in globalsup.values()):_fail('Target edits cannot contain diagram operations')
         item=next((n for n in d[kind+'s'] if _key(n['id'])==_key(target)),None)
         if item is None:_fail('Unknown target')
-        if label is not None and all(value is None for value in (ports,metadata,source_id,target_id,*configs.values())):
+        if label_only:
             # Open already validated and detached the entire document. A label
             # has no effect on coordinates, topology or typed port invariants.
             _data(label)
             if not isinstance(label,str):_fail('Invalid '+kind+' label or metadata')
+            _check_native_size(wire_size+len(json.dumps(label))-len(json.dumps(item['label'])))
             item['label']=label
-            _check_native_size(d)
             return d
         before=deepcopy(d)
         allowed=['NodeParams','NodeStyleParams','ImageParams','NodeContentParams'] if kind=='node' else ['EdgeParams','EdgeStyleParams']
@@ -299,15 +311,18 @@ def _upgrade(d):
         d['version']=5
     return d
 
-def Open(source):
-    if isinstance(source,dict):return _validate(_upgrade(deepcopy(source)))
+def _read_native(source):
+    if isinstance(source,dict):return _upgrade(deepcopy(source))
     def pairs(items):
         out={}
         for k,v in items:
             if k in out:_fail('Duplicate JSON key')
             out[k]=v
         return out
-    return _validate(_upgrade(json.loads(Path(source).read_text(encoding='utf8'),object_pairs_hook=pairs,parse_constant=lambda x:_fail('Nonfinite JSON'))))
+    return _upgrade(json.loads(Path(source).read_text(encoding='utf8'),object_pairs_hook=pairs,parse_constant=lambda x:_fail('Nonfinite JSON')))
+
+def Open(source):
+    return _validate(_read_native(source))
 
 def _literal(v,language):
     if language=='python':return repr(v)
