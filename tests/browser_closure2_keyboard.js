@@ -1,13 +1,13 @@
 async page=>{
- const rows=[];
+ const rows=[],directory=new URL('.',page.url()),host=directory.pathname.includes('/final-r/')?'r':'python';
  for(const width of [1440,768,390]){
   await page.setViewportSize({width,height:800});
-  await page.goto(new URL('/final/keyboard.html',page.url()).href);
+  await page.goto(new URL('keyboard.html',directory).href);
   const review=page.locator('.react-flow__node').filter({hasText:'Supplied review'});
   const named=page.getByRole('group',{name:'Supplied review',exact:true}).filter({has:page.locator('[data-de-node]')});
   if(await named.count()!==1)throw Error('Focused node has no native accessible name');
   const edgeName=await page.locator('.react-flow__edge').first().ariaSnapshot();
-  if(!edgeName||edgeName.includes('Edge from n-'))throw Error('Connection name exposed renderer identifiers');
+  if(!edgeName.includes('Supplied relationship')||edgeName.includes('Edge from n-'))throw Error('Connection name exposed renderer identifiers');
   const dialog=page.getByRole('dialog',{name:'Edit node label'});
   const input=dialog.getByRole('textbox');
   const open=async()=>{
@@ -29,7 +29,7 @@ async page=>{
   })));
   await open();
   await input.fill('Edited by keyboard');
-  await page.screenshot({path:'keyboard-dialog-'+width+'.png'});
+  await page.screenshot({path:'keyboard-dialog-'+host+'-'+width+'.png'});
   await input.press('Control+Enter');
   const edited=page.locator('.react-flow__node').filter({hasText:'Edited by keyboard'});
   await edited.waitFor();
@@ -42,7 +42,7 @@ async page=>{
     Object.is(d.nodes[0].metadata.zero,-0)&&d.nodes[0].metadata.ulp===1.0000000000000002;
   });
   if(!exact)throw Error('Native records changed');
-  rows.push({width,tabContained:true,focusAfterCancel:true,focusAfterSave:true,exact:true});
+  rows.push({host,width,tabContained:true,focusAfterCancel:true,focusAfterSave:true,exact:true});
  }
  return rows;
 }

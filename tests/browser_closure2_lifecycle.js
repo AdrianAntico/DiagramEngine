@@ -49,6 +49,36 @@ async page=>{
    });
    samples.push(await sample((batch+1)*8));
   }
+  const mixed=await page.evaluate(async()=>{
+   const nodes=closureLifecycle.source.nodes.slice(0,12),ids=new Set(nodes.map(node=>node.id));
+   const source={...closureLifecycle.source,nodes,edges:closureLifecycle.source.edges.filter(edge=>ids.has(edge.source)&&ids.has(edge.target))};
+   const root=document.createElement('div');
+   document.body.append(root);
+   const a=DiagramEngineRuntime.mount(root,source);
+   try{
+    const deadline=performance.now()+5000;
+    while(!a.flow){
+     if(performance.now()>deadline)throw Error('Small interchange canvas did not mount');
+     await new Promise(requestAnimationFrame);
+    }
+    const flow=a.flow,formats=['mermaid','dot','drawio'];
+    for(let i=0;i<12;i++){
+     await a.Layout();
+     const arranged=a.Save(),raw=await a.Export(formats[i%formats.length]);
+     await a.Import(raw,formats[i%formats.length]);
+     if(JSON.stringify(a.Save())!==JSON.stringify(arranged)||a.flow!==flow)throw Error('Interchange changed arranged records or canvas');
+     const svg=new DOMParser().parseFromString(a.Export('svg'),'image/svg+xml');
+     if(svg.querySelector('parsererror')||!svg.querySelector('metadata'))throw Error('Missing native SVG export');
+     a.Open(source);
+     const supplied=a.Save().nodes[0].metadata,original=source.nodes[0].metadata;
+     if(!Object.is(supplied.zero,original.zero)||!Object.is(supplied.value,original.value))
+      throw Error('Prepared metadata changed on reopen');
+    }
+    return {layouts:12,imports:12,svgExports:12,reopens:12,sameFlow:true};
+   }finally{a.Destroy();root.remove();}
+  });
+  samples.push(await sample(32));
+  samples.at(-1).afterMixed=true;
   const checked=await page.evaluate(()=>{
    const {retired,destroyed}=closureLifecycle;
    let refused=0;
@@ -57,7 +87,7 @@ async page=>{
    return {refused,destroyed};
   });
   await cdp.detach();
-  rows.push({variant,samples,...checked});
+  rows.push({variant,samples,mixed,...checked});
  }
  return rows;
 }

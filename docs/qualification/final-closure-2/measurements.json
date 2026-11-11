@@ -1,0 +1,4479 @@
+{
+  "baseline": {
+    "commit": "d0242bfa5df7b7a288e5d4616861a76d3a999521",
+    "tree": "a76ee92f7b272f7d8281f43ef622f9ae6b0d4c58"
+  },
+  "installedRuntime": {
+    "commit": "4c4f9d3ba6728b3aa1bb5f997a00fc19d9458a6c",
+    "tree": "33284c8ce6447ae8d7ef4102edf4411883d75256"
+  },
+  "reportHost": {
+    "commit": "d344fce8f37f34aaa54c748948ff97524c023420",
+    "tree": "9526c6c4e04d5f0e11b10b4aa8b78d1a86fbdb7d"
+  },
+  "environment": {
+    "os": "Windows 10 Pro 10.0.19045",
+    "cpu": "AMD Ryzen Threadripper 3970X",
+    "chrome": "157.0.8103.39",
+    "node": "24.18.0",
+    "r": "4.5.2",
+    "python": "3.12"
+  },
+  "densePackedPayloadSHA256": "0966bf38a858a937304f5a110fa75f3f300032793eaa46714de7c588336cf5ee",
+  "fitWithoutInput": {
+    "rows": [
+      {
+        "variant": "baseline",
+        "first": {
+          "elapsed": 5793,
+          "maxFrameGap": 1533,
+          "frames": 51,
+          "applied": true
+        },
+        "repeat": {
+          "elapsed": 0.19999999925494194,
+          "maxFrameGap": 116.69999999999982,
+          "frames": 2,
+          "applied": true
+        },
+        "viewport": {
+          "x": 226.925,
+          "y": -2770.85,
+          "zoom": 0.15
+        },
+        "exact": true
+      },
+      {
+        "variant": "final",
+        "first": {
+          "elapsed": 4132.800000000745,
+          "maxFrameGap": 1050,
+          "frames": 40,
+          "applied": true
+        },
+        "repeat": {
+          "elapsed": 0.19999999925494194,
+          "maxFrameGap": 105.60000000000036,
+          "frames": 2,
+          "applied": true
+        },
+        "viewport": {
+          "x": 226.925,
+          "y": -2770.85,
+          "zoom": 0.15
+        },
+        "exact": true
+      },
+      {
+        "variant": "final",
+        "first": {
+          "elapsed": 4210,
+          "maxFrameGap": 883.3999999999996,
+          "frames": 41,
+          "applied": true
+        },
+        "repeat": {
+          "elapsed": 0.19999999925494194,
+          "maxFrameGap": 117.5999999985097,
+          "frames": 2,
+          "applied": true
+        },
+        "viewport": {
+          "x": 226.925,
+          "y": -2770.85,
+          "zoom": 0.15
+        },
+        "exact": true
+      },
+      {
+        "variant": "baseline",
+        "first": {
+          "elapsed": 5696,
+          "maxFrameGap": 1466.5999999999995,
+          "frames": 51,
+          "applied": true
+        },
+        "repeat": {
+          "elapsed": 0.19999999925494194,
+          "maxFrameGap": 100,
+          "frames": 2,
+          "applied": true
+        },
+        "viewport": {
+          "x": 226.925,
+          "y": -2770.85,
+          "zoom": 0.15
+        },
+        "exact": true
+      },
+      {
+        "variant": "baseline",
+        "first": {
+          "elapsed": 5823.199999999255,
+          "maxFrameGap": 1633.1999999999998,
+          "frames": 50,
+          "applied": true
+        },
+        "repeat": {
+          "elapsed": 0.19999999925494194,
+          "maxFrameGap": 100,
+          "frames": 2,
+          "applied": true
+        },
+        "viewport": {
+          "x": 226.925,
+          "y": -2770.85,
+          "zoom": 0.15
+        },
+        "exact": true
+      },
+      {
+        "variant": "final",
+        "first": {
+          "elapsed": 4249.300000000745,
+          "maxFrameGap": 916.6999999999998,
+          "frames": 41,
+          "applied": true
+        },
+        "repeat": {
+          "elapsed": 0.19999999925494194,
+          "maxFrameGap": 97.19999999999982,
+          "frames": 2,
+          "applied": true
+        },
+        "viewport": {
+          "x": 226.925,
+          "y": -2770.85,
+          "zoom": 0.15
+        },
+        "exact": true
+      }
+    ],
+    "cancelled": true
+  },
+  "fitWithPhysicalSelection": [
+    {
+      "variant": "baseline",
+      "elapsed": 5775,
+      "compute": 5040.800000000745,
+      "maxFrameGap": 1666.5,
+      "preApply": 116.70000000000073,
+      "atOrAfterApply": 1666.5,
+      "viewport": {
+        "x": 226.925,
+        "y": -2770.85,
+        "zoom": 0.15
+      },
+      "paths": 1594,
+      "pathSHA256": "c7dee68b28d741849687e165ac94758134d1a01cf0c6f05ac8835c24f094bc38",
+      "physicalSelection": true
+    },
+    {
+      "variant": "final",
+      "elapsed": 4349.5,
+      "compute": 4119.199999999255,
+      "maxFrameGap": 883.3000000000002,
+      "preApply": 116.79999999999973,
+      "atOrAfterApply": 883.3000000000002,
+      "viewport": {
+        "x": 226.925,
+        "y": -2770.85,
+        "zoom": 0.15
+      },
+      "paths": 1594,
+      "pathSHA256": "c7dee68b28d741849687e165ac94758134d1a01cf0c6f05ac8835c24f094bc38",
+      "physicalSelection": true
+    },
+    {
+      "variant": "final",
+      "elapsed": 4272.300000000745,
+      "compute": 4043.800000000745,
+      "maxFrameGap": 916.6999999999998,
+      "preApply": 116.70000000000027,
+      "atOrAfterApply": 916.6999999999998,
+      "viewport": {
+        "x": 226.925,
+        "y": -2770.85,
+        "zoom": 0.15
+      },
+      "paths": 1594,
+      "pathSHA256": "c7dee68b28d741849687e165ac94758134d1a01cf0c6f05ac8835c24f094bc38",
+      "physicalSelection": true
+    },
+    {
+      "variant": "baseline",
+      "elapsed": 6112.699999999255,
+      "compute": 5111.5,
+      "maxFrameGap": 1683.3000000000002,
+      "preApply": 116.70000000000073,
+      "atOrAfterApply": 1683.3000000000002,
+      "viewport": {
+        "x": 226.925,
+        "y": -2770.85,
+        "zoom": 0.15
+      },
+      "paths": 1594,
+      "pathSHA256": "c7dee68b28d741849687e165ac94758134d1a01cf0c6f05ac8835c24f094bc38",
+      "physicalSelection": true
+    },
+    {
+      "variant": "baseline",
+      "elapsed": 5902.900000002235,
+      "compute": 5147.800000000745,
+      "maxFrameGap": 1466.6000000000004,
+      "preApply": 116.80000000000018,
+      "atOrAfterApply": 1466.6000000000004,
+      "viewport": {
+        "x": 226.925,
+        "y": -2770.85,
+        "zoom": 0.15
+      },
+      "paths": 1594,
+      "pathSHA256": "c7dee68b28d741849687e165ac94758134d1a01cf0c6f05ac8835c24f094bc38",
+      "physicalSelection": true
+    },
+    {
+      "variant": "final",
+      "elapsed": 4308.60000000149,
+      "compute": 4075.5,
+      "maxFrameGap": 833.3000000000002,
+      "preApply": 116.60000000000036,
+      "atOrAfterApply": 833.3000000000002,
+      "viewport": {
+        "x": 226.925,
+        "y": -2770.85,
+        "zoom": 0.15
+      },
+      "paths": 1594,
+      "pathSHA256": "c7dee68b28d741849687e165ac94758134d1a01cf0c6f05ac8835c24f094bc38",
+      "physicalSelection": true
+    },
+    {
+      "variant": "final",
+      "elapsed": 4304.199999999255,
+      "compute": 4073.89999999851,
+      "maxFrameGap": 833.1999999999998,
+      "preApply": 116.69999999999982,
+      "atOrAfterApply": 833.1999999999998,
+      "viewport": {
+        "x": 226.925,
+        "y": -2770.85,
+        "zoom": 0.15
+      },
+      "paths": 1594,
+      "pathSHA256": "c7dee68b28d741849687e165ac94758134d1a01cf0c6f05ac8835c24f094bc38",
+      "physicalSelection": true
+    },
+    {
+      "variant": "baseline",
+      "elapsed": 6392.699999999255,
+      "compute": 5636.800000000745,
+      "maxFrameGap": 1483.2999999999993,
+      "preApply": 583.3000000000002,
+      "atOrAfterApply": 1483.2999999999993,
+      "viewport": {
+        "x": 226.925,
+        "y": -2770.85,
+        "zoom": 0.15
+      },
+      "paths": 1594,
+      "pathSHA256": "c7dee68b28d741849687e165ac94758134d1a01cf0c6f05ac8835c24f094bc38",
+      "physicalSelection": true
+    }
+  ],
+  "routeParity": {
+    "edges": 270,
+    "reused": 261,
+    "exactBeforeAndAfter": true,
+    "moved": "n0"
+  },
+  "drag": [
+    {
+      "variant": "baseline",
+      "samples": [
+        {
+          "dom": 34.80000000074506,
+          "twoFrames": 40.80000000074506
+        },
+        {
+          "dom": 33,
+          "twoFrames": 38.30000000074506
+        },
+        {
+          "dom": 33.5,
+          "twoFrames": 39.099999997764826
+        },
+        {
+          "dom": 33.19999999925494,
+          "twoFrames": 39.100000001490116
+        },
+        {
+          "dom": 34.80000000074506,
+          "twoFrames": 40.20000000298023
+        },
+        {
+          "dom": 32.599999997764826,
+          "twoFrames": 38.099999997764826
+        },
+        {
+          "dom": 33.5,
+          "twoFrames": 39
+        },
+        {
+          "dom": 32.600000001490116,
+          "twoFrames": 38
+        },
+        {
+          "dom": 38.80000000074506,
+          "twoFrames": 44.5
+        },
+        {
+          "dom": 36.20000000298023,
+          "twoFrames": 41.80000000074506
+        },
+        {
+          "dom": 33.399999998509884,
+          "twoFrames": 39
+        },
+        {
+          "dom": 33.099999997764826,
+          "twoFrames": 38.599999997764826
+        },
+        {
+          "dom": 35.30000000074506,
+          "twoFrames": 41
+        },
+        {
+          "dom": 33.400000002235174,
+          "twoFrames": 38.900000002235174
+        },
+        {
+          "dom": 33.5,
+          "twoFrames": 38.80000000074506
+        },
+        {
+          "dom": 32.70000000298023,
+          "twoFrames": 38.20000000298023
+        },
+        {
+          "dom": 32.70000000298023,
+          "twoFrames": 38.30000000074506
+        },
+        {
+          "dom": 32,
+          "twoFrames": 37.399999998509884
+        },
+        {
+          "dom": 32,
+          "twoFrames": 37.5
+        },
+        {
+          "dom": 31.199999999254942,
+          "twoFrames": 36.80000000074506
+        },
+        {
+          "dom": 31.300000000745058,
+          "twoFrames": 36.80000000074506
+        },
+        {
+          "dom": 30.399999998509884,
+          "twoFrames": 35.79999999701977
+        },
+        {
+          "dom": 32.100000001490116,
+          "twoFrames": 37.69999999925494
+        },
+        {
+          "dom": 29.900000002235174,
+          "twoFrames": 35.600000001490116
+        },
+        {
+          "dom": 30.899999998509884,
+          "twoFrames": 36.19999999925494
+        },
+        {
+          "dom": 29.800000000745058,
+          "twoFrames": 35.30000000074506
+        },
+        {
+          "dom": 31,
+          "twoFrames": 36.399999998509884
+        },
+        {
+          "dom": 29.599999997764826,
+          "twoFrames": 35.099999997764826
+        },
+        {
+          "dom": 30.699999999254942,
+          "twoFrames": 36.30000000074506
+        },
+        {
+          "dom": 29.699999999254942,
+          "twoFrames": 35.599999997764826
+        }
+      ],
+      "p95DOM": 36.20000000298023,
+      "p95TwoFrames": 41.80000000074506,
+      "exact": true
+    },
+    {
+      "variant": "final",
+      "samples": [
+        {
+          "dom": 30.399999998509884,
+          "twoFrames": 35.79999999701977
+        },
+        {
+          "dom": 30.100000001490116,
+          "twoFrames": 35.5
+        },
+        {
+          "dom": 30.5,
+          "twoFrames": 36.099999997764826
+        },
+        {
+          "dom": 30.299999997019768,
+          "twoFrames": 35.899999998509884
+        },
+        {
+          "dom": 29.099999997764826,
+          "twoFrames": 34.399999998509884
+        },
+        {
+          "dom": 29.899999998509884,
+          "twoFrames": 35.30000000074506
+        },
+        {
+          "dom": 29.5,
+          "twoFrames": 34.899999998509884
+        },
+        {
+          "dom": 63.30000000074506,
+          "twoFrames": 69.59999999776483
+        },
+        {
+          "dom": 40.5,
+          "twoFrames": 46.099999997764826
+        },
+        {
+          "dom": 29.899999998509884,
+          "twoFrames": 35.5
+        },
+        {
+          "dom": 26.5,
+          "twoFrames": 31.800000000745058
+        },
+        {
+          "dom": 24.799999997019768,
+          "twoFrames": 30.199999999254942
+        },
+        {
+          "dom": 27.100000001490116,
+          "twoFrames": 32.5
+        },
+        {
+          "dom": 25.600000001490116,
+          "twoFrames": 31.399999998509884
+        },
+        {
+          "dom": 25.600000001490116,
+          "twoFrames": 31.199999999254942
+        },
+        {
+          "dom": 26,
+          "twoFrames": 31.399999998509884
+        },
+        {
+          "dom": 25.400000002235174,
+          "twoFrames": 31
+        },
+        {
+          "dom": 25,
+          "twoFrames": 30.599999997764826
+        },
+        {
+          "dom": 26.199999999254942,
+          "twoFrames": 32.19999999925494
+        },
+        {
+          "dom": 25.800000000745058,
+          "twoFrames": 31.5
+        },
+        {
+          "dom": 26.199999999254942,
+          "twoFrames": 31.699999999254942
+        },
+        {
+          "dom": 26.599999997764826,
+          "twoFrames": 32.19999999925494
+        },
+        {
+          "dom": 25.900000002235174,
+          "twoFrames": 31.600000001490116
+        },
+        {
+          "dom": 28.399999998509884,
+          "twoFrames": 33.80000000074506
+        },
+        {
+          "dom": 28.900000002235174,
+          "twoFrames": 34.400000002235174
+        },
+        {
+          "dom": 27.100000001490116,
+          "twoFrames": 32.400000002235174
+        },
+        {
+          "dom": 28,
+          "twoFrames": 33.400000002235174
+        },
+        {
+          "dom": 27.399999998509884,
+          "twoFrames": 32.599999997764826
+        },
+        {
+          "dom": 29.100000001490116,
+          "twoFrames": 34.400000002235174
+        },
+        {
+          "dom": 28.200000002980232,
+          "twoFrames": 33.70000000298023
+        }
+      ],
+      "p95DOM": 40.5,
+      "p95TwoFrames": 46.099999997764826,
+      "exact": true
+    }
+  ],
+  "dragTwoFrameSummaryMs": {
+    "baseline": {
+      "samples": 30,
+      "median": 38.15000000037253,
+      "p95": 41.80000000074506,
+      "max": 44.5,
+      "sampleSD": 2.1055918985578073
+    },
+    "final": {
+      "samples": 30,
+      "median": 33.0,
+      "p95": 46.099999997764826,
+      "max": 69.59999999776483,
+      "sampleSD": 7.208622709837516
+    }
+  },
+  "startupRawMs": [
+    {
+      "variant": "baseline",
+      "cache": "cold",
+      "longTasks": [
+        [
+          3522.10000000149,
+          660
+        ],
+        [
+          4245.800000000745,
+          116
+        ],
+        [
+          4365.60000000149,
+          716
+        ],
+        [
+          5218.800000000745,
+          99
+        ]
+      ],
+      "packedStarted": 3505.10000000149,
+      "firstMountedDOM": 4182,
+      "fullProjection": 5081.60000000149,
+      "selected": 5258.60000000149,
+      "timeOrigin": 1794408256212.5,
+      "fetchStart": 0.4000000022351742,
+      "connectStart": 0.4000000022351742,
+      "connectEnd": 0.4000000022351742,
+      "requestStart": 1.4000000022351742,
+      "responseStart": 3255,
+      "responseEnd": 3452.300000000745,
+      "transferSize": 2842181,
+      "encodedBodySize": 2841881,
+      "paint": 4228
+    },
+    {
+      "variant": "final",
+      "cache": "cold",
+      "longTasks": [
+        [
+          162,
+          630
+        ],
+        [
+          838.5,
+          101
+        ],
+        [
+          942.3000000007451,
+          458
+        ],
+        [
+          1536.0999999977648,
+          77
+        ]
+      ],
+      "packedStarted": 132.59999999776483,
+      "firstMountedDOM": 791.8999999985099,
+      "fullProjection": 1401.0999999977648,
+      "selected": 1564.199999999255,
+      "timeOrigin": 1794408261711,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 1.300000000745058,
+      "responseStart": 2.099999997764826,
+      "responseEnd": 100.30000000074506,
+      "transferSize": 2844565,
+      "encodedBodySize": 2844265,
+      "paint": 828
+    },
+    {
+      "variant": "final",
+      "cache": "cold",
+      "longTasks": [
+        [
+          156.80000000074506,
+          614
+        ],
+        [
+          815.5,
+          100
+        ],
+        [
+          918.3999999985099,
+          428
+        ],
+        [
+          1480.6000000014901,
+          85
+        ]
+      ],
+      "packedStarted": 135.19999999925494,
+      "firstMountedDOM": 771.3999999985099,
+      "fullProjection": 1347.1000000014901,
+      "selected": 1511.199999999255,
+      "timeOrigin": 1794408263465.8,
+      "fetchStart": 0.5,
+      "connectStart": 0.5,
+      "connectEnd": 0.5,
+      "requestStart": 1.5,
+      "responseStart": 2.399999998509884,
+      "responseEnd": 105.30000000074506,
+      "transferSize": 2844565,
+      "encodedBodySize": 2844265,
+      "paint": 824
+    },
+    {
+      "variant": "baseline",
+      "cache": "cold",
+      "longTasks": [
+        [
+          158.5,
+          617
+        ],
+        [
+          815.1000000014901,
+          91
+        ],
+        [
+          909.1000000014901,
+          389
+        ],
+        [
+          1430.300000000745,
+          92
+        ]
+      ],
+      "packedStarted": 136.10000000149012,
+      "firstMountedDOM": 775.5,
+      "fullProjection": 1298.800000000745,
+      "selected": 1462,
+      "timeOrigin": 1794408265179.2,
+      "fetchStart": 0.4000000022351742,
+      "connectStart": 0.4000000022351742,
+      "connectEnd": 0.4000000022351742,
+      "requestStart": 1.4000000022351742,
+      "responseStart": 2.100000001490116,
+      "responseEnd": 104.70000000298023,
+      "transferSize": 2842181,
+      "encodedBodySize": 2841881,
+      "paint": 808
+    },
+    {
+      "variant": "baseline",
+      "cache": "cold",
+      "longTasks": [
+        [
+          158.10000000149012,
+          617
+        ],
+        [
+          816.6999999992549,
+          99
+        ],
+        [
+          918.3999999985099,
+          395
+        ],
+        [
+          1441.800000000745,
+          79
+        ]
+      ],
+      "packedStarted": 135.5,
+      "firstMountedDOM": 775.3999999985099,
+      "fullProjection": 1314,
+      "selected": 1469.8999999985099,
+      "timeOrigin": 1794408266841.8,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 1.3999999985098839,
+      "responseStart": 2.100000001490116,
+      "responseEnd": 103.89999999850988,
+      "transferSize": 2842181,
+      "encodedBodySize": 2841881,
+      "paint": 812
+    },
+    {
+      "variant": "final",
+      "cache": "cold",
+      "longTasks": [
+        [
+          153.10000000149012,
+          626
+        ],
+        [
+          820.3000000007451,
+          92
+        ],
+        [
+          915.4000000022352,
+          424
+        ],
+        [
+          1478.6000000014901,
+          282
+        ]
+      ],
+      "packedStarted": 131,
+      "firstMountedDOM": 780,
+      "fullProjection": 1339.800000000745,
+      "selected": 1704.6000000014901,
+      "timeOrigin": 1794408268502.7,
+      "fetchStart": 0.4000000022351742,
+      "connectStart": 0.4000000022351742,
+      "connectEnd": 0.4000000022351742,
+      "requestStart": 1.300000000745058,
+      "responseStart": 1.9000000022351742,
+      "responseEnd": 100.40000000223517,
+      "transferSize": 2844565,
+      "encodedBodySize": 2844265,
+      "paint": 820
+    },
+    {
+      "variant": "final",
+      "cache": "cold",
+      "longTasks": [
+        [
+          150.90000000223517,
+          667
+        ],
+        [
+          898.6000000014901,
+          100
+        ],
+        [
+          1002.7000000029802,
+          436
+        ],
+        [
+          1439,
+          177
+        ]
+      ],
+      "packedStarted": 126.40000000223517,
+      "firstMountedDOM": 818.3000000007451,
+      "fullProjection": 1438.800000000745,
+      "selected": 1560.5,
+      "timeOrigin": 1794408270441.1,
+      "fetchStart": 0.30000000074505806,
+      "connectStart": 0.30000000074505806,
+      "connectEnd": 0.30000000074505806,
+      "requestStart": 1.300000000745058,
+      "responseStart": 1.9000000022351742,
+      "responseEnd": 94.60000000149012,
+      "transferSize": 2844565,
+      "encodedBodySize": 2844265,
+      "paint": 864
+    },
+    {
+      "variant": "baseline",
+      "cache": "cold",
+      "longTasks": [
+        [
+          155.69999999925494,
+          632
+        ],
+        [
+          834.4000000022352,
+          93
+        ],
+        [
+          930.6000000014901,
+          390
+        ],
+        [
+          1460.4000000022352,
+          71
+        ]
+      ],
+      "packedStarted": 133.80000000074506,
+      "firstMountedDOM": 788.4000000022352,
+      "fullProjection": 1320.5,
+      "selected": 1487.5,
+      "timeOrigin": 1794408272259.4,
+      "fetchStart": 0.6000000014901161,
+      "connectStart": 0.6000000014901161,
+      "connectEnd": 0.6000000014901161,
+      "requestStart": 1.5,
+      "responseStart": 2.100000001490116,
+      "responseEnd": 102.5,
+      "transferSize": 2842181,
+      "encodedBodySize": 2841881,
+      "paint": 828
+    },
+    {
+      "variant": "baseline",
+      "cache": "cold",
+      "longTasks": [
+        [
+          155.5,
+          633
+        ],
+        [
+          835.8999999985099,
+          98
+        ],
+        [
+          936.2999999970198,
+          391
+        ],
+        [
+          1452,
+          89
+        ]
+      ],
+      "packedStarted": 134.19999999925494,
+      "firstMountedDOM": 789.0999999977648,
+      "fullProjection": 1327.8999999985099,
+      "selected": 1482.7999999970198,
+      "timeOrigin": 1794408273945.8,
+      "fetchStart": 0.29999999701976776,
+      "connectStart": 0.29999999701976776,
+      "connectEnd": 0.29999999701976776,
+      "requestStart": 1.2999999970197678,
+      "responseStart": 1.7999999970197678,
+      "responseEnd": 103.39999999850988,
+      "transferSize": 2842181,
+      "encodedBodySize": 2841881,
+      "paint": 844
+    },
+    {
+      "variant": "final",
+      "cache": "cold",
+      "longTasks": [
+        [
+          153.70000000298023,
+          642
+        ],
+        [
+          836.9000000022352,
+          95
+        ],
+        [
+          935.6000000014901,
+          379
+        ],
+        [
+          1442.9000000022352,
+          92
+        ]
+      ],
+      "packedStarted": 129.60000000149012,
+      "firstMountedDOM": 796.1000000014901,
+      "fullProjection": 1315.2000000029802,
+      "selected": 1473.9000000022352,
+      "timeOrigin": 1794408275625.7,
+      "fetchStart": 0.5,
+      "connectStart": 0.5,
+      "connectEnd": 0.5,
+      "requestStart": 1.4000000022351742,
+      "responseStart": 2.100000001490116,
+      "responseEnd": 99.30000000074506,
+      "transferSize": 2844565,
+      "encodedBodySize": 2844265,
+      "paint": 844
+    },
+    {
+      "variant": "final",
+      "cache": "cold",
+      "longTasks": [
+        [
+          149.59999999776483,
+          630
+        ],
+        [
+          818.8999999985099,
+          101
+        ],
+        [
+          923.0999999977648,
+          362
+        ],
+        [
+          1423,
+          74
+        ]
+      ],
+      "packedStarted": 127.89999999850988,
+      "firstMountedDOM": 779.8999999985099,
+      "fullProjection": 1285.0999999977648,
+      "selected": 1456.0999999977648,
+      "timeOrigin": 1794408277302.4,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 1.3999999985098839,
+      "responseStart": 1.8999999985098839,
+      "responseEnd": 96.79999999701977,
+      "transferSize": 2844565,
+      "encodedBodySize": 2844265,
+      "paint": 820
+    },
+    {
+      "variant": "baseline",
+      "cache": "cold",
+      "longTasks": [
+        [
+          154.19999999925494,
+          648
+        ],
+        [
+          844.1999999992549,
+          98
+        ],
+        [
+          945.3000000007451,
+          398
+        ],
+        [
+          1479.199999999255,
+          90
+        ]
+      ],
+      "packedStarted": 132.59999999776483,
+      "firstMountedDOM": 802.8999999985099,
+      "fullProjection": 1343.300000000745,
+      "selected": 1510.199999999255,
+      "timeOrigin": 1794408278958.6,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 1.300000000745058,
+      "responseStart": 1.8999999985098839,
+      "responseEnd": 101.80000000074506,
+      "transferSize": 2842181,
+      "encodedBodySize": 2841881,
+      "paint": 844
+    },
+    {
+      "variant": "baseline",
+      "cache": "cold",
+      "longTasks": [
+        [
+          158.30000000074506,
+          631
+        ],
+        [
+          828.3999999985099,
+          91
+        ],
+        [
+          922.6999999992549,
+          404
+        ],
+        [
+          1468.6000000014901,
+          70
+        ]
+      ],
+      "packedStarted": 136,
+      "firstMountedDOM": 789.8999999985099,
+      "fullProjection": 1327.1000000014901,
+      "selected": 1497.1000000014901,
+      "timeOrigin": 1794408280670.3,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 1.3999999985098839,
+      "responseStart": 2,
+      "responseEnd": 104.30000000074506,
+      "transferSize": 2842181,
+      "encodedBodySize": 2841881,
+      "paint": 832
+    },
+    {
+      "variant": "final",
+      "cache": "cold",
+      "longTasks": [
+        [
+          155.5,
+          624
+        ],
+        [
+          826.5999999977648,
+          97
+        ],
+        [
+          926.8999999985099,
+          428
+        ],
+        [
+          1485.800000000745,
+          76
+        ]
+      ],
+      "packedStarted": 134.30000000074506,
+      "firstMountedDOM": 780.3000000007451,
+      "fullProjection": 1355.5999999977648,
+      "selected": 1517.800000000745,
+      "timeOrigin": 1794408282362.2,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 1.300000000745058,
+      "responseStart": 2,
+      "responseEnd": 103.89999999850988,
+      "transferSize": 2844565,
+      "encodedBodySize": 2844265,
+      "paint": 824
+    },
+    {
+      "variant": "final",
+      "cache": "cold",
+      "longTasks": [
+        [
+          388.1000000014901,
+          675
+        ],
+        [
+          1256.6000000014901,
+          100
+        ],
+        [
+          1358.9000000022352,
+          403
+        ],
+        [
+          1762.800000000745,
+          95
+        ]
+      ],
+      "packedStarted": 374.9000000022352,
+      "firstMountedDOM": 1063.800000000745,
+      "selected": 1174.1000000014901,
+      "fullProjection": 1762.800000000745,
+      "timeOrigin": 1794408284143.5,
+      "fetchStart": 0.4000000022351742,
+      "connectStart": 0.4000000022351742,
+      "connectEnd": 0.4000000022351742,
+      "requestStart": 1.5,
+      "responseStart": 2.300000000745058,
+      "responseEnd": 127.5,
+      "transferSize": 2844565,
+      "encodedBodySize": 2844265,
+      "paint": 1112
+    },
+    {
+      "variant": "baseline",
+      "cache": "cold",
+      "longTasks": [
+        [
+          156.10000000149012,
+          645
+        ],
+        [
+          849.1000000014901,
+          101
+        ],
+        [
+          952.3000000007451,
+          414
+        ],
+        [
+          1496,
+          92
+        ]
+      ],
+      "packedStarted": 132.30000000074506,
+      "firstMountedDOM": 801.5,
+      "fullProjection": 1367.2000000029802,
+      "selected": 1528.800000000745,
+      "timeOrigin": 1794408286148.7,
+      "fetchStart": 0.5,
+      "connectStart": 0.5,
+      "connectEnd": 0.5,
+      "requestStart": 1.300000000745058,
+      "responseStart": 1.9000000022351742,
+      "responseEnd": 98.5,
+      "transferSize": 2842181,
+      "encodedBodySize": 2841881,
+      "paint": 840
+    },
+    {
+      "variant": "baseline",
+      "cache": "cold",
+      "longTasks": [
+        [
+          156.90000000223517,
+          664
+        ],
+        [
+          874.9000000022352,
+          104
+        ],
+        [
+          981.4000000022352,
+          404
+        ],
+        [
+          1519.6000000014901,
+          88
+        ]
+      ],
+      "packedStarted": 134.70000000298023,
+      "firstMountedDOM": 820.8000000007451,
+      "fullProjection": 1386.2000000029802,
+      "selected": 1549.300000000745,
+      "timeOrigin": 1794408287882.8,
+      "fetchStart": 0.4000000022351742,
+      "connectStart": 0.4000000022351742,
+      "connectEnd": 0.4000000022351742,
+      "requestStart": 1.4000000022351742,
+      "responseStart": 2,
+      "responseEnd": 103.40000000223517,
+      "transferSize": 2842181,
+      "encodedBodySize": 2841881,
+      "paint": 872
+    },
+    {
+      "variant": "final",
+      "cache": "cold",
+      "longTasks": [
+        [
+          173.30000000074506,
+          640
+        ],
+        [
+          853.6000000014901,
+          94
+        ],
+        [
+          950.6999999992549,
+          409
+        ],
+        [
+          1490.6000000014901,
+          91
+        ]
+      ],
+      "packedStarted": 149.5,
+      "firstMountedDOM": 813.6000000014901,
+      "fullProjection": 1360.199999999255,
+      "selected": 1524.1000000014901,
+      "timeOrigin": 1794408289632.1,
+      "fetchStart": 0.4000000022351742,
+      "connectStart": 0.4000000022351742,
+      "connectEnd": 0.4000000022351742,
+      "requestStart": 1.4000000022351742,
+      "responseStart": 2,
+      "responseEnd": 116.5,
+      "transferSize": 2844565,
+      "encodedBodySize": 2844265,
+      "paint": 856
+    },
+    {
+      "variant": "final",
+      "cache": "cold",
+      "longTasks": [
+        [
+          156.30000000074506,
+          639
+        ],
+        [
+          834.6000000014901,
+          93
+        ],
+        [
+          930.9000000022352,
+          400
+        ],
+        [
+          1461.6000000014901,
+          85
+        ]
+      ],
+      "packedStarted": 134.60000000149012,
+      "firstMountedDOM": 796,
+      "fullProjection": 1331.300000000745,
+      "selected": 1495.1000000014901,
+      "timeOrigin": 1794408291356.2,
+      "fetchStart": 0.4000000022351742,
+      "connectStart": 0.4000000022351742,
+      "connectEnd": 0.4000000022351742,
+      "requestStart": 1.4000000022351742,
+      "responseStart": 2.2000000029802322,
+      "responseEnd": 103.70000000298023,
+      "transferSize": 2844565,
+      "encodedBodySize": 2844265,
+      "paint": 832
+    },
+    {
+      "variant": "baseline",
+      "cache": "cold",
+      "longTasks": [
+        [
+          158.59999999776483,
+          649
+        ],
+        [
+          848.5,
+          96
+        ],
+        [
+          948.0999999977648,
+          399
+        ],
+        [
+          1488.5999999977648,
+          75
+        ]
+      ],
+      "packedStarted": 136.19999999925494,
+      "firstMountedDOM": 808.1999999992549,
+      "fullProjection": 1347.7999999970198,
+      "selected": 1519,
+      "timeOrigin": 1794408293055.5,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 1.3999999985098839,
+      "responseStart": 1.8999999985098839,
+      "responseEnd": 105.19999999925494,
+      "transferSize": 2842181,
+      "encodedBodySize": 2841881,
+      "paint": 848
+    },
+    {
+      "variant": "baseline",
+      "cache": "cold",
+      "longTasks": [
+        [
+          168.60000000149012,
+          659
+        ],
+        [
+          870.7000000029802,
+          98
+        ],
+        [
+          971.9000000022352,
+          404
+        ],
+        [
+          1504.2000000029802,
+          80
+        ]
+      ],
+      "packedStarted": 146,
+      "firstMountedDOM": 827.5,
+      "fullProjection": 1376.7000000029802,
+      "selected": 1535,
+      "timeOrigin": 1794408294779.7,
+      "fetchStart": 0.30000000074505806,
+      "connectStart": 0.30000000074505806,
+      "connectEnd": 0.30000000074505806,
+      "requestStart": 1.300000000745058,
+      "responseStart": 2,
+      "responseEnd": 113.20000000298023,
+      "transferSize": 2842181,
+      "encodedBodySize": 2841881,
+      "paint": 872
+    },
+    {
+      "variant": "final",
+      "cache": "cold",
+      "longTasks": [
+        [
+          156.10000000149012,
+          642
+        ],
+        [
+          837,
+          95
+        ],
+        [
+          934.7000000029802,
+          404
+        ],
+        [
+          1495.7000000029802,
+          93
+        ]
+      ],
+      "packedStarted": 132.30000000074506,
+      "firstMountedDOM": 798.3000000007451,
+      "fullProjection": 1339.1000000014901,
+      "selected": 1537.7000000029802,
+      "timeOrigin": 1794408296512.2,
+      "fetchStart": 0.4000000022351742,
+      "connectStart": 0.4000000022351742,
+      "connectEnd": 0.4000000022351742,
+      "requestStart": 1.5,
+      "responseStart": 2.100000001490116,
+      "responseEnd": 101.5,
+      "transferSize": 2844565,
+      "encodedBodySize": 2844265,
+      "paint": 840
+    },
+    {
+      "variant": "final",
+      "cache": "cold",
+      "longTasks": [
+        [
+          152.80000000074506,
+          651
+        ],
+        [
+          845.9000000022352,
+          99
+        ],
+        [
+          948,
+          407
+        ],
+        [
+          1486.4000000022352,
+          84
+        ]
+      ],
+      "packedStarted": 131.30000000074506,
+      "firstMountedDOM": 804,
+      "fullProjection": 1355.699999999255,
+      "selected": 1520.800000000745,
+      "timeOrigin": 1794408298252.5,
+      "fetchStart": 0.6000000014901161,
+      "connectStart": 0.6000000014901161,
+      "connectEnd": 0.6000000014901161,
+      "requestStart": 1.5,
+      "responseStart": 2.199999999254942,
+      "responseEnd": 100,
+      "transferSize": 2844565,
+      "encodedBodySize": 2844265,
+      "paint": 852
+    },
+    {
+      "variant": "baseline",
+      "cache": "cold",
+      "longTasks": [
+        [
+          160.09999999776483,
+          640
+        ],
+        [
+          840,
+          99
+        ],
+        [
+          942.1999999992549,
+          410
+        ],
+        [
+          1490.0999999977648,
+          73
+        ]
+      ],
+      "packedStarted": 137.59999999776483,
+      "firstMountedDOM": 800.1999999992549,
+      "fullProjection": 1352.2999999970198,
+      "selected": 1520.199999999255,
+      "timeOrigin": 1794408299977,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 1.2999999970197678,
+      "responseStart": 2,
+      "responseEnd": 105.39999999850988,
+      "transferSize": 2842181,
+      "encodedBodySize": 2841881,
+      "paint": 844
+    },
+    {
+      "variant": "baseline",
+      "cache": "cold",
+      "longTasks": [
+        [
+          158.69999999925494,
+          641
+        ],
+        [
+          845.9000000022352,
+          97
+        ],
+        [
+          945.6999999992549,
+          397
+        ],
+        [
+          1474.1000000014901,
+          83
+        ]
+      ],
+      "packedStarted": 136.40000000223517,
+      "firstMountedDOM": 800,
+      "fullProjection": 1343.6000000014901,
+      "selected": 1506.1000000014901,
+      "timeOrigin": 1794408301698,
+      "fetchStart": 0.4000000022351742,
+      "connectStart": 0.4000000022351742,
+      "connectEnd": 0.4000000022351742,
+      "requestStart": 1.4000000022351742,
+      "responseStart": 2,
+      "responseEnd": 104.90000000223517,
+      "transferSize": 2842181,
+      "encodedBodySize": 2841881,
+      "paint": 856
+    },
+    {
+      "variant": "final",
+      "cache": "cold",
+      "longTasks": [
+        [
+          155.69999999925494,
+          646
+        ],
+        [
+          843.6999999992549,
+          95
+        ],
+        [
+          941.5999999977648,
+          388
+        ],
+        [
+          1469,
+          90
+        ]
+      ],
+      "packedStarted": 133.59999999776483,
+      "firstMountedDOM": 801.8000000007451,
+      "fullProjection": 1330.5,
+      "selected": 1504.5999999977648,
+      "timeOrigin": 1794408303405.6,
+      "fetchStart": 0.5,
+      "connectStart": 0.5,
+      "connectEnd": 0.5,
+      "requestStart": 1.300000000745058,
+      "responseStart": 1.8999999985098839,
+      "responseEnd": 103.30000000074506,
+      "transferSize": 2844565,
+      "encodedBodySize": 2844265,
+      "paint": 848
+    },
+    {
+      "variant": "final",
+      "cache": "cold",
+      "longTasks": [
+        [
+          161.19999999925494,
+          642
+        ],
+        [
+          846.5999999977648,
+          110
+        ],
+        [
+          959.3999999985099,
+          375
+        ],
+        [
+          1472.300000000745,
+          75
+        ]
+      ],
+      "packedStarted": 138.30000000074506,
+      "firstMountedDOM": 803.6999999992549,
+      "fullProjection": 1335.300000000745,
+      "selected": 1503.699999999255,
+      "timeOrigin": 1794408305134,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 1.5999999977648258,
+      "responseStart": 2.399999998509884,
+      "responseEnd": 105.80000000074506,
+      "transferSize": 2844565,
+      "encodedBodySize": 2844265,
+      "paint": 852
+    },
+    {
+      "variant": "baseline",
+      "cache": "cold",
+      "longTasks": [
+        [
+          155.5,
+          657
+        ],
+        [
+          854.4000000022352,
+          102
+        ],
+        [
+          959,
+          411
+        ],
+        [
+          1510.1000000014901,
+          90
+        ]
+      ],
+      "packedStarted": 132.69999999925494,
+      "firstMountedDOM": 813.1999999992549,
+      "fullProjection": 1370.5,
+      "selected": 1544.300000000745,
+      "timeOrigin": 1794408306839.5,
+      "fetchStart": 0.5,
+      "connectStart": 0.5,
+      "connectEnd": 0.5,
+      "requestStart": 1.300000000745058,
+      "responseStart": 2.100000001490116,
+      "responseEnd": 101.40000000223517,
+      "transferSize": 2842181,
+      "encodedBodySize": 2841881,
+      "paint": 864
+    },
+    {
+      "variant": "baseline",
+      "cache": "cold",
+      "longTasks": [
+        [
+          159.10000000149012,
+          645
+        ],
+        [
+          844.4000000022352,
+          96
+        ],
+        [
+          942.9000000022352,
+          402
+        ],
+        [
+          1486.1000000014901,
+          74
+        ]
+      ],
+      "packedStarted": 137.20000000298023,
+      "firstMountedDOM": 804.6000000014901,
+      "fullProjection": 1345.6000000014901,
+      "selected": 1515.800000000745,
+      "timeOrigin": 1794408308594.7,
+      "fetchStart": 0.30000000074505806,
+      "connectStart": 0.30000000074505806,
+      "connectEnd": 0.30000000074505806,
+      "requestStart": 1.2000000029802322,
+      "responseStart": 2,
+      "responseEnd": 104,
+      "transferSize": 2842181,
+      "encodedBodySize": 2841881,
+      "paint": 840
+    },
+    {
+      "variant": "final",
+      "cache": "cold",
+      "longTasks": [
+        [
+          152.69999999925494,
+          658
+        ],
+        [
+          861.3999999985099,
+          99
+        ],
+        [
+          963.3999999985099,
+          431
+        ],
+        [
+          1522.5,
+          85
+        ]
+      ],
+      "packedStarted": 131.09999999776483,
+      "firstMountedDOM": 810.7999999970198,
+      "fullProjection": 1395,
+      "selected": 1556,
+      "timeOrigin": 1794408310308.9,
+      "fetchStart": 0.29999999701976776,
+      "connectStart": 0.29999999701976776,
+      "connectEnd": 0.29999999701976776,
+      "requestStart": 1.199999999254942,
+      "responseStart": 1.8999999985098839,
+      "responseEnd": 99.59999999776483,
+      "transferSize": 2844565,
+      "encodedBodySize": 2844265,
+      "paint": 860
+    },
+    {
+      "variant": "final",
+      "cache": "cold",
+      "longTasks": [
+        [
+          177.89999999850988,
+          674
+        ],
+        [
+          1159.5,
+          106
+        ],
+        [
+          1268.3999999985099,
+          410
+        ],
+        [
+          1678.800000000745,
+          88
+        ]
+      ],
+      "packedStarted": 151.19999999925494,
+      "firstMountedDOM": 852.3999999985099,
+      "selected": 958.0999999977648,
+      "fullProjection": 1678.800000000745,
+      "timeOrigin": 1794408312842.6,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 1.699999999254942,
+      "responseStart": 2.699999999254942,
+      "responseEnd": 114.5,
+      "transferSize": 2844565,
+      "encodedBodySize": 2844265,
+      "paint": 892
+    },
+    {
+      "variant": "baseline",
+      "cache": "cold",
+      "longTasks": [
+        [
+          155.89999999850988,
+          663
+        ],
+        [
+          870.1999999992549,
+          102
+        ],
+        [
+          975,
+          432
+        ],
+        [
+          1539.8999999985099,
+          90
+        ]
+      ],
+      "packedStarted": 134,
+      "firstMountedDOM": 819.3999999985099,
+      "fullProjection": 1407.6000000014901,
+      "selected": 1576.199999999255,
+      "timeOrigin": 1794408314754.3,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 1.5,
+      "responseStart": 2.100000001490116,
+      "responseEnd": 100.19999999925494,
+      "transferSize": 2842181,
+      "encodedBodySize": 2841881,
+      "paint": 864
+    },
+    {
+      "variant": "baseline",
+      "cache": "cold",
+      "longTasks": [
+        [
+          156.5,
+          682
+        ],
+        [
+          881.3000000007451,
+          100
+        ],
+        [
+          984.2000000029802,
+          428
+        ],
+        [
+          1542.800000000745,
+          93
+        ]
+      ],
+      "packedStarted": 133.5,
+      "firstMountedDOM": 839,
+      "fullProjection": 1412.300000000745,
+      "selected": 1580.7000000029802,
+      "timeOrigin": 1794408316535.6,
+      "fetchStart": 0.30000000074505806,
+      "connectStart": 0.30000000074505806,
+      "connectEnd": 0.30000000074505806,
+      "requestStart": 1.2000000029802322,
+      "responseStart": 1.7000000029802322,
+      "responseEnd": 100.30000000074506,
+      "transferSize": 2842181,
+      "encodedBodySize": 2841881,
+      "paint": 884
+    },
+    {
+      "variant": "final",
+      "cache": "cold",
+      "longTasks": [
+        [
+          154.30000000074506,
+          652
+        ],
+        [
+          845,
+          97
+        ],
+        [
+          945,
+          404
+        ],
+        [
+          1483.1000000014901,
+          88
+        ]
+      ],
+      "packedStarted": 131.10000000149012,
+      "firstMountedDOM": 806.3000000007451,
+      "fullProjection": 1349.300000000745,
+      "selected": 1518.800000000745,
+      "timeOrigin": 1794408318333.7,
+      "fetchStart": 0.5,
+      "connectStart": 0.5,
+      "connectEnd": 0.5,
+      "requestStart": 1.4000000022351742,
+      "responseStart": 2,
+      "responseEnd": 98.80000000074506,
+      "transferSize": 2844565,
+      "encodedBodySize": 2844265,
+      "paint": 852
+    },
+    {
+      "variant": "final",
+      "cache": "cold",
+      "longTasks": [
+        [
+          157.10000000149012,
+          668
+        ],
+        [
+          868.5,
+          101
+        ],
+        [
+          972.6999999992549,
+          416
+        ],
+        [
+          1520.1000000014901,
+          83
+        ]
+      ],
+      "packedStarted": 135.80000000074506,
+      "firstMountedDOM": 825.3000000007451,
+      "fullProjection": 1388.699999999255,
+      "selected": 1553.6000000014901,
+      "timeOrigin": 1794408320059.3,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 1.300000000745058,
+      "responseStart": 1.8999999985098839,
+      "responseEnd": 103.10000000149012,
+      "transferSize": 2844565,
+      "encodedBodySize": 2844265,
+      "paint": 876
+    },
+    {
+      "variant": "baseline",
+      "cache": "cold",
+      "longTasks": [
+        [
+          161.20000000298023,
+          646
+        ],
+        [
+          846,
+          99
+        ],
+        [
+          948.3000000007451,
+          403
+        ],
+        [
+          1494.2000000029802,
+          74
+        ]
+      ],
+      "packedStarted": 139.10000000149012,
+      "firstMountedDOM": 807.2000000029802,
+      "fullProjection": 1351.800000000745,
+      "selected": 1525.2000000029802,
+      "timeOrigin": 1794408321813.1,
+      "fetchStart": 0.4000000022351742,
+      "connectStart": 0.4000000022351742,
+      "connectEnd": 0.4000000022351742,
+      "requestStart": 1.300000000745058,
+      "responseStart": 2,
+      "responseEnd": 105.80000000074506,
+      "transferSize": 2842181,
+      "encodedBodySize": 2841881,
+      "paint": 856
+    },
+    {
+      "variant": "baseline",
+      "cache": "cold",
+      "longTasks": [
+        [
+          161.30000000074506,
+          647
+        ],
+        [
+          856.6000000014901,
+          97
+        ],
+        [
+          956.5,
+          413
+        ],
+        [
+          1510.1000000014901,
+          95
+        ]
+      ],
+      "packedStarted": 139.30000000074506,
+      "firstMountedDOM": 809.1000000014901,
+      "fullProjection": 1370.199999999255,
+      "selected": 1544.6000000014901,
+      "timeOrigin": 1794408323538.5,
+      "fetchStart": 0.4000000022351742,
+      "connectStart": 0.4000000022351742,
+      "connectEnd": 0.4000000022351742,
+      "requestStart": 1.300000000745058,
+      "responseStart": 1.9000000022351742,
+      "responseEnd": 105.10000000149012,
+      "transferSize": 2842181,
+      "encodedBodySize": 2841881,
+      "paint": 864
+    },
+    {
+      "variant": "final",
+      "cache": "cold",
+      "longTasks": [
+        [
+          161.60000000149012,
+          651
+        ],
+        [
+          852.3000000007451,
+          100
+        ],
+        [
+          957.9000000022352,
+          427
+        ],
+        [
+          1517.5,
+          90
+        ]
+      ],
+      "packedStarted": 140,
+      "firstMountedDOM": 813,
+      "fullProjection": 1385.199999999255,
+      "selected": 1552.5,
+      "timeOrigin": 1794408325287.6,
+      "fetchStart": 0.4000000022351742,
+      "connectStart": 0.4000000022351742,
+      "connectEnd": 0.4000000022351742,
+      "requestStart": 1.4000000022351742,
+      "responseStart": 2,
+      "responseEnd": 107.19999999925494,
+      "transferSize": 2844565,
+      "encodedBodySize": 2844265,
+      "paint": 848
+    },
+    {
+      "variant": "final",
+      "cache": "cold",
+      "longTasks": [
+        [
+          161.60000000149012,
+          648
+        ],
+        [
+          852.9000000022352,
+          114
+        ],
+        [
+          969.8000000007451,
+          376
+        ],
+        [
+          1482,
+          73
+        ]
+      ],
+      "packedStarted": 139.40000000223517,
+      "firstMountedDOM": 809.8000000007451,
+      "fullProjection": 1346.300000000745,
+      "selected": 1513.4000000022352,
+      "timeOrigin": 1794408327048.2,
+      "fetchStart": 0.5,
+      "connectStart": 0.5,
+      "connectEnd": 0.5,
+      "requestStart": 1.4000000022351742,
+      "responseStart": 2.100000001490116,
+      "responseEnd": 106.5,
+      "transferSize": 2844565,
+      "encodedBodySize": 2844265,
+      "paint": 852
+    },
+    {
+      "variant": "baseline",
+      "cache": "cold",
+      "longTasks": [
+        [
+          164.80000000074506,
+          640
+        ],
+        [
+          852.1999999992549,
+          100
+        ],
+        [
+          955.1999999992549,
+          401
+        ],
+        [
+          1485.4000000022352,
+          86
+        ]
+      ],
+      "packedStarted": 142.30000000074506,
+      "firstMountedDOM": 805.5,
+      "fullProjection": 1356.5,
+      "selected": 1519.699999999255,
+      "timeOrigin": 1794408328767.1,
+      "fetchStart": 0.5,
+      "connectStart": 0.5,
+      "connectEnd": 0.5,
+      "requestStart": 1.4000000022351742,
+      "responseStart": 2,
+      "responseEnd": 107.90000000223517,
+      "transferSize": 2842181,
+      "encodedBodySize": 2841881,
+      "paint": 852
+    },
+    {
+      "variant": "baseline",
+      "cache": "prime",
+      "longTasks": [
+        [
+          154.19999999925494,
+          663
+        ],
+        [
+          857.2999999970198,
+          96
+        ],
+        [
+          956.5,
+          404
+        ],
+        [
+          1505.699999999255,
+          76
+        ]
+      ],
+      "packedStarted": 142.39999999850988,
+      "firstMountedDOM": 817.8999999985099,
+      "fullProjection": 1360.5,
+      "selected": 1536,
+      "timeOrigin": 1794408330490.4,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 0.8999999985098839,
+      "responseStart": 0.8999999985098839,
+      "responseEnd": 98.59999999776483,
+      "transferSize": 0,
+      "encodedBodySize": 2841881,
+      "paint": 860
+    },
+    {
+      "variant": "final",
+      "cache": "prime",
+      "longTasks": [
+        [
+          184.79999999701977,
+          703
+        ],
+        [
+          1133.5999999977648,
+          104
+        ],
+        [
+          1240.199999999255,
+          420
+        ],
+        [
+          1661.0999999977648,
+          96
+        ]
+      ],
+      "packedStarted": 169.59999999776483,
+      "firstMountedDOM": 887.7999999970198,
+      "selected": 992.0999999977648,
+      "fullProjection": 1661.0999999977648,
+      "timeOrigin": 1794408333253.4,
+      "fetchStart": 0.5,
+      "connectStart": 0.5,
+      "connectEnd": 0.5,
+      "requestStart": 1.0999999977648258,
+      "responseStart": 1.199999999254942,
+      "responseEnd": 121.39999999850988,
+      "transferSize": 0,
+      "encodedBodySize": 2844265,
+      "paint": 932
+    },
+    {
+      "variant": "baseline",
+      "cache": "warm",
+      "longTasks": [
+        [
+          160.39999999850988,
+          698
+        ],
+        [
+          907.6999999992549,
+          101
+        ],
+        [
+          1012.3000000007451,
+          434
+        ],
+        [
+          1581.699999999255,
+          101
+        ]
+      ],
+      "packedStarted": 147.69999999925494,
+      "firstMountedDOM": 858.6999999992549,
+      "fullProjection": 1446.199999999255,
+      "selected": 1621.3999999985099,
+      "timeOrigin": 1794408335158.1,
+      "fetchStart": 0.5,
+      "connectStart": 0.5,
+      "connectEnd": 0.5,
+      "requestStart": 1,
+      "responseStart": 1,
+      "responseEnd": 99.5,
+      "transferSize": 0,
+      "encodedBodySize": 2841881,
+      "paint": 892
+    },
+    {
+      "variant": "final",
+      "cache": "warm",
+      "longTasks": [
+        [
+          155.30000000074506,
+          681
+        ],
+        [
+          877.5,
+          101
+        ],
+        [
+          981.6000000014901,
+          439
+        ],
+        [
+          1546.800000000745,
+          89
+        ]
+      ],
+      "packedStarted": 142.60000000149012,
+      "firstMountedDOM": 836.7000000029802,
+      "fullProjection": 1420.800000000745,
+      "selected": 1582.4000000022352,
+      "timeOrigin": 1794408336996.2,
+      "fetchStart": 0.4000000022351742,
+      "connectStart": 0.4000000022351742,
+      "connectEnd": 0.4000000022351742,
+      "requestStart": 0.9000000022351742,
+      "responseStart": 0.9000000022351742,
+      "responseEnd": 98.20000000298023,
+      "transferSize": 0,
+      "encodedBodySize": 2844265,
+      "paint": 872
+    },
+    {
+      "variant": "final",
+      "cache": "warm",
+      "longTasks": [
+        [
+          157.30000000074506,
+          646
+        ],
+        [
+          842.1999999992549,
+          101
+        ],
+        [
+          946.4000000022352,
+          430
+        ],
+        [
+          1511.6000000014901,
+          84
+        ]
+      ],
+      "packedStarted": 145.10000000149012,
+      "firstMountedDOM": 803.3000000007451,
+      "fullProjection": 1376.4000000022352,
+      "selected": 1543.800000000745,
+      "timeOrigin": 1794408338782.5,
+      "fetchStart": 0.30000000074505806,
+      "connectStart": 0.30000000074505806,
+      "connectEnd": 0.30000000074505806,
+      "requestStart": 1,
+      "responseStart": 1.1000000014901161,
+      "responseEnd": 98.30000000074506,
+      "transferSize": 0,
+      "encodedBodySize": 2844265,
+      "paint": 852
+    },
+    {
+      "variant": "baseline",
+      "cache": "warm",
+      "longTasks": [
+        [
+          156.69999999925494,
+          660
+        ],
+        [
+          858.5,
+          103
+        ],
+        [
+          965,
+          435
+        ],
+        [
+          1534.699999999255,
+          84
+        ]
+      ],
+      "packedStarted": 144.59999999776483,
+      "firstMountedDOM": 817.5,
+      "fullProjection": 1400.699999999255,
+      "selected": 1569,
+      "timeOrigin": 1794408340525.9,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 0.8999999985098839,
+      "responseStart": 0.8999999985098839,
+      "responseEnd": 99.59999999776483,
+      "transferSize": 0,
+      "encodedBodySize": 2841881,
+      "paint": 856
+    },
+    {
+      "variant": "baseline",
+      "cache": "warm",
+      "longTasks": [
+        [
+          162,
+          653
+        ],
+        [
+          855.3999999985099,
+          101
+        ],
+        [
+          959.6999999992549,
+          426
+        ],
+        [
+          1519.199999999255,
+          85
+        ]
+      ],
+      "packedStarted": 149.5,
+      "firstMountedDOM": 815.8000000007451,
+      "fullProjection": 1385.699999999255,
+      "selected": 1553.3999999985099,
+      "timeOrigin": 1794408342297.4,
+      "fetchStart": 0.5,
+      "connectStart": 0.5,
+      "connectEnd": 0.5,
+      "requestStart": 1.1000000014901161,
+      "responseStart": 1.1000000014901161,
+      "responseEnd": 104.30000000074506,
+      "transferSize": 0,
+      "encodedBodySize": 2841881,
+      "paint": 852
+    },
+    {
+      "variant": "final",
+      "cache": "warm",
+      "longTasks": [
+        [
+          160.5,
+          660
+        ],
+        [
+          862,
+          111
+        ],
+        [
+          975.8000000007451,
+          461
+        ],
+        [
+          1568.699999999255,
+          75
+        ]
+      ],
+      "packedStarted": 148.39999999850988,
+      "firstMountedDOM": 821.1000000014901,
+      "fullProjection": 1437.199999999255,
+      "selected": 1600.5,
+      "timeOrigin": 1794408344052.3,
+      "fetchStart": 0.30000000074505806,
+      "connectStart": 0.30000000074505806,
+      "connectEnd": 0.30000000074505806,
+      "requestStart": 0.8999999985098839,
+      "responseStart": 0.8999999985098839,
+      "responseEnd": 103.69999999925494,
+      "transferSize": 0,
+      "encodedBodySize": 2844265,
+      "paint": 864
+    },
+    {
+      "variant": "final",
+      "cache": "warm",
+      "longTasks": [
+        [
+          166.60000000149012,
+          662
+        ],
+        [
+          868.8000000007451,
+          103
+        ],
+        [
+          974.3999999985099,
+          442
+        ],
+        [
+          1548.699999999255,
+          410
+        ]
+      ],
+      "packedStarted": 154.5,
+      "firstMountedDOM": 828.6999999992549,
+      "fullProjection": 1416.5,
+      "selected": 1902.3999999985099,
+      "timeOrigin": 1794408345856.7,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 1,
+      "responseStart": 1.1000000014901161,
+      "responseEnd": 109,
+      "transferSize": 0,
+      "encodedBodySize": 2844265,
+      "paint": 876
+    },
+    {
+      "variant": "baseline",
+      "cache": "warm",
+      "longTasks": [
+        [
+          80.30000000074506,
+          660
+        ],
+        [
+          1068.199999999255,
+          96
+        ],
+        [
+          1166.5999999977648,
+          418
+        ],
+        [
+          1585.199999999255,
+          87
+        ]
+      ],
+      "packedStarted": 67.19999999925494,
+      "firstMountedDOM": 740.3999999985099,
+      "selected": 836.8000000007451,
+      "fullProjection": 1585.199999999255,
+      "timeOrigin": 1794408347992.6,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 1,
+      "responseStart": 1,
+      "responseEnd": 21.800000000745058,
+      "transferSize": 0,
+      "encodedBodySize": 2841881,
+      "paint": 792
+    },
+    {
+      "variant": "baseline",
+      "cache": "warm",
+      "longTasks": [
+        [
+          160.60000000149012,
+          668
+        ],
+        [
+          876.3000000007451,
+          103
+        ],
+        [
+          982.6000000014901,
+          431
+        ],
+        [
+          1537.800000000745,
+          94
+        ]
+      ],
+      "packedStarted": 148.19999999925494,
+      "firstMountedDOM": 829.1999999992549,
+      "fullProjection": 1414.5,
+      "selected": 1575.1000000014901,
+      "timeOrigin": 1794408349803.6,
+      "fetchStart": 0.4000000022351742,
+      "connectStart": 0.4000000022351742,
+      "connectEnd": 0.4000000022351742,
+      "requestStart": 1,
+      "responseStart": 1,
+      "responseEnd": 100.19999999925494,
+      "transferSize": 0,
+      "encodedBodySize": 2841881,
+      "paint": 864
+    },
+    {
+      "variant": "final",
+      "cache": "warm",
+      "longTasks": [
+        [
+          157.89999999850988,
+          636
+        ],
+        [
+          839.5999999977648,
+          100
+        ],
+        [
+          942.3000000007451,
+          421
+        ],
+        [
+          1498.3999999985099,
+          82
+        ]
+      ],
+      "packedStarted": 145.5,
+      "firstMountedDOM": 794,
+      "fullProjection": 1363.300000000745,
+      "selected": 1533.3999999985099,
+      "timeOrigin": 1794408351590.6,
+      "fetchStart": 0.5,
+      "connectStart": 0.5,
+      "connectEnd": 0.5,
+      "requestStart": 1.199999999254942,
+      "responseStart": 2,
+      "responseEnd": 100.80000000074506,
+      "transferSize": 300,
+      "encodedBodySize": 2844265,
+      "paint": 844
+    },
+    {
+      "variant": "final",
+      "cache": "warm",
+      "longTasks": [
+        [
+          159.30000000074506,
+          665
+        ],
+        [
+          871.3999999985099,
+          118
+        ],
+        [
+          993.1999999992549,
+          431
+        ],
+        [
+          1555.699999999255,
+          89
+        ]
+      ],
+      "packedStarted": 147.19999999925494,
+      "firstMountedDOM": 825,
+      "fullProjection": 1424.5,
+      "selected": 1594.300000000745,
+      "timeOrigin": 1794408353332.3,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 1,
+      "responseStart": 1,
+      "responseEnd": 101.10000000149012,
+      "transferSize": 0,
+      "encodedBodySize": 2844265,
+      "paint": 868
+    },
+    {
+      "variant": "baseline",
+      "cache": "warm",
+      "longTasks": [
+        [
+          166.30000000074506,
+          663
+        ],
+        [
+          870.1000000014901,
+          99
+        ],
+        [
+          972.1999999992549,
+          399
+        ],
+        [
+          1531.5,
+          95
+        ]
+      ],
+      "packedStarted": 152.89999999850988,
+      "firstMountedDOM": 829.5,
+      "fullProjection": 1371.8999999985099,
+      "selected": 1564.8999999985099,
+      "timeOrigin": 1794408355136.7,
+      "fetchStart": 0.30000000074505806,
+      "connectStart": 0.30000000074505806,
+      "connectEnd": 0.30000000074505806,
+      "requestStart": 0.8999999985098839,
+      "responseStart": 0.8999999985098839,
+      "responseEnd": 102.80000000074506,
+      "transferSize": 0,
+      "encodedBodySize": 2841881,
+      "paint": 880
+    },
+    {
+      "variant": "baseline",
+      "cache": "warm",
+      "longTasks": [
+        [
+          164.10000000149012,
+          641
+        ],
+        [
+          845,
+          98
+        ],
+        [
+          946.6000000014901,
+          404
+        ],
+        [
+          1492.300000000745,
+          74
+        ]
+      ],
+      "packedStarted": 151.5,
+      "firstMountedDOM": 805.3999999985099,
+      "fullProjection": 1351.3999999985099,
+      "selected": 1522.800000000745,
+      "timeOrigin": 1794408356904.3,
+      "fetchStart": 0.30000000074505806,
+      "connectStart": 0.30000000074505806,
+      "connectEnd": 0.30000000074505806,
+      "requestStart": 0.8999999985098839,
+      "responseStart": 0.8999999985098839,
+      "responseEnd": 102.89999999850988,
+      "transferSize": 0,
+      "encodedBodySize": 2841881,
+      "paint": 844
+    },
+    {
+      "variant": "final",
+      "cache": "warm",
+      "longTasks": [
+        [
+          156.79999999701977,
+          628
+        ],
+        [
+          833.6999999992549,
+          101
+        ],
+        [
+          937.5999999977648,
+          423
+        ],
+        [
+          1492.5,
+          76
+        ]
+      ],
+      "packedStarted": 144.69999999925494,
+      "firstMountedDOM": 785.0999999977648,
+      "fullProjection": 1361.199999999255,
+      "selected": 1524.5,
+      "timeOrigin": 1794408358636.4,
+      "fetchStart": 0.5,
+      "connectStart": 0.5,
+      "connectEnd": 0.5,
+      "requestStart": 0.8999999985098839,
+      "responseStart": 0.8999999985098839,
+      "responseEnd": 100,
+      "transferSize": 0,
+      "encodedBodySize": 2844265,
+      "paint": 828
+    },
+    {
+      "variant": "final",
+      "cache": "warm",
+      "longTasks": [
+        [
+          155.40000000223517,
+          664
+        ],
+        [
+          860.3000000007451,
+          98
+        ],
+        [
+          961,
+          415
+        ],
+        [
+          1503.4000000022352,
+          75
+        ]
+      ],
+      "packedStarted": 142.70000000298023,
+      "firstMountedDOM": 820.2000000029802,
+      "fullProjection": 1376.300000000745,
+      "selected": 1535.1000000014901,
+      "timeOrigin": 1794408360359.7,
+      "fetchStart": 0.4000000022351742,
+      "connectStart": 0.4000000022351742,
+      "connectEnd": 0.4000000022351742,
+      "requestStart": 0.8000000007450581,
+      "responseStart": 0.8000000007450581,
+      "responseEnd": 98.30000000074506,
+      "transferSize": 0,
+      "encodedBodySize": 2844265,
+      "paint": 856
+    },
+    {
+      "variant": "baseline",
+      "cache": "warm",
+      "longTasks": [
+        [
+          156.69999999925494,
+          645
+        ],
+        [
+          842.6999999992549,
+          97
+        ],
+        [
+          942.8000000007451,
+          396
+        ],
+        [
+          1474.5,
+          116
+        ]
+      ],
+      "packedStarted": 144.69999999925494,
+      "firstMountedDOM": 802.0999999977648,
+      "fullProjection": 1339.5,
+      "selected": 1520.5,
+      "timeOrigin": 1794408362094.6,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 0.8999999985098839,
+      "responseStart": 0.8999999985098839,
+      "responseEnd": 99.80000000074506,
+      "transferSize": 0,
+      "encodedBodySize": 2841881,
+      "paint": 836
+    },
+    {
+      "variant": "baseline",
+      "cache": "warm",
+      "longTasks": [
+        [
+          163.5,
+          666
+        ],
+        [
+          871.6000000014901,
+          97
+        ],
+        [
+          971.5,
+          408
+        ],
+        [
+          1515.5,
+          74
+        ]
+      ],
+      "packedStarted": 151.10000000149012,
+      "firstMountedDOM": 829.7000000029802,
+      "fullProjection": 1380.300000000745,
+      "selected": 1544.5,
+      "timeOrigin": 1794408363840.7,
+      "fetchStart": 0.30000000074505806,
+      "connectStart": 0.30000000074505806,
+      "connectEnd": 0.30000000074505806,
+      "requestStart": 0.9000000022351742,
+      "responseStart": 0.9000000022351742,
+      "responseEnd": 103.70000000298023,
+      "transferSize": 0,
+      "encodedBodySize": 2841881,
+      "paint": 876
+    },
+    {
+      "variant": "final",
+      "cache": "warm",
+      "longTasks": [
+        [
+          155,
+          635
+        ],
+        [
+          835.6999999992549,
+          98
+        ],
+        [
+          936.1999999992549,
+          439
+        ],
+        [
+          1501.5999999977648,
+          81
+        ]
+      ],
+      "packedStarted": 142.80000000074506,
+      "firstMountedDOM": 790.0999999977648,
+      "fullProjection": 1375.699999999255,
+      "selected": 1531,
+      "timeOrigin": 1794408365591.2,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 1,
+      "responseStart": 1,
+      "responseEnd": 98.39999999850988,
+      "transferSize": 0,
+      "encodedBodySize": 2844265,
+      "paint": 824
+    },
+    {
+      "variant": "final",
+      "cache": "warm",
+      "longTasks": [
+        [
+          156.30000000074506,
+          633
+        ],
+        [
+          828.8000000007451,
+          98
+        ],
+        [
+          929.0999999977648,
+          410
+        ],
+        [
+          1485.199999999255,
+          69
+        ]
+      ],
+      "packedStarted": 144.30000000074506,
+      "firstMountedDOM": 789.5,
+      "fullProjection": 1339.0999999977648,
+      "selected": 1513,
+      "timeOrigin": 1794408367323.5,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 1,
+      "responseStart": 1,
+      "responseEnd": 98,
+      "transferSize": 0,
+      "encodedBodySize": 2844265,
+      "paint": 824
+    },
+    {
+      "variant": "baseline",
+      "cache": "warm",
+      "longTasks": [
+        [
+          152.30000000074506,
+          645
+        ],
+        [
+          838.5,
+          99
+        ],
+        [
+          940.6999999992549,
+          393
+        ],
+        [
+          1458.3999999985099,
+          376
+        ]
+      ],
+      "packedStarted": 140,
+      "firstMountedDOM": 797.8999999985099,
+      "fullProjection": 1334.5,
+      "selected": 1779.300000000745,
+      "timeOrigin": 1794408369033.4,
+      "fetchStart": 0.5,
+      "connectStart": 0.5,
+      "connectEnd": 0.5,
+      "requestStart": 1,
+      "responseStart": 1,
+      "responseEnd": 95.19999999925494,
+      "transferSize": 0,
+      "encodedBodySize": 2841881,
+      "paint": 832
+    },
+    {
+      "variant": "baseline",
+      "cache": "warm",
+      "longTasks": [
+        [
+          82,
+          685
+        ],
+        [
+          1055.5999999977648,
+          97
+        ],
+        [
+          1155,
+          398
+        ],
+        [
+          1553.0999999977648,
+          89
+        ]
+      ],
+      "packedStarted": 67.59999999776483,
+      "firstMountedDOM": 767.7999999970198,
+      "selected": 861.8999999985099,
+      "fullProjection": 1553.0999999977648,
+      "timeOrigin": 1794408371047,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 0.8999999985098839,
+      "responseStart": 1,
+      "responseEnd": 20.399999998509884,
+      "transferSize": 0,
+      "encodedBodySize": 2841881,
+      "paint": 800
+    },
+    {
+      "variant": "final",
+      "cache": "warm",
+      "longTasks": [
+        [
+          167.29999999701977,
+          689
+        ],
+        [
+          897.8999999985099,
+          108
+        ],
+        [
+          1009.3999999985099,
+          392
+        ],
+        [
+          1530.699999999255,
+          81
+        ]
+      ],
+      "packedStarted": 154.79999999701977,
+      "firstMountedDOM": 857.1999999992549,
+      "fullProjection": 1401.7999999970198,
+      "selected": 1564.699999999255,
+      "timeOrigin": 1794408372833.4,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 1,
+      "responseStart": 1,
+      "responseEnd": 103.39999999850988,
+      "transferSize": 0,
+      "encodedBodySize": 2844265,
+      "paint": 900
+    },
+    {
+      "variant": "final",
+      "cache": "warm",
+      "longTasks": [
+        [
+          163.09999999776483,
+          651
+        ],
+        [
+          862.5,
+          98
+        ],
+        [
+          962.8999999985099,
+          421
+        ],
+        [
+          1507.5999999977648,
+          92
+        ]
+      ],
+      "packedStarted": 150.5,
+      "firstMountedDOM": 814.6999999992549,
+      "fullProjection": 1384.2999999970198,
+      "selected": 1542.5999999977648,
+      "timeOrigin": 1794408374609.4,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 0.8999999985098839,
+      "responseStart": 0.8999999985098839,
+      "responseEnd": 103.59999999776483,
+      "transferSize": 0,
+      "encodedBodySize": 2844265,
+      "paint": 856
+    },
+    {
+      "variant": "baseline",
+      "cache": "warm",
+      "longTasks": [
+        [
+          156.40000000223517,
+          654
+        ],
+        [
+          849.6000000014901,
+          98
+        ],
+        [
+          950.3000000007451,
+          392
+        ],
+        [
+          1474.5,
+          104
+        ]
+      ],
+      "packedStarted": 143.40000000223517,
+      "firstMountedDOM": 811.1999999992549,
+      "fullProjection": 1342.4000000022352,
+      "selected": 1511.9000000022352,
+      "timeOrigin": 1794408376358,
+      "fetchStart": 0.4000000022351742,
+      "connectStart": 0.4000000022351742,
+      "connectEnd": 0.4000000022351742,
+      "requestStart": 0.9000000022351742,
+      "responseStart": 0.9000000022351742,
+      "responseEnd": 97.40000000223517,
+      "transferSize": 0,
+      "encodedBodySize": 2841881,
+      "paint": 856
+    },
+    {
+      "variant": "baseline",
+      "cache": "warm",
+      "longTasks": [
+        [
+          158.80000000074506,
+          654
+        ],
+        [
+          855.0999999977648,
+          103
+        ],
+        [
+          960.5999999977648,
+          458
+        ],
+        [
+          1550.800000000745,
+          86
+        ]
+      ],
+      "packedStarted": 146.69999999925494,
+      "firstMountedDOM": 812.8000000007451,
+      "fullProjection": 1418.5999999977648,
+      "selected": 1582.800000000745,
+      "timeOrigin": 1794408378082.5,
+      "fetchStart": 0.30000000074505806,
+      "connectStart": 0.30000000074505806,
+      "connectEnd": 0.30000000074505806,
+      "requestStart": 0.8999999985098839,
+      "responseStart": 0.8999999985098839,
+      "responseEnd": 101.69999999925494,
+      "transferSize": 0,
+      "encodedBodySize": 2841881,
+      "paint": 848
+    },
+    {
+      "variant": "final",
+      "cache": "warm",
+      "longTasks": [
+        [
+          160.09999999776483,
+          636
+        ],
+        [
+          837.8000000007451,
+          96
+        ],
+        [
+          936.8999999985099,
+          431
+        ],
+        [
+          1494.199999999255,
+          75
+        ]
+      ],
+      "packedStarted": 148.19999999925494,
+      "firstMountedDOM": 796.8999999985099,
+      "fullProjection": 1368.800000000745,
+      "selected": 1526.300000000745,
+      "timeOrigin": 1794408379866.7,
+      "fetchStart": 0.5,
+      "connectStart": 0.5,
+      "connectEnd": 0.5,
+      "requestStart": 1.0999999977648258,
+      "responseStart": 1.8999999985098839,
+      "responseEnd": 102.39999999850988,
+      "transferSize": 300,
+      "encodedBodySize": 2844265,
+      "paint": 832
+    },
+    {
+      "variant": "final",
+      "cache": "warm",
+      "longTasks": [
+        [
+          155.19999999925494,
+          646
+        ],
+        [
+          842.1999999992549,
+          119
+        ],
+        [
+          963.6999999992549,
+          418
+        ],
+        [
+          1505.2999999970198,
+          75
+        ]
+      ],
+      "packedStarted": 143.5,
+      "firstMountedDOM": 802.0999999977648,
+      "fullProjection": 1381.8999999985099,
+      "selected": 1537.199999999255,
+      "timeOrigin": 1794408381591.4,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 0.8999999985098839,
+      "responseStart": 0.8999999985098839,
+      "responseEnd": 98.39999999850988,
+      "transferSize": 0,
+      "encodedBodySize": 2844265,
+      "paint": 840
+    },
+    {
+      "variant": "baseline",
+      "cache": "warm",
+      "longTasks": [
+        [
+          165.60000000149012,
+          656
+        ],
+        [
+          861.2000000029802,
+          97
+        ],
+        [
+          960.8000000007451,
+          385
+        ],
+        [
+          1476.6000000014901,
+          98
+        ]
+      ],
+      "packedStarted": 153,
+      "firstMountedDOM": 821.5,
+      "fullProjection": 1346.5,
+      "selected": 1511.2000000029802,
+      "timeOrigin": 1794408383331.3,
+      "fetchStart": 0.4000000022351742,
+      "connectStart": 0.4000000022351742,
+      "connectEnd": 0.4000000022351742,
+      "requestStart": 0.9000000022351742,
+      "responseStart": 0.9000000022351742,
+      "responseEnd": 102.30000000074506,
+      "transferSize": 0,
+      "encodedBodySize": 2841881,
+      "paint": 868
+    },
+    {
+      "variant": "baseline",
+      "cache": "warm",
+      "longTasks": [
+        [
+          158.5,
+          637
+        ],
+        [
+          837.6999999992549,
+          105
+        ],
+        [
+          945.6999999992549,
+          397
+        ],
+        [
+          1465.1000000014901,
+          85
+        ]
+      ],
+      "packedStarted": 146.40000000223517,
+      "firstMountedDOM": 796.3000000007451,
+      "fullProjection": 1343,
+      "selected": 1496.699999999255,
+      "timeOrigin": 1794408385052,
+      "fetchStart": 0.4000000022351742,
+      "connectStart": 0.4000000022351742,
+      "connectEnd": 0.4000000022351742,
+      "requestStart": 1,
+      "responseStart": 1,
+      "responseEnd": 99.19999999925494,
+      "transferSize": 0,
+      "encodedBodySize": 2841881,
+      "paint": 844
+    },
+    {
+      "variant": "final",
+      "cache": "warm",
+      "longTasks": [
+        [
+          156.79999999701977,
+          658
+        ],
+        [
+          853.7999999970198,
+          96
+        ],
+        [
+          953.0999999977648,
+          408
+        ],
+        [
+          1490,
+          92
+        ]
+      ],
+      "packedStarted": 144.09999999776483,
+      "firstMountedDOM": 814.8999999985099,
+      "fullProjection": 1361.7999999970198,
+      "selected": 1524.3999999985099,
+      "timeOrigin": 1794408386751.5,
+      "fetchStart": 0.5,
+      "connectStart": 0.5,
+      "connectEnd": 0.5,
+      "requestStart": 1.0999999977648258,
+      "responseStart": 1.0999999977648258,
+      "responseEnd": 96.19999999925494,
+      "transferSize": 0,
+      "encodedBodySize": 2844265,
+      "paint": 864
+    },
+    {
+      "variant": "final",
+      "cache": "warm",
+      "longTasks": [
+        [
+          153.19999999925494,
+          639
+        ],
+        [
+          832.1999999992549,
+          95
+        ],
+        [
+          930.1999999992549,
+          394
+        ],
+        [
+          1464.300000000745,
+          84
+        ]
+      ],
+      "packedStarted": 141.10000000149012,
+      "firstMountedDOM": 792.6999999992549,
+      "fullProjection": 1324.800000000745,
+      "selected": 1498.300000000745,
+      "timeOrigin": 1794408388480.9,
+      "fetchStart": 0.5,
+      "connectStart": 0.5,
+      "connectEnd": 0.5,
+      "requestStart": 1,
+      "responseStart": 1,
+      "responseEnd": 94.89999999850988,
+      "transferSize": 0,
+      "encodedBodySize": 2844265,
+      "paint": 832
+    },
+    {
+      "variant": "baseline",
+      "cache": "warm",
+      "longTasks": [
+        [
+          156.09999999776483,
+          779
+        ],
+        [
+          976.5,
+          94
+        ],
+        [
+          1073.3999999985099,
+          394
+        ],
+        [
+          1615.699999999255,
+          271
+        ]
+      ],
+      "packedStarted": 143.79999999701977,
+      "firstMountedDOM": 935.6999999992549,
+      "fullProjection": 1467.5999999977648,
+      "selected": 1841.8999999985099,
+      "timeOrigin": 1794408390190.4,
+      "fetchStart": 0.3999999985098839,
+      "connectStart": 0.3999999985098839,
+      "connectEnd": 0.3999999985098839,
+      "requestStart": 0.8999999985098839,
+      "responseStart": 0.8999999985098839,
+      "responseEnd": 97.09999999776483,
+      "transferSize": 0,
+      "encodedBodySize": 2841881,
+      "paint": 972
+    },
+    {
+      "variant": "baseline",
+      "cache": "warm",
+      "longTasks": [
+        [
+          79.70000000298023,
+          688
+        ],
+        [
+          1042.2000000029802,
+          89
+        ],
+        [
+          1133.300000000745,
+          406
+        ],
+        [
+          1539.300000000745,
+          93
+        ]
+      ],
+      "packedStarted": 66.40000000223517,
+      "firstMountedDOM": 768.4000000022352,
+      "selected": 864.1000000014901,
+      "fullProjection": 1539.300000000745,
+      "timeOrigin": 1794408392264.3,
+      "fetchStart": 0.4000000022351742,
+      "connectStart": 0.4000000022351742,
+      "connectEnd": 0.4000000022351742,
+      "requestStart": 1,
+      "responseStart": 1,
+      "responseEnd": 19.800000000745058,
+      "transferSize": 0,
+      "encodedBodySize": 2841881,
+      "paint": 816
+    },
+    {
+      "variant": "final",
+      "cache": "warm",
+      "longTasks": [
+        [
+          84.30000000074506,
+          656
+        ],
+        [
+          787.3000000007451,
+          105
+        ],
+        [
+          895.1000000014901,
+          461
+        ],
+        [
+          1473,
+          87
+        ]
+      ],
+      "packedStarted": 71.40000000223517,
+      "firstMountedDOM": 740.8000000007451,
+      "fullProjection": 1356.4000000022352,
+      "selected": 1504.199999999255,
+      "timeOrigin": 1794408394040.6,
+      "fetchStart": 0.5,
+      "connectStart": 0.5,
+      "connectEnd": 0.5,
+      "requestStart": 1.1000000014901161,
+      "responseStart": 1.1000000014901161,
+      "responseEnd": 22.699999999254942,
+      "transferSize": 0,
+      "encodedBodySize": 2844265,
+      "paint": 788
+    },
+    {
+      "variant": "final",
+      "cache": "warm",
+      "longTasks": [
+        [
+          165.59999999776483,
+          641
+        ],
+        [
+          846.5999999977648,
+          95
+        ],
+        [
+          944.3999999985099,
+          405
+        ],
+        [
+          1478.8999999985099,
+          95
+        ]
+      ],
+      "packedStarted": 152.39999999850988,
+      "firstMountedDOM": 806.8999999985099,
+      "fullProjection": 1349.3999999985099,
+      "selected": 1514.300000000745,
+      "timeOrigin": 1794408395756.1,
+      "fetchStart": 0.5,
+      "connectStart": 0.5,
+      "connectEnd": 0.5,
+      "requestStart": 1,
+      "responseStart": 1.0999999977648258,
+      "responseEnd": 103.19999999925494,
+      "transferSize": 0,
+      "encodedBodySize": 2844265,
+      "paint": 840
+    },
+    {
+      "variant": "baseline",
+      "cache": "warm",
+      "longTasks": [
+        [
+          157.19999999925494,
+          628
+        ],
+        [
+          823.0999999977648,
+          94
+        ],
+        [
+          919.8999999985099,
+          388
+        ],
+        [
+          1445.5,
+          71
+        ]
+      ],
+      "packedStarted": 144.80000000074506,
+      "firstMountedDOM": 785.1999999992549,
+      "fullProjection": 1308.300000000745,
+      "selected": 1473.699999999255,
+      "timeOrigin": 1794408397475.6,
+      "fetchStart": 0.30000000074505806,
+      "connectStart": 0.30000000074505806,
+      "connectEnd": 0.30000000074505806,
+      "requestStart": 0.8999999985098839,
+      "responseStart": 0.8999999985098839,
+      "responseEnd": 99.19999999925494,
+      "transferSize": 0,
+      "encodedBodySize": 2841881,
+      "paint": 820
+    },
+    {
+      "variant": "baseline",
+      "cache": "warm",
+      "longTasks": [
+        [
+          156.10000000149012,
+          630
+        ],
+        [
+          832.7000000029802,
+          97
+        ],
+        [
+          932.5,
+          386
+        ],
+        [
+          1443.4000000022352,
+          83
+        ]
+      ],
+      "packedStarted": 144.20000000298023,
+      "firstMountedDOM": 786.9000000022352,
+      "fullProjection": 1319,
+      "selected": 1474.5,
+      "timeOrigin": 1794408399153.3,
+      "fetchStart": 0.4000000022351742,
+      "connectStart": 0.4000000022351742,
+      "connectEnd": 0.4000000022351742,
+      "requestStart": 0.9000000022351742,
+      "responseStart": 0.9000000022351742,
+      "responseEnd": 97.90000000223517,
+      "transferSize": 0,
+      "encodedBodySize": 2841881,
+      "paint": 828
+    },
+    {
+      "variant": "final",
+      "cache": "warm",
+      "longTasks": [
+        [
+          163.40000000223517,
+          659
+        ],
+        [
+          862.6000000014901,
+          97
+        ],
+        [
+          962.6000000014901,
+          382
+        ],
+        [
+          1481.9000000022352,
+          93
+        ]
+      ],
+      "packedStarted": 149.60000000149012,
+      "firstMountedDOM": 823.1000000014901,
+      "fullProjection": 1344.6000000014901,
+      "selected": 1518,
+      "timeOrigin": 1794408400836.7,
+      "fetchStart": 0.30000000074505806,
+      "connectStart": 0.30000000074505806,
+      "connectEnd": 0.30000000074505806,
+      "requestStart": 0.9000000022351742,
+      "responseStart": 1,
+      "responseEnd": 100,
+      "transferSize": 0,
+      "encodedBodySize": 2844265,
+      "paint": 860
+    },
+    {
+      "variant": "final",
+      "cache": "warm",
+      "longTasks": [
+        [
+          155.80000000074506,
+          634
+        ],
+        [
+          829.1000000014901,
+          102
+        ],
+        [
+          934.3000000007451,
+          368
+        ],
+        [
+          1445,
+          77
+        ]
+      ],
+      "packedStarted": 143,
+      "firstMountedDOM": 789.8999999985099,
+      "fullProjection": 1303.199999999255,
+      "selected": 1477.699999999255,
+      "timeOrigin": 1794408402559.3,
+      "fetchStart": 0.5,
+      "connectStart": 0.5,
+      "connectEnd": 0.5,
+      "requestStart": 1,
+      "responseStart": 1.1000000014901161,
+      "responseEnd": 95.89999999850988,
+      "transferSize": 0,
+      "encodedBodySize": 2844265,
+      "paint": 836
+    },
+    {
+      "variant": "baseline",
+      "cache": "warm",
+      "longTasks": [
+        [
+          80.90000000223517,
+          680
+        ],
+        [
+          960.1999999992549,
+          98
+        ],
+        [
+          1060.5,
+          435
+        ],
+        [
+          1496.199999999255,
+          91
+        ]
+      ],
+      "packedStarted": 68.10000000149012,
+      "firstMountedDOM": 760.6999999992549,
+      "selected": 860.5,
+      "fullProjection": 1496.199999999255,
+      "timeOrigin": 1794408404437.5,
+      "fetchStart": 0.4000000022351742,
+      "connectStart": 0.4000000022351742,
+      "connectEnd": 0.4000000022351742,
+      "requestStart": 0.8000000007450581,
+      "responseStart": 0.9000000022351742,
+      "responseEnd": 18.600000001490116,
+      "transferSize": 0,
+      "encodedBodySize": 2841881,
+      "paint": 808
+    }
+  ],
+  "startupSelectionSummaryMs": {
+    "cold": {
+      "baseline": {
+        "samples": 20,
+        "median": 1519.949999999255,
+        "p95": 1580.7000000029802,
+        "max": 5258.60000000149,
+        "sampleSD": 836.6203499798934
+      },
+      "final": {
+        "samples": 20,
+        "median": 1518.300000000745,
+        "p95": 1564.199999999255,
+        "max": 1704.6000000014901,
+        "sampleSD": 155.57633902141762
+      }
+    },
+    "warm": {
+      "baseline": {
+        "samples": 20,
+        "median": 1521.6500000003725,
+        "p95": 1779.300000000745,
+        "max": 1841.8999999985099,
+        "sampleSD": 307.46406118598185
+      },
+      "final": {
+        "samples": 20,
+        "median": 1532.199999999255,
+        "p95": 1600.5,
+        "max": 1902.3999999985099,
+        "sampleSD": 87.77383901682798
+      }
+    }
+  },
+  "slowLoopbackServerRelativeMs": {
+    "accepted": -49735.977294921875,
+    "parsed": 1.523193359375,
+    "headers": 3254.522216796875,
+    "finished": 3257.52294921875
+  },
+  "sustainedAuthoring": [
+    {
+      "variant": "baseline",
+      "samples": [
+        {
+          "phase": "start",
+          "usedSize": 51000780,
+          "revision": 0,
+          "history": {
+            "undo": 0,
+            "redo": 0
+          },
+          "label": "Supplied 0"
+        },
+        {
+          "phase": "batch 1",
+          "usedSize": 55690088,
+          "revision": 44,
+          "history": {
+            "undo": 40,
+            "redo": 0
+          },
+          "label": "Session label 29"
+        },
+        {
+          "phase": "batch 2",
+          "usedSize": 56453808,
+          "revision": 88,
+          "history": {
+            "undo": 64,
+            "redo": 0
+          },
+          "label": "Session label 59"
+        },
+        {
+          "phase": "batch 3",
+          "usedSize": 56791196,
+          "revision": 132,
+          "history": {
+            "undo": 64,
+            "redo": 0
+          },
+          "label": "Session label 89"
+        },
+        {
+          "phase": "batch 4",
+          "usedSize": 57090404,
+          "revision": 176,
+          "history": {
+            "undo": 64,
+            "redo": 0
+          },
+          "label": "Session label 119"
+        },
+        {
+          "phase": "batch 5",
+          "usedSize": 57145216,
+          "revision": 220,
+          "history": {
+            "undo": 64,
+            "redo": 0
+          },
+          "label": "Session label 149"
+        },
+        {
+          "phase": "reopen",
+          "usedSize": 55636000,
+          "revision": 223,
+          "history": {
+            "undo": 0,
+            "redo": 0
+          },
+          "label": "Session label 149"
+        }
+      ]
+    },
+    {
+      "variant": "final",
+      "samples": [
+        {
+          "phase": "start",
+          "usedSize": 51771836,
+          "revision": 0,
+          "history": {
+            "undo": 0,
+            "redo": 0
+          },
+          "label": "Supplied 0"
+        },
+        {
+          "phase": "batch 1",
+          "usedSize": 56404012,
+          "revision": 44,
+          "history": {
+            "undo": 40,
+            "redo": 0
+          },
+          "label": "Session label 29"
+        },
+        {
+          "phase": "batch 2",
+          "usedSize": 57146784,
+          "revision": 88,
+          "history": {
+            "undo": 64,
+            "redo": 0
+          },
+          "label": "Session label 59"
+        },
+        {
+          "phase": "batch 3",
+          "usedSize": 57676888,
+          "revision": 132,
+          "history": {
+            "undo": 64,
+            "redo": 0
+          },
+          "label": "Session label 89"
+        },
+        {
+          "phase": "batch 4",
+          "usedSize": 57782224,
+          "revision": 176,
+          "history": {
+            "undo": 64,
+            "redo": 0
+          },
+          "label": "Session label 119"
+        },
+        {
+          "phase": "batch 5",
+          "usedSize": 57836508,
+          "revision": 220,
+          "history": {
+            "undo": 64,
+            "redo": 0
+          },
+          "label": "Session label 149"
+        },
+        {
+          "phase": "reopen",
+          "usedSize": 56375752,
+          "revision": 223,
+          "history": {
+            "undo": 0,
+            "redo": 0
+          },
+          "label": "Session label 149"
+        }
+      ]
+    }
+  ],
+  "lifecycle": [
+    {
+      "variant": "baseline",
+      "samples": [
+        {
+          "cycles": 0,
+          "usedSize": 51158244,
+          "totalSize": 57012224,
+          "embedderHeapUsedSize": 16996208,
+          "backingStorageSize": 2388684,
+          "documents": 1,
+          "nodes": 7055,
+          "jsEventListeners": 534
+        },
+        {
+          "cycles": 8,
+          "usedSize": 68781132,
+          "totalSize": 74711040,
+          "embedderHeapUsedSize": 17565040,
+          "backingStorageSize": 2389671,
+          "documents": 1,
+          "nodes": 7056,
+          "jsEventListeners": 673
+        },
+        {
+          "cycles": 16,
+          "usedSize": 68942140,
+          "totalSize": 73924608,
+          "embedderHeapUsedSize": 17622560,
+          "backingStorageSize": 2389959,
+          "documents": 1,
+          "nodes": 7056,
+          "jsEventListeners": 673
+        },
+        {
+          "cycles": 24,
+          "usedSize": 69031896,
+          "totalSize": 73924608,
+          "embedderHeapUsedSize": 17547008,
+          "backingStorageSize": 2390261,
+          "documents": 1,
+          "nodes": 7056,
+          "jsEventListeners": 673
+        },
+        {
+          "cycles": 32,
+          "usedSize": 69084216,
+          "totalSize": 74186752,
+          "embedderHeapUsedSize": 17612776,
+          "backingStorageSize": 2390549,
+          "documents": 1,
+          "nodes": 7056,
+          "jsEventListeners": 673
+        },
+        {
+          "cycles": 32,
+          "usedSize": 69238288,
+          "totalSize": 71827456,
+          "embedderHeapUsedSize": 17373720,
+          "backingStorageSize": 2390594,
+          "documents": 1,
+          "nodes": 7056,
+          "jsEventListeners": 673,
+          "afterMixed": true
+        }
+      ],
+      "mixed": {
+        "layouts": 12,
+        "imports": 12,
+        "svgExports": 12,
+        "reopens": 12,
+        "sameFlow": true
+      },
+      "refused": 32,
+      "destroyed": 32
+    },
+    {
+      "variant": "final",
+      "samples": [
+        {
+          "cycles": 0,
+          "usedSize": 52025704,
+          "totalSize": 53866496,
+          "embedderHeapUsedSize": 16636512,
+          "backingStorageSize": 2398591,
+          "documents": 1,
+          "nodes": 7321,
+          "jsEventListeners": 534
+        },
+        {
+          "cycles": 8,
+          "usedSize": 71207532,
+          "totalSize": 79167488,
+          "embedderHeapUsedSize": 17247208,
+          "backingStorageSize": 2399578,
+          "documents": 1,
+          "nodes": 7322,
+          "jsEventListeners": 673
+        },
+        {
+          "cycles": 16,
+          "usedSize": 71372288,
+          "totalSize": 76546048,
+          "embedderHeapUsedSize": 17199808,
+          "backingStorageSize": 2399866,
+          "documents": 1,
+          "nodes": 7322,
+          "jsEventListeners": 673
+        },
+        {
+          "cycles": 24,
+          "usedSize": 71469124,
+          "totalSize": 77594624,
+          "embedderHeapUsedSize": 17323184,
+          "backingStorageSize": 2400168,
+          "documents": 1,
+          "nodes": 7322,
+          "jsEventListeners": 673
+        },
+        {
+          "cycles": 32,
+          "usedSize": 71518408,
+          "totalSize": 76283904,
+          "embedderHeapUsedSize": 17212280,
+          "backingStorageSize": 2400456,
+          "documents": 1,
+          "nodes": 7322,
+          "jsEventListeners": 673
+        },
+        {
+          "cycles": 32,
+          "usedSize": 71650388,
+          "totalSize": 73662464,
+          "embedderHeapUsedSize": 17078592,
+          "backingStorageSize": 2400501,
+          "documents": 1,
+          "nodes": 7322,
+          "jsEventListeners": 673,
+          "afterMixed": true
+        }
+      ],
+      "mixed": {
+        "layouts": 12,
+        "imports": 12,
+        "svgExports": 12,
+        "reopens": 12,
+        "sameFlow": true
+      },
+      "refused": 32,
+      "destroyed": 32
+    }
+  ],
+  "chromeProcessMemoryBytes": [
+    {
+      "pids": [
+        6368,
+        9748,
+        36684,
+        37992,
+        45708,
+        47576,
+        49156,
+        50960
+      ],
+      "workingSet": 812478464,
+      "privateBytes": 615890944,
+      "at": 1794408804095
+    },
+    {
+      "pids": [
+        6368,
+        9748,
+        36684,
+        37992,
+        45708,
+        47576,
+        49156,
+        50960
+      ],
+      "workingSet": 1091932160,
+      "privateBytes": 906588160,
+      "at": 1794408809729
+    },
+    {
+      "pids": [
+        6368,
+        9748,
+        36684,
+        37992,
+        45708,
+        47576,
+        49156,
+        50960
+      ],
+      "workingSet": 1153789952,
+      "privateBytes": 978391040,
+      "at": 1794408815307
+    },
+    {
+      "pids": [
+        6368,
+        9748,
+        36684,
+        37992,
+        45708,
+        47576,
+        49156,
+        50960
+      ],
+      "workingSet": 1128001536,
+      "privateBytes": 948137984,
+      "at": 1794408820906
+    },
+    {
+      "pids": [
+        6368,
+        9748,
+        36684,
+        37992,
+        45708,
+        47576,
+        49156,
+        50960
+      ],
+      "workingSet": 1039282176,
+      "privateBytes": 853049344,
+      "at": 1794408826521
+    },
+    {
+      "pids": [
+        6368,
+        9748,
+        36684,
+        37992,
+        45708,
+        47576,
+        49156,
+        50960
+      ],
+      "workingSet": 848175104,
+      "privateBytes": 661266432,
+      "at": 1794408832181
+    },
+    {
+      "pids": [
+        6368,
+        9748,
+        36684,
+        37992,
+        45708,
+        47576,
+        49156,
+        50960
+      ],
+      "workingSet": 1264431104,
+      "privateBytes": 1085480960,
+      "at": 1794408837800
+    },
+    {
+      "pids": [
+        6368,
+        9748,
+        36684,
+        37992,
+        45708,
+        47576,
+        49156,
+        50960
+      ],
+      "workingSet": 1186459648,
+      "privateBytes": 1014534144,
+      "at": 1794408843493
+    },
+    {
+      "pids": [
+        6368,
+        9748,
+        36684,
+        37992,
+        45708,
+        47576,
+        49156,
+        50960
+      ],
+      "workingSet": 1173078016,
+      "privateBytes": 997130240,
+      "at": 1794408849057
+    },
+    {
+      "pids": [
+        6368,
+        9748,
+        36684,
+        37992,
+        45708,
+        47576,
+        49156,
+        50960
+      ],
+      "workingSet": 1061699584,
+      "privateBytes": 879644672,
+      "at": 1794408854609
+    },
+    {
+      "pids": [
+        6368,
+        9748,
+        36684,
+        37992,
+        45708,
+        47576,
+        49156,
+        50960
+      ],
+      "workingSet": 783929344,
+      "privateBytes": 586792960,
+      "at": 1794408860150
+    }
+  ],
+  "keyboard": [
+    {
+      "host": "r",
+      "width": 1440,
+      "tabContained": true,
+      "focusAfterCancel": true,
+      "focusAfterSave": true,
+      "exact": true
+    },
+    {
+      "host": "r",
+      "width": 768,
+      "tabContained": true,
+      "focusAfterCancel": true,
+      "focusAfterSave": true,
+      "exact": true
+    },
+    {
+      "host": "r",
+      "width": 390,
+      "tabContained": true,
+      "focusAfterCancel": true,
+      "focusAfterSave": true,
+      "exact": true
+    },
+    {
+      "host": "python",
+      "width": 1440,
+      "tabContained": true,
+      "focusAfterCancel": true,
+      "focusAfterSave": true,
+      "exact": true
+    },
+    {
+      "host": "python",
+      "width": 768,
+      "tabContained": true,
+      "focusAfterCancel": true,
+      "focusAfterSave": true,
+      "exact": true
+    },
+    {
+      "host": "python",
+      "width": 390,
+      "tabContained": true,
+      "focusAfterCancel": true,
+      "focusAfterSave": true,
+      "exact": true
+    }
+  ],
+  "reportPositiveZeroControl": [
+    {
+      "language": "python",
+      "state": {
+        "exact": true,
+        "sameDocumentId": true,
+        "independent": true,
+        "sameFlows": true,
+        "restoredLabel": true
+      },
+      "print": {
+        "nativeSVGs": 2,
+        "uniqueIds": true,
+        "scopedReferences": 14
+      },
+      "phoneNoOverflow": true,
+      "fitted": [
+        {
+          "width": 354,
+          "viewport": {
+            "x": 23,
+            "y": 82.59259259259258,
+            "zoom": 0.5703703703703704
+          },
+          "nodes": 3,
+          "horizontalFit": true
+        },
+        {
+          "width": 354,
+          "viewport": {
+            "x": 23,
+            "y": 82.59259259259258,
+            "zoom": 0.5703703703703704
+          },
+          "nodes": 3,
+          "horizontalFit": true
+        }
+      ],
+      "destroyed": true,
+      "reopened": true
+    },
+    {
+      "language": "r",
+      "state": {
+        "exact": true,
+        "sameDocumentId": true,
+        "independent": true,
+        "sameFlows": true,
+        "restoredLabel": true
+      },
+      "print": {
+        "nativeSVGs": 2,
+        "uniqueIds": true,
+        "scopedReferences": 14
+      },
+      "phoneNoOverflow": true,
+      "fitted": [
+        {
+          "width": 354,
+          "viewport": {
+            "x": 23,
+            "y": 82.59259259259258,
+            "zoom": 0.5703703703703704
+          },
+          "nodes": 3,
+          "horizontalFit": true
+        },
+        {
+          "width": 354,
+          "viewport": {
+            "x": 23,
+            "y": 82.59259259259258,
+            "zoom": 0.5703703703703704
+          },
+          "nodes": 3,
+          "horizontalFit": true
+        }
+      ],
+      "destroyed": true,
+      "reopened": true
+    }
+  ],
+  "reportNegativeZeroBoundary": [
+    {
+      "host": "python",
+      "originalPayload": {
+        "negativeZero": true,
+        "ulp": 1.0000000000000002
+      },
+      "direct": {
+        "negativeZero": true,
+        "ulp": 1.0000000000000002
+      },
+      "initial": {
+        "negativeZero": false,
+        "ulp": 1.0000000000000002
+      },
+      "nativeOpen": {
+        "negativeZero": true,
+        "ulp": 1.0000000000000002
+      },
+      "capture": {
+        "negativeZero": false,
+        "ulp": 1.0000000000000002
+      },
+      "afterHostTheme": {
+        "negativeZero": false,
+        "ulp": 1.0000000000000002
+      }
+    },
+    {
+      "host": "r",
+      "originalPayload": {
+        "negativeZero": true,
+        "ulp": 1.0000000000000002
+      },
+      "direct": {
+        "negativeZero": true,
+        "ulp": 1.0000000000000002
+      },
+      "initial": {
+        "negativeZero": false,
+        "ulp": 1.0000000000000002
+      },
+      "nativeOpen": {
+        "negativeZero": true,
+        "ulp": 1.0000000000000002
+      },
+      "capture": {
+        "negativeZero": false,
+        "ulp": 1.0000000000000002
+      },
+      "afterHostTheme": {
+        "negativeZero": false,
+        "ulp": 1.0000000000000002
+      }
+    }
+  ],
+  "exactLimitBrowser": {
+    "nodes": 10000,
+    "edges": 20000,
+    "negativeZero": true,
+    "oneUlp": true,
+    "nextEdgeRefused": true
+  },
+  "scale": [
+    {
+      "name": "sparse",
+      "nodes": 10000,
+      "edges": 9999,
+      "visibleNodes": 40,
+      "visibleEdges": 45,
+      "last": "Supplied 9999",
+      "openDriverWallMs": 4149,
+      "heapAfterGC": 17946740,
+      "interactionDriverWallMs": 592,
+      "nativeExact": true,
+      "allCompanions": true,
+      "signedZero": true,
+      "ulp": true,
+      "keyboardEdit": true,
+      "undoRedo": true,
+      "reopen": true,
+      "sameFlow": true
+    },
+    {
+      "name": "dense",
+      "nodes": 10000,
+      "edges": 19998,
+      "visibleNodes": 40,
+      "visibleEdges": 40,
+      "last": "Supplied 9999",
+      "openDriverWallMs": 4346,
+      "heapAfterGC": 20386944,
+      "interactionDriverWallMs": 1179,
+      "nativeExact": true,
+      "allCompanions": true,
+      "signedZero": true,
+      "ulp": true,
+      "keyboardEdit": true,
+      "undoRedo": true,
+      "reopen": true,
+      "sameFlow": true
+    },
+    {
+      "name": "nested",
+      "nodes": 10000,
+      "edges": 19038,
+      "visibleNodes": 39,
+      "visibleEdges": 115,
+      "last": "Supplied 9519",
+      "openDriverWallMs": 4239,
+      "heapAfterGC": 20719264,
+      "interactionDriverWallMs": 664,
+      "nativeExact": true,
+      "allCompanions": true,
+      "signedZero": true,
+      "ulp": true,
+      "keyboardEdit": true,
+      "undoRedo": true,
+      "reopen": true,
+      "sameFlow": true
+    },
+    {
+      "name": "hub",
+      "nodes": 10000,
+      "edges": 9999,
+      "visibleNodes": 40,
+      "visibleEdges": 44,
+      "last": "Supplied 9999",
+      "openDriverWallMs": 4071,
+      "heapAfterGC": 49408104,
+      "interactionDriverWallMs": 584,
+      "nativeExact": true,
+      "allCompanions": true,
+      "signedZero": true,
+      "ulp": true,
+      "keyboardEdit": true,
+      "undoRedo": true,
+      "reopen": true,
+      "sameFlow": true
+    }
+  ],
+  "suite": {
+    "pythonTests": 58,
+    "rScripts": 14,
+    "javascriptScripts": 10,
+    "checks": [
+      {
+        "name": "prepare",
+        "exit": 0
+      },
+      {
+        "name": "python",
+        "exit": 0
+      },
+      {
+        "name": "R-authoring2.R",
+        "exit": 0
+      },
+      {
+        "name": "R-codegen3.R",
+        "exit": 0
+      },
+      {
+        "name": "R-codegen8.R",
+        "exit": 0
+      },
+      {
+        "name": "R-content6.R",
+        "exit": 0
+      },
+      {
+        "name": "R-export4.R",
+        "exit": 0
+      },
+      {
+        "name": "R-layout6.R",
+        "exit": 0
+      },
+      {
+        "name": "R-native.R",
+        "exit": 0
+      },
+      {
+        "name": "R-performance_pptx.R",
+        "exit": 0
+      },
+      {
+        "name": "R-ports7.R",
+        "exit": 0
+      },
+      {
+        "name": "R-reader51.R",
+        "exit": 0
+      },
+      {
+        "name": "R-retained8.R",
+        "exit": 0
+      },
+      {
+        "name": "R-routes5.R",
+        "exit": 0
+      },
+      {
+        "name": "R-routes51.R",
+        "exit": 0
+      },
+      {
+        "name": "R-serialization6.R",
+        "exit": 0
+      },
+      {
+        "name": "JS-model.mjs",
+        "exit": 0
+      },
+      {
+        "name": "JS-model5.mjs",
+        "exit": 0
+      },
+      {
+        "name": "JS-model51.mjs",
+        "exit": 0
+      },
+      {
+        "name": "JS-model52.mjs",
+        "exit": 0
+      },
+      {
+        "name": "JS-layout6.mjs",
+        "exit": 0
+      },
+      {
+        "name": "JS-interchange6.mjs",
+        "exit": 0
+      },
+      {
+        "name": "JS-retained7.mjs",
+        "exit": 0
+      },
+      {
+        "name": "JS-ports7.mjs",
+        "exit": 0
+      },
+      {
+        "name": "JS-precision8.mjs",
+        "exit": 0
+      },
+      {
+        "name": "JS-partial8.mjs",
+        "exit": 0
+      }
+    ]
+  },
+  "bindings": {
+    "pythonFiles": 11,
+    "rFunctions": 52,
+    "pairedAssets": [
+      {
+        "name": "kernel.mjs",
+        "sha256": "e281136ef8705c66fc75d23d0319ac29dd1f669c4d149e75f0b053c842863710"
+      },
+      {
+        "name": "runtime.js",
+        "sha256": "0a098d2fcf5a38822b14fd0adcc6087eed659c417fc99d9cc14c2d83f71d4a36"
+      },
+      {
+        "name": "schema.json",
+        "sha256": "f0d87164a3ff74dbda40e27b79ef2fcd233bc36a53a2ded7be305361f3b11138"
+      },
+      {
+        "name": "style.css",
+        "sha256": "28f85a0566456fb5f95e6c5dafd573b972a2893fc84a0011ffaff52bd440cd90"
+      },
+      {
+        "name": "THIRD-PARTY-NOTICES.txt",
+        "sha256": "4f14d7faa108294f5d6a5cd9c6e48a94c4b21b0f6119c9c3514b8d38c17c341a"
+      }
+    ]
+  },
+  "powerPoint": [
+    {
+      "name": "python",
+      "attachedNativeConnectors": 4,
+      "textObjects": 20,
+      "groups": 2,
+      "nativeTextEdited": true,
+      "nativeFillEdited": true,
+      "nativeGroupMoved": true,
+      "actualOfficeRender": true,
+      "originalCanonicalCompanionUnmodified": true
+    },
+    {
+      "name": "r",
+      "attachedNativeConnectors": 4,
+      "textObjects": 20,
+      "groups": 2,
+      "nativeTextEdited": true,
+      "nativeFillEdited": true,
+      "nativeGroupMoved": true,
+      "actualOfficeRender": true,
+      "originalCanonicalCompanionUnmodified": true
+    }
+  ],
+  "powerPointArtifactSHA256": {
+    "python.pptx": "b318ae2db64fdfcc1cc19abfc9e28583e43580ebed4ae0dc15080de8b701ac8c",
+    "r.pptx": "a2db812eaf8e8d12b89437d995a1b759479011c4749af83c8adafa906a59d07b"
+  },
+  "publicAndMcp": {
+    "directCalls": 23,
+    "mcpCalls": 23,
+    "directExpectedRefusals": 4,
+    "mcpExpectedRefusals": 4,
+    "exactMcpDocument": true
+  },
+  "screenshotsSHA256": {
+    "dense-fit.png": "9805f33284514106abd3ed97e8a03e43e071833171c93720859fe82989efbe18",
+    "keyboard-phone.png": "e51e71c38f98f363b0a7ae46ae7c639bb1bebc5df1dc9af70aae5987db31f7d1",
+    "report-control-phone.png": "d9672b4a818ea43acc0b2dfaa4a35a718ee830276995e47b073dee920d218fa8"
+  }
+}

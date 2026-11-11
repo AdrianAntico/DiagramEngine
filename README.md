@@ -8,7 +8,7 @@ A nested technical architecture built by the [executable Python and R gallery pr
 
 A standalone React Flow editor with typed nodes, connections, nested containers, ports, geometry, styles and metadata. Drag, resize, connect, inspect, group, arrange, undo and save directly in the canvas. The same native document powers both language packages and browser editing.
 
-[Quick start](#quick-start) | [Visual editing](#visual-editing) | [Code round trips](#code-round-trips) | [API reference](docs/API.md) | [Embedding](docs/CONTRACT.md#retained-editing) | [Verification](docs/qualification/TECHNICAL-DIAGRAMMING-8.0.md) | [Limits](#current-limits) | [Final product qualification](docs/qualification/FINAL-CLOSURE.md)
+[Quick start](#quick-start) | [Visual editing](#visual-editing) | [Code round trips](#code-round-trips) | [API reference](docs/API.md) | [Embedding](docs/CONTRACT.md#retained-editing) | [Verification](docs/qualification/TECHNICAL-DIAGRAMMING-8.0.md) | [Limits](#current-limits) | [Final product qualification](docs/qualification/FINAL-CLOSURE-2.md)
 
 ## Technical diagramming in 8.0
 
