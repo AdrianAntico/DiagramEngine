@@ -253,6 +253,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
    const {x,y}=world.get(id);
    include(x,y,node.NodeParams.width,node.NodeParams.height);
   }
+  const inside=(x,y,maxX,maxY)=>x>=left&&y>=top&&maxX+1<=right&&maxY+1<=bottom;
   let routing,started=performance.now();
   for(const edge of doc.edges){
    const params=edge.EdgeParams,orthogonal=params.routing==='orthogonal';
@@ -260,14 +261,17 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
    const source=key(edge.source),target=key(edge.target);
    if(chosen&&!chosenEdges.has(key(edge.id))&&!(chosen.has(source)&&chosen.has(target)))continue;
    if(orthogonal&&!routing)routing=routeContext(doc);
-   const [,x,y,route]=edgePath(edge,
+   const result=edgePath(edge,
     port(index.get(source),world.get(source),params.source_port,'source',direction),
     port(index.get(target),world.get(target),params.target_port,'target',direction),
-    source===target,orthogonal?routing:null);
-   for(const point of route?.points||[])include(point.x,point.y,1,1);
-   if(edge.label){
-    const style=edge.EdgeStyleParams,m=labelMeasure(edge.label,style.font_size,style.font_family||font);
-    include(x+params.label_offset_x-m.width/2,y+params.label_offset_y-m.height/2,m.width,m.height);
+    source===target,orthogonal?routing:null,edge.label?null:inside);
+   if(result){
+    const [,x,y,route]=result;
+    for(const point of route?.points||[])include(point.x,point.y,1,1);
+    if(edge.label){
+     const style=edge.EdgeStyleParams,m=labelMeasure(edge.label,style.font_size,style.font_family||font);
+     include(x+params.label_offset_x-m.width/2,y+params.label_offset_y-m.height/2,m.width,m.height);
+    }
    }
    if(performance.now()-started>=10){
     await yieldToBrowser();

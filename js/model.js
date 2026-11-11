@@ -413,7 +413,7 @@ export function routeContext(d,previous=null){
   (horizontal??=segmentIndex(rects,tiles,false))(line,low,high);
  return {index,lanes,rects,tiles,edges:d.edges,buckets,large,query,cache,rectById,count};
 }
-export function edgePath(e,source,target,sameNode=false,context=null){
+export function edgePath(e,source,target,sameNode=false,context=null,inside=null){
  if(!context||sameNode||e.EdgeParams.routing!=='orthogonal')return nativeEdgePath(e,source,target,sameNode);
  const cacheKey=[source.x,source.y,source.position,target.x,target.y,target.position].join('|'),previous=context.cache.get(e.id);
  if(previous?.coordinates===cacheKey)return previous.path;
@@ -440,9 +440,12 @@ export function edgePath(e,source,target,sameNode=false,context=null){
   if(near.length===64)break;
  }
  const channels=(base,values)=>[...new Set([base,...values])].sort((x,y)=>Math.abs(x-base)-Math.abs(y-base)).slice(0,16),xs=channels((S.x+T.x)/2+lane,near.flatMap(r=>[r.x-4-Math.abs(lane),r.right+4+Math.abs(lane)])),ys=channels((S.y+T.y)/2+lane,near.flatMap(r=>[r.y-4-Math.abs(lane),r.bottom+4+Math.abs(lane)]));
- const candidates=[];for(const x of xs)if(!(lane&&a[0]&&b[0]&&S.y===T.y))candidates.push([S,{x,y:S.y},{x,y:T.y},T]);for(const y of ys)if(!(lane&&a[1]&&b[1]&&S.x===T.x))candidates.push([S,{x:S.x,y},{x:T.x,y},T]);
- // Extra corner channels handle vertical/horizontal port combinations and backward links.
- for(const x of xs.slice(0,6))for(const y of ys.slice(0,6)){candidates.push([S,{x,y:S.y},{x,y},{x:T.x,y},T]);candidates.push([S,{x:S.x,y},{x,y},{x,y:T.y},T]);}
+ // Every candidate lies in the Cartesian product of these channel
+ // coordinates and the endpoint/stub coordinates. An unlabeled route
+ // cannot expand a Fit envelope that already contains this whole box.
+ if(inside&&inside(
+  Math.min(source.x,target.x,S.x,T.x,...xs),Math.min(source.y,target.y,S.y,T.y,...ys),
+  Math.max(source.x,target.x,S.x,T.x,...xs),Math.max(source.y,target.y,S.y,T.y,...ys)))return null;
  // The same channel segments recur across candidates. Cache exact collision
  // counts, including the endpoint exemption for the first and last segments.
  const segments=new Map();
@@ -462,7 +465,7 @@ export function edgePath(e,source,target,sameNode=false,context=null){
  };
  const directLength=Math.abs(source.x-target.x)+Math.abs(source.y-target.y);
  let best=null;
- for(const inner of candidates){
+ const consider=inner=>{
   const points=[source,...inner,target].filter((p,i,all)=>!i||p.x!==all[i-1].x||p.y!==all[i-1].y);
   let collisions=0,length=0;
   for(let i=1;i<points.length;i++){
@@ -473,7 +476,19 @@ export function edgePath(e,source,target,sameNode=false,context=null){
   }
   const score=length+points.length*8;
   if(!best||collisions<best.collisions||collisions===best.collisions&&score<best.score)best={points,collisions,score,length};
-  if(!lane&&!collisions&&length===directLength)break;
+  return !lane&&!collisions&&length===directLength;
+ };
+ // Construct candidates only until the existing deterministic stop rule.
+ let settled=false;
+ if(!(lane&&a[0]&&b[0]&&S.y===T.y))for(const x of xs){
+  if(consider([S,{x,y:S.y},{x,y:T.y},T])){settled=true;break;}
+ }
+ if(!settled&&!(lane&&a[1]&&b[1]&&S.x===T.x))for(const y of ys){
+  if(consider([S,{x:S.x,y},{x:T.x,y},T])){settled=true;break;}
+ }
+ if(!settled)corners:for(const x of xs.slice(0,6))for(const y of ys.slice(0,6)){
+  if(consider([S,{x,y:S.y},{x,y},{x:T.x,y},T])||
+     consider([S,{x:S.x,y},{x,y},{x,y:T.y},T]))break corners;
  }
  if(!best)return nativeEdgePath(e,source,target,false);
  let distance=best.length/2,x=source.x,y=source.y;for(let i=1;i<best.points.length;i++){const p=best.points[i-1],q=best.points[i],n=Math.abs(q.x-p.x)+Math.abs(q.y-p.y);if(distance<=n){const t=n?distance/n:0;x=p.x+(q.x-p.x)*t;y=p.y+(q.y-p.y)*t;break;}distance-=n;}
