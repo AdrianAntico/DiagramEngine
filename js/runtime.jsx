@@ -175,7 +175,7 @@ function Inspector({store,active,setActive}){const state=useSyncExternalStore(st
 }
 
 const SuppliedProperties=memo(function SuppliedProperties({value,edge=false}){const[open,setOpen]=useState(false);return <details onToggle={e=>setOpen(e.currentTarget.open)}><summary>{edge?'Supplied connection properties':'Supplied properties'}</summary>{open&&<pre>{stringifyData(value,2)}</pre>}</details>;});
-const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,reader}){const[open,setOpen]=useState(false),[query,setQuery]=useState(''),[page,setPage]=useState(0);const items=useMemo(()=>open?[...doc.nodes.map(value=>({kind:'node',value})),...doc.edges.map(value=>({kind:'edge',value}))]:[],[open,doc.nodes,doc.edges]);const matches=useMemo(()=>{if(!open)return [];const text=query.trim().toLowerCase();return text?items.filter(({kind,value})=>(value.label+' '+kind+' '+typeof value.id+' '+String(value.id)).toLowerCase().includes(text)):items;},[items,query,open]);const pages=Math.max(1,Math.ceil(matches.length/50)),current=Math.min(page,pages-1),visible=matches.slice(current*50,(current+1)*50);return <details className="de-reader-content" onToggle={e=>{if(e.target===e.currentTarget)setOpen(e.currentTarget.open);}}><summary>{reader?'Explore diagram content':'Find in diagram'} - {doc.nodes.length} nodes, {doc.edges.length} connections</summary>{open&&<div className="de-explorer-body"><label>Find by label or typed identity<input type="search" aria-label="Find diagram content" placeholder="Label, node, edge, number 1, string 1" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label><div className="de-explorer-paging"><span aria-live="polite">{matches.length?current*50+1:0}-{Math.min((current+1)*50,matches.length)} of {matches.length} matches</span><button disabled={!current} onClick={()=>setPage(current-1)}>Previous results</button><button disabled={current>=pages-1} onClick={()=>setPage(current+1)}>Next results</button></div><div className="de-reader-list">{visible.map(({kind,value})=><article key={kind+key(value.id)}><button title="Select and focus this object" onClick={()=>reveal(kind,value.id)}>{value.label||String(value.id)}</button><small>{kind} / {typeof value.id} {String(value.id)}</small>{kind==='edge'&&<p>{String(value.source)} {'->'} {String(value.target)}</p>}<SuppliedProperties value={value} edge={kind==='edge'}/></article>)}</div></div>}</details>;});
+const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,reader}){const[open,setOpen]=useState(false),[query,setQuery]=useState(''),[page,setPage]=useState(0);const items=useMemo(()=>open?[...doc.nodes.map(value=>({kind:'node',value})),...doc.edges.map(value=>({kind:'edge',value}))]:[],[open,doc.nodes,doc.edges]);const matches=useMemo(()=>{if(!open)return [];const text=query.trim().toLowerCase();return text?items.filter(({kind,value})=>(value.label+' '+kind+' '+typeof value.id+' '+String(value.id)).toLowerCase().includes(text)):items;},[items,query,open]);const pages=Math.max(1,Math.ceil(matches.length/50)),current=Math.min(page,pages-1),visible=matches.slice(current*50,(current+1)*50);return <details className="de-reader-content" onToggle={e=>{if(e.target===e.currentTarget)setOpen(e.currentTarget.open);}}><summary>{reader?'Explore diagram content':'Find in diagram'} - {doc.nodes.length} nodes, {doc.edges.length} connections</summary>{open&&<div className="de-explorer-body"><label>Find by label or typed identity<input type="search" aria-label="Find diagram content" placeholder="Label, node, edge, number 1, string 1" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label><div className="de-explorer-paging"><span aria-live="polite">{matches.length?current*50+1:0}-{Math.min((current+1)*50,matches.length)} of {matches.length} matches</span><button disabled={!current} onClick={()=>setPage(current-1)}>Previous results</button><button disabled={current>=pages-1} onClick={()=>setPage(current+1)}>Next results</button></div><div className="de-reader-list">{visible.map(({kind,value})=><article key={kind+key(value.id)}><button title="Select and focus this object" onClick={event=>reveal(kind,value.id,event.currentTarget)}>{value.label||String(value.id)}</button><small>{kind} / {typeof value.id} {String(value.id)}</small>{kind==='edge'&&<p>{String(value.source)} {'->'} {String(value.target)}</p>}<SuppliedProperties value={value} edge={kind==='edge'}/></article>)}</div></div>}</details>;});
 
 // Transient authoring menu; all actions delegate to the existing store/API.
 function ContextActions({at,items,onClose}){const ref=useRef();useLayoutEffect(()=>{const el=ref.current,place=()=>{const r=el.getBoundingClientRect();el.style.left=Math.min(Math.max(8,at.x),Math.max(8,innerWidth-r.width-8))+'px';el.style.top=Math.min(Math.max(8,at.y),Math.max(8,innerHeight-r.height-8))+'px';};place();el.querySelector('button:not(:disabled)')?.focus();window.addEventListener('resize',place);return()=>window.removeEventListener('resize',place);},[at]);return <div ref={ref} className="de-context-menu" role="menu" aria-label="Diagram context actions" style={{left:at.x,top:at.y}} onKeyDown={e=>{const buttons=[...ref.current.querySelectorAll('button:not(:disabled)')],i=buttons.indexOf(document.activeElement);if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();e.stopPropagation();buttons[e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus();}if(e.key==='Tab'){onClose(true);}if(e.key==='Escape'){e.preventDefault();e.stopPropagation();onClose(true);}}}>{items.map(item=><button role="menuitem" key={item.label} disabled={item.disabled} onClick={()=>{onClose(false);item.action();}}>{item.label}</button>)}</div>;}
@@ -295,7 +295,10 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
    if(!orthogonal&&!edge.label)continue;
    const source=key(edge.source),target=key(edge.target);
    if(chosen&&!chosenEdges.has(key(edge.id))&&!(chosen.has(source)&&chosen.has(target)))continue;
-   if(orthogonal&&!routing)routing=routeContext(doc);
+   if(orthogonal&&!routing){
+    const live=routeCache.current;
+    routing=live?.nodes===doc.nodes&&live.edges===doc.edges&&live.value?live.value:routeContext(doc);
+   }
    const result=edgePath(edge,
     port(index.get(source),world.get(source),params.source_port,'source',direction),
     port(index.get(target),world.get(target),params.target_port,'target',direction),
@@ -323,7 +326,22 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
   }
   return apply(bounds);
  },[store,api,flowStore]);
- const reveal=useCallback((kind,id)=>{try{api.Select(kind==='node'?[id]:[],kind==='edge'?[id]:[]);setActive({kind,key:key(id)});const pending=fitContent(kind==='node'?[id]:[],kind==='edge'?[id]:[]);pending?.catch(e=>store.say(e.message));}catch(e){store.say(e.message);}},[api,fitContent,store]);
+ const reveal=useCallback(async(kind,id,origin)=>{
+  const nodes=kind==='node'?[id]:[],edges=kind==='edge'?[id]:[],objectKey=key(id);
+  try{
+   api.Select(nodes,edges);
+   setActive({kind,key:objectKey});
+   if(!await fitContent(nodes,edges))return;
+   await new Promise(requestAnimationFrame);
+   // Keep the user's new focus if they moved on while the camera settled.
+   if(document.activeElement!==origin)return;
+   const snapshot=store.snapshot();
+   if(!snapshot?.selection[kind+'s'].some(value=>key(value)===objectKey))return;
+   const canvas=api._canvas;
+   const object=canvas?.querySelector('.react-flow__'+kind+'[data-id="'+CSS.escape(objectKey)+'"]');
+   (object?.hasAttribute('tabindex')?object:canvas)?.focus();
+  }catch(e){if(store.snapshot())store.say(e.message);}
+ },[api,fitContent,store]);
 
  useEffect(()=>{if(reader){gesture.current=null;setContextMenu(null);setEditing(null);setConnecting(null);setPreview(null);setGuides([]);captionCleanup.current?.();captionClick.current=null;}},[reader]);
 
@@ -613,7 +631,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  {d.EditorParams.grid_visible&&<Background color={t.grid} gap={d.LayoutParams.grid}/>}<Controls showInteractive={false} showFitView={!reader}/>{d.EditorParams.minimap&&!compact&&<MiniMap style={{width:100,height:64}} pannable zoomable nodeColor={t.accent} maskColor={d.ThemeParams.mode==='ink'?'#10212c99':'#f4f7fb99'}/>}
 
- </ReactFlow></RoutingContext.Provider>{guides.map((g,i)=>{const canvas=api._canvas?.getBoundingClientRect(),p=api.flow.flowToScreenPosition({x:g.axis==='x'?g.value:0,y:g.axis==='y'?g.value:0});return <div key={i} className={'de-guide de-guide-'+g.axis} style={g.axis==='x'?{left:p.x-(canvas?.left||0)}:{top:p.y-(canvas?.top||0)}}/>;})}<div className="de-hint">{fitHidden?"Drawing connections":!canvasReady?(preparingRoutes?"Preparing full canvas and obstacle routes":"Preparing full canvas"):routingSource!==d?"Obstacle routes settle after the move":reader?"Drag background to pan | Scroll to zoom | Home restores authored view":"Double-click edits labels | Ctrl/Cmd C/V/D | Shift selects | Space/right-drag pans"}</div></div>{inspectorVisible&&(selectedNodes.length+selectedEdges.length>1&&active.kind!=='diagram'?<SelectionInspector key={selectedNodes.map(key).join(',')+'|'+selectedEdges.map(key).join(',')} store={store} setActive={setActive}/>:<Inspector key={active.kind+':'+active.key} store={store} active={active.kind==='selection'?{kind:'diagram',key:''}:active} setActive={setActive}/>)}</div>
+ </ReactFlow></RoutingContext.Provider>{guides.map((g,i)=>{const canvas=api._canvas?.getBoundingClientRect(),p=api.flow.flowToScreenPosition({x:g.axis==='x'?g.value:0,y:g.axis==='y'?g.value:0});return <div key={i} className={'de-guide de-guide-'+g.axis} style={g.axis==='x'?{left:p.x-(canvas?.left||0)}:{top:p.y-(canvas?.top||0)}}/>;})}<div className="de-fit-status" role="status">{fitHidden&&"Drawing connections"}</div><div className="de-hint">{!canvasReady?(preparingRoutes?"Preparing full canvas and obstacle routes":"Preparing full canvas"):routingSource!==d?"Obstacle routes settle after the move":reader?"Drag background to pan | Scroll to zoom | Home restores authored view":"Double-click edits labels | Ctrl/Cmd C/V/D | Shift selects | Space/right-drag pans"}</div></div>{inspectorVisible&&(selectedNodes.length+selectedEdges.length>1&&active.kind!=='diagram'?<SelectionInspector key={selectedNodes.map(key).join(',')+'|'+selectedEdges.map(key).join(',')} store={store} setActive={setActive}/>:<Inspector key={active.kind+':'+active.key} store={store} active={active.kind==='selection'?{kind:'diagram',key:''}:active} setActive={setActive}/>)}</div>
 
  <DiagramExplorer doc={d} reveal={reveal} reader={reader}/>
 

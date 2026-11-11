@@ -464,7 +464,19 @@ export function edgePath(e,source,target,sameNode=false,context=null,inside=null
   if(!ignore.has(rectangle.id))near.push(rectangle);
   if(near.length===64)break;
  }
- const channels=(base,values)=>[...new Set([base,...values])].sort((x,y)=>Math.abs(x-base)-Math.abs(y-base)).slice(0,16),xs=channels((S.x+T.x)/2+lane,near.flatMap(r=>[r.x-4-Math.abs(lane),r.right+4+Math.abs(lane)])),ys=channels((S.y+T.y)/2+lane,near.flatMap(r=>[r.y-4-Math.abs(lane),r.bottom+4+Math.abs(lane)]));
+ const laneSize=Math.abs(lane),baseX=(S.x+T.x)/2+lane,baseY=(S.y+T.y)/2+lane;
+ if(inside){
+  // All retained channels come from these obstacle sides or the base
+  // channels. Prove containment before allocating and ordering candidates.
+  let left=Math.min(source.x,target.x,S.x,T.x,baseX),top=Math.min(source.y,target.y,S.y,T.y,baseY);
+  let right=Math.max(source.x,target.x,S.x,T.x,baseX),bottom=Math.max(source.y,target.y,S.y,T.y,baseY);
+  for(const r of near){
+   left=Math.min(left,r.x-4-laneSize);top=Math.min(top,r.y-4-laneSize);
+   right=Math.max(right,r.right+4+laneSize);bottom=Math.max(bottom,r.bottom+4+laneSize);
+  }
+  if(inside(left,top,right,bottom))return null;
+ }
+ const channels=(base,values)=>[...new Set([base,...values])].sort((x,y)=>Math.abs(x-base)-Math.abs(y-base)).slice(0,16),xs=channels(baseX,near.flatMap(r=>[r.x-4-laneSize,r.right+4+laneSize])),ys=channels(baseY,near.flatMap(r=>[r.y-4-laneSize,r.bottom+4+laneSize]));
  // Every candidate lies in the Cartesian product of these channel
  // coordinates and the endpoint/stub coordinates. An unlabeled route
  // cannot expand a Fit envelope that already contains this whole box.

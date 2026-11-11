@@ -24,7 +24,7 @@ Import and export declared Mermaid flowcharts, Graphviz DOT and uncompressed dra
 
 ### Find and focus without losing the full graph
 
-The author and reader explorers search supplied labels, kinds and typed identities. Results show fifty items per page; exact properties expand only when requested. Select a result and use **Focus selection** or **F** to reveal it. These operations move the camera without rearranging authored nodes. All source nodes and edges remain in the canonical diagram, including offscreen content.
+The author and reader explorers search supplied labels, kinds and typed identities. Results show fifty items per page; exact properties expand only when requested. Activate a result to select it, bring it into view, and move keyboard focus to its canvas object. Use **Focus selection** or **F** to bring an existing selection back into view. These operations move the camera without rearranging authored nodes. All source nodes and edges remain in the canonical diagram, including offscreen content.
 
 ![Keyboard-accessible node context actions in the Ink editor at 390 pixels](docs/images/context-80-phone.png)
 
