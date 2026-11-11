@@ -196,14 +196,15 @@ Select a directed connection and choose **Insert step**. With a connection focus
 <summary>Python ? insert, save and export a review step</summary>
 
 ```python
-from diagramengine import Diagram, Edge, Export, InsertStep, Node, NodeParams, RemoveStep, Save
+from diagramengine import Diagram, Edge, Export, InsertStep, Node, NodeParams, RemoveStep, ReplaceShape, Save
 
 flow = Diagram(
     [Node("receive", "Receive", NodeParams(x=40, y=80)),
-     Node("publish", "Publish", NodeParams(x=690, y=80))],
+     Node("publish", "Publish", NodeParams(x=250, y=80))],
     [Edge("process", "receive", "publish", "Prepared observations")],
 )
-reviewed = InsertStep(flow, "process", Node("review", "Review"), "after-review")
+reviewed = InsertStep(flow, "process", Node("review", "Review"), "after-review", make_room=True)
+reviewed = ReplaceShape(reviewed, "review", "diamond")
 Save(reviewed, "reviewed-flow.json")
 Export(reviewed, "reviewed-flow.pptx")
 Save(RemoveStep(reviewed, "review"), "reconnected-flow.json")
@@ -219,10 +220,11 @@ library(DiagramEngine)
 
 flow <- Diagram(
   list(Node("receive", "Receive", NodeParams(x = 40, y = 80)),
-       Node("publish", "Publish", NodeParams(x = 690, y = 80))),
+       Node("publish", "Publish", NodeParams(x = 250, y = 80))),
   list(Edge("process", "receive", "publish", "Prepared observations"))
 )
-reviewed <- InsertStep(flow, "process", Node("review", "Review"), "after-review")
+reviewed <- InsertStep(flow, "process", Node("review", "Review"), "after-review", make_room = TRUE)
+reviewed <- ReplaceShape(reviewed, "review", "diamond")
 Save(reviewed, "reviewed-flow.json")
 Export(reviewed, "reviewed-flow.pptx")
 Save(RemoveStep(reviewed, "review"), "reconnected-flow.json")
@@ -231,6 +233,14 @@ Save(RemoveStep(reviewed, "review"), "reconnected-flow.json")
 </details>
 
 For typed connections, supply matching step ports through `input_port` and `output_port`. Automatic insertion between groups uses the nearest shared container when the new step fits clear of existing shapes. Existing nodes stay in place.
+
+For a crowded aligned sequence, select a connector and choose **Insert step and make room**. The editor moves the shortest downstream run needed to fit the new step, leaving the rest of the diagram in place. If a branch, obstacle or container boundary prevents the move, the edit is refused. Undo restores both the insertion and the moved shapes. In R or Python, opt in with `make_room` on `InsertStep()`.
+
+Select a basic node and use **Change shape** beside **Edit label**. The node keeps its bounds, caption, ID, ports and attached connections. Use `ReplaceShape()` in R or Python, or `diagram_replace_shape` through MCP.
+
+![A crowded process after DiagramEngine makes room for a step](docs/images/process-room-after.png)
+
+[Before insertion](docs/images/process-room-before.png) ? [Shape replacement](docs/images/process-shape-replaced.png) ? [Open the crowded process template](examples/process-crowded.json) ? [Qualification report](docs/qualification/PROFESSIONAL-9.md)
 
 To remove a linear step, select it and choose **Remove step and reconnect**. The same command is available through **Shift+F10**. Both outer ports stay attached and the upstream connection keeps its ID. DiagramEngine refuses branches, type changes, cross-container removals, and conflicting connector captions or metadata. Use explicit edits for those cases.
 

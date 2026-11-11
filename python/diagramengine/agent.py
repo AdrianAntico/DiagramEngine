@@ -102,9 +102,14 @@ def server(workspace):
     @m.tool(structured_output=True)
     def diagram_insert_step(document: dict, connection: str|StrictInt, step: dict,
                             next_id: str|StrictInt, input_port: str|None=None,
-                            output_port: str|None=None)->dict[str,Any]:
+                            output_port: str|None=None, make_room: StrictBool=False)->dict[str,Any]:
         """Insert a prepared node into a directed connection. Match declared endpoint port types."""
-        return native_call(de.InsertStep,document,connection,step,next_id,input_port,output_port)
+        return native_call(de.InsertStep,document,connection,step,next_id,input_port,output_port,make_room=make_room)
+
+    @m.tool(structured_output=True)
+    def diagram_replace_shape(document: dict, node_id: str|StrictInt, shape: Literal['rectangle','roundrect','ellipse','diamond'])->dict[str,Any]:
+        """Change a basic shape without changing its identity, geometry or connections."""
+        return native_call(de.ReplaceShape,document,node_id,shape)
 
     @m.tool(structured_output=True)
     def diagram_remove_step(document: dict, node_id: str|StrictInt)->dict[str,Any]:

@@ -276,13 +276,21 @@ Arrange(document, ids=None, fixed=(), LayoutParams=None, node='node', timeout=60
 
 ## InsertStep
 
-`InsertStep(document, connection, step, next_id, input_port=None, output_port=None, node="node", timeout=60)` returns a detached diagram. Use `NULL` for omitted optional ports in R. The operation requires Node.js 18+ in R and Python and is available through MCP as `diagram_insert_step`.
+`InsertStep(document, connection, step, next_id, input_port=None, output_port=None, node="node", timeout=60, *, make_room=False)` returns a detached diagram. Use `NULL` for omitted optional ports in R. The operation requires Node.js 18+ in R and Python and is available through MCP as `diagram_insert_step`.
 
 Supply a new `Node()` and an unused downstream connection identity. The original directed connection retains its identity, caption, authored caption offsets, source attachment and metadata on the upstream segment. The downstream segment inherits its line and routing settings and attaches to the original target and port. It starts with an empty caption and metadata.
 
 Supply both coordinates for manual placement. If you omit both, DiagramEngine tries five clear positions between or alongside sibling endpoints and uses their common container. Across containers it works in the nearest shared parent, or the diagram root, with group bounds and existing shape bounds treated as obstacles. It refuses if no candidate fits. Supply explicit coordinates for a different parent or manual placement. Existing nodes never move during insertion. During automatic placement the existing caption separation can move a default caption clear of shapes. Authored nonzero offsets remain unchanged. Named ports on the inserted node must match any declared types on the corresponding original endpoints. Both resulting connections pass native port, capacity and semantic validation.
 
-In a mounted editor, `InsertStep(connection, step, nextId, inputPort, outputPort, expectedRevision)` applies one undoable transaction. It requires an editable authoring session with connection editing enabled. The selection toolbar and keyboard context menu offer a shortcut that prepares a simple node and copies declared port types where needed.
+With `make_room=True` in Python or `make_room=TRUE` in R, insertion stays on the aligned row or column and shifts only the downstream run that needs space. The step requires automatic coordinates and the endpoints must share a container. The source stays fixed. The edit refuses to move branches, shared nodes, off-axis nodes, or shapes through obstacles or beyond container bounds. The unchanged default uses placement without moving existing shapes.
+
+In a mounted editor, `InsertStep(connection, step, nextId, inputPort, outputPort, expectedRevision, makeRoom)` applies one undoable transaction. It requires an editable authoring session with connection editing enabled. The selection toolbar and keyboard context menu offer a shortcut that prepares a simple node and copies declared port types where needed.
+
+## ReplaceShape
+
+`ReplaceShape(document, node_id, shape, node="node", timeout=60)` changes a plain node among rectangle, roundrect, ellipse and diamond. Its bounds, identity, content, styles, ports and connection records are retained. The browser recomputes the affected routes from the retained attachments. For semantic shapes, containers and images, use the relevant explicit inspector or model edit.
+
+The editor exposes **Change shape** for a single basic node. `component.ReplaceShape(nodeId, shape, expectedRevision)` makes one undoable edit. The MCP operation is `diagram_replace_shape`. The host operation requires Node.js 18+.
 
 ## RemoveStep
 

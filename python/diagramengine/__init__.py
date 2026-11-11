@@ -494,7 +494,7 @@ def Arrange(document, ids=None, fixed=(), LayoutParams=None, node="node", timeou
     if not isinstance(fixed,(list,tuple)):_fail('fixed must be an explicit sequence')
     return Open(_kernel({'operation':'arrange','document':d,'ids':ids,'fixed':list(fixed)},node,timeout))
 
-def InsertStep(document, connection, step, next_id, input_port=None, output_port=None, node="node", timeout=60):
+def InsertStep(document, connection, step, next_id, input_port=None, output_port=None, node="node", timeout=60, *, make_room=False):
     """Insert a Node into a directed connection as one edit (Node.js 18+).
 
     The original connection retains its identity, caption and metadata upstream.
@@ -504,7 +504,12 @@ def InsertStep(document, connection, step, next_id, input_port=None, output_port
     """
     return Open(_kernel({'operation':'insertStep','document':Open(document),
                          'connection':connection,'step':step,'next_id':next_id,
-                         'input_port':input_port,'output_port':output_port},node,timeout))
+                         'input_port':input_port,'output_port':output_port,'make_room':make_room},node,timeout))
+
+def ReplaceShape(document, node_id, shape, node="node", timeout=60):
+    """Change a basic shape while retaining its identity, geometry, ports and connections."""
+    return Open(_kernel({'operation':'replaceShape','document':Open(document),
+                         'node_id':node_id,'shape':shape},node,timeout))
 
 def RemoveStep(document, node_id, node="node", timeout=60):
     """Remove a linear process step and reconnect its neighbors in one edit.
@@ -529,7 +534,7 @@ def Import(path, format=None, preserve=True, node="node", timeout=60):
     return Open(_kernel({'operation':'import','text':Path(path).read_text(encoding='utf8'),'format':fmt,'preserve':preserve},node,timeout))
 
 def Discover(operation=None):
-    names=[*list(_PARAMS),'Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Arrange','InsertStep','RemoveStep','Import']
+    names=[*list(_PARAMS),'Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Arrange','InsertStep','ReplaceShape','RemoveStep','Import']
     if operation is not None and operation not in names:_fail('Unknown public operation')
     return {n:str(inspect.signature(globals()[n])) for n in names if operation is None or n==operation}
 __all__=[*Discover(),'Discover']

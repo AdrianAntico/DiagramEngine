@@ -383,7 +383,7 @@ Export <- function(document,path,format=NULL,mode="author",node="node",timeout=6
  else .de_fail("Export format is json, html, pptx, svg, python or r; PNG is a browser operation")
  writeLines(enc2utf8(raw),path,useBytes=TRUE);invisible(path)
 }
-Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"Node","Edge","Diagram","Update","Rename","Inspect","Save","Open","Code","Render","Assets","Export","Arrange","InsertStep","RemoveStep","Import");if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
+Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"Node","Edge","Diagram","Update","Rename","Inspect","Save","Open","Code","Render","Assets","Export","Arrange","InsertStep","ReplaceShape","RemoveStep","Import");if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
 
 # One compiler for host layout and external formats; no second model or shell evaluation.
 .de_kernel <- function(request,node="node",timeout=60) {
@@ -402,10 +402,13 @@ Arrange <- function(document,ids=NULL,fixed=list(),LayoutParams=NULL,node="node"
  if(!is.list(fixed)&&!is.atomic(fixed)).de_fail("fixed must be an explicit sequence")
  Open(.de_kernel(list(operation="arrange",document=d,ids=if(is.null(ids))NULL else as.list(ids),fixed=as.list(fixed)),node,timeout))
 }
-InsertStep <- function(document,connection,step,next_id,input_port=NULL,output_port=NULL,node="node",timeout=60) {
+InsertStep <- function(document,connection,step,next_id,input_port=NULL,output_port=NULL,node="node",timeout=60,make_room=FALSE) {
  request <- list(operation="insertStep",document=Open(document),connection=connection,
-                 step=step,next_id=next_id,input_port=input_port,output_port=output_port)
+                 step=step,next_id=next_id,input_port=input_port,output_port=output_port,make_room=make_room)
  Open(.de_kernel(request,node,timeout))
+}
+ReplaceShape <- function(document,node_id,shape,node="node",timeout=60) {
+ Open(.de_kernel(list(operation="replaceShape",document=Open(document),node_id=node_id,shape=shape),node,timeout))
 }
 RemoveStep <- function(document,node_id,node="node",timeout=60) {
  request <- list(operation="removeStep",document=Open(document),node_id=node_id)

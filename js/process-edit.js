@@ -60,7 +60,100 @@ function placeStep(document,step,source,target){
  fail('No clear position for the step; supply explicit coordinates or make room');
 }
 
-export function insertStep(document,connection,step,nextId,inputPort=null,outputPort=null){
+
+const roomGap=16;
+function makeRoomForStep(document,step,source,target,connection){
+ const g=step.NodeParams,a=source.NodeParams,b=target.NodeParams;
+ if(g.x!==null||g.y!==null)fail('Room-making requires automatic step coordinates');
+ if(a.parent!==b.parent||(g.parent!==null&&g.parent!==a.parent))
+  fail('Room-making requires both endpoints in the same container');
+ const center=(p,axis)=>p[axis]+p[axis==='x'?'width':'height']/2;
+ const axis=center(a,'y')===center(b,'y')?'x':'y',cross=axis==='x'?'y':'x';
+ if(center(a,cross)!==center(b,cross)||center(a,axis)===center(b,axis))
+  fail('Room-making requires an aligned row or column');
+ if([g,a,b].some(p=>p.shape==='group'))fail('Room-making is for process nodes rather than containers');
+ const size=axis==='x'?'width':'height',crossSize=axis==='x'?'height':'width';
+ const sign=Math.sign(center(b,axis)-center(a,axis));
+ const start=p=>sign>0?p[axis]:-p[axis]-p[size];
+ const position=(forward,p)=>sign>0?forward:-forward-p[size];
+ const grid=document.LayoutParams.snap?document.LayoutParams.grid:1;
+ const advance=(value,p)=>sign>0?Math.ceil(value/grid)*grid:Math.ceil((value+p[size])/grid)*grid-p[size];
+ const low=start(a)+a[size]+roomGap,high=start(b)-g[size]-roomGap;
+ const preferred=advance((low+Math.max(low,high))/2,g);
+ const stepStart=high>=low&&preferred>high?advance(low,g):preferred;
+ Object.assign(g,{parent:a.parent,[axis]:position(stepStart,g),[cross]:center(a,cross)-g[crossSize]/2});
+ const index=new Map(document.nodes.map(node=>[node.id,node]));
+ const links=new Map();
+ for(const e of document.edges){
+  for(const id of [e.source,e.target]){
+   if(!links.has(id))links.set(id,[]);
+   links.get(id).push(e);
+  }
+ }
+ const moved=new Map();
+ let previous=connection,node=target,needed=stepStart+g[size]+roomGap;
+ while(node&&start(node.NodeParams)<needed){
+  const p=node.NodeParams;
+  if(moved.has(node.id)||node===source||p.parent!==g.parent||p.shape==='group'||
+     center(p,cross)!==center(a,cross))
+   fail('Room-making would move an unaligned node or container; use manual placement');
+  const incident=links.get(node.id),out=incident.filter(e=>e.source===node.id);
+  if(incident.some(e=>e.EdgeParams.direction!=='directed'||e.source===e.target)||
+     incident.filter(e=>e.target===node.id).length!==1||
+     !incident.includes(previous)||out.length>1)
+   fail('Room-making reached a branch or shared node; use manual placement');
+  const next=out.length?index.get(out[0].target):null;
+  if(next&&(next.NodeParams.parent!==g.parent||start(next.NodeParams)<start(p)+p[size]))
+   fail('Room-making reached a backward or cross-container connection; use manual placement');
+  const forward=advance(needed,p);
+  moved.set(node.id,{...p,[axis]:position(forward,p)});
+  previous=out[0];
+  node=next;
+  needed=forward+p[size]+roomGap;
+ }
+ const owners=new Set();
+ for(let id=g.parent;id!==null;id=index.get(id).NodeParams.parent)owners.add(id);
+ const world=owners.size||document.nodes.some(node=>node.NodeParams.parent!==null)?positions(document):null;
+ const origin=g.parent===null?{x:0,y:0}:world.get(key(g.parent));
+ const fixed=document.nodes.filter(node=>!owners.has(node.id)&&!moved.has(node.id)).map(node=>{
+  if(!world||node.NodeParams.parent===g.parent)return node.NodeParams;
+  const at=world.get(key(node.id));
+  return {...node.NodeParams,x:at.x-origin.x,y:at.y-origin.y};
+ });
+ const container=index.get(g.parent)?.NodeParams;
+ const clear=p=>fixed.every(n=>p.x>=n.x+n.width+roomGap||p.x+p.width+roomGap<=n.x||
+                               p.y>=n.y+n.height+roomGap||p.y+p.height+roomGap<=n.y);
+ const fits=p=>!container||(p.x>=roomGap&&p.y>=document.LayoutParams.header&&
+                  p.x+p.width+roomGap<=container.width&&p.y+p.height+roomGap<=container.height);
+ if(!clear(g)||!fits(g))fail('No clear room for insertion; move the obstruction or use explicit placement');
+ for(const [id,p] of moved){
+  const before=index.get(id).NodeParams;
+  // Test the swept box with zero clearance. Final positions retain the insertion gap.
+  const low=Math.min(p[axis],before[axis]),high=Math.max(p[axis],before[axis])+p[size];
+  const obstruction=fixed.some(n=>n[cross]<p[cross]+p[crossSize]&&n[cross]+n[crossSize]>p[cross]&&
+                                   n[axis]<high&&n[axis]+n[size]>low);
+  if(obstruction||!clear(p)||!fits(p))
+   fail('Room-making would cross an obstacle or container boundary; use explicit placement');
+ }
+ return document.nodes.map(node=>moved.has(node.id)?{...node,NodeParams:moved.get(node.id)}:node);
+}
+
+export const replacementShapes=['rectangle','roundrect','ellipse','diamond'];
+
+export function replaceShape(document,nodeId,shape){
+ document=validate(document);
+ const node=document.nodes.find(item=>item.id===nodeId);
+ if(!node)fail('Unknown node identity');
+ if(node.NodeContentParams.kind!=='plain'||!replacementShapes.includes(node.NodeParams.shape)||
+    !replacementShapes.includes(shape))
+  fail('Replace shape supports basic shapes; use the inspector for a different edit');
+ if(node.NodeParams.shape===shape)return document;
+ const next={...node,NodeParams:{...node.NodeParams,shape}};
+ return validate({...document,nodes:document.nodes.map(item=>item===node?next:item)});
+}
+
+export function insertStep(document,connection,step,nextId,inputPort=null,outputPort=null,makeRoom=false){
+ if(typeof makeRoom!=='boolean')fail('make_room must be boolean');
  document=validate(document);
  const {edge,source,target,sourcePort,targetPort}=stepEndpoints(document,connection);
  if(!step?.NodeParams||!Array.isArray(step.ports))fail('Insert step requires a prepared Node');
@@ -69,11 +162,12 @@ export function insertStep(document,connection,step,nextId,inputPort=null,output
  if(targetPort?.value_type&&step.ports.find(port=>port.id===outputPort)?.value_type!==targetPort.value_type)
   fail('Step output port must match the declared target value type');
  const node=clone(step);
- placeStep(document,node,source,target);
+ const nodes=makeRoom?makeRoomForStep(document,node,source,target,edge):document.nodes;
+ if(!makeRoom)placeStep(document,node,source,target);
  const upstream={...edge,target:node.id,EdgeParams:{...edge.EdgeParams,target_port:inputPort}};
  const downstream={...edge,id:nextId,source:node.id,label:'',metadata:{},
   EdgeParams:{...edge.EdgeParams,source_port:outputPort,label_offset_x:0,label_offset_y:0}};
- const next=validate({...document,nodes:[...document.nodes,node],
+ const next=validate({...document,nodes:[...nodes,node],
   edges:[...document.edges.map(item=>item===edge?upstream:item),downstream]});
  // Reposition only a default caption if automatic insertion created a collision.
  if(step.NodeParams.x===null&&edge.label&&edge.EdgeParams.label_offset_x===0&&edge.EdgeParams.label_offset_y===0){

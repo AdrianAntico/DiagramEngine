@@ -15,7 +15,7 @@ import {flushSync} from 'react-dom';
 import {ReactFlow,ReactFlowProvider,Handle,Position,NodeResizer,Background,Controls,MiniMap,BaseEdge,EdgeLabelRenderer,ConnectionMode,useStoreApi,getViewportForBounds} from '@xyflow/react';
 import {getEdgePosition,getNodesInside,isEdgeVisible} from '@xyflow/system';
 
-import {insertStep,removeStep,stepEndpoints} from './process-edit';
+import {insertStep,removeStep,replaceShape,replacementShapes,stepEndpoints} from './process-edit';
 import {schema,clone,key,fail,defaults,validate,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,port,labelMeasure,contentSections,connectionContext,code,svg} from './model';
 
 export {validate,parseJSON,code,svg};
@@ -678,17 +678,23 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  };
  const canInsert=id=>editable&&d.InteractionParams.connectable&&d.edges.some(edge=>
   key(edge.id)===key(id)&&edge.EdgeParams.direction==='directed'&&key(edge.source)!==key(edge.target));
- const insertSelectedStep=id=>{
+ const insertSelectedStep=(id,makeRoom=false)=>{
   const {sourcePort,targetPort}=stepEndpoints(store.get(),id);
   const step=newNode(uuid('node'),'New step',null,null);
+  const from=sourcePort?.side??defaultSides(d.LayoutParams.direction)[0];
+  const opposite={left:'right',right:'left',top:'bottom',bottom:'top'};
   const input=sourcePort?.value_type?'in':null,output=targetPort?.value_type?'out':null;
-  if(input)step.ports.push({...defaults('Port'),id:input,direction:'input',side:'left',value_type:sourcePort.value_type});
-  if(output)step.ports.push({...defaults('Port'),id:output,direction:'output',side:'right',value_type:targetPort.value_type});
-  api.InsertStep(id,step,uuid('edge'),input,output,store.getRevision());
+  if(input)step.ports.push({...defaults('Port'),id:input,direction:'input',side:opposite[from],value_type:sourcePort.value_type});
+  if(output)step.ports.push({...defaults('Port'),id:output,direction:'output',side:opposite[targetPort.side],value_type:targetPort.value_type});
+  api.InsertStep(id,step,uuid('edge'),input,output,store.getRevision(),makeRoom);
   store.select([step.id]);
   setActive({kind:'node',key:key(step.id)});
   api._canvas.focus();
  };
+ const selectedShape=selectedNodes.length===1&&selectedEdges.length===0?
+  d.nodes.find(node=>node.id===selectedNodes[0]):null;
+ const replaceable=editable&&selectedShape?.NodeContentParams.kind==='plain'&&
+  replacementShapes.includes(selectedShape.NodeParams.shape);
  const canRemoveStep=id=>editable&&d.InteractionParams.connectable&&d.edges.some(edge=>
   edge.source===id||edge.target===id);
  const removeSelectedStep=id=>{
@@ -704,7 +710,10 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  {label:'Fit diagram',action:()=>run(()=>fitContent())}
  ]:[{label:'Edit label',action:()=>contextRun(()=>labelEdit(contextMenu.kind,contextMenu.id))},
  ...(contextMenu.kind==='node'?[{label:'Copy selection',action:()=>contextRun(copySelection)},{label:'Duplicate selection',action:()=>contextRun(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'))}]:[]),
- ...(contextMenu.kind==='edge'&&canInsert(contextMenu.id)?[{label:'Insert step',action:()=>contextRun(()=>insertSelectedStep(contextMenu.id))}]:[]),
+ ...(contextMenu.kind==='edge'&&canInsert(contextMenu.id)?[
+ {label:'Insert step',action:()=>contextRun(()=>insertSelectedStep(contextMenu.id))},
+ {label:'Insert step and make room',action:()=>contextRun(()=>insertSelectedStep(contextMenu.id,true))}
+ ]:[]),
  ...(contextMenu.kind==='node'&&canRemoveStep(contextMenu.id)?[
  {label:'Remove step and reconnect',action:()=>contextRun(()=>removeSelectedStep(contextMenu.id))}]:[]),
  {label:'Delete selection',action:()=>contextRun(()=>store.commit(remove(store.get(),selectedNodes,selectedEdges),'delete'))}]):[];
@@ -833,7 +842,9 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  </nav>}
 
- {!reader&&<div className="de-context" aria-label="Selection styling">{selectedNodes.length+selectedEdges.length===0?<span className="de-selection-hint">Select objects to edit together. Shift-click adds to selection.</span>:<><strong>{selectedNodes.length} nodes / {selectedEdges.length} connections</strong>{selectedNodes.length+selectedEdges.length>1&&<button onClick={()=>{setActive({kind:'selection',key:''});if(!d.EditorParams.inspector)store.commit({...clone(store.get()),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector');}}>Edit selection</button>}<button disabled={!editable||(selectedNodes.length+selectedEdges.length!==1)} onClick={()=>labelEdit(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0])}>Edit label</button>{selectedNodes.length===1&&selectedEdges.length===0&&canRemoveStep(selectedNodes[0])&&<button onClick={()=>run(()=>removeSelectedStep(selectedNodes[0]))}>Remove step and reconnect</button>}{selectedNodes.length===0&&selectedEdges.length===1&&canInsert(selectedEdges[0])&&<button onClick={()=>run(()=>insertSelectedStep(selectedEdges[0]))}>Insert step</button>}{selectedNodes.length>0&&<><label>Fill <input type="color" aria-label="Selection fill" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.fill||t.node} onChange={e=>quickStyle('fill',e.target.value,'node')}/></label><label>Border <input type="color" aria-label="Selection border" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.border_color||t.accent} onChange={e=>quickStyle('border_color',e.target.value,'node')}/></label></>}{selectedEdges.length>0&&<label>Line <input type="color" aria-label="Selection line" disabled={!editable} value={d.edges.find(n=>key(n.id)===key(selectedEdges[0]))?.EdgeStyleParams.color||t.accent} onChange={e=>quickStyle('color',e.target.value,'edge')}/></label>}</>}</div>}
+ {!reader&&<div className="de-context" aria-label="Selection styling">{selectedNodes.length+selectedEdges.length===0?<span className="de-selection-hint">Select objects to edit together. Shift-click adds to selection.</span>:<><strong>{selectedNodes.length} nodes / {selectedEdges.length} connections</strong>{selectedNodes.length+selectedEdges.length>1&&<button onClick={()=>{setActive({kind:'selection',key:''});if(!d.EditorParams.inspector)store.commit({...clone(store.get()),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector');}}>Edit selection</button>}<button disabled={!editable||(selectedNodes.length+selectedEdges.length!==1)} onClick={()=>labelEdit(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0])}>Edit label</button>{replaceable&&<label>Change shape <select aria-label="Change shape" value={selectedShape.NodeParams.shape}
+ onChange={event=>run(()=>api.ReplaceShape(selectedShape.id,event.target.value,store.getRevision()))}>
+ {replacementShapes.map(value=><option key={value} value={value}>{elementName(value)}</option>)}</select></label>}{selectedNodes.length===1&&selectedEdges.length===0&&canRemoveStep(selectedNodes[0])&&<button onClick={()=>run(()=>removeSelectedStep(selectedNodes[0]))}>Remove step and reconnect</button>}{selectedNodes.length===0&&selectedEdges.length===1&&canInsert(selectedEdges[0])&&<><button onClick={()=>run(()=>insertSelectedStep(selectedEdges[0]))}>Insert step</button><button onClick={()=>run(()=>insertSelectedStep(selectedEdges[0],true))}>Insert step and make room</button></>}{selectedNodes.length>0&&<><label>Fill <input type="color" aria-label="Selection fill" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.fill||t.node} onChange={e=>quickStyle('fill',e.target.value,'node')}/></label><label>Border <input type="color" aria-label="Selection border" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.border_color||t.accent} onChange={e=>quickStyle('border_color',e.target.value,'node')}/></label></>}{selectedEdges.length>0&&<label>Line <input type="color" aria-label="Selection line" disabled={!editable} value={d.edges.find(n=>key(n.id)===key(selectedEdges[0]))?.EdgeStyleParams.color||t.accent} onChange={e=>quickStyle('color',e.target.value,'edge')}/></label>}</>}</div>}
 
  <div className={'de-workspace' +(!inspectorVisible?' de-no-inspector':'')}><div className="de-canvas" ref={v=>api._canvas=v} role="region" aria-label="Diagram canvas" tabIndex={-1} onDragOver={e=>{if(editable&&e.dataTransfer.types.includes('application/x-diagramengine-shape')){e.preventDefault();e.dataTransfer.dropEffect='copy';}}} onDrop={e=>{const type=e.dataTransfer.getData('application/x-diagramengine-shape');if(type){e.preventDefault();createNode(type,{x:e.clientX,y:e.clientY});}}}>
 
@@ -964,19 +975,26 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
   }
  };
 
- const api={RemoveStep:(nodeId,expectedRevision=null)=>{
+ const api={ReplaceShape:(nodeId,shape,expectedRevision=null)=>{
+  editable();
+  if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');
+  let result;
+  flushSync(()=>{result=store.commit(replaceShape(store.get(),nodeId,shape),'change shape');});
+  return result;
+ },RemoveStep:(nodeId,expectedRevision=null)=>{
   editable();
   if(!store.get().InteractionParams.connectable)fail('Connection editing is disabled');
   if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');
   let result;
   flushSync(()=>{result=store.commit(removeStep(store.get(),nodeId),'remove step and reconnect');});
   return result;
- },InsertStep:(connection,step,nextId,inputPort=null,outputPort=null,expectedRevision=null)=>{
+ },InsertStep:(connection,step,nextId,inputPort=null,outputPort=null,expectedRevision=null,makeRoom=false)=>{
   editable();
   if(!store.get().InteractionParams.connectable)fail('Connection editing is disabled');
   if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');
   let result;
-  flushSync(()=>{result=store.commit(insertStep(store.get(),connection,step,nextId,inputPort,outputPort),'insert step');});
+  flushSync(()=>{result=store.commit(insertStep(store.get(),connection,step,nextId,inputPort,outputPort,makeRoom),
+   makeRoom?'insert step and make room':'insert step');});
   return result;
  },Mode:value=>{let result;flushSync(()=>{result=store.mode(value);});return result;},engineId:scope,flow:null,Inspect:()=>({...store.inspect(),engineId:scope}),Routing:()=>{const d=store.get(),c=routeContext(d),w=positions(d);return d.edges.filter(e=>e.EdgeParams.routing==='orthogonal').map(e=>{const from=c.index.get(key(e.source)),to=c.index.get(key(e.target)),r=edgePath(e,port(from,w.get(key(from.id)),e.EdgeParams.source_port,'source',d.LayoutParams.direction),port(to,w.get(key(to.id)),e.EdgeParams.target_port,'target',d.LayoutParams.direction),key(from.id)===key(to.id),c);return{id:e.id,collisions:r[3]?.collisions??null,path:r[0],selfLoop:key(from.id)===key(to.id)};});},Update:(patch,expectedRevision=null)=>{if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');let result;flushSync(()=>{result=store.commit(update(store.get(),patch),'update');});return result;},Rename:(target,value,kind='node')=>{editable();let result;flushSync(()=>{result=store.commit(rename(store.get(),target,value,kind),'rename');});return result;},Import:async(text,format,preserve=true)=>{editable();const revision=store.getRevision(),next=await importInterchange(text,format,preserve);editable();if(destroyed||store.getRevision()!==revision)fail('Stale import result; inspect and retry');let result;flushSync(()=>{result=store.open(next);});return result;},Open:value=>{let result;flushSync(()=>{result=store.open(value);});return result;},Select:(nodes=[],edges=[])=>{for(const id of nodes)if(!store.get().nodes.some(n=>key(n.id)===key(id)))fail('Unknown selected node');for(const id of edges)if(!store.get().edges.some(n=>key(n.id)===key(id)))fail('Unknown selected edge');flushSync(()=>store.select(nodes,edges));},_layoutRunning:()=>layoutJobs.size>0,CancelLayout:cancelLayout,Layout:(ids=null,fixed=[])=>{editable();if(layoutJobs.size)fail('A compound layout is already running for this diagram');if(!store.get().LayoutParams.algorithm.startsWith('elk-'))return store.commit(arrange(store.get(),ids,fixed),'layout');return layout(ids,fixed);},FitLabels:(ids=null)=>{editable();return store.commit(fitLabels(store.get(),ids),'fit labels');},FitContainers:(ids=null)=>{editable();return store.commit(fitContainers(store.get(),ids),'fit containers');},Copy:(ids=store.snapshot().selection.nodes)=>{const fragment=copyFragment(store.get(),ids);api._clipboard=clone(fragment);return fragment;},Paste:(fragment=null,point=null)=>{editable();const value=fragment||api._clipboard;if(!value)fail('Copy nodes before pasting');const pasted=pasteFragment(store.get(),value,point);const result=store.commit(pasted.document,'paste');store.select(pasted.ids);return result;},Group:(ids,id,label)=>{editable();return store.commit(group(store.get(),ids,id,label),'group');},Ungroup:ids=>{editable();return store.commit(ungroup(store.get(),ids),'ungroup');},Align:(ids,mode)=>{editable();return store.commit(align(store.get(),ids,mode),'align');},Undo:()=>{editable();return store.history('undo');},Redo:()=>{editable();return store.history('redo');},Save:()=>clone(store.get()),Code:(language='python',mode='concise')=>code(store.get(),language,mode),Destroy:()=>{if(destroyed)return;for(const job of [...layoutJobs])job.dispose();const state={id:store.get().id,revision:store.getRevision()};react.unmount();store.destroy();retireHandle(api);root.replaceChildren();delete root.diagramEngine;for(const a of [...root.attributes])root.removeAttribute(a.name);for(const [k,v]of attrs)root.setAttribute(k,v);destroyed=true;root.dispatchEvent(new CustomEvent('diagramengine:destroy',{detail:state,bubbles:true}));}};
 
