@@ -242,20 +242,66 @@ export function port(n,world,name,role,direction='LR'){const p=name===null?{side
 function nativeEdgePath(e,source,target,sameNode=false){if(sameNode){const x=source.x,y=source.y;return [`M ${x},${y} C ${x+90},${y-110} ${target.x+90},${target.y+110} ${target.x},${target.y}`,x+90,(y+target.y)/2];}const args={sourceX:source.x,sourceY:source.y,targetX:target.x,targetY:target.y,sourcePosition:source.position,targetPosition:target.position};return (e.EdgeParams.routing==='straight'?getStraightPath:e.EdgeParams.routing==='orthogonal'?getSmoothStepPath:getBezierPath)(args);}
 const literal=(x,lang)=>{if(x===null)return lang==='r'?'NULL':'None';if(typeof x==='boolean')return lang==='r'?(x?'TRUE':'FALSE'):(x?'True':'False');if(typeof x==='string')return lang==='r'?JSON.stringify(x).replace(/[^\x00-\x7f]/gu,c=>{const p=c.codePointAt(0);return String.fromCharCode(92)+(p<=65535?'u'+p.toString(16).padStart(4,'0'):'U'+p.toString(16).padStart(8,'0'));}):JSON.stringify(x);if(typeof x==='number')return Object.is(x,-0)?'-0.0':String(x);if(Array.isArray(x))return (lang==='r'?'list(':'[')+x.map(v=>literal(v,lang)).join(', ')+(lang==='r'?')':']');if(lang==='r'&&!Object.keys(x).length)return 'structure(list(), names=character())';return (lang==='r'?'list(':'{')+Object.entries(x).map(([k,v])=>JSON.stringify(k)+(lang==='r'?' = ':': ')+literal(v,lang)).join(', ')+(lang==='r'?')':'}');};
 // Derived presentation geometry only: no routing state is persisted in the document.
-export function routeContext(d){const world=positions(d),index=new Map(d.nodes.map(n=>[key(n.id),n])),peers=new Map();
+const routeTiles=(x,y,right,bottom)=>[Math.floor(x/160),Math.floor(y/160),Math.floor(right/160),Math.floor(bottom/160)];
+const tileCount=([left,top,right,bottom])=>(right-left+1)*(bottom-top+1);
+const intersectsTiles=(a,b)=>a[0]<=b[2]&&a[2]>=b[0]&&a[1]<=b[3]&&a[3]>=b[1];
+
+export function routeContext(d,previous=null){const world=positions(d),index=new Map(d.nodes.map(n=>[key(n.id),n])),peers=new Map();
  for(const e of d.edges){const pair=[key(e.source),key(e.target)].sort().join('|');if(!peers.has(pair))peers.set(pair,[]);peers.get(pair).push(e);}
  const lanes=new Map();for(const list of peers.values())list.forEach((e,i)=>lanes.set(key(e.id),(i-(list.length-1)/2)*12));
- const rects=d.nodes.map(n=>{const p=world.get(key(n.id)),g=n.NodeParams;return{id:key(n.id),group:g.shape==='group',x:p.x-8,y:p.y-8,right:p.x+g.width+8,bottom:p.y+g.height+8};});const buckets=new Map(),large=[];for(const r of rects){const a=Math.floor(r.x/160),b=Math.floor(r.right/160),c=Math.floor(r.y/160),d=Math.floor(r.bottom/160);if((b-a+1)*(d-c+1)>256){large.push(r);continue;}for(let x=a;x<=b;x++)for(let y=c;y<=d;y++){const k=x+':'+y;if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(r);}}
- const query=(x,y,right,bottom)=>{if((Math.floor(right/160)-Math.floor(x/160)+1)*(Math.floor(bottom/160)-Math.floor(y/160)+1)>1024)return rects;const found=new Set(large);for(let a=Math.floor(x/160);a<=Math.floor(right/160);a++)for(let b=Math.floor(y/160);b<=Math.floor(bottom/160);b++)for(const r of buckets.get(a+':'+b)||[])found.add(r);return [...found];};return{index,lanes,rects,query,cache:new Map()};}
+ const rects=d.nodes.map(n=>{const p=world.get(key(n.id)),g=n.NodeParams;return{id:key(n.id),group:g.shape==='group',x:p.x-8,y:p.y-8,right:p.x+g.width+8,bottom:p.y+g.height+8};});
+ const buckets=new Map(),large=[],tiles=[];
+ for(const r of rects){
+  const bounds=routeTiles(r.x,r.y,r.right,r.bottom),[left,top,right,bottom]=bounds;
+  tiles.push(bounds);
+  if(tileCount(bounds)>256){large.push(r);continue;}
+  for(let x=left;x<=right;x++)for(let y=top;y<=bottom;y++){
+   const k=x+':'+y;
+   if(!buckets.has(k))buckets.set(k,[]);
+   buckets.get(k).push(r);
+  }
+ }
+ const query=bounds=>{
+  if(tileCount(bounds)>1024)return rects;
+  const [left,top,right,bottom]=bounds,found=new Set(large);
+  for(let x=left;x<=right;x++)for(let y=top;y<=bottom;y++)for(const r of buckets.get(x+':'+y)||[])found.add(r);
+  return [...found];
+ };
+ // A cached path is unchanged if all candidate queries see the same
+ // obstacles in the same order. Dirty tiles include both old and new bounds.
+ const cache=new Map();
+ if(previous?.edges===d.edges&&previous.rects.length===rects.length){
+  const dirty=[];
+  let reusable=true;
+  for(let i=0;i<rects.length;i++){
+   const old=previous.rects[i],next=rects[i];
+   if(old.id!==next.id||previous.index.get(old.id).NodeParams.parent!==index.get(next.id).NodeParams.parent){reusable=false;break;}
+   if(old.x===next.x&&old.y===next.y&&old.right===next.right&&old.bottom===next.bottom)continue;
+   if(tileCount(previous.tiles[i])>256||tileCount(tiles[i])>256){reusable=false;break;}
+   dirty.push(previous.tiles[i],tiles[i]);
+  }
+  if(reusable)for(const [id,result] of previous.cache){
+   if(!dirty.length||(!result.global&&!dirty.some(tile=>intersectsTiles(tile,result.footprint))))cache.set(id,result);
+  }
+ }
+ return {index,lanes,rects,tiles,edges:d.edges,query,cache};
+}
 export function edgePath(e,source,target,sameNode=false,context=null){
  if(!context||sameNode||e.EdgeParams.routing!=='orthogonal')return nativeEdgePath(e,source,target,sameNode);
  const cacheKey=[source.x,source.y,source.position,target.x,target.y,target.position].join('|'),previous=context.cache.get(e.id);if(previous?.coordinates===cacheKey)return previous.path;const vector=p=>p.position==='left'?[-1,0]:p.position==='right'?[1,0]:p.position==='top'?[0,-1]:[0,1],a=vector(source),b=vector(target),lane=context.lanes.get(key(e.id))||0,stub=24+Math.abs(lane),S={x:source.x+a[0]*stub,y:source.y+a[1]*stub},T={x:target.x+b[0]*stub,y:target.y+b[1]*stub};
+ let footprint=[Infinity,Infinity,-Infinity,-Infinity],global=false;
+ const query=(x,y,right,bottom)=>{
+  const bounds=routeTiles(x,y,right,bottom);
+  if(tileCount(bounds)>1024)global=true;
+  footprint=[Math.min(footprint[0],bounds[0]),Math.min(footprint[1],bounds[1]),Math.max(footprint[2],bounds[2]),Math.max(footprint[3],bounds[3])];
+  return context.query(bounds);
+ };
  const ignore=new Set();for(const id of [e.source,e.target]){let n=context.index.get(key(id));while(n?.NodeParams.parent!==null&&n){ignore.add(key(n.NodeParams.parent));n=context.index.get(key(n.NodeParams.parent));}}
  const hits=(p,q,r)=>p.x===q.x?p.x>r.x&&p.x<r.right&&Math.max(p.y,q.y)>r.y&&Math.min(p.y,q.y)<r.bottom:p.y>r.y&&p.y<r.bottom&&Math.max(p.x,q.x)>r.x&&Math.min(p.x,q.x)<r.right;
  // A clear facing connection needs no channel search (including short port gaps).
  const facing=(a[0]===-b[0]&&a[0]!==0&&source.y===target.y&&(target.x-source.x)*a[0]>0)||(a[1]===-b[1]&&a[1]!==0&&source.x===target.x&&(target.y-source.y)*a[1]>0);
- if(!lane&&facing&&!context.query(Math.min(source.x,target.x),Math.min(source.y,target.y),Math.max(source.x,target.x),Math.max(source.y,target.y)).some(r=>!ignore.has(r.id)&&r.id!==key(e.source)&&r.id!==key(e.target)&&hits(source,target,r))){const value=[`M ${source.x},${source.y} L ${target.x},${target.y}`,(source.x+target.x)/2,(source.y+target.y)/2,{collisions:0,points:[source,target]}];context.cache.set(e.id,{coordinates:cacheKey,path:value});return value;}
- const loX=Math.min(S.x,T.x),hiX=Math.max(S.x,T.x),loY=Math.min(S.y,T.y),hiY=Math.max(S.y,T.y),near=context.query(loX-160,loY-160,hiX+160,hiY+160).filter(r=>!ignore.has(r.id)).slice(0,64);
+ if(!lane&&facing&&!query(Math.min(source.x,target.x),Math.min(source.y,target.y),Math.max(source.x,target.x),Math.max(source.y,target.y)).some(r=>!ignore.has(r.id)&&r.id!==key(e.source)&&r.id!==key(e.target)&&hits(source,target,r))){const value=[`M ${source.x},${source.y} L ${target.x},${target.y}`,(source.x+target.x)/2,(source.y+target.y)/2,{collisions:0,points:[source,target]}];context.cache.set(e.id,{coordinates:cacheKey,path:value,footprint,global});return value;}
+ const loX=Math.min(S.x,T.x),hiX=Math.max(S.x,T.x),loY=Math.min(S.y,T.y),hiY=Math.max(S.y,T.y),near=query(loX-160,loY-160,hiX+160,hiY+160).filter(r=>!ignore.has(r.id)).slice(0,64);
  const channels=(base,values)=>[...new Set([base,...values])].sort((x,y)=>Math.abs(x-base)-Math.abs(y-base)).slice(0,16),xs=channels((S.x+T.x)/2+lane,near.flatMap(r=>[r.x-4-Math.abs(lane),r.right+4+Math.abs(lane)])),ys=channels((S.y+T.y)/2+lane,near.flatMap(r=>[r.y-4-Math.abs(lane),r.bottom+4+Math.abs(lane)]));
  const candidates=[];for(const x of xs)if(!(lane&&a[0]&&b[0]&&S.y===T.y))candidates.push([S,{x,y:S.y},{x,y:T.y},T]);for(const y of ys)if(!(lane&&a[1]&&b[1]&&S.x===T.x))candidates.push([S,{x:S.x,y},{x:T.x,y},T]);
  // Extra corner channels handle vertical/horizontal port combinations and backward links.
@@ -267,7 +313,7 @@ export function edgePath(e,source,target,sameNode=false,context=null){
   const k=[p.x,p.y,q.x,q.y,first,last].join('|');
   if(segments.has(k))return segments.get(k);
   let count=0;
-  for(const r of context.query(Math.min(p.x,q.x),Math.min(p.y,q.y),Math.max(p.x,q.x),Math.max(p.y,q.y))){
+  for(const r of query(Math.min(p.x,q.x),Math.min(p.y,q.y),Math.max(p.x,q.x),Math.max(p.y,q.y))){
    if(ignore.has(r.id)||(first&&r.id===sourceId)||(last&&r.id===targetId))continue;
    if(hits(p,q,r))count++;
   }
@@ -290,7 +336,7 @@ export function edgePath(e,source,target,sameNode=false,context=null){
  }
  if(!best)return nativeEdgePath(e,source,target,false);
  let distance=best.length/2,x=source.x,y=source.y;for(let i=1;i<best.points.length;i++){const p=best.points[i-1],q=best.points[i],n=Math.abs(q.x-p.x)+Math.abs(q.y-p.y);if(distance<=n){const t=n?distance/n:0;x=p.x+(q.x-p.x)*t;y=p.y+(q.y-p.y)*t;break;}distance-=n;}
- const value=[best.points.map((p,i)=>(i?'L ':'M ')+p.x+','+p.y).join(' '),x,y,{collisions:best.collisions,points:best.points}];context.cache.set(e.id,{coordinates:cacheKey,path:value});return value;
+ const value=[best.points.map((p,i)=>(i?'L ':'M ')+p.x+','+p.y).join(' '),x,y,{collisions:best.collisions,points:best.points}];context.cache.set(e.id,{coordinates:cacheKey,path:value,footprint,global});return value;
 }
 
 export function code(document,lang='python',mode='concise'){
