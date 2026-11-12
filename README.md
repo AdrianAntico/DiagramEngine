@@ -226,7 +226,7 @@ Export(pipeline, "evidence-pipeline.pptx")
 
 ## Visual editing
 
-Start with `Diagram()` for a blank canvas. Use **Add node**, then edit its label, shape, dimensions, style or metadata in the inspector. Draw connections between handles or use **Add connection** and choose its endpoints. Connections expose routing, direction, ports, arrowheads and appearance.
+Start with `Diagram()` for a blank canvas. Use **Add node**, then edit its label, shape, dimensions, style or metadata in the inspector. The button and palette place the new shape in available space without moving existing shapes. Drag a palette shape onto the canvas when you want to choose its location. Draw connections between handles or use **Add connection** and choose its endpoints. Connections expose routing, direction, ports, arrowheads and appearance.
 
 - Drag nodes and resize with native handles. Shift-click selects multiple objects.
 - Group/ungroup and duplicate complete containers; use Align & layers for alignment, distribution and ordering. [Align](docs/API.md#align) exposes the same bounded operation in R and Python. Nested sibling grouping retains its parent lane.

@@ -17,7 +17,7 @@ import {getEdgePosition,getElevatedEdgeZIndex,getNodesInside,isEdgeVisible} from
 
 import {makeTemplate,templateLabel,templateGroups} from './templates';
 import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,replacementShapes,resizeNode,stepEndpoints} from './process-edit';
-import {schema,clone,key,fail,defaults,validate,carryMovedGroupRoutes,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,port,portPoint,contouredStencil,labelMeasure,contentSections,connectionContext,code,svg,stencilPaths} from './model';
+import {schema,clone,key,fail,defaults,validate,carryMovedGroupRoutes,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,clearBoxPosition,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,port,portPoint,contouredStencil,labelMeasure,contentSections,connectionContext,code,svg,stencilPaths} from './model';
 
 export {validate,parseJSON,code,svg};
 
@@ -961,7 +961,57 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  const saveLabel=()=>run(()=>{if(!(store.snapshot().mode==='author'&&store.get().EditorParams.editable))fail('Editor is read-only');if(editing.revision!==store.getRevision())fail('Diagram changed during label editing; cancel and reopen');const patch=editing.field?{target:editing.id,NodeContentParams:{...store.get().nodes.find(n=>key(n.id)===key(editing.id)).NodeContentParams,[editing.field]:editing.label}}:{target:editing.id,kind:editing.kind,label:editing.label};store.commit(update(store.get(),patch),editing.field?'edit compartment':'edit label');closeLabel();});
 
- const createNode=(type,screen=null)=>run(()=>{if(!editable)return;const rect=api._canvas.getBoundingClientRect(),point=api.flow.screenToFlowPosition(screen||{x:rect.left+rect.width/2,y:rect.top+rect.height/2}),next=clone(store.get()),world=positions(next);const technical=technicalKinds.includes(type),shape=technical?(['bpmn-start','bpmn-end'].includes(type)?'ellipse':type==='bpmn-gateway'?'diamond':['uml-class','uml-component','erd-entity'].includes(type)?'rectangle':'roundrect'):type;if(!schema.params.NodeParams.shape.choices.includes(shape))fail('Unknown palette element');const groups=next.nodes.filter(n=>{const p=world.get(key(n.id)),g=n.NodeParams;return g.shape==='group'&&point.x>=p.x&&point.x<=p.x+g.width&&point.y>=p.y&&point.y<=p.y+g.height;}).sort((a,b)=>a.NodeParams.width*a.NodeParams.height-b.NodeParams.width*b.NodeParams.height),parent=groups[0],origin=parent?world.get(key(parent.id)):{x:0,y:0},n=newNode(uuid('node'),'New '+elementName(type),point.x-origin.x-90,point.y-origin.y-45,shape);if(technical){n.NodeContentParams.kind=type;Object.assign(n.NodeParams,{width:shape==='ellipse'?90:shape==='diamond'?140:220,height:shape==='ellipse'?90:shape==='diamond'?140:120});}if(parent)n.NodeParams.parent=parent.id;if(next.LayoutParams.snap){const step=next.LayoutParams.grid;n.NodeParams.x=Math.round(n.NodeParams.x/step)*step;n.NodeParams.y=Math.round(n.NodeParams.y/step)*step;}next.nodes.push(n);store.commit(next,'create '+type);store.select([n.id]);setActive({kind:'node',key:key(n.id)});});
+ const createNode=(type,screen=null)=>run(()=>{
+  if(!editable)return;
+  const rect=api._canvas.getBoundingClientRect();
+  const toFlow=point=>api.flow.screenToFlowPosition(point,{snapToGrid:false});
+  const point=screen?api.flow.screenToFlowPosition(screen):toFlow({x:rect.left+rect.width/2,y:rect.top+rect.height/2});
+  const next=clone(store.get()),world=positions(next);
+  const technical=technicalKinds.includes(type);
+  const shape=technical?(['bpmn-start','bpmn-end'].includes(type)?'ellipse':type==='bpmn-gateway'?'diamond':['uml-class','uml-component','erd-entity'].includes(type)?'rectangle':'roundrect'):type;
+  if(!schema.params.NodeParams.shape.choices.includes(shape))fail('Unknown palette element');
+  const groups=next.nodes.filter(n=>{
+   const p=world.get(key(n.id)),g=n.NodeParams;
+   return g.shape==='group'&&point.x>=p.x&&point.x<=p.x+g.width&&point.y>=p.y&&point.y<=p.y+g.height;
+  }).sort((a,b)=>a.NodeParams.width*a.NodeParams.height-b.NodeParams.width*b.NodeParams.height);
+  const parent=groups[0],origin=parent?world.get(key(parent.id)):{x:0,y:0};
+  const n=newNode(uuid('node'),'New '+elementName(type),point.x-origin.x-90,point.y-origin.y-45,shape);
+  const box=n.NodeParams,layout=next.LayoutParams;
+  if(technical){
+   n.NodeContentParams.kind=type;
+   Object.assign(box,{width:shape==='ellipse'?90:shape==='diamond'?140:220,height:shape==='ellipse'?90:shape==='diamond'?140:120});
+  }
+  if(parent)box.parent=parent.id;
+  if(!screen){box.x=point.x-origin.x-box.width/2;box.y=point.y-origin.y-box.height/2;}
+  if(layout.snap){
+   box.x=Math.round(box.x/layout.grid)*layout.grid;
+   box.y=Math.round(box.y/layout.grid)*layout.grid;
+  }
+  if(!screen){
+   const container=parent?.NodeParams;
+   const bounds=container?{left:layout.padding,top:layout.header+layout.padding,
+    right:container.width-layout.padding,bottom:container.height-layout.padding}:{};
+   const grid=layout.snap?layout.grid:1;
+   const siblings=next.nodes.filter(node=>node.NodeParams.parent===box.parent).map(node=>node.NodeParams);
+   const visiblePlacement=(inset,gap)=>{
+    const start=toFlow({x:rect.left+inset,y:rect.top+inset}),end=toFlow({x:rect.right-inset,y:rect.bottom-inset});
+    const visible={left:Math.max(bounds.left??-Infinity,start.x-origin.x),
+     top:Math.max(bounds.top??-Infinity,start.y-origin.y),right:Math.min(bounds.right??Infinity,end.x-origin.x),
+     bottom:Math.min(bounds.bottom??Infinity,end.y-origin.y)};
+    const nearby=siblings.filter(p=>p.x+p.width+gap>=visible.left&&p.x-gap<=visible.right&&
+     p.y+p.height+gap>=visible.top&&p.y-gap<=visible.bottom);
+    return clearBoxPosition(box,nearby,{...visible,gap,grid});
+   };
+   const placement=visiblePlacement(16,layout.gap)??visiblePlacement(4,Math.min(layout.gap,8/api.flow.getZoom()))??
+    clearBoxPosition(box,siblings,{...bounds,gap:layout.gap,grid});
+   if(!placement)fail('No room in this group. Resize it or place the shape elsewhere.');
+   Object.assign(box,placement);
+  }
+  next.nodes.push(n);
+  store.commit(next,'create '+type);
+  store.select([n.id]);
+  setActive({kind:'node',key:key(n.id)});
+ });
 
  const copySelection=()=>run(()=>{const value=api.Copy();if(navigator.clipboard?.writeText)navigator.clipboard.writeText(stringifyData({format:'DiagramEngineClipboard',document:value})).catch(()=>store.say('Copied inside editor; system clipboard unavailable'));store.say('Copied '+value.nodes.length+' nodes');});
 
