@@ -12,8 +12,8 @@ import {createRoot} from 'react-dom/client';
 
 import {flushSync} from 'react-dom';
 
-import {ReactFlow,ReactFlowProvider,Handle,Position,NodeResizer,Background,Controls,MiniMap,BaseEdge,EdgeLabelRenderer,ConnectionMode,useStoreApi,useUpdateNodeInternals,getViewportForBounds} from '@xyflow/react';
-import {getEdgePosition,getNodesInside,isEdgeVisible} from '@xyflow/system';
+import {ReactFlow,ReactFlowProvider,Handle,Position,NodeResizer,Background,Controls,MiniMap,BaseEdge,EdgeLabelRenderer,ConnectionMode,useStore,useStoreApi,useUpdateNodeInternals,getViewportForBounds} from '@xyflow/react';
+import {getEdgePosition,getElevatedEdgeZIndex,getNodesInside,isEdgeVisible} from '@xyflow/system';
 
 import {makeTemplate,templateLabel,templateGroups} from './templates';
 import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,replacementShapes,resizeNode,stepEndpoints} from './process-edit';
@@ -40,6 +40,42 @@ const Shape=({g,s,t})=>{const attrs={fill:s.fill||t.node,stroke:s.border_color||
 function PaletteStencil({shape}){
  const {body,detail}=stencilPaths({shape,width:36,height:22},2);
  return <><path d={body}/>{detail&&<path d={detail} fill="none"/>}</>;
+}
+
+const technicalKinds=schema.params.NodeContentParams.kind.choices.filter(v=>v!=='plain'),elementName=v=>({'uml-class':'UML class','uml-component':'UML component','erd-entity':'ERD entity','bpmn-start':'BPMN start','bpmn-end':'BPMN end','bpmn-gateway':'BPMN gateway','bpmn-task':'BPMN task',service:'Service',terminator:'Start / end','input-output':'Data input / output',subprocess:'Predefined process','internal-storage':'Internal storage',preparation:'Preparation','off-page':'Off-page connector',cloud:'Cloud','manual-input':'Manual input','manual-operation':'Manual operation'}[v]||v);
+
+const paletteKinds=[...schema.params.NodeParams.shape.choices,...technicalKinds];
+const paletteNames=new Map(paletteKinds.map(type=>[type,(type+' '+elementName(type)).toLowerCase()]));
+
+function ShapePalette({editable,createNode}){
+ const [query,setQuery]=useState(''),strip=useRef(null);
+ const words=query.trim().toLowerCase().split(/[\s/\-]+/).filter(Boolean);
+ const choices=words.length?paletteKinds.filter(type=>words.every(word=>paletteNames.get(type).includes(word))):paletteKinds;
+ const search=value=>{setQuery(value);if(strip.current)strip.current.scrollLeft=0;};
+ return <nav className="de-palette" aria-label="Shape palette">
+  <input type="search" aria-label="Find a shape" placeholder="Find a shape" value={query}
+   onChange={event=>search(event.target.value)} onKeyDown={event=>{
+    if(event.key==='Enter'&&choices.length===1&&editable){event.preventDefault();createNode(choices[0]);}
+    if(event.key==='Escape'&&query){event.preventDefault();search('');}
+   }}/>
+  <div className="de-palette-strip" ref={strip}>
+   {choices.map(type=><button key={type} aria-label={'Create '+type} title={'Drag '+elementName(type)+' onto canvas or click to add'}
+    draggable={editable} disabled={!editable} onDragStart={event=>{
+     event.dataTransfer.setData('application/x-diagramengine-shape',type);
+     event.dataTransfer.effectAllowed='copy';
+    }} onClick={()=>createNode(type)}>
+    <svg viewBox="0 0 36 22" aria-hidden="true">
+     {contouredStencil(type)||['document','database','subprocess','internal-storage'].includes(type)?<PaletteStencil shape={type}/>:
+      type==='diamond'||type==='bpmn-gateway'?<polygon points="18,1 35,11 18,21 1,11"/>:
+      type==='ellipse'||type==='bpmn-start'||type==='bpmn-end'?<ellipse cx="18" cy="11" rx="16" ry="9"/>:
+      <rect x="2" y="2" width="32" height="18" rx={type==='roundrect'?5:1}/>}
+    </svg>
+    <span>{elementName(type)}</span>
+   </button>)}
+   {!choices.length&&<span className="de-palette-empty">No matching shapes</span>}
+  </div>
+  <span className="de-palette-status" role="status">{query&&'Matching shapes: '+choices.length}</span>
+ </nav>;
 }
 
 // Read the native record directly, even when its canvas wrapper is unchanged.
@@ -129,15 +165,15 @@ function ContourHandleSync({id,g,ports,direction}){
  useLayoutEffect(()=>()=>refresh(id),[id,refresh]);
  return null;
 }
-const DiagramNode=memo(({id,data,selected})=>{const n=useSyncExternalStore(data.subscribe,data.read),g=n.NodeParams,s=n.NodeStyleParams,t=data.theme;const ports=nodePorts(n,data.direction),sections=contentSections(n,t);
+const DiagramNode=memo(({id,data,selected})=>{const n=useSyncExternalStore(data.subscribe,data.read),g=n.NodeParams,s=n.NodeStyleParams,t=data.theme;const ports=nodePorts(n,data.direction),sections=contentSections(n,t),image=g.shape==='image'&&n.ImageParams.src;
  return <article className={'de-node de-shape-'+g.shape+(s.shadow?' de-shadow':'')} id={data.scope+'-node-name-'+id} data-de-node={JSON.stringify(n.id)} aria-label={n.label||nodeIdentity(n.id)} title={n.label} style={{width:'100%',height:'100%',opacity:s.opacity,color:s.color||t.foreground,fontFamily:s.font_family||t.font,fontSize:s.font_size,fontWeight:s.font_weight}}>
 
  {selected&&data.editable&&<NodeResizer minWidth={40} minHeight={30} isVisible onResizeStart={()=>data.gesture()} onResize={(_,v)=>data.resize(n.id,v,false)} onResizeEnd={(_,v)=>data.resize(n.id,v,true)}/>}
 
  {contouredStencil(g.shape)&&<ContourHandleSync id={id} g={g} ports={n.ports} direction={data.direction}/>}
- <Shape g={g} s={n.NodeContentParams.kind==='bpmn-end'?{...s,border_width:s.border_width*3}:s} t={t}/>{g.shape==='image'&&n.ImageParams.src&&<img className="de-node-image" src={n.ImageParams.src} alt={n.ImageParams.alt} style={{objectFit:n.ImageParams.fit}} draggable={false}/>}
+ <Shape g={g} s={n.NodeContentParams.kind==='bpmn-end'?{...s,border_width:s.border_width*3}:s} t={t}/>{image&&<img className="de-node-image" src={n.ImageParams.src} alt={n.ImageParams.alt} style={{objectFit:n.ImageParams.fit}} draggable={false}/>}
 
- {sections.length?<div className="de-node-compartments">{sections.map((v,i)=><div key={v.role} data-content-role={v.role} role={v.role!=='header'&&data.editable?'button':undefined} tabIndex={v.role!=='header'&&data.editable?0:undefined} aria-label={v.role!=='header'&&data.editable?'Edit '+v.role+' for '+n.label:undefined} title={v.role!=='header'&&data.editable?'Double-click or press Enter to edit this compartment':undefined} onDoubleClick={event=>{if(v.role!=='header'&&data.editable){event.stopPropagation();data.contentEdit(n.id,v.role);}}} onKeyDown={event=>{if(v.role!=='header'&&data.editable&&['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();data.contentEdit(n.id,v.role);}}} className={'de-content-'+v.role} style={{height:v.height,borderTop:i?s.border_width+'px '+s.border_style+' '+(s.border_color||t.accent):undefined,fontWeight:v.role==='header'?s.font_weight:400}}>{v.lines.join('\n')}</div>)}</div>:<div className="de-node-label">{n.label}</div>}{g.shape==='note'&&<span className="de-note-fold"/>}
+ {sections.length?<div className="de-node-compartments">{sections.map((v,i)=><div key={v.role} data-content-role={v.role} role={v.role!=='header'&&data.editable?'button':undefined} tabIndex={v.role!=='header'&&data.editable?0:undefined} aria-label={v.role!=='header'&&data.editable?'Edit '+v.role+' for '+n.label:undefined} title={v.role!=='header'&&data.editable?'Double-click or press Enter to edit this compartment':undefined} onDoubleClick={event=>{if(v.role!=='header'&&data.editable){event.stopPropagation();data.contentEdit(n.id,v.role);}}} onKeyDown={event=>{if(v.role!=='header'&&data.editable&&['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();data.contentEdit(n.id,v.role);}}} className={'de-content-'+v.role} style={{height:v.height,borderTop:i?s.border_width+'px '+s.border_style+' '+(s.border_color||t.accent):undefined,fontWeight:v.role==='header'?s.font_weight:400}}>{v.lines.join('\n')}</div>)}</div>:<div className={"de-node-label"+(image&&n.label?" de-image-label":"")} style={image&&n.label?{backgroundColor:s.fill||t.node}:undefined}>{n.label}</div>}{g.shape==='note'&&<span className="de-note-fold"/>}
 
  {ports.map(p=><React.Fragment key={p.id}><Handle type={p.direction==='input'?'target':'source'} id={'p-'+p.id} position={sides[p.side]} aria-label={(p.direction==='input'?'Input':p.direction==='output'?'Output':'Bidirectional')+' port '+(p.label||p.id)+(p.value_type?' : '+p.value_type:' (untyped)')} title={(p.label||p.id)+(p.value_type?' : '+p.value_type:' (untyped)')+(p.max_connections!==null&&p.max_connections!==undefined?' / max '+p.max_connections+' connections':'')} isConnectable={data.editable&&data.connectable&&p.max_connections!==0} style={{...handlePosition(g,p),background:t.accent,visibility:data.reader?'hidden':undefined}}/><span className={'de-port-label de-port-'+p.side} style={p.side==='left'||p.side==='right'?{top:p.offset*100+'%'}:{left:p.offset*100+'%'}}>{p.label}</span></React.Fragment>)}
 
@@ -184,6 +220,15 @@ function WaypointHandle({index,point,data,onDraft,onChange,onRemove,focus}){
   onPointerUp={pointerUp} onPointerCancel={cancel} onLostPointerCapture={cancel} onKeyDown={keyDown}
   style={{left:point[0],top:point[1]}}>{index+1}</button>;
 }
+function EdgeCaptionLayer({source,target,selected,zIndex,children}){
+ // Keep the caption at the same React Flow layer as its connector.
+ const layer=useStore(useCallback(state=>{
+  const sourceNode=state.nodeLookup.get(source),targetNode=state.nodeLookup.get(target);
+  if(!sourceNode||!targetNode)return zIndex;
+  return getElevatedEdgeZIndex({selected,zIndex,sourceNode,targetNode,elevateOnSelect:state.elevateEdgesOnSelect,zIndexMode:state.zIndexMode});
+ },[source,target,selected,zIndex]));
+ return <EdgeLabelRenderer>{children(layer)}</EdgeLabelRenderer>;
+}
 function DiagramEdge(props){
  const routing=useContext(RoutingContext),e=useSyncExternalStore(props.data.subscribe,props.data.read),p=e.EdgeParams,labelRef=useRef(null),[draft,setDraft]=useState(null),[focus,setFocus]=useState(null);
  const pins=props.selected&&props.data.editable,preview=pins&&draft?.base===p?{...e,EdgeParams:{...p,waypoints:p.waypoints.map((point,i)=>i===draft.index?draft.point:point)}}:e;
@@ -202,7 +247,7 @@ function DiagramEdge(props){
    setFocus(Math.min(i,remaining.length-1));
    props.data.setWaypoints(e,remaining);
    if(!remaining.length)props.data.focusConnection(e.id);
-  }}/>)}</EdgeLabelRenderer>}{e.label&&<EdgeLabelRenderer><div className="de-edge-label nodrag nopan" data-edge-caption={key(e.id)} data-de-fit-stage={props.deFitToken} ref={labelRef} role="button" tabIndex={0} aria-label={'Connection caption: '+e.label} title={props.data.editable?"Drag or use arrow keys to move caption; Shift moves 10 pixels; Enter edits text":e.label} onClick={()=>{if(!props.data.editable)props.data.select(e.id);}} onDoubleClick={ev=>{ev.stopPropagation();props.data.labelEdit(e.id);}} onKeyDown={ev=>{if(ev.key==='Enter'){ev.stopPropagation();if(props.data.editable)props.data.labelEdit(e.id);else props.data.select(e.id);}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(ev.key)&&props.data.editable){ev.preventDefault();ev.stopPropagation();const step=ev.shiftKey?10:1;props.data.captionFocus.current=key(e.id);props.data.moveLabel(e.id,(ev.key==='ArrowRight'?step:ev.key==='ArrowLeft'?-step:0),(ev.key==='ArrowDown'?step:ev.key==='ArrowUp'?-step:0));}else props.data.captionFocus.current=null;}} onPointerDown={ev=>props.data.startLabelDrag(ev,e.id)} style={{transform:`translate(-50%,-50%) translate(${x+p.label_offset_x}px,${y+p.label_offset_y}px)`,color,fontSize:s.font_size,fontFamily:s.font_family||t.font,opacity:s.opacity}}>{e.label}</div></EdgeLabelRenderer>}</>;}
+  }}/>)}</EdgeLabelRenderer>}{e.label&&<EdgeCaptionLayer source={props.source} target={props.target} selected={props.selected} zIndex={p.z_index}>{layer=><div className="de-edge-label nodrag nopan" data-edge-caption={key(e.id)} data-de-fit-stage={props.deFitToken} ref={labelRef} role="button" tabIndex={0} aria-label={'Connection caption: '+e.label} title={props.data.editable?"Drag or use arrow keys to move caption; Shift moves 10 pixels; Enter edits text":e.label} onClick={()=>{if(!props.data.editable)props.data.select(e.id);}} onDoubleClick={ev=>{ev.stopPropagation();props.data.labelEdit(e.id);}} onKeyDown={ev=>{if(ev.key==='Enter'){ev.stopPropagation();if(props.data.editable)props.data.labelEdit(e.id);else props.data.select(e.id);}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(ev.key)&&props.data.editable){ev.preventDefault();ev.stopPropagation();const step=ev.shiftKey?10:1;props.data.captionFocus.current=key(e.id);props.data.moveLabel(e.id,(ev.key==='ArrowRight'?step:ev.key==='ArrowLeft'?-step:0),(ev.key==='ArrowDown'?step:ev.key==='ArrowUp'?-step:0));}else props.data.captionFocus.current=null;}} onPointerDown={ev=>props.data.startLabelDrag(ev,e.id)} style={{transform:`translate(-50%,-50%) translate(${x+p.label_offset_x}px,${y+p.label_offset_y}px)`,zIndex:layer,color,fontSize:s.font_size,fontFamily:s.font_family||t.font,opacity:s.opacity}}>{e.label}</div>}</EdgeCaptionLayer>}</>;}
 
 const nodeTypes={diagram:DiagramNode},edgeTypes={diagram:memo(DiagramEdge)};
 
@@ -873,10 +918,23 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  const rules=useMemo(()=>{const prior=portCache.current,same=prior&&prior.nodes.length===d.nodes.length&&prior.edges.length===d.edges.length&&d.nodes.every((n,i)=>n.id===prior.nodes[i].id&&n.ports===prior.nodes[i].ports)&&d.edges.every((e,i)=>e.id===prior.edges[i].id&&e.source===prior.edges[i].source&&e.target===prior.edges[i].target&&e.EdgeParams.source_port===prior.edges[i].EdgeParams.source_port&&e.EdgeParams.target_port===prior.edges[i].EdgeParams.target_port);const value=same?prior.value:connectionContext(d);portCache.current={document:d,nodes:d.nodes,edges:d.edges,value};return value;},[nodeProjection,edgeProjection]);
  const portName=(value,role)=>!value||value==='p-__'+role?null:value.startsWith('p-')?value.slice(2):value;
- const connectionError=(value,ignoreEdge=null)=>{const current=store.get();if(store.snapshot().mode!=='author'||!current.EditorParams.editable||!current.InteractionParams.connectable)return 'Connection editing is disabled';const context=portCache.current&&projectionKey(portCache.current.nodes)===projectionKey(current.nodes)&&projectionKey(portCache.current.edges)===projectionKey(current.edges)?rules:connectionContext(current),from=context.index.get(value.source),to=context.index.get(value.target);if(!from||!to)return 'Choose current connection endpoints';return context.error(from.id,to.id,portName(value.sourceHandle,'source'),portName(value.targetHandle,'target'),ignoreEdge);};
+ const connectionError=(value,ignoreEdge=null,planned=null)=>{const current=store.get();if(store.snapshot().mode!=='author'||!current.EditorParams.editable||!current.InteractionParams.connectable)return 'Connection editing is disabled';const context=planned??(portCache.current&&projectionKey(portCache.current.nodes)===projectionKey(current.nodes)&&projectionKey(portCache.current.edges)===projectionKey(current.edges)?rules:connectionContext(current)),from=context.index.get(value.source),to=context.index.get(value.target);if(!from||!to)return 'Choose current connection endpoints';return context.error(from.id,to.id,portName(value.sourceHandle,'source'),portName(value.targetHandle,'target'),ignoreEdge);};
 
 
- const connectionProblem=connecting?(connecting.revision!==state.revision?'Diagram changed; reopen connection dialog':connectionError({source:connecting.source,target:connecting.target,sourceHandle:connecting.source_port?'p-'+connecting.source_port:'p-__source',targetHandle:connecting.target_port?'p-'+connecting.target_port:'p-__target'})):null;
+ const stagedConnections=connecting?.staged;
+ const originals=connecting?.originals;
+ const originalKeys=useMemo(()=>new Set((originals??[]).map(key)),[originals]);
+ const replacingConnections=connecting?.replace?originalKeys:null;
+ const originalConnections=useMemo(()=>originalKeys.size?d.edges.filter(e=>originalKeys.has(key(e.id))):[],[d.edges,originalKeys]);
+ const replacementLabel=originalConnections.length===1?'Replace selected connection':'Replace selected connections';
+ const plannedRules=useMemo(()=>stagedConnections?.length||replacingConnections?.size?
+  connectionContext({...d,edges:[...d.edges.filter(e=>!replacingConnections?.has(key(e.id))),...(stagedConnections??[])]}):null,
+  [d,stagedConnections,replacingConnections]);
+ const staleConnection=connecting&&connecting.revision!==state.revision;
+ const connectionDraftActive=connecting&&(!stagedConnections?.length||connecting.draftChanged);
+ const connectionProblem=connecting?(staleConnection?'Diagram changed; reopen connection dialog':connectionDraftActive?connectionError({
+  source:connecting.source,target:connecting.target,sourceHandle:connecting.source_port?'p-'+connecting.source_port:'p-__source',
+  targetHandle:connecting.target_port?'p-'+connecting.target_port:'p-__target'},null,plannedRules):null):null;
  const labelInvoker=(kind,id,field=null)=>{
   const target=api._canvas?.querySelector('.react-flow__'+kind+'[data-id="'+key(id)+'"]');
   if(field)return target?.querySelector('[data-content-role="'+field+'"]')||target;
@@ -903,7 +961,6 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  const saveLabel=()=>run(()=>{if(!(store.snapshot().mode==='author'&&store.get().EditorParams.editable))fail('Editor is read-only');if(editing.revision!==store.getRevision())fail('Diagram changed during label editing; cancel and reopen');const patch=editing.field?{target:editing.id,NodeContentParams:{...store.get().nodes.find(n=>key(n.id)===key(editing.id)).NodeContentParams,[editing.field]:editing.label}}:{target:editing.id,kind:editing.kind,label:editing.label};store.commit(update(store.get(),patch),editing.field?'edit compartment':'edit label');closeLabel();});
 
- const technicalKinds=schema.params.NodeContentParams.kind.choices.filter(v=>v!=='plain'),elementName=v=>({'uml-class':'UML class','uml-component':'UML component','erd-entity':'ERD entity','bpmn-start':'BPMN start','bpmn-end':'BPMN end','bpmn-gateway':'BPMN gateway','bpmn-task':'BPMN task',service:'Service',terminator:'Start / end','input-output':'Data input / output',subprocess:'Predefined process','internal-storage':'Internal storage',preparation:'Preparation','off-page':'Off-page connector',cloud:'Cloud','manual-input':'Manual input','manual-operation':'Manual operation'}[v]||v);
  const createNode=(type,screen=null)=>run(()=>{if(!editable)return;const rect=api._canvas.getBoundingClientRect(),point=api.flow.screenToFlowPosition(screen||{x:rect.left+rect.width/2,y:rect.top+rect.height/2}),next=clone(store.get()),world=positions(next);const technical=technicalKinds.includes(type),shape=technical?(['bpmn-start','bpmn-end'].includes(type)?'ellipse':type==='bpmn-gateway'?'diamond':['uml-class','uml-component','erd-entity'].includes(type)?'rectangle':'roundrect'):type;if(!schema.params.NodeParams.shape.choices.includes(shape))fail('Unknown palette element');const groups=next.nodes.filter(n=>{const p=world.get(key(n.id)),g=n.NodeParams;return g.shape==='group'&&point.x>=p.x&&point.x<=p.x+g.width&&point.y>=p.y&&point.y<=p.y+g.height;}).sort((a,b)=>a.NodeParams.width*a.NodeParams.height-b.NodeParams.width*b.NodeParams.height),parent=groups[0],origin=parent?world.get(key(parent.id)):{x:0,y:0},n=newNode(uuid('node'),'New '+elementName(type),point.x-origin.x-90,point.y-origin.y-45,shape);if(technical){n.NodeContentParams.kind=type;Object.assign(n.NodeParams,{width:shape==='ellipse'?90:shape==='diamond'?140:220,height:shape==='ellipse'?90:shape==='diamond'?140:120});}if(parent)n.NodeParams.parent=parent.id;if(next.LayoutParams.snap){const step=next.LayoutParams.grid;n.NodeParams.x=Math.round(n.NodeParams.x/step)*step;n.NodeParams.y=Math.round(n.NodeParams.y/step)*step;}next.nodes.push(n);store.commit(next,'create '+type);store.select([n.id]);setActive({kind:'node',key:key(n.id)});});
 
  const copySelection=()=>run(()=>{const value=api.Copy();if(navigator.clipboard?.writeText)navigator.clipboard.writeText(stringifyData({format:'DiagramEngineClipboard',document:value})).catch(()=>store.say('Copied inside editor; system clipboard unavailable'));store.say('Copied '+value.nodes.length+' nodes');});
@@ -980,12 +1037,50 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
   api._canvas.focus();
  };
  const [transfer,setTransfer]=useState(null);
- const connectionTrigger=useRef(null);
+ const connectionTrigger=useRef(null),connectionTarget=useRef(null);
  const closeConnection=()=>{
   setConnecting(null);
   requestAnimationFrame(()=>{
    if(document.activeElement===document.body)connectionTrigger.current?.focus({preventScroll:true});
   });
+ };
+ const beginConnection=()=>{
+  const originals=[...new Set(selectedEdges)];
+  const original=originals.length===1?d.edges.find(e=>key(e.id)===key(originals[0])):null;
+  const useOriginal=original&&!selectedNodes.length;
+  setConnecting({source:key(useOriginal?original.source:selectedNodes[0]??d.nodes[0].id),
+   target:key(useOriginal?original.target:selectedNodes[1]??d.nodes[1]?.id??d.nodes[0].id),
+   label:'',routing:useOriginal?original.EdgeParams.routing:'curve',
+   source_port:useOriginal?original.EdgeParams.source_port:null,target_port:useOriginal?original.EdgeParams.target_port:null,
+   originals,replace:false,staged:[],draftChanged:true,error:null,revision:store.getRevision()});
+ };
+ const changeConnection=values=>setConnecting({...connecting,...values,draftChanged:true,error:null});
+ const finishConnections=stage=>{
+  try{
+   const current=store.get(),{staged,source,target,source_port,target_port,label,routing,revision}=connecting;
+   if(revision!==store.getRevision())fail('Diagram changed; reopen connection dialog');
+   if(store.snapshot().mode!=='author'||!current.EditorParams.editable||!current.InteractionParams.connectable)fail('Connection editing is disabled');
+   let additions=staged;
+   if(stage||!staged.length){
+    const from=current.nodes.find(n=>key(n.id)===source),to=current.nodes.find(n=>key(n.id)===target);
+    if(!from||!to)fail('Choose current endpoints');
+    const edge=newEdge(uuid('edge'),from.id,to.id,source_port,target_port);
+    edge.label=label;
+    edge.EdgeParams.routing=routing;
+    additions=[...staged,edge];
+   }
+   const next={...current,edges:[...current.edges.filter(e=>!replacingConnections?.has(key(e.id))),...additions]};
+   if(stage){
+    validate(next);
+    setConnecting({...connecting,staged:additions,label:'',draftChanged:false,error:null});
+    requestAnimationFrame(()=>connectionTarget.current?.focus({preventScroll:true}));
+    return;
+   }
+   store.commit(next,additions.length===1&&!replacingConnections?.size?'create connection':'edit process connections');
+   store.select([],additions.map(e=>e.id));
+   setActive(additions.length===1?{kind:'edge',key:key(additions[0].id)}:{kind:'diagram',key:''});
+   closeConnection();
+  }catch(error){setConnecting(draft=>draft?{...draft,error:error.message}:draft);}
  };
  const transferCurrent=editable&&transfer?.nodes===d.nodes&&transfer.edges===d.edges&&transfer.layout===d.LayoutParams;
  const rememberTransfer=choice=>setTransfer({...choice,nodes:d.nodes,edges:d.edges,layout:d.LayoutParams});
@@ -1115,7 +1210,19 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  };
  api.Fit=fitContent;api.Home=()=>{fitRequest.current++;fitStage.current?.dispose();return api.flow.setViewport(store.get().ViewportParams);};
 
- api.SeparateCaptions=(ids=null)=>{if(!(store.snapshot().mode==='author'&&store.get().EditorParams.editable))fail('Editor is read-only');const result=separateCaptions(store.get(),ids);const applied=store.commit(result.document,'separate captions');store.say('Separated '+result.moved+' captions; '+result.remaining+' unresolved - explicit geometry edit');return{...applied,moved:result.moved,remaining:result.remaining};};
+ api.SeparateCaptions=(ids=null)=>{
+  if(!(store.snapshot().mode==='author'&&store.get().EditorParams.editable))fail('Editor is read-only');
+  const footprints=new Map();
+  for(const label of api._canvas?.querySelectorAll('[data-edge-caption]:not([data-de-fit-stage])')??[]){
+   // These CSS box dimensions include borders and are independent of canvas zoom.
+   const {offsetWidth:width,offsetHeight:height}=label;
+   if(width&&height)footprints.set(label.dataset.edgeCaption,{width:width+.5,height:height+.5});
+  }
+  const result=separateCaptions(store.get(),ids,{footprints});
+  const applied=store.commit(result.document,'separate captions');
+  store.say('Separated '+result.moved+' captions; '+result.remaining+' unresolved - explicit geometry edit');
+  return{...applied,moved:result.moved,remaining:result.remaining};
+ };
 
  const eventHandlers=useRef(null);
  const currentHandlers={onMoveStart:event=>{if(event){fitRequest.current++;fitStage.current?.dispose();}if(!reader)viewportGesture.current=store.get();},
@@ -1173,7 +1280,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
     const node=moved.data.node;
     if(node.NodeParams.shape==='group')groups.push(node.id);
    }
-   try{next=carryMovedGroupRoutes(before,next,groups);}
+   try{const routed=carryMovedGroupRoutes(before,next,groups);if(routed!==next)next=validate(routed);}
    catch(error){store.live(before);throw error;}
   }
   store.commit(next,'move',before);
@@ -1189,11 +1296,11 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  <header className="de-header"><div><span className="de-eyebrow">{reader?"DIAGRAMENGINE / EXPLORE":"DIAGRAMENGINE / VISUAL AUTHORING"}</span><h2>{d.title}</h2></div><div><button {...named("Focus selection",!selectedNodes.length&&!selectedEdges.length,{title:"Focus selected nodes or connections (F); Home fits the whole diagram"})} onClick={()=>run(()=>fitContent(selectedNodes,selectedEdges))}>Focus selection</button>{reader?<><button {...named("Fit")} onClick={()=>run(fitContent)}>Fit</button><button {...named("Home")} onClick={()=>run(()=>api.Home())}>Home</button></>:<><button {...named("Undo",!editable||!state.undo)} onClick={()=>run(()=>store.history('undo'))}>Undo</button><button {...named("Redo",!editable||!state.redo)} onClick={()=>run(()=>store.history('redo'))}>Redo</button><button {...named("Properties",false,{"aria-expanded":inspectorVisible,"aria-pressed":inspectorVisible,title:"Show or hide diagram properties"})} onClick={()=>{if(compact){if(!store.get().EditorParams.inspector)run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector'));setInspectorOpen(!inspectorVisible);}else run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:!store.get().EditorParams.inspector}},'inspector'));}}>Properties</button><button {...named("Save")} onClick={()=>run(()=>exportFile('json'))}>Save</button><button {...named("Open")} onClick={()=>file.current.click()}>Open</button></>}</div></header>
 
- {!reader&&d.EditorParams.palette&&<nav className="de-palette" aria-label="Shape palette"><span>Drag a shape <br/><small>or click to add</small></span>{[...schema.params.NodeParams.shape.choices,...technicalKinds].map(type=><button key={type} aria-label={'Create '+type} title={'Drag '+type+' onto canvas or container'} draggable={editable} disabled={!editable} onDragStart={e=>{e.dataTransfer.setData('application/x-diagramengine-shape',type);e.dataTransfer.effectAllowed='copy';}} onClick={()=>createNode(type)}><svg viewBox="0 0 36 22" aria-hidden="true">{(contouredStencil(type)||['document','database','subprocess','internal-storage'].includes(type))?<PaletteStencil shape={type}/>: (type==='diamond'||type==='bpmn-gateway')?<polygon points="18,1 35,11 18,21 1,11"/>:(type==='ellipse'||type==='bpmn-start'||type==='bpmn-end')?<ellipse cx="18" cy="11" rx="16" ry="9"/>:<rect x="2" y="2" width="32" height="18" rx={type==='roundrect'?5:1}/>}</svg><span>{elementName(type)}</span></button>)}</nav>}
+ {!reader&&d.EditorParams.palette&&<ShapePalette editable={editable} createNode={createNode}/>}
 
  {!reader&&d.EditorParams.toolbar&&<nav className="de-tools" aria-label="Diagram tools">{editable&&!d.nodes.length&&<button type="button" ref={templateTrigger} {...named("Start from template")} onClick={()=>{templateRevision.current=store.getRevision();templateDialog.current?.showModal();}}>Start from template</button>}<select aria-label="New shape" value={shape} onChange={e=>setShape(e.target.value)}><optgroup label="Shapes">{schema.params.NodeParams.shape.choices.map(v=><option key={v} value={v}>{v}</option>)}</optgroup><optgroup label="Technical elements">{technicalKinds.map(v=><option key={v} value={v}>{elementName(v)}</option>)}</optgroup></select><button {...named("Add node",!editable,{className:"de-primary"})} onClick={()=>createNode(shape)}>Add node</button>
 
- <button ref={connectionTrigger} {...named("Add connection",!editable||!d.InteractionParams.connectable||d.nodes.length<1,{title:"Choose source and target, or drag a connection handle"})} onClick={()=>setConnecting({source:key(selectedNodes[0]??d.nodes[0].id),target:key(selectedNodes[1]??d.nodes[1]?.id??d.nodes[0].id),label:'',routing:'curve',source_port:null,target_port:null,revision:store.getRevision()})}>Add connection</button>
+ <button ref={connectionTrigger} {...named("Add connection",!editable||!d.InteractionParams.connectable||d.nodes.length<1,{title:"Choose source and target, or drag a connection handle"})} onClick={beginConnection}>Add connection</button>
 
  <button {...named("Copy",!selectedNodes.length)} onClick={copySelection}>Copy</button><button {...named("Paste",!editable)} onClick={pasteSelection}>Paste</button>
  <button ref={componentTrigger} {...named("Components")} onClick={()=>componentDialog.current?.showModal()}>Components</button>
@@ -1301,7 +1408,23 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  {!reader&&<input ref={file} type="file" accept=".json,.mmd,.mermaid,.dot,.drawio,.xml,application/json" aria-label="Open diagram file" hidden onChange={async e=>{try{if(e.target.files[0]){const f=e.target.files[0],ext=f.name.split('.').at(-1).toLowerCase(),format={mmd:'mermaid',mermaid:'mermaid',dot:'dot',drawio:'drawio',xml:'drawio'}[ext];if(format)await api.Import(await f.text(),format);else store.open(await f.text());}}catch(err){store.say(err.message);}e.target.value='';}}/>}
 
  {!reader&&contextMenu&&<ContextActions at={contextMenu} items={contextItems} onClose={closeContext}/>}
- {!reader&&connecting&&<AuthoringDialog label="Create connection" cancel={closeConnection}><header><strong>Create a declared connection</strong></header><div className="de-authoring-fields">{['source','target'].map(role=>{const n=d.nodes.find(n=>key(n.id)===connecting[role]);return <React.Fragment key={role}><label className="de-field de-connection-endpoint"><span>{role==='source'?'Source':'Target'}</span><select autoFocus={role==='source'} aria-label={'Connection '+role} value={connecting[role]} onChange={e=>setConnecting({...connecting,[role]:e.target.value,[role+'_port']:null})}>{d.nodes.map(n=><option key={key(n.id)} value={key(n.id)}>{n.label||String(n.id)} / {typeof n.id} {String(n.id)}</option>)}</select></label><label className="de-field"><span>{role==='source'?'Source port':'Target port'}</span><select aria-label={'Connection '+role+' port'} value={connecting[role+'_port']??''} onChange={e=>setConnecting({...connecting,[role+'_port']:e.target.value||null})}><option value="">Node connection (untyped)</option>{n?.ports.filter(p=>p.direction!==(role==='source'?'input':'output')).map(p=><option key={p.id} value={p.id}>{p.label||p.id}{p.value_type?' : '+p.value_type:''}{p.max_connections!==null?' / max '+p.max_connections:''}</option>)}</select></label></React.Fragment>;})}<label className="de-field"><span>Label</span><input aria-label="Connection label" value={connecting.label} onChange={e=>setConnecting({...connecting,label:e.target.value})}/></label><label className="de-field"><span>Routing</span><select aria-label="Connection routing" value={connecting.routing} onChange={e=>setConnecting({...connecting,routing:e.target.value})}>{schema.params.EdgeParams.routing.choices.map(r=><option key={r}>{r}</option>)}</select></label><p>Named port types must match when both are declared. Node connections remain untyped.</p>{connectionProblem&&<p role="alert">{connectionProblem}</p>}</div><footer><button onClick={closeConnection}>Cancel connection</button><button disabled={!editable||!!connectionProblem} className="de-primary" onClick={()=>run(()=>{if(connecting.revision!==store.getRevision())fail('Diagram changed; reopen connection dialog');const current=store.get(),from=current.nodes.find(n=>key(n.id)===connecting.source),to=current.nodes.find(n=>key(n.id)===connecting.target);if(!from||!to)fail('Choose current endpoints');if(store.snapshot().mode!=='author'||!current.EditorParams.editable||!current.InteractionParams.connectable)fail('Connection editing is disabled');const edge=newEdge(uuid('edge'),from.id,to.id,connecting.source_port,connecting.target_port);edge.label=connecting.label;edge.EdgeParams.routing=connecting.routing;store.commit({...current,edges:[...current.edges,edge]},'create connection');store.select([],[edge.id]);setActive({kind:'edge',key:key(edge.id)});closeConnection();})}>Create connection</button></footer></AuthoringDialog>}
+ {!reader&&connecting&&<AuthoringDialog label="Create connection" cancel={closeConnection}><header><strong>Create a declared connection</strong></header><div className="de-authoring-fields">{['source','target'].map(role=>{const n=d.nodes.find(n=>key(n.id)===connecting[role]);return <React.Fragment key={role}><label className="de-field de-connection-endpoint"><span>{role==='source'?'Source':'Target'}</span><select ref={role==='target'?connectionTarget:null} autoFocus={role==='source'} aria-label={'Connection '+role} value={connecting[role]} onChange={e=>changeConnection({[role]:e.target.value,[role+'_port']:null})}>{d.nodes.map(n=><option key={key(n.id)} value={key(n.id)}>{n.label||String(n.id)} / {typeof n.id} {String(n.id)}</option>)}</select></label><label className="de-field"><span>{role==='source'?'Source port':'Target port'}</span><select aria-label={'Connection '+role+' port'} value={connecting[role+'_port']??''} onChange={e=>changeConnection({[role+'_port']:e.target.value||null})}><option value="">Node connection (untyped)</option>{n?.ports.filter(p=>p.direction!==(role==='source'?'input':'output')).map(p=><option key={p.id} value={p.id}>{p.label||p.id}{p.value_type?' : '+p.value_type:''}{p.max_connections!==null?' / max '+p.max_connections:''}</option>)}</select></label></React.Fragment>;})}<label className="de-field"><span>Label</span><input aria-label="Connection label" value={connecting.label} onChange={e=>changeConnection({label:e.target.value})}/></label><label className="de-field"><span>Routing</span><select aria-label="Connection routing" value={connecting.routing} onChange={e=>changeConnection({routing:e.target.value})}>{schema.params.EdgeParams.routing.choices.map(r=><option key={r}>{r}</option>)}</select></label><p>Named port types must match when both are declared. Stage each connection to apply a branch or join as one edit.</p>
+  {originalConnections.length>0&&<label className="de-field"><span>{replacementLabel}<br/><small>{originalConnections.map(e=>(e.label?e.label+' / ':'')+typeof e.id+' '+String(e.id)).join(', ')}</small></span><input type="checkbox" aria-label={replacementLabel} checked={connecting.replace} onChange={e=>setConnecting({...connecting,replace:e.target.checked,error:null})}/></label>}
+ {stagedConnections.length>0&&<ol aria-label="Staged connections">{stagedConnections.map((edge,index)=>{
+  const from=d.nodes.find(n=>key(n.id)===key(edge.source)),to=d.nodes.find(n=>key(n.id)===key(edge.target));
+  return <li key={key(edge.id)}><span>{from?.label||nodeIdentity(edge.source)} to {to?.label||nodeIdentity(edge.target)}{edge.label?' / '+edge.label:''}</span>{' '}
+   <button type="button" aria-label={'Remove staged connection '+(index+1)} onClick={()=>setConnecting({...connecting,staged:stagedConnections.filter(e=>e!==edge),error:null})}>Remove</button></li>;
+ })}</ol>}
+ {stagedConnections.length>0&&connecting.draftChanged&&<p>Stage the current connection to include it.</p>}
+ {connectionProblem&&<p role="alert">{connectionProblem}</p>}
+ {connecting.error&&connecting.error!==connectionProblem&&<p role="alert">{connecting.error}</p>}
+ </div><footer>
+  <button onClick={closeConnection}>Cancel connection</button>
+  <button disabled={!editable||!connectionDraftActive||!!connectionProblem} onClick={()=>finishConnections(true)}>Stage connection</button>
+  <button disabled={!editable||!!staleConnection||(!stagedConnections.length&&!!connectionProblem)} className="de-primary" onClick={()=>finishConnections(false)}>
+   {stagedConnections.length?'Create '+stagedConnections.length+' staged '+(stagedConnections.length===1?'connection':'connections'):'Create connection'}
+  </button>
+ </footer></AuthoringDialog>}
 
  {!reader&&editing&&<AuthoringDialog label={editing.field?'Edit '+editing.field+' compartment':'Edit '+editing.kind+' label'} cancel={closeLabel} onKeyDown={labelKeyDown}><header><strong>{editing.field?'Edit '+editing.field+' compartment':'Edit '+editing.kind+' label'}</strong><span>Ctrl/Cmd + Enter to save</span></header><div className="de-authoring-fields"><textarea aria-label={editing.field?'Direct '+editing.field:'Direct label'} autoFocus value={editing.label} onChange={e=>setEditing({...editing,label:e.target.value})}/>{labelProblem&&<p role="alert">{labelProblem}</p>}</div><footer><button onClick={closeLabel}>{editing.field?'Cancel content':'Cancel label'}</button><button className="de-primary" disabled={!editable||!!labelProblem} onClick={saveLabel}>{editing.field?'Save content':'Save label'}</button></footer></AuthoringDialog>}
 
@@ -1385,7 +1508,7 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
  };
  const layout=async(ids,fixed)=>{
   const document=store.get(),revision=store.getRevision();
-  const pending=arrangeGraph(clone(document),ids,fixed,()=>browserLayoutSolver(layoutJobs));
+  const pending=arrangeGraph(document,ids,fixed,()=>browserLayoutSolver(layoutJobs));
   if(layoutJobs.size)store.say(arrangingStatus);
   try{
    const next=await pending;

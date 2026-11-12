@@ -1,4 +1,4 @@
-import {clone,key,fail,validate,arrange,positions,port,edgePath,routeContext,labelMeasure,theme,confineLayoutSelection} from './model';
+import {clone,key,fail,validate,arrange,positions,port,edgePath,routeContext,labelMeasure,theme,confineLayoutSelection,carryMovedGroupRoutes} from './model';
 
 // ELK is a solver, never a second diagram model or persistence authority.
 export async function arrangeGraph(document,ids=null,fixed=[],solverFactory=null){
@@ -37,11 +37,13 @@ export async function arrangeGraph(document,ids=null,fixed=[],solverFactory=null
  if(fixed.length){const anchor=fixedNodes[0],at=result.get(key(anchor.id));dx=anchor.NodeParams.x-at.x;dy=anchor.NodeParams.y-at.y;}
  const pinned=new Set(fixed.map(key));for(const n of next.nodes){const r=result.get(key(n.id));if(!r||pinned.has(key(n.id)))continue;n.NodeParams.x=r.x+(chosen||n.NodeParams.parent===null?dx:0);n.NodeParams.y=r.y+(chosen||n.NodeParams.parent===null?dy:0);if(!chosen&&r.children){if(!p.fit_groups&&(r.width>n.NodeParams.width||r.height>n.NodeParams.height))fail('Compound layout exceeds authored group; enable fit_groups or enlarge group');if(p.fit_groups){n.NodeParams.width=r.width;n.NodeParams.height=r.height;}}}
  // Excluded siblings and authored anchors stay fixed in the solved region.
- if(chosen)confineLayoutSelection(next,next.nodes.filter(n=>chosen.has(key(n.id))),pinned);
- // Keep descendants fixed when a selected group is an atomic anchored object.
- // Label offsets remain authored for constrained/selected layouts.
- if(!chosen){const world=positions(next),routing=next.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(next):null,edgeIndex=new Map(next.edges.map(e=>[key(e.id),e]));
-  function labels(container){const origin=origins.get(container.id)||{x:0,y:0};for(const r of container.edges||[]){const e=edgeIndex.get(r.id),label=r.labels?.[0],labelOrigin=origins.get(r.container)||origin;if(!e||!label||!Number.isFinite(label.x)||!Number.isFinite(label.y))continue;const from=index.get(key(e.source)),to=index.get(key(e.target)),[,x,y]=edgePath(e,port(from,world.get(key(from.id)),e.EdgeParams.source_port,'source',p.direction),port(to,world.get(key(to.id)),e.EdgeParams.target_port,'target',p.direction),key(from.id)===key(to.id),routing);e.EdgeParams.label_offset_x=labelOrigin.x+label.x+label.width/2+dx-x;e.EdgeParams.label_offset_y=labelOrigin.y+label.y+label.height/2+dy-y;}for(const child of container.children||[])labels(child);}labels(laid);
+ if(chosen){
+  const selected=next.nodes.filter(n=>chosen.has(key(n.id)));
+  confineLayoutSelection(next,selected,pinned);
+  return validate(carryMovedGroupRoutes(source,{...next,edges:source.edges},
+   selected.filter(n=>n.NodeParams.shape==='group').map(n=>n.id)));
  }
+ const world=positions(next),routing=next.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(next):null,edgeIndex=new Map(next.edges.map(e=>[key(e.id),e]));
+ function labels(container){const origin=origins.get(container.id)||{x:0,y:0};for(const r of container.edges||[]){const e=edgeIndex.get(r.id),label=r.labels?.[0],labelOrigin=origins.get(r.container)||origin;if(!e||!label||!Number.isFinite(label.x)||!Number.isFinite(label.y))continue;const from=index.get(key(e.source)),to=index.get(key(e.target)),[,x,y]=edgePath(e,port(from,world.get(key(from.id)),e.EdgeParams.source_port,'source',p.direction),port(to,world.get(key(to.id)),e.EdgeParams.target_port,'target',p.direction),key(from.id)===key(to.id),routing);e.EdgeParams.label_offset_x=labelOrigin.x+label.x+label.width/2+dx-x;e.EdgeParams.label_offset_y=labelOrigin.y+label.y+label.height/2+dy-y;}for(const child of container.children||[])labels(child);}labels(laid);
  return validate(next);
 }

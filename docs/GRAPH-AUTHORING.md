@@ -14,14 +14,20 @@ The existing router now indexes supplied rectangles in 160px buckets, keeps outw
 
 The live renderer uses its measured handle positions; SVG uses canonical geometry. Those can differ slightly at node borders, while attachment direction and supplied identities are preserved. Fit and SVG bounds include route detours. A per-document geometry cache avoids repeating the same route calculation on selection-only renders; geometry changes invalidate it through the existing immutable document lifecycle.
 
+## Stage a process split or join
+
+To replace a direct link with parallel paths, select the original connections, open **Add connection**, and choose **Replace selected connection** or **Replace selected connections**. The dialog lists the selected typed identities. Pick the source, target, named ports and routing for each relationship. **Stage connection** adds the relationship to the visible list without editing the diagram. Review or remove staged items, then choose **Create staged connections** to apply the complete set. The replacement checkbox is optional when adding branches to existing paths. One Undo restores the original graph.
+
+In R and Python, construct the supplied edges with `Edge()` and pass them to `Update(document, edges=...)`. Pass the original connector ID through `remove_edges` when replacing it. The final graph is checked as a whole for identities, endpoint compatibility and port capacity. MCP exposes both parameters on `diagram_update`. [Python witness](../tests/branch_batch_fixture.py), [R witness](../tests/branch_batch_fixture.R), and [Chrome workflow](../tests/browser_branch_batch.js).
+
 ## Diagnostics and captions
 
 **Check connector routes** reports unresolved node-obstacle crossings through read-only `Routing()`. Counts concern segment/rectangle intersections. It does not assess edge-edge crossings, self-loop collisions, global optimality, arbitrary lane containment or readability at every zoom. Unknown self-loop assessment returns null.
 
-**Separate captions** remains explicit and reversible. It now measures the same orthogonal route anchor as live/SVG. It can leave unresolved cases in crowded groups. Use Fit labels, Arrange and Fit containers deliberately; manual geometry remains authoritative until requested operations.
+**Separate captions** remains explicit and reversible. It uses the same orthogonal route anchor as live/SVG and reads the rendered footprint of mounted captions. It can leave unresolved cases in crowded groups. Use Fit labels, Arrange and Fit containers deliberately. Fit labels can grow previously containing groups while keeping their authored positions. It refuses if that growth would create a new sibling overlap.
 
 ## Publication
 
-Both languages reconstruct all resulting geometry and caption offsets using the existing native schema version3. Reader mode retains zoom/pan/typed selection and refuses explicit authoring operations. Native PowerPoint keeps editable shapes, attached connectors, groups and exact source companions. Office routing does not reproduce browser obstacle detours; do not flatten the diagram to imply equivalence. [PowerPoint contract](POWERPOINT.md).
+Both languages reconstruct all resulting geometry and caption offsets using the native diagram format. Reader mode retains zoom/pan/typed selection and refuses explicit authoring operations. Native PowerPoint keeps editable shapes, attached connectors, groups and exact source companions. Office routing does not reproduce browser obstacle detours; do not flatten the diagram to imply equivalence. [PowerPoint contract](POWERPOINT.md).
 
 [Executable routing Python](../examples/routing-52.py) ? [R](../examples/routing-52.R) ? [Actual browser acceptance driver](../tests/browser_graph52.js)

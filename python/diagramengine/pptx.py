@@ -14,8 +14,9 @@ def _color(c,opacity=1):
     return '<a:srgbClr val="'+c.lstrip('#').upper()+'"><a:alpha val="'+str(round(opacity*100000))+'"/></a:srgbClr>'
 def _fill(c,opacity=1):return '<a:solidFill>'+_color(c,opacity)+'</a:solidFill>'
 def _font(value):return (value or 'Arial').split(',')[0].strip().strip("'\"")
-def _text(label,size,font,color,bold=False,group=False,opacity=1):
-    runs=''.join('<a:p><a:pPr algn="'+('l' if group else 'ctr')+'"/><a:r><a:rPr lang="en-US" sz="'+str(round(size*75))+'" b="'+str(int(bold))+'">'+_fill(color,opacity)+'<a:latin typeface='+quoteattr(_font(font))+'/><a:ea typeface='+quoteattr(_font(font))+'/><a:cs typeface='+quoteattr(_font(font))+'/></a:rPr><a:t xml:space="preserve">'+escape(line)+'</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>' for line in label.split('\n'))
+def _text(label,size,font,color,bold=False,group=False,opacity=1,highlight=None):
+    backing='' if highlight is None else '<a:highlight>'+_color(highlight,opacity)+'</a:highlight>'
+    runs=''.join('<a:p><a:pPr algn="'+('l' if group else 'ctr')+'"/><a:r><a:rPr lang="en-US" sz="'+str(round(size*75))+'" b="'+str(int(bold))+'">'+_fill(color,opacity)+backing+'<a:latin typeface='+quoteattr(_font(font))+'/><a:ea typeface='+quoteattr(_font(font))+'/><a:cs typeface='+quoteattr(_font(font))+'/></a:rPr><a:t xml:space="preserve">'+escape(line)+'</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>' for line in label.split('\n'))
     return '<p:txBody><a:bodyPr wrap="square" lIns="76200" rIns="76200" tIns="38100" bIns="38100" anchor="'+('t' if group else 'ctr')+'"><a:normAutofit/></a:bodyPr><a:lstStyle/>'+runs+'</p:txBody>'
 def _sections(n):
     from . import _content_header
@@ -107,7 +108,9 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         adjust='<a:avLst><a:gd name="adj" fmla="val '+str(round(min(.5,s['radius']/min(g['width'],g['height']))*100000))+'"/></a:avLst>' if g['shape']=='roundrect' else '<a:avLst/>'
         props=_xfrm(x,y,g['width'],g['height'])+'<a:prstGeom prst="'+geom+'">'+adjust+'</a:prstGeom>'+_fill(s['fill'] or theme['node'],s['opacity'])+'<a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['border_style']]+'"/></a:ln>'
         if s['shadow']:props+='<a:effectLst><a:outerShdw blurRad="38100" dist="19050" dir="5400000" algn="ctr" rotWithShape="0">'+_color('#000000',.12*s['opacity'])+'</a:outerShdw></a:effectLst>'
-        text=_text(n['label'],s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600,group,s['opacity'])
+        src=n['ImageParams']['src']
+        backing=(s['fill'] or theme['node']) if src and g['shape']=='image' else None
+        text=_text(n['label'],s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600,group,s['opacity'],highlight=backing)
         result='<p:sp>'+_nv('sp',id,name,json.dumps(n['id'],ensure_ascii=True))+'<p:spPr>'+props+'</p:spPr>'+text+'</p:sp>'
         sections=_sections(n)
         if sections:
@@ -118,7 +121,6 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
                 result+='<p:sp>'+_nv('sp',contentid,nm('content',n['id'],role))+'<p:spPr>'+_xfrm(x,y+top,g['width'],height)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(body,s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600 if role=='header' else False,role!='header',s['opacity'])+'</p:sp>'
                 if top:
                     result+='<p:sp>'+_nv('sp',nextid(),nm('divider',n['id']))+'<p:spPr>'+_xfrm(x,y+top,g['width'],0)+'<a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'</a:ln></p:spPr></p:sp>'
-        src=n['ImageParams']['src']
         if src and g['shape']=='image':
             result=result.replace(text,'',1)
             match=re.fullmatch(r'data:image/(png|jpeg);base64,([A-Za-z0-9+/]+=*)',src)
@@ -284,7 +286,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         result='<p:cxnSp>'+nv+'<p:spPr>'+props+'</p:spPr></p:cxnSp>'
         if e['label']:
             lx,ly,lw,lh=captions[_key(e['id'])]
-            labelid=nextid();mapping.append({'kind':'edge-label','id':e['id'],'object':labelid});result+='<p:sp>'+_nv('sp',labelid,nm('edge-label',e['id']))+'<p:spPr>'+_xfrm(lx-origin[0],ly-origin[1],lw,lh)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(e['label'],s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],opacity=s['opacity'])+'</p:sp>'
+            labelid=nextid();mapping.append({'kind':'edge-label','id':e['id'],'object':labelid});result+='<p:sp>'+_nv('sp',labelid,nm('edge-label',e['id']))+'<p:spPr>'+_xfrm(lx-origin[0],ly-origin[1],lw,lh)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(e['label'],s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],opacity=s['opacity'],highlight=theme['node'])+'</p:sp>'
         return result
     def contents(parent=None):
         origin=world[parent] if parent is not None else (minx,miny);result=''

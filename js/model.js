@@ -232,11 +232,65 @@ export function fitContainers(d,ids=null){if(ids!==null&&chosenNodes(d,ids).some
  for(const group of groups){const ns=next.nodes.filter(n=>parentKey(n)===key(group.id));if(!ns.length)continue;const p=next.LayoutParams,g=group.NodeParams,minX=Math.min(0,...ns.map(n=>n.NodeParams.x-p.padding)),minY=Math.min(0,...ns.map(n=>n.NodeParams.y-p.header-p.padding));g.x+=minX;g.y+=minY;g.width=Math.max(120,...ns.map(n=>n.NodeParams.x+n.NodeParams.width+p.padding-minX));g.height=Math.max(80,...ns.map(n=>n.NodeParams.y+n.NodeParams.height+p.padding-minY));for(const n of ns){n.NodeParams.x-=minX;n.NodeParams.y-=minY;}}
  return validate(next);
 }
+function estimateLabelSize(text,size,width=220){
+ return {width:Math.min(width,text.length*size*.65)+14,height:Math.ceil(Math.max(1,text.length)*size*.65/width)*size*1.4+6};
+}
 export function labelMeasure(text,size,font,weight=400,width=220){
- if(typeof document==='undefined')return {width:Math.min(width,text.length*size*.65)+14,height:Math.ceil(Math.max(1,text.length)*size*.65/width)*size*1.4+6};
+ if(typeof document==='undefined')return estimateLabelSize(text,size,width);
  const lines=wrapped(text,width,size,font,weight),ctx=document.createElement('canvas').getContext('2d');ctx.font=`${weight} ${size}px ${font}`;return {width:Math.min(width,Math.max(0,...lines.map(line=>ctx.measureText(line).width)))+14,height:lines.length*size*1.4+6};
 }
-export function fitLabels(d,ids=null){const next=clone(d),initial=ids===null?next.nodes:chosenNodes(next,ids),set=new Set(initial.map(n=>key(n.id))),t=theme(next);let growing=true;while(growing){growing=false;for(const n of next.nodes)if(n.NodeParams.parent!==null&&set.has(key(n.NodeParams.parent))&&!set.has(key(n.id))){set.add(key(n.id));growing=true;}}const chosen=next.nodes.filter(n=>set.has(key(n.id)));for(const n of chosen){if(n.NodeParams.shape==='group')continue;const g=n.NodeParams,s=n.NodeStyleParams,m=labelMeasure(n.label,s.font_size,s.font_family||t.font,s.font_weight,g.width*(g.shape==='diamond'||contouredStencil(g.shape)?.7:1)-24);const sections=contentSections(n,t);g.height=Math.max(g.height,Math.ceil(sections.length?sections.reduce((sum,v)=>sum+v.height,0):(m.height-6+24)*(g.shape==='diamond'?1.45:1)));if(['bpmn-start','bpmn-end'].includes(n.NodeContentParams.kind))g.width=g.height=Math.max(g.width,g.height);}return validate(next);}
+export function fitLabels(d,ids=null){
+ d=validate(d);
+ const next=clone(d),initial=ids===null?next.nodes:chosenNodes(next,ids),set=new Set(initial.map(n=>key(n.id))),t=theme(next);
+ const index=new Map(next.nodes.map(n=>[key(n.id),n])),prior=new Map(d.nodes.map(n=>[key(n.id),n.NodeParams]));
+ const children=new Map();
+ for(const n of next.nodes){
+  const parent=parentKey(n);
+  if(!children.has(parent))children.set(parent,[]);
+  children.get(parent).push(n);
+ }
+ const selected=[...initial];
+ for(let i=0;i<selected.length;i++){
+  for(const child of children.get(key(selected[i].id))??[]){
+   const id=key(child.id);
+   if(!set.has(id)){set.add(id);selected.push(child);}
+  }
+ }
+ const expanded=new Set(),padding=next.LayoutParams.padding;
+ for(const n of selected){
+  const g=n.NodeParams;
+  if(g.shape==='group')continue;
+  const s=n.NodeStyleParams,m=labelMeasure(n.label,s.font_size,s.font_family||t.font,s.font_weight,g.width*(g.shape==='diamond'||contouredStencil(g.shape)?.7:1)-24);
+  const sections=contentSections(n,t);
+  g.height=Math.max(g.height,Math.ceil(sections.length?sections.reduce((sum,v)=>sum+v.height,0):(m.height-6+24)*(g.shape==='diamond'?1.45:1)));
+  if(['bpmn-start','bpmn-end'].includes(n.NodeContentParams.kind))g.width=g.height=Math.max(g.width,g.height);
+  const before=prior.get(key(n.id));
+  if(g.width===before.width&&g.height===before.height)continue;
+  // Grow only ancestors that previously contained this child. Keep every local position.
+  let child=n;
+  while(child.NodeParams.parent!==null){
+   const parent=index.get(key(child.NodeParams.parent)),bounds=parent.NodeParams;
+   const oldChild=prior.get(key(child.id)),oldParent=prior.get(key(parent.id));
+   if(oldChild.x<0||oldChild.y<0||oldChild.x+oldChild.width>oldParent.width||oldChild.y+oldChild.height>oldParent.height)break;
+   const childBox=child.NodeParams,right=childBox.x+childBox.width,bottom=childBox.y+childBox.height;
+   if(right<=bounds.width&&bottom<=bounds.height)break;
+   if(right>bounds.width)bounds.width=right+padding;
+   if(bottom>bounds.height)bounds.height=bottom+padding;
+   expanded.add(parent);
+   child=parent;
+  }
+ }
+ const overlaps=(a,b)=>a.x<b.x+b.width&&b.x<a.x+a.width&&a.y<b.y+b.height&&b.y<a.y+a.height;
+ for(const group of expanded){
+  for(const peer of children.get(parentKey(group))){
+   if(peer===group||!overlaps(group.NodeParams,peer.NodeParams))continue;
+   if(!overlaps(prior.get(key(group.id)),prior.get(key(peer.id))))
+    fail('Fit labels would overlap '+(group.label||String(group.id))+' with '+(peer.label||String(peer.id))+'. Move or resize a group first.');
+  }
+ }
+ return validate(next);
+}
+
 // Place an atomic rectangle inside the current region without moving its obstacles.
 export function clearBoxPosition(box,obstacles,{left=-Infinity,top=-Infinity,right=Infinity,bottom=Infinity,gap=0,grid=1}={}){
  const fits=(x,y)=>x>=left&&y>=top&&x+box.width<=right&&y+box.height<=bottom;
@@ -295,6 +349,7 @@ export function arrange(d,ids=null,fixed=[]){if(!Array.isArray(fixed))fail("Fixe
   else{const graph=new dagre.graphlib.Graph({multigraph:true});graph.setGraph({rankdir:p.direction,nodesep:p.gap,ranksep:p.rank_gap,edgesep:Math.min(p.gap,24),ranker:'network-simplex'});graph.setDefaultEdgeLabel(()=>({}));for(const n of nodes)graph.setNode(key(n.id),{width:n.NodeParams.width,height:n.NodeParams.height});
    const project=id=>{let n=index.get(key(id));while(n&&parentKey(n)!==parent)n=n.NodeParams.parent===null?null:index.get(key(n.NodeParams.parent));return n&&key(n.id);};
    for(const e of next.edges){const a=project(e.source),b=project(e.target);if(a!==b&&graph.hasNode(a)&&graph.hasNode(b))graph.setEdge(a,b,{weight:1,...(e.label?{...labelMeasure(e.label,e.EdgeStyleParams.font_size,e.EdgeStyleParams.font_family||theme(next).font),labelpos:'c'}:{})},key(e.id));}dagre.layout(graph);for(const n of nodes){const at=graph.node(key(n.id));Object.assign(n.NodeParams,{x:at.x-n.NodeParams.width/2+origin.x,y:at.y-n.NodeParams.height/2+origin.y});}
+   if(partial)return;
    const world=positions(next),routing=next.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(next):null,parentAt=parent===null?{x:0,y:0}:world.get(parent);
    for(const descriptor of graph.edges()){const at=graph.edge(descriptor),e=edgeIndex.get(descriptor.name);if(!e?.label||!Number.isFinite(at.x)||!Number.isFinite(at.y))continue;const from=index.get(key(e.source)),to=index.get(key(e.target)),a=port(from,world.get(key(from.id)),e.EdgeParams.source_port,'source',p.direction),b=port(to,world.get(key(to.id)),e.EdgeParams.target_port,'target',p.direction),[,x,y]=edgePath(e,a,b,same(from.id,to.id),routing);e.EdgeParams.label_offset_x=at.x+origin.x+parentAt.x-x;e.EdgeParams.label_offset_y=at.y+origin.y+parentAt.y-y;}
   }
@@ -303,8 +358,8 @@ export function arrange(d,ids=null,fixed=[]){if(!Array.isArray(fixed))fail("Fixe
   if(anchors.length){const fixedKeys=new Set(anchors.map(n=>key(n.id))),first=nodes.find(n=>fixedKeys.has(key(n.id))),old=before.get(key(first.id)),dx=old.x-first.NodeParams.x,dy=old.y-first.NodeParams.y;for(const n of nodes){n.NodeParams.x+=dx;n.NodeParams.y+=dy;if(fixedKeys.has(key(n.id)))Object.assign(n.NodeParams,before.get(key(n.id)));}
   }
   confineLayoutSelection(next,nodes,new Set(anchors.map(n=>key(n.id))));
-  // Selected layout can move the route anchor. Keep the authored relative offsets.
-  if(!retainedGrid)next.edges.forEach((e,i)=>{e.EdgeParams.label_offset_x=d.edges[i].EdgeParams.label_offset_x;e.EdgeParams.label_offset_y=d.edges[i].EdgeParams.label_offset_y;});
+  // The selected layout keeps authored offsets and carries rigid internal routes.
+  next=carryMovedGroupRoutes(d,{...next,edges:d.edges},nodes.filter(n=>n.NodeParams.shape==='group').map(n=>n.id));
  }
  else{const parents=[...next.nodes.filter(n=>n.NodeParams.shape==='group')];const depth=n=>{let i=0;while(n.NodeParams.parent!==null){i++;n=index.get(key(n.NodeParams.parent));}return i;};parents.sort((a,b)=>depth(b)-depth(a));for(const g of parents){siblings(next.nodes.filter(n=>parentKey(n)===key(g.id)),key(g.id),false);if(p.fit_groups){next=fitContainers(next,[g.id]);for(const n of next.nodes)index.set(key(n.id),n);for(const e of next.edges)edgeIndex.set(key(e.id),e);}}siblings(next.nodes.filter(n=>parentKey(n)===null),null,false);}
  return validate(next);
@@ -328,7 +383,8 @@ export function translateWaypoints(edge,dx,dy){
 
 export function carryMovedGroupRoutes(before,after,groups){
  if(!groups.length||before.edges!==after.edges||!before.edges.some(edge=>edge.EdgeParams.waypoints.length))return after;
- const owner=sectionOwner(new Map(before.nodes.map(node=>[node.id,node])),groups);
+ const priorNodes=new Map(before.nodes.map(node=>[node.id,node]));
+ const owner=sectionOwner(priorNodes,groups);
  const internal=before.edges.filter(edge=>edge.EdgeParams.waypoints.length&&owner(edge.source)!==null&&
   owner(edge.source)===owner(edge.target));
  if(!internal.length)return after;
@@ -336,17 +392,26 @@ export function carryMovedGroupRoutes(before,after,groups){
   const k=key(id),a=old.get(k),b=next.get(k);
   return [id,[b.x-a.x,b.y-a.y]];
  }));
- const follows=(id,dx,dy)=>{
+ let currentNodes;
+ const follows=(id,group,dx,dy)=>{
   const k=key(id),prior=old.get(k),current=next.get(k);
-  return current.x===prior.x+dx&&current.y===prior.y+dy;
+  if(current.x===prior.x+dx&&current.y===prior.y+dy)return true;
+  // Local positions can prove rigidity when world-coordinate sums round differently.
+  currentNodes??=new Map(after.nodes.map(node=>[node.id,node]));
+  while(id!==group){
+   const a=priorNodes.get(id)?.NodeParams,b=currentNodes.get(id)?.NodeParams;
+   if(!a||!b||a.parent===null||a.parent!==b.parent||!Object.is(a.x,b.x)||!Object.is(a.y,b.y))return false;
+   id=a.parent;
+  }
+  return true;
  };
  const shifted=new Map();
  for(const edge of internal){
-  const [dx,dy]=deltas.get(owner(edge.source));
-  if((dx||dy)&&follows(edge.source,dx,dy)&&follows(edge.target,dx,dy))
+  const group=owner(edge.source),[dx,dy]=deltas.get(group);
+  if((dx||dy)&&follows(edge.source,group,dx,dy)&&follows(edge.target,group,dx,dy))
    shifted.set(edge,translateWaypoints(edge,dx,dy));
  }
- return shifted.size?validate({...after,edges:after.edges.map(edge=>shifted.get(edge)??edge)}):after;
+ return shifted.size?{...after,edges:after.edges.map(edge=>shifted.get(edge)??edge)}:after;
 }
 
 export function align(document,ids,mode){
@@ -409,18 +474,42 @@ export function editSelection(d,ids,kind,patch){
  for(const item of next[kind+'s'])if(set.has(key(item.id))){count++;for(const [name,fields]of Object.entries(patch))Object.assign(item[name],clone(fields));}
  if(count!==set.size)fail('Unknown selection identity');return validate(next);
 }
-export function separateCaptions(d,ids=null){
+export function separateCaptions(d,ids=null,{footprints=null,automatic=false}={}){
  if(ids!==null&&(!Array.isArray(ids)||!ids.length||new Set(ids.map(key)).size!==ids.length||ids.some(id=>!d.edges.some(e=>same(e.id,id)))))fail('Choose distinct connection identities');
- const next=clone(d),selected=ids===null?null:new Set(ids.map(key)),world=positions(next),index=new Map(next.nodes.map(n=>[key(n.id),n])),t=theme(next),obstacles=[],buckets=new Map();
- const cells=b=>{const out=[];for(let x=Math.floor((b.x-8)/128);x<=Math.floor((b.x+b.width+8)/128);x++)for(let y=Math.floor((b.y-8)/128);y<=Math.floor((b.y+b.height+8)/128);y++)out.push(x+':'+y);return out;},add=b=>{obstacles.push(b);for(const k of cells(b)){if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(b);}};
+ const next=clone(d),selected=ids===null?null:new Set(ids.map(key)),world=positions(next),index=new Map(next.nodes.map(n=>[key(n.id),n])),t=theme(next),gap=automatic?4:8,buckets=new Map();
+ const cells=b=>{const out=[];for(let x=Math.floor((b.x-8)/128);x<=Math.floor((b.x+b.width+8)/128);x++)for(let y=Math.floor((b.y-8)/128);y<=Math.floor((b.y+b.height+8)/128);y++)out.push(x+':'+y);return out;},add=b=>{for(const k of cells(b)){if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(b);}};
  for(const n of next.nodes){const g=n.NodeParams,at=world.get(key(n.id));add({x:at.x,y:at.y,width:g.width,height:g.shape==='group'?Math.min(g.height,next.LayoutParams.header):g.height});}
- const routing=next.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(next):null;const geometry=e=>{const from=index.get(key(e.source)),to=index.get(key(e.target)),[,x,y]=edgePath(e,port(from,world.get(key(from.id)),e.EdgeParams.source_port,'source',next.LayoutParams.direction),port(to,world.get(key(to.id)),e.EdgeParams.target_port,'target',next.LayoutParams.direction),same(from.id,to.id),routing),m=labelMeasure(e.label,e.EdgeStyleParams.font_size,e.EdgeStyleParams.font_family||t.font);return{x,y,...m};};
- const box=(g,x,y)=>({x:x-g.width/2,y:y-g.height/2,width:g.width,height:g.height}),hits=b=>[...new Set(cells(b).flatMap(k=>buckets.get(k)||[]))].some(o=>b.x<o.x+o.width+8&&b.x+b.width+8>o.x&&b.y<o.y+o.height+8&&b.y+b.height+8>o.y);
+ const routing=next.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(next):null;const geometry=e=>{const from=index.get(key(e.source)),to=index.get(key(e.target)),[,x,y]=edgePath(e,port(from,world.get(key(from.id)),e.EdgeParams.source_port,'source',next.LayoutParams.direction),port(to,world.get(key(to.id)),e.EdgeParams.target_port,'target',next.LayoutParams.direction),same(from.id,to.id),routing),m=footprints?.get(key(e.id))??(automatic?estimateLabelSize(e.label,e.EdgeStyleParams.font_size):labelMeasure(e.label,e.EdgeStyleParams.font_size,e.EdgeStyleParams.font_family||t.font));return{x,y,...m};};
+ const box=(g,x,y)=>({x:x-g.width/2,y:y-g.height/2,width:g.width,height:g.height}),nearby=b=>[...new Set(cells(b).flatMap(k=>buckets.get(k)||[]))],hits=b=>nearby(b).some(o=>b.x<o.x+o.width+gap&&b.x+b.width+gap>o.x&&b.y<o.y+o.height+gap&&b.y+b.height+gap>o.y);
  for(const e of next.edges)if(e.label&&selected&&!selected.has(key(e.id))){const g=geometry(e);add(box(g,g.x+e.EdgeParams.label_offset_x,g.y+e.EdgeParams.label_offset_y));}
- const region=e=>{const ancestors=new Set();let n=index.get(key(e.source));while(n.NodeParams.parent!==null){ancestors.add(key(n.NodeParams.parent));n=index.get(key(n.NodeParams.parent));}n=index.get(key(e.target));while(n.NodeParams.parent!==null){n=index.get(key(n.NodeParams.parent));if(ancestors.has(key(n.id))){const a=world.get(key(n.id)),g=n.NodeParams,ends=[index.get(key(e.source)),index.get(key(e.target))];if(ends.every(v=>{const p=world.get(key(v.id));return p.x>=a.x&&p.x+v.NodeParams.width<=a.x+g.width&&p.y>=a.y&&p.y+v.NodeParams.height<=a.y+g.height;}))return {left:a.x+8,right:a.x+g.width-8,top:a.y+next.LayoutParams.header+8,bottom:a.y+g.height-8};return null;}}return null;};
+ const region=e=>{const ancestors=new Set();let n=index.get(key(e.source));while(n.NodeParams.parent!==null){ancestors.add(key(n.NodeParams.parent));n=index.get(key(n.NodeParams.parent));}n=index.get(key(e.target));while(n.NodeParams.parent!==null){n=index.get(key(n.NodeParams.parent));if(ancestors.has(key(n.id))){const a=world.get(key(n.id)),g=n.NodeParams,ends=[index.get(key(e.source)),index.get(key(e.target))];if(ends.every(v=>{const p=world.get(key(v.id));return p.x>=a.x&&p.x+v.NodeParams.width<=a.x+g.width&&p.y>=a.y&&p.y+v.NodeParams.height<=a.y+g.height;}))return {left:a.x+gap,right:a.x+g.width-gap,top:a.y+next.LayoutParams.header+gap,bottom:a.y+g.height-gap};return null;}}return null;};
  let moved=0,remaining=0;
  for(const e of next.edges){if(!e.label||(selected&&!selected.has(key(e.id))))continue;const g=geometry(e),x=g.x+e.EdgeParams.label_offset_x,y=g.y+e.EdgeParams.label_offset_y;let chosen=box(g,x,y);const bounds=region(e),fits=b=>!bounds||(b.x>=bounds.left&&b.x+b.width<=bounds.right&&b.y>=bounds.top&&b.y+b.height<=bounds.bottom);
-  if(hits(chosen)){let found=false;for(let ring=1;ring<=12&&!found;ring++){const dx=ring*(g.width/2+12),dy=ring*(g.height+12);for(const [ox,oy]of [[0,-dy],[0,dy],[-dx,0],[dx,0],[-dx,-dy],[dx,-dy],[-dx,dy],[dx,dy]]){const b=box(g,x+ox,y+oy);if(fits(b)&&!hits(b)){e.EdgeParams.label_offset_x+=ox;e.EdgeParams.label_offset_y+=oy;chosen=b;moved++;found=true;break;}}}if(!found)remaining++;}
+  if(hits(chosen)){
+   const place=(ox,oy)=>{
+    const candidate=box(g,x+ox,y+oy);
+    if(!fits(candidate)||hits(candidate))return false;
+    e.EdgeParams.label_offset_x+=ox;e.EdgeParams.label_offset_y+=oy;
+    chosen=candidate;moved++;
+    return true;
+   };
+   let found=false;
+   const sx=g.width/2+12,sy=g.height+12;
+   if(automatic){
+    // A default caption should stay near the route that owns it.
+    const radius=Math.max(g.width/2,g.height+2*gap);
+    const left=Math.max(bounds?.left??-Infinity,chosen.x-radius),top=Math.max(bounds?.top??-Infinity,chosen.y-radius);
+    const right=Math.min(bounds?.right??Infinity,chosen.x+g.width+radius),bottom=Math.min(bounds?.bottom??Infinity,chosen.y+g.height+radius);
+    const at=clearBoxPosition(chosen,nearby({x:left,y:top,width:right-left,height:bottom-top}),{left,top,right,bottom,gap});
+    found=at?place(at.x-chosen.x,at.y-chosen.y):false;
+   }else{
+    for(let ring=1;ring<=12&&!found;ring++){
+     const dx=ring*sx,dy=ring*sy;
+     found=[[0,-dy],[0,dy],[-dx,0],[dx,0],[-dx,-dy],[dx,-dy],[-dx,dy],[dx,dy]].some(([ox,oy])=>place(ox,oy));
+    }
+   }
+   if(!found)remaining++;
+  }
   add(chosen);
  }
  return{document:validate(next),moved,remaining};
@@ -849,13 +938,18 @@ export function svg(d){validate(d);const routing=d.edges.some(e=>e.EdgeParams.ro
  for(const item of objects){if(item.edge){const e=item.edge,p=e.EdgeParams,s=e.EdgeStyleParams,from=nodeIndex.get(key(e.source)).n,to=nodeIndex.get(key(e.target)).n,a=port(from,world.get(key(from.id)),p.source_port,'source',d.LayoutParams.direction),b=port(to,world.get(key(to.id)),p.target_port,'target',d.LayoutParams.direction),[path,x,y,route]=edgePath(e,a,b,same(from.id,to.id),routing),color=s.color||t.accent,marker=scope+'-arrow-'+edgeIndex.get(key(e.id)),font=s.font_family||t.font;
  for(const point of route?.points||[]){minX=Math.min(minX,point.x-40);minY=Math.min(minY,point.y-40);maxX=Math.max(maxX,point.x+40);maxY=Math.max(maxY,point.y+40);}
  defs.push(`<marker id="${marker}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="${p.arrow_size}" markerHeight="${p.arrow_size}" orient="auto-start-reverse">${p.arrowhead==='circle'?`<circle cx="5" cy="5" r="4" fill="${color}"/>`:`<path d="M 0 0 L 10 5 L 0 10${p.arrowhead==='arrow'?'':' Z'}" fill="${p.arrowhead==='arrow'?'none':color}" stroke="${color}"/>`}</marker>`);
- body.push(`<path d="${path}" fill="none" stroke="${color}" stroke-width="${s.width}" opacity="${s.opacity}" stroke-dasharray="${s.dash==='dashed'?'7 5':s.dash==='dotted'?'2 4':''}" ${p.direction!=='undirected'&&p.arrowhead!=='none'?`marker-end="url(#${marker})"`:''} ${p.direction==='bidirectional'&&p.arrowhead!=='none'?`marker-start="url(#${marker})"`:''}/>`);
+ body.push(`<path data-edge-id="${escape(JSON.stringify(e.id))}" d="${path}" fill="none" stroke="${color}" stroke-width="${s.width}" opacity="${s.opacity}" stroke-dasharray="${s.dash==='dashed'?'7 5':s.dash==='dotted'?'2 4':''}" ${p.direction!=='undirected'&&p.arrowhead!=='none'?`marker-end="url(#${marker})"`:''} ${p.direction==='bidirectional'&&p.arrowhead!=='none'?`marker-start="url(#${marker})"`:''}/>`);
  if(e.label){const lx=x+p.label_offset_x,ly=y+p.label_offset_y;const lines=wrapped(e.label,220,s.font_size,font,400),w=Math.min(240,Math.max(...lines.map(line=>{const c=document.createElement('canvas').getContext('2d');c.font=`${s.font_size}px ${font}`;return c.measureText(line).width;}))+14),h=lines.length*s.font_size*1.4+6;minX=Math.min(minX,lx-w/2-40);minY=Math.min(minY,ly-h/2-40);maxX=Math.max(maxX,lx+w/2+40);maxY=Math.max(maxY,ly+h/2+40);body.push(`<g opacity="${s.opacity}"><rect x="${lx-w/2}" y="${ly-h/2}" width="${w}" height="${h}" rx="5" fill="${t.node}" stroke="${t.grid}"/><text text-anchor="middle" font-size="${s.font_size}" fill="${color}" font-family="${escape(font)}">${lines.map((line,i)=>`<tspan x="${lx}" y="${ly-h/2+3+s.font_size+i*s.font_size*1.4}">${escape(line)}</tspan>`).join('')}</text></g>`);}
  }else{const n=item.node,g=n.NodeParams,s=n.NodeContentParams.kind==='bpmn-end'?{...n.NodeStyleParams,border_width:n.NodeStyleParams.border_width*3}:n.NodeStyleParams,p=world.get(key(n.id)),isGroup=g.shape==='group',font=s.font_family||t.font,size=isGroup?12:s.font_size,attrs=`fill="${s.fill||t.node}" stroke="${s.border_color||t.accent}" stroke-width="${s.border_width}" stroke-dasharray="${s.border_style==='dashed'?'7 5':s.border_style==='dotted'?'2 4':''}"${isGroup?' opacity="0.55"':''}${s.shadow?` filter="url(#${scope}-shadow)"`:''}`;
  const stencil=stencilPaths(g,s.border_width/2);
  let shape=stencil?`<path data-stencil="${g.shape}" d="${stencil.body}" ${attrs}/>${stencil.detail?`<path d="${stencil.detail}" ${attrs} style="fill:none"/>`:''}`:g.shape==='ellipse'?`<ellipse cx="${g.width/2}" cy="${g.height/2}" rx="${g.width/2-s.border_width/2}" ry="${g.height/2-s.border_width/2}" ${attrs}/>`:g.shape==='diamond'?`<polygon points="${g.width/2},1 ${g.width-1},${g.height/2} ${g.width/2},${g.height-1} 1,${g.height/2}" ${attrs}/>`:`<rect x="${s.border_width/2}" y="${s.border_width/2}" width="${g.width-s.border_width}" height="${g.height-s.border_width}" rx="${g.shape==='roundrect'?s.radius:g.shape==='note'?Math.min(s.radius,3):0}" ${attrs}/>`;
- if(g.shape==='image'&&n.ImageParams.src)shape+=`<image href="${escape(n.ImageParams.src)}" width="${g.width}" height="${g.height}" preserveAspectRatio="xMidYMid ${n.ImageParams.fit==='contain'?'meet':'slice'}"><title>${escape(n.ImageParams.alt)}</title></image>`;
+ const image=g.shape==='image'&&n.ImageParams.src;
+ if(image)shape+=`<image href="${escape(n.ImageParams.src)}" width="${g.width}" height="${g.height}" preserveAspectRatio="xMidYMid ${n.ImageParams.fit==='contain'?'meet':'slice'}"><title>${escape(n.ImageParams.alt)}</title></image>`;
  const lines=wrapped(isGroup?n.label.toUpperCase():n.label,g.width*(g.shape==='diamond'||contouredStencil(g.shape)?.7:1)-24,size,font,s.font_weight),start=isGroup?23:g.height/2-(lines.length-1)*size*0.7+size*0.35,clip=scope+'-clip-'+nodeIndex.get(key(n.id)).i;defs.push(`<clipPath id="${clip}"><rect x="8" y="4" width="${g.width-16}" height="${g.height-8}"/></clipPath>`);
+ if(image&&n.label){
+  const {width,height}=labelMeasure(n.label,size,font,s.font_weight,g.width-24);
+  shape+=`<rect data-image-label-background="" x="${(g.width-width)/2}" y="${(g.height-height)/2}" width="${width}" height="${height}" rx="4" fill="${s.fill||t.node}" clip-path="url(#${clip})"/>`;
+ }
  const sections=contentSections(n,t);if(sections.length)defs.push(`<clipPath id="${clip}-body"><rect x="0" y="0" width="${g.width}" height="${g.height}"/></clipPath>`);const content=sections.map((v,j)=>`${j?`<line x1="0" y1="${v.y}" x2="${g.width}" y2="${v.y}" stroke="${s.border_color||t.accent}" stroke-width="${s.border_width}"/>`:''}<text text-anchor="${v.role==='header'?'middle':'start'}" font-family="${escape(font)}" font-size="${size}" font-weight="${v.role==='header'?s.font_weight:400}" fill="${s.color||t.foreground}">${v.lines.map((line,i)=>`<tspan x="${v.role==='header'?g.width/2:12}" y="${v.y+8+size+i*size*1.4}">${escape(line)}</tspan>`).join('')}</text>`).join('');const label=lines.map((line,i)=>`<tspan x="${isGroup?14:g.width/2}" y="${start+i*size*1.4}">${escape(line)}</tspan>`).join('');body.push(`<g data-node-id="${escape(JSON.stringify(n.id))}" transform="translate(${p.x} ${p.y})" opacity="${s.opacity}">${shape}<text clip-path="url(#${clip})" text-anchor="${isGroup?'start':'middle'}" font-family="${escape(font)}" font-size="${size}" font-weight="${s.font_weight}" fill="${s.color||t.foreground}">${sections.length?'':label}</text>${sections.length?`<g clip-path="url(#${clip}-body)">${content}</g>`:''}${n.ports.map(q=>{const a=port(n,{x:0,y:0},q.id,'source');return `<circle cx="${a.x}" cy="${a.y}" r="3" fill="${t.accent}"/><text x="${a.x+(q.side==='right'?-7:7)}" y="${a.y-5}" text-anchor="${q.side==='right'?'end':'start'}" font-size="9" font-family="${escape(font)}" fill="${t.muted}">${escape(q.label)}</text>`;}).join('')}</g>`);
  }}return `<svg xmlns="http://www.w3.org/2000/svg" width="${maxX-minX}" height="${maxY-minY}" viewBox="${minX} ${minY} ${maxX-minX} ${maxY-minY}" style="background:${t.background}"><metadata>${escape(stringifyData(d))}</metadata><defs>${defs.join('')}</defs>${body.join('')}</svg>`;
 }

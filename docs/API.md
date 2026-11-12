@@ -384,7 +384,7 @@ Browser `component.Layout(ids=null, fixed=[])` extends the existing explicit lay
 
 `Import(path, format=None, preserve=True, node="node", timeout=60)` imports supported literal diagram subsets. R uses NULL/TRUE. The hash-bound native companion preserves exact DiagramEngine records; changed visible source refuses until callers explicitly choose `preserve=False`. This is integrity checking, not authentication. Browser Import and Mermaid/DOT/draw.io Export are asynchronous. Read the exact grammar/refusal boundaries in [technical diagramming](TECHNICAL-DIAGRAMMING.md).
 
-Optional `diagramengine[agent]` provides the official MCP stdio transport on Python 3.11+, with 13 schema-described tools through `python -m diagramengine --workspace PATH mcp`. No network listener or persistent second document store is introduced. Paths are confined to the explicit workspace; this is not a formal hostile-process sandbox.
+Optional `diagramengine[agent]` provides the official MCP stdio transport on Python 3.11+, with schema-described tools through `python -m diagramengine --workspace PATH mcp`. The MCP `tools/list` response gives the installed operations and their input schemas. For a batch connection edit, pass complete native edge records from `diagram_edge` to `diagram_update(edges=...)` and identify replaced connectors by their typed IDs in `remove_edges`. No network listener or persistent second document store is introduced. Paths are confined to the explicit workspace; this is not a formal hostile-process sandbox.
 
 
 ### Flowchart stencils
