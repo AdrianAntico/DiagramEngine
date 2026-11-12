@@ -92,6 +92,9 @@ function nodePorts(node, direction) {
  return [{id:'__target',side:target,offset:0.5,label:'',direction:'input'},
   {id:'__source',side:source,offset:0.5,label:'',direction:'output'},...node.ports];
 }
+function portAccessibleText(port){
+ return (port.direction==='input'?'Input':port.direction==='output'?'Output':'Bidirectional')+' port '+(port.label||port.id)+(port.value_type?' : '+port.value_type:' (untyped)');
+}
 
 function handlePosition(g,p){
  if(!contouredStencil(g.shape))return p.side==='left'||p.side==='right'?{top:p.offset*100+'%'}:{left:p.offset*100+'%'};
@@ -167,7 +170,7 @@ function ContourHandleSync({id,g,ports,direction}){
  return null;
 }
 const DiagramNode=memo(({id,data,selected})=>{const n=useSyncExternalStore(data.subscribe,data.read),g=n.NodeParams,s=n.NodeStyleParams,t=data.theme;const ports=nodePorts(n,data.direction),sections=contentSections(n,t),image=g.shape==='image'&&n.ImageParams.src;
- return <article className={'de-node de-shape-'+g.shape+(s.shadow?' de-shadow':'')} id={data.scope+'-node-name-'+id} data-de-node={JSON.stringify(n.id)} aria-label={n.label||nodeIdentity(n.id)} title={n.label} style={{width:'100%',height:'100%',opacity:s.opacity,color:s.color||t.foreground,fontFamily:s.font_family||t.font,fontSize:s.font_size,fontWeight:s.font_weight}}>
+ return <article className={'de-node de-shape-'+g.shape+(s.shadow?' de-shadow':'')} id={data.scope+'-node-name-'+id} data-de-node={JSON.stringify(n.id)} aria-label={n.label||nodeIdentity(n.id)} aria-describedby={data.scope+'-node-ports-'+id} title={n.label} style={{width:'100%',height:'100%',opacity:s.opacity,color:s.color||t.foreground,fontFamily:s.font_family||t.font,fontSize:s.font_size,fontWeight:s.font_weight}}>
 
  {selected&&data.editable&&<NodeResizer minWidth={40} minHeight={30} isVisible onResizeStart={()=>data.gesture()} onResize={(_,v)=>data.resize(n.id,v,false)} onResizeEnd={(_,v)=>data.resize(n.id,v,true)}/>}
 
@@ -176,7 +179,8 @@ const DiagramNode=memo(({id,data,selected})=>{const n=useSyncExternalStore(data.
 
  {sections.length?<div className="de-node-compartments">{sections.map((v,i)=><div key={v.role} data-content-role={v.role} role={v.role!=='header'&&data.editable?'button':undefined} tabIndex={v.role!=='header'&&data.editable?0:undefined} aria-label={v.role!=='header'&&data.editable?'Edit '+v.role+' for '+n.label:undefined} title={v.role!=='header'&&data.editable?'Double-click or press Enter to edit this compartment':undefined} onDoubleClick={event=>{if(v.role!=='header'&&data.editable){event.stopPropagation();data.contentEdit(n.id,v.role);}}} onKeyDown={event=>{if(v.role!=='header'&&data.editable&&['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();data.contentEdit(n.id,v.role);}}} className={'de-content-'+v.role} style={{height:v.height,borderTop:i?s.border_width+'px '+s.border_style+' '+(s.border_color||t.accent):undefined,fontWeight:v.role==='header'?s.font_weight:400}}>{v.lines.join('\n')}</div>)}</div>:<div className={"de-node-label"+(image&&n.label?" de-image-label":"")} style={image&&n.label?{backgroundColor:s.fill||t.node}:undefined}>{n.label}</div>}{g.shape==='note'&&<span className="de-note-fold"/>}
 
- {ports.map(p=><React.Fragment key={p.id}><Handle type={p.direction==='input'?'target':'source'} id={'p-'+p.id} position={sides[p.side]} aria-label={(p.direction==='input'?'Input':p.direction==='output'?'Output':'Bidirectional')+' port '+(p.label||p.id)+(p.value_type?' : '+p.value_type:' (untyped)')} title={(p.label||p.id)+(p.value_type?' : '+p.value_type:' (untyped)')+(p.max_connections!==null&&p.max_connections!==undefined?' / max '+p.max_connections+' connections':'')} isConnectable={data.editable&&data.connectable&&p.max_connections!==0} style={{...handlePosition(g,p),background:t.accent,visibility:data.reader?'hidden':undefined}}/><span className={'de-port-label de-port-'+p.side} style={p.side==='left'||p.side==='right'?{top:p.offset*100+'%'}:{left:p.offset*100+'%'}}>{p.label}</span></React.Fragment>)}
+ {ports.map(p=><React.Fragment key={p.id}><Handle type={p.direction==='input'?'target':'source'} id={'p-'+p.id} position={sides[p.side]} title={(p.label||p.id)+(p.value_type?' : '+p.value_type:' (untyped)')+(p.max_connections!==null&&p.max_connections!==undefined?' / max '+p.max_connections+' connections':'')} isConnectable={data.editable&&data.connectable&&p.max_connections!==0} style={{...handlePosition(g,p),background:t.accent,visibility:data.reader?'hidden':undefined}}/><span className={'de-port-label de-port-'+p.side} style={p.side==='left'||p.side==='right'?{top:p.offset*100+'%'}:{left:p.offset*100+'%'}}>{p.label}</span></React.Fragment>)}
+ <div className="de-port-description" id={data.scope+'-node-ports-'+id}>{ports.map(p=><span key={p.id}>{portAccessibleText(p)}</span>)}</div>
 
  </article>;});
 
@@ -1439,7 +1443,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  <DiagramExplorer doc={d} reveal={reveal} reader={reader}/>
 
  {hubNodes&&<div className="de-context" aria-label="Connection detail"><span>{focusConnections?edges.length+' of '+d.edges.length+' connections shown. Search includes all connections.':d.edges.length+' connections available to the canvas.'}</span><button aria-pressed={showAllConnections} onClick={()=>setShowAllConnections(value=>!value)}>{showAllConnections?'Focus high-degree connections':'Show all connections'}</button></div>}
- <footer className="de-status" role="status" aria-live="polite">{state.status}<span>{d.nodes.length} nodes | {d.edges.length} connections | revision {state.revision}</span></footer>
+ <div className="de-status" role="status" aria-live="polite">{state.status}<span>{d.nodes.length} nodes | {d.edges.length} connections | revision {state.revision}</span></div>
 
  {!reader&&<TemplatePicker scope={scope} dialog={templateDialog} openRevision={templateRevision}
   close={()=>templateTrigger.current?.focus()} apply={(name,revision)=>{
