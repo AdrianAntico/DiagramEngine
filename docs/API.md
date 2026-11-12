@@ -383,7 +383,7 @@ Optional `diagramengine[agent]` provides the official MCP stdio transport on Pyt
 
 ### Flowchart stencils
 
-The shape argument to NodeParams accepts terminator, input-output, subprocess, internal-storage, preparation and off-page. The editor palette shows their geometry. They support labels, node styles, ports, native Save/Open and shape replacement. The browser and SVG anchor ports to the drawn contour. PowerPoint uses corresponding editable DrawingML flowchart presets and their fixed connection sites. Arbitrary authored port offsets remain exact in the native companion. DiagramEngine stencils render their native geometry in HTML, SVG and PowerPoint. Other interchange formats may show fallback geometry while retaining the shape in the native companion.
+The shape argument to NodeParams accepts terminator, input-output, subprocess, internal-storage, preparation and off-page. The editor palette shows their geometry. They support labels, node styles, ports, native Save/Open and shape replacement. The browser and SVG anchor ports to the drawn contour. PowerPoint uses corresponding editable DrawingML flowchart presets and their fixed connection sites. Arbitrary authored port offsets remain exact in the native companion. DiagramEngine stencils render their native geometry in HTML, SVG and PowerPoint. Uncompressed draw.io uses the corresponding native flowchart styles. Literal import retains the shape family, node bounds, topology and supported waypoints. It maps target-specific size and perimeter options to DiagramEngine defaults. DOT and Mermaid can show fallback geometry while retaining the exact shape in the native companion.
 
 ### Arrange a region without moving its neighbors
 
