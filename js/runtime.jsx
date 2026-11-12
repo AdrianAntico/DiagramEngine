@@ -1044,7 +1044,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  const dragGuides=(_,node)=>{if(!d.EditorParams.guides)return;const value=store.get(),world=positions(value),n=value.nodes.find(n=>key(n.id)===node.id);if(!n)return;const at=world.get(key(n.id)),xs=[at.x,at.x+n.NodeParams.width/2,at.x+n.NodeParams.width],ys=[at.y,at.y+n.NodeParams.height/2,at.y+n.NodeParams.height],limit=5/api.flow.getZoom(),found=[];for(const other of value.nodes){if(other===n||other.NodeParams.shape==='group'||selectedNodes.some(id=>key(id)===key(other.id)))continue;const p=world.get(key(other.id));for(const x of [p.x,p.x+other.NodeParams.width/2,p.x+other.NodeParams.width])if(xs.some(v=>Math.abs(v-x)<limit)&&!found.some(v=>v.axis==='x'))found.push({axis:'x',value:x});for(const y of [p.y,p.y+other.NodeParams.height/2,p.y+other.NodeParams.height])if(ys.some(v=>Math.abs(v-y)<limit)&&!found.some(v=>v.axis==='y'))found.push({axis:'y',value:y});if(found.length===2)break;}setGuides(found);};
 
- const begin=()=>{if(!gesture.current)gesture.current={before:store.get(),group:null,revision:store.getRevision()};};
+ const begin=()=>{if(!gesture.current)gesture.current={before:store.get(),revision:store.getRevision()};};
 
  const resize=(id,value,end)=>{const current=store.get(),next=moveOwnedNodes(current,new Map([[key(id),value]]));if(end){const before=gesture.current?.before??current;gesture.current=null;store.commit(next,'resize',before);}else if(next!==current)store.live(next);};
 
@@ -1119,7 +1119,19 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  const eventHandlers=useRef(null);
  const currentHandlers={onMoveStart:event=>{if(event){fitRequest.current++;fitStage.current?.dispose();}if(!reader)viewportGesture.current=store.get();},
- onMoveEnd:(_,v)=>{if(reader){store.view(v);return;}const before=viewportGesture.current;if(before)run(()=>store.commit(moveOwnedViewport(store.get(),v),'viewport',before,false));viewportGesture.current=null;},
+ onMoveEnd:(_,v)=>{
+  if(reader){store.view(v);return;}
+  const before=viewportGesture.current;
+  viewportGesture.current=null;
+  if(!before)return;
+  run(()=>{
+   const drag=gesture.current,revision=store.getRevision();
+   const result=store.commit(moveOwnedViewport(store.get(),v),'viewport',before,false);
+   // React Flow can pan during a drag. Its camera change is not a competing graph edit.
+   if(drag&&gesture.current===drag&&drag.revision===revision&&result.status==='model_applied'&&result.revision===revision+1)
+    drag.revision=result.revision;
+  });
+ },
  onNodesChange:changes=>{
   const current=store.get(),moves=new Map();
   let selected=store.snapshot().selection.nodes;
@@ -1136,28 +1148,32 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
    const next=moveOwnedNodes(current,moves);
    if(next===current)return;
    if(!gesture.current&&!changes.some(change=>change.type==='position'&&change.dragging)){
-    const projected=moves.size===1?api.flow.getNode(moves.keys().next().value):null;
-    const group=projected?.data.node;
-    const result=group?.NodeParams.shape==='group'?carryMovedGroupRoutes(current,next,[group.id]):next;
-    store.commit(result,'keyboard move');
+    const groups=[];
+    for(const id of moves.keys()){
+     const node=api.flow.getNode(id)?.data.node;
+     if(node?.NodeParams.shape==='group')groups.push(node.id);
+    }
+    store.commit(carryMovedGroupRoutes(current,next,groups),'keyboard move');
    }else store.live(next);
   });
   if(selected!==store.snapshot().selection.nodes)store.select(selected,store.snapshot().selection.edges);
  },
  onEdgesChange:changes=>{let sel=[...store.snapshot().selection.edges];for(const c of changes)if(c.type==='select'){const e=store.get().edges.find(e=>key(e.id)===c.id);if(e){sel=sel.filter(id=>key(id)!==c.id);if(c.selected)sel.push(e.id);}}store.select(store.snapshot().selection.nodes,sel);},
- onNodeDragStart:(_,node)=>{
-  begin();
-  if(node.data.node.NodeParams.shape==='group')gesture.current.group=node.data.node.id;
- },
+ onNodeDragStart:begin,
  onNodeDrag:dragGuides,
- onNodeDragStop:()=>run(()=>{
+ onNodeDragStop:(_,node,movedNodes)=>run(()=>{
   const drag=gesture.current;
   gesture.current=null;setGuides([]);
   if(!drag)return;
-  const {before,group,revision}=drag;
+  const {before,revision}=drag;
   let next=store.get();
-  if(group!==null&&revision===store.getRevision()){
-   try{next=carryMovedGroupRoutes(before,next,[group]);}
+  if(revision===store.getRevision()){
+   const groups=[];
+   for(const moved of movedNodes){
+    const node=moved.data.node;
+    if(node.NodeParams.shape==='group')groups.push(node.id);
+   }
+   try{next=carryMovedGroupRoutes(before,next,groups);}
    catch(error){store.live(before);throw error;}
   }
   store.commit(next,'move',before);
