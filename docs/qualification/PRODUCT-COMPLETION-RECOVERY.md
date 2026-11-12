@@ -48,6 +48,8 @@ The bulk-style checkpoint changes only the internal retained browser model. Run 
 
 The multi-drag checkpoint routes every rigidly moved group through the existing route translation on actual React Flow pointer stop and keyboard movement. Run tests/multi_drag_fixture.py and tests/multi_drag_fixture.R with the installed packages and then tests/browser_multi_drag_routes.js in Chrome against that evidence root. Preserve both within-group route shifts and the exact cross-lane waypoint anchors. The earlier single-group browser driver still passes. The final driver also verifies real auto-pan with camera-only revisions and one undoable graph edit. Evidence is under DiagramEngine-evidence/multi-drag.
 
+The caption-footprint checkpoint passes mounted caption dimensions to the existing bounded Separate captions operation. Use tests/caption_footprint_fixture.py and tests/caption_footprint_fixture.R from the installed packages, then tests/browser_caption_footprint.js against their exported HTML. The exact offset-only change and file-cycle proof covers widths 1440, 900 and 390. Raw Chrome overlap rectangles, screenshots and the first closer-spacing case are in DiagramEngine-evidence/caption-footprint.
+
 ## Resume sequence
 
 1. Extend the verified regional arrangement, explicit resize and aligned room-making paths to removal and complex nested edits, and measure displacement and latency.

@@ -255,6 +255,14 @@ At 1440 pixels, actual Chrome clicks selected both lanes and a separate shape. D
 
 The first browser attempts put the drag target behind the editor footer or at the auto-pan boundary. Both were retained. A clear hit region provided the matched pointer reproduction without incidental camera revisions. A separate final pointer case deliberately auto-panned. Chrome recorded four camera revisions and one undoable movement. Both lanes' internal routes followed, the cross-lane pins stayed authored, and native Undo/Redo and file reopen were exact. R's first witness invocation ran before the shared fixture was ready. The final installed Python suite passed all 64 tests, along with 11 Python bindings, 63 R body/formal bindings and five paired assets. Native fixtures, screenshots and logs are in DiagramEngine-evidence/multi-drag.
 
+## Checkpoint 23 - Caption separation uses rendered text footprints
+
+Two supplied captions used literal spaces and wrapped to 240 by 50 CSS pixels. At 228 pixels between their anchors, the predecessor's text estimate missed 600 square pixels of actual overlap and reported zero unresolved captions. The existing Separate captions operation now reads mounted caption boxes in world-sized CSS pixels, excluding temporary Fit elements. Unmounted captions still use the established estimate.
+
+Installed Python Chrome at 1440 pixels and installed R Chrome at 900 and 390 pixels removed the actual overlap. At phone width, the user fits the scene before the operation. All three retain both captions within their authored group. Only the requested trailing label offsets may change. The unselected label, both ports, all node geometry, typed identities, signed zero, ULP metadata, the same engine, and Undo/Redo and Save/Open passed exact checks. [Predecessor after pressing Separate captions](../images/caption-footprint-before.png) and [corrected result](../images/caption-footprint-after.png).
+
+The first fixture used closer anchors and separated correctly in the predecessor. The spaced fixture and both original runs remain in DiagramEngine-evidence/caption-footprint. The corrected cases cover mounted captions and an explicit authoring operation. General collision freedom and unmounted-caption accuracy remain outside this evidence.
+
 ## Remaining implementation and acceptance
 
 1. Qualify dense and grouped manual routes in sustained sessions. Extend Office fidelity only where native editability and actual rendering can both be verified.

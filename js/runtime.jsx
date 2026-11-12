@@ -1115,7 +1115,19 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  };
  api.Fit=fitContent;api.Home=()=>{fitRequest.current++;fitStage.current?.dispose();return api.flow.setViewport(store.get().ViewportParams);};
 
- api.SeparateCaptions=(ids=null)=>{if(!(store.snapshot().mode==='author'&&store.get().EditorParams.editable))fail('Editor is read-only');const result=separateCaptions(store.get(),ids);const applied=store.commit(result.document,'separate captions');store.say('Separated '+result.moved+' captions; '+result.remaining+' unresolved - explicit geometry edit');return{...applied,moved:result.moved,remaining:result.remaining};};
+ api.SeparateCaptions=(ids=null)=>{
+  if(!(store.snapshot().mode==='author'&&store.get().EditorParams.editable))fail('Editor is read-only');
+  const footprints=new Map();
+  for(const label of api._canvas?.querySelectorAll('[data-edge-caption]:not([data-de-fit-stage])')??[]){
+   // These CSS box dimensions include borders and are independent of canvas zoom.
+   const {offsetWidth:width,offsetHeight:height}=label;
+   if(width&&height)footprints.set(label.dataset.edgeCaption,{width:width+.5,height:height+.5});
+  }
+  const result=separateCaptions(store.get(),ids,footprints);
+  const applied=store.commit(result.document,'separate captions');
+  store.say('Separated '+result.moved+' captions; '+result.remaining+' unresolved - explicit geometry edit');
+  return{...applied,moved:result.moved,remaining:result.remaining};
+ };
 
  const eventHandlers=useRef(null);
  const currentHandlers={onMoveStart:event=>{if(event){fitRequest.current++;fitStage.current?.dispose();}if(!reader)viewportGesture.current=store.get();},
