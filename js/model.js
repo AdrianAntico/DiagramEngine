@@ -349,6 +349,7 @@ export function arrange(d,ids=null,fixed=[]){if(!Array.isArray(fixed))fail("Fixe
   else{const graph=new dagre.graphlib.Graph({multigraph:true});graph.setGraph({rankdir:p.direction,nodesep:p.gap,ranksep:p.rank_gap,edgesep:Math.min(p.gap,24),ranker:'network-simplex'});graph.setDefaultEdgeLabel(()=>({}));for(const n of nodes)graph.setNode(key(n.id),{width:n.NodeParams.width,height:n.NodeParams.height});
    const project=id=>{let n=index.get(key(id));while(n&&parentKey(n)!==parent)n=n.NodeParams.parent===null?null:index.get(key(n.NodeParams.parent));return n&&key(n.id);};
    for(const e of next.edges){const a=project(e.source),b=project(e.target);if(a!==b&&graph.hasNode(a)&&graph.hasNode(b))graph.setEdge(a,b,{weight:1,...(e.label?{...labelMeasure(e.label,e.EdgeStyleParams.font_size,e.EdgeStyleParams.font_family||theme(next).font),labelpos:'c'}:{})},key(e.id));}dagre.layout(graph);for(const n of nodes){const at=graph.node(key(n.id));Object.assign(n.NodeParams,{x:at.x-n.NodeParams.width/2+origin.x,y:at.y-n.NodeParams.height/2+origin.y});}
+   if(partial)return;
    const world=positions(next),routing=next.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(next):null,parentAt=parent===null?{x:0,y:0}:world.get(parent);
    for(const descriptor of graph.edges()){const at=graph.edge(descriptor),e=edgeIndex.get(descriptor.name);if(!e?.label||!Number.isFinite(at.x)||!Number.isFinite(at.y))continue;const from=index.get(key(e.source)),to=index.get(key(e.target)),a=port(from,world.get(key(from.id)),e.EdgeParams.source_port,'source',p.direction),b=port(to,world.get(key(to.id)),e.EdgeParams.target_port,'target',p.direction),[,x,y]=edgePath(e,a,b,same(from.id,to.id),routing);e.EdgeParams.label_offset_x=at.x+origin.x+parentAt.x-x;e.EdgeParams.label_offset_y=at.y+origin.y+parentAt.y-y;}
   }
@@ -357,8 +358,8 @@ export function arrange(d,ids=null,fixed=[]){if(!Array.isArray(fixed))fail("Fixe
   if(anchors.length){const fixedKeys=new Set(anchors.map(n=>key(n.id))),first=nodes.find(n=>fixedKeys.has(key(n.id))),old=before.get(key(first.id)),dx=old.x-first.NodeParams.x,dy=old.y-first.NodeParams.y;for(const n of nodes){n.NodeParams.x+=dx;n.NodeParams.y+=dy;if(fixedKeys.has(key(n.id)))Object.assign(n.NodeParams,before.get(key(n.id)));}
   }
   confineLayoutSelection(next,nodes,new Set(anchors.map(n=>key(n.id))));
-  // Selected layout can move the route anchor. Keep the authored relative offsets.
-  if(!retainedGrid)next.edges.forEach((e,i)=>{e.EdgeParams.label_offset_x=d.edges[i].EdgeParams.label_offset_x;e.EdgeParams.label_offset_y=d.edges[i].EdgeParams.label_offset_y;});
+  // The selected layout keeps authored offsets and carries rigid internal routes.
+  next=carryMovedGroupRoutes(d,{...next,edges:d.edges},nodes.filter(n=>n.NodeParams.shape==='group').map(n=>n.id));
  }
  else{const parents=[...next.nodes.filter(n=>n.NodeParams.shape==='group')];const depth=n=>{let i=0;while(n.NodeParams.parent!==null){i++;n=index.get(key(n.NodeParams.parent));}return i;};parents.sort((a,b)=>depth(b)-depth(a));for(const g of parents){siblings(next.nodes.filter(n=>parentKey(n)===key(g.id)),key(g.id),false);if(p.fit_groups){next=fitContainers(next,[g.id]);for(const n of next.nodes)index.set(key(n.id),n);for(const e of next.edges)edgeIndex.set(key(e.id),e);}}siblings(next.nodes.filter(n=>parentKey(n)===null),null,false);}
  return validate(next);
@@ -382,7 +383,8 @@ export function translateWaypoints(edge,dx,dy){
 
 export function carryMovedGroupRoutes(before,after,groups){
  if(!groups.length||before.edges!==after.edges||!before.edges.some(edge=>edge.EdgeParams.waypoints.length))return after;
- const owner=sectionOwner(new Map(before.nodes.map(node=>[node.id,node])),groups);
+ const priorNodes=new Map(before.nodes.map(node=>[node.id,node]));
+ const owner=sectionOwner(priorNodes,groups);
  const internal=before.edges.filter(edge=>edge.EdgeParams.waypoints.length&&owner(edge.source)!==null&&
   owner(edge.source)===owner(edge.target));
  if(!internal.length)return after;
@@ -390,14 +392,23 @@ export function carryMovedGroupRoutes(before,after,groups){
   const k=key(id),a=old.get(k),b=next.get(k);
   return [id,[b.x-a.x,b.y-a.y]];
  }));
- const follows=(id,dx,dy)=>{
+ let currentNodes;
+ const follows=(id,group,dx,dy)=>{
   const k=key(id),prior=old.get(k),current=next.get(k);
-  return current.x===prior.x+dx&&current.y===prior.y+dy;
+  if(current.x===prior.x+dx&&current.y===prior.y+dy)return true;
+  // Local positions can prove rigidity when world-coordinate sums round differently.
+  currentNodes??=new Map(after.nodes.map(node=>[node.id,node]));
+  while(id!==group){
+   const a=priorNodes.get(id)?.NodeParams,b=currentNodes.get(id)?.NodeParams;
+   if(!a||!b||a.parent===null||a.parent!==b.parent||!Object.is(a.x,b.x)||!Object.is(a.y,b.y))return false;
+   id=a.parent;
+  }
+  return true;
  };
  const shifted=new Map();
  for(const edge of internal){
-  const [dx,dy]=deltas.get(owner(edge.source));
-  if((dx||dy)&&follows(edge.source,dx,dy)&&follows(edge.target,dx,dy))
+  const group=owner(edge.source),[dx,dy]=deltas.get(group);
+  if((dx||dy)&&follows(edge.source,group,dx,dy)&&follows(edge.target,group,dx,dy))
    shifted.set(edge,translateWaypoints(edge,dx,dy));
  }
  return shifted.size?validate({...after,edges:after.edges.map(edge=>shifted.get(edge)??edge)}):after;
