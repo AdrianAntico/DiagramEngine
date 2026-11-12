@@ -36,7 +36,7 @@ assert.deepEqual(await model.importInterchange(exported,'drawio'),literal);
 const readback=await model.importInterchange(exported,'drawio',false);
 assert.deepEqual(readback.nodes.map(n=>n.NodeParams),literal.nodes.map(n=>n.NodeParams));
 for(const [changed,match] of [
- [xml.replace('html=0','html=1'),/Rich HTML/],
+ [xml.replace('html=0','html=1').replace(/value="[^"]*"/,'value="&lt;b&gt;unsafe&lt;/b&gt;"'),/Rich HTML/],
  [xml.replace('hexagonPerimeter2','userCallback'),/Unsupported drawio flowchart perimeter/],
  [xml.replace('size=0.23','size=Infinity'),/Unsupported drawio flowchart geometry/],
  [xml.replace('y="-0.0"','y=""'),/waypoints need both/]

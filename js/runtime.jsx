@@ -491,14 +491,15 @@ function loadTemplate(store,name,expectedRevision,canvas=null){
  return result;
 }
 
-function AuthoringDialog({label,cancel,onKeyDown,children}){
+function AuthoringDialog({label,cancel,onKeyDown,children,className="",initialFocus=null}){
  const ref=useRef(null);
  useLayoutEffect(()=>{
   const dialog=ref.current;
   dialog.showModal();
+  if(initialFocus)dialog.querySelector(initialFocus)?.focus();
   return ()=>dialog.close();
  },[]);
- return <dialog ref={ref} className="de-label-overlay de-component-dialog de-authoring-dialog"
+ return <dialog ref={ref} className={"de-label-overlay de-component-dialog de-authoring-dialog "+className}
   aria-label={label} onCancel={event=>{event.preventDefault();cancel();}}
   onKeyDown={event=>{event.stopPropagation();onKeyDown?.(event);}}>
   {children}
@@ -1485,7 +1486,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  {!reader&&editing&&<AuthoringDialog label={editing.field?'Edit '+editing.field+' compartment':'Edit '+editing.kind+' label'} cancel={closeLabel} onKeyDown={labelKeyDown}><header><strong>{editing.field?'Edit '+editing.field+' compartment':'Edit '+editing.kind+' label'}</strong><span>Ctrl/Cmd + Enter to save</span></header><div className="de-authoring-fields"><textarea aria-label={editing.field?'Direct '+editing.field:'Direct label'} autoFocus value={editing.label} onChange={e=>setEditing({...editing,label:e.target.value})}/>{labelProblem&&<p role="alert">{labelProblem}</p>}</div><footer><button onClick={closeLabel}>{editing.field?'Cancel content':'Cancel label'}</button><button className="de-primary" disabled={!editable||!!labelProblem} onClick={saveLabel}>{editing.field?'Save content':'Save label'}</button></footer></AuthoringDialog>}
 
- {!reader&&preview!==null&&<div className="de-code-overlay" role="dialog" aria-label="Readable code"><header><strong>Readable {format==='r'?'R':'Python'} / public constructors</strong><button onClick={()=>setPreview(null)}>Close code</button></header><textarea aria-label="Generated code" readOnly value={preview}/><footer><button onClick={()=>download('diagram.'+(format==='r'?'R':'py'),preview)}>Download code</button><button onClick={()=>run(()=>navigator.clipboard.writeText(preview))}>Copy code</button></footer></div>}
+ {!reader&&preview!==null&&<AuthoringDialog className="de-code-dialog" label="Readable code" initialFocus="textarea" cancel={()=>setPreview(null)}><header><strong>Readable {format==='r'?'R':'Python'} / public constructors</strong><button onClick={()=>setPreview(null)}>Close code</button></header><textarea aria-label="Generated code" readOnly value={preview}/><footer><button onClick={()=>download('diagram.'+(format==='r'?'R':'py'),preview)}>Download code</button><button onClick={()=>run(()=>navigator.clipboard.writeText(preview))}>Copy code</button></footer></AuthoringDialog>}
 
  </div>;
 
