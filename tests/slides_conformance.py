@@ -142,6 +142,8 @@ print("ok")
             self.assertGreater(manifest['numeric']['signed_zero'], 0)
             with ZipFile(legacy) as package:
                 payload = ET.fromstring(package.read('customXml/item1.xml')).text
+                legacy_slide = ET.fromstring(package.read('ppt/slides/slide1.xml'))
+                self.assertEqual(legacy_slide.find('.//a:highlight/a:srgbClr', NS).get('val'), 'FFFFFF')
             self.assertIn('-0.0', payload)
             deck = folder / 'deck.pptx'
             _deck(deck)
@@ -162,6 +164,8 @@ print("ok")
                 root, boxes = _boxes(package.read('ppt/slides/slide1.xml'))
                 self.assertIn('-0.0', ET.fromstring(package.read(added['sidecar']['part'].lstrip('/'))).text)
                 self.assertNotEqual(package.read('ppt/presentation.xml'), b'')
+            self.assertNotEqual(added['scale'], 1)
+            self.assertEqual(root.find('.//a:highlight/a:srgbClr', NS).get('val'), 'FFFFFF')
             size = ET.fromstring(ZipFile(deck).read('ppt/presentation.xml')).find('p:sldSz', NS)
             self.assertEqual((size.get('cx'), size.get('cy')), ('12192000', '6858000'))
             self.assertEqual(ET.fromstring(before).find('p:sldSz', NS).get('cx'), size.get('cx'))
