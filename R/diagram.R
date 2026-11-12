@@ -384,20 +384,20 @@ Render <- function(document,assets=TRUE,mode="author"){
  if(!is.logical(assets)||length(assets)!=1L||is.na(assets)).de_fail("assets must be boolean")
  .de_render_native(Open(document),assets,mode)
 }
-Export <- function(document,path,format=NULL,mode="author",node="node",timeout=60) {
+Export <- function(document,path,format=NULL,mode="author",node="node",timeout=60,PptxFrameParams=NULL,SlideExportParams=NULL) {
  if(!is.character(mode)||length(mode)!=1L||is.na(mode)||!mode %in% c("author","reader")).de_fail("mode must be author or reader")
  d <- Open(document);if(is.null(format))format <- tolower(tools::file_ext(path))
  if(mode!="author"&&format!="html").de_fail("mode applies only to HTML presentation; native/code exports preserve the canonical document")
  if(format=="json")return(Save(d,path))
  if(format %in% c("mermaid","mmd","dot","drawio","xml")){fmt <- switch(format,mmd="mermaid",xml="drawio",format);raw <- .de_kernel(list(operation="export",document=d,format=fmt),node,timeout);writeLines(enc2utf8(raw),path,useBytes=TRUE);return(invisible(path))}
- if(format=="pptx"){.de_pptx(d,path);Save(d,paste0(tools::file_path_sans_ext(path),".diagram.json"));return(invisible(path))}
+ if(format=="pptx"){if(!is.null(PptxFrameParams)||!is.null(SlideExportParams)){manifest <- .de_slides_export(d,path,PptxFrameParams,SlideExportParams);Save(d,paste0(tools::file_path_sans_ext(path),".diagram.json"));return(invisible(manifest))};.de_pptx(d,path);Save(d,paste0(tools::file_path_sans_ext(path),".diagram.json"));return(invisible(path))}
  if(format %in% c("r","py","python"))raw <- Code(d,if(format=="r")"r" else "python")
  else if(format=="html")raw <- paste0('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>',htmltools::htmlEscape(d$title),'</title><body style="margin:0">',.de_render_native(d,TRUE,mode,standalone=TRUE),'</body></html>')
  else if(format=="svg").de_fail("SVG is a browser export: Render, then Export > svg or component.Export('svg')")
  else .de_fail("Export format is json, html, pptx, svg, python or r; PNG is a browser operation")
  writeLines(enc2utf8(raw),path,useBytes=TRUE);invisible(path)
 }
-Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"Node","Edge","Diagram","Update","Rename","Inspect","Save","Open","Code","Render","Assets","Export","Align","Arrange","InsertStep","ResizeNode","ReplaceShape","ReorderStep","MoveStep","MoveSection","Template","CopySection","PasteSection","RemoveStep","Import");if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
+Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"PptxFrameParams","SlideExportParams","SlideTargetParams","Node","Edge","Diagram","Update","Rename","Inspect","Save","Open","Code","Render","Assets","Export","Align","Arrange","InsertStep","ResizeNode","ReplaceShape","ReorderStep","MoveStep","MoveSection","Template","CopySection","PasteSection","RemoveStep","AddToSlide","Import");if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
 
 # One compiler for host layout and external formats; no second model or shell evaluation.
 .de_kernel <- function(request,node="node",timeout=60) {

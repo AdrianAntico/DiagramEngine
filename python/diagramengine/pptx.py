@@ -34,15 +34,59 @@ def _nv(tag,id,name,descr=''):
     return '<p:nv'+subtype+'SpPr><p:cNvPr id="'+str(id)+'" name='+quoteattr(name)+' descr='+quoteattr(descr)+'/><p:cNv'+subtype+'SpPr/><p:nvPr/></p:nv'+subtype+'SpPr>'
 def _xfrm(x,y,w,h,extra=''):
     return '<a:xfrm'+extra+'><a:off x="'+_emu(x)+'" y="'+_emu(y)+'"/><a:ext cx="'+_emu(w)+'" cy="'+_emu(h)+'"/></a:xfrm>'
-def export_pptx(d,path):
-    """Convert an already validated canonical document into one editable slide.
 
-    The complete native document and shape mapping are embedded as custom XML.
-    Manual PowerPoint edits are not reverse-imported into that original document.
+def _neg_zero(value):
+    if isinstance(value,float) and value==0 and math.copysign(1,value)<0:return True
+    if isinstance(value,dict):return any(_neg_zero(v) for v in value.values())
+    if isinstance(value,list):return any(_neg_zero(v) for v in value)
+    return False
+def _json_signed(value):
+    if value is None:return 'null'
+    if value is True:return 'true'
+    if value is False:return 'false'
+    if isinstance(value,str):return json.dumps(value,ensure_ascii=True)
+    if isinstance(value,float):
+        if not math.isfinite(value):raise ValueError('DIAGRAMENGINE: nonfinite PowerPoint metadata')
+        if value==0 and math.copysign(1,value)<0:return '-0.0'
+        return json.dumps(value)
+    if isinstance(value,int):return str(value)
+    if isinstance(value,list):return '['+', '.join(_json_signed(v) for v in value)+']'
+    if isinstance(value,dict):return '{'+', '.join(json.dumps(k,ensure_ascii=True)+': '+_json_signed(v) for k,v in value.items())+'}'
+    raise TypeError(type(value))
+def _json(value):
+    raw=json.dumps(value,ensure_ascii=True,allow_nan=False)
+    if not _neg_zero(value):return raw
+    return _json_signed(value)
+
+def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limit=True,stop_before_shapes=False):
+    """Return spTree children, the object map and media for one diagram.
+
+    scale 1, id_base 1 and legacy names are the qualified Export drawing.
     """
+    base_text=globals()['_text']
+    def _emu(x):
+        return str(round(x*9525 if scale==1 else x*scale*9525))
+    def _xfrm(x,y,w,h,extra=''):
+        return '<a:xfrm'+extra+'><a:off x="'+_emu(x)+'" y="'+_emu(y)+'"/><a:ext cx="'+_emu(w)+'" cy="'+_emu(h)+'"/></a:xfrm>'
+    def _text(label,size,font,color,bold=False,group=False,opacity=1):
+        if scale==1:return base_text(label,size,font,color,bold,group,opacity)
+        shown=size*scale
+        if round(shown*75)<100:
+            shown=100/75
+            while round(shown*75)<100:shown+=1e-6
+        return base_text(label,shown,font,color,bold,group,opacity)
+    def nm(kind,ident=None,role=None):
+        if naming=='legacy':
+            if kind=='content':return 'DE '+role+' '+_key(ident)
+            if kind=='divider':return 'DE compartment divider'
+            return {'node':'DE node ','group':'DE group ','edge':'DE edge ','edge-label':'DE edge label ','image':'DE image ','image-label':'DE image label '}[kind]+_key(ident)
+        cid=d['id'] if component_id is None else component_id
+        base='DiagramEngine:'+str(cid)+':'
+        if kind=='content':return base+'node-content:'+role+':'+_key(ident)
+        if kind=='divider':return base+'divider:'+_key(ident)
+        return base+kind+':'+_key(ident)
     if any(re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f]',v) for v in [d['title'],*[n['label'] for n in d['nodes']],*[n['ImageParams']['alt'] for n in d['nodes']],*[n['NodeContentParams'][k] for n in d['nodes'] for k in ('details','footer','stereotype')],*[e['label'] for e in d['edges']]]):
         raise ValueError('DIAGRAMENGINE: PowerPoint labels must contain XML-compatible text')
-    parts=json.loads(Path(__file__).with_name('assets').joinpath('pptx/template.json').read_text(encoding='utf8'))
     t=d['ThemeParams'];ink=t['mode']=='ink'
     theme={'accent':t['accent'] or ('#67d9dc' if ink else '#087f8c'),'background':t['background'] or ('#10212c' if ink else '#f4f7fb'),'foreground':t['foreground'] or ('#e8f1f7' if ink else '#203448'),'node':t.get('node_background') or ('#193441' if ink else '#ffffff'),'font':t['font_family']}
     nodes={_key(n['id']):n for n in d['nodes']};world={}
@@ -53,12 +97,12 @@ def export_pptx(d,path):
             world[k]=(g['x']+p[0],g['y']+p[1])
         return world[k]
     for n in d['nodes']:position(n)
-    ids={k:i+2 for i,k in enumerate(nodes)};counter=len(ids)+2;mapping=[];media={}
+    ids={k:i+id_base+1 for i,k in enumerate(nodes)};counter=len(ids)+id_base+1;mapping=[];media={}
     def nextid():
         nonlocal counter
         value=counter;counter+=1;return value
     def shape(n,x,y,id,group=False):
-        g=n['NodeParams'];s=dict(n['NodeStyleParams']);s['border_width']*=3 if n['NodeContentParams']['kind']=='bpmn-end' else 1;name='DE node '+_key(n['id'])
+        g=n['NodeParams'];s=dict(n['NodeStyleParams']);s['border_width']*=3 if n['NodeContentParams']['kind']=='bpmn-end' else 1;name=nm('node',n['id'])
         geom={'roundrect':'roundRect','rectangle':'rect','ellipse':'ellipse','diamond':'diamond','document':'flowChartDocument','database':'can','terminator':'flowChartTerminator','input-output':'flowChartInputOutput','subprocess':'flowChartPredefinedProcess','internal-storage':'flowChartInternalStorage','preparation':'flowChartPreparation','off-page':'flowChartOffpageConnector','cloud':'cloud','manual-input':'flowChartManualInput','manual-operation':'flowChartManualOperation','note':'foldedCorner','group':'rect','image':'rect'}[g['shape']]
         adjust='<a:avLst><a:gd name="adj" fmla="val '+str(round(min(.5,s['radius']/min(g['width'],g['height']))*100000))+'"/></a:avLst>' if g['shape']=='roundrect' else '<a:avLst/>'
         props=_xfrm(x,y,g['width'],g['height'])+'<a:prstGeom prst="'+geom+'">'+adjust+'</a:prstGeom>'+_fill(s['fill'] or theme['node'],s['opacity'])+'<a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['border_style']]+'"/></a:ln>'
@@ -71,9 +115,9 @@ def export_pptx(d,path):
             result=result.replace(text,'',1)
             for role,body,top,height in sections:
                 contentid=nextid();mapping.append({'kind':'node-content','id':n['id'],'role':role,'object':contentid})
-                result+='<p:sp>'+_nv('sp',contentid,'DE '+role+' '+_key(n['id']))+'<p:spPr>'+_xfrm(x,y+top,g['width'],height)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(body,s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600 if role=='header' else False,role!='header',s['opacity'])+'</p:sp>'
+                result+='<p:sp>'+_nv('sp',contentid,nm('content',n['id'],role))+'<p:spPr>'+_xfrm(x,y+top,g['width'],height)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(body,s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600 if role=='header' else False,role!='header',s['opacity'])+'</p:sp>'
                 if top:
-                    result+='<p:sp>'+_nv('sp',nextid(),'DE compartment divider')+'<p:spPr>'+_xfrm(x,y+top,g['width'],0)+'<a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'</a:ln></p:spPr></p:sp>'
+                    result+='<p:sp>'+_nv('sp',nextid(),nm('divider',n['id']))+'<p:spPr>'+_xfrm(x,y+top,g['width'],0)+'<a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'</a:ln></p:spPr></p:sp>'
         src=n['ImageParams']['src']
         if src and g['shape']=='image':
             result=result.replace(text,'',1)
@@ -81,9 +125,9 @@ def export_pptx(d,path):
             if not match:raise ValueError('DIAGRAMENGINE: PowerPoint images require inline PNG/JPEG; external/other formats are not fetched or silently dropped')
             data=base64.b64decode(match[2],validate=True);rid='rIdImage'+str(len(media)+1);name='image'+str(len(media)+1)+('.png' if match[1]=='png' else '.jpeg');media[rid]=(name,data)
             # Shape background remains editable. Picture placement follows the node bounds.
-            picid=nextid();result+='<p:pic><p:nvPicPr><p:cNvPr id="'+str(picid)+'" name='+quoteattr('DE image '+_key(n['id']))+' descr='+quoteattr(n['ImageParams']['alt'])+'/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="'+rid+'"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>'+_xfrm(x,y,g['width'],g['height'])+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>'
+            picid=nextid();result+='<p:pic><p:nvPicPr><p:cNvPr id="'+str(picid)+'" name='+quoteattr(nm('image',n['id']))+' descr='+quoteattr(n['ImageParams']['alt'])+'/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="'+rid+'"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>'+_xfrm(x,y,g['width'],g['height'])+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>'
             labelid=nextid()
-            result+='<p:sp>'+_nv('sp',labelid,'DE image label '+_key(n['id']))+'<p:spPr>'+_xfrm(x,y,g['width'],g['height'])+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+text+'</p:sp>'
+            result+='<p:sp>'+_nv('sp',labelid,nm('image-label',n['id']))+'<p:spPr>'+_xfrm(x,y,g['width'],g['height'])+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+text+'</p:sp>'
         return result
     def ancestors(n):
         result=[];p=n['NodeParams']['parent']
@@ -198,7 +242,10 @@ def export_pptx(d,path):
     miny=min([0]+[xy[1] for xy in world.values()]+[c[1] for c in captions.values()]+[v[1] for v in extra])-30
     w=max([300]+[world[k][0]+n['NodeParams']['width'] for k,n in nodes.items()]+[c[0]+c[2] for c in captions.values()]+[v[0] for v in extra])-minx+30
     h=max([180]+[world[k][1]+n['NodeParams']['height'] for k,n in nodes.items()]+[c[1]+c[3] for c in captions.values()]+[v[1] for v in extra])-miny+30
-    if max(w,h)>5376:raise ValueError('DIAGRAMENGINE: PowerPoint canvas exceeds 56 inches including captions; reduce manual coordinates/dimensions or caption offsets')
+    span=max(w,h) if scale==1 else max(w,h)*scale
+    if enforce_limit and span>5376:raise ValueError('DIAGRAMENGINE: PowerPoint canvas exceeds 56 inches including captions; reduce manual coordinates/dimensions or caption offsets')
+    if stop_before_shapes:
+        return {'body':'','mapping':[],'media':{},'width':w,'height':h,'minx':minx,'miny':miny,'theme':theme}
     def edge(e,origin):
         g=e['EdgeParams'];s=e['EdgeStyleParams'];x1,y1,i1,site1=endpoint(e,'source');x2,y2,i2,site2=endpoint(e,'target');id=nextid();mapping.append({'kind':'edge','id':e['id'],'object':id})
         x=min(x1,x2)-origin[0];y=min(y1,y2)-origin[1];dx=max(abs(x2-x1),.01);dy=max(abs(y2-y1),.01)
@@ -208,7 +255,7 @@ def export_pptx(d,path):
         if _key(e['id']) in detours:
             if i1 in (0,2):dx=max(dx,.25)
             else:dy=max(dy,.25)
-        nv='<p:nvCxnSpPr><p:cNvPr id="'+str(id)+'" name='+quoteattr('DE edge '+_key(e['id']))+'/><p:cNvCxnSpPr><a:stCxn id="'+str(ids[_key(e['source'])])+'" idx="'+str(site1)+'"/><a:endCxn id="'+str(ids[_key(e['target'])])+'" idx="'+str(site2)+'"/></p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr>'
+        nv='<p:nvCxnSpPr><p:cNvPr id="'+str(id)+'" name='+quoteattr(nm('edge',e['id']))+'/><p:cNvCxnSpPr><a:stCxn id="'+str(ids[_key(e['source'])])+'" idx="'+str(site1)+'"/><a:endCxn id="'+str(ids[_key(e['target'])])+'" idx="'+str(site2)+'"/></p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr>'
         arrow={'triangle':'triangle','arrow':'arrow','circle':'oval','none':'none'}[g['arrowhead']]
         markers='';size='sm' if g['arrow_size']<7 else 'lg' if g['arrow_size']>10 else 'med'
         for part,on in [('headEnd',g['direction']=='bidirectional'),('tailEnd',g['direction']!='undirected')]:markers+='<a:'+part+' type="'+(arrow if on else 'none')+'" w="'+size+'" len="'+size+'"/>'
@@ -232,7 +279,7 @@ def export_pptx(d,path):
         result='<p:cxnSp>'+nv+'<p:spPr>'+props+'</p:spPr></p:cxnSp>'
         if e['label']:
             lx,ly,lw,lh=captions[_key(e['id'])]
-            labelid=nextid();mapping.append({'kind':'edge-label','id':e['id'],'object':labelid});result+='<p:sp>'+_nv('sp',labelid,'DE edge label '+_key(e['id']))+'<p:spPr>'+_xfrm(lx-origin[0],ly-origin[1],lw,lh)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(e['label'],s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],opacity=s['opacity'])+'</p:sp>'
+            labelid=nextid();mapping.append({'kind':'edge-label','id':e['id'],'object':labelid});result+='<p:sp>'+_nv('sp',labelid,nm('edge-label',e['id']))+'<p:spPr>'+_xfrm(lx-origin[0],ly-origin[1],lw,lh)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(e['label'],s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],opacity=s['opacity'])+'</p:sp>'
         return result
     def contents(parent=None):
         origin=world[parent] if parent is not None else (minx,miny);result=''
@@ -242,17 +289,28 @@ def export_pptx(d,path):
             if g['shape']=='group' or _sections(n):
                 container=nextid();xf='<a:xfrm><a:off x="'+_emu(x)+'" y="'+_emu(y)+'"/><a:ext cx="'+_emu(g['width'])+'" cy="'+_emu(g['height'])+'"/><a:chOff x="0" y="0"/><a:chExt cx="'+_emu(g['width'])+'" cy="'+_emu(g['height'])+'"/></a:xfrm>'
                 mapping.append({'kind':'content-group' if g['shape']!='group' else 'group','id':n['id'],'object':container})
-                result+='<p:grpSp>'+_nv('grpSp',container,'DE group '+k)+'<p:grpSpPr>'+xf+'</p:grpSpPr>'+shape(n,0,0,ids[k],g['shape']=='group')+(contents(k) if g['shape']=='group' else '')+'</p:grpSp>'
+                result+='<p:grpSp>'+_nv('grpSp',container,nm('group',n['id']))+'<p:grpSpPr>'+xf+'</p:grpSpPr>'+shape(n,0,0,ids[k],g['shape']=='group')+(contents(k) if g['shape']=='group' else '')+'</p:grpSp>'
             else:result+=shape(n,x,y,ids[k])
         for e in sorted(d['edges'],key=lambda e:e['EdgeParams']['z_index']):
             if edge_parent(e)==parent:result+=edge(e,origin)
         return result
     body=contents()
+    return {'body':body,'mapping':mapping,'media':media,'width':w,'height':h,'minx':minx,'miny':miny,'theme':theme}
+
+def export_pptx(d,path):
+    """Convert an already validated canonical document into one editable slide.
+
+    The complete native document and shape mapping are embedded as custom XML.
+    Manual PowerPoint edits are not reverse-imported into that original document.
+    """
+    built=drawing(d)
+    body,mapping,media,w,h,theme=built['body'],built['mapping'],built['media'],built['width'],built['height'],built['theme']
+    parts=json.loads(Path(__file__).with_name('assets').joinpath('pptx/template.json').read_text(encoding='utf8'))
     rootnv=_nv('grpSp',1,'')+'<p:grpSpPr/>'
     parts['ppt/slides/slide1.xml']=HEADER+f'<p:sld xmlns:a="{A}" xmlns:r="{R}" xmlns:p="{P}"><p:cSld name='+quoteattr(d['title'])+'><p:bg><p:bgPr>'+_fill(theme['background'])+'<a:effectLst/></p:bgPr></p:bg><p:spTree>'+rootnv+body+'</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>'
     parts['ppt/presentation.xml']=HEADER+f'<p:presentation xmlns:a="{A}" xmlns:r="{R}" xmlns:p="{P}"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst><p:sldSz cx="'+_emu(w)+'" cy="'+_emu(h)+'" type="custom"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>'
     payload={'document':d,'objects':mapping,'units':'diagram pixels at 96dpi; 9525 EMU/pixel','limitations':'PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; waypoints in representable orthogonal routes use editable presets; other pins stay in the companion; custom ports use nearest native side; images stretched to bounds'}
-    parts['customXml/item1.xml']=HEADER+'<diagramengine xmlns="https://diagramengine.local/pptx/v1">'+escape(json.dumps(payload,ensure_ascii=True,allow_nan=False))+'</diagramengine>'
+    parts['customXml/item1.xml']=HEADER+'<diagramengine xmlns="https://diagramengine.local/pptx/v1">'+escape(_json(payload))+'</diagramengine>'
     overrides=['/ppt/presentation.xml','/ppt/slideMasters/slideMaster1.xml','/ppt/slideLayouts/slideLayout1.xml','/ppt/slides/slide1.xml','/ppt/theme/theme1.xml']
     types=['presentation','slideMaster','slideLayout','slide','theme'];content=['application/vnd.openxmlformats-officedocument.presentationml.'+v+'+xml' for v in types];content[0]='application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml';content[-1]='application/vnd.openxmlformats-officedocument.theme+xml'
     parts['[Content_Types].xml']=HEADER+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/>'+''.join('<Override PartName="'+part+'" ContentType="'+typ+'"/>' for part,typ in zip(overrides,content))+'</Types>'
@@ -261,4 +319,6 @@ def export_pptx(d,path):
         parts['ppt/slides/_rels/slide1.xml.rels']=parts['ppt/slides/_rels/slide1.xml.rels'].replace('</Relationships>','<Relationship Id="'+rid+'" Type="'+R+'/image" Target="../media/'+name+'"/></Relationships>')
     with ZipFile(path,'w',ZIP_DEFLATED) as z:
         for name,data in parts.items():z.writestr(name,data.encode('utf8') if isinstance(data,str) else data)
+    from .slides import write_legacy_manifest
+    write_legacy_manifest(d,path,built)
     return str(path)

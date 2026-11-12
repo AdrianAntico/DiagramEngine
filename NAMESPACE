@@ -37,3 +37,7 @@ export(PasteSection)
 
 export(Import)
 export(NodeContentParams)
+export(PptxFrameParams)
+export(SlideExportParams)
+export(SlideTargetParams)
+export(AddToSlide)

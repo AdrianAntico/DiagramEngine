@@ -1,0 +1,606 @@
+"""Editable PowerPoint slides (contract slides/1).
+
+Importing this module does not import python-pptx. AddToSlide requires the
+optional extra: pip install diagramengine[slides].
+"""
+from __future__ import annotations
+
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+from xml.etree import ElementTree as ET
+from xml.sax.saxutils import escape
+import argparse, json, math, os, re, subprocess, sys, tempfile
+
+from .params import PptxFrameParams as FrameParams
+from .params import SlideExportParams as ExportParams
+from .params import SlideTargetParams as TargetParams
+from .pptx import A, HEADER, P, R, _emu, _json, _key, _nv, _text, drawing
+
+_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+_NS = {'p': P, 'a': A, 'r': R}
+_TITLE_EMU = 365760
+
+
+def _fail(code, component, message):
+    raise ValueError(f'{code}: {component}: {message}')
+
+
+def _cid(document):
+    return repr(document['id'])
+
+
+def _require_pptx():
+    try:
+        import pptx
+        import lxml.etree  # noqa: F401
+    except ImportError as error:
+        raise ValueError('SLIDES_UNAVAILABLE: install diagramengine[slides]') from error
+    return pptx
+
+
+def _engine_version():
+    try:
+        from importlib.metadata import version
+        return version('diagramengine')
+    except Exception:
+        return '8.0.0'
+
+
+def _pptx_version():
+    try:
+        from importlib.metadata import version
+        return version('python-pptx')
+    except Exception:
+        return None
+
+
+def _commit():
+    forced = os.environ.get('DIAGRAMENGINE_COMMIT')
+    if forced:
+        return forced
+    try:
+        root = Path(__file__).resolve().parents[2]
+        result = subprocess.run(['git', '-C', str(root), 'rev-parse', 'HEAD'], capture_output=True, text=True, timeout=2)
+        if result.returncode == 0 and result.stdout.strip():
+            return result.stdout.strip()
+    except Exception:
+        return None
+    return None
+
+
+def _document_sha(document):
+    return sha256(_json(document).encode('utf-8')).hexdigest()
+
+
+def _count_signed_zero(value):
+    if isinstance(value, float) and value == 0 and math.copysign(1, value) < 0:
+        return 1
+    if isinstance(value, dict):
+        return sum(_count_signed_zero(item) for item in value.values())
+    if isinstance(value, list):
+        return sum(_count_signed_zero(item) for item in value)
+    return 0
+
+
+def _kind_from_name(name, fallback):
+    if name.endswith(':component') or name.endswith(':diagram'):
+        return 'group'
+    if name.endswith(':picture'):
+        return 'picture'
+    if name.endswith(':title'):
+        return 'text'
+    ordered = (
+        (':edge-label:', 'text'), ('DE edge label ', 'text'),
+        (':image-label:', 'text'), ('DE image label ', 'text'),
+        (':node-content:', 'text'),
+        (':edge:', 'connector'), ('DE edge ', 'connector'),
+        (':image:', 'picture'), ('DE image ', 'picture'),
+        (':node:', 'shape'), ('DE node ', 'shape'),
+        (':group:', 'group'), ('DE group ', 'group'),
+        (':divider:', 'shape'), ('DE compartment divider', 'shape'),
+    )
+    for token, kind in ordered:
+        if token in name:
+            return kind
+    return fallback
+
+
+def shape_records(fragment):
+    """Inventory of cNvPr shapes in a spTree fragment. Stdlib XML only."""
+    if not fragment:
+        return []
+    root = ET.fromstring(
+        f'<p:spTree xmlns:p="{P}" xmlns:a="{A}" xmlns:r="{_REL}">{fragment}</p:spTree>')
+    specs = {
+        f'{{{P}}}sp': ('p:nvSpPr/p:cNvPr', 'shape'),
+        f'{{{P}}}cxnSp': ('p:nvCxnSpPr/p:cNvPr', 'connector'),
+        f'{{{P}}}pic': ('p:nvPicPr/p:cNvPr', 'picture'),
+        f'{{{P}}}grpSp': ('p:nvGrpSpPr/p:cNvPr', 'group'),
+    }
+    records = []
+
+    def add(element, path, fallback):
+        nv = element.find(path, _NS)
+        geom = element.find('p:spPr/a:prstGeom', _NS)
+        name = nv.get('name') if nv is not None else ''
+        records.append({
+            'shape_id': int(nv.get('id')),
+            'name': name,
+            'kind': _kind_from_name(name, fallback),
+            'pptx_type': geom.get('prst') if geom is not None else fallback,
+            'editability': 'native',
+            'fallback_reason': None,
+        })
+
+    def walk(parent):
+        for child in list(parent):
+            spec = specs.get(child.tag)
+            if spec:
+                add(child, *spec)
+                if child.tag == f'{{{P}}}grpSp':
+                    walk(child)
+    walk(root)
+    return records
+
+
+def _editability(objects):
+    kinds = {item['editability'] for item in objects}
+    if not kinds or kinds == {'native'}:
+        return 'native'
+    if kinds == {'fallback-picture'}:
+        return 'fallback-picture'
+    return 'mixed'
+
+
+def _not_represented(document, options, mapping):
+    items = [
+        'selection',
+        'hover',
+        'pan and zoom',
+        'animation',
+        'editor chrome',
+        'tooltips and port glyphs',
+        'SlideExportParams.values (ignored; DiagramEngine has no chart or table values)',
+        'image fit other than stretch to the node bounds',
+        'custom port offsets (native connection sites use the declared side)',
+    ]
+    if options.caption:
+        items.append('caption (diagrams have no caption separate from the title)')
+    if any(item.get('waypointGeometry') == 'companion-only' for item in mapping):
+        items.append('manual waypoints that are not a 4- or 6-segment orthogonal preset (kept in the native companion)')
+    return items
+
+
+def build_manifest(document, slide_index, frame, scale, objects, mapping, sidecar, placement, writer, python_pptx, options):
+    return {
+        'contract': 'slides/1',
+        'engine': 'DiagramEngine',
+        'engine_version': _engine_version(),
+        'engine_commit': _commit(),
+        'executor': 'python',
+        'python': f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}',
+        'python_pptx': python_pptx,
+        'writer': writer,
+        'component_id': document['id'],
+        'component_kind': 'Diagram',
+        'slide_index': slide_index,
+        'frame': frame,
+        'placement': placement,
+        'scale': scale,
+        'objects': objects,
+        'editability': _editability(objects),
+        'numeric': {
+            'exact_values': 0,
+            'signed_zero': _count_signed_zero(document),
+            'missing': 0,
+            'workbook_exact': True,
+            'note': 'DiagramEngine writes geometry in EMU and embeds the native document. It has no chart cache or workbook. Signed zero in that document is kept in the custom XML text.',
+        },
+        'values': 'ignored',
+        'not_represented': _not_represented(document, options, mapping),
+        'sidecar': sidecar,
+    }
+
+
+def _write_manifest(path, manifest):
+    target = Path(path).with_suffix('.slides.json')
+    target.write_text(json.dumps(manifest, ensure_ascii=False, allow_nan=False, indent=2) + '\n', encoding='utf-8')
+    return target
+
+
+def write_legacy_manifest(document, path, built):
+    """Sidecar for the qualified hand-written Export package. The pptx bytes stay unchanged."""
+    width, height = int(_emu(built['width'])), int(_emu(built['height']))
+    frame = {'left': 0, 'top': 0, 'width': width, 'height': height}
+    options = ExportParams(title=False, caption=False)
+    manifest = build_manifest(
+        document, 0, frame, 1, shape_records(built['body']), built['mapping'],
+        {'part': '/customXml/item1.xml', 'document_sha256': _document_sha(document)},
+        frame, 'diagramengine-drawingml', None, options)
+    _write_manifest(path, manifest)
+    return manifest
+
+
+def _bad_images(document):
+    reasons = []
+    pattern = re.compile(r'data:image/(png|jpeg);base64,[A-Za-z0-9+/]+=*')
+    for node in document['nodes']:
+        src = node['ImageParams']['src']
+        if node['NodeParams']['shape'] == 'image' and src and not pattern.fullmatch(src):
+            reasons.append('image ' + _key(node['id']) + ': inline PNG or JPEG is required')
+    return reasons
+
+
+def _fit(width_px, height_px, avail_w, avail_h, component):
+    if avail_w < 1 or avail_h < 1:
+        _fail('SLIDES_FRAME', component, 'no room remains inside the frame')
+    scale = min(avail_w / (width_px * 9525), avail_h / (height_px * 9525))
+
+    def extents(value):
+        return round(width_px * value * 9525), round(height_px * value * 9525)
+
+    width, height = extents(scale)
+    if width < 1 or height < 1:
+        _fail('SLIDES_FRAME', component, 'frame is too small for the diagram')
+    for _ in range(40):
+        if width <= avail_w and height <= avail_h:
+            return scale, width, height
+        scale *= 0.999
+        width, height = extents(scale)
+        if width < 1 or height < 1:
+            _fail('SLIDES_FRAME', component, 'frame is too small for the diagram')
+    _fail('SLIDES_FRAME', component, 'diagram does not fit the frame')
+
+
+def _slide_index(slide):
+    slides = list(slide.part.package.presentation_part.presentation.slides)
+    for index, candidate in enumerate(slides):
+        if candidate.part is slide.part:
+            return index
+    _fail('SLIDES_TARGET', '?', 'slide is not in its presentation')
+
+
+def _slide_size(slide):
+    presentation = slide.part.package.presentation_part.presentation
+    return int(presentation.slide_width), int(presentation.slide_height)
+
+
+def _max_shape_id(slide):
+    found = [0]
+    for element in slide.shapes._spTree.iter():
+        if element.tag.endswith('}cNvPr') and element.get('id', '').isdigit():
+            found.append(int(element.get('id')))
+    return max(found)
+
+
+def _append_fragment(slide, fragment):
+    from lxml import etree
+    wrapper = etree.fromstring(
+        f'<p:spTree xmlns:a="{A}" xmlns:p="{P}" xmlns:r="{_REL}">{fragment}</p:spTree>')
+    tree = slide.shapes._spTree
+    for child in list(wrapper):
+        tree.append(child)
+
+
+def _bind_media(slide, fragment, media):
+    for rid, (name, data) in media.items():
+        stream = BytesIO(data)
+        stream.name = name
+        _part, new_id = slide.part.get_or_add_image_part(stream)
+        fragment = fragment.replace(f'r:embed="{rid}"', f'r:embed="{new_id}"')
+    return fragment
+
+
+def _add_custom_xml(slide, payload_xml):
+    from pptx.opc.constants import CONTENT_TYPE as CT
+    from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+    from pptx.opc.package import Part
+    from pptx.opc.packuri import PackURI
+    package = slide.part.package
+    names = {str(part.partname) for part in package.iter_parts()}
+    index = 1
+    while f'/customXml/item{index}.xml' in names:
+        index += 1
+    partname = f'/customXml/item{index}.xml'
+    part = Part(PackURI(partname), CT.XML, package, payload_xml.encode('utf-8'))
+    package.presentation_part.relate_to(part, RT.CUSTOM_XML)
+    return partname
+
+
+def _atomic_save(presentation, path):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(prefix='.diagramengine-', suffix='.pptx', dir=str(path.parent))
+    os.close(descriptor)
+    try:
+        presentation.save(temporary)
+        os.replace(temporary, path)
+    except Exception:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+
+
+def _group(shape_id, name, descr, off_x, off_y, ext_w, ext_h, ch_w, ch_h, inner):
+    transform = (f'<a:xfrm><a:off x="{int(off_x)}" y="{int(off_y)}"/>'
+                 f'<a:ext cx="{int(ext_w)}" cy="{int(ext_h)}"/>'
+                 f'<a:chOff x="0" y="0"/><a:chExt cx="{int(ch_w)}" cy="{int(ch_h)}"/></a:xfrm>')
+    return '<p:grpSp>' + _nv('grpSp', shape_id, name, descr) + '<p:grpSpPr>' + transform + '</p:grpSpPr>' + inner + '</p:grpSp>'
+
+
+def _title_box(shape_id, name, descr, text, width, height, font, color):
+    body = _text(text, 18, font, color, True, False, 1)
+    return ('<p:sp>' + _nv('sp', shape_id, name, descr) + '<p:spPr><a:xfrm><a:off x="0" y="0"/>'
+            f'<a:ext cx="{int(width)}" cy="{int(height)}"/></a:xfrm>'
+            '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'
+            + body + '</p:sp>')
+
+
+def _payload_xml(document, mapping, scale, frame):
+    payload = {
+        'document': document,
+        'objects': mapping,
+        'units': 'diagram pixels at 96dpi; 9525 EMU/pixel',
+        'limitations': 'PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; waypoints in representable orthogonal routes use editable presets; other pins stay in the companion; custom ports use nearest native side; images stretched to bounds',
+        'contract': 'slides/1',
+        'scale': scale,
+        'frame': frame,
+    }
+    return HEADER + '<diagramengine xmlns="https://diagramengine.local/pptx/v1">' + escape(_json(payload)) + '</diagramengine>'
+
+
+def _translate_drawing_error(error, component):
+    message = str(error)
+    if 'XML-compatible' in message:
+        _fail('SLIDES_TEXT_XML', component, 'PowerPoint labels must contain XML-compatible text')
+    if 'inline PNG' in message or 'compartments exceed' in message or '56 inches' in message:
+        _fail('SLIDES_UNSUPPORTED', component, message.replace('DIAGRAMENGINE: ', ''))
+    raise error
+
+
+def _checked_options(value, component):
+    if value is None:
+        return ExportParams()
+    if not isinstance(value, ExportParams):
+        _fail('SLIDES_UNSUPPORTED', component, 'use SlideExportParams(...)')
+    return value
+
+
+def _checked_frame(value, component):
+    if not isinstance(value, FrameParams):
+        _fail('SLIDES_FRAME', component, 'use PptxFrameParams(left, top, width, height)')
+    return value
+
+
+def _picture_bytes_ok(path, component):
+    file = Path(path)
+    if not file.is_file():
+        _fail('SLIDES_PICTURE_REQUIRED', component, 'picture PNG is missing')
+    header = file.read_bytes()[:8]
+    if header != b'\x89PNG\r\n\x1a\n':
+        _fail('SLIDES_PICTURE_REQUIRED', component, 'picture must be a PNG produced by DiagramEngine rendering')
+    return file
+
+
+def _place_picture(slide, document, frame, options, component):
+    png = _picture_bytes_ok(options.picture, component)
+    picture = slide.shapes.add_picture(str(png), frame.left, frame.top, frame.width, frame.height)
+    element = picture._element.find('.//{http://schemas.openxmlformats.org/presentationml/2006/main}cNvPr')
+    name = f'DiagramEngine:{document["id"]}:picture'
+    alt = options.alt_text if options.alt_text is not None else document['title']
+    element.set('name', name)
+    element.set('descr', alt)
+    reason = '; '.join(_bad_images(document)) or 'no faithful native mapping'
+    return [{
+        'shape_id': int(element.get('id')),
+        'name': name,
+        'kind': 'picture',
+        'pptx_type': 'picture',
+        'editability': 'fallback-picture',
+        'fallback_reason': reason,
+    }]
+
+
+def _compose(slide, document, frame, options, component):
+    try:
+        probe = drawing(document, enforce_limit=False, stop_before_shapes=True)
+    except ValueError as error:
+        _translate_drawing_error(error, component)
+    reasons = _bad_images(document)
+    if reasons:
+        if options.fallback == 'refuse':
+            _fail('SLIDES_UNSUPPORTED', component, '; '.join(reasons))
+        if not options.picture:
+            _fail('SLIDES_PICTURE_REQUIRED', component, '; '.join(reasons))
+        objects = _place_picture(slide, document, frame, options, component)
+        return objects, [], 1, {'left': frame.left, 'top': frame.top, 'width': frame.width, 'height': frame.height}, True
+    title_h = _TITLE_EMU if options.title else 0
+    if options.title and frame.height <= title_h + 9525:
+        _fail('SLIDES_UNSUPPORTED', component, 'frame is too short for a diagram title')
+    avail_h = frame.height - title_h
+    scale, ext_w, ext_h = _fit(probe['width'], probe['height'], frame.width, avail_h, component)
+    max_id = _max_shape_id(slide)
+    component_shape = max_id + 1
+    cursor = component_shape + 1
+    title_id = None
+    if options.title:
+        title_id = cursor
+        cursor += 1
+    nested_id = None
+    if options.title:
+        nested_id = cursor
+        cursor += 1
+    try:
+        built = drawing(document, scale=scale, id_base=cursor - 1, naming='contract', component_id=document['id'])
+    except ValueError as error:
+        _translate_drawing_error(error, component)
+    if not built['body']:
+        return [], built['mapping'], scale, None, False
+    body = _bind_media(slide, built['body'], built['media'])
+    alt = options.alt_text if options.alt_text is not None else document['title']
+    component_name = f'DiagramEngine:{document["id"]}:component'
+    if options.title:
+        theme = probe['theme']
+        title = _title_box(title_id, f'DiagramEngine:{document["id"]}:title', alt, document['title'], frame.width, title_h, theme['font'], theme['foreground'])
+        nested_x = (frame.width - ext_w) // 2
+        nested_y = title_h + (avail_h - ext_h) // 2
+        nested = _group(nested_id, f'DiagramEngine:{document["id"]}:diagram', '', nested_x, nested_y, ext_w, ext_h, ext_w, ext_h, body)
+        fragment = _group(component_shape, component_name, alt, frame.left, frame.top, frame.width, frame.height, frame.width, frame.height, title + nested)
+        placement = {'left': frame.left, 'top': frame.top, 'width': frame.width, 'height': frame.height}
+    else:
+        off_x = frame.left + (frame.width - ext_w) // 2
+        off_y = frame.top + (frame.height - ext_h) // 2
+        fragment = _group(component_shape, component_name, alt, off_x, off_y, ext_w, ext_h, ext_w, ext_h, body)
+        placement = {'left': off_x, 'top': off_y, 'width': ext_w, 'height': ext_h}
+    _append_fragment(slide, fragment)
+    return shape_records(fragment), built['mapping'], scale, placement, False
+
+
+def _finish(slide, document, frame, options, component, slide_index):
+    sw, sh = _slide_size(slide)
+    if frame.left + frame.width > sw or frame.top + frame.height > sh:
+        _fail('SLIDES_FRAME', component, f'frame extends outside the slide ({sw} by {sh} EMU)')
+    objects, mapping, scale, placement, picture = _compose(slide, document, frame, options, component)
+    part = None
+    if options.sidecar:
+        part = _add_custom_xml(slide, _payload_xml(document, mapping, scale, frame.as_dict()))
+    frame_dict = frame.as_dict()
+    manifest = build_manifest(
+        document, slide_index, frame_dict, scale, objects, mapping,
+        {'part': part, 'document_sha256': _document_sha(document)},
+        placement, 'python-pptx', _pptx_version(), options)
+    if picture:
+        manifest['editability'] = 'fallback-picture'
+    return manifest
+
+
+def AddToSlide(component, slide, PptxFrameParams, SlideExportParams=None):
+    """Write one diagram into an existing slide. Returns the slides/1 manifest.
+
+    `slide` is a python-pptx Slide or a SlideTargetParams. The call does not add
+    slides or change slide size, masters, layouts or other shapes.
+    """
+    from . import Open
+    document = Open(component)
+    component_id = _cid(document)
+    frame = _checked_frame(PptxFrameParams, component_id)
+    options = _checked_options(SlideExportParams, component_id)
+    _require_pptx()
+    if isinstance(slide, TargetParams):
+        path = Path(slide.path)
+        if not path.is_file():
+            _fail('SLIDES_TARGET', component_id, 'presentation does not exist')
+        pptx = _require_pptx()
+        try:
+            presentation = pptx.Presentation(str(path))
+        except Exception as error:
+            _fail('SLIDES_TARGET', component_id, 'presentation could not be opened')
+        if slide.index >= len(presentation.slides):
+            _fail('SLIDES_TARGET', component_id, f'slide index {slide.index} is outside the presentation')
+        target = presentation.slides[slide.index]
+        manifest = _finish(target, document, frame, options, component_id, slide.index)
+        _atomic_save(presentation, path)
+        return manifest
+    if not hasattr(slide, 'shapes') or not hasattr(slide, 'part'):
+        _fail('SLIDES_TARGET', component_id, 'slide must be a python-pptx Slide or SlideTargetParams')
+    return _finish(slide, document, frame, options, component_id, _slide_index(slide))
+
+
+def export_deck(document, path, frame=None, options=None):
+    """One-slide deck sized to the diagram bounds, with the diagram in `frame`."""
+    from . import Open
+    document = Open(document)
+    component_id = _cid(document)
+    options = _checked_options(options, component_id)
+    _require_pptx()
+    try:
+        probe = drawing(document, enforce_limit=False, stop_before_shapes=True)
+    except ValueError as error:
+        _translate_drawing_error(error, component_id)
+    pptx = _require_pptx()
+    presentation = pptx.Presentation()
+    presentation.slide_width = int(_emu(probe['width']))
+    presentation.slide_height = int(_emu(probe['height']))
+    if frame is None:
+        margin = 457200
+        width, height = int(presentation.slide_width), int(presentation.slide_height)
+        if width <= margin * 2 or height <= margin * 2:
+            frame = FrameParams(0, 0, width, height)
+        else:
+            frame = FrameParams(margin, margin, width - 2 * margin, height - 2 * margin)
+    else:
+        frame = _checked_frame(frame, component_id)
+    slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+    manifest = _finish(slide, document, frame, options, component_id, 0)
+    _atomic_save(presentation, path)
+    _write_manifest(path, manifest)
+    return manifest
+
+
+def _load_object(text, code):
+    try:
+        value = json.loads(text)
+    except json.JSONDecodeError as error:
+        raise ValueError(f'{code}: {error}') from error
+    if type(value) is not dict:
+        raise ValueError(f'{code}: JSON object required')
+    return value
+
+
+def _frame_from_json(text):
+    data = _load_object(text, 'SLIDES_FRAME')
+    for key in ('left', 'top', 'width', 'height'):
+        value = data.get(key)
+        if type(value) is float and value.is_integer():
+            data[key] = int(value)
+    return FrameParams(**data)
+
+
+def _options_from_json(text):
+    if not text:
+        return ExportParams()
+    data = _load_object(text, 'SLIDES_UNSUPPORTED')
+    return ExportParams(**data)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog='python -m diagramengine.slides')
+    commands = parser.add_subparsers(dest='command', required=True)
+    add = commands.add_parser('add')
+    add.add_argument('--component', required=True)
+    add.add_argument('--target', required=True)
+    add.add_argument('--index', type=int, required=True)
+    add.add_argument('--frame', required=True)
+    add.add_argument('--options', default=None)
+    export = commands.add_parser('export')
+    export.add_argument('--component', required=True)
+    export.add_argument('--target', required=True)
+    export.add_argument('--index', type=int, default=0)
+    export.add_argument('--frame', default=None)
+    export.add_argument('--options', default=None)
+    args = parser.parse_args(argv)
+    try:
+        if args.command == 'add':
+            manifest = AddToSlide(args.component, TargetParams(args.target, args.index), _frame_from_json(args.frame), _options_from_json(args.options))
+        else:
+            from . import Export
+            frame = _frame_from_json(args.frame) if args.frame else None
+            options = _options_from_json(args.options) if args.options else None
+            if frame is None and options is None:
+                Export(args.component, args.target, 'pptx')
+                manifest = json.loads(Path(args.target).with_suffix('.slides.json').read_text(encoding='utf-8'))
+            else:
+                manifest = Export(args.component, args.target, 'pptx', PptxFrameParams=frame, SlideExportParams=options or ExportParams())
+        json.dump(manifest, sys.stdout, ensure_ascii=False, allow_nan=False)
+        sys.stdout.write('\n')
+    except Exception as error:
+        print(str(error), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

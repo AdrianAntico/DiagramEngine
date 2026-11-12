@@ -10,3 +10,25 @@ EditorParams <- function(editable = TRUE, toolbar = TRUE, inspector = TRUE, mini
 InteractionParams <- function(min_zoom = 0.15, max_zoom = 3, pan = TRUE, selection = TRUE, connectable = TRUE) structure(as.list(environment()), class=c("InteractionParams","list"))
 ViewportParams <- function(x = 0, y = 0, zoom = 1) structure(as.list(environment()), class=c("ViewportParams","list"))
 NodeContentParams <- function(kind = "plain", details = "", footer = "", stereotype = "") structure(as.list(environment()), class=c("NodeContentParams","list"))
+.de_slide_whole <- function(value, name, positive=FALSE, code="SLIDES_FRAME") {
+ if(is.logical(value)||length(value)!=1L||is.na(value)||!is.numeric(value)||!is.finite(value)||value!=trunc(value)||value<0||(positive&&value<=0))
+  stop(paste0(code,": ",name," must be a whole-number EMU ",if(positive)"greater than 0" else "greater than or equal to 0"),call.=FALSE)
+ value
+}
+PptxFrameParams <- function(left, top, width, height) {
+ left <- .de_slide_whole(left,"left");top <- .de_slide_whole(top,"top");width <- .de_slide_whole(width,"width",TRUE);height <- .de_slide_whole(height,"height",TRUE)
+ structure(list(left=left,top=top,width=width,height=height),class=c("PptxFrameParams","list"))
+}
+SlideExportParams <- function(fallback="picture", picture=NULL, title=FALSE, caption=FALSE, alt_text=NULL, values="display", sidecar=TRUE) {
+ if(!is.character(fallback)||length(fallback)!=1L||!fallback %in% c("picture","refuse"))stop("SLIDES_UNSUPPORTED: fallback must be picture or refuse",call.=FALSE)
+ if(!is.null(picture)&&(!is.character(picture)||length(picture)!=1L||is.na(picture)))stop("SLIDES_PICTURE_REQUIRED: picture must be a PNG path or omitted",call.=FALSE)
+ if(!is.logical(title)||length(title)!=1L||is.na(title)||!is.logical(caption)||length(caption)!=1L||is.na(caption)||!is.logical(sidecar)||length(sidecar)!=1L||is.na(sidecar))stop("SLIDES_UNSUPPORTED: title, caption and sidecar must be booleans",call.=FALSE)
+ if(!is.null(alt_text)&&(!is.character(alt_text)||length(alt_text)!=1L||is.na(alt_text)))stop("SLIDES_UNSUPPORTED: alt_text must be text or omitted",call.=FALSE)
+ if(!is.character(values)||length(values)!=1L||!values %in% c("display","exact"))stop("SLIDES_UNSUPPORTED: values must be display or exact",call.=FALSE)
+ structure(as.list(environment()),class=c("SlideExportParams","list"))
+}
+SlideTargetParams <- function(path, index) {
+ if(!is.character(path)||length(path)!=1L||is.na(path)||!grepl("\\.pptx$",path,ignore.case=TRUE))stop("SLIDES_TARGET: path must be a .pptx file",call.=FALSE)
+ index <- .de_slide_whole(index,"index",code="SLIDES_TARGET")
+ structure(list(path=path,index=index),class=c("SlideTargetParams","list"))
+}

@@ -8,3 +8,4 @@ License: file LICENSE
 Encoding: UTF-8
 Imports: jsonlite, htmltools
 Suggests: data.table, zip
+SystemRequirements: Python (>= 3.10) with diagramengine[slides] for PowerPoint slides

@@ -462,7 +462,7 @@ def Render(document,assets=True,mode="author"):
     if type(assets) is not bool:_fail('assets must be boolean')
     return _render_native(Open(document),assets,mode)
 
-def Export(document,path,format=None,mode="author",node="node",timeout=60):
+def Export(document,path,format=None,mode="author",node="node",timeout=60,PptxFrameParams=None,SlideExportParams=None):
     """Export json, html, pptx, python/r, mermaid/mmd, dot or drawio/xml.
 
     Extension inference is supported. Only host external-format export requires
@@ -478,6 +478,11 @@ def Export(document,path,format=None,mode="author",node="node",timeout=60):
         raw=_kernel({'operation':'export','document':d,'format':fmt},node,timeout)
         Path(path).write_text(raw,encoding='utf8');return str(path)
     if fmt=='pptx':
+        if PptxFrameParams is not None or SlideExportParams is not None:
+            from .slides import export_deck
+            result=export_deck(d,path,PptxFrameParams,SlideExportParams)
+            Save(d,Path(path).with_suffix(".diagram.json"))
+            return result
         from .pptx import export_pptx
         result=export_pptx(d,path)
         Save(d,Path(path).with_suffix(".diagram.json"))
@@ -600,11 +605,21 @@ def Import(path, format=None, preserve=True, node="node", timeout=60):
     fmt=format or {'.mmd':'mermaid','.mermaid':'mermaid','.dot':'dot','.drawio':'drawio','.xml':'drawio'}.get(Path(path).suffix.lower())
     return Open(_kernel({'operation':'import','text':Path(path).read_text(encoding='utf8'),'format':fmt,'preserve':preserve},node,timeout))
 
+def __getattr__(name):
+    if name == 'AddToSlide':
+        from .slides import AddToSlide
+        globals()['AddToSlide'] = AddToSlide
+        return AddToSlide
+    raise AttributeError(name)
+
 def Discover(operation=None):
-    names=[*list(_PARAMS),'Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','CopySection','PasteSection','RemoveStep','Import']
+    if 'AddToSlide' not in globals():
+        from .slides import AddToSlide
+        globals()['AddToSlide'] = AddToSlide
+    names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','CopySection','PasteSection','RemoveStep','AddToSlide','Import']
     if operation is not None and operation not in names:_fail('Unknown public operation')
     return {n:str(inspect.signature(globals()[n])) for n in names if operation is None or n==operation}
-__all__=[*Discover(),'Discover']
+__all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','CopySection','PasteSection','RemoveStep','AddToSlide','Import','Discover']
 
 # Semantic kinds add explicit, bounded structural meaning; no workflow execution.
 def _semantic_node(n):

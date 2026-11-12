@@ -123,3 +123,58 @@ class NodeContentParams:
     footer: str = ''
     stereotype: str = ''
 
+
+def _slide_reject(code, message):
+    raise ValueError(code+': '+message)
+
+
+class PptxFrameParams:
+    """Component box in English Metric Units. Integers only; the diagram scales into this box."""
+
+    def __init__(self, left, top, width, height, **extra):
+        if extra:
+            _slide_reject('SLIDES_FRAME', 'unknown field '+', '.join(sorted(extra)))
+        for name, value, positive in (('left', left, False), ('top', top, False), ('width', width, True), ('height', height, True)):
+            if type(value) is not int or value < 0 or (positive and value <= 0):
+                _slide_reject('SLIDES_FRAME', name+' must be an integer EMU '+('greater than 0' if positive else 'greater than or equal to 0'))
+        self.left, self.top, self.width, self.height = left, top, width, height
+
+    def as_dict(self):
+        return {'left': self.left, 'top': self.top, 'width': self.width, 'height': self.height}
+
+
+class SlideExportParams:
+    """How one component is written onto a slide. Omitted fields use these defaults."""
+
+    def __init__(self, fallback='picture', picture=None, title=False, caption=False, alt_text=None, values='display', sidecar=True, **extra):
+        if extra:
+            _slide_reject('SLIDES_UNSUPPORTED', 'unknown SlideExportParams field '+', '.join(sorted(extra)))
+        if fallback not in ('picture', 'refuse'):
+            _slide_reject('SLIDES_UNSUPPORTED', "fallback must be 'picture' or 'refuse'")
+        if picture is not None and type(picture) is not str:
+            _slide_reject('SLIDES_PICTURE_REQUIRED', 'picture must be a PNG path or omitted')
+        if type(title) is not bool or type(caption) is not bool or type(sidecar) is not bool:
+            _slide_reject('SLIDES_UNSUPPORTED', 'title, caption and sidecar must be booleans')
+        if alt_text is not None and type(alt_text) is not str:
+            _slide_reject('SLIDES_UNSUPPORTED', 'alt_text must be text or omitted')
+        if values not in ('display', 'exact'):
+            _slide_reject('SLIDES_UNSUPPORTED', "values must be 'display' or 'exact'")
+        self.fallback, self.picture, self.title, self.caption = fallback, picture, title, caption
+        self.alt_text, self.values, self.sidecar = alt_text, values, sidecar
+
+    def as_dict(self):
+        return {'fallback': self.fallback, 'picture': self.picture, 'title': self.title, 'caption': self.caption, 'alt_text': self.alt_text, 'values': self.values, 'sidecar': self.sidecar}
+
+
+class SlideTargetParams:
+    """An existing .pptx file and a 0-based slide index. The slide is updated in place."""
+
+    def __init__(self, path, index, **extra):
+        if extra:
+            _slide_reject('SLIDES_TARGET', 'unknown field '+', '.join(sorted(extra)))
+        if type(path) is not str or not path.lower().endswith('.pptx'):
+            _slide_reject('SLIDES_TARGET', 'path must be a .pptx file')
+        if type(index) is not int or index < 0:
+            _slide_reject('SLIDES_TARGET', 'index must be a 0-based integer')
+        self.path, self.index = path, index
+
