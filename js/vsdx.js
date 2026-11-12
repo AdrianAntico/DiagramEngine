@@ -160,7 +160,7 @@ function appearance(target,get,colors,edge=false){
   const fill=get('FillPattern','FillStyle');
   if(fill!==undefined&&!['0','1'].includes(fill))refuse('Unsupported fill pattern '+fill);
   const paint=color(get('FillForegnd','FillStyle'),colors,'fill');
-  if(fill==='0')target.fill='transparent';
+  if(fill==='0')refuse('Transparent Visio fills are unsupported for editable shapes');
   else if(paint)target.fill=paint;
  }
 }
@@ -222,8 +222,7 @@ export function importVsdx(bytes,pageName=null){
    used.add(id);
    const cells=index(shape.Cell,'N','shape '+id),get=name=>number(a(cells.get(name),'V'),'shape '+id+' '+name);
    if(connections.has(id)||cells.has('BeginX')||cells.has('EndX')){
-    if(parent!==null)refuse('Connector '+id+' is nested in a group');
-    pending.push({id,shape,cells,get});continue;
+    pending.push({id,shape,cells,get,parent,origin});continue;
    }
    const group=a(shape,'Type')==='Group';
    if(a(shape,'Master')!==undefined||a(shape,'MasterShape')!==undefined||(!group&&a(shape,'Type')!=='Shape')||shape.ForeignData)
@@ -246,10 +245,17 @@ export function importVsdx(bytes,pageName=null){
   }
  }
  visit(contents.Shapes?.Shape);
+ const inside=(id,group)=>{
+  for(let parent=byId.get(id).NodeParams.parent;parent!==null;parent=byId.get(parent).NodeParams.parent)
+   if(parent===group)return true;
+  return false;
+ };
  let mastersPath,masters;
- for(const {id,shape,cells,get} of pending){
+ for(const {id,shape,cells,get,parent,origin} of pending){
   const attached=connections.get(id),source=attached?.get('BeginX'),target=attached?.get('EndX');
   if(!byId.has(source)||!byId.has(target))refuse('Connector '+id+' requires two supported attached endpoints');
+  if(parent!==null&&(!inside(source,parent)||!inside(target,parent)))
+   refuse('Connector '+id+' crosses its declared group boundary');
   const masterId=a(shape,'Master');
   let master,masterCells;
   if(masterId!==undefined){
@@ -266,6 +272,8 @@ export function importVsdx(bytes,pageName=null){
   if(sections.length!==1||rows.length<2||rows.length>66||rows.some((row,i)=>a(row,'T')!==(i?'LineTo':'MoveTo')))
    refuse('Connector '+id+' uses unsupported curve or non-polyline geometry');
   const begin=[get('BeginX'),get('BeginY')],end=[get('EndX'),get('EndY')];
+  const toWorld=point=>point.map((value,axis)=>origin[axis]?value+origin[axis]:value);
+  const worldBegin=toWorld(begin),worldEnd=toWorld(end);
   let localPoints=[];
   if(rows.length>2){
    localPoints=rows.map(row=>{
@@ -287,12 +295,13 @@ export function importVsdx(bytes,pageName=null){
   e.EdgeParams.direction=arrows.every(v=>v!=='0')?'bidirectional':arrows.some(v=>v!=='0')?'directed':'undirected';
   e.EdgeParams.routing='straight';
   const waypoints=localPoints.slice(1,-1).map(([x,y])=>[
-   (begin[0]+x-localPoints[0][0])*units,(pageHeight-(begin[1]+y-localPoints[0][1]))*units
+   (worldBegin[0]+x-localPoints[0][0])*units,(pageHeight-(worldBegin[1]+y-localPoints[0][1]))*units
   ]);
   e.EdgeParams.waypoints=reversed?waypoints.reverse():waypoints;
-  e.EdgeParams.source_port=namedPort(byId.get(e.source),frames.get(e.source),reversed?end:begin,id,'source');
-  e.EdgeParams.target_port=namedPort(byId.get(e.target),frames.get(e.target),reversed?begin:end,id,'target');
+  e.EdgeParams.source_port=namedPort(byId.get(e.source),frames.get(e.source),reversed?worldEnd:worldBegin,id,'source');
+  e.EdgeParams.target_port=namedPort(byId.get(e.target),frames.get(e.target),reversed?worldBegin:worldEnd,id,'target');
   e.metadata.visio={begin,end,source,target,arrows,localPoints};
+  if(parent!==null)Object.assign(e.metadata.visio,{parent,worldBegin,worldEnd});
   const properties=shapeData(shape,id);
   if(properties.length)e.metadata.visio.shapeData=properties;
   edges.push(e);

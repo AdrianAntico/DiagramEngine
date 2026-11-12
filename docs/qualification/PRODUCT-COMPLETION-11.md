@@ -515,3 +515,52 @@ The existing Chrome session driver replayed the same 25, 60, 100, 250, 500 and 1
 The candidate had a higher observed paste tail in both the short and sustained runs. The timed path includes renderer settling, and these runs do not isolate a cause. The heap numbers are bounded before/after snapshots. They include retained state and do not establish a leak or a memory ceiling.
 
 Gates A, B, C, D and G retain their earlier verified scope. E and H remain open for independent human and agent tasks, physical devices and full assistive technology. F now includes an actual diagrams.net round trip and a bounded native VSDX import. Unsupported Visio stencils, Visio target-app editing and native VSDX writing remain outside the verified scope. The evidence does not establish Product-Ready 10 or a long-term freeze.
+
+## DiagramEngine 13.0 professional qualification
+
+The comparison baseline is `f9b97268469250b6379d3e032d5bdb5c0993e26d`. The first integrated runtime checkpoint is `acc4100677cf195727c8d695a3614083847d198b`. The nested interoperability successor retains that checkpoint's editor and clipboard model behavior.
+
+| Gate | Status | 13.0 evidence |
+| --- | --- | --- |
+| A. Process and lanes | Verified | Prior scope retained. A blinded public Python task moved a typed step across lanes and edited a branch. |
+| B. Professional layout | Verified | Prior scope retained. The matched pinned-layout browser task and blinded nested-anchor check passed. |
+| C. Editing and connector controls | Verified | Space opens the inspector for a focused connection. Moving a named endpoint requires an explicit attachment choice. Installed Chrome confirmed keyboard waypoint edits, Undo and Redo. |
+| D. Stencils, templates and components | Verified | Prior scope retained. The scripted browser template task and blinded native component reuse task passed. |
+| E. Professional human authoring | Open | Eight matched scripted browser workflows passed on both sources. Independent human studies remain pending. |
+| F. Interoperability and editable export | Open | Target-authored diagrams.net nested groups round-trip with fixed ports and manual bends. VSDX adds literal Shape Data and a bounded group-local connector subset. Actual Microsoft Visio editing, direct VSDX writing, broader stencils and transformed shapes remain unqualified. |
+| G. Performance and reliability | Verified within existing scope | Two matched sustained 1,000-object replays improved paste median and p95. Observed p99 increased. |
+| H. Agents and accessibility | Open | A separate checker passed three blinded tasks with no silent errors. Twenty-four axe-core cases passed and Chrome keyboard and accessibility-tree checks passed in the tested scope. Full screen-reader, physical-device and independent human acceptance remain pending. |
+
+### Installed accessibility and authoring
+
+The new keyboard regression verifies native selection, explicit endpoint attachment, waypoint edits and Undo/Redo at 1440 and 390 CSS pixels. Chrome's accessibility tree exposes named ports and the live status region. The axe-core 4.10.3 sample had no violations across 24 cases. No current screen-reader session was verified.
+
+The eight matched browser tasks covered cloud insertion, template insertion, component duplication, group/ungroup, resize, arrowhead editing, pinned layout and save/reopen. Each source passed all eight with 28 scripted actions and zero corrections. The single timings per task describe driver wall time. Independent professional authoring efficiency remains unmeasured.
+
+Three blinded consumers used the baseline's installed Python API for VSDX and editable PowerPoint, typed lane and branch editing, pinned ELK layout, diagrams.net import and component reuse. A separate checker passed all three without silent errors. One task retried lookup because the literal source label retained a trailing newline. The guide now documents resolving display labels to typed IDs without changing the source label. Token totals were unavailable.
+
+### Installed interoperability
+
+| Format | Verified | Remaining boundary |
+| --- | --- | --- |
+| VSDX | Two pinned upstream fixtures, exact supported page selection, cached geometry and typed connector attachments. Derived fixtures check nested rectangular groups, group-local bends and literal Shape Data, including signed zero. | Unsupported glue, transforms, stencils and fills refuse. Visio editing was unavailable. Template-driven VSDX writing was investigated and is outside this verified importer. |
+| diagrams.net | The editor authored two nested groups and exported compressed XML. Installed R and Python retained five nodes, one connector, exact dimensions, nesting, both fixed port offsets and both bends after a literal export reopened and was re-exported in diagrams.net. Actual installed Chrome imported and reopened native Save exactly at desktop and phone widths. | The checked stencil subset includes the database stencil. Arbitrary custom stencils and unsupported styles remain outside the importer. |
+
+Microsoft PowerPoint rendered both nested-diagram exports. Each had one attached native connector, four editable text objects and one editable group. Editing text and fill and moving that group preserved both connector attachments. The two-level native hierarchy is preserved in native Save/Open and the diagrams.net round trip. The tested PowerPoint projection exposes one editable group.
+
+Installed Python passed 67 tests and eight subtests with one LibreOffice check skipped. Installed R matched all 73 function bodies and signatures, five paired runtime assets and the exact native nested-diagram and target re-export records. Twelve Python package files matched source, wheel and installed bytes. The React Flow, ELK, native companion and ReportIntelligence embedding interfaces retain their established contracts.
+
+### Matched Chrome paste performance
+
+Each order used 128 measured cycles per source at 1,000 objects with the same hardware, fixture, browser and collection boundaries. The original 0a43846-to-f9b9726 replay confirmed a p95 increase from 73.4 to 107.4 ms. Its separately timed copy/settle fields were invalid and are excluded.
+
+| Paste metric | Baseline, first order | Candidate, first order | Baseline, reversed | Candidate, reversed |
+| --- | ---: | ---: | ---: | ---: |
+| Median (ms) | 64.3 | 37.4 | 65.6 | 36.55 |
+| p95 (ms) | 81.6 | 45.2 | 71.5 | 58.5 |
+| p99 (ms) | 119.2 | 133.2 | 122.9 | 132.5 |
+| Maximum (ms) | 242.7 | 159.7 | 140.5 | 132.7 |
+
+The retained model now clones selected records for Copy and shares unaffected records already owned by the immutable store on Paste. Direct Chrome paste-dispatch median fell from 32.5 to 7.2 ms and from 32.65 to 7.2 ms. DOM settlement medians stayed near 28 ms. Those measurements include browser scheduling, rendering and route work. They do not isolate routing cost. Isolated model clone median dropped from 11.19 to 0.12 ms across the measured sequence. Serialization remained at four calls and its measured median rose from 2.82 to 4.63 ms. Post-collection heap deltas of roughly 4.05 to 4.09 MB describe the bounded replay. The higher p99 remains an observed tail limitation.
+
+Five of eight gates are verified within their documented scopes. The evidence does not establish Product-Ready 10. The long-term freeze is deferred.

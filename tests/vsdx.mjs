@@ -113,4 +113,32 @@ assert.deepEqual(group.edges.map(edge=>[edge.source,edge.target,edge.EdgeParams.
  ['n1','n2','directed'],['n2','n3','directed']
 ]);
 assert.deepEqual(group.edges[0].EdgeParams.waypoints,[[310,105],[310,271.375]]);
+const wrap=(id,x,y,width,height)=>"<Shape ID='"+id+"' Type='Group' LineStyle='0' FillStyle='0' TextStyle='0'>"+
+ "<Cell N='PinX' V='"+x+"'/><Cell N='PinY' V='"+y+"'/><Cell N='LocPinX' V='0'/><Cell N='LocPinY' V='0'/>"+
+ "<Cell N='Width' V='"+width+"'/><Cell N='Height' V='"+height+"'/><Shapes>";
+const nested=edit(route,page,text=>text.replace('<Shapes>','<Shapes>'+wrap(91,.5,.2,9,12)+wrap(92,1,.3,8.3,11.7))
+ .replace('</Shapes><Connects>','</Shapes></Shape></Shapes></Shape></Shapes><Connects>'));
+const nestedDoc=imported(nested,'Page-1');
+assert.deepEqual(nestedDoc.nodes.slice(0,3).map(n=>[n.id,n.NodeParams.parent]),[['91',null],['92','91'],['1','92']]);
+assert.deepEqual(nestedDoc.edges.map(edge=>[edge.id,edge.source,edge.target]),[['6','1','2'],['7','2','5']]);
+assert.equal(nestedDoc.edges[0].metadata.visio.parent,'92');
+assert.deepEqual(nestedDoc.edges[0].metadata.visio.begin,[2.415354251861572,10.65551182326173]);
+assert.equal(nestedDoc.edges[0].metadata.visio.worldBegin[0],2.415354251861572+1.5);
+assert.equal(nestedDoc.edges[0].EdgeParams.waypoints[0][0],(2.415354251861572+1.5+.2)*96);
+const actualNested=readFileSync(new URL('fixtures/drawio/nested-authored.drawio',import.meta.url),'utf8');
+const nestedTarget=literal(actualNested);
+assert.equal(nestedTarget.status,0,nestedTarget.stderr);
+const targetNested=JSON.parse(nestedTarget.stdout),containers=targetNested.nodes.filter(n=>n.NodeParams.shape==='group');
+assert.equal(containers.length,2);
+assert.equal(containers[1].NodeParams.parent,containers[0].id);
+assert(containers.every(n=>n.label===''&&n.NodeStyleParams.opacity===0&&n.NodeStyleParams.border_width===0));
+assert.deepEqual(targetNested.edges[0].EdgeParams.waypoints,[[200,74],[200,175]]);
+assert.deepEqual(targetNested.nodes.find(n=>n.id==='a').ports[0].offset,.25);
+assert.deepEqual(targetNested.nodes.find(n=>n.id==='b').ports[0].offset,.625);
+const nestedExport=spawnSync(process.execPath,['inst/assets/kernel.mjs'],{
+ input:JSON.stringify({operation:'export',format:'drawio',document:targetNested}),encoding:'utf8'
+});
+assert.equal(nestedExport.status,0,nestedExport.stderr);
+assert.equal((JSON.parse(nestedExport.stdout).match(/style="group" connectable="0"/g)||[]).length,2);
+assert.deepEqual(JSON.parse(literal(JSON.parse(nestedExport.stdout),true).stdout),targetNested);
 console.log('VSDX: two public files, distinct pages, cached geometry, editable named attachments, derived groups/styles/waypoints and refusal cases passed.');
