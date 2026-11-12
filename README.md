@@ -8,7 +8,24 @@ A nested technical architecture built by the [executable Python and R gallery pr
 
 A standalone React Flow editor with typed nodes, connections, nested containers, ports, geometry, styles and metadata. Drag, resize, connect, inspect, group, arrange, undo and save directly in the canvas. The same native document powers both language packages and browser editing.
 
-[Quick start](#quick-start) | [Visual editing](#visual-editing) | [Code round trips](#code-round-trips) | [API reference](docs/API.md) | [Embedding](docs/CONTRACT.md#retained-editing) | [Verification](docs/qualification/TECHNICAL-DIAGRAMMING-8.0.md) | [Limits](#current-limits) | [Engineering qualification](docs/qualification/MATURITY-6.md)
+[Quick start](#quick-start) | [Visual editing](#visual-editing) | [Code round trips](#code-round-trips) | [API reference](docs/API.md) | [Embedding](docs/CONTRACT.md#retained-editing) | [Verification](docs/qualification/PRODUCT-COMPLETION-11.md) | [Limits](#current-limits) | [Engineering qualification](docs/qualification/MATURITY-6.md)
+
+## Flowchart authoring
+
+![Six editable flowchart stencils in the installed DiagramEngine author](docs/images/flowchart-completion-author.png)
+
+The same diagram is executable in [Python](examples/flowchart-stencils.py) and [R](examples/flowchart-stencils.R). It uses native flowchart shapes, declared ports, and an Ink theme. Use the palette to add shapes, or pass the shape name to NodeParams. Export the result as SVG or native editable PowerPoint.
+
+<details>
+<summary>See a lane before and after step removal</summary>
+
+The editor removes the selected step, reconnects its typed neighbors and compacts the aligned lane in one edit. Off-lane branches remain attached. The after image also uses the explicit **Separate captions** action.
+
+![Aligned review lane before step removal](docs/images/lane-compaction-before.png)
+
+![Review lane after step removal and caption separation](docs/images/lane-compaction-after.png)
+
+</details>
 
 ## Technical diagramming in 8.0
 

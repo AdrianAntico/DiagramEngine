@@ -132,6 +132,12 @@ Optional lane compaction removes a step, reconnects its original typed neighbors
 
 Matched native persistence used the preserved 25-, 60-, 100-, 250-, 500- and 1000-object fixtures and actual Save/Open file calls. Each host/source/size used 32 warm samples. At 1000 objects the original Python baseline (59e5a17) median was 31.97 ms Save and 39.06 ms Open. At 528d08b it was 35.94 and 43.36 ms. The new empty waypoint array prevented the existing validated-record cache from accepting any EdgeParams record. In a separate matched 32-cycle check, allowing only the validated empty array into that cache reduced Python Save from 36.74 / 40.06 / 40.40 to 32.92 / 35.60 / 35.85 ms and Open from 44.23 / 46.89 / 47.09 to 40.67 / 42.40 / 42.51 ms (median / p95 / maximum). Nonempty waypoint records still receive complete validation. A profile of 24 Save/Open cycles found 48,960 record validations before and 25,152 after, matching the original baseline's count. Native bytes were identical before and after the cache correction. The R 1000-object median at 528d08b was 167.81 ms Save and 156.77 ms Open, versus 167.49 and 154.66 ms at baseline. All measured file reopens checked exact data and signed zero. These are scoped warm local measurements.
 
+## Installed gallery and repeated reader mounts
+
+The opening flowchart image is a real capture from the installed author. Paired R/Python examples reproduce its native records. The lane images show the observed layout before removal and after the existing explicit caption-separation step. Actual caption rectangles overlapped before separation and were disjoint afterward. The operation remains bounded to the tested geometry.
+
+A neutral HTML host loaded the shared Assets once and mounted two reader instances with identical native identities. Installed Python and R each retained independent selection and preserved six node records, four edges, signed zero and the adjacent binary64 value. Each SVG exported 11 IDs, with no common IDs and all arrow references local. This verifies the public embedding contract on the tested host. ReportIntelligence production was not changed or exercised.
+
 ## Remaining implementation and acceptance
 
 1. Qualify dense and grouped manual routes in sustained sessions. Extend Office fidelity only where native editability and actual rendering can both be verified.
