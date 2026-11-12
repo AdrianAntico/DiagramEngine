@@ -315,7 +315,7 @@ The two nodes retain their IDs, metadata, and ports and exchange coordinates. Th
 
 ## Template
 
-`Template(name, title=None, ThemeParams=None, id=None, node="node", timeout=60)` creates an editable native diagram from `approval`, `pipeline`, `experiment`, `incident`, `onboarding`, `organization`, `eligibility`, `service`, `cloud`, `release`, `dependencies`, or `handoff`. Supply a typed `id` to distinguish multiple instances of one starter. Each diagram uses the existing node, edge and theme schema. The editor's **Start from template** control is available when the canvas is empty and preserves the mounted diagram ID. MCP exposes `diagram_template`.
+`Template(name, title=None, ThemeParams=None, id=None, node="node", timeout=60)` creates an editable native diagram from `approval`, `pipeline`, `experiment`, `incident`, `onboarding`, `organization`, `eligibility`, `service`, `cloud`, `release`, `dependencies`, or `handoff`. Supply a typed `id` to distinguish multiple instances of one starter. Each diagram uses the existing node, edge and theme schema. The editor's **Start from template** control previews starters without editing the empty canvas. **Use template** inserts the selected starter and preserves the mounted diagram ID. MCP exposes `diagram_template`.
 
 The document and database shapes use shared SVG geometry in the browser and SVG export. PowerPoint uses its editable document and cylinder presets. The draw.io mapping uses document and cylinder3. Native companion imports preserve the complete diagram, while literal imports preserve the supported external representation.
 

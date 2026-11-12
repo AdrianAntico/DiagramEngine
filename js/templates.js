@@ -117,6 +117,11 @@ Object.assign(examples,{
  }
 });
 export const templateNames=Object.keys(examples);
+export const templateGroups={
+ 'Processes and decisions':['approval','incident','eligibility','release'],
+ 'Teams and handoffs':['onboarding','organization','handoff'],
+ 'Data and systems':['pipeline','experiment','service','cloud','dependencies']
+};
 export const templateLabel=name=>examples[name].title;
 
 export function makeTemplate(name,title=null,appearance=null,id=null){

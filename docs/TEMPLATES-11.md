@@ -1,6 +1,6 @@
 # Editable workflow templates
 
-Choose **Start from template** on an empty canvas, or use `Template(name)` in R or Python. Each starter has native editable shapes, connectors, layout and styles.
+On an empty canvas, choose **Start from template** to browse and preview the starters, then choose **Use template** to insert one. In code, use `Template(name)` in R or Python. Each starter has native editable shapes, connectors, layout and styles.
 
 | Template | Native name |
 | --- | --- |

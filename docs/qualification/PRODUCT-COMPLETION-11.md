@@ -138,6 +138,15 @@ The opening flowchart image is a real capture from the installed author. Paired 
 
 A neutral HTML host loaded the shared Assets once and mounted two reader instances with identical native identities. Installed Python and R each retained independent selection and preserved six node records, four edges, signed zero and the adjacent binary64 value. Each SVG exported 11 IDs, with no common IDs and all arrow references local. This verifies the public embedding contract on the tested host. ReportIntelligence production was not changed or exercised.
 
+
+## Checkpoint 13 - Template previews and stable tablet editing
+
+The editor groups all twelve starters by purpose and previews their native SVG before making an edit. Cancel leaves the complete document and revision intact. Use template fits the nodes around the canvas controls, preserves the mounted identity and applies one undoable transaction. The R/Python Template constructors and browser LoadTemplate operation keep their existing behavior. The Properties breakpoint measures the workspace, so the sidebar can no longer trigger its own repeated collapse by narrowing the canvas.
+
+Installed Python and R ran all twelve previews in four Chrome sessions: desktop at 1440 by 900, tablet at 820 by 650 and both hosts at 390 by 500 with touch emulation. Chrome observed all four inserted nodes within the canvas and clear of the zoom controls. Escape returned keyboard focus to the launcher, successful insertion focused the canvas, and one Undo restored the exact empty native record. Phone tests used taps for dialog actions. This does not qualify physical mobile hardware or screen readers. [Phone preview](../images/template-preview-phone.png) and [inserted pipeline](../images/template-inserted-phone.png).
+
+Two local direct-render comparisons used the same flowchart and lane topology in Graphviz 16.1.0, Mermaid 12.3.0 and the installed DiagramEngine reader. All retained counts: the flowchart had six nodes and four links, and the lane had five non-group nodes, one group and five links. Graphviz and Mermaid independently spaced the branches. The current literal DOT export flattened the six stencils and used black labels on dark node fills. The literal Mermaid export also flattened those six stencils. Native records and the hash-bound companions preserve their exact shapes. Those observations concern the current export subset, with no equal-cost editor or broad visual ranking claim.
+
 ## Remaining implementation and acceptance
 
 1. Qualify dense and grouped manual routes in sustained sessions. Extend Office fidelity only where native editability and actual rendering can both be verified.

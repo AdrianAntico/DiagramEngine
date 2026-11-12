@@ -15,7 +15,7 @@ import {flushSync} from 'react-dom';
 import {ReactFlow,ReactFlowProvider,Handle,Position,NodeResizer,Background,Controls,MiniMap,BaseEdge,EdgeLabelRenderer,ConnectionMode,useStoreApi,useUpdateNodeInternals,getViewportForBounds} from '@xyflow/react';
 import {getEdgePosition,getNodesInside,isEdgeVisible} from '@xyflow/system';
 
-import {makeTemplate,templateLabel,templateNames} from './templates';
+import {makeTemplate,templateLabel,templateGroups} from './templates';
 import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,replacementShapes,resizeNode,stepEndpoints} from './process-edit';
 import {schema,clone,key,fail,defaults,validate,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,port,portPoint,contouredStencil,labelMeasure,contentSections,connectionContext,code,svg,stencilPaths} from './model';
 
@@ -419,6 +419,65 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,reader}){
 // Transient authoring menu; all actions delegate to the existing store/API.
 function ContextActions({at,items,onClose}){const ref=useRef();useLayoutEffect(()=>{const el=ref.current,place=()=>{const r=el.getBoundingClientRect();el.style.left=Math.min(Math.max(8,at.x),Math.max(8,innerWidth-r.width-8))+'px';el.style.top=Math.min(Math.max(8,at.y),Math.max(8,innerHeight-r.height-8))+'px';};place();el.querySelector('button:not(:disabled)')?.focus();window.addEventListener('resize',place);return()=>window.removeEventListener('resize',place);},[at]);return <div ref={ref} className="de-context-menu" role="menu" aria-label="Diagram context actions" style={{left:at.x,top:at.y}} onKeyDown={e=>{const buttons=[...ref.current.querySelectorAll('button:not(:disabled)')],i=buttons.indexOf(document.activeElement);if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();e.stopPropagation();buttons[e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus();}if(e.key==='Tab'){onClose(true);}if(e.key==='Escape'){e.preventDefault();e.stopPropagation();onClose(true);}}}>{items.map(item=><button role="menuitem" key={item.label} disabled={item.disabled} onClick={()=>{onClose(false);item.action();}}>{item.label}</button>)}</div>;}
 
+function loadTemplate(store,name,expectedRevision,canvas=null){
+ const current=store.get();
+ if(store.snapshot().mode!=='author'||!current.EditorParams.editable)fail('Editing requires author mode and editable document');
+ if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');
+ if(current.nodes.length)fail('Start with an empty diagram to load a template');
+ const template=makeTemplate(name,null,null,current.id);
+ if(canvas?.width>0&&canvas.height>0){
+  const world=positions(template);
+  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+  for(const node of template.nodes){
+   const {x,y}=world.get(key(node.id));
+   left=Math.min(left,x);top=Math.min(top,y);
+   right=Math.max(right,x+node.NodeParams.width);bottom=Math.max(bottom,y+node.NodeParams.height);
+  }
+  const {min_zoom,max_zoom}=template.InteractionParams;
+  const bounds={x:left,y:top,width:right-left,height:bottom-top};
+  const {width,height,controlsInset}=canvas;
+  const padding=.15;
+  const defaultInset=Math.floor((width-width/(1+padding))/2);
+  const fitPadding=controlsInset>defaultInset?{x:padding,y:padding,left:controlsInset+'px'}:padding;
+  template.ViewportParams=getViewportForBounds(bounds,width,height,min_zoom,max_zoom,fitPadding);
+ }
+ let result;
+ flushSync(()=>{result=store.commit(template,'load template');});
+ return result;
+}
+
+function TemplatePicker({scope,openRevision,apply,close,dialog}){
+ const [name,setName]=useState('');
+ const [problem,setProblem]=useState('');
+ const sample=useMemo(()=>name?makeTemplate(name):null,[name]);
+ const image=useMemo(()=>sample?'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg(sample)):null,[sample]);
+ return <dialog ref={dialog} className="de-label-overlay de-component-dialog de-template-dialog"
+  aria-labelledby={scope+'-template-title'} onClose={()=>{setName('');setProblem('');close();}}
+  onKeyDown={event=>event.stopPropagation()}>
+  <header><strong id={scope+'-template-title'}>Start from template</strong></header>
+  <div className="de-component-actions">
+   <label className="de-component-name"><span>Template</span>
+    <select autoFocus value={name} onChange={event=>{setName(event.target.value);setProblem('');}}>
+     <option value="">Choose a template</option>
+     {Object.entries(templateGroups).map(([category,names])=><optgroup key={category} label={category}>
+      {names.map(value=><option key={value} value={value}>{templateLabel(value)}</option>)}
+     </optgroup>)}
+    </select>
+   </label>
+   {problem&&<p role="alert">{problem}</p>}
+   {sample&&<figure className="de-template-preview">
+    <img src={image} alt={sample.title}/>
+    <figcaption>{sample.nodes.length} nodes, {sample.edges.length} connections</figcaption>
+   </figure>}
+  </div>
+  <footer>
+   <button type="button" onClick={()=>dialog.current.close()}>Cancel</button>
+   <button type="button" className="de-primary" disabled={!sample}
+    onClick={()=>{try{apply(name,openRevision.current);}catch(error){setProblem(error.message);}}}>Use template</button>
+  </footer>
+ </dialog>;
+}
+
 function ComponentLibrary({editable,insert}){
  const input=useRef(null),request=useRef(0);
  const [entries,setEntries]=useState([]),[category,setCategory]=useState(''),[query,setQuery]=useState(''),
@@ -479,7 +538,7 @@ function ComponentLibrary({editable,insert}){
  </section>;
 }
 
-function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe,store.snapshot),d=state.doc,reader=state.mode==='reader',t=theme(d),[active,setActive]=useState({kind:'diagram',key:''}),[shape,setShape]=useState('roundrect'),[preview,setPreview]=useState(null),[format,setFormat]=useState('python'),[codeMode,setCodeMode]=useState('concise'),[editing,setEditing]=useState(null),[connecting,setConnecting]=useState(null),[contextMenu,setContextMenu]=useState(null),[guides,setGuides]=useState([]),[componentName,setComponentName]=useState(""),componentFile=useRef(null),componentPoint=useRef(null),componentDialog=useRef(null),componentTrigger=useRef(null),gesture=useRef(null),captionCleanup=useRef(null),captionClick=useRef(null),captionFocus=useRef(null),viewportGesture=useRef(null),file=useRef(),arrangeControl=useRef(null),dataCache=useRef(new Map()),nodeCache=useRef(new Map()),edgeCache=useRef(new Map()),edgeList=useRef([]),routeCache=useRef(),portCache=useRef(),reconnecting=useRef(null),themeCache=useRef();if(!themeCache.current||themeCache.current.source!==d.ThemeParams)themeCache.current={source:d.ThemeParams,value:t};const stableTheme=themeCache.current.value;
+function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe,store.snapshot),d=state.doc,reader=state.mode==='reader',t=theme(d),[active,setActive]=useState({kind:'diagram',key:''}),[shape,setShape]=useState('roundrect'),[preview,setPreview]=useState(null),[format,setFormat]=useState('python'),[codeMode,setCodeMode]=useState('concise'),[editing,setEditing]=useState(null),[connecting,setConnecting]=useState(null),[contextMenu,setContextMenu]=useState(null),[guides,setGuides]=useState([]),[componentName,setComponentName]=useState(""),componentFile=useRef(null),componentPoint=useRef(null),componentDialog=useRef(null),componentTrigger=useRef(null),templateDialog=useRef(null),templateTrigger=useRef(null),templateRevision=useRef(null),gesture=useRef(null),captionCleanup=useRef(null),captionClick=useRef(null),captionFocus=useRef(null),viewportGesture=useRef(null),file=useRef(),arrangeControl=useRef(null),dataCache=useRef(new Map()),nodeCache=useRef(new Map()),edgeCache=useRef(new Map()),edgeList=useRef([]),routeCache=useRef(),portCache=useRef(),reconnecting=useRef(null),themeCache=useRef();if(!themeCache.current||themeCache.current.source!==d.ThemeParams)themeCache.current={source:d.ThemeParams,value:t};const stableTheme=themeCache.current.value;
 
  const run=fn=>{try{const result=fn();if(result?.catch)result.catch(e=>store.say(e.message));}catch(e){store.say(e.message);}};
 
@@ -711,7 +770,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  const [canvasSize,setCanvasSize]=useState(null),[inspectorOpen,setInspectorOpen]=useState(false);
  const [showAllConnections,setShowAllConnections]=useState(false);
- const compact=canvasSize!==null&&canvasSize.width<600,inspectorVisible=!reader&&d.EditorParams.inspector&&(!compact||inspectorOpen);
+ const compact=canvasSize!==null&&canvasSize.workspaceWidth<600,inspectorVisible=!reader&&d.EditorParams.inspector&&(!compact||inspectorOpen);
  const showDiagramProperties=()=>{
   setActive({kind:'diagram',key:''});
   setInspectorOpen(true);
@@ -722,8 +781,16 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  useEffect(()=>{
   const element=api._canvas;
   if(!element)return;
-  const observer=new ResizeObserver(([{contentRect:{width,height}}])=>setCanvasSize(previous=>previous?.width===width&&previous?.height===height?previous:{width,height}));
+  const workspace=element.parentElement;
+  const observer=new ResizeObserver(entries=>{
+   const canvas=entries.find(entry=>entry.target===element)?.contentRect;
+   const width=canvas?.width??element.clientWidth,height=canvas?.height??element.clientHeight;
+   const workspaceWidth=workspace.clientWidth;
+   setCanvasSize(previous=>previous?.width===width&&previous?.height===height&&previous?.workspaceWidth===workspaceWidth?
+    previous:{width,height,workspaceWidth});
+  });
   observer.observe(element);
+  observer.observe(workspace);
   return()=>observer.disconnect();
  },[]);
 
@@ -1078,9 +1145,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  {!reader&&d.EditorParams.palette&&<nav className="de-palette" aria-label="Shape palette"><span>Drag a shape <br/><small>or click to add</small></span>{[...schema.params.NodeParams.shape.choices,...technicalKinds].map(type=><button key={type} aria-label={'Create '+type} title={'Drag '+type+' onto canvas or container'} draggable={editable} disabled={!editable} onDragStart={e=>{e.dataTransfer.setData('application/x-diagramengine-shape',type);e.dataTransfer.effectAllowed='copy';}} onClick={()=>createNode(type)}><svg viewBox="0 0 36 22" aria-hidden="true">{(contouredStencil(type)||['document','database','subprocess','internal-storage'].includes(type))?<PaletteStencil shape={type}/>: (type==='diamond'||type==='bpmn-gateway')?<polygon points="18,1 35,11 18,21 1,11"/>:(type==='ellipse'||type==='bpmn-start'||type==='bpmn-end')?<ellipse cx="18" cy="11" rx="16" ry="9"/>:<rect x="2" y="2" width="32" height="18" rx={type==='roundrect'?5:1}/>}</svg><span>{elementName(type)}</span></button>)}</nav>}
 
- {!reader&&d.EditorParams.toolbar&&<nav className="de-tools" aria-label="Diagram tools">{editable&&!d.nodes.length&&<select aria-label="Start from template" value="" onChange={event=>run(()=>{
-  if(event.target.value){api.LoadTemplate(event.target.value,store.getRevision());api._canvas.focus();}
- })}><option value="">Start from template</option>{templateNames.map(name=><option key={name} value={name}>{templateLabel(name)}</option>)}</select>}<select aria-label="New shape" value={shape} onChange={e=>setShape(e.target.value)}><optgroup label="Shapes">{schema.params.NodeParams.shape.choices.map(v=><option key={v} value={v}>{v}</option>)}</optgroup><optgroup label="Technical elements">{technicalKinds.map(v=><option key={v} value={v}>{elementName(v)}</option>)}</optgroup></select><button disabled={!editable} className="de-primary" onClick={()=>createNode(shape)}>Add node</button>
+ {!reader&&d.EditorParams.toolbar&&<nav className="de-tools" aria-label="Diagram tools">{editable&&!d.nodes.length&&<button type="button" ref={templateTrigger} onClick={()=>{templateRevision.current=store.getRevision();templateDialog.current?.showModal();}}>Start from template</button>}<select aria-label="New shape" value={shape} onChange={e=>setShape(e.target.value)}><optgroup label="Shapes">{schema.params.NodeParams.shape.choices.map(v=><option key={v} value={v}>{v}</option>)}</optgroup><optgroup label="Technical elements">{technicalKinds.map(v=><option key={v} value={v}>{elementName(v)}</option>)}</optgroup></select><button disabled={!editable} className="de-primary" onClick={()=>createNode(shape)}>Add node</button>
 
  <button ref={connectionTrigger} disabled={!editable||!d.InteractionParams.connectable||d.nodes.length<1} title="Choose source and target, or drag a connection handle" onClick={()=>setConnecting({source:key(selectedNodes[0]??d.nodes[0].id),target:key(selectedNodes[1]??d.nodes[1]?.id??d.nodes[0].id),label:'',routing:'curve',source_port:null,target_port:null,revision:store.getRevision()})}>Add connection</button>
 
@@ -1155,6 +1220,16 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  {hubNodes&&<div className="de-context" aria-label="Connection detail"><span>{focusConnections?edges.length+' of '+d.edges.length+' connections shown. Search includes all connections.':d.edges.length+' connections available to the canvas.'}</span><button aria-pressed={showAllConnections} onClick={()=>setShowAllConnections(value=>!value)}>{showAllConnections?'Focus high-degree connections':'Show all connections'}</button></div>}
  <footer className="de-status" role="status" aria-live="polite">{state.status}<span>{d.nodes.length} nodes | {d.edges.length} connections | revision {state.revision}</span></footer>
 
+ {!reader&&<TemplatePicker scope={scope} dialog={templateDialog} openRevision={templateRevision}
+  close={()=>templateTrigger.current?.focus()} apply={(name,revision)=>{
+   const {width,height}=flowStore.getState();
+   const canvas=api._canvas;
+   const controls=canvas.querySelector('.react-flow__controls');
+   const controlsInset=controls?Math.ceil(controls.getBoundingClientRect().right-canvas.getBoundingClientRect().left)+8:16;
+   loadTemplate(store,name,revision,{width,height,controlsInset});
+   templateDialog.current?.close();
+   api._canvas.focus();
+  }}/>}
  {!reader&&<dialog ref={componentDialog} className="de-label-overlay de-component-dialog"
   aria-labelledby={scope+'-component-title'} onClose={()=>componentTrigger.current?.focus()}
   onKeyDown={event=>event.stopPropagation()}>
@@ -1283,14 +1358,7 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
   let result;
   flushSync(()=>{result=store.commit(moveStep(store.get(),nodeId,connection,makeRoom),'move process step');});
   return result;
- },LoadTemplate:(name,expectedRevision=null)=>{
-  editable();
-  if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');
-  if(store.get().nodes.length)fail('Start with an empty diagram to load a template');
-  let result;
-  flushSync(()=>{result=store.commit(makeTemplate(name,null,null,store.get().id),'load template');});
-  return result;
- },ReorderStep:(nodeId,direction,expectedRevision=null)=>{
+ },LoadTemplate:(name,expectedRevision=null)=>loadTemplate(store,name,expectedRevision),ReorderStep:(nodeId,direction,expectedRevision=null)=>{
   editable();
   if(!store.get().InteractionParams.connectable)fail('Connection editing is disabled');
   if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');

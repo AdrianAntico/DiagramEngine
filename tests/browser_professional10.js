@@ -56,10 +56,13 @@ async page=>{
  await page.locator('.react-flow__node [data-stencil=document]').waitFor({state:'attached'});
  await page.getByRole('button',{name:'Undo',exact:true}).click();
  if((await read()).nodes.length)throw Error('Palette insertion was not undoable');
- const blank=await read(),chooser=page.getByRole('combobox',{name:'Start from template',exact:true});
- await chooser.focus();
- await page.keyboard.press('p');
- await page.keyboard.press('Enter');
+ const blank=await read(),trigger=page.getByRole('button',{name:'Start from template',exact:true});
+ await trigger.click();
+ const dialog=page.getByRole('dialog',{name:'Start from template',exact:true});
+ await dialog.getByRole('combobox',{name:'Template',exact:true}).selectOption('pipeline');
+ await dialog.getByRole('img',{name:'Prepared data pipeline',exact:true}).waitFor();
+ if(JSON.stringify(await read())!==JSON.stringify(blank))throw Error('Template preview changed the document');
+ await dialog.getByRole('button',{name:'Use template',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('[data-de-mount]').diagramEngine.Save().metadata.template==='pipeline');
  const created=await read();
  const rendered=await page.evaluate(()=>{
