@@ -12,7 +12,39 @@ const decode=text=>{try{return new TextDecoder('utf-8',{fatal:true}).decode(Uint
 async function digest(text){if(!globalThis.crypto?.subtle)fail('Interchange requires Web Crypto (secure browser context or Node.js18+)');return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(clean(text))))].map(x=>x.toString(16).padStart(2,'0')).join('');}
 function scope(format){if(!formats.includes(format))fail('Interchange format must be mermaid, dot or drawio');}
 function base(format){return{format:'DiagramEngine',version:6,id:'imported-'+format,title:'Imported '+format,nodes:[],edges:[],metadata:{interchange:{format,scope:'Imported supported structure and literal labels; no executable content or inferred relationships'}},...Object.fromEntries(['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams'].map(n=>[n,defaults(n)]))};}
-function limited(text){if(typeof text!=='string'||text.length>10000000)fail('Interchange must be text within the 10MB transport bound');if(/<!DOCTYPE|<!ENTITY/i.test(text))fail('XML entities and document types are forbidden');}
+const interchangeLimit=10000000;
+function limited(text){if(typeof text!=='string'||text.length>interchangeLimit)fail('Interchange must be text within the 10MB transport bound');if(/<!DOCTYPE|<!ENTITY/i.test(text))fail('XML entities and document types are forbidden');}
+async function inflateBrowser(bytes,limit){
+ const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+ const decoder=new TextDecoder('utf-8',{fatal:true});
+ let size=0,text='';
+ try{
+  for(;;){
+   const {done,value}=await reader.read();
+   if(done)return text+decoder.decode();
+   size+=value.byteLength;
+   if(size>limit)fail('Compressed drawio page exceeds the interchange bound');
+   text+=decoder.decode(value,{stream:true});
+  }
+ }finally{
+  await reader.cancel().catch(()=>{});
+ }
+}
+async function decodeDrawioPage(payload,inflate){
+ try{
+  const compact=payload.trim();
+  if(compact.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(compact))throw Error();
+  return decodeURIComponent(await inflate(Uint8Array.from(atob(compact),c=>c.charCodeAt(0)),interchangeLimit));
+ }catch{
+  fail('Invalid compressed drawio page or expanded content exceeds the interchange bound');
+ }
+}
+function parseDrawioXML(text){
+ limited(text);
+ if(XMLValidator.validate(text)!==true)fail('Invalid drawio XML');
+ return new XMLParser({htmlEntities:{amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"},ignoreAttributes:false,
+  parseTagValue:false,parseAttributeValue:false,trimValues:false,ignoreDeclaration:true}).parse(text);
+}
 function requireKeys(value,allowed,where){for(const k of Object.keys(value))if(!(k==='#text'&&typeof value[k]==='string'&&!value[k].trim())&&!allowed.includes(k))fail('Unsupported '+where+' property: '+k);}
 function edge(id,a,b,label=''){const e=newEdge(id,a,b);e.label=label;return e;}
 function dotText(value){return String(value).replace(/\\([\\nlr])/g,(_,c)=>c==='\\'?'\\':'\n');}
@@ -138,7 +170,7 @@ export async function exportInterchange(document,format){scope(format);const d=v
  const envelope='DiagramEngine-native-v1 '+await digest(body)+' '+encode(stringifyData(d));return format==='drawio'?'<!-- '+envelope+' -->\n'+body:(format==='dot'?'// ':'%% ')+envelope+'\n'+body;
 }
 
-export async function importInterchange(text,format,preserve=true){scope(format);limited(text);if(typeof preserve!=='boolean')fail('preserve must be boolean');let body=clean(text),match=body.match(format==='drawio'?/^<!-- DiagramEngine-native-v1 ([0-9a-f]{64}) ([A-Za-z0-9+/=]+) -->\n/:format==='dot'?/^\/\/ DiagramEngine-native-v1 ([0-9a-f]{64}) ([A-Za-z0-9+/=]+)\n/:/^%% DiagramEngine-native-v1 ([0-9a-f]{64}) ([A-Za-z0-9+/=]+)\n/);
+export async function importInterchange(text,format,preserve=true,inflate=inflateBrowser){scope(format);limited(text);if(typeof preserve!=='boolean')fail('preserve must be boolean');let body=clean(text),match=body.match(format==='drawio'?/^<!-- DiagramEngine-native-v1 ([0-9a-f]{64}) ([A-Za-z0-9+/=]+) -->\n/:format==='dot'?/^\/\/ DiagramEngine-native-v1 ([0-9a-f]{64}) ([A-Za-z0-9+/=]+)\n/:/^%% DiagramEngine-native-v1 ([0-9a-f]{64}) ([A-Za-z0-9+/=]+)\n/);
  if(preserve&&!match&&/^(?:%%|\/\/|<!--)\s*DiagramEngine-native-v1/.test(body))fail('Malformed native interchange companion');
  if(match){body=body.slice(match[0].length);if(preserve){if(await digest(body)!==match[1])fail('External diagram changed; native companion is stale. Import with preserve=False to parse supported external structure explicitly');return parseJSON(decode(match[2]));}}
  const d=base(format);
@@ -186,7 +218,21 @@ export async function importInterchange(text,format,preserve=true){scope(format)
    for(const n of declared){const previous=known.get(n.id);if(previous){if(n.label!==null&&(previous.label!==text(n.label)||previous.NodeParams.shape!==n.shape))fail('Conflicting Mermaid node declaration');if(!count&&n.label!==null)fail('Duplicate Mermaid node declaration');}else add(n.id,n.label??n.id,n.shape);}
   }if(stack.length)fail('Unclosed Mermaid subgraph');
  }else{
-  if(XMLValidator.validate(body)!==true)fail('Invalid drawio XML');const parsed=new XMLParser({htmlEntities:{amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"},ignoreAttributes:false,parseTagValue:false,parseAttributeValue:false,trimValues:false,ignoreDeclaration:true}).parse(body),diagrams=parsed.mxfile?.diagram,diagram=Array.isArray(diagrams)?(diagrams.length===1?diagrams[0]:null):diagrams,model=parsed.mxGraphModel||diagram?.mxGraphModel;if(!model?.root)fail('drawio requires one uncompressed mxGraphModel page');requireKeys(parsed,['mxfile','mxGraphModel'],'drawio document');if(parsed.mxfile&&parsed.mxGraphModel)fail('Choose one drawio document root');
+  const parsed=parseDrawioXML(body),diagrams=parsed.mxfile?.diagram;
+  let diagram=Array.isArray(diagrams)?(diagrams.length===1?diagrams[0]:null):diagrams;
+  requireKeys(parsed,['mxfile','mxGraphModel'],'drawio document');
+  if(parsed.mxfile&&parsed.mxGraphModel)fail('Choose one drawio document root');
+  if(typeof diagram==='string')diagram={'#text':diagram};
+  let model=parsed.mxGraphModel||diagram?.mxGraphModel;
+  if(!model&&typeof diagram?.['#text']==='string'&&diagram['#text'].trim()){
+   const {'#text':payload,...attributes}=diagram;
+   requireKeys(attributes,Object.keys(attributes).filter(k=>k.startsWith('@_')),'compressed drawio page');
+   const expanded=parseDrawioXML(await decodeDrawioPage(payload,inflate));
+   requireKeys(expanded,['mxGraphModel'],'compressed drawio document');
+   model=expanded.mxGraphModel;
+   diagram=attributes;
+  }
+  if(!model?.root)fail('drawio requires one mxGraphModel page');
   for(const [where,value,child]of [['mxfile',parsed.mxfile,'diagram'],['diagram',diagram,'mxGraphModel'],['mxGraphModel',model,'root']])if(value){if(typeof value!=='object'||Array.isArray(value))fail('Malformed drawio '+where);requireKeys(value,[child,...Object.keys(value).filter(k=>k.startsWith('@_'))],'drawio '+where);const attributes=Object.fromEntries(Object.entries(value).filter(([k])=>k.startsWith('@_')));if(Object.keys(attributes).length){d.metadata.interchange[where]=attributes;}}
   requireKeys(model.root,['mxCell'],'drawio root');let cells=model.root.mxCell;if(!cells)fail('drawio contains no cells');if(!Array.isArray(cells))cells=[cells];const ids=new Set();for(const c of cells){if(typeof c['@_id']!=='string'||ids.has(c['@_id']))fail('Duplicate or missing drawio identity');ids.add(c['@_id']);}const baseCells=cells.filter(c=>!c['@_vertex']&&!c['@_edge']);for(const c of baseCells){requireKeys(c,['@_id','@_parent'],'drawio base cell');if(!['0','1'].includes(c['@_id']))fail('Multiple drawio layers are unsupported');}const containers=new Set(baseCells.map(c=>c['@_id']));const nodes=new Map();
   for(const c of cells){if(c['@_vertex']!=='1'&&c['@_edge']!=='1')continue;requireKeys(c,['@_id','@_value','@_vertex','@_edge','@_parent','@_style','@_source','@_target','mxGeometry'],'drawio cell');const style={};for(const item of (c['@_style']||'').split(';').filter(Boolean)){const i=item.indexOf('=');if(i<0)fail('Unsupported named drawio style');const k=item.slice(0,i),v=item.slice(i+1);if(Object.hasOwn(style,k))fail('Duplicate drawio style');style[k]=v;}requireKeys(style,['shape','html','whiteSpace','rounded','fillColor','strokeColor','fontColor','fontSize','fontFamily','strokeWidth','dashed','edgeStyle','startArrow','endArrow','fontStyle','boundedLbl','backgroundOutline','size','dx','dy','perimeter','arcSize','flipV'],'drawio style');validateDrawioFlowchartStyle(style,c['@_vertex']==='1');if(Object.hasOwn(style,'boundedLbl')||Object.hasOwn(style,'backgroundOutline')||style.shape==='cylinder3'&&Object.hasOwn(style,'size')){if(c['@_vertex']!=='1'||style.shape!=='cylinder3'||(style.boundedLbl??'1')!=='1'||(style.backgroundOutline??'1')!=='1'||(style.size??'15')!=='15')fail('Unsupported drawio cylinder geometry');}if(style.fontStyle&&style.fontStyle!=='0'&&style.fontStyle!=='1')fail('Only plain or bold drawio fontStyle is supported');if(style.rounded&&!['0','1'].includes(style.rounded))fail('Unsupported drawio rounded style');if(style.whiteSpace&&style.whiteSpace!=='wrap')fail('Unsupported drawio whiteSpace');if(style.html&&style.html!=='0')fail('Rich HTML drawio labels are unsupported');const g=c.mxGeometry;if(!g||typeof g!=='object')fail('Missing drawio geometry');requireKeys(g,['@_x','@_y','@_width','@_height','@_as','@_relative',...(c['@_edge']==='1'?['Array']:[])],'drawio geometry');

@@ -594,8 +594,8 @@ def RemoveStep(document, node_id, node="node", timeout=60, *, compact: bool = Fa
                          'node_id':node_id,'compact':compact},node,timeout))
 
 def Import(path, format=None, preserve=True, node="node", timeout=60):
-    """Import a supported literal Mermaid flowchart, directed DOT or uncompressed
-    single-page drawio file. Unknown syntax refuses. Node.js18+ is required.
+    """Import a supported literal Mermaid flowchart, directed DOT or single-page
+    drawio file with compressed or uncompressed XML. Unknown syntax refuses. Node.js18+ is required.
 
     Exact native companions restore all identities/values only while the external
     body hash still matches. preserve=False explicitly imports supported external

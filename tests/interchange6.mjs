@@ -1,4 +1,4 @@
-import {build}from'esbuild';import fs from'node:fs';import os from'node:os';import path from'node:path';import assert from'node:assert/strict';
+import {build}from'esbuild';import fs from'node:fs';import os from'node:os';import path from'node:path';import assert from'node:assert/strict';import {deflateRawSync} from 'node:zlib';
 const built=await build({stdin:{contents:"export * from './js/model.js';export * from './js/interchange.js';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});const file=path.join(os.tmpdir(),'de6-interchange-'+process.pid+'.mjs');fs.writeFileSync(file,built.outputFiles[0].text);const m=await import('file:///'+file.replaceAll('\\','/'));
 const d={format:'DiagramEngine',version:6,id:'interop',title:'Supplied \u03bb < > & "',nodes:[m.newNode('group','Group',0,0,'group'),m.newNode(1,'Input \u03bb < > & "\nSecond',30,80),m.newNode('1','Review',250,80)],edges:[m.newEdge('e',1,'1')],metadata:{ulp:1.0000000000000002,quantity:'12345678901234567890'},...Object.fromEntries(['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams'].map(n=>[n,m.defaults(n)]))};d.nodes[1].NodeParams.parent='group';d.nodes[2].NodeParams.parent='group';d.edges[0].label='Exact " link';const before=m.clone(d);let assertions=0;const check=x=>{assert(x);assertions++;},refuse=async f=>{await assert.rejects(f);assertions++;};
 for(const format of ['mermaid','dot','drawio']){const text=await m.exportInterchange(d,format);assert.deepEqual(await m.importInterchange(text,format),d);assertions++;const external=await m.importInterchange(text,format,false);check(external.nodes.length===3&&external.edges.length===1);assert(external.nodes.some(n=>n.label===d.nodes[1].label),JSON.stringify({format,labels:external.nodes.map(n=>n.label),expected:d.nodes[1].label}));assertions++;check(external.edges[0].label===d.edges[0].label);await refuse(()=>m.importInterchange(text.replace('Review','Edited'),format));await refuse(()=>m.importInterchange(text,format,'yes'));}
@@ -14,6 +14,20 @@ await refuse(()=>m.importInterchange('flowchart LR\n%%{init: {}}','mermaid'));
 for(const text of ['<mxGraphModel><script>ignored</script><root><mxCell id="0"/></root></mxGraphModel>','<mxGraphModel><root><script>ignored</script><mxCell id="0"/></root></mxGraphModel>','<mxGraphModel><root><mxCell id="0"/><mxCell id="extra" parent="0"/></root></mxGraphModel>'])await refuse(()=>m.importInterchange(text,'drawio'));
 const inline=await m.importInterchange('flowchart LR\nsource["Exact &quot; observations"] -->|"prepared"| model{"Validate"} --> result(["Report"])\nsource --> result','mermaid');check(inline.nodes.length===3&&inline.edges.length===3);check(inline.nodes[0].label==='Exact " observations');check(inline.nodes[1].NodeParams.shape==='diamond');check(inline.nodes[2].NodeParams.shape==='ellipse');check(inline.edges[0].label==='prepared');const implicit=await m.importInterchange('flowchart LR\na --> b','mermaid');check(implicit.nodes.map(n=>n.label).join(',')==='a,b');
 for(const text of ['flowchart LR\na["one"] --> b\na["different"] --> b','flowchart LR\na["safe"] --> b; click a "https://invalid"','flowchart LR\na -->|bad| b','flowchart LR\na["unfinished" --> b'])await refuse(()=>m.importInterchange(text,'mermaid'));
+const rawPage=fs.readFileSync('tests/external-pipeline.drawio','utf8').replace('Incoming records','Incoming records \u03bb');
+const compressed=xml=>deflateRawSync(encodeURIComponent(xml)).toString('base64');
+const drawioPage=body=>'<mxfile><diagram id="intake" name="Review">'+body+'</diagram></mxfile>';
+assert.deepEqual(await m.importInterchange(drawioPage(compressed(rawPage)),'drawio'),
+ await m.importInterchange(drawioPage(rawPage),'drawio'));assertions++;
+check((await m.importInterchange('<mxfile><diagram>'+compressed(rawPage)+'</diagram></mxfile>','drawio')).nodes[0].label.endsWith('\u03bb'));
+for(const payload of [
+ compressed('<!DOCTYPE mxGraphModel><mxGraphModel/>'),
+ compressed(rawPage.replace('html=0','html=1')),
+ compressed('x'.repeat(10000001)),
+ deflateRawSync('%XY').toString('base64'),
+ compressed(rawPage).slice(0,-4)
+])await refuse(()=>m.importInterchange(drawioPage(payload),'drawio'));
+await refuse(()=>m.importInterchange(drawioPage(compressed(rawPage)).replace('</mxfile>','<diagram>'+compressed(rawPage)+'</diagram></mxfile>'),'drawio'));
 const flowchart=m.clone(d);
 flowchart.ThemeParams.mode='ink';
 flowchart.nodes=['terminator','input-output','subprocess','internal-storage','preparation','off-page','document','database']
