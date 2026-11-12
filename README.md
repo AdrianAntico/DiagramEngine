@@ -112,6 +112,10 @@ The contextual strip stays in place when selection changes, so the canvas no lon
 
 **Separate captions** explicitly adjusts conflicting caption offsets. It preserves nodes and relationships and reports unresolved collisions; manual geometry stays unchanged until you request an operation. [Authoring and verification](docs/qualification/GRAPH-AUTHORING-5.2.md).
 
+## Multi-page diagrams
+
+Use `DiagramDocument(pages, title=...)` in R or Python to assemble existing diagrams into an ordered document. Each page keeps its own theme, viewport, and native diagram data. Export to HTML for the page navigator, or save the native JSON and reopen it later. [Create, edit, and print a document](docs/DOCUMENTS.md).
+
 ## Professional gallery
 
 Eight editable starters cover release decisions, BPMN lanes, systems architecture, ERD, UML, organizations, scientific relationships and strategy. [Browse the gallery and run the R or Python examples](docs/PROFESSIONAL-GALLERY.md).

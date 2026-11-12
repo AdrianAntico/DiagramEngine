@@ -1,0 +1,37 @@
+# Multi-page diagram documents
+
+An ordered document contains ordinary native diagrams with distinct typed IDs. Use the same diagram constructors, themes, and layout operations to prepare each page.
+
+## Python
+
+```python
+from diagramengine import DiagramDocument, Export, Save, Template
+
+document = DiagramDocument(
+    [Template("order-erd"), Template("purchase-approval")],
+    title="Order fulfillment design",
+)
+Save(document, "fulfillment.json")
+Export(document, "fulfillment.html")
+```
+
+## R
+
+```r
+library(DiagramEngine)
+
+document <- DiagramDocument(
+  pages = list(Template("order-erd"), Template("purchase-approval")),
+  title = "Order fulfillment design"
+)
+Save(document, "fulfillment.json")
+Export(document, "fulfillment.html")
+```
+
+Open the HTML and use the **Page** selector to navigate. In author mode, add a blank page, duplicate the active page, rename it, move it earlier or later, or confirm deletion. Page changes retain one mounted editor. Leaving a page captures its edits and resets the editor's page-local Undo and Redo history. Page creation, reordering, and deletion have no document-level Undo.
+
+Use **Save document** and **Open document** for all pages. The existing editor's **Save** and **Open** operate on the active diagram. In R and Python, `Open()` and `Code()` accept the whole document.
+
+Use **Print document** to print all pages in order or save a PDF through the browser. One paper size and orientation apply to the print job. Export editable PowerPoint or interchange formats from individual pages.
+
+![Page navigator and native ERD on a phone-width Chrome viewport](images/document-phone.png)

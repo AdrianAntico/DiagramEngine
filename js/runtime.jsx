@@ -41,12 +41,16 @@ function printPreview(diagram){
   doc.head.append(Object.assign(doc.createElement('meta'),{name:'viewport',content:'width=device-width,initial-scale=1'}));
   const element=(tag,text)=>{const node=doc.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
   const style=element('style'),toolbar=element('header'),sheet=element('main'),title=element('h1',diagram.title);
-  const parsed=new DOMParser().parseFromString(svg(diagram,false),'image/svg+xml');
-  if(parsed.documentElement.localName!=='svg')fail('Could not prepare the printable diagram');
-  const picture=doc.importNode(parsed.documentElement,true);
-  picture.setAttribute('role','img');
-  picture.setAttribute('aria-label',diagram.title);
-  const view=picture.getAttribute('viewBox').split(' ').map(Number);
+  const diagrams=diagram.format==='DiagramEngineDocument'?diagram.pages:[diagram];
+  const pictures=diagrams.map(page=>{
+   const parsed=new DOMParser().parseFromString(svg(page,false),'image/svg+xml');
+   if(parsed.documentElement.localName!=='svg')fail('Could not prepare the printable diagram');
+   const picture=doc.importNode(parsed.documentElement,true);
+   picture.setAttribute('role','img');
+   picture.setAttribute('aria-label',page.title);
+   return picture;
+  });
+  const view=pictures[0].getAttribute('viewBox').split(' ').map(Number);
   const paper=element('select'),orientation=element('select'),button=element('button','Print / Save as PDF');
   for(const [control,label,choices] of [[paper,'Paper size',['A4','Letter']],[orientation,'Orientation',['Landscape','Portrait']]]){
    const field=element('label',label+' ');
@@ -73,16 +77,21 @@ function printPreview(diagram){
     @media print {
      body { background: white; }
      header { display: none; }
-     main { width: ${width}mm; height: ${height}mm; margin: 0; padding: 0; }
+     main { width: ${width}mm; height: ${height}mm; margin: 0; padding: 0; break-after: page; }
+     main:last-child { break-after: auto; }
     }`;
   }
   paper.addEventListener('change',layout);
   orientation.addEventListener('change',layout);
   button.addEventListener('click',()=>preview.print());
   toolbar.append(button);
-  sheet.append(title,picture);
+  const sheets=pictures.map((picture,i)=>{
+   const page=i===0?sheet:element('main');
+   page.append(diagrams.length===1?title:element('h1',diagrams[i].title),picture);
+   return page;
+  });
   doc.head.append(style);
-  doc.body.replaceChildren(toolbar,sheet);
+  doc.body.replaceChildren(toolbar,...sheets);
   layout();
  }catch(error){preview.close();throw error;}
 }
@@ -1798,4 +1807,141 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
 
  root.diagramEngine=api;flushSync(()=>react.render(<ReactFlowProvider><App store={store} api={api} scope={scope}/></ReactFlowProvider>));return api;
 
+}
+
+
+// Pages contain ordinary native diagrams. Keep a single editor mounted and
+// capture its current value when switching pages or saving the document.
+export function mountDocument(root,payload,{mode='author'}={}){
+ const read=value=>{
+  const d=typeof value==='string'?parseData(value):value;
+  const keys=['format','version','title','pages'];
+  if(!d||typeof d!=='object'||Object.keys(d).length!==keys.length||
+     keys.some(k=>!Object.hasOwn(d,k))||d.format!=='DiagramEngineDocument'||d.version!==1||
+     typeof d.title!=='string'||!d.title.trim()||!Array.isArray(d.pages)||!d.pages.length)
+   fail('Invalid DiagramEngine document');
+  const pages=d.pages.map(page=>validate(clone(page)));
+  if(new Set(pages.map(p=>key(p.id))).size!==pages.length)fail('Document page identities must be distinct');
+  return {...d,pages};
+ };
+ if(!(root instanceof HTMLElement)||root.childNodes.length||!['author','reader'].includes(mode))
+  fail('Document mount requires an empty HTMLElement and author or reader mode');
+ let book=read(payload),index=0,editor,opening=0,destroyed=false;
+ const make=(tag,text)=>{const node=root.ownerDocument.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
+ const bar=make('nav'),heading=make('strong'),field=make('label','Page '),pages=make('select'),status=make('span'),canvas=make('div');
+ bar.className='de-document-toolbar';
+ bar.setAttribute('aria-label','Diagram document');
+ status.setAttribute('role','status');
+ field.append(pages);
+ bar.append(heading,field);
+ const controls=new Map();
+ const capture=()=>{
+  const page=editor.Save();
+  if(book.pages.some((other,i)=>i!==index&&key(other.id)===key(page.id)))
+   fail('This page identity is already used. Change it in Diagram properties before leaving the page.');
+  book.pages[index]=page;
+ };
+ const refresh=()=>{
+  heading.textContent=book.title;
+  pages.replaceChildren(...book.pages.map((page,i)=>make('option',(i+1)+'. '+page.title)));
+  pages.selectedIndex=index;
+  if(mode==='author'){
+   controls.get('Move page earlier').disabled=index===0;
+   controls.get('Move page later').disabled=index===book.pages.length-1;
+   controls.get('Delete page').disabled=book.pages.length===1;
+  }
+ };
+ const openPage=i=>{editor.Open(book.pages[i]);index=i;refresh();};
+ const move=delta=>{
+  capture();
+  const destination=index+delta;
+  [book.pages[index],book.pages[destination]]=[book.pages[destination],book.pages[index]];
+  index=destination;refresh();
+ };
+ const run=fn=>{try{status.textContent='';fn();}catch(error){status.textContent=error.message;pages.selectedIndex=index;}};
+ const button=(label,action)=>{
+  const el=make('button',label);
+  el.type='button';
+  el.addEventListener('click',()=>run(action));
+  controls.set(label,el);
+  bar.append(el);
+ };
+ pages.addEventListener('change',()=>run(()=>{const destination=pages.selectedIndex;capture();openPage(destination);}));
+ if(mode==='author'){
+  button('Add page',()=>{
+   capture();
+   book.pages.splice(index+1,0,{...clone(book.pages[index]),id:uuid('page'),title:'Untitled page',
+    nodes:[],edges:[],metadata:{},ViewportParams:defaults('ViewportParams')});
+   openPage(index+1);
+  });
+  const confirm=make('dialog'),form=make('form'),prompt=make('label'),name=make('input');
+  const cancel=make('button','Cancel'),apply=make('button');
+  let action;
+  const ask=(label,value,accept)=>{
+   confirm.setAttribute('aria-label',label);
+   prompt.firstChild.textContent=label;
+   name.hidden=value===undefined;
+   name.required=!name.hidden;
+   name.value=value??'';
+   apply.textContent=value===undefined?'Delete page':'Save name';
+   action=accept;
+   confirm.showModal();
+   (name.hidden?cancel:name).focus();
+  };
+  prompt.append(make('span'),name);
+  cancel.type='button';
+  cancel.addEventListener('click',()=>confirm.close());
+  form.addEventListener('submit',event=>{
+   event.preventDefault();
+   if(name.required&&!name.value.trim()){name.setCustomValidity('Enter a nonblank page name');name.reportValidity();return;}
+   confirm.close();
+   run(()=>action(name.value.trim()));
+  });
+  name.addEventListener('input',()=>name.setCustomValidity(''));
+  confirm.addEventListener('close',()=>name.setCustomValidity(''));
+  form.append(prompt,cancel,apply);
+  confirm.append(form);
+  bar.append(confirm);
+  button('Rename page',()=>ask('Page name',editor.Save().title,title=>{
+   editor.Update({title});capture();refresh();
+  }));
+  button('Duplicate page',()=>{
+   capture();
+   const page=clone(book.pages[index]);
+   book.pages.splice(index+1,0,{...page,id:uuid('page'),title:page.title+' copy'});
+   openPage(index+1);
+  });
+  button('Move page earlier',()=>move(-1));
+  button('Move page later',()=>move(1));
+  button('Delete page',()=>ask('Delete this page from the document?',undefined,()=>{
+   book.pages.splice(index,1);
+   openPage(Math.min(index,book.pages.length-1));
+  }));
+  const input=make('input');
+  input.type='file';
+  input.accept='.json,application/json';
+  input.hidden=true;
+  input.addEventListener('change',async()=>{
+   try{
+    const file=input.files[0];if(!file)return;
+    const request=++opening,current=book,page=index,revision=editor.Inspect().revision;
+    const next=read(await file.text());
+    if(destroyed||request!==opening)return;
+    if(current!==book||page!==index||revision!==editor.Inspect().revision)
+     fail('The document changed while opening. Choose the file again.');
+    editor.Open(next.pages[0]);book=next;index=0;refresh();status.textContent='Document opened';
+   }catch(error){status.textContent=error.message;}
+   finally{input.value='';}
+  });
+  button('Open document',()=>input.click());
+  bar.append(input);
+ }
+ const save=()=>{capture();return clone(book);};
+ button('Save document',()=>download('diagram-document.json',stringifyData(save(),2),'application/json'));
+ button('Print document',()=>{capture();printPreview(book);});
+ bar.append(status);
+ root.append(bar,canvas);
+ try{editor=mount(canvas,book.pages[0],{mode});refresh();}
+ catch(error){root.replaceChildren();throw error;}
+ return {Save:save,Destroy:()=>{if(destroyed)return;destroyed=true;editor.Destroy();bar.remove();canvas.remove();}};
 }

@@ -353,7 +353,29 @@ Save <- function(document,path){writeLines(enc2utf8(.de_json(Open(document))),pa
   .de_fail("Use a string for an exact integer outside the safe range")
  jsonlite::fromJSON(text,simplifyVector=FALSE)
 }
-Open <- function(source){if(is.list(source)){cached <- .de_checked(source);if(!is.null(cached))return(cached);return(.de_validate(.de_upgrade(source)))};if(!is.character(source)||length(source)!=1L||!file.exists(source)).de_fail("Open requires a native value or existing file");.de_validate(.de_upgrade(.de_read_native(source)))}
+DiagramDocument <- function(pages, title="Untitled document") {
+ if(!is.character(title)||length(title)!=1L||is.na(title)||!nzchar(trimws(title))).de_fail("Document title must be nonblank text")
+ if(!is.list(pages)||!is.null(names(pages))||!length(pages)).de_fail("A document requires at least one diagram page")
+ if(!all(vapply(pages,function(page)is.list(page)&&identical(page$format,"DiagramEngine"),logical(1)))).de_fail("Each document page must be a native diagram")
+ pages <- lapply(pages,Open)
+ if(anyDuplicated(vapply(pages,function(page).de_key(page$id),character(1)))).de_fail("Document page identities must be distinct")
+ list(format="DiagramEngineDocument",version=1L,title=title,pages=pages)
+}
+Open <- function(source) {
+ if(!is.list(source)){
+  if(!is.character(source)||length(source)!=1L||!file.exists(source)).de_fail("Open requires a native value or existing file")
+  source <- .de_read_native(source)
+ }
+ if(identical(source$format,"DiagramEngineDocument")){
+  if(length(source)!=4L||!setequal(names(source),c("format","version","title","pages"))||
+     !is.numeric(source$version)||length(source$version)!=1L||is.na(source$version)||source$version!=1)
+   .de_fail("Unsupported DiagramEngine document")
+  return(DiagramDocument(source$pages,source$title))
+ }
+ cached <- .de_checked(source)
+ if(!is.null(cached))return(cached)
+ .de_validate(.de_upgrade(source))
+}
 .de_literal <- function(v,language) {
  if(is.null(v))return(if(language=="python")"None" else "NULL")
  if(is.list(v)) {
@@ -370,6 +392,17 @@ Code <- function(document,language="r",mode="concise") {
  d <- Open(document)
  if(!is.character(language)||length(language)!=1L||!language %in% c("r","python")).de_fail("Code language is r or python")
  if(!is.character(mode)||length(mode)!=1L||!mode %in% c("concise","complete")).de_fail("Code mode is concise or complete")
+ if(identical(d$format,"DiagramEngineDocument")){
+  operator <- if(language=="python")" = " else " <- "
+  prelude <- if(language=="python")"from diagramengine import *" else "library(DiagramEngine)"
+  ids <- paste0("page_",seq_along(d$pages))
+  blocks <- vapply(seq_along(ids),function(i){
+   block <- substring(Code(d$pages[[i]],language,mode),nchar(prelude)+2L)
+   sub(paste0("(?m)^diagram",operator),paste0(ids[i],operator),block,perl=TRUE)
+  },character(1))
+  pages <- paste0(if(language=="python")"[" else "list(",paste(ids,collapse=", "),if(language=="python")"]" else ")")
+  return(paste0(prelude,"\n",paste(blocks,collapse="\n"),"\ndiagram",operator,"DiagramDocument(",pages,", title=", .de_literal(d$title,language),")\n"))
+ }
  full <- mode=="complete";eq <- if(language=="python")"=" else " = "
  pair <- function(k,v)paste0(k,eq,.de_literal(v,language))
  param <- function(name,value){fields <- names(value);if(!full)fields <- fields[vapply(fields,function(k)isTRUE(.de_schema()$params[[name]][[k]]$required)||!identical(value[[k]],.de_schema()$params[[name]][[k]]$default,num.eq=FALSE),logical(1))];if(!length(fields))return(NULL);paste0(name,"(",paste(vapply(fields,function(k)pair(k,value[[k]]),character(1)),collapse=", "),")")}
@@ -395,7 +428,8 @@ Assets <- function(){
 .de_render_native <- function(document,assets,mode,standalone=FALSE){
  raw <- .de_json(document)
  packed <- FALSE
- if(standalone&&nchar(raw,type="bytes")>=256L*1024L){
+ book <- identical(document$format,"DiagramEngineDocument")
+ if(standalone&&!book&&nchar(raw,type="bytes")>=256L*1024L){
   encoded <- jsonlite::base64_enc(memCompress(charToRaw(enc2utf8(raw)),type="gzip"))
   if(nchar(encoded,type="bytes")<nchar(raw,type="bytes")){raw <- encoded;packed <- TRUE}
  }
@@ -404,7 +438,7 @@ Assets <- function(){
   '<div data-de-mount></div><script type="',if(packed)"application/octet-stream" else "application/json",
   '" data-de-value>',raw,'</script><script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");',
   'if(!globalThis.DiagramEngineRuntime)throw Error("Load DiagramEngine Assets first");',
-  'DiagramEngineRuntime.',if(packed)"mountPacked" else "mount",
+  'DiagramEngineRuntime.',if(book)"mountDocument" else if(packed)"mountPacked" else "mount",
   '(w.querySelector("[data-de-mount]"),w.querySelector("[data-de-value]").textContent,{mode:',.de_json(mode),'});})();</script></section>'))
 }
 Render <- function(document,assets=TRUE,mode="author"){
@@ -417,6 +451,8 @@ Export <- function(document,path,format=NULL,mode="author",node="node",timeout=6
  d <- Open(document);if(is.null(format))format <- tolower(tools::file_ext(path))
  if(mode!="author"&&format!="html").de_fail("mode applies only to HTML presentation; native/code exports preserve the canonical document")
  if(format=="json")return(Save(d,path))
+ if(identical(d$format,"DiagramEngineDocument")&&!format %in% c("html","python","py","r"))
+  .de_fail("Export a document as HTML, JSON or code, or export its pages separately")
  if(format %in% c("mermaid","mmd","dot","drawio","xml","bpmn")){fmt <- switch(format,mmd="mermaid",xml="drawio",format);raw <- .de_kernel(list(operation="export",document=d,format=fmt),node,timeout);writeLines(enc2utf8(raw),path,useBytes=TRUE);return(invisible(path))}
  if(format=="pptx"){if(!is.null(PptxFrameParams)||!is.null(SlideExportParams)){manifest <- .de_slides_export(d,path,PptxFrameParams,SlideExportParams);Save(d,paste0(tools::file_path_sans_ext(path),".diagram.json"));return(invisible(manifest))};.de_pptx(d,path);Save(d,paste0(tools::file_path_sans_ext(path),".diagram.json"));return(invisible(path))}
  if(format %in% c("r","py","python"))raw <- Code(d,if(format=="r")"r" else "python")
@@ -425,7 +461,7 @@ Export <- function(document,path,format=NULL,mode="author",node="node",timeout=6
  else .de_fail("Export format is json, html, pptx, svg, python or r; PNG is a browser operation")
  writeLines(enc2utf8(raw),path,useBytes=TRUE);invisible(path)
 }
-Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"PptxFrameParams","SlideExportParams","SlideTargetParams","Node","Edge","Diagram","Update","Rename","Inspect","Save","Open","Code","Render","Assets","Export","Align","Arrange","InsertStep","ResizeNode","ReplaceShape","ReorderStep","MoveStep","MoveSection","Template","CopySection","PasteSection","RemoveStep","AddToSlide","Import","ValidateBpmn");if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
+Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"PptxFrameParams","SlideExportParams","SlideTargetParams","Node","Edge","Diagram","DiagramDocument","Update","Rename","Inspect","Save","Open","Code","Render","Assets","Export","Align","Arrange","InsertStep","ResizeNode","ReplaceShape","ReorderStep","MoveStep","MoveSection","Template","CopySection","PasteSection","RemoveStep","AddToSlide","Import","ValidateBpmn");if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
 
 # One compiler for host layout and external formats; no second model or shell evaluation.
 .de_kernel <- function(request,node="node",timeout=60) {

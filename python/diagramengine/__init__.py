@@ -383,15 +383,34 @@ def _read_native(source):
             if k in out:_fail('Duplicate JSON key')
             out[k]=v
         return out
-    return _upgrade(json.loads(Path(source).read_text(encoding='utf8'),object_pairs_hook=pairs,parse_constant=lambda x:_fail('Nonfinite JSON')))
+    return json.loads(Path(source).read_text(encoding='utf8'),object_pairs_hook=pairs,parse_constant=lambda x:_fail('Nonfinite JSON'))
 
 def _open_and_measure(source):
     if type(source) is dict and source.get('format')=='DiagramEngine' and type(source.get('version')) is int and source['version']==6:
         return _validate_and_measure(source,detach=True)
-    return _validate_and_measure(_read_native(source))
+    return _validate_and_measure(_upgrade(_read_native(source)))
+
+def DiagramDocument(pages, title="Untitled document"):
+    """Create an ordered document from native Diagram values with distinct typed IDs."""
+    if type(title) is not str or not title.strip():
+        _fail("Document title must be nonblank text")
+    if not isinstance(pages, (list, tuple)) or not pages:
+        _fail("A document requires at least one diagram page")
+    if any(type(page) is not dict or page.get("format") != "DiagramEngine" for page in pages):
+        _fail("Each document page must be a native diagram")
+    pages = [Open(page) for page in pages]
+    if len({(type(page["id"]), page["id"]) for page in pages}) != len(pages):
+        _fail("Document page identities must be distinct")
+    return {"format": "DiagramEngineDocument", "version": 1, "title": title, "pages": pages}
+
 
 def Open(source):
-    return _open_and_measure(source)[0]
+    value = source if type(source) is dict else _read_native(source)
+    if type(value) is dict and value.get("format") == "DiagramEngineDocument":
+        if set(value) != {"format", "version", "title", "pages"} or type(value["version"]) is not int or value["version"] != 1:
+            _fail("Unsupported DiagramEngine document")
+        return DiagramDocument(value["pages"], title=value["title"])
+    return _open_and_measure(value)[0]
 
 def _literal(v,language):
     if language=='python':return repr(v)
@@ -409,6 +428,19 @@ def Code(document,language='python',mode='concise'):
     d=Open(document)
     if language not in ('python','r'):_fail('Code language is python or r')
     if mode not in ('concise','complete'):_fail('Code mode is concise or complete')
+    if d['format']=='DiagramEngineDocument':
+        prelude='from diagramengine import *' if language=='python' else 'library(DiagramEngine)'
+        operator=' = ' if language=='python' else ' <- '
+        programs=[prelude]
+        names=[]
+        for i,page in enumerate(d['pages'],1):
+            name=f'page_{i}'
+            source=Code(page,language,mode).split('diagram'+operator,1)
+            programs.append(source[0].split('\n',1)[1].strip()+'\n'+name+operator+source[1].strip())
+            names.append(name)
+        pages='['+', '.join(names)+']' if language=='python' else 'list('+', '.join(names)+')'
+        programs.append('diagram'+operator+'DiagramDocument('+pages+', title='+_literal(d['title'],language)+')')
+        return '\n\n'.join(programs)+'\n'
     full=mode=='complete';eq='=' if language=='python' else ' = '
     lit=lambda v:_literal(v,language)
     pair=lambda k,v:k+eq+lit(v)
@@ -459,9 +491,10 @@ def Assets():
     return ComponentHTML('<style data-diagramengine-assets="style">'+asset.joinpath('style.css').read_text(encoding='utf8')
                          +'</style><script data-diagramengine-assets="runtime">'+script+'</script>')
 def _render_native(document,assets,mode,standalone=False):
+    book=document['format']=='DiagramEngineDocument'
     raw=json.dumps(document,ensure_ascii=True,allow_nan=False,separators=(',',':') if standalone else None)
     packed=False
-    if standalone and len(raw)>=256*1024:
+    if standalone and not book and len(raw)>=256*1024:
         from base64 import b64encode
         from zlib import compress
         encoded=b64encode(compress(raw.encode('ascii'),level=1)).decode('ascii')
@@ -470,7 +503,7 @@ def _render_native(document,assets,mode,standalone=False):
             packed=True
     payload_type='application/octet-stream' if packed else 'application/json'
     payload=raw if packed else raw.replace('<','\\u003c')
-    operation='mountPacked' if packed else 'mount'
+    operation='mountDocument' if book else 'mountPacked' if packed else 'mount'
     return ComponentHTML('<section class="diagramengine-embed">'+(str(Assets()) if assets else '')
         +'<div data-de-mount></div><script type="'+payload_type+'" data-de-value>'+payload+'</script>'
         +'<script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");'
@@ -495,6 +528,8 @@ def Export(document,path,format=None,mode="author",node="node",timeout=60,PptxFr
     d=Open(document);fmt=format or Path(path).suffix.lower().lstrip('.')
     if mode!='author' and fmt!='html':_fail('mode applies only to HTML presentation; native/code exports preserve the canonical document')
     if fmt=='json':return Save(d,path)
+    if d['format']=='DiagramEngineDocument' and fmt not in ('html','python','py','r'):
+        _fail('Export a document as HTML, JSON or code, or export its pages separately')
     if fmt in ('mermaid','mmd','dot','drawio','xml','bpmn'):
         fmt={'mmd':'mermaid','xml':'drawio'}.get(fmt,fmt)
         raw=_kernel({'operation':'export','document':d,'format':fmt},node,timeout)
@@ -666,10 +701,10 @@ def Discover(operation=None):
     if 'AddToSlide' not in globals():
         from .slides import AddToSlide
         globals()['AddToSlide'] = AddToSlide
-    names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn']
+    names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn']
     if operation is not None and operation not in names:_fail('Unknown public operation')
     return {n:str(inspect.signature(globals()[n])) for n in names if operation is None or n==operation}
-__all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','Discover']
+__all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','Discover']
 
 # Semantic kinds add explicit, bounded structural meaning; no workflow execution.
 def _semantic_node(n):
