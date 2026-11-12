@@ -425,6 +425,12 @@ Two paste outliers landed in the same first corrected 1000-object batch. A new 6
 
 The earlier matched drag, waypoint, regional layout, branch, batch style and persistence work plus these sessions complete the measured supported envelope for Gate G. The largest paste tails remain above 100 ms in the uninterrupted samples. Candidate source and benchmark timings are scoped to these prepared graphs and workstation.
 
+### Framed title contrast in the final candidate
+
+The initial actual Office render exposed Ink titles on a white host slide with foreground-to-background contrast of 1.14:1. Optional editable component titles now use the resolved diagram background as their native shape fill. The same two panels rendered at 14.39:1 in the tested colors. Removing the two fill elements from the corrected slide XML recovered the exact prior slide XML. Frame geometry, text, attachments and shape IDs stayed exact. PowerPoint again saved and reopened the group move and caption edit with all ten named attachments.
+
+The title correction is installed from 51a3e7204b62c19f65d09ea36bb8905989892a11, tree 5e703d8b04a7cce41fbebac4e21190ba7752cb78. The affected Python suite passed 64 tests and the slide conformance runner passed four with one unavailable LibreOffice case. The existing R bridge participated in the native Office comparison. R runtime and browser assets match the previous verified source. Both actual Office states and the measured pixel comparison are in DiagramEngine-evidence/completion-integration/slide-titles and qualified.
+
 ### External acceptance remaining
 
 Gates E, F and H require resources outside the executed workflows. The eight paired authoring cases establish scripted outcomes. Matched human sessions and a fuller assistive-technology exercise remain unavailable. The separate remote Orca smoke check spoke the page and editor status. Toolbar speech was not verified there, and the current Windows Narrator launch approval timed out. The maintained Chromium accessibility-name and keyboard checks pass on the combined source. Independent commercial workflow comparison and verified target-application diagrams.net/VSDX cycles remain open. The hosted diagrams.net transfer was previously declined, and Visio is unavailable here.
