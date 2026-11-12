@@ -117,6 +117,7 @@ Object.assign(examples,{
  },
  'purchase-approval':{
   title:'Purchase approval across teams',
+  bpmn:true,
   nodes:[
    ['requester','Requester',24,24,'group',null,1300,176],
    ['finance','Finance',24,224,'group',null,1300,176],
@@ -168,6 +169,7 @@ export function makeTemplate(name,title=null,appearance=null,id=null){
   const n=newNode(id,label,x,y,shape);
   n.NodeParams.parent=parent;
   n.NodeContentParams.kind=kind;
+  if(example.bpmn&&shape==='group')n.metadata.bpmn={type:'lane'};
   n.ports=(example.ports?.[id]||[]).map(port=>({...defaults('Port'),...port}));
   if(shape==='group')n.NodeParams.width=475;
   if(width!==null)n.NodeParams.width=width;
@@ -185,5 +187,5 @@ export function makeTemplate(name,title=null,appearance=null,id=null){
  if(example.direction)config.LayoutParams.direction=example.direction;
  if(appearance!==null)config.ThemeParams=appearance;
  return validate({format:'DiagramEngine',version:6,id:id??'template-'+name,title:title??example.title,
-  nodes,edges,metadata:{template:name},...config});
+  nodes,edges,metadata:{template:name,...(example.bpmn?{bpmn:{targetNamespace:'https://diagramengine.local/bpmn'}}:{})},...config});
 }

@@ -389,7 +389,7 @@ Export <- function(document,path,format=NULL,mode="author",node="node",timeout=6
  d <- Open(document);if(is.null(format))format <- tolower(tools::file_ext(path))
  if(mode!="author"&&format!="html").de_fail("mode applies only to HTML presentation; native/code exports preserve the canonical document")
  if(format=="json")return(Save(d,path))
- if(format %in% c("mermaid","mmd","dot","drawio","xml")){fmt <- switch(format,mmd="mermaid",xml="drawio",format);raw <- .de_kernel(list(operation="export",document=d,format=fmt),node,timeout);writeLines(enc2utf8(raw),path,useBytes=TRUE);return(invisible(path))}
+ if(format %in% c("mermaid","mmd","dot","drawio","xml","bpmn")){fmt <- switch(format,mmd="mermaid",xml="drawio",format);raw <- .de_kernel(list(operation="export",document=d,format=fmt),node,timeout);writeLines(enc2utf8(raw),path,useBytes=TRUE);return(invisible(path))}
  if(format=="pptx"){if(!is.null(PptxFrameParams)||!is.null(SlideExportParams)){manifest <- .de_slides_export(d,path,PptxFrameParams,SlideExportParams);Save(d,paste0(tools::file_path_sans_ext(path),".diagram.json"));return(invisible(manifest))};.de_pptx(d,path);Save(d,paste0(tools::file_path_sans_ext(path),".diagram.json"));return(invisible(path))}
  if(format %in% c("r","py","python"))raw <- Code(d,if(format=="r")"r" else "python")
  else if(format=="html")raw <- paste0('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>',htmltools::htmlEscape(d$title),'</title><body style="margin:0">',.de_render_native(d,TRUE,mode,standalone=TRUE),'</body></html>')
@@ -397,7 +397,7 @@ Export <- function(document,path,format=NULL,mode="author",node="node",timeout=6
  else .de_fail("Export format is json, html, pptx, svg, python or r; PNG is a browser operation")
  writeLines(enc2utf8(raw),path,useBytes=TRUE);invisible(path)
 }
-Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"PptxFrameParams","SlideExportParams","SlideTargetParams","Node","Edge","Diagram","Update","Rename","Inspect","Save","Open","Code","Render","Assets","Export","Align","Arrange","InsertStep","ResizeNode","ReplaceShape","ReorderStep","MoveStep","MoveSection","Template","CopySection","PasteSection","RemoveStep","AddToSlide","Import");if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
+Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"PptxFrameParams","SlideExportParams","SlideTargetParams","Node","Edge","Diagram","Update","Rename","Inspect","Save","Open","Code","Render","Assets","Export","Align","Arrange","InsertStep","ResizeNode","ReplaceShape","ReorderStep","MoveStep","MoveSection","Template","CopySection","PasteSection","RemoveStep","AddToSlide","Import","ValidateBpmn");if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
 
 # One compiler for host layout and external formats; no second model or shell evaluation.
 .de_kernel <- function(request,node="node",timeout=60) {
@@ -459,9 +459,13 @@ RemoveStep <- function(document,node_id,node="node",timeout=60,compact=FALSE) {
  request <- list(operation="removeStep",document=Open(document),node_id=node_id,compact=compact)
  Open(.de_kernel(request,node,timeout))
 }
+ValidateBpmn <- function(document,node="node",timeout=60) {
+ .de_kernel(list(operation="validateBpmn",document=Open(document)),node,timeout)
+}
+
 Import <- function(path,format=NULL,preserve=TRUE,node="node",timeout=60,page=NULL) {
  if(!is.logical(preserve)||length(preserve)!=1L||is.na(preserve)).de_fail("preserve must be boolean")
- if(is.null(format)){ext <- tolower(tools::file_ext(path));format <- switch(ext,mmd="mermaid",mermaid="mermaid",dot="dot",drawio="drawio",xml="drawio",vsdx="vsdx",.de_fail("Specify mermaid, dot, drawio or vsdx format"))}
+ if(is.null(format)){ext <- tolower(tools::file_ext(path));format <- switch(ext,mmd="mermaid",mermaid="mermaid",dot="dot",drawio="drawio",xml="drawio",vsdx="vsdx",bpmn="bpmn",.de_fail("Specify mermaid, dot, drawio, vsdx or bpmn format"))}
  if(!is.null(page)&&(!is.character(page)||length(page)!=1L||is.na(page)||!nzchar(page)||!identical(format,"vsdx"))).de_fail("page must be one nonempty name for VSDX import")
  if(identical(format,"vsdx")){
   input <- readBin(path,"raw",n=10000001L)

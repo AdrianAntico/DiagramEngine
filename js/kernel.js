@@ -7,6 +7,7 @@ import {arrangeGraph} from './layout';
 import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,resizeNode} from './process-edit';
 import {importInterchange,exportInterchange} from './interchange';
 import {importVsdx,vsdxLimit} from './vsdx';
+import {validateBpmn} from './bpmn';
 import {align,copyFragment,fail,pasteFragment,stringifyData,validate,parseData} from './model';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 try{const request=parseData(readFileSync(0,'utf8'));let value;
@@ -32,6 +33,7 @@ try{const request=parseData(readFileSync(0,'utf8'));let value;
  }
  else if(request.operation==='import')value=await importInterchange(request.text,request.format,request.preserve??true,
   (bytes,limit)=>new TextDecoder('utf-8',{fatal:true}).decode(inflateRawSync(bytes,{maxOutputLength:limit})));
+ else if(request.operation==='validateBpmn')value=validateBpmn(request.document);
  else if(request.operation==='export')value=await exportInterchange(request.document,request.format);
  else throw Error('Unknown native operation');process.stdout.write(stringifyData(value));
 }catch(e){process.stderr.write(String(e.message));process.exitCode=1;}

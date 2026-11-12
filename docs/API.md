@@ -438,3 +438,7 @@ Browser SVG uses the displayed route. PowerPoint emits native attached connector
 
 
 When resolving an imported display label, use the native node records returned by `Import` or `Open` to get the typed ID in one pass. Imported labels may retain source whitespace, including line breaks from Visio. Normalize only the lookup text when appropriate and require a unique match before editing. Pass the ID to `Update(target=..., label=...)`. `Rename` changes identity.
+
+## BPMN process exchange
+
+`Import(path, format="bpmn")` and `Export(document, path, format="bpmn")` accept the supported literal BPMN process and diagram geometry. `ValidateBpmn(document, node="node", timeout=60)` checks the supported structural contract without changing the document. See the [BPMN guide](BPMN.md).

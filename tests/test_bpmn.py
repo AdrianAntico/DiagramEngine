@@ -1,0 +1,68 @@
+"""Installed BPMN exchange contracts over the public API."""
+
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+import pytest
+from diagramengine import Export, Import, Open, Save, Template, Update, ValidateBpmn
+
+
+NS = {
+    'bpmn': 'http://www.omg.org/spec/BPMN/20100524/MODEL',
+    'bpmndi': 'http://www.omg.org/spec/BPMN/20100524/DI',
+    'dc': 'http://www.omg.org/spec/DD/20100524/DC',
+    'di': 'http://www.omg.org/spec/DD/20100524/DI',
+}
+
+
+def test_purchase_process_round_trip(tmp_path):
+    doc = Update(Template('purchase-approval'), 'start', label='Begin\nLiteral &#10;')
+    gate = next(node for node in doc['nodes'] if node['id'] == 'decision')
+    doc = Update(doc, 'decision', metadata={'bpmn': {'defaultFlow': 'flow-4', 'gatewayDirection': 'Diverging'}})
+    doc = Update(doc, 'flow-6', kind='edge',
+                 metadata={'bpmn': {'condition': 'budget < ceiling && amount > 0'}})
+    assert gate['metadata'] == {}
+    assert ValidateBpmn(doc) == {'valid': True, 'pools': 0, 'lanes': 3, 'flowNodes': 8,
+                                  'sequenceFlows': 7, 'scope': 'structural'}
+    path = tmp_path / 'approval.bpmn'
+    Export(doc, path)
+    original_xml = ET.parse(path)
+    assert original_xml.find('.//bpmn:exclusiveGateway', NS).get('default') == 'flow-4'
+    assert original_xml.find('.//bpmn:conditionExpression', NS).text == 'budget < ceiling && amount > 0'
+    reopened = Import(path)
+    assert ValidateBpmn(reopened) == ValidateBpmn(doc)
+    assert next(n['label'] for n in reopened['nodes'] if n['id'] == 'start') == 'Begin\nLiteral &#10;'
+    assert [(e['id'], e['source'], e['target']) for e in reopened['edges']] == [
+        (e['id'], e['source'], e['target']) for e in doc['edges']]
+    assert any(edge['EdgeParams']['waypoints'] for edge in reopened['edges'])
+    native = tmp_path / 'approval.json'
+    Save(reopened, native)
+    assert Open(native) == reopened
+    result = tmp_path / 'reexport.bpmn'
+    Export(Open(native), result)
+    for tag in ('BPMNShape', 'BPMNEdge'):
+        before = original_xml.findall('.//bpmndi:' + tag, NS)
+        after = ET.parse(result).findall('.//bpmndi:' + tag, NS)
+        assert [(e.attrib, [c.attrib for c in e]) for e in before] == [
+            (e.attrib, [c.attrib for c in e]) for e in after]
+
+
+def test_bpmn_refusals(tmp_path):
+    path = tmp_path / 'process.bpmn'
+    Export(Template('purchase-approval'), path)
+    original = path.read_text(encoding='utf-8')
+    for text, expected in [
+        ('<!DOCTYPE x>'+original, 'document types'),
+        (original.replace('isExecutable="false"', 'isExecutable="true"'), 'Executable'),
+        (original.replace('bpmn:exclusiveGateway','bpmn:parallelGateway'), 'parallelGateway'),
+        (original.replace('targetRef="review"', 'targetRef="missing"'), 'broken reference'),
+        (original.replace('id="return"', 'id="review"'), 'Duplicate identity'),
+        (original.replace('http://www.omg.org/spec/BPMN/20100524/MODEL','https://invalid.example/ns'),
+         'Unsupported namespace'),
+    ]:
+        with pytest.raises(ValueError, match=expected):
+            path.write_text(text, encoding='utf-8')
+            Import(path)
+    bad = Update(Template('purchase-approval'), 'decision', metadata={'bpmn': {'defaultFlow': 'flow-2'}})
+    with pytest.raises(ValueError, match='Invalid default flow'):
+        ValidateBpmn(bad)

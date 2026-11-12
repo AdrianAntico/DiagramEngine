@@ -21,7 +21,7 @@
       "width": {
         "type": "number",
         "default": 180,
-        "min": 40,
+        "min": 36,
         "max": 4000
       },
       "height": {

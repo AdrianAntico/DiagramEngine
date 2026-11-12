@@ -473,7 +473,7 @@ Export also writes a `.diagram.json` companion containing the original native do
 
 ## Development
 
-Host compound layout/interchange needs Node.js 18+. Browser compound layout needs Web Crypto and CSP permission for blob workers. Mermaid/DOT/draw.io support bounded subsets, not every foreign shape or style. BPMN/UML/ERD roles are literal technical content with bounded validation, not standards conformance or execution. [Exact scope](docs/TECHNICAL-DIAGRAMMING.md).
+Host compound layout/interchange needs Node.js 18+. Browser compound layout needs Web Crypto and CSP permission for blob workers. Mermaid/DOT/draw.io support bounded subsets, not every foreign shape or style. BPMN/UML/ERD roles are literal technical content with bounded validation, not standards conformance or execution. [Exact scope](docs/TECHNICAL-DIAGRAMMING.md). The [BPMN guide](docs/BPMN.md) describes structural validation and editable BPMN 2.0 exchange.
 
 `npm ci && npm run build` reproduces paired R/Python assets. Run `python -m unittest discover -s tests -v`, `Rscript tests/native.R` with the installed package and `DIAGRAMENGINE_EVIDENCE` set to an existing external output directory, and `node tests/model.mjs <architecture.json>`. Maintained Chrome drivers are in tests/browser_*.js; their fixture/output directory is external to source. Build/install identity and actual browser evidence are recorded with the qualification report.
 

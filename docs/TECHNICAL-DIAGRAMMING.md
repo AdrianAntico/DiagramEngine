@@ -20,7 +20,7 @@ Prepared data.table/Polars node tables accept the explicit `kind`, `details`, `f
 
 ## Interchange
 
-R/Python `Import(path, format=NULL/None, preserve=TRUE/True)` and `Export(document, path, format=...)` support Mermaid, DOT and drawio. Browser Export and Open expose the same compiler; `await component.Import(text, format, preserve=true)` uses the existing mount. Host interchange requires Node.js18+. Browser interchange requires Web Crypto in a secure context. It never executes diagram text.
+R/Python `Import(path, format=NULL/None, preserve=TRUE/True)` and `Export(document, path, format=...)` support Mermaid, DOT, drawio and the [BPMN process subset](BPMN.md). Browser Export and Open expose the same compiler; `await component.Import(text, format, preserve=true)` uses the existing mount. Host interchange requires Node.js18+. Browser interchange requires Web Crypto in a secure context. It never executes diagram text.
 
 - Mermaid: bounded quoted-literal flowcharts with declared ASCII-identifier nodes/subgraphs, four directions, labels and directed/undirected/bidirectional links. Unsupported directives, styles, callbacks and other diagram languages refuse.
 - DOT: the maintained graphlib-dot parser handles directed graphs, compound subgraphs, labels and a bounded set of styling attributes and native hexadecimal colors. Unsupported attributes/shapes refuse. Group-endpoint DOT export refuses rather than introducing fake proxy vertices.

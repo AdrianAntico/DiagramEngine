@@ -183,12 +183,18 @@ def server(workspace):
         return native_call(de.Open,workspace_path(root,path))
 
     @m.tool(structured_output=True)
-    def diagram_import(path: str,format: Literal['mermaid','dot','drawio','vsdx'],preserve: bool=True,page: str|None=None)->dict[str,Any]:
+    def diagram_validate_bpmn(document: dict)->dict[str,Any]:
+        """Check the supported BPMN structure without executing or editing it."""
+        from . import ValidateBpmn
+        return ValidateBpmn(document)
+
+    @m.tool(structured_output=True)
+    def diagram_import(path: str,format: Literal['mermaid','dot','drawio','vsdx','bpmn'],preserve: bool=True,page: str|None=None)->dict[str,Any]:
         """Import supported external syntax; stale exact-native companions refuse unless preserve=False explicitly requests structural import."""
         return native_call(de.Import,workspace_path(root,path),format,preserve,page=page)
 
     @m.tool(structured_output=True)
-    def diagram_export(document: dict,path: str,format: Literal['html','pptx','json','python','r','mermaid','dot','drawio'],mode: Literal['author','reader']='author')->dict[str,Any]:
+    def diagram_export(document: dict,path: str,format: Literal['html','pptx','json','python','r','mermaid','dot','drawio','bpmn'],mode: Literal['author','reader']='author')->dict[str,Any]:
         """Export native editable or presentation artifacts. SVG/PNG require the actual browser renderer; no simulated export."""
         native_call(de.Export,document,workspace_path(root,path),format,mode)
         return {'path':path,'format':format,'exported':True}

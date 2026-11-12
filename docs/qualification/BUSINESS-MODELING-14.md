@@ -1,0 +1,20 @@
+# DiagramEngine 14.0 business process qualification
+
+Baseline is `c81f11f29134c5357befaf1331d18777f40f2358`. The [BPMN guide](../BPMN.md) defines the implemented process subset and the precise unsupported boundaries. The native document, editor, layout, scientific data, and Office writer remain the same architecture.
+
+## Verified workflows
+
+| Workflow | Evidence |
+| --- | --- |
+| Independently authored BPMN | The [pinned bpmn.io starter](https://github.com/bpmn-io/bpmn-js-examples/blob/e6a99f5c6741599476859c65c6c05a17e2186ae5/starter/diagram.bpmn) imports with one pool, one lane, six flow nodes, and six sequence flows. Both installed hosts preserve all semantic IDs, eight shape bounds, and fourteen DI waypoints. |
+| Author and exchange | Chrome keyboard-edited the same task in the installed Python/R editors at 1440, 768, and 390 CSS pixels. Undo recovered the exact pre-edit native record. The desktop browser downloaded native JSON and BPMN. The native file reopened exactly. The separately mounted bpmn-js 18.31.1 modeler opened the exported file, edited the label, and saved it again with zero parser warnings. |
+| Structural checks | An independent BPMN XSD check validated six source-specific outputs. Native R and Python exports, the browser edit, and the bpmn-js edit preserved every supplied shape and waypoint in the upstream witness. bpmn-moddle 10.3.1 read four scoped files with zero warnings. |
+| Process editing | Browser Insert step produced an editable BPMN task and three sequence flows in a prepared process with room. Undo restored the exact original. Installed R and Python independently inserted a typed Finance stage in purchase approval and produced equal native records. |
+| Independent agent | One blinded installed Python consumer inserted a Finance approval stage and delivered native JSON, standard BPMN XML and editable PowerPoint. The separate checker found all 11 original node records, all seven flow identities, and all six unrelated flow records exact. It verified the new two-step route and eight attached native Office connectors. The first checker assumed the editable task caption was on the connector-bearing shape. Its read-only retry found the actual separate native text box. |
+| Native Office | Microsoft PowerPoint rendered installed R and Python purchase-approval exports with seven attached connectors and the independently authored process with eight. Editing text and fill and moving a group retained all attachments. |
+| Public host and agent interfaces | Installed R and Python agree on the supported import, structural validation, typed insertion, native Save/Open, and export. Actual MCP stdio listed BPMN, imported, validated, exported and reopened with exact edge records. |
+| Regression | Installed Python had 71 passes, 10 passing subtests and one unavailable LibreOffice check. Installed Windows R passed twelve route cases and 74 function body/signature bindings. The installed package binding check covered twelve Python files and five paired assets. |
+
+Independent target results identify a workflow-specific interoperability result. The [existing competitive matrix](COMPETITIVE-WORKFLOWS.md) records the prior comparison scope. This campaign did not rerun commercial Visio, Lucidchart, SmartDraw, or diagrams.net trials. Existing published grouped PowerPoint export performance remains source-specific. No new export-speed or memory claim is made.
+
+The checked browser presentation preserves the upstream visible exclusive markers, external event labels and branch caption placement. Office continues to use native editable projection rules. Current scope excludes executable BPMN, additional event and gateway families, subprocesses, message flows, multiple pools, nested lanes and vendor extensions. Broader business-family and competitive qualification, actual screen-reader and physical-device evidence, and new proprietary-format interoperability remain open. No human-study gate applies. Product-Ready 10 and a long-term freeze remain unqualified.

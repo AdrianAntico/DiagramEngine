@@ -463,7 +463,7 @@ def Render(document,assets=True,mode="author"):
     return _render_native(Open(document),assets,mode)
 
 def Export(document,path,format=None,mode="author",node="node",timeout=60,PptxFrameParams=None,SlideExportParams=None):
-    """Export json, html, pptx, python/r, mermaid/mmd, dot or drawio/xml.
+    """Export json, html, pptx, python/r, mermaid/mmd, dot, drawio/xml or bpmn.
 
     Extension inference is supported. Only host external-format export requires
     Node.js18+. SVG/PNG require the actual browser, never a simulated render.
@@ -473,7 +473,7 @@ def Export(document,path,format=None,mode="author",node="node",timeout=60,PptxFr
     d=Open(document);fmt=format or Path(path).suffix.lower().lstrip('.')
     if mode!='author' and fmt!='html':_fail('mode applies only to HTML presentation; native/code exports preserve the canonical document')
     if fmt=='json':return Save(d,path)
-    if fmt in ('mermaid','mmd','dot','drawio','xml'):
+    if fmt in ('mermaid','mmd','dot','drawio','xml','bpmn'):
         fmt={'mmd':'mermaid','xml':'drawio'}.get(fmt,fmt)
         raw=_kernel({'operation':'export','document':d,'format':fmt},node,timeout)
         Path(path).write_text(raw,encoding='utf8');return str(path)
@@ -593,9 +593,14 @@ def RemoveStep(document, node_id, node="node", timeout=60, *, compact: bool = Fa
     return Open(_kernel({'operation':'removeStep','document':Open(document),
                          'node_id':node_id,'compact':compact},node,timeout))
 
+def ValidateBpmn(document, node="node", timeout=60):
+    """Check the supported BPMN process structure without editing or executing it."""
+    return _kernel({'operation':'validateBpmn','document':Open(document)},node,timeout)
+
+
 def Import(path, format=None, preserve=True, node="node", timeout=60, page=None):
     """Import a supported literal Mermaid flowchart, directed DOT or single-page
-    drawio file, or a bounded VSDX drawing. Choose a named page for multi-page VSDX.
+    drawio file, bounded VSDX drawing or BPMN process with Diagram Interchange. Choose a named page for multi-page VSDX.
     Unknown syntax refuses. Node.js18+ is required.
 
     Exact native companions restore all identities/values only while the external
@@ -604,7 +609,7 @@ def Import(path, format=None, preserve=True, node="node", timeout=60, page=None)
     """
     if type(preserve) is not bool:_fail('preserve must be boolean')
     path=Path(path)
-    fmt=format or {'.mmd':'mermaid','.mermaid':'mermaid','.dot':'dot','.drawio':'drawio','.xml':'drawio','.vsdx':'vsdx'}.get(path.suffix.lower())
+    fmt=format or {'.mmd':'mermaid','.mermaid':'mermaid','.dot':'dot','.drawio':'drawio','.xml':'drawio','.vsdx':'vsdx','.bpmn':'bpmn'}.get(path.suffix.lower())
     if page is not None and (fmt!='vsdx' or not isinstance(page,str) or not page):
         _fail('page must be one nonempty name for VSDX import')
     if fmt=='vsdx':
@@ -629,10 +634,10 @@ def Discover(operation=None):
     if 'AddToSlide' not in globals():
         from .slides import AddToSlide
         globals()['AddToSlide'] = AddToSlide
-    names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','CopySection','PasteSection','RemoveStep','AddToSlide','Import']
+    names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn']
     if operation is not None and operation not in names:_fail('Unknown public operation')
     return {n:str(inspect.signature(globals()[n])) for n in names if operation is None or n==operation}
-__all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','CopySection','PasteSection','RemoveStep','AddToSlide','Import','Discover']
+__all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','Discover']
 
 # Semantic kinds add explicit, bounded structural meaning; no workflow execution.
 def _semantic_node(n):

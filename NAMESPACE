@@ -36,6 +36,7 @@ export(CopySection)
 export(PasteSection)
 
 export(Import)
+export(ValidateBpmn)
 export(NodeContentParams)
 export(PptxFrameParams)
 export(SlideExportParams)

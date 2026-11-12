@@ -2,7 +2,8 @@ import dot from '@dagrejs/graphlib-dot';
 import {XMLParser,XMLValidator} from 'fast-xml-parser';
 import {clone,defaults,newNode,newEdge,stringifyData,validate,parseJSON,key,fail,theme,contentHeader,positions,sectionOwner,translateWaypoints} from './model';
 
-const formats=['mermaid','dot','drawio'];
+import {importBpmn,exportBpmn} from './bpmn';
+const formats=['mermaid','dot','drawio','bpmn'];
 const clean=s=>String(s).replaceAll('\r\n','\n').trim();
 const quote=s=>JSON.stringify(String(s));
 const visibleLabel=n=>n.NodeContentParams.kind==='plain'?n.label:[contentHeader(n.NodeContentParams,n.label),n.NodeContentParams.details,n.NodeContentParams.footer].filter(Boolean).join('\n');
@@ -10,7 +11,7 @@ const xml=s=>String(s).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceA
 const encode=text=>{const a=new TextEncoder().encode(text);let s='';for(const v of a)s+=String.fromCharCode(v);return btoa(s);};
 const decode=text=>{try{return new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(text),c=>c.charCodeAt(0)));}catch{fail('Invalid native interchange envelope');}};
 async function digest(text){if(!globalThis.crypto?.subtle)fail('Interchange requires Web Crypto (secure browser context or Node.js18+)');return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(clean(text))))].map(x=>x.toString(16).padStart(2,'0')).join('');}
-function scope(format){if(!formats.includes(format))fail('Interchange format must be mermaid, dot or drawio');}
+function scope(format){if(!formats.includes(format))fail('Interchange format must be mermaid, dot, drawio or bpmn');}
 function base(format){return{format:'DiagramEngine',version:6,id:'imported-'+format,title:'Imported '+format,nodes:[],edges:[],metadata:{interchange:{format,scope:'Imported supported structure and literal labels; no executable content or inferred relationships'}},...Object.fromEntries(['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams'].map(n=>[n,defaults(n)]))};}
 const interchangeLimit=10000000;
 function limited(text){if(typeof text!=='string'||text.length>interchangeLimit)fail('Interchange must be text within the 10MB transport bound');if(/<!DOCTYPE|<!ENTITY/i.test(text))fail('XML entities and document types are forbidden');}
@@ -176,7 +177,7 @@ function readDrawioWaypoints(value){
  });
 }
 
-export async function exportInterchange(document,format){scope(format);const d=validate(clone(document)),ids=new Map(d.nodes.map((n,i)=>[key(n.id),'n'+i])),t=theme(d);let body;
+export async function exportInterchange(document,format){scope(format);if(format==='bpmn')return exportBpmn(validate(clone(document)));const d=validate(clone(document)),ids=new Map(d.nodes.map((n,i)=>[key(n.id),'n'+i])),t=theme(d);let body;
  if(format==='mermaid'){
   const lines=['flowchart '+d.LayoutParams.direction],children=parent=>d.nodes.filter(n=>n.NodeParams.parent===parent);
   const text=s=>String(s).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('\n','<br/>');
@@ -239,7 +240,7 @@ export async function exportInterchange(document,format){scope(format);const d=v
  const envelope='DiagramEngine-native-v1 '+await digest(body)+' '+encode(stringifyData(d));return format==='drawio'?'<!-- '+envelope+' -->\n'+body:(format==='dot'?'// ':'%% ')+envelope+'\n'+body;
 }
 
-export async function importInterchange(text,format,preserve=true,inflate=inflateBrowser){scope(format);limited(text);if(typeof preserve!=='boolean')fail('preserve must be boolean');let body=clean(text),match=body.match(format==='drawio'?/^<!-- DiagramEngine-native-v1 ([0-9a-f]{64}) ([A-Za-z0-9+/=]+) -->\n/:format==='dot'?/^\/\/ DiagramEngine-native-v1 ([0-9a-f]{64}) ([A-Za-z0-9+/=]+)\n/:/^%% DiagramEngine-native-v1 ([0-9a-f]{64}) ([A-Za-z0-9+/=]+)\n/);
+export async function importInterchange(text,format,preserve=true,inflate=inflateBrowser){scope(format);limited(text);if(typeof preserve!=='boolean')fail('preserve must be boolean');if(format==='bpmn')return importBpmn(text,base(format));let body=clean(text),match=body.match(format==='drawio'?/^<!-- DiagramEngine-native-v1 ([0-9a-f]{64}) ([A-Za-z0-9+/=]+) -->\n/:format==='dot'?/^\/\/ DiagramEngine-native-v1 ([0-9a-f]{64}) ([A-Za-z0-9+/=]+)\n/:/^%% DiagramEngine-native-v1 ([0-9a-f]{64}) ([A-Za-z0-9+/=]+)\n/);
  if(preserve&&!match&&/^(?:%%|\/\/|<!--)\s*DiagramEngine-native-v1/.test(body))fail('Malformed native interchange companion');
  if(match){body=body.slice(match[0].length);if(preserve){if(await digest(body)!==match[1])fail('External diagram changed; native companion is stale. Import with preserve=False to parse supported external structure explicitly');return parseJSON(decode(match[2]));}}
  const d=base(format);
