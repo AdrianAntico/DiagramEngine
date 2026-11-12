@@ -38,7 +38,8 @@
   if(s$shadow)props <- paste0(props,'<a:effectLst><a:outerShdw blurRad="38100" dist="19050" dir="5400000" algn="ctr" rotWithShape="0">',color('#000000',.12*s$opacity),'</a:outerShdw></a:effectLst>')
   src <- n$ImageParams$src
   backing <- if(nzchar(src)&&g$shape=='image')first(s$fill,theme$node) else NULL
-  label <- if(n$NodeContentParams$kind=='bpmn-parallel-gateway')paste0('+',if(nzchar(n$label))paste0('\n',n$label) else '') else n$label
+  marker <- switch(n$NodeContentParams$kind, 'bpmn-parallel-gateway'='+', 'bpmn-inclusive-gateway'='\u25cb', '')
+  label <- if(nzchar(marker))paste0(marker,if(nzchar(n$label))paste0('\n',n$label) else '') else n$label
   txt <- text(label,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),s$font_weight>=600,group,s$opacity,highlight=backing)
   result <- paste0('<p:sp>',nv('sp',id,paste0('DE node ',.de_key(n$id)),.de_json(n$id)),'<p:spPr>',props,'</p:spPr>',txt,'</p:sp>')
   parts <- sections(n)

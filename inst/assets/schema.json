@@ -361,7 +361,8 @@
         "choices": [
           "dagre",
           "grid",
-          "elk-layered"
+          "elk-layered",
+          "elk-radial"
         ]
       },
       "direction": {
@@ -514,7 +515,7 @@
           "bpmn-task",
           "bpmn-start",
           "bpmn-end",
-          "bpmn-gateway", "bpmn-parallel-gateway"
+          "bpmn-gateway", "bpmn-parallel-gateway", "bpmn-inclusive-gateway"
         ]
       },
       "details": {

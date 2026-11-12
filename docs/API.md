@@ -123,12 +123,12 @@ ThemeParams(mode: Literal['paper', 'ink'] = 'paper', accent: str | None = None, 
 ## LayoutParams
 
 ```python
-LayoutParams(algorithm: Literal['dagre', 'grid', 'elk-layered'] = 'dagre', direction: Literal['LR', 'TB', 'RL', 'BT'] = 'LR', gap: float = 40, rank_gap: float = 80, columns: int = 3, snap: bool = True, grid: float = 20, fit_groups: bool = True, padding: float = 28, header: float = 40) -> None
+LayoutParams(algorithm: Literal['dagre', 'grid', 'elk-layered', 'elk-radial'] = 'dagre', direction: Literal['LR', 'TB', 'RL', 'BT'] = 'LR', gap: float = 40, rank_gap: float = 80, columns: int = 3, snap: bool = True, grid: float = 20, fit_groups: bool = True, padding: float = 28, header: float = 40) -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
 |---|---|---|---|
-| `algorithm` | string | `dagre` | dagre, grid, elk-layered |
+| `algorithm` | string | `dagre` | dagre, grid, elk-layered, elk-radial |
 | `direction` | string | `LR` | LR, TB, RL, BT |
 | `gap` | number | `40` | 0 / 500 |
 | `rank_gap` | number | `80` | 0 / 500 |
@@ -185,12 +185,12 @@ ViewportParams(x: float = 0, y: float = 0, zoom: float = 1) -> None
 ## NodeContentParams
 
 ```python
-NodeContentParams(kind: Literal['plain', 'uml-class', 'uml-component', 'erd-entity', 'service', 'bpmn-task', 'bpmn-start', 'bpmn-end', 'bpmn-gateway', 'bpmn-parallel-gateway'] = 'plain', details: str = '', footer: str = '', stereotype: str = '') -> None
+NodeContentParams(kind: Literal['plain', 'uml-class', 'uml-component', 'erd-entity', 'service', 'bpmn-task', 'bpmn-start', 'bpmn-end', 'bpmn-gateway', 'bpmn-parallel-gateway', 'bpmn-inclusive-gateway'] = 'plain', details: str = '', footer: str = '', stereotype: str = '') -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
 |---|---|---|---|
-| `kind` | string | `plain` | plain, uml-class, uml-component, erd-entity, service, bpmn-task, bpmn-start, bpmn-end, bpmn-gateway, bpmn-parallel-gateway |
+| `kind` | string | `plain` | plain, uml-class, uml-component, erd-entity, service, bpmn-task, bpmn-start, bpmn-end, bpmn-gateway, bpmn-parallel-gateway, bpmn-inclusive-gateway |
 | `details` | string | `` |  |
 | `footer` | string | `` |  |
 | `stereotype` | string | `` |  |
@@ -398,6 +398,11 @@ RemoveStep(..., compact=True) reconnects the declared ports and closes the resul
 ### Resize and make room
 
 ResizeNode(document, node_id, width, height, make_room=False, fixed=()) keeps the resized node in place. With make_room enabled, it moves only newly obstructed siblings and leaves other nodes, typed connections, caption offsets and manual waypoints unchanged. In R use make_room=TRUE and a list for fixed identities. If the selected node or an affected sibling cannot fit, a fixed sibling would need to move, or shrinking a group would clip its children, the operation refuses without an edit. In the editor set width or height in Properties and choose **Apply size and make room**. Ordinary Apply properties and direct resize keep the existing authored placement behavior. MCP exposes diagram_resize_node.
+
+### Radial trees
+
+Use `Arrange(document, LayoutParams=LayoutParams(algorithm="elk-radial"))` in Python or R for a single rooted directed tree of sibling shapes. Each depth forms a ring around the root. `ids` scopes the operation to siblings within one container, and `fixed` may hold the root identity. DiagramEngine preserves connectors and labels and refuses moves that would change endpoints of authored waypoint routes. If the diagram cannot fit around a fixed root or inside its group, enlarge the container or choose a smaller region. Radial placement leaves existing node sizes, group dimensions, edge routing, and caption offsets in place. The layout reads existing relationships. It does not infer hierarchy, causality, or chronology.
+
 
 ### Arrange a region without moving its neighbors
 

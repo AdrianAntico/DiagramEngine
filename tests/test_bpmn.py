@@ -99,3 +99,33 @@ def test_parallel_split_and_join_keep_distinct_gateway_roles(tmp_path):
         slide = ET.fromstring(archive.read('ppt/slides/slide1.xml'))
         assert sum(e.text == '+' for e in slide.findall('.//{*}t')) == 2
         assert len(slide.findall('.//{*}cxnSp')) == 8
+
+
+def test_inclusive_gateway_round_trip_and_validation(tmp_path):
+    from diagramengine import Node, NodeContentParams
+
+    kind = NodeContentParams(kind="bpmn-inclusive-gateway")
+    assert Node("gateway", NodeContentParams=kind)["NodeParams"]["shape"] == "diamond"
+    doc = Template("parallel-review")
+    for name, direction in [("split", "Diverging"), ("join", "Converging")]:
+        doc = Update(doc, name, NodeContentParams=kind,
+                     metadata={"bpmn": {"gatewayDirection": direction}})
+    outgoing = [edge for edge in doc["edges"] if edge["source"] == "split"]
+    check, fallback = [edge["id"] for edge in outgoing]
+    doc = Update(doc, "split", metadata={"bpmn": {
+        "gatewayDirection": "Diverging", "defaultFlow": fallback}})
+    doc = Update(doc, check, kind="edge", metadata={"bpmn": {"condition": "amount > 100"}})
+    assert ValidateBpmn(doc)["sequenceFlows"] == 8
+    path = tmp_path / "inclusive.bpmn"
+    Export(doc, path)
+    xml = ET.parse(path)
+    gates = xml.findall(".//bpmn:inclusiveGateway", NS)
+    assert [(g.attrib["id"], g.attrib["gatewayDirection"]) for g in gates] == [
+        ("split", "Diverging"), ("join", "Converging")]
+    assert gates[0].attrib["default"] == fallback
+    reopened = Import(path)
+    assert next(n for n in reopened["nodes"] if n["id"] == "split")["NodeContentParams"]["kind"] == kind.kind
+    assert next(e for e in reopened["edges"] if e["id"] == check)["metadata"]["bpmn"]["condition"] == "amount > 100"
+    invalid = Update(doc, fallback, kind="edge", metadata={"bpmn": {"condition": "true"}})
+    with pytest.raises(ValueError, match="Invalid default flow"):
+        ValidateBpmn(invalid)

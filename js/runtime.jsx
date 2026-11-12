@@ -45,7 +45,7 @@ function PaletteStencil({shape}){
  return <><path d={body}/>{detail&&<path d={detail} fill="none"/>}</>;
 }
 
-const technicalKinds=schema.params.NodeContentParams.kind.choices.filter(v=>v!=='plain'),elementName=v=>({'uml-class':'UML class','uml-component':'UML component','erd-entity':'ERD entity','bpmn-start':'BPMN start','bpmn-end':'BPMN end','bpmn-gateway':'BPMN exclusive gateway','bpmn-parallel-gateway':'BPMN parallel gateway','bpmn-task':'BPMN task',service:'Service',terminator:'Start / end','input-output':'Data input / output',subprocess:'Predefined process','internal-storage':'Internal storage',preparation:'Preparation','off-page':'Off-page connector',cloud:'Cloud','manual-input':'Manual input','manual-operation':'Manual operation'}[v]||v);
+const technicalKinds=schema.params.NodeContentParams.kind.choices.filter(v=>v!=='plain'),elementName=v=>({'uml-class':'UML class','uml-component':'UML component','erd-entity':'ERD entity','bpmn-start':'BPMN start','bpmn-end':'BPMN end','bpmn-gateway':'BPMN exclusive gateway','bpmn-parallel-gateway':'BPMN parallel gateway','bpmn-inclusive-gateway':'BPMN inclusive gateway','bpmn-task':'BPMN task',service:'Service',terminator:'Start / end','input-output':'Data input / output',subprocess:'Predefined process','internal-storage':'Internal storage',preparation:'Preparation','off-page':'Off-page connector',cloud:'Cloud','manual-input':'Manual input','manual-operation':'Manual operation'}[v]||v);
 
 const paletteKinds=[...schema.params.NodeParams.shape.choices,...technicalKinds];
 const paletteNames=new Map(paletteKinds.map(type=>[type,(type+' '+elementName(type)).toLowerCase()]));
@@ -69,7 +69,7 @@ function ShapePalette({editable,createNode}){
     }} onClick={()=>createNode(type)}>
     <svg viewBox="0 0 36 22" aria-hidden="true">
      {contouredStencil(type)||['document','database','subprocess','internal-storage'].includes(type)?<PaletteStencil shape={type}/>:
-      ['diamond','bpmn-gateway','bpmn-parallel-gateway'].includes(type)?<polygon points="18,1 35,11 18,21 1,11"/>:
+      ['diamond','bpmn-gateway','bpmn-parallel-gateway','bpmn-inclusive-gateway'].includes(type)?<polygon points="18,1 35,11 18,21 1,11"/>:
       type==='ellipse'||type==='bpmn-start'||type==='bpmn-end'?<ellipse cx="18" cy="11" rx="16" ry="9"/>:
       <rect x="2" y="2" width="32" height="18" rx={type==='roundrect'?5:1}/>}
     </svg>
@@ -177,7 +177,7 @@ const DiagramNode=memo(({id,data,selected})=>{const n=useSyncExternalStore(data.
  {selected&&data.editable&&<NodeResizer minWidth={schema.params.NodeParams.width.min} minHeight={schema.params.NodeParams.height.min} isVisible onResizeStart={()=>data.gesture()} onResize={(_,v)=>data.resize(n.id,v,false)} onResizeEnd={(_,v)=>data.resize(n.id,v,true)}/>}
 
  {contouredStencil(g.shape)&&<ContourHandleSync id={id} g={g} ports={n.ports} direction={data.direction}/>}
- <Shape g={g} s={n.NodeContentParams.kind==='bpmn-end'?{...s,border_width:s.border_width*3}:s} t={t}/>{gatewayMarker&&<svg data-bpmn-marker={gatewayMarker} className="de-node-shape" viewBox="0 0 100 100" aria-hidden="true" style={{pointerEvents:'none'}}><path d={gatewayMarker==='parallel'?'M37 50H63M50 37V63':'M37 37l26 26M63 37L37 63'} fill="none" stroke={s.border_color||t.accent} strokeWidth="2" vectorEffect="non-scaling-stroke"/></svg>}{image&&<img className="de-node-image" src={n.ImageParams.src} alt={n.ImageParams.alt} style={{objectFit:n.ImageParams.fit}} draggable={false}/>}
+ <Shape g={g} s={n.NodeContentParams.kind==='bpmn-end'?{...s,border_width:s.border_width*3}:s} t={t}/>{gatewayMarker&&<svg data-bpmn-marker={gatewayMarker} className="de-node-shape" viewBox="0 0 100 100" aria-hidden="true" style={{pointerEvents:'none'}}><g fill="none" stroke={s.border_color||t.accent} strokeWidth="2">{gatewayMarker==='inclusive'?<circle cx="50" cy="50" r="13" vectorEffect="non-scaling-stroke"/>:<path d={gatewayMarker==='parallel'?'M37 50H63M50 37V63':'M37 37l26 26M63 37L37 63'} vectorEffect="non-scaling-stroke"/>}</g></svg>}{image&&<img className="de-node-image" src={n.ImageParams.src} alt={n.ImageParams.alt} style={{objectFit:n.ImageParams.fit}} draggable={false}/>}
 
  {sections.length?<div className="de-node-compartments">{sections.map((v,i)=><div key={v.role} data-content-role={v.role} role={v.role!=='header'&&data.editable?'button':undefined} tabIndex={v.role!=='header'&&data.editable?0:undefined} aria-label={v.role!=='header'&&data.editable?'Edit '+v.role+' for '+n.label:undefined} title={v.role!=='header'&&data.editable?'Double-click or press Enter to edit this compartment':undefined} onDoubleClick={event=>{if(v.role!=='header'&&data.editable){event.stopPropagation();data.contentEdit(n.id,v.role);}}} onKeyDown={event=>{if(v.role!=='header'&&data.editable&&['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();data.contentEdit(n.id,v.role);}}} className={'de-content-'+v.role} style={{height:v.height,borderTop:i?s.border_width+'px '+s.border_style+' '+(s.border_color||t.accent):undefined,fontWeight:v.role==='header'?s.font_weight:400}}>{v.lines.join('\n')}</div>)}</div>:<div className={"de-node-label"+(image&&n.label?" de-image-label":"")} style={external?{position:'absolute',left:external.x,top:external.y,width:external.width,maxWidth:'none',maxHeight:'none',padding:0,overflow:'visible'}:bpmnTask?{padding:'4px 6px'}:image&&n.label?{backgroundColor:s.fill||t.node}:undefined}>{n.label}</div>}{g.shape==='note'&&<span className="de-note-fold"/>}
 
@@ -995,7 +995,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
   const point=screen?api.flow.screenToFlowPosition(screen):toFlow({x:rect.left+rect.width/2,y:rect.top+rect.height/2});
   const next=clone(store.get()),world=positions(next);
   const technical=technicalKinds.includes(type);
-  const shape=technical?(['bpmn-start','bpmn-end'].includes(type)?'ellipse':['bpmn-gateway','bpmn-parallel-gateway'].includes(type)?'diamond':['uml-class','uml-component','erd-entity'].includes(type)?'rectangle':'roundrect'):type;
+  const shape=technical?(['bpmn-start','bpmn-end'].includes(type)?'ellipse':['bpmn-gateway','bpmn-parallel-gateway','bpmn-inclusive-gateway'].includes(type)?'diamond':['uml-class','uml-component','erd-entity'].includes(type)?'rectangle':'roundrect'):type;
   if(!schema.params.NodeParams.shape.choices.includes(shape))fail('Unknown palette element');
   const groups=next.nodes.filter(n=>{
    const p=world.get(key(n.id)),g=n.NodeParams;

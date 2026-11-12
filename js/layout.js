@@ -1,5 +1,64 @@
 import {clone,key,fail,validate,arrange,positions,port,edgePath,routeContext,labelMeasure,theme,confineLayoutSelection,carryMovedGroupRoutes} from './model';
 
+async function arrangeRadial(source,index,chosen,parent,fixedNodes,solverFactory){
+ const p=source.LayoutParams, selected=source.nodes.filter(n=>!chosen||chosen.has(key(n.id)));
+ if(!selected.length)return source;
+ const scope=parent(selected[0]);
+ if(selected.some(n=>parent(n)!==scope||n.NodeParams.shape==='group'))
+  fail('Radial layout requires a rooted tree of sibling shapes; select the shapes within one group');
+ const ids=new Set(selected.map(n=>key(n.id)));
+ const children=new Map([...ids].map(id=>[id,[]])), incoming=new Set(), edges=[];
+ for(const e of source.edges){
+  const a=key(e.source),b=key(e.target),insideA=ids.has(a),insideB=ids.has(b);
+  if((insideA||insideB)&&e.EdgeParams.waypoints.length)
+   fail('Radial layout would move an endpoint of an authored route; remove its waypoints first');
+  if(!insideA||!insideB)continue;
+  if(a===b||e.EdgeParams.direction!=='directed'||incoming.has(b))
+   fail('Radial layout requires one directed parent per non-root shape');
+  incoming.add(b);
+  children.get(a).push(b);
+  edges.push({id:'edge:'+key(e.id),sources:[a],targets:[b]});
+ }
+ const roots=[...ids].filter(id=>!incoming.has(id));
+ if(roots.length!==1)fail('Radial layout requires exactly one root');
+ const root=roots[0], reachable=[root];
+ for(let i=0;i<reachable.length;i++)for(const child of children.get(reachable[i]))reachable.push(child);
+ if(reachable.length!==selected.length)fail('Radial layout requires one connected tree without cycles');
+ if(fixedNodes.length&&(fixedNodes.length!==1||key(fixedNodes[0].id)!==root))
+  fail('Radial layout can fix only its root');
+ if(selected.length===1)return source;
+ if(typeof solverFactory!=='function')fail('ELK solver is unavailable');
+ const solver=solverFactory();
+ let result;
+ try{
+  result=await solver.layout({id:'__root',layoutOptions:{
+   'elk.algorithm':'radial','elk.spacing.nodeNode':String(p.gap),'elk.randomSeed':'1'
+  },children:selected.map(({id,NodeParams:{width,height}})=>({id:key(id),width,height})),edges});
+ }finally{solver.dispose?.();}
+ const placed=new Map(result.children.map(n=>[n.id,n])), rootAt=placed.get(root);
+ const original=index.get(root).NodeParams;
+ const dx=fixedNodes.length?original.x-rootAt.x:Math.min(...selected.map(n=>n.NodeParams.x));
+ const dy=fixedNodes.length?original.y-rootAt.y:Math.min(...selected.map(n=>n.NodeParams.y));
+ for(const n of selected){
+  const id=key(n.id),at=placed.get(id);
+  if(!at||!Number.isFinite(at.x)||!Number.isFinite(at.y))fail('Radial layout returned incomplete geometry');
+  if(fixedNodes.length&&id===root)continue;
+  Object.assign(n.NodeParams,{x:at.x+dx,y:at.y+dy});
+ }
+ if(fixedNodes.length){
+  const container=scope===null?null:index.get(scope).NodeParams;
+  const obstacles=source.nodes.filter(n=>parent(n)===scope&&!ids.has(key(n.id))).map(n=>n.NodeParams);
+  for(const {NodeParams:g} of selected){
+   const outside=container&&(g.x<p.padding||g.y<p.padding+p.header||
+    g.x+g.width>container.width-p.padding||g.y+g.height>container.height-p.padding);
+   const blocked=obstacles.some(o=>g.x<o.x+o.width+p.gap&&g.x+g.width+p.gap>o.x&&
+    g.y<o.y+o.height+p.gap&&g.y+g.height+p.gap>o.y);
+   if(outside||blocked)fail('Radial layout does not fit around its fixed root');
+  }
+ }else confineLayoutSelection(source,selected,new Set());
+ return validate(source);
+}
+
 // ELK is a solver, never a second diagram model or persistence authority.
 export async function arrangeGraph(document,ids=null,fixed=[],solverFactory=null){
  const source=validate(clone(document)),p=source.LayoutParams;
@@ -13,6 +72,7 @@ export async function arrangeGraph(document,ids=null,fixed=[],solverFactory=null
  if(ids===null&&fixed.length)ids=source.nodes.filter(n=>parent(n)===parent(fixedNodes[0])).map(n=>n.id);
  const chosen=ids===null?null:new Set(ids.map(key));
  if(chosen){const list=ids.map(id=>index.get(key(id)));if(list.some(n=>parent(n)!==parent(list[0])))fail('Selected layout nodes must be siblings');if(fixed.some(id=>!chosen.has(key(id))))fail('Fixed nodes must be in layout selection');}
+ if(p.algorithm==='elk-radial')return arrangeRadial(source,index,chosen,parent,fixedNodes,solverFactory);
  const direction={LR:'RIGHT',RL:'LEFT',TB:'DOWN',BT:'UP'}[p.direction],algorithm='layered';
  const options={'elk.algorithm':algorithm,'elk.direction':direction,'elk.edgeRouting':'ORTHOGONAL','elk.hierarchyHandling':'INCLUDE_CHILDREN','elk.spacing.nodeNode':String(p.gap),'elk.layered.spacing.nodeNodeBetweenLayers':String(p.rank_gap),'elk.padding':`[top=${p.padding+p.header},left=${p.padding},bottom=${p.padding},right=${p.padding}]`,'elk.randomSeed':'1','elk.layered.considerModelOrder.strategy':'NODES_AND_EDGES'};
  const nodes=new Map(),roots=[];

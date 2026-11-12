@@ -13,7 +13,7 @@ def main():
         if name=='code':c.add_argument('--language',choices=['r','python'],default='python');c.add_argument('--mode',choices=['concise','complete'],default='concise')
     for name in ['arrange','import','export']:
         c=commands.add_parser(name);c.add_argument('input');c.add_argument('output')
-        if name=='arrange':c.add_argument('--algorithm',choices=['dagre','grid','elk-layered'],default='elk-layered');c.add_argument('--direction',choices=['LR','RL','TB','BT'],default='LR')
+        if name=='arrange':c.add_argument('--algorithm',choices=['dagre','grid','elk-layered','elk-radial'],default='elk-layered');c.add_argument('--direction',choices=['LR','RL','TB','BT'],default='LR')
         else:c.add_argument('--format',required=True)
         if name=='import':c.add_argument('--page',help='Select one named VSDX page')
     args=p.parse_args()

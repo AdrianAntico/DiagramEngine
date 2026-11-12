@@ -985,6 +985,7 @@ function wrapped(text,width,size,font,weight){
 }
 export function bpmnGatewayMarker(n){
  if(n.NodeContentParams.kind==='bpmn-parallel-gateway')return 'parallel';
+ if(n.NodeContentParams.kind==='bpmn-inclusive-gateway')return 'inclusive';
  return n.NodeContentParams.kind==='bpmn-gateway'&&n.metadata.bpmn?.isMarkerVisible==='true'?'exclusive':null;
 }
 export function bpmnTaskTextOnly(n){
@@ -992,7 +993,7 @@ export function bpmnTaskTextOnly(n){
  return c.kind==='bpmn-task'&&n.metadata.bpmn?.diId!==undefined&&!c.details&&!c.footer&&!c.stereotype;
 }
 export function bpmnExternalLabel(n){
- if(!['bpmn-start','bpmn-end','bpmn-gateway','bpmn-parallel-gateway'].includes(n.NodeContentParams.kind))return null;
+ if(!['bpmn-start','bpmn-end','bpmn-gateway','bpmn-parallel-gateway','bpmn-inclusive-gateway'].includes(n.NodeContentParams.kind))return null;
  const label=n.metadata.bpmn?.label,b=label?.bounds,origin=label?.origin;
  if(!b||!origin||!n.label||![b.x,b.y,b.width,origin.x,origin.y].every(Number.isFinite)||b.width<=0)return null;
  return {x:b.x-origin.x,y:b.y-origin.y,width:b.width};
@@ -1015,7 +1016,8 @@ export function svg(d){validate(d);const routing=d.edges.some(e=>e.EdgeParams.ro
   const path=gatewayMarker==='parallel'?
    `M ${x-r} ${y} H ${x+r} M ${x} ${y-r} V ${y+r}`:
    `M ${x-r} ${y-r} L ${x+r} ${y+r} M ${x+r} ${y-r} L ${x-r} ${y+r}`;
-  shape+=`<path data-bpmn-marker="${gatewayMarker}" d="${path}" stroke="${s.border_color||t.accent}" stroke-width="2" fill="none"/>`;
+  if(gatewayMarker==='inclusive')shape+=`<circle data-bpmn-marker="inclusive" cx="${x}" cy="${y}" r="${r}" stroke="${s.border_color||t.accent}" stroke-width="2" fill="none"/>`;
+  else shape+=`<path data-bpmn-marker="${gatewayMarker}" d="${path}" stroke="${s.border_color||t.accent}" stroke-width="2" fill="none"/>`;
  }
  const image=g.shape==='image'&&n.ImageParams.src;
  if(image)shape+=`<image href="${escape(n.ImageParams.src)}" width="${g.width}" height="${g.height}" preserveAspectRatio="xMidYMid ${n.ImageParams.fit==='contain'?'meet':'slice'}"><title>${escape(n.ImageParams.alt)}</title></image>`;
@@ -1064,7 +1066,7 @@ export function stencilPaths(g,inset=1){
     S ${l+w*.13} ${b-h*.10} ${l} ${b-h*.10} Z`};
 }
 
-export function semanticNode(n){const c=n.NodeContentParams,k=c.kind,s=n.NodeParams.shape,bodies=['details','footer','stereotype'].some(v=>c[v]);if(k==='plain'&&bodies)fail('Technical content requires an explicit semantic kind');if(k!=='plain'){const wanted=['bpmn-start','bpmn-end'].includes(k)?'ellipse':['bpmn-gateway','bpmn-parallel-gateway'].includes(k)?'diamond':null;if(wanted?s!==wanted:!['rectangle','roundrect'].includes(s))fail('Semantic kind is incompatible with node shape');if(wanted&&bodies)fail('Event and gateway bodies cannot contain compartments');if(['bpmn-start','bpmn-end'].includes(k)&&n.NodeParams.width!==n.NodeParams.height)fail('BPMN events require equal width and height');}}
+export function semanticNode(n){const c=n.NodeContentParams,k=c.kind,s=n.NodeParams.shape,bodies=['details','footer','stereotype'].some(v=>c[v]);if(k==='plain'&&bodies)fail('Technical content requires an explicit semantic kind');if(k!=='plain'){const wanted=['bpmn-start','bpmn-end'].includes(k)?'ellipse':['bpmn-gateway','bpmn-parallel-gateway','bpmn-inclusive-gateway'].includes(k)?'diamond':null;if(wanted?s!==wanted:!['rectangle','roundrect'].includes(s))fail('Semantic kind is incompatible with node shape');if(wanted&&bodies)fail('Event and gateway bodies cannot contain compartments');if(['bpmn-start','bpmn-end'].includes(k)&&n.NodeParams.width!==n.NodeParams.height)fail('BPMN events require equal width and height');}}
 export function semanticEdges(d){const starts=new Set(),ends=new Set();for(const n of d.nodes){const k=n.NodeContentParams.kind;if(k==='bpmn-start')starts.add(key(n.id));else if(k==='bpmn-end')ends.add(key(n.id));}if(!starts.size&&!ends.size)return;for(const e of d.edges){const a=key(e.source),b=key(e.target);if(ends.has(a)||starts.has(b)||(starts.has(a)||ends.has(b))&&e.EdgeParams.direction!=='directed')fail('BPMN end cannot have outgoing links; start cannot have incoming links');}}
 
 export function contentSections(n,t){const c=n.NodeContentParams;if(bpmnTaskTextOnly(n)||!['uml-class','uml-component','erd-entity','service','bpmn-task'].includes(c.kind))return [];const size=n.NodeStyleParams.font_size,font=n.NodeStyleParams.font_family||t.font,w=n.NodeParams.width-24,values=[['header',contentHeader(c,n.label)],...['details','footer'].filter(k=>c[k]).map(k=>[k,c[k]])];let y=0;return values.map(([role,text])=>{const lines=typeof document==='undefined'?text.split('\n'):wrapped(text,w,size,font,role==='header'?n.NodeStyleParams.font_weight:400),height=Math.max(role==='header'?40:0,lines.length*size*1.4+16),v={role,text,lines,y,height};y+=height;return v;});}

@@ -111,8 +111,9 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         src=n['ImageParams']['src']
         backing=(s['fill'] or theme['node']) if src and g['shape']=='image' else None
         label=n['label']
-        if n['NodeContentParams']['kind']=='bpmn-parallel-gateway':
-            label='+'+('\n'+label if label else '')
+        marker={'bpmn-parallel-gateway':'+','bpmn-inclusive-gateway':'\u25cb'}.get(n['NodeContentParams']['kind'])
+        if marker:
+            label=marker+('\n'+label if label else '')
         text=_text(label,s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600,group,s['opacity'],highlight=backing)
         result='<p:sp>'+_nv('sp',id,name,json.dumps(n['id'],ensure_ascii=True))+'<p:spPr>'+props+'</p:spPr>'+text+'</p:sp>'
         sections=_sections(n)

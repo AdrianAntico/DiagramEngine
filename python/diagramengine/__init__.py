@@ -85,7 +85,7 @@ def Node(id,label='',NodeParams=None,NodeStyleParams=None,ImageParams=None,NodeC
     _id(id)
     if type(label) is not str:_fail('Node label must be text')
     if NodeParams is None and NodeContentParams is not None:
-        c=_config(NodeContentParams,'NodeContentParams');shape={'bpmn-start':'ellipse','bpmn-end':'ellipse','bpmn-gateway':'diamond','bpmn-parallel-gateway':'diamond'}.get(c['kind'],'rectangle' if c['kind'] in ('uml-class','uml-component','erd-entity') else 'roundrect')
+        c=_config(NodeContentParams,'NodeContentParams');shape={'bpmn-start':'ellipse','bpmn-end':'ellipse','bpmn-gateway':'diamond','bpmn-parallel-gateway':'diamond','bpmn-inclusive-gateway':'diamond'}.get(c['kind'],'rectangle' if c['kind'] in ('uml-class','uml-component','erd-entity') else 'roundrect')
         if c['kind']!='plain':
             style=_config(NodeStyleParams if NodeStyleParams is not None else globals()['NodeStyleParams'](),'NodeStyleParams');size=style['font_size']
             texts=[('header',_content_header(c,label))]+[(k,c[k]) for k in ('details','footer') if c[k]]
@@ -516,7 +516,8 @@ def Align(document, ids: list[str | int] | tuple[str | int, ...],
 def Arrange(document, ids=None, fixed=(), LayoutParams=None, node="node", timeout=60):
     """Explicit compound/Dagre/grid layout; return a detached native diagram.
 
-    elk-layered includes nested groups and cross-hierarchy connections. Selected
+    elk-layered includes nested groups and cross-hierarchy connections.
+    elk-radial arranges a directed tree of sibling shapes around its root. Selected
     and fixed IDs must be siblings. Node.js18+ is needed only for host Arrange.
     Save/Open never arrange. Browser Layout runs the same solver directly.
     """
@@ -644,7 +645,7 @@ def _semantic_node(n):
     c=n['NodeContentParams'];kind=c['kind'];shape=n['NodeParams']['shape']
     if kind=='plain' and any(c[k] for k in ['details','footer','stereotype']):_fail('Technical content requires an explicit semantic kind')
     if kind!='plain':
-        wanted='ellipse' if kind in ('bpmn-start','bpmn-end') else 'diamond' if kind in ('bpmn-gateway','bpmn-parallel-gateway') else None
+        wanted='ellipse' if kind in ('bpmn-start','bpmn-end') else 'diamond' if kind in ('bpmn-gateway','bpmn-parallel-gateway','bpmn-inclusive-gateway') else None
         if wanted and shape!=wanted or not wanted and shape not in ('rectangle','roundrect'):_fail('Semantic kind is incompatible with node shape')
         if wanted and any(c[k] for k in ['details','footer','stereotype']):_fail('Event and gateway bodies cannot contain compartments')
         if kind in ('bpmn-start','bpmn-end') and n['NodeParams']['width']!=n['NodeParams']['height']:_fail('BPMN events require equal width and height')

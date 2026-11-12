@@ -10,11 +10,14 @@ const namespaces={
 };
 const types={
  startEvent:['ellipse','bpmn-start'],endEvent:['ellipse','bpmn-end'],
- exclusiveGateway:['diamond','bpmn-gateway'],parallelGateway:['diamond','bpmn-parallel-gateway'],task:['roundrect','bpmn-task'],
+ exclusiveGateway:['diamond','bpmn-gateway'],parallelGateway:['diamond','bpmn-parallel-gateway'],
+ inclusiveGateway:['diamond','bpmn-inclusive-gateway'],task:['roundrect','bpmn-task'],
  userTask:['roundrect','bpmn-task'],manualTask:['roundrect','bpmn-task'],
  serviceTask:['roundrect','bpmn-task'],lane:['group','plain'],participant:['group','plain']
 };
-const fromKind={'bpmn-start':'startEvent','bpmn-end':'endEvent','bpmn-gateway':'exclusiveGateway','bpmn-parallel-gateway':'parallelGateway','bpmn-task':'task'};
+const fromKind={'bpmn-start':'startEvent','bpmn-end':'endEvent','bpmn-gateway':'exclusiveGateway','bpmn-parallel-gateway':'parallelGateway','bpmn-inclusive-gateway':'inclusiveGateway','bpmn-task':'task'};
+const gateways=['exclusiveGateway','parallelGateway','inclusiveGateway'];
+const conditionalSources=['exclusiveGateway','inclusiveGateway','task','userTask','manualTask','serviceTask'];
 const refusal=message=>fail('BPMN: '+message);
 const identifier=value=>{
  if(typeof value!=='string'||!/^[A-Za-z_][A-Za-z0-9_.-]{0,95}$/.test(value))refusal('Expected a portable XML identity: '+String(value));
@@ -162,7 +165,7 @@ function structure(d){
   counts.get(a.id).outgoing.push(e.id);
   counts.get(b.id).incoming.push(e.id);
   const condition=e.metadata.bpmn?.condition;
-  if(condition!==undefined&&(typeof condition!=='string'||!condition.trim()||!['exclusiveGateway','task','userTask','manualTask','serviceTask'].includes(nodeType(a))))
+  if(condition!==undefined&&(typeof condition!=='string'||!condition.trim()||!conditionalSources.includes(nodeType(a))))
    refusal('Invalid condition on '+e.id);
  }
  const starts=[],ends=[];
@@ -173,7 +176,7 @@ function structure(d){
   if(type==='startEvent'){starts.push(n.id);if(incoming.length||!outgoing.length)refusal('Dangling or invalid start event '+n.id);}
   else if(type==='endEvent'){ends.push(n.id);if(!incoming.length||outgoing.length)refusal('Dangling or invalid end event '+n.id);}
   else if(!incoming.length||!outgoing.length)refusal('Missing incoming or outgoing sequence flow at '+n.id);
-  if(type==='exclusiveGateway'||type==='parallelGateway'){
+  if(gateways.includes(type)){
    const direction=n.metadata.bpmn?.gatewayDirection??'Unspecified';
    if(incoming.length===1&&outgoing.length===1||
       direction==='Converging'&&(incoming.length<2||outgoing.length!==1)||
@@ -182,7 +185,7 @@ function structure(d){
       !['Unspecified','Converging','Diverging','Mixed'].includes(direction))
     refusal(type+' relationships do not match its direction at '+n.id);
   }
-  if(def!==undefined&&(!['exclusiveGateway','task','userTask','manualTask','serviceTask'].includes(type)||
+  if(def!==undefined&&(!conditionalSources.includes(type)||
      !outgoing.includes(def)||edges.get(def)?.metadata.bpmn?.condition!==undefined))
    refusal('Invalid default flow at '+n.id);
  }
@@ -305,7 +308,7 @@ export function importBpmn(text,d){
   if(doc!==undefined)node.metadata.bpmn.documentation=doc;
   if(item.attrs.default!==undefined)node.metadata.bpmn.defaultFlow=identifier(item.attrs.default);
   if(item.attrs.gatewayDirection!==undefined){
-   if(!['exclusiveGateway','parallelGateway'].includes(type)||!['Unspecified','Converging','Diverging','Mixed'].includes(item.attrs.gatewayDirection))
+   if(!gateways.includes(type)||!['Unspecified','Converging','Diverging','Mixed'].includes(item.attrs.gatewayDirection))
     refusal('Invalid gateway direction on '+id);
    node.metadata.bpmn.gatewayDirection=item.attrs.gatewayDirection;
   }
