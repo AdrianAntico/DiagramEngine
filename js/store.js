@@ -12,7 +12,7 @@ export function makeStore(root,initial,initialMode){let doc=typeof initial==='st
   const nodes=keep(selection.nodes,previous.nodes,next.nodes),edges=keep(selection.edges,previous.edges,next.edges);
   if(nodes!==selection.nodes||edges!==selection.edges)selection={nodes,edges};
  };
- function commit(next,reason='update',before=doc,record=true){check();next=immutableSnapshot(next,doc);if(equalNative(before,next))return {status:'unchanged',revision};
+ function commit(next,reason='update',before=doc,record=true){check();next=immutableSnapshot(next,doc);if(reason!=='open'&&root.hasAttribute('data-de-page')&&key(next.id)!==key(doc.id))fail('Page identities are fixed within a document');if(equalNative(before,next))return {status:'unchanged',revision};
   if(record){undo.push(immutableSnapshot(before));if(undo.length>64)undo.shift();redo=[];}
   if(mode==='reader'&&!equalNative(next.ViewportParams,doc.ViewportParams))viewport=clone(next.ViewportParams);
   retainSelection(doc,next);doc=next;revision++;status=reason+' / revision '+revision;publish();emit(reason);return {status:'model_applied',revision};
@@ -21,7 +21,13 @@ export function makeStore(root,initial,initialMode){let doc=typeof initial==='st
  say:message=>{if(!dead){status=message;publish();}},select:(nodes=[],edges=[])=>{check();const value={nodes:[...nodes],edges:[...edges]};if(JSON.stringify(value)!==JSON.stringify(selection)){selection=value;publish();root.dispatchEvent(new CustomEvent("diagramengine:selection",{bubbles:true,detail:{id:doc.id,nodes:clone(nodes),edges:clone(edges)}}));}},
  live:next=>{check();doc=immutableSnapshot(next,doc);publish();},
  history:direction=>{check();const from=direction==='undo'?undo:redo,to=direction==='undo'?redo:undo;if(!from.length)return;to.push(doc);const next=from.pop();retainSelection(doc,next);doc=next;revision++;status=direction+' / revision '+revision;publish();emit(direction);},
- open:value=>{check();const next=typeof value==='string'?parseSnapshot(value,doc):immutableSnapshot(value,doc);viewport=clone(next.ViewportParams);undo=[];redo=[];selection={nodes:[],edges:[]};const result=commit(next,'open',doc,false);if(result.status==='unchanged')publish();return result;},
+ pageTitle:title=>{
+  check();
+  const withTitle=value=>immutableSnapshot({...value,title},value);
+  undo=undo.map(withTitle);redo=redo.map(withTitle);
+  return commit(withTitle(doc),'rename page',doc,false);
+ },
+ open:(value,switchPage=false)=>{check();const next=typeof value==='string'?parseSnapshot(value,doc):immutableSnapshot(value,doc);if(!switchPage&&root.hasAttribute('data-de-page')&&key(next.id)!==key(doc.id))fail('Use Open document to replace pages, or open the diagram separately');viewport=clone(next.ViewportParams);undo=[];redo=[];selection={nodes:[],edges:[]};const result=commit(next,'open',doc,false);if(result.status==='unchanged')publish();return result;},
  destroy:()=>{dead=true;listeners.clear();doc=null;snapshot=null;undo=[];redo=[];selection=null;viewport=null;},inspect:()=>{check();return {revision,document:clone(doc),selection:clone(selection),history:{undo:undo.length,redo:redo.length},mode,viewport:clone(mode==='reader'?viewport:doc.ViewportParams),state:'native retained diagram; change events acknowledge model, not compositor paint'};}};
  publish();return store;
 }

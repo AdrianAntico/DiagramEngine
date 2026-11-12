@@ -106,11 +106,12 @@ async function png(doc){if(doc.nodes.some(n=>n.ImageParams.src.startsWith('https
 const Shape=({g,s,t})=>{const attrs={fill:s.fill||t.node,stroke:s.border_color||t.accent,strokeWidth:s.border_width,strokeDasharray:s.border_style==='dashed'?'7 5':s.border_style==='dotted'?'2 4':undefined};const stencil=stencilPaths(g,s.border_width/2);return <svg className="de-node-shape" viewBox={`0 0 ${g.width} ${g.height}`} preserveAspectRatio="none" aria-hidden="true">{stencil?<><path data-stencil={g.shape} d={stencil.body} {...attrs}/>{stencil.detail&&<path d={stencil.detail} {...attrs} fill="none"/>}</>:g.shape==='ellipse'?<ellipse cx={g.width/2} cy={g.height/2} rx={g.width/2-s.border_width/2} ry={g.height/2-s.border_width/2} {...attrs}/>:g.shape==='diamond'?<polygon points={`${g.width/2},1 ${g.width-1},${g.height/2} ${g.width/2},${g.height-1} 1,${g.height/2}`} {...attrs}/>:<rect x={s.border_width/2} y={s.border_width/2} width={g.width-s.border_width} height={g.height-s.border_width} rx={g.shape==='roundrect'?s.radius:g.shape==='note'?Math.min(s.radius,3):0} {...attrs}/>}</svg>;};
 
 function PaletteStencil({shape}){
- const {body,detail}=stencilPaths({shape,width:36,height:22},2);
+ const {body,detail}=stencilPaths({shape,width:36,height:22,vertices:starterVertices},2);
  return <><path d={body}/>{detail&&<path d={detail} fill="none"/>}</>;
 }
 
-const technicalKinds=schema.params.NodeContentParams.kind.choices.filter(v=>v!=='plain'),elementName=v=>({'uml-class':'UML class','uml-component':'UML component','erd-entity':'ERD entity','bpmn-start':'BPMN start','bpmn-end':'BPMN end','bpmn-timer-catch':'BPMN timer catch event','bpmn-gateway':'BPMN exclusive gateway','bpmn-parallel-gateway':'BPMN parallel gateway','bpmn-inclusive-gateway':'BPMN inclusive gateway','bpmn-task':'BPMN task',service:'Service',terminator:'Start / end','input-output':'Data input / output',subprocess:'Predefined process','internal-storage':'Internal storage',preparation:'Preparation','off-page':'Off-page connector',cloud:'Cloud','manual-input':'Manual input','manual-operation':'Manual operation'}[v]||v);
+const starterVertices=[[.16,0],[.84,0],[1,.5],[.84,1],[.16,1],[0,.5]];
+const technicalKinds=schema.params.NodeContentParams.kind.choices.filter(v=>v!=='plain'),elementName=v=>({polygon:'Custom polygon','uml-class':'UML class','uml-component':'UML component','erd-entity':'ERD entity','bpmn-start':'BPMN start','bpmn-end':'BPMN end','bpmn-timer-catch':'BPMN timer catch event','bpmn-gateway':'BPMN exclusive gateway','bpmn-parallel-gateway':'BPMN parallel gateway','bpmn-inclusive-gateway':'BPMN inclusive gateway','bpmn-task':'BPMN task',service:'Service',terminator:'Start / end','input-output':'Data input / output',subprocess:'Predefined process','internal-storage':'Internal storage',preparation:'Preparation','off-page':'Off-page connector',cloud:'Cloud','manual-input':'Manual input','manual-operation':'Manual operation'}[v]||v);
 
 const paletteKinds=[...schema.params.NodeParams.shape.choices,...technicalKinds];
 const paletteNames=new Map(paletteKinds.map(type=>[type,(type+' '+elementName(type)).toLowerCase()]));
@@ -244,7 +245,7 @@ async function measureDestination(canvas,nodes,view,direction,current,radial){
 
 function ContourHandleSync({id,g,ports,direction}){
  const refresh=useUpdateNodeInternals();
- useLayoutEffect(()=>{refresh(id);},[id,g.shape,g.width,g.height,ports,direction,refresh]);
+ useLayoutEffect(()=>{refresh(id);},[id,g.shape,g.width,g.height,g.vertices,ports,direction,refresh]);
  useLayoutEffect(()=>()=>refresh(id),[id,refresh]);
  return null;
 }
@@ -342,6 +343,8 @@ function Field({name,spec,value,onChange,doc,element}){const label=name.replaceA
 
  else if(spec.type==='id')control=<select aria-label={name} value={value===null?'':key(value)} onChange={e=>onChange(e.target.value===''?null:doc.nodes.find(n=>key(n.id)===e.target.value).id)}><option value="">None</option>{doc.nodes.filter(n=>n.NodeParams.shape==='group').map(n=><option key={key(n.id)} value={key(n.id)}>{n.label||String(n.id)} ({typeof n.id})</option>)}</select>;
 
+ else if(name==='vertices')control=<textarea aria-label="Polygon vertices" value={Array.isArray(value)?JSON.stringify(value):value} onChange={e=>onChange(e.target.value)}/>;
+
  else if(['details','footer'].includes(name))control=<textarea aria-label={name} value={value} onChange={e=>onChange(e.target.value)}/>;
 
  else if(spec.type==='boolean')control=<input aria-label={name} type="checkbox" checked={!!value} onChange={e=>onChange(e.target.checked)}/>;
@@ -356,7 +359,7 @@ function Field({name,spec,value,onChange,doc,element}){const label=name.replaceA
 
 }
 
-function Params({name,value,set,doc,element,excludePorts=false}){return <details className="de-param" open={name==='NodeParams'||name==='EdgeParams'||name==='NodeContentParams'&&value.kind!=='plain'}><summary>{name}</summary>{Object.entries(schema.params[name]).filter(([k,s])=>s.type!=='points'&&!(excludePorts&&['source_port','target_port'].includes(k))).map(([k,s])=><Field key={k} name={k} spec={s} value={value[k]} doc={doc} element={element} onChange={v=>set({...value,[k]:v})}/>)}</details>;}
+function Params({name,value,set,doc,element,excludePorts=false}){return <details className="de-param" open={name==='NodeParams'||name==='EdgeParams'||name==='NodeContentParams'&&value.kind!=='plain'}><summary>{name}</summary>{Object.entries(schema.params[name]).filter(([k,s])=>(s.type!=='points'||k==='vertices'&&value.shape==='polygon')&&!(excludePorts&&['source_port','target_port'].includes(k))).map(([k,s])=><Field key={k} name={k} spec={s} value={value[k]} doc={doc} element={element} onChange={v=>set(k==='shape'&&name==='NodeParams'?{...value,shape:v,vertices:v==='polygon'?starterVertices:[]}:{...value,[k]:v})}/>)}</details>;}
 
 function SelectionInspector({store,setActive}){
 
@@ -438,7 +441,9 @@ function Inspector({store,active,setActive}){const state=useSyncExternalStore(st
   setDirty(true);
  };
  const changesSize=kind==='node' &&(draft.NodeParams.width!==current.NodeParams.width||draft.NodeParams.height!==current.NodeParams.height);
- const apply=(makeRoom=false)=>{try{if(attachmentPending)fail('Choose an attachment for each changed endpoint');if(base!==store.getRevision())fail('Properties changed while editing. Reload before applying.');const document=store.get(),value=clone(draft);let next;value.metadata=parseData(meta);if(!value.metadata||Array.isArray(value.metadata))fail('Metadata is a JSON object');if(!identity.trim())fail('Identity cannot be empty');const newId=idType==='number'?Number(identity):identity;
+ const apply=(makeRoom=false)=>{try{if(attachmentPending)fail('Choose an attachment for each changed endpoint');if(base!==store.getRevision())fail('Properties changed while editing. Reload before applying.');const document=store.get(),value=clone(draft);let next;
+ if(kind==='node'&&typeof value.NodeParams.vertices==='string')value.NodeParams.vertices=parseData(value.NodeParams.vertices);
+ value.metadata=parseData(meta);if(!value.metadata||Array.isArray(value.metadata))fail('Metadata is a JSON object');if(!identity.trim())fail('Identity cannot be empty');const newId=idType==='number'?Number(identity):identity;
 
  if(makeRoom){
   const {width,height}=value.NodeParams;
@@ -1174,13 +1179,38 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
   componentDialog.current?.close();
   store.say('Inserted component '+section.title+' with '+section.nodes.length+' nodes');
  };
+ const polygonComponent=source=>{
+  if(source.length>16000)fail('SVG polygon file exceeds 16,000 characters');
+  const svg=new DOMParser().parseFromString(source,'image/svg+xml');
+  const root=svg.documentElement,polygon=root.firstElementChild;
+  const namespace='http://www.w3.org/2000/svg';
+  if(svg.doctype||root.localName!=='svg'||root.namespaceURI!==namespace||
+     root.children.length!==1||polygon.localName!=='polygon'||polygon.namespaceURI!==namespace||
+     polygon.children.length||[...root.attributes].some(a=>!['xmlns','viewBox','width','height'].includes(a.name))||
+     [...polygon.attributes].some(a=>a.name!=='points'))
+   fail('Import a plain SVG with one polygon; transforms, styles, scripts and other elements are unsupported');
+  const text=polygon.getAttribute('points')?.trim();
+  const values=text?.split(/[\s,]+/).map(Number)??[];
+  if(values.length<6||values.length>128||values.length%2||!values.every(Number.isFinite))
+   fail('SVG polygon requires 3 to 64 finite coordinate pairs');
+  const xs=values.filter((_,i)=>i%2===0),ys=values.filter((_,i)=>i%2===1);
+  const left=Math.min(...xs),top=Math.min(...ys),width=Math.max(...xs)-left,height=Math.max(...ys)-top;
+  if(!Number.isFinite(width)||!Number.isFinite(height)||!width||!height)fail('SVG polygon needs finite, nonzero bounds');
+  const n=newNode(uuid('node'),'Imported polygon',0,0,'polygon');
+  const scale=240/Math.max(width,height);
+  Object.assign(n.NodeParams,{width:Math.max(36,width*scale),height:Math.max(30,height*scale),
+   vertices:xs.map((x,i)=>[(x-left)/width,(ys[i]-top)/height])});
+  return {...store.get(),title:'Imported polygon',nodes:[n],edges:[]};
+ };
  const insertComponent=async event=>{
   const input=event.currentTarget,source=input.files[0],revision=store.getRevision();
   const point=componentPoint.current;
   input.value='';componentPoint.current=null;
   if(!source)return;
   try{
-   const section=parseJSON(await source.text());
+   if(/\.svg$/i.test(source.name)&&source.size>16000)fail('SVG polygon file exceeds 16,000 bytes');
+   const text=await source.text();
+   const section=/\.svg$/i.test(source.name)?polygonComponent(text):parseJSON(text);
    if(store.getRevision()!==revision)fail('Diagram changed while reading the component; insert again');
    insertComponentSection(section,point);
   }catch(error){store.say(error.message);}
@@ -1606,11 +1636,11 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
    <label className="de-component-name"><span>Component name</span><input value={componentName}
     maxLength={120} placeholder="e.g. Review and approval" onChange={event=>setComponentName(event.target.value)}/></label>
    <button disabled={!selectedNodes.length||!componentName.trim()} onClick={saveComponent}>Save selection as component</button>
-   <button disabled={!editable} onClick={()=>chooseComponent()}>Insert component</button>
+   <button disabled={!editable} onClick={()=>chooseComponent()}>Insert component or SVG polygon</button>
    <ComponentLibrary editable={editable} insert={section=>run(()=>insertComponentSection(section))}/>
    <output>{state.status}</output>
   </div>
-  <input ref={componentFile} type="file" accept=".json,application/json" aria-label="Insert component file" hidden onChange={insertComponent}/>
+  <input ref={componentFile} type="file" accept=".json,.svg,application/json,image/svg+xml" aria-label="Insert component file" hidden onChange={insertComponent}/>
  </dialog>}
  {!reader&&<input ref={file} type="file" accept=".json,.mmd,.mermaid,.dot,.drawio,.xml,.vsdx,.bpmn,application/json"
   aria-label="Open diagram file" hidden onChange={async event=>{
@@ -1805,6 +1835,8 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
   return result;
  },Mode:value=>{let result;flushSync(()=>{result=store.mode(value);});return result;},engineId:scope,flow:null,ValidateBpmn:()=>validateBpmn(store.get()),Inspect:()=>({...store.inspect(),engineId:scope}),Routing:()=>{const d=store.get(),c=routeContext(d),w=positions(d);return d.edges.filter(e=>e.EdgeParams.routing==='orthogonal').map(e=>{const from=c.index.get(key(e.source)),to=c.index.get(key(e.target)),r=edgePath(e,...edgePorts(e,from,w.get(key(from.id)),to,w.get(key(to.id)),d.LayoutParams),key(from.id)===key(to.id),c);return{id:e.id,collisions:r[3]?.collisions??null,path:r[0],selfLoop:key(from.id)===key(to.id)};});},Update:(patch,expectedRevision=null)=>{if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');let result;flushSync(()=>{result=store.commit(update(store.get(),patch),'update');});return result;},Rename:(target,value,kind='node')=>{editable();let result;flushSync(()=>{result=store.commit(rename(store.get(),target,value,kind),'rename');});return result;},Import:async(text,format,preserve=true,page=null)=>{editable();if(typeof preserve!=='boolean')fail('preserve must be boolean');if(page!==null&&format!=='vsdx')fail('page applies only to VSDX import');const revision=store.getRevision(),next=format==='vsdx'?importVsdx(text,page):await importInterchange(text,format,preserve);editable();if(destroyed||store.getRevision()!==revision)fail('Stale import result; inspect and retry');let result;flushSync(()=>{result=store.open(next);});return result;},Open:value=>{let result;flushSync(()=>{result=store.open(value);});return result;},Select:(nodes=[],edges=[])=>{for(const id of nodes)if(!store.get().nodes.some(n=>key(n.id)===key(id)))fail('Unknown selected node');for(const id of edges)if(!store.get().edges.some(n=>key(n.id)===key(id)))fail('Unknown selected edge');flushSync(()=>store.select(nodes,edges));},_layoutRunning:()=>layoutJobs.size>0,CancelLayout:cancelLayout,Layout:(ids=null,fixed=[])=>{editable();if(layoutJobs.size)fail('A compound layout is already running for this diagram');if(!store.get().LayoutParams.algorithm.startsWith('elk-'))return store.commit(arrange(store.get(),ids,fixed),'layout');return layout(ids,fixed);},FitLabels:(ids=null)=>{editable();return store.commit(fitLabels(store.get(),ids),'fit labels');},FitContainers:(ids=null)=>{editable();return store.commit(fitContainers(store.get(),ids),'fit containers');},Copy:(ids=store.snapshot().selection.nodes)=>{const fragment=copyFragment(store.get(),ids);api._clipboard=clone(fragment);return fragment;},Paste:(fragment=null,point=null)=>{editable();const value=fragment||api._clipboard;if(!value)fail('Copy nodes before pasting');const pasted=pasteFragment(store.get(),value,point);const result=store.commit(pasted.document,'paste');store.select(pasted.ids);return result;},Group:(ids,id,label)=>{editable();return store.commit(group(store.get(),ids,id,label),'group');},Ungroup:ids=>{editable();return store.commit(ungroup(store.get(),ids),'ungroup');},Align:(ids,mode)=>{editable();return store.commit(align(store.get(),ids,mode),'align');},Undo:()=>{editable();return store.history('undo');},Redo:()=>{editable();return store.history('redo');},Save:()=>clone(store.get()),Code:(language='python',mode='concise')=>code(store.get(),language,mode),Destroy:()=>{if(destroyed)return;for(const job of [...layoutJobs])job.dispose();const state={id:store.get().id,revision:store.getRevision()};react.unmount();store.destroy();retireHandle(api);root.replaceChildren();delete root.diagramEngine;for(const a of [...root.attributes])root.removeAttribute(a.name);for(const [k,v]of attrs)root.setAttribute(k,v);destroyed=true;root.dispatchEvent(new CustomEvent('diagramengine:destroy',{detail:state,bubbles:true}));}};
 
+ api._openPage=value=>flushSync(()=>store.open(value,true));
+ api._setPageTitle=title=>flushSync(()=>store.pageTitle(title));
  root.diagramEngine=api;flushSync(()=>react.render(<ReactFlowProvider><App store={store} api={api} scope={scope}/></ReactFlowProvider>));return api;
 
 }
@@ -1835,7 +1867,8 @@ export function mountDocument(root,payload,{mode='author'}={}){
  status.setAttribute('role','status');
  field.append(pages);
  bar.append(heading,field);
- const controls=new Map();
+ const controls=new Map(),undo=[],redo=[];
+ const location=id=>book.pages.findIndex(p=>key(p.id)===key(id));
  const capture=()=>{
   const page=editor.Save();
   if(book.pages.some((other,i)=>i!==index&&key(other.id)===key(page.id)))
@@ -1850,14 +1883,49 @@ export function mountDocument(root,payload,{mode='author'}={}){
    controls.get('Move page earlier').disabled=index===0;
    controls.get('Move page later').disabled=index===book.pages.length-1;
    controls.get('Delete page').disabled=book.pages.length===1;
+   controls.get('Undo page action').disabled=!undo.length;
+   controls.get('Redo page action').disabled=!redo.length;
   }
  };
- const openPage=i=>{editor.Open(book.pages[i]);index=i;refresh();};
- const move=delta=>{
+ const openPage=i=>{if(key(editor.Save().id)!==key(book.pages[i].id))editor._openPage(book.pages[i]);index=i;refresh();};
+ const transact=(label,forward,backward)=>{
   capture();
-  const destination=index+delta;
-  [book.pages[index],book.pages[destination]]=[book.pages[destination],book.pages[index]];
-  index=destination;refresh();
+  forward();
+  undo.push({label,forward,backward});
+  if(undo.length>64)undo.shift();
+  redo.length=0;
+  refresh();
+  status.textContent=label;
+ };
+ const history=(from,to,reverse)=>{
+  const action=from.at(-1);
+  if(!action)return;
+  capture();
+  (reverse?action.backward:action.forward)();
+  from.pop();to.push(action);
+  refresh();
+  status.textContent=(reverse?'Undid: ':'Redid: ')+action.label;
+  if(root.ownerDocument.activeElement?.disabled)pages.focus();
+ };
+ const insert=page=>{
+  const previous=book.pages[index].id,position=index+1;
+  transact('Insert page',()=>{
+   book.pages.splice(position,0,page);
+   openPage(position);
+  },()=>{
+   page=book.pages.splice(location(page.id),1)[0];
+   openPage(location(previous));
+  });
+ };
+ const move=delta=>{
+  const id=editor.Save().id;
+  const swap=step=>{
+   const origin=location(id),destination=origin+step;
+   const active=book.pages[index].id;
+   [book.pages[origin],book.pages[destination]]=[book.pages[destination],book.pages[origin]];
+   index=location(active);
+  };
+  transact('Reorder page',()=>swap(delta),()=>swap(-delta));
  };
  const run=fn=>{try{status.textContent='';fn();}catch(error){status.textContent=error.message;pages.selectedIndex=index;}};
  const button=(label,action)=>{
@@ -1873,9 +1941,8 @@ export function mountDocument(root,payload,{mode='author'}={}){
    capture();
    const current=book.pages[index],viewport=defaults('ViewportParams');
    viewport.zoom=Math.min(current.InteractionParams.max_zoom,Math.max(current.InteractionParams.min_zoom,viewport.zoom));
-   book.pages.splice(index+1,0,{...clone(current),id:uuid('page'),title:'Untitled page',
+   insert({...current,id:uuid('page'),title:'Untitled page',
     nodes:[],edges:[],metadata:{},ViewportParams:viewport});
-   openPage(index+1);
   });
   const confirm=make('dialog'),form=make('form'),prompt=make('label'),name=make('input');
   const cancel=make('button','Cancel'),apply=make('button');
@@ -1903,27 +1970,53 @@ export function mountDocument(root,payload,{mode='author'}={}){
   name.addEventListener('input',()=>name.setCustomValidity(''));
   confirm.addEventListener('close',()=>name.setCustomValidity(''));
   form.append(prompt,cancel,apply);
+  confirm.addEventListener('keydown',event=>{
+   if(event.key!=='Tab')return;
+   const first=name.hidden?cancel:name;
+   if(event.shiftKey?root.ownerDocument.activeElement===first:root.ownerDocument.activeElement===apply){
+    event.preventDefault();
+    (event.shiftKey?apply:first).focus();
+   }
+  });
   confirm.append(form);
   bar.append(confirm);
   button('Rename page',()=>ask('Page name',editor.Save().title,title=>{
-   editor.Update({title});capture();refresh();
+   const page=editor.Save();
+   if(page.title===title)return;
+   const setName=value=>{
+    const at=location(page.id);
+    book.pages[at]={...book.pages[at],title:value};
+    if(at===index)editor._setPageTitle(value);
+   };
+   transact('Rename page',()=>setName(title),()=>setName(page.title));
   }));
   button('Duplicate page',()=>{
    capture();
    const page=clone(book.pages[index]);
-   book.pages.splice(index+1,0,{...page,id:uuid('page'),title:page.title+' copy'});
-   openPage(index+1);
+   insert({...page,id:uuid('page'),title:page.title+' copy'});
   });
   button('Move page earlier',()=>move(-1));
   button('Move page later',()=>move(1));
   button('Delete page',()=>ask('Delete this page from the document?',undefined,()=>{
-   book.pages.splice(index,1);
-   openPage(Math.min(index,book.pages.length-1));
+   const position=index;
+   let removed;
+   transact('Delete page',()=>{
+    const active=book.pages[index].id;
+    removed=book.pages.splice(position,1)[0];
+    if(key(active)===key(removed.id))openPage(Math.min(position,book.pages.length-1));
+    else index=location(active);
+   },()=>{
+    book.pages.splice(position,0,removed);
+    openPage(position);
+   });
   }));
+  button('Undo page action',()=>history(undo,redo,true));
+  button('Redo page action',()=>history(redo,undo,false));
   const input=make('input');
   input.type='file';
   input.accept='.json,application/json';
   input.hidden=true;
+  input.setAttribute('aria-label','Open document file');
   input.addEventListener('change',async()=>{
    try{
     const file=input.files[0];if(!file)return;
@@ -1932,7 +2025,7 @@ export function mountDocument(root,payload,{mode='author'}={}){
     if(destroyed||request!==opening)return;
     if(current!==book||page!==index||revision!==editor.Inspect().revision)
      fail('The document changed while opening. Choose the file again.');
-    editor.Open(next.pages[0]);book=next;index=0;refresh();status.textContent='Document opened';
+    editor._openPage(next.pages[0]);book=next;index=0;undo.length=0;redo.length=0;refresh();status.textContent='Document opened';
    }catch(error){status.textContent=error.message;}
    finally{input.value='';}
   });

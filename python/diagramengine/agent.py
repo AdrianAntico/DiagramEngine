@@ -42,7 +42,7 @@ def server(workspace):
             if spec.get('nullable'):typ=typ|None
             bounds={k:spec[v] for k,v in [('ge','min'),('le','max')] if v in spec}
             if spec['type']=='points':
-                bounds.update(max_length=spec['max_items'],description='Ordered [x, y] pairs in diagram coordinates. Empty restores automatic routing.')
+                bounds.update(max_length=spec['max_items'],description=('Ordered [x, y] polygon vertices in the unit square.' if key=='vertices' else 'Ordered [x, y] pairs in diagram coordinates. Empty restores automatic routing.'))
             values[key]=(typ,Field(... if (spec.get('required') or name=='Port' and key=='id') else spec.get('default'),**bounds))
         models[name]=create_model(name+'Input',__config__=ConfigDict(extra='forbid',strict=True),**values)
     def native_call(function,*args,**kwargs):

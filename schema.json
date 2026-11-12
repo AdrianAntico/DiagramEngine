@@ -51,7 +51,8 @@
           "manual-operation",
           "note",
           "group",
-          "image"
+          "image",
+          "polygon"
         ]
       },
       "parent": {
@@ -64,6 +65,13 @@
         "default": 0,
         "min": -1000,
         "max": 1000
+      },
+      "vertices": {
+        "type": "points",
+        "default": [],
+        "max_items": 64,
+        "coordinate_limit": 1,
+        "min_coordinate": 0
       }
     },
     "NodeStyleParams": {

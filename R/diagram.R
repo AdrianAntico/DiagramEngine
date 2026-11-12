@@ -26,7 +26,7 @@
  if(s$type %in% c("string","port"))ok <- scalar&&is.character(v)&&(s$type!="port"||grepl("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\\z",v,perl=TRUE))
  if(s$type=="boolean")ok <- scalar&&is.logical(v)
  if(s$type %in% c("number","integer"))ok <- scalar&&is.numeric(v)&&is.finite(v)&&v>=(if(is.null(s$min))-9007199254740991 else s$min)&&v<=(if(is.null(s$max))9007199254740991 else s$max)&&(s$type!="integer"||v==trunc(v))
- if(s$type=="points")ok <- is.list(v)&&!is.object(v)&&is.null(names(v))&&length(v)<=s$max_items&&all(vapply(v,function(pair) is.list(pair)&&!is.object(pair)&&is.null(names(pair))&&length(pair)==2L&&all(vapply(pair,function(x) is.numeric(x)&&!is.object(x)&&length(x)==1L&&is.finite(x)&&abs(x)<=s$coordinate_limit,logical(1))),logical(1)))
+ if(s$type=="points")ok <- is.list(v)&&!is.object(v)&&is.null(names(v))&&length(v)<=s$max_items&&all(vapply(v,function(pair) is.list(pair)&&!is.object(pair)&&is.null(names(pair))&&length(pair)==2L&&all(vapply(pair,function(x) is.numeric(x)&&!is.object(x)&&length(x)==1L&&is.finite(x)&&x>=(if(is.null(s$min_coordinate))-s$coordinate_limit else s$min_coordinate)&&x<=s$coordinate_limit,logical(1))),logical(1)))
  if(s$type=="color")ok <- scalar&&is.character(v)&&grepl("^#[0-9a-fA-F]{6}\\z",v,perl=TRUE)
  if(s$type=="font")ok <- scalar&&is.character(v)&&grepl("^[A-Za-z0-9 ,_'-]{1,120}\\z",v,perl=TRUE)
  if(s$type=="image")ok <- scalar&&is.character(v)&&(!nzchar(v)||grepl('^(https://[^[:space:]<>"[:cntrl:]]+|data:image/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2})\\z',v,perl=TRUE))
@@ -50,8 +50,9 @@
 .de_config <- function(value,name){
  if(!inherits(value,name)).de_fail(paste("Use named",name,"constructor"))
  record <- unclass(value)
- if(name=="EdgeParams"&&is.list(record$waypoints)&&is.null(names(record$waypoints))){
-  record$waypoints <- lapply(record$waypoints,function(pair){
+ point <- switch(name,EdgeParams="waypoints",NodeParams="vertices",NULL)
+ if(!is.null(point)&&is.list(record[[point]])&&is.null(names(record[[point]]))){
+  record[[point]] <- lapply(record[[point]],function(pair){
    if(is.numeric(pair)&&!is.object(pair)&&is.null(dim(pair))&&is.null(names(pair)))as.list(pair) else pair
   })
  }
@@ -154,6 +155,10 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
  limits <- .de_schema()$limits
  if(!is.list(d$nodes)||!is.list(d$edges)||length(d$nodes)>limits$nodes||length(d$edges)>limits$edges)
   .de_fail(sprintf("Diagram supports up to %d nodes and %d edges",limits$nodes,limits$edges))
+ d$nodes <- lapply(d$nodes,function(n){
+  if(is.list(n$NodeParams)&&!"vertices" %in% names(n$NodeParams))n$NodeParams$vertices <- list()
+  n
+ })
  node_fields <- c("id","label","NodeParams","NodeStyleParams","ImageParams","NodeContentParams","ports","metadata")
  edge_fields <- c("id","source","target","label","EdgeParams","EdgeStyleParams","metadata")
  index <- new.env(hash=TRUE,parent=emptyenv())
@@ -564,6 +569,13 @@ Import <- function(path,format=NULL,preserve=TRUE,node="node",timeout=60,page=NU
 }
 
 .de_semantic_node <- function(n){
+ vertices <- n$NodeParams$vertices
+ if(n$NodeParams$shape=="polygon"){
+  if(length(vertices)<3L).de_fail("Polygon requires at least three vertices and nonzero area")
+  x <- vapply(vertices,function(p)p[[1]],numeric(1)); y <- vapply(vertices,function(p)p[[2]],numeric(1))
+  next_vertex <- c(seq.int(2L,length(x)),1L)
+  if(abs(sum(x*y[next_vertex]-y*x[next_vertex]))<1e-8).de_fail("Polygon requires at least three vertices and nonzero area")
+ }else if(length(vertices)).de_fail("Vertices require polygon shape")
  c <- n$NodeContentParams;kind <- c$kind;shape <- n$NodeParams$shape
  bpmn <- n$metadata$bpmn
  if(is.list(bpmn)&&"timerDuration" %in% names(bpmn)){

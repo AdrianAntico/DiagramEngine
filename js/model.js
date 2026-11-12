@@ -78,7 +78,7 @@ export function record(v,name){const fields=parameterFields[name];if(!v||Array.i
  if(['string','port'].includes(s.type))ok=typeof x==='string'&&(s.type!=='port'||/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(x));
  if(s.type==='boolean')ok=typeof x==='boolean';
  if(['number','integer'].includes(s.type))ok=typeof x==='number'&&Number.isFinite(x)&&x>=(s.min??-Number.MAX_SAFE_INTEGER)&&x<=(s.max??Number.MAX_SAFE_INTEGER)&&(s.type!=='integer'||Number.isInteger(x));
- if(s.type==='points')ok=Array.isArray(x)&&x.length<=s.max_items&&x.every(pair=>Array.isArray(pair)&&pair.length===2&&pair.every(v=>Number.isFinite(v)&&Math.abs(v)<=s.coordinate_limit));
+ if(s.type==='points')ok=Array.isArray(x)&&x.length<=s.max_items&&x.every(pair=>Array.isArray(pair)&&pair.length===2&&pair.every(v=>Number.isFinite(v)&&v>=(s.min_coordinate??-s.coordinate_limit)&&v<=s.coordinate_limit));
  if(s.type==='color')ok=typeof x==='string'&&/^#[0-9a-fA-F]{6}$/.test(x);
  if(s.type==='font')ok=typeof x==='string'&&/^[A-Za-z0-9 ,_'-]{1,120}$/.test(x);
  if(s.type==='image')ok=typeof x==='string'&&(!x||/^(https:\/\/[^\s<>"\x00-\x20]+|data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2})$/.test(x));
@@ -101,7 +101,7 @@ function validateDocument(d,parsed){if(d&&ownedDocuments.has(d))return d;data(d,
  if(!(d.InteractionParams.min_zoom<=d.ViewportParams.zoom&&d.InteractionParams.max_zoom>=d.ViewportParams.zoom))fail('Viewport outside interaction zoom range');
  if(!Array.isArray(d.nodes)||!Array.isArray(d.edges)||d.nodes.length>schema.limits.nodes||d.edges.length>schema.limits.edges)fail('Native graph size limit');
  const wireLength=JSON.stringify(d).length;if(wireLength>maxWireLength)fail('Native graph size limit');
- const index=new Map();for(const n of d.nodes){if(ownedNodes.has(n)){const k=key(n.id);if(index.has(k))fail('Duplicate node identity');index.set(k,n);continue;}fields(n,['id','label','NodeParams','NodeStyleParams','ImageParams','NodeContentParams','ports','metadata']);id(n.id);if(index.has(key(n.id)))fail('Duplicate node identity');index.set(key(n.id),n);if(typeof n.label!=='string'||!Array.isArray(n.ports)||!n.metadata||typeof n.metadata!=='object'||Array.isArray(n.metadata))fail('Invalid node metadata or label');for(const k of ['NodeParams','NodeStyleParams','ImageParams','NodeContentParams'])record(n[k],k);semanticNode(n);if(n.NodeParams.x===null||n.NodeParams.y===null)fail('Unresolved coordinates');const ps=new Set();for(const p of n.ports){record(p,'Port');if(ps.has(p.id))fail('Duplicate port');ps.add(p.id);}}
+ const index=new Map();for(const n of d.nodes){if(n?.NodeParams&&!Object.hasOwn(n.NodeParams,'vertices'))n.NodeParams={...n.NodeParams,vertices:[]};if(ownedNodes.has(n)){const k=key(n.id);if(index.has(k))fail('Duplicate node identity');index.set(k,n);continue;}fields(n,['id','label','NodeParams','NodeStyleParams','ImageParams','NodeContentParams','ports','metadata']);id(n.id);if(index.has(key(n.id)))fail('Duplicate node identity');index.set(key(n.id),n);if(typeof n.label!=='string'||!Array.isArray(n.ports)||!n.metadata||typeof n.metadata!=='object'||Array.isArray(n.metadata))fail('Invalid node metadata or label');for(const k of ['NodeParams','NodeStyleParams','ImageParams','NodeContentParams'])record(n[k],k);semanticNode(n);if(n.NodeParams.x===null||n.NodeParams.y===null)fail('Unresolved coordinates');const ps=new Set();for(const p of n.ports){record(p,'Port');if(ps.has(p.id))fail('Duplicate port');ps.add(p.id);}}
  for(const n of d.nodes){let p=n.NodeParams.parent;const seen=new Set([key(n.id)]);while(p!==null){const k=key(p);if(!index.has(k)||index.get(k).NodeParams.shape!=='group')fail('Parent must identify a group');if(seen.has(k))fail('Container cycle');seen.add(k);p=index.get(k).NodeParams.parent;}}
  const ids=new Set();for(const e of d.edges){fields(e,['id','source','target','label','EdgeParams','EdgeStyleParams','metadata']);for(const k of ['id','source','target'])id(e[k]);if(ids.has(key(e.id)))fail('Duplicate edge identity');ids.add(key(e.id));if(typeof e.label!=='string'||!e.metadata||typeof e.metadata!=='object'||Array.isArray(e.metadata))fail('Invalid edge label/metadata');record(e.EdgeParams,'EdgeParams');record(e.EdgeStyleParams,'EdgeStyleParams');for(const role of ['source','target']){const n=index.get(key(e[role]));if(!n)fail(`Dangling edge endpoint: edge ${JSON.stringify(e.id)} ${role} ${JSON.stringify(e[role])} does not identify a node`);const name=e.EdgeParams[role+'_port'];if(name!==null){const p=n.ports.find(p=>p.id===name);if(!p||p.direction===(role==='source'?'input':'output'))fail('Unknown or incompatible endpoint port');}}}validatePortConnections(d,index);semanticEdges(d);wireLengths.set(d,wireLength);return d;
 }
@@ -144,7 +144,7 @@ export function parseData(text){
  return value;
 }
 export function parseJSON(text){return validate(parseData(text));}
-export function newNode(id,label='New step',x=0,y=0,shape='roundrect'){const g=defaults('NodeParams');Object.assign(g,{x,y,shape});if(shape==='group')Object.assign(g,{width:460,height:280});return {id,label,NodeParams:g,NodeStyleParams:defaults('NodeStyleParams'),ImageParams:defaults('ImageParams'),NodeContentParams:defaults('NodeContentParams'),ports:[],metadata:{}};}
+export function newNode(id,label='New step',x=0,y=0,shape='roundrect'){const g=defaults('NodeParams');Object.assign(g,{x,y,shape});if(shape==='polygon')g.vertices=[[.16,0],[.84,0],[1,.5],[.84,1],[.16,1],[0,.5]];if(shape==='group')Object.assign(g,{width:460,height:280});return {id,label,NodeParams:g,NodeStyleParams:defaults('NodeStyleParams'),ImageParams:defaults('ImageParams'),NodeContentParams:defaults('NodeContentParams'),ports:[],metadata:{}};}
 export function newEdge(id,source,target,source_port=null,target_port=null){const p=defaults('EdgeParams');Object.assign(p,{source_port,target_port});return {id,source,target,label:'',EdgeParams:p,EdgeStyleParams:defaults('EdgeStyleParams'),metadata:{}};}
 export function positions(d){const result=new Map(),map=new Map(d.nodes.map(n=>[key(n.id),n]));function one(n){const k=key(n.id);if(result.has(k))return result.get(k);const g=n.NodeParams,parent=g.parent===null?{x:0,y:0}:one(map.get(key(g.parent))),p={x:parent.x+g.x,y:parent.y+g.y};result.set(k,p);return p;}for(const n of d.nodes)one(n);return result;}
 export function rename(d,target,value,kind='node'){const next=clone(d),item=next[kind+'s'].find(n=>same(n.id,target));if(!item)fail('Unknown target');item.id=value;if(kind==='node'){for(const n of next.nodes)if(n.NodeParams.parent!==null&&same(n.NodeParams.parent,target))n.NodeParams.parent=value;for(const e of next.edges)for(const r of ['source','target'])if(same(e[r],target))e[r]=value;}return validate(next);}
@@ -637,7 +637,7 @@ function cloudPort(g,horizontal,low,offset){
  return horizontal?{x:(low?67:21582)/21600*g.width,y:g.height/2}:
   {x:g.width/2,y:(low?1235:21577)/21600*g.height};
 }
-export function contouredStencil(shape){return shape==='terminator'||shape==='cloud'||Object.hasOwn(flowchartPolygons,shape);}
+export function contouredStencil(shape){return shape==='polygon'||shape==='terminator'||shape==='cloud'||Object.hasOwn(flowchartPolygons,shape);}
 export function portPoint(g,side,offset){
  const horizontal=side==='left'||side==='right',low=side==='left'||side==='top';
  const x=horizontal?(low?0:g.width):g.width*offset,y=horizontal?g.height*offset:(low?0:g.height);
@@ -648,8 +648,8 @@ export function portPoint(g,side,offset){
   const span=Math.max(0,r-at,at-(length-r))/r,inset=cross*(1-Math.sqrt(Math.max(0,1-span*span)));
   return horizontal?{x:x+(low?inset:-inset),y}:{x,y:y+(low?inset:-inset)};
  }
- if(Object.hasOwn(flowchartPolygons,g.shape)){
-  const points=flowchartPolygons[g.shape],axis=horizontal?1:0,cross=1-axis;
+ if(g.shape==='polygon'||Object.hasOwn(flowchartPolygons,g.shape)){
+  const points=g.shape==='polygon'?g.vertices:flowchartPolygons[g.shape],axis=horizontal?1:0,cross=1-axis;
   let boundary=low?Infinity:-Infinity;
   for(let i=0;i<points.length;i++){
    const a=points[i],b=points[(i+1)%points.length],start=a[axis],end=b[axis];
@@ -1081,6 +1081,7 @@ export function svg(d,includeMetadata=true){validate(d);const routing=d.edges.so
 
 
 export function stencilPaths(g,inset=1){
+ if(g.shape==='polygon'&&g.vertices?.length)return {body:g.vertices.map(([x,y],i)=>(i?'L ':'M ')+(x*g.width)+' '+(y*g.height)).join(' ')+' Z'};
  if(!contouredStencil(g.shape)&&!['document','database','subprocess','internal-storage'].includes(g.shape))return null;
  const l=inset,t=inset,r=g.width-inset,b=g.height-inset,m=g.width/2;
  const w=r-l,h=b-t;
@@ -1113,7 +1114,13 @@ export function stencilPaths(g,inset=1){
     S ${l+w*.13} ${b-h*.10} ${l} ${b-h*.10} Z`};
 }
 
-export function semanticNode(n){const c=n.NodeContentParams,k=c.kind,s=n.NodeParams.shape,bodies=['details','footer','stereotype'].some(v=>c[v]);if(k==='plain'&&bodies)fail('Technical content requires an explicit semantic kind');if(k!=='plain'){const duration=n.metadata?.bpmn?.timerDuration;if(duration!==undefined&&(k!=='bpmn-timer-catch'||!validBpmnTimerDuration(duration)))fail('BPMN timer requires a positive literal day/time duration');const wanted=['bpmn-start','bpmn-end','bpmn-timer-catch'].includes(k)?'ellipse':['bpmn-gateway','bpmn-parallel-gateway','bpmn-inclusive-gateway'].includes(k)?'diamond':null;if(wanted?s!==wanted:!['rectangle','roundrect'].includes(s))fail('Semantic kind is incompatible with node shape');if(wanted&&bodies)fail('Event and gateway bodies cannot contain compartments');if(['bpmn-start','bpmn-end','bpmn-timer-catch'].includes(k)&&n.NodeParams.width!==n.NodeParams.height)fail('BPMN events require equal width and height');}}
+export function semanticNode(n){
+ const {shape,vertices}=n.NodeParams;
+ if(shape==='polygon'){
+  const area=vertices.reduce((sum,[x,y],i)=>{const [a,b]=vertices[(i+1)%vertices.length];return sum+x*b-y*a;},0);
+  if(vertices.length<3||Math.abs(area)<1e-8)fail('Polygon requires at least three vertices and nonzero area');
+ }else if(vertices.length)fail('Vertices require polygon shape');
+ const c=n.NodeContentParams,k=c.kind,s=n.NodeParams.shape,bodies=['details','footer','stereotype'].some(v=>c[v]);if(k==='plain'&&bodies)fail('Technical content requires an explicit semantic kind');if(k!=='plain'){const duration=n.metadata?.bpmn?.timerDuration;if(duration!==undefined&&(k!=='bpmn-timer-catch'||!validBpmnTimerDuration(duration)))fail('BPMN timer requires a positive literal day/time duration');const wanted=['bpmn-start','bpmn-end','bpmn-timer-catch'].includes(k)?'ellipse':['bpmn-gateway','bpmn-parallel-gateway','bpmn-inclusive-gateway'].includes(k)?'diamond':null;if(wanted?s!==wanted:!['rectangle','roundrect'].includes(s))fail('Semantic kind is incompatible with node shape');if(wanted&&bodies)fail('Event and gateway bodies cannot contain compartments');if(['bpmn-start','bpmn-end','bpmn-timer-catch'].includes(k)&&n.NodeParams.width!==n.NodeParams.height)fail('BPMN events require equal width and height');}}
 export function semanticEdges(d){const starts=new Set(),ends=new Set();for(const n of d.nodes){const k=n.NodeContentParams.kind;if(k==='bpmn-start')starts.add(key(n.id));else if(k==='bpmn-end')ends.add(key(n.id));}if(!starts.size&&!ends.size)return;for(const e of d.edges){const a=key(e.source),b=key(e.target);if(ends.has(a)||starts.has(b)||(starts.has(a)||ends.has(b))&&e.EdgeParams.direction!=='directed')fail('BPMN end cannot have outgoing links; start cannot have incoming links');}}
 
 export function contentSections(n,t){const c=n.NodeContentParams;if(bpmnTaskTextOnly(n)||!['uml-class','uml-component','erd-entity','service','bpmn-task'].includes(c.kind))return [];const size=n.NodeStyleParams.font_size,font=n.NodeStyleParams.font_family||t.font,w=n.NodeParams.width-24,values=[['header',contentHeader(c,n.label)],...['details','footer'].filter(k=>c[k]).map(k=>[k,c[k]])];let y=0;return values.map(([role,text])=>{const lines=typeof document==='undefined'?text.split('\n'):wrapped(text,w,size,font,role==='header'?n.NodeStyleParams.font_weight:400),height=Math.max(role==='header'?40:0,lines.length*size*1.4+16),v={role,text,lines,y,height};y+=height;return v;});}

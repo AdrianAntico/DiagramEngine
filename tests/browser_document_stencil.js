@@ -1,0 +1,53 @@
+async page=>{
+ const base=new URL('/',page.url()),rows=[];
+ for(const file of ['document.html','document-r.html']){
+  await page.goto(new URL(file,base).href);
+  const nav=page.getByRole('navigation',{name:'Diagram document'});
+  const btn=name=>nav.getByRole('button',{name,exact:true});
+  const pages=nav.getByRole('combobox');
+  const active=()=>page.evaluate(()=>document.querySelector('[data-de-page]').diagramEngine.Save());
+  const label=()=>page.locator('[data-de-node]').filter({hasText:'Release gate'});
+  const snapshot=await active();
+  const edge=JSON.stringify(snapshot.edges);
+  await btn('Add page').press('Enter');
+  const added=(await active()).id;
+  await btn('Undo page action').press('Enter');
+  if(await pages.locator('option').count()!==2)throw Error('Undo add');
+  await btn('Redo page action').press('Enter');
+  if((await active()).id!==added)throw Error('Redo add lost ID');
+  await btn('Rename page').press('Enter');
+  const dialog=page.getByRole('dialog',{name:'Page name'});
+  await dialog.getByRole('textbox').fill('Operations review');
+  await dialog.getByRole('button',{name:'Save name'}).press('Enter');
+  await btn('Duplicate page').press('Enter');
+  const copy=(await active()).id;
+  await btn('Move page later').press('Enter');
+  await btn('Delete page').press('Enter');
+  await page.getByRole('dialog',{name:'Delete this page from the document?'}).getByRole('button',{name:'Delete page'}).press('Enter');
+  await btn('Undo page action').press('Enter');
+  if((await active()).id!==copy)throw Error('Undo delete lost ID');
+  await btn('Undo page action').press('Enter');
+  if(await pages.evaluate(x=>x.selectedIndex)!==2)throw Error('Undo reorder');
+  await btn('Undo page action').press('Enter');
+  if(await pages.locator('option').count()!==3)throw Error('Undo duplicate');
+  await btn('Undo page action').press('Enter');
+  if((await active()).title!=='Untitled page')throw Error('Undo rename');
+  for(let i=0;i<4;i++)await btn('Redo page action').press('Enter');
+  await pages.selectOption({index:0});
+  if(JSON.stringify(await active())!==JSON.stringify(snapshot))throw Error('Other page changed');
+  await label().click();
+  const vertices=page.getByRole('textbox',{name:'Polygon vertices'});
+  await vertices.fill('[[0.2,0],[0.8,0],[1,0.5],[0.8,1],[0.2,1],[0,0.5]]');
+  await page.getByRole('button',{name:'Apply properties'}).press('Enter');
+  const edited=await active();
+  if(edited.nodes[0].NodeParams.vertices[0][0]!==0.2||JSON.stringify(edited.edges)!==edge)throw Error('Outline edit changed edge or was not applied');
+  if(await label().locator('path[data-stencil=polygon]').count()!==1)throw Error('No vector path');
+  await page.getByRole('button',{name:'Components',exact:true}).press('Enter');
+  await page.getByLabel('Insert component file').setInputFiles('stencil.svg');
+  const h=await page.waitForFunction(()=>document.querySelector('[data-de-page]').diagramEngine.Save().nodes.length===3);
+  await h.dispose();
+  await page.screenshot({path:'stencil-'+file.replace('.html','.png')});
+  rows.push({file,history:true,stencilEdit:true,svgImport:true,edgesPreserved:true});
+ }
+ return rows;
+}

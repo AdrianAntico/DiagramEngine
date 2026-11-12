@@ -1,4 +1,32 @@
 # Native DrawingML export: the same canonical document and shared OPC template as Python.
+.de_polygon_site <- function(vertices,side){
+ horizontal <- side %in% c('left','right'); low <- side %in% c('left','top')
+ cross <- if(horizontal)1L else 2L; along <- 3L-cross
+ hits <- numeric()
+ for(i in seq_along(vertices)){
+  a <- unlist(vertices[[i]]); b <- unlist(vertices[[if(i==length(vertices))1L else i+1L]])
+  u <- a[along]; v <- b[along]
+  if(min(u,v)<=.5&&max(u,v)>=.5)hits <- c(hits,if(u==v)c(a[cross],b[cross]) else a[cross]+(b[cross]-a[cross])*(.5-u)/(v-u))
+ }
+ point <- if(length(hits)){if(low)min(hits) else max(hits)}else if(low)0 else 1
+ if(horizontal)c(point,.5) else c(.5,point)
+}
+.de_polygon_geometry <- function(vertices){
+ pt <- function(x,y,tag) sprintf('<a:%s x="%.0f" y="%.0f"/>',tag,round(x*100000),round(y*100000))
+ points <- vapply(vertices,function(v)pt(v[[1]],v[[2]],'pt'),character(1))
+ angles <- c(top=16200000,left=10800000,bottom=5400000,right=0)
+ positions <- lapply(names(angles),function(side).de_polygon_site(vertices,side))
+ indices <- seq_along(positions)-1L
+ guides <- vapply(indices,function(i){
+  p <- positions[[i+1L]]
+  sprintf('<a:gd name="cx%d" fmla="*/ w %.0f 100000"/><a:gd name="cy%d" fmla="*/ h %.0f 100000"/>',i,round(p[1]*100000),i,round(p[2]*100000))
+ },character(1))
+ sites <- sprintf('<a:cxn ang="%.0f"><a:pos x="cx%d" y="cy%d"/></a:cxn>',angles,indices,indices)
+ paste0('<a:custGeom><a:avLst/><a:gdLst>',paste0(guides,collapse=''),'</a:gdLst><a:ahLst/><a:cxnLst>',paste0(sites,collapse=''),
+  '</a:cxnLst><a:rect l="l" t="t" r="r" b="b"/><a:pathLst><a:path w="100000" h="100000">',
+  '<a:moveTo>',points[1],'</a:moveTo>',paste0('<a:lnTo>',points[-1],'</a:lnTo>',collapse=''),
+  '<a:close/></a:path></a:pathLst></a:custGeom>')
+}
 .de_pptx <- function(d,path) {
  if(!requireNamespace("zip",quietly=TRUE)).de_fail("Install the optional zip package for PowerPoint export")
  labels <- c(d$title,vapply(d$nodes,function(n)n$label,character(1)),vapply(d$nodes,function(n)n$ImageParams$alt,character(1)),unlist(lapply(d$nodes,function(n)unlist(n$NodeContentParams[c("details","footer","stereotype")]))),vapply(d$edges,function(e)e$label,character(1)))
@@ -32,9 +60,10 @@
  }
  shape <- function(n,x,y,id,group=FALSE){
   g <- n$NodeParams;s <- n$NodeStyleParams;if(n$NodeContentParams$kind=="bpmn-end")s$border_width <- s$border_width*3
-  geom <- c(roundrect='roundRect',rectangle='rect',ellipse='ellipse',diamond='diamond',document='flowChartDocument',database='can','terminator'='flowChartTerminator','input-output'='flowChartInputOutput','subprocess'='flowChartPredefinedProcess','internal-storage'='flowChartInternalStorage','preparation'='flowChartPreparation','off-page'='flowChartOffpageConnector',cloud='cloud','manual-input'='flowChartManualInput','manual-operation'='flowChartManualOperation',note='foldedCorner',group='rect',image='rect')[[g$shape]]
+  geom <- c(roundrect='roundRect',rectangle='rect',ellipse='ellipse',diamond='diamond',document='flowChartDocument',database='can','terminator'='flowChartTerminator','input-output'='flowChartInputOutput','subprocess'='flowChartPredefinedProcess','internal-storage'='flowChartInternalStorage','preparation'='flowChartPreparation','off-page'='flowChartOffpageConnector',cloud='cloud','manual-input'='flowChartManualInput','manual-operation'='flowChartManualOperation',note='foldedCorner',group='rect',image='rect',polygon='rect')[[g$shape]]
   adjust <- if(g$shape=='roundrect')paste0('<a:avLst><a:gd name="adj" fmla="val ',sprintf('%.0f',round(min(.5,s$radius/min(g$width,g$height))*100000)),'"/></a:avLst>') else '<a:avLst/>'
-  props <- paste0(xfrm(x,y,g$width,g$height),'<a:prstGeom prst="',geom,'">',adjust,'</a:prstGeom>',fill(first(s$fill,theme$node),s$opacity),'<a:ln w="',emu(s$border_width),'">',fill(first(s$border_color,theme$accent),s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$border_style]],'"/></a:ln>')
+  geometry <- if(g$shape=='polygon').de_polygon_geometry(g$vertices) else paste0('<a:prstGeom prst="',geom,'">',adjust,'</a:prstGeom>')
+  props <- paste0(xfrm(x,y,g$width,g$height),geometry,fill(first(s$fill,theme$node),s$opacity),'<a:ln w="',emu(s$border_width),'">',fill(first(s$border_color,theme$accent),s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$border_style]],'"/></a:ln>')
   if(s$shadow)props <- paste0(props,'<a:effectLst><a:outerShdw blurRad="38100" dist="19050" dir="5400000" algn="ctr" rotWithShape="0">',color('#000000',.12*s$opacity),'</a:outerShdw></a:effectLst>')
   src <- n$ImageParams$src
   backing <- if(nzchar(src)&&g$shape=='image')first(s$fill,theme$node) else NULL
@@ -73,7 +102,9 @@
   if(g$shape %in% c('terminator','input-output','subprocess','internal-storage','preparation','off-page','cloud','manual-input','manual-operation'))offset <- .5
   delta <- switch(side,top=c(g$width*offset,0,0),right=c(g$width,g$height*offset,3),bottom=c(g$width*offset,g$height,2),left=c(0,g$height*offset,1))
   site <- delta[3]
-  if(g$shape=='input-output'){
+  if(g$shape=='polygon'){
+   delta[1:2] <- .de_polygon_site(g$vertices,side)*c(g$width,g$height)
+  }else if(g$shape=='input-output'){
    site <- c(top=1,left=2,bottom=4,right=5)[[side]]
    delta[1] <- c(top=.5,left=.1,bottom=.5,right=.9)[[side]]*g$width
   }else if(g$shape=='cloud'){

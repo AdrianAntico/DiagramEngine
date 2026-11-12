@@ -61,7 +61,7 @@ def _scalar(v,s):
         limit=s['coordinate_limit']
         ok=type(v) is list and len(v)<=s['max_items'] and all(
             type(pair) is list and len(pair)==2 and
-            all(type(x) in (int,float) and -limit<=x<=limit for x in pair)
+            all(type(x) in (int,float) and s.get('min_coordinate',-limit)<=x<=limit for x in pair)
             for pair in v)
     elif t=='color':ok=isinstance(v,str) and bool(re.fullmatch('#[0-9a-fA-F]{6}',v))
     elif t=='font':ok=isinstance(v,str) and bool(re.fullmatch(r"[A-Za-z0-9 ,_'-]{1,120}",v))
@@ -75,9 +75,9 @@ def _record(v,name):
 def _config(v,name):
     if not isinstance(v,globals()[name]):_fail('Use named '+name+' constructor')
     record=asdict(v)
-    if name=='EdgeParams' and type(record['waypoints']) in (tuple,list):
-        record['waypoints']=[list(pair) if type(pair) in (tuple,list) else pair
-                             for pair in record['waypoints']]
+    for key, spec in _SCHEMA['params'][name].items():
+        if spec['type']=='points' and type(record[key]) in (tuple,list):
+            record[key]=[list(pair) if type(pair) in (tuple,list) else pair for pair in record[key]]
     return _record(record,name)
 def _content_header(content,label):
     tag=content['stereotype'] or ('component' if content['kind']=='uml-component' else '')
@@ -191,6 +191,9 @@ def _validate_and_measure(d,detach=False):
     if not d['InteractionParams']['min_zoom']<=d['ViewportParams']['zoom']<=d['InteractionParams']['max_zoom']:_fail('Viewport zoom must be inside declared interaction range')
     if not isinstance(d['nodes'],list) or not isinstance(d['edges'],list) or len(d['nodes'])>_GRAPH_LIMITS['nodes'] or len(d['edges'])>_GRAPH_LIMITS['edges']:
         _fail(f"Diagram supports up to {_GRAPH_LIMITS['nodes']} nodes and {_GRAPH_LIMITS['edges']} edges")
+    for n in d['nodes']:
+        if isinstance(n,dict) and isinstance(n.get('NodeParams'),dict):
+            n['NodeParams'].setdefault('vertices',[])
     # json.dumps escapes non-ASCII, so text length is also encoded byte length.
     wire_size=len(json.dumps(d,allow_nan=False))
     _check_native_size(wire_size)
@@ -205,7 +208,7 @@ def _validate_and_measure(d,detach=False):
         # Nonempty points always go through the coordinate and type checks.
         if type(value) is dict and all(
                 type(key) is str and (type(item) in (str,int,float,bool,type(None)) or
-                    (name=='EdgeParams' and key=='waypoints' and type(item) is list and not item))
+                    (key in ('waypoints','vertices') and type(item) is list and not item))
                 for key,item in value.items()):
             checked_records[name]=value
 
@@ -722,6 +725,11 @@ __all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams
 
 # Semantic kinds add explicit, bounded structural meaning; no workflow execution.
 def _semantic_node(n):
+    geometry=n['NodeParams']; vertices=geometry['vertices']
+    if geometry['shape']=='polygon':
+        area=sum(x*b-y*a for (x,y),(a,b) in zip(vertices,vertices[1:]+vertices[:1]))
+        if len(vertices)<3 or abs(area)<1e-8:_fail('Polygon requires at least three vertices and nonzero area')
+    elif vertices:_fail('Vertices require polygon shape')
     c=n['NodeContentParams'];kind=c['kind'];shape=n['NodeParams']['shape']
     bpmn=n['metadata'].get('bpmn')
     if isinstance(bpmn,dict) and 'timerDuration' in bpmn:

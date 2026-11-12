@@ -18,6 +18,37 @@ def _text(label,size,font,color,bold=False,group=False,opacity=1,highlight=None)
     backing='' if highlight is None else '<a:highlight>'+_color(highlight,opacity)+'</a:highlight>'
     runs=''.join('<a:p><a:pPr algn="'+('l' if group else 'ctr')+'"/><a:r><a:rPr lang="en-US" sz="'+str(round(size*75))+'" b="'+str(int(bold))+'">'+_fill(color,opacity)+backing+'<a:latin typeface='+quoteattr(_font(font))+'/><a:ea typeface='+quoteattr(_font(font))+'/><a:cs typeface='+quoteattr(_font(font))+'/></a:rPr><a:t xml:space="preserve">'+escape(line)+'</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>' for line in label.split('\n'))
     return '<p:txBody><a:bodyPr wrap="square" lIns="76200" rIns="76200" tIns="38100" bIns="38100" anchor="'+('t' if group else 'ctr')+'"><a:normAutofit/></a:bodyPr><a:lstStyle/>'+runs+'</p:txBody>'
+def _polygon_site(vertices, side):
+    horizontal = side in ('left','right')
+    low = side in ('left','top')
+    cross, along = (0,1) if horizontal else (1,0)
+    intersections = []
+    for a,b in zip(vertices,vertices[1:]+vertices[:1]):
+        u,v = a[along],b[along]
+        if min(u,v) <= .5 <= max(u,v):
+            if u == v:
+                intersections.extend((a[cross],b[cross]))
+            else:
+                intersections.append(a[cross]+(b[cross]-a[cross])*(.5-u)/(v-u))
+    point = (min if low else max)(intersections) if intersections else (0 if low else 1)
+    return (point,.5) if horizontal else (.5,point)
+
+
+def _polygon_geometry(vertices):
+    points = [f'<a:pt x="{round(x*100000)}" y="{round(y*100000)}"/>' for x,y in vertices]
+    sites, guides = [], []
+    for side,angle in [('top',16200000),('left',10800000),('bottom',5400000),('right',0)]:
+        x,y = _polygon_site(vertices,side)
+        i=len(sites)
+        guides.extend((f'<a:gd name="cx{i}" fmla="*/ w {round(x*100000)} 100000"/>',
+                       f'<a:gd name="cy{i}" fmla="*/ h {round(y*100000)} 100000"/>'))
+        sites.append(f'<a:cxn ang="{angle}"><a:pos x="cx{i}" y="cy{i}"/></a:cxn>')
+    return ('<a:custGeom><a:avLst/><a:gdLst>'+''.join(guides)+'</a:gdLst><a:ahLst/><a:cxnLst>'+''.join(sites)+
+            '</a:cxnLst><a:rect l="l" t="t" r="r" b="b"/><a:pathLst><a:path w="100000" h="100000">'+
+            '<a:moveTo>'+points[0]+'</a:moveTo>'+''.join('<a:lnTo>'+p+'</a:lnTo>' for p in points[1:])+
+            '<a:close/></a:path></a:pathLst></a:custGeom>')
+
+
 def _sections(n):
     from . import _content_header
     c=n['NodeContentParams'];size=n['NodeStyleParams']['font_size']
@@ -104,9 +135,10 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         value=counter;counter+=1;return value
     def shape(n,x,y,id,group=False):
         g=n['NodeParams'];s=dict(n['NodeStyleParams']);s['border_width']*=3 if n['NodeContentParams']['kind']=='bpmn-end' else 1;name=nm('node',n['id'])
-        geom={'roundrect':'roundRect','rectangle':'rect','ellipse':'ellipse','diamond':'diamond','document':'flowChartDocument','database':'can','terminator':'flowChartTerminator','input-output':'flowChartInputOutput','subprocess':'flowChartPredefinedProcess','internal-storage':'flowChartInternalStorage','preparation':'flowChartPreparation','off-page':'flowChartOffpageConnector','cloud':'cloud','manual-input':'flowChartManualInput','manual-operation':'flowChartManualOperation','note':'foldedCorner','group':'rect','image':'rect'}[g['shape']]
+        geom={'roundrect':'roundRect','rectangle':'rect','ellipse':'ellipse','diamond':'diamond','document':'flowChartDocument','database':'can','terminator':'flowChartTerminator','input-output':'flowChartInputOutput','subprocess':'flowChartPredefinedProcess','internal-storage':'flowChartInternalStorage','preparation':'flowChartPreparation','off-page':'flowChartOffpageConnector','cloud':'cloud','manual-input':'flowChartManualInput','manual-operation':'flowChartManualOperation','note':'foldedCorner','group':'rect','image':'rect','polygon':'rect'}[g['shape']]
         adjust='<a:avLst><a:gd name="adj" fmla="val '+str(round(min(.5,s['radius']/min(g['width'],g['height']))*100000))+'"/></a:avLst>' if g['shape']=='roundrect' else '<a:avLst/>'
-        props=_xfrm(x,y,g['width'],g['height'])+'<a:prstGeom prst="'+geom+'">'+adjust+'</a:prstGeom>'+_fill(s['fill'] or theme['node'],s['opacity'])+'<a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['border_style']]+'"/></a:ln>'
+        geometry=_polygon_geometry(g['vertices']) if g['shape']=='polygon' else '<a:prstGeom prst="'+geom+'">'+adjust+'</a:prstGeom>'
+        props=_xfrm(x,y,g['width'],g['height'])+geometry+_fill(s['fill'] or theme['node'],s['opacity'])+'<a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['border_style']]+'"/></a:ln>'
         if s['shadow']:props+='<a:effectLst><a:outerShdw blurRad="38100" dist="19050" dir="5400000" algn="ctr" rotWithShape="0">'+_color('#000000',.12*s['opacity'])+'</a:outerShdw></a:effectLst>'
         src=n['ImageParams']['src']
         backing=(s['fill'] or theme['node']) if src and g['shape']=='image' else None
@@ -160,7 +192,9 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         if g['shape'] in ('terminator','input-output','subprocess','internal-storage','preparation','off-page','cloud','manual-input','manual-operation'):
             offset=.5
         dx,dy,idx={'top':(g['width']*offset,0,0),'right':(g['width'],g['height']*offset,3),'bottom':(g['width']*offset,g['height'],2),'left':(0,g['height']*offset,1)}[side]
-        if g['shape']=='input-output':
+        if g['shape']=='polygon':
+            u,v=_polygon_site(g['vertices'],side);dx=u*g['width'];dy=v*g['height'];site=idx
+        elif g['shape']=='input-output':
             site={'top':1,'left':2,'bottom':4,'right':5}[side]
             dx={'top':.5,'left':.1,'bottom':.5,'right':.9}[side]*g['width']
         elif g['shape']=='cloud':
