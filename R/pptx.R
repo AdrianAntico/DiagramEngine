@@ -10,9 +10,10 @@
  fill <- function(c,opacity=1)paste0('<a:solidFill>',color(c,opacity),'</a:solidFill>')
  first <- function(a,b)if(is.null(a))b else a
  font <- function(x)gsub("^['\"]|['\"]$","",trimws(strsplit(x,',',fixed=TRUE)[[1]][1]))
- text <- function(label,size,f,c,bold=FALSE,group=FALSE,opacity=1) {
+ text <- function(label,size,f,c,bold=FALSE,group=FALSE,opacity=1,highlight=NULL) {
+  backing <- if(is.null(highlight))'' else paste0('<a:highlight>',color(highlight,opacity),'</a:highlight>')
   lines <- strsplit(paste0(label,'\n'),"\n",fixed=TRUE)[[1]];if(!length(lines))lines <- ""
-  runs <- paste0('<a:p><a:pPr algn="',if(group)'l' else 'ctr','"/><a:r><a:rPr lang="en-US" sz="',round(size*75),'" b="',as.integer(bold),'">',fill(c,opacity),'<a:latin typeface="',esc(font(f)),'"/><a:ea typeface="',esc(font(f)),'"/><a:cs typeface="',esc(font(f)),'"/></a:rPr><a:t xml:space="preserve">',esc(lines),'</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>',collapse='')
+  runs <- paste0('<a:p><a:pPr algn="',if(group)'l' else 'ctr','"/><a:r><a:rPr lang="en-US" sz="',round(size*75),'" b="',as.integer(bold),'">',fill(c,opacity),backing,'<a:latin typeface="',esc(font(f)),'"/><a:ea typeface="',esc(font(f)),'"/><a:cs typeface="',esc(font(f)),'"/></a:rPr><a:t xml:space="preserve">',esc(lines),'</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>',collapse='')
   paste0('<p:txBody><a:bodyPr wrap="square" lIns="76200" rIns="76200" tIns="38100" bIns="38100" anchor="',if(group)'t' else 'ctr','"><a:normAutofit/></a:bodyPr><a:lstStyle/>',runs,'</p:txBody>')
  }
  nv <- function(tag,id,name,descr=''){sub <- if(tag=='cxnSp')'Cxn' else if(tag=='grpSp')'Grp' else '';paste0('<p:nv',sub,'SpPr><p:cNvPr id="',id,'" name="',esc(name),'" descr="',esc(descr),'"/><p:cNv',sub,'SpPr/><p:nvPr/></p:nv',sub,'SpPr>')}
@@ -170,7 +171,7 @@
   }
   props <- paste0(transform,'<a:prstGeom prst="',preset,'">',adjust,'</a:prstGeom><a:ln w="',emu(s$width),'">',fill(first(s$color,theme$accent),s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$dash]],'"/>',markers,'</a:ln>')
   result <- paste0('<p:cxnSp>',cnv,'<p:spPr>',props,'</p:spPr></p:cxnSp>')
-  if(nzchar(e$label)){rect <- caption(e);labelid <- nextid();mapping[[length(mapping)+1L]] <<- list(kind='edge-label',id=e$id,object=labelid);result <- paste0(result,'<p:sp>',nv('sp',labelid,paste0('DE edge label ',.de_key(e$id))),'<p:spPr>',xfrm(rect[1]-origin[1],rect[2]-origin[2],rect[3],rect[4]),'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>',text(e$label,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),opacity=s$opacity),'</p:sp>')}
+  if(nzchar(e$label)){rect <- caption(e);labelid <- nextid();mapping[[length(mapping)+1L]] <<- list(kind='edge-label',id=e$id,object=labelid);result <- paste0(result,'<p:sp>',nv('sp',labelid,paste0('DE edge label ',.de_key(e$id))),'<p:spPr>',xfrm(rect[1]-origin[1],rect[2]-origin[2],rect[3],rect[4]),'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>',text(e$label,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),opacity=s$opacity,highlight=theme$node),'</p:sp>')}
   result
  }
  contents <- function(parent=NULL){origin <- if(is.null(parent))c(minx,miny) else world[[parent]];result <- '';children <- Filter(function(n)identical(if(is.null(n$NodeParams$parent))NULL else .de_key(n$NodeParams$parent),parent),d$nodes)

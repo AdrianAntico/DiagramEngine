@@ -52,6 +52,8 @@ The caption-footprint checkpoint passes mounted caption dimensions to the existi
 
 The staged process checkpoint keeps author-entered relationships in the existing Add connection dialog until application. The single replacement is explicit, optional and part of the same revision. Run tests/branch_batch_fixture.py, tests/branch_batch_fixture.R, tests/agent_branch_batch.py and tests/browser_branch_batch.js against installed packages. DiagramEngine-evidence/waypoint-latency retains the 512 matched keyboard edits, dense pointer result, source-specific installs, browser screenshots and raw data. Historical waypoint performance was stable for this workload, so the waypoint hot path is unchanged.
 
+The Office-caption checkpoint adds native text-run backing to the existing editable caption objects in both exporters. The extended tests/test_pptx.py witness covers native bounds, grouped shape mapping and multiline custom-color/opacity properties. DiagramEngine-evidence/office-captions contains the two exact matched package comparisons, Office-rendered captures, actual caption edits and unchanged attachment pairs.
+
 ## Resume sequence
 
 1. Extend the verified regional arrangement, explicit resize and aligned room-making paths to removal and complex nested edits, and measure displacement and latency.

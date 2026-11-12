@@ -286,6 +286,14 @@ A fresh install from exact Git source d4e8623, which first supported waypoints, 
 
 A separate physical pointer gesture on the 434-route document verified the local draft, snapped final route, exact native change, Undo/Redo and file reopen. Measurements end at the observed SVG path and handle, with native routing marked settled. They do not measure compositor latency or every manual route simultaneously. Raw samples, source bindings, native fixtures, first failures and screen captures are under DiagramEngine-evidence/waypoint-latency.
 
+## Checkpoint 25 - Editable PowerPoint caption backgrounds
+
+Native PowerPoint connector captions use a DrawingML text-run highlight in the resolved node background and authored opacity. The original stroke crossed directly through one caption in the branch example. In the same small Office image region the crossing stroke went from 40 teal pixels to zero on the opaque Paper caption. Ink uses the caller's supplied background, including the two runs of a Unicode multiline caption with authored opacity. The backing follows the text runs inside the existing editable label shape.
+
+R and Python PowerPoint exports differed from their exact predecessor fixtures only by the added caption run properties. Every other package part was byte-identical, including the companion data and object mapping. Actual Microsoft PowerPoint rendered both decks, edited a caption directly in each, saved the resulting deck and retained all four connections with their original named endpoints. The paired export suites and 64 installed Python tests passed. Three focused R export and route scripts, installed exporter body/formals, 63 public R bindings, 11 Python bindings and the five paired assets passed.
+
+[Matched predecessor](../images/powerpoint-caption-before.png) and [native caption background](../images/powerpoint-caption-after.png). Ink, edited decks and structured measurements are in DiagramEngine-evidence/office-captions. Other presentation viewers and arbitrary overlapping shapes remain unqualified. [DrawingML highlight property](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.highlight).
+
 ## Remaining implementation and acceptance
 
 1. Qualify dense and grouped manual routes in sustained sessions. Extend Office fidelity only where native editability and actual rendering can both be verified.

@@ -27,7 +27,7 @@ class PowerPoint(unittest.TestCase):
  def test_dragged_caption_bounds_mapping_and_unchanged_document(self):
   ns={'p':'http://schemas.openxmlformats.org/presentationml/2006/main','a':'http://schemas.openxmlformats.org/drawingml/2006/main'}
   for dx,dy in [(1200,800),(-1200,-800),(0,0)]:
-   d=Diagram([Node('g',NodeParams=NodeParams(shape='group',x=-70,y=40,width=550,height=200)),Node(1,NodeParams=NodeParams(parent='g',x=20,y=50)),Node('1',NodeParams=NodeParams(parent='g',x=300,y=50))],[Edge('caption',1,'1','Supplied \u03bb label\nSecond line',EdgeParams=EdgeParams(label_offset_x=dx,label_offset_y=dy))],metadata={'ulp':1.0000000000000002})
+   d=Diagram([Node('g',NodeParams=NodeParams(shape='group',x=-70,y=40,width=550,height=200)),Node(1,NodeParams=NodeParams(parent='g',x=20,y=50)),Node('1',NodeParams=NodeParams(parent='g',x=300,y=50))],[Edge('caption',1,'1','Supplied \u03bb label\nSecond line',EdgeParams=EdgeParams(label_offset_x=dx,label_offset_y=dy),EdgeStyleParams=EdgeStyleParams(opacity=.8))],ThemeParams=ThemeParams(mode='ink',node_background='#193947'),metadata={'ulp':1.0000000000000002})
    before=json.dumps(d)
    with tempfile.TemporaryDirectory() as t:
     f=Path(t)/'caption.pptx';Export(d,f)
@@ -50,6 +50,9 @@ class PowerPoint(unittest.TestCase):
      payload=json.loads(E.fromstring(z.read('customXml/item1.xml')).text)
      self.assertEqual(payload['document'],d)
      self.assertEqual(len([o for o in payload['objects'] if o['kind']=='edge-label']),1)
+     highlights=tree.findall('.//a:highlight/a:srgbClr',ns)
+     self.assertEqual([c.get('val') for c in highlights],['193947','193947'])
+     self.assertEqual([c.find('a:alpha',ns).get('val') for c in highlights],['80000','80000'])
      for connection in tree.findall('.//a:stCxn',ns)+tree.findall('.//a:endCxn',ns):self.assertIn(connection.get('id'),ids)
    self.assertEqual(json.dumps(d),before)
  def test_caption_beyond_office_limit_refuses(self):
