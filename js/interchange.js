@@ -21,6 +21,15 @@ function num(value,where){if(value===undefined)return undefined;const n=Number(v
 
 // Exact source is a companion, bound to the visible interchange body. Stale companions
 // refuse rather than silently undo edits made in another diagramming application.
+const mermaidFlowchart={
+ terminator:'stadium','input-output':'lean-r',subprocess:'fr-rect','internal-storage':'win-pane',
+ preparation:'hex',document:'doc',database:'cyl'
+};
+const flowchartFromMermaid=Object.fromEntries(Object.entries(mermaidFlowchart).map(([shape,native])=>[native,shape]));
+const dotShapes={diamond:'diamond',ellipse:'ellipse',note:'note',database:'cylinder',
+ 'input-output':'parallelogram',preparation:'hexagon','off-page':'invhouse'};
+const shapeFromDot={box:'rectangle',rect:'rectangle',rectangle:'rectangle',circle:'ellipse',
+ ...Object.fromEntries(Object.entries(dotShapes).map(([shape,native])=>[native,shape]))};
 const drawioFlowchart={
  terminator:'mxgraph.flowchart.terminator','input-output':'parallelogram',subprocess:'process',
  'internal-storage':'internalStorage',preparation:'hexagon','off-page':'offPageConnector'
@@ -79,11 +88,39 @@ export async function exportInterchange(document,format){scope(format);const d=v
  if(format==='mermaid'){
   const lines=['flowchart '+d.LayoutParams.direction],children=parent=>d.nodes.filter(n=>n.NodeParams.parent===parent);
   const text=s=>String(s).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('\n','<br/>');
-  function emit(parent,depth){for(const n of children(parent)){const id=ids.get(key(n.id)),pad='  '.repeat(depth),g=n.NodeParams;if(g.shape==='group'){lines.push(pad+'subgraph '+id+'["'+text(visibleLabel(n))+'"]');emit(n.id,depth+1);lines.push(pad+'end');}else{const pair=g.shape==='diamond'?['{"','"}']:g.shape==='ellipse'?['(["','"])']:['["','"]'];lines.push(pad+id+pair[0]+text(visibleLabel(n))+pair[1]);}}}emit(null,1);
+  function emit(parent,depth){
+   for(const n of children(parent)){
+    const id=ids.get(key(n.id)),pad='  '.repeat(depth),shape=n.NodeParams.shape,label=text(visibleLabel(n));
+    if(shape==='group'){
+     lines.push(pad+'subgraph '+id+'["'+label+'"]');emit(n.id,depth+1);lines.push(pad+'end');
+    }else if(Object.hasOwn(mermaidFlowchart,shape)){
+     lines.push(pad+id+'@{ shape: '+mermaidFlowchart[shape]+', label: "'+label+'" }');
+    }else{
+     const pair=shape==='diamond'?['{"','"}']:shape==='ellipse'?['(["','"])']:['["','"]'];
+     lines.push(pad+id+pair[0]+label+pair[1]);
+    }
+   }
+  }
+  emit(null,1);
   for(const e of d.edges){const a=ids.get(key(e.source)),b=ids.get(key(e.target)),arrow=e.EdgeParams.direction==='bidirectional'?'<-->':e.EdgeParams.direction==='undirected'||e.EdgeParams.arrowhead==='none'?'---':'-->';lines.push('  '+a+' '+arrow+(e.label?'|"'+text(e.label)+'"|':'')+' '+b);}body=lines.join('\n');
  }else if(format==='dot'){
   const lines=['digraph DiagramEngine {','  rankdir='+d.LayoutParams.direction+';'];
-  function emit(parent,depth){for(const n of d.nodes.filter(n=>n.NodeParams.parent===parent)){const pad='  '.repeat(depth),id=ids.get(key(n.id)),g=n.NodeParams,s=n.NodeStyleParams;if(g.shape==='group'){lines.push(pad+'subgraph cluster_'+id+' {',pad+'  label='+quote(visibleLabel(n))+';');emit(n.id,depth+1);lines.push(pad+'}');}else lines.push(pad+id+' [label='+quote(visibleLabel(n))+',shape='+({diamond:'diamond',ellipse:'ellipse',note:'note'}[g.shape]||'box')+',width='+g.width/96+',height='+g.height/96+',color='+quote(s.border_color||t.accent)+',fillcolor='+quote(s.fill||t.node)+',style="filled"];');}}emit(null,1);
+  function emit(parent,depth){
+   for(const n of d.nodes.filter(n=>n.NodeParams.parent===parent)){
+    const pad='  '.repeat(depth),id=ids.get(key(n.id)),g=n.NodeParams,s=n.NodeStyleParams,label=quote(visibleLabel(n));
+    if(g.shape==='group'){
+     lines.push(pad+'subgraph cluster_'+id+' {',pad+'  label='+label+';');
+     emit(n.id,depth+1);lines.push(pad+'}');
+    }else{
+     const shape=Object.hasOwn(dotShapes,g.shape)?dotShapes[g.shape]:'box';
+     const style=['roundrect','terminator'].includes(g.shape)?'filled,rounded':'filled';
+     lines.push(pad+id+' [label='+label+',shape='+shape+',width='+g.width/96+',height='+g.height/96+
+      ',color='+quote(s.border_color||t.accent)+',fillcolor='+quote(s.fill||t.node)+
+      ',fontcolor='+quote(s.color||t.foreground)+',style='+quote(style)+'];');
+    }
+   }
+  }
+  emit(null,1);
   // Cluster endpoints need proxy nodes in DOT. Refuse rather than add fake vertices.
   for(const e of d.edges){const a=d.nodes.find(n=>key(n.id)===key(e.source)),b=d.nodes.find(n=>key(n.id)===key(e.target));if(a.NodeParams.shape==='group'||b.NodeParams.shape==='group')fail('DOT export of group endpoints is unsupported; use drawio or native JSON');lines.push('  '+ids.get(key(e.source))+' -> '+ids.get(key(e.target))+' [label='+quote(e.label)+',dir='+(e.EdgeParams.arrowhead==='none'?'none':{undirected:'none',bidirectional:'both'}[e.EdgeParams.direction]||'forward')+'];');}lines.push('}');body=lines.join('\n');
  }else{
@@ -101,7 +138,7 @@ export async function importInterchange(text,format,preserve=true){scope(format)
  const d=base(format);
  if(format==='dot'){
   let g;try{g=dot.read(body);}catch(e){fail('DOT parse failed: '+e.message);}if(!g.isDirected())fail('Only directed DOT graphs are supported');requireKeys(g.graph(),['id','label','rankdir'],'DOT graph');if(g.graph().rankdir){if(!['LR','RL','TB','BT'].includes(g.graph().rankdir))fail('Unsupported DOT rankdir');d.LayoutParams.direction=g.graph().rankdir;}d.title=g.graph().label?dotText(g.graph().label):d.title;
-  for(const id of g.nodes()){const a=g.node(id)||{};requireKeys(a,['label','shape','width','height','color','fillcolor','fontcolor','fontsize','fontname','style'],'DOT node');const group=g.children(id).length>0,shape={box:'rectangle',rect:'rectangle',rectangle:'rectangle',ellipse:'ellipse',circle:'ellipse',diamond:'diamond',note:'note'}[a.shape||'box'];if(!shape)fail('Unsupported DOT shape: '+a.shape);const n=newNode(id,dotText(a.label??id),0,0,group?'group':shape);n.NodeParams.parent=g.parent(id)??null;if(a.width!==undefined)n.NodeParams.width=num(a.width,'DOT width')*96;if(a.height!==undefined)n.NodeParams.height=num(a.height,'DOT height')*96;for(const [field,target] of [['color','border_color'],['fillcolor','fill'],['fontcolor','color'],['fontname','font_family']])if(a[field]!==undefined)n.NodeStyleParams[target]=a[field];if(a.fontsize!==undefined)n.NodeStyleParams.font_size=num(a.fontsize,'DOT fontsize');if(a.style!==undefined&&!['filled','rounded','solid','dashed','dotted','filled,rounded','rounded,filled'].includes(a.style))fail('Unsupported DOT style');if(a.style?.includes('rounded'))n.NodeParams.shape='roundrect';if(['dashed','dotted'].includes(a.style))n.NodeStyleParams.border_style=a.style;d.nodes.push(n);}
+  for(const id of g.nodes()){const a=g.node(id)||{};requireKeys(a,['label','shape','width','height','color','fillcolor','fontcolor','fontsize','fontname','style'],'DOT node');const group=g.children(id).length>0,shape=shapeFromDot[a.shape||'box'];if(!Object.hasOwn(shapeFromDot,a.shape||'box'))fail('Unsupported DOT shape: '+a.shape);const n=newNode(id,dotText(a.label??id),0,0,group?'group':shape);n.NodeParams.parent=g.parent(id)??null;if(a.width!==undefined)n.NodeParams.width=num(a.width,'DOT width')*96;if(a.height!==undefined)n.NodeParams.height=num(a.height,'DOT height')*96;for(const [field,target] of [['color','border_color'],['fillcolor','fill'],['fontcolor','color'],['fontname','font_family']])if(a[field]!==undefined)n.NodeStyleParams[target]=a[field];if(a.fontsize!==undefined)n.NodeStyleParams.font_size=num(a.fontsize,'DOT fontsize');if(a.style!==undefined&&!['filled','rounded','solid','dashed','dotted','filled,rounded','rounded,filled'].includes(a.style))fail('Unsupported DOT style');if(a.style?.includes('rounded'))n.NodeParams.shape='roundrect';if(['dashed','dotted'].includes(a.style))n.NodeStyleParams.border_style=a.style;d.nodes.push(n);}
   for(const [i,v] of g.edges().entries()){const a=g.edge(v)||{};requireKeys(a,['label','dir','color','style','penwidth'],'DOT edge');const e=edge('edge-'+i,v.v,v.w,dotText(a.label||''));if(a.dir){const arrow={forward:'directed',back:'directed',both:'bidirectional',none:'undirected'}[a.dir];if(!arrow)fail('Unsupported DOT direction');e.EdgeParams.direction=arrow;if(a.dir==='back')[e.source,e.target]=[e.target,e.source];}if(a.color!==undefined)e.EdgeStyleParams.color=a.color;if(a.penwidth!==undefined)e.EdgeStyleParams.width=num(a.penwidth,'DOT penwidth');if(a.style!==undefined){if(!['solid','dashed','dotted'].includes(a.style))fail('Unsupported DOT edge style');e.EdgeStyleParams.dash=a.style;}d.edges.push(e);}
  }else if(format==='mermaid'){
   // Deliberately bounded literal flowcharts. Unsupported directives and syntax refuse.
@@ -112,7 +149,30 @@ export async function importInterchange(text,format,preserve=true){scope(format)
    // Parse one literal node/edge chain without evaluating Mermaid directives or HTML.
    // Common inline declarations are structural data, not a separate Mermaid renderer.
    let remaining=line;const declared=[];
-   const endpoint=()=>{remaining=remaining.trimStart();const match=remaining.match(/^([A-Za-z_][\w-]*)/);if(!match)fail('Expected literal Mermaid node');const id=match[1];remaining=remaining.slice(id.length);let label=null,shape='rectangle';for(const [open,close,kind]of [['(["','"])','ellipse'],['["','"]','rectangle'],['{"','"}','diamond']])if(remaining.startsWith(open)){const end=remaining.indexOf(close,open.length);if(end<0)fail('Unclosed Mermaid node label');label=remaining.slice(open.length,end);if(label.includes('"'))fail('Use &quot; inside literal Mermaid labels');shape=kind;remaining=remaining.slice(end+close.length);break;}declared.push({id,label,shape});return id;};
+   const endpoint=()=>{
+    remaining=remaining.trimStart();
+    const match=remaining.match(/^([A-Za-z_][\w-]*)/);
+    if(!match)fail('Expected literal Mermaid node');
+    const id=match[1];remaining=remaining.slice(id.length);
+    let label=null,shape='rectangle';
+    if(remaining.startsWith('@{')){
+     const attributes=remaining.match(/^@\{\s*shape:\s*([a-z][a-z-]*)\s*,\s*label:\s*"([^"]*)"\s*\}/);
+     if(!attributes||!Object.hasOwn(flowchartFromMermaid,attributes[1]))fail('Unsupported Mermaid shape declaration');
+     shape=flowchartFromMermaid[attributes[1]];label=attributes[2];
+     remaining=remaining.slice(attributes[0].length);
+    }else{
+     for(const [open,close,kind] of [['(["','"])','ellipse'],['["','"]','rectangle'],['{"','"}','diamond']]){
+      if(!remaining.startsWith(open))continue;
+      const end=remaining.indexOf(close,open.length);
+      if(end<0)fail('Unclosed Mermaid node label');
+      label=remaining.slice(open.length,end);
+      if(label.includes('"'))fail('Use &quot; inside literal Mermaid labels');
+      shape=kind;remaining=remaining.slice(end+close.length);break;
+     }
+    }
+    declared.push({id,label,shape});
+    return id;
+   };
    let source=endpoint(),count=0;
    while(remaining.trim()){
     remaining=remaining.trimStart();const arrow=remaining.match(/^(<-->|-->|<--|---)/);if(!arrow)fail('Unsupported Mermaid syntax: '+line.slice(0,100));remaining=remaining.slice(arrow[0].length).trimStart();let label='';if(remaining.startsWith('|"')){const end=remaining.indexOf('"|',2);if(end<0)fail('Unclosed Mermaid edge label');label=remaining.slice(2,end);if(label.includes('"'))fail('Use &quot; inside literal Mermaid labels');remaining=remaining.slice(end+2);}const target=endpoint(),e=edge('edge-'+d.edges.length,source,target,text(label));e.EdgeParams.direction={'-->':'directed','---':'undirected','<--':'directed','<-->':'bidirectional'}[arrow[0]];if(arrow[0]==='<--')[e.source,e.target]=[e.target,e.source];d.edges.push(e);source=target;count++;

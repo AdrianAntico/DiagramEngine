@@ -147,6 +147,13 @@ Installed Python and R ran all twelve previews in four Chrome sessions: desktop 
 
 Two local direct-render comparisons used the same flowchart and lane topology in Graphviz 16.1.0, Mermaid 12.3.0 and the installed DiagramEngine reader. All retained counts: the flowchart had six nodes and four links, and the lane had five non-group nodes, one group and five links. Graphviz and Mermaid independently spaced the branches. The current literal DOT export flattened the six stencils and used black labels on dark node fills. The literal Mermaid export also flattened those six stencils. Native records and the hash-bound companions preserve their exact shapes. Those observations concern the current export subset, with no equal-cost editor or broad visual ranking claim.
 
+
+## Checkpoint 14 - Readable and recognizable literal interchange
+
+The matched exports use the same two native witnesses as Checkpoint 13. Graphviz 16.1.0 rendered all six dark-flowchart labels in the authored foreground color. Its standalone drawing distinguishes the data, preparation and off-page geometry, and rounds the terminal box. Mermaid 12.3.0 renders native terminal, data, subprocess, storage and preparation shapes. An off-page node falls back to a Mermaid rectangle. DOT keeps rectangle fallbacks for internal storage and subprocess. Both formats retain the exact native shapes, metadata, routing and positions through their hash-bound companions.
+
+Installed R and Python preserved every native record across both formats and confirmed the literal shape mappings, labels and topology. The lane retained signed zero and the adjacent binary64 value in both hosts and Chrome. The JavaScript interchange suite passed 72 assertions, including malformed and unsupported Mermaid attribute refusals. Graphviz and Mermaid each rendered all declared nodes, groups and links in both witnesses. [Graphviz before](../images/dot-flowchart-before.png), [Graphviz after](../images/dot-flowchart-after.png), and [Mermaid after](../images/mermaid-flowchart-after.png). [Graphviz shape documentation](https://graphviz.org/doc/info/shapes.html) and [Mermaid flowchart syntax](https://mermaid.js.org/syntax/flowchart.html).
+
 ## Remaining implementation and acceptance
 
 1. Qualify dense and grouped manual routes in sustained sessions. Extend Office fidelity only where native editability and actual rendering can both be verified.

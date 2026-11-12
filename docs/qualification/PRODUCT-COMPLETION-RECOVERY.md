@@ -11,7 +11,8 @@ The Components dialog now exports and inserts named native section files. R, Pyt
 
 The published template-picker checkpoint previews all twelve starters, fits inserted nodes around zoom controls in the same undoable edit, and fixes the tablet Properties breakpoint feedback loop. Reproduce with tests/browser_template_picker.js using installed empty Python and R standalone exports named empty-python.html and empty-r.html. At 820 px the predecessor alternated between 818 and 538 px canvas widths; the candidate held the workspace stable across twelve animation frames. The maintained native templates and reconstruction checks are tests/product_completion11.py and tests/product_completion11.R.
 
-The next implementation priority is the reproduced literal interchange gap: DOT dark labels and unsupported flowchart shapes in DOT and Mermaid. Use only native format equivalents and preserve digest and refusal behavior. The local comparison inputs, browser screenshots, and raw logs are retained under DiagramEngine-evidence/template-picker. Follow with combined branch/lane and sustained route-edit acceptance.
+
+The literal-flowchart checkpoint closes the two-format visual defects reproduced by the direct comparison. Tests are tests/interchange6.mjs and the installed R/Python and Chrome receipts under DiagramEngine-evidence/literal-flowchart. The eight gates remain in progress. Continue with compound branch and lane combinations and matched sustained physical editing, then validate broader technical stencils and external target applications as available.
 
 ## Resume sequence
 

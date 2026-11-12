@@ -14,4 +14,32 @@ await refuse(()=>m.importInterchange('flowchart LR\n%%{init: {}}','mermaid'));
 for(const text of ['<mxGraphModel><script>ignored</script><root><mxCell id="0"/></root></mxGraphModel>','<mxGraphModel><root><script>ignored</script><mxCell id="0"/></root></mxGraphModel>','<mxGraphModel><root><mxCell id="0"/><mxCell id="extra" parent="0"/></root></mxGraphModel>'])await refuse(()=>m.importInterchange(text,'drawio'));
 const inline=await m.importInterchange('flowchart LR\nsource["Exact &quot; observations"] -->|"prepared"| model{"Validate"} --> result(["Report"])\nsource --> result','mermaid');check(inline.nodes.length===3&&inline.edges.length===3);check(inline.nodes[0].label==='Exact " observations');check(inline.nodes[1].NodeParams.shape==='diamond');check(inline.nodes[2].NodeParams.shape==='ellipse');check(inline.edges[0].label==='prepared');const implicit=await m.importInterchange('flowchart LR\na --> b','mermaid');check(implicit.nodes.map(n=>n.label).join(',')==='a,b');
 for(const text of ['flowchart LR\na["one"] --> b\na["different"] --> b','flowchart LR\na["safe"] --> b; click a "https://invalid"','flowchart LR\na -->|bad| b','flowchart LR\na["unfinished" --> b'])await refuse(()=>m.importInterchange(text,'mermaid'));
+const flowchart=m.clone(d);
+flowchart.ThemeParams.mode='ink';
+flowchart.nodes=['terminator','input-output','subprocess','internal-storage','preparation','off-page','document','database']
+ .map((shape,i)=>m.newNode(i,'Supplied "label" & value\n'+shape,i*100,40,shape));
+flowchart.nodes[0].NodeStyleParams.color='#faeab0';
+flowchart.edges=[m.newEdge('binary64',0,1)];
+flowchart.edges[0].metadata={zero:-0,ulp:1.0000000000000002};
+for(const [format,expected] of [
+ ['mermaid',['terminator','input-output','subprocess','internal-storage','preparation','rectangle','document','database']],
+ ['dot',['roundrect','input-output','rectangle','rectangle','preparation','off-page','rectangle','database']]
+]){
+ const packet=await m.exportInterchange(flowchart,format);
+ assert.deepEqual(await m.importInterchange(packet,format),flowchart);assertions++;
+ const literal=await m.importInterchange(packet,format,false);
+ assert.deepEqual(literal.nodes.map(n=>n.NodeParams.shape),expected);assertions++;
+ assert.deepEqual(literal.nodes.map(n=>n.label),flowchart.nodes.map(n=>n.label));assertions++;
+ check(literal.edges.length===1&&literal.edges[0].source==='n0'&&literal.edges[0].target==='n1');
+ if(format==='dot'){
+  check(literal.nodes[0].NodeStyleParams.color==='#faeab0');
+  check(literal.nodes[1].NodeStyleParams.color==='#e8f1f7');
+ }
+}
+const externalShape=await m.importInterchange('flowchart LR\na@{ shape: win-pane, label: "Cold &quot;store&quot;" } --> b@{ shape: hex, label: "Check" }','mermaid');
+check(externalShape.nodes[0].label==='Cold "store"'&&externalShape.nodes[0].NodeParams.shape==='internal-storage');
+check(externalShape.nodes[1].NodeParams.shape==='preparation'&&externalShape.edges.length===1);
+for(const declaration of ['shape: image, label: "external"','shape: hex, label: "x", url: "https://invalid"','label: "x", shape: hex']){
+ await refuse(()=>m.importInterchange('flowchart LR\na@{ '+declaration+' }','mermaid'));
+}
 await refuse(()=>m.importInterchange('x','svg'));console.log(JSON.stringify({assertions,formats:3,typedIdentityExact:true,binary64:true,labelsLiteral:true,staleCompanionRefuses:true,unsupportedSyntaxRefuses:true,sourceImmutable:true}));
