@@ -259,17 +259,22 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         arrow={'triangle':'triangle','arrow':'arrow','circle':'oval','none':'none'}[g['arrowhead']]
         markers='';size='sm' if g['arrow_size']<7 else 'lg' if g['arrow_size']>10 else 'med'
         for part,on in [('headEnd',g['direction']=='bidirectional'),('tailEnd',g['direction']!='undirected')]:markers+='<a:'+part+' type="'+(arrow if on else 'none')+'" w="'+size+'" len="'+size+'"/>'
-        # Preset connectors run horizontally; rotate their local frame for vertical ports.
+        # Preset connectors leave along local +x and arrive the same way. A quarter-turn
+        # maps that axis onto a vertical port. flipH is on when the target is not above
+        # the source, which keeps path start on the source site. The opposite pair mapped
+        # path start onto the target and path end onto the source.
         if i1 in (0,2) and g['routing']!='straight':
-            transform=_xfrm(x+(dx-dy)/2,y+(dy-dx)/2,dy,dx,' rot="5400000"'+(' flipH="1"' if y2<y1 else '')+(' flipV="1"' if x2>=x1 else ''))
+            transform=_xfrm(x+(dx-dy)/2,y+(dy-dx)/2,dy,dx,' rot="5400000"'+(' flipH="1"' if y2>=y1 else '')+(' flipV="1"' if x2<x1 else ''))
         else:transform=_xfrm(x,y,dx,dy,(' flipH="1"' if x2<x1 else '')+(' flipV="1"' if y2<y1 else ''))
         preset={'straight':'line','orthogonal':'bentConnector3','curve':'curvedConnector3'}[g['routing']];adjust='<a:avLst/>'
-        # Backward horizontal ports need an outward leg at both ends. A three-
-        # segment preset runs back through the endpoint nodes after flipH.
+        # A backward port faces away from the other shape. Negative adj1/adj3 pull both
+        # legs outside the box, so the stroke leaves the source site and enters the target
+        # site instead of running back through the nodes. Curves need the same legs;
+        # curvedConnector3 has no adj and its tangent points into the shape.
         backward_horizontal=(i1==3 and i2==1 and x2<=x1) or (i1==1 and i2==3 and x2>=x1)
         backward_vertical=(i1==2 and i2==0 and y2<=y1) or (i1==0 and i2==2 and y2>=y1)
-        if g['routing']=='orthogonal' and e['source']!=e['target'] and (backward_horizontal or backward_vertical):
-            preset='bentConnector5';length,cross=(dy,dx) if backward_vertical else (dx,dy);stub=30/length*100000
+        if g['routing'] in ('orthogonal','curve') and e['source']!=e['target'] and (backward_horizontal or backward_vertical):
+            preset='bentConnector5' if g['routing']=='orthogonal' else 'curvedConnector5';length,cross=(dy,dx) if backward_vertical else (dx,dy);stub=30/length*100000
             middle=-detours[_key(e['id'])][0]/cross*100000 if _key(e['id']) in detours else 50000
             adjust='<a:avLst>'+''.join('<a:gd name="'+name+'" fmla="val '+str(round(value))+'"/>' for name,value in [('adj1',-stub),('adj2',middle),('adj3',100000+stub)])+'</a:avLst>'
         if route:

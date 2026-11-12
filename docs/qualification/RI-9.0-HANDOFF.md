@@ -45,9 +45,19 @@ Without Polars, discover reports 3 errors in pre-existing tests that import Pola
 
 LibreOffice python-pptx edit: gap from the moved shape to the connector was 600000 EMU before Impress re-saved and 0 after. Impress rewrites numeric `cNvPr` ids and keeps the names and attachment indices. That is a target-application difference. LibreOffice is not Microsoft PowerPoint. No PowerPoint process was available.
 
+## Connector glue
+
+`endpoint` still picks the roundRect site from the port side: 0 top, 1 left, 2 bottom, 3 right. A left-to-right edge stays `stCxn` idx 3 and `endCxn` idx 1. The defect was the preset frame. Preset connectors leave along local +x. The vertical quarter-turn used the opposite flips, so the path start sat on the target and the path end sat on the source (the whole connector length, about 1.2–2.2 million EMU on a vertical stack). Backward curves used `curvedConnector3` with no adjust, so the tangent ran into the shape.
+
+`edge` now turns flipH on for a vertical port when the target is not above the source, and flipV when the target is to the left. Path start is the source site and path end is the target site. A backward port, including a curve, uses a five-segment preset with negative `adj1` and `adj3` above 100000 so both legs leave the sites instead of crossing the nodes. Python and R write the same frame.
+
+That changes qualified Export bytes for vertical connectors (the flip attributes; `rot` stays `5400000`) and for backward curves (`curvedConnector3` becomes `curvedConnector5` plus those adjusts). Forward horizontal curves stay `curvedConnector3` with an empty adjust list. No diagram-format change.
+
+`tests/connector_glue.py` checks the written preset ends for LR, TB, and a mixed-port diagram, for `Export` and `AddToSlide`. Colinear detours keep a 0.25px cross-axis floor so the adjust stays inside the DrawingML int32 range; that floor is the 2500 EMU budget. The same test moves each node with UNO `setPosition`, saves with the Impress PowerPoint filter, reopens, and requires every connector end within 12000 EMU of the documented site. Measured reopened glue was 180 EMU on LR curves, TB orthogonal, and the mixed diagram. Before this fix a top-to-bottom stack was already off by the connector length, and a move left the preset corner on the moved shape behind by the move (about 595000–628000 EMU here). LibreOffice 24.2 still does not rewrite that preset corner when `setPosition` moves a shape — connectors authored inside Impress behave the same way — and reopening snaps to the glue id. LibreOffice is not Microsoft PowerPoint.
+
 ## Format
 
-No diagram-format change. Documents from the e8fa8634 era still open through the existing version 1–6 upgrade. Qualified `Export(format="pptx")` package bytes for the regression fixtures match the base writer. New files beside a deck are `<name>.slides.json` and the existing `<name>.diagram.json`.
+No diagram-format change. Documents from the e8fa8634 era still open through the existing version 1–6 upgrade. Qualified `Export(format="pptx")` bytes change only for the vertical flip pair and for backward curves, as described above. Forward horizontal packages keep their connector preset bytes. New files beside a deck are `<name>.slides.json` and the existing `<name>.diagram.json`.
 
 ## What is next
 

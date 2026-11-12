@@ -154,14 +154,16 @@
   arrow <- c(triangle='triangle',arrow='arrow',circle='oval',none='none')[[g$arrowhead]];size <- if(g$arrow_size<7)'sm' else if(g$arrow_size>10)'lg' else 'med'
   markers <- paste0('<a:headEnd type="',if(g$direction=='bidirectional')arrow else 'none','" w="',size,'" len="',size,'"/><a:tailEnd type="',if(g$direction!='undirected')arrow else 'none','" w="',size,'" len="',size,'"/>')
   extra <- paste0(if(b[1]<a[1])' flipH="1"' else '',if(b[2]<a[2])' flipV="1"' else '')
-  # OOXML connector presets are horizontal; rotate their local frame for vertical ports.
-  transform <- if(a[3] %in% c(0,2)&&g$routing!='straight')xfrm(x+(dx-dy)/2,y+(dy-dx)/2,dy,dx,paste0(' rot="5400000"',if(b[2]<a[2])' flipH="1"' else '',if(b[1]>=a[1])' flipV="1"' else '')) else xfrm(x,y,dx,dy,extra)
+  # Presets leave along local +x. rot 90 maps that onto a vertical port, and flipH
+  # stays on when the target is not above the source so the path starts on the source.
+  transform <- if(a[3] %in% c(0,2)&&g$routing!='straight')xfrm(x+(dx-dy)/2,y+(dy-dx)/2,dy,dx,paste0(' rot="5400000"',if(b[2]>=a[2])' flipH="1"' else '',if(b[1]<a[1])' flipV="1"' else '')) else xfrm(x,y,dx,dy,extra)
   preset <- c(straight='line',orthogonal='bentConnector3',curve='curvedConnector3')[[g$routing]];adjust <- '<a:avLst/>'
-  # Preserve outward legs at backward horizontal ports, rather than crossing nodes.
+  # Backward ports face away from the other shape. Negative adjustments on both ends
+  # keep the stroke outside the nodes. Curves need those legs too.
   horizontal <- (a[3]==3&&b[3]==1&&b[1]<=a[1])||(a[3]==1&&b[3]==3&&b[1]>=a[1])
   vertical <- (a[3]==2&&b[3]==0&&b[2]<=a[2])||(a[3]==0&&b[3]==2&&b[2]>=a[2])
-  if(g$routing=='orthogonal'&&!identical(e$source,e$target)&&(horizontal||vertical)){
-   preset <- 'bentConnector5';length <- if(vertical)dy else dx;cross <- if(vertical)dx else dy;stub <- 30/length*100000;middle <- if(!is.null(detours[[.de_key(e$id)]]))-detours[[.de_key(e$id)]]/cross*100000 else 50000
+  if(g$routing %in% c('orthogonal','curve')&&!identical(e$source,e$target)&&(horizontal||vertical)){
+   preset <- if(g$routing=='orthogonal')'bentConnector5' else 'curvedConnector5';length <- if(vertical)dy else dx;cross <- if(vertical)dx else dy;stub <- 30/length*100000;middle <- if(!is.null(detours[[.de_key(e$id)]]))-detours[[.de_key(e$id)]]/cross*100000 else 50000
    adjust <- paste0('<a:avLst>',paste0('<a:gd name="',c('adj1','adj2','adj3'),'" fmla="val ',sprintf('%.0f',round(c(-stub,middle,100000+stub))),'"/>',collapse=''),'</a:avLst>')
   }
   if(!is.null(route)){
