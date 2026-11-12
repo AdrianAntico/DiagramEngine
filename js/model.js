@@ -263,7 +263,7 @@ export function fitLabels(d,ids=null){
   const s=n.NodeStyleParams,m=labelMeasure(n.label,s.font_size,s.font_family||t.font,s.font_weight,g.width*(g.shape==='diamond'||contouredStencil(g.shape)?.7:1)-24);
   const sections=contentSections(n,t);
   g.height=Math.max(g.height,Math.ceil(sections.length?sections.reduce((sum,v)=>sum+v.height,0):(m.height-6+24)*(g.shape==='diamond'?1.45:1)));
-  if(['bpmn-start','bpmn-end'].includes(n.NodeContentParams.kind))g.width=g.height=Math.max(g.width,g.height);
+  if(['bpmn-start','bpmn-end','bpmn-timer-catch'].includes(n.NodeContentParams.kind))g.width=g.height=Math.max(g.width,g.height);
   const before=prior.get(key(n.id));
   if(g.width===before.width&&g.height===before.height)continue;
   // Grow only ancestors that previously contained this child. Keep every local position.
@@ -983,6 +983,8 @@ function wrapped(text,width,size,font,weight){
  const ctx=document.createElement('canvas').getContext('2d');ctx.font=`${weight} ${size}px ${font}`;const lines=[],segments=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
  for(const paragraph of text.split('\n')){let line='';for(const word of paragraph.split(/\s+/)){const candidate=line?line+' '+word:word;if(ctx.measureText(candidate).width<=width){line=candidate;continue;}if(line){lines.push(line);line='';}if(ctx.measureText(word).width<=width){line=word;continue;}for(const item of segments?segments.segment(word):Array.from(word)){const unit=typeof item==='string'?item:item.segment;if(line&&ctx.measureText(line+unit).width>width){lines.push(line);line=unit;}else line+=unit;}}lines.push(line);}return lines;
 }
+const timerDurationPattern=new RegExp(schema.params.BpmnParams.duration.pattern);
+export function validBpmnTimerDuration(value){return typeof value==='string'&&value.trim()===value&&timerDurationPattern.test(value);}
 export function bpmnGatewayMarker(n){
  if(n.NodeContentParams.kind==='bpmn-parallel-gateway')return 'parallel';
  if(n.NodeContentParams.kind==='bpmn-inclusive-gateway')return 'inclusive';
@@ -993,9 +995,14 @@ export function bpmnTaskTextOnly(n){
  return c.kind==='bpmn-task'&&n.metadata.bpmn?.diId!==undefined&&!c.details&&!c.footer&&!c.stereotype;
 }
 export function bpmnExternalLabel(n){
- if(!['bpmn-start','bpmn-end','bpmn-gateway','bpmn-parallel-gateway','bpmn-inclusive-gateway'].includes(n.NodeContentParams.kind))return null;
+ if(!['bpmn-start','bpmn-end','bpmn-timer-catch','bpmn-gateway','bpmn-parallel-gateway','bpmn-inclusive-gateway'].includes(n.NodeContentParams.kind))return null;
  const label=n.metadata.bpmn?.label,b=label?.bounds,origin=label?.origin;
- if(!b||!origin||!n.label||![b.x,b.y,b.width,origin.x,origin.y].every(Number.isFinite)||b.width<=0)return null;
+ if(!n.label)return null;
+ if(!b||!origin||![b.x,b.y,b.width,origin.x,origin.y].every(Number.isFinite)||b.width<=0){
+  if(n.NodeContentParams.kind!=='bpmn-timer-catch')return null;
+  const {width,height}=n.NodeParams,captionWidth=Math.max(width,140);
+  return {x:(width-captionWidth)/2,y:height+5,width:captionWidth};
+ }
  return {x:b.x-origin.x,y:b.y-origin.y,width:b.width};
 }
 
@@ -1010,6 +1017,10 @@ export function svg(d){validate(d);const routing=d.edges.some(e=>e.EdgeParams.ro
  }else{const n=item.node,g=n.NodeParams,s=n.NodeContentParams.kind==='bpmn-end'?{...n.NodeStyleParams,border_width:n.NodeStyleParams.border_width*3}:n.NodeStyleParams,p=world.get(key(n.id)),isGroup=g.shape==='group',font=s.font_family||t.font,size=isGroup?12:s.font_size,attrs=`fill="${s.fill||t.node}" stroke="${s.border_color||t.accent}" stroke-width="${s.border_width}" stroke-dasharray="${s.border_style==='dashed'?'7 5':s.border_style==='dotted'?'2 4':''}"${isGroup?' opacity="0.55"':''}${s.shadow?` filter="url(#${scope}-shadow)"`:''}`;
  const stencil=stencilPaths(g,s.border_width/2);
  let shape=stencil?`<path data-stencil="${g.shape}" d="${stencil.body}" ${attrs}/>${stencil.detail?`<path d="${stencil.detail}" ${attrs} style="fill:none"/>`:''}`:g.shape==='ellipse'?`<ellipse cx="${g.width/2}" cy="${g.height/2}" rx="${g.width/2-s.border_width/2}" ry="${g.height/2-s.border_width/2}" ${attrs}/>`:g.shape==='diamond'?`<polygon points="${g.width/2},1 ${g.width-1},${g.height/2} ${g.width/2},${g.height-1} 1,${g.height/2}" ${attrs}/>`:`<rect x="${s.border_width/2}" y="${s.border_width/2}" width="${g.width-s.border_width}" height="${g.height-s.border_width}" rx="${g.shape==='roundrect'?s.radius:g.shape==='note'?Math.min(s.radius,3):0}" ${attrs}/>`;
+ if(n.NodeContentParams.kind==='bpmn-timer-catch'){
+  const x=g.width/2,y=g.height/2,r=Math.min(g.width,g.height),stroke=s.border_color||t.accent;
+  shape+=`<g data-bpmn-marker="timer" stroke="${stroke}" fill="none" stroke-width="2"><circle cx="${x}" cy="${y}" r="${r*.43}"/><circle cx="${x}" cy="${y}" r="${r*.21}"/><path d="M ${x} ${y-r*.13} V ${y} l ${r*.1} ${r*.06}"/></g>`;
+ }
  const gatewayMarker=bpmnGatewayMarker(n);
  if(gatewayMarker){
   const x=g.width/2,y=g.height/2,r=Math.min(g.width,g.height)*.13;
@@ -1066,7 +1077,7 @@ export function stencilPaths(g,inset=1){
     S ${l+w*.13} ${b-h*.10} ${l} ${b-h*.10} Z`};
 }
 
-export function semanticNode(n){const c=n.NodeContentParams,k=c.kind,s=n.NodeParams.shape,bodies=['details','footer','stereotype'].some(v=>c[v]);if(k==='plain'&&bodies)fail('Technical content requires an explicit semantic kind');if(k!=='plain'){const wanted=['bpmn-start','bpmn-end'].includes(k)?'ellipse':['bpmn-gateway','bpmn-parallel-gateway','bpmn-inclusive-gateway'].includes(k)?'diamond':null;if(wanted?s!==wanted:!['rectangle','roundrect'].includes(s))fail('Semantic kind is incompatible with node shape');if(wanted&&bodies)fail('Event and gateway bodies cannot contain compartments');if(['bpmn-start','bpmn-end'].includes(k)&&n.NodeParams.width!==n.NodeParams.height)fail('BPMN events require equal width and height');}}
+export function semanticNode(n){const c=n.NodeContentParams,k=c.kind,s=n.NodeParams.shape,bodies=['details','footer','stereotype'].some(v=>c[v]);if(k==='plain'&&bodies)fail('Technical content requires an explicit semantic kind');if(k!=='plain'){const duration=n.metadata?.bpmn?.timerDuration;if(duration!==undefined&&(k!=='bpmn-timer-catch'||!validBpmnTimerDuration(duration)))fail('BPMN timer requires a positive literal day/time duration');const wanted=['bpmn-start','bpmn-end','bpmn-timer-catch'].includes(k)?'ellipse':['bpmn-gateway','bpmn-parallel-gateway','bpmn-inclusive-gateway'].includes(k)?'diamond':null;if(wanted?s!==wanted:!['rectangle','roundrect'].includes(s))fail('Semantic kind is incompatible with node shape');if(wanted&&bodies)fail('Event and gateway bodies cannot contain compartments');if(['bpmn-start','bpmn-end','bpmn-timer-catch'].includes(k)&&n.NodeParams.width!==n.NodeParams.height)fail('BPMN events require equal width and height');}}
 export function semanticEdges(d){const starts=new Set(),ends=new Set();for(const n of d.nodes){const k=n.NodeContentParams.kind;if(k==='bpmn-start')starts.add(key(n.id));else if(k==='bpmn-end')ends.add(key(n.id));}if(!starts.size&&!ends.size)return;for(const e of d.edges){const a=key(e.source),b=key(e.target);if(ends.has(a)||starts.has(b)||(starts.has(a)||ends.has(b))&&e.EdgeParams.direction!=='directed')fail('BPMN end cannot have outgoing links; start cannot have incoming links');}}
 
 export function contentSections(n,t){const c=n.NodeContentParams;if(bpmnTaskTextOnly(n)||!['uml-class','uml-component','erd-entity','service','bpmn-task'].includes(c.kind))return [];const size=n.NodeStyleParams.font_size,font=n.NodeStyleParams.font_family||t.font,w=n.NodeParams.width-24,values=[['header',contentHeader(c,n.label)],...['details','footer'].filter(k=>c[k]).map(k=>[k,c[k]])];let y=0;return values.map(([role,text])=>{const lines=typeof document==='undefined'?text.split('\n'):wrapped(text,w,size,font,role==='header'?n.NodeStyleParams.font_weight:400),height=Math.max(role==='header'?40:0,lines.length*size*1.4+16),v={role,text,lines,y,height};y+=height;return v;});}

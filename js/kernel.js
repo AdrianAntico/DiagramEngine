@@ -11,7 +11,12 @@ import {validateBpmn} from './bpmn';
 import {align,copyFragment,fail,pasteFragment,stringifyData,validate,parseData} from './model';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 try{const request=parseData(readFileSync(0,'utf8'));let value;
- if(request.operation==='arrange')value=await arrangeGraph(validate(request.document),request.ids??null,request.fixed??[],()=>new ELK());
+ if(request.operation==='arrange'){
+  const radial=request.document?.LayoutParams?.algorithm==='elk-radial';
+  if(request.geometry_only===true&&!radial)fail('Geometry-only layout requires elk-radial');
+  const result=await arrangeGraph(radial?request.document:validate(request.document),request.ids??null,request.fixed??[],()=>new ELK());
+  value=request.geometry_only===true?result.nodes.map(({NodeParams:{x,y}})=>[x,y]):result;
+ }
  else if(request.operation==='align')value=align(validate(request.document),request.ids,request.mode);
  else if(request.operation==='insertStep')value=insertStep(request.document,request.connection,request.step,request.next_id,request.input_port,request.output_port,request.make_room);
  else if(request.operation==='resizeNode')value=resizeNode(request.document,request.node_id,request.width,request.height,request.make_room,request.fixed);

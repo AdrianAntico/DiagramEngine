@@ -6,7 +6,7 @@ DiagramEngine imports and exports a bounded, non-executable BPMN 2.0 process wit
 | --- | --- |
 | Process | One non-executable process and one diagram plane. An optional single participant references that process. |
 | Lanes | Flat horizontal lanes, with explicit node membership. Lanes can belong to the supported pool. |
-| Events | Plain start and end events with directed sequence flows. |
+| Events | Plain start and end events, plus an intermediate timer catch event with one incoming and one outgoing sequence flow and a positive literal day/time duration. |
 | Activities | Task, user task, manual task and service task identities remain distinct in XML. The native task presentation uses the same editable task shape. |
 | Gateways | Exclusive, inclusive and parallel branches or joins support explicit direction. Exclusive and inclusive gateways accept outgoing literal conditions and an optional unconditional default flow. Parallel flows reject conditions and defaults. |
 | Relationships | Sequence flows and literal formal conditions. No conditions or external references execute. |
@@ -37,7 +37,31 @@ Save(Import("purchase-approval.bpmn"), "purchase-approval.diagram.json")
 
 BPMN exchange is intentionally literal. `preserve` does not add a private companion to BPMN XML. Native browser and SVG event labels use retained external positions when present. Office and browser presentation can differ from the target application's marker, label and typography conventions. Keep a native JSON file for a full-fidelity native round trip.
 
-Intermediate, message, timer, error and boundary events, subprocesses, event-based gateways, multiple pools, message flows, associations, execution flags and nonempty vendor extensions are outside the current subset. Such XML raises a diagnostic. Layout and routing remain explicit native operations. A supported source may include a curved route in an external editor only if BPMN DI supplies a representable polyline. Native curve-mode export refuses.
+Other intermediate events, boundary timers, message and error events, subprocesses, event-based gateways, multiple pools, message flows, associations, execution flags and nonempty vendor extensions are outside the current subset. Such XML raises a diagnostic. Layout and routing remain explicit native operations. A supported source may include a curved route in an external editor only if BPMN DI supplies a representable polyline. Native curve-mode export refuses.
+
+## Author process details
+
+Use the same named BpmnParams constructor in R and Python. Set the role on group nodes to declare lanes or a participant. A gateway can set gateway_direction and default_flow. An outgoing sequence flow can set condition. Targeted Update applies only supplied BPMN properties and preserves imported DI, authored geometry and other metadata. Inspect exposes the canonical result. An explicit metadata replacement can remove existing optional BPMN fields. In the browser, open the selected element's properties and use the BPMN fields. Validate the complete process after editing.
+
+```python
+from diagramengine import BpmnParams, Node, NodeContentParams, NodeParams
+
+lane = Node("operations", "Operations", NodeParams=NodeParams(shape="group"),
+            BpmnParams=BpmnParams(role="lane"))
+timer = Node("window", "Review window", NodeContentParams=NodeContentParams(kind="bpmn-timer-catch"),
+             BpmnParams=BpmnParams(duration="PT15M"))
+```
+
+```r
+library(DiagramEngine)
+
+lane <- Node("operations", "Operations", NodeParams = NodeParams(shape = "group"),
+             BpmnParams = BpmnParams(role = "lane"))
+timer <- Node("window", "Review window", NodeContentParams = NodeContentParams(kind = "bpmn-timer-catch"),
+              BpmnParams = BpmnParams(duration = "PT15M"))
+```
+
+Timer durations are literal positive day/time expressions such as PT15M, PT0.5S and P2DT3H. Calendar dates, recurrence, expression evaluation, and timers attached to activity boundaries are unsupported. PowerPoint represents the timer symbol with editable text. Native HTML and SVG render the clock and intermediate-event ring.
 
 The namespace definitions and XML Schema are published in the [OMG BPMN 2.0.2 specification](https://www.omg.org/spec/BPMN/2.0.2/).
 

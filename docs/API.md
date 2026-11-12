@@ -182,15 +182,19 @@ ViewportParams(x: float = 0, y: float = 0, zoom: float = 1) -> None
 | `y` | number | `0` | -1000000 / 1000000 |
 | `zoom` | number | `1` | 0.05 / 8 |
 
+## BpmnParams
+
+Use the named constructor on Node, Edge or targeted Update. Node fields are role, gateway_direction, default_flow, documentation and duration. Edge fields are condition and documentation. Null fields are omitted. Inspect returns the resulting canonical BPMN metadata. See the [BPMN guide](BPMN.md) for examples and supported combinations.
+
 ## NodeContentParams
 
 ```python
-NodeContentParams(kind: Literal['plain', 'uml-class', 'uml-component', 'erd-entity', 'service', 'bpmn-task', 'bpmn-start', 'bpmn-end', 'bpmn-gateway', 'bpmn-parallel-gateway', 'bpmn-inclusive-gateway'] = 'plain', details: str = '', footer: str = '', stereotype: str = '') -> None
+NodeContentParams(kind: Literal['plain', 'uml-class', 'uml-component', 'erd-entity', 'service', 'bpmn-task', 'bpmn-start', 'bpmn-end', 'bpmn-timer-catch', 'bpmn-gateway', 'bpmn-parallel-gateway', 'bpmn-inclusive-gateway'] = 'plain', details: str = '', footer: str = '', stereotype: str = '') -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
 |---|---|---|---|
-| `kind` | string | `plain` | plain, uml-class, uml-component, erd-entity, service, bpmn-task, bpmn-start, bpmn-end, bpmn-gateway, bpmn-parallel-gateway, bpmn-inclusive-gateway |
+| `kind` | string | `plain` | plain, uml-class, uml-component, erd-entity, service, bpmn-task, bpmn-start, bpmn-end, bpmn-timer-catch, bpmn-gateway, bpmn-parallel-gateway, bpmn-inclusive-gateway |
 | `details` | string | `` |  |
 | `footer` | string | `` |  |
 | `stereotype` | string | `` |  |
@@ -198,13 +202,13 @@ NodeContentParams(kind: Literal['plain', 'uml-class', 'uml-component', 'erd-enti
 ## Node
 
 ```python
-Node(id, label='', NodeParams=None, NodeStyleParams=None, ImageParams=None, NodeContentParams=None, ports=(), metadata=None)
+Node(id, label='', NodeParams=None, NodeStyleParams=None, ImageParams=None, NodeContentParams=None, ports=(), metadata=None, BpmnParams: BpmnParams | None = None)
 ```
 
 ## Edge
 
 ```python
-Edge(id, source, target, label='', EdgeParams=None, EdgeStyleParams=None, metadata=None)
+Edge(id, source, target, label='', EdgeParams=None, EdgeStyleParams=None, metadata=None, BpmnParams: BpmnParams | None = None)
 ```
 
 ## Diagram
@@ -216,7 +220,7 @@ Diagram(nodes=(), edges=(), id=None, title='Untitled diagram', ThemeParams=None,
 ## Update
 
 ```python
-Update(document, target=None, kind='node', label=None, title=None, source_id=None, target_id=None, NodeParams=None, NodeStyleParams=None, ImageParams=None, NodeContentParams=None, ports=None, EdgeParams=None, EdgeStyleParams=None, metadata=None, nodes=None, edges=None, remove_nodes=(), remove_edges=(), cascade=False, ThemeParams=None, LayoutParams=None, EditorParams=None, InteractionParams=None, ViewportParams=None)
+Update(document, target=None, kind='node', label=None, title=None, source_id=None, target_id=None, NodeParams=None, NodeStyleParams=None, ImageParams=None, NodeContentParams=None, ports=None, EdgeParams=None, EdgeStyleParams=None, metadata=None, nodes=None, edges=None, remove_nodes=(), remove_edges=(), cascade=False, ThemeParams=None, LayoutParams=None, EditorParams=None, InteractionParams=None, ViewportParams=None, BpmnParams: BpmnParams | None = None)
 ```
 
 ## Rename

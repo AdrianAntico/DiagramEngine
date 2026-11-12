@@ -2,8 +2,9 @@
 \alias{Update}
 \title{Update diagram authoring operation}
 \description{Typed standalone diagram authoring and editing. See the installed Discover operation and repository docs/CONTRACT.md for model and lifecycle semantics.}
-\usage{Update(document, target = NULL, kind = "node", label = NULL, title = NULL, source_id = NULL, target_id = NULL, NodeParams = NULL, NodeStyleParams = NULL, ImageParams = NULL, NodeContentParams = NULL, ports = NULL, EdgeParams = NULL, EdgeStyleParams = NULL, metadata = NULL, nodes = NULL, edges = NULL, remove_nodes = list(), remove_edges = list(), cascade = FALSE, ThemeParams = NULL, LayoutParams = NULL, EditorParams = NULL, InteractionParams = NULL, ViewportParams = NULL) }
+\usage{Update(document, target = NULL, kind = "node", label = NULL, title = NULL, source_id = NULL, target_id = NULL, NodeParams = NULL, NodeStyleParams = NULL, ImageParams = NULL, NodeContentParams = NULL, ports = NULL, EdgeParams = NULL, EdgeStyleParams = NULL, metadata = NULL, nodes = NULL, edges = NULL, remove_nodes = list(), remove_edges = list(), cascade = FALSE, ThemeParams = NULL, LayoutParams = NULL, EditorParams = NULL, InteractionParams = NULL, ViewportParams = NULL, BpmnParams = NULL) }
 \arguments{
+\item{BpmnParams}{Optional typed BPMN authoring fields. Supplied fields update the native BPMN record.}
 \item{document}{Validated native Diagram value.}
 \item{target}{Exact typed identity of the node or edge to edit or inspect.}
 \item{kind}{Node or edge namespace.}

@@ -9,6 +9,7 @@ LayoutParams <- function(algorithm = "dagre", direction = "LR", gap = 40, rank_g
 EditorParams <- function(editable = TRUE, toolbar = TRUE, inspector = TRUE, minimap = TRUE, height = 680, palette = TRUE, grid_visible = TRUE, guides = TRUE) structure(as.list(environment()), class=c("EditorParams","list"))
 InteractionParams <- function(min_zoom = 0.15, max_zoom = 3, pan = TRUE, selection = TRUE, connectable = TRUE) structure(as.list(environment()), class=c("InteractionParams","list"))
 ViewportParams <- function(x = 0, y = 0, zoom = 1) structure(as.list(environment()), class=c("ViewportParams","list"))
+BpmnParams <- function(role = NULL, gateway_direction = NULL, default_flow = NULL, condition = NULL, documentation = NULL, duration = NULL) structure(as.list(environment()), class=c("BpmnParams","list"))
 NodeContentParams <- function(kind = "plain", details = "", footer = "", stereotype = "") structure(as.list(environment()), class=c("NodeContentParams","list"))
 .de_slide_whole <- function(value, name, positive=FALSE, code="SLIDES_FRAME") {
  if(is.logical(value)||length(value)!=1L||is.na(value)||!is.numeric(value)||!is.finite(value)||value!=trunc(value)||value<0||(positive&&value<=0))

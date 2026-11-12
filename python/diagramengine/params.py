@@ -117,8 +117,17 @@ class ViewportParams:
     zoom: float = 1
 
 @dataclass(frozen=True)
+class BpmnParams:
+    role: Literal['lane', 'participant', 'task', 'userTask', 'manualTask', 'serviceTask'] | None = None
+    gateway_direction: Literal['Unspecified', 'Converging', 'Diverging', 'Mixed'] | None = None
+    default_flow: str | None = None
+    condition: str | None = None
+    documentation: str | None = None
+    duration: str | None = None
+
+@dataclass(frozen=True)
 class NodeContentParams:
-    kind: Literal['plain', 'uml-class', 'uml-component', 'erd-entity', 'service', 'bpmn-task', 'bpmn-start', 'bpmn-end', 'bpmn-gateway', 'bpmn-parallel-gateway', 'bpmn-inclusive-gateway'] = 'plain'
+    kind: Literal['plain', 'uml-class', 'uml-component', 'erd-entity', 'service', 'bpmn-task', 'bpmn-start', 'bpmn-end', 'bpmn-timer-catch', 'bpmn-gateway', 'bpmn-parallel-gateway', 'bpmn-inclusive-gateway'] = 'plain'
     details: str = ''
     footer: str = ''
     stereotype: str = ''

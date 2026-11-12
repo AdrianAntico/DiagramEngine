@@ -1,5 +1,5 @@
 import {XMLParser,XMLValidator} from 'fast-xml-parser';
-import {defaults,newNode,newEdge,positions,key,port,portPoint,routeContext,edgePath,validate,fail} from './model';
+import {defaults,newNode,newEdge,positions,key,port,portPoint,routeContext,edgePath,validate,fail,validBpmnTimerDuration} from './model';
 
 const namespaces={
  bpmn:'http://www.omg.org/spec/BPMN/20100524/MODEL',
@@ -10,12 +10,13 @@ const namespaces={
 };
 const types={
  startEvent:['ellipse','bpmn-start'],endEvent:['ellipse','bpmn-end'],
+ intermediateCatchEvent:['ellipse','bpmn-timer-catch'],
  exclusiveGateway:['diamond','bpmn-gateway'],parallelGateway:['diamond','bpmn-parallel-gateway'],
  inclusiveGateway:['diamond','bpmn-inclusive-gateway'],task:['roundrect','bpmn-task'],
  userTask:['roundrect','bpmn-task'],manualTask:['roundrect','bpmn-task'],
  serviceTask:['roundrect','bpmn-task'],lane:['group','plain'],participant:['group','plain']
 };
-const fromKind={'bpmn-start':'startEvent','bpmn-end':'endEvent','bpmn-gateway':'exclusiveGateway','bpmn-parallel-gateway':'parallelGateway','bpmn-inclusive-gateway':'inclusiveGateway','bpmn-task':'task'};
+const fromKind={'bpmn-start':'startEvent','bpmn-end':'endEvent','bpmn-timer-catch':'intermediateCatchEvent','bpmn-gateway':'exclusiveGateway','bpmn-parallel-gateway':'parallelGateway','bpmn-inclusive-gateway':'inclusiveGateway','bpmn-task':'task'};
 const gateways=['exclusiveGateway','parallelGateway','inclusiveGateway'];
 const conditionalSources=['exclusiveGateway','inclusiveGateway','task','userTask','manualTask','serviceTask'];
 const refusal=message=>fail('BPMN: '+message);
@@ -176,6 +177,9 @@ function structure(d){
   if(type==='startEvent'){starts.push(n.id);if(incoming.length||!outgoing.length)refusal('Dangling or invalid start event '+n.id);}
   else if(type==='endEvent'){ends.push(n.id);if(!incoming.length||outgoing.length)refusal('Dangling or invalid end event '+n.id);}
   else if(!incoming.length||!outgoing.length)refusal('Missing incoming or outgoing sequence flow at '+n.id);
+  if(type==='intermediateCatchEvent'&&(incoming.length!==1||outgoing.length!==1||
+     !validBpmnTimerDuration(n.metadata.bpmn?.timerDuration)))
+   refusal('Timer catch event requires one incoming and one outgoing flow and a positive literal day/time duration at '+n.id);
   if(gateways.includes(type)){
    const direction=n.metadata.bpmn?.gatewayDirection??'Unspecified';
    if(incoming.length===1&&outgoing.length===1||
@@ -211,6 +215,8 @@ export function validateBpmn(document){
  const d=validate(document),{pools,lanes}=structure(d),registry=new Set();
  for(const n of d.nodes)objectId(registry,n.id);
  for(const e of d.edges)objectId(registry,e.id);
+ for(const n of d.nodes)if(nodeType(n)==='intermediateCatchEvent'&&n.metadata.bpmn?.timerDefinitionId!==undefined)
+  objectId(registry,n.metadata.bpmn.timerDefinitionId);
  return {valid:true,pools:pools.length,lanes:lanes.length,flowNodes:d.nodes.length-pools.length-lanes.length,
   sequenceFlows:d.edges.length,scope:'structural'};
 }
@@ -334,8 +340,24 @@ export function importBpmn(text,d){
  for(const item of process.children){
   const type=item.name.slice(5);
   if(!Object.hasOwn(types,type))continue;
-  field(item,['id','name','default','gatewayDirection'],['bpmn:incoming','bpmn:outgoing','bpmn:documentation']);
+  const timer=type==='intermediateCatchEvent';
+  field(item,timer?['id','name']:['id','name','default','gatewayDirection'],
+   ['bpmn:incoming','bpmn:outgoing','bpmn:documentation',...(timer?['bpmn:timerEventDefinition']:[])]);
   const id=add(item,type,membership.get(item.attrs.id)??pool);
+  if(timer){
+   const definition=single(item,'bpmn:timerEventDefinition');
+   field(definition,['id'],['bpmn:timeDuration']);
+   const value=single(definition,'bpmn:timeDuration');
+   field(value,['xsi:type'],['#text']);
+   const annotation=value.attrs['xsi:type'],parts=annotation?.split(':')??[];
+   if(annotation!==undefined&&(parts.length>2||parts.at(-1)!=='tFormalExpression'||
+      value.scope.get(parts.length===1?'':parts[0])!==namespaces.bpmn))refusal('Unsupported timer duration expression type at '+id);
+   const duration=value.text.trim();
+   if(!validBpmnTimerDuration(duration))refusal('Unsupported timer duration at '+id);
+   const metadata=byId.get(id).metadata.bpmn;
+   metadata.timerDuration=duration;
+   if(definition.attrs.id!==undefined)metadata.timerDefinitionId=register(definition.attrs.id);
+  }
   membership.delete(id);
   flowRefs.set(id,Object.fromEntries(['incoming','outgoing'].map(role=>[role,entries(item,'bpmn:'+role).map(ref=>{
    field(ref,[],['#text']);return identifier(ref.text.trim());
@@ -412,6 +434,8 @@ export function exportBpmn(d){
  const registry=new Set();
  for(const n of d.nodes)objectId(registry,n.id);
  for(const e of d.edges)objectId(registry,e.id);
+ for(const n of d.nodes)if(nodeType(n)==='intermediateCatchEvent'&&n.metadata.bpmn?.timerDefinitionId!==undefined)
+  objectId(registry,n.metadata.bpmn.timerDefinitionId);
  const fixed=value=>value===undefined?undefined:objectId(registry,value);
  const generated=seed=>{let id=seed,i=1;while(registry.has(id))id=seed+'_'+i++;registry.add(id);return id;};
  const processId=source.processId===undefined?generated('Process_1'):fixed(source.processId);
@@ -437,7 +461,9 @@ export function exportBpmn(d){
   const tag='bpmn:'+nodeType(n),meta=n.metadata.bpmn??{},refs=counts.get(n.id);
   process+='<'+tag+attr('id',n.id)+attr('name',n.label)+attr('default',meta.defaultFlow)+attr('gatewayDirection',meta.gatewayDirection)+'>'+
    textElement('bpmn:documentation',meta.documentation)+
-   ['incoming','outgoing'].flatMap(role=>refs[role].map(id=>textElement('bpmn:'+role,id))).join('')+'</'+tag+'>';
+   ['incoming','outgoing'].flatMap(role=>refs[role].map(id=>textElement('bpmn:'+role,id))).join('')+
+   (tag==='bpmn:intermediateCatchEvent'?'<bpmn:timerEventDefinition'+attr('id',meta.timerDefinitionId)+'>'+
+    textElement('bpmn:timeDuration',meta.timerDuration,' xsi:type="bpmn:tFormalExpression"')+'</bpmn:timerEventDefinition>':'')+'</'+tag+'>';
  }
  for(const e of d.edges){
   const meta=e.metadata.bpmn??{};

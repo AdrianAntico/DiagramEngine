@@ -68,13 +68,28 @@
   for(key in touched){value <- counts[[key]];if(is.null(value))value <- 0L;value <- value+1L;counts[[key]] <- value;if(!is.null(ports[[key]]$max_connections)&&value>ports[[key]]$max_connections).de_fail(paste0("Port capacity exceeded: ",ports[[key]]$id))}
  };invisible(NULL)
 }
-Node <- function(id,label="",NodeParams=NULL,NodeStyleParams=NULL,ImageParams=NULL,NodeContentParams=NULL,ports=list(),metadata=NULL) {
+.de_bpmn_metadata <- function(metadata,config,kind){
+ if(is.null(config))return(metadata)
+ values <- Filter(Negate(is.null),.de_config(config,"BpmnParams"))
+ allowed <- if(kind=="node")c("role","gateway_direction","default_flow","documentation","duration") else c("condition","documentation")
+ if(!length(values)||any(!names(values) %in% allowed)).de_fail(paste("Supply applicable BPMN properties for the",kind))
+ if(!is.null(values$duration)&&(trimws(values$duration)!=values$duration||!grepl(.de_schema()$params$BpmnParams$duration$pattern,values$duration,perl=TRUE)))
+  .de_fail("BPMN timer requires a positive literal day/time duration")
+ metadata <- .de_map(metadata)
+ bpmn <- .de_map(metadata$bpmn)
+ keys <- c(role="type",gateway_direction="gatewayDirection",default_flow="defaultFlow",duration="timerDuration")
+ for(name in names(values))bpmn[[if(name %in% names(keys))keys[[name]] else name]] <- values[[name]]
+ metadata$bpmn <- bpmn
+ metadata
+}
+Node <- function(id,label="",NodeParams=NULL,NodeStyleParams=NULL,ImageParams=NULL,NodeContentParams=NULL,ports=list(),metadata=NULL,BpmnParams=NULL) {
  .de_id(id)
+ metadata <- .de_bpmn_metadata(metadata,BpmnParams,"node")
  if(!is.character(label)||length(label)!=1L||is.na(label)||is.object(label)).de_fail("Node label must be text")
  if(is.null(NodeParams)&&!is.null(NodeContentParams)){
   content <- .de_config(NodeContentParams,"NodeContentParams");kind <- content$kind
   if(kind!="plain"){
-   shape <- if(kind %in% c("bpmn-start","bpmn-end"))"ellipse" else if(kind %in% c("bpmn-gateway","bpmn-parallel-gateway","bpmn-inclusive-gateway"))"diamond" else if(kind %in% c("uml-class","uml-component","erd-entity"))"rectangle" else "roundrect"
+   shape <- if(kind %in% c("bpmn-start","bpmn-end","bpmn-timer-catch"))"ellipse" else if(kind %in% c("bpmn-gateway","bpmn-parallel-gateway","bpmn-inclusive-gateway"))"diamond" else if(kind %in% c("uml-class","uml-component","erd-entity"))"rectangle" else "roundrect"
    style <- .de_config(if(is.null(NodeStyleParams))DiagramEngine::NodeStyleParams() else NodeStyleParams,"NodeStyleParams");size <- style$font_size
    texts <- list(header=.de_content_header(content,label));for(k in c("details","footer"))if(nzchar(content[[k]]))texts[[k]] <- content[[k]]
    longest <- max(nchar(unlist(lapply(texts,function(x)strsplit(paste0(x,"\n"),"\n",fixed=TRUE)[[1]])),type="chars"));width <- if(shape=="ellipse")90 else ceiling(min(280,max(180,longest*size*.6+24)));if(shape=="diamond")width <- ceiling(max(100,min(180,longest*size*.6/.7+32)))
@@ -84,7 +99,8 @@ Node <- function(id,label="",NodeParams=NULL,NodeStyleParams=NULL,ImageParams=NU
  }
  .de_detach(list(id=id,label=label,NodeParams=.de_config(if(is.null(NodeParams))DiagramEngine::NodeParams() else NodeParams,"NodeParams"),NodeStyleParams=.de_config(if(is.null(NodeStyleParams))DiagramEngine::NodeStyleParams() else NodeStyleParams,"NodeStyleParams"),ImageParams=.de_config(if(is.null(ImageParams))DiagramEngine::ImageParams() else ImageParams,"ImageParams"),NodeContentParams=.de_config(if(is.null(NodeContentParams))DiagramEngine::NodeContentParams() else NodeContentParams,"NodeContentParams"),ports=lapply(ports,function(p).de_config(p,"Port")),metadata=.de_map(metadata)))
 }
-Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,metadata=NULL) {
+Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,metadata=NULL,BpmnParams=NULL) {
+ metadata <- .de_bpmn_metadata(metadata,BpmnParams,"edge")
  for(x in list(id,source,target)).de_id(x)
  .de_detach(list(id=id,source=source,target=target,label=label,EdgeParams=.de_config(if(is.null(EdgeParams))DiagramEngine::EdgeParams() else EdgeParams,"EdgeParams"),EdgeStyleParams=.de_config(if(is.null(EdgeStyleParams))DiagramEngine::EdgeStyleParams() else EdgeStyleParams,"EdgeStyleParams"),metadata=.de_map(metadata)))
 }
@@ -198,7 +214,7 @@ Inspect <- function(document,target=NULL,kind="node") {
  if(!length(x)).de_fail("Unknown target")
  x[[1]]
 }
-Update <- function(document,target=NULL,kind="node",label=NULL,title=NULL,source_id=NULL,target_id=NULL,NodeParams=NULL,NodeStyleParams=NULL,ImageParams=NULL,NodeContentParams=NULL,ports=NULL,EdgeParams=NULL,EdgeStyleParams=NULL,metadata=NULL,nodes=NULL,edges=NULL,remove_nodes=list(),remove_edges=list(),cascade=FALSE,ThemeParams=NULL,LayoutParams=NULL,EditorParams=NULL,InteractionParams=NULL,ViewportParams=NULL) {
+Update <- function(document,target=NULL,kind="node",label=NULL,title=NULL,source_id=NULL,target_id=NULL,NodeParams=NULL,NodeStyleParams=NULL,ImageParams=NULL,NodeContentParams=NULL,ports=NULL,EdgeParams=NULL,EdgeStyleParams=NULL,metadata=NULL,nodes=NULL,edges=NULL,remove_nodes=list(),remove_edges=list(),cascade=FALSE,ThemeParams=NULL,LayoutParams=NULL,EditorParams=NULL,InteractionParams=NULL,ViewportParams=NULL,BpmnParams=NULL) {
  d <- Open(document);before <- d
  configs <- list(NodeParams=NodeParams,NodeStyleParams=NodeStyleParams,ImageParams=ImageParams,NodeContentParams=NodeContentParams,EdgeParams=EdgeParams,EdgeStyleParams=EdgeStyleParams)
  global <- list(ThemeParams=ThemeParams,LayoutParams=LayoutParams,EditorParams=EditorParams,InteractionParams=InteractionParams,ViewportParams=ViewportParams)
@@ -216,10 +232,11 @@ Update <- function(document,target=NULL,kind="node",label=NULL,title=NULL,source
   if(!is.null(source_id)||!is.null(target_id)){if(kind!="edge").de_fail("Endpoints belong to edges");if(!is.null(source_id))item$source <- source_id;if(!is.null(target_id))item$target <- target_id}
   if(!is.null(label))item$label <- label
   if(!is.null(metadata))item$metadata <- .de_map(metadata)
-  if(all(vapply(c(list(label,ports,metadata,source_id,target_id),configs),is.null,logical(1)))).de_fail("Specify a targeted property")
+  if(!is.null(BpmnParams))item$metadata <- .de_bpmn_metadata(item$metadata,BpmnParams,kind)
+  if(all(vapply(c(list(label,ports,metadata,BpmnParams,source_id,target_id),configs),is.null,logical(1)))).de_fail("Specify a targeted property")
   d[[collection]][[i]] <- item
  } else {
-  if(any(!vapply(c(list(label,ports,source_id,target_id),configs),is.null,logical(1)))).de_fail("Specify target for node/edge properties")
+  if(any(!vapply(c(list(label,ports,BpmnParams,source_id,target_id),configs),is.null,logical(1)))).de_fail("Specify target for node/edge properties")
   if(!is.null(title))d$title <- title
   for(name in names(global))if(!is.null(global[[name]]))d[[name]] <- .de_config(global[[name]],name)
   if(!is.null(metadata))d$metadata <- .de_map(metadata)
@@ -418,7 +435,20 @@ Arrange <- function(document,ids=NULL,fixed=list(),LayoutParams=NULL,node="node"
  d <- Open(document);if(!is.null(LayoutParams))d$LayoutParams <- .de_config(LayoutParams,"LayoutParams")
  if(!is.null(ids)&&!is.list(ids)&&!is.atomic(ids)).de_fail("ids must be an explicit sequence")
  if(!is.list(fixed)&&!is.atomic(fixed)).de_fail("fixed must be an explicit sequence")
- Open(.de_kernel(list(operation="arrange",document=d,ids=if(is.null(ids))NULL else as.list(ids),fixed=as.list(fixed)),node,timeout))
+ radial <- d$LayoutParams$algorithm=="elk-radial"
+ result <- .de_kernel(list(operation="arrange",document=d,ids=if(is.null(ids))NULL else as.list(ids),
+                           fixed=as.list(fixed),geometry_only=radial),node,timeout)
+ if(!radial)return(Open(result))
+ if(!is.list(result)||!is.null(names(result))||length(result)!=length(d$nodes)).de_fail("Invalid radial geometry result")
+ for(i in seq_along(result)){
+  point <- result[[i]]
+  if(!is.list(point)||!is.null(names(point))||length(point)!=2L||
+     !all(vapply(point,function(value)is.numeric(value)&&length(value)==1L,logical(1))))
+   .de_fail("Invalid radial geometry result")
+  d$nodes[[i]]$NodeParams$x <- point[[1L]]
+  d$nodes[[i]]$NodeParams$y <- point[[2L]]
+ }
+ .de_validate(d)
 }
 InsertStep <- function(document,connection,step,next_id,input_port=NULL,output_port=NULL,node="node",timeout=60,make_room=FALSE) {
  request <- list(operation="insertStep",document=Open(document),connection=connection,
@@ -477,12 +507,19 @@ Import <- function(path,format=NULL,preserve=TRUE,node="node",timeout=60,page=NU
 
 .de_semantic_node <- function(n){
  c <- n$NodeContentParams;kind <- c$kind;shape <- n$NodeParams$shape
+ bpmn <- n$metadata$bpmn
+ if(is.list(bpmn)&&"timerDuration" %in% names(bpmn)){
+  duration <- bpmn$timerDuration
+  if(kind!="bpmn-timer-catch"||!is.character(duration)||length(duration)!=1L||
+     trimws(duration)!=duration||!grepl(.de_schema()$params$BpmnParams$duration$pattern,duration,perl=TRUE))
+   .de_fail("BPMN timer requires a positive literal day/time duration")
+ }
  if(kind=="plain"&&any(nzchar(unlist(c[c("details","footer","stereotype")])))).de_fail("Technical content requires an explicit semantic kind")
  if(kind!="plain"){
-  wanted <- if(kind %in% c("bpmn-start","bpmn-end"))"ellipse" else if(kind %in% c("bpmn-gateway","bpmn-parallel-gateway","bpmn-inclusive-gateway"))"diamond" else NULL
+  wanted <- if(kind %in% c("bpmn-start","bpmn-end","bpmn-timer-catch"))"ellipse" else if(kind %in% c("bpmn-gateway","bpmn-parallel-gateway","bpmn-inclusive-gateway"))"diamond" else NULL
   if((!is.null(wanted)&&shape!=wanted)||(is.null(wanted)&&!shape %in% c("rectangle","roundrect"))).de_fail("Semantic kind is incompatible with node shape")
   if(!is.null(wanted)&&any(nzchar(unlist(c[c("details","footer","stereotype")])))).de_fail("Event and gateway bodies cannot contain compartments")
-  if(kind %in% c("bpmn-start","bpmn-end")&&n$NodeParams$width!=n$NodeParams$height).de_fail("BPMN events require equal width and height")
+  if(kind %in% c("bpmn-start","bpmn-end","bpmn-timer-catch")&&n$NodeParams$width!=n$NodeParams$height).de_fail("BPMN events require equal width and height")
  }
 }
 .de_semantic_edges <- function(d){

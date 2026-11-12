@@ -55,7 +55,7 @@ def server(workspace):
     # Strict transport input schemas derive from the installed canonical schema.
     # Conversion still invokes the public named constructor and native validator.
     def params(name,value):return None if value is None else getattr(de,name)(**value.model_dump())
-    NodeInput=models['NodeParams'];StyleInput=models['NodeStyleParams'];ContentInput=models['NodeContentParams'];ImageInput=models['ImageParams'];PortInput=models['Port'];EdgeInput=models['EdgeParams'];EdgeStyleInput=models['EdgeStyleParams'];LayoutInput=models['LayoutParams'];ThemeInput=models['ThemeParams']
+    NodeInput=models['NodeParams'];StyleInput=models['NodeStyleParams'];ContentInput=models['NodeContentParams'];ImageInput=models['ImageParams'];PortInput=models['Port'];EdgeInput=models['EdgeParams'];EdgeStyleInput=models['EdgeStyleParams'];LayoutInput=models['LayoutParams'];ThemeInput=models['ThemeParams'];BpmnInput=models['BpmnParams']
     m=MCPServer('DiagramEngine',version=version('diagramengine'),instructions='Create typed nodes and edges, then a native diagram. Inspect before updating. All edits return native values; save explicitly. Arrange is explicit. No workflow execution or inferred scientific relationships. File paths are relative to the configured workspace.')
 
     @m.tool(structured_output=True)
@@ -64,14 +64,14 @@ def server(workspace):
         return de.Discover(operation)
 
     @m.tool(structured_output=True)
-    def diagram_node(id: str|StrictInt,label: str='',NodeParams: NodeInput|None=None,NodeStyleParams: StyleInput|None=None,NodeContentParams: ContentInput|None=None,ImageParams: ImageInput|None=None,ports: list[PortInput]|None=None,metadata: dict|None=None)->dict[str,Any]:
+    def diagram_node(id: str|StrictInt,label: str='',NodeParams: NodeInput|None=None,NodeStyleParams: StyleInput|None=None,NodeContentParams: ContentInput|None=None,ImageParams: ImageInput|None=None,ports: list[PortInput]|None=None,metadata: dict|None=None,BpmnParams: BpmnInput|None=None)->dict[str,Any]:
         """Construct a typed node record; string and integer identities remain distinct."""
-        return native_call(de.Node,id,label,NodeParams=params('NodeParams',NodeParams),NodeStyleParams=params('NodeStyleParams',NodeStyleParams),NodeContentParams=params('NodeContentParams',NodeContentParams),ImageParams=params('ImageParams',ImageParams),ports=[params('Port',p) for p in ports or []],metadata=metadata)
+        return native_call(de.Node,id,label,NodeParams=params('NodeParams',NodeParams),NodeStyleParams=params('NodeStyleParams',NodeStyleParams),NodeContentParams=params('NodeContentParams',NodeContentParams),ImageParams=params('ImageParams',ImageParams),ports=[params('Port',p) for p in ports or []],metadata=metadata,BpmnParams=params('BpmnParams',BpmnParams))
 
     @m.tool(structured_output=True)
-    def diagram_edge(id: str|StrictInt,source: str|StrictInt,target: str|StrictInt,label: str='',EdgeParams: EdgeInput|None=None,EdgeStyleParams: EdgeStyleInput|None=None,metadata: dict|None=None)->dict[str,Any]:
+    def diagram_edge(id: str|StrictInt,source: str|StrictInt,target: str|StrictInt,label: str='',EdgeParams: EdgeInput|None=None,EdgeStyleParams: EdgeStyleInput|None=None,metadata: dict|None=None,BpmnParams: BpmnInput|None=None)->dict[str,Any]:
         """Construct an explicit supplied relationship; no inferred causality."""
-        return native_call(de.Edge,id,source,target,label,EdgeParams=params('EdgeParams',EdgeParams),EdgeStyleParams=params('EdgeStyleParams',EdgeStyleParams),metadata=metadata)
+        return native_call(de.Edge,id,source,target,label,EdgeParams=params('EdgeParams',EdgeParams),EdgeStyleParams=params('EdgeStyleParams',EdgeStyleParams),metadata=metadata,BpmnParams=params('BpmnParams',BpmnParams))
 
     @m.tool(structured_output=True)
     def diagram_create(nodes: list[dict],edges: list[dict],id: str|StrictInt,title: str='Untitled diagram',LayoutParams: LayoutInput|None=None,ThemeParams: ThemeInput|None=None,metadata: dict|None=None)->dict[str,Any]:
@@ -84,10 +84,10 @@ def server(workspace):
         return native_call(de.Inspect,document,target,kind)
 
     @m.tool(structured_output=True)
-    def diagram_update(document: dict,target: str|StrictInt|None=None,kind: Literal['node','edge']='node',ports: list[PortInput]|None=None,label: str|None=None,title: str|None=None,source_id: str|StrictInt|None=None,target_id: str|StrictInt|None=None,NodeParams: NodeInput|None=None,NodeStyleParams: StyleInput|None=None,NodeContentParams: ContentInput|None=None,EdgeParams: EdgeInput|None=None,EdgeStyleParams: EdgeStyleInput|None=None,LayoutParams: LayoutInput|None=None,ThemeParams: ThemeInput|None=None,metadata: dict|None=None,edges: list[dict]|None=None,remove_edges: list[str|StrictInt]|None=None)->dict[str,Any]:
+    def diagram_update(document: dict,target: str|StrictInt|None=None,kind: Literal['node','edge']='node',ports: list[PortInput]|None=None,label: str|None=None,title: str|None=None,source_id: str|StrictInt|None=None,target_id: str|StrictInt|None=None,NodeParams: NodeInput|None=None,NodeStyleParams: StyleInput|None=None,NodeContentParams: ContentInput|None=None,EdgeParams: EdgeInput|None=None,EdgeStyleParams: EdgeStyleInput|None=None,LayoutParams: LayoutInput|None=None,ThemeParams: ThemeInput|None=None,metadata: dict|None=None,edges: list[dict]|None=None,remove_edges: list[str|StrictInt]|None=None,BpmnParams: BpmnInput|None=None)->dict[str,Any]:
         """Edit through public Update. Append prepared edges and remove explicitly identified connections in one validated graph edit, or target one existing record."""
-        values=dict(document=document,target=target,kind=kind,ports=None if ports is None else [params('Port',p) for p in ports],label=label,title=title,source_id=source_id,target_id=target_id,NodeParams=NodeParams,NodeStyleParams=NodeStyleParams,NodeContentParams=NodeContentParams,EdgeParams=EdgeParams,EdgeStyleParams=EdgeStyleParams,LayoutParams=LayoutParams,ThemeParams=ThemeParams,metadata=metadata,edges=edges,remove_edges=remove_edges or [])
-        for name in ['NodeParams','NodeStyleParams','NodeContentParams','EdgeParams','EdgeStyleParams','LayoutParams','ThemeParams']:values[name]=params(name,values[name])
+        values=dict(document=document,target=target,kind=kind,ports=None if ports is None else [params('Port',p) for p in ports],label=label,title=title,source_id=source_id,target_id=target_id,NodeParams=NodeParams,NodeStyleParams=NodeStyleParams,NodeContentParams=NodeContentParams,EdgeParams=EdgeParams,EdgeStyleParams=EdgeStyleParams,LayoutParams=LayoutParams,ThemeParams=ThemeParams,metadata=metadata,edges=edges,remove_edges=remove_edges or [],BpmnParams=BpmnParams)
+        for name in ['NodeParams','NodeStyleParams','NodeContentParams','EdgeParams','EdgeStyleParams','LayoutParams','ThemeParams','BpmnParams']:values[name]=params(name,values[name])
         return native_call(de.Update,**values)
 
     @m.tool(structured_output=True)

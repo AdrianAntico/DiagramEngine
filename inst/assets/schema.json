@@ -502,6 +502,21 @@
         "max": 8
       }
     },
+    "BpmnParams": {
+      "role": {"type": "string", "default": null, "nullable": true,
+        "choices": ["lane", "participant", "task", "userTask", "manualTask", "serviceTask"]},
+      "gateway_direction": {"type": "string", "default": null, "nullable": true,
+        "choices": ["Unspecified", "Converging", "Diverging", "Mixed"]},
+      "default_flow": {"type": "string", "default": null, "nullable": true},
+      "condition": {"type": "string", "default": null, "nullable": true},
+      "documentation": {"type": "string", "default": null, "nullable": true},
+      "duration": {
+        "type": "string",
+        "default": null,
+        "nullable": true,
+        "pattern": "^(?=.{1,64}$)(?=.*[1-9])P(?=.+[DHMS]$)(?:[0-9]+D)?(?:T(?=[0-9])(?:[0-9]+H)?(?:[0-9]+M)?(?:[0-9]+(?:\\.[0-9]+)?S)?)?$"
+      }
+    },
     "NodeContentParams": {
       "kind": {
         "type": "string",
@@ -515,6 +530,7 @@
           "bpmn-task",
           "bpmn-start",
           "bpmn-end",
+          "bpmn-timer-catch",
           "bpmn-gateway", "bpmn-parallel-gateway", "bpmn-inclusive-gateway"
         ]
       },

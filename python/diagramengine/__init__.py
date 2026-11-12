@@ -80,12 +80,29 @@ def _content_header(content,label):
     tag=content['stereotype'] or ('component' if content['kind']=='uml-component' else '')
     return (chr(171)+tag+chr(187)+'\n' if tag else '')+label
 
-def Node(id,label='',NodeParams=None,NodeStyleParams=None,ImageParams=None,NodeContentParams=None,ports=(),metadata=None):
+def _bpmn_metadata(metadata, config, kind):
+    if config is None:return metadata
+    values={k:v for k,v in _config(config,'BpmnParams').items() if v is not None}
+    allowed={'role','gateway_direction','default_flow','documentation','duration'} if kind=='node' else {'condition','documentation'}
+    if not values or values.keys()-allowed:_fail('Supply applicable BPMN properties for the '+kind)
+    if 'duration' in values:
+        import re
+        if re.fullmatch(_SCHEMA['params']['BpmnParams']['duration']['pattern'],values['duration']) is None:
+            _fail('BPMN timer requires a positive literal day/time duration')
+    data=deepcopy({} if metadata is None else metadata)
+    if type(data) is not dict or type(data.get('bpmn',{})) is not dict:_fail('BPMN metadata must be an object')
+    keys={'role':'type','gateway_direction':'gatewayDirection','default_flow':'defaultFlow','duration':'timerDuration'}
+    data.setdefault('bpmn',{}).update({keys.get(k,k):v for k,v in values.items()})
+    return data
+
+
+def Node(id,label='',NodeParams=None,NodeStyleParams=None,ImageParams=None,NodeContentParams=None,ports=(),metadata=None,BpmnParams: BpmnParams | None=None):
     """A stable typed node; omitted coordinates receive a starting grid in Diagram."""
     _id(id)
+    metadata=_bpmn_metadata(metadata,BpmnParams,'node')
     if type(label) is not str:_fail('Node label must be text')
     if NodeParams is None and NodeContentParams is not None:
-        c=_config(NodeContentParams,'NodeContentParams');shape={'bpmn-start':'ellipse','bpmn-end':'ellipse','bpmn-gateway':'diamond','bpmn-parallel-gateway':'diamond','bpmn-inclusive-gateway':'diamond'}.get(c['kind'],'rectangle' if c['kind'] in ('uml-class','uml-component','erd-entity') else 'roundrect')
+        c=_config(NodeContentParams,'NodeContentParams');shape={'bpmn-start':'ellipse','bpmn-end':'ellipse','bpmn-timer-catch':'ellipse','bpmn-gateway':'diamond','bpmn-parallel-gateway':'diamond','bpmn-inclusive-gateway':'diamond'}.get(c['kind'],'rectangle' if c['kind'] in ('uml-class','uml-component','erd-entity') else 'roundrect')
         if c['kind']!='plain':
             style=_config(NodeStyleParams if NodeStyleParams is not None else globals()['NodeStyleParams'](),'NodeStyleParams');size=style['font_size']
             texts=[('header',_content_header(c,label))]+[(k,c[k]) for k in ('details','footer') if c[k]]
@@ -94,9 +111,10 @@ def Node(id,label='',NodeParams=None,NodeStyleParams=None,ImageParams=None,NodeC
             height=sum(max(40 if role=='header' else 0,sum(max(1,math.ceil(len(line)*size*.65/(width-24))) for line in text.split('\n'))*size*1.4+16) for role,text in texts)
             NodeParams=globals()['NodeParams'](shape=shape,width=width,height=90 if shape=='ellipse' else width if shape=='diamond' else max(100,math.ceil(height)))
     return {'id':id,'label':label,'NodeParams':_config(NodeParams if NodeParams is not None else globals()['NodeParams'](),'NodeParams'),'NodeStyleParams':_config(NodeStyleParams if NodeStyleParams is not None else globals()['NodeStyleParams'](),'NodeStyleParams'),'ImageParams':_config(ImageParams if ImageParams is not None else globals()['ImageParams'](),'ImageParams'),'NodeContentParams':_config(NodeContentParams if NodeContentParams is not None else globals()['NodeContentParams'](),'NodeContentParams'),'ports':[_config(p,'Port') for p in ports],'metadata':deepcopy({} if metadata is None else metadata)}
-def Edge(id,source,target,label='',EdgeParams=None,EdgeStyleParams=None,metadata=None):
+def Edge(id,source,target,label='',EdgeParams=None,EdgeStyleParams=None,metadata=None,BpmnParams: BpmnParams | None=None):
     """A declared relationship, never inferred causality or workflow execution."""
     for x in (id,source,target):_id(x)
+    metadata=_bpmn_metadata(metadata,BpmnParams,'edge')
     return {'id':id,'source':source,'target':target,'label':label,'EdgeParams':_config(EdgeParams if EdgeParams is not None else globals()['EdgeParams'](),'EdgeParams'),'EdgeStyleParams':_config(EdgeStyleParams if EdgeStyleParams is not None else globals()['EdgeStyleParams'](),'EdgeStyleParams'),'metadata':deepcopy({} if metadata is None else metadata)}
 def _prepared_ports(value):
     if value is None:return []
@@ -244,11 +262,11 @@ def Inspect(document,target=None,kind='node'):
     if found is None:_fail('Unknown '+kind+' target')
     return found
 
-def Update(document,target=None,kind='node',label=None,title=None,source_id=None,target_id=None,NodeParams=None,NodeStyleParams=None,ImageParams=None,NodeContentParams=None,ports=None,EdgeParams=None,EdgeStyleParams=None,metadata=None,nodes=None,edges=None,remove_nodes=(),remove_edges=(),cascade=False,ThemeParams=None,LayoutParams=None,EditorParams=None,InteractionParams=None,ViewportParams=None):
+def Update(document,target=None,kind='node',label=None,title=None,source_id=None,target_id=None,NodeParams=None,NodeStyleParams=None,ImageParams=None,NodeContentParams=None,ports=None,EdgeParams=None,EdgeStyleParams=None,metadata=None,nodes=None,edges=None,remove_nodes=(),remove_edges=(),cascade=False,ThemeParams=None,LayoutParams=None,EditorParams=None,InteractionParams=None,ViewportParams=None,BpmnParams: BpmnParams | None=None):
     """Targeted immutable edit; label-only changes preserve manual geometry and ports."""
     configs=dict(NodeParams=NodeParams,NodeStyleParams=NodeStyleParams,ImageParams=ImageParams,NodeContentParams=NodeContentParams,EdgeParams=EdgeParams,EdgeStyleParams=EdgeStyleParams)
     globalsup=dict(ThemeParams=ThemeParams,LayoutParams=LayoutParams,EditorParams=EditorParams,InteractionParams=InteractionParams,ViewportParams=ViewportParams)
-    label_only=target is not None and label is not None and all(value is None for value in (ports,metadata,source_id,target_id,*configs.values()))
+    label_only=target is not None and label is not None and all(value is None for value in (ports,metadata,BpmnParams,source_id,target_id,*configs.values()))
     if label_only:
         d,wire_size=_open_and_measure(document)
     else:
@@ -282,9 +300,10 @@ def Update(document,target=None,kind='node',label=None,title=None,source_id=None
             if target_id is not None:item['target']=target_id
         if label is not None:item['label']=label
         if metadata is not None:item['metadata']=deepcopy(metadata)
-        if not any(v is not None for v in [label,ports,metadata,source_id,target_id,*configs.values()]):_fail('Specify a targeted property')
+        if BpmnParams is not None:item['metadata']=_bpmn_metadata(item['metadata'],BpmnParams,kind)
+        if not any(v is not None for v in [label,ports,metadata,BpmnParams,source_id,target_id,*configs.values()]):_fail('Specify a targeted property')
     else:
-        if any(v is not None for v in [label,ports,source_id,target_id,*configs.values()]):_fail('Specify a target for node/edge properties')
+        if any(v is not None for v in [label,ports,BpmnParams,source_id,target_id,*configs.values()]):_fail('Specify a target for node/edge properties')
         before=None
         if title is not None:d['title']=title
         for name,value in globalsup.items():
@@ -525,7 +544,16 @@ def Arrange(document, ids=None, fixed=(), LayoutParams=None, node="node", timeou
     if LayoutParams is not None:d['LayoutParams']=_config(LayoutParams,'LayoutParams')
     if ids is not None and not isinstance(ids,(list,tuple)):_fail('ids must be an explicit sequence')
     if not isinstance(fixed,(list,tuple)):_fail('fixed must be an explicit sequence')
-    return Open(_kernel({'operation':'arrange','document':d,'ids':ids,'fixed':list(fixed)},node,timeout))
+    radial=d['LayoutParams']['algorithm']=='elk-radial'
+    result=_kernel({'operation':'arrange','document':d,'ids':ids,'fixed':list(fixed),
+                    'geometry_only':radial},node,timeout)
+    if not radial:return Open(result)
+    if type(result) is not list or len(result)!=len(d['nodes']):_fail('Invalid radial geometry result')
+    for record,point in zip(d['nodes'],result):
+        if type(point) is not list or len(point)!=2 or any(type(value) not in (int,float) for value in point):
+            _fail('Invalid radial geometry result')
+        record['NodeParams']['x'],record['NodeParams']['y']=point
+    return _validate(d)
 
 def InsertStep(document, connection, step, next_id, input_port=None, output_port=None, node="node", timeout=60, *, make_room=False):
     """Insert a Node into a directed connection as one edit (Node.js 18+).
@@ -643,12 +671,18 @@ __all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams
 # Semantic kinds add explicit, bounded structural meaning; no workflow execution.
 def _semantic_node(n):
     c=n['NodeContentParams'];kind=c['kind'];shape=n['NodeParams']['shape']
+    bpmn=n['metadata'].get('bpmn')
+    if isinstance(bpmn,dict) and 'timerDuration' in bpmn:
+        import re
+        duration=bpmn['timerDuration']
+        if kind!='bpmn-timer-catch' or type(duration) is not str or re.fullmatch(_SCHEMA['params']['BpmnParams']['duration']['pattern'],duration) is None:
+            _fail('BPMN timer requires a positive literal day/time duration')
     if kind=='plain' and any(c[k] for k in ['details','footer','stereotype']):_fail('Technical content requires an explicit semantic kind')
     if kind!='plain':
-        wanted='ellipse' if kind in ('bpmn-start','bpmn-end') else 'diamond' if kind in ('bpmn-gateway','bpmn-parallel-gateway','bpmn-inclusive-gateway') else None
+        wanted='ellipse' if kind in ('bpmn-start','bpmn-end','bpmn-timer-catch') else 'diamond' if kind in ('bpmn-gateway','bpmn-parallel-gateway','bpmn-inclusive-gateway') else None
         if wanted and shape!=wanted or not wanted and shape not in ('rectangle','roundrect'):_fail('Semantic kind is incompatible with node shape')
         if wanted and any(c[k] for k in ['details','footer','stereotype']):_fail('Event and gateway bodies cannot contain compartments')
-        if kind in ('bpmn-start','bpmn-end') and n['NodeParams']['width']!=n['NodeParams']['height']:_fail('BPMN events require equal width and height')
+        if kind in ('bpmn-start','bpmn-end','bpmn-timer-catch') and n['NodeParams']['width']!=n['NodeParams']['height']:_fail('BPMN events require equal width and height')
 def _semantic_edges(d):
     starts=set();ends=set()
     for n in d['nodes']:

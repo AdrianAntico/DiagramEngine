@@ -1,7 +1,8 @@
-import {clone,key,fail,validate,arrange,positions,port,edgePath,routeContext,labelMeasure,theme,confineLayoutSelection,carryMovedGroupRoutes} from './model';
+import {clone,key,fail,validate,arrange,positions,port,edgePath,routeContext,labelMeasure,theme,confineLayoutSelection,carryMovedGroupRoutes,immutableSnapshot,moveOwnedNodes} from './model';
 
 async function arrangeRadial(source,index,chosen,parent,fixedNodes,solverFactory){
- const p=source.LayoutParams, selected=source.nodes.filter(n=>!chosen||chosen.has(key(n.id)));
+ const p=source.LayoutParams, selected=source.nodes.filter(n=>!chosen||chosen.has(key(n.id)))
+  .map(n=>({...n,NodeParams:{...n.NodeParams}}));
  if(!selected.length)return source;
  const scope=parent(selected[0]);
  if(selected.some(n=>parent(n)!==scope||n.NodeParams.shape==='group'))
@@ -36,6 +37,7 @@ async function arrangeRadial(source,index,chosen,parent,fixedNodes,solverFactory
   },children:selected.map(({id,NodeParams:{width,height}})=>({id:key(id),width,height})),edges});
  }finally{solver.dispose?.();}
  const placed=new Map(result.children.map(n=>[n.id,n])), rootAt=placed.get(root);
+ if(!rootAt)fail('Radial layout returned incomplete geometry');
  const original=index.get(root).NodeParams;
  const dx=fixedNodes.length?original.x-rootAt.x:Math.min(...selected.map(n=>n.NodeParams.x));
  const dy=fixedNodes.length?original.y-rootAt.y:Math.min(...selected.map(n=>n.NodeParams.y));
@@ -56,12 +58,14 @@ async function arrangeRadial(source,index,chosen,parent,fixedNodes,solverFactory
    if(outside||blocked)fail('Radial layout does not fit around its fixed root');
   }
  }else confineLayoutSelection(source,selected,new Set());
- return validate(source);
+ return moveOwnedNodes(source,new Map(selected.map(n=>[key(n.id),n.NodeParams])));
 }
 
 // ELK is a solver, never a second diagram model or persistence authority.
 export async function arrangeGraph(document,ids=null,fixed=[],solverFactory=null){
- const source=validate(clone(document)),p=source.LayoutParams;
+ const source=document?.LayoutParams?.algorithm==='elk-radial'?
+  immutableSnapshot(document):validate(clone(document));
+ const p=source.LayoutParams;
  if(!p.algorithm.startsWith('elk-'))return arrange(source,ids,fixed);
  if(!Array.isArray(fixed)||new Set(fixed.map(key)).size!==fixed.length)fail('Choose distinct fixed identities');
  if(ids!==null&&(!Array.isArray(ids)||!ids.length||new Set(ids.map(key)).size!==ids.length))fail('Choose distinct layout identities');

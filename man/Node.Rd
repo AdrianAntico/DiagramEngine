@@ -2,8 +2,9 @@
 \alias{Node}
 \title{Node diagram authoring operation}
 \description{Typed standalone diagram authoring and editing. See the installed Discover operation and repository docs/CONTRACT.md for model and lifecycle semantics.}
-\usage{Node(id, label = "", NodeParams = NULL, NodeStyleParams = NULL, ImageParams = NULL, NodeContentParams = NULL, ports = list(), metadata = NULL) }
+\usage{Node(id, label = "", NodeParams = NULL, NodeStyleParams = NULL, ImageParams = NULL, NodeContentParams = NULL, ports = list(), metadata = NULL, BpmnParams = NULL) }
 \arguments{
+\item{BpmnParams}{Optional typed BPMN authoring fields. Supplied fields update the native BPMN record.}
 \item{id}{Typed id value. See docs/API.md and schema.json for choices and bounds.}
 \item{label}{Typed label value. See docs/API.md and schema.json for choices and bounds.}
 \item{NodeParams}{Named typed configuration constructor; supplied records replace that configuration.}
