@@ -378,6 +378,10 @@ Browser `component.Layout(ids=null, fixed=[])` extends the existing explicit lay
 Optional `diagramengine[agent]` provides the official MCP stdio transport on Python 3.11+, with 13 schema-described tools through `python -m diagramengine --workspace PATH mcp`. No network listener or persistent second document store is introduced. Paths are confined to the explicit workspace; this is not a formal hostile-process sandbox.
 
 
+### Arrange a region without moving its neighbors
+
+Select sibling shapes and choose **Arrange selection**, or pass their identities in ids to Arrange. The solver repositions the selected shapes, keeping the layout together where there are no fixed anchors. It preserves unselected siblings, group header and padding, and authored connector offsets. Use **Arrange around selection** or the fixed argument to keep explicit anchors and arrange the remaining siblings. An arrangement that cannot fit in the current container refuses atomically. Enlarge the group, select a different region, or explicitly arrange the whole diagram.
+
 ### Make room along a process lane
 
 Use InsertStep with make_room enabled on an aligned, directed connection within a lane. The operation moves only the shapes needed to make space, following at most one forward continuation on the same centerline and in the same container. Off-lane branches retain their positions, records and attachments. Shared destinations, ambiguous aligned branches, backward aligned connections and obstructed moves still refuse. Choose the editor's **Insert step and make room** action for the same transaction with one Undo.

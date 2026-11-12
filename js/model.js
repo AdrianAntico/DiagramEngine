@@ -234,6 +234,58 @@ export function labelMeasure(text,size,font,weight=400,width=220){
  const lines=wrapped(text,width,size,font,weight),ctx=document.createElement('canvas').getContext('2d');ctx.font=`${weight} ${size}px ${font}`;return {width:Math.min(width,Math.max(0,...lines.map(line=>ctx.measureText(line).width)))+14,height:lines.length*size*1.4+6};
 }
 export function fitLabels(d,ids=null){const next=clone(d),initial=ids===null?next.nodes:chosenNodes(next,ids),set=new Set(initial.map(n=>key(n.id))),t=theme(next);let growing=true;while(growing){growing=false;for(const n of next.nodes)if(n.NodeParams.parent!==null&&set.has(key(n.NodeParams.parent))&&!set.has(key(n.id))){set.add(key(n.id));growing=true;}}const chosen=next.nodes.filter(n=>set.has(key(n.id)));for(const n of chosen){if(n.NodeParams.shape==='group')continue;const g=n.NodeParams,s=n.NodeStyleParams,m=labelMeasure(n.label,s.font_size,s.font_family||t.font,s.font_weight,g.width*(g.shape==='diamond'?.7:1)-24);const sections=contentSections(n,t);g.height=Math.max(g.height,Math.ceil(sections.length?sections.reduce((sum,v)=>sum+v.height,0):(m.height-6+24)*(g.shape==='diamond'?1.45:1)));if(['bpmn-start','bpmn-end'].includes(n.NodeContentParams.kind))g.width=g.height=Math.max(g.width,g.height);}return validate(next);}
+// Place an atomic rectangle inside the current region without moving its obstacles.
+export function clearBoxPosition(box,obstacles,{left=-Infinity,top=-Infinity,right=Infinity,bottom=Infinity,gap=0,grid=1}={}){
+ const fits=(x,y)=>x>=left&&y>=top&&x+box.width<=right&&y+box.height<=bottom;
+ const clear=(x,y)=>fits(x,y)&&obstacles.every(p=>x>=p.x+p.width+gap||x+box.width+gap<=p.x||
+  y>=p.y+p.height+gap||y+box.height+gap<=p.y);
+ if(clear(box.x,box.y))return {x:box.x,y:box.y};
+ const snap=n=>Math.ceil(n/grid)*grid,startX=Math.max(left,box.x),startY=Math.max(top,box.y);
+ const lefts=[snap(startX),snap(Number.isFinite(left)?left:box.x)];
+ const rows=[...new Set([snap(startY),snap(Number.isFinite(top)?top:box.y),
+  ...obstacles.map(p=>snap(p.y+p.height+gap))])].filter(y=>y>=top).sort((a,b)=>a-b);
+ const columns=[...obstacles].sort((a,b)=>a.x-b.x);
+ for(const y of rows){
+  if(y+box.height>bottom)break;
+  for(const firstX of new Set(lefts)){
+   let x=firstX;
+   for(const p of columns){
+    if(y>=p.y+p.height+gap||y+box.height+gap<=p.y||x>=p.x+p.width+gap)continue;
+    if(x+box.width+gap<=p.x)break;
+    x=snap(p.x+p.width+gap);
+   }
+   if(clear(x,y))return {x,y};
+  }
+ }
+ return null;
+}
+export function confineLayoutSelection(document,selected,fixed){
+ const parent=selected[0].NodeParams.parent;
+ const chosen=new Set(selected.map(n=>key(n.id)));
+ const obstacles=document.nodes.filter(n=>n.NodeParams.parent===parent&&(!chosen.has(key(n.id))||fixed.has(key(n.id))))
+  .map(n=>n.NodeParams);
+ const p=document.LayoutParams,container=parent===null?null:document.nodes.find(n=>same(n.id,parent)).NodeParams;
+ const bounds=container?{left:p.padding,top:p.header+p.padding,right:container.width-p.padding,bottom:container.height-p.padding}:{};
+ Object.assign(bounds,{gap:p.gap,grid:p.snap?p.grid:1});
+ const movable=selected.filter(n=>!fixed.has(key(n.id)));
+ const place=(box,items)=>{
+  const at=clearBoxPosition(box,obstacles,bounds);
+  if(!at)fail('Selected layout does not fit without moving fixed or unselected shapes; choose a larger region');
+  const dx=at.x-box.x,dy=at.y-box.y;
+  if(dx||dy)for(const n of items){
+   n.NodeParams.x+=dx;n.NodeParams.y+=dy;
+  }
+ };
+ if(!movable.length)return;
+ if(!fixed.size){
+  const x=Math.min(...movable.map(n=>n.NodeParams.x)),y=Math.min(...movable.map(n=>n.NodeParams.y));
+  const width=Math.max(...movable.map(n=>n.NodeParams.x+n.NodeParams.width))-x;
+  const height=Math.max(...movable.map(n=>n.NodeParams.y+n.NodeParams.height))-y;
+  place({x,y,width,height},movable);
+ }else for(const n of movable){
+  place(n.NodeParams,[n]);obstacles.push(n.NodeParams);
+ }
+}
 export function arrange(d,ids=null,fixed=[]){if(!Array.isArray(fixed))fail("Fixed layout identities must be an array");const anchors=fixed.length?chosenNodes(d,fixed):[],anchorParent=anchors.length?parentKey(anchors[0]):null;if(anchors.some(n=>parentKey(n)!==anchorParent))fail("Fixed layout nodes must be siblings");if(anchors.length&&ids===null)ids=d.nodes.filter(n=>parentKey(n)===anchorParent).map(n=>n.id);if(anchors.some(n=>!ids.some(id=>same(id,n.id))))fail("Fixed nodes must belong to layout selection");const retainedGrid=ownedDocuments.has(d)&&ids!==null&&d.LayoutParams.algorithm==='grid',selectedKeys=retainedGrid?new Set(chosenNodes(d,ids).map(n=>key(n.id))):null;let next=retainedGrid?{...d,nodes:d.nodes.map(n=>selectedKeys.has(key(n.id))?{...n,NodeParams:{...n.NodeParams}}:n)}:clone(d);const p=d.LayoutParams,index=new Map(next.nodes.map(n=>[key(n.id),n])),edgeIndex=new Map(next.edges.map(e=>[key(e.id),e]));
  function siblings(nodes,parent,partial){if(!nodes.length)return;const origin=partial?{x:Math.min(...nodes.map(n=>n.NodeParams.x)),y:Math.min(...nodes.map(n=>n.NodeParams.y))}:{x:parent===null?0:p.padding,y:parent===null?0:p.padding+p.header};
   if(p.algorithm==='grid'){const widths=Array.from({length:Math.min(p.columns,nodes.length)},(_,c)=>Math.max(...nodes.filter((_,i)=>i%p.columns===c).map(n=>n.NodeParams.width))),heights=Array.from({length:Math.ceil(nodes.length/p.columns)},(_,r)=>Math.max(...nodes.slice(r*p.columns,(r+1)*p.columns).map(n=>n.NodeParams.height)));nodes.forEach((n,i)=>Object.assign(n.NodeParams,{x:origin.x+widths.slice(0,i%p.columns).reduce((a,b)=>a+b+p.gap,0),y:origin.y+heights.slice(0,Math.floor(i/p.columns)).reduce((a,b)=>a+b+p.rank_gap,0)}));}
@@ -246,11 +298,10 @@ export function arrange(d,ids=null,fixed=[]){if(!Array.isArray(fixed))fail("Fixe
  }
  if(ids!==null){const nodes=chosenNodes(next,ids),parent=parentKey(nodes[0]);if(nodes.some(n=>parentKey(n)!==parent))fail('Arrange selection requires sibling nodes; choose a whole group or one parent');const before=new Map(nodes.map(n=>[key(n.id),clone(n.NodeParams)]));siblings(nodes,parent,true);
   if(anchors.length){const fixedKeys=new Set(anchors.map(n=>key(n.id))),first=nodes.find(n=>fixedKeys.has(key(n.id))),old=before.get(key(first.id)),dx=old.x-first.NodeParams.x,dy=old.y-first.NodeParams.y;for(const n of nodes){n.NodeParams.x+=dx;n.NodeParams.y+=dy;if(fixedKeys.has(key(n.id)))Object.assign(n.NodeParams,before.get(key(n.id)));}
-   const placed=nodes.filter(n=>fixedKeys.has(key(n.id))),vertical=['TB','BT'].includes(p.direction),overlap=(a,b)=>a.x<b.x+b.width+p.gap&&a.x+a.width+p.gap>b.x&&a.y<b.y+b.height+p.gap&&a.y+a.height+p.gap>b.y;
-   for(const n of nodes.filter(n=>!fixedKeys.has(key(n.id)))){const g=n.NodeParams;for(let attempt=0;attempt<=nodes.length;attempt++){const collision=placed.find(v=>overlap(g,v.NodeParams));if(!collision)break;const q=collision.NodeParams;if(vertical)g.x=q.x+q.width+p.gap;else g.y=q.y+q.height+p.gap;}placed.push(n);}
-   // Dagre caption positions preceded the explicit anchor constraints. Keep authored offsets.
-   if(!retainedGrid)next.edges.forEach((e,i)=>{e.EdgeParams.label_offset_x=d.edges[i].EdgeParams.label_offset_x;e.EdgeParams.label_offset_y=d.edges[i].EdgeParams.label_offset_y;});
   }
+  confineLayoutSelection(next,nodes,new Set(anchors.map(n=>key(n.id))));
+  // Selected layout can move the route anchor. Keep the authored relative offsets.
+  if(!retainedGrid)next.edges.forEach((e,i)=>{e.EdgeParams.label_offset_x=d.edges[i].EdgeParams.label_offset_x;e.EdgeParams.label_offset_y=d.edges[i].EdgeParams.label_offset_y;});
  }
  else{const parents=[...next.nodes.filter(n=>n.NodeParams.shape==='group')];const depth=n=>{let i=0;while(n.NodeParams.parent!==null){i++;n=index.get(key(n.NodeParams.parent));}return i;};parents.sort((a,b)=>depth(b)-depth(a));for(const g of parents){siblings(next.nodes.filter(n=>parentKey(n)===key(g.id)),key(g.id),false);if(p.fit_groups){next=fitContainers(next,[g.id]);for(const n of next.nodes)index.set(key(n.id),n);for(const e of next.edges)edgeIndex.set(key(e.id),e);}}siblings(next.nodes.filter(n=>parentKey(n)===null),null,false);}
  return validate(next);

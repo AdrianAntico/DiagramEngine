@@ -1,4 +1,4 @@
-import {clone,key,fail,validate,arrange,positions,port,edgePath,routeContext,labelMeasure,theme} from './model';
+import {clone,key,fail,validate,arrange,positions,port,edgePath,routeContext,labelMeasure,theme,confineLayoutSelection} from './model';
 
 // ELK is a solver, never a second diagram model or persistence authority.
 export async function arrangeGraph(document,ids=null,fixed=[],solverFactory=null){
@@ -36,11 +36,8 @@ export async function arrangeGraph(document,ids=null,fixed=[],solverFactory=null
  let dx=0,dy=0;if(chosen){const selection=source.nodes.filter(n=>chosen.has(key(n.id)));dx=Math.min(...selection.map(n=>n.NodeParams.x));dy=Math.min(...selection.map(n=>n.NodeParams.y));}
  if(fixed.length){const anchor=fixedNodes[0],at=result.get(key(anchor.id));dx=anchor.NodeParams.x-at.x;dy=anchor.NodeParams.y-at.y;}
  const pinned=new Set(fixed.map(key));for(const n of next.nodes){const r=result.get(key(n.id));if(!r||pinned.has(key(n.id)))continue;n.NodeParams.x=r.x+(chosen||n.NodeParams.parent===null?dx:0);n.NodeParams.y=r.y+(chosen||n.NodeParams.parent===null?dy:0);if(!chosen&&r.children){if(!p.fit_groups&&(r.width>n.NodeParams.width||r.height>n.NodeParams.height))fail('Compound layout exceeds authored group; enable fit_groups or enlarge group');if(p.fit_groups){n.NodeParams.width=r.width;n.NodeParams.height=r.height;}}}
- // Restore every authored anchor, then separate movable siblings around them.
- // ELK supplies an arrangement, not a global pinned-node constraint solution.
- if(pinned.size){const siblings=next.nodes.filter(n=>chosen.has(key(n.id))),placed=siblings.filter(n=>pinned.has(key(n.id))),vertical=['TB','BT'].includes(p.direction),overlap=(a,b)=>a.x<b.x+b.width+p.gap&&a.x+a.width+p.gap>b.x&&a.y<b.y+b.height+p.gap&&a.y+a.height+p.gap>b.y;
-  for(const n of siblings.filter(n=>!pinned.has(key(n.id)))){const g=n.NodeParams;for(let attempt=0;attempt<=siblings.length;attempt++){const collision=placed.find(v=>overlap(g,v.NodeParams));if(!collision)break;const q=collision.NodeParams;if(vertical)g.x=q.x+q.width+p.gap;else g.y=q.y+q.height+p.gap;}placed.push(n);}
- }
+ // Excluded siblings and authored anchors stay fixed in the solved region.
+ if(chosen)confineLayoutSelection(next,next.nodes.filter(n=>chosen.has(key(n.id))),pinned);
  // Keep descendants fixed when a selected group is an atomic anchored object.
  // Label offsets remain authored for constrained/selected layouts.
  if(!chosen){const world=positions(next),routing=next.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(next):null,edgeIndex=new Map(next.edges.map(e=>[key(e.id),e]));

@@ -1,4 +1,4 @@
-import {clone,equalNative,fail,key,positions,separateCaptions,validate} from './model';
+import {clearBoxPosition,clone,equalNative,fail,key,positions,separateCaptions,validate} from './model';
 
 export function stepEndpoints(document,connection){
  const edge=document.edges.find(edge=>key(edge.id)===key(connection));
@@ -346,19 +346,10 @@ export function moveSection(document,ids,parent,x=null,y=null){
   obstacles.every(p=>x>=p.x+p.width+gap||x+width+gap<=p.x||y>=p.y+p.height+gap||y+height+gap<=p.y);
  if(x===null){
   const grid=document.LayoutParams.snap?document.LayoutParams.grid:1;
-  const snap=n=>Math.ceil(n/grid)*grid;
-  const columns=[...obstacles].sort((a,b)=>a.x-b.x);
-  const rows=[...new Set([snap(header),...obstacles.map(p=>snap(p.y+p.height+gap))])].sort((a,b)=>a-b);
-  for(const row of rows){
-   if(cap&&row+height+gap>cap.height)break;
-   let column=snap(gap);
-   for(const p of columns){
-    if(row>=p.y+p.height+gap||row+height+gap<=p.y||column>=p.x+p.width+gap)continue;
-    if(column+width+gap<=p.x)break;
-    column=snap(p.x+p.width+gap);
-   }
-   if(clear(column,row)){x=column;y=row;break;}
-  }
+  const box={x:Math.ceil(gap/grid)*grid,y:Math.ceil(header/grid)*grid,width,height};
+  const bounds=cap?{left:gap,top:header,right:cap.width-gap,bottom:cap.height-gap}:{};
+  const placement=clearBoxPosition(box,obstacles,{...bounds,gap,grid});
+  if(placement)({x,y}=placement);
  }
  if(x===null||!clear(x,y))fail('Section does not fit clear of existing shapes in the chosen container');
  const nodes=document.nodes.map(n=>chosen.has(n.id)?{...n,
