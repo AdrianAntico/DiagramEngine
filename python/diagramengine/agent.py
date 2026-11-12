@@ -79,6 +79,11 @@ def server(workspace):
         return native_call(de.Diagram,nodes,edges,id=id,title=title,LayoutParams=params('LayoutParams',LayoutParams),ThemeParams=params('ThemeParams',ThemeParams),metadata=metadata)
 
     @m.tool(structured_output=True)
+    def diagram_document(pages: list[dict], title: str='Untitled document')->dict[str,Any]:
+        """Assemble native diagrams into an ordered multi-page document with distinct page identities."""
+        return native_call(de.DiagramDocument,pages,title)
+
+    @m.tool(structured_output=True)
     def diagram_inspect(document: dict,target: str|StrictInt|None=None,kind: Literal['node','edge']='node')->dict[str,Any]:
         """Read detached current state or an exact typed component identity."""
         return native_call(de.Inspect,document,target,kind)

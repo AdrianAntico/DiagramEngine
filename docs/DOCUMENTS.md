@@ -28,6 +28,8 @@ Save(document, "fulfillment.json")
 Export(document, "fulfillment.html")
 ```
 
+MCP exposes the same constructor as `diagram_document`. Pass native pages from `diagram_create`, `diagram_template`, or `diagram_open`; use the existing save, open, code and export tools on the resulting document.
+
 Open the HTML and use the **Page** selector to navigate. In author mode, add a blank page, duplicate the active page, rename it, move it earlier or later, or confirm deletion. Page changes retain one mounted editor. Leaving a page captures its edits and resets the editor's page-local Undo and Redo history. Page creation, reordering, and deletion have no document-level Undo.
 
 Use **Save document** and **Open document** for all pages. The existing editor's **Save** and **Open** operate on the active diagram. In R and Python, `Open()` and `Code()` accept the whole document.
