@@ -15,7 +15,7 @@ import argparse, json, math, os, re, subprocess, sys, tempfile
 from .params import PptxFrameParams as FrameParams
 from .params import SlideExportParams as ExportParams
 from .params import SlideTargetParams as TargetParams
-from .pptx import A, HEADER, P, R, _emu, _json, _key, _nv, _text, drawing
+from .pptx import A, HEADER, P, R, _emu, _fill, _json, _key, _nv, _text, drawing
 
 _REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 _NS = {'p': P, 'a': A, 'r': R}
@@ -331,12 +331,12 @@ def _group(shape_id, name, descr, off_x, off_y, ext_w, ext_h, ch_w, ch_h, inner)
     return '<p:grpSp>' + _nv('grpSp', shape_id, name, descr) + '<p:grpSpPr>' + transform + '</p:grpSpPr>' + inner + '</p:grpSp>'
 
 
-def _title_box(shape_id, name, descr, text, width, height, font, color):
-    body = _text(text, 18, font, color, True, False, 1)
+def _title_box(shape_id, name, descr, text, width, height, theme):
+    body = _text(text, 18, theme['font'], theme['foreground'], True, False, 1)
     return ('<p:sp>' + _nv('sp', shape_id, name, descr) + '<p:spPr><a:xfrm><a:off x="0" y="0"/>'
             f'<a:ext cx="{int(width)}" cy="{int(height)}"/></a:xfrm>'
-            '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'
-            + body + '</p:sp>')
+            '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>' + _fill(theme['background'])
+            + '<a:ln><a:noFill/></a:ln></p:spPr>' + body + '</p:sp>')
 
 
 def _payload_xml(document, mapping, scale, frame):
@@ -444,7 +444,7 @@ def _compose(slide, document, frame, options, component):
     component_name = f'DiagramEngine:{document["id"]}:component'
     if options.title:
         theme = probe['theme']
-        title = _title_box(title_id, f'DiagramEngine:{document["id"]}:title', alt, document['title'], frame.width, title_h, theme['font'], theme['foreground'])
+        title = _title_box(title_id, f'DiagramEngine:{document["id"]}:title', alt, document['title'], frame.width, title_h, theme)
         nested_x = (frame.width - ext_w) // 2
         nested_y = title_h + (avail_h - ext_h) // 2
         nested = _group(nested_id, f'DiagramEngine:{document["id"]}:diagram', '', nested_x, nested_y, ext_w, ext_h, ext_w, ext_h, body)

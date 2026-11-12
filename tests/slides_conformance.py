@@ -188,6 +188,11 @@ print("ok")
                 self.assertLessEqual(y + h, frame.top + frame.height + 2)
             titled = AddToSlide(diagram, SlideTargetParams(str(deck), 0), frame, SlideExportParams(title=True))
             self.assertTrue(any(item['name'].endswith(':title') for item in titled['objects']))
+            with ZipFile(deck) as package:
+                titled_slide = ET.fromstring(package.read('ppt/slides/slide1.xml'))
+            title = next(shape for shape in titled_slide.findall('.//p:sp', NS)
+                         if shape.find('p:nvSpPr/p:cNvPr', NS).get('name').endswith(':title'))
+            self.assertEqual(title.find('p:spPr/a:solidFill/a:srgbClr', NS).get('val'), 'F4F7FB')
             picture = folder / 'component.png'
             _png(picture)
             refused = Diagram([Node('a', NodeParams=NodeParams(shape='image'), ImageParams=ImageParams(src='https://example.invalid/a.png'))], id='img')
