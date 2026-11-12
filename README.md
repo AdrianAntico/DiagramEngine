@@ -268,7 +268,9 @@ Save(RemoveStep(reviewed, "review"), "reconnected-flow.json")
 
 For typed connections, supply matching step ports through `input_port` and `output_port`. Automatic insertion between groups uses the nearest shared container when the new step fits clear of existing shapes. Existing nodes stay in place.
 
-For a crowded aligned sequence, select a connector and choose **Insert step and make room**. The editor moves the shortest downstream run needed to fit the new step, leaving the rest of the diagram in place. If a branch, obstacle or container boundary prevents the move, the edit is refused. Undo restores both the insertion and the moved shapes. In R or Python, opt in with `make_room` on `InsertStep()`.
+For a crowded aligned sequence, select a connector and choose **Insert step and make room**. The editor moves the shortest downstream run needed to fit the new step, leaving the rest of the diagram in place. Off-lane branches remain fixed. An ambiguous aligned branch, obstacle or container boundary can prevent the move. Undo restores both the insertion and the moved shapes. In R or Python, opt in with `make_room` on `InsertStep()`.
+
+Use **Components** to save selected shapes and their internal connections as a named file. Browse a local folder to filter by category, search, preview and insert a saved section. See [reusable sections](docs/API.md#copysection).
 
 Select a basic node and use **Change shape** beside **Edit label**. The node keeps its bounds, caption, ID, ports and attached connections. Use `ReplaceShape()` in R or Python, or `diagram_replace_shape` through MCP.
 

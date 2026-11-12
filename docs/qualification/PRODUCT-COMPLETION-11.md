@@ -84,6 +84,12 @@ The installed predecessor placed a selected ELK result through a fixed sibling a
 
 Installed R and Python matched each other exactly on the regional witness. Chrome physically selected the three siblings and used **Arrange selection** at 1440 and 900 pixels. The native document kept the unselected sibling and container records, the mounted engine was unchanged, and the actual node DOM positions matched the solved group coordinates. Undo and Redo recovered the before and after records. The small witness logged one wall-to-commit sample per language (193 and 190 ms), which includes browser automation and is not a comparative benchmark. The first positive fixture was itself too narrow once ELK's label span was measured. The corrected fixture has adequate width and still requires the blocker to be avoided. The bounded check covers node rectangles rather than universal connector/caption collision freedom.
 
+## Checkpoint 7 - Local component browsing and preview
+
+The Components dialog can browse a user-selected folder of native section files. Subfolders become categories, search filters file names and categories, and the selected native file is validated before its SVG preview and insertion. The editor retains only the local folder selection for the current mounted session. The preview is limited to 300 nodes and connections. Single-file insertion remains available.
+
+Chrome verified category filtering, text search, an actual loaded SVG preview, native insertion with unchanged destination state, and Undo. The R export at 390 pixels also verified keyboard insertion and visible Close and Insert actions. The first visual pass showed that scrolling the dialog hid its header. The final dialog scrolls its body and keeps the header visible. An early final browser launch reached the loopback server before the installed fixture existed; the completed run uses the final installed assets. This adds component browsing without an independent screen-reader or cross-browser qualification.
+
 ## Remaining implementation and acceptance
 
 1. Add a bounded, persisted manual waypoint representation to the canonical edge model. Verify endpoint attachment and rerouting in the browser, provide keyboard and pointer editing, and qualify SVG and editable PowerPoint before widening its scope.

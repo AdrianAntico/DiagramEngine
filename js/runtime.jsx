@@ -390,6 +390,66 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,reader}){
 // Transient authoring menu; all actions delegate to the existing store/API.
 function ContextActions({at,items,onClose}){const ref=useRef();useLayoutEffect(()=>{const el=ref.current,place=()=>{const r=el.getBoundingClientRect();el.style.left=Math.min(Math.max(8,at.x),Math.max(8,innerWidth-r.width-8))+'px';el.style.top=Math.min(Math.max(8,at.y),Math.max(8,innerHeight-r.height-8))+'px';};place();el.querySelector('button:not(:disabled)')?.focus();window.addEventListener('resize',place);return()=>window.removeEventListener('resize',place);},[at]);return <div ref={ref} className="de-context-menu" role="menu" aria-label="Diagram context actions" style={{left:at.x,top:at.y}} onKeyDown={e=>{const buttons=[...ref.current.querySelectorAll('button:not(:disabled)')],i=buttons.indexOf(document.activeElement);if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();e.stopPropagation();buttons[e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus();}if(e.key==='Tab'){onClose(true);}if(e.key==='Escape'){e.preventDefault();e.stopPropagation();onClose(true);}}}>{items.map(item=><button role="menuitem" key={item.label} disabled={item.disabled} onClick={()=>{onClose(false);item.action();}}>{item.label}</button>)}</div>;}
 
+function ComponentLibrary({editable,insert}){
+ const input=useRef(null),request=useRef(0);
+ const [entries,setEntries]=useState([]),[category,setCategory]=useState(''),[query,setQuery]=useState(''),
+  [chosen,setChosen]=useState(''),[preview,setPreview]=useState(null),[status,setStatus]=useState('');
+ const categories=[...new Set(entries.map(entry=>entry.category))].sort((a,b)=>a.localeCompare(b));
+ const search=query.trim().toLowerCase();
+ const visible=entries.filter(entry=>(!category||entry.category===category)&&
+  (!search||entry.label.toLowerCase().includes(search)||entry.category.toLowerCase().includes(search)));
+ const reset=()=>{request.current++;setChosen('');setPreview(null);setStatus('');};
+ const browse=event=>{
+  const files=Array.from(event.target.files);
+  event.target.value='';
+  if(!files.length)return;
+  reset();setCategory('');setQuery('');
+  const next=files.filter(file=>/\.diagram\.json$/i.test(file.name)).map(file=>{
+   const path=file.webkitRelativePath||file.name,folders=path.split('/').slice(1,-1);
+   return {file,path,category:folders.join(' / ')||'Uncategorized',label:file.name.replace(/\.diagram\.json$/i,'')};
+  });
+  next.sort((a,b)=>a.path.localeCompare(b.path));
+  setEntries(next);setStatus(next.length?next.length+' component files':'No .diagram.json components in this folder');
+ };
+ const select=async event=>{
+  const path=event.target.value,entry=visible.find(item=>item.path===path),token=++request.current;
+  setChosen(path);setPreview(null);
+  if(!entry){setStatus('');return;}
+  setStatus('Reading component');
+  try{
+   const section=parseJSON(await entry.file.text());
+   if(!section.nodes.length)fail('Component has no nodes');
+   const count=section.nodes.length+section.edges.length;
+   const thumbnail=count<=300?'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg(section)):null;
+   if(request.current===token){setPreview({section,thumbnail});setStatus('');}
+  }catch(error){if(request.current===token)setStatus(error.message);}
+ };
+ return <section className="de-component-library" aria-label="Component library">
+  <button type="button" onClick={()=>input.current?.click()}>Browse component folder</button>
+  <input ref={input} type="file" webkitdirectory="" hidden aria-label="Choose component folder" onChange={browse}/>
+  {!!entries.length&&<>
+   <label className="de-component-name"><span>Search components</span><input value={query}
+    onChange={event=>{reset();setQuery(event.target.value);}}/></label>
+   <label className="de-component-name"><span>Category</span><select value={category}
+    onChange={event=>{reset();setCategory(event.target.value);}}>
+    <option value="">All categories</option>{categories.map(value=><option key={value}>{value}</option>)}
+   </select></label>
+   <label className="de-component-name"><span>Component</span><select value={chosen} onChange={select}>
+    <option value="">{visible.length?'Choose a component':'No matching components'}</option>
+    {visible.map(entry=><option key={entry.path} value={entry.path}>{entry.label} ({entry.category})</option>)}
+   </select></label>
+  </>}
+  {preview&&<div className="de-component-preview">
+   <strong>{preview.section.title}</strong>
+   <p>{preview.section.nodes.length} nodes / {preview.section.edges.length} connections</p>
+   {preview.thumbnail?<img src={preview.thumbnail} alt={'Preview of '+preview.section.title}/>:
+    <p>Image preview is limited to 300 nodes and connections. This component can still be inserted.</p>}
+   <button type="button" disabled={!editable} onClick={()=>insert(preview.section)}>Insert selected component</button>
+  </div>}
+  {status&&<output>{status}</output>}
+ </section>;
+}
+
 function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe,store.snapshot),d=state.doc,reader=state.mode==='reader',t=theme(d),[active,setActive]=useState({kind:'diagram',key:''}),[shape,setShape]=useState('roundrect'),[preview,setPreview]=useState(null),[format,setFormat]=useState('python'),[codeMode,setCodeMode]=useState('concise'),[editing,setEditing]=useState(null),[connecting,setConnecting]=useState(null),[contextMenu,setContextMenu]=useState(null),[guides,setGuides]=useState([]),[componentName,setComponentName]=useState(""),componentFile=useRef(null),componentPoint=useRef(null),componentDialog=useRef(null),componentTrigger=useRef(null),gesture=useRef(null),captionCleanup=useRef(null),captionClick=useRef(null),captionFocus=useRef(null),viewportGesture=useRef(null),file=useRef(),arrangeControl=useRef(null),dataCache=useRef(new Map()),nodeCache=useRef(new Map()),edgeCache=useRef(new Map()),edgeList=useRef([]),routeCache=useRef(),portCache=useRef(),reconnecting=useRef(null),themeCache=useRef();if(!themeCache.current||themeCache.current.source!==d.ThemeParams)themeCache.current={source:d.ThemeParams,value:t};const stableTheme=themeCache.current.value;
 
  const run=fn=>{try{const result=fn();if(result?.catch)result.catch(e=>store.say(e.message));}catch(e){store.say(e.message);}};
@@ -754,6 +814,14 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
   componentPoint.current=point;
   componentFile.current?.click();
  };
+ const insertComponentSection=(section,point=null)=>{
+  const {left,top}=api._canvas.getBoundingClientRect();
+  const placement=point||api.flow.screenToFlowPosition({x:left+32,y:top+32});
+  api.Paste(section,placement);
+  setActive({kind:'diagram',key:''});
+  componentDialog.current?.close();
+  store.say('Inserted component '+section.title+' with '+section.nodes.length+' nodes');
+ };
  const insertComponent=async event=>{
   const input=event.currentTarget,source=input.files[0],revision=store.getRevision();
   const point=componentPoint.current;
@@ -762,12 +830,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
   try{
    const section=parseJSON(await source.text());
    if(store.getRevision()!==revision)fail('Diagram changed while reading the component; insert again');
-   const {left,top}=api._canvas.getBoundingClientRect();
-   const placement=point||api.flow.screenToFlowPosition({x:left+32,y:top+32});
-   api.Paste(section,placement);
-   setActive({kind:'diagram',key:''});
-   componentDialog.current?.close();
-   store.say('Inserted component '+section.title+' with '+section.nodes.length+' nodes');
+   insertComponentSection(section,point);
   }catch(error){store.say(error.message);}
  };
  const closeContext=(restore=false)=>{if(restore)contextMenu?.focus?.focus();setContextMenu(null);};
@@ -1067,6 +1130,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
     maxLength={120} placeholder="e.g. Review and approval" onChange={event=>setComponentName(event.target.value)}/></label>
    <button disabled={!selectedNodes.length||!componentName.trim()} onClick={saveComponent}>Save selection as component</button>
    <button disabled={!editable} onClick={()=>chooseComponent()}>Insert component</button>
+   <ComponentLibrary editable={editable} insert={section=>run(()=>insertComponentSection(section))}/>
    <output>{state.status}</output>
   </div>
   <input ref={componentFile} type="file" accept=".json,application/json" aria-label="Insert component file" hidden onChange={insertComponent}/>
