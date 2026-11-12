@@ -1,5 +1,7 @@
-# Slide contract slides/1. R validates arguments, saves the native document, and
-# runs the installed Python implementation. The manifest records executor "python".
+# Slide contract slides/1.1 for AddToSlide. R validates arguments, saves the native
+# document, and runs the installed Python implementation. The manifest records
+# executor "python". Qualified Export(format="pptx") stays on the Python writer
+# and contract slides/1.
 .de_slides_python <- function() {
  py <- Sys.getenv("DIAGRAMENGINE_PYTHON", unset="")
  if(!nzchar(py)) py <- Sys.which("python3")

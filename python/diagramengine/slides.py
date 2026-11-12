@@ -1,4 +1,8 @@
-"""Editable PowerPoint slides (contract slides/1).
+"""Editable PowerPoint slides.
+
+AddToSlide writes contract slides/1.1: connectors and their labels sit on the
+slide, and the component manifest records connectors_hoisted. The qualified
+Export package stays contract slides/1 and does not use this module's writer.
 
 Importing this module does not import python-pptx. AddToSlide requires the
 optional extra: pip install diagramengine[slides].
@@ -172,9 +176,9 @@ def _not_represented(document, options, mapping):
     return items
 
 
-def build_manifest(document, slide_index, frame, scale, objects, mapping, sidecar, placement, writer, python_pptx, options):
-    return {
-        'contract': 'slides/1',
+def build_manifest(document, slide_index, frame, scale, objects, mapping, sidecar, placement, writer, python_pptx, options, contract='slides/1', connectors_hoisted=None):
+    manifest = {
+        'contract': contract,
         'engine': 'DiagramEngine',
         'engine_version': _engine_version(),
         'engine_commit': _commit(),
@@ -201,6 +205,9 @@ def build_manifest(document, slide_index, frame, scale, objects, mapping, sideca
         'not_represented': _not_represented(document, options, mapping),
         'sidecar': sidecar,
     }
+    if connectors_hoisted is not None:
+        manifest['connectors_hoisted'] = bool(connectors_hoisted)
+    return manifest
 
 
 def _write_manifest(path, manifest):
@@ -274,13 +281,97 @@ def _max_shape_id(slide):
     return max(found)
 
 
-def _append_fragment(slide, fragment):
+def _is_edge_label(name):
+    return ':edge-label:' in (name or '') or (name or '').startswith('DE edge label ')
+
+
+def _nearest_emu(value):
+    if value >= 0:
+        return int(math.floor(value + 0.5))
+    return -int(math.floor(-value + 0.5))
+
+
+def _group_child_origin(group, origin_x, origin_y, scale_x, scale_y):
+    """Map a group's child coordinates into the coordinate space of `origin`.
+
+    Child point p becomes origin + (off + (p - chOff) * ext/chExt) * scale.
+    Group rotation is not emitted by this writer and is not applied.
+    """
+    transform = group.find('p:grpSpPr/a:xfrm', _NS)
+    if transform is None or transform.find('a:off', _NS) is None or transform.find('a:ext', _NS) is None:
+        return origin_x, origin_y, scale_x, scale_y
+    off = transform.find('a:off', _NS)
+    ext = transform.find('a:ext', _NS)
+    child_off = transform.find('a:chOff', _NS)
+    child_ext = transform.find('a:chExt', _NS)
+    off_x, off_y = int(off.get('x')), int(off.get('y'))
+    ext_cx, ext_cy = int(ext.get('cx')), int(ext.get('cy'))
+    child_off_x = int(child_off.get('x')) if child_off is not None else 0
+    child_off_y = int(child_off.get('y')) if child_off is not None else 0
+    child_cx = int(child_ext.get('cx')) if child_ext is not None and int(child_ext.get('cx') or 0) else ext_cx
+    child_cy = int(child_ext.get('cy')) if child_ext is not None and int(child_ext.get('cy') or 0) else ext_cy
+    span_x = ext_cx / child_cx if child_cx else 1.0
+    span_y = ext_cy / child_cy if child_cy else 1.0
+    return (
+        origin_x + (off_x - child_off_x * span_x) * scale_x,
+        origin_y + (off_y - child_off_y * span_y) * scale_y,
+        scale_x * span_x,
+        scale_y * span_y,
+    )
+
+
+def _hoist_target(element):
+    if element.tag == f'{{{P}}}cxnSp':
+        return True
+    if element.tag != f'{{{P}}}sp':
+        return False
+    described = element.find('p:nvSpPr/p:cNvPr', _NS)
+    return described is not None and _is_edge_label(described.get('name'))
+
+
+def _rewrite_offset(element, origin_x, origin_y, scale_x, scale_y):
+    """Write the slide offset. Extent, rotation and flips stay as authored."""
+    transform = element.find('p:spPr/a:xfrm', _NS)
+    if transform is None:
+        return
+    off = transform.find('a:off', _NS)
+    if off is None:
+        return
+    off.set('x', str(_nearest_emu(origin_x + int(off.get('x')) * scale_x)))
+    off.set('y', str(_nearest_emu(origin_y + int(off.get('y')) * scale_y)))
+
+
+def _hoist_connectors(fragment):
+    """Lift connectors and edge labels out of `fragment`'s groups.
+
+    Returned offsets are absolute in the fragment root's parent space, which
+    for a component group is the slide. Shape ids, names, extents, rotation,
+    flips, presets, adjustments and stCxn/endCxn are not rewritten.
+    """
     from lxml import etree
     wrapper = etree.fromstring(
         f'<p:spTree xmlns:a="{A}" xmlns:p="{P}" xmlns:r="{_REL}">{fragment}</p:spTree>')
+    group = wrapper[0]
+    hoisted = []
+
+    def walk(element, origin_x, origin_y, scale_x, scale_y):
+        for child in list(element):
+            if child.tag == f'{{{P}}}grpSp':
+                next_origin = _group_child_origin(child, origin_x, origin_y, scale_x, scale_y)
+                walk(child, *next_origin)
+            elif _hoist_target(child):
+                _rewrite_offset(child, origin_x, origin_y, scale_x, scale_y)
+                element.remove(child)
+                hoisted.append(child)
+
+    walk(group, *_group_child_origin(group, 0, 0, 1, 1))
+    return group, hoisted
+
+
+def _append_elements(slide, elements):
     tree = slide.shapes._spTree
-    for child in list(wrapper):
-        tree.append(child)
+    for element in elements:
+        tree.append(element)
 
 
 def _bind_media(slide, fragment, media):
@@ -339,13 +430,13 @@ def _title_box(shape_id, name, descr, text, width, height, theme):
             + '<a:ln><a:noFill/></a:ln></p:spPr>' + body + '</p:sp>')
 
 
-def _payload_xml(document, mapping, scale, frame):
+def _payload_xml(document, mapping, scale, frame, contract='slides/1'):
     payload = {
         'document': document,
         'objects': mapping,
         'units': 'diagram pixels at 96dpi; 9525 EMU/pixel',
         'limitations': 'PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; waypoints in representable orthogonal routes use editable presets; other pins stay in the companion; custom ports use nearest native side; images stretched to bounds',
-        'contract': 'slides/1',
+        'contract': contract,
         'scale': scale,
         'frame': frame,
     }
@@ -455,8 +546,13 @@ def _compose(slide, document, frame, options, component):
         off_y = frame.top + (frame.height - ext_h) // 2
         fragment = _group(component_shape, component_name, alt, off_x, off_y, ext_w, ext_h, ext_w, ext_h, body)
         placement = {'left': off_x, 'top': off_y, 'width': ext_w, 'height': ext_h}
-    _append_fragment(slide, fragment)
-    return shape_records(fragment), built['mapping'], scale, placement, False
+    records = shape_records(fragment)
+    group, hoisted = _hoist_connectors(fragment)
+    _append_elements(slide, [group, *hoisted])
+    for item in records:
+        if item['kind'] == 'connector' or _is_edge_label(item['name']):
+            item['parent'] = 'slide'
+    return records, built['mapping'], scale, placement, False
 
 
 def _finish(slide, document, frame, options, component, slide_index):
@@ -465,20 +561,28 @@ def _finish(slide, document, frame, options, component, slide_index):
         _fail('SLIDES_FRAME', component, f'frame extends outside the slide ({sw} by {sh} EMU)')
     objects, mapping, scale, placement, picture = _compose(slide, document, frame, options, component)
     part = None
+    contract = 'slides/1' if picture else 'slides/1.1'
     if options.sidecar:
-        part = _add_custom_xml(slide, _payload_xml(document, mapping, scale, frame.as_dict()))
+        part = _add_custom_xml(slide, _payload_xml(document, mapping, scale, frame.as_dict(), contract))
     frame_dict = frame.as_dict()
     manifest = build_manifest(
         document, slide_index, frame_dict, scale, objects, mapping,
         {'part': part, 'document_sha256': _document_sha(document)},
-        placement, 'python-pptx', _pptx_version(), options)
+        placement, 'python-pptx', _pptx_version(), options,
+        contract=contract, connectors_hoisted=None if picture else True)
     if picture:
         manifest['editability'] = 'fallback-picture'
     return manifest
 
 
 def AddToSlide(component, slide, PptxFrameParams, SlideExportParams=None):
-    """Write one diagram into an existing slide. Returns the slides/1 manifest.
+    """Write one diagram into an existing slide. Returns the slides/1.1 manifest.
+
+    Connectors and edge labels are direct children of the slide, after the
+    component group, with absolute offsets. Nodes, pictures, the title and
+    container groups stay in the group. Moving the group moves those shapes
+    and leaves the connectors where they were written. Impress glue puts the
+    ends back on the nodes when the file is opened again.
 
     `slide` is a python-pptx Slide or a SlideTargetParams. The call does not add
     slides or change slide size, masters, layouts or other shapes.
