@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {zipSync,unzipSync,strFromU8,strToU8} from 'fflate';
+
+const root=new URL('fixtures/vsdx/',import.meta.url);
+const simple=readFileSync(new URL('upstream-simple-connector.vsdx',root));
+const connected=readFileSync(new URL('upstream-attached-connectors.vsdx',root));
+const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+assert.equal(sha(simple),'92e8ad6155c95a3e9f94e62215a3ba7c7b0739ac870deadb63cab5d6b2dd30bc');
+assert.equal(sha(connected),'6c0f92fe2ba10e2323609ee97391dd17f5e1fd3cefdcdfb726a5ef7d5ca6a566');
+const invoke=(bytes,page=null)=>spawnSync(process.execPath,['inst/assets/kernel.mjs'],{
+ input:JSON.stringify({operation:'import',format:'vsdx',text:Buffer.from(bytes).toString('base64'),page}),encoding:'utf8'
+});
+function imported(bytes,page=null){
+ const result=invoke(bytes,page);
+ assert.equal(result.status,0,result.stderr);
+ return JSON.parse(result.stdout);
+}
+function refuses(bytes,page,diagnostic){
+ const result=invoke(bytes,page);
+ assert.equal(result.status,1);
+ assert.match(result.stderr,diagnostic);
+}
+function edit(bytes,part,fn){
+ const files=unzipSync(bytes),before=strFromU8(files[part]),after=fn(before);
+ assert.notEqual(before,after);
+ files[part]=strToU8(after);
+ return zipSync(files);
+}
+const simpleDoc=imported(simple);
+assert.deepEqual(simpleDoc.nodes.map(n=>[n.id,n.label]),[['1','Shape A\n'],['5','Shape B\n']]);
+assert.equal(simpleDoc.nodes[0].metadata.visio.pinInches[0],1.332677148526936);
+assert.equal(simpleDoc.nodes[0].NodeParams.x,24);
+const d=imported(connected,'Page-1');
+assert.deepEqual(d.edges.map(e=>[e.id,e.source,e.target]),[['6','1','2'],['7','2','5']]);
+assert.deepEqual(d.edges.map(e=>e.EdgeParams.direction),['undirected','undirected']);
+assert.equal(d.edges[1].metadata.visio.begin[0],3.444881779822796);
+assert.equal(d.nodes[1].ports[1].side,'bottom');
+assert.equal(d.nodes[1].ports[1].offset,0.18181818702742414);
+assert.equal(imported(connected,'Page-2').metadata.interchange.pageId,'4');
+refuses(connected,null,/Choose page by name: Page-1, Page-2, Page-3/);
+refuses(connected,'absent',/Expected one page named absent/);
+refuses(connected,'Page-3',/unsupported master or foreign object/);
+refuses(Buffer.from('not a zip'),null,/Expected a ZIP drawing/);
+const page='visio/pages/page1.xml';
+const derived=edit(simple,page,t=>t.replace('<Shapes>',"<Shapes><Shape ID='91' Type='Group' LineStyle='0' FillStyle='0' TextStyle='0'>"+
+ "<Cell N='PinX' V='0'/><Cell N='PinY' V='0'/><Cell N='LocPinX' V='0'/><Cell N='LocPinY' V='0'/>"+
+ "<Cell N='Width' V='8.26771653543307'/><Cell N='Height' V='11.69291338582677'/><Shapes>")
+ .replace('</Shapes></PageContents>','</Shapes></Shape></Shapes></PageContents>'));
+assert.deepEqual(imported(derived).nodes.map(n=>[n.id,n.NodeParams.shape,n.NodeParams.parent]),[
+ ['91','group',null],['1','rectangle','91'],['5','rectangle','91']
+]);
+const styled=edit(simple,page,t=>t.replace("<Cell N='Angle' V='0'/>","<Cell N='Angle' V='0'/><Cell N='FillForegnd' V='#AA5533'/><Cell N='LineColor' V='#004466'/>"));
+assert.equal(imported(styled).nodes[0].NodeStyleParams.fill,'#AA5533');
+assert.equal(imported(styled).nodes[0].NodeStyleParams.border_color,'#004466');
+refuses(edit(simple,page,t=>t.replace("<Cell N='Angle' V='0'/>","<Cell N='Angle' V='0.1'/>")),null,/rotation or reflection/);
+refuses(edit(simple,page,t=>t.replace('<PageContents','<!DOCTYPE PageContents><PageContents')),null,/Invalid or unsafe XML/);
+refuses(edit(connected,page,t=>t.replace("FromCell='EndX'","FromCell='PinX'")),'Page-1',/Unsupported attachment/);
+refuses(edit(simple,'[Content_Types].xml',t=>t.replace('visio.drawing.main','visio.drawing.macroEnabled.main')),null,/non-macro VSDX/);
+const route=edit(connected,page,t=>{
+ const start=t.indexOf("<Shape ID='6'"),section=t.indexOf("<Section N='Geometry'",start),end=t.indexOf('</Section>',section)+10;
+ const row=(type,index,x,y)=>"<Row T='"+type+"' IX='"+index+"'><Cell N='X' V='"+x+"'/><Cell N='Y' V='"+y+"'/></Row>";
+ return t.slice(0,section)+"<Section N='Geometry' IX='0'>"+row('MoveTo',1,0,0)+row('LineTo',2,.2,.25)+
+  row('LineTo',3,.6358267353988465,.25)+row('LineTo',4,.6358267353988465,0)+'</Section>'+t.slice(end);
+});
+const e=imported(route,'Page-1').edges[0];
+assert.equal(e.EdgeParams.waypoints.length,2);
+assert.equal(e.EdgeParams.waypoints[0][0],(2.415354251861572+.2)*96);
+assert.deepEqual(e.metadata.visio.localPoints[1],[.2,.25]);
+console.log('VSDX: two public files, distinct pages, cached geometry, editable named attachments, derived groups/styles/waypoints and refusal cases passed.');

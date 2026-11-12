@@ -6,6 +6,7 @@ import {makeTemplate} from './templates';
 import {arrangeGraph} from './layout';
 import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,resizeNode} from './process-edit';
 import {importInterchange,exportInterchange} from './interchange';
+import {importVsdx,vsdxLimit} from './vsdx';
 import {align,copyFragment,fail,pasteFragment,stringifyData,validate,parseData} from './model';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 try{const request=parseData(readFileSync(0,'utf8'));let value;
@@ -25,6 +26,10 @@ try{const request=parseData(readFileSync(0,'utf8'));let value;
  else if(request.operation==='moveStep')value=moveStep(request.document,request.node_id,request.connection,request.make_room,request.compact_origin);
  else if(request.operation==='reorderStep')value=reorderStep(request.document,request.node_id,request.direction);
  else if(request.operation==='removeStep')value=removeStep(request.document,request.node_id,request.compact);
+ else if(request.operation==='import'&&request.format==='vsdx'){
+  if(typeof request.text!=='string'||request.text.length>Math.ceil(vsdxLimit/3)*4)throw Error('VSDX input exceeds the 10 MB limit');
+  value=importVsdx(Uint8Array.from(atob(request.text),c=>c.charCodeAt(0)),request.page??null);
+ }
  else if(request.operation==='import')value=await importInterchange(request.text,request.format,request.preserve??true,
   (bytes,limit)=>new TextDecoder('utf-8',{fatal:true}).decode(inflateRawSync(bytes,{maxOutputLength:limit})));
  else if(request.operation==='export')value=await exportInterchange(request.document,request.format);

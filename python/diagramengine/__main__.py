@@ -15,6 +15,7 @@ def main():
         c=commands.add_parser(name);c.add_argument('input');c.add_argument('output')
         if name=='arrange':c.add_argument('--algorithm',choices=['dagre','grid','elk-layered'],default='elk-layered');c.add_argument('--direction',choices=['LR','RL','TB','BT'],default='LR')
         else:c.add_argument('--format',required=True)
+        if name=='import':c.add_argument('--page',help='Select one named VSDX page')
     args=p.parse_args()
     try:
         if args.command=='mcp':
@@ -22,7 +23,7 @@ def main():
             server(args.workspace).run(transport='stdio');return
         source=workspace_path(args.workspace,args.input)
         if args.command=='import':
-            value=Import(source,args.format);Export(value,workspace_path(args.workspace,args.output),'json');result={'imported':True,'output':args.output}
+            value=Import(source,args.format,page=args.page);Export(value,workspace_path(args.workspace,args.output),'json');result={'imported':True,'output':args.output}
         else:
             d=Open(source)
             if args.command=='inspect':result=Inspect(d)

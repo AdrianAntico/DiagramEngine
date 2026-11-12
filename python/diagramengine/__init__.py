@@ -593,17 +593,30 @@ def RemoveStep(document, node_id, node="node", timeout=60, *, compact: bool = Fa
     return Open(_kernel({'operation':'removeStep','document':Open(document),
                          'node_id':node_id,'compact':compact},node,timeout))
 
-def Import(path, format=None, preserve=True, node="node", timeout=60):
+def Import(path, format=None, preserve=True, node="node", timeout=60, page=None):
     """Import a supported literal Mermaid flowchart, directed DOT or single-page
-    drawio file with compressed or uncompressed XML. Unknown syntax refuses. Node.js18+ is required.
+    drawio file, or a bounded VSDX drawing. Choose a named page for multi-page VSDX.
+    Unknown syntax refuses. Node.js18+ is required.
 
     Exact native companions restore all identities/values only while the external
     body hash still matches. preserve=False explicitly imports supported external
     structure instead, with string identities and no inferred scientific metadata.
     """
     if type(preserve) is not bool:_fail('preserve must be boolean')
-    fmt=format or {'.mmd':'mermaid','.mermaid':'mermaid','.dot':'dot','.drawio':'drawio','.xml':'drawio'}.get(Path(path).suffix.lower())
-    return Open(_kernel({'operation':'import','text':Path(path).read_text(encoding='utf8'),'format':fmt,'preserve':preserve},node,timeout))
+    path=Path(path)
+    fmt=format or {'.mmd':'mermaid','.mermaid':'mermaid','.dot':'dot','.drawio':'drawio','.xml':'drawio','.vsdx':'vsdx'}.get(path.suffix.lower())
+    if page is not None and (fmt!='vsdx' or not isinstance(page,str) or not page):
+        _fail('page must be one nonempty name for VSDX import')
+    if fmt=='vsdx':
+        from base64 import b64encode
+        with path.open('rb') as source:
+            data=source.read(10_000_001)
+        if len(data)>10_000_000:
+            _fail('VSDX input exceeds the 10 MB limit')
+        text=b64encode(data).decode('ascii')
+    else:
+        text=path.read_text(encoding='utf8')
+    return Open(_kernel({'operation':'import','text':text,'format':fmt,'preserve':preserve,'page':page},node,timeout))
 
 def __getattr__(name):
     if name == 'AddToSlide':

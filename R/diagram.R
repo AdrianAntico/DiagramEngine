@@ -459,11 +459,16 @@ RemoveStep <- function(document,node_id,node="node",timeout=60,compact=FALSE) {
  request <- list(operation="removeStep",document=Open(document),node_id=node_id,compact=compact)
  Open(.de_kernel(request,node,timeout))
 }
-Import <- function(path,format=NULL,preserve=TRUE,node="node",timeout=60) {
+Import <- function(path,format=NULL,preserve=TRUE,node="node",timeout=60,page=NULL) {
  if(!is.logical(preserve)||length(preserve)!=1L||is.na(preserve)).de_fail("preserve must be boolean")
- if(is.null(format)){ext <- tolower(tools::file_ext(path));format <- switch(ext,mmd="mermaid",mermaid="mermaid",dot="dot",drawio="drawio",xml="drawio",.de_fail("Specify mermaid, dot or drawio format"))}
- text <- paste(readLines(path,warn=FALSE,encoding="UTF-8"),collapse="\n")
- Open(.de_kernel(list(operation="import",text=text,format=format,preserve=preserve),node,timeout))
+ if(is.null(format)){ext <- tolower(tools::file_ext(path));format <- switch(ext,mmd="mermaid",mermaid="mermaid",dot="dot",drawio="drawio",xml="drawio",vsdx="vsdx",.de_fail("Specify mermaid, dot, drawio or vsdx format"))}
+ if(!is.null(page)&&(!is.character(page)||length(page)!=1L||is.na(page)||!nzchar(page)||!identical(format,"vsdx"))).de_fail("page must be one nonempty name for VSDX import")
+ if(identical(format,"vsdx")){
+  input <- readBin(path,"raw",n=10000001L)
+  if(length(input)>10000000L).de_fail("VSDX input exceeds the 10 MB limit")
+  text <- jsonlite::base64_enc(input)
+ }else text <- paste(readLines(path,warn=FALSE,encoding="UTF-8"),collapse="\n")
+ Open(.de_kernel(list(operation="import",text=text,format=format,preserve=preserve,page=page),node,timeout))
 }
 
 .de_semantic_node <- function(n){

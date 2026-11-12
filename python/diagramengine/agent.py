@@ -183,9 +183,9 @@ def server(workspace):
         return native_call(de.Open,workspace_path(root,path))
 
     @m.tool(structured_output=True)
-    def diagram_import(path: str,format: Literal['mermaid','dot','drawio'],preserve: bool=True)->dict[str,Any]:
+    def diagram_import(path: str,format: Literal['mermaid','dot','drawio','vsdx'],preserve: bool=True,page: str|None=None)->dict[str,Any]:
         """Import supported external syntax; stale exact-native companions refuse unless preserve=False explicitly requests structural import."""
-        return native_call(de.Import,workspace_path(root,path),format,preserve)
+        return native_call(de.Import,workspace_path(root,path),format,preserve,page=page)
 
     @m.tool(structured_output=True)
     def diagram_export(document: dict,path: str,format: Literal['html','pptx','json','python','r','mermaid','dot','drawio'],mode: Literal['author','reader']='author')->dict[str,Any]:
