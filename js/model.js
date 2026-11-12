@@ -232,8 +232,11 @@ export function fitContainers(d,ids=null){if(ids!==null&&chosenNodes(d,ids).some
  for(const group of groups){const ns=next.nodes.filter(n=>parentKey(n)===key(group.id));if(!ns.length)continue;const p=next.LayoutParams,g=group.NodeParams,minX=Math.min(0,...ns.map(n=>n.NodeParams.x-p.padding)),minY=Math.min(0,...ns.map(n=>n.NodeParams.y-p.header-p.padding));g.x+=minX;g.y+=minY;g.width=Math.max(120,...ns.map(n=>n.NodeParams.x+n.NodeParams.width+p.padding-minX));g.height=Math.max(80,...ns.map(n=>n.NodeParams.y+n.NodeParams.height+p.padding-minY));for(const n of ns){n.NodeParams.x-=minX;n.NodeParams.y-=minY;}}
  return validate(next);
 }
+function estimateLabelSize(text,size,width=220){
+ return {width:Math.min(width,text.length*size*.65)+14,height:Math.ceil(Math.max(1,text.length)*size*.65/width)*size*1.4+6};
+}
 export function labelMeasure(text,size,font,weight=400,width=220){
- if(typeof document==='undefined')return {width:Math.min(width,text.length*size*.65)+14,height:Math.ceil(Math.max(1,text.length)*size*.65/width)*size*1.4+6};
+ if(typeof document==='undefined')return estimateLabelSize(text,size,width);
  const lines=wrapped(text,width,size,font,weight),ctx=document.createElement('canvas').getContext('2d');ctx.font=`${weight} ${size}px ${font}`;return {width:Math.min(width,Math.max(0,...lines.map(line=>ctx.measureText(line).width)))+14,height:lines.length*size*1.4+6};
 }
 export function fitLabels(d,ids=null){
@@ -460,18 +463,42 @@ export function editSelection(d,ids,kind,patch){
  for(const item of next[kind+'s'])if(set.has(key(item.id))){count++;for(const [name,fields]of Object.entries(patch))Object.assign(item[name],clone(fields));}
  if(count!==set.size)fail('Unknown selection identity');return validate(next);
 }
-export function separateCaptions(d,ids=null,footprints=null){
+export function separateCaptions(d,ids=null,{footprints=null,automatic=false}={}){
  if(ids!==null&&(!Array.isArray(ids)||!ids.length||new Set(ids.map(key)).size!==ids.length||ids.some(id=>!d.edges.some(e=>same(e.id,id)))))fail('Choose distinct connection identities');
- const next=clone(d),selected=ids===null?null:new Set(ids.map(key)),world=positions(next),index=new Map(next.nodes.map(n=>[key(n.id),n])),t=theme(next),obstacles=[],buckets=new Map();
- const cells=b=>{const out=[];for(let x=Math.floor((b.x-8)/128);x<=Math.floor((b.x+b.width+8)/128);x++)for(let y=Math.floor((b.y-8)/128);y<=Math.floor((b.y+b.height+8)/128);y++)out.push(x+':'+y);return out;},add=b=>{obstacles.push(b);for(const k of cells(b)){if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(b);}};
+ const next=clone(d),selected=ids===null?null:new Set(ids.map(key)),world=positions(next),index=new Map(next.nodes.map(n=>[key(n.id),n])),t=theme(next),gap=automatic?4:8,buckets=new Map();
+ const cells=b=>{const out=[];for(let x=Math.floor((b.x-8)/128);x<=Math.floor((b.x+b.width+8)/128);x++)for(let y=Math.floor((b.y-8)/128);y<=Math.floor((b.y+b.height+8)/128);y++)out.push(x+':'+y);return out;},add=b=>{for(const k of cells(b)){if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(b);}};
  for(const n of next.nodes){const g=n.NodeParams,at=world.get(key(n.id));add({x:at.x,y:at.y,width:g.width,height:g.shape==='group'?Math.min(g.height,next.LayoutParams.header):g.height});}
- const routing=next.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(next):null;const geometry=e=>{const from=index.get(key(e.source)),to=index.get(key(e.target)),[,x,y]=edgePath(e,port(from,world.get(key(from.id)),e.EdgeParams.source_port,'source',next.LayoutParams.direction),port(to,world.get(key(to.id)),e.EdgeParams.target_port,'target',next.LayoutParams.direction),same(from.id,to.id),routing),m=footprints?.get(key(e.id))??labelMeasure(e.label,e.EdgeStyleParams.font_size,e.EdgeStyleParams.font_family||t.font);return{x,y,...m};};
- const box=(g,x,y)=>({x:x-g.width/2,y:y-g.height/2,width:g.width,height:g.height}),hits=b=>[...new Set(cells(b).flatMap(k=>buckets.get(k)||[]))].some(o=>b.x<o.x+o.width+8&&b.x+b.width+8>o.x&&b.y<o.y+o.height+8&&b.y+b.height+8>o.y);
+ const routing=next.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(next):null;const geometry=e=>{const from=index.get(key(e.source)),to=index.get(key(e.target)),[,x,y]=edgePath(e,port(from,world.get(key(from.id)),e.EdgeParams.source_port,'source',next.LayoutParams.direction),port(to,world.get(key(to.id)),e.EdgeParams.target_port,'target',next.LayoutParams.direction),same(from.id,to.id),routing),m=footprints?.get(key(e.id))??(automatic?estimateLabelSize(e.label,e.EdgeStyleParams.font_size):labelMeasure(e.label,e.EdgeStyleParams.font_size,e.EdgeStyleParams.font_family||t.font));return{x,y,...m};};
+ const box=(g,x,y)=>({x:x-g.width/2,y:y-g.height/2,width:g.width,height:g.height}),nearby=b=>[...new Set(cells(b).flatMap(k=>buckets.get(k)||[]))],hits=b=>nearby(b).some(o=>b.x<o.x+o.width+gap&&b.x+b.width+gap>o.x&&b.y<o.y+o.height+gap&&b.y+b.height+gap>o.y);
  for(const e of next.edges)if(e.label&&selected&&!selected.has(key(e.id))){const g=geometry(e);add(box(g,g.x+e.EdgeParams.label_offset_x,g.y+e.EdgeParams.label_offset_y));}
- const region=e=>{const ancestors=new Set();let n=index.get(key(e.source));while(n.NodeParams.parent!==null){ancestors.add(key(n.NodeParams.parent));n=index.get(key(n.NodeParams.parent));}n=index.get(key(e.target));while(n.NodeParams.parent!==null){n=index.get(key(n.NodeParams.parent));if(ancestors.has(key(n.id))){const a=world.get(key(n.id)),g=n.NodeParams,ends=[index.get(key(e.source)),index.get(key(e.target))];if(ends.every(v=>{const p=world.get(key(v.id));return p.x>=a.x&&p.x+v.NodeParams.width<=a.x+g.width&&p.y>=a.y&&p.y+v.NodeParams.height<=a.y+g.height;}))return {left:a.x+8,right:a.x+g.width-8,top:a.y+next.LayoutParams.header+8,bottom:a.y+g.height-8};return null;}}return null;};
+ const region=e=>{const ancestors=new Set();let n=index.get(key(e.source));while(n.NodeParams.parent!==null){ancestors.add(key(n.NodeParams.parent));n=index.get(key(n.NodeParams.parent));}n=index.get(key(e.target));while(n.NodeParams.parent!==null){n=index.get(key(n.NodeParams.parent));if(ancestors.has(key(n.id))){const a=world.get(key(n.id)),g=n.NodeParams,ends=[index.get(key(e.source)),index.get(key(e.target))];if(ends.every(v=>{const p=world.get(key(v.id));return p.x>=a.x&&p.x+v.NodeParams.width<=a.x+g.width&&p.y>=a.y&&p.y+v.NodeParams.height<=a.y+g.height;}))return {left:a.x+gap,right:a.x+g.width-gap,top:a.y+next.LayoutParams.header+gap,bottom:a.y+g.height-gap};return null;}}return null;};
  let moved=0,remaining=0;
  for(const e of next.edges){if(!e.label||(selected&&!selected.has(key(e.id))))continue;const g=geometry(e),x=g.x+e.EdgeParams.label_offset_x,y=g.y+e.EdgeParams.label_offset_y;let chosen=box(g,x,y);const bounds=region(e),fits=b=>!bounds||(b.x>=bounds.left&&b.x+b.width<=bounds.right&&b.y>=bounds.top&&b.y+b.height<=bounds.bottom);
-  if(hits(chosen)){let found=false;for(let ring=1;ring<=12&&!found;ring++){const dx=ring*(g.width/2+12),dy=ring*(g.height+12);for(const [ox,oy]of [[0,-dy],[0,dy],[-dx,0],[dx,0],[-dx,-dy],[dx,-dy],[-dx,dy],[dx,dy]]){const b=box(g,x+ox,y+oy);if(fits(b)&&!hits(b)){e.EdgeParams.label_offset_x+=ox;e.EdgeParams.label_offset_y+=oy;chosen=b;moved++;found=true;break;}}}if(!found)remaining++;}
+  if(hits(chosen)){
+   const place=(ox,oy)=>{
+    const candidate=box(g,x+ox,y+oy);
+    if(!fits(candidate)||hits(candidate))return false;
+    e.EdgeParams.label_offset_x+=ox;e.EdgeParams.label_offset_y+=oy;
+    chosen=candidate;moved++;
+    return true;
+   };
+   let found=false;
+   const sx=g.width/2+12,sy=g.height+12;
+   if(automatic){
+    // A default caption should stay near the route that owns it.
+    const radius=Math.max(g.width/2,g.height+2*gap);
+    const left=Math.max(bounds?.left??-Infinity,chosen.x-radius),top=Math.max(bounds?.top??-Infinity,chosen.y-radius);
+    const right=Math.min(bounds?.right??Infinity,chosen.x+g.width+radius),bottom=Math.min(bounds?.bottom??Infinity,chosen.y+g.height+radius);
+    const at=clearBoxPosition(chosen,nearby({x:left,y:top,width:right-left,height:bottom-top}),{left,top,right,bottom,gap});
+    found=at?place(at.x-chosen.x,at.y-chosen.y):false;
+   }else{
+    for(let ring=1;ring<=12&&!found;ring++){
+     const dx=ring*sx,dy=ring*sy;
+     found=[[0,-dy],[0,dy],[-dx,0],[dx,0],[-dx,-dy],[dx,-dy],[-dx,dy],[dx,dy]].some(([ox,oy])=>place(ox,oy));
+    }
+   }
+   if(!found)remaining++;
+  }
   add(chosen);
  }
  return{document:validate(next),moved,remaining};

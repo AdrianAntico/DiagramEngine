@@ -12,8 +12,8 @@ import {createRoot} from 'react-dom/client';
 
 import {flushSync} from 'react-dom';
 
-import {ReactFlow,ReactFlowProvider,Handle,Position,NodeResizer,Background,Controls,MiniMap,BaseEdge,EdgeLabelRenderer,ConnectionMode,useStoreApi,useUpdateNodeInternals,getViewportForBounds} from '@xyflow/react';
-import {getEdgePosition,getNodesInside,isEdgeVisible} from '@xyflow/system';
+import {ReactFlow,ReactFlowProvider,Handle,Position,NodeResizer,Background,Controls,MiniMap,BaseEdge,EdgeLabelRenderer,ConnectionMode,useStore,useStoreApi,useUpdateNodeInternals,getViewportForBounds} from '@xyflow/react';
+import {getEdgePosition,getElevatedEdgeZIndex,getNodesInside,isEdgeVisible} from '@xyflow/system';
 
 import {makeTemplate,templateLabel,templateGroups} from './templates';
 import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,replacementShapes,resizeNode,stepEndpoints} from './process-edit';
@@ -184,6 +184,15 @@ function WaypointHandle({index,point,data,onDraft,onChange,onRemove,focus}){
   onPointerUp={pointerUp} onPointerCancel={cancel} onLostPointerCapture={cancel} onKeyDown={keyDown}
   style={{left:point[0],top:point[1]}}>{index+1}</button>;
 }
+function EdgeCaptionLayer({source,target,selected,zIndex,children}){
+ // Keep the caption at the same React Flow layer as its connector.
+ const layer=useStore(useCallback(state=>{
+  const sourceNode=state.nodeLookup.get(source),targetNode=state.nodeLookup.get(target);
+  if(!sourceNode||!targetNode)return zIndex;
+  return getElevatedEdgeZIndex({selected,zIndex,sourceNode,targetNode,elevateOnSelect:state.elevateEdgesOnSelect,zIndexMode:state.zIndexMode});
+ },[source,target,selected,zIndex]));
+ return <EdgeLabelRenderer>{children(layer)}</EdgeLabelRenderer>;
+}
 function DiagramEdge(props){
  const routing=useContext(RoutingContext),e=useSyncExternalStore(props.data.subscribe,props.data.read),p=e.EdgeParams,labelRef=useRef(null),[draft,setDraft]=useState(null),[focus,setFocus]=useState(null);
  const pins=props.selected&&props.data.editable,preview=pins&&draft?.base===p?{...e,EdgeParams:{...p,waypoints:p.waypoints.map((point,i)=>i===draft.index?draft.point:point)}}:e;
@@ -202,7 +211,7 @@ function DiagramEdge(props){
    setFocus(Math.min(i,remaining.length-1));
    props.data.setWaypoints(e,remaining);
    if(!remaining.length)props.data.focusConnection(e.id);
-  }}/>)}</EdgeLabelRenderer>}{e.label&&<EdgeLabelRenderer><div className="de-edge-label nodrag nopan" data-edge-caption={key(e.id)} data-de-fit-stage={props.deFitToken} ref={labelRef} role="button" tabIndex={0} aria-label={'Connection caption: '+e.label} title={props.data.editable?"Drag or use arrow keys to move caption; Shift moves 10 pixels; Enter edits text":e.label} onClick={()=>{if(!props.data.editable)props.data.select(e.id);}} onDoubleClick={ev=>{ev.stopPropagation();props.data.labelEdit(e.id);}} onKeyDown={ev=>{if(ev.key==='Enter'){ev.stopPropagation();if(props.data.editable)props.data.labelEdit(e.id);else props.data.select(e.id);}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(ev.key)&&props.data.editable){ev.preventDefault();ev.stopPropagation();const step=ev.shiftKey?10:1;props.data.captionFocus.current=key(e.id);props.data.moveLabel(e.id,(ev.key==='ArrowRight'?step:ev.key==='ArrowLeft'?-step:0),(ev.key==='ArrowDown'?step:ev.key==='ArrowUp'?-step:0));}else props.data.captionFocus.current=null;}} onPointerDown={ev=>props.data.startLabelDrag(ev,e.id)} style={{transform:`translate(-50%,-50%) translate(${x+p.label_offset_x}px,${y+p.label_offset_y}px)`,color,fontSize:s.font_size,fontFamily:s.font_family||t.font,opacity:s.opacity}}>{e.label}</div></EdgeLabelRenderer>}</>;}
+  }}/>)}</EdgeLabelRenderer>}{e.label&&<EdgeCaptionLayer source={props.source} target={props.target} selected={props.selected} zIndex={p.z_index}>{layer=><div className="de-edge-label nodrag nopan" data-edge-caption={key(e.id)} data-de-fit-stage={props.deFitToken} ref={labelRef} role="button" tabIndex={0} aria-label={'Connection caption: '+e.label} title={props.data.editable?"Drag or use arrow keys to move caption; Shift moves 10 pixels; Enter edits text":e.label} onClick={()=>{if(!props.data.editable)props.data.select(e.id);}} onDoubleClick={ev=>{ev.stopPropagation();props.data.labelEdit(e.id);}} onKeyDown={ev=>{if(ev.key==='Enter'){ev.stopPropagation();if(props.data.editable)props.data.labelEdit(e.id);else props.data.select(e.id);}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(ev.key)&&props.data.editable){ev.preventDefault();ev.stopPropagation();const step=ev.shiftKey?10:1;props.data.captionFocus.current=key(e.id);props.data.moveLabel(e.id,(ev.key==='ArrowRight'?step:ev.key==='ArrowLeft'?-step:0),(ev.key==='ArrowDown'?step:ev.key==='ArrowUp'?-step:0));}else props.data.captionFocus.current=null;}} onPointerDown={ev=>props.data.startLabelDrag(ev,e.id)} style={{transform:`translate(-50%,-50%) translate(${x+p.label_offset_x}px,${y+p.label_offset_y}px)`,zIndex:layer,color,fontSize:s.font_size,fontFamily:s.font_family||t.font,opacity:s.opacity}}>{e.label}</div>}</EdgeCaptionLayer>}</>;}
 
 const nodeTypes={diagram:DiagramNode},edgeTypes={diagram:memo(DiagramEdge)};
 
@@ -1170,7 +1179,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
    const {offsetWidth:width,offsetHeight:height}=label;
    if(width&&height)footprints.set(label.dataset.edgeCaption,{width:width+.5,height:height+.5});
   }
-  const result=separateCaptions(store.get(),ids,footprints);
+  const result=separateCaptions(store.get(),ids,{footprints});
   const applied=store.commit(result.document,'separate captions');
   store.say('Separated '+result.moved+' captions; '+result.remaining+' unresolved - explicit geometry edit');
   return{...applied,moved:result.moved,remaining:result.remaining};

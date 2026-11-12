@@ -56,6 +56,8 @@ The Office-caption checkpoint adds native text-run backing to the existing edita
 
 The contained-labels checkpoint grows only containing ancestors when the explicit Fit labels action would push a previously contained child outside. It refuses newly intersecting sibling geometry. Run tests/contained_labels_fixture.py, tests/contained_labels_fixture.R and tests/browser_contained_labels.js against installed output. DiagramEngine-evidence/contained-labels records both before states, browser captures and exact data checks. The separate independent staged-process trial is under DiagramEngine-evidence/office-captions/independent-agent.
 
+The caption-layer checkpoint uses the same React Flow elevation for the editable caption and native stroke. The new nonadjacent process witness verifies common automatic label placement in both installed hosts and the browser, with the authored off-lane route intact. Run tests/browser_caption_layer.js, tests/nonadjacent_fixture.py, tests/nonadjacent_fixture.R and tests/browser_nonadjacent.js. Prior automatic placement put the caption next to another connection, even after initial parity. The final source-specific results, first failures and nearby placement probes are in DiagramEngine-evidence/caption-layer.
+
 ## Resume sequence
 
 1. Extend the verified regional arrangement, explicit resize and aligned room-making paths to removal and complex nested edits, and measure displacement and latency.

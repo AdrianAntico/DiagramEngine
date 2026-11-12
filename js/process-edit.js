@@ -224,7 +224,8 @@ export function insertStep(document,connection,step,nextId,inputPort=null,output
   edges:[...document.edges.map(item=>item===edge?upstream:item),downstream]});
  // Reposition only a default caption if automatic insertion created a collision.
  if(step.NodeParams.x===null&&edge.label&&edge.EdgeParams.label_offset_x===0&&edge.EdgeParams.label_offset_y===0){
-  const result=separateCaptions(next,[edge.id]);
+  // Host and editor apply the same automatic offsets, independent of browser font metrics.
+  const result=separateCaptions(next,[edge.id],{automatic:true});
   if(result.moved){
    const caption=result.document.edges.find(item=>item.id===edge.id).EdgeParams;
    const placed={...upstream,EdgeParams:{...upstream.EdgeParams,
