@@ -8,7 +8,7 @@ const dot=await m.importInterchange('digraph G {rankdir=TB;subgraph cluster_a {l
 for(const text of ['digraph {a [URL="https://invalid"];}', 'graph {a -- b;}', 'digraph {a [shape=plaintext];}', 'digraph {a -> b [unknown=1];}'])await refuse(()=>m.importInterchange(text,'dot'));
 const mermaid=await m.importInterchange('flowchart TD\na["Input"]\nb{"Decision"}\na -->|"Prepared"| b','mermaid');check(mermaid.LayoutParams.direction==='TB');check(mermaid.edges[0].label==='Prepared');
 for(const text of ['flowchart LR\nclick a "https://invalid"','sequenceDiagram\nA->>B: Message','flowchart LR\nsubgraph x["Open"]','flowchart LR\na["duplicate"]\na["again"]'])await refuse(()=>m.importInterchange(text,'mermaid'));
-for(const text of ['<!DOCTYPE x [<!ENTITY e SYSTEM "file:///private">]><mxGraphModel/>','<mxfile><diagram>compressed</diagram></mxfile>','<mxGraphModel><root><mxCell id="0"/><mxCell id="a" vertex="1" style="html=1" value="x"><mxGeometry width="100" height="50"/></mxCell></root></mxGraphModel>'])await refuse(()=>m.importInterchange(text,'drawio'));
+for(const text of ['<!DOCTYPE x [<!ENTITY e SYSTEM "file:///private">]><mxGraphModel/>','<mxfile><diagram>compressed</diagram></mxfile>','<mxGraphModel><root><mxCell id="0"/><mxCell id="a" vertex="1" style="html=1" value="&lt;b&gt;x&lt;/b&gt;"><mxGeometry width="100" height="50"/></mxCell></root></mxGraphModel>'])await refuse(()=>m.importInterchange(text,'drawio'));
 await refuse(()=>m.importInterchange('%% DiagramEngine-native-v1 broken\nflowchart LR','mermaid'));
 await refuse(()=>m.importInterchange('flowchart LR\n%%{init: {}}','mermaid'));
 for(const text of ['<mxGraphModel><script>ignored</script><root><mxCell id="0"/></root></mxGraphModel>','<mxGraphModel><root><script>ignored</script><mxCell id="0"/></root></mxGraphModel>','<mxGraphModel><root><mxCell id="0"/><mxCell id="extra" parent="0"/></root></mxGraphModel>'])await refuse(()=>m.importInterchange(text,'drawio'));
@@ -22,12 +22,24 @@ assert.deepEqual(await m.importInterchange(drawioPage(compressed(rawPage)),'draw
 check((await m.importInterchange('<mxfile><diagram>'+compressed(rawPage)+'</diagram></mxfile>','drawio')).nodes[0].label.endsWith('\u03bb'));
 for(const payload of [
  compressed('<!DOCTYPE mxGraphModel><mxGraphModel/>'),
- compressed(rawPage.replace('html=0','html=1')),
+ compressed(rawPage.replace('html=0','html=1').replace('Incoming records','&lt;b&gt;Incoming records&lt;/b&gt;')),
  compressed('x'.repeat(10000001)),
  deflateRawSync('%XY').toString('base64'),
  compressed(rawPage).slice(0,-4)
 ])await refuse(()=>m.importInterchange(drawioPage(payload),'drawio'));
 await refuse(()=>m.importInterchange(drawioPage(compressed(rawPage)).replace('</mxfile>','<diagram>'+compressed(rawPage)+'</diagram></mxfile>'),'drawio'));
+const editorPage=drawioPage('<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'+
+ '<mxCell id="decision" parent="1" style="rhombus;whiteSpace=wrap;html=1;shapeInside=1;" value="Review" vertex="1"><mxGeometry x="360" y="270" width="80" height="80" as="geometry"/></mxCell></root></mxGraphModel>');
+const editorDiagram=await m.importInterchange(editorPage,'drawio');
+check(editorDiagram.nodes[0].NodeParams.shape==='diamond'&&editorDiagram.nodes[0].label==='Review');
+for(const unsupported of [editorPage.replace('rhombus;','unknown;'),editorPage.replace('shapeInside=1','shapeInside=0'),
+ editorPage.replace('rhombus;','rhombus;shape=rectangle;'),editorPage.replace('value="Review"','value="&amp;nbsp;"')])
+ {await assert.rejects(()=>m.importInterchange(unsupported,'drawio'),undefined,unsupported);assertions++;}
+const authored=await m.importInterchange(fs.readFileSync('tests/editor-authored-process.drawio','utf8'),'drawio');
+const [intake,review]=authored.nodes,[connector]=authored.edges;
+check(authored.nodes.length===2&&authored.edges.length===1&&intake.label==='Intake'&&review.label==='Review');
+check(intake.NodeParams.x===340&&review.NodeParams.x===580&&review.NodeParams.shape==='diamond');
+check(connector.source===intake.id&&connector.target===review.id&&connector.EdgeParams.routing==='orthogonal'&&connector.EdgeParams.direction==='directed');
 const flowchart=m.clone(d);
 flowchart.ThemeParams.mode='ink';
 flowchart.nodes=['terminator','input-output','subprocess','internal-storage','preparation','off-page','document','database']
