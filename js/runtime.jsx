@@ -16,7 +16,7 @@ import {ReactFlow,ReactFlowProvider,Handle,Position,NodeResizer,Background,Contr
 import {getEdgePosition,getNodesInside,isEdgeVisible} from '@xyflow/system';
 
 import {makeTemplate,templateLabel,templateGroups} from './templates';
-import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,replacementShapes,resizeNode,stepEndpoints} from './process-edit';
+import {carryMovedGroupRoutes,insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,replacementShapes,resizeNode,stepEndpoints} from './process-edit';
 import {schema,clone,key,fail,defaults,validate,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,port,portPoint,contouredStencil,labelMeasure,contentSections,connectionContext,code,svg,stencilPaths} from './model';
 
 export {validate,parseJSON,code,svg};
@@ -1036,9 +1036,9 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  const dragGuides=(_,node)=>{if(!d.EditorParams.guides)return;const value=store.get(),world=positions(value),n=value.nodes.find(n=>key(n.id)===node.id);if(!n)return;const at=world.get(key(n.id)),xs=[at.x,at.x+n.NodeParams.width/2,at.x+n.NodeParams.width],ys=[at.y,at.y+n.NodeParams.height/2,at.y+n.NodeParams.height],limit=5/api.flow.getZoom(),found=[];for(const other of value.nodes){if(other===n||other.NodeParams.shape==='group'||selectedNodes.some(id=>key(id)===key(other.id)))continue;const p=world.get(key(other.id));for(const x of [p.x,p.x+other.NodeParams.width/2,p.x+other.NodeParams.width])if(xs.some(v=>Math.abs(v-x)<limit)&&!found.some(v=>v.axis==='x'))found.push({axis:'x',value:x});for(const y of [p.y,p.y+other.NodeParams.height/2,p.y+other.NodeParams.height])if(ys.some(v=>Math.abs(v-y)<limit)&&!found.some(v=>v.axis==='y'))found.push({axis:'y',value:y});if(found.length===2)break;}setGuides(found);};
 
- const begin=()=>{if(!gesture.current)gesture.current=store.get();};
+ const begin=()=>{if(!gesture.current)gesture.current={before:store.get(),group:null,revision:store.getRevision()};};
 
- const resize=(id,value,end)=>{const current=store.get(),next=moveOwnedNodes(current,new Map([[key(id),value]]));if(end){const before=gesture.current||current;gesture.current=null;store.commit(next,'resize',before);}else if(next!==current)store.live(next);};
+ const resize=(id,value,end)=>{const current=store.get(),next=moveOwnedNodes(current,new Map([[key(id),value]]));if(end){const before=gesture.current?.before??current;gesture.current=null;store.commit(next,'resize',before);}else if(next!==current)store.live(next);};
 
  const nodeOrder=useMemo(()=>{
   const ids=d.nodes.map(n=>key(n.id)),index=new Map(ids.map((id,i)=>[id,i]));
@@ -1076,7 +1076,8 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  // Keep obstacle geometry stable during direct manipulation. Edge endpoints
  // continue to follow React Flow; final paths use the committed geometry.
- const routingSource=!reader&&gesture.current&&gesture.current.edges===d.edges&&gesture.current.nodes.length===d.nodes.length?gesture.current:d;
+ const gestureSource=gesture.current?.before;
+ const routingSource=!reader&&gestureSource&&gestureSource.edges===d.edges&&gestureSource.nodes.length===d.nodes.length?gestureSource:d;
  const routing=useMemo(()=>{if(preparingRoutes)return null;const d=routingSource,prior=routeCache.current,same=prior&&prior.nodes.length===d.nodes.length&&prior.edges.length===d.edges.length&&d.nodes.every((n,i)=>n.id===prior.nodes[i].id&&n.NodeParams===prior.nodes[i].NodeParams&&n.ports===prior.nodes[i].ports)&&d.edges.every((e,i)=>e.id===prior.edges[i].id&&e.source===prior.edges[i].source&&e.target===prior.edges[i].target&&e.EdgeParams===prior.edges[i].EdgeParams);if(same)return prior.value;const value=d.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(d,prior?.value):null;routeCache.current={nodes:d.nodes,edges:d.edges,value};return value;},[preparingRoutes,projectionKey(routingSource.nodes),projectionKey(routingSource.edges)]);
  const edges=useMemo(()=>{const selectedKeys=new Set(selectedEdges.map(key)),result=[];for(let index=0;index<d.edges.length;index++){const e=d.edges[index];if(initialVisible&&(!initialVisible.has(e.source)||!initialVisible.has(e.target)))continue;const k=key(e.id),selected=selectedKeys.has(k);if(visibleEndpoints&&!selected&&(hubNodes.has(e.source)||hubNodes.has(e.target))&&(!visibleEndpoints.has(e.source)||!visibleEndpoints.has(e.target)))continue;const prior=edgeCache.current.get(k);if(prior&&prior.data.record===e&&prior.data.index===index&&prior.data.theme===stableTheme&&prior.data.editable===editable&&prior.selected===selected){result.push(prior);continue;}const read=recordReader(store,'edges',index,e);const wrapper={id:k,source:key(e.source),target:key(e.target),sourceHandle:'p-'+(e.EdgeParams.source_port??'__source'),targetHandle:'p-'+(e.EdgeParams.target_port??'__target'),type:'diagram',domAttributes:{'aria-labelledby':scope+'-edge-name-'+k},data:Object.defineProperty({read,subscribe:store.subscribe,record:e,index,theme:stableTheme,scope,editable,select:id=>{if(store.get().InteractionParams.selection)store.select([],[id]);},startLabelDrag,captionFocus,
  getRevision:store.getRevision,getZoom:()=>api.flow.getZoom(),
@@ -1126,15 +1127,33 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
   if(moves.size)run(()=>{
    const next=moveOwnedNodes(current,moves);
    if(next===current)return;
-   if(!gesture.current&&!changes.some(change=>change.type==='position'&&change.dragging))store.commit(next,'keyboard move');
-   else store.live(next);
+   if(!gesture.current&&!changes.some(change=>change.type==='position'&&change.dragging)){
+    const projected=moves.size===1?api.flow.getNode(moves.keys().next().value):null;
+    const group=projected?.data.node;
+    const result=group?.NodeParams.shape==='group'?carryMovedGroupRoutes(current,next,group.id):next;
+    store.commit(result,'keyboard move');
+   }else store.live(next);
   });
   if(selected!==store.snapshot().selection.nodes)store.select(selected,store.snapshot().selection.edges);
  },
  onEdgesChange:changes=>{let sel=[...store.snapshot().selection.edges];for(const c of changes)if(c.type==='select'){const e=store.get().edges.find(e=>key(e.id)===c.id);if(e){sel=sel.filter(id=>key(id)!==c.id);if(c.selected)sel.push(e.id);}}store.select(store.snapshot().selection.nodes,sel);},
- onNodeDragStart:begin,
+ onNodeDragStart:(_,node)=>{
+  begin();
+  if(node.data.node.NodeParams.shape==='group')gesture.current.group=node.data.node.id;
+ },
  onNodeDrag:dragGuides,
- onNodeDragStop:()=>run(()=>{const before=gesture.current;gesture.current=null;setGuides([]);if(before)store.commit(store.get(),'move',before);}),
+ onNodeDragStop:()=>run(()=>{
+  const drag=gesture.current;
+  gesture.current=null;setGuides([]);
+  if(!drag)return;
+  const {before,group,revision}=drag;
+  let next=store.get();
+  if(group!==null&&revision===store.getRevision()){
+   try{next=carryMovedGroupRoutes(before,next,group);}
+   catch(error){store.live(before);throw error;}
+  }
+  store.commit(next,'move',before);
+ }),
  isValidConnection:v=>!connectionError(v,reconnecting.current),
  onConnect:v=>run(()=>{const error=connectionError(v);if(error)fail(error);const current=store.get(),from=current.nodes.find(n=>key(n.id)===v.source),to=current.nodes.find(n=>key(n.id)===v.target),edge=newEdge(uuid('edge'),from.id,to.id,portName(v.sourceHandle,'source'),portName(v.targetHandle,'target'));store.commit({...current,edges:[...current.edges,edge]},'connect');})};
  useLayoutEffect(()=>{eventHandlers.current=currentHandlers;});

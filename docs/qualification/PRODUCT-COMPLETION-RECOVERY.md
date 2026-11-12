@@ -24,6 +24,11 @@ The compound-lane-transfer checkpoint combines destination room-making and expli
 
 Next verify the direct group-drag counterpart of the section route operation, where an explicit container translation should retain its interior manual route geometry. Measure preview and settlement if the fix touches the hot path. Broader stencil, target application, human and assistive-technology acceptance remain open.
 
+
+The group-drag-routes checkpoint carries internal pins on a committed rigid single-group move, including the keyboard path. External routes remain exact. The paired executable browser check is tests/browser_group_drag_routes.js against installed candidate-python.html and candidate-r.html generated from the nested section witness. Exact R/Python Code reconstruction and 32 matched physical pointer samples per source are recorded under DiagramEngine-evidence/group-drag-routes/final.
+
+Next close the remaining verified stencil and authoring gaps using installed workflows, then qualify the full human and assistive-technology gates with available external resources. Keep VSDX and target-app fidelity unqualified until actual target-application evidence exists.
+
 ## Resume sequence
 
 1. Extend the verified regional arrangement, explicit resize and aligned room-making paths to removal and complex nested edits, and measure displacement and latency.

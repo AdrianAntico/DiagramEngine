@@ -179,6 +179,15 @@ MoveStep can close the gap in its original aligned lane and make room in the des
 
 The same prepared cross-lane witness kept the original gap on the predecessor with destination room-making. The candidate compacted only the original forward run while preserving the room made in the destination. The off-lane branch retained its typed endpoints, authored waypoints, signed zero and adjacent binary64 value. Installed R, Python and MCP agreed. Chrome used the controls at 1440 and 850 pixels, observed the moved steps and native routes, then verified exact Undo, Redo and downloaded file reopen on the same mounted engine. [Keep the original gap](../images/lane-transfer-gap.png) and [compact the origin](../images/lane-transfer-compact.png).
 
+
+## Checkpoint 17 - Carry manual routes with a moved group
+
+A rigid single-group move carries its internal authored waypoint coordinates when the move commits. Pointer preview keeps the existing deferred route behavior. Keyboard movement uses the same translation when one group is moved. Anchors on routes crossing the group boundary stay at their authored world positions. An endpoint that moves independently does not qualify for the group translation.
+
+Chrome moved the same nested section with pointer and keyboard in both installed hosts at 1440 and 900 pixels. Both internal pins moved by the observed 25 and 3 world units and appeared in the rendered route. Undo and Redo restored the complete native records. Browser Save/Open retained the engine, route values, signed zero and adjacent binary64 metadata. Installed Python and R reconstructed all four browser-saved documents using the public Code APIs. [Before](../images/group-drag-route-before.png) and [after](../images/group-drag-route-after.png).
+
+The matched six-node pointer witness used 32 drags per source, with the predecessor retaining the old pins and the candidate settling the new pins. Baseline DOM settlement median / p95 / maximum was 14.8 / 15.3 / 15.5 ms. Candidate settlement was 15.0 / 15.6 / 16.4 ms. Two-frame opportunities measured 48.1 / 48.6 / 48.8 and 48.25 / 48.7 / 48.9 ms respectively. This is a local authoring comparison without compositor or large-group claims.
+
 ## Remaining implementation and acceptance
 
 1. Qualify dense and grouped manual routes in sustained sessions. Extend Office fidelity only where native editability and actual rendering can both be verified.

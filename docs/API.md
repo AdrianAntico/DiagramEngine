@@ -426,4 +426,6 @@ Python:
 
 Use Update with kind="edge" and a complete EdgeParams value to modify an existing connector. MCP exposes the same pairs in diagram_edge and diagram_update. Orthogonal routing can detour between fixed points. A point inside an obstacle may leave reported intersections. Straight routing uses line segments, and curved routing interpolates through the points.
 
+When a single group moves rigidly, a completed pointer or keyboard move also moves the waypoints of connectors entirely inside the group. External waypoints stay at their authored world coordinates.
+
 Browser SVG uses the displayed route. PowerPoint emits native attached connectors. Three- and five-segment orthogonal routes can map to native adjustable geometry. Other manual routes keep their exact points in the .diagram.json companion, with the native slide connector using its preset route. The embedded PowerPoint object map identifies native-orthogonal or companion-only geometry for edges with waypoints. Office can recalculate native bends when editing endpoints. Uncompressed draw.io stores top-level waypoint coordinates, while DOT and Mermaid preserve manual points through the native companion.
