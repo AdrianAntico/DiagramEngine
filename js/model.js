@@ -548,7 +548,7 @@ export function separateCaptions(d,ids=null,{footprints=null,automatic=false}={}
  const next=clone(d),selected=ids===null?null:new Set(ids.map(key)),world=positions(next),index=new Map(next.nodes.map(n=>[key(n.id),n])),t=theme(next),gap=automatic?4:8,buckets=new Map();
  const cells=b=>{const out=[];for(let x=Math.floor((b.x-8)/128);x<=Math.floor((b.x+b.width+8)/128);x++)for(let y=Math.floor((b.y-8)/128);y<=Math.floor((b.y+b.height+8)/128);y++)out.push(x+':'+y);return out;},add=b=>{for(const k of cells(b)){if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(b);}};
  for(const n of next.nodes){const g=n.NodeParams,at=world.get(key(n.id));add({x:at.x,y:at.y,width:g.width,height:g.shape==='group'?Math.min(g.height,next.LayoutParams.header):g.height});}
- const routing=next.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(next):null;const geometry=e=>{const from=index.get(key(e.source)),to=index.get(key(e.target)),[,x,y]=edgePath(e,port(from,world.get(key(from.id)),e.EdgeParams.source_port,'source',next.LayoutParams.direction),port(to,world.get(key(to.id)),e.EdgeParams.target_port,'target',next.LayoutParams.direction),same(from.id,to.id),routing),m=footprints?.get(key(e.id))??(automatic?estimateLabelSize(e.label,e.EdgeStyleParams.font_size):labelMeasure(e.label,e.EdgeStyleParams.font_size,e.EdgeStyleParams.font_family||t.font));return{x,y,...m};};
+ const routing=next.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(next):null;const geometry=e=>{const from=index.get(key(e.source)),to=index.get(key(e.target)),[,x,y]=edgePath(e,...edgePorts(e,from,world.get(key(from.id)),to,world.get(key(to.id)),next.LayoutParams),same(from.id,to.id),routing),m=footprints?.get(key(e.id))??(automatic?estimateLabelSize(e.label,e.EdgeStyleParams.font_size):labelMeasure(e.label,e.EdgeStyleParams.font_size,e.EdgeStyleParams.font_family||t.font));return{x,y,...m};};
  const box=(g,x,y)=>({x:x-g.width/2,y:y-g.height/2,width:g.width,height:g.height}),nearby=b=>[...new Set(cells(b).flatMap(k=>buckets.get(k)||[]))],hits=b=>nearby(b).some(o=>b.x<o.x+o.width+gap&&b.x+b.width+gap>o.x&&b.y<o.y+o.height+gap&&b.y+b.height+gap>o.y);
  for(const e of next.edges)if(e.label&&selected&&!selected.has(key(e.id))){const g=geometry(e);add(box(g,g.x+e.EdgeParams.label_offset_x,g.y+e.EdgeParams.label_offset_y));}
  const region=e=>{const ancestors=new Set();let n=index.get(key(e.source));while(n.NodeParams.parent!==null){ancestors.add(key(n.NodeParams.parent));n=index.get(key(n.NodeParams.parent));}n=index.get(key(e.target));while(n.NodeParams.parent!==null){n=index.get(key(n.NodeParams.parent));if(ancestors.has(key(n.id))){const a=world.get(key(n.id)),g=n.NodeParams,ends=[index.get(key(e.source)),index.get(key(e.target))];if(ends.every(v=>{const p=world.get(key(v.id));return p.x>=a.x&&p.x+v.NodeParams.width<=a.x+g.width&&p.y>=a.y&&p.y+v.NodeParams.height<=a.y+g.height;}))return {left:a.x+gap,right:a.x+g.width-gap,top:a.y+next.LayoutParams.header+gap,bottom:a.y+g.height-gap};return null;}}return null;};
@@ -662,8 +662,26 @@ export function portPoint(g,side,offset){
  }
  return {x,y};
 }
-export function port(n,world,name,role,direction='LR'){
- const p=name===null?{side:defaultSides(direction)[role==='source'?0:1],offset:.5}:n.ports.find(p=>p.id===name);
+// Implicit radial endpoints face across the gap between the two boxes.
+ // Prefer the axis with the larger gap. Overlapping boxes, self loops and
+ // authored waypoints keep their layout-direction defaults.
+export function radialSides(e,source,a,target,b){
+ if(same(source.id,target.id)||e.EdgeParams.waypoints.length||
+    (e.EdgeParams.source_port!==null&&e.EdgeParams.target_port!==null))return null;
+ const w=source.NodeParams.width,h=source.NodeParams.height;
+ const v=target.NodeParams.width,k=target.NodeParams.height;
+ const dx=(b.x-a.x)+(v-w)/2,dy=(b.y-a.y)+(k-h)/2;
+ const x=Math.abs(dx)-(w+v)/2,y=Math.abs(dy)-(h+k)/2;
+ if(Math.max(x,y)<=0)return null;
+ return x>=y?(dx>0?['right','left']:['left','right']):(dy>0?['bottom','top']:['top','bottom']);
+}
+export function edgePorts(e,source,a,target,b,layout){
+ const sides=layout.algorithm==='elk-radial'?radialSides(e,source,a,target,b):null;
+ return [port(source,a,e.EdgeParams.source_port,'source',layout.direction,sides?.[0]),
+  port(target,b,e.EdgeParams.target_port,'target',layout.direction,sides?.[1])];
+}
+export function port(n,world,name,role,direction='LR',side){
+ const p=name===null?{side:side??defaultSides(direction)[role==='source'?0:1],offset:.5}:n.ports.find(p=>p.id===name);
  const a=portPoint(n.NodeParams,p.side,p.offset);
  return {x:world.x+a.x,y:world.y+a.y,position:pos[p.side]};
 }
@@ -1027,7 +1045,7 @@ export function bpmnExternalLabel(n){
 export function svg(d){validate(d);const routing=d.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(d):null;const scope='de-svg-'+crypto.randomUUID(),world=positions(d),nodeIndex=new Map(d.nodes.map((n,i)=>[key(n.id),{n,i}])),edgeIndex=new Map(d.edges.map((e,i)=>[key(e.id),i])),t=theme(d),xs=d.nodes.map(n=>world.get(key(n.id)).x),ys=d.nodes.map(n=>world.get(key(n.id)).y),initialMinX=Math.min(0,...xs)-40,initialMinY=Math.min(0,...ys)-40,initialMaxX=Math.max(400,...d.nodes.map(n=>world.get(key(n.id)).x+n.NodeParams.width))+130,initialMaxY=Math.max(300,...d.nodes.map(n=>world.get(key(n.id)).y+n.NodeParams.height))+40;
  let minX=initialMinX,minY=initialMinY,maxX=initialMaxX,maxY=initialMaxY;
  const objects=[...d.edges.map(edge=>({edge,z:edge.EdgeParams.z_index})),...d.nodes.map(node=>({node,z:node.NodeParams.z_index+(node.NodeParams.shape==='group'?-100:0)}))].sort((a,b)=>a.z-b.z),defs=['<filter id="'+scope+'-shadow" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-opacity="0.08"/></filter>'],body=[];
- for(const item of objects){if(item.edge){const e=item.edge,p=e.EdgeParams,s=e.EdgeStyleParams,from=nodeIndex.get(key(e.source)).n,to=nodeIndex.get(key(e.target)).n,a=port(from,world.get(key(from.id)),p.source_port,'source',d.LayoutParams.direction),b=port(to,world.get(key(to.id)),p.target_port,'target',d.LayoutParams.direction),[path,x,y,route]=edgePath(e,a,b,same(from.id,to.id),routing),color=s.color||t.accent,marker=scope+'-arrow-'+edgeIndex.get(key(e.id)),font=s.font_family||t.font;
+ for(const item of objects){if(item.edge){const e=item.edge,p=e.EdgeParams,s=e.EdgeStyleParams,from=nodeIndex.get(key(e.source)).n,to=nodeIndex.get(key(e.target)).n,[a,b]=edgePorts(e,from,world.get(key(from.id)),to,world.get(key(to.id)),d.LayoutParams),[path,x,y,route]=edgePath(e,a,b,same(from.id,to.id),routing),color=s.color||t.accent,marker=scope+'-arrow-'+edgeIndex.get(key(e.id)),font=s.font_family||t.font;
  for(const point of route?.points||[]){minX=Math.min(minX,point.x-40);minY=Math.min(minY,point.y-40);maxX=Math.max(maxX,point.x+40);maxY=Math.max(maxY,point.y+40);}
  defs.push(`<marker id="${marker}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="${p.arrow_size}" markerHeight="${p.arrow_size}" orient="auto-start-reverse">${p.arrowhead==='circle'?`<circle cx="5" cy="5" r="4" fill="${color}"/>`:`<path d="M 0 0 L 10 5 L 0 10${p.arrowhead==='arrow'?'':' Z'}" fill="${p.arrowhead==='arrow'?'none':color}" stroke="${color}"/>`}</marker>`);
  body.push(`<path data-edge-id="${escape(JSON.stringify(e.id))}" d="${path}" fill="none" stroke="${color}" stroke-width="${s.width}" opacity="${s.opacity}" stroke-dasharray="${s.dash==='dashed'?'7 5':s.dash==='dotted'?'2 4':''}" ${p.direction!=='undirected'&&p.arrowhead!=='none'?`marker-end="url(#${marker})"`:''} ${p.direction==='bidirectional'&&p.arrowhead!=='none'?`marker-start="url(#${marker})"`:''}/>`);

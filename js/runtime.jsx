@@ -20,7 +20,7 @@ import {getEdgePosition,getElevatedEdgeZIndex,getNodesInside,isEdgeVisible} from
 
 import {makeTemplate,templateLabel,templateGroups} from './templates';
 import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,replacementShapes,resizeNode,stepEndpoints} from './process-edit';
-import {schema,clone,key,fail,defaults,validate,carryMovedGroupRoutes,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,clearBoxPosition,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,port,portPoint,contouredStencil,labelMeasure,contentSections,connectionContext,code,svg,stencilPaths} from './model';
+import {schema,clone,key,fail,defaults,validate,carryMovedGroupRoutes,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,clearBoxPosition,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,edgePorts,radialSides,portPoint,contouredStencil,labelMeasure,contentSections,connectionContext,code,svg,stencilPaths} from './model';
 
 export {validate,parseJSON,code,svg};
 
@@ -106,18 +106,29 @@ function handlePosition(g,p){
 
 // Supply the same fixed port boxes that React Flow normally discovers in the
 // DOM. An offscreen node can then stay unmounted while its edges remain usable.
-function projectedHandles(node,direction){
- const size=6,half=size/2;
- return nodePorts(node,direction).map(p=>{
+const radialHandles=['top','right','bottom','left'].map(side=>({side,offset:.5,id:'a-'+side,derived:true}));
+const handleId=p=>p.derived?p.id:'p-'+p.id;
+function radialHandleStyle(geometry,port){
+ const {x,y}=portPoint(geometry,port.side,port.offset);
+ return {left:x,top:y,right:'auto',bottom:'auto',transform:'none',width:0,height:0,
+  minWidth:0,minHeight:0,border:0,visibility:'hidden',pointerEvents:'none'};
+}
+function canvasPorts(node,direction,radial){
+ const ports=nodePorts(node,direction);
+ return radial?[...ports,...radialHandles]:ports;
+}
+function projectedHandles(node,direction,radial){
+ return canvasPorts(node,direction,radial).map(p=>{
+  const size=p.derived?0:6,half=size/2;
   const {x,y}=portPoint(node.NodeParams,p.side,p.offset);
-  return {id:'p-'+p.id,type:p.direction==='input'?'target':'source',
+  return {id:handleId(p),type:p.direction==='input'?'target':'source',
    position:sides[p.side],x:x-half,y:y-half,width:size,height:size};
  });
 }
 
 // Measure only the fixed boxes and ports. Live React Flow measurement remains
 // authoritative. The controlled projection receives the same fixed boxes.
-async function measureDestination(canvas,nodes,view,direction,current){
+async function measureDestination(canvas,nodes,view,direction,current,radial){
  const host=canvas?.querySelector('.react-flow__viewport')?.parentElement;
  const result=new Map();
  if(!host)return result;
@@ -136,10 +147,11 @@ async function measureDestination(canvas,nodes,view,direction,current){
    Object.assign(box.style,{width:g.width+'px',height:g.height+'px',transform:`translate(${at.x}px,${at.y}px)`});
    article.className='de-node';
    article.style.width=article.style.height='100%';
-   const handles=nodePorts(record,direction).map(p=>{
+   const handles=canvasPorts(record,direction,radial).map(p=>{
     const element=document.createElement('div'),type=p.direction==='input'?'target':'source';
     element.className='react-flow__handle react-flow__handle-'+p.side+' '+type;
-    element.style[p.side==='left'||p.side==='right'?'top':'left']=p.offset*100+'%';
+    if(p.derived)Object.assign(element.style,radialHandleStyle(g,p));
+    else element.style[p.side==='left'||p.side==='right'?'top':'left']=p.offset*100+'%';
     article.append(element);
     return {element,port:p,type};
    });
@@ -153,7 +165,7 @@ async function measureDestination(canvas,nodes,view,direction,current){
     const bounds=box.getBoundingClientRect(),handleBounds={source:[],target:[]};
     for(const {element,port,type} of handles){
      const point=element.getBoundingClientRect();
-     handleBounds[type].push({id:'p-'+port.id,type,nodeId:node.id,position:sides[port.side],
+     handleBounds[type].push({id:handleId(port),type,nodeId:node.id,position:sides[port.side],
       x:(point.left-bounds.left)/zoom,y:(point.top-bounds.top)/zoom,width:element.offsetWidth,height:element.offsetHeight});
     }
     result.set(node.id,{...node,internals:{...node.internals,handleBounds}});
@@ -181,6 +193,7 @@ const DiagramNode=memo(({id,data,selected})=>{const n=useSyncExternalStore(data.
 
  {sections.length?<div className="de-node-compartments">{sections.map((v,i)=><div key={v.role} data-content-role={v.role} role={v.role!=='header'&&data.editable?'button':undefined} tabIndex={v.role!=='header'&&data.editable?0:undefined} aria-label={v.role!=='header'&&data.editable?'Edit '+v.role+' for '+n.label:undefined} title={v.role!=='header'&&data.editable?'Double-click or press Enter to edit this compartment':undefined} onDoubleClick={event=>{if(v.role!=='header'&&data.editable){event.stopPropagation();data.contentEdit(n.id,v.role);}}} onKeyDown={event=>{if(v.role!=='header'&&data.editable&&['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();data.contentEdit(n.id,v.role);}}} className={'de-content-'+v.role} style={{height:v.height,borderTop:i?s.border_width+'px '+s.border_style+' '+(s.border_color||t.accent):undefined,fontWeight:v.role==='header'?s.font_weight:400}}>{v.lines.join('\n')}</div>)}</div>:<div className={"de-node-label"+(image&&n.label?" de-image-label":"")} style={external?{position:'absolute',left:external.x,top:external.y,width:external.width,maxWidth:'none',maxHeight:'none',padding:0,overflow:'visible'}:bpmnTask?{padding:'4px 6px'}:image&&n.label?{backgroundColor:s.fill||t.node}:undefined}>{n.label}</div>}{g.shape==='note'&&<span className="de-note-fold"/>}
 
+ {data.radial&&radialHandles.map(p=><Handle key={p.id} type="source" id={p.id} position={sides[p.side]} aria-hidden="true" isConnectable={false} style={radialHandleStyle(g,p)}/>)}
  {ports.map(p=><React.Fragment key={p.id}><Handle type={p.direction==='input'?'target':'source'} id={'p-'+p.id} position={sides[p.side]} title={(p.label||p.id)+(p.value_type?' : '+p.value_type:' (untyped)')+(p.max_connections!==null&&p.max_connections!==undefined?' / max '+p.max_connections+' connections':'')} isConnectable={data.editable&&data.connectable&&p.max_connections!==0} style={{...handlePosition(g,p),background:t.accent,visibility:data.reader?'hidden':undefined}}/><span className={'de-port-label de-port-'+p.side} style={p.side==='left'||p.side==='right'?{top:p.offset*100+'%'}:{left:p.offset*100+'%'}}>{p.label}</span></React.Fragment>)}
  <div className="de-port-description" id={data.scope+'-node-ports-'+id}>{ports.map(p=><span key={p.id}>{portAccessibleText(p)}</span>)}</div>
 
@@ -305,12 +318,10 @@ function SelectionInspector({store,setActive}){
 }
 
 function addEdgeWaypoint(store,edge,click=null){
- const d=store.get(),p=edge.EdgeParams,world=positions(d),endpoint=role=>{
-  const n=d.nodes.find(n=>key(n.id)===key(edge[role]));
-  const {x,y}=port(n,world.get(key(n.id)),p[role+'_port'],role,d.LayoutParams.direction);
-  return [x,y];
- };
- const anchors=[endpoint('source'),...p.waypoints,endpoint('target')];
+ const d=store.get(),p=edge.EdgeParams,world=positions(d);
+ const from=d.nodes.find(n=>key(n.id)===key(edge.source)),to=d.nodes.find(n=>key(n.id)===key(edge.target));
+ const [a,b]=edgePorts(edge,from,world.get(key(from.id)),to,world.get(key(to.id)),d.LayoutParams);
+ const anchors=[[a.x,a.y],...p.waypoints,[b.x,b.y]];
  let index=0,best=Infinity;
  for(let i=0;i<anchors.length-1;i++){
   const [x,y]=anchors[i],[u,v]=anchors[i+1],dx=u-x,dy=v-y,length=dx*dx+dy*dy;
@@ -687,7 +698,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
    }
    const routing=live.value;
    const destination=getNodesInside(nodeLookup,{x:0,y:0,width,height},transform,true);
-   const measured=visible.length>=512?await measureDestination(api._canvas,destination,transform,direction,current):new Map();
+   const measured=visible.length>=512?await measureDestination(api._canvas,destination,transform,direction,current,doc.LayoutParams.algorithm==='elk-radial'):new Map();
    if(!measured||!current())return false;
    const prepared=new Map();
    const originEdges=new Set();
@@ -827,8 +838,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
     routing=live?.nodes===doc.nodes&&live.edges===doc.edges&&live.value?live.value:routeContext(doc);
    }
    const result=edgePath(edge,
-    port(index.get(source),world.get(source),params.source_port,'source',direction),
-    port(index.get(target),world.get(target),params.target_port,'target',direction),
+    ...edgePorts(edge,index.get(source),world.get(source),index.get(target),world.get(target),doc.LayoutParams),
     source===target,orthogonal?routing:null,edge.label?null:inside);
    if(result){
     const [,x,y,route]=result;
@@ -905,6 +915,8 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  const selectedNodes=state.selection.nodes,selectedEdges=state.selection.edges,editable=!reader&&d.EditorParams.editable;
  const arranging=api._layoutRunning();
  const nodeProjection=projectionKey(d.nodes),edgeProjection=projectionKey(d.edges);
+ const radial=d.LayoutParams.algorithm==='elk-radial';
+ const radialGeometry=useMemo(()=>radial?{world:positions(d),nodes:new Map(d.nodes.map(n=>[key(n.id),n]))}:null,[radial,nodeProjection]);
  const hasOrthogonal=useMemo(()=>d.edges.some(e=>e.EdgeParams.routing==='orthogonal'),[edgeProjection]);
  const [canvasReady,setCanvasReady]=useState(()=>d.nodes.length<5000);
  const preparingRoutes=hasOrthogonal&&!canvasReady;
@@ -966,7 +978,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  },[world,canvasSize,viewport]);
 
  const rules=useMemo(()=>{const prior=portCache.current,same=prior&&prior.nodes.length===d.nodes.length&&prior.edges.length===d.edges.length&&d.nodes.every((n,i)=>n.id===prior.nodes[i].id&&n.ports===prior.nodes[i].ports)&&d.edges.every((e,i)=>e.id===prior.edges[i].id&&e.source===prior.edges[i].source&&e.target===prior.edges[i].target&&e.EdgeParams.source_port===prior.edges[i].EdgeParams.source_port&&e.EdgeParams.target_port===prior.edges[i].EdgeParams.target_port);const value=same?prior.value:connectionContext(d);portCache.current={document:d,nodes:d.nodes,edges:d.edges,value};return value;},[nodeProjection,edgeProjection]);
- const portName=(value,role)=>!value||value==='p-__'+role?null:value.startsWith('p-')?value.slice(2):value;
+ const portName=(value,role)=>!value||value==='p-__'+role||value.startsWith('a-')?null:value.startsWith('p-')?value.slice(2):value;
  const connectionError=(value,ignoreEdge=null,planned=null)=>{const current=store.get();if(store.snapshot().mode!=='author'||!current.EditorParams.editable||!current.InteractionParams.connectable)return 'Connection editing is disabled';const context=planned??(portCache.current&&projectionKey(portCache.current.nodes)===projectionKey(current.nodes)&&projectionKey(portCache.current.edges)===projectionKey(current.edges)?rules:connectionContext(current)),from=context.index.get(value.source),to=context.index.get(value.target);if(!from||!to)return 'Choose current connection endpoints';return context.error(from.id,to.id,portName(value.sourceHandle,'source'),portName(value.targetHandle,'target'),ignoreEdge);};
 
 
@@ -1267,8 +1279,8 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
   return {ids,ordered};
  },[nodeOrderKey(d.nodes)]);
  const nodes=useMemo(()=>{
- const selectedKeys=new Set(selectedNodes.map(key));const result=[];for(const index of nodeOrder.ordered){const n=d.nodes[index];if(initialVisible&&!initialVisible.has(n.id))continue;const g=n.NodeParams,k=nodeOrder.ids[index];let cached=dataCache.current.get(k);if(!cached||cached.record!==n||cached.index!==index||cached.theme!==stableTheme||cached.editable!==editable||cached.reader!==reader||cached.connectable!==d.InteractionParams.connectable||cached.direction!==d.LayoutParams.direction){const read=recordReader(store,'nodes',index,n);cached=Object.defineProperty({read,subscribe:store.subscribe,record:n,index,theme:stableTheme,scope,editable,reader,connectable:d.InteractionParams.connectable,direction:d.LayoutParams.direction,gesture:begin,resize,contentEdit},'node',{get:read,enumerable:true});dataCache.current.set(k,cached);}const selected=selectedKeys.has(k),prior=nodeCache.current.get(k);if(prior&&prior.data===cached&&prior.selected===selected){result.push(prior);continue;}const wrapper={id:k,type:'diagram',data:cached,domAttributes:{'aria-labelledby':scope+'-node-name-'+k},position:{x:g.x,y:g.y},width:g.width,height:g.height,measured:{width:g.width,height:g.height},handles:projectedHandles(n,d.LayoutParams.direction),style:{width:g.width,height:g.height,pointerEvents:g.shape==='group'?'none':undefined},parentId:g.parent===null?undefined:key(g.parent),selected,zIndex:g.z_index+(g.shape==='group'?-100:0),draggable:editable};nodeCache.current.set(k,wrapper);result.push(wrapper);}if(nodeCache.current.size!==result.length){const keep=new Set(result.map(n=>n.id));for(const k of nodeCache.current.keys())if(!keep.has(k)){nodeCache.current.delete(k);dataCache.current.delete(k);}}return result;
-},[nodeOrder,nodeProjection,initialVisible,stableTheme,editable,reader,d.InteractionParams.connectable,d.LayoutParams.direction,selectedNodes]);
+ const selectedKeys=new Set(selectedNodes.map(key));const result=[];for(const index of nodeOrder.ordered){const n=d.nodes[index];if(initialVisible&&!initialVisible.has(n.id))continue;const g=n.NodeParams,k=nodeOrder.ids[index];let cached=dataCache.current.get(k);if(!cached||cached.record!==n||cached.index!==index||cached.theme!==stableTheme||cached.editable!==editable||cached.reader!==reader||cached.connectable!==d.InteractionParams.connectable||cached.direction!==d.LayoutParams.direction||cached.radial!==radial){const read=recordReader(store,'nodes',index,n);cached=Object.defineProperty({read,subscribe:store.subscribe,record:n,index,theme:stableTheme,scope,editable,reader,connectable:d.InteractionParams.connectable,direction:d.LayoutParams.direction,radial,gesture:begin,resize,contentEdit},'node',{get:read,enumerable:true});dataCache.current.set(k,cached);}const selected=selectedKeys.has(k),prior=nodeCache.current.get(k);if(prior&&prior.data===cached&&prior.selected===selected){result.push(prior);continue;}const wrapper={id:k,type:'diagram',data:cached,domAttributes:{'aria-labelledby':scope+'-node-name-'+k},position:{x:g.x,y:g.y},width:g.width,height:g.height,measured:{width:g.width,height:g.height},handles:projectedHandles(n,d.LayoutParams.direction,radial),style:{width:g.width,height:g.height,pointerEvents:g.shape==='group'?'none':undefined},parentId:g.parent===null?undefined:key(g.parent),selected,zIndex:g.z_index+(g.shape==='group'?-100:0),draggable:editable};nodeCache.current.set(k,wrapper);result.push(wrapper);}if(nodeCache.current.size!==result.length){const keep=new Set(result.map(n=>n.id));for(const k of nodeCache.current.keys())if(!keep.has(k)){nodeCache.current.delete(k);dataCache.current.delete(k);}}return result;
+},[nodeOrder,nodeProjection,initialVisible,stableTheme,editable,reader,d.InteractionParams.connectable,d.LayoutParams.direction,radial,selectedNodes]);
  useEffect(()=>{const dbl=event=>{const click=captionClick.current;if(!click||!api._canvas?.contains(event.target)||performance.now()-click.time>700||Math.abs(event.clientX-click.x)+Math.abs(event.clientY-click.y)>8||!(store.snapshot().mode==='author'&&store.get().EditorParams.editable))return;const edge=store.get().edges.find(e=>key(e.id)===key(click.id));if(!edge)return;event.preventDefault();event.stopImmediatePropagation();captionClick.current=null;store.select([],[edge.id]);setActive({kind:'edge',key:key(edge.id)});setEditing({kind:'edge',id:edge.id,label:edge.label,revision:store.getRevision()});};window.addEventListener('dblclick',dbl,true);return()=>{captionCleanup.current?.();window.removeEventListener('dblclick',dbl,true);};},[]);
 
  const startLabelDrag=(event,id)=>{if(!(store.snapshot().mode==='author'&&store.get().EditorParams.editable)||event.button!==0)return;event.preventDefault();event.stopPropagation();captionCleanup.current?.();const before=clone(store.get()),revision=store.getRevision(),edge=before.edges.find(e=>key(e.id)===key(id)),x=event.clientX,y=event.clientY,zoom=api.flow.getZoom(),pointer=event.pointerId;let moved=false;store.select([],[id]);setActive({kind:'edge',key:key(id)});
@@ -1292,7 +1304,11 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  const gestureSource=gesture.current?.before;
  const routingSource=!reader&&gestureSource&&gestureSource.edges===d.edges&&gestureSource.nodes.length===d.nodes.length?gestureSource:d;
  const routing=useMemo(()=>{if(preparingRoutes)return null;const d=routingSource,prior=routeCache.current,same=prior&&prior.nodes.length===d.nodes.length&&prior.edges.length===d.edges.length&&d.nodes.every((n,i)=>n.id===prior.nodes[i].id&&n.NodeParams===prior.nodes[i].NodeParams&&n.ports===prior.nodes[i].ports)&&d.edges.every((e,i)=>e.id===prior.edges[i].id&&e.source===prior.edges[i].source&&e.target===prior.edges[i].target&&e.EdgeParams===prior.edges[i].EdgeParams);if(same)return prior.value;const value=d.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(d,prior?.value):null;routeCache.current={nodes:d.nodes,edges:d.edges,value};return value;},[preparingRoutes,projectionKey(routingSource.nodes),projectionKey(routingSource.edges)]);
- const edges=useMemo(()=>{const selectedKeys=new Set(selectedEdges.map(key)),result=[];for(let index=0;index<d.edges.length;index++){const e=d.edges[index];if(initialVisible&&(!initialVisible.has(e.source)||!initialVisible.has(e.target)))continue;const k=key(e.id),selected=selectedKeys.has(k);if(visibleEndpoints&&!selected&&(hubNodes.has(e.source)||hubNodes.has(e.target))&&(!visibleEndpoints.has(e.source)||!visibleEndpoints.has(e.target)))continue;const prior=edgeCache.current.get(k);if(prior&&prior.data.record===e&&prior.data.index===index&&prior.data.theme===stableTheme&&prior.data.editable===editable&&prior.selected===selected){result.push(prior);continue;}const read=recordReader(store,'edges',index,e);const wrapper={id:k,source:key(e.source),target:key(e.target),sourceHandle:'p-'+(e.EdgeParams.source_port??'__source'),targetHandle:'p-'+(e.EdgeParams.target_port??'__target'),type:'diagram',domAttributes:{'aria-labelledby':scope+'-edge-name-'+k},data:Object.defineProperty({read,subscribe:store.subscribe,record:e,index,theme:stableTheme,scope,editable,select:id=>{if(store.get().InteractionParams.selection)store.select([],[id]);},startLabelDrag,captionFocus,
+ const edges=useMemo(()=>{const selectedKeys=new Set(selectedEdges.map(key)),result=[];for(let index=0;index<d.edges.length;index++){const e=d.edges[index];if(initialVisible&&(!initialVisible.has(e.source)||!initialVisible.has(e.target)))continue;const k=key(e.id),selected=selectedKeys.has(k);if(visibleEndpoints&&!selected&&(hubNodes.has(e.source)||hubNodes.has(e.target))&&(!visibleEndpoints.has(e.source)||!visibleEndpoints.has(e.target)))continue;const source=key(e.source),target=key(e.target);
+ const facing=radialGeometry&&radialSides(e,radialGeometry.nodes.get(source),radialGeometry.world.get(source),radialGeometry.nodes.get(target),radialGeometry.world.get(target));
+ const sourceHandle=e.EdgeParams.source_port!==null?'p-'+e.EdgeParams.source_port:facing?'a-'+facing[0]:'p-__source';
+ const targetHandle=e.EdgeParams.target_port!==null?'p-'+e.EdgeParams.target_port:facing?'a-'+facing[1]:'p-__target';
+ const prior=edgeCache.current.get(k);if(prior&&prior.sourceHandle===sourceHandle&&prior.targetHandle===targetHandle&&prior.data.record===e&&prior.data.index===index&&prior.data.theme===stableTheme&&prior.data.editable===editable&&prior.selected===selected){result.push(prior);continue;}const read=recordReader(store,'edges',index,e);const wrapper={id:k,source,target,sourceHandle,targetHandle,type:'diagram',domAttributes:{'aria-labelledby':scope+'-edge-name-'+k},data:Object.defineProperty({read,subscribe:store.subscribe,record:e,index,theme:stableTheme,scope,editable,select:id=>{if(store.get().InteractionParams.selection)store.select([],[id]);},startLabelDrag,captionFocus,
  getRevision:store.getRevision,getZoom:()=>api.flow.getZoom(),
  focusConnection:id=>queueMicrotask(()=>api._canvas?.querySelector('.react-flow__edge[data-id="'+key(id)+'"]')?.focus({preventScroll:true})),
  waypointStep:()=>store.get().LayoutParams.snap?store.get().LayoutParams.grid:1,
@@ -1305,7 +1321,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  const previous=edgeList.current;
  if(previous.length===result.length&&previous.every((edge,i)=>edge===result[i]))return previous;
  edgeList.current=result;
- return result;},[edgeProjection,initialVisible,stableTheme,editable,selectedEdges,visibleEndpoints,hubNodes]);
+ return result;},[edgeProjection,initialVisible,stableTheme,editable,selectedEdges,visibleEndpoints,hubNodes,radialGeometry]);
 
  function exportFile(type){if(['mermaid','dot','drawio','bpmn'].includes(type))return exportInterchange(store.get(),type).then(raw=>download('diagram.'+(type==='mermaid'?'mmd':type),raw,'text/plain')); if(type==='preview'){setPreview(code(store.get(),format,codeMode));return;}if(type==='python'||type==='r')download('diagram.'+(type==='python'?'py':'R'),code(store.get(),type,codeMode));else if(type==='json')download('diagram.json',stringifyData(store.get(),2),'application/json');else if(type==='html')download('diagram.html',html(store.get(),store.snapshot().mode),'text/html');else if(type==='svg')download('diagram.svg',svg(store.get()),'image/svg+xml');else if(type==='png')return png(store.get()).then(blob=>download('diagram.png',blob,'image/png'));}
 
@@ -1480,7 +1496,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  isValidConnection={flowEvents.isValidConnection} onConnect={flowEvents.onConnect} onReconnectStart={(_,edge)=>{reconnecting.current=edge.data.edge.id;}} onReconnectEnd={()=>{reconnecting.current=null;}}
 
- onReconnect={(old,v)=>run(()=>{const current=store.get();if(store.snapshot().mode!=='author'||!current.EditorParams.editable||!current.InteractionParams.connectable)fail('Connection editing is disabled');const from=current.nodes.find(n=>key(n.id)===v.source),to=current.nodes.find(n=>key(n.id)===v.target),e=current.edges.find(e=>key(e.id)===old.id);if(!from||!to||!e)fail('Connection changed during editing; select current endpoints');store.commit(update(store.get(),{target:e.id,kind:'edge',source_id:from.id,target_id:to.id,EdgeParams:{...e.EdgeParams,source_port:v.sourceHandle==='p-__source'?null:v.sourceHandle?.slice(2)??null,target_port:v.targetHandle==='p-__target'?null:v.targetHandle?.slice(2)??null}}),'reconnect');})}
+ onReconnect={(old,v)=>run(()=>{const current=store.get();if(store.snapshot().mode!=='author'||!current.EditorParams.editable||!current.InteractionParams.connectable)fail('Connection editing is disabled');const from=current.nodes.find(n=>key(n.id)===v.source),to=current.nodes.find(n=>key(n.id)===v.target),e=current.edges.find(e=>key(e.id)===old.id);if(!from||!to||!e)fail('Connection changed during editing; select current endpoints');store.commit(update(store.get(),{target:e.id,kind:'edge',source_id:from.id,target_id:to.id,EdgeParams:{...e.EdgeParams,source_port:portName(v.sourceHandle,'source'),target_port:portName(v.targetHandle,'target')}}),'reconnect');})}
 
  nodesDraggable={editable} nodesConnectable={editable&&d.InteractionParams.connectable} edgesReconnectable={editable&&d.InteractionParams.connectable} connectionMode={ConnectionMode.Loose} elementsSelectable={d.InteractionParams.selection} panOnDrag={d.InteractionParams.pan?(reader?[0,1,2]:[1,2]):false} selectionOnDrag={!reader&&d.InteractionParams.selection} multiSelectionKeyCode={['Control','Meta','Shift']} deleteKeyCode={null} minZoom={d.InteractionParams.min_zoom} maxZoom={d.InteractionParams.max_zoom} snapToGrid={d.LayoutParams.snap} snapGrid={snapGrid} onlyRenderVisibleElements proOptions={{hideAttribution:false}}>
 
@@ -1710,7 +1726,7 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
   flushSync(()=>{result=store.commit(insertStep(store.get(),connection,step,nextId,inputPort,outputPort,makeRoom),
    makeRoom?'insert step and make room':'insert step');});
   return result;
- },Mode:value=>{let result;flushSync(()=>{result=store.mode(value);});return result;},engineId:scope,flow:null,ValidateBpmn:()=>validateBpmn(store.get()),Inspect:()=>({...store.inspect(),engineId:scope}),Routing:()=>{const d=store.get(),c=routeContext(d),w=positions(d);return d.edges.filter(e=>e.EdgeParams.routing==='orthogonal').map(e=>{const from=c.index.get(key(e.source)),to=c.index.get(key(e.target)),r=edgePath(e,port(from,w.get(key(from.id)),e.EdgeParams.source_port,'source',d.LayoutParams.direction),port(to,w.get(key(to.id)),e.EdgeParams.target_port,'target',d.LayoutParams.direction),key(from.id)===key(to.id),c);return{id:e.id,collisions:r[3]?.collisions??null,path:r[0],selfLoop:key(from.id)===key(to.id)};});},Update:(patch,expectedRevision=null)=>{if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');let result;flushSync(()=>{result=store.commit(update(store.get(),patch),'update');});return result;},Rename:(target,value,kind='node')=>{editable();let result;flushSync(()=>{result=store.commit(rename(store.get(),target,value,kind),'rename');});return result;},Import:async(text,format,preserve=true,page=null)=>{editable();if(typeof preserve!=='boolean')fail('preserve must be boolean');if(page!==null&&format!=='vsdx')fail('page applies only to VSDX import');const revision=store.getRevision(),next=format==='vsdx'?importVsdx(text,page):await importInterchange(text,format,preserve);editable();if(destroyed||store.getRevision()!==revision)fail('Stale import result; inspect and retry');let result;flushSync(()=>{result=store.open(next);});return result;},Open:value=>{let result;flushSync(()=>{result=store.open(value);});return result;},Select:(nodes=[],edges=[])=>{for(const id of nodes)if(!store.get().nodes.some(n=>key(n.id)===key(id)))fail('Unknown selected node');for(const id of edges)if(!store.get().edges.some(n=>key(n.id)===key(id)))fail('Unknown selected edge');flushSync(()=>store.select(nodes,edges));},_layoutRunning:()=>layoutJobs.size>0,CancelLayout:cancelLayout,Layout:(ids=null,fixed=[])=>{editable();if(layoutJobs.size)fail('A compound layout is already running for this diagram');if(!store.get().LayoutParams.algorithm.startsWith('elk-'))return store.commit(arrange(store.get(),ids,fixed),'layout');return layout(ids,fixed);},FitLabels:(ids=null)=>{editable();return store.commit(fitLabels(store.get(),ids),'fit labels');},FitContainers:(ids=null)=>{editable();return store.commit(fitContainers(store.get(),ids),'fit containers');},Copy:(ids=store.snapshot().selection.nodes)=>{const fragment=copyFragment(store.get(),ids);api._clipboard=clone(fragment);return fragment;},Paste:(fragment=null,point=null)=>{editable();const value=fragment||api._clipboard;if(!value)fail('Copy nodes before pasting');const pasted=pasteFragment(store.get(),value,point);const result=store.commit(pasted.document,'paste');store.select(pasted.ids);return result;},Group:(ids,id,label)=>{editable();return store.commit(group(store.get(),ids,id,label),'group');},Ungroup:ids=>{editable();return store.commit(ungroup(store.get(),ids),'ungroup');},Align:(ids,mode)=>{editable();return store.commit(align(store.get(),ids,mode),'align');},Undo:()=>{editable();return store.history('undo');},Redo:()=>{editable();return store.history('redo');},Save:()=>clone(store.get()),Code:(language='python',mode='concise')=>code(store.get(),language,mode),Destroy:()=>{if(destroyed)return;for(const job of [...layoutJobs])job.dispose();const state={id:store.get().id,revision:store.getRevision()};react.unmount();store.destroy();retireHandle(api);root.replaceChildren();delete root.diagramEngine;for(const a of [...root.attributes])root.removeAttribute(a.name);for(const [k,v]of attrs)root.setAttribute(k,v);destroyed=true;root.dispatchEvent(new CustomEvent('diagramengine:destroy',{detail:state,bubbles:true}));}};
+ },Mode:value=>{let result;flushSync(()=>{result=store.mode(value);});return result;},engineId:scope,flow:null,ValidateBpmn:()=>validateBpmn(store.get()),Inspect:()=>({...store.inspect(),engineId:scope}),Routing:()=>{const d=store.get(),c=routeContext(d),w=positions(d);return d.edges.filter(e=>e.EdgeParams.routing==='orthogonal').map(e=>{const from=c.index.get(key(e.source)),to=c.index.get(key(e.target)),r=edgePath(e,...edgePorts(e,from,w.get(key(from.id)),to,w.get(key(to.id)),d.LayoutParams),key(from.id)===key(to.id),c);return{id:e.id,collisions:r[3]?.collisions??null,path:r[0],selfLoop:key(from.id)===key(to.id)};});},Update:(patch,expectedRevision=null)=>{if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');let result;flushSync(()=>{result=store.commit(update(store.get(),patch),'update');});return result;},Rename:(target,value,kind='node')=>{editable();let result;flushSync(()=>{result=store.commit(rename(store.get(),target,value,kind),'rename');});return result;},Import:async(text,format,preserve=true,page=null)=>{editable();if(typeof preserve!=='boolean')fail('preserve must be boolean');if(page!==null&&format!=='vsdx')fail('page applies only to VSDX import');const revision=store.getRevision(),next=format==='vsdx'?importVsdx(text,page):await importInterchange(text,format,preserve);editable();if(destroyed||store.getRevision()!==revision)fail('Stale import result; inspect and retry');let result;flushSync(()=>{result=store.open(next);});return result;},Open:value=>{let result;flushSync(()=>{result=store.open(value);});return result;},Select:(nodes=[],edges=[])=>{for(const id of nodes)if(!store.get().nodes.some(n=>key(n.id)===key(id)))fail('Unknown selected node');for(const id of edges)if(!store.get().edges.some(n=>key(n.id)===key(id)))fail('Unknown selected edge');flushSync(()=>store.select(nodes,edges));},_layoutRunning:()=>layoutJobs.size>0,CancelLayout:cancelLayout,Layout:(ids=null,fixed=[])=>{editable();if(layoutJobs.size)fail('A compound layout is already running for this diagram');if(!store.get().LayoutParams.algorithm.startsWith('elk-'))return store.commit(arrange(store.get(),ids,fixed),'layout');return layout(ids,fixed);},FitLabels:(ids=null)=>{editable();return store.commit(fitLabels(store.get(),ids),'fit labels');},FitContainers:(ids=null)=>{editable();return store.commit(fitContainers(store.get(),ids),'fit containers');},Copy:(ids=store.snapshot().selection.nodes)=>{const fragment=copyFragment(store.get(),ids);api._clipboard=clone(fragment);return fragment;},Paste:(fragment=null,point=null)=>{editable();const value=fragment||api._clipboard;if(!value)fail('Copy nodes before pasting');const pasted=pasteFragment(store.get(),value,point);const result=store.commit(pasted.document,'paste');store.select(pasted.ids);return result;},Group:(ids,id,label)=>{editable();return store.commit(group(store.get(),ids,id,label),'group');},Ungroup:ids=>{editable();return store.commit(ungroup(store.get(),ids),'ungroup');},Align:(ids,mode)=>{editable();return store.commit(align(store.get(),ids,mode),'align');},Undo:()=>{editable();return store.history('undo');},Redo:()=>{editable();return store.history('redo');},Save:()=>clone(store.get()),Code:(language='python',mode='concise')=>code(store.get(),language,mode),Destroy:()=>{if(destroyed)return;for(const job of [...layoutJobs])job.dispose();const state={id:store.get().id,revision:store.getRevision()};react.unmount();store.destroy();retireHandle(api);root.replaceChildren();delete root.diagramEngine;for(const a of [...root.attributes])root.removeAttribute(a.name);for(const [k,v]of attrs)root.setAttribute(k,v);destroyed=true;root.dispatchEvent(new CustomEvent('diagramengine:destroy',{detail:state,bubbles:true}));}};
 
  root.diagramEngine=api;flushSync(()=>react.render(<ReactFlowProvider><App store={store} api={api} scope={scope}/></ReactFlowProvider>));return api;
 

@@ -62,6 +62,13 @@
  ancestors <- function(n){result <- character();p <- n$NodeParams$parent;while(!is.null(p)){k <- .de_key(p);result <- c(result,k);p <- nodes[[k]]$NodeParams$parent};result}
  edgeparent <- function(e){a <- ancestors(nodes[[.de_key(e$source)]]);b <- ancestors(nodes[[.de_key(e$target)]]);k <- a[a %in% b];if(length(k))k[1] else NULL}
  endpoint <- function(e,role){n <- nodes[[.de_key(e[[role]])]];g <- n$NodeParams;xy <- position(n);p <- e$EdgeParams[[paste0(role,'_port')]];side <- switch(d$LayoutParams$direction,LR=c('right','left'),RL=c('left','right'),TB=c('bottom','top'),BT=c('top','bottom'))[if(role=='source')1 else 2];offset <- .5
+  if(is.null(p)&&d$LayoutParams$algorithm=='elk-radial'&&!length(e$EdgeParams$waypoints)&&.de_key(e$source)!=.de_key(e$target)){
+   other <- nodes[[.de_key(e[[if(role=='source')'target' else 'source']])]]
+   at <- position(other); dim <- other$NodeParams
+   dx <- at[1]-xy[1]+(dim$width-g$width)/2; dy <- at[2]-xy[2]+(dim$height-g$height)/2
+   horizontal <- abs(dx)-(g$width+dim$width)/2; vertical <- abs(dy)-(g$height+dim$height)/2
+   if(max(horizontal,vertical)>0)side <- if(horizontal>=vertical){if(dx>0)'right' else 'left'}else{if(dy>0)'bottom' else 'top'}
+  }
   if(!is.null(p)){port <- Filter(function(v)v$id==p,n$ports)[[1]];side <- port$side;offset <- port$offset}
   if(g$shape %in% c('terminator','input-output','subprocess','internal-storage','preparation','off-page','cloud','manual-input','manual-operation'))offset <- .5
   delta <- switch(side,top=c(g$width*offset,0,0),right=c(g$width,g$height*offset,3),bottom=c(g$width*offset,g$height,2),left=c(0,g$height*offset,1))

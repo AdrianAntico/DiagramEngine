@@ -2,9 +2,35 @@ import tempfile, unittest, json
 from pathlib import Path
 from zipfile import ZipFile
 from xml.etree import ElementTree as ET
-from diagramengine import Diagram,Node,Edge,NodeParams,EdgeParams,LayoutParams,Export,Import
+from diagramengine import Diagram,Node,Edge,NodeParams,EdgeParams,LayoutParams,Port,Export,Import
 
 class NativeRoutes(unittest.TestCase):
+ def test_radial_implicit_ports_face_each_other_without_changing_native_records(self):
+  nodes = [Node('a', NodeParams=NodeParams(x=300, y=100, width=100, height=60),
+                ports=[Port('up', side='top')]),
+           Node('b', NodeParams=NodeParams(x=30, y=110, width=100, height=60))]
+  cases = [
+      (EdgeParams(routing='straight'), ('1', '3')),
+      (EdgeParams(routing='straight', source_port='up'), ('0', '3')),
+      (EdgeParams(routing='straight', waypoints=[(200, 220)]), ('3', '1')),
+  ]
+  with tempfile.TemporaryDirectory() as folder:
+   for index, (params, sites) in enumerate(cases):
+    with self.subTest(sites=sites):
+     document = Diagram(nodes, [Edge('e', 'a', 'b', EdgeParams=params)],
+                        LayoutParams=LayoutParams(algorithm='elk-radial'))
+     path = Path(folder) / f'radial-{index}.pptx'
+     Export(document, path)
+     with ZipFile(path) as archive:
+      slide = ET.fromstring(archive.read('ppt/slides/slide1.xml'))
+      drawing = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
+      source = slide.find('.//' + drawing + 'stCxn')
+      target = slide.find('.//' + drawing + 'endCxn')
+      self.assertEqual((source.get('idx'), target.get('idx')), sites)
+      self.assertNotEqual(source.get('id'), target.get('id'))
+      companion = json.loads(ET.fromstring(archive.read('customXml/item1.xml')).text)
+      self.assertEqual(companion['document'], document)
+
  def test_backward_routes_preserve_ports_and_source(self):
   with tempfile.TemporaryDirectory() as folder:
    for direction,x1,x2 in [('LR',400,20),('RL',20,400)]:

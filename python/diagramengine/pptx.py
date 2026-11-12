@@ -144,6 +144,15 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
     def endpoint(e,role):
         n=nodes[_key(e[role])];g=n['NodeParams'];x,y=position(n);p=e['EdgeParams'][role+'_port']
         side={'LR':('right','left'),'RL':('left','right'),'TB':('bottom','top'),'BT':('top','bottom')}[d['LayoutParams']['direction']][0 if role=='source' else 1];offset=.5
+        if p is None and d['LayoutParams']['algorithm']=='elk-radial' and not e['EdgeParams']['waypoints'] and _key(e['source'])!=_key(e['target']):
+            other=nodes[_key(e['target' if role=='source' else 'source'])]
+            ox,oy=position(other); dimensions=other['NodeParams']
+            dx=ox-x+(dimensions['width']-g['width'])/2
+            dy=oy-y+(dimensions['height']-g['height'])/2
+            horizontal=abs(dx)-(g['width']+dimensions['width'])/2
+            vertical=abs(dy)-(g['height']+dimensions['height'])/2
+            if max(horizontal,vertical)>0:
+                side=('right' if dx>0 else 'left') if horizontal>=vertical else ('bottom' if dy>0 else 'top')
         if p is not None:
             port=next(v for v in n['ports'] if v['id']==p);side=port['side'];offset=port['offset']
         # The flowchart presets use fixed attachment sites. Keep the authored
