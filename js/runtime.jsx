@@ -30,6 +30,62 @@ const uuid=prefix=>prefix+'-'+crypto.randomUUID();
 const nodeIdentity=id=>typeof id==='number'?'numeric node '+id:'node '+id;
 const yieldToBrowser=()=>globalThis.scheduler?.yield?globalThis.scheduler.yield():new Promise(resolve=>setTimeout(resolve,0));
 
+function printPreview(diagram){
+ const preview=window.open('','_blank');
+ if(!preview)fail('Allow pop-ups to open the diagram print preview');
+ try{
+  preview.opener=null;
+  const doc=preview.document;
+  doc.documentElement.lang='en';
+  doc.title=diagram.title+' ? Print preview';
+  doc.head.append(Object.assign(doc.createElement('meta'),{name:'viewport',content:'width=device-width,initial-scale=1'}));
+  const element=(tag,text)=>{const node=doc.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
+  const style=element('style'),toolbar=element('header'),sheet=element('main'),title=element('h1',diagram.title);
+  const parsed=new DOMParser().parseFromString(svg(diagram,false),'image/svg+xml');
+  if(parsed.documentElement.localName!=='svg')fail('Could not prepare the printable diagram');
+  const picture=doc.importNode(parsed.documentElement,true);
+  picture.setAttribute('role','img');
+  picture.setAttribute('aria-label',diagram.title);
+  const view=picture.getAttribute('viewBox').split(' ').map(Number);
+  const paper=element('select'),orientation=element('select'),button=element('button','Print / Save as PDF');
+  for(const [control,label,choices] of [[paper,'Paper size',['A4','Letter']],[orientation,'Orientation',['Landscape','Portrait']]]){
+   const field=element('label',label+' ');
+   for(const choice of choices)control.append(element('option',choice));
+   field.append(control);
+   toolbar.append(field);
+  }
+  orientation.value=view[2]>=view[3]?'Landscape':'Portrait';
+  function layout(){
+   const landscape=orientation.value==='Landscape';
+   const [short,long]=paper.value==='A4'?[210,297]:[215.9,279.4];
+   const width=(landscape?long:short)-24,height=(landscape?short:long)-25;
+   style.textContent=`
+    @page { size: ${paper.value} ${orientation.value.toLowerCase()}; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px system-ui, sans-serif; color: #17253a; background: #edf1f6; }
+    header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 20px; background: white; }
+    button, select { padding: 7px 10px; font: inherit; }
+    main { display: grid; grid-template-rows: auto minmax(0,1fr); gap: 4mm;
+           width: min(calc(100% - 24px),${width}mm); aspect-ratio: ${width} / ${height};
+           padding: 8mm; margin: 12px auto; background: white; }
+    h1 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+    svg { display: block; width: 100%; height: 100%; min-height: 0; print-color-adjust: exact; }
+    @media print {
+     body { background: white; }
+     header { display: none; }
+     main { width: ${width}mm; height: ${height}mm; margin: 0; padding: 0; }
+    }`;
+  }
+  paper.addEventListener('change',layout);
+  orientation.addEventListener('change',layout);
+  button.addEventListener('click',()=>preview.print());
+  toolbar.append(button);
+  sheet.append(title,picture);
+  doc.head.append(style);
+  doc.body.replaceChildren(toolbar,sheet);
+  layout();
+ }catch(error){preview.close();throw error;}
+}
 function download(name,body,type='text/plain'){const blob=body instanceof Blob?body:new Blob([body],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 
 function html(doc,mode="author"){const css=document.querySelector('[data-diagramengine-assets=style]'),js=document.querySelector('[data-diagramengine-assets=runtime]');if(!css||!js)fail('Standalone export requires tagged shared Assets; use host Export otherwise');const payload=stringifyData(doc).replaceAll('<','\\u003c');return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DiagramEngine</title><body style="margin:0"><style data-diagramengine-assets="style">'+css.textContent+'</style><script data-diagramengine-assets="runtime">'+js.textContent.replaceAll('</script','<\/script')+'</script><section class="diagramengine-embed"><div data-de-mount></div><script type="application/json" data-de-value>'+payload+'</script><script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");DiagramEngineRuntime.mount(w.querySelector("[data-de-mount]"),w.querySelector("[data-de-value]").textContent,{mode:'+JSON.stringify(mode)+'});})();</script></section></body></html>';}
@@ -1436,7 +1492,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  const named=(label,disabled=false,extra)=>({"aria-label":label,"aria-disabled":Boolean(disabled),disabled:Boolean(disabled),...(extra||{})});
  return <div className={"de-app"+(reader?" de-reader":"")} data-mode={state.mode} data-theme={d.ThemeParams.mode} data-canvas-state={canvasReady?"complete":"preparing"} data-route-state={preparingRoutes?"preparing":routingSource!==d?"preview":"settled"} style={{'--de-bg':t.background,'--de-ink':t.foreground,'--de-muted':t.muted,'--de-accent':t.accent,'--de-node':t.node,'--de-line':t.grid,'--de-selection':t.selection,fontFamily:t.font,height:d.EditorParams.height}} onPointerDownCapture={e=>{captionFocus.current=null;if(!e.target.closest('.de-context-menu'))setContextMenu(null);}} onFocusCapture={e=>{if(!e.target.hasAttribute('data-edge-caption'))captionFocus.current=null;}} onKeyDown={e=>{if(e.target.closest('input,textarea,select,[contenteditable]'))return;if(['Enter',' '].includes(e.key)&&e.target.closest('button,a[href],summary'))return;const command=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();if(editable&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))){keyboardContext(e);return;}if(command&&k==='c'&&selectedNodes.length){e.preventDefault();copySelection();}else if(command&&k==='v'&&editable){e.preventDefault();pasteSelection();}else if(command&&k==='x'&&editable&&selectedNodes.length){e.preventDefault();copySelection();run(()=>store.commit(remove(store.get(),selectedNodes),'cut'));}else if(command&&k==='d'&&editable&&selectedNodes.length){e.preventDefault();run(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'));}else if(command&&k==='g'&&editable){e.preventDefault();run(()=>e.shiftKey?store.commit(ungroup(store.get(),selectedNodes),'ungroup'):store.commit(group(store.get(),selectedNodes,uuid('group')),'group'));}else if(command&&k==='a'&&d.InteractionParams.selection){e.preventDefault();store.select(d.nodes.filter(n=>n.NodeParams.parent===null).map(n=>n.id));}else if(command&&k==='z'&&editable){e.preventDefault();run(()=>store.history(e.shiftKey?'redo':'undo'));}else if((e.key==='Delete'||e.key==='Backspace')&&editable){e.preventDefault();run(()=>store.commit(remove(store.get(),selectedNodes,selectedEdges),'delete'));}else if(e.key==='Escape'){store.select();setEditing(null);setConnecting(null);}else if(e.key==='Enter'&&editable){e.preventDefault();if(selectedNodes.length===1)labelEdit('node',selectedNodes[0]);else if(selectedEdges.length===1)labelEdit('edge',selectedEdges[0]);}else if(!command&&k==='f'){e.preventDefault();run(()=>selectedNodes.length||selectedEdges.length?fitContent(selectedNodes,selectedEdges):fitContent());}else if(e.key==='Home'){e.preventDefault();fitContent();}}}>
 
- <header className="de-header"><div><span className="de-eyebrow">{reader?"DIAGRAMENGINE / EXPLORE":"DIAGRAMENGINE / VISUAL AUTHORING"}</span><h2>{d.title}</h2></div><div><button {...named("Focus selection",!selectedNodes.length&&!selectedEdges.length,{title:"Focus selected nodes or connections (F); Home fits the whole diagram"})} onClick={()=>run(()=>fitContent(selectedNodes,selectedEdges))}>Focus selection</button>{reader?<><button {...named("Fit")} onClick={()=>run(fitContent)}>Fit</button><button {...named("Home")} onClick={()=>run(()=>api.Home())}>Home</button></>:<><button {...named("Undo",!editable||!state.undo)} onClick={()=>run(()=>store.history('undo'))}>Undo</button><button {...named("Redo",!editable||!state.redo)} onClick={()=>run(()=>store.history('redo'))}>Redo</button><button {...named("Properties",false,{"aria-expanded":inspectorVisible,"aria-pressed":inspectorVisible,title:"Show or hide diagram properties"})} onClick={()=>{if(compact){if(!store.get().EditorParams.inspector)run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector'));setInspectorOpen(!inspectorVisible);}else run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:!store.get().EditorParams.inspector}},'inspector'));}}>Properties</button><button {...named("Save")} onClick={()=>run(()=>exportFile('json'))}>Save</button><button {...named("Open")} onClick={()=>file.current.click()}>Open</button></>}</div></header>
+ <header className="de-header"><div><span className="de-eyebrow">{reader?"DIAGRAMENGINE / EXPLORE":"DIAGRAMENGINE / VISUAL AUTHORING"}</span><h2>{d.title}</h2></div><div><button {...named("Focus selection",!selectedNodes.length&&!selectedEdges.length,{title:"Focus selected nodes or connections (F); Home fits the whole diagram"})} onClick={()=>run(()=>fitContent(selectedNodes,selectedEdges))}>Focus selection</button>{<button {...named("Print / PDF")} onClick={()=>run(()=>printPreview(store.get()))}>Print / PDF</button>}{reader?<><button {...named("Fit")} onClick={()=>run(fitContent)}>Fit</button><button {...named("Home")} onClick={()=>run(()=>api.Home())}>Home</button></>:<><button {...named("Undo",!editable||!state.undo)} onClick={()=>run(()=>store.history('undo'))}>Undo</button><button {...named("Redo",!editable||!state.redo)} onClick={()=>run(()=>store.history('redo'))}>Redo</button><button {...named("Properties",false,{"aria-expanded":inspectorVisible,"aria-pressed":inspectorVisible,title:"Show or hide diagram properties"})} onClick={()=>{if(compact){if(!store.get().EditorParams.inspector)run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector'));setInspectorOpen(!inspectorVisible);}else run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:!store.get().EditorParams.inspector}},'inspector'));}}>Properties</button><button {...named("Save")} onClick={()=>run(()=>exportFile('json'))}>Save</button><button {...named("Open")} onClick={()=>file.current.click()}>Open</button></>}</div></header>
 
  {!reader&&d.EditorParams.palette&&<ShapePalette editable={editable} createNode={createNode}/>}
 

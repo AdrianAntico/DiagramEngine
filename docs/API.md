@@ -273,7 +273,7 @@ Assets()
 Export(document, path, format=None, mode='author', node='node', timeout=60)
 ```
 
-Host formats: JSON, HTML, editable PowerPoint (`pptx`), readable R/Python, Mermaid, Graphviz DOT and uncompressed draw.io XML. Browser-only SVG/PNG. Arrange and interchange require Node.js 18+ on the host. R PowerPoint needs optional `zip`; see [PowerPoint fidelity](POWERPOINT.md).
+Host formats: JSON, HTML, editable PowerPoint (`pptx`), readable R/Python, Mermaid, Graphviz DOT and uncompressed draw.io XML. Browser-only SVG/PNG. **Print / PDF** opens a diagram-only preview from either HTML mode. Choose A4 or Letter and an orientation, then print or save as PDF through the browser. Arrange and interchange require Node.js 18+ on the host. R PowerPoint needs optional `zip`; see [PowerPoint fidelity](POWERPOINT.md).
 
 ## Align
 
@@ -325,7 +325,7 @@ The two nodes retain their IDs, metadata, and ports and exchange coordinates. Th
 
 ## Template
 
-`Template(name, title=None, ThemeParams=None, id=None, node="node", timeout=60)` creates an editable native diagram from `approval`, `pipeline`, `experiment`, `incident`, `onboarding`, `organization`, `eligibility`, `service`, `cloud`, `release`, `dependencies`, `handoff`, `purchase-approval`, `parallel-review`, or `causal-hypothesis`. Supply a typed `id` to distinguish multiple instances of one starter. Each diagram uses the existing node, edge and theme schema. The editor's **Start from template** control previews starters without editing the empty canvas. **Use template** inserts the selected starter and preserves the mounted diagram ID. MCP exposes `diagram_template`. Browse the [template gallery](TEMPLATES-11.md) to choose a starter, then inspect its node IDs and parent fields before editing. The Cloud deployment starter contains zonea and zoneb inside network. For selected ELK layout, pass fixed siblings through the Arrange fixed argument.
+`Template(name, title=None, ThemeParams=None, id=None, node="node", timeout=60)` creates an editable native diagram from `approval`, `pipeline`, `experiment`, `incident`, `onboarding`, `organization`, `eligibility`, `service`, `cloud`, `release`, `dependencies`, `handoff`, `purchase-approval`, `parallel-review`, `causal-hypothesis`, `order-erd`, `release-uml`, or `strategy-map`. Supply a typed `id` to distinguish multiple instances of one starter. Each diagram uses the existing node, edge and theme schema. The editor's **Start from template** control previews starters without editing the empty canvas. **Use template** inserts the selected starter and preserves the mounted diagram ID. MCP exposes `diagram_template`. Browse the [template gallery](TEMPLATES-11.md) to choose a starter, then inspect its node IDs and parent fields before editing. The Cloud deployment starter contains zonea and zoneb inside network. For selected ELK layout, pass fixed siblings through the Arrange fixed argument.
 
 The document and database shapes use shared SVG geometry in the browser and SVG export. PowerPoint uses its editable document and cylinder presets. The draw.io mapping uses document and cylinder3. Native companion imports preserve the complete diagram, while literal imports preserve the supported external representation.
 

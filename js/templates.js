@@ -153,6 +153,72 @@ Object.assign(examples,{
   links:[['start','submit'],['submit','split'],['split','budget'],['split','assess'],
    ['budget','join'],['assess','join'],['join','close'],['close','end']]
  },
+ 'order-erd':{
+  title:'Order fulfillment data model',
+  nodes:[
+   ['customer','Customer',28,44,'rectangle',null,228,138,'erd-entity'],
+   ['order','Order',370,44,'rectangle',null,228,166,'erd-entity'],
+   ['shipment','Shipment',714,44,'rectangle',null,228,138,'erd-entity'],
+   ['line','Order line',370,312,'rectangle',null,228,166,'erd-entity'],
+   ['product','Product',28,312,'rectangle',null,228,138,'erd-entity'],
+   ['carrier','Carrier',714,312,'rectangle',null,228,138,'erd-entity']
+  ],
+  details:{
+   customer:'PK  customer_id\n       name\n       email',
+   order:'PK  order_id\nFK  customer_id\n       created_at\n       status',
+   shipment:'PK  shipment_id\nFK  order_id\nFK  carrier_id',
+   line:'PK  order_line_id\nFK  order_id\nFK  product_id\n       quantity',
+   product:'PK  product_id\n       sku\n       name',
+   carrier:'PK  carrier_id\n       name\n       service_level'
+  },
+  ports:{
+   order:[{id:'lines',side:'bottom',direction:'output'}],
+   line:[{id:'order',side:'top',direction:'input'}],
+   carrier:[{id:'shipments',side:'top',direction:'output'}],
+   shipment:[{id:'carrier',side:'bottom',direction:'input'}]
+  },
+  links:[
+   ['customer','order','1 to many'],
+   ['order','shipment','1 to many'],
+   ['order','line','1 to many',{source_port:'lines',target_port:'order'}],
+   ['product','line','1 to many'],
+   ['carrier','shipment','1 to many',{source_port:'shipments',target_port:'carrier'}]
+  ]
+ },
+ 'release-uml':{
+  title:'Release workflow class diagram',
+  nodes:[
+   ['controller','ReleaseController',24,44,'rectangle',null,246,144,'uml-class'],
+   ['service','ReleaseService',374,44,'rectangle',null,246,144,'uml-class'],
+   ['repository','ReleaseRepository',724,44,'rectangle',null,246,144,'uml-class'],
+   ['policy','ApprovalPolicy',24,305,'rectangle',null,246,144,'uml-class'],
+   ['release','Release',374,305,'rectangle',null,246,144,'uml-class'],
+   ['audit','AuditLog',724,305,'rectangle',null,246,144,'uml-class']
+  ],
+  details:{
+   controller:'+ submit(candidate)\n+ getStatus(id)',
+   service:'+ evaluate(candidate)\n+ publish(release)',
+   repository:'+ find(id)\n+ save(release)',
+   policy:'+ allows(candidate)\n+ explain(candidate)',
+   release:'- id: ReleaseId\n- state: ReleaseState\n+ approve()',
+   audit:'+ record(event)\n+ list(releaseId)'
+  },
+  links:[['controller','service','calls'],['service','repository','persists via'],['policy','release','evaluates'],['release','audit','records events']]
+ },
+ 'strategy-map':{
+  title:'Customer retention strategy',
+  nodes:[
+   ['goal','Improve customer retention',286,26,'roundrect',null,300,70],
+   ['experience','Remove onboarding friction',32,190,'roundrect',null,232,70],
+   ['support','Resolve issues sooner',321,190,'roundrect',null,232,70],
+   ['value','Make progress visible',610,190,'roundrect',null,232,70],
+   ['activation','Activation milestone',32,350,'note',null,232,68],
+   ['resolution','Time to resolution',321,350,'note',null,232,68],
+   ['adoption','Adoption milestones',610,350,'note',null,232,68]
+  ],
+  direction:'TB',
+  links:[['goal','experience'],['goal','support'],['goal','value'],['experience','activation'],['support','resolution'],['value','adoption']]
+ },
  'causal-hypothesis':{
   title:'Causal hypothesis with a confounder',
   nodes:[
@@ -175,9 +241,9 @@ Object.assign(examples,{
 export const templateNames=Object.keys(examples);
 export const templateGroups={
  'Processes and decisions':['approval','purchase-approval','parallel-review','incident','eligibility','release'],
- 'Teams and handoffs':['onboarding','organization','handoff'],
+ 'Teams and handoffs':['onboarding','organization','handoff','strategy-map'],
  'Research and data':['causal-hypothesis','experiment','pipeline'],
- 'Technical systems':['service','cloud','dependencies']
+ 'Technical systems':['service','cloud','dependencies','order-erd','release-uml']
 };
 export const templateLabel=name=>examples[name].title;
 
@@ -188,6 +254,7 @@ export function makeTemplate(name,title=null,appearance=null,id=null){
   const n=newNode(id,label,x,y,shape);
   n.NodeParams.parent=parent;
   n.NodeContentParams.kind=kind;
+  if(example.details?.[id])n.NodeContentParams.details=example.details[id];
   if(example.bpmn&&shape==='group')n.metadata.bpmn={type:'lane'};
   n.ports=(example.ports?.[id]||[]).map(port=>({...defaults('Port'),...port}));
   if(shape==='group')n.NodeParams.width=475;

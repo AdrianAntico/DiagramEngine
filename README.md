@@ -112,6 +112,14 @@ The contextual strip stays in place when selection changes, so the canvas no lon
 
 **Separate captions** explicitly adjusts conflicting caption offsets. It preserves nodes and relationships and reports unresolved collisions; manual geometry stays unchanged until you request an operation. [Authoring and verification](docs/qualification/GRAPH-AUTHORING-5.2.md).
 
+## Professional gallery
+
+Eight editable starters cover release decisions, BPMN lanes, systems architecture, ERD, UML, organizations, scientific relationships and strategy. [Browse the gallery and run the R or Python examples](docs/PROFESSIONAL-GALLERY.md).
+
+![Order fulfillment ERD in the installed print preview](docs/images/professional-gallery/database-erd.png)
+
+Use **Print / PDF** from the editor or reader to fit the full diagram to A4 or Letter. Use native PowerPoint export when recipients need editable shapes, labels and connectors.
+
 ## Current gallery
 
 Actual installed 8.0 output from four self-contained bilingual programs. Relationships are illustrative supplied structure, not scientific findings. Each program exports editable JSON, reader and author HTML, native PowerPoint, Mermaid, DOT and draw.io.
