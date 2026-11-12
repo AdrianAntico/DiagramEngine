@@ -258,7 +258,7 @@ const nodeTypes={diagram:DiagramNode},edgeTypes={diagram:memo(DiagramEdge)};
 
 function Field({name,spec,value,onChange,doc,element}){const label=name.replaceAll('_',' '),nullable=spec.nullable;let control;
 
- if(['source_port','target_port'].includes(name)&&element){const role=name.split('_')[0],node=doc.nodes.find(n=>key(n.id)===key(element[role])),ports=(node?.ports||[]).filter(p=>p.direction!==(role==='source'?'input':'output'));control=<select aria-label={name} value={value??''} onChange={e=>onChange(e.target.value||null)}><option value="">Node connection (untyped)</option>{ports.map(p=><option key={p.id} value={p.id}>{p.label||p.id} / {p.side}</option>)}</select>;}
+ if(['source_port','target_port'].includes(name)&&element){const role=name.split('_')[0],node=doc.nodes.find(n=>key(n.id)===key(element[role])),ports=(node?.ports||[]).filter(p=>p.direction!==(role==='source'?'input':'output'));control=<select aria-label={label} value={value===undefined?'@choose':value??''} onChange={e=>onChange(e.target.value||null)}>{value===undefined&&<option value="@choose" disabled>Choose an attachment</option>}<option value="">Node connection (untyped)</option>{ports.map(p=><option key={p.id} value={p.id}>{p.label||p.id} / {p.side}{p.value_type?' : '+p.value_type:''}</option>)}</select>;}
 
  else if(spec.type==='id')control=<select aria-label={name} value={value===null?'':key(value)} onChange={e=>onChange(e.target.value===''?null:doc.nodes.find(n=>key(n.id)===e.target.value).id)}><option value="">None</option>{doc.nodes.filter(n=>n.NodeParams.shape==='group').map(n=><option key={key(n.id)} value={key(n.id)}>{n.label||String(n.id)} ({typeof n.id})</option>)}</select>;
 
@@ -276,7 +276,7 @@ function Field({name,spec,value,onChange,doc,element}){const label=name.replaceA
 
 }
 
-function Params({name,value,set,doc,element}){return <details className="de-param" open={name==='NodeParams'||name==='EdgeParams'||name==='NodeContentParams'&&value.kind!=='plain'}><summary>{name}</summary>{Object.entries(schema.params[name]).filter(([,s])=>s.type!=='points').map(([k,s])=><Field key={k} name={k} spec={s} value={value[k]} doc={doc} element={element} onChange={v=>set({...value,[k]:v})}/>)}</details>;}
+function Params({name,value,set,doc,element,excludePorts=false}){return <details className="de-param" open={name==='NodeParams'||name==='EdgeParams'||name==='NodeContentParams'&&value.kind!=='plain'}><summary>{name}</summary>{Object.entries(schema.params[name]).filter(([k,s])=>s.type!=='points'&&!(excludePorts&&['source_port','target_port'].includes(k))).map(([k,s])=><Field key={k} name={k} spec={s} value={value[k]} doc={doc} element={element} onChange={v=>set({...value,[k]:v})}/>)}</details>;}
 
 function SelectionInspector({store,setActive}){
 
@@ -338,8 +338,14 @@ function Inspector({store,active,setActive}){const state=useSyncExternalStore(st
  }catch(error){store.say(error.message);}};
  const set=(k,v)=>{setDraft({...draft,[k]:v});setDirty(true);};
 
- const changesSize=kind==='node'&&(draft.NodeParams.width!==current.NodeParams.width||draft.NodeParams.height!==current.NodeParams.height);
- const apply=(makeRoom=false)=>{try{if(base!==store.getRevision())fail('Properties changed while editing. Reload before applying.');const document=store.get(),value=clone(draft);let next;value.metadata=parseData(meta);if(!value.metadata||Array.isArray(value.metadata))fail('Metadata is a JSON object');if(!identity.trim())fail('Identity cannot be empty');const newId=idType==='number'?Number(identity):identity;
+ const attachmentPending=kind==='edge'&&['source_port','target_port'].some(name=>draft.EdgeParams[name]===undefined);
+ const changeEndpoint=(role,id)=>{
+  const name=role+'_port',port=draft.EdgeParams[name];
+  setDraft({...draft,[role]:id,EdgeParams:{...draft.EdgeParams,[name]:port===null?null:undefined}});
+  setDirty(true);
+ };
+ const changesSize=kind==='node' &&(draft.NodeParams.width!==current.NodeParams.width||draft.NodeParams.height!==current.NodeParams.height);
+ const apply=(makeRoom=false)=>{try{if(attachmentPending)fail('Choose an attachment for each changed endpoint');if(base!==store.getRevision())fail('Properties changed while editing. Reload before applying.');const document=store.get(),value=clone(draft);let next;value.metadata=parseData(meta);if(!value.metadata||Array.isArray(value.metadata))fail('Metadata is a JSON object');if(!identity.trim())fail('Identity cannot be empty');const newId=idType==='number'?Number(identity):identity;
 
  if(makeRoom){
   const {width,height}=value.NodeParams;
@@ -371,9 +377,22 @@ function Inspector({store,active,setActive}){const state=useSyncExternalStore(st
 
  <label className="de-field"><span>{kind==='diagram'?'Title':'Label'}</span><textarea aria-label={kind==='diagram'?'Title':'Label'} value={draft[kind==='diagram'?'title':'label']} onChange={e=>set(kind==='diagram'?'title':'label',e.target.value)}/></label>
 
- {kind==='edge'&&['source','target'].map(role=><label className="de-field" key={role}><span>{role}</span><select aria-label={role} value={key(draft[role])} onChange={e=>set(role,d.nodes.find(n=>key(n.id)===e.target.value).id)}>{d.nodes.map(n=><option key={key(n.id)} value={key(n.id)}>{n.label||String(n.id)} ({typeof n.id})</option>)}</select></label>)}
+ {kind==='edge'&&<fieldset className="de-param"><legend>Connection endpoints</legend>
+  {['source','target'].map(role=>{
+   const name=role+'_port';
+   return <React.Fragment key={role}>
+    <label className="de-field"><span>{role}</span><select aria-label={role} value={key(draft[role])}
+     onChange={event=>changeEndpoint(role,d.nodes.find(n=>key(n.id)===event.target.value).id)}>
+     {d.nodes.map(n=><option key={key(n.id)} value={key(n.id)}>{n.label||String(n.id)} ({typeof n.id})</option>)}
+    </select></label>
+    <Field name={name} spec={schema.params.EdgeParams[name]} value={draft.EdgeParams[name]}
+     doc={d} element={draft} onChange={value=>set('EdgeParams',{...draft.EdgeParams,[name]:value})}/>
+   </React.Fragment>;
+  })}
+  {attachmentPending&&<p role="status">Choose a port or an untyped connection for the changed endpoint.</p>}
+ </fieldset>}
 
- {(kind==='diagram'?['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']:kind==='node'?['NodeParams','NodeStyleParams','ImageParams','NodeContentParams']:['EdgeParams','EdgeStyleParams']).map(name=><Params key={name} name={name} value={draft[name]} set={v=>set(name,v)} doc={d} element={draft}/>)}
+ {(kind==='diagram'?['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']:kind==='node'?['NodeParams','NodeStyleParams','ImageParams','NodeContentParams']:['EdgeParams','EdgeStyleParams']).map(name=><Params key={name} name={name} value={draft[name]} set={v=>set(name,v)} doc={d} element={draft} excludePorts={name==='EdgeParams'}/>)}
 
  {kind==='edge'&&d.EditorParams.editable&&<section aria-label="Connector waypoints" className="de-param">
   <p>{current.EdgeParams.waypoints.length} waypoints. Drag a numbered handle or use its arrow keys. Delete removes the focused waypoint.</p>
@@ -383,7 +402,7 @@ function Inspector({store,active,setActive}){const state=useSyncExternalStore(st
 
  <details className="de-param"><summary>Metadata / supplied JSON data</summary><textarea aria-label="Metadata" value={meta} rows={7} onChange={e=>{setMeta(e.target.value);setDirty(true);}}/></details>
 
- <footer className="de-inspector-actions">{dirty&&base!==state.revision&&<p role="alert">Changed externally; reload properties first.</p>}<button className="de-primary" disabled={kind!=='diagram'&&!d.EditorParams.editable} onClick={()=>apply()}>Apply properties</button>
+ <footer className="de-inspector-actions">{dirty&&base!==state.revision&&<p role="alert">Changed externally; reload properties first.</p>}<button className="de-primary" disabled={attachmentPending||kind!=='diagram'&&!d.EditorParams.editable} onClick={()=>apply()}>Apply properties</button>
  {changesSize&&<button disabled={!d.EditorParams.editable} onClick={()=>apply(true)}>Apply size and make room</button>}
  <button onClick={load}>Reload properties</button></footer>
 
@@ -1291,6 +1310,10 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  };
 
  const eventHandlers=useRef(null);
+ const inspectFocusedSelection=(kind,id)=>{
+  if(!reader&&document.activeElement?.matches('.react-flow__'+kind)&&document.activeElement.dataset.id===id)
+   setActive({kind,key:id});
+ };
  const currentHandlers={onMoveStart:event=>{if(event){fitRequest.current++;fitStage.current?.dispose();}if(!reader)viewportGesture.current=store.get();},
  onMoveEnd:(_,v)=>{
   if(reader){store.view(v);return;}
@@ -1313,7 +1336,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
     const node=current.nodes.find(node=>key(node.id)===change.id);
     if(!node)continue;
     selected=selected.filter(id=>key(id)!==change.id);
-    if(change.selected)selected.push(node.id);
+    if(change.selected){selected.push(node.id);inspectFocusedSelection('node',change.id);}
    }
    if(editable&&change.type==='position'&&change.position)moves.set(change.id,change.position);
   }
@@ -1331,7 +1354,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
   });
   if(selected!==store.snapshot().selection.nodes)store.select(selected,store.snapshot().selection.edges);
  },
- onEdgesChange:changes=>{let sel=[...store.snapshot().selection.edges];for(const c of changes)if(c.type==='select'){const e=store.get().edges.find(e=>key(e.id)===c.id);if(e){sel=sel.filter(id=>key(id)!==c.id);if(c.selected)sel.push(e.id);}}store.select(store.snapshot().selection.nodes,sel);},
+ onEdgesChange:changes=>{let sel=[...store.snapshot().selection.edges];for(const c of changes)if(c.type==='select'){const e=store.get().edges.find(e=>key(e.id)===c.id);if(e){sel=sel.filter(id=>key(id)!==c.id);if(c.selected){sel.push(e.id);inspectFocusedSelection('edge',c.id);}}}store.select(store.snapshot().selection.nodes,sel);},
  onNodeDragStart:begin,
  onNodeDrag:dragGuides,
  onNodeDragStop:(_,node,movedNodes)=>run(()=>{

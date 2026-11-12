@@ -70,6 +70,31 @@ function label(shape,id){
  if(typeof shape.Text==='string')return shape.Text.replace(/\r\n?/g,'\n');
  refuse('Shape '+id+' uses rich text or text fields');
 }
+function shapeData(shape,id){
+ const properties=array(shape.Section).filter(section=>a(section,'N')==='Property');
+ const rows=[];
+ for(const section of properties)for(const row of array(section.Row)){
+  const name=a(row,'N')??a(row,'IX');
+  if(name===undefined)refuse('Shape '+id+' has a Shape Data row without identity');
+  const source=index(row.Cell,'N','Shape Data '+name+' on shape '+id);
+  const type=a(source.get('Type'),'V')??'0',valueCell=source.get('Value');
+  const cached=a(valueCell,'V'),error=a(valueCell,'E'),deleted=a(row,'Del')==='1';
+  let value=null;
+  if(!deleted&&error===undefined&&cached!==undefined){
+   if(type==='2'&&cached!=='')value=number(cached,'Shape Data '+name);
+   else if(type==='3'&&cached!==''){
+    const text=cached.toLowerCase();
+    if(!['0','1','false','true'].includes(text))refuse('Invalid cached Boolean in Shape Data '+name);
+    value=text==='1'||text==='true';
+   }else if(type!=='2'&&type!=='3')value=cached;
+  }
+  const cells=[...source].map(([cellName,cell])=>({
+   name:cellName,raw:a(cell,'V')??null,unit:a(cell,'U')??null,formula:a(cell,'F')??null,error:a(cell,'E')??null
+  }));
+  rows.push({name,type,deleted,value,cells});
+ }
+ return rows;
+}
 const axisAligned=(cells,id)=>{
  for(const key of ['Angle','FlipX','FlipY']){
   const value=a(cells.get(key),'V');
@@ -212,6 +237,8 @@ export function importVsdx(bytes,pageName=null){
    Object.assign(n.NodeParams,{width:width*units,height:h*units,parent});
    appearance(n.NodeStyleParams,styleValues(sheets,shape,cells),colors);
    n.metadata.visio={boundsInches:[left,bottom,width,h],pinInches:pin,localPinInches:localPin};
+   const properties=shapeData(shape,id);
+   if(properties.length)n.metadata.visio.shapeData=properties;
    const frame=[left+origin[0],bottom+origin[1],width,h];
    frames.set(id,frame);byId.set(id,n);nodes.push(n);
    if(group)visit(shape.Shapes?.Shape,id,h,frame.slice(0,2),depth+1);
@@ -265,7 +292,10 @@ export function importVsdx(bytes,pageName=null){
   e.EdgeParams.waypoints=reversed?waypoints.reverse():waypoints;
   e.EdgeParams.source_port=namedPort(byId.get(e.source),frames.get(e.source),reversed?end:begin,id,'source');
   e.EdgeParams.target_port=namedPort(byId.get(e.target),frames.get(e.target),reversed?begin:end,id,'target');
-  e.metadata.visio={begin,end,source,target,arrows,localPoints};edges.push(e);
+  e.metadata.visio={begin,end,source,target,arrows,localPoints};
+  const properties=shapeData(shape,id);
+  if(properties.length)e.metadata.visio.shapeData=properties;
+  edges.push(e);
  }
  for(const id of connections.keys())if(!used.has(id))refuse('Attachment references missing connector '+id);
  const doc={format:'DiagramEngine',version:6,id:'imported-vsdx',title:a(page,'Name')||'Imported Visio page',nodes,edges,

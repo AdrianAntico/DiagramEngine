@@ -26,6 +26,15 @@ const fitted=m.fitContainers(d);for(const n of d.nodes)if(n.NodeParams.shape!=='
 assert.throws(()=>m.fitContainers(d,[1]));
 const fragment=m.copyFragment(d,['system']);assert.equal(fragment.nodes.length,4);
 const pasted=m.pasteFragment(d,fragment);assert.equal(pasted.document.nodes.length,d.nodes.length+4);assert.equal(pasted.document.edges.length,d.edges.length*2);
+const retained=m.immutableSnapshot(d),section=m.copyFragment(retained,['system']);
+const inserted=m.pasteFragment(retained,section);
+assert.equal(inserted.document.nodes[0],retained.nodes[0]);
+assert.equal(inserted.document.edges[0],retained.edges[0]);
+assert(Object.isFrozen(inserted.document.nodes[0]));
+assert.notEqual(pasted.document.nodes[0],d.nodes[0]);
+assert.notEqual(section.nodes[0],retained.nodes[0]);
+assert.deepEqual(m.copyFragment(retained,['system']),fragment);
+
 for(const n of pasted.document.nodes.slice(d.nodes.length))assert.ok(!d.nodes.some(old=>m.key(old.id)===m.key(n.id)));
 assert.deepEqual(d.nodes.map(n=>n.metadata),pasted.document.nodes.slice(0,d.nodes.length).map(n=>n.metadata));
 assert.deepEqual(m.defaultSides('TB'),['bottom','top']);

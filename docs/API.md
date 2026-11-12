@@ -435,3 +435,6 @@ Use Update with kind="edge" and a complete EdgeParams value to modify an existin
 When a single group moves rigidly, a completed pointer or keyboard move also moves the waypoints of connectors entirely inside the group. External waypoints stay at their authored world coordinates.
 
 Browser SVG uses the displayed route. PowerPoint emits native attached connectors. Three- and five-segment orthogonal routes can map to native adjustable geometry. Other manual routes keep their exact points in the .diagram.json companion, with the native slide connector using its preset route. The embedded PowerPoint object map identifies native-orthogonal or companion-only geometry for edges with waypoints. Office can recalculate native bends when editing endpoints. The uncompressed draw.io export writes document-coordinate waypoints. Literal draw.io import also translates group-local waypoints from connectors inside a group. DOT and Mermaid preserve manual points through the native companion.
+
+
+When resolving an imported display label, use the native node records returned by `Import` or `Open` to get the typed ID in one pass. Imported labels may retain source whitespace, including line breaks from Visio. Normalize only the lookup text when appropriate and require a unique match before editing. Pass the ID to `Update(target=..., label=...)`. `Rename` changes identity.

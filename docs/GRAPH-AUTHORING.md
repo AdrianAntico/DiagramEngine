@@ -31,3 +31,8 @@ In R and Python, construct the supplied edges with `Edge()` and pass them to `Up
 Both languages reconstruct all resulting geometry and caption offsets using the native diagram format. Reader mode retains zoom/pan/typed selection and refuses explicit authoring operations. Native PowerPoint keeps editable shapes, attached connectors, groups and exact source companions. Office routing does not reproduce browser obstacle detours; do not flatten the diagram to imply equivalence. [PowerPoint contract](POWERPOINT.md).
 
 [Executable routing Python](../examples/routing-52.py) ? [R](../examples/routing-52.R) ? [Actual browser acceptance driver](../tests/browser_graph52.js)
+
+
+## Edit connections from the keyboard
+
+Focus a node or connector and press Space to select it. If the inspector is hidden, use **Properties** to show it. Selecting a connector opens its **Connection properties**. Change the source or target in **Connection endpoints**, then choose the port beside it. Reassigning an endpoint that had a named port requires a deliberate choice of a new port or an untyped node connection. The native connector changes only when you apply the properties. Use **Add waypoint** and focus the numbered handle to move it with the arrow keys.

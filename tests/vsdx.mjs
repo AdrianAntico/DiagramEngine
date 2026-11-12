@@ -33,6 +33,16 @@ const simpleDoc=imported(simple);
 assert.deepEqual(simpleDoc.nodes.map(n=>[n.id,n.label]),[['1','Shape A\n'],['5','Shape B\n']]);
 assert.equal(simpleDoc.nodes[0].metadata.visio.pinInches[0],1.332677148526936);
 assert.equal(simpleDoc.nodes[0].NodeParams.x,24);
+const originalData=simpleDoc.nodes[0].metadata.visio.shapeData;
+assert.equal(originalData[0].name,'my_property_name');
+assert.equal(originalData[0].value,'property value');
+assert.equal(originalData[0].cells.find(cell=>cell.name==='Label').raw,'my_property_label');
+const typed=edit(simple,'visio/pages/page1.xml',t=>t
+ .replace("<Cell N='Value' V='property value' U='STR'/>","<Cell N='Value' V='-0' U='NUM' F='-0'/>")
+ .replace("<Cell N='Type' V='0'/>","<Cell N='Type' V='2'/>"));
+const typedData=imported(typed).nodes[0].metadata.visio.shapeData[0];
+assert(Object.is(typedData.value,-0));
+assert.equal(typedData.cells.find(cell=>cell.name==='Value').formula,'-0');
 const d=imported(connected,'Page-1');
 assert.deepEqual(d.edges.map(e=>[e.id,e.source,e.target]),[['6','1','2'],['7','2','5']]);
 assert.deepEqual(d.edges.map(e=>e.EdgeParams.direction),['undirected','undirected']);

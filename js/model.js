@@ -449,9 +449,60 @@ export function align(document,ids,mode){
  return validate(carryMovedGroupRoutes(document,next,groups));
 }
 export function copyFragment(d,ids,title=null){
- if(title!==null&&(typeof title!=="string"||!title.trim()||title.length>120))fail("Component title must contain 1 to 120 characters");if(!Array.isArray(ids)||!ids.length||ids.some(id=>!d.nodes.some(n=>same(n.id,id))))fail('Select nodes to copy');const selected=new Set(ids.map(key));let more=true;while(more){more=false;for(const n of d.nodes)if(n.NodeParams.parent!==null&&selected.has(key(n.NodeParams.parent))&&!selected.has(key(n.id))){selected.add(key(n.id));more=true;}}const world=positions(d),fragment=clone(d);if(title!==null)fragment.title=title.trim();fragment.nodes=fragment.nodes.filter(n=>selected.has(key(n.id)));for(const n of fragment.nodes)if(n.NodeParams.parent!==null&&!selected.has(key(n.NodeParams.parent))){const p=world.get(key(n.id));Object.assign(n.NodeParams,{parent:null,x:p.x,y:p.y});}fragment.edges=fragment.edges.filter(e=>selected.has(key(e.source))&&selected.has(key(e.target)));return validate(fragment);}
-export function pasteFragment(d,fragment,point=null){const native=validate(clone(fragment)),next=clone(d),map=new Map(native.nodes.map(n=>[key(n.id),'node-'+crypto.randomUUID()])),roots=native.nodes.filter(n=>n.NodeParams.parent===null),minX=Math.min(...roots.map(n=>n.NodeParams.x)),minY=Math.min(...roots.map(n=>n.NodeParams.y));if(!roots.length)fail('Clipboard has no nodes');const dx=point?point.x-minX:32,dy=point?point.y-minY:32;
- for(const n of native.nodes){const old=key(n.id);n.id=map.get(old);if(n.NodeParams.parent!==null)n.NodeParams.parent=map.get(key(n.NodeParams.parent));else{n.NodeParams.x+=dx;n.NodeParams.y+=dy;}next.nodes.push(n);}for(const e of native.edges){e.id='edge-'+crypto.randomUUID();e.source=map.get(key(e.source));e.target=map.get(key(e.target));e.EdgeParams.waypoints=e.EdgeParams.waypoints.map(([x,y])=>[dx?x+dx:x,dy?y+dy:y]);next.edges.push(e);}return {document:validate(next),ids:native.nodes.filter(n=>n.NodeParams.parent===null).map(n=>n.id)};
+ if(title!==null&&(typeof title!=='string'||!title.trim()||title.length>120))fail('Component title must contain 1 to 120 characters');
+ if(!Array.isArray(ids)||!ids.length)fail('Select nodes to copy');
+ const index=new Map(),children=new Map();
+ for(const n of d.nodes){
+  const id=key(n.id),parent=n.NodeParams.parent;
+  index.set(id,n);
+  if(parent===null)continue;
+  const group=key(parent);
+  if(!children.has(group))children.set(group,[]);
+  children.get(group).push(id);
+ }
+ const selected=new Set(ids.map(key));
+ if([...selected].some(id=>!index.has(id)))fail('Select nodes to copy');
+ const queue=[...selected];
+ for(let i=0;i<queue.length;i++)for(const child of children.get(queue[i])||[]){
+  if(!selected.has(child)){selected.add(child);queue.push(child);}
+ }
+ const fragment=clone({...d,
+  nodes:d.nodes.filter(n=>selected.has(key(n.id))),
+  edges:d.edges.filter(e=>selected.has(key(e.source))&&selected.has(key(e.target)))});
+ if(title!==null)fragment.title=title.trim();
+ let world;
+ for(const n of fragment.nodes)if(n.NodeParams.parent!==null&&!selected.has(key(n.NodeParams.parent))){
+  world??=positions(d);
+  const p=world.get(key(n.id));
+  Object.assign(n.NodeParams,{parent:null,x:p.x,y:p.y});
+ }
+ return validate(fragment);
+}
+
+export function pasteFragment(d,fragment,point=null){
+ const native=validate(clone(fragment));
+ const roots=native.nodes.filter(n=>n.NodeParams.parent===null);
+ if(!roots.length)fail('Clipboard has no nodes');
+ // Only the browser store certifies frozen snapshots. Mutable host callers
+ // still get detached results, and the fragment is always detached.
+ const next=ownedDocuments.has(d)?{...d,nodes:[...d.nodes],edges:[...d.edges]}:clone(d);
+ const map=new Map(native.nodes.map(n=>[key(n.id),'node-'+crypto.randomUUID()]));
+ const dx=point?point.x-Math.min(...roots.map(n=>n.NodeParams.x)):32;
+ const dy=point?point.y-Math.min(...roots.map(n=>n.NodeParams.y)):32;
+ for(const n of native.nodes){
+  n.id=map.get(key(n.id));
+  if(n.NodeParams.parent!==null)n.NodeParams.parent=map.get(key(n.NodeParams.parent));
+  else{if(dx)n.NodeParams.x+=dx;if(dy)n.NodeParams.y+=dy;}
+  next.nodes.push(n);
+ }
+ for(const e of native.edges){
+  e.id='edge-'+crypto.randomUUID();
+  e.source=map.get(key(e.source));
+  e.target=map.get(key(e.target));
+  e.EdgeParams.waypoints=e.EdgeParams.waypoints.map(([x,y])=>[dx?x+dx:x,dy?y+dy:y]);
+  next.edges.push(e);
+ }
+ return {document:validate(next),ids:roots.map(n=>n.id)};
 }
 // Merge only explicitly staged fields; validate the complete transaction once.
 export function editSelection(d,ids,kind,patch){
