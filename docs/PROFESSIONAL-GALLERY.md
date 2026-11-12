@@ -84,3 +84,16 @@ Use `Template("strategy-map")` as the starting point. Revise the goal and its th
 Run the [Python](../examples/release-approval-process.py) or [R](../examples/release-approval-process.R) example to create four phases, 20 steps and 19 explicitly attached connectors. In author mode, select **Check dependencies** and use **Change shape** to turn the step into a document. Undo restores the original shape. The connections and the positions of all other steps stay intact.
 
 ![20-step release approval in the installed print preview](images/professional-gallery/release-approval.png)
+
+
+## Multi-page fulfillment design
+
+Run the [Python](../examples/document-and-component.py) or [R](../examples/document-and-component.R) example to build the ERD and BPMN workflow in one editable document. Use the page selector to switch between them. The example writes native JSON, interactive HTML, and a two-slide editable PowerPoint deck. [Document export requirements](DOCUMENTS.md)
+
+![BPMN page of the installed multi-page document](images/professional-gallery/document-bpmn.png)
+
+## Reusable release evidence card
+
+The same example saves a native component and inserts it twice with separate identities. Edit a label or style on either copy independently. Save the component in a folder that the editor's **Components** panel can browse.
+
+![Two editable copies of a native component in the installed R editor](images/professional-gallery/component-board.png)
