@@ -270,6 +270,8 @@ For typed connections, supply matching step ports through `input_port` and `outp
 
 For a crowded aligned sequence, select a connector and choose **Insert step and make room**. The editor moves the shortest downstream run needed to fit the new step, leaving the rest of the diagram in place. Off-lane branches remain fixed. An ambiguous aligned branch, obstacle or container boundary can prevent the move. Undo restores both the insertion and the moved shapes. In R or Python, opt in with `make_room` on `InsertStep()`.
 
+Build standard flowcharts with [native stencils](docs/API.md#flowchart-stencils) for start and end, data input/output, predefined processes, internal storage, preparation and off-page links.
+
 Use **Components** to save selected shapes and their internal connections as a named file. Browse a local folder to filter by category, search, preview and insert a saved section. See [reusable sections](docs/API.md#copysection).
 
 Select a basic node and use **Change shape** beside **Edit label**. The node keeps its bounds, caption, ID, ports and attached connections. Use `ReplaceShape()` in R or Python, or `diagram_replace_shape` through MCP.

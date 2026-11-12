@@ -40,6 +40,12 @@
           "diamond",
           "document",
           "database",
+          "terminator",
+          "input-output",
+          "subprocess",
+          "internal-storage",
+          "preparation",
+          "off-page",
           "note",
           "group",
           "image"

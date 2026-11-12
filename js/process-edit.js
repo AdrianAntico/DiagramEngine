@@ -145,7 +145,7 @@ function makeRoomForStep(document,step,source,target,connection){
  return document.nodes.map(node=>moved.has(node.id)?{...node,NodeParams:moved.get(node.id)}:node);
 }
 
-export const replacementShapes=['rectangle','roundrect','ellipse','diamond','document','database'];
+export const replacementShapes=['rectangle','roundrect','ellipse','diamond','document','database','terminator','input-output','subprocess','internal-storage','preparation','off-page'];
 
 export function replaceShape(document,nodeId,shape){
  document=validate(document);

@@ -8,7 +8,7 @@ class NodeParams:
     y: float | None = None
     width: float = 180
     height: float = 90
-    shape: Literal['rectangle', 'roundrect', 'ellipse', 'diamond', 'document', 'database', 'note', 'group', 'image'] = 'roundrect'
+    shape: Literal['rectangle', 'roundrect', 'ellipse', 'diamond', 'document', 'database', 'terminator', 'input-output', 'subprocess', 'internal-storage', 'preparation', 'off-page', 'note', 'group', 'image'] = 'roundrect'
     parent: str | int | None = None
     z_index: int = 0
 

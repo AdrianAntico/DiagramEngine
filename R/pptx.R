@@ -31,7 +31,7 @@
  }
  shape <- function(n,x,y,id,group=FALSE){
   g <- n$NodeParams;s <- n$NodeStyleParams;if(n$NodeContentParams$kind=="bpmn-end")s$border_width <- s$border_width*3
-  geom <- c(roundrect='roundRect',rectangle='rect',ellipse='ellipse',diamond='diamond',document='flowChartDocument',database='can',note='foldedCorner',group='rect',image='rect')[[g$shape]]
+  geom <- c(roundrect='roundRect',rectangle='rect',ellipse='ellipse',diamond='diamond',document='flowChartDocument',database='can','terminator'='flowChartTerminator','input-output'='flowChartInputOutput','subprocess'='flowChartPredefinedProcess','internal-storage'='flowChartInternalStorage','preparation'='flowChartPreparation','off-page'='flowChartOffpageConnector',note='foldedCorner',group='rect',image='rect')[[g$shape]]
   adjust <- if(g$shape=='roundrect')paste0('<a:avLst><a:gd name="adj" fmla="val ',sprintf('%.0f',round(min(.5,s$radius/min(g$width,g$height))*100000)),'"/></a:avLst>') else '<a:avLst/>'
   props <- paste0(xfrm(x,y,g$width,g$height),'<a:prstGeom prst="',geom,'">',adjust,'</a:prstGeom>',fill(first(s$fill,theme$node),s$opacity),'<a:ln w="',emu(s$border_width),'">',fill(first(s$border_color,theme$accent),s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$border_style]],'"/></a:ln>')
   if(s$shadow)props <- paste0(props,'<a:effectLst><a:outerShdw blurRad="38100" dist="19050" dir="5400000" algn="ctr" rotWithShape="0">',color('#000000',.12*s$opacity),'</a:outerShdw></a:effectLst>')
@@ -59,7 +59,14 @@
  edgeparent <- function(e){a <- ancestors(nodes[[.de_key(e$source)]]);b <- ancestors(nodes[[.de_key(e$target)]]);k <- a[a %in% b];if(length(k))k[1] else NULL}
  endpoint <- function(e,role){n <- nodes[[.de_key(e[[role]])]];g <- n$NodeParams;xy <- position(n);p <- e$EdgeParams[[paste0(role,'_port')]];side <- switch(d$LayoutParams$direction,LR=c('right','left'),RL=c('left','right'),TB=c('bottom','top'),BT=c('top','bottom'))[if(role=='source')1 else 2];offset <- .5
   if(!is.null(p)){port <- Filter(function(v)v$id==p,n$ports)[[1]];side <- port$side;offset <- port$offset}
-  delta <- switch(side,top=c(g$width*offset,0,0),right=c(g$width,g$height*offset,3),bottom=c(g$width*offset,g$height,2),left=c(0,g$height*offset,1));c(xy+delta[1:2],delta[3])}
+  if(g$shape %in% c('terminator','input-output','subprocess','internal-storage','preparation','off-page'))offset <- .5
+  delta <- switch(side,top=c(g$width*offset,0,0),right=c(g$width,g$height*offset,3),bottom=c(g$width*offset,g$height,2),left=c(0,g$height*offset,1))
+  site <- delta[3]
+  if(g$shape=='input-output'){
+   site <- c(top=1,left=2,bottom=4,right=5)[[side]]
+   delta[1] <- c(top=.5,left=.1,bottom=.5,right=.9)[[side]]*g$width
+  }
+  c(xy+delta[1:2],delta[3],site)}
  manual_preset <- function(e){
   g <- e$EdgeParams
   if(g$routing!='orthogonal'||!length(g$waypoints))return(NULL)
@@ -138,7 +145,7 @@
   if(length(g$waypoints))mapping[[length(mapping)]]$waypointGeometry <<- if(is.null(route))'companion-only' else 'native-orthogonal'
   x <- min(a[1],b[1])-origin[1];y <- min(a[2],b[2])-origin[2];dx <- max(abs(b[1]-a[1]),.01);dy <- max(abs(b[2]-a[2]),.01)
   if(!is.null(detours[[.de_key(e$id)]])){if(a[3] %in% c(0,2))dx <- max(dx,.25) else dy <- max(dy,.25)}
-  cnv <- paste0('<p:nvCxnSpPr><p:cNvPr id="',id,'" name="',esc(paste0('DE edge ',.de_key(e$id))),'"/><p:cNvCxnSpPr><a:stCxn id="',ids[[.de_key(e$source)]],'" idx="',a[3],'"/><a:endCxn id="',ids[[.de_key(e$target)]],'" idx="',b[3],'"/></p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr>')
+  cnv <- paste0('<p:nvCxnSpPr><p:cNvPr id="',id,'" name="',esc(paste0('DE edge ',.de_key(e$id))),'"/><p:cNvCxnSpPr><a:stCxn id="',ids[[.de_key(e$source)]],'" idx="',a[4],'"/><a:endCxn id="',ids[[.de_key(e$target)]],'" idx="',b[4],'"/></p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr>')
   arrow <- c(triangle='triangle',arrow='arrow',circle='oval',none='none')[[g$arrowhead]];size <- if(g$arrow_size<7)'sm' else if(g$arrow_size>10)'lg' else 'med'
   markers <- paste0('<a:headEnd type="',if(g$direction=='bidirectional')arrow else 'none','" w="',size,'" len="',size,'"/><a:tailEnd type="',if(g$direction!='undirected')arrow else 'none','" w="',size,'" len="',size,'"/>')
   extra <- paste0(if(b[1]<a[1])' flipH="1"' else '',if(b[2]<a[2])' flipV="1"' else '')

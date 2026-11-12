@@ -59,7 +59,7 @@ def export_pptx(d,path):
         value=counter;counter+=1;return value
     def shape(n,x,y,id,group=False):
         g=n['NodeParams'];s=dict(n['NodeStyleParams']);s['border_width']*=3 if n['NodeContentParams']['kind']=='bpmn-end' else 1;name='DE node '+_key(n['id'])
-        geom={'roundrect':'roundRect','rectangle':'rect','ellipse':'ellipse','diamond':'diamond','document':'flowChartDocument','database':'can','note':'foldedCorner','group':'rect','image':'rect'}[g['shape']]
+        geom={'roundrect':'roundRect','rectangle':'rect','ellipse':'ellipse','diamond':'diamond','document':'flowChartDocument','database':'can','terminator':'flowChartTerminator','input-output':'flowChartInputOutput','subprocess':'flowChartPredefinedProcess','internal-storage':'flowChartInternalStorage','preparation':'flowChartPreparation','off-page':'flowChartOffpageConnector','note':'foldedCorner','group':'rect','image':'rect'}[g['shape']]
         adjust='<a:avLst><a:gd name="adj" fmla="val '+str(round(min(.5,s['radius']/min(g['width'],g['height']))*100000))+'"/></a:avLst>' if g['shape']=='roundrect' else '<a:avLst/>'
         props=_xfrm(x,y,g['width'],g['height'])+'<a:prstGeom prst="'+geom+'">'+adjust+'</a:prstGeom>'+_fill(s['fill'] or theme['node'],s['opacity'])+'<a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['border_style']]+'"/></a:ln>'
         if s['shadow']:props+='<a:effectLst><a:outerShdw blurRad="38100" dist="19050" dir="5400000" algn="ctr" rotWithShape="0">'+_color('#000000',.12*s['opacity'])+'</a:outerShdw></a:effectLst>'
@@ -96,8 +96,17 @@ def export_pptx(d,path):
         side={'LR':('right','left'),'RL':('left','right'),'TB':('bottom','top'),'BT':('top','bottom')}[d['LayoutParams']['direction']][0 if role=='source' else 1];offset=.5
         if p is not None:
             port=next(v for v in n['ports'] if v['id']==p);side=port['side'];offset=port['offset']
+        # The flowchart presets use fixed attachment sites. Keep the authored
+        # fractional port in the native companion and use the actual Office site.
+        if g['shape'] in ('terminator','input-output','subprocess','internal-storage','preparation','off-page'):
+            offset=.5
         dx,dy,idx={'top':(g['width']*offset,0,0),'right':(g['width'],g['height']*offset,3),'bottom':(g['width']*offset,g['height'],2),'left':(0,g['height']*offset,1)}[side]
-        return x+dx,y+dy,idx
+        if g['shape']=='input-output':
+            site={'top':1,'left':2,'bottom':4,'right':5}[side]
+            dx={'top':.5,'left':.1,'bottom':.5,'right':.9}[side]*g['width']
+        else:
+            site=idx
+        return x+dx,y+dy,idx,site
     def manual_preset(e):
         params=e['EdgeParams']
         if params['routing']!='orthogonal' or not params['waypoints']:
@@ -185,7 +194,7 @@ def export_pptx(d,path):
     h=max([180]+[world[k][1]+n['NodeParams']['height'] for k,n in nodes.items()]+[c[1]+c[3] for c in captions.values()]+[v[1] for v in extra])-miny+30
     if max(w,h)>5376:raise ValueError('DIAGRAMENGINE: PowerPoint canvas exceeds 56 inches including captions; reduce manual coordinates/dimensions or caption offsets')
     def edge(e,origin):
-        g=e['EdgeParams'];s=e['EdgeStyleParams'];x1,y1,i1=endpoint(e,'source');x2,y2,i2=endpoint(e,'target');id=nextid();mapping.append({'kind':'edge','id':e['id'],'object':id})
+        g=e['EdgeParams'];s=e['EdgeStyleParams'];x1,y1,i1,site1=endpoint(e,'source');x2,y2,i2,site2=endpoint(e,'target');id=nextid();mapping.append({'kind':'edge','id':e['id'],'object':id})
         x=min(x1,x2)-origin[0];y=min(y1,y2)-origin[1];dx=max(abs(x2-x1),.01);dy=max(abs(y2-y1),.01)
         route=manual.get(_key(e['id']))
         if _key(e['id']) in manual:
@@ -193,7 +202,7 @@ def export_pptx(d,path):
         if _key(e['id']) in detours:
             if i1 in (0,2):dx=max(dx,.25)
             else:dy=max(dy,.25)
-        nv='<p:nvCxnSpPr><p:cNvPr id="'+str(id)+'" name='+quoteattr('DE edge '+_key(e['id']))+'/><p:cNvCxnSpPr><a:stCxn id="'+str(ids[_key(e['source'])])+'" idx="'+str(i1)+'"/><a:endCxn id="'+str(ids[_key(e['target'])])+'" idx="'+str(i2)+'"/></p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr>'
+        nv='<p:nvCxnSpPr><p:cNvPr id="'+str(id)+'" name='+quoteattr('DE edge '+_key(e['id']))+'/><p:cNvCxnSpPr><a:stCxn id="'+str(ids[_key(e['source'])])+'" idx="'+str(site1)+'"/><a:endCxn id="'+str(ids[_key(e['target'])])+'" idx="'+str(site2)+'"/></p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr>'
         arrow={'triangle':'triangle','arrow':'arrow','circle':'oval','none':'none'}[g['arrowhead']]
         markers='';size='sm' if g['arrow_size']<7 else 'lg' if g['arrow_size']>10 else 'med'
         for part,on in [('headEnd',g['direction']=='bidirectional'),('tailEnd',g['direction']!='undirected')]:markers+='<a:'+part+' type="'+(arrow if on else 'none')+'" w="'+size+'" len="'+size+'"/>'

@@ -378,6 +378,10 @@ Browser `component.Layout(ids=null, fixed=[])` extends the existing explicit lay
 Optional `diagramengine[agent]` provides the official MCP stdio transport on Python 3.11+, with 13 schema-described tools through `python -m diagramengine --workspace PATH mcp`. No network listener or persistent second document store is introduced. Paths are confined to the explicit workspace; this is not a formal hostile-process sandbox.
 
 
+### Flowchart stencils
+
+The shape argument to NodeParams accepts terminator, input-output, subprocess, internal-storage, preparation and off-page. The editor palette shows their geometry. They support labels, node styles, ports, native Save/Open and shape replacement. The browser and SVG anchor ports to the drawn contour. PowerPoint uses corresponding editable DrawingML flowchart presets and their fixed connection sites. Arbitrary authored port offsets remain exact in the native companion. DiagramEngine stencils render their native geometry in HTML, SVG and PowerPoint. Other interchange formats may show fallback geometry while retaining the shape in the native companion.
+
 ### Arrange a region without moving its neighbors
 
 Select sibling shapes and choose **Arrange selection**, or pass their identities in ids to Arrange. The solver repositions the selected shapes, keeping the layout together where there are no fixed anchors. It preserves unselected siblings, group header and padding, and authored connector offsets. Use **Arrange around selection** or the fixed argument to keep explicit anchors and arrange the remaining siblings. An arrangement that cannot fit in the current container refuses atomically. Enlarge the group, select a different region, or explicitly arrange the whole diagram.

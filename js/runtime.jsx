@@ -12,12 +12,12 @@ import {createRoot} from 'react-dom/client';
 
 import {flushSync} from 'react-dom';
 
-import {ReactFlow,ReactFlowProvider,Handle,Position,NodeResizer,Background,Controls,MiniMap,BaseEdge,EdgeLabelRenderer,ConnectionMode,useStoreApi,getViewportForBounds} from '@xyflow/react';
+import {ReactFlow,ReactFlowProvider,Handle,Position,NodeResizer,Background,Controls,MiniMap,BaseEdge,EdgeLabelRenderer,ConnectionMode,useStoreApi,useUpdateNodeInternals,getViewportForBounds} from '@xyflow/react';
 import {getEdgePosition,getNodesInside,isEdgeVisible} from '@xyflow/system';
 
 import {makeTemplate,templateLabel,templateNames} from './templates';
 import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,replacementShapes,stepEndpoints} from './process-edit';
-import {schema,clone,key,fail,defaults,validate,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,port,labelMeasure,contentSections,connectionContext,code,svg,stencilPaths} from './model';
+import {schema,clone,key,fail,defaults,validate,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,port,portPoint,contouredStencil,labelMeasure,contentSections,connectionContext,code,svg,stencilPaths} from './model';
 
 export {validate,parseJSON,code,svg};
 
@@ -56,13 +56,18 @@ function nodePorts(node, direction) {
   {id:'__source',side:source,offset:0.5,label:'',direction:'output'},...node.ports];
 }
 
+function handlePosition(g,p){
+ if(!contouredStencil(g.shape))return p.side==='left'||p.side==='right'?{top:p.offset*100+'%'}:{left:p.offset*100+'%'};
+ const {x,y}=portPoint(g,p.side,p.offset);
+ return {left:x,top:y,right:'auto',bottom:'auto',transform:'translate(-50%,-50%)'};
+}
+
 // Supply the same fixed port boxes that React Flow normally discovers in the
 // DOM. An offscreen node can then stay unmounted while its edges remain usable.
 function projectedHandles(node,direction){
- const {width,height}=node.NodeParams,size=6,half=size/2;
+ const size=6,half=size/2;
  return nodePorts(node,direction).map(p=>{
-  const x=p.side==='left'?0:p.side==='right'?width:width*p.offset;
-  const y=p.side==='top'?0:p.side==='bottom'?height:height*p.offset;
+  const {x,y}=portPoint(node.NodeParams,p.side,p.offset);
   return {id:'p-'+p.id,type:p.direction==='input'?'target':'source',
    position:sides[p.side],x:x-half,y:y-half,width:size,height:size};
  });
@@ -118,15 +123,23 @@ async function measureDestination(canvas,nodes,view,direction,current){
  return result;
 }
 
-const DiagramNode=memo(({id,data,selected})=>{const n=useSyncExternalStore(data.subscribe,data.read),g=n.NodeParams,s=n.NodeStyleParams,t=data.theme;const ports=nodePorts(n,data.direction),sections=contentSections(n,t);return <article className={'de-node de-shape-'+g.shape+(s.shadow?' de-shadow':'')} id={data.scope+'-node-name-'+id} data-de-node={JSON.stringify(n.id)} aria-label={n.label||nodeIdentity(n.id)} title={n.label} style={{width:'100%',height:'100%',opacity:s.opacity,color:s.color||t.foreground,fontFamily:s.font_family||t.font,fontSize:s.font_size,fontWeight:s.font_weight}}>
+function ContourHandleSync({id,g,ports,direction}){
+ const refresh=useUpdateNodeInternals();
+ useLayoutEffect(()=>{refresh(id);},[id,g.shape,g.width,g.height,ports,direction,refresh]);
+ useLayoutEffect(()=>()=>refresh(id),[id,refresh]);
+ return null;
+}
+const DiagramNode=memo(({id,data,selected})=>{const n=useSyncExternalStore(data.subscribe,data.read),g=n.NodeParams,s=n.NodeStyleParams,t=data.theme;const ports=nodePorts(n,data.direction),sections=contentSections(n,t);
+ return <article className={'de-node de-shape-'+g.shape+(s.shadow?' de-shadow':'')} id={data.scope+'-node-name-'+id} data-de-node={JSON.stringify(n.id)} aria-label={n.label||nodeIdentity(n.id)} title={n.label} style={{width:'100%',height:'100%',opacity:s.opacity,color:s.color||t.foreground,fontFamily:s.font_family||t.font,fontSize:s.font_size,fontWeight:s.font_weight}}>
 
  {selected&&data.editable&&<NodeResizer minWidth={40} minHeight={30} isVisible onResizeStart={()=>data.gesture()} onResize={(_,v)=>data.resize(n.id,v,false)} onResizeEnd={(_,v)=>data.resize(n.id,v,true)}/>}
 
+ {contouredStencil(g.shape)&&<ContourHandleSync id={id} g={g} ports={n.ports} direction={data.direction}/>}
  <Shape g={g} s={n.NodeContentParams.kind==='bpmn-end'?{...s,border_width:s.border_width*3}:s} t={t}/>{g.shape==='image'&&n.ImageParams.src&&<img className="de-node-image" src={n.ImageParams.src} alt={n.ImageParams.alt} style={{objectFit:n.ImageParams.fit}} draggable={false}/>}
 
  {sections.length?<div className="de-node-compartments">{sections.map((v,i)=><div key={v.role} data-content-role={v.role} role={v.role!=='header'&&data.editable?'button':undefined} tabIndex={v.role!=='header'&&data.editable?0:undefined} aria-label={v.role!=='header'&&data.editable?'Edit '+v.role+' for '+n.label:undefined} title={v.role!=='header'&&data.editable?'Double-click or press Enter to edit this compartment':undefined} onDoubleClick={event=>{if(v.role!=='header'&&data.editable){event.stopPropagation();data.contentEdit(n.id,v.role);}}} onKeyDown={event=>{if(v.role!=='header'&&data.editable&&['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();data.contentEdit(n.id,v.role);}}} className={'de-content-'+v.role} style={{height:v.height,borderTop:i?s.border_width+'px '+s.border_style+' '+(s.border_color||t.accent):undefined,fontWeight:v.role==='header'?s.font_weight:400}}>{v.lines.join('\n')}</div>)}</div>:<div className="de-node-label">{n.label}</div>}{g.shape==='note'&&<span className="de-note-fold"/>}
 
- {ports.map(p=><React.Fragment key={p.id}><Handle type={p.direction==='input'?'target':'source'} id={'p-'+p.id} position={sides[p.side]} aria-label={(p.direction==='input'?'Input':p.direction==='output'?'Output':'Bidirectional')+' port '+(p.label||p.id)+(p.value_type?' : '+p.value_type:' (untyped)')} title={(p.label||p.id)+(p.value_type?' : '+p.value_type:' (untyped)')+(p.max_connections!==null&&p.max_connections!==undefined?' / max '+p.max_connections+' connections':'')} isConnectable={data.editable&&data.connectable&&p.max_connections!==0} style={{...(p.side==='left'||p.side==='right'?{top:p.offset*100+'%'}:{left:p.offset*100+'%'}),background:t.accent,visibility:data.reader?'hidden':undefined}}/><span className={'de-port-label de-port-'+p.side} style={p.side==='left'||p.side==='right'?{top:p.offset*100+'%'}:{left:p.offset*100+'%'}}>{p.label}</span></React.Fragment>)}
+ {ports.map(p=><React.Fragment key={p.id}><Handle type={p.direction==='input'?'target':'source'} id={'p-'+p.id} position={sides[p.side]} aria-label={(p.direction==='input'?'Input':p.direction==='output'?'Output':'Bidirectional')+' port '+(p.label||p.id)+(p.value_type?' : '+p.value_type:' (untyped)')} title={(p.label||p.id)+(p.value_type?' : '+p.value_type:' (untyped)')+(p.max_connections!==null&&p.max_connections!==undefined?' / max '+p.max_connections+' connections':'')} isConnectable={data.editable&&data.connectable&&p.max_connections!==0} style={{...handlePosition(g,p),background:t.accent,visibility:data.reader?'hidden':undefined}}/><span className={'de-port-label de-port-'+p.side} style={p.side==='left'||p.side==='right'?{top:p.offset*100+'%'}:{left:p.offset*100+'%'}}>{p.label}</span></React.Fragment>)}
 
  </article>;});
 
@@ -796,7 +809,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  const saveLabel=()=>run(()=>{if(!(store.snapshot().mode==='author'&&store.get().EditorParams.editable))fail('Editor is read-only');if(editing.revision!==store.getRevision())fail('Diagram changed during label editing; cancel and reopen');const patch=editing.field?{target:editing.id,NodeContentParams:{...store.get().nodes.find(n=>key(n.id)===key(editing.id)).NodeContentParams,[editing.field]:editing.label}}:{target:editing.id,kind:editing.kind,label:editing.label};store.commit(update(store.get(),patch),editing.field?'edit compartment':'edit label');closeLabel();});
 
- const technicalKinds=schema.params.NodeContentParams.kind.choices.filter(v=>v!=='plain'),elementName=v=>({'uml-class':'UML class','uml-component':'UML component','erd-entity':'ERD entity','bpmn-start':'BPMN start','bpmn-end':'BPMN end','bpmn-gateway':'BPMN gateway','bpmn-task':'BPMN task',service:'Service'}[v]||v);
+ const technicalKinds=schema.params.NodeContentParams.kind.choices.filter(v=>v!=='plain'),elementName=v=>({'uml-class':'UML class','uml-component':'UML component','erd-entity':'ERD entity','bpmn-start':'BPMN start','bpmn-end':'BPMN end','bpmn-gateway':'BPMN gateway','bpmn-task':'BPMN task',service:'Service',terminator:'Start / end','input-output':'Data input / output',subprocess:'Predefined process','internal-storage':'Internal storage',preparation:'Preparation','off-page':'Off-page connector'}[v]||v);
  const createNode=(type,screen=null)=>run(()=>{if(!editable)return;const rect=api._canvas.getBoundingClientRect(),point=api.flow.screenToFlowPosition(screen||{x:rect.left+rect.width/2,y:rect.top+rect.height/2}),next=clone(store.get()),world=positions(next);const technical=technicalKinds.includes(type),shape=technical?(['bpmn-start','bpmn-end'].includes(type)?'ellipse':type==='bpmn-gateway'?'diamond':['uml-class','uml-component','erd-entity'].includes(type)?'rectangle':'roundrect'):type;if(!schema.params.NodeParams.shape.choices.includes(shape))fail('Unknown palette element');const groups=next.nodes.filter(n=>{const p=world.get(key(n.id)),g=n.NodeParams;return g.shape==='group'&&point.x>=p.x&&point.x<=p.x+g.width&&point.y>=p.y&&point.y<=p.y+g.height;}).sort((a,b)=>a.NodeParams.width*a.NodeParams.height-b.NodeParams.width*b.NodeParams.height),parent=groups[0],origin=parent?world.get(key(parent.id)):{x:0,y:0},n=newNode(uuid('node'),'New '+elementName(type),point.x-origin.x-90,point.y-origin.y-45,shape);if(technical){n.NodeContentParams.kind=type;Object.assign(n.NodeParams,{width:shape==='ellipse'?90:shape==='diamond'?140:220,height:shape==='ellipse'?90:shape==='diamond'?140:120});}if(parent)n.NodeParams.parent=parent.id;if(next.LayoutParams.snap){const step=next.LayoutParams.grid;n.NodeParams.x=Math.round(n.NodeParams.x/step)*step;n.NodeParams.y=Math.round(n.NodeParams.y/step)*step;}next.nodes.push(n);store.commit(next,'create '+type);store.select([n.id]);setActive({kind:'node',key:key(n.id)});});
 
  const copySelection=()=>run(()=>{const value=api.Copy();if(navigator.clipboard?.writeText)navigator.clipboard.writeText(stringifyData({format:'DiagramEngineClipboard',document:value})).catch(()=>store.say('Copied inside editor; system clipboard unavailable'));store.say('Copied '+value.nodes.length+' nodes');});
@@ -1040,7 +1053,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  <header className="de-header"><div><span className="de-eyebrow">{reader?"DIAGRAMENGINE / EXPLORE":"DIAGRAMENGINE / VISUAL AUTHORING"}</span><h2>{d.title}</h2></div><div><button disabled={!selectedNodes.length&&!selectedEdges.length} title="Focus selected nodes or connections (F); Home fits the whole diagram" onClick={()=>run(()=>fitContent(selectedNodes,selectedEdges))}>Focus selection</button>{reader?<><button onClick={()=>run(fitContent)}>Fit</button><button onClick={()=>run(()=>api.Home())}>Home</button></>:<><button onClick={()=>run(()=>store.history('undo'))} disabled={!editable||!state.undo}>Undo</button><button onClick={()=>run(()=>store.history('redo'))} disabled={!editable||!state.redo}>Redo</button><button aria-expanded={inspectorVisible} title="Show or hide diagram properties" onClick={()=>{if(compact){if(!store.get().EditorParams.inspector)run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector'));setInspectorOpen(!inspectorVisible);}else run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:!store.get().EditorParams.inspector}},'inspector'));}}>Properties</button><button onClick={()=>run(()=>exportFile('json'))}>Save</button><button onClick={()=>file.current.click()}>Open</button></>}</div></header>
 
- {!reader&&d.EditorParams.palette&&<nav className="de-palette" aria-label="Shape palette"><span>Drag a shape <br/><small>or click to add</small></span>{[...schema.params.NodeParams.shape.choices,...technicalKinds].map(type=><button key={type} aria-label={'Create '+type} title={'Drag '+type+' onto canvas or container'} draggable={editable} disabled={!editable} onDragStart={e=>{e.dataTransfer.setData('application/x-diagramengine-shape',type);e.dataTransfer.effectAllowed='copy';}} onClick={()=>createNode(type)}><svg viewBox="0 0 36 22" aria-hidden="true">{type==='document'||type==='database'?<PaletteStencil shape={type}/>: (type==='diamond'||type==='bpmn-gateway')?<polygon points="18,1 35,11 18,21 1,11"/>:(type==='ellipse'||type==='bpmn-start'||type==='bpmn-end')?<ellipse cx="18" cy="11" rx="16" ry="9"/>:<rect x="2" y="2" width="32" height="18" rx={type==='roundrect'?5:1}/>}</svg><span>{elementName(type)}</span></button>)}</nav>}
+ {!reader&&d.EditorParams.palette&&<nav className="de-palette" aria-label="Shape palette"><span>Drag a shape <br/><small>or click to add</small></span>{[...schema.params.NodeParams.shape.choices,...technicalKinds].map(type=><button key={type} aria-label={'Create '+type} title={'Drag '+type+' onto canvas or container'} draggable={editable} disabled={!editable} onDragStart={e=>{e.dataTransfer.setData('application/x-diagramengine-shape',type);e.dataTransfer.effectAllowed='copy';}} onClick={()=>createNode(type)}><svg viewBox="0 0 36 22" aria-hidden="true">{(contouredStencil(type)||['document','database','subprocess','internal-storage'].includes(type))?<PaletteStencil shape={type}/>: (type==='diamond'||type==='bpmn-gateway')?<polygon points="18,1 35,11 18,21 1,11"/>:(type==='ellipse'||type==='bpmn-start'||type==='bpmn-end')?<ellipse cx="18" cy="11" rx="16" ry="9"/>:<rect x="2" y="2" width="32" height="18" rx={type==='roundrect'?5:1}/>}</svg><span>{elementName(type)}</span></button>)}</nav>}
 
  {!reader&&d.EditorParams.toolbar&&<nav className="de-tools" aria-label="Diagram tools">{editable&&!d.nodes.length&&<select aria-label="Start from template" value="" onChange={event=>run(()=>{
   if(event.target.value){api.LoadTemplate(event.target.value,store.getRevision());api._canvas.focus();}

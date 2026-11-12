@@ -233,7 +233,7 @@ export function labelMeasure(text,size,font,weight=400,width=220){
  if(typeof document==='undefined')return {width:Math.min(width,text.length*size*.65)+14,height:Math.ceil(Math.max(1,text.length)*size*.65/width)*size*1.4+6};
  const lines=wrapped(text,width,size,font,weight),ctx=document.createElement('canvas').getContext('2d');ctx.font=`${weight} ${size}px ${font}`;return {width:Math.min(width,Math.max(0,...lines.map(line=>ctx.measureText(line).width)))+14,height:lines.length*size*1.4+6};
 }
-export function fitLabels(d,ids=null){const next=clone(d),initial=ids===null?next.nodes:chosenNodes(next,ids),set=new Set(initial.map(n=>key(n.id))),t=theme(next);let growing=true;while(growing){growing=false;for(const n of next.nodes)if(n.NodeParams.parent!==null&&set.has(key(n.NodeParams.parent))&&!set.has(key(n.id))){set.add(key(n.id));growing=true;}}const chosen=next.nodes.filter(n=>set.has(key(n.id)));for(const n of chosen){if(n.NodeParams.shape==='group')continue;const g=n.NodeParams,s=n.NodeStyleParams,m=labelMeasure(n.label,s.font_size,s.font_family||t.font,s.font_weight,g.width*(g.shape==='diamond'?.7:1)-24);const sections=contentSections(n,t);g.height=Math.max(g.height,Math.ceil(sections.length?sections.reduce((sum,v)=>sum+v.height,0):(m.height-6+24)*(g.shape==='diamond'?1.45:1)));if(['bpmn-start','bpmn-end'].includes(n.NodeContentParams.kind))g.width=g.height=Math.max(g.width,g.height);}return validate(next);}
+export function fitLabels(d,ids=null){const next=clone(d),initial=ids===null?next.nodes:chosenNodes(next,ids),set=new Set(initial.map(n=>key(n.id))),t=theme(next);let growing=true;while(growing){growing=false;for(const n of next.nodes)if(n.NodeParams.parent!==null&&set.has(key(n.NodeParams.parent))&&!set.has(key(n.id))){set.add(key(n.id));growing=true;}}const chosen=next.nodes.filter(n=>set.has(key(n.id)));for(const n of chosen){if(n.NodeParams.shape==='group')continue;const g=n.NodeParams,s=n.NodeStyleParams,m=labelMeasure(n.label,s.font_size,s.font_family||t.font,s.font_weight,g.width*(g.shape==='diamond'||contouredStencil(g.shape)?.7:1)-24);const sections=contentSections(n,t);g.height=Math.max(g.height,Math.ceil(sections.length?sections.reduce((sum,v)=>sum+v.height,0):(m.height-6+24)*(g.shape==='diamond'?1.45:1)));if(['bpmn-start','bpmn-end'].includes(n.NodeContentParams.kind))g.width=g.height=Math.max(g.width,g.height);}return validate(next);}
 // Place an atomic rectangle inside the current region without moving its obstacles.
 export function clearBoxPosition(box,obstacles,{left=-Infinity,top=-Infinity,right=Infinity,bottom=Infinity,gap=0,grid=1}={}){
  const fits=(x,y)=>x>=left&&y>=top&&x+box.width<=right&&y+box.height<=bottom;
@@ -345,7 +345,40 @@ export function separateCaptions(d,ids=null){
 export const defaultSides=direction=>({LR:['right','left'],RL:['left','right'],TB:['bottom','top'],BT:['top','bottom']}[direction]);
 export function theme(d){const p=d.ThemeParams,ink=p.mode==='ink';return {accent:p.accent||(ink?'#67d9dc':'#087f8c'),background:p.background||(ink?'#10212c':'#f4f7fb'),foreground:p.foreground||(ink?'#e8f1f7':'#203448'),muted:p.muted||(ink?'#a4b8c8':'#526b80'),grid:p.grid_color||(ink?'#294252':'#d6e0ea'),node:p.node_background||(ink?'#193441':'#ffffff'),selection:p.selection_color||p.accent||(ink?'#67d9dc':'#087f8c'),font:p.font_family};}
 const pos={left:Position.Left,right:Position.Right,top:Position.Top,bottom:Position.Bottom};
-export function port(n,world,name,role,direction='LR'){const p=name===null?{side:defaultSides(direction)[role==='source'?0:1],offset:0.5}:n.ports.find(p=>p.id===name),g=n.NodeParams;return {x:world.x+(p.side==='right'?g.width:p.side==='left'?0:g.width*p.offset),y:world.y+(p.side==='bottom'?g.height:p.side==='top'?0:g.height*p.offset),position:pos[p.side]};}
+const flowchartPolygons={
+ 'input-output':[[.2,0],[1,0],[.8,1],[0,1]],
+ preparation:[[.2,0],[.8,0],[1,.5],[.8,1],[.2,1],[0,.5]],
+ 'off-page':[[0,0],[1,0],[1,.8],[.5,1],[0,.8]]
+};
+export function contouredStencil(shape){return shape==='terminator'||Object.hasOwn(flowchartPolygons,shape);}
+export function portPoint(g,side,offset){
+ const horizontal=side==='left'||side==='right',low=side==='left'||side==='top';
+ const x=horizontal?(low?0:g.width):g.width*offset,y=horizontal?g.height*offset:(low?0:g.height);
+ if(g.shape==='terminator'){
+  const rx=g.width*3475/21600,ry=g.height/2,length=horizontal?g.height:g.width;
+  const r=horizontal?ry:rx,cross=horizontal?rx:ry,at=length*offset;
+  const span=Math.max(0,r-at,at-(length-r))/r,inset=cross*(1-Math.sqrt(Math.max(0,1-span*span)));
+  return horizontal?{x:x+(low?inset:-inset),y}:{x,y:y+(low?inset:-inset)};
+ }
+ if(Object.hasOwn(flowchartPolygons,g.shape)){
+  const points=flowchartPolygons[g.shape],axis=horizontal?1:0,cross=1-axis;
+  let boundary=low?Infinity:-Infinity;
+  for(let i=0;i<points.length;i++){
+   const a=points[i],b=points[(i+1)%points.length],start=a[axis],end=b[axis];
+   if(offset<Math.min(start,end)||offset>Math.max(start,end))continue;
+   const value=start===end?(low?Math.min(a[cross],b[cross]):Math.max(a[cross],b[cross])):
+    a[cross]+(b[cross]-a[cross])*(offset-start)/(end-start);
+   boundary=low?Math.min(boundary,value):Math.max(boundary,value);
+  }
+  if(Number.isFinite(boundary))return horizontal?{x:boundary*g.width,y}:{x,y:boundary*g.height};
+ }
+ return {x,y};
+}
+export function port(n,world,name,role,direction='LR'){
+ const p=name===null?{side:defaultSides(direction)[role==='source'?0:1],offset:.5}:n.ports.find(p=>p.id===name);
+ const a=portPoint(n.NodeParams,p.side,p.offset);
+ return {x:world.x+a.x,y:world.y+a.y,position:pos[p.side]};
+}
 function nativeEdgePath(e,source,target,sameNode=false){if(sameNode){const x=source.x,y=source.y;return [`M ${x},${y} C ${x+90},${y-110} ${target.x+90},${target.y+110} ${target.x},${target.y}`,x+90,(y+target.y)/2];}const args={sourceX:source.x,sourceY:source.y,targetX:target.x,targetY:target.y,sourcePosition:source.position,targetPosition:target.position};return (e.EdgeParams.routing==='straight'?getStraightPath:e.EdgeParams.routing==='orthogonal'?getSmoothStepPath:getBezierPath)(args);}
 const literal=(x,lang)=>{if(x===null)return lang==='r'?'NULL':'None';if(typeof x==='boolean')return lang==='r'?(x?'TRUE':'FALSE'):(x?'True':'False');if(typeof x==='string')return lang==='r'?JSON.stringify(x).replace(/[^\x00-\x7f]/gu,c=>{const p=c.codePointAt(0);return String.fromCharCode(92)+(p<=65535?'u'+p.toString(16).padStart(4,'0'):'U'+p.toString(16).padStart(8,'0'));}):JSON.stringify(x);if(typeof x==='number')return Object.is(x,-0)?'-0.0':String(x);if(Array.isArray(x))return (lang==='r'?'list(':'[')+x.map(v=>literal(v,lang)).join(', ')+(lang==='r'?')':']');if(lang==='r'&&!Object.keys(x).length)return 'structure(list(), names=character())';return (lang==='r'?'list(':'{')+Object.entries(x).map(([k,v])=>JSON.stringify(k)+(lang==='r'?' = ':': ')+literal(v,lang)).join(', ')+(lang==='r'?')':'}');};
 // Derived presentation geometry only: no routing state is persisted in the document.
@@ -692,16 +725,29 @@ export function svg(d){validate(d);const routing=d.edges.some(e=>e.EdgeParams.ro
  const stencil=stencilPaths(g,s.border_width/2);
  let shape=stencil?`<path data-stencil="${g.shape}" d="${stencil.body}" ${attrs}/>${stencil.detail?`<path d="${stencil.detail}" ${attrs} style="fill:none"/>`:''}`:g.shape==='ellipse'?`<ellipse cx="${g.width/2}" cy="${g.height/2}" rx="${g.width/2-s.border_width/2}" ry="${g.height/2-s.border_width/2}" ${attrs}/>`:g.shape==='diamond'?`<polygon points="${g.width/2},1 ${g.width-1},${g.height/2} ${g.width/2},${g.height-1} 1,${g.height/2}" ${attrs}/>`:`<rect x="${s.border_width/2}" y="${s.border_width/2}" width="${g.width-s.border_width}" height="${g.height-s.border_width}" rx="${g.shape==='roundrect'?s.radius:g.shape==='note'?Math.min(s.radius,3):0}" ${attrs}/>`;
  if(g.shape==='image'&&n.ImageParams.src)shape+=`<image href="${escape(n.ImageParams.src)}" width="${g.width}" height="${g.height}" preserveAspectRatio="xMidYMid ${n.ImageParams.fit==='contain'?'meet':'slice'}"><title>${escape(n.ImageParams.alt)}</title></image>`;
- const lines=wrapped(isGroup?n.label.toUpperCase():n.label,g.width*(g.shape==='diamond'?.7:1)-24,size,font,s.font_weight),start=isGroup?23:g.height/2-(lines.length-1)*size*0.7+size*0.35,clip=scope+'-clip-'+nodeIndex.get(key(n.id)).i;defs.push(`<clipPath id="${clip}"><rect x="8" y="4" width="${g.width-16}" height="${g.height-8}"/></clipPath>`);
+ const lines=wrapped(isGroup?n.label.toUpperCase():n.label,g.width*(g.shape==='diamond'||contouredStencil(g.shape)?.7:1)-24,size,font,s.font_weight),start=isGroup?23:g.height/2-(lines.length-1)*size*0.7+size*0.35,clip=scope+'-clip-'+nodeIndex.get(key(n.id)).i;defs.push(`<clipPath id="${clip}"><rect x="8" y="4" width="${g.width-16}" height="${g.height-8}"/></clipPath>`);
  const sections=contentSections(n,t);if(sections.length)defs.push(`<clipPath id="${clip}-body"><rect x="0" y="0" width="${g.width}" height="${g.height}"/></clipPath>`);const content=sections.map((v,j)=>`${j?`<line x1="0" y1="${v.y}" x2="${g.width}" y2="${v.y}" stroke="${s.border_color||t.accent}" stroke-width="${s.border_width}"/>`:''}<text text-anchor="${v.role==='header'?'middle':'start'}" font-family="${escape(font)}" font-size="${size}" font-weight="${v.role==='header'?s.font_weight:400}" fill="${s.color||t.foreground}">${v.lines.map((line,i)=>`<tspan x="${v.role==='header'?g.width/2:12}" y="${v.y+8+size+i*size*1.4}">${escape(line)}</tspan>`).join('')}</text>`).join('');const label=lines.map((line,i)=>`<tspan x="${isGroup?14:g.width/2}" y="${start+i*size*1.4}">${escape(line)}</tspan>`).join('');body.push(`<g data-node-id="${escape(JSON.stringify(n.id))}" transform="translate(${p.x} ${p.y})" opacity="${s.opacity}">${shape}<text clip-path="url(#${clip})" text-anchor="${isGroup?'start':'middle'}" font-family="${escape(font)}" font-size="${size}" font-weight="${s.font_weight}" fill="${s.color||t.foreground}">${sections.length?'':label}</text>${sections.length?`<g clip-path="url(#${clip}-body)">${content}</g>`:''}${n.ports.map(q=>{const a=port(n,{x:0,y:0},q.id,'source');return `<circle cx="${a.x}" cy="${a.y}" r="3" fill="${t.accent}"/><text x="${a.x+(q.side==='right'?-7:7)}" y="${a.y-5}" text-anchor="${q.side==='right'?'end':'start'}" font-size="9" font-family="${escape(font)}" fill="${t.muted}">${escape(q.label)}</text>`;}).join('')}</g>`);
  }}return `<svg xmlns="http://www.w3.org/2000/svg" width="${maxX-minX}" height="${maxY-minY}" viewBox="${minX} ${minY} ${maxX-minX} ${maxY-minY}" style="background:${t.background}"><metadata>${escape(stringifyData(d))}</metadata><defs>${defs.join('')}</defs>${body.join('')}</svg>`;
 }
 
 
 export function stencilPaths(g,inset=1){
- if(g.shape!=='document'&&g.shape!=='database')return null;
+ if(!contouredStencil(g.shape)&&!['document','database','subprocess','internal-storage'].includes(g.shape))return null;
  const l=inset,t=inset,r=g.width-inset,b=g.height-inset,m=g.width/2;
  const w=r-l,h=b-t;
+ if(Object.hasOwn(flowchartPolygons,g.shape)){
+  return {body:flowchartPolygons[g.shape].map(([x,y],i)=>(i?'L ':'M ')+(l+x*w)+' '+(t+y*h)).join(' ')+' Z'};
+ }
+ if(g.shape==='terminator'){
+  const rx=w*3475/21600,ry=h/2;
+  return {body:`M ${l+rx} ${t} H ${r-rx} A ${rx} ${ry} 0 0 1 ${r-rx} ${b}
+    H ${l+rx} A ${rx} ${ry} 0 0 1 ${l+rx} ${t} Z`};
+ }
+ if(g.shape==='subprocess'||g.shape==='internal-storage'){
+  const bar=l+w/8;
+  const detail=`M ${bar} ${t} V ${b}`+(g.shape==='subprocess'?` M ${r-w/8} ${t} V ${b}`:` M ${l} ${t+h/8} H ${r}`);
+  return {body:`M ${l} ${t} H ${r} V ${b} H ${l} Z`,detail};
+ }
  if(g.shape==='database'){
   const lip=t+h*.18,foot=b-h*.18;
   return {body:`M ${l} ${lip} C ${l} ${t-h*.06} ${r} ${t-h*.06} ${r} ${lip}
