@@ -154,6 +154,24 @@ The matched exports use the same two native witnesses as Checkpoint 13. Graphviz
 
 Installed R and Python preserved every native record across both formats and confirmed the literal shape mappings, labels and topology. The lane retained signed zero and the adjacent binary64 value in both hosts and Chrome. The JavaScript interchange suite passed 72 assertions, including malformed and unsupported Mermaid attribute refusals. Graphviz and Mermaid each rendered all declared nodes, groups and links in both witnesses. [Graphviz before](../images/dot-flowchart-before.png), [Graphviz after](../images/dot-flowchart-after.png), and [Mermaid after](../images/mermaid-flowchart-after.png). [Graphviz shape documentation](https://graphviz.org/doc/info/shapes.html) and [Mermaid flowchart syntax](https://mermaid.js.org/syntax/flowchart.html).
 
+
+## Checkpoint 15 - Move nested sections with their internal routes
+
+Moving a nested section between lanes now translates manual waypoints when both endpoints move with the section. External routes retain their authored world coordinates. The matched predecessor put both internal pins in the old lane after the nodes moved, producing three obstacle intersections in the native route diagnostic. The candidate kept both pins with the moved section and measured zero intersections for that route. Caption placement remains authored, including cases where an explicit caption separation is still useful. [Matched before](../images/section-route-before.png) and [matched after](../images/section-route-after.png).
+
+Installed Python, R and MCP returned the same typed node identities, port attachments, internal translations, unchanged external route and exact metadata, including signed zero and the adjacent binary64 value. Chrome verified the real section controls on both installed hosts at 1440 and 850 pixels, rendered translated pins, undid and redid the entire edit, saved and reopened the downloaded file, and kept the mounted engine. Moving back to the original authored coordinates restored the exact original document in the host fixture.
+
+### Sustained physical drag comparison
+
+Separate matched Chrome sessions used the same 25- and 1000-object fixtures at the campaign baseline 59e5a17 and interchange checkpoint d66eade. At each size and source, two alternating batches produced 32 real pointer drags followed by Undo. The probe checked actual node movement and route settlement, then two animation-frame opportunities. All Undo operations restored the exact native records. Measurements are median / nearest-rank p95 / maximum in milliseconds.
+
+| Objects | Baseline DOM | Candidate DOM | Baseline two frames | Candidate two frames |
+| ---: | ---: | ---: | ---: | ---: |
+| 25 | 10.70 / 11.70 / 11.90 | 10.65 / 11.30 / 11.60 | 43.40 / 44.10 / 44.40 | 43.30 / 44.00 / 44.20 |
+| 1000 | 8.55 / 10.60 / 10.70 | 8.90 / 10.90 / 11.20 | 37.55 / 38.20 / 38.30 | 37.30 / 37.90 / 38.00 |
+
+At 1000 objects the post-GC heap snapshots in both candidate batches were 10.59 to 13.26 MiB, versus approximately 10.38 to 12.98 MiB at baseline. The batches retain authoring history and do not establish leak behavior. The test measures local DOM and frame opportunities, without compositor presentation or a general performance improvement claim.
+
 ## Remaining implementation and acceptance
 
 1. Qualify dense and grouped manual routes in sustained sessions. Extend Office fidelity only where native editability and actual rendering can both be verified.

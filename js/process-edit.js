@@ -446,5 +446,24 @@ export function moveSection(document,ids,parent,x=null,y=null){
  if(x===null||!clear(x,y))fail('Section does not fit clear of existing shapes in the chosen container');
  const nodes=document.nodes.map(n=>chosen.has(n.id)?{...n,
   NodeParams:{...n.NodeParams,parent,x:n.NodeParams.x-left+x,y:n.NodeParams.y-top+y}}:n);
- return validate({...document,nodes});
+ const membership=new Map(ids.map(id=>[id,true]));
+ function movesWithSection(id){
+  if(membership.has(id))return membership.get(id);
+  const ancestor=index.get(id).NodeParams.parent;
+  const included=ancestor!==null&&movesWithSection(ancestor);
+  membership.set(id,included);
+  return included;
+ }
+ const internal=new Set(document.edges.filter(edge=>edge.EdgeParams.waypoints.length&&
+  movesWithSection(edge.source)&&movesWithSection(edge.target)));
+ if(!internal.size)return validate({...document,nodes});
+ const world=positions(document);
+ const root={x:0,y:0};
+ const from=origin===null?root:world.get(key(origin));
+ const to=parent===null?root:world.get(key(parent));
+ const dx=to.x+x-(from.x+left),dy=to.y+y-(from.y+top);
+ if(!dx&&!dy)return validate({...document,nodes});
+ const edges=document.edges.map(edge=>internal.has(edge)?{...edge,EdgeParams:{...edge.EdgeParams,
+  waypoints:edge.EdgeParams.waypoints.map(([x,y])=>[dx?x+dx:x,dy?y+dy:y])}}:edge);
+ return validate({...document,nodes,edges});
 }

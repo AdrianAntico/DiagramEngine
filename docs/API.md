@@ -303,7 +303,7 @@ The browser exposes the two-stage **Move to another connection** action and `Mov
 
 ## MoveSection
 
-`MoveSection(document, ids, parent=None, x=None, y=None, node="node", timeout=60)` moves distinct sibling nodes as a unit. Supply both destination-local coordinates to set the section?s top-left position or omit both for bounded placement. Use `parent=None` in Python or `NULL` in R to choose the root. The destination may not be a descendant of the selection and must have enough room for its bounding box. Relative positions and descendants are retained. Existing internal and external connector records are unchanged.
+`MoveSection(document, ids, parent=None, x=None, y=None, node="node", timeout=60)` moves distinct sibling nodes as a unit. Supply both destination-local coordinates to set the section?s top-left position or omit both for bounded placement. Use `parent=None` in Python or `NULL` in R to choose the root. The destination may not be a descendant of the selection and must have enough room for its bounding box. Relative positions and descendants are retained. Manual waypoints on connectors whose endpoints both move with the section translate by the same world-coordinate offset. External connector records, including authored waypoints, stay in place.
 
 The browser exposes **Move section to group** and **Move section here**. Mounted authors can call `MoveSection(ids, parent, x, y, expectedRevision)`; MCP exposes `diagram_move_section`.
 
