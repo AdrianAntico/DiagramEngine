@@ -24,7 +24,7 @@ In R and Python, construct the supplied edges with `Edge()` and pass them to `Up
 
 **Check connector routes** reports unresolved node-obstacle crossings through read-only `Routing()`. Counts concern segment/rectangle intersections. It does not assess edge-edge crossings, self-loop collisions, global optimality, arbitrary lane containment or readability at every zoom. Unknown self-loop assessment returns null.
 
-**Separate captions** remains explicit and reversible. It uses the same orthogonal route anchor as live/SVG and reads the rendered footprint of mounted captions. It can leave unresolved cases in crowded groups. Use Fit labels, Arrange and Fit containers deliberately; manual geometry remains authoritative until requested operations.
+**Separate captions** remains explicit and reversible. It uses the same orthogonal route anchor as live/SVG and reads the rendered footprint of mounted captions. It can leave unresolved cases in crowded groups. Use Fit labels, Arrange and Fit containers deliberately. Fit labels can grow previously containing groups while keeping their authored positions. It refuses if that growth would create a new sibling overlap.
 
 ## Publication
 

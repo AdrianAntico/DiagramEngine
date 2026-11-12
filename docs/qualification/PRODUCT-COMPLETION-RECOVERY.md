@@ -54,6 +54,8 @@ The staged process checkpoint keeps author-entered relationships in the existing
 
 The Office-caption checkpoint adds native text-run backing to the existing editable caption objects in both exporters. The extended tests/test_pptx.py witness covers native bounds, grouped shape mapping and multiline custom-color/opacity properties. DiagramEngine-evidence/office-captions contains the two exact matched package comparisons, Office-rendered captures, actual caption edits and unchanged attachment pairs.
 
+The contained-labels checkpoint grows only containing ancestors when the explicit Fit labels action would push a previously contained child outside. It refuses newly intersecting sibling geometry. Run tests/contained_labels_fixture.py, tests/contained_labels_fixture.R and tests/browser_contained_labels.js against installed output. DiagramEngine-evidence/contained-labels records both before states, browser captures and exact data checks. The separate independent staged-process trial is under DiagramEngine-evidence/office-captions/independent-agent.
+
 ## Resume sequence
 
 1. Extend the verified regional arrangement, explicit resize and aligned room-making paths to removal and complex nested edits, and measure displacement and latency.

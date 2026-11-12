@@ -236,7 +236,58 @@ export function labelMeasure(text,size,font,weight=400,width=220){
  if(typeof document==='undefined')return {width:Math.min(width,text.length*size*.65)+14,height:Math.ceil(Math.max(1,text.length)*size*.65/width)*size*1.4+6};
  const lines=wrapped(text,width,size,font,weight),ctx=document.createElement('canvas').getContext('2d');ctx.font=`${weight} ${size}px ${font}`;return {width:Math.min(width,Math.max(0,...lines.map(line=>ctx.measureText(line).width)))+14,height:lines.length*size*1.4+6};
 }
-export function fitLabels(d,ids=null){const next=clone(d),initial=ids===null?next.nodes:chosenNodes(next,ids),set=new Set(initial.map(n=>key(n.id))),t=theme(next);let growing=true;while(growing){growing=false;for(const n of next.nodes)if(n.NodeParams.parent!==null&&set.has(key(n.NodeParams.parent))&&!set.has(key(n.id))){set.add(key(n.id));growing=true;}}const chosen=next.nodes.filter(n=>set.has(key(n.id)));for(const n of chosen){if(n.NodeParams.shape==='group')continue;const g=n.NodeParams,s=n.NodeStyleParams,m=labelMeasure(n.label,s.font_size,s.font_family||t.font,s.font_weight,g.width*(g.shape==='diamond'||contouredStencil(g.shape)?.7:1)-24);const sections=contentSections(n,t);g.height=Math.max(g.height,Math.ceil(sections.length?sections.reduce((sum,v)=>sum+v.height,0):(m.height-6+24)*(g.shape==='diamond'?1.45:1)));if(['bpmn-start','bpmn-end'].includes(n.NodeContentParams.kind))g.width=g.height=Math.max(g.width,g.height);}return validate(next);}
+export function fitLabels(d,ids=null){
+ d=validate(d);
+ const next=clone(d),initial=ids===null?next.nodes:chosenNodes(next,ids),set=new Set(initial.map(n=>key(n.id))),t=theme(next);
+ const index=new Map(next.nodes.map(n=>[key(n.id),n])),prior=new Map(d.nodes.map(n=>[key(n.id),n.NodeParams]));
+ const children=new Map();
+ for(const n of next.nodes){
+  const parent=parentKey(n);
+  if(!children.has(parent))children.set(parent,[]);
+  children.get(parent).push(n);
+ }
+ const selected=[...initial];
+ for(let i=0;i<selected.length;i++){
+  for(const child of children.get(key(selected[i].id))??[]){
+   const id=key(child.id);
+   if(!set.has(id)){set.add(id);selected.push(child);}
+  }
+ }
+ const expanded=new Set(),padding=next.LayoutParams.padding;
+ for(const n of selected){
+  const g=n.NodeParams;
+  if(g.shape==='group')continue;
+  const s=n.NodeStyleParams,m=labelMeasure(n.label,s.font_size,s.font_family||t.font,s.font_weight,g.width*(g.shape==='diamond'||contouredStencil(g.shape)?.7:1)-24);
+  const sections=contentSections(n,t);
+  g.height=Math.max(g.height,Math.ceil(sections.length?sections.reduce((sum,v)=>sum+v.height,0):(m.height-6+24)*(g.shape==='diamond'?1.45:1)));
+  if(['bpmn-start','bpmn-end'].includes(n.NodeContentParams.kind))g.width=g.height=Math.max(g.width,g.height);
+  const before=prior.get(key(n.id));
+  if(g.width===before.width&&g.height===before.height)continue;
+  // Grow only ancestors that previously contained this child. Keep every local position.
+  let child=n;
+  while(child.NodeParams.parent!==null){
+   const parent=index.get(key(child.NodeParams.parent)),bounds=parent.NodeParams;
+   const oldChild=prior.get(key(child.id)),oldParent=prior.get(key(parent.id));
+   if(oldChild.x<0||oldChild.y<0||oldChild.x+oldChild.width>oldParent.width||oldChild.y+oldChild.height>oldParent.height)break;
+   const childBox=child.NodeParams,right=childBox.x+childBox.width,bottom=childBox.y+childBox.height;
+   if(right<=bounds.width&&bottom<=bounds.height)break;
+   if(right>bounds.width)bounds.width=right+padding;
+   if(bottom>bounds.height)bounds.height=bottom+padding;
+   expanded.add(parent);
+   child=parent;
+  }
+ }
+ const overlaps=(a,b)=>a.x<b.x+b.width&&b.x<a.x+a.width&&a.y<b.y+b.height&&b.y<a.y+a.height;
+ for(const group of expanded){
+  for(const peer of children.get(parentKey(group))){
+   if(peer===group||!overlaps(group.NodeParams,peer.NodeParams))continue;
+   if(!overlaps(prior.get(key(group.id)),prior.get(key(peer.id))))
+    fail('Fit labels would overlap '+(group.label||String(group.id))+' with '+(peer.label||String(peer.id))+'. Move or resize a group first.');
+  }
+ }
+ return validate(next);
+}
+
 // Place an atomic rectangle inside the current region without moving its obstacles.
 export function clearBoxPosition(box,obstacles,{left=-Infinity,top=-Infinity,right=Infinity,bottom=Infinity,gap=0,grid=1}={}){
  const fits=(x,y)=>x>=left&&y>=top&&x+box.width<=right&&y+box.height<=bottom;
