@@ -192,6 +192,8 @@ Export(diagram, "reader.html", mode = "reader")
 
 In an empty editor, choose **Start from template** to preview one of twelve editable workflows, including approval, data pipelines, organization charts, swimlanes, cloud zones, and experiments. Choose **Use template** to insert its editable nodes and connections. Cancel leaves the canvas unchanged. To reuse a connected section, select its nodes or group and use **Copy** and **Paste**. R, Python and MCP can save a copied section as a native diagram and paste it into another diagram. See [section reuse](docs/API.md#copysection). Undo restores the empty diagram. See the [twelve-template gallery](docs/TEMPLATES-11.md) for the named starters. The pipeline uses the new **Database** and **Document** stencils, which are also available in the shape palette.
 
+Use **Find a shape** in the palette to filter by label or identifier. Drag a result onto the canvas, click it to add it, or press Enter when the search has one match. Escape clears the search.
+
 ![Prepared-data pipeline with editable database and document shapes](docs/images/template-pipeline.png)
 
 [Approval starter](docs/images/template-approval.png) ? [Grouped experiment](docs/images/template-experiment.png) ? [Phone reader](docs/images/template-pipeline-phone.png) ? [Qualification report](docs/qualification/PROFESSIONAL-10.md)

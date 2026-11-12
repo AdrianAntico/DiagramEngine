@@ -42,6 +42,42 @@ function PaletteStencil({shape}){
  return <><path d={body}/>{detail&&<path d={detail} fill="none"/>}</>;
 }
 
+const technicalKinds=schema.params.NodeContentParams.kind.choices.filter(v=>v!=='plain'),elementName=v=>({'uml-class':'UML class','uml-component':'UML component','erd-entity':'ERD entity','bpmn-start':'BPMN start','bpmn-end':'BPMN end','bpmn-gateway':'BPMN gateway','bpmn-task':'BPMN task',service:'Service',terminator:'Start / end','input-output':'Data input / output',subprocess:'Predefined process','internal-storage':'Internal storage',preparation:'Preparation','off-page':'Off-page connector',cloud:'Cloud','manual-input':'Manual input','manual-operation':'Manual operation'}[v]||v);
+
+const paletteKinds=[...schema.params.NodeParams.shape.choices,...technicalKinds];
+const paletteNames=new Map(paletteKinds.map(type=>[type,(type+' '+elementName(type)).toLowerCase()]));
+
+function ShapePalette({editable,createNode}){
+ const [query,setQuery]=useState(''),strip=useRef(null);
+ const words=query.trim().toLowerCase().split(/[\s/\-]+/).filter(Boolean);
+ const choices=words.length?paletteKinds.filter(type=>words.every(word=>paletteNames.get(type).includes(word))):paletteKinds;
+ const search=value=>{setQuery(value);if(strip.current)strip.current.scrollLeft=0;};
+ return <nav className="de-palette" aria-label="Shape palette">
+  <input type="search" aria-label="Find a shape" placeholder="Find a shape" value={query}
+   onChange={event=>search(event.target.value)} onKeyDown={event=>{
+    if(event.key==='Enter'&&choices.length===1&&editable){event.preventDefault();createNode(choices[0]);}
+    if(event.key==='Escape'&&query){event.preventDefault();search('');}
+   }}/>
+  <div className="de-palette-strip" ref={strip}>
+   {choices.map(type=><button key={type} aria-label={'Create '+type} title={'Drag '+elementName(type)+' onto canvas or click to add'}
+    draggable={editable} disabled={!editable} onDragStart={event=>{
+     event.dataTransfer.setData('application/x-diagramengine-shape',type);
+     event.dataTransfer.effectAllowed='copy';
+    }} onClick={()=>createNode(type)}>
+    <svg viewBox="0 0 36 22" aria-hidden="true">
+     {contouredStencil(type)||['document','database','subprocess','internal-storage'].includes(type)?<PaletteStencil shape={type}/>:
+      type==='diamond'||type==='bpmn-gateway'?<polygon points="18,1 35,11 18,21 1,11"/>:
+      type==='ellipse'||type==='bpmn-start'||type==='bpmn-end'?<ellipse cx="18" cy="11" rx="16" ry="9"/>:
+      <rect x="2" y="2" width="32" height="18" rx={type==='roundrect'?5:1}/>}
+    </svg>
+    <span>{elementName(type)}</span>
+   </button>)}
+   {!choices.length&&<span className="de-palette-empty">No matching shapes</span>}
+  </div>
+  <span className="de-palette-status" role="status">{query&&'Matching shapes: '+choices.length}</span>
+ </nav>;
+}
+
 // Read the native record directly, even when its canvas wrapper is unchanged.
 function recordReader(store,collection,index,original){
  return ()=>{
@@ -925,7 +961,6 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  const saveLabel=()=>run(()=>{if(!(store.snapshot().mode==='author'&&store.get().EditorParams.editable))fail('Editor is read-only');if(editing.revision!==store.getRevision())fail('Diagram changed during label editing; cancel and reopen');const patch=editing.field?{target:editing.id,NodeContentParams:{...store.get().nodes.find(n=>key(n.id)===key(editing.id)).NodeContentParams,[editing.field]:editing.label}}:{target:editing.id,kind:editing.kind,label:editing.label};store.commit(update(store.get(),patch),editing.field?'edit compartment':'edit label');closeLabel();});
 
- const technicalKinds=schema.params.NodeContentParams.kind.choices.filter(v=>v!=='plain'),elementName=v=>({'uml-class':'UML class','uml-component':'UML component','erd-entity':'ERD entity','bpmn-start':'BPMN start','bpmn-end':'BPMN end','bpmn-gateway':'BPMN gateway','bpmn-task':'BPMN task',service:'Service',terminator:'Start / end','input-output':'Data input / output',subprocess:'Predefined process','internal-storage':'Internal storage',preparation:'Preparation','off-page':'Off-page connector',cloud:'Cloud','manual-input':'Manual input','manual-operation':'Manual operation'}[v]||v);
  const createNode=(type,screen=null)=>run(()=>{if(!editable)return;const rect=api._canvas.getBoundingClientRect(),point=api.flow.screenToFlowPosition(screen||{x:rect.left+rect.width/2,y:rect.top+rect.height/2}),next=clone(store.get()),world=positions(next);const technical=technicalKinds.includes(type),shape=technical?(['bpmn-start','bpmn-end'].includes(type)?'ellipse':type==='bpmn-gateway'?'diamond':['uml-class','uml-component','erd-entity'].includes(type)?'rectangle':'roundrect'):type;if(!schema.params.NodeParams.shape.choices.includes(shape))fail('Unknown palette element');const groups=next.nodes.filter(n=>{const p=world.get(key(n.id)),g=n.NodeParams;return g.shape==='group'&&point.x>=p.x&&point.x<=p.x+g.width&&point.y>=p.y&&point.y<=p.y+g.height;}).sort((a,b)=>a.NodeParams.width*a.NodeParams.height-b.NodeParams.width*b.NodeParams.height),parent=groups[0],origin=parent?world.get(key(parent.id)):{x:0,y:0},n=newNode(uuid('node'),'New '+elementName(type),point.x-origin.x-90,point.y-origin.y-45,shape);if(technical){n.NodeContentParams.kind=type;Object.assign(n.NodeParams,{width:shape==='ellipse'?90:shape==='diamond'?140:220,height:shape==='ellipse'?90:shape==='diamond'?140:120});}if(parent)n.NodeParams.parent=parent.id;if(next.LayoutParams.snap){const step=next.LayoutParams.grid;n.NodeParams.x=Math.round(n.NodeParams.x/step)*step;n.NodeParams.y=Math.round(n.NodeParams.y/step)*step;}next.nodes.push(n);store.commit(next,'create '+type);store.select([n.id]);setActive({kind:'node',key:key(n.id)});});
 
  const copySelection=()=>run(()=>{const value=api.Copy();if(navigator.clipboard?.writeText)navigator.clipboard.writeText(stringifyData({format:'DiagramEngineClipboard',document:value})).catch(()=>store.say('Copied inside editor; system clipboard unavailable'));store.say('Copied '+value.nodes.length+' nodes');});
@@ -1260,7 +1295,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  <header className="de-header"><div><span className="de-eyebrow">{reader?"DIAGRAMENGINE / EXPLORE":"DIAGRAMENGINE / VISUAL AUTHORING"}</span><h2>{d.title}</h2></div><div><button disabled={!selectedNodes.length&&!selectedEdges.length} title="Focus selected nodes or connections (F); Home fits the whole diagram" onClick={()=>run(()=>fitContent(selectedNodes,selectedEdges))}>Focus selection</button>{reader?<><button onClick={()=>run(fitContent)}>Fit</button><button onClick={()=>run(()=>api.Home())}>Home</button></>:<><button onClick={()=>run(()=>store.history('undo'))} disabled={!editable||!state.undo}>Undo</button><button onClick={()=>run(()=>store.history('redo'))} disabled={!editable||!state.redo}>Redo</button><button aria-expanded={inspectorVisible} title="Show or hide diagram properties" onClick={()=>{if(compact){if(!store.get().EditorParams.inspector)run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector'));setInspectorOpen(!inspectorVisible);}else run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:!store.get().EditorParams.inspector}},'inspector'));}}>Properties</button><button onClick={()=>run(()=>exportFile('json'))}>Save</button><button onClick={()=>file.current.click()}>Open</button></>}</div></header>
 
- {!reader&&d.EditorParams.palette&&<nav className="de-palette" aria-label="Shape palette"><span>Drag a shape <br/><small>or click to add</small></span>{[...schema.params.NodeParams.shape.choices,...technicalKinds].map(type=><button key={type} aria-label={'Create '+type} title={'Drag '+type+' onto canvas or container'} draggable={editable} disabled={!editable} onDragStart={e=>{e.dataTransfer.setData('application/x-diagramengine-shape',type);e.dataTransfer.effectAllowed='copy';}} onClick={()=>createNode(type)}><svg viewBox="0 0 36 22" aria-hidden="true">{(contouredStencil(type)||['document','database','subprocess','internal-storage'].includes(type))?<PaletteStencil shape={type}/>: (type==='diamond'||type==='bpmn-gateway')?<polygon points="18,1 35,11 18,21 1,11"/>:(type==='ellipse'||type==='bpmn-start'||type==='bpmn-end')?<ellipse cx="18" cy="11" rx="16" ry="9"/>:<rect x="2" y="2" width="32" height="18" rx={type==='roundrect'?5:1}/>}</svg><span>{elementName(type)}</span></button>)}</nav>}
+ {!reader&&d.EditorParams.palette&&<ShapePalette editable={editable} createNode={createNode}/>}
 
  {!reader&&d.EditorParams.toolbar&&<nav className="de-tools" aria-label="Diagram tools">{editable&&!d.nodes.length&&<button type="button" ref={templateTrigger} onClick={()=>{templateRevision.current=store.getRevision();templateDialog.current?.showModal();}}>Start from template</button>}<select aria-label="New shape" value={shape} onChange={e=>setShape(e.target.value)}><optgroup label="Shapes">{schema.params.NodeParams.shape.choices.map(v=><option key={v} value={v}>{v}</option>)}</optgroup><optgroup label="Technical elements">{technicalKinds.map(v=><option key={v} value={v}>{elementName(v)}</option>)}</optgroup></select><button disabled={!editable} className="de-primary" onClick={()=>createNode(shape)}>Add node</button>
 
