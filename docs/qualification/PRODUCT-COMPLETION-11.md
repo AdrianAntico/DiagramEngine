@@ -449,3 +449,36 @@ Context actions now restore the invoker before running. Edit label still focuses
 - Exercise the exact independently authored diagrams.net and VSDX files in their target applications where available and authorized.
 
 Gates A, B, C, D and G are verified. Gates E, F and H remain externally blocked. Product-Ready 10 and a development freeze remain unqualified.
+
+## Professional Product Completion 12.0
+
+The baseline for this continuation is the published focus restoration at 96c9dfa5, followed by the independently published slide connector change a7db6f50. The following evidence extends the existing gates. Their disposition is unchanged.
+
+| Gate | 12.0 evidence and remaining acceptance |
+| --- | --- |
+| A | The maintained installed R and Python typed lane-transfer regression preserved named ports, topology, signed zero and the adjacent binary64 value. |
+| B | Eight installed Python ELK template families passed, including branching, lanes and nested groups. The pinned pipeline anchor retained its authored geometry and the tested layouts had no sibling overlaps. |
+| C | Repeated keyboard insertion no longer stacks nodes. Six Chrome cases from installed R and Python at 1440, 900 and 390 px retained the original node and verified Undo, Redo and reopen. Add connection defaults to distinct endpoints when there is a choice. Explicit self-loops still work. |
+| D | All twelve installed templates agreed exactly between R and Python. The existing native PowerPoint structure and reconstruction checks passed. |
+| E | The matched blank-canvas workflow below removed one endpoint correction in every run. Existing evidence covers scripted visual and authoring cases. Independent human comparison remains open. |
+| F | A generic Intake to Review process was created in diagrams.net itself and saved as compressed XML. Installed R and Python preserved both shapes, labels, positions, the directed connector and its attachment identities. Chrome edited a label, downloaded native Save, and reopened it and the draw.io export from fresh mounts. Reopening DiagramEngine-generated files in the target app and native VSDX conversion remain open. |
+| G | The matched Chrome run verifies user actions through visible edge and download. It is a small authoring fixture. The earlier 1,000-object memory and sustained-edit evidence remains source-specific. |
+| H | Generated code opens as a native modal with focus inside. Escape and Close return focus to View code. Chrome's accessibility tree exposes the code field and excludes background editing controls while open. The downloaded programs reconstructed the exact diagram with installed R and Python. Full assistive technology, physical-device, independent human and agent comparisons remain open. |
+
+### Matched keyboard workflow
+
+One Chrome workstation at 1440 px, alternating installed Python builds, twelve measured runs per build after two warm-ups per build. Start is the first Add node action. Edge readiness requires a rendered connector and exact endpoint readback. Save ends at a successful browser download. Times include automation and are descriptive for this fixture. The p95 equals the maximum at this sample size.
+
+| Observation | Before distinct default | After distinct default |
+| --- | ---: | ---: |
+| Runs needing an endpoint correction | 12/12 | 0/12 |
+| Visible edge, median / p95 (ms) | 106.5 / 134 | 95.5 / 129 |
+| Through Save, median / p95 (ms) | 173 / 208 | 165.5 / 212 |
+
+### External fixture boundary
+
+The repository contains the unchanged [editor-authored diagrams.net input](../../tests/editor-authored-process.drawio). DiagramEngine accepts the verified default rectangle, diamond and orthogonal connector presentation. HTML-mode labels are accepted only as plain text and rich markup is refused. Native drawing still derives its own route and label appearance. Multiple pages and unsupported styles remain out of scope.
+
+The public [Visio connector fixture](https://github.com/dave-howard/vsdx/blob/6703e6c2c906bea4051f43525ec9af9dcf735c13/tests/test4_connectors.vsdx) opened in diagrams.net, which displayed three pages and rendered three shapes and two connectors on its first page. The VSDX package uses master-based connector instances and page relationships. Its diagrams.net conversion contains opaque compressed stencils and explicit fractional attachments. DiagramEngine's current bounded importer does not support that representation. This independent conversion does not qualify a DiagramEngine VSDX reader or writer, or Microsoft Visio editing.
+
+The five verified gates remain A, B, C, D and G. E, F and H remain open. No long-term freeze is established by this checkpoint.

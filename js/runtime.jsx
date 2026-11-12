@@ -1103,8 +1103,11 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
   const originals=[...new Set(selectedEdges)];
   const original=originals.length===1?d.edges.find(e=>key(e.id)===key(originals[0])):null;
   const useOriginal=original&&!selectedNodes.length;
-  setConnecting({source:key(useOriginal?original.source:selectedNodes[0]??d.nodes[0].id),
-   target:key(useOriginal?original.target:selectedNodes[1]??d.nodes[1]?.id??d.nodes[0].id),
+  const source=useOriginal?original.source:selectedNodes[0]??d.nodes[0].id;
+  const defaultTarget=d.nodes[1]?.id??d.nodes[0].id;
+  const target=useOriginal?original.target:selectedNodes[1]??
+   (key(defaultTarget)===key(source)?d.nodes[0].id:defaultTarget);
+  setConnecting({source:key(source),target:key(target),
    label:'',routing:useOriginal?original.EdgeParams.routing:'curve',
    source_port:useOriginal?original.EdgeParams.source_port:null,target_port:useOriginal?original.EdgeParams.target_port:null,
    originals,replace:false,staged:[],draftChanged:true,error:null,revision:store.getRevision()});
