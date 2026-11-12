@@ -36,7 +36,9 @@
   adjust <- if(g$shape=='roundrect')paste0('<a:avLst><a:gd name="adj" fmla="val ',sprintf('%.0f',round(min(.5,s$radius/min(g$width,g$height))*100000)),'"/></a:avLst>') else '<a:avLst/>'
   props <- paste0(xfrm(x,y,g$width,g$height),'<a:prstGeom prst="',geom,'">',adjust,'</a:prstGeom>',fill(first(s$fill,theme$node),s$opacity),'<a:ln w="',emu(s$border_width),'">',fill(first(s$border_color,theme$accent),s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$border_style]],'"/></a:ln>')
   if(s$shadow)props <- paste0(props,'<a:effectLst><a:outerShdw blurRad="38100" dist="19050" dir="5400000" algn="ctr" rotWithShape="0">',color('#000000',.12*s$opacity),'</a:outerShdw></a:effectLst>')
-  txt <- text(n$label,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),s$font_weight>=600,group,s$opacity)
+  src <- n$ImageParams$src
+  backing <- if(nzchar(src)&&g$shape=='image')first(s$fill,theme$node) else NULL
+  txt <- text(n$label,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),s$font_weight>=600,group,s$opacity,highlight=backing)
   result <- paste0('<p:sp>',nv('sp',id,paste0('DE node ',.de_key(n$id)),.de_json(n$id)),'<p:spPr>',props,'</p:spPr>',txt,'</p:sp>')
   parts <- sections(n)
   if(length(parts)){
@@ -47,7 +49,6 @@
     if(v$y>0)result <- paste0(result,'<p:sp>',nv('sp',nextid(),'DE compartment divider'),'<p:spPr>',xfrm(x,y+v$y,g$width,0),'<a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="',emu(s$border_width),'">',fill(first(s$border_color,theme$accent),s$opacity),'</a:ln></p:spPr></p:sp>')
    }
   }
-  src <- n$ImageParams$src
   if(nzchar(src)&&g$shape=="image"){
    result <- sub(txt,"",result,fixed=TRUE)
    if(!grepl('^data:image/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$',src)).de_fail('PowerPoint images require inline PNG/JPEG; external/other formats are not fetched or silently dropped')

@@ -64,7 +64,9 @@ def export_pptx(d,path):
         adjust='<a:avLst><a:gd name="adj" fmla="val '+str(round(min(.5,s['radius']/min(g['width'],g['height']))*100000))+'"/></a:avLst>' if g['shape']=='roundrect' else '<a:avLst/>'
         props=_xfrm(x,y,g['width'],g['height'])+'<a:prstGeom prst="'+geom+'">'+adjust+'</a:prstGeom>'+_fill(s['fill'] or theme['node'],s['opacity'])+'<a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['border_style']]+'"/></a:ln>'
         if s['shadow']:props+='<a:effectLst><a:outerShdw blurRad="38100" dist="19050" dir="5400000" algn="ctr" rotWithShape="0">'+_color('#000000',.12*s['opacity'])+'</a:outerShdw></a:effectLst>'
-        text=_text(n['label'],s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600,group,s['opacity'])
+        src=n['ImageParams']['src']
+        backing=(s['fill'] or theme['node']) if src and g['shape']=='image' else None
+        text=_text(n['label'],s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600,group,s['opacity'],highlight=backing)
         result='<p:sp>'+_nv('sp',id,name,json.dumps(n['id'],ensure_ascii=True))+'<p:spPr>'+props+'</p:spPr>'+text+'</p:sp>'
         sections=_sections(n)
         if sections:
@@ -75,7 +77,6 @@ def export_pptx(d,path):
                 result+='<p:sp>'+_nv('sp',contentid,'DE '+role+' '+_key(n['id']))+'<p:spPr>'+_xfrm(x,y+top,g['width'],height)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(body,s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600 if role=='header' else False,role!='header',s['opacity'])+'</p:sp>'
                 if top:
                     result+='<p:sp>'+_nv('sp',nextid(),'DE compartment divider')+'<p:spPr>'+_xfrm(x,y+top,g['width'],0)+'<a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'</a:ln></p:spPr></p:sp>'
-        src=n['ImageParams']['src']
         if src and g['shape']=='image':
             result=result.replace(text,'',1)
             match=re.fullmatch(r'data:image/(png|jpeg);base64,([A-Za-z0-9+/]+=*)',src)
