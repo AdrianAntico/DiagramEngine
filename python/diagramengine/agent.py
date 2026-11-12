@@ -156,9 +156,9 @@ def server(workspace):
         return native_call(de.ReorderStep,document,node_id,direction)
 
     @m.tool(structured_output=True)
-    def diagram_remove_step(document: dict, node_id: str|StrictInt)->dict[str,Any]:
+    def diagram_remove_step(document: dict, node_id: str|StrictInt, compact: StrictBool=False)->dict[str,Any]:
         """Remove a linear step and reconnect matching typed endpoints, refusing ambiguous rewires."""
-        return native_call(de.RemoveStep,document,node_id)
+        return native_call(de.RemoveStep,document,node_id,compact=compact)
 
     @m.tool(structured_output=True)
     def diagram_code(document: dict,language: Literal['python','r']='python',mode: Literal['concise','complete']='concise')->dict[str,Any]:

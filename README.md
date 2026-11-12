@@ -312,7 +312,7 @@ Save(moved, "transferred-handoff.json")
 
 </details>
 
-To remove a linear step, select it and choose **Remove step and reconnect**. The same command is available through **Shift+F10**. Both outer ports stay attached and the upstream connection keeps its ID. DiagramEngine refuses branches, type changes, cross-container removals, and conflicting connector captions or metadata. Use explicit edits for those cases.
+To remove a linear step, select it and choose **Remove step and reconnect**. Choose **Remove step and compact lane** from the context menu to close a clear aligned gap in the same edit. The same command is available through **Shift+F10**. Both outer ports stay attached and the upstream connection keeps its ID. DiagramEngine refuses branches, type changes, cross-container removals, and conflicting connector captions or metadata. Use explicit edits for those cases.
 
 ![A linear process after a step is removed and its neighboring nodes are reconnected](docs/images/process-remove-after.png)
 

@@ -235,7 +235,53 @@ export function insertStep(document,connection,step,nextId,inputPort=null,output
  return next;
 }
 
-export function removeStep(document,nodeId){
+function compactRemovedLane(document,source,removed,target){
+ const a=source.NodeParams,b=target.NodeParams,step=removed.NodeParams;
+ const midpoint=(g,axis)=>g[axis]+g[axis==='x'?'width':'height']/2;
+ const axis=midpoint(a,'y')===midpoint(b,'y')?'x':'y',cross=axis==='x'?'y':'x';
+ const size=axis==='x'?'width':'height',crossSize=axis==='x'?'height':'width';
+ const sign=Math.sign(midpoint(b,axis)-midpoint(a,axis)),start=g=>sign>0?g[axis]:-g[axis]-g[size];
+ const aligned=g=>g.parent===a.parent&&g.shape!=='group'&&midpoint(g,cross)===midpoint(a,cross);
+ if(!sign||![a,step,b].every(aligned)||start(step)<start(a)+a[size]||start(b)<start(step)+step[size])
+  fail('Compacting requires a forward, aligned lane in one container');
+ const p=document.LayoutParams,grid=p.snap?p.grid:1;
+ const delta=Math.floor((start(b)-start(a)-a[size]-roomGap)/grid)*grid;
+ if(delta<=0)return document;
+
+ const index=new Map(document.nodes.map(item=>[key(item.id),item])),links=new Map();
+ for(const e of document.edges)for(const id of [e.source,e.target]){
+  const k=key(id),edges=links.get(k);
+  if(edges)edges.push(e);else links.set(k,[e]);
+ }
+ const moved=new Map();
+ let node=target;
+ while(node){
+  const k=key(node.id),g=node.NodeParams,incident=links.get(k)||[];
+  if(incident.some(e=>e.EdgeParams.direction!=='directed'||e.source===e.target)||
+     incident.filter(e=>key(e.target)===k).length!==1){
+   if(node===target)fail('Compacting would move a shared or ambiguous destination');
+   break;
+  }
+  if(moved.has(k)||node===source)fail('Compacting would cross a lane cycle');
+  moved.set(k,{...g,[axis]:g[axis]-sign*delta});
+  const next=incident.filter(e=>key(e.source)===k).map(e=>index.get(key(e.target))).filter(n=>aligned(n.NodeParams));
+  if(next.length>1)fail('Compacting reached an ambiguous aligned branch');
+  if(next.length&&start(next[0].NodeParams)<start(g)+g[size])fail('Compacting reached a backward aligned connection');
+  node=next[0];
+ }
+ const fixed=document.nodes.filter(n=>n.NodeParams.parent===a.parent&&!moved.has(key(n.id))).map(n=>n.NodeParams);
+ const container=a.parent===null?null:index.get(key(a.parent)).NodeParams;
+ for(const [id,g] of moved){
+  const before=index.get(id).NodeParams,low=Math.min(g[axis],before[axis]),high=Math.max(g[axis],before[axis])+g[size];
+  const swept=fixed.some(q=>q[cross]<g[cross]+g[crossSize]&&q[cross]+q[crossSize]>g[cross]&&q[axis]<high&&q[axis]+q[size]>low);
+  if(swept||container&&(g.x<roomGap||g.y<p.header||g.x+g.width+roomGap>container.width||g.y+g.height+roomGap>container.height))
+   fail('Compacting would cross a fixed shape or container boundary');
+ }
+ return validate({...document,nodes:document.nodes.map(n=>moved.has(key(n.id))?{...n,NodeParams:moved.get(key(n.id))}:n)});
+}
+
+export function removeStep(document,nodeId,compact=false){
+ if(typeof compact!=='boolean')fail('compact must be boolean');
  document=validate(document);
  const step=document.nodes.find(node=>node.id===nodeId);
  if(!step)fail('Unknown step identity');
@@ -272,8 +318,9 @@ export function removeStep(document,nodeId){
  const edge={...upstream,target:target.id,label:caption.label,metadata:{...upstream.metadata,...downstream.metadata},
   EdgeParams:{...upstream.EdgeParams,target_port:downstream.EdgeParams.target_port,
    label_offset_x:caption.EdgeParams.label_offset_x,label_offset_y:caption.EdgeParams.label_offset_y}};
- return validate({...document,nodes:document.nodes.filter(node=>node!==step),
+ const next=validate({...document,nodes:document.nodes.filter(node=>node!==step),
   edges:document.edges.filter(item=>item!==downstream).map(item=>item===upstream?edge:item)});
+ return compact?compactRemovedLane(next,source,step,target):next;
 }
 
 export function reorderStep(document,nodeId,direction){

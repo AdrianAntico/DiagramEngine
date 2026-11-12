@@ -450,8 +450,8 @@ MoveStep <- function(document,node_id,connection,make_room=FALSE,node="node",tim
 ReorderStep <- function(document,node_id,direction,node="node",timeout=60) {
  Open(.de_kernel(list(operation="reorderStep",document=Open(document),node_id=node_id,direction=direction),node,timeout))
 }
-RemoveStep <- function(document,node_id,node="node",timeout=60) {
- request <- list(operation="removeStep",document=Open(document),node_id=node_id)
+RemoveStep <- function(document,node_id,node="node",timeout=60,compact=FALSE) {
+ request <- list(operation="removeStep",document=Open(document),node_id=node_id,compact=compact)
  Open(.de_kernel(request,node,timeout))
 }
 Import <- function(path,format=NULL,preserve=TRUE,node="node",timeout=60) {

@@ -22,7 +22,7 @@ try{const request=parseData(readFileSync(0,'utf8'));let value;
  else if(request.operation==='moveSection')value=moveSection(request.document,request.ids,request.parent,request.x,request.y);
  else if(request.operation==='moveStep')value=moveStep(request.document,request.node_id,request.connection,request.make_room);
  else if(request.operation==='reorderStep')value=reorderStep(request.document,request.node_id,request.direction);
- else if(request.operation==='removeStep')value=removeStep(request.document,request.node_id);
+ else if(request.operation==='removeStep')value=removeStep(request.document,request.node_id,request.compact);
  else if(request.operation==='import')value=await importInterchange(request.text,request.format,request.preserve??true);
  else if(request.operation==='export')value=await exportInterchange(request.document,request.format);
  else throw Error('Unknown native operation');process.stdout.write(stringifyData(value));

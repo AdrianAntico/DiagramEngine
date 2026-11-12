@@ -56,6 +56,13 @@ class WaypointsTests(unittest.TestCase):
         self.assertEqual(math.copysign(1.0, point[0]), -1.0)
         self.assertEqual(point[1].hex(), "0x1.0000000000001p+0")
 
+    def test_native_empty_waypoints_cache_rejects_invalid_nonempty_record(self):
+        nodes = [Node(1), Node("1")]
+        native = Diagram(nodes, [Edge("first", 1, "1"), Edge("second", 1, "1")])
+        native["edges"][1]["EdgeParams"]["waypoints"] = [[True, 0]]
+        with self.assertRaisesRegex(ValueError, "points"):
+            Open(native)
+
     def test_validation(self):
         for value in (None, [[True, 2]], [[1]], [[1, float("inf")]], [[1, 1000001]],
                       [[1, 2]] * 65, [[1, 2, 3]], {"x": 1, "y": 2}):

@@ -895,8 +895,8 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
   replacementShapes.includes(selectedShape.NodeParams.shape);
  const canRemoveStep=id=>editable&&d.InteractionParams.connectable&&d.edges.some(edge=>
   edge.source===id||edge.target===id);
- const removeSelectedStep=id=>{
-  api.RemoveStep(id,store.getRevision());
+ const removeSelectedStep=(id,compact=false)=>{
+  api.RemoveStep(id,store.getRevision(),compact);
   store.select();
   setActive({kind:'diagram',key:''});
   api._canvas.focus();
@@ -952,6 +952,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  ]:[]),
  ...(contextMenu.kind==='node'&&canRemoveStep(contextMenu.id)?[
  {label:'Remove step and reconnect',action:()=>contextRun(()=>removeSelectedStep(contextMenu.id))},
+ {label:'Remove step and compact lane',action:()=>contextRun(()=>removeSelectedStep(contextMenu.id,true))},
  {label:'Move to another connection',action:()=>contextRun(()=>beginTransfer(contextMenu.id))},
  {label:'Move step earlier',action:()=>contextRun(()=>moveSelectedStep(contextMenu.id,'earlier'))},
  {label:'Move step later',action:()=>contextRun(()=>moveSelectedStep(contextMenu.id,'later'))}]:[]),
@@ -1302,12 +1303,12 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
   let result;
   flushSync(()=>{result=store.commit(replaceShape(store.get(),nodeId,shape),'change shape');});
   return result;
- },RemoveStep:(nodeId,expectedRevision=null)=>{
+ },RemoveStep:(nodeId,expectedRevision=null,compact=false)=>{
   editable();
   if(!store.get().InteractionParams.connectable)fail('Connection editing is disabled');
   if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');
   let result;
-  flushSync(()=>{result=store.commit(removeStep(store.get(),nodeId),'remove step and reconnect');});
+  flushSync(()=>{result=store.commit(removeStep(store.get(),nodeId,compact),compact?'remove step and compact lane':'remove step and reconnect');});
   return result;
  },InsertStep:(connection,step,nextId,inputPort=null,outputPort=null,expectedRevision=null,makeRoom=false)=>{
   editable();

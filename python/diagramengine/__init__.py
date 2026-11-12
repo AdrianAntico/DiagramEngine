@@ -180,8 +180,12 @@ def _validate_and_measure(d,detach=False):
                 and all(type(item) is type(previous[key]) for key,item in value.items())):
             return
         _record(value,name)
-        if type(value) is dict and all(type(key) is str and type(item) in (str,int,float,bool,type(None))
-                                       for key,item in value.items()):
+        # Only the validated empty waypoint array can join the scalar cache.
+        # Nonempty points always go through the coordinate and type checks.
+        if type(value) is dict and all(
+                type(key) is str and (type(item) in (str,int,float,bool,type(None)) or
+                    (name=='EdgeParams' and key=='waypoints' and type(item) is list and not item))
+                for key,item in value.items()):
             checked_records[name]=value
 
     index={}
@@ -566,7 +570,7 @@ def ReorderStep(document, node_id, direction, node="node", timeout=60):
     return Open(_kernel({'operation':'reorderStep','document':Open(document),
                          'node_id':node_id,'direction':direction},node,timeout))
 
-def RemoveStep(document, node_id, node="node", timeout=60):
+def RemoveStep(document, node_id, node="node", timeout=60, *, compact: bool = False):
     """Remove a linear process step and reconnect its neighbors in one edit.
 
     Refuses ambiguous, cross-container, or type-changing reconnections.
@@ -574,7 +578,7 @@ def RemoveStep(document, node_id, node="node", timeout=60):
     The document is unchanged on refusal. Requires Node.js 18+.
     """
     return Open(_kernel({'operation':'removeStep','document':Open(document),
-                         'node_id':node_id},node,timeout))
+                         'node_id':node_id,'compact':compact},node,timeout))
 
 def Import(path, format=None, preserve=True, node="node", timeout=60):
     """Import a supported literal Mermaid flowchart, directed DOT or uncompressed
