@@ -10,6 +10,6 @@ The Components dialog now exports and inserts named native section files. R, Pyt
 
 ## Resume sequence
 
-1. Extend the verified regional arrangement and aligned room-making paths to resize, removal and complex nested edits, and measure displacement and latency.
+1. Extend the verified regional arrangement, explicit resize and aligned room-making paths to removal and complex nested edits, and measure displacement and latency.
 2. Extend the six verified flowchart stencils into the remaining technical stencil families where complete workflows need them.
 3. Close the remaining export, performance, human, assistive technology and independent evidence in the acceptance matrix. Use target-application observations for editing and export claims.

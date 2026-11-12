@@ -3,13 +3,14 @@ import {readFileSync} from 'node:fs';
 import {webcrypto} from 'node:crypto';
 import {makeTemplate} from './templates';
 import {arrangeGraph} from './layout';
-import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape} from './process-edit';
+import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,resizeNode} from './process-edit';
 import {importInterchange,exportInterchange} from './interchange';
 import {copyFragment,fail,pasteFragment,stringifyData,validate,parseData} from './model';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 try{const request=parseData(readFileSync(0,'utf8'));let value;
  if(request.operation==='arrange')value=await arrangeGraph(validate(request.document),request.ids??null,request.fixed??[],()=>new ELK());
  else if(request.operation==='insertStep')value=insertStep(request.document,request.connection,request.step,request.next_id,request.input_port,request.output_port,request.make_room);
+ else if(request.operation==='resizeNode')value=resizeNode(request.document,request.node_id,request.width,request.height,request.make_room,request.fixed);
  else if(request.operation==='replaceShape')value=replaceShape(request.document,request.node_id,request.shape);
  else if(request.operation==='copySection')value=copyFragment(validate(request.document),request.ids,request.title);
  else if(request.operation==='pasteSection'){

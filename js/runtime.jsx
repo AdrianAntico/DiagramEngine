@@ -16,7 +16,7 @@ import {ReactFlow,ReactFlowProvider,Handle,Position,NodeResizer,Background,Contr
 import {getEdgePosition,getNodesInside,isEdgeVisible} from '@xyflow/system';
 
 import {makeTemplate,templateLabel,templateNames} from './templates';
-import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,replacementShapes,stepEndpoints} from './process-edit';
+import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,replacementShapes,resizeNode,stepEndpoints} from './process-edit';
 import {schema,clone,key,fail,defaults,validate,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,port,portPoint,contouredStencil,labelMeasure,contentSections,connectionContext,code,svg,stencilPaths} from './model';
 
 export {validate,parseJSON,code,svg};
@@ -288,9 +288,18 @@ function Inspector({store,active,setActive}){const state=useSyncExternalStore(st
  }catch(error){store.say(error.message);}};
  const set=(k,v)=>{setDraft({...draft,[k]:v});setDirty(true);};
 
- const apply=()=>{try{if(base!==store.getRevision())fail('Properties changed while editing. Reload before applying.');const document=store.get(),value=clone(draft);let next;value.metadata=parseData(meta);if(!value.metadata||Array.isArray(value.metadata))fail('Metadata is a JSON object');if(!identity.trim())fail('Identity cannot be empty');const newId=idType==='number'?Number(identity):identity;
+ const changesSize=kind==='node'&&(draft.NodeParams.width!==current.NodeParams.width||draft.NodeParams.height!==current.NodeParams.height);
+ const apply=(makeRoom=false)=>{try{if(base!==store.getRevision())fail('Properties changed while editing. Reload before applying.');const document=store.get(),value=clone(draft);let next;value.metadata=parseData(meta);if(!value.metadata||Array.isArray(value.metadata))fail('Metadata is a JSON object');if(!identity.trim())fail('Identity cannot be empty');const newId=idType==='number'?Number(identity):identity;
 
- if(kind==='diagram'){value.id=newId;next=value;}
+ if(makeRoom){
+  const {width,height}=value.NodeParams;
+  if(!changesSize||key(newId)!==key(current.id)||
+     !equalNative({...value.NodeParams,width:current.NodeParams.width,height:current.NodeParams.height},current.NodeParams))
+   fail('Make room changes width and height in place. Apply other geometry separately.');
+  next=resizeNode(document,current.id,width,height,true);
+  const fields=Object.entries(value).filter(([name,v])=>name!=='id'&&name!=='NodeParams'&&!equalNative(v,current[name]));
+  if(fields.length)next=update(next,{target:current.id,kind:'node',...Object.fromEntries(fields)});
+ }else if(kind==='diagram'){value.id=newId;next=value;}
  else if(key(newId)===key(current.id)){
   const fields=Object.entries(value).filter(([name,v])=>name!=='id'&&!equalNative(v,current[name]));
   const patch=Object.fromEntries(fields.map(([name,v])=>[name==='source'||name==='target'?name+'_id':name,v]));
@@ -302,7 +311,7 @@ function Inspector({store,active,setActive}){const state=useSyncExternalStore(st
   next=rename(next,current.id,newId,kind);
  }
 
- store.commit(next,'properties');if(kind==='node')store.select([...new Set([...state.selection.nodes.map(id=>key(id)===key(current.id)?newId:id),newId])],state.selection.edges);else if(kind==='edge')store.select(state.selection.nodes,[...new Set([...state.selection.edges.map(id=>key(id)===key(current.id)?newId:id),newId])]);setDirty(false);setActive({kind,key:kind==='diagram'?'':key(newId)});}catch(e){store.say(e.message);}};
+ store.commit(next,makeRoom?'resize and make room':'properties');if(kind==='node')store.select([...new Set([...state.selection.nodes.map(id=>key(id)===key(current.id)?newId:id),newId])],state.selection.edges);else if(kind==='edge')store.select(state.selection.nodes,[...new Set([...state.selection.edges.map(id=>key(id)===key(current.id)?newId:id),newId])]);setDirty(false);setActive({kind,key:kind==='diagram'?'':key(newId)});}catch(e){store.say(e.message);}};
 
  return <aside className="de-inspector" aria-label="Diagram inspector"><header><strong>{kind==='diagram'?'Diagram':kind==='node'?'Node':'Connection'} properties</strong><button onClick={()=>setActive({kind:'diagram',key:''})}>Diagram</button></header>
 
@@ -324,7 +333,9 @@ function Inspector({store,active,setActive}){const state=useSyncExternalStore(st
 
  <details className="de-param"><summary>Metadata / supplied JSON data</summary><textarea aria-label="Metadata" value={meta} rows={7} onChange={e=>{setMeta(e.target.value);setDirty(true);}}/></details>
 
- <footer className="de-inspector-actions">{dirty&&base!==state.revision&&<p role="alert">Changed externally; reload properties first.</p>}<button className="de-primary" disabled={kind!=='diagram'&&!d.EditorParams.editable} onClick={apply}>Apply properties</button><button onClick={load}>Reload properties</button></footer>
+ <footer className="de-inspector-actions">{dirty&&base!==state.revision&&<p role="alert">Changed externally; reload properties first.</p>}<button className="de-primary" disabled={kind!=='diagram'&&!d.EditorParams.editable} onClick={()=>apply()}>Apply properties</button>
+ {changesSize&&<button disabled={!d.EditorParams.editable} onClick={()=>apply(true)}>Apply size and make room</button>}
+ <button onClick={load}>Reload properties</button></footer>
 
  </aside>;
 
@@ -1018,6 +1029,11 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  api._exportDownload=exportFile;
 
+ api.ResizeNode=(id,width,height,makeRoom=false,fixed=[],expectedRevision=null)=>{
+  if(!(store.snapshot().mode==='author'&&store.get().EditorParams.editable))fail('Editor is read-only');
+  if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');
+  return store.commit(resizeNode(store.get(),id,width,height,makeRoom,fixed),'resize node');
+ };
  api.Fit=fitContent;api.Home=()=>{fitRequest.current++;fitStage.current?.dispose();return api.flow.setViewport(store.get().ViewportParams);};
 
  api.SeparateCaptions=(ids=null)=>{if(!(store.snapshot().mode==='author'&&store.get().EditorParams.editable))fail('Editor is read-only');const result=separateCaptions(store.get(),ids);const applied=store.commit(result.document,'separate captions');store.say('Separated '+result.moved+' captions; '+result.remaining+' unresolved - explicit geometry edit');return{...applied,moved:result.moved,remaining:result.remaining};};

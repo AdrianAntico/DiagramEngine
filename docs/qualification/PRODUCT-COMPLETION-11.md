@@ -118,6 +118,14 @@ All six native flowchart shapes now export using recognized uncompressed draw.io
 
 The hosted diagrams.net editor loaded in local-only lockdown mode. The automatic approval review blocked opening the new fixture in that hosted session because earlier authorization covered a different fixture. The file was not opened there and the session was closed. Neither desktop draw.io nor Visio was found at the checked executable locations. New target-app editability and VSDX remain unqualified.
 
+## Checkpoint 11 - Explicit resize with local room-making
+
+ResizeNode updates width and height while keeping the resized node at its authored position. Explicit room-making uses the same bounded placement helper as selected layout and section relocation. Only newly obstructed siblings are displaced. Fixed siblings, group containment, child clipping and insufficient space are checked before committing. Ordinary resize retains its prior behavior. Editor Properties, R, Python, and MCP share the operation. The MCP shape replacement enum now includes all six native flowchart stencils.
+
+Installed R and Python matched on the four-node witness and retained typed links, two authored waypoints, the fixed peer and exact binary64 data. Chrome used the inspector at 1440 and 900 pixels, measured the actual resized DOM and one shifted peer, and restored both in a single Undo/Redo. MCP verified both resize and stencil replacement. Wider branch-aware resize and removal remain open.
+
+A separate matched test compared the original 59e5a17 baseline to 0477b78 across 25, 60, 100, 250, 500 and 1000 objects using a combined style and width update followed by Undo. Each operation awaited real node fill and width. Each size used 32 samples per source and 1000 used 128. At 1000 objects the edit median / p95 / maximum was 11.6 / 16.0 / 23.2 ms on the baseline and 11.8 / 16.1 / 24.1 ms on the candidate. Candidate post-GC heap was 10.11 to 11.40 MiB in both 64-cycle batches at that size. The measurement excludes compositor presentation, and post-GC snapshots do not establish long-session memory stability. This benchmark does not measure the newly added room-making operation.
+
 ## Remaining implementation and acceptance
 
 1. Add a bounded, persisted manual waypoint representation to the canonical edge model. Verify endpoint attachment and rerouting in the browser, provide keyboard and pointer editing, and qualify SVG and editable PowerPoint before widening its scope.

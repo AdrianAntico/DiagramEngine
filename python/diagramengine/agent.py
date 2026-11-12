@@ -109,7 +109,14 @@ def server(workspace):
         return native_call(de.InsertStep,document,connection,step,next_id,input_port,output_port,make_room=make_room)
 
     @m.tool(structured_output=True)
-    def diagram_replace_shape(document: dict, node_id: str|StrictInt, shape: Literal['rectangle','roundrect','ellipse','diamond','document','database'])->dict[str,Any]:
+    def diagram_resize_node(document: dict, node_id: str|StrictInt, width: StrictFloat|StrictInt,
+                            height: StrictFloat|StrictInt, make_room: StrictBool=False,
+                            fixed: list[str|StrictInt]|None=None)->dict[str,Any]:
+        """Resize in place. With make_room, move only newly obstructed siblings and honor fixed identities."""
+        return native_call(de.ResizeNode,document,node_id,width,height,make_room,fixed or ())
+
+    @m.tool(structured_output=True)
+    def diagram_replace_shape(document: dict, node_id: str|StrictInt, shape: Literal['rectangle','roundrect','ellipse','diamond','document','database','terminator','input-output','subprocess','internal-storage','preparation','off-page'])->dict[str,Any]:
         """Change a basic shape without changing its identity, geometry or connections."""
         return native_call(de.ReplaceShape,document,node_id,shape)
 

@@ -145,6 +145,51 @@ function makeRoomForStep(document,step,source,target,connection){
  return document.nodes.map(node=>moved.has(node.id)?{...node,NodeParams:moved.get(node.id)}:node);
 }
 
+export function resizeNode(document,nodeId,width,height,makeRoom=false,fixed=[]){
+ document=validate(document);
+ if(typeof makeRoom!=='boolean'||!Array.isArray(fixed)||new Set(fixed.map(key)).size!==fixed.length)
+  fail('Supply a boolean make_room and distinct fixed node identities');
+ const node=document.nodes.find(item=>key(item.id)===key(nodeId));
+ if(!node)fail('Unknown node identity');
+ const params={...node.NodeParams,width,height},resized={...node,NodeParams:params};
+ const changed={...document,nodes:document.nodes.map(item=>item===node?resized:item)};
+ const next=validate(changed);
+ if(!makeRoom){
+  if(fixed.length)fail('Fixed siblings apply only when making room');
+  return next;
+ }
+ const p=next.LayoutParams,parent=params.parent,peers=next.nodes.filter(item=>item.NodeParams.parent===parent&&item!==resized);
+ const pinned=new Set(fixed.map(key));
+ if(fixed.some(id=>!peers.some(item=>key(item.id)===key(id))))fail('Choose fixed siblings of the resized node');
+ const container=parent===null?null:next.nodes.find(item=>item.id===parent).NodeParams;
+ const bounds=container?{left:p.padding,top:p.padding+p.header,right:container.width-p.padding,bottom:container.height-p.padding}:{};
+ const fits=(g,b)=>g.x>=(b.left??-Infinity)&&g.y>=(b.top??-Infinity)&&g.x+g.width<=(b.right??Infinity)&&g.y+g.height<=(b.bottom??Infinity);
+ if(!fits(params,bounds))fail('Resized node does not fit in its current container');
+ if(params.shape==='group'){
+  const inside={left:0,top:0,right:width,bottom:height};
+  if(next.nodes.some(item=>item.NodeParams.parent===resized.id&&!fits(item.NodeParams,inside)))
+   fail('Resized group would clip its existing children');
+ }
+ const overlap=(a,b,gap)=>Math.max(0,Math.min(a.x+a.width+gap,b.x+b.width)-Math.max(a.x-gap,b.x))*
+  Math.max(0,Math.min(a.y+a.height+gap,b.y+b.height)-Math.max(a.y-gap,b.y));
+ const affected=peers.filter(item=>{
+  const g=item.NodeParams;
+  return (overlap(params,g,p.gap)>0&&!overlap(node.NodeParams,g,p.gap))||
+   overlap(params,g,0)>overlap(node.NodeParams,g,0);
+ });
+ if(affected.some(item=>pinned.has(key(item.id))))fail('Resizing would move a fixed sibling');
+ if(!affected.length)return next;
+ const moving=new Set(affected.map(item=>key(item.id))),positions=new Map(),obstacles=[params,
+  ...peers.filter(item=>!moving.has(key(item.id))).map(item=>item.NodeParams)];
+ for(const item of affected){
+  const g=item.NodeParams,at=clearBoxPosition(g,obstacles,{...bounds,gap:p.gap,grid:p.snap?p.grid:1});
+  if(!at)fail('No room to resize without moving other shapes or enlarging the group');
+  const placed={...g,...at};obstacles.push(placed);positions.set(key(item.id),placed);
+ }
+ return validate({...next,nodes:next.nodes.map(item=>positions.has(key(item.id))?
+  {...item,NodeParams:positions.get(key(item.id))}:item)});
+}
+
 export const replacementShapes=['rectangle','roundrect','ellipse','diamond','document','database','terminator','input-output','subprocess','internal-storage','preparation','off-page'];
 
 export function replaceShape(document,nodeId,shape){
