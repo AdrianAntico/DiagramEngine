@@ -560,7 +560,19 @@ function AuthoringDialog({label,cancel,onKeyDown,children,className="",initialFo
  },[]);
  return <dialog ref={ref} className={"de-label-overlay de-component-dialog de-authoring-dialog "+className}
   aria-label={label} onCancel={event=>{event.preventDefault();cancel();}}
-  onKeyDown={event=>{event.stopPropagation();onKeyDown?.(event);}}>
+  onKeyDown={event=>{
+   event.stopPropagation();
+   onKeyDown?.(event);
+   if(event.key!=='Tab'||event.defaultPrevented)return;
+   const dialog=event.currentTarget;
+   const stops=[...dialog.querySelectorAll('button,input,textarea,select,a[href],[tabindex]')]
+    .filter(element=>element.tabIndex>=0&&!element.matches(':disabled')&&element.getClientRects().length&&getComputedStyle(element).visibility==='visible');
+   const first=stops[0],last=stops.at(-1),active=dialog.ownerDocument.activeElement;
+   if(!first||(event.shiftKey?active===first:active===last)){
+    event.preventDefault();
+    (event.shiftKey?last:first)?.focus();
+   }
+  }}>
   {children}
  </dialog>;
 }
