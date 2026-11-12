@@ -16,7 +16,7 @@
   return(invisible(TRUE))
  }
  if((is.character(x)||is.logical(x))&&length(x)==1L){if(anyNA(x)).de_fail("Missing values require explicit NULL");return(invisible(TRUE))}
- if(length(x)==1L&&is.numeric(x)&&is.finite(x)&&abs(x)<=9007199254740991)return(invisible(TRUE))
+ if(length(x)==1L&&is.numeric(x)&&is.finite(x))return(invisible(TRUE))
  .de_fail("Use finite JSON metadata; preserve precise values as supplied strings")
 }
 .de_scalar <- function(v,s) {
@@ -273,8 +273,9 @@ Rename <- function(document,target,new_id,kind="node") {
 }
 .de_number <- function(x){
  if(x==0)return(if(1/x == -Inf)"-0.0" else "0")
- if(x==trunc(x))return(sprintf("%.0f",x))
- trimws(formatC(x,digits=17,format="g"))
+ if(abs(x)<=9007199254740991&&x==trunc(x))return(sprintf("%.0f",x))
+ text <- trimws(formatC(x,digits=17,format="g"))
+ if(abs(x)>9007199254740991&&!grepl("[.eE]",text))paste0(text,".0") else text
 }
 .de_json <- function(d){
  # Cache repeated keys/string literals per serialization. Numeric formatting stays
@@ -342,7 +343,17 @@ Save <- function(document,path){writeLines(enc2utf8(.de_json(Open(document))),pa
   d$version <- 6L
  };d
 }
-Open <- function(source){if(is.list(source)){cached <- .de_checked(source);if(!is.null(cached))return(cached);return(.de_validate(.de_upgrade(source)))};if(!is.character(source)||length(source)!=1L||!file.exists(source)).de_fail("Open requires a native value or existing file");.de_validate(.de_upgrade(jsonlite::fromJSON(paste(readLines(source,encoding="UTF-8",warn=FALSE),collapse="\n"),simplifyVector=FALSE)))}
+.de_read_native <- function(path) {
+ text <- paste(readLines(path,encoding="UTF-8",warn=FALSE),collapse="\n")
+ # Skip JSON strings and floating literals when inspecting long integer tokens.
+ integers <- gregexpr('"(?:[^"\\\\]++|\\\\.)*+"(*SKIP)(*F)|(?<![0-9.eE+-])-?[0-9]{16,}(?![0-9.eE])',
+                      text,perl=TRUE,useBytes=TRUE)
+ tokens <- regmatches(text,integers)[[1L]]
+ if(length(tokens)&&any(abs(as.numeric(tokens))>9007199254740991))
+  .de_fail("Use a string for an exact integer outside the safe range")
+ jsonlite::fromJSON(text,simplifyVector=FALSE)
+}
+Open <- function(source){if(is.list(source)){cached <- .de_checked(source);if(!is.null(cached))return(cached);return(.de_validate(.de_upgrade(source)))};if(!is.character(source)||length(source)!=1L||!file.exists(source)).de_fail("Open requires a native value or existing file");.de_validate(.de_upgrade(.de_read_native(source)))}
 .de_literal <- function(v,language) {
  if(is.null(v))return(if(language=="python")"None" else "NULL")
  if(is.list(v)) {

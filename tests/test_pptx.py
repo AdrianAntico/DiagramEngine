@@ -16,6 +16,17 @@ class PowerPoint(unittest.TestCase):
    with ZipFile(f) as z:
     ns={'p':'http://schemas.openxmlformats.org/presentationml/2006/main','a':'http://schemas.openxmlformats.org/drawingml/2006/main'}
     tree=E.fromstring(z.read('ppt/slides/slide1.xml'));payload=json.loads(E.fromstring(z.read('customXml/item1.xml')).text)
+    presentation=E.fromstring(z.read('ppt/presentation.xml'))
+    archive= presentation.find('p:custDataLst/p:custData',ns)
+    rel_namespace='http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+    rid=archive.get('{'+rel_namespace+'}id')
+    rels=E.fromstring(z.read('ppt/_rels/presentation.xml.rels'))
+    self.assertTrue(any(r.get('Id')==rid and r.get('Type')==rel_namespace+'/customXml'
+                        and r.get('Target')=='../customXml/item1.xml' for r in rels))
+    properties=E.fromstring(z.read('customXml/_rels/item1.xml.rels'))
+    self.assertTrue(any(r.get('Type')==rel_namespace+'/customXmlProps'
+                        and r.get('Target')=='itemProps1.xml' for r in properties))
+    self.assertIn('customXml/itemProps1.xml',z.namelist())
     self.assertEqual(payload['document'],d);self.assertEqual(Open(f.with_suffix('.diagram.json')),d);self.assertEqual(len(tree.findall('.//p:cxnSp',ns)),6);self.assertEqual(len(tree.findall('.//p:grpSp',ns)),2)
     groups=[n for n in nodes if n['NodeParams']['shape']=='group']
     self.assertEqual(len(payload['objects']),len(nodes)+len(edges)+len(groups))

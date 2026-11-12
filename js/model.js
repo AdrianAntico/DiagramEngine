@@ -57,14 +57,20 @@ export function parseSnapshot(text,previous=null){
 }
 export function equalNative(a,b){if(Object.is(a,b))return true;if(a===null||b===null||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;const ak=Object.keys(a),bk=Object.keys(b);if(ak.length!==bk.length)return false;for(let i=0;i<ak.length;i++)if(ak[i]!==bk[i]||!equalNative(a[ak[i]],b[bk[i]]))return false;return true;}
 
+function nativeNumber(x){
+ if(Object.is(x,-0))return '-0.0';
+ const text=String(x);
+ return Math.abs(x)>Number.MAX_SAFE_INTEGER&&!/[.e]/.test(text)?text+'.0':text;
+}
+
 // JSON number text must retain IEEE-754 negative zero, including metadata.
 // Validate plain data before walking it; no getter or toJSON execution.
-export function stringifyData(value,space=0){data(value);const step=' '.repeat(Math.min(10,Math.max(0,space)));const encode=(x,depth=0)=>{if(x===null||typeof x!=='object')return typeof x==='number'&&Object.is(x,-0)?'-0.0':JSON.stringify(x);const array=Array.isArray(x),items=array?x.map(v=>encode(v,depth+1)):Object.entries(x).map(([k,v])=>JSON.stringify(k)+(step?': ':':')+encode(v,depth+1));const open=array?'[':'{',close=array?']':'}';return !items.length?open+close:step?open+'\n'+step.repeat(depth+1)+items.join(',\n'+step.repeat(depth+1))+'\n'+step.repeat(depth)+close:open+items.join(',')+close;};return encode(value);}
+export function stringifyData(value,space=0){data(value);const step=' '.repeat(Math.min(10,Math.max(0,space)));const encode=(x,depth=0)=>{if(x===null||typeof x!=='object')return typeof x==='number'?nativeNumber(x):JSON.stringify(x);const array=Array.isArray(x),items=array?x.map(v=>encode(v,depth+1)):Object.entries(x).map(([k,v])=>JSON.stringify(k)+(step?': ':':')+encode(v,depth+1));const open=array?'[':'{',close=array?']':'}';return !items.length?open+close:step?open+'\n'+step.repeat(depth+1)+items.join(',\n'+step.repeat(depth+1))+'\n'+step.repeat(depth)+close:open+items.join(',')+close;};return encode(value);}
 
 export const defaults=name=>Object.fromEntries(Object.entries(schema.params[name]).map(([k,v])=>[k,clone(v.default)]));
 const same=(a,b)=>key(a)===key(b);
 function id(x){if(typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/.test(x))return;if(typeof x==='number'&&Number.isSafeInteger(x))return;fail('Identity must be an ASCII identifier or safe integer');}
-function data(x,depth=0,parsed=false){if(x!==null&&typeof x==='object'&&ownedData.has(x)){if(depth+ownedDepth.get(x)>30)fail('Metadata nesting exceeds 30');return;}if(depth>30)fail('Metadata nesting exceeds 30');if(typeof x==='string'){if(x.includes(String.fromCharCode(0)))fail('NUL text is not portable to R');if(/[\uD800-\uDFFF]/u.test(x))fail('Use well-formed Unicode text');return;}if(x===null||typeof x==='boolean')return;if(typeof x==='number'){if(!Number.isFinite(x)||Math.abs(x)>Number.MAX_SAFE_INTEGER)fail('Use exact strings for out-of-range metadata');return;}if(parsed){if(Array.isArray(x)){for(const value of x)data(value,depth+1,true);}else for(const k of Object.keys(x)){data(k,depth+1,true);data(x[k],depth+1,true);}return;}if(!x||typeof x!=='object'||(!Array.isArray(x)&&![Object.prototype,null].includes(Object.getPrototypeOf(x))))fail('Finite plain JSON data required');if(Object.getOwnPropertySymbols(x).length||Object.values(Object.getOwnPropertyDescriptors(x)).some(v=>v.get||v.set))fail('Accessor and symbol properties are not data-only JSON');if(Array.isArray(x)&&(Object.getPrototypeOf(x)!==Array.prototype||Object.getOwnPropertyNames(x).length!==x.length+1||Object.keys(x).some((k,i)=>k!==String(i))||Object.keys(x).length!==x.length))fail('Use dense plain JSON arrays without custom properties');for(const [k,v]of Object.entries(x)){data(k,depth+1);data(v,depth+1);}}
+function data(x,depth=0,parsed=false){if(x!==null&&typeof x==='object'&&ownedData.has(x)){if(depth+ownedDepth.get(x)>30)fail('Metadata nesting exceeds 30');return;}if(depth>30)fail('Metadata nesting exceeds 30');if(typeof x==='string'){if(x.includes(String.fromCharCode(0)))fail('NUL text is not portable to R');if(/[\uD800-\uDFFF]/u.test(x))fail('Use well-formed Unicode text');return;}if(x===null||typeof x==='boolean')return;if(typeof x==='number'){if(!Number.isFinite(x))fail('Use finite binary64 metadata or exact strings');return;}if(parsed){if(Array.isArray(x)){for(const value of x)data(value,depth+1,true);}else for(const k of Object.keys(x)){data(k,depth+1,true);data(x[k],depth+1,true);}return;}if(!x||typeof x!=='object'||(!Array.isArray(x)&&![Object.prototype,null].includes(Object.getPrototypeOf(x))))fail('Finite plain JSON data required');if(Object.getOwnPropertySymbols(x).length||Object.values(Object.getOwnPropertyDescriptors(x)).some(v=>v.get||v.set))fail('Accessor and symbol properties are not data-only JSON');if(Array.isArray(x)&&(Object.getPrototypeOf(x)!==Array.prototype||Object.getOwnPropertyNames(x).length!==x.length+1||Object.keys(x).some((k,i)=>k!==String(i))||Object.keys(x).length!==x.length))fail('Use dense plain JSON arrays without custom properties');for(const [k,v]of Object.entries(x)){data(k,depth+1);data(v,depth+1);}}
 const parameterFields=Object.fromEntries(Object.entries(schema.params).map(([name,fields])=>[name,Object.entries(fields)]));
 export function record(v,name){const fields=parameterFields[name];if(!v||Array.isArray(v)||Object.keys(v).length!==fields.length)fail('Use complete '+name);
  for(const [k,s]of fields){if(!Object.hasOwn(v,k))fail('Use complete '+name);const x=v[k];if(x===null&&s.nullable)continue;let ok=false;
@@ -102,7 +108,7 @@ function validateDocument(d,parsed){if(d&&ownedDocuments.has(d))return d;data(d,
 export function parseData(text){
  if(typeof text!=='string')fail('Native JSON must be text');
  // JSON.parse validates the grammar and owns all number conversion. This
- // pass only checks object keys, including aliases created by escapes.
+ // pass checks object keys and refuses unsafe bare integer tokens.
  const value=JSON.parse(text),stack=[];
  for(let i=0;i<text.length;i++){
   const code=text.charCodeAt(i);
@@ -115,6 +121,18 @@ export function parseData(text){
     if(frame.keys.has(key))fail('Duplicate JSON key');
     frame.keys.add(key);
    }
+  }else if(code===45||(code>=48&&code<=57)){
+   const start=i;
+   let floating=false;
+   for(i++;i<text.length;i++){
+    const c=text.charCodeAt(i);
+    if(c>=48&&c<=57||c===43||c===45)continue;
+    if(c===46||c===69||c===101){floating=true;continue;}
+    break;
+   }
+   if(!floating&&i-start>=16&&!Number.isSafeInteger(Number(text.slice(start,i))))
+    fail('Use a string for an exact integer outside the safe range');
+   i--;
   }else if(code===123)stack.push({keys:new Set(),key:true});
   else if(code===91)stack.push(null);
   else if(code===125||code===93)stack.pop();
@@ -650,7 +668,7 @@ export function port(n,world,name,role,direction='LR'){
  return {x:world.x+a.x,y:world.y+a.y,position:pos[p.side]};
 }
 function nativeEdgePath(e,source,target,sameNode=false){if(sameNode){const x=source.x,y=source.y;return [`M ${x},${y} C ${x+90},${y-110} ${target.x+90},${target.y+110} ${target.x},${target.y}`,x+90,(y+target.y)/2];}const args={sourceX:source.x,sourceY:source.y,targetX:target.x,targetY:target.y,sourcePosition:source.position,targetPosition:target.position};return (e.EdgeParams.routing==='straight'?getStraightPath:e.EdgeParams.routing==='orthogonal'?getSmoothStepPath:getBezierPath)(args);}
-const literal=(x,lang)=>{if(x===null)return lang==='r'?'NULL':'None';if(typeof x==='boolean')return lang==='r'?(x?'TRUE':'FALSE'):(x?'True':'False');if(typeof x==='string')return lang==='r'?JSON.stringify(x).replace(/[^\x00-\x7f]/gu,c=>{const p=c.codePointAt(0);return String.fromCharCode(92)+(p<=65535?'u'+p.toString(16).padStart(4,'0'):'U'+p.toString(16).padStart(8,'0'));}):JSON.stringify(x);if(typeof x==='number')return Object.is(x,-0)?'-0.0':String(x);if(Array.isArray(x))return (lang==='r'?'list(':'[')+x.map(v=>literal(v,lang)).join(', ')+(lang==='r'?')':']');if(lang==='r'&&!Object.keys(x).length)return 'structure(list(), names=character())';return (lang==='r'?'list(':'{')+Object.entries(x).map(([k,v])=>JSON.stringify(k)+(lang==='r'?' = ':': ')+literal(v,lang)).join(', ')+(lang==='r'?')':'}');};
+const literal=(x,lang)=>{if(x===null)return lang==='r'?'NULL':'None';if(typeof x==='boolean')return lang==='r'?(x?'TRUE':'FALSE'):(x?'True':'False');if(typeof x==='string')return lang==='r'?JSON.stringify(x).replace(/[^\x00-\x7f]/gu,c=>{const p=c.codePointAt(0);return String.fromCharCode(92)+(p<=65535?'u'+p.toString(16).padStart(4,'0'):'U'+p.toString(16).padStart(8,'0'));}):JSON.stringify(x);if(typeof x==='number')return nativeNumber(x);if(Array.isArray(x))return (lang==='r'?'list(':'[')+x.map(v=>literal(v,lang)).join(', ')+(lang==='r'?')':']');if(lang==='r'&&!Object.keys(x).length)return 'structure(list(), names=character())';return (lang==='r'?'list(':'{')+Object.entries(x).map(([k,v])=>JSON.stringify(k)+(lang==='r'?' = ':': ')+literal(v,lang)).join(', ')+(lang==='r'?')':'}');};
 // Derived presentation geometry only: no routing state is persisted in the document.
 const routeTiles=(x,y,right,bottom)=>[Math.floor(x/160),Math.floor(y/160),Math.floor(right/160),Math.floor(bottom/160)];
 const tileCount=([left,top,right,bottom])=>(right-left+1)*(bottom-top+1);

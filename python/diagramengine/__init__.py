@@ -22,8 +22,11 @@ def _data(x,depth=0,detach=False):
     if depth>30:_fail('Metadata nesting exceeds 30')
     kind=type(x)
     if x is None or kind is bool:return x
-    if kind in (int,float):
-        if abs(x)>_LIMIT or not math.isfinite(x):_fail('Use exact strings for nonfinite or out-of-safe-range metadata values')
+    if kind is int:
+        if abs(x)>_LIMIT:_fail('Use a string for an exact integer outside the safe range')
+        return x
+    if kind is float:
+        if not math.isfinite(x):_fail('Use finite binary64 metadata or exact strings')
         return x
     if isinstance(x,str):
         if "\x00" in x:_fail('NUL text is not portable to R')

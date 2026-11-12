@@ -25,3 +25,13 @@ assert.throws(()=>m.parseData({toString(){coercions++;return '{}';}}),/must be t
 assert.equal(coercions,0);
 assert.throws(()=>m.parseData('{"a":'),SyntaxError);
 console.log('Exact native numbers, escaped duplicate keys and text-only parsing PASS');
+
+const extreme=[-0,0,1.0000000000000002,Number.MIN_VALUE,-Number.MIN_VALUE,2**-1022,
+               9007199254740992,1e100,Number.MAX_VALUE,-Number.MAX_VALUE];
+assert.deepEqual(m.parseData(m.stringifyData(extreme)),extreme);
+assert(m.stringifyData(extreme).includes('9007199254740992.0'));
+for(const token of ['9007199254740992','-9007199254740992','9007199254740993','123456789012345678901234567890']){
+ assert.throws(()=>m.parseData('{"metadata":{"v":'+token+'}}'),/exact integer/);
+}
+assert.equal(m.parseData('{"text":"9007199254740993","number":9007199254740992.0}').number,9007199254740992);
+assert.equal(m.parseData('[-1.7976931348623157e+308]')[0],-Number.MAX_VALUE);

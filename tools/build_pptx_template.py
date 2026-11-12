@@ -6,8 +6,10 @@ xml=lambda s:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+s
 rels=lambda entries:xml(f'<Relationships xmlns="{PK}">'+''.join(f'<Relationship Id="{i}" Type="{R}/{t}" Target="{target}"/>' for i,t,target in entries)+'</Relationships>')
 empty='<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>'
 parts={
-'_rels/.rels':rels([('rId1','officeDocument','ppt/presentation.xml'),('rId2','customXml','customXml/item1.xml')]),
-'ppt/_rels/presentation.xml.rels':rels([('rId1','slideMaster','slideMasters/slideMaster1.xml'),('rId2','slide','slides/slide1.xml')]),
+'_rels/.rels':rels([('rId1','officeDocument','ppt/presentation.xml')]),
+'ppt/_rels/presentation.xml.rels':rels([('rId1','slideMaster','slideMasters/slideMaster1.xml'),('rId2','slide','slides/slide1.xml'),('rId3','customXml','../customXml/item1.xml')]),
+'customXml/_rels/item1.xml.rels':rels([('rId1','customXmlProps','itemProps1.xml')]),
+'customXml/itemProps1.xml':xml('<ds:datastoreItem xmlns:ds="http://schemas.openxmlformats.org/officeDocument/2006/customXml" ds:itemID="{DB1B7A20-19A5-50D6-A313-ED448D300CDD}"><ds:schemaRefs><ds:schemaRef ds:uri="https://diagramengine.local/pptx/v1"/></ds:schemaRefs></ds:datastoreItem>'),
 'ppt/slideMasters/_rels/slideMaster1.xml.rels':rels([('rId1','slideLayout','../slideLayouts/slideLayout1.xml'),('rId2','theme','../theme/theme1.xml')]),
 'ppt/slideLayouts/_rels/slideLayout1.xml.rels':rels([('rId1','slideMaster','../slideMasters/slideMaster1.xml')]),
 'ppt/slides/_rels/slide1.xml.rels':rels([('rId1','slideLayout','../slideLayouts/slideLayout1.xml')]),
