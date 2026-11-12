@@ -1,6 +1,6 @@
 import dot from '@dagrejs/graphlib-dot';
 import {XMLParser,XMLValidator} from 'fast-xml-parser';
-import {clone,defaults,newNode,newEdge,stringifyData,validate,parseJSON,key,fail,theme,contentHeader} from './model';
+import {clone,defaults,newNode,newEdge,stringifyData,validate,parseJSON,key,fail,theme,contentHeader,positions,sectionOwner,translateWaypoints} from './model';
 
 const formats=['mermaid','dot','drawio'];
 const clean=s=>String(s).replaceAll('\r\n','\n').trim();
@@ -45,6 +45,35 @@ function parseDrawioXML(text){
  return new XMLParser({htmlEntities:{amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"},ignoreAttributes:false,
   parseTagValue:false,parseAttributeValue:false,trimValues:false,ignoreDeclaration:true}).parse(text);
 }
+const fixedAttachmentFields=['X','Y','Dx','Dy','Perimeter'];
+const fixedAttachmentKeys=['exit','entry'].flatMap(prefix=>fixedAttachmentFields.map(field=>prefix+field));
+function drawioFixedPort(node,id,prefix){
+ if(id===null||node.NodeParams.shape!=='rectangle')return '';
+ const p=node.ports.find(port=>port.id===id);
+ const x=p.side==='left'?0:p.side==='right'?1:p.offset;
+ const y=p.side==='top'?0:p.side==='bottom'?1:p.offset;
+ return prefix+'X='+x+';'+prefix+'Y='+y+';'+prefix+'Perimeter=0;';
+}
+function importDrawioFixedPort(node,style,prefix,id){
+ if(!fixedAttachmentFields.some(field=>Object.hasOwn(style,prefix+field)))return null;
+ if(node?.NodeParams.shape!=='rectangle')fail('Fixed drawio attachment requires a rectangular endpoint');
+ const coordinate=field=>{
+  const raw=style[prefix+field];
+  if(typeof raw!=='string'||!/^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i.test(raw))fail('Missing or invalid '+prefix+field+' attachment coordinate');
+  const value=Number(raw);
+  if(!(value>=0&&value<=1))fail(prefix+field+' must be within the endpoint rectangle');
+  return value;
+ };
+ const x=coordinate('X'),y=coordinate('Y');
+ if(style[prefix+'Perimeter']!=='0'||['Dx','Dy'].some(field=>Object.hasOwn(style,prefix+field)&&
+   !/^[-+]?0(?:\.0+)?$/.test(style[prefix+field])))
+  fail('Fixed drawio attachment requires Perimeter=0 and zero offsets');
+ const side=x===0?'left':x===1?'right':y===0?'top':y===1?'bottom':null;
+ if(side===null)fail('Fixed drawio attachment must lie on the rectangle perimeter');
+ const offset=side==='left'||side==='right'?y:x;
+ node.ports.push({...defaults('Port'),id,side,offset});
+ return id;
+}
 function readDrawioStyle(text,vertex){
  if(text.startsWith(';'))fail('Drawio styles with disabled defaults are unsupported');
  const style=Object.create(null);
@@ -55,7 +84,7 @@ function readDrawioStyle(text,vertex){
   if(Object.hasOwn(style,key))fail('Duplicate drawio style');
   style[key]=value;
  }
- requireKeys(style,['shape','shapeInside','html','whiteSpace','rounded','fillColor','strokeColor','fontColor','fontSize','fontFamily','strokeWidth','dashed','edgeStyle','startArrow','endArrow','fontStyle','boundedLbl','backgroundOutline','size','dx','dy','perimeter','arcSize','flipV','orthogonalLoop','jettySize','defaultLabelBackgroundColor','labelPadding'],'drawio style');
+ requireKeys(style,['shape','shapeInside','html','whiteSpace','rounded','fillColor','strokeColor','fontColor','fontSize','fontFamily','strokeWidth','dashed','edgeStyle','startArrow','endArrow','fontStyle','boundedLbl','backgroundOutline','size','dx','dy','perimeter','arcSize','flipV','orthogonalLoop','jettySize','defaultLabelBackgroundColor','labelPadding',...(!vertex?fixedAttachmentKeys:[])],'drawio style');
  if(Object.hasOwn(style,'shapeInside')&&!(vertex&&style.shape==='rhombus'&&style.shapeInside==='1'))
   fail('Unsupported drawio inside-label style');
  for(const [name,value] of [['orthogonalLoop','1'],['jettySize','auto'],['defaultLabelBackgroundColor','page'],['labelPadding','0 4']])
@@ -189,7 +218,8 @@ export async function exportInterchange(document,format){scope(format);const d=v
  }else{
   const cells=['<mxCell id="0"/>','<mxCell id="1" parent="0"/>'];
   for(const n of d.nodes){const id=ids.get(key(n.id)),g=n.NodeParams,s=n.NodeStyleParams,shape={ellipse:'ellipse',diamond:'rhombus',document:'document',database:'cylinder3',group:'swimlane',note:'note',...drawioFlowchart}[g.shape]||'rectangle',style='shape='+shape+';'+drawioFlowchartGeometry(g)+'html=0;whiteSpace=wrap;rounded='+(g.shape==='roundrect'?1:0)+';fillColor='+(s.fill||t.node)+';strokeColor='+(s.border_color||t.accent)+';fontColor='+(s.color||t.foreground)+';fontSize='+s.font_size+';fontFamily='+(s.font_family||t.font)+';';cells.push('<mxCell id="'+id+'" value="'+xml(visibleLabel(n))+'" vertex="1" parent="'+(g.parent===null?'1':ids.get(key(g.parent)))+'" style="'+xml(style)+'"><mxGeometry x="'+g.x+'" y="'+g.y+'" width="'+g.width+'" height="'+g.height+'" as="geometry"/></mxCell>');}
-  for(const [i,e] of d.edges.entries()){const start=e.EdgeParams.direction==='bidirectional'&&e.EdgeParams.arrowhead!=='none',end=e.EdgeParams.direction!=='undirected'&&e.EdgeParams.arrowhead!=='none',style='html=0;edgeStyle='+(e.EdgeParams.routing==='orthogonal'?'orthogonalEdgeStyle':'none')+';startArrow='+(start?'classic':'none')+';endArrow='+(end?'classic':'none')+';strokeColor='+(e.EdgeStyleParams.color||t.accent)+';';cells.push('<mxCell id="e'+i+'" value="'+xml(e.label)+'" edge="1" parent="1" source="'+ids.get(key(e.source))+'" target="'+ids.get(key(e.target))+'" style="'+xml(style)+'"><mxGeometry relative="1" as="geometry">'+drawioWaypoints(e.EdgeParams.waypoints)+'</mxGeometry></mxCell>');}
+  const byId=new Map(d.nodes.map(node=>[key(node.id),node]));
+  for(const [i,e] of d.edges.entries()){const start=e.EdgeParams.direction==='bidirectional'&&e.EdgeParams.arrowhead!=='none',end=e.EdgeParams.direction!=='undirected'&&e.EdgeParams.arrowhead!=='none',style='html=0;edgeStyle='+(e.EdgeParams.routing==='orthogonal'?'orthogonalEdgeStyle':'none')+';startArrow='+(start?'classic':'none')+';endArrow='+(end?'classic':'none')+';strokeColor='+(e.EdgeStyleParams.color||t.accent)+';'+drawioFixedPort(byId.get(key(e.source)),e.EdgeParams.source_port,'exit')+drawioFixedPort(byId.get(key(e.target)),e.EdgeParams.target_port,'entry');cells.push('<mxCell id="e'+i+'" value="'+xml(e.label)+'" edge="1" parent="1" source="'+ids.get(key(e.source))+'" target="'+ids.get(key(e.target))+'" style="'+xml(style)+'"><mxGeometry relative="1" as="geometry">'+drawioWaypoints(e.EdgeParams.waypoints)+'</mxGeometry></mxCell>');}
   body='<mxfile><diagram id="diagramengine" name="'+xml(d.title)+'"><mxGraphModel><root>'+cells.join('')+'</root></mxGraphModel></diagram></mxfile>';
  }
  const envelope='DiagramEngine-native-v1 '+await digest(body)+' '+encode(stringifyData(d));return format==='drawio'?'<!-- '+envelope+' -->\n'+body:(format==='dot'?'// ':'%% ')+envelope+'\n'+body;
@@ -259,10 +289,24 @@ export async function importInterchange(text,format,preserve=true,inflate=inflat
   }
   if(!model?.root)fail('drawio requires one mxGraphModel page');
   for(const [where,value,child]of [['mxfile',parsed.mxfile,'diagram'],['diagram',diagram,'mxGraphModel'],['mxGraphModel',model,'root']])if(value){if(typeof value!=='object'||Array.isArray(value))fail('Malformed drawio '+where);requireKeys(value,[child,...Object.keys(value).filter(k=>k.startsWith('@_'))],'drawio '+where);const attributes=Object.fromEntries(Object.entries(value).filter(([k])=>k.startsWith('@_')));if(Object.keys(attributes).length){d.metadata.interchange[where]=attributes;}}
-  requireKeys(model.root,['mxCell'],'drawio root');let cells=model.root.mxCell;if(!cells)fail('drawio contains no cells');if(!Array.isArray(cells))cells=[cells];const ids=new Set();for(const c of cells){if(typeof c['@_id']!=='string'||ids.has(c['@_id']))fail('Duplicate or missing drawio identity');ids.add(c['@_id']);}const baseCells=cells.filter(c=>!c['@_vertex']&&!c['@_edge']);for(const c of baseCells){requireKeys(c,['@_id','@_parent'],'drawio base cell');if(!['0','1'].includes(c['@_id']))fail('Multiple drawio layers are unsupported');}const containers=new Set(baseCells.map(c=>c['@_id']));const nodes=new Map();
+  requireKeys(model.root,['mxCell'],'drawio root');let cells=model.root.mxCell;if(!cells)fail('drawio contains no cells');if(!Array.isArray(cells))cells=[cells];const ids=new Set();for(const c of cells){if(typeof c['@_id']!=='string'||ids.has(c['@_id']))fail('Duplicate or missing drawio identity');ids.add(c['@_id']);}const baseCells=cells.filter(c=>!c['@_vertex']&&!c['@_edge']);for(const c of baseCells){requireKeys(c,['@_id','@_parent'],'drawio base cell');if(!['0','1'].includes(c['@_id']))fail('Multiple drawio layers are unsupported');}const containers=new Set(baseCells.map(c=>c['@_id']));const nodes=new Map(),fixed=[],groupedRoutes=[];
   for(const c of cells){if(c['@_vertex']!=='1'&&c['@_edge']!=='1')continue;requireKeys(c,['@_id','@_value','@_vertex','@_edge','@_parent','@_style','@_source','@_target','mxGeometry'],'drawio cell');const vertex=c['@_vertex']==='1',style=readDrawioStyle(c['@_style']||'',vertex),label=readDrawioLabel(c['@_value']||'',style);validateDrawioFlowchartStyle(style,c['@_vertex']==='1');if(Object.hasOwn(style,'boundedLbl')||Object.hasOwn(style,'backgroundOutline')||style.shape==='cylinder3'&&Object.hasOwn(style,'size')){if(c['@_vertex']!=='1'||style.shape!=='cylinder3'||(style.boundedLbl??'1')!=='1'||(style.backgroundOutline??'1')!=='1'||(style.size??'15')!=='15')fail('Unsupported drawio cylinder geometry');}if(style.fontStyle&&style.fontStyle!=='0'&&style.fontStyle!=='1')fail('Only plain or bold drawio fontStyle is supported');if(style.rounded&&!['0','1'].includes(style.rounded))fail('Unsupported drawio rounded style');if(style.whiteSpace&&style.whiteSpace!=='wrap')fail('Unsupported drawio whiteSpace');const g=c.mxGeometry;if(!g||typeof g!=='object')fail('Missing drawio geometry');requireKeys(g,['@_x','@_y','@_width','@_height','@_as','@_relative',...(c['@_edge']==='1'?['Array']:[])],'drawio geometry');
    if(g['@_as']&&g['@_as']!=='geometry')fail('Unsupported drawio geometry role');if(c['@_vertex']==='1'){if(g['@_relative']&&g['@_relative']!=='0')fail('Relative drawio vertex geometry is unsupported');const shape={rectangle:style.rounded==='1'?'roundrect':'rectangle',ellipse:'ellipse',rhombus:'diamond',document:'document',cylinder3:'database',swimlane:'group',note:'note',...flowchartFromDrawio}[style.shape||'rectangle'];if(!shape)fail('Unsupported drawio shape');const n=newNode(c['@_id'],label,num(g['@_x'],'drawio x')??0,num(g['@_y'],'drawio y')??0,shape);if(g['@_width']!==undefined)n.NodeParams.width=num(g['@_width'],'drawio width');if(g['@_height']!==undefined)n.NodeParams.height=num(g['@_height'],'drawio height');const parent=c['@_parent'];n.NodeParams.parent=parent&&!containers.has(parent)?parent:null;for(const [field,target] of [['fillColor','fill'],['strokeColor','border_color'],['fontColor','color'],['fontFamily','font_family']])if(style[field]!==undefined)n.NodeStyleParams[target]=style[field];if(style.fontStyle==='1')n.NodeStyleParams.font_weight=700;if(style.fontSize)n.NodeStyleParams.font_size=num(style.fontSize,'font size');if(style.strokeWidth)n.NodeStyleParams.border_width=num(style.strokeWidth,'stroke width');if(style.dashed==='1')n.NodeStyleParams.border_style='dashed';nodes.set(n.id,n);d.nodes.push(n);
-   }else{if((num(g['@_x'],'edge label x')??0)!==0||(num(g['@_y'],'edge label y')??0)!==0)fail('Relative drawio edge-label positions are unsupported');if(!c['@_source']||!c['@_target'])fail('Unattached drawio edges are unsupported');const e=edge(c['@_id'],c['@_source'],c['@_target'],label);if(style.edgeStyle&&!['none','orthogonalEdgeStyle'].includes(style.edgeStyle))fail('Unsupported drawio route');e.EdgeParams.routing=style.edgeStyle==='orthogonalEdgeStyle'?'orthogonal':'straight';for(const a of ['startArrow','endArrow'])if(Object.hasOwn(style,a)&&!['none','classic','block'].includes(style[a]))fail('Unsupported drawio arrow');const start=(style.startArrow??'none')!=='none',end=(style.endArrow??'classic')!=='none';e.EdgeParams.direction=start&&end?'bidirectional':start||end?'directed':'undirected';if(g.Array!==undefined&&c['@_parent']!=='1')fail('Drawio waypoints require top-level connector geometry');e.EdgeParams.waypoints=readDrawioWaypoints(g.Array);if(start&&!end){[e.source,e.target]=[e.target,e.source];e.EdgeParams.waypoints.reverse();}if(style.strokeColor)e.EdgeStyleParams.color=style.strokeColor;if(style.strokeWidth)e.EdgeStyleParams.width=num(style.strokeWidth,'stroke width');d.edges.push(e);}
+   }else{if((num(g['@_x'],'edge label x')??0)!==0||(num(g['@_y'],'edge label y')??0)!==0)fail('Relative drawio edge-label positions are unsupported');if(!c['@_source']||!c['@_target'])fail('Unattached drawio edges are unsupported');const e=edge(c['@_id'],c['@_source'],c['@_target'],label);if(style.edgeStyle&&!['none','orthogonalEdgeStyle'].includes(style.edgeStyle))fail('Unsupported drawio route');e.EdgeParams.routing=style.edgeStyle==='orthogonalEdgeStyle'?'orthogonal':'straight';for(const a of ['startArrow','endArrow'])if(Object.hasOwn(style,a)&&!['none','classic','block'].includes(style[a]))fail('Unsupported drawio arrow');const start=(style.startArrow??'none')!=='none',end=(style.endArrow??'classic')!=='none';e.EdgeParams.direction=start&&end?'bidirectional':start||end?'directed':'undirected';e.EdgeParams.waypoints=readDrawioWaypoints(g.Array);fixed.push({edge:e,style,reversed:start&&!end});if(start&&!end){[e.source,e.target]=[e.target,e.source];e.EdgeParams.waypoints.reverse();}if(style.strokeColor)e.EdgeStyleParams.color=style.strokeColor;if(style.strokeWidth)e.EdgeStyleParams.width=num(style.strokeWidth,'stroke width');if(e.EdgeParams.waypoints.length&&!containers.has(c['@_parent']))groupedRoutes.push({index:d.edges.length,parent:c['@_parent']});d.edges.push(e);}
+  }
+  for(const [i,{edge:e,style,reversed}] of fixed.entries()){
+   e.EdgeParams.source_port=importDrawioFixedPort(nodes.get(e.source),style,reversed?'entry':'exit','drawio-'+i+'-source');
+   e.EdgeParams.target_port=importDrawioFixedPort(nodes.get(e.target),style,reversed?'exit':'entry','drawio-'+i+'-target');
+  }
+  if(groupedRoutes.length){
+   const world=positions(validate(d));
+   for(const {index,parent} of groupedRoutes){
+    if(nodes.get(parent)?.NodeParams.shape!=='group')fail('Drawio waypoint parent must be a declared group');
+    const e=d.edges[index],owner=sectionOwner(nodes,[parent]);
+    if(owner(e.source)!==parent||owner(e.target)!==parent)fail('Group-local drawio waypoints require two endpoints in that group');
+    const origin=world.get(key(parent));
+    d.edges[index]=translateWaypoints(e,origin.x,origin.y);
+   }
   }
  }
  // External DOT/Mermaid contain topology rather than native positions. Explicitly

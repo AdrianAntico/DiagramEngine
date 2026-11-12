@@ -490,3 +490,28 @@ The VSDX import checkpoint supersedes the earlier absence of a native reader. It
 Installed R and Python produced equal native documents, preserved cached coordinate values and passed exact Save/Open and draw.io companion restoration. The CLI and MCP reused the same reader. Installed Chrome at 1440 and 390 pixels selected pages through a keyboard-focused modal. Refusing a page left the preceding document intact. Label editing preserved the two connections, and Undo, Redo and actual Save downloads reopened exactly. Microsoft PowerPoint rendered both host exports with two attached editable connectors and three editable text objects. The installed Python suite passed 67 tests and eight subtests with one unavailable LibreOffice check. Installed R and Python package bindings matched the source.
 
 Gate F remains open for broader VSDX stencils and Visio target-app editing. The supported native VSDX path is documented under [VSDX import](../TECHNICAL-DIAGRAMMING.md#vsdx-import). The published browser workflow can be replayed with [the browser driver](../../tests/browser_vsdx.js). Its loopback fixture directory contains copies of both upstream files and blank installed exports at candidate/editor-python.html and candidate/editor-r.html.
+
+### diagrams.net fixed ports and grouped routes
+
+The literal round-trip checkpoint adds explicit normalized fixed attachments for rectangular endpoints. It also translates group-local manual waypoints when both connector endpoints belong to the declared group. The original diagrams.net-authored compressed flowchart remains in the tests. A separate real diagrams.net session opened the literal export of the public Visio fixture, edited a label, and re-exported compressed XML. Installed R and Python read the edited label and both exact attachment fractions.
+
+The [grouped target-app export](../../tests/fixtures/drawio) exercises a lane, two rectangular steps, a database stencil, custom colors, two directed arrows and two manual bends. In a network-isolated diagrams.net editor the label changed, and the target moved the internal connector into the group and wrote its bends in local coordinates. Both installed host importers recovered the same native records and exact document coordinates. Installed Chrome at desktop and phone widths rendered the edited file, downloaded native Save, and reopened it from a fresh mount. This closes the tested diagrams.net target-app cycle in Gate F. It does not qualify arbitrary stencils, unsupported glue, Visio edit acceptance, or VSDX output.
+
+### Integrated workflow and performance evidence
+
+The installed R and Python exports of the edited grouped diagram opened in Microsoft PowerPoint with two attached editable connectors, six text objects and one group. Text, fill and group position were edited in PowerPoint while retaining the connector attachments. The full installed Python suite had 67 passes, eight passing subtests and one unavailable LibreOffice check. R package bindings and the twelve-template and typed lane-transfer witness passed.
+
+A separate checker validated native JSON and PowerPoint connector attachment records from two scripted installed MCP tasks. The workflows discovered the Visio page argument, imported both formats, inspected connectors, edited labels, saved, reopened and exported. Twelve measured tool calls took 897 ms in aggregate on one workstation. They had no tool errors or retries in the measured run. This was scripted, with a separate outcome checker.
+
+The existing Chrome session driver replayed the same 25, 60, 100, 250, 500 and 1,000-object documents from the 0a43846 baseline and the integrated source. It measured 32 cycles per source per size after warmups, and a separate sustained run measured 128 cycles per source at 1,000 objects. Each cycle checked exact unaffected values, signed zero, typed routes, native edit/Undo, SVG contents and the installed renderer. Each batch finished with a real Save and reopen.
+
+| Sustained 1,000-object result | Baseline | Integrated |
+| --- | ---: | ---: |
+| Resize median / p95 (ms) | 13.5 / 18.5 | 13.5 / 18.8 |
+| Paste median / p95 (ms) | 64.0 / 80.1 | 65.5 / 102.1 |
+| Paste Undo median / p95 (ms) | 17.9 / 27.9 | 17.6 / 26.9 |
+| Post-collection JS heap delta (MB) | 4.41 | 4.52 |
+
+The candidate had a higher observed paste tail in both the short and sustained runs. The timed path includes renderer settling, and these runs do not isolate a cause. The heap numbers are bounded before/after snapshots. They include retained state and do not establish a leak or a memory ceiling.
+
+Gates A, B, C, D and G retain their earlier verified scope. E and H remain open for independent human and agent tasks, physical devices and full assistive technology. F now includes an actual diagrams.net round trip and a bounded native VSDX import. Unsupported Visio stencils, Visio target-app editing and native VSDX writing remain outside the verified scope. The evidence does not establish Product-Ready 10 or a long-term freeze.

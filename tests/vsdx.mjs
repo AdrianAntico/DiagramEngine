@@ -69,4 +69,38 @@ const e=imported(route,'Page-1').edges[0];
 assert.equal(e.EdgeParams.waypoints.length,2);
 assert.equal(e.EdgeParams.waypoints[0][0],(2.415354251861572+.2)*96);
 assert.deepEqual(e.metadata.visio.localPoints[1],[.2,.25]);
+const external=spawnSync(process.execPath,['inst/assets/kernel.mjs'],{
+ input:JSON.stringify({operation:'export',format:'drawio',document:d}),encoding:'utf8'
+});
+assert.equal(external.status,0,external.stderr);
+const xml=JSON.parse(external.stdout);
+assert.match(xml,/exitX=0\.18181818702742414;exitY=1;exitPerimeter=0;/);
+assert.match(xml,/entryX=0\.8181818129725763;entryY=0;entryPerimeter=0;/);
+const literal=(text,preserve=false)=>spawnSync(process.execPath,['inst/assets/kernel.mjs'],{
+ input:JSON.stringify({operation:'import',format:'drawio',text,preserve}),encoding:'utf8'
+});
+const restored=literal(xml);
+assert.equal(restored.status,0,restored.stderr);
+const l=JSON.parse(restored.stdout);
+assert.deepEqual(l.nodes[1].ports.map(p=>[p.side,p.offset]),[['left',.5],['bottom',.18181818702742414]]);
+assert.deepEqual(l.nodes[2].ports.map(p=>[p.side,p.offset]),[['top',.8181818129725763]]);
+assert.deepEqual(JSON.parse(literal(xml,true).stdout),d);
+const unsupported=literal(xml.replace('exitPerimeter=0;','exitPerimeter=0;exitDx=2;'));
+assert.equal(unsupported.status,1);
+assert.match(unsupported.stderr,/Perimeter=0 and zero offsets/);
+const groupedTarget=readFileSync(new URL('fixtures/drawio/grouped-target-reexport.drawio',import.meta.url),'utf8');
+const targetResult=literal(groupedTarget);
+assert.equal(targetResult.status,0,targetResult.stderr);
+const group=JSON.parse(targetResult.stdout);
+assert.deepEqual(group.nodes.map(n=>[n.label,n.NodeParams.shape,n.NodeParams.parent]),[
+ ['Review lane','group',null],['Intake','rectangle','n0'],['Reviewed','rectangle','n0'],['Archive','database',null]
+]);
+assert.equal(group.nodes[1].NodeStyleParams.fill,'#DFEFF9');
+assert.equal(group.nodes[2].NodeStyleParams.border_color,'#8D571F');
+assert.equal(group.nodes[1].ports[0].offset,.3125);
+assert.equal(group.nodes[2].ports[0].offset,.625);
+assert.deepEqual(group.edges.map(edge=>[edge.source,edge.target,edge.EdgeParams.direction]),[
+ ['n1','n2','directed'],['n2','n3','directed']
+]);
+assert.deepEqual(group.edges[0].EdgeParams.waypoints,[[310,105],[310,271.375]]);
 console.log('VSDX: two public files, distinct pages, cached geometry, editable named attachments, derived groups/styles/waypoints and refusal cases passed.');
