@@ -297,9 +297,9 @@ The editor exposes **Change shape** for a single basic node. `component.ReplaceS
 
 ## MoveStep
 
-`MoveStep(document, node_id, connection, make_room=False, node="node", timeout=60)` reconnects a linear step's original neighbors and moves the same node into a distinct, explicitly chosen directed connection. In R, use `make_room = TRUE` to allow existing aligned room-making at the destination. The move retains node, edge, port and metadata identities where applicable, and keeps all unaffected geometry. The original two connections must have no authored captions, caption offsets, or metadata. A destination caption stays on the upstream segment of the chosen connection. Authored metadata on the destination refuses. Declared destination port types must match the moving step. The existing removal safeguards also apply to the original lane.
+`MoveStep(document, node_id, connection, make_room=False, node="node", timeout=60, *, compact_origin=False)` reconnects a linear step's original neighbors and moves the same node into a distinct, explicitly chosen directed connection. Set `make_room=True` to allow existing aligned room-making at the destination. Set `compact_origin=True` to close the gap in the original aligned lane in the same transaction. In R use TRUE for either option. The move retains node, edge, port and metadata identities where applicable, and keeps all unaffected geometry. The original two connections must have no authored captions, caption offsets, or metadata. A destination caption stays on the upstream segment of the chosen connection. Authored metadata on the destination refuses. Declared destination port types must match the moving step. The existing removal safeguards also apply to the original lane.
 
-The browser exposes the two-stage **Move to another connection** action and `MoveStep(nodeId, connection, expectedRevision, makeRoom)`. The MCP operation is `diagram_move_step`.
+The browser exposes **Move to another connection**, then a **Lane spacing** choice to keep spacing, compact the original lane, make room at the destination, or do both. The mounted method is `MoveStep(nodeId, connection, expectedRevision, makeRoom, compactOrigin)`. The MCP operation is `diagram_move_step`.
 
 ## MoveSection
 

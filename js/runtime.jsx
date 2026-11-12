@@ -981,7 +981,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  };
  const transferCurrent=editable&&transfer?.nodes===d.nodes&&transfer.edges===d.edges&&transfer.layout===d.LayoutParams;
  const rememberTransfer=choice=>setTransfer({...choice,nodes:d.nodes,edges:d.edges,layout:d.LayoutParams});
- const beginTransfer=id=>rememberTransfer({kind:'step',id});
+ const beginTransfer=id=>rememberTransfer({kind:'step',id,spacing:'keep'});
  const beginSectionTransfer=()=>rememberTransfer({kind:'section',ids:selectedNodes.slice()});
  useEffect(()=>{if(transfer&&!transferCurrent)setTransfer(null);},[transfer,transferCurrent]);
  const finishSectionTransfer=id=>{
@@ -992,7 +992,9 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
   api._canvas.focus();
  };
  const finishTransfer=id=>{
-  api.MoveStep(transfer.id,id,store.getRevision());
+  const makeRoom=transfer.spacing==='destination'||transfer.spacing==='both';
+  const compactOrigin=transfer.spacing==='source'||transfer.spacing==='both';
+  api.MoveStep(transfer.id,id,store.getRevision(),makeRoom,compactOrigin);
   store.select([transfer.id]);
   setActive({kind:'node',key:key(transfer.id)});
   setTransfer(null);
@@ -1173,6 +1175,13 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
    {d.nodes.find(n=>n.id===e.source)?.label||String(e.source)} to {d.nodes.find(n=>n.id===e.target)?.label||String(e.target)}{e.label?' / '+e.label:''} ({typeof e.id} {String(e.id)})
   </option>)}
  </select>
+ <select aria-label="Lane spacing" value={transfer.spacing}
+  onChange={event=>setTransfer({...transfer,spacing:event.target.value})}>
+  <option value="keep">Keep current spacing</option>
+  <option value="source">Compact original lane</option>
+  <option value="destination">Make room at destination</option>
+  <option value="both">Compact and make room</option>
+ </select>
  <button disabled={selectedEdges.length!==1||selectedNodes.length!==0} onClick={()=>run(()=>finishTransfer(selectedEdges[0]))}>Move step here</button></>:
  <>
  <select aria-label="Destination group" value={selectedNodes.length===1&&d.nodes.some(n=>n.id===selectedNodes[0]&&n.NodeParams.shape==='group')?key(selectedNodes[0]):''}
@@ -1351,12 +1360,12 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
   let result;
   flushSync(()=>{result=store.commit(moveSection(store.get(),ids,parent,x,y),'move section');});
   return result;
- },MoveStep:(nodeId,connection,expectedRevision=null,makeRoom=false)=>{
+ },MoveStep:(nodeId,connection,expectedRevision=null,makeRoom=false,compactOrigin=false)=>{
   editable();
   if(!store.get().InteractionParams.connectable)fail('Connection editing is disabled');
   if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; select the step again');
   let result;
-  flushSync(()=>{result=store.commit(moveStep(store.get(),nodeId,connection,makeRoom),'move process step');});
+  flushSync(()=>{result=store.commit(moveStep(store.get(),nodeId,connection,makeRoom,compactOrigin),'move process step');});
   return result;
  },LoadTemplate:(name,expectedRevision=null)=>loadTemplate(store,name,expectedRevision),ReorderStep:(nodeId,direction,expectedRevision=null)=>{
   editable();

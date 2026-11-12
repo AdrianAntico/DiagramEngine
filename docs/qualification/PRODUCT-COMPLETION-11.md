@@ -172,6 +172,13 @@ Separate matched Chrome sessions used the same 25- and 1000-object fixtures at t
 
 At 1000 objects the post-GC heap snapshots in both candidate batches were 10.59 to 13.26 MiB, versus approximately 10.38 to 12.98 MiB at baseline. The batches retain authoring history and do not establish leak behavior. The test measures local DOM and frame opportunities, without compositor presentation or a general performance improvement claim.
 
+
+## Checkpoint 16 - Atomic lane transfer with spacing choices
+
+MoveStep can close the gap in its original aligned lane and make room in the destination in the same operation. The editor exposes these choices through Lane spacing. The default keeps existing spacing. The operation reuses the validated removal and insertion paths. A placement refusal leaves the source and destination exact.
+
+The same prepared cross-lane witness kept the original gap on the predecessor with destination room-making. The candidate compacted only the original forward run while preserving the room made in the destination. The off-lane branch retained its typed endpoints, authored waypoints, signed zero and adjacent binary64 value. Installed R, Python and MCP agreed. Chrome used the controls at 1440 and 850 pixels, observed the moved steps and native routes, then verified exact Undo, Redo and downloaded file reopen on the same mounted engine. [Keep the original gap](../images/lane-transfer-gap.png) and [compact the origin](../images/lane-transfer-compact.png).
+
 ## Remaining implementation and acceptance
 
 1. Qualify dense and grouped manual routes in sustained sessions. Extend Office fidelity only where native editability and actual rendering can both be verified.

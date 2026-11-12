@@ -20,7 +20,7 @@ try{const request=parseData(readFileSync(0,'utf8'));let value;
  }
  else if(request.operation==='template')value=makeTemplate(request.name,request.title,request.appearance,request.id);
  else if(request.operation==='moveSection')value=moveSection(request.document,request.ids,request.parent,request.x,request.y);
- else if(request.operation==='moveStep')value=moveStep(request.document,request.node_id,request.connection,request.make_room);
+ else if(request.operation==='moveStep')value=moveStep(request.document,request.node_id,request.connection,request.make_room,request.compact_origin);
  else if(request.operation==='reorderStep')value=reorderStep(request.document,request.node_id,request.direction);
  else if(request.operation==='removeStep')value=removeStep(request.document,request.node_id,request.compact);
  else if(request.operation==='import')value=await importInterchange(request.text,request.format,request.preserve??true);

@@ -19,6 +19,11 @@ The section-routes checkpoint translates manual internal pins with explicitly mo
 
 Current remaining engineering: qualify combined lane transfer, destination room-making and explicit source compaction on one typed branch fixture. Keep authored captions and external pins exact. Continue broader technical stencils and source-specific Office or Visio checks only with supported target applications. Complete human and assistive technology work when those resources are available.
 
+
+The compound-lane-transfer checkpoint combines destination room-making and explicit original-lane compaction through MoveStep and the editor's Lane spacing choice. Native witnesses are tests/compound_transfer.py and tests/compound_transfer.R. Run tests/browser_compound_transfer.js against their installed HTML exports. The refused tight destination is atomic. The cross-lane success retains the external pins and exact signed-zero/ULP data through the browser file cycle. External test receipts are under DiagramEngine-evidence/compound-lane-transfer.
+
+Next verify the direct group-drag counterpart of the section route operation, where an explicit container translation should retain its interior manual route geometry. Measure preview and settlement if the fix touches the hot path. Broader stencil, target application, human and assistive-technology acceptance remain open.
+
 ## Resume sequence
 
 1. Extend the verified regional arrangement, explicit resize and aligned room-making paths to removal and complex nested edits, and measure displacement and latency.

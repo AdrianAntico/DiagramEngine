@@ -560,10 +560,10 @@ def MoveSection(document, ids, parent=None, x=None, y=None, node="node", timeout
     return Open(_kernel({'operation':'moveSection','document':Open(document),'ids':list(ids),
                          'parent':parent,'x':x,'y':y},node,timeout))
 
-def MoveStep(document, node_id, connection, make_room=False, node="node", timeout=60):
-    """Reconnect the old linear path and move its step into a chosen connection."""
+def MoveStep(document, node_id, connection, make_room=False, node="node", timeout=60, *, compact_origin: bool = False):
+    """Move a linear step, optionally closing the gap left in its original lane."""
     return Open(_kernel({'operation':'moveStep','document':Open(document),'node_id':node_id,
-                         'connection':connection,'make_room':make_room},node,timeout))
+                         'connection':connection,'make_room':make_room,'compact_origin':compact_origin},node,timeout))
 
 def ReorderStep(document, node_id, direction, node="node", timeout=60):
     """Swap two adjacent interior steps on a typed linear path."""

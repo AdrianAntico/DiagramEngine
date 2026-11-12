@@ -376,7 +376,7 @@ export function reorderStep(document,nodeId,direction){
   edges:document.edges.map(e=>replacement.get(e)??e)});
 }
 
-export function moveStep(document,nodeId,connection,makeRoom=false){
+export function moveStep(document,nodeId,connection,makeRoom=false,compactOrigin=false){
  document=validate(document);
  const node=document.nodes.find(n=>n.id===nodeId);
  if(!node)fail('Unknown step identity');
@@ -397,7 +397,7 @@ export function moveStep(document,nodeId,connection,makeRoom=false){
               destination.sourcePort,destination.targetPort].map(port=>port?.value_type||null);
  const type=types.find(Boolean);
  if(type&&types.some(t=>t!==type))fail('Move requires matching declared types at all four destination ports');
- const shortened=removeStep(document,nodeId);
+ const shortened=removeStep(document,nodeId,compactOrigin);
  const movable={...node,NodeParams:{...node.NodeParams,x:null,y:null,parent:null}};
  const moved=insertStep(shortened,connection,movable,after.id,input,output,makeRoom);
  const relocated=moved.nodes.at(-1);

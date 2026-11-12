@@ -444,8 +444,9 @@ MoveSection <- function(document,ids,parent=NULL,x=NULL,y=NULL,node="node",timeo
  Open(.de_kernel(list(operation="moveSection",document=Open(document),ids=as.list(ids),
                       parent=parent,x=x,y=y),node,timeout))
 }
-MoveStep <- function(document,node_id,connection,make_room=FALSE,node="node",timeout=60) {
- Open(.de_kernel(list(operation="moveStep",document=Open(document),node_id=node_id,connection=connection,make_room=make_room),node,timeout))
+MoveStep <- function(document,node_id,connection,make_room=FALSE,node="node",timeout=60,compact_origin=FALSE) {
+ Open(.de_kernel(list(operation="moveStep",document=Open(document),node_id=node_id,
+                      connection=connection,make_room=make_room,compact_origin=compact_origin),node,timeout))
 }
 ReorderStep <- function(document,node_id,direction,node="node",timeout=60) {
  Open(.de_kernel(list(operation="reorderStep",document=Open(document),node_id=node_id,direction=direction),node,timeout))

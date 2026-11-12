@@ -145,9 +145,9 @@ def server(workspace):
 
     @m.tool(structured_output=True)
     def diagram_move_step(document: dict, node_id: str|StrictInt, connection: str|StrictInt,
-                          make_room: StrictBool=False)->dict[str,Any]:
-        """Move a linear step to an explicitly chosen compatible connection."""
-        return native_call(de.MoveStep,document,node_id,connection,make_room)
+                          make_room: StrictBool=False, compact_origin: StrictBool=False)->dict[str,Any]:
+        """Move a linear step, with optional origin compaction and destination room-making."""
+        return native_call(de.MoveStep,document,node_id,connection,make_room,compact_origin=compact_origin)
 
     @m.tool(structured_output=True)
     def diagram_reorder_step(document: dict, node_id: str|StrictInt,
