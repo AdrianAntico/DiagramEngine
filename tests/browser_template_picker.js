@@ -18,7 +18,7 @@ async page=>{
   await act(trigger);
   if(!await use.isDisabled())throw Error('Template applies without a choice');
   const names=await select.locator('optgroup').evaluateAll(groups=>groups.flatMap(group=>[...group.children].map(option=>option.value)));
-  if(names.length!==12||new Set(names).size!==12)throw Error('Missing or duplicate template');
+  if(names.length!==14||new Set(names).size!==14)throw Error('Missing or duplicate template');
   for(const name of names){
    await select.selectOption(name);
    await dialog.getByRole('img').evaluate(img=>img.decode());

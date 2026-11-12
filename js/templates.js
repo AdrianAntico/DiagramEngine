@@ -114,31 +114,70 @@ Object.assign(examples,{
          ["plan","Plan delivery",45,72,"roundrect","delivery"],
          ["publish","Publish outcome",755,72,"document","delivery"]],
   links:[["receive","review"],["review","record"],["plan","publish"]]
+ },
+ 'purchase-approval':{
+  title:'Purchase approval across teams',
+  nodes:[
+   ['requester','Requester',24,24,'group',null,1300,176],
+   ['finance','Finance',24,224,'group',null,1300,176],
+   ['procurement','Procurement',24,424,'group',null,1300,176],
+   ['start','Start',33,61,'ellipse','requester',74,74,'bpmn-start'],
+   ['submit','Submit purchase request',146,66,'roundrect','requester',198,66,'bpmn-task'],
+   ['return','Return for revision',835,66,'roundrect','requester',188,66,'bpmn-task'],
+   ['returned','End',1118,62,'ellipse','requester',74,74,'bpmn-end'],
+   ['review','Check budget and policy',370,65,'roundrect','finance',202,70,'bpmn-task'],
+   ['decision','Approve?',620,56,'diamond','finance',160,88,'bpmn-gateway'],
+   ['issue','Issue purchase order',875,65,'roundrect','procurement',208,70,'bpmn-task'],
+   ['issued','End',1168,63,'ellipse','procurement',74,74,'bpmn-end']
+  ],
+  links:[['start','submit'],['submit','review'],['review','decision'],['decision','return','No',{label_offset_y:28}],
+   ['return','returned'],['decision','issue','Yes',{label_offset_y:28}],['issue','issued']]
+ },
+ 'causal-hypothesis':{
+  title:'Causal hypothesis with a confounder',
+  nodes:[
+   ['baseline','Baseline risk',310,30,'rectangle',null,190,68],
+   ['exposure','Treatment exposure',30,245,'rectangle',null,190,68],
+   ['mediator','Intermediate response',310,245,'rectangle',null,190,68],
+   ['outcome','Measured outcome',590,245,'rectangle',null,190,68]
+  ],
+  ports:{
+   baseline:[{id:'to-exposure',side:'bottom',offset:.25,direction:'output'},
+             {id:'to-outcome',side:'bottom',offset:.75,direction:'output'}],
+   exposure:[{id:'baseline',side:'top',direction:'input'}],
+   outcome:[{id:'baseline',side:'top',direction:'input'}]
+  },
+  links:[['baseline','exposure','',{source_port:'to-exposure',target_port:'baseline',routing:'straight'}],
+         ['baseline','outcome','',{source_port:'to-outcome',target_port:'baseline',routing:'straight'}],
+         ['exposure','mediator'],['mediator','outcome']]
  }
 });
 export const templateNames=Object.keys(examples);
 export const templateGroups={
- 'Processes and decisions':['approval','incident','eligibility','release'],
+ 'Processes and decisions':['approval','purchase-approval','incident','eligibility','release'],
  'Teams and handoffs':['onboarding','organization','handoff'],
- 'Data and systems':['pipeline','experiment','service','cloud','dependencies']
+ 'Research and data':['causal-hypothesis','experiment','pipeline'],
+ 'Technical systems':['service','cloud','dependencies']
 };
 export const templateLabel=name=>examples[name].title;
 
 export function makeTemplate(name,title=null,appearance=null,id=null){
  if(typeof name!=='string'||!Object.hasOwn(examples,name))fail('Unknown template; choose '+templateNames.join(', '));
  const example=examples[name];
- const nodes=example.nodes.map(([id,label,x,y,shape='roundrect',parent=null,width=null,height=null])=>{
+ const nodes=example.nodes.map(([id,label,x,y,shape='roundrect',parent=null,width=null,height=null,kind='plain'])=>{
   const n=newNode(id,label,x,y,shape);
   n.NodeParams.parent=parent;
+  n.NodeContentParams.kind=kind;
+  n.ports=(example.ports?.[id]||[]).map(port=>({...defaults('Port'),...port}));
   if(shape==='group')n.NodeParams.width=475;
   if(width!==null)n.NodeParams.width=width;
   if(height!==null)n.NodeParams.height=height;
   return n;
  });
- const edges=example.links.map(([source,target,label=''],index)=>{
+ const edges=example.links.map(([source,target,label='',params={}],index)=>{
   const e=newEdge('flow-'+(index+1),source,target);
   e.label=label;
-  e.EdgeParams.routing='orthogonal';
+  Object.assign(e.EdgeParams,{routing:'orthogonal'},params);
   return e;
  });
  const config=Object.fromEntries(['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']

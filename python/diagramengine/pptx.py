@@ -161,7 +161,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         return x+dx,y+dy,idx,site
     def manual_preset(e):
         params=e['EdgeParams']
-        if params['routing']!='orthogonal' or not params['waypoints']:
+        if params['routing']=='curve' or not params['waypoints']:
             return None
         a,b=endpoint(e,'source'),endpoint(e,'target')
         axis=1 if a[2] in (0,2) else 0
@@ -171,11 +171,16 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         def stub(at,pin):
             distance=min(16,math.hypot(at[0]-pin[0],at[1]-pin[1])/2)
             return tuple(at[i]+directions[at[2]][i]*distance for i in (0,1))
-        pins=[stub(a,params['waypoints'][0]),*map(tuple,params['waypoints']),stub(b,params['waypoints'][-1])]
-        path=[a[:2],pins[0]]
-        for p,q in zip(pins,pins[1:]):
-            path.extend(((q[0],p[1]),q))
-        path.append(b[:2])
+        pins=list(map(tuple,params['waypoints']))
+        if params['routing']=='orthogonal':
+            pins=[stub(a,pins[0]),*pins,stub(b,pins[-1])]
+            path=[a[:2],pins[0]]
+            for p,q in zip(pins,pins[1:]):
+                path.extend(((q[0],p[1]),q))
+            path.append(b[:2])
+        else:
+            # Literal polylines have no generated stubs or elbows.
+            path=[a[:2],*pins,b[:2]]
         corners=[]
         for p in path:
             if corners and p==corners[-1]:
@@ -265,7 +270,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         # maps that axis onto a vertical port. flipH is on when the target is not above
         # the source, which keeps path start on the source site. The opposite pair mapped
         # path start onto the target and path end onto the source.
-        if i1 in (0,2) and g['routing']!='straight':
+        if i1 in (0,2) and (route or g['routing']!='straight'):
             transform=_xfrm(x+(dx-dy)/2,y+(dy-dx)/2,dy,dx,' rot="5400000"'+(' flipH="1"' if y2>=y1 else '')+(' flipV="1"' if x2<x1 else ''))
         else:transform=_xfrm(x,y,dx,dy,(' flipH="1"' if x2<x1 else '')+(' flipV="1"' if y2<y1 else ''))
         preset={'straight':'line','orthogonal':'bentConnector3','curve':'curvedConnector3'}[g['routing']];adjust='<a:avLst/>'

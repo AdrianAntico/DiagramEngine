@@ -76,7 +76,7 @@
   c(xy+delta[1:2],delta[3],site)}
  manual_preset <- function(e){
   g <- e$EdgeParams
-  if(g$routing!='orthogonal'||!length(g$waypoints))return(NULL)
+  if(g$routing=='curve'||!length(g$waypoints))return(NULL)
   a <- endpoint(e,'source');b <- endpoint(e,'target');axis <- if(a[3] %in% c(0,2))2L else 1L
   if(axis!=(if(b[3] %in% c(0,2))2L else 1L)||min(abs(a[1:2]-b[1:2]))<.01)return(NULL)
   distance <- function(p,q)sqrt(sum((p-q)^2))
@@ -85,12 +85,15 @@
    at[1:2]+direction*min(16,distance(at[1:2],pin)/2)
   }
   pins <- lapply(g$waypoints,unlist)
-  interior <- c(list(stub(a,pins[[1]])),pins,list(stub(b,tail(pins,1)[[1]])))
-  path <- list(a[1:2],interior[[1]])
-  for(i in seq_len(length(interior)-1L)){
-   p <- interior[[i]];q <- interior[[i+1L]];path <- c(path,list(c(q[1],p[2]),q))
-  }
-  path <- c(path,list(b[1:2]));corners <- list()
+  if(g$routing=='orthogonal'){
+   interior <- c(list(stub(a,pins[[1]])),pins,list(stub(b,tail(pins,1)[[1]])))
+   path <- list(a[1:2],interior[[1]])
+   for(i in seq_len(length(interior)-1L)){
+    p <- interior[[i]];q <- interior[[i+1L]];path <- c(path,list(c(q[1],p[2]),q))
+   }
+   path <- c(path,list(b[1:2]))
+  }else path <- c(list(a[1:2]),pins,list(b[1:2]))
+  corners <- list()
   for(p in path){
    n <- length(corners)
    if(n&&all(p==corners[[n]]))next
@@ -158,7 +161,7 @@
   extra <- paste0(if(b[1]<a[1])' flipH="1"' else '',if(b[2]<a[2])' flipV="1"' else '')
   # Presets leave along local +x. rot 90 maps that onto a vertical port, and flipH
   # stays on when the target is not above the source so the path starts on the source.
-  transform <- if(a[3] %in% c(0,2)&&g$routing!='straight')xfrm(x+(dx-dy)/2,y+(dy-dx)/2,dy,dx,paste0(' rot="5400000"',if(b[2]>=a[2])' flipH="1"' else '',if(b[1]<a[1])' flipV="1"' else '')) else xfrm(x,y,dx,dy,extra)
+  transform <- if(a[3] %in% c(0,2)&&(!is.null(route)||g$routing!='straight'))xfrm(x+(dx-dy)/2,y+(dy-dx)/2,dy,dx,paste0(' rot="5400000"',if(b[2]>=a[2])' flipH="1"' else '',if(b[1]<a[1])' flipV="1"' else '')) else xfrm(x,y,dx,dy,extra)
   preset <- c(straight='line',orthogonal='bentConnector3',curve='curvedConnector3')[[g$routing]];adjust <- '<a:avLst/>'
   # Backward ports face away from the other shape. Negative adjustments on both ends
   # keep the stroke outside the nodes. Curves need those legs too.

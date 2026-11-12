@@ -16,3 +16,9 @@ On an empty canvas, choose **Start from template** to browse and preview the sta
 | [Release readiness](images/product11-template-release.png) | `release` |
 | [Application dependencies](images/product11-template-dependencies.png) | `dependencies` |
 | [Cross-team handoff](images/product11-template-handoff.png) | `handoff` |
+| [Purchase approval across teams](images/competitive-purchase-approval.png) | `purchase-approval` |
+| [Causal hypothesis with a confounder](images/competitive-causal-hypothesis.png) | `causal-hypothesis` |
+
+The purchase approval uses native lanes, BPMN start/end events, tasks and a gateway with declared Yes and No branches. It is an editable process diagram. The starter does not implement BPMN execution or XML exchange.
+
+The causal hypothesis illustrates four declared directed relationships. Replace the example variables and arrows with your own research assumptions. Template creation and editing perform no causal inference.

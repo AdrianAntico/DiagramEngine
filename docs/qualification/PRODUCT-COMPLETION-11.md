@@ -1,5 +1,7 @@
 # Product Completion 11.0 acceptance matrix
 
+The current [professional workflow comparison](COMPETITIVE-WORKFLOWS.md#current-qualification-policy) defines reproducible acceptance without human recruitment. The records below describe the historical qualification campaigns.
+
 Baseline `f56fd9ab62656b414af5b55c0f1db51838e3ecfd`, tree `13089e8c4e31c26547f5341590ef2799095316a9`.
 
 Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, VERIFIED, BLOCKED ? EXTERNAL DEPENDENCY. VERIFIED requires the entire gate's requested evidence.

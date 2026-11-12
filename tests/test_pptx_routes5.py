@@ -2,7 +2,7 @@ import tempfile, unittest, json
 from pathlib import Path
 from zipfile import ZipFile
 from xml.etree import ElementTree as ET
-from diagramengine import Diagram,Node,Edge,NodeParams,EdgeParams,LayoutParams,Export
+from diagramengine import Diagram,Node,Edge,NodeParams,EdgeParams,LayoutParams,Export,Import
 
 class NativeRoutes(unittest.TestCase):
  def test_backward_routes_preserve_ports_and_source(self):
@@ -30,3 +30,41 @@ class ExtendedNativeRoutes(unittest.TestCase):
      root=ET.fromstring(z.read('ppt/slides/slide1.xml'));a='{http://schemas.openxmlformats.org/drawingml/2006/main}';p='{http://schemas.openxmlformats.org/presentationml/2006/main}';edge=root.find('.//'+p+'cxnSp');geom=edge.find('.//'+a+'prstGeom');self.assertEqual(geom.get('prst'),'bentConnector5')
      sites=(edge.find('.//'+a+'stCxn').get('idx'),edge.find('.//'+a+'endCxn').get('idx'));self.assertEqual(sites,{'LR':('3','1'),'RL':('1','3'),'TB':('2','0'),'BT':('0','2')}[direction])
      values={g.get('name'):int(g.get('fmla').split()[1])for g in geom.findall('.//'+a+'gd')};self.assertLess(values['adj1'],0);self.assertGreater(values['adj3'],100000);self.assertTrue(all(abs(v)<2147483647 for v in values.values()))
+
+ def test_literal_nested_route_uses_native_bend_without_changing_document(self):
+  d=Import(Path(__file__).parent/'fixtures'/'drawio'/'nested-authored.drawio')
+  self.assertEqual(d['edges'][0]['EdgeParams']['routing'],'straight')
+  self.assertEqual(d['edges'][0]['EdgeParams']['waypoints'],[[200,74],[200,175]])
+  with tempfile.TemporaryDirectory() as folder:
+   self.assert_literal_preset(d,Path(folder)/'nested.pptx','bentConnector3',{'adj1':47059},False)
+
+ def test_vertical_literal_route_and_diagonal_fallback(self):
+  nodes=[Node('a',NodeParams=NodeParams(x=20,y=20,width=100,height=80)),
+         Node('b',NodeParams=NodeParams(x=160,y=300,width=100,height=80))]
+  with tempfile.TemporaryDirectory() as folder:
+   for pins,preset,values,rotated in (
+       ([(70,200),(210,200)],'bentConnector3',{'adj1':50000},True),
+       ([(90,200),(210,200)],'line',{},False)):
+    with self.subTest(preset=preset):
+     d=Diagram(nodes,[Edge('e','a','b',EdgeParams=EdgeParams(routing='straight',waypoints=pins))],
+               LayoutParams=LayoutParams(direction='TB'))
+     self.assert_literal_preset(d,Path(folder)/(preset+'.pptx'),preset,values,rotated)
+
+ def assert_literal_preset(self,d,path,preset,values,rotated):
+  original=json.dumps(d,sort_keys=True)
+  Export(d,path)
+  a='{http://schemas.openxmlformats.org/drawingml/2006/main}'
+  p='{http://schemas.openxmlformats.org/presentationml/2006/main}'
+  with ZipFile(path) as z:
+   edge=ET.fromstring(z.read('ppt/slides/slide1.xml')).find('.//'+p+'cxnSp')
+   geom=edge.find('.//'+a+'prstGeom')
+   self.assertEqual(geom.get('prst'),preset)
+   self.assertEqual({g.get('name'):int(g.get('fmla').split()[1]) for g in geom.findall('.//'+a+'gd')},values)
+   self.assertEqual(edge.find('.//'+a+'xfrm').get('rot'),'5400000' if rotated else None)
+   self.assertIsNotNone(edge.find('.//'+a+'stCxn'))
+   self.assertIsNotNone(edge.find('.//'+a+'endCxn'))
+   payload=json.loads(ET.fromstring(z.read('customXml/item1.xml')).text)
+   self.assertEqual(payload['document'],d)
+   mapped=next(record for record in payload['objects'] if record['kind']=='edge')
+   self.assertEqual(mapped['waypointGeometry'],'native-orthogonal' if values else 'companion-only')
+  self.assertEqual(json.dumps(d,sort_keys=True),original)
