@@ -32,7 +32,7 @@ MCP exposes the same constructor as `diagram_document`. Pass native pages from `
 
 Open the HTML and use the **Page** selector to navigate. In author mode, add a blank page, duplicate the active page, rename it, move it earlier or later, or confirm deletion. Page changes retain one mounted editor. Leaving a page captures its edits and resets the editor's page-local Undo and Redo history. Page creation, reordering, and deletion have no document-level Undo.
 
-Use **Save document** and **Open document** for all pages. The existing editor's **Save** and **Open** operate on the active diagram. In R and Python, `Open()` and `Code()` accept the whole document.
+Use **Save document** and **Open document** for all pages. The existing editor's **Save** and **Open** operate on the active diagram. In R and Python, `Open()`, `Code()`, and `Inspect()` accept the whole document. Inspect returns the ordered page identities and detached document. Apply node and edge edits to the individual page.
 
 Use **Print document** to print all pages in order or save a PDF through the browser. One paper size and orientation apply to the print job. Export the document as editable PowerPoint with one widescreen slide per page. Install the existing Python slides extra for this operation, including when calling from R. R uses the installed Python executor selected by DIAGRAMENGINE_PYTHON. Export Mermaid, DOT, draw.io, and BPMN from individual pages.
 

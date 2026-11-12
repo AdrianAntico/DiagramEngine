@@ -259,6 +259,9 @@ def Diagram(nodes=(),edges=(),id=None,title='Untitled diagram',ThemeParams=None,
 def Inspect(document,target=None,kind='node'):
     """Detached native readback; typed identities are not converted into strings."""
     d=Open(document)
+    if d['format']=='DiagramEngineDocument':
+        if target is not None:_fail('Inspect a node or edge on an individual document page')
+        return {'pages':[page['id'] for page in d['pages']],'document':d}
     if target is None:return {'id':d['id'],'nodes':[n['id'] for n in d['nodes']],'edges':[e['id'] for e in d['edges']],'document':d}
     if kind not in ('node','edge'):_fail('kind is node or edge')
     found=next((n for n in d[kind+'s'] if _key(n['id'])==_key(target)),None)
@@ -274,6 +277,7 @@ def Update(document,target=None,kind='node',label=None,title=None,source_id=None
         d,wire_size=_open_and_measure(document)
     else:
         d=Open(document)
+    if d['format']=='DiagramEngineDocument':_fail('Update an individual document page')
     if type(cascade) is not bool:_fail('cascade must be boolean')
     if target is not None:
         if kind not in ('node','edge'):_fail('kind is node or edge')
@@ -330,6 +334,7 @@ def Update(document,target=None,kind='node',label=None,title=None,source_id=None
 def Rename(document,target,new_id,kind='node'):
     """Explicit identity change, updating dependent endpoint/container references atomically."""
     d=Open(document);_id(new_id)
+    if d['format']=='DiagramEngineDocument':_fail('Rename an identity on an individual document page')
     if kind not in ('node','edge'):_fail('kind is node or edge')
     old=next((x for x in d[kind+'s'] if _key(x['id'])==_key(target)),None)
     if old is None:_fail('Unknown target')
@@ -394,12 +399,13 @@ def DiagramDocument(pages, title="Untitled document"):
     """Create an ordered document from native Diagram values with distinct typed IDs."""
     if type(title) is not str or not title.strip():
         _fail("Document title must be nonblank text")
+    _data(title)
     if not isinstance(pages, (list, tuple)) or not pages:
         _fail("A document requires at least one diagram page")
     if any(type(page) is not dict or page.get("format") != "DiagramEngine" for page in pages):
         _fail("Each document page must be a native diagram")
     pages = [Open(page) for page in pages]
-    if len({(type(page["id"]), page["id"]) for page in pages}) != len(pages):
+    if len({_key(page["id"]) for page in pages}) != len(pages):
         _fail("Document page identities must be distinct")
     return {"format": "DiagramEngineDocument", "version": 1, "title": title, "pages": pages}
 

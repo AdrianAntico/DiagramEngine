@@ -1829,6 +1829,7 @@ export function mountDocument(root,payload,{mode='author'}={}){
  let book=read(payload),index=0,editor,opening=0,destroyed=false;
  const make=(tag,text)=>{const node=root.ownerDocument.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
  const bar=make('nav'),heading=make('strong'),field=make('label','Page '),pages=make('select'),status=make('span'),canvas=make('div');
+ canvas.setAttribute('data-de-page','');
  bar.className='de-document-toolbar';
  bar.setAttribute('aria-label','Diagram document');
  status.setAttribute('role','status');
@@ -1870,8 +1871,10 @@ export function mountDocument(root,payload,{mode='author'}={}){
  if(mode==='author'){
   button('Add page',()=>{
    capture();
-   book.pages.splice(index+1,0,{...clone(book.pages[index]),id:uuid('page'),title:'Untitled page',
-    nodes:[],edges:[],metadata:{},ViewportParams:defaults('ViewportParams')});
+   const current=book.pages[index],viewport=defaults('ViewportParams');
+   viewport.zoom=Math.min(current.InteractionParams.max_zoom,Math.max(current.InteractionParams.min_zoom,viewport.zoom));
+   book.pages.splice(index+1,0,{...clone(current),id:uuid('page'),title:'Untitled page',
+    nodes:[],edges:[],metadata:{},ViewportParams:viewport});
    openPage(index+1);
   });
   const confirm=make('dialog'),form=make('form'),prompt=make('label'),name=make('input');

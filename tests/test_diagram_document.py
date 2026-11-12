@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from diagramengine import Code, Diagram, DiagramDocument, Discover, Export, Node, Open, Save, ThemeParams
+from diagramengine import Code, Diagram, DiagramDocument, Discover, Export, Inspect, Node, Open, Save, ThemeParams
 
 
 def test_document_keeps_page_order_identity_and_values(tmp_path):
@@ -14,6 +14,7 @@ def test_document_keeps_page_order_identity_and_values(tmp_path):
     Save(document, path)
     reopened = Open(path)
     assert reopened == document
+    assert Inspect(reopened)["pages"] == [1, "1"]
     assert math.copysign(1, reopened["pages"][0]["nodes"][0]["metadata"]["zero"]) == -1
     output = {}
     exec(Code(reopened), output)
@@ -22,6 +23,8 @@ def test_document_keeps_page_order_identity_and_values(tmp_path):
     assert "DiagramEngineRuntime.mountDocument(" in (tmp_path / "book.html").read_text(encoding="utf8")
     with pytest.raises(ValueError, match="distinct"):
         DiagramDocument([first, first])
+    with pytest.raises(ValueError, match="distinct"):
+        DiagramDocument([first, Diagram([], id=1.0)])
     with pytest.raises(ValueError, match="at least one"):
         DiagramDocument([])
     with pytest.raises(ValueError, match="individual document page"):

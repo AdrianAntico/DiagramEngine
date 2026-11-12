@@ -208,6 +208,10 @@ Diagram <- function(nodes=list(),edges=list(),id=NULL,title="Untitled diagram",T
 }
 Inspect <- function(document,target=NULL,kind="node") {
  d <- Open(document)
+ if(identical(d$format,"DiagramEngineDocument")){
+  if(!is.null(target)).de_fail("Inspect a node or edge on an individual document page")
+  return(list(pages=lapply(d$pages,function(page)page$id),document=d))
+ }
  if(is.null(target))return(list(id=d$id,nodes=lapply(d$nodes,function(n)n$id),edges=lapply(d$edges,function(n)n$id),document=d))
  if(!kind %in% c("node","edge")).de_fail("kind is node or edge")
  x <- Filter(function(n)identical(.de_key(n$id),.de_key(target)),d[[paste0(kind,"s")]])
@@ -216,6 +220,7 @@ Inspect <- function(document,target=NULL,kind="node") {
 }
 Update <- function(document,target=NULL,kind="node",label=NULL,title=NULL,source_id=NULL,target_id=NULL,NodeParams=NULL,NodeStyleParams=NULL,ImageParams=NULL,NodeContentParams=NULL,ports=NULL,EdgeParams=NULL,EdgeStyleParams=NULL,metadata=NULL,nodes=NULL,edges=NULL,remove_nodes=list(),remove_edges=list(),cascade=FALSE,ThemeParams=NULL,LayoutParams=NULL,EditorParams=NULL,InteractionParams=NULL,ViewportParams=NULL,BpmnParams=NULL) {
  d <- Open(document);before <- d
+ if(identical(d$format,"DiagramEngineDocument")).de_fail("Update an individual document page")
  configs <- list(NodeParams=NodeParams,NodeStyleParams=NodeStyleParams,ImageParams=ImageParams,NodeContentParams=NodeContentParams,EdgeParams=EdgeParams,EdgeStyleParams=EdgeStyleParams)
  global <- list(ThemeParams=ThemeParams,LayoutParams=LayoutParams,EditorParams=EditorParams,InteractionParams=InteractionParams,ViewportParams=ViewportParams)
  if(!is.logical(cascade)||length(cascade)!=1L||is.na(cascade)).de_fail("cascade must be boolean")
@@ -262,7 +267,7 @@ Update <- function(document,target=NULL,kind="node",label=NULL,title=NULL,source
  .de_validate(.de_positions(d,before))
 }
 Rename <- function(document,target,new_id,kind="node") {
- d <- Open(document);.de_id(new_id);if(!kind %in% c("node","edge")).de_fail("kind is node or edge")
+ d <- Open(document);.de_id(new_id);if(identical(d$format,"DiagramEngineDocument")).de_fail("Rename an identity on an individual document page");if(!kind %in% c("node","edge")).de_fail("kind is node or edge")
  i <- which(vapply(d[[paste0(kind,"s")]],function(n)identical(.de_key(n$id),.de_key(target)),logical(1)));if(!length(i)).de_fail("Unknown target")
  d[[paste0(kind,"s")]][[i]]$id <- new_id
  if(kind=="node") {
