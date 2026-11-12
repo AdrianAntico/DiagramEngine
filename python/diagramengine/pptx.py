@@ -69,13 +69,13 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         return str(round(x*9525 if scale==1 else x*scale*9525))
     def _xfrm(x,y,w,h,extra=''):
         return '<a:xfrm'+extra+'><a:off x="'+_emu(x)+'" y="'+_emu(y)+'"/><a:ext cx="'+_emu(w)+'" cy="'+_emu(h)+'"/></a:xfrm>'
-    def _text(label,size,font,color,bold=False,group=False,opacity=1):
-        if scale==1:return base_text(label,size,font,color,bold,group,opacity)
+    def _text(label,size,font,color,bold=False,group=False,opacity=1,highlight=None):
+        if scale==1:return base_text(label,size,font,color,bold,group,opacity,highlight=highlight)
         shown=size*scale
         if round(shown*75)<100:
             shown=100/75
             while round(shown*75)<100:shown+=1e-6
-        return base_text(label,shown,font,color,bold,group,opacity)
+        return base_text(label,shown,font,color,bold,group,opacity,highlight=highlight)
     def nm(kind,ident=None,role=None):
         if naming=='legacy':
             if kind=='content':return 'DE '+role+' '+_key(ident)
