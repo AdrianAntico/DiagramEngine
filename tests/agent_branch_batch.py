@@ -13,7 +13,11 @@ async def check(root):
     cfg=StdioServerParameters(command=sys.executable,
         args=["-m","diagramengine","--workspace",str(root),"mcp"],env=dict(os.environ))
     async with Client(cfg) as client:
-        args={"document":original,"edges":expected["edges"],"remove_edges":["direct"]}
+        original_ids={edge["id"] for edge in original["edges"]}
+        expected_ids={edge["id"] for edge in expected["edges"]}
+        args={"document":original,
+              "edges":[edge for edge in expected["edges"] if edge["id"] not in original_ids],
+              "remove_edges":[edge["id"] for edge in original["edges"] if edge["id"] not in expected_ids]}
         applied=await client.call_tool("diagram_update",args)
         assert not applied.is_error and applied.structured_content==expected
         assert math.copysign(1,applied.structured_content["metadata"]["signed"])==-1

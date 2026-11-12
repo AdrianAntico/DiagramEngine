@@ -58,6 +58,8 @@ The contained-labels checkpoint grows only containing ancestors when the explici
 
 The caption-layer checkpoint uses the same React Flow elevation for the editable caption and native stroke. The new nonadjacent process witness verifies common automatic label placement in both installed hosts and the browser, with the authored off-lane route intact. Run tests/browser_caption_layer.js, tests/nonadjacent_fixture.py, tests/nonadjacent_fixture.R and tests/browser_nonadjacent.js. Prior automatic placement put the caption next to another connection, even after initial parity. The final source-specific results, first failures and nearby placement probes are in DiagramEngine-evidence/caption-layer.
 
+The multiple-connections checkpoint completes explicit branch and swimlane editing for Gate A. Run tests/multiple_replacements_fixture.py, tests/multiple_replacements_fixture.R, tests/agent_branch_batch.py and tests/browser_multiple_replacements.js for the typed batch. The separate cross-branch fixture and browser test verify default placement and explicit destination room-making with a shared merge. Single-connection behavior also passed. Local receipts and screenshots are in DiagramEngine-evidence/multiple-connections.
+
 ## Resume sequence
 
 1. Extend the verified regional arrangement, explicit resize and aligned room-making paths to removal and complex nested edits, and measure displacement and latency.

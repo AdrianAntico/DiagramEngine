@@ -16,7 +16,7 @@ The live renderer uses its measured handle positions; SVG uses canonical geometr
 
 ## Stage a process split or join
 
-To replace a direct link with parallel paths, select the original connection, open **Add connection**, and choose **Replace selected connection**. Pick the source, target, named ports and routing for each relationship. **Stage connection** adds the relationship to the visible list without editing the diagram. Review or remove staged items, then choose **Create staged connections** to apply the complete set. The replacement checkbox is optional when adding branches to existing paths. One Undo restores the original graph.
+To replace a direct link with parallel paths, select the original connections, open **Add connection**, and choose **Replace selected connection** or **Replace selected connections**. The dialog lists the selected typed identities. Pick the source, target, named ports and routing for each relationship. **Stage connection** adds the relationship to the visible list without editing the diagram. Review or remove staged items, then choose **Create staged connections** to apply the complete set. The replacement checkbox is optional when adding branches to existing paths. One Undo restores the original graph.
 
 In R and Python, construct the supplied edges with `Edge()` and pass them to `Update(document, edges=...)`. Pass the original connector ID through `remove_edges` when replacing it. The final graph is checked as a whole for identities, endpoint compatibility and port capacity. MCP exposes both parameters on `diagram_update`. [Python witness](../tests/branch_batch_fixture.py), [R witness](../tests/branch_batch_fixture.R), and [Chrome workflow](../tests/browser_branch_batch.js).
 

@@ -886,13 +886,16 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
 
  const stagedConnections=connecting?.staged;
- const replacingConnection=connecting?.replace?connecting.original:null;
- const plannedRules=useMemo(()=>stagedConnections?.length||replacingConnection!==null?
-  connectionContext({...d,edges:[...d.edges.filter(e=>replacingConnection===null||key(e.id)!==key(replacingConnection)),...(stagedConnections??[])]}):null,
-  [d,stagedConnections,replacingConnection]);
+ const originals=connecting?.originals;
+ const originalKeys=useMemo(()=>new Set((originals??[]).map(key)),[originals]);
+ const replacingConnections=connecting?.replace?originalKeys:null;
+ const originalConnections=useMemo(()=>originalKeys.size?d.edges.filter(e=>originalKeys.has(key(e.id))):[],[d.edges,originalKeys]);
+ const replacementLabel=originalConnections.length===1?'Replace selected connection':'Replace selected connections';
+ const plannedRules=useMemo(()=>stagedConnections?.length||replacingConnections?.size?
+  connectionContext({...d,edges:[...d.edges.filter(e=>!replacingConnections?.has(key(e.id))),...(stagedConnections??[])]}):null,
+  [d,stagedConnections,replacingConnections]);
  const staleConnection=connecting&&connecting.revision!==state.revision;
  const connectionDraftActive=connecting&&(!stagedConnections?.length||connecting.draftChanged);
- const originalConnection=connecting?.original==null?null:d.edges.find(e=>key(e.id)===key(connecting.original));
  const connectionProblem=connecting?(staleConnection?'Diagram changed; reopen connection dialog':connectionDraftActive?connectionError({
   source:connecting.source,target:connecting.target,sourceHandle:connecting.source_port?'p-'+connecting.source_port:'p-__source',
   targetHandle:connecting.target_port?'p-'+connecting.target_port:'p-__target'},null,plannedRules):null):null;
@@ -1007,13 +1010,14 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
   });
  };
  const beginConnection=()=>{
-  const original=selectedEdges.length===1?d.edges.find(e=>key(e.id)===key(selectedEdges[0])):null;
+  const originals=[...new Set(selectedEdges)];
+  const original=originals.length===1?d.edges.find(e=>key(e.id)===key(originals[0])):null;
   const useOriginal=original&&!selectedNodes.length;
   setConnecting({source:key(useOriginal?original.source:selectedNodes[0]??d.nodes[0].id),
    target:key(useOriginal?original.target:selectedNodes[1]??d.nodes[1]?.id??d.nodes[0].id),
    label:'',routing:useOriginal?original.EdgeParams.routing:'curve',
    source_port:useOriginal?original.EdgeParams.source_port:null,target_port:useOriginal?original.EdgeParams.target_port:null,
-   original:original?.id??null,replace:false,staged:[],draftChanged:true,error:null,revision:store.getRevision()});
+   originals,replace:false,staged:[],draftChanged:true,error:null,revision:store.getRevision()});
  };
  const changeConnection=values=>setConnecting({...connecting,...values,draftChanged:true,error:null});
  const finishConnections=stage=>{
@@ -1030,14 +1034,14 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
     edge.EdgeParams.routing=routing;
     additions=[...staged,edge];
    }
-   const next={...current,edges:[...current.edges.filter(e=>replacingConnection===null||key(e.id)!==key(replacingConnection)),...additions]};
+   const next={...current,edges:[...current.edges.filter(e=>!replacingConnections?.has(key(e.id))),...additions]};
    if(stage){
     validate(next);
     setConnecting({...connecting,staged:additions,label:'',draftChanged:false,error:null});
     requestAnimationFrame(()=>connectionTarget.current?.focus({preventScroll:true}));
     return;
    }
-   store.commit(next,additions.length===1&&replacingConnection===null?'create connection':'edit process connections');
+   store.commit(next,additions.length===1&&!replacingConnections?.size?'create connection':'edit process connections');
    store.select([],additions.map(e=>e.id));
    setActive(additions.length===1?{kind:'edge',key:key(additions[0].id)}:{kind:'diagram',key:''});
    closeConnection();
@@ -1370,7 +1374,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  {!reader&&contextMenu&&<ContextActions at={contextMenu} items={contextItems} onClose={closeContext}/>}
  {!reader&&connecting&&<AuthoringDialog label="Create connection" cancel={closeConnection}><header><strong>Create a declared connection</strong></header><div className="de-authoring-fields">{['source','target'].map(role=>{const n=d.nodes.find(n=>key(n.id)===connecting[role]);return <React.Fragment key={role}><label className="de-field de-connection-endpoint"><span>{role==='source'?'Source':'Target'}</span><select ref={role==='target'?connectionTarget:null} autoFocus={role==='source'} aria-label={'Connection '+role} value={connecting[role]} onChange={e=>changeConnection({[role]:e.target.value,[role+'_port']:null})}>{d.nodes.map(n=><option key={key(n.id)} value={key(n.id)}>{n.label||String(n.id)} / {typeof n.id} {String(n.id)}</option>)}</select></label><label className="de-field"><span>{role==='source'?'Source port':'Target port'}</span><select aria-label={'Connection '+role+' port'} value={connecting[role+'_port']??''} onChange={e=>changeConnection({[role+'_port']:e.target.value||null})}><option value="">Node connection (untyped)</option>{n?.ports.filter(p=>p.direction!==(role==='source'?'input':'output')).map(p=><option key={p.id} value={p.id}>{p.label||p.id}{p.value_type?' : '+p.value_type:''}{p.max_connections!==null?' / max '+p.max_connections:''}</option>)}</select></label></React.Fragment>;})}<label className="de-field"><span>Label</span><input aria-label="Connection label" value={connecting.label} onChange={e=>changeConnection({label:e.target.value})}/></label><label className="de-field"><span>Routing</span><select aria-label="Connection routing" value={connecting.routing} onChange={e=>changeConnection({routing:e.target.value})}>{schema.params.EdgeParams.routing.choices.map(r=><option key={r}>{r}</option>)}</select></label><p>Named port types must match when both are declared. Stage each connection to apply a branch or join as one edit.</p>
- {originalConnection&&<label className="de-field"><span>Replace selected connection<br/><small>{originalConnection.label||nodeIdentity(originalConnection.id)}</small></span><input type="checkbox" aria-label="Replace selected connection" checked={connecting.replace} onChange={e=>setConnecting({...connecting,replace:e.target.checked,error:null})}/></label>}
+  {originalConnections.length>0&&<label className="de-field"><span>{replacementLabel}<br/><small>{originalConnections.map(e=>(e.label?e.label+' / ':'')+typeof e.id+' '+String(e.id)).join(', ')}</small></span><input type="checkbox" aria-label={replacementLabel} checked={connecting.replace} onChange={e=>setConnecting({...connecting,replace:e.target.checked,error:null})}/></label>}
  {stagedConnections.length>0&&<ol aria-label="Staged connections">{stagedConnections.map((edge,index)=>{
   const from=d.nodes.find(n=>key(n.id)===key(edge.source)),to=d.nodes.find(n=>key(n.id)===key(edge.target));
   return <li key={key(edge.id)}><span>{from?.label||nodeIdentity(edge.source)} to {to?.label||nodeIdentity(edge.target)}{edge.label?' / '+edge.label:''}</span>{' '}
