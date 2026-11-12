@@ -180,17 +180,30 @@
   if(nzchar(e$label)){rect <- caption(e);labelid <- nextid();mapping[[length(mapping)+1L]] <<- list(kind='edge-label',id=e$id,object=labelid);result <- paste0(result,'<p:sp>',nv('sp',labelid,paste0('DE edge label ',.de_key(e$id))),'<p:spPr>',xfrm(rect[1]-origin[1],rect[2]-origin[2],rect[3],rect[4]),'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>',text(e$label,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),opacity=s$opacity,highlight=theme$node),'</p:sp>')}
   result
  }
- contents <- function(parent=NULL){origin <- if(is.null(parent))c(minx,miny) else world[[parent]];result <- '';children <- Filter(function(n)identical(if(is.null(n$NodeParams$parent))NULL else .de_key(n$NodeParams$parent),parent),d$nodes)
-  children <- children[order(vapply(children,function(n)n$NodeParams$z_index,numeric(1)))]
-  for(n in children){k <- .de_key(n$id);g <- n$NodeParams;xy <- position(n)-origin;mapping[[length(mapping)+1L]] <<- list(kind='node',id=n$id,object=ids[[k]])
+ # Typed keys always have a type prefix. Use a distinct key for slide-level objects.
+ root <- "slide-root"
+ ns <- d$nodes[order(vapply(d$nodes,function(n)n$NodeParams$z_index,numeric(1)))]
+ es <- d$edges[order(vapply(d$edges,function(e)e$EdgeParams$z_index,numeric(1)))]
+ children_by_parent <- split(ns,vapply(ns,function(n){
+  parent <- n$NodeParams$parent
+  if(is.null(parent))root else .de_key(parent)
+ },character(1)))
+ edges_by_parent <- split(es,vapply(es,function(e)first(edgeparent(e),root),character(1)))
+ contents <- function(parent=root){
+  origin <- if(identical(parent,root))c(minx,miny) else world[[parent]]
+  children <- children_by_parent[[parent]];edges <- edges_by_parent[[parent]]
+  result <- character(length(children)+length(edges))
+  for(i in seq_along(children)){
+   n <- children[[i]];k <- .de_key(n$id);g <- n$NodeParams;xy <- position(n)-origin
+   mapping[[length(mapping)+1L]] <<- list(kind='node',id=n$id,object=ids[[k]])
    if(g$shape=='group'||length(sections(n))){
     container <- nextid();mapping[[length(mapping)+1L]] <<- list(kind=if(g$shape=='group')'group' else 'content-group',id=n$id,object=container)
     xf <- paste0('<a:xfrm><a:off x="',emu(xy[1]),'" y="',emu(xy[2]),'"/><a:ext cx="',emu(g$width),'" cy="',emu(g$height),'"/><a:chOff x="0" y="0"/><a:chExt cx="',emu(g$width),'" cy="',emu(g$height),'"/></a:xfrm>')
-    result <- paste0(result,'<p:grpSp>',nv('grpSp',container,paste0('DE group ',k)),'<p:grpSpPr>',xf,'</p:grpSpPr>',shape(n,0,0,ids[[k]],g$shape=='group'),if(g$shape=='group')contents(k) else '','</p:grpSp>')
-   }else result <- paste0(result,shape(n,xy[1],xy[2],ids[[k]]))
+    result[i] <- paste0('<p:grpSp>',nv('grpSp',container,paste0('DE group ',k)),'<p:grpSpPr>',xf,'</p:grpSpPr>',shape(n,0,0,ids[[k]],g$shape=='group'),if(g$shape=='group')contents(k) else '','</p:grpSp>')
+   }else result[i] <- shape(n,xy[1],xy[2],ids[[k]])
   }
-  es <- d$edges[order(vapply(d$edges,function(e)e$EdgeParams$z_index,numeric(1)))]
-  for(e in es)if(identical(edgeparent(e),parent))result <- paste0(result,edge(e,origin));result
+  for(i in seq_along(edges))result[length(children)+i] <- edge(edges[[i]],origin)
+  paste0(result,collapse='')
  }
  body <- contents();header <- '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';a <- 'http://schemas.openxmlformats.org/drawingml/2006/main';p <- 'http://schemas.openxmlformats.org/presentationml/2006/main';r <- 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
  parts[['ppt/slides/slide1.xml']] <- paste0(header,'<p:sld xmlns:a="',a,'" xmlns:r="',r,'" xmlns:p="',p,'"><p:cSld name="',esc(d$title),'"><p:bg><p:bgPr>',fill(theme$background),'<a:effectLst/></p:bgPr></p:bg><p:spTree>',nv('grpSp',1,''),'<p:grpSpPr/>',body,'</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>')

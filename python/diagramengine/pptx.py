@@ -293,19 +293,27 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
             lx,ly,lw,lh=captions[_key(e['id'])]
             labelid=nextid();mapping.append({'kind':'edge-label','id':e['id'],'object':labelid});result+='<p:sp>'+_nv('sp',labelid,nm('edge-label',e['id']))+'<p:spPr>'+_xfrm(lx-origin[0],ly-origin[1],lw,lh)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(e['label'],s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],opacity=s['opacity'],highlight=theme['node'])+'</p:sp>'
         return result
+    children_by_parent={}
+    for n in sorted(d['nodes'],key=lambda n:n['NodeParams']['z_index']):
+        parent=n['NodeParams']['parent']
+        children_by_parent.setdefault(None if parent is None else _key(parent),[]).append(n)
+    edges_by_parent={}
+    for e in sorted(d['edges'],key=lambda e:e['EdgeParams']['z_index']):
+        edges_by_parent.setdefault(edge_parent(e),[]).append(e)
+
     def contents(parent=None):
-        origin=world[parent] if parent is not None else (minx,miny);result=''
-        children=[n for n in d['nodes'] if (None if n['NodeParams']['parent'] is None else _key(n['NodeParams']['parent']))==parent]
-        for n in sorted(children,key=lambda n:n['NodeParams']['z_index']):
+        origin=world[parent] if parent is not None else (minx,miny)
+        result=[]
+        for n in children_by_parent.get(parent,()):
             k=_key(n['id']);g=n['NodeParams'];x,y=world[k][0]-origin[0],world[k][1]-origin[1];mapping.append({'kind':'node','id':n['id'],'object':ids[k]})
             if g['shape']=='group' or _sections(n):
                 container=nextid();xf='<a:xfrm><a:off x="'+_emu(x)+'" y="'+_emu(y)+'"/><a:ext cx="'+_emu(g['width'])+'" cy="'+_emu(g['height'])+'"/><a:chOff x="0" y="0"/><a:chExt cx="'+_emu(g['width'])+'" cy="'+_emu(g['height'])+'"/></a:xfrm>'
                 mapping.append({'kind':'content-group' if g['shape']!='group' else 'group','id':n['id'],'object':container})
-                result+='<p:grpSp>'+_nv('grpSp',container,nm('group',n['id']))+'<p:grpSpPr>'+xf+'</p:grpSpPr>'+shape(n,0,0,ids[k],g['shape']=='group')+(contents(k) if g['shape']=='group' else '')+'</p:grpSp>'
-            else:result+=shape(n,x,y,ids[k])
-        for e in sorted(d['edges'],key=lambda e:e['EdgeParams']['z_index']):
-            if edge_parent(e)==parent:result+=edge(e,origin)
-        return result
+                result.append('<p:grpSp>'+_nv('grpSp',container,nm('group',n['id']))+'<p:grpSpPr>'+xf+'</p:grpSpPr>'+shape(n,0,0,ids[k],g['shape']=='group')+(contents(k) if g['shape']=='group' else '')+'</p:grpSp>')
+            else:
+                result.append(shape(n,x,y,ids[k]))
+        result.extend(edge(e,origin) for e in edges_by_parent.get(parent,()))
+        return ''.join(result)
     body=contents()
     return {'body':body,'mapping':mapping,'media':media,'width':w,'height':h,'minx':minx,'miny':miny,'theme':theme}
 

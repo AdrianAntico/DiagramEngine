@@ -53,3 +53,25 @@ Mermaid 12.3.0 and Graphviz 16.1.0 rendered 8 shapes, 3 groups and 7 connectors 
 Two blinded agents received the same purchase-approval outcomes. Both authored an editable source and passed the separate structural checker for the renamed Finance step and the two branch destinations. The Graphviz agent saved DOT and SVG, and the pinned Graphviz writer refused PPTX. The DiagramEngine agent saved native JSON, interactive reader HTML and a native editable PPTX. The installed Python call sequence took 0.423 seconds, with documentation and Office/browser verification measured separately. Graphviz's render/save and fresh reopen took 64 and 54 milliseconds in its own measured scopes. These timings cover different operations and do not rank agent speed or productivity. Neither task had a silent structural error. Both had recorded environment or checker retries.
 
 The independent Office inspection exposed split words in the start event and gateway and decision labels crossing lane borders. The checked starter now reserves more room for those symbols and moves the branch captions clear of the borders. Microsoft PowerPoint rendered both final host exports and retained all seven native connector attachments after a text edit, fill edit and group move.
+
+## Grouped editable PowerPoint export
+
+At 1,000 nodes, the pre-change Python profile performed 45,900 connector-ownership lookups across 50 groups for 900 connectors. The indexed writer resolves each connector's owner once, orders each bucket by the existing z-index contract, and assembles the same DrawingML. No validation or native persistence path changed.
+
+Matched Windows runs used the same prepared diagrams, two opposite baseline/candidate execution orders, and five measured exports per order after a warm-up. Timings cover the public host Export call, including the file write and its ordinary companion work.
+
+| Nodes | R baseline / indexed median (ms) | Python baseline / indexed median (ms) |
+| ---: | ---: | ---: |
+| 25 | 100 / 90 | 39.94 / 41.59 |
+| 100 | 230 / 220 | 68.44 / 66.40 |
+| 250 | 525 / 450 | 130.31 / 119.07 |
+| 500 | 1115 / 840 | 246.02 / 207.29 |
+| 1000 | 2880 / 1670 | 516.16 / 390.19 |
+
+The checker compared 40 baseline/candidate package pairs and found every ZIP entry byte-identical within each host. Controls included the empty slide, nested and cross-group connectors, typed integer/string parent IDs, mixed drawing order and the business and scientific witnesses. The small Python case was slightly slower. The benchmark does not cover other export formats or browser interaction.
+
+Analysis of the existing 1,000-object Chrome paste samples puts the observed p99 tail after synchronous dispatch in these runs. The candidate p99 samples spent about 124 ms in the measured settlement window and about 7 to 8 ms in paste dispatch. That window includes scheduling, rendering and routing work. It does not identify the cause of the slow frames. The grouped PowerPoint writer change is independent of this browser tail.
+
+The installed MCP stdio tool lists and creates both new starters. In an explicit ELK arrangement, the causal baseline node remained fixed and the other three nodes moved with exact ports and relationships. The cloud layout retained its nested parents and declared relationships. A narrow pinned purchase-approval selection refused without changing the source. A full explicit arrangement then preserved all seven relationships and recalculated the two branch caption offsets. Save/Open did not invoke layout.
+
+On the indexed writer build, the installed Python suite passed 69 tests and ten subtests with one skipped LibreOffice check. The installed Windows R library passed twelve route cases and 73 function body/signature bindings. Package verification bound twelve Python files and five paired assets. The browser and actual Office screenshots use the same chart templates and DrawingML output, with writer equivalence checked against the indexed build.
