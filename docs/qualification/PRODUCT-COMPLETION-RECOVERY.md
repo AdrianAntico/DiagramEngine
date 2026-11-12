@@ -50,6 +50,8 @@ The multi-drag checkpoint routes every rigidly moved group through the existing 
 
 The caption-footprint checkpoint passes mounted caption dimensions to the existing bounded Separate captions operation. Use tests/caption_footprint_fixture.py and tests/caption_footprint_fixture.R from the installed packages, then tests/browser_caption_footprint.js against their exported HTML. The exact offset-only change and file-cycle proof covers widths 1440, 900 and 390. Raw Chrome overlap rectangles, screenshots and the first closer-spacing case are in DiagramEngine-evidence/caption-footprint.
 
+The staged process checkpoint keeps author-entered relationships in the existing Add connection dialog until application. The single replacement is explicit, optional and part of the same revision. Run tests/branch_batch_fixture.py, tests/branch_batch_fixture.R, tests/agent_branch_batch.py and tests/browser_branch_batch.js against installed packages. DiagramEngine-evidence/waypoint-latency retains the 512 matched keyboard edits, dense pointer result, source-specific installs, browser screenshots and raw data. Historical waypoint performance was stable for this workload, so the waypoint hot path is unchanged.
+
 ## Resume sequence
 
 1. Extend the verified regional arrangement, explicit resize and aligned room-making paths to removal and complex nested edits, and measure displacement and latency.
