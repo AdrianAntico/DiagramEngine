@@ -644,6 +644,51 @@ def export_deck(document, path, frame=None, options=None):
     return manifest
 
 
+def export_document_deck(document, path):
+    """Fit each page onto one editable widescreen slide in document order."""
+    from pptx.opc.package import Part
+    from pptx.opc.packuri import PackURI
+    from pptx.oxml import parse_xml
+
+    presentation = _require_pptx().Presentation()
+    presentation.slide_width = 12192000
+    presentation.slide_height = 6858000
+    margin = 365760
+    frame = FrameParams(margin, margin, presentation.slide_width - 2 * margin,
+                        presentation.slide_height - 2 * margin)
+    options = ExportParams(title=True, sidecar=False)
+    manifests = []
+    for index, page in enumerate(document['pages']):
+        slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+        theme = drawing(page, enforce_limit=False, stop_before_shapes=True)['theme']
+        background = parse_xml(f'<p:bg xmlns:p="{P}" xmlns:a="{A}"><p:bgPr>'
+                               + _fill(theme['background']) + '<a:effectLst/></p:bgPr></p:bg>')
+        slide._element.cSld.insert(0, background)
+        slide._element.cSld.set('name', page['title'])
+        manifests.append(_finish(slide, page, frame, options, _cid(page), index))
+
+    # PowerPoint keeps the archive on SaveAs when it is registered as
+    # presentation customer data with the associated custom XML properties.
+    payload = {'document': document, 'slides': manifests}
+    xml = HEADER + '<diagramengine xmlns="https://diagramengine.local/pptx/v1">' + escape(_json(payload)) + '</diagramengine>'
+    name = _add_custom_xml(presentation.slides[0], xml)
+    package = presentation.part.package
+    relation = _REL + '/customXml'
+    rid, archive = next((key, rel.target_part) for key, rel in presentation.part.rels.items()
+                        if rel.reltype == relation and str(rel.target_part.partname) == name)
+    template = json.loads(Path(__file__).with_name('assets').joinpath('pptx/template.json').read_text(encoding='utf8'))
+    properties_name = '/customXml/itemProps1.xml'
+    properties = Part(PackURI(properties_name),
+                      'application/vnd.openxmlformats-officedocument.customXmlProperties+xml',
+                      package, template[properties_name[1:]].encode('utf8'))
+    archive.relate_to(properties, _REL + '/customXmlProps')
+    custom = parse_xml(f'<p:custDataLst xmlns:p="{P}" xmlns:r="{R}"><p:custData r:id="{rid}"/></p:custDataLst>')
+    presentation._element.insert_element_before(custom, 'p:extLst')
+    _atomic_save(presentation, path)
+    _write_manifest(path, payload)
+    return payload
+
+
 def _load_object(text, code):
     try:
         value = json.loads(text)

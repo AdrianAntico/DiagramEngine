@@ -528,8 +528,16 @@ def Export(document,path,format=None,mode="author",node="node",timeout=60,PptxFr
     d=Open(document);fmt=format or Path(path).suffix.lower().lstrip('.')
     if mode!='author' and fmt!='html':_fail('mode applies only to HTML presentation; native/code exports preserve the canonical document')
     if fmt=='json':return Save(d,path)
-    if d['format']=='DiagramEngineDocument' and fmt not in ('html','python','py','r'):
-        _fail('Export a document as HTML, JSON or code, or export its pages separately')
+    if d['format']=='DiagramEngineDocument':
+        if fmt=='pptx':
+            if PptxFrameParams is not None or SlideExportParams is not None:
+                _fail('Document PowerPoint uses a common widescreen frame; export an individual page for custom slide options')
+            from .slides import export_document_deck
+            result=export_document_deck(d,path)
+            Save(d,Path(path).with_suffix('.diagram.json'))
+            return result
+        if fmt not in ('html','python','py','r'):
+            _fail('Export this format from an individual document page')
     if fmt in ('mermaid','mmd','dot','drawio','xml','bpmn'):
         fmt={'mmd':'mermaid','xml':'drawio'}.get(fmt,fmt)
         raw=_kernel({'operation':'export','document':d,'format':fmt},node,timeout)

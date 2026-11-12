@@ -9,5 +9,5 @@
 \description{Builds an ordered diagram document. Each page retains its own native diagram, theme, and viewport.}
 \details{Save, Open, Code, Render and HTML Export accept the complete document.
 Use the document toolbar to manage pages and print them together. The editor's Undo and Redo apply to the active page. Changing pages resets the editor history.
-Export editable PowerPoint and interchange formats from individual pages.}
+PowerPoint export creates one editable widescreen slide per page using the optional Python slides extra. Export interchange formats from individual pages.}
 \value{A native DiagramEngineDocument list.}

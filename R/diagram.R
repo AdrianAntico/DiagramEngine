@@ -451,8 +451,14 @@ Export <- function(document,path,format=NULL,mode="author",node="node",timeout=6
  d <- Open(document);if(is.null(format))format <- tolower(tools::file_ext(path))
  if(mode!="author"&&format!="html").de_fail("mode applies only to HTML presentation; native/code exports preserve the canonical document")
  if(format=="json")return(Save(d,path))
- if(identical(d$format,"DiagramEngineDocument")&&!format %in% c("html","python","py","r"))
-  .de_fail("Export a document as HTML, JSON or code, or export its pages separately")
+ if(identical(d$format,"DiagramEngineDocument")){
+  if(format=="pptx"){
+   if(!is.null(PptxFrameParams)||!is.null(SlideExportParams))
+    .de_fail("Document PowerPoint uses a common widescreen frame; export an individual page for custom slide options")
+   return(invisible(.de_slides_export(d,path,NULL,NULL)))
+  }
+  if(!format %in% c("html","python","py","r")).de_fail("Export this format from an individual document page")
+ }
  if(format %in% c("mermaid","mmd","dot","drawio","xml","bpmn")){fmt <- switch(format,mmd="mermaid",xml="drawio",format);raw <- .de_kernel(list(operation="export",document=d,format=fmt),node,timeout);writeLines(enc2utf8(raw),path,useBytes=TRUE);return(invisible(path))}
  if(format=="pptx"){if(!is.null(PptxFrameParams)||!is.null(SlideExportParams)){manifest <- .de_slides_export(d,path,PptxFrameParams,SlideExportParams);Save(d,paste0(tools::file_path_sans_ext(path),".diagram.json"));return(invisible(manifest))};.de_pptx(d,path);Save(d,paste0(tools::file_path_sans_ext(path),".diagram.json"));return(invisible(path))}
  if(format %in% c("r","py","python"))raw <- Code(d,if(format=="r")"r" else "python")

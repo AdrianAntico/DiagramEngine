@@ -32,6 +32,6 @@ Open the HTML and use the **Page** selector to navigate. In author mode, add a b
 
 Use **Save document** and **Open document** for all pages. The existing editor's **Save** and **Open** operate on the active diagram. In R and Python, `Open()` and `Code()` accept the whole document.
 
-Use **Print document** to print all pages in order or save a PDF through the browser. One paper size and orientation apply to the print job. Export editable PowerPoint or interchange formats from individual pages.
+Use **Print document** to print all pages in order or save a PDF through the browser. One paper size and orientation apply to the print job. Export the document as editable PowerPoint with one widescreen slide per page. Install the existing Python slides extra for this operation, including when calling from R. R uses the installed Python executor selected by DIAGRAMENGINE_PYTHON. Export Mermaid, DOT, draw.io, and BPMN from individual pages.
 
 ![Page navigator and native ERD on a phone-width Chrome viewport](images/document-phone.png)
