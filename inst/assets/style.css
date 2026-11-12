@@ -698,4 +698,4 @@ svg.react-flow__connectionline {
 .de-template-preview img{display:block;width:100%;height:auto;max-height:40dvh;object-fit:contain;border:1px solid var(--de-line);border-radius:6px;box-sizing:border-box}
 .de-template-preview figcaption{color:var(--de-muted);font-size:.82rem}
 .de-component-library,.de-component-preview{display:grid;gap:8px;min-width:0}.de-component-library{padding-top:10px;border-top:1px solid var(--de-line)}.de-component-preview img{width:100%;height:auto;max-height:180px;object-fit:contain;border:1px solid var(--de-line);border-radius:6px}.de-component-library select{max-width:100%;min-width:0}
-.de-shape-terminator .de-node-label,.de-shape-input-output .de-node-label,.de-shape-preparation .de-node-label,.de-shape-off-page .de-node-label{max-width:70%}
+.de-shape-terminator .de-node-label,.de-shape-input-output .de-node-label,.de-shape-preparation .de-node-label,.de-shape-off-page .de-node-label,.de-shape-cloud .de-node-label,.de-shape-manual-input .de-node-label,.de-shape-manual-operation .de-node-label{max-width:70%}

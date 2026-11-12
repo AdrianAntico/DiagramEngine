@@ -46,6 +46,9 @@
           "internal-storage",
           "preparation",
           "off-page",
+          "cloud",
+          "manual-input",
+          "manual-operation",
           "note",
           "group",
           "image"

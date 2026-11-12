@@ -29,6 +29,11 @@ The group-drag-routes checkpoint carries internal pins on a committed rigid sing
 
 Next close the remaining verified stencil and authoring gaps using installed workflows, then qualify the full human and assistive-technology gates with available external resources. Keep VSDX and target-app fidelity unqualified until actual target-application evidence exists.
 
+
+The deployment-stencils checkpoint adds three contour-aware native shapes and qualified them in installed R/Python, Chrome and actual Microsoft PowerPoint. The paired examples are examples/deployment-stencils.R and examples/deployment-stencils.py. Host/export tests are tests/deployment_stencils.py and tests/deployment_stencils.R, followed by tests/browser_deployment_stencils.js. External evidence is under DiagramEngine-evidence/deployment-stencils/final. The independent template and fixed-ELK task is under group-drag-routes/consumer-template.
+
+Remaining independently useful qualification includes cross-family stencil presentation, complex compound layout and explicit caption fixes where actual renders fail. Complete human, assistive-technology and target-application qualification only with direct evidence.
+
 ## Resume sequence
 
 1. Extend the verified regional arrangement, explicit resize and aligned room-making paths to removal and complex nested edits, and measure displacement and latency.

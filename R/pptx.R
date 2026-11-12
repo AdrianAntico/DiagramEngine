@@ -31,7 +31,7 @@
  }
  shape <- function(n,x,y,id,group=FALSE){
   g <- n$NodeParams;s <- n$NodeStyleParams;if(n$NodeContentParams$kind=="bpmn-end")s$border_width <- s$border_width*3
-  geom <- c(roundrect='roundRect',rectangle='rect',ellipse='ellipse',diamond='diamond',document='flowChartDocument',database='can','terminator'='flowChartTerminator','input-output'='flowChartInputOutput','subprocess'='flowChartPredefinedProcess','internal-storage'='flowChartInternalStorage','preparation'='flowChartPreparation','off-page'='flowChartOffpageConnector',note='foldedCorner',group='rect',image='rect')[[g$shape]]
+  geom <- c(roundrect='roundRect',rectangle='rect',ellipse='ellipse',diamond='diamond',document='flowChartDocument',database='can','terminator'='flowChartTerminator','input-output'='flowChartInputOutput','subprocess'='flowChartPredefinedProcess','internal-storage'='flowChartInternalStorage','preparation'='flowChartPreparation','off-page'='flowChartOffpageConnector',cloud='cloud','manual-input'='flowChartManualInput','manual-operation'='flowChartManualOperation',note='foldedCorner',group='rect',image='rect')[[g$shape]]
   adjust <- if(g$shape=='roundrect')paste0('<a:avLst><a:gd name="adj" fmla="val ',sprintf('%.0f',round(min(.5,s$radius/min(g$width,g$height))*100000)),'"/></a:avLst>') else '<a:avLst/>'
   props <- paste0(xfrm(x,y,g$width,g$height),'<a:prstGeom prst="',geom,'">',adjust,'</a:prstGeom>',fill(first(s$fill,theme$node),s$opacity),'<a:ln w="',emu(s$border_width),'">',fill(first(s$border_color,theme$accent),s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$border_style]],'"/></a:ln>')
   if(s$shadow)props <- paste0(props,'<a:effectLst><a:outerShdw blurRad="38100" dist="19050" dir="5400000" algn="ctr" rotWithShape="0">',color('#000000',.12*s$opacity),'</a:outerShdw></a:effectLst>')
@@ -59,13 +59,18 @@
  edgeparent <- function(e){a <- ancestors(nodes[[.de_key(e$source)]]);b <- ancestors(nodes[[.de_key(e$target)]]);k <- a[a %in% b];if(length(k))k[1] else NULL}
  endpoint <- function(e,role){n <- nodes[[.de_key(e[[role]])]];g <- n$NodeParams;xy <- position(n);p <- e$EdgeParams[[paste0(role,'_port')]];side <- switch(d$LayoutParams$direction,LR=c('right','left'),RL=c('left','right'),TB=c('bottom','top'),BT=c('top','bottom'))[if(role=='source')1 else 2];offset <- .5
   if(!is.null(p)){port <- Filter(function(v)v$id==p,n$ports)[[1]];side <- port$side;offset <- port$offset}
-  if(g$shape %in% c('terminator','input-output','subprocess','internal-storage','preparation','off-page'))offset <- .5
+  if(g$shape %in% c('terminator','input-output','subprocess','internal-storage','preparation','off-page','cloud','manual-input','manual-operation'))offset <- .5
   delta <- switch(side,top=c(g$width*offset,0,0),right=c(g$width,g$height*offset,3),bottom=c(g$width*offset,g$height,2),left=c(0,g$height*offset,1))
   site <- delta[3]
   if(g$shape=='input-output'){
    site <- c(top=1,left=2,bottom=4,right=5)[[side]]
    delta[1] <- c(top=.5,left=.1,bottom=.5,right=.9)[[side]]*g$width
-  }
+  }else if(g$shape=='cloud'){
+   site <- c(right=0,bottom=1,left=2,top=3)[[side]]
+   delta[1] <- c(top=.5,left=67/21600,bottom=.5,right=21582/21600)[[side]]*g$width
+   delta[2] <- c(top=1235/21600,left=.5,bottom=21577/21600,right=.5)[[side]]*g$height
+  }else if(g$shape=='manual-input'&&side=='top')delta[2] <- .1*g$height
+  else if(g$shape=='manual-operation')delta[1] <- c(top=.5,left=.1,bottom=.5,right=.9)[[side]]*g$width
   c(xy+delta[1:2],delta[3],site)}
  manual_preset <- function(e){
   g <- e$EdgeParams

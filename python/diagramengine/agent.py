@@ -116,7 +116,7 @@ def server(workspace):
         return native_call(de.ResizeNode,document,node_id,width,height,make_room,fixed or ())
 
     @m.tool(structured_output=True)
-    def diagram_replace_shape(document: dict, node_id: str|StrictInt, shape: Literal['rectangle','roundrect','ellipse','diamond','document','database','terminator','input-output','subprocess','internal-storage','preparation','off-page'])->dict[str,Any]:
+    def diagram_replace_shape(document: dict, node_id: str|StrictInt, shape: Literal['rectangle','roundrect','ellipse','diamond','document','database','terminator','input-output','subprocess','internal-storage','preparation','off-page','cloud','manual-input','manual-operation'])->dict[str,Any]:
         """Change a basic shape without changing its identity, geometry or connections."""
         return native_call(de.ReplaceShape,document,node_id,shape)
 

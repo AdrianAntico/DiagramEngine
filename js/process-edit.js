@@ -190,7 +190,7 @@ export function resizeNode(document,nodeId,width,height,makeRoom=false,fixed=[])
   {...item,NodeParams:positions.get(key(item.id))}:item)});
 }
 
-export const replacementShapes=['rectangle','roundrect','ellipse','diamond','document','database','terminator','input-output','subprocess','internal-storage','preparation','off-page'];
+export const replacementShapes=['rectangle','roundrect','ellipse','diamond','document','database','terminator','input-output','subprocess','internal-storage','preparation','off-page','cloud','manual-input','manual-operation'];
 
 export function replaceShape(document,nodeId,shape){
  document=validate(document);

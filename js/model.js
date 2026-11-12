@@ -348,12 +348,59 @@ const pos={left:Position.Left,right:Position.Right,top:Position.Top,bottom:Posit
 const flowchartPolygons={
  'input-output':[[.2,0],[1,0],[.8,1],[0,1]],
  preparation:[[.2,0],[.8,0],[1,.5],[.8,1],[.2,1],[0,.5]],
- 'off-page':[[0,0],[1,0],[1,.8],[.5,1],[0,.8]]
+ 'off-page':[[0,0],[1,0],[1,.8],[.5,1],[0,.8]],
+ 'manual-input':[[0,.2],[1,0],[1,1],[0,1]],
+ 'manual-operation':[[0,0],[1,0],[.8,1],[.2,1]]
 };
-export function contouredStencil(shape){return shape==='terminator'||Object.hasOwn(flowchartPolygons,shape);}
+// The DrawingML cloud preset uses elliptical arcs in a 43200-square design space.
+const cloudUnit=43200,turn=2*Math.PI;
+function ellipseVector(rx,ry,angle){
+ const x=Math.cos(angle),y=Math.sin(angle),scale=1/Math.hypot(x/rx,y/ry);
+ return [x*scale,y*scale];
+}
+const cloudArcs=(()=>{
+ let x=3900,y=14370;
+ return [
+  [6753,9190,-11429249,7426832],[5333,7267,-8646143,5396714],
+  [4365,5945,-8748475,5983381],[4857,6595,-7859164,7034504],
+  [5333,7273,-4722533,6541615],[6775,9220,-2776035,7816140],
+  [5785,7867,37501,6842000],[6752,9215,1347096,6910353],
+  [7720,10543,3974558,4542661],[4360,5918,-16496525,8804134],
+  [4345,5945,-14809710,9151131]
+ ].map(([rx,ry,start,sweep])=>{
+  const a=start*turn/21600000,length=sweep*turn/21600000;
+  const [sx,sy]=ellipseVector(rx,ry,a),[ex,ey]=ellipseVector(rx,ry,a+length);
+  const cx=x-sx,cy=y-sy;
+  x=cx+ex;y=cy+ey;
+  return {rx,ry,cx,cy,a,length,x,y};
+ });
+})();
+function cloudPort(g,horizontal,low,offset){
+ const value=offset*cloudUnit;
+ let boundary=low?Infinity:-Infinity;
+ for(const {rx,ry,cx,cy,a,length} of cloudArcs){
+  const fraction=horizontal?(value-cy)/ry:(value-cx)/rx;
+  if(Math.abs(fraction)>1)continue;
+  const root=Math.sqrt(1-fraction*fraction)*(horizontal?rx:ry);
+  for(const cross of [root,-root]){
+   const angle=Math.atan2(horizontal?value-cy:cross,horizontal?cross:value-cx);
+   const step=((angle-a)%turn+turn)%turn;
+   if(step>length+1e-10&&step<turn-1e-10)continue;
+   const candidate=(horizontal?cx:cy)+cross;
+   boundary=low?Math.min(boundary,candidate):Math.max(boundary,candidate);
+  }
+ }
+ if(Number.isFinite(boundary))return horizontal?{x:boundary/cloudUnit*g.width,y:offset*g.height}:
+  {x:offset*g.width,y:boundary/cloudUnit*g.height};
+ // Extreme corner offsets outside the silhouette use the side's fixed site.
+ return horizontal?{x:(low?67:21582)/21600*g.width,y:g.height/2}:
+  {x:g.width/2,y:(low?1235:21577)/21600*g.height};
+}
+export function contouredStencil(shape){return shape==='terminator'||shape==='cloud'||Object.hasOwn(flowchartPolygons,shape);}
 export function portPoint(g,side,offset){
  const horizontal=side==='left'||side==='right',low=side==='left'||side==='top';
  const x=horizontal?(low?0:g.width):g.width*offset,y=horizontal?g.height*offset:(low?0:g.height);
+ if(g.shape==='cloud')return cloudPort(g,horizontal,low,offset);
  if(g.shape==='terminator'){
   const rx=g.width*3475/21600,ry=g.height/2,length=horizontal?g.height:g.width;
   const r=horizontal?ry:rx,cross=horizontal?rx:ry,at=length*offset;
@@ -735,6 +782,11 @@ export function stencilPaths(g,inset=1){
  if(!contouredStencil(g.shape)&&!['document','database','subprocess','internal-storage'].includes(g.shape))return null;
  const l=inset,t=inset,r=g.width-inset,b=g.height-inset,m=g.width/2;
  const w=r-l,h=b-t;
+ if(g.shape==='cloud'){
+  const sx=w/cloudUnit,sy=h/cloudUnit;
+  const arcs=cloudArcs.map(a=>'A '+(a.rx*sx)+' '+(a.ry*sy)+' 0 '+(a.length>Math.PI?1:0)+' 1 '+(l+a.x*sx)+' '+(t+a.y*sy));
+  return {body:'M '+(l+3900*sx)+' '+(t+14370*sy)+' '+arcs.join(' ')+' Z'};
+ }
  if(Object.hasOwn(flowchartPolygons,g.shape)){
   return {body:flowchartPolygons[g.shape].map(([x,y],i)=>(i?'L ':'M ')+(l+x*w)+' '+(t+y*h)).join(' ')+' Z'};
  }
