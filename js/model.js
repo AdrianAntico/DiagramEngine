@@ -411,7 +411,7 @@ export function carryMovedGroupRoutes(before,after,groups){
   if((dx||dy)&&follows(edge.source,group,dx,dy)&&follows(edge.target,group,dx,dy))
    shifted.set(edge,translateWaypoints(edge,dx,dy));
  }
- return shifted.size?validate({...after,edges:after.edges.map(edge=>shifted.get(edge)??edge)}):after;
+ return shifted.size?{...after,edges:after.edges.map(edge=>shifted.get(edge)??edge)}:after;
 }
 
 export function align(document,ids,mode){
