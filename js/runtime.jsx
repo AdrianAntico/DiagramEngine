@@ -462,7 +462,7 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,reader}){
 });
 
 // Transient authoring menu; all actions delegate to the existing store/API.
-function ContextActions({at,items,onClose}){const ref=useRef();useLayoutEffect(()=>{const el=ref.current,place=()=>{const r=el.getBoundingClientRect();el.style.left=Math.min(Math.max(8,at.x),Math.max(8,innerWidth-r.width-8))+'px';el.style.top=Math.min(Math.max(8,at.y),Math.max(8,innerHeight-r.height-8))+'px';};place();el.querySelector('button:not(:disabled)')?.focus();window.addEventListener('resize',place);return()=>window.removeEventListener('resize',place);},[at]);return <div ref={ref} className="de-context-menu" role="menu" aria-label="Diagram context actions" style={{left:at.x,top:at.y}} onKeyDown={e=>{const buttons=[...ref.current.querySelectorAll('button:not(:disabled)')],i=buttons.indexOf(document.activeElement);if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();e.stopPropagation();buttons[e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus();}if(e.key==='Tab'){onClose(true);}if(e.key==='Escape'){e.preventDefault();e.stopPropagation();onClose(true);}}}>{items.map(item=><button role="menuitem" key={item.label} disabled={item.disabled} onClick={()=>{onClose(false);item.action();}}>{item.label}</button>)}</div>;}
+function ContextActions({at,items,onClose}){const ref=useRef();useLayoutEffect(()=>{const el=ref.current,place=()=>{const r=el.getBoundingClientRect();el.style.left=Math.min(Math.max(8,at.x),Math.max(8,innerWidth-r.width-8))+'px';el.style.top=Math.min(Math.max(8,at.y),Math.max(8,innerHeight-r.height-8))+'px';};place();el.querySelector('button:not(:disabled)')?.focus();window.addEventListener('resize',place);return()=>window.removeEventListener('resize',place);},[at]);return <div ref={ref} className="de-context-menu" role="menu" aria-label="Diagram context actions" style={{left:at.x,top:at.y}} onKeyDown={e=>{const buttons=[...ref.current.querySelectorAll('button:not(:disabled)')],i=buttons.indexOf(document.activeElement);if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();e.stopPropagation();buttons[e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus();}if(e.key==='Tab'){onClose(true);}if(e.key==='Escape'){e.preventDefault();e.stopPropagation();onClose(true);}}}>{items.map(item=><button role="menuitem" key={item.label} disabled={item.disabled} onClick={()=>{onClose(true);item.action();}}>{item.label}</button>)}</div>;}
 
 function loadTemplate(store,name,expectedRevision,canvas=null){
  const current=store.get();
@@ -997,7 +997,11 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
    insertComponentSection(section,point);
   }catch(error){store.say(error.message);}
  };
- const closeContext=(restore=false)=>{if(restore)contextMenu?.focus?.focus();setContextMenu(null);};
+ const closeContext=(restore=false)=>{
+  const invoker=contextMenu?.focus;
+  if(restore)(invoker?.isConnected?invoker:api._canvas)?.focus({preventScroll:true});
+  setContextMenu(null);
+ };
  const openContext=(event,kind='diagram',id=null)=>{if(!editable)return;event.preventDefault();event.stopPropagation();if(kind==='node'&&!store.snapshot().selection.nodes.some(v=>key(v)===key(id)))store.select([id]);if(kind==='edge'&&!store.snapshot().selection.edges.some(v=>key(v)===key(id)))store.select([],[id]);const target=event.target.closest('.react-flow__node,.react-flow__edge')||api._canvas;setContextMenu({kind,id,x:event.clientX,y:event.clientY,revision:store.getRevision(),focus:target});};
  const keyboardContext=event=>{
   const element=event.target.closest('.react-flow__node,.react-flow__edge');
@@ -1128,7 +1132,10 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  {label:'Move to another connection',action:()=>contextRun(()=>beginTransfer(contextMenu.id))},
  {label:'Move step earlier',action:()=>contextRun(()=>moveSelectedStep(contextMenu.id,'earlier'))},
  {label:'Move step later',action:()=>contextRun(()=>moveSelectedStep(contextMenu.id,'later'))}]:[]),
- {label:'Delete selection',action:()=>contextRun(()=>store.commit(remove(store.get(),selectedNodes,selectedEdges),'delete'))}]):[];
+ {label:'Delete selection',action:()=>contextRun(()=>{
+  store.commit(remove(store.get(),selectedNodes,selectedEdges),'delete');
+  api._canvas.focus({preventScroll:true});
+ })}]):[];
  useEffect(()=>{if(contextMenu&&contextMenu.revision!==state.revision)setContextMenu(null);},[state.revision]);
 
  const quickStyle=(name,value,kind)=>run(()=>{const document=store.get(),ids=kind==='node'?selectedNodes:selectedEdges,field=kind==='node'?'NodeStyleParams':'EdgeStyleParams';

@@ -4,11 +4,13 @@ The gate statuses and checkpoint evidence are in [Product Completion 11.0](PRODU
 
 ## Current recovery point
 
+The owner authorized and Codex verified the private main fast-forward to 420d6321b4231ec9a9c0febcbe70f078a7bfa2d2. The subsequent keyboard context-menu checkpoint is in the matrix. Its installed proof is under DiagramEngine-evidence/context-focus.
+
 Authenticated private main e8d986ecff51a7af84393dd05369a98a75d9ccc7 has tree 534a9321531167a2af39ab70762331d38f7f0a8c. Use the local branch codex/diagramengine-completion-integration for the merged candidate and the current matrix. Its verified runtime source is faac3248f81589e85965c7a2c73b0d5808a26d6c, tree 4e529e172184da9dae4fefa3243ba35cf2be4f99. Local tests, evidence and screenshots are under DiagramEngine-evidence/completion-integration. The merged native drawing, accessibility controls and local completion changes share one source.
 
 The final installed slide writer is 51a3e7204b62c19f65d09ea36bb8905989892a11, tree 5e703d8b04a7cce41fbebac4e21190ba7752cb78. It adds native theme fill to the existing framed title. The preceding runtime verification still covers the unchanged browser and R package assets.
 
-Gates A, B, C, D and G are verified. Gates E, F and H require matched human studies, fuller assistive-technology observations and target-application interoperability. Windows Narrator approval timed out. Earlier hosted transfer approval was declined for the particular fixture. The private-main update remains unpublished after the earlier automatic approval rejection. Recheck the exact remote head and authorization before any fast-forward.
+Gates A, B, C, D and G are verified. Gates E, F and H require matched human studies, fuller assistive-technology observations and target-application interoperability. Windows Narrator approval timed out. Earlier hosted transfer approval was declined for the particular fixture. The earlier automatic approval rejection was resolved by the owner for the published candidate. Recheck the exact remote head before any later fast-forward.
 
 ## Current implementation boundary
 
@@ -78,6 +80,6 @@ Run tests/stencil_coverage_fixture.py and tests/stencil_coverage_fixture.R, then
 
 ## Resume sequence
 
-1. Authenticate private main again. Publish only the authorized, expected-head non-force fast-forward for the combined candidate.
+1. Authenticate private main before any new verified non-force checkpoint.
 2. With actual participants and target applications, complete the three external gates in the acceptance matrix. Preserve source, fixtures and existing test receipts.
 3. Keep the product freeze decision tied to the completed gates and the supported scope.

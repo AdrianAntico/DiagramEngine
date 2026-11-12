@@ -437,9 +437,14 @@ Gates E, F and H require resources outside the executed workflows. The eight pai
 
 Private main advanced after the earlier push was declined by automatic approval review. The combined candidate has a first parent at the new private main and has been verified locally. Publication requires explicit authorization for that exact expected-head fast-forward. No alternate publication route was used. The full session logs, sampled timing distributions, source bindings, screenshots and Office files are in DiagramEngine-evidence/completion-integration.
 
+## Checkpoint 35 - Preserve context-menu keyboard focus
+
+Private main published the verified candidate 420d6321b4231ec9a9c0febcbe70f078a7bfa2d2 with tree 95cf59f3ca348ec4717b493a2ed2b1cdf28f54cb by non-force fast-forward. The installed published fixture then reproduced a keyboard focus loss. Choosing Copy selection from the context menu with Enter closed it and left focus on the page body.
+
+Context actions now restore the invoker before running. Edit label still focuses its textbox and Escape returns to the original node. Delete selection moves focus to the canvas after removing the invoker. Installed R and Python fixtures passed all four paths in Chrome, with exact native Undo and signed zero. The existing toolbar accessibility driver passed. Both installed runtime hashes matched the source assets. Browser evidence is in DiagramEngine-evidence/context-focus. Human and assistive-technology acceptance remains external.
+
 ## Remaining acceptance
 
-- Authorize the exact non-force fast-forward from the authenticated private base to the verified local candidate. Preserve any newer main changes.
 - Run matched human and assistive-technology studies with available participants and tools.
 - Exercise the exact independently authored diagrams.net and VSDX files in their target applications where available and authorized.
 
