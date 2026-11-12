@@ -5,7 +5,7 @@ Discover returns actual installed signatures. Python imports diagramengine; R us
 ## NodeParams
 
 ```python
-NodeParams(x: float | None = None, y: float | None = None, width: float = 180, height: float = 90, shape: Literal['rectangle', 'roundrect', 'ellipse', 'diamond', 'note', 'group', 'image'] = 'roundrect', parent: str | int | None = None, z_index: int = 0) -> None
+NodeParams(x: float | None = None, y: float | None = None, width: float = 180, height: float = 90, shape: Literal['rectangle', 'roundrect', 'ellipse', 'diamond', 'document', 'database', 'terminator', 'input-output', 'subprocess', 'internal-storage', 'preparation', 'off-page', 'note', 'group', 'image'] = 'roundrect', parent: str | int | None = None, z_index: int = 0) -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
@@ -14,7 +14,7 @@ NodeParams(x: float | None = None, y: float | None = None, width: float = 180, h
 | `y` | number or null | `None` | -1000000 / 1000000 |
 | `width` | number | `180` | 40 / 4000 |
 | `height` | number | `90` | 30 / 4000 |
-| `shape` | string | `roundrect` | rectangle, roundrect, ellipse, diamond, note, group, image |
+| `shape` | string | `roundrect` | rectangle, roundrect, ellipse, diamond, document, database, terminator, input-output, subprocess, internal-storage, preparation, off-page, note, group, image |
 | `parent` | id or null | `None` |  |
 | `z_index` | integer | `0` | -1000 / 1000 |
 
@@ -41,7 +41,7 @@ NodeStyleParams(fill: str | None = None, color: str | None = None, border_color:
 ## EdgeParams
 
 ```python
-EdgeParams(direction: Literal['directed', 'undirected', 'bidirectional'] = 'directed', routing: Literal['curve', 'straight', 'orthogonal'] = 'curve', arrowhead: Literal['triangle', 'arrow', 'circle', 'none'] = 'triangle', arrow_size: float = 8, source_port: str | None = None, target_port: str | None = None, z_index: int = 0, label_offset_x: float = 0, label_offset_y: float = 0) -> None
+EdgeParams(direction: Literal['directed', 'undirected', 'bidirectional'] = 'directed', routing: Literal['curve', 'straight', 'orthogonal'] = 'curve', arrowhead: Literal['triangle', 'arrow', 'circle', 'none'] = 'triangle', arrow_size: float = 8, source_port: str | None = None, target_port: str | None = None, z_index: int = 0, label_offset_x: float = 0, label_offset_y: float = 0, waypoints: tuple[tuple[float, float], ...] | list[list[float] | tuple[float, float]] = ()) -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
@@ -55,6 +55,7 @@ EdgeParams(direction: Literal['directed', 'undirected', 'bidirectional'] = 'dire
 | `z_index` | integer | `0` | -1000 / 1000 |
 | `label_offset_x` | number | `0` | -1000000 / 1000000 |
 | `label_offset_y` | number | `0` | -1000000 / 1000000 |
+| waypoints | ordered coordinate pairs | empty | 64 pairs, each coordinate between -1000000 and 1000000 |
 
 ## EdgeStyleParams
 
@@ -230,6 +231,8 @@ Rename(document, target, new_id, kind='node')
 Inspect(document, target=None, kind='node')
 ```
 
+Without a target, Inspect returns the diagram id, lists of typed node and edge IDs, and the complete native document under document. Use Open to obtain just that document. After a native JSON round trip, R may store an integral numeric value as an integer instead of a double. Typed numeric IDs remain distinct from string IDs. Inspect with a target and kind returns the matching native record.
+
 ## Save
 
 ```python
@@ -322,7 +325,7 @@ The document and database shapes use shared SVG geometry in the browser and SVG 
 
 ## PasteSection
 
-`PasteSection(document, section, x=None, y=None, node="node", timeout=60)` places the section with fresh node and edge IDs and remaps parent and endpoint references. Supply both coordinates to set the top-left corner of the pasted roots. With neither coordinate, the existing paste offset applies. The destination's existing nodes, edges, and configuration stay in place. The host operations require Node.js 18+.
+`PasteSection(document, section, x=None, y=None, node="node", timeout=60)` places the section with fresh node and edge IDs and remaps parent and endpoint references. The same translation applies to manual waypoints, which use diagram-world coordinates. Supply both coordinates to set the top-left corner of the pasted roots. With neither coordinate, the existing paste offset applies. The destination's existing nodes, edges, and configuration stay in place. The host operations require Node.js 18+.
 
 Give a section a reusable name with title, then use Save and Open on its native .diagram.json file. In the editor, select the nodes and open **Components**. Enter a name and choose **Save selection as component**. Choose **Insert component** to add that file to the current view, or right-click a blank point and choose **Insert component here** to control placement. Each insert has fresh identities and one Undo step. The destination keeps its own settings. The component file includes the selected records and the source diagram-level settings and metadata. Use **Browse component folder** to search a local folder of saved .diagram.json files. Subfolders become categories. The selected file opens through the same native validator and shows an SVG preview for up to 300 total nodes and connections. Larger valid components can still be inserted. The folder list stays in the mounted editor session. In a browser without folder selection, use single-file insert.
 

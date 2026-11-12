@@ -18,4 +18,11 @@ stopifnot(length(Open(next_d)$edges[[1]]$EdgeParams$waypoints)==0L,
 bad <- list(NULL,list(list(TRUE,2)),list(c(1)),list(c(1,Inf)),list(c(1,1000001)),
             rep(list(c(1,2)),65),list(c(1,2,3)),list(x=1,y=2))
 for(value in bad) stopifnot(inherits(try(Edge("e",1,"1",EdgeParams=EdgeParams(waypoints=value)),silent=TRUE),"try-error"))
+prepared <- Diagram(data.table::data.table(id=list(1,"1")),
+    data.table::data.table(id="prepared",source=1,target="1",routing="orthogonal",
+                           waypoints=list(list(c(-0.0,1.0000000000000002)))))
+native <- Open(prepared)$edges[[1]]
+stopifnot(native$source==1,identical(native$target,"1"),native$EdgeParams$routing=="orthogonal",
+          1/native$EdgeParams$waypoints[[1]][[1]]==-Inf,
+          native$EdgeParams$waypoints[[1]][[2]]==1.0000000000000002)
 cat("Waypoints: native persistence, code, precision, immutability and validation passed\n")

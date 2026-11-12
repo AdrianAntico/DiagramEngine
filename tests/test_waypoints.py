@@ -39,6 +39,23 @@ class WaypointsTests(unittest.TestCase):
         self.assertEqual(Open(result)["edges"][0]["EdgeParams"]["waypoints"], [])
         self.assertEqual(result["version"], 5)
 
+    def test_prepared_typed_edges(self):
+        import polars as pl
+
+        nodes = pl.DataFrame({"id": pl.Series("id", [1, "1"], dtype=pl.Object)})
+        edges = pl.DataFrame({
+            "id": ["pinned"], "source": [1], "target": ["1"],
+            "routing": ["orthogonal"], "waypoints": [[[-0.0, 1.0000000000000002]]],
+        })
+        result = Diagram(nodes, edges)
+        edge = result["edges"][0]
+        self.assertEqual(edge["source"], 1)
+        self.assertEqual(edge["target"], "1")
+        self.assertEqual(edge["EdgeParams"]["routing"], "orthogonal")
+        point = edge["EdgeParams"]["waypoints"][0]
+        self.assertEqual(math.copysign(1.0, point[0]), -1.0)
+        self.assertEqual(point[1].hex(), "0x1.0000000000001p+0")
+
     def test_validation(self):
         for value in (None, [[True, 2]], [[1]], [[1, float("inf")]], [[1, 1000001]],
                       [[1, 2]] * 65, [[1, 2, 3]], {"x": 1, "y": 2}):

@@ -390,11 +390,11 @@ Configurations replace complete typed records. Label-only updates preserve geome
 
 ## Prepared tables and nested diagrams
 
-`Diagram(nodes, edges)` accepts prepared **Polars** tables in Python and **data.table** in R. Node columns include id, label and NodeParams fields; edge columns include id, source, target, label. Extra columns become supplied metadata. An explicit metadata column must contain objects; conflicting keys refuse. Typed constructors expose full styling and ports.
+`Diagram(nodes, edges)` accepts prepared **Polars** tables in Python and **data.table** in R. Node columns include id, label and NodeParams fields; edge columns include id, source, target, label and EdgeParams fields such as routing, source_port, target_port and waypoints. Extra columns become supplied metadata. An explicit metadata column must contain objects; conflicting keys refuse. Typed constructors expose full styling and ports. For mixed string and integer IDs in one column, use an Object series in Polars or a list column in data.table. Supply each edge waypoint list as ordered coordinate pairs, or construct that edge with Edge and EdgeParams.
 
 Set a group node's `NodeParams(shape="group")`, then give children its ID through `NodeParams(parent=...)`. Child positions are relative to the container. IDs remain typed: numeric `1` and string `"1"` are different nodes. Use Rename to update references deliberately.
 
-Flowcharts, architecture diagrams, dependency graphs, hierarchies, process maps, declared causal DAGs and general networks share this model. DiagramEngine validates structure; it does not infer causality, execute nodes or perform scientific analysis. Preserve precision-sensitive supplied quantities as metadata strings.
+Flowcharts, architecture diagrams, dependency graphs, hierarchies, process maps, declared causal DAGs and general networks share this model. DiagramEngine validates structure; it does not infer causality, execute nodes or perform scientific analysis. Binary64 values, including signed zero, are preserved. Use metadata strings for quantities whose original decimal spelling or integer precision exceeds the native numeric range.
 
 Runnable complete examples: [Python architecture](examples/architecture.py), [R architecture](examples/architecture.R). Both reconstruct the same native diagram.
 
