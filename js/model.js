@@ -984,14 +984,15 @@ function wrapped(text,width,size,font,weight){
  for(const paragraph of text.split('\n')){let line='';for(const word of paragraph.split(/\s+/)){const candidate=line?line+' '+word:word;if(ctx.measureText(candidate).width<=width){line=candidate;continue;}if(line){lines.push(line);line='';}if(ctx.measureText(word).width<=width){line=word;continue;}for(const item of segments?segments.segment(word):Array.from(word)){const unit=typeof item==='string'?item:item.segment;if(line&&ctx.measureText(line+unit).width>width){lines.push(line);line=unit;}else line+=unit;}}lines.push(line);}return lines;
 }
 export function bpmnGatewayMarker(n){
- return n.NodeContentParams.kind==='bpmn-gateway'&&n.metadata.bpmn?.isMarkerVisible==='true';
+ if(n.NodeContentParams.kind==='bpmn-parallel-gateway')return 'parallel';
+ return n.NodeContentParams.kind==='bpmn-gateway'&&n.metadata.bpmn?.isMarkerVisible==='true'?'exclusive':null;
 }
 export function bpmnTaskTextOnly(n){
  const c=n.NodeContentParams;
  return c.kind==='bpmn-task'&&n.metadata.bpmn?.diId!==undefined&&!c.details&&!c.footer&&!c.stereotype;
 }
 export function bpmnExternalLabel(n){
- if(!['bpmn-start','bpmn-end','bpmn-gateway'].includes(n.NodeContentParams.kind))return null;
+ if(!['bpmn-start','bpmn-end','bpmn-gateway','bpmn-parallel-gateway'].includes(n.NodeContentParams.kind))return null;
  const label=n.metadata.bpmn?.label,b=label?.bounds,origin=label?.origin;
  if(!b||!origin||!n.label||![b.x,b.y,b.width,origin.x,origin.y].every(Number.isFinite)||b.width<=0)return null;
  return {x:b.x-origin.x,y:b.y-origin.y,width:b.width};
@@ -1008,9 +1009,13 @@ export function svg(d){validate(d);const routing=d.edges.some(e=>e.EdgeParams.ro
  }else{const n=item.node,g=n.NodeParams,s=n.NodeContentParams.kind==='bpmn-end'?{...n.NodeStyleParams,border_width:n.NodeStyleParams.border_width*3}:n.NodeStyleParams,p=world.get(key(n.id)),isGroup=g.shape==='group',font=s.font_family||t.font,size=isGroup?12:s.font_size,attrs=`fill="${s.fill||t.node}" stroke="${s.border_color||t.accent}" stroke-width="${s.border_width}" stroke-dasharray="${s.border_style==='dashed'?'7 5':s.border_style==='dotted'?'2 4':''}"${isGroup?' opacity="0.55"':''}${s.shadow?` filter="url(#${scope}-shadow)"`:''}`;
  const stencil=stencilPaths(g,s.border_width/2);
  let shape=stencil?`<path data-stencil="${g.shape}" d="${stencil.body}" ${attrs}/>${stencil.detail?`<path d="${stencil.detail}" ${attrs} style="fill:none"/>`:''}`:g.shape==='ellipse'?`<ellipse cx="${g.width/2}" cy="${g.height/2}" rx="${g.width/2-s.border_width/2}" ry="${g.height/2-s.border_width/2}" ${attrs}/>`:g.shape==='diamond'?`<polygon points="${g.width/2},1 ${g.width-1},${g.height/2} ${g.width/2},${g.height-1} 1,${g.height/2}" ${attrs}/>`:`<rect x="${s.border_width/2}" y="${s.border_width/2}" width="${g.width-s.border_width}" height="${g.height-s.border_width}" rx="${g.shape==='roundrect'?s.radius:g.shape==='note'?Math.min(s.radius,3):0}" ${attrs}/>`;
- if(bpmnGatewayMarker(n)){
+ const gatewayMarker=bpmnGatewayMarker(n);
+ if(gatewayMarker){
   const x=g.width/2,y=g.height/2,r=Math.min(g.width,g.height)*.13;
-  shape+=`<path d="M ${x-r} ${y-r} L ${x+r} ${y+r} M ${x+r} ${y-r} L ${x-r} ${y+r}" stroke="${s.border_color||t.accent}" stroke-width="2" fill="none"/>`;
+  const path=gatewayMarker==='parallel'?
+   `M ${x-r} ${y} H ${x+r} M ${x} ${y-r} V ${y+r}`:
+   `M ${x-r} ${y-r} L ${x+r} ${y+r} M ${x+r} ${y-r} L ${x-r} ${y+r}`;
+  shape+=`<path data-bpmn-marker="${gatewayMarker}" d="${path}" stroke="${s.border_color||t.accent}" stroke-width="2" fill="none"/>`;
  }
  const image=g.shape==='image'&&n.ImageParams.src;
  if(image)shape+=`<image href="${escape(n.ImageParams.src)}" width="${g.width}" height="${g.height}" preserveAspectRatio="xMidYMid ${n.ImageParams.fit==='contain'?'meet':'slice'}"><title>${escape(n.ImageParams.alt)}</title></image>`;
@@ -1059,7 +1064,7 @@ export function stencilPaths(g,inset=1){
     S ${l+w*.13} ${b-h*.10} ${l} ${b-h*.10} Z`};
 }
 
-export function semanticNode(n){const c=n.NodeContentParams,k=c.kind,s=n.NodeParams.shape,bodies=['details','footer','stereotype'].some(v=>c[v]);if(k==='plain'&&bodies)fail('Technical content requires an explicit semantic kind');if(k!=='plain'){const wanted=['bpmn-start','bpmn-end'].includes(k)?'ellipse':k==='bpmn-gateway'?'diamond':null;if(wanted?s!==wanted:!['rectangle','roundrect'].includes(s))fail('Semantic kind is incompatible with node shape');if(wanted&&bodies)fail('Event and gateway bodies cannot contain compartments');if(['bpmn-start','bpmn-end'].includes(k)&&n.NodeParams.width!==n.NodeParams.height)fail('BPMN events require equal width and height');}}
+export function semanticNode(n){const c=n.NodeContentParams,k=c.kind,s=n.NodeParams.shape,bodies=['details','footer','stereotype'].some(v=>c[v]);if(k==='plain'&&bodies)fail('Technical content requires an explicit semantic kind');if(k!=='plain'){const wanted=['bpmn-start','bpmn-end'].includes(k)?'ellipse':['bpmn-gateway','bpmn-parallel-gateway'].includes(k)?'diamond':null;if(wanted?s!==wanted:!['rectangle','roundrect'].includes(s))fail('Semantic kind is incompatible with node shape');if(wanted&&bodies)fail('Event and gateway bodies cannot contain compartments');if(['bpmn-start','bpmn-end'].includes(k)&&n.NodeParams.width!==n.NodeParams.height)fail('BPMN events require equal width and height');}}
 export function semanticEdges(d){const starts=new Set(),ends=new Set();for(const n of d.nodes){const k=n.NodeContentParams.kind;if(k==='bpmn-start')starts.add(key(n.id));else if(k==='bpmn-end')ends.add(key(n.id));}if(!starts.size&&!ends.size)return;for(const e of d.edges){const a=key(e.source),b=key(e.target);if(ends.has(a)||starts.has(b)||(starts.has(a)||ends.has(b))&&e.EdgeParams.direction!=='directed')fail('BPMN end cannot have outgoing links; start cannot have incoming links');}}
 
 export function contentSections(n,t){const c=n.NodeContentParams;if(bpmnTaskTextOnly(n)||!['uml-class','uml-component','erd-entity','service','bpmn-task'].includes(c.kind))return [];const size=n.NodeStyleParams.font_size,font=n.NodeStyleParams.font_family||t.font,w=n.NodeParams.width-24,values=[['header',contentHeader(c,n.label)],...['details','footer'].filter(k=>c[k]).map(k=>[k,c[k]])];let y=0;return values.map(([role,text])=>{const lines=typeof document==='undefined'?text.split('\n'):wrapped(text,w,size,font,role==='header'?n.NodeStyleParams.font_weight:400),height=Math.max(role==='header'?40:0,lines.length*size*1.4+16),v={role,text,lines,y,height};y+=height;return v;});}

@@ -118,7 +118,7 @@ class ViewportParams:
 
 @dataclass(frozen=True)
 class NodeContentParams:
-    kind: Literal['plain', 'uml-class', 'uml-component', 'erd-entity', 'service', 'bpmn-task', 'bpmn-start', 'bpmn-end', 'bpmn-gateway'] = 'plain'
+    kind: Literal['plain', 'uml-class', 'uml-component', 'erd-entity', 'service', 'bpmn-task', 'bpmn-start', 'bpmn-end', 'bpmn-gateway', 'bpmn-parallel-gateway'] = 'plain'
     details: str = ''
     footer: str = ''
     stereotype: str = ''

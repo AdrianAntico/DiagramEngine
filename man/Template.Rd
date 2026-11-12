@@ -3,7 +3,7 @@
 \title{Create an editable workflow from a template}
 \usage{Template(name, title = NULL, ThemeParams = NULL, id = NULL, node = "node", timeout = 60)}
 \arguments{
-\item{name}{One of approval, pipeline, experiment, incident, onboarding, organization, eligibility, service, cloud, release, dependencies, handoff, purchase-approval or causal-hypothesis.}
+\item{name}{One of approval, pipeline, experiment, incident, onboarding, organization, eligibility, service, cloud, release, dependencies, handoff, purchase-approval, parallel-review or causal-hypothesis.}
 \item{title}{An optional diagram title.}
 \item{ThemeParams}{Optional named theme configuration.}
 \item{id}{Optional typed diagram identity.}

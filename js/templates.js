@@ -134,6 +134,25 @@ Object.assign(examples,{
   links:[['start','submit'],['submit','review'],['review','decision'],['decision','return','No',{label_offset_y:28}],
    ['return','returned'],['decision','issue','Yes',{label_offset_y:28}],['issue','issued']]
  },
+ 'parallel-review':{
+  title:'Parallel budget and risk review',
+  bpmn:true,
+  nodes:[
+   ['requester','Requester',24,24,'group',null,1340,164],
+   ['finance','Finance',24,212,'group',null,1340,164],
+   ['risk','Risk review',24,400,'group',null,1340,164],
+   ['start','Start',28,57,'ellipse','requester',74,74,'bpmn-start'],
+   ['submit','Submit request',143,62,'roundrect','requester',176,64,'bpmn-task'],
+   ['split','',374,64,'diamond','finance',68,60,'bpmn-parallel-gateway'],
+   ['budget','Check budget',520,62,'roundrect','finance',170,64,'bpmn-task'],
+   ['assess','Check risk',520,62,'roundrect','risk',170,64,'bpmn-task'],
+   ['join','',808,64,'diamond','finance',68,60,'bpmn-parallel-gateway'],
+   ['close','Record both reviews',960,62,'roundrect','finance',180,64,'bpmn-task'],
+   ['end','End',1213,57,'ellipse','finance',74,74,'bpmn-end']
+  ],
+  links:[['start','submit'],['submit','split'],['split','budget'],['split','assess'],
+   ['budget','join'],['assess','join'],['join','close'],['close','end']]
+ },
  'causal-hypothesis':{
   title:'Causal hypothesis with a confounder',
   nodes:[
@@ -155,7 +174,7 @@ Object.assign(examples,{
 });
 export const templateNames=Object.keys(examples);
 export const templateGroups={
- 'Processes and decisions':['approval','purchase-approval','incident','eligibility','release'],
+ 'Processes and decisions':['approval','purchase-approval','parallel-review','incident','eligibility','release'],
  'Teams and handoffs':['onboarding','organization','handoff'],
  'Research and data':['causal-hypothesis','experiment','pipeline'],
  'Technical systems':['service','cloud','dependencies']

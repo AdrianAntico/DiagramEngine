@@ -7,5 +7,5 @@
 \item{node}{Node.js 18 or later executable.}
 \item{timeout}{Maximum host operation time in seconds.}
 }
-\description{Check supported BPMN node roles, directed sequence flows, start and end reachability, exclusive gateway relationships and default or conditional flows. Validation does not edit, arrange or execute the process.}
+\description{Check supported BPMN node roles, directed sequence flows, start and end reachability, exclusive and parallel gateway relationships and default or conditional flows. Validation does not edit, arrange or execute the process.}
 \value{A structural validation summary with pool, lane, flow node and sequence flow counts. Unsupported or invalid structure raises a diagnostic.}

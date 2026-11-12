@@ -185,12 +185,12 @@ ViewportParams(x: float = 0, y: float = 0, zoom: float = 1) -> None
 ## NodeContentParams
 
 ```python
-NodeContentParams(kind: Literal['plain', 'uml-class', 'uml-component', 'erd-entity', 'service', 'bpmn-task', 'bpmn-start', 'bpmn-end', 'bpmn-gateway'] = 'plain', details: str = '', footer: str = '', stereotype: str = '') -> None
+NodeContentParams(kind: Literal['plain', 'uml-class', 'uml-component', 'erd-entity', 'service', 'bpmn-task', 'bpmn-start', 'bpmn-end', 'bpmn-gateway', 'bpmn-parallel-gateway'] = 'plain', details: str = '', footer: str = '', stereotype: str = '') -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
 |---|---|---|---|
-| `kind` | string | `plain` | plain, uml-class, uml-component, erd-entity, service, bpmn-task, bpmn-start, bpmn-end, bpmn-gateway |
+| `kind` | string | `plain` | plain, uml-class, uml-component, erd-entity, service, bpmn-task, bpmn-start, bpmn-end, bpmn-gateway, bpmn-parallel-gateway |
 | `details` | string | `` |  |
 | `footer` | string | `` |  |
 | `stereotype` | string | `` |  |
@@ -321,7 +321,7 @@ The two nodes retain their IDs, metadata, and ports and exchange coordinates. Th
 
 ## Template
 
-`Template(name, title=None, ThemeParams=None, id=None, node="node", timeout=60)` creates an editable native diagram from `approval`, `pipeline`, `experiment`, `incident`, `onboarding`, `organization`, `eligibility`, `service`, `cloud`, `release`, `dependencies`, `handoff`, `purchase-approval`, or `causal-hypothesis`. Supply a typed `id` to distinguish multiple instances of one starter. Each diagram uses the existing node, edge and theme schema. The editor's **Start from template** control previews starters without editing the empty canvas. **Use template** inserts the selected starter and preserves the mounted diagram ID. MCP exposes `diagram_template`. Browse the [template gallery](TEMPLATES-11.md) to choose a starter, then inspect its node IDs and parent fields before editing. The Cloud deployment starter contains zonea and zoneb inside network. For selected ELK layout, pass fixed siblings through the Arrange fixed argument.
+`Template(name, title=None, ThemeParams=None, id=None, node="node", timeout=60)` creates an editable native diagram from `approval`, `pipeline`, `experiment`, `incident`, `onboarding`, `organization`, `eligibility`, `service`, `cloud`, `release`, `dependencies`, `handoff`, `purchase-approval`, `parallel-review`, or `causal-hypothesis`. Supply a typed `id` to distinguish multiple instances of one starter. Each diagram uses the existing node, edge and theme schema. The editor's **Start from template** control previews starters without editing the empty canvas. **Use template** inserts the selected starter and preserves the mounted diagram ID. MCP exposes `diagram_template`. Browse the [template gallery](TEMPLATES-11.md) to choose a starter, then inspect its node IDs and parent fields before editing. The Cloud deployment starter contains zonea and zoneb inside network. For selected ELK layout, pass fixed siblings through the Arrange fixed argument.
 
 The document and database shapes use shared SVG geometry in the browser and SVG export. PowerPoint uses its editable document and cylinder presets. The draw.io mapping uses document and cylinder3. Native companion imports preserve the complete diagram, while literal imports preserve the supported external representation.
 

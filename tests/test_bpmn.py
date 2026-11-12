@@ -54,7 +54,7 @@ def test_bpmn_refusals(tmp_path):
     for text, expected in [
         ('<!DOCTYPE x>'+original, 'document types'),
         (original.replace('isExecutable="false"', 'isExecutable="true"'), 'Executable'),
-        (original.replace('bpmn:exclusiveGateway','bpmn:parallelGateway'), 'parallelGateway'),
+        (original.replace('bpmn:exclusiveGateway','bpmn:eventBasedGateway'), 'eventBasedGateway'),
         (original.replace('targetRef="review"', 'targetRef="missing"'), 'broken reference'),
         (original.replace('id="return"', 'id="review"'), 'Duplicate identity'),
         (original.replace('http://www.omg.org/spec/BPMN/20100524/MODEL','https://invalid.example/ns'),
@@ -66,3 +66,36 @@ def test_bpmn_refusals(tmp_path):
     bad = Update(Template('purchase-approval'), 'decision', metadata={'bpmn': {'defaultFlow': 'flow-2'}})
     with pytest.raises(ValueError, match='Invalid default flow'):
         ValidateBpmn(bad)
+
+def test_parallel_split_and_join_keep_distinct_gateway_roles(tmp_path):
+    from zipfile import ZipFile
+
+    doc = Template('parallel-review')
+    assert ValidateBpmn(doc)['sequenceFlows'] == 8
+    gateways = [n for n in doc['nodes'] if n['NodeContentParams']['kind'] == 'bpmn-parallel-gateway']
+    assert [n['id'] for n in gateways] == ['split', 'join']
+    assert {e['target'] for e in doc['edges'] if e['source'] == 'split'} == {'budget', 'assess'}
+    assert {e['source'] for e in doc['edges'] if e['target'] == 'join'} == {'budget', 'assess'}
+    path = tmp_path / 'parallel.bpmn'
+    Export(doc, path)
+    assert [e.get('id') for e in ET.parse(path).findall('.//bpmn:parallelGateway', NS)] == ['split', 'join']
+    # A target editor may emit a standard empty label before assigning bounds.
+    text = path.read_text(encoding='utf-8').replace(
+        '</bpmndi:BPMNShape>', '<bpmndi:BPMNLabel/></bpmndi:BPMNShape>', 1)
+    path.write_text(text, encoding='utf-8')
+    reopened = Import(path)
+    assert ValidateBpmn(reopened) == ValidateBpmn(doc)
+    assert [(e['id'], e['source'], e['target']) for e in reopened['edges']] == [
+        (e['id'], e['source'], e['target']) for e in doc['edges']]
+    bad = Update(doc, 'split', metadata={'bpmn': {'gatewayDirection': 'Converging'}})
+    with pytest.raises(ValueError, match='parallelGateway relationships'):
+        ValidateBpmn(bad)
+    bad = Update(doc, 'flow-3', kind='edge', metadata={'bpmn': {'condition': 'some criterion'}})
+    with pytest.raises(ValueError, match='Invalid condition'):
+        ValidateBpmn(bad)
+    pptx = tmp_path / 'parallel.pptx'
+    Export(doc, pptx)
+    with ZipFile(pptx) as archive:
+        slide = ET.fromstring(archive.read('ppt/slides/slide1.xml'))
+        assert sum(e.text == '+' for e in slide.findall('.//{*}t')) == 2
+        assert len(slide.findall('.//{*}cxnSp')) == 8

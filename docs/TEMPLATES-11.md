@@ -17,6 +17,7 @@ On an empty canvas, choose **Start from template** to browse and preview the sta
 | [Application dependencies](images/product11-template-dependencies.png) | `dependencies` |
 | [Cross-team handoff](images/product11-template-handoff.png) | `handoff` |
 | [Purchase approval across teams](images/competitive-purchase-approval.png) | `purchase-approval` |
+| [Parallel budget and risk review](images/business14-parallel-review.png) | `parallel-review` |
 | [Causal hypothesis with a confounder](images/competitive-causal-hypothesis.png) | `causal-hypothesis` |
 
 The purchase approval uses native lanes, BPMN start/end events, tasks and a gateway with declared Yes and No branches. It is an editable process diagram. The starter does not implement BPMN execution or XML exchange.

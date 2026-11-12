@@ -74,7 +74,7 @@ Node <- function(id,label="",NodeParams=NULL,NodeStyleParams=NULL,ImageParams=NU
  if(is.null(NodeParams)&&!is.null(NodeContentParams)){
   content <- .de_config(NodeContentParams,"NodeContentParams");kind <- content$kind
   if(kind!="plain"){
-   shape <- if(kind %in% c("bpmn-start","bpmn-end"))"ellipse" else if(kind=="bpmn-gateway")"diamond" else if(kind %in% c("uml-class","uml-component","erd-entity"))"rectangle" else "roundrect"
+   shape <- if(kind %in% c("bpmn-start","bpmn-end"))"ellipse" else if(kind %in% c("bpmn-gateway","bpmn-parallel-gateway"))"diamond" else if(kind %in% c("uml-class","uml-component","erd-entity"))"rectangle" else "roundrect"
    style <- .de_config(if(is.null(NodeStyleParams))DiagramEngine::NodeStyleParams() else NodeStyleParams,"NodeStyleParams");size <- style$font_size
    texts <- list(header=.de_content_header(content,label));for(k in c("details","footer"))if(nzchar(content[[k]]))texts[[k]] <- content[[k]]
    longest <- max(nchar(unlist(lapply(texts,function(x)strsplit(paste0(x,"\n"),"\n",fixed=TRUE)[[1]])),type="chars"));width <- if(shape=="ellipse")90 else ceiling(min(280,max(180,longest*size*.6+24)));if(shape=="diamond")width <- ceiling(max(100,min(180,longest*size*.6/.7+32)))
@@ -479,7 +479,7 @@ Import <- function(path,format=NULL,preserve=TRUE,node="node",timeout=60,page=NU
  c <- n$NodeContentParams;kind <- c$kind;shape <- n$NodeParams$shape
  if(kind=="plain"&&any(nzchar(unlist(c[c("details","footer","stereotype")])))).de_fail("Technical content requires an explicit semantic kind")
  if(kind!="plain"){
-  wanted <- if(kind %in% c("bpmn-start","bpmn-end"))"ellipse" else if(kind=="bpmn-gateway")"diamond" else NULL
+  wanted <- if(kind %in% c("bpmn-start","bpmn-end"))"ellipse" else if(kind %in% c("bpmn-gateway","bpmn-parallel-gateway"))"diamond" else NULL
   if((!is.null(wanted)&&shape!=wanted)||(is.null(wanted)&&!shape %in% c("rectangle","roundrect"))).de_fail("Semantic kind is incompatible with node shape")
   if(!is.null(wanted)&&any(nzchar(unlist(c[c("details","footer","stereotype")])))).de_fail("Event and gateway bodies cannot contain compartments")
   if(kind %in% c("bpmn-start","bpmn-end")&&n$NodeParams$width!=n$NodeParams$height).de_fail("BPMN events require equal width and height")

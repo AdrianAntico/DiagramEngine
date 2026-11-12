@@ -10,11 +10,11 @@ const namespaces={
 };
 const types={
  startEvent:['ellipse','bpmn-start'],endEvent:['ellipse','bpmn-end'],
- exclusiveGateway:['diamond','bpmn-gateway'],task:['roundrect','bpmn-task'],
+ exclusiveGateway:['diamond','bpmn-gateway'],parallelGateway:['diamond','bpmn-parallel-gateway'],task:['roundrect','bpmn-task'],
  userTask:['roundrect','bpmn-task'],manualTask:['roundrect','bpmn-task'],
  serviceTask:['roundrect','bpmn-task'],lane:['group','plain'],participant:['group','plain']
 };
-const fromKind={'bpmn-start':'startEvent','bpmn-end':'endEvent','bpmn-gateway':'exclusiveGateway','bpmn-task':'task'};
+const fromKind={'bpmn-start':'startEvent','bpmn-end':'endEvent','bpmn-gateway':'exclusiveGateway','bpmn-parallel-gateway':'parallelGateway','bpmn-task':'task'};
 const refusal=message=>fail('BPMN: '+message);
 const identifier=value=>{
  if(typeof value!=='string'||!/^[A-Za-z_][A-Za-z0-9_.-]{0,95}$/.test(value))refusal('Expected a portable XML identity: '+String(value));
@@ -104,7 +104,8 @@ function labelBounds(item){
  const label=single(item,'bpmndi:BPMNLabel',false);
  if(!label)return;
  field(label,['labelStyle'],['dc:Bounds']);
- return {bounds:bounds(single(label,'dc:Bounds'),'label bounds'),
+ const b=single(label,'dc:Bounds',false);
+ return {...(b?{bounds:bounds(b,'label bounds')}:{ }),
   ...(label.attrs.labelStyle===undefined?{}:{style:identifier(label.attrs.labelStyle)})};
 }
 function namedPort(node,world,at,role,id){
@@ -172,14 +173,14 @@ function structure(d){
   if(type==='startEvent'){starts.push(n.id);if(incoming.length||!outgoing.length)refusal('Dangling or invalid start event '+n.id);}
   else if(type==='endEvent'){ends.push(n.id);if(!incoming.length||outgoing.length)refusal('Dangling or invalid end event '+n.id);}
   else if(!incoming.length||!outgoing.length)refusal('Missing incoming or outgoing sequence flow at '+n.id);
-  if(type==='exclusiveGateway'){
+  if(type==='exclusiveGateway'||type==='parallelGateway'){
    const direction=n.metadata.bpmn?.gatewayDirection??'Unspecified';
    if(incoming.length===1&&outgoing.length===1||
       direction==='Converging'&&(incoming.length<2||outgoing.length!==1)||
       direction==='Diverging'&&(incoming.length!==1||outgoing.length<2)||
       direction==='Mixed'&&(incoming.length<2||outgoing.length<2)||
       !['Unspecified','Converging','Diverging','Mixed'].includes(direction))
-    refusal('Exclusive gateway relationships do not match its direction at '+n.id);
+    refusal(type+' relationships do not match its direction at '+n.id);
   }
   if(def!==undefined&&(!['exclusiveGateway','task','userTask','manualTask','serviceTask'].includes(type)||
      !outgoing.includes(def)||edges.get(def)?.metadata.bpmn?.condition!==undefined))
@@ -304,7 +305,7 @@ export function importBpmn(text,d){
   if(doc!==undefined)node.metadata.bpmn.documentation=doc;
   if(item.attrs.default!==undefined)node.metadata.bpmn.defaultFlow=identifier(item.attrs.default);
   if(item.attrs.gatewayDirection!==undefined){
-   if(type!=='exclusiveGateway'||!['Unspecified','Converging','Diverging','Mixed'].includes(item.attrs.gatewayDirection))
+   if(!['exclusiveGateway','parallelGateway'].includes(type)||!['Unspecified','Converging','Diverging','Mixed'].includes(item.attrs.gatewayDirection))
     refusal('Invalid gateway direction on '+id);
    node.metadata.bpmn.gatewayDirection=item.attrs.gatewayDirection;
   }
@@ -356,7 +357,7 @@ export function importBpmn(text,d){
    edge.EdgeParams[role+'_port']=name;
    edge.metadata.bpmn[role]={id:n.id,port:name,x:at.x,y:at.y,width:n.NodeParams.width,height:n.NodeParams.height,point};
   }
-  if(edge.label&&metadata.label?.bounds.width>0){
+  if(edge.label&&metadata.label?.bounds?.width>0){
    const {x,y,width,height}=metadata.label.bounds;
    const anchors=['source','target'].map(role=>port(byId.get(edge[role]),world.get(edge[role]),edge.EdgeParams[role+'_port'],role));
    const [,cx,cy]=edgePath(edge,...anchors,edge.source===edge.target);
@@ -391,6 +392,7 @@ const textElement=(tag,value,attributes='')=>value===undefined?'':'<'+tag+attrib
 const boundsXML=b=>'<dc:Bounds'+['x','y','width','height'].map(k=>attr(k,finite(b[k],k))).join('')+'/>';
 function labelXML(label,world=null,edge=null){
  if(!label)return '';
+ if(!label.bounds)return '<bpmndi:BPMNLabel'+attr('labelStyle',label.style)+'/>';
  const b={...label.bounds};
  if(world&&label.origin){
   if(world.x!==label.origin.x)b.x+=world.x-label.origin.x;
