@@ -44,6 +44,8 @@ The bounded-alignment checkpoint adds the existing editor alignment operation to
 
 Next inspect the actual retained multi-selection styling cost on a realistic graph. Improve the existing native update path only if profiling shows redundant work. Broader independent human, assistive-technology and target-app evidence remain required.
 
+The bulk-style checkpoint changes only the internal retained browser model. Run tests/retained7.mjs for exact node/edge style edits, validation and untouched-record identity. The installed Python Chrome driver, actual R export and browser driver, complete raw samples, CPU profiles and first failures are in DiagramEngine-evidence/bulk-style. The three-node click-to-DOM workload at 1000 objects and the two-connector R edit preserve the mounted engine and exact Undo. Full-graph or geometry edits continue through existing validation.
+
 ## Resume sequence
 
 1. Extend the verified regional arrangement, explicit resize and aligned room-making paths to removal and complex nested edits, and measure displacement and latency.

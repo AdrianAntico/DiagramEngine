@@ -132,27 +132,30 @@ export function positions(d){const result=new Map(),map=new Map(d.nodes.map(n=>[
 export function rename(d,target,value,kind='node'){const next=clone(d),item=next[kind+'s'].find(n=>same(n.id,target));if(!item)fail('Unknown target');item.id=value;if(kind==='node'){for(const n of next.nodes)if(n.NodeParams.parent!==null&&same(n.NodeParams.parent,target))n.NodeParams.parent=value;for(const e of next.edges)for(const r of ['source','target'])if(same(e[r],target))e[r]=value;}return validate(next);}
 // These scalar configurations affect rendering, but not validated geometry,
  // endpoints, ports or other native records.
-function updateOwnedPresentation(doc,collection,index,values){
- const prior=doc[collection][index],edited={...prior};
- let length=wireLengths.get(doc),changed=false;
- for(const [field,value] of Object.entries(values)){
-  if(field==='label'){
-   if(typeof value!=='string')fail(collection==='nodes'?'Invalid node metadata or label':'Invalid edge label or metadata');
-  }else record(value,field);
-  if(equalNative(value,prior[field]))continue;
-  const next=detachOwned(value,prior[field]);
-  length+=JSON.stringify(next).length-JSON.stringify(prior[field]).length;
-  edited[field]=next;
-  changed=true;
+function updateOwnedPresentation(doc,collection,changes){
+ let length=wireLengths.get(doc),items;
+ for(const [index,values] of changes){
+  const prior=doc[collection][index],edited={...prior};
+  let changed=false;
+  for(const [field,value] of Object.entries(values)){
+   if(field==='label'){
+    if(typeof value!=='string')fail(collection==='nodes'?'Invalid node metadata or label':'Invalid edge label or metadata');
+   }else record(value,field);
+   if(equalNative(value,prior[field]))continue;
+   const next=detachOwned(value,prior[field]);
+   length+=JSON.stringify(next).length-JSON.stringify(prior[field]).length;
+   edited[field]=next;changed=true;
+  }
+  if(!changed)continue;
+  if(!items)items=doc[collection].slice();
+  items[index]=freezeOwned(edited);
+  (collection==='nodes'?ownedNodes:ownedEdges).add(edited);
  }
- if(!changed)return doc;
+ if(!items)return doc;
  if(length>maxWireLength)fail('Native graph size limit');
- const items=doc[collection].slice();
- items[index]=freezeOwned(edited);
  projectionKeys.set(items,projectionKey(doc[collection]));
  if(collection==='nodes')nodeOrderKeys.set(items,nodeOrderKey(doc.nodes));
  const next=freezeOwned({...doc,[collection]:items});
- (collection==='nodes'?ownedNodes:ownedEdges).add(edited);
  ownedDocuments.add(next);wireLengths.set(next,length);
  return next;
 }
@@ -200,7 +203,7 @@ export function moveOwnedNodes(doc,positions){
 }
 
 export function update(d,patch){d=validate(d);if(!patch||typeof patch!=='object'||Array.isArray(patch))fail('Update requires a plain JSON object');data(patch);const retained=ownedDocuments.has(d),next=retained?{...d}:clone(d),{target=null,kind='node',...values}=patch;if(!['node','edge'].includes(kind))fail('kind must be node or edge');
- if(target!==null){const collection=kind+'s',items=d[collection],index=items?.findIndex(n=>same(n.id,target))??-1;if(index<0)fail('Unknown target');const fields=Object.keys(values),style=kind==='node'?'NodeStyleParams':'EdgeStyleParams';if(retained&&fields.length&&fields.every(k=>k==='label'||k===style))return updateOwnedPresentation(d,collection,index,values);if(retained){next[collection]=items.slice();next[collection][index]={...items[index]};}const n=next[collection][index];const allowed=kind==='node'?['label','NodeParams','NodeStyleParams','ImageParams','NodeContentParams','ports','metadata']:['label','EdgeParams','EdgeStyleParams','source_id','target_id','metadata'];if(!Object.keys(values).length||Object.keys(values).some(k=>!allowed.includes(k)))fail('Unsupported targeted property');for(const [k,v]of Object.entries(values))n[k==='source_id'?'source':k==='target_id'?'target':k]=clone(v);}
+ if(target!==null){const collection=kind+'s',items=d[collection],index=items?.findIndex(n=>same(n.id,target))??-1;if(index<0)fail('Unknown target');const fields=Object.keys(values),style=kind==='node'?'NodeStyleParams':'EdgeStyleParams';if(retained&&fields.length&&fields.every(k=>k==='label'||k===style))return updateOwnedPresentation(d,collection,[[index,values]]);if(retained){next[collection]=items.slice();next[collection][index]={...items[index]};}const n=next[collection][index];const allowed=kind==='node'?['label','NodeParams','NodeStyleParams','ImageParams','NodeContentParams','ports','metadata']:['label','EdgeParams','EdgeStyleParams','source_id','target_id','metadata'];if(!Object.keys(values).length||Object.keys(values).some(k=>!allowed.includes(k)))fail('Unsupported targeted property');for(const [k,v]of Object.entries(values))n[k==='source_id'?'source':k==='target_id'?'target':k]=clone(v);}
  else for(const [k,v]of Object.entries(values)){if(!['nodes','edges','title','metadata','ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams'].includes(k))fail('Unknown diagram property');next[k]=clone(v);}
  if(!retained)return validate(next);const result=immutableSnapshot(next);return equalNative(d,result)?d:result;
 }
@@ -391,7 +394,18 @@ export function editSelection(d,ids,kind,patch){
  const allowed=kind==='node'?['NodeParams','NodeStyleParams','ImageParams','NodeContentParams']:['EdgeParams','EdgeStyleParams'];
  if(!patch||Array.isArray(patch)||!Object.keys(patch).length)fail('Choose fields to apply');
  for(const [name,fields]of Object.entries(patch)){if(!allowed.includes(name)||!fields||Array.isArray(fields)||!Object.keys(fields).length||Object.keys(fields).some(k=>!Object.hasOwn(schema.params[name],k)))fail('Unsupported selection property');}
- const next=clone(d),set=new Set(ids.map(key));let count=0;
+ const set=new Set(ids.map(key)),style=kind==='node'?'NodeStyleParams':'EdgeStyleParams',collection=kind+'s';
+ if(ownedDocuments.has(d)&&Object.keys(patch).length===1&&Object.hasOwn(patch,style)){
+  data(patch);
+  const changes=[];
+  for(let index=0;index<d[collection].length;index++){
+   const item=d[collection][index];
+   if(set.has(key(item.id)))changes.push([index,{[style]:{...item[style],...patch[style]}}]);
+  }
+  if(changes.length!==set.size)fail('Unknown selection identity');
+  return updateOwnedPresentation(d,collection,changes);
+ }
+ const next=clone(d);let count=0;
  for(const item of next[kind+'s'])if(set.has(key(item.id))){count++;for(const [name,fields]of Object.entries(patch))Object.assign(item[name],clone(fields));}
  if(count!==set.size)fail('Unknown selection identity');return validate(next);
 }

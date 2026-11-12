@@ -12,7 +12,7 @@ Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, VERIFIED, BLOCKED ? EX
 | D ? Stencils, templates and components | IN PROGRESS | Baseline: basic shapes, technical compartments, document/database, three editable templates and native connected-section reuse. Required: twelve distinct templates minimum, complete stencil families, named and discoverable reusable components, paired examples and editable exports. | Twelve starters have installed preview and reconstruction evidence. Named component files support folder categories, search and preview. Nine new process and deployment stencils have paired host, browser and native PowerPoint evidence. Broader cross-family stencil qualification remains open. |
 | E ? Visual and authoring UX | IN PROGRESS | Baseline: themed responsive editor and reader, contextual controls, prior visual fixtures. Required: typography, hierarchy and responsive visuals, discoverability, eight matched authoring studies with actions/time/corrections/errors/stability. | The installed gallery records authoring, reader, export and reversible editing. Checkpoints 13 and 18 include tablet stability and 390-pixel template and object-finder evidence. Matched human authoring and broader responsive workflows remain open. |
 | F ? Interoperability and editable export | IN PROGRESS | Baseline: native JSON, SVG, editable PowerPoint, bounded draw.io/DOT/Mermaid and native companions. Required: independently authored external fixtures, target-app editability and feasible VSDX scope. | Installed hosts verify exact native companions and bounded literal draw.io, DOT and Mermaid. PowerPoint was edited and rendered directly. The new hosted draw.io transfer was declined by approval review. VSDX and wider target-application editing remain open. |
-| G ? Realistic performance and reliability | IN PROGRESS | Baseline: DOM-confirmed edit samples for 25?1,000 objects, eight samples per size for prior reorder. Required: matched editing, dragging, layout, routing, branches, copy/paste, save/reopen and export, sufficient tails, memory and sustained editing. | Matched persistence and property edits cover six sizes. Physical drag and Undo use 25 and 1000 objects, with additional transfer, group-route and heap samples. Wider complete workflow latency and long-session memory remain open. |
+| G ? Realistic performance and reliability | IN PROGRESS | Baseline: DOM-confirmed edit samples for 25?1,000 objects, eight samples per size for prior reorder. Required: matched editing, dragging, layout, routing, branches, copy/paste, save/reopen and export, sufficient tails, memory and sustained editing. | Matched persistence and property edits cover six sizes. Physical drag and Undo use 25 and 1000 objects, with additional transfer, group-route and heap samples. Checkpoint 21 adds a matched three-node bulk style measurement at 1000 objects. Wider complete workflow latency and long-session memory remain open. |
 | H ? Agents, accessibility and qualification | IN PROGRESS | Baseline: scripted MCP, keyboard and responsive checks, documentation-based competitor comparisons. Required: independent agent trials, actual assistive technology, human and hands-on competitor evidence where available. | Three fresh installed consumer trials, keyboard and browser accessibility-tree checks, touch emulation and direct local format renders are recorded. Human authoring, actual assistive technology and matched commercial comparison remain open. |
 
 
@@ -230,6 +230,22 @@ Chrome distributed three visible siblings on the same 25-, 60-, 100-, 250-, 500-
 | 1000 | 37.80 / 51.20 / 51.80 | 34.65 / 46.60 / 49.60 | 10.00 / 13.40 / 14.10 | 10.35 / 11.90 / 12.20 |
 
 Tail changes were mixed across sizes. At 1000 objects both candidate batches measured roughly 10.21 to 11.30 MiB post-GC heap, versus 9.98 to 10.98 MiB at baseline. Those two local snapshots cover this workload and its retained history. Compositor and sustained memory behavior are outside this measurement.
+
+## Checkpoint 21 - Batch style edits on retained diagrams
+
+The existing Edit selection action cloned and revalidated the entire graph for a checked style field. Node and connector style-only selections now use the same validated retained update as a single style edit. Unaffected records keep their references, and a style-only no-op keeps the same document. Edits that combine styling with geometry or other configuration continue through full validation.
+
+The matched Chrome workload physically applied one checked border-width field to three nodes in the same prepared 502-node, 498-connector diagram. Each source used 32 operations in alternating batches at 1440 pixels. Exact whole-document comparison with signed-zero awareness allowed only those three widths. Every Undo restored the exact original graph on the same engine. Results are median / nearest-rank p95 / maximum in milliseconds.
+
+| Interval | Predecessor 526110d | Candidate |
+| --- | ---: | ---: |
+| Apply click to model change | 27.40 / 39.50 / 40.30 | 0.50 / 0.80 / 1.20 |
+| Apply click to observed DOM width | 32.45 / 47.20 / 48.20 | 12.20 / 13.00 / 13.20 |
+| Profiled source call, 128 samples | 24.574 / 26.981 / 28.040 | 0.292 / 0.427 / 1.088 |
+
+The source profile attributes the predecessor's major costs to recursive data validation and cloning. These figures cover one style field and three selected nodes. The DOM interval ends at an observed width, without compositor timing. A separate 900-pixel Chrome test exported by installed R applied a width to two connectors, checked the visible path style and exact original records, and undid the edit.
+
+Verification used 64 installed Python tests, twelve JavaScript suites, 63 installed R body/formal bindings and five paired assets. The first retained test harness reused a local identifier, then incorrectly treated duplicate IDs as a valid selection. Both failures were preserved and the test now checks the existing refusal. The first R export command lost quotes in the shell and the next omitted the existing dependency library. The corrected standalone script rendered from the installed package. Raw measurements, CPU profiles, driver and browser capture are in DiagramEngine-evidence/bulk-style.
 
 ## Remaining implementation and acceptance
 
