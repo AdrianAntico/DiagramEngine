@@ -1245,7 +1245,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
     const node=moved.data.node;
     if(node.NodeParams.shape==='group')groups.push(node.id);
    }
-   try{next=carryMovedGroupRoutes(before,next,groups);}
+   try{const routed=carryMovedGroupRoutes(before,next,groups);if(routed!==next)next=validate(routed);}
    catch(error){store.live(before);throw error;}
   }
   store.commit(next,'move',before);
@@ -1473,7 +1473,7 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
  };
  const layout=async(ids,fixed)=>{
   const document=store.get(),revision=store.getRevision();
-  const pending=arrangeGraph(clone(document),ids,fixed,()=>browserLayoutSolver(layoutJobs));
+  const pending=arrangeGraph(document,ids,fixed,()=>browserLayoutSolver(layoutJobs));
   if(layoutJobs.size)store.say(arrangingStatus);
   try{
    const next=await pending;
