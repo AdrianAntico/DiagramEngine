@@ -446,6 +446,20 @@ function loadTemplate(store,name,expectedRevision,canvas=null){
  return result;
 }
 
+function AuthoringDialog({label,cancel,onKeyDown,children}){
+ const ref=useRef(null);
+ useLayoutEffect(()=>{
+  const dialog=ref.current;
+  dialog.showModal();
+  return ()=>dialog.close();
+ },[]);
+ return <dialog ref={ref} className="de-label-overlay de-component-dialog de-authoring-dialog"
+  aria-label={label} onCancel={event=>{event.preventDefault();cancel();}}
+  onKeyDown={event=>{event.stopPropagation();onKeyDown?.(event);}}>
+  {children}
+ </dialog>;
+}
+
 function TemplatePicker({scope,openRevision,apply,close,dialog}){
  const [name,setName]=useState('');
  const [problem,setProblem]=useState('');
@@ -876,14 +890,11 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
    if(document.activeElement===document.body)(invoker?.isConnected?invoker:api._canvas)?.focus({preventScroll:true});
   });
  };
- const labelKeyDown=e=>{
-  if(e.key==='Escape'){e.stopPropagation();closeLabel();}
-  else if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();saveLabel();}
-  else if(e.key==='Tab'){
-   const controls=e.currentTarget.querySelectorAll('textarea,button:not(:disabled)');
-   const first=controls[0],last=controls[controls.length-1];
-   if(e.shiftKey&&e.target===first){e.preventDefault();last.focus();}
-   else if(!e.shiftKey&&e.target===last){e.preventDefault();first.focus();}
+ const labelProblem=editing&&editing.revision!==state.revision?'Diagram changed during label editing; cancel and reopen':null;
+ const labelKeyDown=event=>{
+  if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){
+   event.preventDefault();
+   if(!labelProblem)saveLabel();
   }
  };
  const labelEdit=(kind,id)=>{const current=store.get()[kind+'s'].find(n=>key(n.id)===key(id));if(current&&(store.snapshot().mode==='author'&&store.get().EditorParams.editable))setEditing({kind,id,label:current.label,revision:store.getRevision(),invoker:labelInvoker(kind,id)});};
@@ -970,14 +981,11 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  };
  const [transfer,setTransfer]=useState(null);
  const connectionTrigger=useRef(null);
- const closeConnection=()=>{setConnecting(null);connectionTrigger.current?.focus();};
- const connectionKeys=event=>{
-  if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeConnection();return;}
-  if(event.key!=='Tab')return;
-  const fields=[...event.currentTarget.querySelectorAll('select:not([disabled]),input:not([disabled]),button:not([disabled])')];
-  const first=fields[0],last=fields.at(-1);
-  if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}
-  else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
+ const closeConnection=()=>{
+  setConnecting(null);
+  requestAnimationFrame(()=>{
+   if(document.activeElement===document.body)connectionTrigger.current?.focus({preventScroll:true});
+  });
  };
  const transferCurrent=editable&&transfer?.nodes===d.nodes&&transfer.edges===d.edges&&transfer.layout===d.LayoutParams;
  const rememberTransfer=choice=>setTransfer({...choice,nodes:d.nodes,edges:d.edges,layout:d.LayoutParams});
@@ -1277,9 +1285,9 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
  {!reader&&<input ref={file} type="file" accept=".json,.mmd,.mermaid,.dot,.drawio,.xml,application/json" aria-label="Open diagram file" hidden onChange={async e=>{try{if(e.target.files[0]){const f=e.target.files[0],ext=f.name.split('.').at(-1).toLowerCase(),format={mmd:'mermaid',mermaid:'mermaid',dot:'dot',drawio:'drawio',xml:'drawio'}[ext];if(format)await api.Import(await f.text(),format);else store.open(await f.text());}}catch(err){store.say(err.message);}e.target.value='';}}/>}
 
  {!reader&&contextMenu&&<ContextActions at={contextMenu} items={contextItems} onClose={closeContext}/>}
- {!reader&&connecting&&<div className="de-label-overlay" role="dialog" aria-modal="true" aria-label="Create connection" onKeyDown={connectionKeys}><header><strong>Create a declared connection</strong></header>{['source','target'].map(role=>{const n=d.nodes.find(n=>key(n.id)===connecting[role]);return <React.Fragment key={role}><label className="de-field"><span>{role}</span><select autoFocus={role==='source'} aria-label={'Connection '+role} value={connecting[role]} onChange={e=>setConnecting({...connecting,[role]:e.target.value,[role+'_port']:null})}>{d.nodes.map(n=><option key={key(n.id)} value={key(n.id)}>{n.label||String(n.id)} / {typeof n.id} {String(n.id)}</option>)}</select></label><label className="de-field"><span>{role} port</span><select aria-label={'Connection '+role+' port'} value={connecting[role+'_port']??''} onChange={e=>setConnecting({...connecting,[role+'_port']:e.target.value||null})}><option value="">Node connection (untyped)</option>{n?.ports.filter(p=>p.direction!==(role==='source'?'input':'output')).map(p=><option key={p.id} value={p.id}>{p.label||p.id}{p.value_type?' : '+p.value_type:''}{p.max_connections!==null?' / max '+p.max_connections:''}</option>)}</select></label></React.Fragment>;})}<label className="de-field"><span>Label</span><input aria-label="Connection label" value={connecting.label} onChange={e=>setConnecting({...connecting,label:e.target.value})}/></label><label className="de-field"><span>Routing</span><select aria-label="Connection routing" value={connecting.routing} onChange={e=>setConnecting({...connecting,routing:e.target.value})}>{schema.params.EdgeParams.routing.choices.map(r=><option key={r}>{r}</option>)}</select></label><p>Named port types must match when both are declared. Node connections remain untyped.</p>{connectionProblem&&<p role="alert">{connectionProblem}</p>}<footer><button onClick={closeConnection}>Cancel connection</button><button disabled={!editable||!!connectionProblem} className="de-primary" onClick={()=>run(()=>{if(connecting.revision!==store.getRevision())fail('Diagram changed; reopen connection dialog');const current=store.get(),from=current.nodes.find(n=>key(n.id)===connecting.source),to=current.nodes.find(n=>key(n.id)===connecting.target);if(!from||!to)fail('Choose current endpoints');if(store.snapshot().mode!=='author'||!current.EditorParams.editable||!current.InteractionParams.connectable)fail('Connection editing is disabled');const edge=newEdge(uuid('edge'),from.id,to.id,connecting.source_port,connecting.target_port);edge.label=connecting.label;edge.EdgeParams.routing=connecting.routing;store.commit({...current,edges:[...current.edges,edge]},'create connection');store.select([],[edge.id]);setActive({kind:'edge',key:key(edge.id)});closeConnection();})}>Create connection</button></footer></div>}
+ {!reader&&connecting&&<AuthoringDialog label="Create connection" cancel={closeConnection}><header><strong>Create a declared connection</strong></header><div className="de-authoring-fields">{['source','target'].map(role=>{const n=d.nodes.find(n=>key(n.id)===connecting[role]);return <React.Fragment key={role}><label className="de-field de-connection-endpoint"><span>{role==='source'?'Source':'Target'}</span><select autoFocus={role==='source'} aria-label={'Connection '+role} value={connecting[role]} onChange={e=>setConnecting({...connecting,[role]:e.target.value,[role+'_port']:null})}>{d.nodes.map(n=><option key={key(n.id)} value={key(n.id)}>{n.label||String(n.id)} / {typeof n.id} {String(n.id)}</option>)}</select></label><label className="de-field"><span>{role==='source'?'Source port':'Target port'}</span><select aria-label={'Connection '+role+' port'} value={connecting[role+'_port']??''} onChange={e=>setConnecting({...connecting,[role+'_port']:e.target.value||null})}><option value="">Node connection (untyped)</option>{n?.ports.filter(p=>p.direction!==(role==='source'?'input':'output')).map(p=><option key={p.id} value={p.id}>{p.label||p.id}{p.value_type?' : '+p.value_type:''}{p.max_connections!==null?' / max '+p.max_connections:''}</option>)}</select></label></React.Fragment>;})}<label className="de-field"><span>Label</span><input aria-label="Connection label" value={connecting.label} onChange={e=>setConnecting({...connecting,label:e.target.value})}/></label><label className="de-field"><span>Routing</span><select aria-label="Connection routing" value={connecting.routing} onChange={e=>setConnecting({...connecting,routing:e.target.value})}>{schema.params.EdgeParams.routing.choices.map(r=><option key={r}>{r}</option>)}</select></label><p>Named port types must match when both are declared. Node connections remain untyped.</p>{connectionProblem&&<p role="alert">{connectionProblem}</p>}</div><footer><button onClick={closeConnection}>Cancel connection</button><button disabled={!editable||!!connectionProblem} className="de-primary" onClick={()=>run(()=>{if(connecting.revision!==store.getRevision())fail('Diagram changed; reopen connection dialog');const current=store.get(),from=current.nodes.find(n=>key(n.id)===connecting.source),to=current.nodes.find(n=>key(n.id)===connecting.target);if(!from||!to)fail('Choose current endpoints');if(store.snapshot().mode!=='author'||!current.EditorParams.editable||!current.InteractionParams.connectable)fail('Connection editing is disabled');const edge=newEdge(uuid('edge'),from.id,to.id,connecting.source_port,connecting.target_port);edge.label=connecting.label;edge.EdgeParams.routing=connecting.routing;store.commit({...current,edges:[...current.edges,edge]},'create connection');store.select([],[edge.id]);setActive({kind:'edge',key:key(edge.id)});closeConnection();})}>Create connection</button></footer></AuthoringDialog>}
 
- {!reader&&editing&&<div className="de-label-overlay" role="dialog" aria-modal="true" aria-label={editing.field?'Edit '+editing.field+' compartment':'Edit '+editing.kind+' label'} onKeyDown={labelKeyDown}><header><strong>{editing.field?'Edit '+editing.field+' compartment':'Edit '+editing.kind+' label'}</strong><span>Ctrl/Cmd + Enter to save</span></header><textarea aria-label={editing.field?'Direct '+editing.field:'Direct label'} autoFocus value={editing.label} onChange={e=>setEditing({...editing,label:e.target.value})}/><footer><button onClick={closeLabel}>{editing.field?'Cancel content':'Cancel label'}</button><button className="de-primary" disabled={!editable} onClick={saveLabel}>{editing.field?'Save content':'Save label'}</button></footer></div>}
+ {!reader&&editing&&<AuthoringDialog label={editing.field?'Edit '+editing.field+' compartment':'Edit '+editing.kind+' label'} cancel={closeLabel} onKeyDown={labelKeyDown}><header><strong>{editing.field?'Edit '+editing.field+' compartment':'Edit '+editing.kind+' label'}</strong><span>Ctrl/Cmd + Enter to save</span></header><div className="de-authoring-fields"><textarea aria-label={editing.field?'Direct '+editing.field:'Direct label'} autoFocus value={editing.label} onChange={e=>setEditing({...editing,label:e.target.value})}/>{labelProblem&&<p role="alert">{labelProblem}</p>}</div><footer><button onClick={closeLabel}>{editing.field?'Cancel content':'Cancel label'}</button><button className="de-primary" disabled={!editable||!!labelProblem} onClick={saveLabel}>{editing.field?'Save content':'Save label'}</button></footer></AuthoringDialog>}
 
  {!reader&&preview!==null&&<div className="de-code-overlay" role="dialog" aria-label="Readable code"><header><strong>Readable {format==='r'?'R':'Python'} / public constructors</strong><button onClick={()=>setPreview(null)}>Close code</button></header><textarea aria-label="Generated code" readOnly value={preview}/><footer><button onClick={()=>download('diagram.'+(format==='r'?'R':'py'),preview)}>Download code</button><button onClick={()=>run(()=>navigator.clipboard.writeText(preview))}>Copy code</button></footer></div>}
 

@@ -34,6 +34,11 @@ The deployment-stencils checkpoint adds three contour-aware native shapes and qu
 
 Remaining independently useful qualification includes cross-family stencil presentation, complex compound layout and explicit caption fixes where actual renders fail. Complete human, assistive-technology and target-application qualification only with direct evidence.
 
+
+The authoring-modals checkpoint replaces nonmodal label, compartment and connection overlays with native dialogs. The baseline allowed pointer edits behind both overlays. The installed acceptance is tests/browser_authoring_dialogs.js on 1440, 390 by 500 and 390 by 420, with Chromium accessibility-tree evidence and exact typed connection Undo. Local source-specific evidence is under DiagramEngine-evidence/authoring-modals/final.
+
+Continue with a reproduced compound arrangement or authoring issue. Keep accessibility-tree evidence scoped to Chromium. Human and actual assistive-technology qualification still requires direct sessions.
+
 ## Resume sequence
 
 1. Extend the verified regional arrangement, explicit resize and aligned room-making paths to removal and complex nested edits, and measure displacement and latency.
