@@ -16,4 +16,14 @@ eval(parse(text=Code(replaced)),scope)
 stopifnot(isTRUE(all.equal(scope$diagram,replaced,tolerance=0)))
 Export(before,file.path(out,"crowded-r.html"))
 Export(replaced,file.path(out,"replacement-r.pptx"))
+if(file.exists(file.path(out,"branched.json"))){
+ branched <- read("branched")
+ spaced <- InsertStep(branched,2,Node("audit","Record audit",ports=ports,metadata=list(zero=-0.0)),
+                      "audit-out","in","out",make_room=TRUE)
+ stopifnot(isTRUE(all.equal(spaced,read("branched-spaced"),tolerance=0)),
+           isTRUE(all.equal(spaced$nodes[[7]],branched$nodes[[7]],tolerance=0)),
+           isTRUE(all.equal(spaced$edges[[5]],branched$edges[[5]],tolerance=0)),
+           1/spaced$edges[[5]]$metadata$zero==-Inf)
+ Export(branched,file.path(out,"branched-r.html"))
+}
 cat("Installed R room-making, replacement and reconstruction agree with Python\n")

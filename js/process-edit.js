@@ -100,14 +100,21 @@ function makeRoomForStep(document,step,source,target,connection){
   const incident=links.get(node.id),out=incident.filter(e=>e.source===node.id);
   if(incident.some(e=>e.EdgeParams.direction!=='directed'||e.source===e.target)||
      incident.filter(e=>e.target===node.id).length!==1||
-     !incident.includes(previous)||out.length>1)
-   fail('Room-making reached a branch or shared node; use manual placement');
-  const next=out.length?index.get(out[0].target):null;
-  if(next&&(next.NodeParams.parent!==g.parent||start(next.NodeParams)<start(p)+p[size]))
-   fail('Room-making reached a backward or cross-container connection; use manual placement');
+     !incident.includes(previous))
+   fail('Room-making reached a shared node; use manual placement');
+  // Off-lane branches remain fixed. Advance only along one forward,
+  // aligned connection in the same container.
+  const laneEdges=out.filter(e=>{
+   const successor=index.get(e.target).NodeParams;
+   return successor.parent===g.parent&&center(successor,cross)===center(p,cross);
+  });
+  if(laneEdges.length>1)fail('Room-making reached an ambiguous aligned branch; use manual placement');
+  const continuation=laneEdges[0],next=continuation?index.get(continuation.target):null;
+  if(next&&start(next.NodeParams)<start(p)+p[size])
+   fail('Room-making reached a backward aligned connection; use manual placement');
   const forward=advance(needed,p);
   moved.set(node.id,{...p,[axis]:position(forward,p)});
-  previous=out[0];
+  previous=continuation;
   node=next;
   needed=forward+p[size]+roomGap;
  }

@@ -378,6 +378,10 @@ Browser `component.Layout(ids=null, fixed=[])` extends the existing explicit lay
 Optional `diagramengine[agent]` provides the official MCP stdio transport on Python 3.11+, with 13 schema-described tools through `python -m diagramengine --workspace PATH mcp`. No network listener or persistent second document store is introduced. Paths are confined to the explicit workspace; this is not a formal hostile-process sandbox.
 
 
+### Make room along a process lane
+
+Use InsertStep with make_room enabled on an aligned, directed connection within a lane. The operation moves only the shapes needed to make space, following at most one forward continuation on the same centerline and in the same container. Off-lane branches retain their positions, records and attachments. Shared destinations, ambiguous aligned branches, backward aligned connections and obstructed moves still refuse. Choose the editor's **Insert step and make room** action for the same transaction with one Undo.
+
 ### Connector waypoints
 
 In the editor, right-click a connector and choose **Add waypoint here**. With a connector selected, its inspector also offers **Add waypoint**, which places a point midway along its longest anchor-to-anchor leg. Drag a numbered handle, or focus it and use the arrow keys. Shift multiplies the keyboard step by ten. Delete removes the focused waypoint. Grid snapping follows the document's existing layout setting. Each completed edit is one Undo step.

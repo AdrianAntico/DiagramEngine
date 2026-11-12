@@ -61,8 +61,18 @@ def main(out):
     assert math.copysign(1,after['edges'][0]['metadata']['zero'])==-1
     assert after['edges'][0]['metadata']['ulp']==1.0000000000000002
     branch=deepcopy(before)
-    branch['edges'].append(edge('branch','1','archive'))
-    check_refusal(insert,branch,'branch or shared')
+    branch['edges'].append(edge('branch','1','archive','Archive supplied branch',
+                                {'ulp':1.0000000000000002,'zero':-0.0}))
+    with_branch=insert(branch)
+    assert with_branch['nodes']==after['nodes']
+    assert with_branch['edges'][-2]==branch['edges'][-1]
+    assert math.copysign(1,with_branch['edges'][-2]['metadata']['zero'])==-1
+    ambiguous=deepcopy(branch)
+    ambiguous['nodes'][-1]['NodeParams'].update(x=1010,y=58,parent='lane')
+    check_refusal(insert,ambiguous,'ambiguous aligned branch')
+    shared=deepcopy(branch)
+    shared['edges'].append(edge('shared','archive','1'))
+    check_refusal(insert,shared,'shared node')
     blocked=deepcopy(before)
     blocked['nodes'][-1]['NodeParams'].update(x=1010,y=58,parent='lane')
     check_refusal(insert,blocked,'obstacle or container')
@@ -90,7 +100,7 @@ def main(out):
         else:
             assert first==second
     check_refusal(lambda d:ReplaceShape(d,'lane','ellipse'),after,'supports basic shapes')
-    for name,value in [('crowded',before),('spaced',after),('replaced',replaced)]:
+    for name,value in [('crowded',before),('spaced',after),('replaced',replaced),('branched',branch),('branched-spaced',with_branch)]:
         path=out/(name+'.json')
         Save(value,path)
         assert Open(path)==value
@@ -99,7 +109,7 @@ def main(out):
         assert scope['diagram']==value
         Export(value,out/(name+'.html'))
     Export(replaced,out/'replacement-python.pptx')
-    print('Installed process room-making, replacement, exact persistence and six refusals passed')
+    print('Installed process room-making, replacement, exact persistence, off-lane branch preservation and bounded refusals passed')
 
 if __name__=='__main__':
     main(Path(sys.argv[1]))
