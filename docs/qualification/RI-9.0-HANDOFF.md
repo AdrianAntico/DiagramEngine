@@ -1,6 +1,6 @@
 # ReportIntelligence 9.0 handoff — DiagramEngine
 
-Base: `c98dd0e5e360d66d453e43d7f8fa7127c854002b` (tree `b66550f59c5749627074ad7afaa3056c1b93d9ff`). Main had not moved at publication. Branch: `grok/ri90-slides-a11y`. Version remains 8.0.0. Native diagram version remains 6. This does not claim Product-Ready 10.
+Base: `c98dd0e5e360d66d453e43d7f8fa7127c854002b` (tree `b66550f59c5749627074ad7afaa3056c1b93d9ff`). Main had not moved when this branch was published. Branch: `grok/ri90-slides-a11y`. Implementation commit `18455c73ce406fa528c0a44e10b61efab898b258` (tree `e3b4cf936bec2b7db99de4d51ea57a8169cda02a`). Version remains 8.0.0. Native diagram version remains 6. This does not claim Product-Ready 10.
 
 ## What is done
 
