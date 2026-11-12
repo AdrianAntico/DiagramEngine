@@ -271,6 +271,12 @@ Export(document, path, format=None, mode='author', node='node', timeout=60)
 
 Host formats: JSON, HTML, editable PowerPoint (`pptx`), readable R/Python, Mermaid, Graphviz DOT and uncompressed draw.io XML. Browser-only SVG/PNG. Arrange and interchange require Node.js 18+ on the host. R PowerPoint needs optional `zip`; see [PowerPoint fidelity](POWERPOINT.md).
 
+## Align
+
+`Align(document, ids, mode, node="node", timeout=60)` aligns explicit nodes in R and Python using the same operation as **Align & layers** in the editor. Use a list to preserve mixed numeric and string identities. Available modes are left, right, top, bottom, center-x, center-y, distribute-x and distribute-y. Distribution requires at least three objects and room for equal gaps.
+
+Alignment checks each moved child's existing group and its header space. A move that would take a previously contained child outside its group refuses as a whole. Rigidly moved groups carry their internal waypoints while external waypoint coordinates remain authored. Select a group or its descendants separately. The mounted method is `Align(ids, mode)`, and MCP exposes `diagram_align`.
+
 ## Arrange
 
 ```python

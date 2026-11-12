@@ -306,10 +306,79 @@ export function arrange(d,ids=null,fixed=[]){if(!Array.isArray(fixed))fail("Fixe
  else{const parents=[...next.nodes.filter(n=>n.NodeParams.shape==='group')];const depth=n=>{let i=0;while(n.NodeParams.parent!==null){i++;n=index.get(key(n.NodeParams.parent));}return i;};parents.sort((a,b)=>depth(b)-depth(a));for(const g of parents){siblings(next.nodes.filter(n=>parentKey(n)===key(g.id)),key(g.id),false);if(p.fit_groups){next=fitContainers(next,[g.id]);for(const n of next.nodes)index.set(key(n.id),n);for(const e of next.edges)edgeIndex.set(key(e.id),e);}}siblings(next.nodes.filter(n=>parentKey(n)===null),null,false);}
  return validate(next);
 }
-export function align(d,ids,mode){if(!['left','right','top','bottom','center-x','center-y','distribute-x','distribute-y'].includes(mode))fail('Unknown alignment mode');const next=clone(d),selected=chosenNodes(next,ids),world=positions(next);if(selected.length<2)fail('Select at least two nodes');
- const horizontal=['left','right','center-x','distribute-x'].includes(mode),axis=horizontal?'x':'y',size=horizontal?'width':'height',ns=selected.sort((a,b)=>world.get(key(a.id))[axis]-world.get(key(b.id))[axis]);const start=Math.min(...ns.map(n=>world.get(key(n.id))[axis])),end=Math.max(...ns.map(n=>world.get(key(n.id))[axis]+n.NodeParams[size]));
- if(mode.startsWith('distribute')){if(ns.length<3)fail('Distribution requires three nodes');const gap=(end-start-ns.reduce((a,n)=>a+n.NodeParams[size],0))/(ns.length-1);if(gap<0)fail('Not enough room for equal gaps; move endpoints apart or Arrange');let cursor=start;for(const n of ns){const parent=n.NodeParams.parent===null?{x:0,y:0}:world.get(key(n.NodeParams.parent));n.NodeParams[axis]=cursor-parent[axis];cursor+=n.NodeParams[size]+gap;}}
- else{for(const n of ns){const parent=n.NodeParams.parent===null?{x:0,y:0}:world.get(key(n.NodeParams.parent));n.NodeParams[axis]=(mode==='right'||mode==='bottom'?end-n.NodeParams[size]:mode.startsWith('center')?(start+end-n.NodeParams[size])/2:start)-parent[axis];}}return validate(next);
+export function sectionOwner(index,ids){
+ const owners=new Map(ids.map(id=>[id,id]));
+ function owner(id){
+  if(owners.has(id))return owners.get(id);
+  const parent=index.get(id).NodeParams.parent;
+  const value=parent===null?null:owner(parent);
+  owners.set(id,value);
+  return value;
+ }
+ return owner;
+}
+
+export function translateWaypoints(edge,dx,dy){
+ return {...edge,EdgeParams:{...edge.EdgeParams,
+  waypoints:edge.EdgeParams.waypoints.map(([x,y])=>[dx?x+dx:x,dy?y+dy:y])}};
+}
+
+export function carryMovedGroupRoutes(before,after,groups){
+ if(!groups.length||before.edges!==after.edges||!before.edges.some(edge=>edge.EdgeParams.waypoints.length))return after;
+ const owner=sectionOwner(new Map(before.nodes.map(node=>[node.id,node])),groups);
+ const internal=before.edges.filter(edge=>edge.EdgeParams.waypoints.length&&owner(edge.source)!==null&&
+  owner(edge.source)===owner(edge.target));
+ if(!internal.length)return after;
+ const old=positions(before),next=positions(after),deltas=new Map(groups.map(id=>{
+  const k=key(id),a=old.get(k),b=next.get(k);
+  return [id,[b.x-a.x,b.y-a.y]];
+ }));
+ const follows=(id,dx,dy)=>{
+  const k=key(id),prior=old.get(k),current=next.get(k);
+  return current.x===prior.x+dx&&current.y===prior.y+dy;
+ };
+ const shifted=new Map();
+ for(const edge of internal){
+  const [dx,dy]=deltas.get(owner(edge.source));
+  if((dx||dy)&&follows(edge.source,dx,dy)&&follows(edge.target,dx,dy))
+   shifted.set(edge,translateWaypoints(edge,dx,dy));
+ }
+ return shifted.size?validate({...after,edges:after.edges.map(edge=>shifted.get(edge)??edge)}):after;
+}
+
+export function align(document,ids,mode){
+ if(!['left','right','top','bottom','center-x','center-y','distribute-x','distribute-y'].includes(mode))
+  fail('Unknown alignment mode');
+ const next={...document,nodes:clone(document.nodes)},selected=chosenNodes(next,ids),world=positions(next);
+ if(selected.length<2)fail('Select at least two nodes');
+ const axis=['left','right','center-x','distribute-x'].includes(mode)?'x':'y',size=axis==='x'?'width':'height';
+ const index=new Map(next.nodes.map(node=>[node.id,node])),at=node=>world.get(key(node.id))[axis];
+ const ordered=selected.sort((a,b)=>at(a)-at(b)),start=at(ordered[0]);
+ const end=Math.max(...ordered.map(node=>at(node)+node.NodeParams[size]));
+ function place(node,worldPosition){
+  const g=node.NodeParams;
+  if(g.parent===null){if(g[axis]!==worldPosition)g[axis]=worldPosition;return;}
+  const local=worldPosition-world.get(key(g.parent))[axis],parent=index.get(g.parent).NodeParams;
+  const low=axis==='x'?0:document.LayoutParams.header,high=parent[size]-g[size];
+  if(g[axis]>=low&&g[axis]<=high&&(local<low||local>high))
+   fail('Alignment would move a node outside its group. Choose a different alignment or move the group.');
+  if(g[axis]!==local)g[axis]=local;
+ }
+ if(mode.startsWith('distribute')){
+  if(ordered.length<3)fail('Distribution requires three nodes');
+  const gap=(end-start-ordered.reduce((total,node)=>total+node.NodeParams[size],0))/(ordered.length-1);
+  if(gap<0)fail('Not enough room for equal gaps. Move endpoints apart or Arrange.');
+  let cursor=start;
+  for(const node of ordered){place(node,cursor);cursor+=node.NodeParams[size]+gap;}
+ }else{
+  for(const node of ordered){
+   const extent=node.NodeParams[size];
+   const position=mode==='right'||mode==='bottom'?end-extent:mode.startsWith('center')?(start+end-extent)/2:start;
+   place(node,position);
+  }
+ }
+ const groups=selected.filter(node=>node.NodeParams.shape==='group').map(node=>node.id);
+ return validate(carryMovedGroupRoutes(document,next,groups));
 }
 export function copyFragment(d,ids,title=null){
  if(title!==null&&(typeof title!=="string"||!title.trim()||title.length>120))fail("Component title must contain 1 to 120 characters");if(!Array.isArray(ids)||!ids.length||ids.some(id=>!d.nodes.some(n=>same(n.id,id))))fail('Select nodes to copy');const selected=new Set(ids.map(key));let more=true;while(more){more=false;for(const n of d.nodes)if(n.NodeParams.parent!==null&&selected.has(key(n.NodeParams.parent))&&!selected.has(key(n.id))){selected.add(key(n.id));more=true;}}const world=positions(d),fragment=clone(d);if(title!==null)fragment.title=title.trim();fragment.nodes=fragment.nodes.filter(n=>selected.has(key(n.id)));for(const n of fragment.nodes)if(n.NodeParams.parent!==null&&!selected.has(key(n.NodeParams.parent))){const p=world.get(key(n.id));Object.assign(n.NodeParams,{parent:null,x:p.x,y:p.y});}fragment.edges=fragment.edges.filter(e=>selected.has(key(e.source))&&selected.has(key(e.target)));return validate(fragment);}

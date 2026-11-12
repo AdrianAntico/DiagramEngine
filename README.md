@@ -227,7 +227,7 @@ Export(pipeline, "evidence-pipeline.pptx")
 Start with `Diagram()` for a blank canvas. Use **Add node**, then edit its label, shape, dimensions, style or metadata in the inspector. Draw connections between handles or use **Add connection** and choose its endpoints. Connections expose routing, direction, ports, arrowheads and appearance.
 
 - Drag nodes and resize with native handles. Shift-click selects multiple objects.
-- Group/ungroup and duplicate complete containers; use Align & layers for alignment, distribution and ordering. Nested sibling grouping retains its parent lane.
+- Group/ungroup and duplicate complete containers; use Align & layers for alignment, distribution and ordering. [Align](docs/API.md#align) exposes the same bounded operation in R and Python. Nested sibling grouping retains its parent lane.
 - Use Edit selection for partial-field batch changes; only checked fields change. Reload after another revision before applying.
 - Separate captions is explicit and undoable. Select edges to limit its scope, or clear selection to process all captions.
 - Arrange explicitly applies Dagre, grid or worker-backed ELK layered layout. Double-click a technical body/footer, or focus it and press Enter, to edit its literal content in one undoable transaction. Manual geometry persists until you request a layout change.

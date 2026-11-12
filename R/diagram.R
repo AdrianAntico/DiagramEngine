@@ -397,7 +397,7 @@ Export <- function(document,path,format=NULL,mode="author",node="node",timeout=6
  else .de_fail("Export format is json, html, pptx, svg, python or r; PNG is a browser operation")
  writeLines(enc2utf8(raw),path,useBytes=TRUE);invisible(path)
 }
-Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"Node","Edge","Diagram","Update","Rename","Inspect","Save","Open","Code","Render","Assets","Export","Arrange","InsertStep","ResizeNode","ReplaceShape","ReorderStep","MoveStep","MoveSection","Template","CopySection","PasteSection","RemoveStep","Import");if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
+Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"Node","Edge","Diagram","Update","Rename","Inspect","Save","Open","Code","Render","Assets","Export","Align","Arrange","InsertStep","ResizeNode","ReplaceShape","ReorderStep","MoveStep","MoveSection","Template","CopySection","PasteSection","RemoveStep","Import");if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
 
 # One compiler for host layout and external formats; no second model or shell evaluation.
 .de_kernel <- function(request,node="node",timeout=60) {
@@ -409,6 +409,10 @@ Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"Node","
  status <- system2(executable,args=shQuote(system.file("assets/kernel.mjs",package="DiagramEngine",mustWork=TRUE)),stdin=input,stdout=output,stderr=errors,timeout=timeout)
  if(status!=0).de_fail(paste("Native operation refused:",paste(readLines(errors,warn=FALSE,encoding="UTF-8"),collapse=" ")))
  jsonlite::fromJSON(paste(readLines(output,warn=FALSE,encoding="UTF-8"),collapse="\n"),simplifyVector=FALSE)
+}
+Align <- function(document,ids,mode,node="node",timeout=60) {
+ if(!is.list(ids)&&!is.atomic(ids)).de_fail("ids must be an explicit sequence")
+ Open(.de_kernel(list(operation="align",document=Open(document),ids=as.list(ids),mode=mode),node,timeout))
 }
 Arrange <- function(document,ids=NULL,fixed=list(),LayoutParams=NULL,node="node",timeout=60) {
  d <- Open(document);if(!is.null(LayoutParams))d$LayoutParams <- .de_config(LayoutParams,"LayoutParams")

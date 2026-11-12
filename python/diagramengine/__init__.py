@@ -500,6 +500,14 @@ def _kernel(request, node="node", timeout=60):
     if result.returncode:_fail('Native operation refused: '+result.stderr[:2000])
     return json.loads(result.stdout)
 
+def Align(document, ids: list[str | int] | tuple[str | int, ...],
+          mode: Literal['left', 'right', 'top', 'bottom', 'center-x', 'center-y', 'distribute-x', 'distribute-y'],
+          node="node", timeout=60):
+    """Align or distribute explicit typed node IDs while respecting parent bounds."""
+    if not isinstance(ids,(list,tuple)):_fail('ids must be an explicit sequence')
+    return Open(_kernel({'operation':'align','document':Open(document),'ids':list(ids),'mode':mode},node,timeout))
+
+
 def Arrange(document, ids=None, fixed=(), LayoutParams=None, node="node", timeout=60):
     """Explicit compound/Dagre/grid layout; return a detached native diagram.
 
@@ -593,7 +601,7 @@ def Import(path, format=None, preserve=True, node="node", timeout=60):
     return Open(_kernel({'operation':'import','text':Path(path).read_text(encoding='utf8'),'format':fmt,'preserve':preserve},node,timeout))
 
 def Discover(operation=None):
-    names=[*list(_PARAMS),'Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','CopySection','PasteSection','RemoveStep','Import']
+    names=[*list(_PARAMS),'Node','Edge','Diagram','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','CopySection','PasteSection','RemoveStep','Import']
     if operation is not None and operation not in names:_fail('Unknown public operation')
     return {n:str(inspect.signature(globals()[n])) for n in names if operation is None or n==operation}
 __all__=[*Discover(),'Discover']

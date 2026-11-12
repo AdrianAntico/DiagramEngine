@@ -97,6 +97,12 @@ def server(workspace):
         return {'valid':True,'id':d['id'],'nodes':len(d['nodes']),'edges':len(d['edges']),'version':d['version']}
 
     @m.tool(structured_output=True)
+    def diagram_align(document: dict, ids: list[str|StrictInt],
+                      mode: Literal['left','right','top','bottom','center-x','center-y','distribute-x','distribute-y'])->dict[str,Any]:
+        """Align or distribute typed nodes while respecting their existing group bounds."""
+        return native_call(de.Align,document,ids,mode)
+
+    @m.tool(structured_output=True)
     def diagram_arrange(document: dict,ids: list[str|StrictInt]|None=None,fixed: list[str|StrictInt]|None=None,LayoutParams: LayoutInput|None=None)->dict[str,Any]:
         """Explicit compound ELK, Dagre or grid arrangement. Anchors/selection require siblings; no layout on save/open."""
         return native_call(de.Arrange,document,ids,fixed or [],LayoutParams=params('LayoutParams',LayoutParams))

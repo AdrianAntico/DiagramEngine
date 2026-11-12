@@ -39,6 +39,11 @@ The authoring-modals checkpoint replaces nonmodal label, compartment and connect
 
 Continue with a reproduced compound arrangement or authoring issue. Keep accessibility-tree evidence scoped to Chromium. Human and actual assistive-technology qualification still requires direct sessions.
 
+
+The bounded-alignment checkpoint adds the existing editor alignment operation to R, Python and MCP and fixes cross-container placement. The test witnesses are tests/bounded_alignment.py, tests/bounded_alignment.R and tests/browser_bounded_alignment.js. Exact source, browser captures, and 32 matched DOM measurements per source and size are preserved under DiagramEngine-evidence/bounded-alignment. The group move shares the existing manual waypoint translation.
+
+Next inspect the actual retained multi-selection styling cost on a realistic graph. Improve the existing native update path only if profiling shows redundant work. Broader independent human, assistive-technology and target-app evidence remain required.
+
 ## Resume sequence
 
 1. Extend the verified regional arrangement, explicit resize and aligned room-making paths to removal and complex nested edits, and measure displacement and latency.

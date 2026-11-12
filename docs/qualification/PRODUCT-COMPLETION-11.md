@@ -209,6 +209,28 @@ A physical click on the predecessor's toolbar created a node behind both dialogs
 
 Installed Python Chrome at 1440 pixels confirmed that the background toolbar remained inert, a label saved on Ctrl+Enter, focus returned to the invoking node, and Escape canceled a stale draft without overwriting a genuine host edit. Chromium exposed the named dialog and excluded the background Add node action from its accessibility tree. Installed R Chrome at 390 by 500 and 390 by 420 kept the routing field and fixed footer reachable through keyboard navigation and internal scrolling. A typed connection used the requested source, target, named ports and routing, preserved signed zero and binary64 metadata, and undid exactly. [Label dialog](../images/authoring-label-dialog.png) and [short phone connection dialog](../images/authoring-connection-dialog.png).
 
+
+## Checkpoint 20 - Bounded alignment across the public hosts
+
+The predecessor's Align left placed a contained child at local x = -430 while keeping its original parent ID. The same selection now refuses without an edit. Valid sibling alignments and equal-gap distribution remain available. Aligning groups preserves their descendants and carries internal manual route pins with each rigid translation. External route anchors stay authored.
+
+The shared Align operation is discoverable in installed R and Python, the editor and MCP. Both hosts and MCP agreed on the nested typed identities and exact signed-zero/ULP values. Chrome confirmed the refusal, aligned siblings, and group alignment with translated pins at 1440 and 900 pixels. Undo and Redo restored complete records on the same engine. The first browser harness accidentally kept an extra selected node, then repeated the operation after clearing the selection with Escape. [Predecessor overflow](../images/alignment-before.png), [candidate refusal](../images/alignment-preserved.png), and [aligned groups](../images/alignment-groups.png).
+
+### Matched distribution
+
+Chrome distributed three visible siblings on the same 25-, 60-, 100-, 250-, 500- and 1000-object prepared diagrams at campaign baseline 59e5a17 and this checkpoint. Each source and size used 32 operations in alternating batches. The measured interval ends at the observed DOM position and settled route state. Every Undo restored the exact native graph. Results are median / nearest-rank p95 / maximum in milliseconds.
+
+| Objects | Baseline distribute | Candidate distribute | Baseline Undo | Candidate Undo |
+| ---: | ---: | ---: | ---: | ---: |
+| 25 | 16.35 / 16.60 / 17.90 | 16.40 / 17.40 / 19.40 | 16.50 / 16.70 / 23.40 | 16.40 / 16.60 / 16.60 |
+| 60 | 16.20 / 16.50 / 16.90 | 16.10 / 16.60 / 17.20 | 16.20 / 16.40 / 16.40 | 16.30 / 17.30 / 17.50 |
+| 100 | 16.00 / 20.10 / 25.00 | 15.90 / 16.20 / 18.20 | 16.00 / 16.30 / 16.30 | 16.10 / 16.30 / 16.40 |
+| 250 | 15.30 / 19.00 / 25.90 | 15.20 / 22.50 / 25.40 | 15.30 / 15.70 / 15.80 | 15.30 / 15.60 / 15.70 |
+| 500 | 20.70 / 31.00 / 32.90 | 19.75 / 28.60 / 30.10 | 7.30 / 13.40 / 14.20 | 8.55 / 14.50 / 14.60 |
+| 1000 | 37.80 / 51.20 / 51.80 | 34.65 / 46.60 / 49.60 | 10.00 / 13.40 / 14.10 | 10.35 / 11.90 / 12.20 |
+
+Tail changes were mixed across sizes. At 1000 objects both candidate batches measured roughly 10.21 to 11.30 MiB post-GC heap, versus 9.98 to 10.98 MiB at baseline. Those two local snapshots cover this workload and its retained history. Compositor and sustained memory behavior are outside this measurement.
+
 ## Remaining implementation and acceptance
 
 1. Qualify dense and grouped manual routes in sustained sessions. Extend Office fidelity only where native editability and actual rendering can both be verified.

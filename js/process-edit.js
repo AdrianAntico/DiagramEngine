@@ -1,4 +1,4 @@
-import {clearBoxPosition,clone,equalNative,fail,key,positions,separateCaptions,validate} from './model';
+import {clearBoxPosition,clone,equalNative,fail,key,positions,sectionOwner,separateCaptions,translateWaypoints,validate} from './model';
 
 export function stepEndpoints(document,connection){
  const edge=document.edges.find(edge=>key(edge.id)===key(connection));
@@ -411,43 +411,6 @@ export function moveStep(document,nodeId,connection,makeRoom=false,compactOrigin
   edges:document.edges.map(e=>edges.get(e.id))});
 }
 
-function sectionMembership(index,ids){
- const membership=new Map(ids.map(id=>[id,true]));
- function contains(id){
-  if(membership.has(id))return membership.get(id);
-  const parent=index.get(id).NodeParams.parent;
-  const included=parent!==null&&contains(parent);
-  membership.set(id,included);
-  return included;
- }
- return contains;
-}
-
-function translateWaypoints(edge,dx,dy){
- return {...edge,EdgeParams:{...edge.EdgeParams,
-  waypoints:edge.EdgeParams.waypoints.map(([x,y])=>[dx?x+dx:x,dy?y+dy:y])}};
-}
-
-// Only rigid translations of the two endpoints carry authored world anchors.
-export function carryMovedGroupRoutes(before,after,groupId){
- if(before.edges!==after.edges||!before.edges.some(edge=>edge.EdgeParams.waypoints.length))return after;
- const index=new Map(before.nodes.map(node=>[node.id,node]));
- const contains=sectionMembership(index,[groupId]);
- const internal=before.edges.filter(edge=>edge.EdgeParams.waypoints.length&&contains(edge.source)&&contains(edge.target));
- if(!internal.length)return after;
- const old=positions(before),next=positions(after),group=key(groupId);
- const dx=next.get(group).x-old.get(group).x,dy=next.get(group).y-old.get(group).y;
- if(!dx&&!dy)return after;
- const follows=id=>{
-  const prior=old.get(key(id)),current=next.get(key(id));
-  return current.x===prior.x+dx&&current.y===prior.y+dy;
- };
- const shifted=new Map(internal.filter(edge=>follows(edge.source)&&follows(edge.target))
-  .map(edge=>[edge,translateWaypoints(edge,dx,dy)]));
- if(!shifted.size)return after;
- return validate({...after,edges:after.edges.map(edge=>shifted.get(edge)??edge)});
-}
-
 export function moveSection(document,ids,parent,x=null,y=null){
  document=validate(document);
  if(!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length)
@@ -483,9 +446,9 @@ export function moveSection(document,ids,parent,x=null,y=null){
  if(x===null||!clear(x,y))fail('Section does not fit clear of existing shapes in the chosen container');
  const nodes=document.nodes.map(n=>chosen.has(n.id)?{...n,
   NodeParams:{...n.NodeParams,parent,x:n.NodeParams.x-left+x,y:n.NodeParams.y-top+y}}:n);
- const movesWithSection=sectionMembership(index,ids);
+ const owner=sectionOwner(index,ids);
  const internal=new Set(document.edges.filter(edge=>edge.EdgeParams.waypoints.length&&
-  movesWithSection(edge.source)&&movesWithSection(edge.target)));
+  owner(edge.source)!==null&&owner(edge.target)!==null));
  if(!internal.size)return validate({...document,nodes});
  const world=positions(document);
  const root={x:0,y:0};

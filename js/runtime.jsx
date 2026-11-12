@@ -16,8 +16,8 @@ import {ReactFlow,ReactFlowProvider,Handle,Position,NodeResizer,Background,Contr
 import {getEdgePosition,getNodesInside,isEdgeVisible} from '@xyflow/system';
 
 import {makeTemplate,templateLabel,templateGroups} from './templates';
-import {carryMovedGroupRoutes,insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,replacementShapes,resizeNode,stepEndpoints} from './process-edit';
-import {schema,clone,key,fail,defaults,validate,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,port,portPoint,contouredStencil,labelMeasure,contentSections,connectionContext,code,svg,stencilPaths} from './model';
+import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,replacementShapes,resizeNode,stepEndpoints} from './process-edit';
+import {schema,clone,key,fail,defaults,validate,carryMovedGroupRoutes,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,port,portPoint,contouredStencil,labelMeasure,contentSections,connectionContext,code,svg,stencilPaths} from './model';
 
 export {validate,parseJSON,code,svg};
 
@@ -1138,7 +1138,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
    if(!gesture.current&&!changes.some(change=>change.type==='position'&&change.dragging)){
     const projected=moves.size===1?api.flow.getNode(moves.keys().next().value):null;
     const group=projected?.data.node;
-    const result=group?.NodeParams.shape==='group'?carryMovedGroupRoutes(current,next,group.id):next;
+    const result=group?.NodeParams.shape==='group'?carryMovedGroupRoutes(current,next,[group.id]):next;
     store.commit(result,'keyboard move');
    }else store.live(next);
   });
@@ -1157,7 +1157,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
   const {before,group,revision}=drag;
   let next=store.get();
   if(group!==null&&revision===store.getRevision()){
-   try{next=carryMovedGroupRoutes(before,next,group);}
+   try{next=carryMovedGroupRoutes(before,next,[group]);}
    catch(error){store.live(before);throw error;}
   }
   store.commit(next,'move',before);
@@ -1187,7 +1187,7 @@ function App({store,api,scope}){const state=useSyncExternalStore(store.subscribe
 
  <button disabled={!editable||!d.nodes.length} onClick={()=>run(()=>store.commit(fitLabels(store.get(),selectedNodes.length?selectedNodes:null),'fit labels'))}>Fit labels</button><button ref={arrangeControl} disabled={!editable||arranging} onClick={()=>run(()=>api.Layout())}>Arrange</button><button disabled={!editable||arranging||!selectedNodes.length} onClick={()=>run(()=>api.Layout(selectedNodes))}>Arrange selection</button>{arranging&&<button onClick={()=>{if(api.CancelLayout())requestAnimationFrame(()=>arrangeControl.current?.focus());}}>Cancel arrangement</button>}<button disabled={!editable||!d.nodes.some(n=>n.NodeParams.shape==='group')} onClick={()=>run(()=>store.commit(fitContainers(store.get()),'fit containers'))}>Fit containers</button><button disabled={!editable||!d.edges.some(e=>e.label)} title="Move conflicting captions only; leaves nodes and endpoints unchanged" onClick={()=>run(()=>api.SeparateCaptions(selectedEdges.length?selectedEdges:null))}>Separate captions</button><button onClick={()=>fitContent()}>Fit</button>
 
- <details className="de-tool-details"><summary>Align & layers</summary><button onClick={()=>run(()=>{const routes=api.Routing(),unresolved=routes.filter(r=>r.collisions!==null&&r.collisions>0);store.say(routes.length+" orthogonal connections; "+unresolved.length+" with unresolved obstacle crossings. Self-loops are not assessed.");})}>Check connector routes</button><button disabled={!editable||arranging||!selectedNodes.length} title="Keep selected sibling positions; arrange their siblings around them" onClick={()=>run(()=>api.Layout(null,selectedNodes))}>Arrange around selection</button>{[['left','Align left'],['right','Align right'],['top','Align top'],['bottom','Align bottom'],['center-x','Center horizontally'],['center-y','Center vertically'],['distribute-x','Distribute horizontally'],['distribute-y','Distribute vertically']].map(([v,label])=><button key={v} disabled={!editable||selectedNodes.length<2} onClick={()=>run(()=>store.commit(align(store.get(),selectedNodes,v),'align'))}>{label}</button>)}{[['Front',true],['Back',false]].map(([name,front])=><button key={name} disabled={!editable||(!selectedNodes.length&&!selectedEdges.length)} onClick={()=>shiftLayer(front)}>{name}</button>)}</details>
+ <details className="de-tool-details"><summary>Align & layers</summary><button onClick={()=>run(()=>{const routes=api.Routing(),unresolved=routes.filter(r=>r.collisions!==null&&r.collisions>0);store.say(routes.length+" orthogonal connections; "+unresolved.length+" with unresolved obstacle crossings. Self-loops are not assessed.");})}>Check connector routes</button><button disabled={!editable||arranging||!selectedNodes.length} title="Keep selected sibling positions; arrange their siblings around them" onClick={()=>run(()=>api.Layout(null,selectedNodes))}>Arrange around selection</button>{[['left','Align left'],['right','Align right'],['top','Align top'],['bottom','Align bottom'],['center-x','Center horizontally'],['center-y','Center vertically'],['distribute-x','Distribute horizontally'],['distribute-y','Distribute vertically']].map(([v,label])=><button key={v} disabled={!editable||selectedNodes.length<2} onClick={()=>run(()=>api.Align(selectedNodes,v))}>{label}</button>)}{[['Front',true],['Back',false]].map(([name,front])=><button key={name} disabled={!editable||(!selectedNodes.length&&!selectedEdges.length)} onClick={()=>shiftLayer(front)}>{name}</button>)}</details>
 
  <button onClick={showDiagramProperties}>Diagram properties</button><select aria-label="Export format" value={format} onChange={e=>setFormat(e.target.value)}>{['python','r','json','html','svg','png','mermaid','dot','drawio'].map(v=><option key={v}>{v}</option>)}</select><button onClick={()=>run(()=>exportFile(format))}>Export</button>{['python','r'].includes(format)&&<><select aria-label="Code mode" value={codeMode} onChange={e=>setCodeMode(e.target.value)}><option value="concise">Concise code</option><option value="complete">Complete code</option></select><button onClick={()=>run(()=>exportFile('preview'))}>View code</button></>}
 
