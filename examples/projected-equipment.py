@@ -1,7 +1,7 @@
 """Build an editable projected equipment inset for the isometric study."""
 from math import cos, sin, radians
 
-from diagramengine import EquipmentParams, InstrumentParams, ProjectedRoute, ProjectionParams, ProjectScene, SpatialPart, SurfaceParams, SurfaceWaypoint
+from diagramengine import CircuitParams, EquipmentParams, InstrumentParams, ProjectedRoute, ProjectionLightParams, ProjectionParams, ProjectScene, SpatialPart, SurfaceParams, SurfaceWaypoint
 
 
 def projected_equipment():
@@ -58,7 +58,9 @@ def projected_hardware(blocks, branches=False):
             module_scale=(1 - .1 * (index % 3), .94 + .1 * (index % 2)),
         )
         racks.append(SpatialPart(id, position=base, size=(width * .46, width * .5, block["height"] * .92),
-                                 material=block["top"], outline=block["border"], equipment=equipment))
+                                 material=block["top"], outline=block["border"], equipment=equipment,
+                                 circuits=(CircuitParams("fabric", "top", (.10, .10, .80, .80),
+                                                        branches=4, color=block["border"]),) if index % 2 == 0 else ()))
     routes = []
     for rack in racks[::3]:
         def point(face, u, v):
@@ -97,4 +99,6 @@ def projected_hardware(blocks, branches=False):
             routes.append(ProjectedRoute("optic." + start + "-" + end, source, target,
                                          (points[source], points[target]), color=color, width=2.8))
     return decks, ProjectScene(racks, ProjectionParams(azimuth=38, elevation=31, layer=475,
-                                                       layer_step=.5, occlusion="opaque"), routes=routes)
+                                                       layer_step=.5, occlusion="opaque",
+                                                       lighting=ProjectionLightParams((1, .35, .75), .31, .69)),
+                              routes=routes)

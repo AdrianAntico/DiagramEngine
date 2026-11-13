@@ -1,9 +1,11 @@
 \name{ProjectScene}
 \alias{ProjectScene}
 \alias{ProjectionParams}
+\alias{ProjectionLightParams}
 \alias{SpatialPart}
 \alias{SurfaceParams}
 \alias{EquipmentParams}
+\alias{CircuitParams}
 \alias{InstrumentParams}
 \alias{ProjectedRoute}
 \alias{SurfaceWaypoint}
@@ -17,11 +19,14 @@ ProjectedRoute(id, source, target, points = list(), color = "#71E5FF", width = 2
 SurfaceWaypoint(part, face, uv)
 ProjectionParams(mode = "isometric", azimuth = 45, elevation = 35.26438968,
   zoom = 1, distance = 1000, origin = c(0, 0), focus = c(0, 0, 0),
-  occlusion = "painter", layer = 0, layer_step = 1)
+  occlusion = "painter", layer = 0, layer_step = 1, lighting = NULL)
+ProjectionLightParams(direction = c(0.36, 0.45, 0.82), ambient = 0.53, diffuse = 0.47)
 SpatialPart(id, position = c(0, 0, 0), size = c(80, 80, 80),
   rotation = c(0, 0, 0), scale = c(1, 1, 1), parent = NULL, label = "",
   kind = "solid", material = "#466E9D", outline = "#78CAED",
-  attachments = list(), equipment = NULL, depth_bias = 0, visibility = "camera")
+  attachments = list(), equipment = NULL, depth_bias = 0, visibility = "camera",
+  circuits = list())
+CircuitParams(id, face, rect, branches = 4, color = "#57D9EC")
 SurfaceParams(id, face, rect, label = "", fill = "#183453",
   outline = "#83D5FF", label_angle = 0, path = "", fill_opacity = 1)
 EquipmentParams(kind = "compute", bays = 6, face = "front",
@@ -39,9 +44,11 @@ InstrumentParams(bay, kind, values = numeric(), domain = c(0, 1), text = "",
 \item{surface_points}{Alternative typed surface waypoints. Repeat a shared coordinate on both faces at a seam.}
 \item{part,uv}{Solid part identity and two normalized face coordinates.}
 \item{color,width}{Visible route stroke or instrument color, and route width.}
+\item{circuits,branches}{Typed surface circuit motifs and the number of branches per motif.}
 \item{displays}{List of InstrumentParams records, one per selected bay.}
 \item{bay,values,domain,text}{One-based bay index, supplied values, increasing scale and optional literal display text. Instrument kinds are gauge, counter, status and waveform.}
 \item{projection}{Camera configuration.}
+\item{lighting,direction,ambient,diffuse}{Optional directional illumination, nonzero world vector, and ambient and diffuse factors whose sum is at most one.}
 \item{document}{Optional existing native diagram to reproject.}
 \item{node,timeout}{Bundled kernel launcher and timeout.}
 \item{mode}{Isometric, oblique, or perspective projection.}

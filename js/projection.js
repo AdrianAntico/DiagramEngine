@@ -10,6 +10,8 @@ const number=x=>typeof x==='number'&&Number.isFinite(x);
 const tuple=(x,n)=>Array.isArray(x)&&x.length===n&&x.every(number);
 const color=x=>typeof x==='string'&&/^#[a-f0-9]{6}$/i.test(x);
 const closedPath=points=>points.map(([x,y],i)=>(i?'L':'M')+' '+x+' '+y).join(' ')+' Z';
+const rectangle=rect=>tuple(rect,4)&&rect[0]>=0&&rect[1]>=0&&rect[2]>0&&rect[3]>0&&
+ rect[0]+rect[2]<=1&&rect[1]+rect[3]<=1;
 const ident=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,65}$/.test(x);
 
 function rotate([x,y,z],angles){
@@ -129,6 +131,12 @@ function apertureClip(points, aperture){
 function build(items,view,routes){
  if(!Array.isArray(items)||!items.length||items.length>120)fail('ProjectScene requires one to 120 authored parts');
  const c=camera(view),index=new Map(),world=new Map(),layers=[],groups=[],occluders=[],junctions=new Map();
+ const {direction=[.36,.45,.82],ambient=.53,diffuse=.47}=view.lighting??{};
+ const magnitude=tuple(direction,3)?Math.hypot(...direction):0;
+ if(!Number.isFinite(magnitude)||magnitude===0||!number(ambient)||ambient<0||ambient>1||
+    !number(diffuse)||diffuse<0||diffuse>1||ambient+diffuse>1)
+  fail('Invalid ProjectionLightParams');
+ const light=scale(direction,1/magnitude);
  for(const item of items){
   if(!item||!ident(item.id)||index.has(item.id)||!(item.parent===null||ident(item.parent))||
      !tuple(item.position,3)||!tuple(item.size,3)||item.size.some(v=>v<=0)||!tuple(item.rotation,3)||
@@ -199,12 +207,33 @@ function build(items,view,routes){
    const inward=sub(t(opposite.map((v,i)=>v*a.size[i])),w[0]);
    const occluder=front?{points:p,owner:prefix,extent:extent(p)}:null;
    if(occluder)occluders.push(occluder);
-   const material=shade(a.material,.53+.47*Math.max(0,dot(normal, [.36,.45,.82])/Math.hypot(...normal)));
+   const material=shade(a.material,ambient+diffuse*Math.max(0,dot(normal,light)/Math.hypot(...normal)));
    const layer=polygon(prefix+'.'+name,name==='top'?a.label:'',p,{fill:material,fill_end:shade(material,.73),
     border_color:a.outline,border_width:.9,shadow:false},prefix,depth,active);
    visible.set(name,{world:w,inward,depth,active,layer,occluder});
   }
   const attachments=[...a.attachments];
+  const circuits=a.circuits??[];
+  if(!Array.isArray(circuits)||circuits.length>4)fail('Use up to four surface circuits per solid');
+  for(const circuit of circuits){
+   if(!circuit||!ident(circuit.id)||!visible.has(circuit.face)||!rectangle(circuit.rect)||
+      !Number.isInteger(circuit.branches)||circuit.branches<2||circuit.branches>8||!color(circuit.color))
+    fail('Invalid CircuitParams');
+   const [x,y,w,h]=circuit.rect;
+   const place=(suffix,rect,path,fillOpacity=0)=>{
+    const [u,v,width,height]=rect;
+    attachments.push({id:circuit.id+'.'+suffix,face:circuit.face,
+     rect:[x+u*w,y+v*h,width*w,height*h],path,label:'',label_angle:0,
+     fill:circuit.color,outline:circuit.color,fill_opacity:fillOpacity});
+   };
+   place('bus',[.13,.08,.74,.84],'M .5 0 L .5 1');
+   for(let i=0;i<circuit.branches;i++){
+    const lane=.1+.76*i/(circuit.branches-1),left=i%2===0;
+    place('trace-'+i,[.13,lane,.74,.035],left?'M .5 1 L .3 1 L .21 .1 L .02 .1':'M .5 1 L .7 1 L .79 .1 L .98 .1');
+    place('via-'+i,[.48,lane+.018,.04,.035],'M .5 0 L 1 .5 L .5 1 L 0 .5 Z',1);
+    place('pad-'+i,[left?.11:.83,lane-.006,.06,.046],'M .17 0 L .83 0 L 1 .25 L 1 .75 L .83 1 L .17 1 L 0 .75 L 0 .25 Z',1);
+   }
+  }
   if(a.equipment!==null&&a.equipment!==undefined){
    const {kind,bays,face,bay_kinds:bayKinds=[],waveform=[],waveform_domain:domain=[0,1],displays=[],
     bay_gap:gap=.28,panel_fill:panelFill='#203957',bay_inset:inset=.12,recess=0,
@@ -342,8 +371,7 @@ function build(items,view,routes){
   }
   for(const d of attachments){
    const f=visible.get(d.face),path=vectorCommands(d.path??''),opacity=d.fill_opacity??1;
-   if(!ident(d.id)||seen.has(d.id)||Object.hasOwn(faces,d.id)||!f||!tuple(d.rect,4)||
-      d.rect[0]<0||d.rect[1]<0||d.rect[2]<=0||d.rect[3]<=0||d.rect[0]+d.rect[2]>1||d.rect[1]+d.rect[3]>1||
+   if(!ident(d.id)||seen.has(d.id)||Object.hasOwn(faces,d.id)||!f||!rectangle(d.rect)||
       !color(d.fill)||!color(d.outline)||typeof d.label!=='string'||!number(d.label_angle)||Math.abs(d.label_angle)>180||
       path===null||!number(opacity)||opacity<0||opacity>1)
     fail('Invalid projected surface attachment');

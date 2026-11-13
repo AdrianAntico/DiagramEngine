@@ -4,6 +4,13 @@ from typing import Literal
 
 
 @dataclass(frozen=True)
+class ProjectionLightParams:
+    direction: tuple[float, float, float] = (.36, .45, .82)
+    ambient: float = .53
+    diffuse: float = .47
+
+
+@dataclass(frozen=True)
 class ProjectionParams:
     mode: Literal['isometric', 'oblique', 'perspective'] = 'isometric'
     azimuth: float = 45
@@ -15,6 +22,7 @@ class ProjectionParams:
     occlusion: Literal['painter', 'opaque'] = 'painter'
     layer: int = 0
     layer_step: float = 1
+    lighting: ProjectionLightParams | None = None
 
 
 @dataclass(frozen=True)
@@ -77,6 +85,15 @@ class EquipmentParams:
 
 
 @dataclass(frozen=True)
+class CircuitParams:
+    id: str
+    face: Literal['top', 'bottom', 'front', 'back', 'right', 'left']
+    rect: tuple[float, float, float, float]
+    branches: int = 4
+    color: str = '#57D9EC'
+
+
+@dataclass(frozen=True)
 class SpatialPart:
     id: str
     position: tuple[float, float, float] = (0, 0, 0)
@@ -92,3 +109,4 @@ class SpatialPart:
     equipment: EquipmentParams | None = None
     depth_bias: float = 0
     visibility: Literal['camera', 'all'] = 'camera'
+    circuits: tuple[CircuitParams, ...] = ()

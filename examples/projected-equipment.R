@@ -35,7 +35,9 @@ projected_hardware <- function(blocks,branches=FALSE){
    if("power" %in% variants && bays>3) displays <- c(displays,list(
     InstrumentParams(bays,"waveform",c(0,.28,.64,.45,.58,.32))))
    SpatialPart(b$id,position=base,size=c(b$width*.46,b$width*.5,b$height*.92),
-    material=b$top,outline=b$border,equipment=EquipmentParams(
+    material=b$top,outline=b$border,
+    circuits=if(index%%2==0)list(CircuitParams("fabric","top",c(.10,.10,.80,.80),color=b$border))else list(),
+    equipment=EquipmentParams(
      kind,bays,bay_kinds=variants,displays=displays,bay_gap=.2,bay_inset=.09,bay_depth=.09+.025*(index%%3),
      module_scale=c(1-.1*(index%%3),.94+.1*(index%%2))))
  })
@@ -69,5 +71,6 @@ projected_hardware <- function(blocks,branches=FALSE){
   }))
  }
  list(decks=blocks[!hardware],projection=ProjectScene(racks,ProjectionParams(
-      azimuth=38,elevation=31,layer=475,layer_step=.5,occlusion="opaque"),routes=routes))
+      azimuth=38,elevation=31,layer=475,layer_step=.5,occlusion="opaque",
+      lighting=ProjectionLightParams(c(1,.35,.75),.31,.69)),routes=routes))
 }

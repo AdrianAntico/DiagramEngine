@@ -245,3 +245,43 @@ def test_surface_route_crosses_shared_seam_and_tracks_rotation():
         ProjectScene([rack], routes=[replace(route, surface_points=(
             *points[:2], replace(points[2], uv=(1, .4)), points[3],
         ))])
+
+
+def test_circuit_motif_has_editable_parts_and_tracks_host_face():
+    from diagramengine import CircuitParams
+
+    motif = CircuitParams("board", "top", (.13, .13, .7, .7), branches=6)
+    rack = SpatialPart("rack", circuits=(motif,))
+    first = ProjectScene([rack])
+    doc = Diagram(first["nodes"], first["edges"])
+    result = ProjectScene([replace(rack, rotation=(0, 0, 25))], document=doc)
+    index = lambda d: {n["id"]: n for n in d["nodes"]}
+    old, moved = index(doc), index(result)
+    assert moved.keys() == old.keys()
+    assert len([key for key in moved if key.startswith("rack.board.")]) == 19
+    assert moved["rack.board.via-5"]["NodeParams"]["path"] != old["rack.board.via-5"]["NodeParams"]["path"]
+    assert result["edges"] == []
+    with pytest.raises(ValueError, match="CircuitParams"):
+        ProjectScene([replace(rack, circuits=(replace(motif, branches=9),))])
+
+
+def test_directional_light_changes_faces_and_respects_native_fill():
+    from diagramengine import NodeStyleParams, ProjectionLightParams
+
+    rack = SpatialPart("rack", material="#C08060")
+    camera = ProjectionParams(lighting=ProjectionLightParams((1, 0, 0), .25, .75))
+    scene = ProjectScene([rack], camera)
+    doc = Diagram(scene["nodes"], scene["edges"])
+    lookup = lambda d: {n["id"]: n for n in d["nodes"]}
+    first = lookup(doc)
+    assert first["rack.front"]["NodeStyleParams"]["fill"] == "#c08060"
+    assert first["rack.top"]["NodeStyleParams"]["fill"] == "#302018"
+    authored = NodeStyleParams(**{**first["rack.front"]["NodeStyleParams"], "fill": "#FEA033"})
+    edited = Update(doc, target="rack.front", NodeStyleParams=authored)
+    opposite = replace(camera, lighting=ProjectionLightParams((0, 0, 1), .25, .75))
+    new = lookup(ProjectScene([rack], opposite, document=edited))
+    assert new["rack.front"]["NodeStyleParams"]["fill"] == "#FEA033"
+    assert new["rack.top"]["NodeStyleParams"]["fill"] == "#c08060"
+    assert new["rack.top"]["NodeParams"] == first["rack.top"]["NodeParams"]
+    with pytest.raises(ValueError, match="ProjectionLightParams"):
+        ProjectScene([rack], replace(camera, lighting=ProjectionLightParams((0, 0, 0))))
