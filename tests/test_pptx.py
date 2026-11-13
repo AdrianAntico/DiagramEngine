@@ -5,6 +5,21 @@ import xml.etree.ElementTree as E
 from diagramengine import *
 
 class PowerPoint(unittest.TestCase):
+ def test_borderless_node_has_explicit_no_line(self):
+  d=Diagram([Node('plain', NodeStyleParams=NodeStyleParams(border_width=0)),
+             Node('framed', NodeStyleParams=NodeStyleParams(border_width=2))])
+  with tempfile.TemporaryDirectory() as t:
+   path=Path(t)/'borders.pptx'
+   Export(d,path)
+   with ZipFile(path) as archive:
+    root=E.fromstring(archive.read('ppt/slides/slide1.xml'))
+  ns={'p':'http://schemas.openxmlformats.org/presentationml/2006/main',
+      'a':'http://schemas.openxmlformats.org/drawingml/2006/main'}
+  strokes={shape.find('p:nvSpPr/p:cNvPr',ns).get('name'):shape.find('p:spPr/a:ln',ns)
+           for shape in root.findall('.//p:sp',ns)}
+  self.assertIsNotNone(strokes['DE node s:plain'].find('a:noFill',ns))
+  self.assertIsNotNone(strokes['DE node s:framed'].find('a:solidFill',ns))
+
  def test_native_shapes_groups_routes_styles_and_metadata(self):
   nodes=[Node('g','Container',NodeParams=NodeParams(shape='group',x=-40,y=-30,width=600,height=260))]
   shapes=['rectangle','roundrect','ellipse','diamond','note','group','image']

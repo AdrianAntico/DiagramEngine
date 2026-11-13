@@ -10,3 +10,13 @@ for(mode in c('concise','complete')){e <- new.env();eval(parse(text=Code(d,mode=
 far <- Update(d,'caption',kind='edge',EdgeParams=EdgeParams(label_offset_x=6000))
 stopifnot(tryCatch({Export(far,file.path(folder,'too-large.pptx'));FALSE},error=function(e)grepl('including captions',conditionMessage(e),fixed=TRUE)))
 cat('5 R export4 invariant checks passed\n')
+
+border_file <- file.path(folder,'r-borders.pptx')
+border_doc <- Diagram(list(Node('plain',NodeStyleParams=NodeStyleParams(border_width=0)),
+                           Node('framed',NodeStyleParams=NodeStyleParams(border_width=2))))
+Export(border_doc,border_file)
+member <- unz(border_file,'ppt/slides/slide1.xml','rb')
+xml <- paste(readLines(member,warn=FALSE),collapse='')
+close(member)
+stopifnot(grepl('<a:ln><a:noFill/></a:ln>',xml,fixed=TRUE),
+          grepl('<a:ln w="19050"><a:solidFill>',xml,fixed=TRUE))
