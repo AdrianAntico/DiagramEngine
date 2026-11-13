@@ -13,30 +13,40 @@ projected_equipment <- function(){
 
 
 infrastructure_panels <- function(fixture){
- c(telemetry_panel(),lapply(fixture$cloud_services,function(spec)
+ lapply(fixture$cloud_services,function(spec)
   Node(paste0("cloud.service.",spec[[1]]),spec[[2]],
    NodeParams=NodeParams(x=spec[[3]],y=spec[[4]],width=55,height=30,z_index=128),
    NodeStyleParams=NodeStyleParams(fill="#173147",border_color=spec[[5]],color=spec[[5]],
-    font_size=8,shadow=FALSE))))
+    font_size=8,shadow=FALSE)))
 }
 
-telemetry_panel <- function(){
- items <- list()
- for(spec in list(list("uptime",54,.96,1,"96%","UPTIME","#77F7B8"),
-                  list("latency",138,12,40,"12 ms","LATENCY","#73DBFF"))){
-  key <- spec[[1]]; x <- spec[[2]]; high <- spec[[4]]; color <- spec[[7]]
-  instrument <- RadialInstrument(paste0("health.",key),x,470,diameter=64,rings=0,z_index=125,
-   scales=list(PolarScaleParams("track",.88,start=140,sweep=260,divisions=10,major_every=2,color="#315D71")),
-   readings=list(PolarReadingParams("reading",spec[[3]],.79,thickness=.12,start=140,sweep=260,domain=c(0,high),color=color)))
-  items <- c(items,instrument$nodes,list(
-   Node(paste0("health.",key,".readout"),spec[[5]],
-    NodeParams=NodeParams(x=x,y=486,width=64,height=30,z_index=129),
-    NodeStyleParams=NodeStyleParams(fill_opacity=0,border_width=0,color=color,font_size=12,font_weight=700,shadow=FALSE)),
-   Node(paste0("health.",key,".caption"),spec[[6]],
-    NodeParams=NodeParams(x=x-10,y=513,width=84,height=30,z_index=129),
-    NodeStyleParams=NodeStyleParams(fill_opacity=0,border_width=0,color=color,font_size=8,shadow=FALSE))))
+telemetry_fascia <- function(position){
+ details <- list(
+  SurfaceParams("screen","front",c(.035,.07,.93,.86),fill="#0A2436",outline="#54C6DD"),
+  SurfaceParams("heading","front",c(.10,.75,.80,.17),label="SYSTEM HEALTH",fill="#133749",outline="#58B7C9"),
+  SurfaceParams("status","front",c(.11,.09,.79,.13),label="INGRESS ONLINE",fill="#16473F",outline="#58BBA8"))
+ arc <- function(fraction){
+  i <- 0:24
+  angle <- (150+i*240*fraction/24)*pi/180
+  paste(sprintf("%s %.6f %.6f",ifelse(i==0,"M","L"),.5+.44*cos(angle),.5-.44*sin(angle)),collapse=" ")
  }
- items
+ for(spec in list(list("uptime",.12,.96,"96%","#77F7B8"),list("latency",.56,12/40,"12 ms","#73DBFF"))){
+  key <- spec[[1]]; x <- spec[[2]]; color <- spec[[5]]
+  rect <- c(x,.28,.32,.41)
+  details <- c(details,list(
+   SurfaceParams(paste0(key,".track"),"front",rect,outline="#37627A",fill_opacity=0,
+    path=arc(1)),
+   SurfaceParams(paste0(key,".gauge"),"front",rect,outline=color,fill_opacity=0,path=arc(spec[[3]])),
+   SurfaceParams(paste0(key,".readout"),"front",c(x,.31,.32,.25),label=spec[[4]],fill="#0A2436",outline="#0A2436",fill_opacity=0)))
+ }
+ for(i in 0:2){
+  color <- c("#63FFD2","#75D6FF","#FFBF78")[i+1]
+  details[[length(details)+1]] <- SurfaceParams(paste0("led-",i),"right",c(.18+i*.23,.21,.12,.15),fill=color,outline=color)
+ }
+ SpatialPart("health.detail",position=position,size=c(12,222,128),rotation=c(0,-12,17),
+  material="#19465A",outline="#7CEAF0",attachments=details,
+  surface_ports=lapply(0:2,function(i)SurfacePort(paste0("input-",i),"right",c(c(.2,.5,.8)[i+1],.71),"#64DDF4")),
+  finish=ProjectionMaterialParams(.58,.88,tint="#77DDEB"))
 }
 
 projected_hardware <- function(blocks,fixture,branches=FALSE){
@@ -100,7 +110,8 @@ projected_hardware <- function(blocks,fixture,branches=FALSE){
      kind,bays,bay_kinds=variants,displays=displays,bay_gap=.2,bay_inset=.09,bay_depth=.09+.025*(index%%3),
      module_scale=c(1-.1*(index%%3),.94+.1*(index%%2))))
  })
- routes <- infrastructure <- banks <- list()
+ routes <- banks <- list()
+ infrastructure <- list(telemetry_fascia(floor_point(50,574)))
  for(plan in plans){
   prefix <- plan$id; ink <- plan$color; size <- unlist(plan$size)
   group <- paste0("bank.",prefix)
@@ -118,7 +129,8 @@ projected_hardware <- function(blocks,fixture,branches=FALSE){
    SpatialPart(paste0(group,".deck"),parent=group,position=c(0,0,10),size=c(size,11),material=plan$material,outline=ink,
     finish=ProjectionMaterialParams(.33,.89,tint=ink),
     attachments=unlist(lapply(c("front","right"),function(face)lapply(0:1,function(i)
-     SurfaceParams(paste0("edge-",face,"-",i),face,c(.015,c(.20,.55)[i+1],.97,.10),fill=ink,outline=ink))),recursive=FALSE)),
+     SurfaceParams(paste0("edge-",face,"-",i),face,c(.015,c(.20,.55)[i+1],.97,.10),fill=ink,outline=ink))),recursive=FALSE),
+    surface_ports=if(prefix!="c")lapply(0:3,function(i)SurfacePort(paste0("receive-",i),"top",c((15+6*i)/size[1],3/size[2]),ink))else list()),
    SpatialPart(paste0(group,".conduit"),parent=group,position=c(2,5,21),size=c(12,size[2]-10,10),
     material="#325171",outline=ink,finish=ProjectionMaterialParams(.55,.75,opacity=.95,tint=ink))))
   for(j in member) racks[[j]]$parent <- group
@@ -130,7 +142,8 @@ projected_hardware <- function(blocks,fixture,branches=FALSE){
   infrastructure[[length(infrastructure)+1]] <- SpatialPart(paste0(group,".distribution"),parent=group,
    position=c(size[1]-43,size[2]+12,8),size=c(36,19,14),material="#203247",outline=ink,
    finish=ProjectionMaterialParams(.52,.86,tint=ink),
-   circuits=list(CircuitParams("terminals","top",c(.08,.12,.84,.76),branches=3,color=ink)))
+   circuits=list(CircuitParams("terminals","top",c(.08,.12,.84,.76),branches=3,color=ink)),
+   surface_ports=lapply(0:5,function(i)SurfacePort(paste0("lane-",i),"top",c(.23+.27*(i%%3),.26+.48*(i%/%3)),ink)))
   for(lane in 0:2){
    offset <- 8+7*lane; z <- 8+lane
    routes[[length(routes)+1]] <- ProjectedRoute(paste0(group,".rail-",lane),paste0(group,".deck.top"),
@@ -143,10 +156,6 @@ projected_hardware <- function(blocks,fixture,branches=FALSE){
  }
  infrastructure[[length(infrastructure)+1]] <- SpatialPart("bank.n.console-mount",parent="bank.n",
   position=c(89,108,21),size=c(29,38,14),material="#3C3941",outline="#C28C61")
- dock <- function(id,parent,point,ink){
-  list(part=SpatialPart(id,parent=parent,kind="junction",position=point,size=c(3,3,3),material=ink,outline=ink),
-       world=bank_point(banks[[parent]],point))
- }
  for(beacon in fixture$beacons){
   parent <- paste0("bank.",beacon[[1]])
   id <- paste0(parent,".indicator.",beacon[[2]])
@@ -165,12 +174,11 @@ projected_hardware <- function(blocks,fixture,branches=FALSE){
   source <- names_bank[i]; target <- names_bank[i+1]
   b <- banks[[source]]; t <- banks[[target]]; offset <- 6*lane
   id <- paste0(source,".",target,".bridge-",lane)
-  out <- dock(paste0(id,".out"),source,c(b$size[1]-23,b$size[2]+15+offset,20),b$ink)
-  input <- dock(paste0(id,".in"),target,c(15+offset,3,20),t$ink)
-  infrastructure <- c(infrastructure,list(out$part,input$part))
-  mx <- (out$world[1]+input$world[1])/2+offset
-  routes[[length(routes)+1]] <- ProjectedRoute(id,out$part$id,input$part$id,
-   list(out$world,c(mx,out$world[2],15),c(mx,input$world[2],9),input$world),
+  out <- bank_point(b,c(b$size[1]-23,b$size[2]+15+offset,20))
+  input <- bank_point(t,c(15+offset,3,20))
+  mx <- (out[1]+input[1])/2+offset
+  routes[[length(routes)+1]] <- ProjectedRoute(id,paste0(source,".distribution.lane-",lane),paste0(target,".deck.receive-",lane),
+   list(c(mx,out[2],15),c(mx,input[2],9)),
    color=b$ink,end_color=t$ink,width=1.65,glow=5)
  }
  for(uplink in fixture$uplinks){
@@ -184,13 +192,18 @@ projected_hardware <- function(blocks,fixture,branches=FALSE){
    target <- floor_point(tx+offset,ty,31)
    infrastructure[[length(infrastructure)+1]] <- SpatialPart(endpoint,kind="junction",
     position=target,size=c(5,5,5),material=ink,outline=ink)
-   start <- dock(paste0(terminal,".dock-",lane),bank,c(b$size[1]-26+5*lane,b$size[2]+22,22),ink)
-   infrastructure[[length(infrastructure)+1]] <- start$part
    elbows <- lapply(uplink$elbows,function(p)floor_point(p[[1]]+offset,p[[2]]+offset,12))
    routes[[length(routes)+1]] <- ProjectedRoute(paste0(terminal,".lane-",lane),
-    start$part$id,endpoint,c(list(start$world),elbows,list(target)),
+    paste0(bank,".distribution.lane-",lane+3),endpoint,c(elbows,list(target)),
     color=ink,width=2.25,glow=5.5)
   }
+ }
+ for(i in seq_along(c("#5CEEFF","#79D9FF","#D17EFF"))){
+  lane <- i-1
+  points <- lapply(list(c(230,371),c(169,399),c(187,444),c(257,486)),
+   function(p)floor_point(p[1],p[2]+lane*7,5))
+  routes[[length(routes)+1]] <- ProjectedRoute(paste0("health.cable-",lane),paste0("bank.c.distribution.lane-",lane),
+   paste0("health.detail.input-",lane),points,color=c("#5CEEFF","#79D9FF","#D17EFF")[i],width=2.2,glow=5.5)
  }
  for(rack in racks[seq.int(1,length(racks),by=3)])for(i in seq_along(c(.20,.29,.38))){
   point <- function(face,u,v) SurfaceWaypoint(rack$id,face,c(u,v))
@@ -226,9 +239,13 @@ projected_hardware <- function(blocks,fixture,branches=FALSE){
  lamps <- c(lamps,lapply(plans,function(plan)ProjectionEmitterParams(
   c(plan$size[[1]]-32,plan$size[[2]]+13,26),radius=145,color=plan$color,intensity=.84,
   parent=paste0("bank.",plan$id))))
- # Full face subtraction exceeds the fragment limit for these overlapping banks.
+ lamps <- c(lamps,list(
+  ProjectionEmitterParams(c(40,110,85),180,"#46F5F3",.91,"health.detail"),
+  ProjectionEmitterParams(c(96,89,105),159,"#58E8FF",.86,"bank.c"),
+  ProjectionEmitterParams(c(130,145,80),155,"#70FFAC",.87,"bank.s"),
+  ProjectionEmitterParams(c(95,136,88),141,"#FFC276",.86,"bank.n")))
  camera <- ProjectionParams(mode="perspective",azimuth=38,elevation=31,origin=view_origin,
-   focus=focus,distance=distance,layer=475,layer_step=.5,occlusion="painter",
+   focus=focus,distance=distance,layer=475,layer_step=.5,occlusion="opaque",
    lighting=ProjectionLightParams(c(.6,.24,1),.31,.69,lamps,ProjectionShadowParams(opacity=.48)))
  list(projection=ProjectScene(c(infrastructure,racks),camera,routes=routes),camera=unclass(camera))
 }

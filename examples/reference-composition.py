@@ -87,7 +87,8 @@ def build(name, scene):
         rows, hud = hud_instruments(rows)
         parts.append(hud)
     if name == "neon":
-        rows = [row for row in rows if not row["id"].startswith("fabric.deck.")]
+        rows = [row for row in rows if not row["id"].startswith(("fabric.deck.", "health.detail"))
+                and row["id"] != "health"]
         equipment = runpy.run_path(str(Path(__file__).with_name("projected-equipment.py")))
         hardware, camera = equipment["projected_hardware"](components.pop("blocks"), branches=True)
         components.pop("bundles", None)
@@ -111,6 +112,8 @@ def build(name, scene):
     parts.extend(builders[kind](**params) for kind, rows in components.items() for params in rows)
     satellites = {"firewall", "store", "compute", "logs", "cache", "gateway"}
     def endpoint(id):
+        if name == "neon" and id == "health":
+            return "health.detail.front"
         return f"satellite.{id}.deck.top" if name == "isometric" and id in satellites else id
 
     return Diagram(
@@ -126,7 +129,12 @@ def build(name, scene):
         ] + [edge for part in parts for edge in part['edges']],
         id=name,
         title=scene["title"],
-        metadata={"projectionCamera": json.loads(json.dumps(asdict(camera)))} if name != "hud" else {},
+        metadata=(
+            {"projectionCamera": json.loads(json.dumps(asdict(camera))),
+             **({"telemetry": {"uptime": {"value": .96, "domain": [0, 1]},
+                               "latency": {"value": 12, "domain": [0, 40]}}} if name == "neon" else {})}
+            if name != "hud" else {}
+        ),
         ThemeParams=ThemeParams(mode=scene["mode"], font_family="Bahnschrift,Arial,sans-serif"),
         EditorParams=EditorParams(height=740, grid_visible=False, minimap=False),
     )

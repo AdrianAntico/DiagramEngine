@@ -503,3 +503,92 @@ def test_local_rotation_reclips_nested_equipment_and_retains_attachments(tmp_pat
     scope = {}
     exec(Code(after), scope)
     assert scope["diagram"] == after
+
+
+def test_surface_ports_follow_world_coordinates_and_export_connection_sites(tmp_path):
+    from math import cos, radians, sin
+    from zipfile import ZipFile
+    from xml.etree import ElementTree as ET
+
+    from diagramengine import Export, ProjectedRoute, SurfacePort
+
+    parent = SpatialPart("bank", kind="group", position=(0, 40, 20), rotation=(0, 0, 90))
+    bank = SpatialPart("rack", parent="bank", size=(60, 80, 40),
+                       surface_ports=(SurfacePort("out", "top", (.25, .75)),))
+    sink = SpatialPart("sink", position=(0, 250, 80), size=(40, 40, 60),
+                       surface_ports=(SurfacePort("in", "top", (.5, .5)),))
+    wire = ProjectedRoute("wire", "rack.out", "sink.in", ((0, 170, 160),))
+    camera = ProjectionParams(azimuth=0, elevation=25)
+    scene = ProjectScene([parent, bank, sink], camera, routes=[wire])
+    doc = Diagram(scene["nodes"], scene["edges"])
+    assert doc["edges"][0]["EdgeParams"]["source_port"] == "surface"
+    assert doc["edges"][0]["EdgeParams"]["target_port"] == "surface"
+
+    def center(document, id):
+        nodes = {n["id"]: n["NodeParams"] for n in document["nodes"]}
+        site = nodes[id]
+        x, y = site["x"], site["y"] + 15
+        ancestor = site["parent"]
+        while ancestor is not None:
+            node = nodes[ancestor]
+            x, y, ancestor = x + node["x"], y + node["y"], node["parent"]
+        return (x, y)
+
+    # Top UV (.25,.75) is (15,60,40) locally and (-60,55,60) in world space.
+    elevation = radians(25)
+    x, y = center(doc, "rack.out")
+    assert (x, y) == pytest.approx((55, -60 * sin(elevation) - 60 * cos(elevation)))
+
+    rotated = replace(parent, rotation=(0, 0, 180))
+    changed = replace(camera, mode="perspective", origin=(300, 240))
+    result = ProjectScene([rotated, bank, sink], changed, document=doc)
+    assert result["edges"] == doc["edges"]
+    assert center(result, "rack.out") != center(doc, "rack.out")
+    nodes = {n["id"]: n for n in result["nodes"]}
+    segment = nodes["wire.segment-0-0"]["NodeParams"]
+    assert nodes["wire.segment-0-0"]["metadata"]["interval"][0] == 0
+    _, u, v, *_ = segment["path"].split()
+    assert (segment["x"] + float(u)*segment["width"], segment["y"] + float(v)*segment["height"]) == pytest.approx(center(result, "rack.out"))
+
+    Save(result, tmp_path / "wire.json")
+    assert Open(tmp_path / "wire.json") == result
+    scope = {}
+    exec(Code(result), scope)
+    assert scope["diagram"] == result
+    path = tmp_path / "wire.pptx"
+    Export(result, path)
+    with ZipFile(path) as archive:
+        slide = ET.fromstring(archive.read("ppt/slides/slide1.xml"))
+    ns = {"a": "http://schemas.openxmlformats.org/drawingml/2006/main",
+          "p": "http://schemas.openxmlformats.org/presentationml/2006/main"}
+    shapes = {sp.find("p:nvSpPr/p:cNvPr", ns).get("id"): sp for sp in slide.findall(".//p:sp", ns)}
+    for attachment in ("stCxn", "endCxn"):
+        site = slide.find(".//a:" + attachment, ns)
+        assert site.get("idx") == "1"
+        geometry = shapes[site.get("id")].find("p:spPr/a:custGeom", ns)
+        guides = {g.get("name"): g.get("fmla") for g in geometry.findall("a:gdLst/a:gd", ns)}
+        assert guides["cx1"] == "*/ w 0 100000"
+        assert guides["cy1"] == "*/ h 50000 100000"
+
+    with pytest.raises(ValueError, match="Invalid or duplicate SurfacePort"):
+        ProjectScene([parent, replace(bank, surface_ports=(SurfacePort("front", "top", (.5, .5)),))])
+
+
+def test_opaque_depth_filter_handles_crossing_geometry_and_thin_cable():
+    from diagramengine import ProjectedRoute
+
+    camera = ProjectionParams(azimuth=0, elevation=0, occlusion="opaque")
+    rear = SpatialPart("rear", size=(4, 160, 80))
+    a = SpatialPart("brace-a", position=(20, 29, 17), size=(16, 100, 8), rotation=(31, 0, 0))
+    b = SpatialPart("brace-b", position=(30, 29, 59), size=(16, 100, 8), rotation=(-31, 0, 0))
+    ports = [SpatialPart("from", kind="junction", position=(11, -15, 38)),
+             SpatialPart("to", kind="junction", position=(11, 170, 38))]
+    cable = ProjectedRoute("line", "from", "to", ((11, -15, 38), (11, 170, 38)))
+    out = ProjectScene([rear, a, b, *ports], camera, routes=[cable])
+    nodes = {n["id"]: n for n in out["nodes"]}
+    assert nodes["rear.front"]["NodeParams"]["clip_path"]
+    intervals = [n["metadata"]["interval"] for n in out["nodes"]
+                 if n["metadata"].get("projectedRouteSegment") == "line"]
+    assert len(intervals) >= 2
+    assert intervals[0][0] == 0 and intervals[-1][-1] == 1
+    assert sum(end - start for start, end in intervals) < 1

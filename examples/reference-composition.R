@@ -57,14 +57,18 @@ spatial_stack <- function(filename){
 build <- function(name, scene) {
   hud <- if(name=="hud")hud_instruments(scene$nodes)else list(rows=scene$nodes,nodes=list())
   rows <- hud$rows
-  if(name=="neon") rows <- Filter(function(row)!startsWith(row$id,"fabric.deck."),rows)
+  if(name=="neon") rows <- Filter(function(row)!startsWith(row$id,"fabric.deck.") &&
+   !startsWith(row$id,"health.detail") && row$id!="health",rows)
   if(name=="holographic") rows <- Filter(function(row)
    !grepl("^(ingest[.]spine|release[.]spine|review[.]lower|input[.]upper)[.]",row$id),rows)
   if(name=="isometric") rows <- Filter(function(row)
    !grepl("^(security[.]readout|compute[.]readout|gateway[.]readout|cache[.]readout|annotation[.]|layer[.]fabric[.])|[.]placard$",row$id),rows)
   satellites <- c("firewall","store","compute","logs","cache","gateway")
   if(name=="isometric") rows <- Filter(function(row)!row$id %in% satellites,rows)
-  endpoint <- function(id) if(name=="isometric" && id %in% satellites)paste0("satellite.",id,".deck.top")else id
+  endpoint <- function(id) {
+   if(name=="neon" && id=="health")return("health.detail.front")
+   if(name=="isometric" && id %in% satellites)paste0("satellite.",id,".deck.top")else id
+  }
   nodes <- c(lapply(rows,source_node),hud$nodes)
   metadata <- list()
   edges <- lapply(scene$edges, function(row) {
@@ -79,7 +83,8 @@ build <- function(name, scene) {
     hardware <- projected_hardware(scene$components$blocks,fixture,branches=TRUE)
     scene$components$blocks <- NULL
     scene$components$bundles <- NULL
-    metadata <- list(projectionCamera=hardware$camera)
+    metadata <- list(projectionCamera=hardware$camera,
+     telemetry=list(uptime=list(value=.96,domain=list(0,1)),latency=list(value=12,domain=list(0,40))))
     nodes <- c(nodes,hardware$projection$nodes,infrastructure_panels(fixture)); edges <- c(edges,hardware$projection$edges)
   }
   if (name == "isometric") {

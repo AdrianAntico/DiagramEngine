@@ -11,6 +11,7 @@
 \alias{CircuitParams}
 \alias{InstrumentParams}
 \alias{ProjectedRoute}
+\alias{SurfacePort}
 \alias{SurfaceWaypoint}
 \title{Project editable technical scene components}
 \description{Generate or reproject native editable nodes using the bundled Node.js kernel.}
@@ -19,6 +20,7 @@ ProjectScene(parts, projection = ProjectionParams(), document = NULL,
   node = "node", timeout = 60, routes = NULL)
 ProjectedRoute(id, source, target, points = list(), color = "#71E5FF", width = 2,
   parent = NULL, surface_points = list(), glow = 0, end_color = NULL)
+SurfacePort(id, face, uv, color = "#79E7FF")
 SurfaceWaypoint(part, face, uv)
 ProjectionParams(mode = "isometric", azimuth = 45, elevation = 35.26438968,
   zoom = 1, distance = 1000, origin = c(0, 0), focus = c(0, 0, 0),
@@ -32,7 +34,7 @@ SpatialPart(id, position = c(0, 0, 0), size = c(80, 80, 80),
   rotation = c(0, 0, 0), scale = c(1, 1, 1), parent = NULL, label = "",
   kind = "solid", material = "#466E9D", outline = "#78CAED",
   attachments = list(), equipment = NULL, depth_bias = 0, visibility = "camera",
-  circuits = list(), finish = NULL)
+  circuits = list(), finish = NULL, surface_ports = list())
 CircuitParams(id, face, rect, branches = 4, color = "#57D9EC")
 SurfaceParams(id, face, rect, label = "", fill = "#183453",
   outline = "#83D5FF", label_angle = 0, path = "", fill_opacity = 1)
@@ -47,7 +49,8 @@ InstrumentParams(bay, kind, values = numeric(), domain = c(0, 1), text = "",
 \item{parts}{List of SpatialPart records.}
 \item{routes}{Optional list of ProjectedRoute records.}
 \item{source,target}{Native endpoint identities.}
-\item{points}{List of finite three-axis waypoints.}
+\item{points}{List of finite three-axis waypoints. When a route names a surface port, the projected point is automatically inserted at the respective end.}
+\item{surface_ports}{Typed, named face-local connection sites. A route addresses a site by the solid ID followed by a dot and the site ID.}
 \item{glow,end_color}{Optional native route glow radius and terminal color. Hidden spans retain their place in the color progression.}
 \item{surface_points}{Alternative typed surface waypoints. Repeat a shared coordinate on both faces at a seam.}
 \item{part,uv}{Solid part identity and two normalized face coordinates.}

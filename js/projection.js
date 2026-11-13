@@ -81,6 +81,16 @@ function hiddenInterval(a,b,face,depth){
  if(!keep(surface(a)-depth(a)-1e-9,surface(b)-depth(b)-1e-9))return null;
  return [lo,hi];
 }
+function pointHidden(point,face,depth){
+ const [p,q,r]=face,area=turn(p,q,r);
+ if(Math.abs(area)<1e-8)return false;
+ const sign=Math.sign(area);
+ if(face.some((a,i)=>sign*turn(a,face[(i+1)%face.length],point)<-1e-8))return false;
+ const faceDepth=depth(p)+(depth(q)-depth(p))*turn(p,point,r)/area+
+  (depth(r)-depth(p))*turn(p,q,point)/area;
+ return faceDepth-depth(point)>1e-8;
+}
+
 function visibleIntervals(a,b,occluders,depth){
  const spans=occluders.map(face=>hiddenInterval(a,b,face,depth)).filter(Boolean).sort((x,y)=>x[0]-y[0]);
  const result=[];let end=0;
@@ -98,26 +108,39 @@ function subtractForeground(points, subject, foreground, depth){
  const interpolate=(p,q,r,area,x)=>depth(p)+(depth(q)-depth(p))*turn(p,x,r)/area+(depth(r)-depth(p))*turn(p,q,x)/area;
  const boundaries=foreground.map((u,i)=>x=>Math.sign(area)*turn(u,foreground[(i+1)%foreground.length],x));
  boundaries.push(x=>interpolate(p,q,r,area,x)-interpolate(a,b,c,base,x)-1e-8);
- const clip=(poly,f,sign)=>{
-  const output=[];
-  for(let i=0;i<poly.length;i++){
-   const p=poly[i],q=poly[(i+1)%poly.length],x=sign*f(p),y=sign*f(q);
-   if(x>=0)output.push(p);
-   if((x<0)!==(y<0))output.push(lerp(p,q,x/(x-y)));
-  }
-  if(output.length<3)return [];
-  const area=output.slice(1,-1).reduce((sum,p,i)=>sum+turn(output[0],p,output[i+2]),0);
-  return Math.abs(area)>1e-8?output:[];
- };
  let remaining=points;
  const outside=[];
  for(const test of boundaries){
-  const piece=clip(remaining,test,-1);
-  if(piece.length)outside.push(piece);
-  remaining=clip(remaining,test,1);
+  const inside=[],part=[];
+  let p=remaining.at(-1),x=test(p);
+  for(const q of remaining){
+   const y=test(q);
+   if((x<0)!==(y<0)){
+    const at=lerp(p,q,x/(x-y));
+    inside.push(at);
+    part.push(at);
+   }
+   (y<0?part:inside).push(q);
+   p=q;
+   x=y;
+  }
+  remaining=cleanPolygon(inside);
   if(!remaining.length)return [points];
+  const piece=cleanPolygon(part);
+  if(piece.length)outside.push(piece);
  }
  return outside;
+}
+
+function cleanPolygon(points){
+ if(points.length<3)return [];
+ const unique=points.filter((p,i)=>Math.hypot(p[0]-points[(i+1)%points.length][0],
+  p[1]-points[(i+1)%points.length][1])>1e-8);
+ if(unique.length<3)return [];
+ const corners=unique.filter((p,i)=>Math.abs(turn(unique.at(i-1),p,unique[(i+1)%unique.length]))>1e-8);
+ if(corners.length<3)return [];
+ const area=corners.slice(1,-1).reduce((sum,p,i)=>sum+turn(corners[0],p,corners[i+2]),0);
+ return Math.abs(area)>1e-8?corners:[];
 }
 
 function apertureClip(points, aperture){
@@ -150,7 +173,7 @@ function silhouette(points){
 
 function build(items,view,routes){
  if(!Array.isArray(items)||!items.length||items.length>120)fail('ProjectScene requires one to 120 authored parts');
- const c=camera(view),index=new Map(),world=new Map(),layers=[],groups=[],occluders=[],junctions=new Map();
+ const c=camera(view),index=new Map(),world=new Map(),layers=[],groups=[],occluders=[],junctions=new Map(),surfacePorts=new Map();
  const {direction=[.36,.45,.82],ambient=.53,diffuse=.47}=view.lighting??{};
  const magnitude=tuple(direction,3)?Math.hypot(...direction):0;
  if(!Number.isFinite(magnitude)||magnitude===0||!number(ambient)||ambient<0||ambient>1||
@@ -162,6 +185,7 @@ function build(items,view,routes){
     !Number.isInteger(shadow.layer)||shadow.layer< -1000||shadow.layer>1000||light[2]<.1))
   fail('Invalid ProjectionShadowParams');
  const shadows=[];
+ const depth=p=>view.mode==='perspective'?1/(view.distance-p[2]):p[2];
  const materialStyle=(a,normal,material,projected)=>{
   const finish=a.finish;
   if(finish==null)return {fill:material,fill_end:shade(material,.73),border_color:a.outline};
@@ -245,6 +269,7 @@ function build(items,view,routes){
  for(const a of items){
   const t=transform(a.id),prefix=a.id;
   groups.push({a,t});
+  if(a.kind!=='solid'&&a.surface_ports?.length)fail('Surface ports require a solid part');
   if(a.kind==='group')continue;
   if(a.kind==='junction'){
    junctions.set(prefix,c.project(t([0,0,0])));
@@ -279,13 +304,33 @@ function build(items,view,routes){
    const opposite=[...points[0]];
    opposite[axis]=1-opposite[axis];
    const inward=sub(t(opposite.map((v,i)=>v*a.size[i])),w[0]);
-   const occluder=front&&(a.finish?.opacity??1)===1?{points:p,owner:prefix,extent:extent(p)}:null;
+   const occluder=front&&(a.finish?.opacity??1)===1?{points:p,owner:prefix,extent:extent(p),
+    depth:p.reduce((sum,v)=>sum+v[2],0)/4}:null;
    if(occluder)occluders.push(occluder);
    const material=litMaterial(a.material,center,normal);
    const layer=polygon(prefix+'.'+name,name==='top'?a.label:'',p,{
     ...materialStyle(a,normal,material,p),border_width:.9,shadow:false
    },prefix,depth,active);
    visible.set(name,{world:w,inward,depth,active,layer,occluder});
+  }
+  const ports=a.surface_ports??[];
+  if(!Array.isArray(ports)||ports.length>32)fail('Use up to 32 surface ports per solid');
+  for(const port of ports){
+   const face=visible.get(port?.face),id=prefix+'.'+port?.id;
+   if(!face||!ident(port.id)||!ident(id)||Object.hasOwn(faces,port.id)||
+      seen.has(port.id)||index.has(id)||!tuple(port.uv,2)||!port.uv.every(unit)||!color(port.color))
+    fail('Invalid or duplicate SurfacePort');
+   seen.add(port.id);
+   const point=surfacePoint(face,...port.uv),n=newNode(id,'');
+   // A left-midpoint native connection site coincides with the projected UV point.
+   Object.assign(n.NodeParams,{shape:'path',x:point[0],y:point[1]-15,width:36,height:30,
+    path:'M 0 .5 L .083333333 .4 L .166666667 .5 L .083333333 .6 Z'});
+   Object.assign(n.NodeStyleParams,{fill:port.color,border_color:port.color,shadow:false});
+   n.ports.push({id:'surface',side:'left',offset:.5,label:'',direction:'both',
+    value_type:'',max_connections:null});
+   n.metadata={projectedSurfacePort:true,projectedLabel:'',projectedOpacity:face.active?1:0,
+    projectedPaint:{fill:port.color,border_color:port.color}};
+   surfacePorts.set(id,{n,point,owner:prefix,active:face.active,occluder:face.occluder});
   }
   const attachments=[...a.attachments];
   const circuits=a.circuits??[];
@@ -466,7 +511,9 @@ function build(items,view,routes){
  if(view.occlusion!==undefined&&!['painter','opaque'].includes(view.occlusion))fail('Invalid projected occlusion mode');
  {
 
-  const depth=p=>view.mode==='perspective'?1/(view.distance-p[2]):p[2];
+  // Cover larger pieces with nearer faces first. This changes only the order
+  // of subtraction, not the per-point depth comparison.
+  const foreground=occluders.slice().sort((a,b)=>b.depth-a.depth);
   for(const item of layers){
    if(!item.visible)continue;
    let pieces=item.aperture?[apertureClip(item.points,item.aperture)].filter(p=>p.length):[item.points];
@@ -476,10 +523,13 @@ function build(items,view,routes){
     continue;
    }
    const box=extent(item.points);
-   for(const front of view.occlusion==='opaque'?occluders:[]){
-    if(front.owner===item.owner||!intersects(box,front.extent))continue;
-    pieces=pieces.flatMap(piece=>subtractForeground(piece,item.points,front.points,depth));
-    if(pieces.length>128)fail('Projected face exceeds 128 occlusion fragments');
+   const depthFloor=Math.min(...item.points.map(depth));
+   for(const front of view.occlusion==='opaque'?foreground:[]){
+    if(front.owner===item.owner||!intersects(box,front.extent)||
+       front.points.every(point=>depth(point)<=depthFloor+1e-8))continue;
+    pieces=pieces.flatMap(piece=>intersects(extent(piece),front.extent)?
+     subtractForeground(piece,item.points,front.points,depth):[piece]);
+    if(pieces.length>384)fail('Projected face exceeds 384 occlusion fragments');
     if(!pieces.length)break;
    }
    if(pieces.length===1&&pieces[0]===item.points)continue;
@@ -492,6 +542,7 @@ function build(items,view,routes){
    const coord=(value,origin,size)=>Number(Math.min(1,Math.max(0,(value-origin)/size)).toFixed(9));
    g.clip_path=pieces.map(piece=>piece.map(([x,y],i)=>
     (i?'L ':'M ')+coord(x,g.x,g.width)+' '+coord(y,g.y,g.height)).join(' ')+' Z').join(' ');
+   if(!vectorCommands(g.clip_path))fail('Projected face exceeds editable clip path capacity');
   }
  }
  // Paint order remains deterministic for unconstrained or coplanar surfaces.
@@ -506,6 +557,14 @@ function build(items,view,routes){
  visibleLayers.forEach((v,i)=>{v.n.NodeParams.z_index=Math.round(first+i*step);});
  const byParent=new Map(groups.map(({a,t})=>[a.id,{a,t,parts:[],children:[]}]));
  for(const v of layers)byParent.get(v.owner).parts.push(v.n);
+ for(const port of surfacePorts.values()){
+  const {n,point,owner,active,occluder}=port;
+  const hidden=!active||occluders.some(front=>front!==occluder&&pointHidden(point,front.points,depth));
+  n.metadata.projectedOpacity=hidden?0:1;
+  n.NodeStyleParams.opacity=hidden?0:1;
+  n.NodeParams.z_index=995;
+  byParent.get(owner).parts.push(n);
+ }
  for(const g of byParent.values())if(g.a.parent!==null)byParent.get(g.a.parent).children.push(g);
  const output=[...shadows];
  function group(g){
@@ -534,14 +593,18 @@ function build(items,view,routes){
  }
  for(const g of byParent.values())if(g.a.parent===null)group(g);
  const edges=[],routeIDs=new Set();
- if(!Array.isArray(routes)||routes.length>64)fail('Use up to 64 projected routes');
+ if(!Array.isArray(routes)||routes.length>96)fail('Use up to 96 projected routes');
  for(const route of routes){
   const waypoints=route?.surface_points??[], authored=route?.points;
   if(!Array.isArray(waypoints))fail('Invalid surface waypoints');
   const followsSurface=waypoints.length>0;
+  const source=surfacePorts.get(route?.source),target=surfacePorts.get(route?.target);
+  const anchored=Boolean(source||target);
+  const anchors=Number(Boolean(source))+Number(Boolean(target));
   if(!route||!ident(route.id)||routeIDs.has(route.id)||!ident(route.source)||!ident(route.target)||
      !Array.isArray(authored)||(followsSurface?authored.length!==0||route.parent!==null||
-      waypoints.length<2||waypoints.length>32:authored.length<2||authored.length>32||!authored.every(p=>tuple(p,3)))||
+      anchored||waypoints.length<2||waypoints.length>32:
+      authored.length+anchors<2||authored.length>32||!authored.every(p=>tuple(p,3)))||
      !color(route.color)||!number(route.width)||route.width<.5||route.width>15||
      (route.glow!=null&&(!number(route.glow)||route.glow<0||route.glow>20))||
      (route.end_color!=null&&!color(route.end_color))||
@@ -564,13 +627,17 @@ function build(items,view,routes){
   if(followsSurface&&(junctions.has(route.source)||junctions.has(route.target)))
    fail('Surface routes require native face or attachment endpoints');
   const points=spatial.map(c.project);
+  if(source)points.unshift(source.point);
+  if(target)points.push(target.point);
   if(junctions.has(route.source))points[0]=junctions.get(route.source);
   if(junctions.has(route.target))points[points.length-1]=junctions.get(route.target);
-  const depth=p=>view.mode==='perspective'?1/(view.distance-p[2]):p[2];
   for(let i=0;i<points.length-1;i++){
    if(seams.has(i)||(followsSurface&&!surfaces.get(waypoints[i].part).get(waypoints[i].face).active))continue;
    const a=points[i],b=points[i+1];
-   visibleIntervals(a,b,occluders.map(face=>face.points),depth).forEach(([from,to],j)=>{
+   const box=extent([a,b]),floor=Math.min(depth(a),depth(b));
+   const candidates=occluders.filter(face=>face.extent.every(([lo,hi],axis)=>hi>=box[axis][0]&&lo<=box[axis][1])&&
+    face.points.some(point=>depth(point)>floor+1e-9));
+   visibleIntervals(a,b,candidates.map(face=>face.points),depth).forEach(([from,to],j)=>{
     const start=lerp(a,b,from),end=lerp(a,b,to);
     const [x,y,width,height]=bounds([start,end]);
     const point=p=>[(p[0]-x)/width,(p[1]-y)/height].join(' ');
@@ -586,7 +653,7 @@ function build(items,view,routes){
     output.push(n);
    });
   }
-  const edge=newEdge(route.id,route.source,route.target);
+  const edge=newEdge(route.id,route.source,route.target,source?'surface':null,target?'surface':null);
   edge.EdgeParams.arrowhead='none';
   edge.EdgeStyleParams.opacity=0;
   edge.metadata={projectedRoute:route};
@@ -601,7 +668,7 @@ export function projectScene({parts,camera: view,document=null,routes=null}){
  if(!doc)return {nodes,edges};
  const old=new Set(doc.nodes.filter(n=>n.metadata?.projectedPart&&(n.NodeParams.shape==='group'||n.metadata.projectedPart.kind==='junction')).map(n=>n.id));
  const generated=new Map(nodes.map(n=>[n.id,n]));
- const owned=n=>old.has(n.id)||typeof n.metadata?.projectedRouteSegment==='string'||old.has(n.metadata?.projectedShadow)||(old.has(n.NodeParams.parent)&&n.metadata?.projectionFace===true);
+ const owned=n=>old.has(n.id)||n.metadata?.projectedSurfacePort===true||typeof n.metadata?.projectedRouteSegment==='string'||old.has(n.metadata?.projectedShadow)||(old.has(n.NodeParams.parent)&&n.metadata?.projectionFace===true);
  for(const n of doc.nodes){
   if(!owned(n)){
    if(generated.has(n.id))fail('Projected node collides with a native identity');
@@ -613,7 +680,7 @@ export function projectScene({parts,camera: view,document=null,routes=null}){
   const authoredLabel=n.metadata.projectedLabel??n.label;
   next.metadata.projectedLabel=next.label;
   if(n.label!==authoredLabel)next.label=n.label;
-  next.ports=n.ports;
+  if(!next.metadata.projectedSurfacePort)next.ports=n.ports;
   next.metadata={...n.metadata,...next.metadata};
   if(!next.metadata.projectedPart){
    const previous=n.metadata;

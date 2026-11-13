@@ -42,7 +42,9 @@ CircuitParams <- function(id,face,rect,branches=4,color="#57D9EC"){
 }
 SpatialPart <- function(id,position=c(0,0,0),size=c(80,80,80),rotation=c(0,0,0),scale=c(1,1,1),parent=NULL,
                         label="",kind="solid",material="#466E9D",outline="#78CAED",attachments=list(),
-                        equipment=NULL,depth_bias=0,visibility="camera",circuits=list(),finish=NULL){
+                        equipment=NULL,depth_bias=0,visibility="camera",circuits=list(),finish=NULL,surface_ports=list()){
+ if(!is.list(surface_ports)||!all(vapply(surface_ports,inherits,logical(1),"SurfacePort")))
+  .de_fail("surface_ports require SurfacePort")
  if(!is.null(finish)&&!inherits(finish,"ProjectionMaterialParams")) .de_fail("finish requires ProjectionMaterialParams")
  if(!is.list(circuits)||!all(vapply(circuits,inherits,logical(1),"CircuitParams")))
   .de_fail("circuits require CircuitParams")
@@ -51,7 +53,11 @@ SpatialPart <- function(id,position=c(0,0,0),size=c(80,80,80),rotation=c(0,0,0),
   .de_fail("attachments require SurfaceParams")
  structure(list(id=id,position=as.list(position),size=as.list(size),rotation=as.list(rotation),scale=as.list(scale),
                 parent=parent,label=label,kind=kind,material=material,outline=outline,
-                attachments=lapply(attachments,unclass),equipment=if(is.null(equipment))NULL else unclass(equipment),depth_bias=depth_bias,visibility=visibility,circuits=lapply(circuits,unclass),finish=if(is.null(finish))NULL else unclass(finish)),class="SpatialPart")
+                attachments=lapply(attachments,unclass),equipment=if(is.null(equipment))NULL else unclass(equipment),depth_bias=depth_bias,visibility=visibility,circuits=lapply(circuits,unclass),finish=if(is.null(finish))NULL else unclass(finish),
+                surface_ports=lapply(surface_ports,unclass)),class="SpatialPart")
+}
+SurfacePort <- function(id,face,uv,color="#79E7FF"){
+ structure(list(id=id,face=face,uv=as.list(uv),color=color),class="SurfacePort")
 }
 SurfaceWaypoint <- function(part,face,uv){
  structure(list(part=part,face=face,uv=as.list(uv)),class="SurfaceWaypoint")

@@ -66,6 +66,15 @@ class SurfaceParams:
 
 
 @dataclass(frozen=True)
+class SurfacePort:
+    """Editable connector site at normalized coordinates on a solid's face."""
+    id: str
+    face: Literal['top', 'bottom', 'front', 'back', 'right', 'left']
+    uv: tuple[float, float]
+    color: str = '#79E7FF'
+
+
+@dataclass(frozen=True)
 class SurfaceWaypoint:
     part: str
     face: Literal['top', 'bottom', 'front', 'back', 'right', 'left']
@@ -140,3 +149,4 @@ class SpatialPart:
     visibility: Literal['camera', 'all'] = 'camera'
     circuits: tuple[CircuitParams, ...] = ()
     finish: ProjectionMaterialParams | None = None
+    surface_ports: tuple[SurfacePort, ...] = ()

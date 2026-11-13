@@ -4,7 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 import json
 
-from diagramengine import CircuitParams, EquipmentParams, InstrumentParams, Node, NodeParams, NodeStyleParams, PolarReadingParams, PolarScaleParams, RadialInstrument, ProjectedRoute, ProjectionEmitterParams, ProjectionLightParams, ProjectionMaterialParams, ProjectionParams, ProjectionShadowParams, ProjectScene, SpatialPart, SurfaceParams, SurfaceWaypoint
+from diagramengine import CircuitParams, EquipmentParams, InstrumentParams, Node, NodeParams, NodeStyleParams, ProjectedRoute, ProjectionEmitterParams, ProjectionLightParams, ProjectionMaterialParams, ProjectionParams, ProjectionShadowParams, ProjectScene, SpatialPart, SurfaceParams, SurfacePort, SurfaceWaypoint
 
 
 def projected_equipment():
@@ -27,7 +27,7 @@ def projected_equipment():
 
 def infrastructure_panels():
     fixture = json.loads(Path(__file__).with_name("reference-neon-infrastructure.json").read_text(encoding="utf-8"))
-    return telemetry_panel() + [
+    return [
         Node("cloud.service." + key, label,
              NodeParams=NodeParams(x=x, y=y, width=55, height=30, z_index=128),
              NodeStyleParams=NodeStyleParams(fill="#173147", border_color=color,
@@ -36,30 +36,42 @@ def infrastructure_panels():
     ]
 
 
-def telemetry_panel():
-    """Build two editable instrument displays from illustrative supplied values."""
-    items = []
-    for key, x, value, high, readout, caption, color in (
-        ("uptime", 54, .96, 1, "96%", "UPTIME", "#77F7B8"),
-        ("latency", 138, 12, 40, "12 ms", "LATENCY", "#73DBFF"),
+def telemetry_fascia(position):
+    details = [
+        SurfaceParams("screen", "front", (.035, .07, .93, .86), fill="#0A2436", outline="#54C6DD"),
+        SurfaceParams("heading", "front", (.10, .75, .80, .17), label="SYSTEM HEALTH",
+                      fill="#133749", outline="#58B7C9"),
+        SurfaceParams("status", "front", (.11, .09, .79, .13), label="INGRESS ONLINE",
+                      fill="#16473F", outline="#58BBA8"),
+    ]
+    def arc(fraction):
+        points = []
+        for i in range(25):
+            angle = radians(150 + i * 240 * fraction / 24)
+            points.append(f"{'L' if i else 'M'} {.5 + .44*cos(angle):.6f} {.5 - .44*sin(angle):.6f}")
+        return " ".join(points)
+
+    for key, x, fraction, reading, color in (
+        ("uptime", .12, .96, "96%", "#77F7B8"),
+        ("latency", .56, 12 / 40, "12 ms", "#73DBFF"),
     ):
-        instrument = RadialInstrument(
-            "health." + key, x, 470, diameter=64, rings=0, z_index=125,
-            scales=[PolarScaleParams("track", .88, start=140, sweep=260, divisions=10,
-                                     major_every=2, color="#315D71")],
-            readings=[PolarReadingParams("reading", value, .79, thickness=.12, start=140,
-                                         sweep=260, domain=(0, high), color=color)],
-        )
-        items.extend(instrument["nodes"])
-        items.append(Node("health." + key + ".readout", readout,
-                          NodeParams=NodeParams(x=x, y=486, width=64, height=30, z_index=129),
-                          NodeStyleParams=NodeStyleParams(fill_opacity=0, border_width=0, color=color,
-                                                          font_size=12, font_weight=700, shadow=False)))
-        items.append(Node("health." + key + ".caption", caption,
-                          NodeParams=NodeParams(x=x - 10, y=513, width=84, height=30, z_index=129),
-                          NodeStyleParams=NodeStyleParams(fill_opacity=0, border_width=0, color=color,
-                                                          font_size=8, shadow=False)))
-    return items
+        rect = (x, .28, .32, .41)
+        details.extend((
+            SurfaceParams(key + ".track", "front", rect, outline="#37627A", fill_opacity=0,
+                          path=arc(1)),
+            SurfaceParams(key + ".gauge", "front", rect, outline=color, fill_opacity=0, path=arc(fraction)),
+            SurfaceParams(key + ".readout", "front", (x, .31, .32, .25), label=reading,
+                          fill="#0A2436", outline="#0A2436", fill_opacity=0),
+        ))
+    for i, color in enumerate(("#63FFD2", "#75D6FF", "#FFBF78")):
+        details.append(SurfaceParams(f"led-{i}", "right", (.18 + i*.23, .21, .12, .15),
+                                    fill=color, outline=color))
+    return SpatialPart("health.detail", position=position, size=(12, 222, 128),
+                       rotation=(0, -12, 17), material="#19465A", outline="#7CEAF0",
+                       attachments=tuple(details),
+                       surface_ports=tuple(SurfacePort(f"input-{lane}", "right", (u, .71), "#64DDF4")
+                                           for lane, u in enumerate((.2, .5, .8))),
+                       finish=ProjectionMaterialParams(.58, .88, tint="#77DDEB"))
 
 
 def projected_hardware(blocks, branches=False):
@@ -141,7 +153,8 @@ def projected_hardware(blocks, branches=False):
                                                                  .66, tint=block["border"]),
                                  circuits=(CircuitParams("fabric", "top", (.10, .10, .80, .80),
                                                         branches=4, color=block["border"]),) if index % 2 == 0 else ()))
-    routes, infrastructure = [], []
+    routes = []
+    infrastructure = [telemetry_fascia(floor_point(50, 574))]
     banks = {}
     for plan in plans:
         prefix, ink, size = plan["id"], plan["color"], plan["size"]
@@ -165,7 +178,9 @@ def projected_hardware(blocks, branches=False):
                             SurfaceParams(f"edge-{face}-{i}", face, (.015, level, .97, .10),
                                           fill=ink, outline=ink)
                             for face in ("front", "right") for i, level in enumerate((.20, .55))
-                        )),
+                        ),
+                        surface_ports=tuple(SurfacePort(f"receive-{i}", "top", ((15+6*i)/size[0], 3/size[1]), ink)
+                                            for i in range(4)) if prefix != "c" else ()),
             SpatialPart(group + ".conduit", parent=group, position=(2, 5, 21),
                         size=(12, size[1]-10, 10), material="#325171", outline=ink,
                         finish=ProjectionMaterialParams(.55, .75, opacity=.95, tint=ink)),
@@ -183,6 +198,8 @@ def projected_hardware(blocks, branches=False):
             size=(36, 19, 14), material="#203247", outline=ink,
             finish=ProjectionMaterialParams(.52, .86, tint=ink),
             circuits=(CircuitParams("terminals", "top", (.08, .12, .84, .76), branches=3, color=ink),),
+            surface_ports=tuple(SurfacePort(f"lane-{lane}", "top", (.23 + .27 * (lane % 3), .26 + .48 * (lane // 3)), ink)
+                                for lane in range(6)),
         ))
         for lane in range(3):
             offset, z = 8 + 7 * lane, 8 + lane
@@ -197,11 +214,6 @@ def projected_hardware(blocks, branches=False):
         "bank.n.console-mount", parent="bank.n", position=(89, 108, 21),
         size=(29, 38, 14), material="#3C3941", outline="#C28C61",
     ))
-
-    def dock(id, parent, point, ink):
-        infrastructure.append(SpatialPart(id, parent=parent, kind="junction",
-                                          position=point, size=(3, 3, 3), material=ink, outline=ink))
-        return bank_point(banks[parent][0], point)
 
     for bank, name, position, ink in fixture["beacons"]:
         parent = "bank." + bank
@@ -224,12 +236,12 @@ def projected_hardware(blocks, branches=False):
         for lane in range(4):
             id = f"{source}.{target}.bridge-{lane}"
             offset = 6 * lane
-            start = dock(id + ".out", source, (size[0] - 23, size[1] + 15 + offset, 20), ink)
-            end = dock(id + ".in", target, (15 + offset, 3, 20), end_color)
+            start = bank_point(banks[source][0], (size[0] - 23, size[1] + 15 + offset, 20))
+            end = bank_point(banks[target][0], (15 + offset, 3, 20))
             mid_x = (start[0] + end[0]) / 2 + offset
             routes.append(ProjectedRoute(
-                id, id + ".out", id + ".in",
-                (start, (mid_x, start[1], 15), (mid_x, end[1], 9), end),
+                id, f"{source}.distribution.lane-{lane}", f"{target}.deck.receive-{lane}",
+                ((mid_x, start[1], 15), (mid_x, end[1], 9)),
                 color=ink, end_color=end_color, width=1.65, glow=5,
             ))
     for uplink in fixture["uplinks"]:
@@ -244,13 +256,18 @@ def projected_hardware(blocks, branches=False):
             infrastructure.append(SpatialPart(
                 endpoint, kind="junction", position=target, size=(5, 5, 5), material=ink, outline=ink,
             ))
-            start = dock(f"{terminal}.dock-{lane}", bank,
-                         (size[0] - 26 + 5 * lane, size[1] + 22, 22), ink)
             elbows = tuple(floor_point(x + offset, y + offset, 12) for x, y in uplink["elbows"])
             routes.append(ProjectedRoute(
-                f"{terminal}.lane-{lane}", f"{terminal}.dock-{lane}", endpoint,
-                (start, *elbows, target), color=ink, width=2.25, glow=5.5,
+                f"{terminal}.lane-{lane}", f"{bank}.distribution.lane-{lane + 3}", endpoint,
+                (*elbows, target), color=ink, width=2.25, glow=5.5,
             ))
+    for lane, color in enumerate(("#5CEEFF", "#79D9FF", "#D17EFF")):
+        offset = lane * 7
+        routes.append(ProjectedRoute(
+            f"health.cable-{lane}", f"bank.c.distribution.lane-{lane}", f"health.detail.input-{lane}",
+            tuple(floor_point(x, y + offset, 5) for x, y in ((230, 371), (169, 399), (187, 444), (257, 486))),
+            color=color, width=2.2, glow=5.5,
+        ))
     for rack in racks[::3]:
         def point(face, u, v):
             return SurfaceWaypoint(rack.id, face, (u, v))
@@ -295,10 +312,15 @@ def projected_hardware(blocks, branches=False):
         (plan["size"][0] - 32, plan["size"][1] + 13, 26),
         radius=145, color=plan["color"], intensity=.84, parent="bank." + plan["id"],
     ) for plan in plans)
-    # Full face subtraction exceeds the fragment limit for these overlapping banks.
+    lamps += (
+        ProjectionEmitterParams((40, 110, 85), radius=180, color="#46F5F3", intensity=.91, parent="health.detail"),
+        ProjectionEmitterParams((96, 89, 105), radius=159, color="#58E8FF", intensity=.86, parent="bank.c"),
+        ProjectionEmitterParams((130, 145, 80), radius=155, color="#70FFAC", intensity=.87, parent="bank.s"),
+        ProjectionEmitterParams((95, 136, 88), radius=141, color="#FFC276", intensity=.86, parent="bank.n"),
+    )
     camera = ProjectionParams(mode="perspective", azimuth=38, elevation=31,
                               origin=view_origin, focus=focus, distance=distance,
-                              layer=475, layer_step=.5, occlusion="painter",
+                              layer=475, layer_step=.5, occlusion="opaque",
                               lighting=ProjectionLightParams((.6, .24, 1), .31, .69, lamps,
                                                              ProjectionShadowParams(opacity=.48)))
     return ProjectScene([*infrastructure, *racks], camera, routes=routes), camera
