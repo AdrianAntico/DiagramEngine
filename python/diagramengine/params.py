@@ -53,6 +53,7 @@ class NodeStyleParams:
     shadow_radius: float = 0
     shadow_color: str | None = None
     stroke_end: str | None = None
+    label_angle: float = 0
 
 @dataclass(frozen=True)
 class EdgeParams:

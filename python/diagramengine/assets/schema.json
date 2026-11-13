@@ -290,6 +290,12 @@
         "type": "color",
         "default": null,
         "nullable": true
+      },
+      "label_angle": {
+        "type": "number",
+        "default": 0,
+        "min": -180,
+        "max": 180
       }
     },
     "EdgeParams": {

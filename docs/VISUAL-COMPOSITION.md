@@ -87,6 +87,14 @@ Use `IsometricBlock(..., detail="equipment")` for projected bezels, vent banks, 
 
 The original reference board and lossless crops are [preserved here](visual-references/README.md). [Reproduce the comparison](../tools/compare_reference_studies.py) from prior and current Chrome captures.
 
+## Structural study authoring
+
+The rebuilt studies use diagonal circuit harnesses around a model core, grouped infrastructure banks, a face-filling radial instrument, and vertically layered cloud platforms. Technical linework is native vector geometry. Existing connector identities and endpoints remain in the documents.
+
+Use `IsometricBlock(..., tiers=4, bevel=2, grouped=True)` in Python or `grouped=TRUE` in R to build an assembly that moves as one native group while keeping its cap, sides, seams, and projected details editable. The top face retains the supplied ID and remains a valid connector endpoint. The parent uses the suffix `.assembly`.
+
+Use `NodeStyleParams(label_angle=-18)` for a diagonal plain label in the browser, SVG, and PowerPoint. Geometry and ports stay fixed. Groups, technical compartments, and images keep their established label layout.
+
 ## Build editable instruments, racks, and cable bundles
 
 The builders in this section use the bundled DiagramEngine kernel and require Node.js 18 or later. They return ordinary `nodes` and `edges` lists for `Diagram()`. Generated elements can be edited, regrouped or deleted independently. Use different prefixes for distinct components.

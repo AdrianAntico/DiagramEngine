@@ -53,10 +53,10 @@ def _stroke(first,last,opacity):
 
 def _fill(c,opacity=1):return '<a:solidFill>'+_color(c,opacity)+'</a:solidFill>'
 def _font(value):return (value or 'Arial').split(',')[0].strip().strip("'\"")
-def _text(label,size,font,color,bold=False,group=False,opacity=1,highlight=None):
+def _text(label,size,font,color,bold=False,group=False,opacity=1,highlight=None,angle=0):
     backing='' if highlight is None else '<a:highlight>'+_color(highlight,opacity)+'</a:highlight>'
     runs=''.join('<a:p><a:pPr algn="'+('l' if group else 'ctr')+'"/><a:r><a:rPr lang="en-US" sz="'+str(round(size*75))+'" b="'+str(int(bold))+'">'+_fill(color,opacity)+backing+'<a:latin typeface='+quoteattr(_font(font))+'/><a:ea typeface='+quoteattr(_font(font))+'/><a:cs typeface='+quoteattr(_font(font))+'/></a:rPr><a:t xml:space="preserve">'+escape(line)+'</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>' for line in label.split('\n'))
-    return '<p:txBody><a:bodyPr wrap="square" lIns="76200" rIns="76200" tIns="38100" bIns="38100" anchor="'+('t' if group else 'ctr')+'"><a:normAutofit/></a:bodyPr><a:lstStyle/>'+runs+'</p:txBody>'
+    return '<p:txBody><a:bodyPr'+(f' rot="{round(angle*60000)}"' if angle else '')+' wrap="square" lIns="76200" rIns="76200" tIns="38100" bIns="38100" anchor="'+('t' if group else 'ctr')+'"><a:normAutofit/></a:bodyPr><a:lstStyle/>'+runs+'</p:txBody>'
 def _polygon_site(vertices, side):
     horizontal = side in ('left','right')
     low = side in ('left','top')
@@ -182,13 +182,13 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         return str(round(x*9525 if scale==1 else x*scale*9525))
     def _xfrm(x,y,w,h,extra=''):
         return '<a:xfrm'+extra+'><a:off x="'+_emu(x)+'" y="'+_emu(y)+'"/><a:ext cx="'+_emu(w)+'" cy="'+_emu(h)+'"/></a:xfrm>'
-    def _text(label,size,font,color,bold=False,group=False,opacity=1,highlight=None):
-        if scale==1:return base_text(label,size,font,color,bold,group,opacity,highlight=highlight)
+    def _text(label,size,font,color,bold=False,group=False,opacity=1,highlight=None,angle=0):
+        if scale==1:return base_text(label,size,font,color,bold,group,opacity,highlight=highlight,angle=angle)
         shown=size*scale
         if round(shown*75)<100:
             shown=100/75
             while round(shown*75)<100:shown+=1e-6
-        return base_text(label,shown,font,color,bold,group,opacity,highlight=highlight)
+        return base_text(label,shown,font,color,bold,group,opacity,highlight=highlight,angle=angle)
     def nm(kind,ident=None,role=None):
         if naming=='legacy':
             if kind=='content':return 'DE '+role+' '+_key(ident)
@@ -230,7 +230,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         marker={'bpmn-parallel-gateway':'+','bpmn-inclusive-gateway':'\u25cb','bpmn-timer-catch':'\u25f7'}.get(n['NodeContentParams']['kind'])
         if marker:
             label=marker+('\n'+label if label else '')
-        text=_text(label,s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600,group,s['opacity'],highlight=backing)
+        text=_text(label,s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600,group,s['opacity'],highlight=backing,angle=0 if group or src else s['label_angle'])
         result='<p:sp>'+_nv('sp',id,name,json.dumps(n['id'],ensure_ascii=True))+'<p:spPr>'+props+'</p:spPr>'+text+'</p:sp>'
         sections=_sections(n)
         if sections:

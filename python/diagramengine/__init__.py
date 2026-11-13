@@ -218,7 +218,7 @@ def _check_native_size(size):
 def _validate(d):
     return _validate_and_measure(d)[0]
 
-_VISUAL_FIELDS = {'NodeStyleParams': ['fill_end', 'fill_middle', 'fill_middle_position', 'fill_angle', 'fill_opacity', 'fill_end_opacity', 'glow_color', 'glow_radius', 'fill_kind', 'fill_stops',"pattern_path","pattern_size","pattern_color","pattern_opacity","mask_path","halo_color","halo_radius","shadow_x","shadow_y","shadow_radius","shadow_color","stroke_end"], 'EdgeStyleParams': ['glow_color', 'glow_radius',"halo_color","halo_radius","stroke_end"]}
+_VISUAL_FIELDS = {'NodeStyleParams': ['fill_end', 'fill_middle', 'fill_middle_position', 'fill_angle', 'fill_opacity', 'fill_end_opacity', 'glow_color', 'glow_radius', 'fill_kind', 'fill_stops',"pattern_path","pattern_size","pattern_color","pattern_opacity","mask_path","halo_color","halo_radius","shadow_x","shadow_y","shadow_radius","shadow_color","stroke_end","label_angle"], 'EdgeStyleParams': ['glow_color', 'glow_radius',"halo_color","halo_radius","stroke_end"]}
 
 
 def _validate_and_measure(d,detach=False):
@@ -639,7 +639,8 @@ def IsometricBlock(id: str, x: float, y: float, width: float = 180, depth: float
                    height: float = 64, label: str = '', top: str = '#416997',
                    left: str = '#234469', right: str = '#172F52', border: str = '#7ACDFF',
                    glow: float = 6, z_index: int = 0, slots: int = 0,
-                   detail: Literal['plain', 'equipment'] = 'plain', node: str = 'node', timeout: float = 60):
+                   detail: Literal['plain', 'equipment'] = 'plain', tiers: int = 1,
+                   bevel: float = 0, grouped: bool = False, node: str = 'node', timeout: float = 60):
     """Return independent shaded faces and optional editable rack slots."""
     params = {k:v for k,v in locals().items() if k not in ('node','timeout')}
     return _kernel(dict(operation='isometricBlock', **params),node,timeout)

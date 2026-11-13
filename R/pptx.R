@@ -71,11 +71,11 @@
  fill <- function(c,opacity=1)paste0('<a:solidFill>',color(c,opacity),'</a:solidFill>')
  first <- function(a,b)if(is.null(a))b else a
  font <- function(x)gsub("^['\"]|['\"]$","",trimws(strsplit(x,',',fixed=TRUE)[[1]][1]))
- text <- function(label,size,f,c,bold=FALSE,group=FALSE,opacity=1,highlight=NULL) {
+ text <- function(label,size,f,c,bold=FALSE,group=FALSE,opacity=1,highlight=NULL,angle=0) {
   backing <- if(is.null(highlight))'' else paste0('<a:highlight>',color(highlight,opacity),'</a:highlight>')
   lines <- strsplit(paste0(label,'\n'),"\n",fixed=TRUE)[[1]];if(!length(lines))lines <- ""
   runs <- paste0('<a:p><a:pPr algn="',if(group)'l' else 'ctr','"/><a:r><a:rPr lang="en-US" sz="',round(size*75),'" b="',as.integer(bold),'">',fill(c,opacity),backing,'<a:latin typeface="',esc(font(f)),'"/><a:ea typeface="',esc(font(f)),'"/><a:cs typeface="',esc(font(f)),'"/></a:rPr><a:t xml:space="preserve">',esc(lines),'</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>',collapse='')
-  paste0('<p:txBody><a:bodyPr wrap="square" lIns="76200" rIns="76200" tIns="38100" bIns="38100" anchor="',if(group)'t' else 'ctr','"><a:normAutofit/></a:bodyPr><a:lstStyle/>',runs,'</p:txBody>')
+  paste0('<p:txBody><a:bodyPr',if(angle!=0)sprintf(' rot="%.0f"',round(angle*60000)),' wrap="square" lIns="76200" rIns="76200" tIns="38100" bIns="38100" anchor="',if(group)'t' else 'ctr','"><a:normAutofit/></a:bodyPr><a:lstStyle/>',runs,'</p:txBody>')
  }
  nv <- function(tag,id,name,descr=''){sub <- if(tag=='cxnSp')'Cxn' else if(tag=='grpSp')'Grp' else '';paste0('<p:nv',sub,'SpPr><p:cNvPr id="',id,'" name="',esc(name),'" descr="',esc(descr),'"/><p:cNv',sub,'SpPr/><p:nvPr/></p:nv',sub,'SpPr>')}
  xfrm <- function(x,y,w,h,extra='')paste0('<a:xfrm',extra,'><a:off x="',emu(x),'" y="',emu(y),'"/><a:ext cx="',emu(w),'" cy="',emu(h),'"/></a:xfrm>')
@@ -135,7 +135,7 @@
   backing <- if(nzchar(src)&&g$shape=='image')first(s$fill,theme$node) else NULL
   marker <- switch(n$NodeContentParams$kind, 'bpmn-parallel-gateway'='+', 'bpmn-inclusive-gateway'='\u25cb', 'bpmn-timer-catch'='\u25f7', '')
   label <- if(nzchar(marker))paste0(marker,if(nzchar(n$label))paste0('\n',n$label) else '') else n$label
-  txt <- text(label,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),s$font_weight>=600,group,s$opacity,highlight=backing)
+  txt <- text(label,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),s$font_weight>=600,group,s$opacity,highlight=backing,angle=if(group||nzchar(src))0 else s$label_angle)
   result <- paste0('<p:sp>',nv('sp',id,paste0('DE node ',.de_key(n$id)),.de_json(n$id)),'<p:spPr>',props,'</p:spPr>',txt,'</p:sp>')
   parts <- sections(n)
   if(length(parts)){

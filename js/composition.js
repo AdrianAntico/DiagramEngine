@@ -33,10 +33,10 @@ export function radialInstrument({id,x,y,diameter,segments,rings,gap,start,inner
  }
  return {nodes,edges:[]};
 }
-export function isometricBlock({id,label,x,y,width,depth,height,top,left,right,border,glow,z_index,slots,detail='plain'}){
+export function isometricBlock({id,label,x,y,width,depth,height,top,left,right,border,glow,z_index,slots,detail='plain',tiers=1,bevel=0,grouped=false}){
  if(!idPart(id)||!range(glow,0,28)||typeof label!=='string'||!range(width,72,4000)||!range(depth,36,2000)||
     !range(height,1,2000)||!Number.isInteger(slots)||!range(slots,0,12)||
-    !['plain','equipment'].includes(detail)||![top,left,right,border].every(hex))fail('Invalid isometric block dimensions, identity, or colors');
+    !Number.isInteger(tiers)||!range(tiers,1,8)||!range(bevel,0,40)||typeof grouped!=='boolean'||!['plain','equipment'].includes(detail)||![top,left,right,border].every(hex))fail('Invalid isometric block dimensions, identity, or colors');
  const sideHeight=depth/2+height,sideBox=Math.max(30,sideHeight),a=depth/2/sideBox,b=height/sideBox,c=sideHeight/sideBox;
  const face=(suffix,xx,yy,w,h,vertices,fill,z,caption='',radius=0)=>node(suffix? id+'.'+suffix:id,caption,
    {x:xx,y:yy,width:w,height:h,shape:'polygon',vertices,z_index:z},paint(fill,border,radius));
@@ -45,6 +45,23 @@ export function isometricBlock({id,label,x,y,width,depth,height,top,left,right,b
   face('right',x+width/2,y+depth/2,width/2,sideBox,[[0,a],[1,0],[1,b],[0,c]],right,z_index),
   face('',x,y,width,depth,[[0,.5],[.5,0],[1,.5],[.5,1]],top,z_index+1,label,glow),
  ];
+ // Tiers are drawn in local coordinates below the equipment cap.
+ // Render each separator as a native face so it remains independently editable.
+ if(tiers>1||bevel>0){
+  const lip=Math.min(bevel,height/(tiers*3));
+  for(let i=0;i<tiers;i++){
+   const shift=i*height/tiers, band=Math.max(1,lip),h=Math.max(30,depth/2+band);
+   const d=depth/2/h,b=band/h;
+   const lift=shift+depth/2;
+   nodes.push(face('seam.'+(i+1)+'.left',x,y+lift,width/2,h,[[0,0],[1,d],[1,d+b],[0,b]],border,z_index+2));
+   nodes.push(face('seam.'+(i+1)+'.right',x+width/2,y+lift,width/2,h,[[0,d],[1,0],[1,b],[0,d+b]],border,z_index+2));
+  }
+  if(bevel>0){
+   const cap=nodes[2].NodeStyleParams;
+   Object.assign(cap,{stroke_end:right,fill_end:left,fill_angle:70,halo_color:border,halo_radius:Math.min(20,glow+4)});
+   for(const n of nodes.slice(0,2))Object.assign(n.NodeStyleParams,{fill_end:right,stroke_end:top,fill_angle:120});
+  }
+ }
  for(let i=0;i<slots;i++){
   const start=(i+.55)*height/(slots+.5),thickness=Math.min(3,height/(slots+2)/3);
   const mark=width/2*.72,w=Math.max(36,mark),h=Math.max(30,depth*.36+thickness);
@@ -73,6 +90,17 @@ export function isometricBlock({id,label,x,y,width,depth,height,top,left,right,b
   surface('lamps',x,y+depth/2,width/2,sideBox,leftMap,lamps,'#CDF8FF',.9);
   surface('vents',x+width/2,y+depth/2,width/2,sideBox,rightMap,[bezel,...vents],border,.52);
   surface('lid',x,y,width,depth,topMap,[square(.12),square(.25),square(.36)],border,.7);
+ }
+ if(grouped){
+  const groupId=id+'.assembly';
+  const group=node(groupId,'',{x,y,width:Math.max(...nodes.map(n=>n.NodeParams.x+n.NodeParams.width-x)),
+   height:Math.max(...nodes.map(n=>n.NodeParams.y+n.NodeParams.height-y)),shape:'group',z_index},
+   {...paint(null,null),border_width:0,fill_opacity:0});
+  for(const n of nodes){
+   const g=n.NodeParams;
+   g.x-=x;g.y-=y;g.parent=groupId;
+  }
+  nodes.unshift(group);
  }
  return {nodes,edges:[]};
 }

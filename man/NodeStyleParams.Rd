@@ -2,7 +2,7 @@
 \alias{NodeStyleParams}
 \title{NodeStyleParams diagram authoring operation}
 \description{Typed standalone diagram authoring and editing. See the installed Discover operation and repository docs/CONTRACT.md for model and lifecycle semantics.}
-\usage{NodeStyleParams(fill = NULL, color = NULL, border_color = NULL, border_width = 1.5, border_style = "solid", font_size = 14, font_family = NULL, font_weight = 600, opacity = 1, shadow = TRUE, radius = 12, fill_end = NULL, fill_middle = NULL, fill_middle_position = 0.5, fill_angle = 90, fill_opacity = 1, fill_end_opacity = 1, glow_color = NULL, glow_radius = 0, fill_kind = "linear", fill_stops = list(), pattern_path = "", pattern_size = 12, pattern_color = NULL, pattern_opacity = 0.35, mask_path = "", halo_color = NULL, halo_radius = 0, shadow_x = 0, shadow_y = 0, shadow_radius = 0, shadow_color = NULL, stroke_end = NULL) }
+\usage{NodeStyleParams(fill = NULL, color = NULL, border_color = NULL, border_width = 1.5, border_style = "solid", font_size = 14, font_family = NULL, font_weight = 600, opacity = 1, shadow = TRUE, radius = 12, fill_end = NULL, fill_middle = NULL, fill_middle_position = 0.5, fill_angle = 90, fill_opacity = 1, fill_end_opacity = 1, glow_color = NULL, glow_radius = 0, fill_kind = "linear", fill_stops = list(), pattern_path = "", pattern_size = 12, pattern_color = NULL, pattern_opacity = 0.35, mask_path = "", halo_color = NULL, halo_radius = 0, shadow_x = 0, shadow_y = 0, shadow_radius = 0, shadow_color = NULL, stroke_end = NULL, label_angle = 0) }
 \arguments{
 \item{fill}{Typed fill value. See docs/API.md and schema.json for choices and bounds.}
 \item{color}{Typed color value. See docs/API.md and schema.json for choices and bounds.}
@@ -27,6 +27,7 @@
 \item{glow_radius}{Glow radius in diagram pixels, from 0 to 28. Zero disables the glow.}
 \item{halo_color}{Broad halo hex color.}
 \item{halo_radius}{Broad halo diameter in diagram pixels.}
+\item{label_angle}{Clockwise degrees for plain labels on ordinary shapes. Group headings, images, and technical compartments keep their standard layout.}
 \item{stroke_end}{Optional terminal color for the gradient stroke.}
 \item{pattern_path}{A normalized M/L/C/Z motif repeated as a stroke.}
 \item{pattern_size}{Pattern tile size in diagram pixels.}
