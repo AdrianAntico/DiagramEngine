@@ -1,0 +1,268 @@
+{
+  "title": "Enterprise AI Platform Architecture",
+  "pipeline": [
+    {
+      "id": "sources",
+      "title": "Data Sources",
+      "x": 25,
+      "w": 185,
+      "color": "#48DBF4",
+      "rows": [
+        "CRM / SaaS",
+        "Web / Events",
+        "Operations",
+        "Third-Party",
+        "Streaming"
+      ]
+    },
+    {
+      "id": "data",
+      "title": "Data Platform",
+      "x": 249,
+      "w": 210,
+      "color": "#57C8FF",
+      "rows": [
+        "Data Lake (S3)",
+        "Warehouse (Redshift)"
+      ],
+      "hardware": "storage"
+    },
+    {
+      "id": "features",
+      "title": "Feature Engineering",
+      "x": 492,
+      "w": 215,
+      "color": "#29E8D9",
+      "rows": [
+        "Feature Pipelines",
+        "Transformations",
+        "Encodings",
+        "Temporal / Lag",
+        "Feature Store"
+      ],
+      "hardware": "network"
+    },
+    {
+      "id": "training",
+      "title": "Model Training",
+      "x": 738,
+      "w": 206,
+      "color": "#A486FF",
+      "rows": [
+        "Distributed Training",
+        "Experiment Tracking"
+      ],
+      "hardware": "compute"
+    },
+    {
+      "id": "registry",
+      "title": "Model Registry",
+      "x": 979,
+      "w": 203,
+      "color": "#F478E0",
+      "rows": [
+        "Model Versions",
+        "Metadata",
+        "Evaluation / Tests",
+        "Approval / Release"
+      ],
+      "hardware": "registry"
+    },
+    {
+      "id": "deployment",
+      "title": "Deployment (Inference)",
+      "x": 1214,
+      "w": 216,
+      "color": "#56CCFF",
+      "rows": [
+        "Real-Time API",
+        "Batch Scoring",
+        "A/B & Canary",
+        "Auto-Scaling"
+      ],
+      "hardware": "network"
+    },
+    {
+      "id": "consumers",
+      "title": "Consumers",
+      "x": 1471,
+      "w": 177,
+      "color": "#48DBF4",
+      "rows": [
+        "Applications",
+        "Analytics",
+        "Agents / LLMs",
+        "Business Users",
+        "External APIs"
+      ]
+    }
+  ],
+  "governance": [
+    [
+      "workflow",
+      "Workflow Orchestration",
+      "Airflow / Prefect"
+    ],
+    [
+      "lineage",
+      "Data & Model Lineage",
+      "Data and model versions"
+    ],
+    [
+      "access",
+      "Access & Compliance",
+      "RBAC / PII"
+    ],
+    [
+      "validation",
+      "Model Governance",
+      "Validation / Risk"
+    ],
+    [
+      "lifecycle",
+      "Lifecycle Management",
+      "Train \u2192 Deploy \u2192 Monitor"
+    ]
+  ],
+  "infrastructure": [
+    [
+      "aws",
+      "AWS",
+      "Training / Storage"
+    ],
+    [
+      "azure",
+      "Azure",
+      "Inference / Apps"
+    ],
+    [
+      "k8s",
+      "Kubernetes",
+      "Compute orchestration"
+    ]
+  ],
+  "monitoring": [
+    [
+      "performance",
+      "Model Performance",
+      "Accuracy, AUC, RMSE"
+    ],
+    [
+      "quality",
+      "Data Quality",
+      "Completeness / Drift"
+    ],
+    [
+      "drift",
+      "Model Drift",
+      "Feature / Target"
+    ],
+    [
+      "health",
+      "System Health",
+      "Latency / Throughput"
+    ],
+    [
+      "logs",
+      "Logging & Tracing",
+      "Metrics / Events / Cost"
+    ]
+  ],
+  "kpis": [
+    {
+      "id": "accuracy",
+      "title": "Model Accuracy",
+      "value": 0.947,
+      "display": "0.947",
+      "change": "+0.006",
+      "trend": [
+        0.928,
+        0.942,
+        0.933,
+        0.937,
+        0.935,
+        0.942,
+        0.941,
+        0.947
+      ]
+    },
+    {
+      "id": "latency",
+      "title": "Inference Latency (p95)",
+      "value": 124,
+      "display": "124 ms",
+      "change": "\u221218%",
+      "trend": [
+        152,
+        144,
+        149,
+        141,
+        138,
+        132,
+        129,
+        124
+      ]
+    },
+    {
+      "id": "throughput",
+      "title": "Throughput",
+      "value": 8420,
+      "display": "8,420 req/s",
+      "change": "+27%",
+      "trend": [
+        6630,
+        7030,
+        6960,
+        7360,
+        7480,
+        7820,
+        7890,
+        8420
+      ]
+    },
+    {
+      "id": "freshness",
+      "title": "Data Freshness",
+      "value": 2.3,
+      "display": "2.3 min",
+      "change": "\u221241%",
+      "trend": [
+        3.9,
+        3.2,
+        3.5,
+        3.0,
+        3.0,
+        2.7,
+        2.9,
+        2.3
+      ]
+    },
+    {
+      "id": "cost",
+      "title": "Cost (7d)",
+      "value": 3842,
+      "display": "$3,842",
+      "change": "\u221212%",
+      "trend": [
+        4366,
+        4200,
+        4300,
+        4170,
+        4120,
+        4060,
+        3990,
+        3842
+      ]
+    }
+  ],
+  "icons": {
+    "aws": "M .08 .72 C .01 .5 .14 .36 .3 .39 C .35 .17 .66 .15 .76 .39 C .94 .36 1 .57 .9 .73 L .08 .72 Z",
+    "azure": "M .46 .06 L .76 .89 L .57 .89 L .46 .61 L .36 .89 L .14 .89 Z M .33 .74 L .71 .74",
+    "k8s": "M .5 .06 L .88 .29 L .88 .7 L .5 .94 L .12 .7 L .12 .29 Z M .5 .22 L .5 .78 M .25 .36 L .75 .64 M .75 .36 L .25 .64",
+    "performance": "M .1 .83 L .1 .52 L .24 .52 L .24 .83 M .36 .83 L .36 .32 L .5 .32 L .5 .83 M .63 .83 L .63 .14 L .77 .14 L .77 .83",
+    "quality": "M .12 .75 C .06 .04 .94 .04 .88 .75 M .5 .66 L .71 .35 M .22 .57 L .32 .51 M .5 .31 L .5 .43",
+    "drift": "M .5 .12 L .93 .83 L .07 .83 Z M .5 .33 L .5 .55 M .5 .65 L .5 .71",
+    "health": "M .5 .85 C .15 .64 .02 .36 .2 .23 C .32 .12 .42 .18 .5 .3 C .58 .18 .68 .12 .8 .23 C .98 .36 .85 .64 .5 .85 Z M .16 .48 L .36 .48 L .45 .32 L .55 .65 L .64 .48 L .84 .48",
+    "logs": "M .17 .12 L .83 .12 L .83 .87 L .17 .87 Z M .29 .34 L .71 .34 M .29 .5 L .71 .5 M .29 .66 L .62 .66"
+  }
+}
