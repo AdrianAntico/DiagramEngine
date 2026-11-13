@@ -43,7 +43,8 @@ projected_hardware <- function(blocks,fixture,branches=FALSE){
  a <- 38*pi/180; e <- 31*pi/180
  floor_point <- function(x,y,height=0){
   y <- y+height*cos(e)
-  c(x*-sin(a)+y*cos(a)/sin(e),x*cos(a)+y*sin(a)/sin(e),height)
+  # Stabilize derived artwork coordinates across host math libraries.
+  c(round(x*-sin(a)+y*cos(a)/sin(e),9),round(x*cos(a)+y*sin(a)/sin(e),9),height)
  }
  plans <- fixture$banks
  plans_by_id <- setNames(plans,vapply(plans,function(plan)plan$id,character(1)))
@@ -175,7 +176,7 @@ projected_hardware <- function(blocks,fixture,branches=FALSE){
    c("merge",755,316,"#89E3FF"),c("egress",845,226,"#89E3FF"))
   for(spec in nodes){
    id <- paste0("optic.",spec[1]); x <- as.numeric(spec[2]); y <- as.numeric(spec[3])
-   p <- c(x*-sin(a)+y*cos(a)/sin(e),x*cos(a)+y*sin(a)/sin(e),0)
+   p <- floor_point(x,y)
    points[[id]] <- p
    racks[[length(racks)+1]] <- SpatialPart(id,position=p,size=c(12,12,12),kind="junction",material=spec[4],outline=spec[4])
   }

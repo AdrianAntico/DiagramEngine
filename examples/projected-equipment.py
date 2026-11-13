@@ -71,8 +71,9 @@ def projected_hardware(blocks, branches=False):
 
     def floor_point(x, y, height=0):
         y += height * cos(e)
-        return (x * -sin(a) + y * cos(a) / sin(e),
-                x * cos(a) + y * sin(a) / sin(e), height)
+        # Stabilize derived artwork coordinates across host math libraries.
+        return (round(x * -sin(a) + y * cos(a) / sin(e), 9),
+                round(x * cos(a) + y * sin(a) / sin(e), 9), height)
 
     plans_by_id = {plan["id"]: plan for plan in plans}
     for block in blocks:
@@ -228,7 +229,7 @@ def projected_hardware(blocks, branches=False):
             ))
     if branches:
         def junction(id, x, y, hue):
-            p = (x * -sin(a) + y * cos(a) / sin(e), x * cos(a) + y * sin(a) / sin(e), 0)
+            p = floor_point(x, y)
             racks.append(SpatialPart(id, position=p, size=(12, 12, 12), kind="junction", material=hue, outline=hue))
             return p
 
