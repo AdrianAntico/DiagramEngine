@@ -31,7 +31,7 @@ hud_instruments <- function(rows){
  radial <- RadialInstrument("precision",225,50,diameter=570,rings=0,z_index=132,
    scales=lapply(fixture$scales,function(s)do.call(PolarScaleParams,s)),
    readings=lapply(fixture$readings,function(r)do.call(PolarReadingParams,r)),placements=placements)
- list(rows=retained,nodes=radial$nodes)
+ list(rows=c(retained,fixture$bezel),nodes=radial$nodes)
 }
 
 spatial_stack <- function(filename){
@@ -57,19 +57,26 @@ spatial_stack <- function(filename){
 build <- function(name, scene) {
   hud <- if(name=="hud")hud_instruments(scene$nodes)else list(rows=scene$nodes,nodes=list())
   rows <- hud$rows
+  if(name=="neon") rows <- Filter(function(row)!startsWith(row$id,"fabric.deck."),rows)
+  if(name=="holographic") rows <- Filter(function(row)
+   !grepl("^(ingest[.]spine|release[.]spine|review[.]lower|input[.]upper)[.]",row$id),rows)
   if(name=="isometric") rows <- Filter(function(row)
-   !grepl("^(security[.]readout|compute[.]readout|gateway[.]readout|cache[.]readout|annotation[.])|[.]placard$",row$id),rows)
+   !grepl("^(security[.]readout|compute[.]readout|gateway[.]readout|cache[.]readout|annotation[.]|layer[.]fabric[.])|[.]placard$",row$id),rows)
+  satellites <- c("firewall","store","compute","logs","cache","gateway")
+  if(name=="isometric") rows <- Filter(function(row)!row$id %in% satellites,rows)
+  endpoint <- function(id) if(name=="isometric" && id %in% satellites)paste0("satellite.",id,".deck.top")else id
   nodes <- c(lapply(rows,source_node),hud$nodes)
   metadata <- list()
   edges <- lapply(scene$edges, function(row) {
-    Edge(row$id, row$source, row$target,
+    Edge(row$id, endpoint(row$source), endpoint(row$target),
          EdgeParams = do.call(EdgeParams, row$geometry),
          EdgeStyleParams = do.call(EdgeStyleParams, row$style))
   })
   builders <- list(blocks=IsometricBlock,bundles=SignalBundle,radial=RadialInstrument)
   if (name == "neon") {
     hardware <- projected_hardware(scene$components$blocks,branches=name=="neon")
-    scene$components$blocks <- hardware$decks
+    scene$components$blocks <- NULL
+    metadata <- list(projectionCamera=hardware$camera)
     nodes <- c(nodes,hardware$projection$nodes); edges <- c(edges,hardware$projection$edges)
   }
   if (name == "isometric") {
@@ -83,6 +90,7 @@ build <- function(name, scene) {
     nodes <- c(nodes,fabric$scene$nodes); edges <- c(edges,fabric$scene$edges)
     metadata <- list(projectionCamera=fabric$camera)
     scene$components$blocks <- NULL
+    scene$components$bundles <- NULL
   }
   for(kind in names(scene$components))for(params in scene$components[[kind]]){
     part <- do.call(builders[[kind]],params)

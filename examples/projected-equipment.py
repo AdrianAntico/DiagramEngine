@@ -1,5 +1,6 @@
 """Build an editable projected equipment inset for the isometric study."""
 from math import cos, sin, radians
+from dataclasses import replace
 
 from diagramengine import CircuitParams, EquipmentParams, InstrumentParams, ProjectedRoute, ProjectionEmitterParams, ProjectionLightParams, ProjectionMaterialParams, ProjectionParams, ProjectionShadowParams, ProjectScene, SpatialPart, SurfaceParams, SurfaceWaypoint
 
@@ -25,14 +26,13 @@ def projected_equipment():
 def projected_hardware(blocks, branches=False):
     """Replace equipment footprints with editable spatial cabinets."""
     a, e = radians(38), radians(31)
-    racks, decks = [], []
+    racks = []
     profiles = {"c": "compute", "s": "storage", "n": "network",
                 "store": "storage", "security": "network", "gateway": "network",
                 "events": "power", "cache": "storage"}
     for block in blocks:
         id = block["id"]
         if ".rack." not in id and not id.startswith("hardware."):
-            decks.append(block)
             continue
         prefix, index = id.split(".")[-3], int(id.rsplit(".", 1)[1])
         kind = profiles.get(prefix if ".rack." in id else id.split(".")[1], "compute")
@@ -63,7 +63,43 @@ def projected_hardware(blocks, branches=False):
                                                                  .66, tint=block["border"]),
                                  circuits=(CircuitParams("fabric", "top", (.10, .10, .80, .80),
                                                         branches=4, color=block["border"]),) if index % 2 == 0 else ()))
-    routes = []
+    routes, infrastructure = [], []
+    banks = {}
+    bank_ids = ("c", "s", "n")
+    for prefix, ink in zip(bank_ids, ("#67CEFF", "#7BE9B4", "#FFB56F")):
+        members = [rack for rack in racks if rack.id.startswith(prefix + ".rack.")]
+        if not members:
+            continue
+        low = [min(rack.position[i] for rack in members) - 12 for i in (0, 1)]
+        size = [max(rack.position[i] + rack.size[i] for rack in members) - low[i] + 15 for i in (0, 1)]
+        group = "bank." + prefix
+        banks[group] = low, size, ink
+        infrastructure.extend((
+            SpatialPart(group, kind="group", position=(*low, 0)),
+            SpatialPart(group + ".deck", parent=group, size=(*size, 12), material="#243B51", outline=ink,
+                        finish=ProjectionMaterialParams(.4, .78, opacity=.96, tint=ink)),
+            SpatialPart(group + ".conduit", parent=group, position=(2, 5, 12),
+                        size=(12, size[1]-10, 10), material="#325171", outline=ink,
+                        finish=ProjectionMaterialParams(.55, .75, opacity=.95, tint=ink)),
+        ))
+        racks = [replace(rack, parent=group, position=(rack.position[0]-low[0], rack.position[1]-low[1], 12))
+                 if rack.id.startswith(prefix + ".rack.") else rack for rack in racks]
+        for lane in range(3):
+            x, z = 11 + 4*lane, 15 + 2*lane
+            routes.append(ProjectedRoute(group + ".rail-" + str(lane), group + ".deck.top",
+                         group + ".conduit.front", ((x, -6, z), (x, size[1]+6, z)),
+                         color=ink, width=1.5, parent=group, glow=3.5, end_color="#D1F5FF"))
+    for source, target in zip(banks, tuple(banks)[1:]):
+        low, size, ink = banks[source]
+        end, _, _ = banks[target]
+        for lane in range(4):
+            offset = 6 * lane
+            start_y, end_y = low[1]+size[1]*.56+offset, end[1]+31+offset
+            mid_x = (low[0]+size[0]+end[0]) / 2 + offset
+            routes.append(ProjectedRoute(f"{source}.{target}.bridge-{lane}", source+".conduit.front",
+                target+".deck.top", ((low[0]+size[0]-15, start_y, 20), (mid_x, start_y, 15),
+                 (mid_x, end_y, 9), (end[0]+16, end_y, 20)), color=ink, end_color=banks[target][2],
+                width=1.65, glow=5))
     for rack in racks[::3]:
         def point(face, u, v):
             return SurfaceWaypoint(rack.id, face, (u, v))
@@ -101,11 +137,10 @@ def projected_hardware(blocks, branches=False):
             routes.append(ProjectedRoute("optic." + start + "-" + end, source, target,
                                          (points[source], points[target]), color=color, width=2.8))
     lamps = tuple(ProjectionEmitterParams(
-        (rack.position[0] + rack.size[0] + 16, rack.position[1] + rack.size[1] / 2, rack.size[2] * .65),
-        radius=102, color=rack.outline, intensity=.72,
+        (rack.size[0] + 16, rack.size[1] / 2, rack.size[2] * .65),
+        radius=102, color=rack.outline, intensity=.72, parent=rack.id,
     ) for rack in racks[1::4] if rack.kind == "solid")
-    return decks, ProjectScene(racks, ProjectionParams(azimuth=38, elevation=31, layer=475,
-                                                       layer_step=.5, occlusion="opaque",
-                                                       lighting=ProjectionLightParams((.6, .24, 1), .31, .69, lamps,
-                                                                                      ProjectionShadowParams(opacity=.48))),
-                              routes=routes)
+    camera = ProjectionParams(azimuth=38, elevation=31, layer=475, layer_step=.5, occlusion="painter",
+                              lighting=ProjectionLightParams((.6, .24, 1), .31, .69, lamps,
+                                                             ProjectionShadowParams(opacity=.48)))
+    return ProjectScene([*infrastructure, *racks], camera, routes=routes), camera

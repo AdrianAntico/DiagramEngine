@@ -121,6 +121,26 @@
       "font_size": 9,
       "arc": false,
       "arc_caption": "REFERENCE CHANNEL"
+    },
+    {
+      "id": "vernier",
+      "radius": 0.936,
+      "divisions": 120,
+      "major_every": 10,
+      "tick_length": 0.02,
+      "color": "#E2D7A7",
+      "arc": false
+    },
+    {
+      "id": "inner-index",
+      "radius": 0.32,
+      "start": -140,
+      "sweep": 280,
+      "divisions": 56,
+      "major_every": 7,
+      "tick_length": 0.02,
+      "color": "#E1C18A",
+      "arc": false
     }
   ],
   "readings": [
@@ -176,5 +196,765 @@
     "TIME BASE",
     "PHASE TRACK",
     "DIAGNOSTICS"
+  ],
+  "bezel": [
+    {
+      "id": "instrument.bevel-0",
+      "label": "",
+      "geometry": {
+        "x": 227,
+        "y": 52,
+        "width": 566,
+        "height": 566,
+        "shape": "sector",
+        "z_index": 145,
+        "sector_start": 0,
+        "sector_sweep": 360,
+        "sector_inner": 0.9858657243816255
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#55776E",
+        "fill_middle": "#D2E2C7",
+        "fill_end": "#183B39",
+        "fill_angle": 123,
+        "border_width": 0
+      }
+    },
+    {
+      "id": "instrument.bevel-1",
+      "label": "",
+      "geometry": {
+        "x": 234,
+        "y": 59,
+        "width": 552,
+        "height": 552,
+        "shape": "sector",
+        "z_index": 145,
+        "sector_start": 0,
+        "sector_sweep": 360,
+        "sector_inner": 0.9891304347826086
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#193533",
+        "fill_middle": "#83A59A",
+        "fill_end": "#091D1C",
+        "fill_angle": 123,
+        "border_width": 0
+      }
+    },
+    {
+      "id": "instrument.bevel-2",
+      "label": "",
+      "geometry": {
+        "x": 253,
+        "y": 78,
+        "width": 514,
+        "height": 514,
+        "shape": "sector",
+        "z_index": 145,
+        "sector_start": 0,
+        "sector_sweep": 360,
+        "sector_inner": 0.9844357976653697
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#D4B382",
+        "fill_middle": "#FFF1C4",
+        "fill_end": "#755342",
+        "fill_angle": 123,
+        "border_width": 0
+      }
+    },
+    {
+      "id": "instrument.bevel-3",
+      "label": "",
+      "geometry": {
+        "x": 263,
+        "y": 88,
+        "width": 494,
+        "height": 494,
+        "shape": "sector",
+        "z_index": 145,
+        "sector_start": 0,
+        "sector_sweep": 360,
+        "sector_inner": 0.99
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#628779",
+        "fill_middle": "#B5D6BE",
+        "fill_end": "#264846",
+        "fill_angle": 123,
+        "border_width": 0
+      }
+    },
+    {
+      "id": "instrument.bevel-4",
+      "label": "",
+      "geometry": {
+        "x": 316,
+        "y": 141,
+        "width": 388,
+        "height": 388,
+        "shape": "sector",
+        "z_index": 145,
+        "sector_start": 0,
+        "sector_sweep": 360,
+        "sector_inner": 0.979381443298969
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#284743",
+        "fill_middle": "#8DAFA2",
+        "fill_end": "#142926",
+        "fill_angle": 123,
+        "border_width": 0
+      }
+    },
+    {
+      "id": "instrument.bevel-5",
+      "label": "",
+      "geometry": {
+        "x": 393,
+        "y": 218,
+        "width": 234,
+        "height": 234,
+        "shape": "sector",
+        "z_index": 145,
+        "sector_start": 0,
+        "sector_sweep": 360,
+        "sector_inner": 0.9743589743589743
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#A27850",
+        "fill_middle": "#F1C88F",
+        "fill_end": "#47392E",
+        "fill_angle": 123,
+        "border_width": 0
+      }
+    },
+    {
+      "id": "instrument.L.channel-0",
+      "label": "",
+      "geometry": {
+        "x": 32,
+        "y": 84,
+        "width": 120,
+        "height": 39,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M 0 .78 L .15 .78 L .23 .48 L .72 .48 L .8 .20 L 1 .20"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#244F47",
+        "border_color": "#7FCEC0",
+        "border_width": 0.65,
+        "fill_opacity": 0
+      }
+    },
+    {
+      "id": "instrument.L.terminals-0",
+      "label": "",
+      "geometry": {
+        "x": 46,
+        "y": 88,
+        "width": 85,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M 0.000000 .04 L 0.000000 0.32 M 0.083333 .04 L 0.083333 0.19 M 0.166667 .04 L 0.166667 0.19 M 0.250000 .04 L 0.250000 0.32 M 0.333333 .04 L 0.333333 0.19 M 0.416667 .04 L 0.416667 0.19 M 0.500000 .04 L 0.500000 0.32 M 0.583333 .04 L 0.583333 0.19 M 0.666667 .04 L 0.666667 0.19 M 0.750000 .04 L 0.750000 0.32 M 0.833333 .04 L 0.833333 0.19 M 0.916667 .04 L 0.916667 0.19 M 1.000000 .04 L 1.000000 0.32"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#7FCEC0",
+        "border_color": "#7FCEC0",
+        "border_width": 0.68,
+        "fill_opacity": 0
+      }
+    },
+    {
+      "id": "instrument.L.channel-1",
+      "label": "",
+      "geometry": {
+        "x": 32,
+        "y": 274,
+        "width": 120,
+        "height": 39,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M 0 .78 L .15 .78 L .23 .48 L .72 .48 L .8 .20 L 1 .20"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#244F47",
+        "border_color": "#D8B586",
+        "border_width": 0.65,
+        "fill_opacity": 0
+      }
+    },
+    {
+      "id": "instrument.L.terminals-1",
+      "label": "",
+      "geometry": {
+        "x": 46,
+        "y": 278,
+        "width": 85,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M 0.000000 .04 L 0.000000 0.32 M 0.083333 .04 L 0.083333 0.19 M 0.166667 .04 L 0.166667 0.19 M 0.250000 .04 L 0.250000 0.32 M 0.333333 .04 L 0.333333 0.19 M 0.416667 .04 L 0.416667 0.19 M 0.500000 .04 L 0.500000 0.32 M 0.583333 .04 L 0.583333 0.19 M 0.666667 .04 L 0.666667 0.19 M 0.750000 .04 L 0.750000 0.32 M 0.833333 .04 L 0.833333 0.19 M 0.916667 .04 L 0.916667 0.19 M 1.000000 .04 L 1.000000 0.32"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#D8B586",
+        "border_color": "#D8B586",
+        "border_width": 0.68,
+        "fill_opacity": 0
+      }
+    },
+    {
+      "id": "instrument.L.channel-2",
+      "label": "",
+      "geometry": {
+        "x": 32,
+        "y": 376,
+        "width": 120,
+        "height": 39,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M 0 .78 L .15 .78 L .23 .48 L .72 .48 L .8 .20 L 1 .20"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#244F47",
+        "border_color": "#B1D6C1",
+        "border_width": 0.65,
+        "fill_opacity": 0
+      }
+    },
+    {
+      "id": "instrument.L.terminals-2",
+      "label": "",
+      "geometry": {
+        "x": 46,
+        "y": 380,
+        "width": 85,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M 0.000000 .04 L 0.000000 0.32 M 0.083333 .04 L 0.083333 0.19 M 0.166667 .04 L 0.166667 0.19 M 0.250000 .04 L 0.250000 0.32 M 0.333333 .04 L 0.333333 0.19 M 0.416667 .04 L 0.416667 0.19 M 0.500000 .04 L 0.500000 0.32 M 0.583333 .04 L 0.583333 0.19 M 0.666667 .04 L 0.666667 0.19 M 0.750000 .04 L 0.750000 0.32 M 0.833333 .04 L 0.833333 0.19 M 0.916667 .04 L 0.916667 0.19 M 1.000000 .04 L 1.000000 0.32"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#B1D6C1",
+        "border_color": "#B1D6C1",
+        "border_width": 0.68,
+        "fill_opacity": 0
+      }
+    },
+    {
+      "id": "instrument.L.channel-3",
+      "label": "",
+      "geometry": {
+        "x": 32,
+        "y": 534,
+        "width": 120,
+        "height": 39,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M 0 .78 L .15 .78 L .23 .48 L .72 .48 L .8 .20 L 1 .20"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#244F47",
+        "border_color": "#79B6AB",
+        "border_width": 0.65,
+        "fill_opacity": 0
+      }
+    },
+    {
+      "id": "instrument.L.terminals-3",
+      "label": "",
+      "geometry": {
+        "x": 46,
+        "y": 538,
+        "width": 85,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M 0.000000 .04 L 0.000000 0.32 M 0.083333 .04 L 0.083333 0.19 M 0.166667 .04 L 0.166667 0.19 M 0.250000 .04 L 0.250000 0.32 M 0.333333 .04 L 0.333333 0.19 M 0.416667 .04 L 0.416667 0.19 M 0.500000 .04 L 0.500000 0.32 M 0.583333 .04 L 0.583333 0.19 M 0.666667 .04 L 0.666667 0.19 M 0.750000 .04 L 0.750000 0.32 M 0.833333 .04 L 0.833333 0.19 M 0.916667 .04 L 0.916667 0.19 M 1.000000 .04 L 1.000000 0.32"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#79B6AB",
+        "border_color": "#79B6AB",
+        "border_width": 0.68,
+        "fill_opacity": 0
+      }
+    },
+    {
+      "id": "instrument.R.channel-0",
+      "label": "",
+      "geometry": {
+        "x": 868,
+        "y": 84,
+        "width": 120,
+        "height": 39,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M 0 .78 L .15 .78 L .23 .48 L .72 .48 L .8 .20 L 1 .20"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#244F47",
+        "border_color": "#7FCEC0",
+        "border_width": 0.65,
+        "fill_opacity": 0
+      }
+    },
+    {
+      "id": "instrument.R.terminals-0",
+      "label": "",
+      "geometry": {
+        "x": 882,
+        "y": 88,
+        "width": 85,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M 0.000000 .04 L 0.000000 0.32 M 0.083333 .04 L 0.083333 0.19 M 0.166667 .04 L 0.166667 0.19 M 0.250000 .04 L 0.250000 0.32 M 0.333333 .04 L 0.333333 0.19 M 0.416667 .04 L 0.416667 0.19 M 0.500000 .04 L 0.500000 0.32 M 0.583333 .04 L 0.583333 0.19 M 0.666667 .04 L 0.666667 0.19 M 0.750000 .04 L 0.750000 0.32 M 0.833333 .04 L 0.833333 0.19 M 0.916667 .04 L 0.916667 0.19 M 1.000000 .04 L 1.000000 0.32"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#7FCEC0",
+        "border_color": "#7FCEC0",
+        "border_width": 0.68,
+        "fill_opacity": 0
+      }
+    },
+    {
+      "id": "instrument.R.channel-1",
+      "label": "",
+      "geometry": {
+        "x": 868,
+        "y": 274,
+        "width": 120,
+        "height": 39,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M 0 .78 L .15 .78 L .23 .48 L .72 .48 L .8 .20 L 1 .20"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#244F47",
+        "border_color": "#D8B586",
+        "border_width": 0.65,
+        "fill_opacity": 0
+      }
+    },
+    {
+      "id": "instrument.R.terminals-1",
+      "label": "",
+      "geometry": {
+        "x": 882,
+        "y": 278,
+        "width": 85,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M 0.000000 .04 L 0.000000 0.32 M 0.083333 .04 L 0.083333 0.19 M 0.166667 .04 L 0.166667 0.19 M 0.250000 .04 L 0.250000 0.32 M 0.333333 .04 L 0.333333 0.19 M 0.416667 .04 L 0.416667 0.19 M 0.500000 .04 L 0.500000 0.32 M 0.583333 .04 L 0.583333 0.19 M 0.666667 .04 L 0.666667 0.19 M 0.750000 .04 L 0.750000 0.32 M 0.833333 .04 L 0.833333 0.19 M 0.916667 .04 L 0.916667 0.19 M 1.000000 .04 L 1.000000 0.32"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#D8B586",
+        "border_color": "#D8B586",
+        "border_width": 0.68,
+        "fill_opacity": 0
+      }
+    },
+    {
+      "id": "instrument.R.channel-2",
+      "label": "",
+      "geometry": {
+        "x": 868,
+        "y": 376,
+        "width": 120,
+        "height": 39,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M 0 .78 L .15 .78 L .23 .48 L .72 .48 L .8 .20 L 1 .20"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#244F47",
+        "border_color": "#B1D6C1",
+        "border_width": 0.65,
+        "fill_opacity": 0
+      }
+    },
+    {
+      "id": "instrument.R.terminals-2",
+      "label": "",
+      "geometry": {
+        "x": 882,
+        "y": 380,
+        "width": 85,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M 0.000000 .04 L 0.000000 0.32 M 0.083333 .04 L 0.083333 0.19 M 0.166667 .04 L 0.166667 0.19 M 0.250000 .04 L 0.250000 0.32 M 0.333333 .04 L 0.333333 0.19 M 0.416667 .04 L 0.416667 0.19 M 0.500000 .04 L 0.500000 0.32 M 0.583333 .04 L 0.583333 0.19 M 0.666667 .04 L 0.666667 0.19 M 0.750000 .04 L 0.750000 0.32 M 0.833333 .04 L 0.833333 0.19 M 0.916667 .04 L 0.916667 0.19 M 1.000000 .04 L 1.000000 0.32"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#B1D6C1",
+        "border_color": "#B1D6C1",
+        "border_width": 0.68,
+        "fill_opacity": 0
+      }
+    },
+    {
+      "id": "instrument.R.channel-3",
+      "label": "",
+      "geometry": {
+        "x": 868,
+        "y": 534,
+        "width": 120,
+        "height": 39,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M 0 .78 L .15 .78 L .23 .48 L .72 .48 L .8 .20 L 1 .20"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#244F47",
+        "border_color": "#79B6AB",
+        "border_width": 0.65,
+        "fill_opacity": 0
+      }
+    },
+    {
+      "id": "instrument.R.terminals-3",
+      "label": "",
+      "geometry": {
+        "x": 882,
+        "y": 538,
+        "width": 85,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M 0.000000 .04 L 0.000000 0.32 M 0.083333 .04 L 0.083333 0.19 M 0.166667 .04 L 0.166667 0.19 M 0.250000 .04 L 0.250000 0.32 M 0.333333 .04 L 0.333333 0.19 M 0.416667 .04 L 0.416667 0.19 M 0.500000 .04 L 0.500000 0.32 M 0.583333 .04 L 0.583333 0.19 M 0.666667 .04 L 0.666667 0.19 M 0.750000 .04 L 0.750000 0.32 M 0.833333 .04 L 0.833333 0.19 M 0.916667 .04 L 0.916667 0.19 M 1.000000 .04 L 1.000000 0.32"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#79B6AB",
+        "border_color": "#79B6AB",
+        "border_width": 0.68,
+        "fill_opacity": 0
+      }
+    },
+    {
+      "id": "instrument.key-0",
+      "label": "",
+      "geometry": {
+        "x": 268,
+        "y": 620,
+        "width": 36,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M .31 .5 C .31 .23 .69 .23 .69 .5 C .69 .77 .31 .77 .31 .5 Z"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#345B57",
+        "fill_end": "#183D3A",
+        "border_color": "#9EC5AB",
+        "border_width": 0.7
+      }
+    },
+    {
+      "id": "instrument.key-1",
+      "label": "",
+      "geometry": {
+        "x": 299,
+        "y": 620,
+        "width": 36,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M .31 .5 C .31 .23 .69 .23 .69 .5 C .69 .77 .31 .77 .31 .5 Z"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#95D0B8",
+        "fill_end": "#183D3A",
+        "border_color": "#9EC5AB",
+        "border_width": 0.7
+      }
+    },
+    {
+      "id": "instrument.key-2",
+      "label": "",
+      "geometry": {
+        "x": 330,
+        "y": 620,
+        "width": 36,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M .31 .5 C .31 .23 .69 .23 .69 .5 C .69 .77 .31 .77 .31 .5 Z"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#EDAC6A",
+        "fill_end": "#183D3A",
+        "border_color": "#9EC5AB",
+        "border_width": 0.7
+      }
+    },
+    {
+      "id": "instrument.key-3",
+      "label": "",
+      "geometry": {
+        "x": 361,
+        "y": 620,
+        "width": 36,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M .31 .5 C .31 .23 .69 .23 .69 .5 C .69 .77 .31 .77 .31 .5 Z"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#345B57",
+        "fill_end": "#183D3A",
+        "border_color": "#9EC5AB",
+        "border_width": 0.7
+      }
+    },
+    {
+      "id": "instrument.key-4",
+      "label": "",
+      "geometry": {
+        "x": 392,
+        "y": 620,
+        "width": 36,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M .31 .5 C .31 .23 .69 .23 .69 .5 C .69 .77 .31 .77 .31 .5 Z"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#95D0B8",
+        "fill_end": "#183D3A",
+        "border_color": "#9EC5AB",
+        "border_width": 0.7
+      }
+    },
+    {
+      "id": "instrument.key-5",
+      "label": "",
+      "geometry": {
+        "x": 423,
+        "y": 620,
+        "width": 36,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M .31 .5 C .31 .23 .69 .23 .69 .5 C .69 .77 .31 .77 .31 .5 Z"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#EDAC6A",
+        "fill_end": "#183D3A",
+        "border_color": "#9EC5AB",
+        "border_width": 0.7
+      }
+    },
+    {
+      "id": "instrument.key-6",
+      "label": "",
+      "geometry": {
+        "x": 454,
+        "y": 620,
+        "width": 36,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M .31 .5 C .31 .23 .69 .23 .69 .5 C .69 .77 .31 .77 .31 .5 Z"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#345B57",
+        "fill_end": "#183D3A",
+        "border_color": "#9EC5AB",
+        "border_width": 0.7
+      }
+    },
+    {
+      "id": "instrument.key-7",
+      "label": "",
+      "geometry": {
+        "x": 485,
+        "y": 620,
+        "width": 36,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M .31 .5 C .31 .23 .69 .23 .69 .5 C .69 .77 .31 .77 .31 .5 Z"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#95D0B8",
+        "fill_end": "#183D3A",
+        "border_color": "#9EC5AB",
+        "border_width": 0.7
+      }
+    },
+    {
+      "id": "instrument.key-8",
+      "label": "",
+      "geometry": {
+        "x": 516,
+        "y": 620,
+        "width": 36,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M .31 .5 C .31 .23 .69 .23 .69 .5 C .69 .77 .31 .77 .31 .5 Z"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#EDAC6A",
+        "fill_end": "#183D3A",
+        "border_color": "#9EC5AB",
+        "border_width": 0.7
+      }
+    },
+    {
+      "id": "instrument.key-9",
+      "label": "",
+      "geometry": {
+        "x": 547,
+        "y": 620,
+        "width": 36,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M .31 .5 C .31 .23 .69 .23 .69 .5 C .69 .77 .31 .77 .31 .5 Z"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#345B57",
+        "fill_end": "#183D3A",
+        "border_color": "#9EC5AB",
+        "border_width": 0.7
+      }
+    },
+    {
+      "id": "instrument.key-10",
+      "label": "",
+      "geometry": {
+        "x": 578,
+        "y": 620,
+        "width": 36,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M .31 .5 C .31 .23 .69 .23 .69 .5 C .69 .77 .31 .77 .31 .5 Z"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#95D0B8",
+        "fill_end": "#183D3A",
+        "border_color": "#9EC5AB",
+        "border_width": 0.7
+      }
+    },
+    {
+      "id": "instrument.key-11",
+      "label": "",
+      "geometry": {
+        "x": 609,
+        "y": 620,
+        "width": 36,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M .31 .5 C .31 .23 .69 .23 .69 .5 C .69 .77 .31 .77 .31 .5 Z"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#EDAC6A",
+        "fill_end": "#183D3A",
+        "border_color": "#9EC5AB",
+        "border_width": 0.7
+      }
+    },
+    {
+      "id": "instrument.key-12",
+      "label": "",
+      "geometry": {
+        "x": 640,
+        "y": 620,
+        "width": 36,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M .31 .5 C .31 .23 .69 .23 .69 .5 C .69 .77 .31 .77 .31 .5 Z"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#345B57",
+        "fill_end": "#183D3A",
+        "border_color": "#9EC5AB",
+        "border_width": 0.7
+      }
+    },
+    {
+      "id": "instrument.key-13",
+      "label": "",
+      "geometry": {
+        "x": 671,
+        "y": 620,
+        "width": 36,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M .31 .5 C .31 .23 .69 .23 .69 .5 C .69 .77 .31 .77 .31 .5 Z"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#95D0B8",
+        "fill_end": "#183D3A",
+        "border_color": "#9EC5AB",
+        "border_width": 0.7
+      }
+    },
+    {
+      "id": "instrument.key-14",
+      "label": "",
+      "geometry": {
+        "x": 702,
+        "y": 620,
+        "width": 36,
+        "height": 30,
+        "shape": "path",
+        "z_index": 145,
+        "path": "M .31 .5 C .31 .23 .69 .23 .69 .5 C .69 .77 .31 .77 .31 .5 Z"
+      },
+      "style": {
+        "shadow": false,
+        "fill": "#EDAC6A",
+        "fill_end": "#183D3A",
+        "border_color": "#9EC5AB",
+        "border_width": 0.7
+      }
+    }
   ]
 }

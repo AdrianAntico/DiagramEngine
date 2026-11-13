@@ -524,6 +524,402 @@
         "rim": 0.6,
         "tint": "#63DCEA"
       }
+    },
+    {
+      "id": "satellite.firewall",
+      "parent": "tier-stack",
+      "kind": "group",
+      "position": [
+        152.80364250693208,
+        -93.94890319006151,
+        52
+      ]
+    },
+    {
+      "id": "satellite.firewall.deck",
+      "parent": "satellite.firewall",
+      "size": [
+        67,
+        89,
+        9
+      ],
+      "material": "#233C64",
+      "outline": "#62D8FF",
+      "finish": {
+        "reflection": 0.44,
+        "rim": 0.78,
+        "tint": "#62D8FF"
+      }
+    },
+    {
+      "id": "satellite.firewall.device",
+      "parent": "satellite.firewall",
+      "position": [
+        14,
+        22,
+        9
+      ],
+      "size": [
+        29,
+        39,
+        34
+      ],
+      "material": "#476387",
+      "outline": "#62D8FF",
+      "finish": {
+        "reflection": 0.54,
+        "rim": 0.65,
+        "tint": "#62D8FF"
+      },
+      "equipment": {
+        "kind": "network",
+        "bays": 3,
+        "bay_depth": 0.1
+      },
+      "circuits": [
+        {
+          "id": "trace",
+          "face": "top",
+          "rect": [
+            0.12,
+            0.12,
+            0.76,
+            0.76
+          ],
+          "branches": 3,
+          "color": "#62D8FF"
+        }
+      ]
+    },
+    {
+      "id": "satellite.store",
+      "parent": "tier-stack",
+      "kind": "group",
+      "position": [
+        32.292084131330526,
+        49.5692039579354,
+        138
+      ]
+    },
+    {
+      "id": "satellite.store.deck",
+      "parent": "satellite.store",
+      "size": [
+        67,
+        89,
+        9
+      ],
+      "material": "#233C64",
+      "outline": "#79D9CF",
+      "finish": {
+        "reflection": 0.44,
+        "rim": 0.78,
+        "tint": "#79D9CF"
+      }
+    },
+    {
+      "id": "satellite.store.device",
+      "parent": "satellite.store",
+      "position": [
+        14,
+        22,
+        9
+      ],
+      "size": [
+        29,
+        39,
+        34
+      ],
+      "material": "#476387",
+      "outline": "#79D9CF",
+      "finish": {
+        "reflection": 0.54,
+        "rim": 0.65,
+        "tint": "#79D9CF"
+      },
+      "equipment": {
+        "kind": "storage",
+        "bays": 3,
+        "bay_depth": 0.1
+      },
+      "circuits": [
+        {
+          "id": "trace",
+          "face": "top",
+          "rect": [
+            0.12,
+            0.12,
+            0.76,
+            0.76
+          ],
+          "branches": 3,
+          "color": "#79D9CF"
+        }
+      ]
+    },
+    {
+      "id": "satellite.compute",
+      "parent": "tier-stack",
+      "kind": "group",
+      "position": [
+        -63.105800977695836,
+        246.0468771826816,
+        123
+      ]
+    },
+    {
+      "id": "satellite.compute.deck",
+      "parent": "satellite.compute",
+      "size": [
+        67,
+        89,
+        9
+      ],
+      "material": "#233C64",
+      "outline": "#A58BFF",
+      "finish": {
+        "reflection": 0.44,
+        "rim": 0.78,
+        "tint": "#A58BFF"
+      }
+    },
+    {
+      "id": "satellite.compute.device",
+      "parent": "satellite.compute",
+      "position": [
+        14,
+        22,
+        9
+      ],
+      "size": [
+        29,
+        39,
+        34
+      ],
+      "material": "#476387",
+      "outline": "#A58BFF",
+      "finish": {
+        "reflection": 0.54,
+        "rim": 0.65,
+        "tint": "#A58BFF"
+      },
+      "equipment": {
+        "kind": "compute",
+        "bays": 3,
+        "bay_depth": 0.1
+      },
+      "circuits": [
+        {
+          "id": "trace",
+          "face": "top",
+          "rect": [
+            0.12,
+            0.12,
+            0.76,
+            0.76
+          ],
+          "branches": 3,
+          "color": "#A58BFF"
+        }
+      ]
+    },
+    {
+      "id": "satellite.logs",
+      "parent": "tier-stack",
+      "kind": "group",
+      "position": [
+        328.95694713277385,
+        123.25964000913311,
+        20
+      ]
+    },
+    {
+      "id": "satellite.logs.deck",
+      "parent": "satellite.logs",
+      "size": [
+        67,
+        89,
+        9
+      ],
+      "material": "#233C64",
+      "outline": "#5AB5E2",
+      "finish": {
+        "reflection": 0.44,
+        "rim": 0.78,
+        "tint": "#5AB5E2"
+      }
+    },
+    {
+      "id": "satellite.logs.device",
+      "parent": "satellite.logs",
+      "position": [
+        14,
+        22,
+        9
+      ],
+      "size": [
+        29,
+        39,
+        34
+      ],
+      "material": "#476387",
+      "outline": "#5AB5E2",
+      "finish": {
+        "reflection": 0.54,
+        "rim": 0.65,
+        "tint": "#5AB5E2"
+      },
+      "equipment": {
+        "kind": "storage",
+        "bays": 3,
+        "bay_depth": 0.1
+      },
+      "circuits": [
+        {
+          "id": "trace",
+          "face": "top",
+          "rect": [
+            0.12,
+            0.12,
+            0.76,
+            0.76
+          ],
+          "branches": 3,
+          "color": "#5AB5E2"
+        }
+      ]
+    },
+    {
+      "id": "satellite.cache",
+      "parent": "tier-stack",
+      "kind": "group",
+      "position": [
+        104.05305134056695,
+        414.2860566283504,
+        36
+      ]
+    },
+    {
+      "id": "satellite.cache.deck",
+      "parent": "satellite.cache",
+      "size": [
+        67,
+        89,
+        9
+      ],
+      "material": "#233C64",
+      "outline": "#BF99FF",
+      "finish": {
+        "reflection": 0.44,
+        "rim": 0.78,
+        "tint": "#BF99FF"
+      }
+    },
+    {
+      "id": "satellite.cache.device",
+      "parent": "satellite.cache",
+      "position": [
+        14,
+        22,
+        9
+      ],
+      "size": [
+        29,
+        39,
+        34
+      ],
+      "material": "#476387",
+      "outline": "#BF99FF",
+      "finish": {
+        "reflection": 0.54,
+        "rim": 0.65,
+        "tint": "#BF99FF"
+      },
+      "equipment": {
+        "kind": "power",
+        "bays": 3,
+        "bay_depth": 0.1
+      },
+      "circuits": [
+        {
+          "id": "trace",
+          "face": "top",
+          "rect": [
+            0.12,
+            0.12,
+            0.76,
+            0.76
+          ],
+          "branches": 3,
+          "color": "#BF99FF"
+        }
+      ]
+    },
+    {
+      "id": "satellite.gateway",
+      "parent": "tier-stack",
+      "kind": "group",
+      "position": [
+        218.60490587026231,
+        224.1695910799962,
+        12
+      ]
+    },
+    {
+      "id": "satellite.gateway.deck",
+      "parent": "satellite.gateway",
+      "size": [
+        67,
+        89,
+        9
+      ],
+      "material": "#233C64",
+      "outline": "#62C6EE",
+      "finish": {
+        "reflection": 0.44,
+        "rim": 0.78,
+        "tint": "#62C6EE"
+      }
+    },
+    {
+      "id": "satellite.gateway.device",
+      "parent": "satellite.gateway",
+      "position": [
+        14,
+        22,
+        9
+      ],
+      "size": [
+        29,
+        39,
+        34
+      ],
+      "material": "#476387",
+      "outline": "#62C6EE",
+      "finish": {
+        "reflection": 0.54,
+        "rim": 0.65,
+        "tint": "#62C6EE"
+      },
+      "equipment": {
+        "kind": "network",
+        "bays": 3,
+        "bay_depth": 0.1
+      },
+      "circuits": [
+        {
+          "id": "trace",
+          "face": "top",
+          "rect": [
+            0.12,
+            0.12,
+            0.76,
+            0.76
+          ],
+          "branches": 3,
+          "color": "#62C6EE"
+        }
+      ]
     }
   ],
   "routes": [
@@ -654,6 +1050,450 @@
       "width": 2.1,
       "glow": 6,
       "end_color": "#D9F7FF"
+    },
+    {
+      "id": "satellite.firewall.uplink-0",
+      "source": "satellite.firewall.deck.top",
+      "target": "tier-stack.bus.deck.top",
+      "parent": "tier-stack",
+      "points": [
+        [
+          167.6598232361025,
+          -61.90863858057541,
+          61
+        ],
+        [
+          173.6598232361025,
+          -61.90863858057541,
+          62
+        ],
+        [
+          116,
+          -61.90863858057541,
+          50
+        ],
+        [
+          116,
+          144,
+          50
+        ],
+        [
+          145,
+          155,
+          43
+        ]
+      ],
+      "color": "#62D8FF",
+      "width": 1.7,
+      "glow": 5,
+      "end_color": "#AEE9FF"
+    },
+    {
+      "id": "satellite.firewall.uplink-1",
+      "source": "satellite.firewall.deck.top",
+      "target": "tier-stack.bus.deck.top",
+      "parent": "tier-stack",
+      "points": [
+        [
+          167.6598232361025,
+          -61.90863858057541,
+          61
+        ],
+        [
+          173.6598232361025,
+          -54.90863858057541,
+          62
+        ],
+        [
+          116,
+          -54.90863858057541,
+          57
+        ],
+        [
+          116,
+          151,
+          57
+        ],
+        [
+          145,
+          162,
+          43
+        ]
+      ],
+      "color": "#62D8FF",
+      "width": 1.7,
+      "glow": 5,
+      "end_color": "#AEE9FF"
+    },
+    {
+      "id": "satellite.store.uplink-0",
+      "source": "satellite.store.deck.top",
+      "target": "tier-stack.bus.deck.top",
+      "parent": "tier-stack",
+      "points": [
+        [
+          47.14826486050103,
+          81.60946856742153,
+          147
+        ],
+        [
+          53.14826486050103,
+          81.60946856742153,
+          148
+        ],
+        [
+          116,
+          81.60946856742153,
+          50
+        ],
+        [
+          116,
+          144,
+          50
+        ],
+        [
+          145,
+          155,
+          43
+        ]
+      ],
+      "color": "#79D9CF",
+      "width": 1.7,
+      "glow": 5,
+      "end_color": "#AEE9FF"
+    },
+    {
+      "id": "satellite.store.uplink-1",
+      "source": "satellite.store.deck.top",
+      "target": "tier-stack.bus.deck.top",
+      "parent": "tier-stack",
+      "points": [
+        [
+          47.14826486050103,
+          81.60946856742153,
+          147
+        ],
+        [
+          53.14826486050103,
+          88.60946856742153,
+          148
+        ],
+        [
+          116,
+          88.60946856742153,
+          57
+        ],
+        [
+          116,
+          151,
+          57
+        ],
+        [
+          145,
+          162,
+          43
+        ]
+      ],
+      "color": "#79D9CF",
+      "width": 1.7,
+      "glow": 5,
+      "end_color": "#AEE9FF"
+    },
+    {
+      "id": "satellite.compute.uplink-0",
+      "source": "satellite.compute.deck.top",
+      "target": "tier-stack.bus.deck.top",
+      "parent": "tier-stack",
+      "points": [
+        [
+          -48.249620248525396,
+          278.08714179216764,
+          132
+        ],
+        [
+          -42.249620248525396,
+          278.08714179216764,
+          133
+        ],
+        [
+          116,
+          278.08714179216764,
+          50
+        ],
+        [
+          116,
+          144,
+          50
+        ],
+        [
+          145,
+          155,
+          43
+        ]
+      ],
+      "color": "#A58BFF",
+      "width": 1.7,
+      "glow": 5,
+      "end_color": "#AEE9FF"
+    },
+    {
+      "id": "satellite.compute.uplink-1",
+      "source": "satellite.compute.deck.top",
+      "target": "tier-stack.bus.deck.top",
+      "parent": "tier-stack",
+      "points": [
+        [
+          -48.249620248525396,
+          278.08714179216764,
+          132
+        ],
+        [
+          -42.249620248525396,
+          285.08714179216764,
+          133
+        ],
+        [
+          116,
+          285.08714179216764,
+          57
+        ],
+        [
+          116,
+          151,
+          57
+        ],
+        [
+          145,
+          162,
+          43
+        ]
+      ],
+      "color": "#A58BFF",
+      "width": 1.7,
+      "glow": 5,
+      "end_color": "#AEE9FF"
+    },
+    {
+      "id": "satellite.logs.uplink-0",
+      "source": "satellite.logs.deck.top",
+      "target": "tier-stack.bus.deck.top",
+      "parent": "tier-stack",
+      "points": [
+        [
+          343.8131278619443,
+          155.29990461861917,
+          29
+        ],
+        [
+          349.8131278619443,
+          155.29990461861917,
+          30
+        ],
+        [
+          116,
+          155.29990461861917,
+          50
+        ],
+        [
+          116,
+          144,
+          50
+        ],
+        [
+          145,
+          155,
+          43
+        ]
+      ],
+      "color": "#5AB5E2",
+      "width": 1.7,
+      "glow": 5,
+      "end_color": "#AEE9FF"
+    },
+    {
+      "id": "satellite.logs.uplink-1",
+      "source": "satellite.logs.deck.top",
+      "target": "tier-stack.bus.deck.top",
+      "parent": "tier-stack",
+      "points": [
+        [
+          343.8131278619443,
+          155.29990461861917,
+          29
+        ],
+        [
+          349.8131278619443,
+          162.29990461861917,
+          30
+        ],
+        [
+          116,
+          162.29990461861917,
+          57
+        ],
+        [
+          116,
+          151,
+          57
+        ],
+        [
+          145,
+          162,
+          43
+        ]
+      ],
+      "color": "#5AB5E2",
+      "width": 1.7,
+      "glow": 5,
+      "end_color": "#AEE9FF"
+    },
+    {
+      "id": "satellite.cache.uplink-0",
+      "source": "satellite.cache.deck.top",
+      "target": "tier-stack.bus.deck.top",
+      "parent": "tier-stack",
+      "points": [
+        [
+          118.90923206973734,
+          446.3263212378365,
+          45
+        ],
+        [
+          124.90923206973734,
+          446.3263212378365,
+          46
+        ],
+        [
+          116,
+          446.3263212378365,
+          50
+        ],
+        [
+          116,
+          144,
+          50
+        ],
+        [
+          145,
+          155,
+          43
+        ]
+      ],
+      "color": "#BF99FF",
+      "width": 1.7,
+      "glow": 5,
+      "end_color": "#AEE9FF"
+    },
+    {
+      "id": "satellite.cache.uplink-1",
+      "source": "satellite.cache.deck.top",
+      "target": "tier-stack.bus.deck.top",
+      "parent": "tier-stack",
+      "points": [
+        [
+          118.90923206973734,
+          446.3263212378365,
+          45
+        ],
+        [
+          124.90923206973734,
+          453.3263212378365,
+          46
+        ],
+        [
+          116,
+          453.3263212378365,
+          57
+        ],
+        [
+          116,
+          151,
+          57
+        ],
+        [
+          145,
+          162,
+          43
+        ]
+      ],
+      "color": "#BF99FF",
+      "width": 1.7,
+      "glow": 5,
+      "end_color": "#AEE9FF"
+    },
+    {
+      "id": "satellite.gateway.uplink-0",
+      "source": "satellite.gateway.deck.top",
+      "target": "tier-stack.bus.deck.top",
+      "parent": "tier-stack",
+      "points": [
+        [
+          233.46108659943275,
+          256.20985568948225,
+          21
+        ],
+        [
+          239.46108659943275,
+          256.20985568948225,
+          22
+        ],
+        [
+          116,
+          256.20985568948225,
+          50
+        ],
+        [
+          116,
+          144,
+          50
+        ],
+        [
+          145,
+          155,
+          43
+        ]
+      ],
+      "color": "#62C6EE",
+      "width": 1.7,
+      "glow": 5,
+      "end_color": "#AEE9FF"
+    },
+    {
+      "id": "satellite.gateway.uplink-1",
+      "source": "satellite.gateway.deck.top",
+      "target": "tier-stack.bus.deck.top",
+      "parent": "tier-stack",
+      "points": [
+        [
+          233.46108659943275,
+          256.20985568948225,
+          21
+        ],
+        [
+          239.46108659943275,
+          263.20985568948225,
+          22
+        ],
+        [
+          116,
+          263.20985568948225,
+          57
+        ],
+        [
+          116,
+          151,
+          57
+        ],
+        [
+          145,
+          162,
+          43
+        ]
+      ],
+      "color": "#62C6EE",
+      "width": 1.7,
+      "glow": 5,
+      "end_color": "#AEE9FF"
     }
   ],
   "camera": {

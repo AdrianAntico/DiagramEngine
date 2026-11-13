@@ -50,7 +50,7 @@ def hud_instruments(rows):
                                   scales=[PolarScaleParams(**s) for s in fixture["scales"]],
                                   readings=[PolarReadingParams(**r) for r in fixture["readings"]],
                                   placements=placements)
-    return retained, instrument
+    return retained + fixture["bezel"], instrument
 
 
 def spatial_stack(filename):
@@ -87,35 +87,44 @@ def build(name, scene):
         rows, hud = hud_instruments(rows)
         parts.append(hud)
     if name == "neon":
+        rows = [row for row in rows if not row["id"].startswith("fabric.deck.")]
         equipment = runpy.run_path(str(Path(__file__).with_name("projected-equipment.py")))
-        components["blocks"], hardware = equipment["projected_hardware"](components["blocks"], branches=name == "neon")
+        hardware, camera = equipment["projected_hardware"](components.pop("blocks"), branches=True)
         parts.append(hardware)
     if name == "isometric":
         components = {}
-        omitted = ("security.readout", "compute.readout", "gateway.readout", "cache.readout", "annotation.")
+        omitted = ("security.readout", "compute.readout", "gateway.readout", "cache.readout", "annotation.", "layer.fabric.")
         rows = [row for row in rows if not row["id"].startswith(omitted) and not row["id"].endswith(".placard")
-                and not row["id"].startswith(("cable.", "streak."))]
+                and not row["id"].startswith(("cable.", "streak."))
+                and row["id"] not in {"firewall", "store", "compute", "logs", "cache", "gateway"}]
         spatial, camera, routes = spatial_stack("reference-isometric-stack.json")
         parts.append(ProjectScene(spatial, camera, routes=routes))
     if name == "holographic":
         spatial, camera, routes = spatial_stack("reference-photon-fabric.json")
         parts.append(ProjectScene(spatial, camera, routes=routes))
         components.pop("blocks", None)
+        components.pop("bundles", None)
+        bands = ("ingest.spine.", "release.spine.", "review.lower.", "input.upper.")
+        rows = [row for row in rows if not row["id"].startswith(bands)]
     parts.extend(builders[kind](**params) for kind, rows in components.items() for params in rows)
+    satellites = {"firewall", "store", "compute", "logs", "cache", "gateway"}
+    def endpoint(id):
+        return f"satellite.{id}.deck.top" if name == "isometric" and id in satellites else id
+
     return Diagram(
         nodes=[
             source_node(row)
             for row in rows
         ] + [node for part in parts for node in part['nodes']],
         edges=[
-            Edge(row["id"], row["source"], row["target"],
+            Edge(row["id"], endpoint(row["source"]), endpoint(row["target"]),
                  EdgeParams=EdgeParams(**row["geometry"]),
                  EdgeStyleParams=EdgeStyleParams(**row["style"]))
             for row in scene["edges"]
         ] + [edge for part in parts for edge in part['edges']],
         id=name,
         title=scene["title"],
-        metadata={"projectionCamera": json.loads(json.dumps(asdict(camera)))} if name in ("isometric", "holographic") else {},
+        metadata={"projectionCamera": json.loads(json.dumps(asdict(camera)))} if name != "hud" else {},
         ThemeParams=ThemeParams(mode=scene["mode"], font_family="Bahnschrift,Arial,sans-serif"),
         EditorParams=EditorParams(height=740, grid_visible=False, minimap=False),
     )
