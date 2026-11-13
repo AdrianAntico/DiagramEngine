@@ -61,13 +61,16 @@ def build_models():
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--filter", action="store_true", help="Filter the table when a stage is selected")
     parser.add_argument("--reopen", action="store_true", help="Render the previously saved native models")
     args = parser.parse_args()
     target = args.directory.resolve()
     target.mkdir(parents=True, exist_ok=True)
     engines = {"diagram": de, "plot": pe, "table": ta, "notes": te}
     files = {kind: target / f"{kind}.json" for kind in engines}
+    manifest = target / "composition.json"
     if args.reopen:
+        composition = de.Open(manifest)
         models = {kind: engine.Open(files[kind]) for kind, engine in engines.items()}
     else:
         if any(path.exists() for path in files.values()):
@@ -75,17 +78,26 @@ def main():
         models = build_models()
         for kind, engine in engines.items():
             engine.Save(models[kind], files[kind])
-    pe.Export(models["plot"], target / "plot.html", overwrite=True)
-    ta.Export(models["table"], target / "table.html")
-    te.Export(models["notes"], target / "notes.html")
-    parts = [
-        f'<section class="panel" data-anchor="{anchor}"><h2>{title}</h2>'
-        f'<iframe data-component="{kind}" src="{kind}.html" title="{title}"></iframe></section>'
-        for kind, (anchor, title) in PANELS.items()
-    ]
-    template = Path(__file__).with_suffix(".html").read_text(encoding="utf-8")
-    html = template.replace("<!-- DIAGRAM -->", str(de.Render(models["diagram"], mode="reader")))
-    (target / "index.html").write_text(html.replace("<!-- PANELS -->", "\n".join(parts)), encoding="utf-8")
+    if not args.reopen:
+        composition = de.Composition(
+            models["diagram"],
+            [de.ComponentParams(kind, anchor, kind if kind != "notes" else "text",
+                                f"{kind}.html", title, height=185 if kind == "notes" else 315,
+                                key_column="stage" if kind == "table" else None,
+                                filter_on_selection=args.filter and kind == "table")
+             for kind, (anchor, title) in PANELS.items()],
+            [de.SelectionBinding(stage, stage) for stage, _ in STAGES],
+            de.CompositionParams(min_width=945),
+        )
+        de.Save(composition, manifest)
+    artifacts = [target / name for name in ("plot.html", "table.html", "notes.html")]
+    if not artifacts[0].exists():
+        pe.Export(models["plot"], artifacts[0])
+    if not artifacts[1].exists():
+        ta.Export(models["table"], artifacts[1])
+    if not artifacts[2].exists():
+        te.Export(models["notes"], artifacts[2])
+    de.Export(composition, target / "index.html", mode="reader")
 
 
 if __name__ == "__main__":

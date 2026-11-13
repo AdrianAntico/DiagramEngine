@@ -425,6 +425,7 @@ Open <- function(source) {
   if(!is.character(source)||length(source)!=1L||!file.exists(source)).de_fail("Open requires a native value or existing file")
   source <- .de_read_native(source)
  }
+ if(identical(source$format,"DiagramEngineComposition"))return(.de_open_composition(source))
  if(identical(source$format,"DiagramEngineDocument")){
   if(length(source)!=4L||!setequal(names(source),c("format","version","title","pages"))||
      !is.numeric(source$version)||length(source$version)!=1L||is.na(source$version)||source$version!=1)
@@ -449,6 +450,7 @@ Open <- function(source) {
 }
 Code <- function(document,language="r",mode="concise") {
  d <- Open(document)
+ if(identical(d$format,"DiagramEngineComposition")).de_fail("Use Save for compositions and Code for the contained diagram")
  if(!is.character(language)||length(language)!=1L||!language %in% c("r","python")).de_fail("Code language is r or python")
  if(!is.character(mode)||length(mode)!=1L||!mode %in% c("concise","complete")).de_fail("Code mode is concise or complete")
  if(identical(d$format,"DiagramEngineDocument")){
@@ -503,13 +505,20 @@ Assets <- function(){
 Render <- function(document,assets=TRUE,mode="author"){
  if(!is.character(mode)||length(mode)!=1L||is.na(mode)||!mode %in% c("author","reader")).de_fail("mode must be author or reader")
  if(!is.logical(assets)||length(assets)!=1L||is.na(assets)).de_fail("assets must be boolean")
- .de_render_native(Open(document),assets,mode)
+ value <- Open(document)
+ if(identical(value$format,"DiagramEngineComposition"))return(.de_render_composition(value,assets,mode))
+ .de_render_native(value,assets,mode)
 }
 Export <- function(document,path,format=NULL,mode="author",node="node",timeout=60,PptxFrameParams=NULL,SlideExportParams=NULL) {
  if(!is.character(mode)||length(mode)!=1L||is.na(mode)||!mode %in% c("author","reader")).de_fail("mode must be author or reader")
  d <- Open(document);if(is.null(format))format <- tolower(tools::file_ext(path))
  if(mode!="author"&&format!="html").de_fail("mode applies only to HTML presentation; native/code exports preserve the canonical document")
  if(format=="json")return(Save(d,path))
+ if(identical(d$format,"DiagramEngineComposition")){
+  if(format!="html").de_fail("Analytical compositions export HTML or JSON. Export the contained diagram separately for static or editable output")
+  writeLines(enc2utf8(paste0('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Analytical composition</title><body>',Render(d,mode=mode),'</body></html>')),path,useBytes=TRUE)
+  return(invisible(path))
+ }
  if(identical(d$format,"DiagramEngineDocument")){
   if(format=="pptx"){
    if(!is.null(PptxFrameParams)||!is.null(SlideExportParams))
@@ -526,7 +535,7 @@ Export <- function(document,path,format=NULL,mode="author",node="node",timeout=6
  else .de_fail("Export format is json, html, pptx, svg, python or r; PNG is a browser operation")
  writeLines(enc2utf8(raw),path,useBytes=TRUE);invisible(path)
 }
-Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"PptxFrameParams","SlideExportParams","SlideTargetParams","Node","Edge","Diagram","DiagramDocument","Update","Rename","Inspect","Save","Open","Code","Render","Assets","Export","Align","Arrange","InsertStep","ResizeNode","ReplaceShape","ReorderStep","MoveStep","MoveSection","Template","RadialInstrument","PolarPlacement","PolarReadingParams","PolarScaleParams","IsometricBlock","ProjectScene","ProjectionEmitterParams","ProjectionLightParams","ProjectionMaterialParams","ProjectionShadowParams","ProjectionParams","SpatialPart","SurfaceParams","EquipmentParams","CircuitParams","InstrumentParams","SurfacePort","SurfaceWaypoint","ProjectedRoute","SignalBundle","CopySection","PasteSection","RemoveStep","AddToSlide","Import","ValidateBpmn");if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
+Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"PptxFrameParams","SlideExportParams","SlideTargetParams","Node","Edge","Diagram","DiagramDocument","ComponentParams","SelectionBinding","CompositionParams","Composition","UpdateComponent","Update","Rename","Inspect","Save","Open","Code","Render","Assets","Export","Align","Arrange","InsertStep","ResizeNode","ReplaceShape","ReorderStep","MoveStep","MoveSection","Template","RadialInstrument","PolarPlacement","PolarReadingParams","PolarScaleParams","IsometricBlock","ProjectScene","ProjectionEmitterParams","ProjectionLightParams","ProjectionMaterialParams","ProjectionShadowParams","ProjectionParams","SpatialPart","SurfaceParams","EquipmentParams","CircuitParams","InstrumentParams","SurfacePort","SurfaceWaypoint","ProjectedRoute","SignalBundle","CopySection","PasteSection","RemoveStep","AddToSlide","Import","ValidateBpmn");if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
 
 # One compiler for host layout and external formats; no second model or shell evaluation.
 .de_kernel <- function(request,node="node",timeout=60) {

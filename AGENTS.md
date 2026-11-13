@@ -21,3 +21,5 @@ Do not modify other ecosystem packages. Tests live in tests; keep temporary inst
 5.2 browser Layout(ids=null,fixed=[]) explicitly arranges siblings around preserved sibling anchors; ordinary Save/Open never arranges. Routing() is read-only bounded orthogonal obstacle diagnostics, not a universal collision certificate. See docs/GRAPH-AUTHORING.md.
 
 6.0 technical content, compound Arrange, bounded foreign interchange and optional stateless MCP reuse this same model. Await browser Layout for ELK; no timers or second state store. Native version 4 adds literal NodeContentParams, with additive version-3 opening. See docs/TECHNICAL-DIAGRAMMING.md for exact import, solver, semantic and persistence limits.
+
+Use Composition with ComponentParams and SelectionBinding to host trusted owner-exported analytical artifacts. Use UpdateComponent for targeted panel changes. Save the native owner files and the composition manifest, then export HTML beside the trusted artifacts. See docs/ANALYTICAL-COMPOSITION.md.

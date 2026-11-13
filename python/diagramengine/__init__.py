@@ -463,6 +463,8 @@ def DiagramDocument(pages, title="Untitled document"):
 
 def Open(source):
     value = source if type(source) is dict else _read_native(source)
+    if type(value) is dict and value.get("format") == "DiagramEngineComposition":
+        return _open_composition(value)
     if type(value) is dict and value.get("format") == "DiagramEngineDocument":
         if set(value) != {"format", "version", "title", "pages"} or type(value["version"]) is not int or value["version"] != 1:
             _fail("Unsupported DiagramEngine document")
@@ -483,6 +485,7 @@ def _literal(v,language):
 def Code(document,language='python',mode='concise'):
     """Generate executable public constructors; concise omits equal defaults, complete lists all fields."""
     d=Open(document)
+    if d["format"]=="DiagramEngineComposition":_fail("Use Save for compositions and Code for the contained diagram")
     if language not in ('python','r'):_fail('Code language is python or r')
     if mode not in ('concise','complete'):_fail('Code mode is concise or complete')
     if d['format']=='DiagramEngineDocument':
@@ -572,7 +575,9 @@ def Render(document,assets=True,mode="author"):
     """Embed the same document in author or non-editing reader presentation."""
     if mode not in ("author","reader"):_fail("mode must be author or reader")
     if type(assets) is not bool:_fail('assets must be boolean')
-    return _render_native(Open(document),assets,mode)
+    value=Open(document)
+    if value["format"]=="DiagramEngineComposition":return _render_composition(value,assets,mode)
+    return _render_native(value,assets,mode)
 
 def Export(document,path,format=None,mode="author",node="node",timeout=60,PptxFrameParams=None,SlideExportParams=None):
     """Export json, html, pptx, python/r, mermaid/mmd, dot, drawio/xml or bpmn.
@@ -585,6 +590,10 @@ def Export(document,path,format=None,mode="author",node="node",timeout=60,PptxFr
     d=Open(document);fmt=format or Path(path).suffix.lower().lstrip('.')
     if mode!='author' and fmt!='html':_fail('mode applies only to HTML presentation; native/code exports preserve the canonical document')
     if fmt=='json':return Save(d,path)
+    if d['format']=='DiagramEngineComposition':
+        if fmt!='html':_fail('Analytical compositions export HTML or JSON. Export the contained diagram separately for static or editable output')
+        Path(path).write_text('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Analytical composition</title><body>'+str(Render(d,mode=mode))+'</body></html>',encoding='utf8')
+        return str(path)
     if d['format']=='DiagramEngineDocument':
         if fmt=='pptx':
             if PptxFrameParams is not None or SlideExportParams is not None:
@@ -827,14 +836,17 @@ def __getattr__(name):
         return AddToSlide
     raise AttributeError(name)
 
+from .composition import ComponentParams, SelectionBinding, CompositionParams, Composition, UpdateComponent, _open_composition, _render_composition
+
+
 def Discover(operation=None):
     if 'AddToSlide' not in globals():
         from .slides import AddToSlide
         globals()['AddToSlide'] = AddToSlide
-    names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn']
+    names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','ComponentParams','SelectionBinding','CompositionParams','Composition','UpdateComponent','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn']
     if operation is not None and operation not in names:_fail('Unknown public operation')
     return {n:str(inspect.signature(globals()[n])) for n in names if operation is None or n==operation}
-__all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','Discover']
+__all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','ComponentParams','SelectionBinding','CompositionParams','Composition','UpdateComponent','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','Discover']
 
 # Semantic kinds add explicit, bounded structural meaning; no workflow execution.
 def _semantic_node(n):

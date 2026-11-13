@@ -471,7 +471,10 @@ SVG/PNG use the existing browser routing implementation. Host Export writes JSON
 
 ## Interactive analytical board
 
-The [record pipeline example](examples/analytical-board.py) positions an interactive PlotEngine chart, TableEngine grid, and TextEngine note in a DiagramEngine reader. Select a stage in the diagram, chart, or table to follow it across the board. Each engine saves and reopens its own model. See the [composition contract and run commands](docs/CONTRACT.md#analytical-composition-example).
+Use `Composition()` to place a live PlotEngine chart, TableEngine grid, or TextEngine note against a diagram node.
+`SelectionBinding()` connects explicit keys across panels. Save the composition manifest and each owner's native model.
+
+[Python board](examples/analytical-board.py) | [R board](examples/analytical-board.R) | [Composition API and export policies](docs/ANALYTICAL-COMPOSITION.md)
 
 ## Editable PowerPoint
 

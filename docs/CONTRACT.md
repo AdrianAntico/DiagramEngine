@@ -112,13 +112,6 @@ Full Fit may complete asynchronously. A superseding fit, manual camera move, nat
 Native version 6 adds ordered EdgeParams.waypoints pairs. Open upgrades version 5 by supplying an empty array for each connector. The values remain part of the native edge record across Code, Save, Open and undo. Automatic bends and curve controls are derived geometry. Copying to another canvas translates waypoints by the same offset as the copied root shapes. Step rewiring refuses ambiguous connectors with authored points. Native node identities, port attachments, captions and arrows remain independent fields.
 
 
-## Analytical composition example
+## Analytical composition
 
-The [record pipeline example](../examples/analytical-board.py) positions installed PlotEngine, TableEngine, and TextEngine output against named DiagramEngine nodes in a browser host. The example requires those packages and Polars separately. Serve its output from a trusted local HTTP origin so its same-origin adapter can access the component APIs.
-
-```sh
-python examples/analytical-board.py path/to/board
-python -m http.server --bind 127.0.0.1 --directory path/to/board
-```
-
-Run the example with `--reopen` to rebuild the page from the four native archives. Stage IDs coordinate highlighting, row selection, and DiagramEngine selection. Each package retains its own data and model. The host owns transient browser selection and the placement of component frames, including their stacked placement on phones. The example uses a single bar series and a string key in the table. Its browser wiring is sample code for those installed package contracts. Native diagram exports carry the diagram, and the interactive children are delivered with the HTML board.
+See [the analytical composition contract](ANALYTICAL-COMPOSITION.md) for the R/Python constructors, browser component lifecycle, artifact policies, and report handoff.

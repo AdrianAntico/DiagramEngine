@@ -1,0 +1,284 @@
+<section class="de-composition" data-de-composition>
+<style>
+.de-composition { position: relative; min-width: 0; color: #183442; font: 16px system-ui, sans-serif }
+.de-composition > .de-composition-status { min-height: 1.4em; margin: 0 0 8px }
+.de-composition > .de-composition-board { position: relative; min-width: 0 }
+.de-composition .de-composition-panels { display: grid; gap: 12px; padding: 10px 0 }
+.de-composition .de-composition-panel { box-sizing: border-box; min-width: 0; display: flex;
+  flex-direction: column; border: 1px solid #b4c8dc; background: white;
+  border-radius: 10px; overflow: hidden; }
+.de-composition .de-composition-panel h2 { margin: 0; padding: 8px 12px;
+  font-size: 0.9rem; color: #183442; background: #e7eef9 }
+.de-composition .de-composition-panel iframe { border: 0; width: 100%; flex: 1; min-height: 0 }
+.de-composition .de-composition-panel iframe:focus-visible { outline: 3px solid #1476a0; outline-offset: -3px }
+.de-composition .de-composition-board[data-placement=anchored] .de-composition-panel { position: absolute; z-index: 5 }
+.de-composition .de-composition-board[data-placement=anchored] .de-composition-panels { padding: 0 }
+.de-composition .de-composition-board[data-compact] .de-app { max-height: 280px }
+.de-composition .de-composition-board[data-compact] [data-de-composition-anchor] { visibility: hidden }
+</style>
+<p class="de-composition-status" role="status">Select a linked item to inspect it across the composition.</p>
+<div class="de-composition-board">
+<!-- DIAGRAM -->
+<div class="de-composition-panels"></div>
+</div>
+<script type="application/json" data-de-composition-value><!-- MANIFEST --></script>
+<script>
+(() => {
+  const host = document.currentScript.closest("[data-de-composition]");
+  const board = host.querySelector(".de-composition-board");
+  const root = board.querySelector("[data-de-mount]");
+  const status = host.querySelector(".de-composition-status");
+  const region = board.querySelector(".de-composition-panels");
+  const manifest = JSON.parse(host.querySelector("[data-de-composition-value]").textContent);
+  const keys = new Map(manifest.bindings.map(link => [link.key, link.node]));
+  const nodes = new Map(manifest.bindings.map(link => [link.node, link.key]));
+  const panels = new Map();
+  const owns = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+  const path = value => typeof value === "string" &&
+    /^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+[.]html$/.test(value);
+  let selection = null, scheduled = null, stopped = false, compact = null, syncing = false;
+
+  function say(message) { status.textContent = message; }
+
+  function safeSource(url) {
+    if (!path(url)) throw Error("Invalid component artifact path");
+    const parsed = new URL(url, document.baseURI);
+    if (parsed.origin !== location.origin || !/^https?:$/.test(parsed.protocol))
+      throw Error("Composition requires trusted artifacts on the same HTTP origin");
+    return parsed.href;
+  }
+
+  function schedulePlacement() {
+    if (scheduled !== null || stopped) return;
+    scheduled = requestAnimationFrame(() => {
+      scheduled = null;
+      if (!root.diagramEngine?.flow) return;
+      const area = board.getBoundingClientRect();
+      const nextCompact = area.width < manifest.options.min_width;
+      if (compact !== nextCompact) {
+        compact = nextCompact;
+        board.toggleAttribute("data-compact", compact);
+        if (compact && keys.size) root.diagramEngine.Fit([...keys.values()]);
+        else if (!compact) root.diagramEngine.Home();
+      }
+      const canvas = root.querySelector(".de-canvas")?.getBoundingClientRect();
+      const anchors = new Map([...root.querySelectorAll("[data-de-node]")].map(
+        node => [JSON.parse(node.dataset.deNode), node]
+      ));
+      const boxes = [...panels.values()].map(panel => {
+        const anchor = anchors.get(panel.spec.node);
+        anchor?.setAttribute("data-de-composition-anchor", "");
+        return anchor?.getBoundingClientRect();
+      });
+      const anchored = !compact && canvas && boxes.every(box =>
+        box && box.width >= 180 && box.height >= 100 &&
+        box.left >= canvas.left - 1 && box.right <= canvas.right + 1 &&
+        box.top >= canvas.top - 1 && box.bottom <= canvas.bottom + 1
+      );
+      board.dataset.placement = anchored ? "anchored" : "stacked";
+      [...panels.values()].forEach((panel, index) => {
+        const box = boxes[index];
+        Object.assign(panel.element.style, anchored ? {
+          left: (box.left - area.left) + "px", top: (box.top - area.top) + "px",
+          width: box.width + "px", height: box.height + "px",
+        } : {left: "", top: "", width: "", height: panel.spec.height + "px"});
+      });
+    });
+  }
+
+  function synchronize(panel, key) {
+    const spec = panel.spec;
+    if (panel.chart) {
+      const data = panel.chart.getModel().getSeriesByIndex(spec.series)?.getData();
+      panel.chart.dispatchAction({type: "downplay", seriesIndex: spec.series});
+      if (key !== null && data) {
+        const indices = [];
+        for (let i = 0; i < data.count(); i++) {
+          if (data.getName(i) === key) indices.push(data.getRawIndex(i));
+        }
+        if (indices.length) panel.chart.dispatchAction(
+          {type: "highlight", seriesIndex: spec.series, dataIndex: indices}
+        );
+      }
+    }
+    if (panel.grid && panel.field) {
+      if (spec.filter_on_selection) {
+        const model = panel.grid.getFilterModel();
+        if (key !== null) {
+          if (panel.previousFilter === undefined) panel.previousFilter = model[panel.columnId] ?? null;
+          model[panel.columnId] = {filterType: "text", type: "equals", filter: key};
+          panel.grid.setFilterModel(model);
+        } else if (panel.previousFilter !== undefined) {
+          if (panel.previousFilter === null) delete model[panel.columnId];
+          else model[panel.columnId] = panel.previousFilter;
+          panel.previousFilter = undefined;
+          panel.grid.setFilterModel(model);
+        }
+      }
+      panel.grid.deselectAll("api");
+      if (key !== null) {
+        let match;
+        panel.grid.forEachNode(row => {
+          if (row.data?.[panel.field]?.t === key && !match) match = row;
+        });
+        match?.setSelected(true, false, "api");
+      }
+    }
+  }
+
+  function select(key, origin = null) {
+    if (key !== null && !keys.has(key)) throw Error("Unknown composition selection key");
+    if (stopped || key === selection || syncing) return;
+    syncing = true;
+    selection = key;
+    try {
+      if (origin !== root) root.diagramEngine.Select(key === null ? [] : [keys.get(key)]);
+      panels.forEach(panel => { if (origin !== panel || panel.spec.filter_on_selection) synchronize(panel, key); });
+      const label = [...root.querySelectorAll("[data-de-node]")].find(
+        node => JSON.parse(node.dataset.deNode) === keys.get(key)
+      )?.getAttribute("aria-label");
+      say(key === null ? "Selection cleared." : "Selected: " + (label || key));
+    } finally { syncing = false; }
+  }
+
+  function connect(panel) {
+    if (stopped) return;
+    panel.disconnect?.();
+    panel.disconnect = null;
+    panel.chart = panel.grid = panel.field = null;
+    panel.previousFilter = undefined;
+    try {
+      const child = panel.frame.contentWindow;
+      if (!child || child.location.href === "about:blank") return;
+      const expected = safeSource(panel.spec.source);
+      if (child.location.href !== expected && child.location.href !== expected + "/")
+        throw Error("Unexpected component document");
+      const spec = panel.spec;
+      if (spec.kind === "plot") {
+        const plots = child.document.querySelectorAll("[data-vi-renderer]");
+        if (plots.length !== 1) throw Error("Expected one PlotEngine chart");
+        panel.chart = child.PlotEngine?.getChart(plots[0].id);
+        if (!panel.chart?.getModel().getSeriesByIndex(spec.series))
+          throw Error("PlotEngine chart or series is unavailable");
+        const click = event => {
+          if (event.seriesIndex === spec.series && keys.has(event.name)) select(event.name);
+        };
+        panel.chart.on("click", click);
+        panel.disconnect = () => panel.chart.off("click", click);
+      } else if (spec.kind === "table") {
+        panel.grid = child.TableEngineGrid?.api(spec.table_id);
+        if (!panel.grid) throw Error("TableEngine grid is unavailable");
+        if (spec.key_column !== null) {
+          const columns = panel.grid.getColumnDefs().filter(column => column.headerName === spec.key_column);
+          if (columns.length !== 1 || !columns[0].field) throw Error("Expected one TableEngine key column");
+          panel.field = columns[0].field;
+          panel.columnId = columns[0].colId || panel.field;
+          const click = event => {
+            const key = event.node.data?.[panel.field]?.t;
+            if (keys.has(key)) select(key, panel);
+          };
+          const keyboard = event => {
+            if (event.source !== "api" && event.node.isSelected()) click(event);
+          };
+          panel.grid.addEventListener("rowClicked", click);
+          panel.grid.addEventListener("rowSelected", keyboard);
+          panel.disconnect = () => {
+            panel.grid.removeEventListener("rowClicked", click);
+            panel.grid.removeEventListener("rowSelected", keyboard);
+          };
+        }
+      }
+      synchronize(panel, selection);
+      panel.element.dataset.status = "ready";
+    } catch (error) {
+      panel.element.dataset.status = "unavailable";
+      say(panel.spec.title + ": " + error.message);
+    }
+  }
+
+  function mount(spec) {
+    const element = document.createElement("section");
+    element.className = "de-composition-panel";
+    element.dataset.component = spec.id;
+    element.dataset.status = "loading";
+    const title = document.createElement("h2");
+    const frame = document.createElement("iframe");
+    title.textContent = frame.title = spec.title;
+    element.append(title, frame);
+    const panel = {spec, element, title, frame};
+    panels.set(spec.id, panel);
+    frame.addEventListener("load", () => connect(panel));
+    try { frame.src = safeSource(spec.source); }
+    catch (error) {
+      element.dataset.status = "unavailable";
+      say(spec.title + ": " + error.message);
+    }
+    region.append(element);
+  }
+
+  function onSelection(event) {
+    if (syncing || event.target !== root) return;
+    const selected = event.detail.nodes;
+    if (!selected.length) select(null, root);
+    else if (selected.length === 1 && nodes.has(selected[0])) select(nodes.get(selected[0]), root);
+  }
+
+  const size = new ResizeObserver(schedulePlacement);
+  const geometry = new MutationObserver(schedulePlacement);
+  root.addEventListener("diagramengine:selection", onSelection);
+  size.observe(board);
+  geometry.observe(root, {childList: true, subtree: true, attributes: true, attributeFilter: ["style"]});
+  manifest.components.forEach(mount);
+  schedulePlacement();
+  if (manifest.options.initial_selection !== null) {
+    requestAnimationFrame(() => { if (!stopped) select(manifest.options.initial_selection); });
+  }
+
+  host.diagramComposition = Object.freeze({
+    Inspect: () => ({
+      selection, placement: board.dataset.placement,
+      components: [...panels.values()].map(panel => ({...panel.spec, status: panel.element.dataset.status})),
+    }),
+    Select: key => select(key),
+    Save: () => ({
+      format: "DiagramEngineComposition", version: 1, diagram: root.diagramEngine.Save(),
+      components: [...panels.values()].map(panel => ({...panel.spec})),
+      bindings: manifest.bindings.map(binding => ({...binding})),
+      options: {...manifest.options, initial_selection: selection},
+    }),
+    UpdateComponent(id, changes) {
+      const panel = panels.get(id);
+      if (stopped || !panel || !changes || Object.keys(changes).some(key =>
+        !["source", "title", "height"].includes(key))) throw Error("Invalid component update");
+      const spec = {...panel.spec, ...changes};
+      const url = safeSource(spec.source);
+      if (typeof spec.title !== "string" || !spec.title.trim() ||
+          !Number.isInteger(spec.height) || spec.height < 100 || spec.height > 1600)
+        throw Error("Invalid component title or height");
+      panel.title.textContent = panel.frame.title = spec.title;
+      if (owns(changes, "source") && spec.source !== panel.spec.source) {
+        panel.disconnect?.();
+        panel.disconnect = panel.chart = panel.grid = panel.field = null;
+        panel.element.dataset.status = "loading";
+        panel.frame.src = url;
+      }
+      panel.spec = spec;
+      schedulePlacement();
+    },
+    Destroy() {
+      if (stopped) return;
+      stopped = true;
+      if (scheduled !== null) cancelAnimationFrame(scheduled);
+      size.disconnect();
+      geometry.disconnect();
+      root.removeEventListener("diagramengine:selection", onSelection);
+      panels.forEach(panel => panel.disconnect?.());
+      panels.clear();
+      region.replaceChildren();
+      root.diagramEngine.Destroy();
+      delete host.diagramComposition;
+    },
+  });
+})();
+</script>
+</section>

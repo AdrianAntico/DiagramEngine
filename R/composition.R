@@ -1,36 +1,156 @@
-# The shared kernel returns ordinary nodes and edges for direct use in Diagram.
-PolarPlacement <- function(node,radius,angle,tangent=FALSE){
- structure(list(node=node,radius=radius,angle=angle,tangent=tangent),class="PolarPlacement")
+#' Place an owner-rendered analytical artifact against a diagram node
+#' @export
+ComponentParams <- function(id, node, kind, source, title, height=300L,
+                            table_id="te-grid", key_column=NULL, series=0L, filter_on_selection=FALSE) {
+ list(id=id, node=node, kind=kind, source=source, title=title, height=height,
+      table_id=table_id, key_column=key_column, series=series, filter_on_selection=filter_on_selection)
 }
-PolarScaleParams <- function(id,radius,start=0,sweep=360,divisions=60,major_every=5,tick_length=.04,
-                             color="#A2D9C9",labels=character(),label_radius=.87,font_size=10,arc=TRUE,arc_caption=""){
- structure(list(id=id,radius=radius,start=start,sweep=sweep,divisions=divisions,major_every=major_every,
-  tick_length=tick_length,color=color,labels=as.list(labels),label_radius=label_radius,font_size=font_size,arc=arc,arc_caption=arc_caption),
-  class="PolarScaleParams")
+
+#' @rdname ComponentParams
+#' @export
+SelectionBinding <- function(key, node) list(key=key, node=node)
+
+#' @rdname ComponentParams
+#' @export
+CompositionParams <- function(min_width=980L, initial_selection=NULL) {
+ list(min_width=min_width, initial_selection=initial_selection)
 }
-PolarReadingParams <- function(id,value,radius,thickness=.04,start=-120,sweep=240,domain=c(0,1),color="#75DBC1",caption=""){
- structure(list(id=id,value=value,radius=radius,thickness=thickness,start=start,sweep=sweep,domain=as.list(domain),
-  color=color,caption=caption),class="PolarReadingParams")
+
+.de_component_record <- function(value, fields, label) {
+ if (!is.list(value) || length(value)!=length(fields) || !setequal(names(value), fields))
+  .de_fail(paste("Invalid", label))
+ value[fields]
 }
-RadialInstrument <- function(id,x,y,diameter=360,segments=24,rings=3,gap=2,start=0,inner=.35,
-                             colors=c('#3D897F','#72BBA9','#ADDCC9'),border='#427970',
-                             glow=0,z_index=0,node='node',timeout=60,scales=list(),readings=list(),placements=list()){
- typed <- function(values,type){
-  if(!is.list(values)||!all(vapply(values,inherits,logical(1),type))) .de_fail(paste("Expected",type))
-  lapply(values,unclass)
+
+.de_composition_text <- function(value, label) {
+ if (!is.character(value) || length(value)!=1L || is.na(value) || !nzchar(trimws(value)))
+  .de_fail(paste(label, "must be a nonempty string"))
+}
+
+.de_composition_integer <- function(value, minimum, maximum, label) {
+ if (!is.numeric(value) || length(value)!=1L || !is.finite(value) ||
+     value!=trunc(value) || value<minimum || value>maximum)
+  .de_fail(sprintf("%s must be an integer from %d to %d", label, minimum, maximum))
+ as.integer(value)
+}
+
+#' Compose a single diagram with native analytical artifacts
+#' @rdname ComponentParams
+#' @export
+Composition <- function(diagram, components, bindings=list(), CompositionParams=NULL) {
+ .de_compose(diagram, components, bindings, CompositionParams)
+}
+
+.de_compose <- function(diagram, components, bindings, options) {
+ document <- Open(diagram)
+ if (!identical(document$format,"DiagramEngine")) .de_fail("Composition requires one diagram")
+ node_ids <- vapply(document$nodes, function(node) .de_key(node$id), character(1))
+ if (is.null(options)) options <- CompositionParams()
+ options <- .de_component_record(options, names(CompositionParams()), "CompositionParams")
+ options$min_width <- .de_composition_integer(options$min_width, 320L, 4096L, "min_width")
+ if (!is.list(components) || !is.null(names(components)) || !length(components))
+  .de_fail("Composition requires at least one ComponentParams")
+ if (!is.list(bindings) || !is.null(names(bindings)))
+  .de_fail("bindings must be a list of SelectionBinding values")
+ owners <- c(plot="PlotEngine", table="TableEngine", text="TextEngine")
+ component_ids <- anchors <- character()
+ fields <- names(ComponentParams("", "", "", "", ""))
+ panels <- lapply(components, function(value) {
+  supplied_owner <- "owner" %in% names(value)
+  owner <- value$owner
+  if (supplied_owner) {
+   if (!is.character(owner) || length(owner)!=1L || is.na(owner))
+    .de_fail("Component owner does not match its kind")
+   value$owner <- NULL
+  }
+  panel <- .de_component_record(value, fields, "ComponentParams")
+  .de_id(panel$id)
+  .de_id(panel$node)
+  if (!is.character(panel$id) || panel$id %in% component_ids)
+   .de_fail("Component IDs must be distinct strings")
+  anchor <- .de_key(panel$node)
+  if (!anchor %in% node_ids || anchor %in% anchors)
+   .de_fail("Each component needs a distinct existing anchor node")
+  if (!is.character(panel$kind) || length(panel$kind)!=1L || !panel$kind %in% names(owners))
+   .de_fail("Component kind must be plot, table or text")
+  if (supplied_owner && !identical(owner, owners[[panel$kind]]))
+   .de_fail("Component owner does not match its kind")
+  .de_composition_text(panel$source, "Component source")
+  if (!grepl("^(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+[.]html\\z", panel$source, perl=TRUE))
+   .de_fail("Component source must be a relative .html artifact path")
+  .de_composition_text(panel$title, "Component title")
+  panel$height <- .de_composition_integer(panel$height, 100L, 1600L, "Component height")
+  panel$series <- .de_composition_integer(panel$series, 0L, 255L, "Plot series")
+  .de_composition_text(panel$table_id, "TableEngine grid ID")
+  if (!grepl("^[A-Za-z][A-Za-z0-9_-]{0,63}\\z", panel$table_id, perl=TRUE))
+   .de_fail("Invalid TableEngine grid ID")
+  if (!is.null(panel$key_column)) {
+   if (panel$kind!="table") .de_fail("key_column applies only to a table")
+   .de_composition_text(panel$key_column, "Table key column")
+  }
+  if (!is.logical(panel$filter_on_selection) || length(panel$filter_on_selection)!=1L ||
+      is.na(panel$filter_on_selection) || (panel$filter_on_selection && is.null(panel$key_column)))
+   .de_fail("filter_on_selection requires a linked table key column")
+  if ((panel$kind!="plot" && panel$series!=0L) ||
+      (panel$kind!="table" && panel$table_id!="te-grid"))
+   .de_fail("Component-specific options do not match the component kind")
+  component_ids <<- c(component_ids, panel$id)
+  anchors <<- c(anchors, anchor)
+  panel$owner <- owners[[panel$kind]]
+  panel
+ })
+ keys <- linked_nodes <- character()
+ links <- lapply(bindings, function(value) {
+  binding <- .de_component_record(value, c("key","node"), "SelectionBinding")
+  .de_composition_text(binding$key, "Selection key")
+  .de_id(binding$node)
+  node <- .de_key(binding$node)
+  if (binding$key %in% keys || node %in% linked_nodes || node %in% anchors || !node %in% node_ids)
+   .de_fail("Selection bindings require distinct keys and distinct existing non-panel nodes")
+  keys <<- c(keys, binding$key)
+  linked_nodes <<- c(linked_nodes, node)
+  binding
+ })
+ if (!is.null(options$initial_selection)) {
+  .de_composition_text(options$initial_selection, "Initial selection")
+  if (!options$initial_selection %in% keys) .de_fail("Initial selection is not a declared key")
  }
- .de_kernel(list(operation='radialInstrument',id=id,x=x,y=y,diameter=diameter,segments=segments,
-                 rings=rings,gap=gap,start=start,inner=inner,colors=as.list(colors),border=border,
-                 glow=glow,z_index=z_index,scales=typed(scales,"PolarScaleParams"),
-                 readings=typed(readings,"PolarReadingParams"),placements=typed(placements,"PolarPlacement")),node,timeout)
+ list(format="DiagramEngineComposition", version=1L, diagram=document,
+      components=panels, bindings=links, options=options)
 }
-IsometricBlock <- function(id,x,y,width=180,depth=84,height=64,label='',top='#416997',left='#234469',
-                           right='#172F52',border='#7ACDFF',glow=6,z_index=0,slots=0,detail='plain',tiers=1,bevel=0,grouped=FALSE,node='node',timeout=60){
- .de_kernel(list(operation='isometricBlock',id=id,x=x,y=y,width=width,depth=depth,height=height,label=label,
-                 top=top,left=left,right=right,border=border,glow=glow,z_index=z_index,slots=slots,detail=detail,tiers=tiers,bevel=bevel,grouped=grouped),node,timeout)
+
+.de_open_composition <- function(value) {
+ .de_component_record(value, c("format","version","diagram","components","bindings","options"),
+                      "analytical composition")
+ if (length(value$version)!=1L || !is.numeric(value$version) || is.na(value$version) ||
+     value$version!=1 || !is.list(value$components) ||
+     !all(vapply(value$components, function(panel) "owner" %in% names(panel), logical(1))))
+  .de_fail("Unsupported analytical composition")
+ .de_compose(value$diagram, value$components, value$bindings, value$options)
 }
-SignalBundle <- function(id,source,target,waypoints,colors=c('#50DEFF','#B587FF'),spacing=6,
-                         width=2,glow=7,z_index=0,node='node',timeout=60){
- .de_kernel(list(operation='signalBundle',id=id,source=source,target=target,waypoints=lapply(waypoints,as.list),
-                 colors=as.list(colors),spacing=spacing,width=width,glow=glow,z_index=z_index),node,timeout)
+
+#' @rdname ComponentParams
+#' @export
+UpdateComponent <- function(composition, id, source=NULL, title=NULL, height=NULL) {
+ result <- Open(composition)
+ if (!identical(result$format,"DiagramEngineComposition"))
+  .de_fail("UpdateComponent requires an analytical composition")
+ .de_composition_text(id, "Component ID")
+ index <- match(id, vapply(result$components, function(panel) panel$id, character(1)))
+ if (is.na(index)) .de_fail("Unknown component ID")
+ changes <- Filter(Negate(is.null), list(source=source, title=title, height=height))
+ result$components[[index]][names(changes)] <- changes
+ Open(result)
+}
+
+.de_render_composition <- function(value, assets, mode) {
+ file <- system.file("assets", "composition.html", package="DiagramEngine", mustWork=TRUE)
+ template <- paste(readLines(file, encoding="UTF-8", warn=FALSE), collapse="\n")
+ manifest <- .de_json(value[c("components","bindings","options")])
+ manifest <- gsub("<", paste0(intToUtf8(92),"u003c"), manifest, fixed=TRUE)
+ # Split the trusted template first, so marker-like user text cannot be substituted.
+ before <- strsplit(template,"<!-- DIAGRAM -->",fixed=TRUE)[[1]]
+ after <- strsplit(before[[2]],"<!-- MANIFEST -->",fixed=TRUE)[[1]]
+ htmltools::HTML(paste0(before[[1]], Render(value$diagram,assets,mode),
+                       after[[1]], manifest, after[[2]]))
 }
