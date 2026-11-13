@@ -149,8 +149,10 @@ function build(items,view,routes){
   world.set(id,apply);
   return apply;
  }
- const surfacePoint=({world:[p,q,,s],inward},u,v,d=0)=>
-  c.project(plus(p,plus(scale(sub(q,p),u),plus(scale(sub(s,p),v),scale(inward,d)))));
+ const surfaceWorld=({world:[p,q,,s],inward},u,v,d=0)=>
+  plus(p,plus(scale(sub(q,p),u),plus(scale(sub(s,p),v),scale(inward,d))));
+ const surfacePoint=(surface,u,v,d)=>c.project(surfaceWorld(surface,u,v,d));
+ const surfaces=new Map();
  const setPath=(node,commands)=>{
   const {x,y,width,height}=node.NodeParams;
   const point=([u,v])=>[(u-x)/width,(v-y)/height].map(n=>Math.min(1,Math.max(0,n)).toFixed(9)).join(' ');
@@ -183,6 +185,7 @@ function build(items,view,routes){
    continue;
   }
   const visible=new Map(),seen=new Set();
+  surfaces.set(prefix,visible);
   for(const [name,points] of Object.entries(faces)){
    const w=points.map(p=>t(p.map((v,i)=>v*a.size[i]))),p=w.map(c.project);
    const normal=cross(sub(w[1],w[0]),sub(w[2],w[1])),center=scale(w.reduce(plus),.25);
@@ -430,18 +433,37 @@ function build(items,view,routes){
  const edges=[],routeIDs=new Set();
  if(!Array.isArray(routes)||routes.length>64)fail('Use up to 64 projected routes');
  for(const route of routes){
+  const waypoints=route?.surface_points??[], authored=route?.points;
+  if(!Array.isArray(waypoints))fail('Invalid surface waypoints');
+  const followsSurface=waypoints.length>0;
   if(!route||!ident(route.id)||routeIDs.has(route.id)||!ident(route.source)||!ident(route.target)||
-     !Array.isArray(route.points)||route.points.length<2||route.points.length>32||!route.points.every(p=>tuple(p,3))||
+     !Array.isArray(authored)||(followsSurface?authored.length!==0||route.parent!==null||
+      waypoints.length<2||waypoints.length>32:authored.length<2||authored.length>32||!authored.every(p=>tuple(p,3)))||
      !color(route.color)||!number(route.width)||route.width<.5||route.width>15||
      (route.parent!==null&&!index.has(route.parent)))
    fail('Invalid projected route');
   routeIDs.add(route.id);
   const t=route.parent===null?p=>p:transform(route.parent);
-  const points=route.points.map(p=>c.project(t(p)));
+  const spatial=followsSurface?waypoints.map(point=>{
+   const f=surfaces.get(point?.part)?.get(point?.face);
+   if(!f||!tuple(point.uv,2)||point.uv.some(value=>value<0||value>1))fail('Invalid surface waypoint');
+   return surfaceWorld(f,...point.uv);
+  }):authored.map(t);
+  const seams=new Set();
+  for(let i=1;i<waypoints.length;i++){
+   const a=waypoints[i-1],b=waypoints[i];
+   if(a.part===b.part&&a.face===b.face)continue;
+   if(Math.hypot(...sub(spatial[i],spatial[i-1]))>1e-8)fail('Surface changes require coincident seam waypoints');
+   seams.add(i-1);
+  }
+  if(followsSurface&&(junctions.has(route.source)||junctions.has(route.target)))
+   fail('Surface routes require native face or attachment endpoints');
+  const points=spatial.map(c.project);
   if(junctions.has(route.source))points[0]=junctions.get(route.source);
   if(junctions.has(route.target))points[points.length-1]=junctions.get(route.target);
   const depth=p=>view.mode==='perspective'?1/(view.distance-p[2]):p[2];
   for(let i=0;i<points.length-1;i++){
+   if(seams.has(i)||(followsSurface&&!surfaces.get(waypoints[i].part).get(waypoints[i].face).active))continue;
    const a=points[i],b=points[i+1];
    visibleIntervals(a,b,occluders.map(face=>face.points),depth).forEach(([from,to],j)=>{
     const start=lerp(a,b,from),end=lerp(a,b,to);

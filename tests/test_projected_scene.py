@@ -218,3 +218,30 @@ def test_projected_junction_preserves_branch_and_merge_identities():
     assert nodes["upper.segment-0-0"]["NodeParams"]["x"] == 65
     assert nodes["lower.segment-0-0"]["NodeParams"]["x"] == 65
     assert nodes["lower.segment-0-0"]["label"] == ""
+
+
+def test_surface_route_crosses_shared_seam_and_tracks_rotation():
+    from diagramengine import ProjectedRoute, SurfaceWaypoint
+
+    rack = SpatialPart("rack")
+    points = (
+        SurfaceWaypoint("rack", "front", (.3, .2)),
+        SurfaceWaypoint("rack", "front", (.3, 1)),
+        SurfaceWaypoint("rack", "top", (1, .3)),
+        SurfaceWaypoint("rack", "top", (.4, .3)),
+    )
+    route = ProjectedRoute("feed", "rack.front", "rack.top", surface_points=points)
+    first = ProjectScene([rack], routes=[route])
+    doc = Diagram(first["nodes"], first["edges"])
+    moved = ProjectScene([replace(rack, rotation=(0, 0, 15))], document=doc)
+    nodes = {n["id"]: n for n in moved["nodes"]}
+    assert "feed.segment-0-0" in nodes and "feed.segment-2-0" in nodes
+    assert not any(k.startswith("feed.segment-1-") for k in nodes)
+    assert moved["edges"] == doc["edges"]
+    assert nodes["feed.segment-2-0"]["NodeParams"] != next(
+        n["NodeParams"] for n in doc["nodes"] if n["id"] == "feed.segment-2-0"
+    )
+    with pytest.raises(ValueError, match="coincident seam"):
+        ProjectScene([rack], routes=[replace(route, surface_points=(
+            *points[:2], replace(points[2], uv=(1, .4)), points[3],
+        ))])

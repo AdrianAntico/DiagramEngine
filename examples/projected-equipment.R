@@ -40,6 +40,14 @@ projected_hardware <- function(blocks,branches=FALSE){
      module_scale=c(1-.1*(index%%3),.94+.1*(index%%2))))
  })
  routes <- list()
+ for(rack in racks[seq.int(1,length(racks),by=3)])for(i in seq_along(c(.20,.29,.38))){
+  point <- function(face,u,v) SurfaceWaypoint(rack$id,face,c(u,v))
+  offset <- c(.20,.29,.38)[i]
+  routes[[length(routes)+1]] <- ProjectedRoute(paste0(rack$id,".feed-",i-1),
+   paste0(rack$id,".front"),paste0(rack$id,".top"),color=rack$outline,width=.85,
+   surface_points=list(point("front",offset,.28),point("front",offset,1),point("top",1,offset),
+    point("top",.47,offset),point("top",.47,.82),point("top",.13,.82)))
+ }
  if(branches){
   points <- list()
   nodes <- list(c("input",342,317,"#35BEEC"),c("split",429,343,"#35BEEC"),
@@ -54,11 +62,11 @@ projected_hardware <- function(blocks,branches=FALSE){
   links <- list(c("input","split","#4FDDFF"),c("split","transit","#AA8CFF"),
    c("split","service","#74ECC1"),c("transit","merge","#AA8CFF"),
    c("service","merge","#74ECC1"),c("merge","egress","#89E3FF"))
-  routes <- lapply(links,function(spec){
+  routes <- c(routes,lapply(links,function(spec){
    source <- paste0("optic.",spec[1]); target <- paste0("optic.",spec[2])
    ProjectedRoute(paste0(source,"-",spec[2]),source,target,list(points[[source]],points[[target]]),
                   color=spec[3],width=2.8)
-  })
+  }))
  }
  list(decks=blocks[!hardware],projection=ProjectScene(racks,ProjectionParams(
       azimuth=38,elevation=31,layer=475,layer_step=.5,occlusion="opaque"),routes=routes))

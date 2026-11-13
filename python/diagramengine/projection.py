@@ -31,14 +31,22 @@ class SurfaceParams:
 
 
 @dataclass(frozen=True)
+class SurfaceWaypoint:
+    part: str
+    face: Literal['top', 'bottom', 'front', 'back', 'right', 'left']
+    uv: tuple[float, float]
+
+
+@dataclass(frozen=True)
 class ProjectedRoute:
     id: str
     source: str
     target: str
-    points: tuple[tuple[float, float, float], ...]
+    points: tuple[tuple[float, float, float], ...] = ()
     color: str = '#71E5FF'
     width: float = 2
     parent: str | None = None
+    surface_points: tuple[SurfaceWaypoint, ...] = ()
 
 
 @dataclass(frozen=True)

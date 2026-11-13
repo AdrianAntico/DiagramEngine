@@ -1,7 +1,7 @@
 """Build an editable projected equipment inset for the isometric study."""
 from math import cos, sin, radians
 
-from diagramengine import EquipmentParams, InstrumentParams, ProjectedRoute, ProjectionParams, ProjectScene, SpatialPart, SurfaceParams
+from diagramengine import EquipmentParams, InstrumentParams, ProjectedRoute, ProjectionParams, ProjectScene, SpatialPart, SurfaceParams, SurfaceWaypoint
 
 
 def projected_equipment():
@@ -60,6 +60,22 @@ def projected_hardware(blocks, branches=False):
         racks.append(SpatialPart(id, position=base, size=(width * .46, width * .5, block["height"] * .92),
                                  material=block["top"], outline=block["border"], equipment=equipment))
     routes = []
+    for rack in racks[::3]:
+        def point(face, u, v):
+            return SurfaceWaypoint(rack.id, face, (u, v))
+
+        for index, offset in enumerate((.20, .29, .38)):
+            routes.append(ProjectedRoute(
+                f"{rack.id}.feed-{index}", rack.id + ".front", rack.id + ".top",
+                color=rack.outline, width=.85, surface_points=(
+                    point("front", offset, .28),
+                    point("front", offset, 1),
+                    point("top", 1, offset),
+                    point("top", .47, offset),
+                    point("top", .47, .82),
+                    point("top", .13, .82),
+                ),
+            ))
     if branches:
         def junction(id, x, y, hue):
             p = (x * -sin(a) + y * cos(a) / sin(e), x * cos(a) + y * sin(a) / sin(e), 0)

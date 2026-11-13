@@ -6,13 +6,15 @@
 \alias{EquipmentParams}
 \alias{InstrumentParams}
 \alias{ProjectedRoute}
+\alias{SurfaceWaypoint}
 \title{Project editable technical scene components}
 \description{Generate or reproject native editable nodes using the bundled Node.js kernel.}
 \usage{
 ProjectScene(parts, projection = ProjectionParams(), document = NULL,
   node = "node", timeout = 60, routes = NULL)
-ProjectedRoute(id, source, target, points, color = "#71E5FF", width = 2,
-  parent = NULL)
+ProjectedRoute(id, source, target, points = list(), color = "#71E5FF", width = 2,
+  parent = NULL, surface_points = list())
+SurfaceWaypoint(part, face, uv)
 ProjectionParams(mode = "isometric", azimuth = 45, elevation = 35.26438968,
   zoom = 1, distance = 1000, origin = c(0, 0), focus = c(0, 0, 0),
   occlusion = "painter", layer = 0, layer_step = 1)
@@ -34,6 +36,8 @@ InstrumentParams(bay, kind, values = numeric(), domain = c(0, 1), text = "",
 \item{routes}{Optional list of ProjectedRoute records.}
 \item{source,target}{Native endpoint identities.}
 \item{points}{List of finite three-axis waypoints.}
+\item{surface_points}{Alternative typed surface waypoints. Repeat a shared coordinate on both faces at a seam.}
+\item{part,uv}{Solid part identity and two normalized face coordinates.}
 \item{color,width}{Visible route stroke or instrument color, and route width.}
 \item{displays}{List of InstrumentParams records, one per selected bay.}
 \item{bay,values,domain,text}{One-based bay index, supplied values, increasing scale and optional literal display text. Instrument kinds are gauge, counter, status and waveform.}
