@@ -7,7 +7,8 @@ from pathlib import Path
 from uuid import uuid4
 import inspect,json,math,re,html
 from .params import *
-from .projection import CircuitParams, EquipmentParams, InstrumentParams, ProjectedRoute, ProjectionEmitterParams, ProjectionLightParams, ProjectionParams, SpatialPart, SurfaceParams, SurfaceWaypoint
+from .polar import PolarPlacement, PolarReadingParams, PolarScaleParams
+from .projection import CircuitParams, EquipmentParams, InstrumentParams, ProjectedRoute, ProjectionEmitterParams, ProjectionLightParams, ProjectionMaterialParams, ProjectionParams, ProjectionShadowParams, SpatialPart, SurfaceParams, SurfaceWaypoint
 _SCHEMA=json.loads(files(__package__).joinpath('assets/schema.json').read_text(encoding='utf8'))
 _PARAMS=tuple(_SCHEMA['params'])
 _LIMIT=9007199254740991
@@ -630,9 +631,17 @@ def RadialInstrument(id: str, x: float, y: float, diameter: float = 360, segment
                      rings: int = 3, gap: float = 2, start: float = 0, inner: float = .35,
                      colors: tuple[str, ...] | list[str] = ('#3D897F','#72BBA9','#ADDCC9'),
                      border: str = '#427970', glow: float = 0, z_index: int = 0,
-                     node: str = 'node', timeout: float = 60):
-    """Return editable concentric sector nodes with predictable ring and sector IDs."""
-    params = {k:v for k,v in locals().items() if k not in ('node','timeout')}
+                     node: str = 'node', timeout: float = 60, *,
+                     scales: tuple[PolarScaleParams, ...] = (),
+                     readings: tuple[PolarReadingParams, ...] = (),
+                     placements: tuple[PolarPlacement, ...] = ()):
+    """Compose editable sectors, scales, supplied readings, and polar placements."""
+    params = {k:v for k,v in locals().items() if k not in ('node','timeout','scales','readings','placements')}
+    for key, values, cls in (('scales', scales, PolarScaleParams), ('readings', readings, PolarReadingParams),
+                             ('placements', placements, PolarPlacement)):
+        if not isinstance(values, (tuple, list)) or not all(isinstance(value, cls) for value in values):
+            _fail(key + ' require ' + cls.__name__)
+        params[key] = [asdict(value) for value in values]
     return _kernel(dict(operation='radialInstrument', **params),node,timeout)
 
 
@@ -642,6 +651,10 @@ def ProjectScene(parts: list[SpatialPart] | tuple[SpatialPart, ...], projection:
         _fail("ProjectScene requires SpatialPart, SurfaceParams and ProjectionParams")
     if projection.lighting is not None and not isinstance(projection.lighting, ProjectionLightParams):
         _fail("lighting requires ProjectionLightParams")
+    if projection.lighting and projection.lighting.shadow is not None and not isinstance(projection.lighting.shadow, ProjectionShadowParams):
+        _fail("shadow requires ProjectionShadowParams")
+    if any(p.finish is not None and not isinstance(p.finish, ProjectionMaterialParams) for p in parts):
+        _fail("finish requires ProjectionMaterialParams")
     if projection.lighting and not all(isinstance(e, ProjectionEmitterParams) for e in projection.lighting.emitters):
         _fail("emitters require ProjectionEmitterParams")
     if any(not all(isinstance(circuit, CircuitParams) for circuit in p.circuits) for p in parts):
@@ -816,10 +829,10 @@ def Discover(operation=None):
     if 'AddToSlide' not in globals():
         from .slides import AddToSlide
         globals()['AddToSlide'] = AddToSlide
-    names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn']
+    names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn']
     if operation is not None and operation not in names:_fail('Unknown public operation')
     return {n:str(inspect.signature(globals()[n])) for n in names if operation is None or n==operation}
-__all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','Discover']
+__all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','Discover']
 
 # Semantic kinds add explicit, bounded structural meaning; no workflow execution.
 def _semantic_node(n):

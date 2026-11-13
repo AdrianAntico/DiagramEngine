@@ -1,7 +1,7 @@
 """Build an editable projected equipment inset for the isometric study."""
 from math import cos, sin, radians
 
-from diagramengine import CircuitParams, EquipmentParams, InstrumentParams, ProjectedRoute, ProjectionEmitterParams, ProjectionLightParams, ProjectionParams, ProjectScene, SpatialPart, SurfaceParams, SurfaceWaypoint
+from diagramengine import CircuitParams, EquipmentParams, InstrumentParams, ProjectedRoute, ProjectionEmitterParams, ProjectionLightParams, ProjectionMaterialParams, ProjectionParams, ProjectionShadowParams, ProjectScene, SpatialPart, SurfaceParams, SurfaceWaypoint
 
 
 def projected_equipment():
@@ -59,6 +59,8 @@ def projected_hardware(blocks, branches=False):
         )
         racks.append(SpatialPart(id, position=base, size=(width * .46, width * .5, block["height"] * .92),
                                  material=block["top"], outline=block["border"], equipment=equipment,
+                                 finish=ProjectionMaterialParams(.52 if kind == "network" else .34,
+                                                                 .66, tint=block["border"]),
                                  circuits=(CircuitParams("fabric", "top", (.10, .10, .80, .80),
                                                         branches=4, color=block["border"]),) if index % 2 == 0 else ()))
     routes = []
@@ -104,5 +106,6 @@ def projected_hardware(blocks, branches=False):
     ) for rack in racks[1::4] if rack.kind == "solid")
     return decks, ProjectScene(racks, ProjectionParams(azimuth=38, elevation=31, layer=475,
                                                        layer_step=.5, occlusion="opaque",
-                                                       lighting=ProjectionLightParams((1, .35, .75), .31, .69, lamps)),
+                                                       lighting=ProjectionLightParams((.6, .24, 1), .31, .69, lamps,
+                                                                                      ProjectionShadowParams(opacity=.48))),
                               routes=routes)

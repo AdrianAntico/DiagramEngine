@@ -1,11 +1,42 @@
 library(DiagramEngine)
 
+source_node <- function(row) Node(row$id,row$label,NodeParams=do.call(NodeParams,row$geometry),
+                                     NodeStyleParams=do.call(NodeStyleParams,row$style))
+
+hud_instruments <- function(rows){
+ fixture <- jsonlite::fromJSON(file.path(dirname(fixture_path),"reference-hud.json"),simplifyVector=FALSE)
+ retained <- placements <- list()
+ for(row in rows){
+  if(grepl("^(bearing-|scale-fine-)",row$id)) next
+  if(grepl("^(left-|right-|hud-anchor-)",row$id)){
+   g <- row$geometry
+   x <- g$x+g$width/2-510; y <- g$y+g$height/2-335
+   placements[[length(placements)+1]] <- PolarPlacement(source_node(row),sqrt(x*x+y*y)/285,atan2(y,x)*180/pi)
+  }else retained[[length(retained)+1]] <- row
+ }
+ colors <- c("#9CDEBF","#F4B76C","#447D70","#549D8C","#9CDEBF","#294943")
+ for(group in seq_along(fixture$controls)){
+  angle <- c(166,194,346,14)[group]
+  for(i in 0:5){
+   n <- Node(paste0("lamp-",group-1,"-",i),NodeParams=NodeParams(shape="path",width=36,height=30,z_index=132,
+    path="M .39 .5 L .44 .38 L .56 .38 L .61 .5 L .56 .62 L .44 .62 Z"),
+    NodeStyleParams=NodeStyleParams(fill=colors[i+1],border_color="#A0D5C1",border_width=.55,shadow=FALSE))
+   placements[[length(placements)+1]] <- PolarPlacement(n,1.23,angle+(i-2.5)*3)
+  }
+  n <- Node(paste0("control-",group-1),fixture$controls[[group]],
+    NodeParams=NodeParams(width=100,height=30,z_index=132),
+    NodeStyleParams=NodeStyleParams(fill="#102B2B",border_color="#5B9C8C",color="#D4ECDD",font_size=9,shadow=FALSE))
+  placements[[length(placements)+1]] <- PolarPlacement(n,1.43,angle)
+ }
+ radial <- RadialInstrument("precision",225,50,diameter=570,rings=0,z_index=132,
+   scales=lapply(fixture$scales,function(s)do.call(PolarScaleParams,s)),
+   readings=lapply(fixture$readings,function(r)do.call(PolarReadingParams,r)),placements=placements)
+ list(rows=retained,nodes=radial$nodes)
+}
+
 build <- function(name, scene) {
-  nodes <- lapply(scene$nodes, function(row) {
-    Node(row$id, row$label,
-         NodeParams = do.call(NodeParams, row$geometry),
-         NodeStyleParams = do.call(NodeStyleParams, row$style))
-  })
+  hud <- if(name=="hud")hud_instruments(scene$nodes)else list(rows=scene$nodes,nodes=list())
+  nodes <- c(lapply(hud$rows,source_node),hud$nodes)
   edges <- lapply(scene$edges, function(row) {
     Edge(row$id, row$source, row$target,
          EdgeParams = do.call(EdgeParams, row$geometry),
@@ -33,9 +64,9 @@ build <- function(name, scene) {
 args <- commandArgs(TRUE)
 out <- if (length(args)) args[[1]] else "reference-composition"
 source_arg <- grep("^--file=", commandArgs(), value = TRUE)
-fixture <- file.path(dirname(sub("^--file=", "", source_arg[[1]])), "reference-composition.json")
-source(file.path(dirname(fixture), "projected-equipment.R"), local = TRUE)
-scenes <- jsonlite::fromJSON(fixture, simplifyVector = FALSE)
+fixture_path <- file.path(dirname(sub("^--file=", "", source_arg[[1]])), "reference-composition.json")
+source(file.path(dirname(fixture_path), "projected-equipment.R"), local = TRUE)
+scenes <- jsonlite::fromJSON(fixture_path, simplifyVector = FALSE)
 dir.create(out, recursive = TRUE, showWarnings = FALSE)
 for (name in names(scenes)) {
   diagram <- build(name, scenes[[name]])

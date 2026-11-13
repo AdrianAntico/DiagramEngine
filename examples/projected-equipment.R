@@ -36,6 +36,7 @@ projected_hardware <- function(blocks,branches=FALSE){
     InstrumentParams(bays,"waveform",c(0,.28,.64,.45,.58,.32))))
    SpatialPart(b$id,position=base,size=c(b$width*.46,b$width*.5,b$height*.92),
     material=b$top,outline=b$border,
+    finish=ProjectionMaterialParams(if(kind=="network") .52 else .34,.66,tint=b$border),
     circuits=if(index%%2==0)list(CircuitParams("fabric","top",c(.10,.10,.80,.80),color=b$border))else list(),
     equipment=EquipmentParams(
      kind,bays,bay_kinds=variants,displays=displays,bay_gap=.2,bay_inset=.09,bay_depth=.09+.025*(index%%3),
@@ -75,5 +76,5 @@ projected_hardware <- function(blocks,branches=FALSE){
      rack$size[[3]]*.65),radius=102,color=rack$outline,intensity=.72))
  list(decks=blocks[!hardware],projection=ProjectScene(racks,ProjectionParams(
       azimuth=38,elevation=31,layer=475,layer_step=.5,occlusion="opaque",
-      lighting=ProjectionLightParams(c(1,.35,.75),.31,.69,lamps)),routes=routes))
+      lighting=ProjectionLightParams(c(.6,.24,1),.31,.69,lamps,ProjectionShadowParams(opacity=.48))),routes=routes))
 }

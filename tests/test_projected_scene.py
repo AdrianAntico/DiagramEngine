@@ -302,3 +302,62 @@ def test_emitters_illuminate_nearby_facing_surfaces_only():
     assert fills(lit)["near.back"] == fills(doc)["near.back"]
     assert fills(lit)["far.front"] == fills(doc)["far.front"]
     assert lit["metadata"]["projectionCamera"]["lighting"]["emitters"][0]["position"] == [40, 40, 40]
+
+
+def test_material_reflection_and_cast_shadow_survive_retained_update():
+    from diagramengine import NodeStyleParams, ProjectionLightParams, ProjectionMaterialParams, ProjectionShadowParams
+
+    part = SpatialPart("rack", position=(0, 0, 10), finish=ProjectionMaterialParams(reflection=.6))
+    camera = ProjectionParams(lighting=ProjectionLightParams(
+        (1, .25, 1), shadow=ProjectionShadowParams(layer=-10)))
+    scene = ProjectScene([part], camera)
+    doc = Diagram(scene["nodes"], scene["edges"])
+    index = lambda d: {n["id"]: n for n in d["nodes"]}
+    before = index(doc)
+    face = before["rack.front"]
+    assert face["NodeStyleParams"]["fill_middle"] and face["NodeStyleParams"]["stroke_end"]
+    shadow = before["rack.cast-shadow"]
+    assert shadow["NodeParams"]["z_index"] == -10
+    assert shadow["metadata"]["projectedShadow"] == "rack"
+    style = NodeStyleParams(**{**face["NodeStyleParams"], "fill_middle": "#B44020"})
+    edited = Update(doc, target=face["id"], NodeStyleParams=style)
+    revised = replace(camera, lighting=replace(camera.lighting, direction=(-.6, .25, 1)))
+    next_doc = ProjectScene([part], revised, document=edited)
+    after = index(next_doc)
+    assert after.keys() == before.keys()
+    assert after[face["id"]]["NodeStyleParams"]["fill_middle"] == "#B44020"
+    assert after["rack.top"]["NodeStyleParams"]["fill_middle"] != before["rack.top"]["NodeStyleParams"]["fill_middle"]
+    assert after[shadow["id"]]["NodeParams"] != shadow["NodeParams"]
+    retired = ProjectScene([part], replace(revised, lighting=replace(revised.lighting, shadow=None)), document=next_doc)
+    assert shadow["id"] not in index(retired)
+
+
+def test_polar_layout_labels_and_exact_readings_round_trip(tmp_path):
+    from diagramengine import NodeParams, PolarPlacement, PolarReadingParams, PolarScaleParams, RadialInstrument
+
+    input_node = Node("indicator", "LOCK", NodeParams=NodeParams(width=80, height=30))
+    controls = [PolarPlacement(input_node, .5, 0, tangent=True)]
+    instrument = RadialInstrument("readout", 10, 20, diameter=400, rings=0,
+        placements=controls, scales=[PolarScaleParams("dial", .9, divisions=16, major_every=4,
+            labels=("A", "B", "C", "D"), arc_caption="OK")], readings=[
+            PolarReadingParams("zero", -0.0, .7),
+            PolarReadingParams("sample", 1.0000000000000002, .6, domain=(0, 2)),
+        ])
+    doc = Diagram(instrument["nodes"], [])
+    index = {n["id"]: n for n in doc["nodes"]}
+    assert index["indicator"]["NodeParams"]["x"] == 270
+    assert index["indicator"]["NodeParams"]["y"] == 205
+    assert input_node["NodeParams"]["x"] is None
+    assert index["readout.polar.dial.arc"]["NodeParams"]["path"].count(" C ") == 4
+    assert index["readout.polar.dial.glyph-0"]["label"] == "O"
+    assert index["readout.polar.dial.label-4"]["NodeStyleParams"]["label_angle"] == 0
+    assert index["readout.polar.zero.value"]["NodeStyleParams"]["opacity"] == 0
+    target = tmp_path / "hud.json"
+    Save(doc, target)
+    reopened = Open(target)
+    scope = {}
+    exec(Code(reopened), scope)
+    for result in (reopened, scope["diagram"]):
+        readings = {n["id"]: n["metadata"]["value"] for n in result["nodes"] if "value" in n["metadata"]}
+        assert readings["readout.polar.zero.value"].hex() == (-0.).hex()
+        assert readings["readout.polar.sample.value"].hex() == (1.0000000000000002).hex()

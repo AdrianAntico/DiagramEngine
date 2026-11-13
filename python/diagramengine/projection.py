@@ -12,11 +12,28 @@ class ProjectionEmitterParams:
 
 
 @dataclass(frozen=True)
+class ProjectionShadowParams:
+    elevation: float = 0
+    color: str = '#07111F'
+    opacity: float = .4
+    layer: int = 160
+
+
+@dataclass(frozen=True)
+class ProjectionMaterialParams:
+    reflection: float = .34
+    rim: float = .52
+    opacity: float = 1
+    tint: str = '#CCEFFF'
+
+
+@dataclass(frozen=True)
 class ProjectionLightParams:
     direction: tuple[float, float, float] = (.36, .45, .82)
     ambient: float = .53
     diffuse: float = .47
     emitters: tuple[ProjectionEmitterParams, ...] = ()
+    shadow: ProjectionShadowParams | None = None
 
 
 @dataclass(frozen=True)
@@ -119,3 +136,4 @@ class SpatialPart:
     depth_bias: float = 0
     visibility: Literal['camera', 'all'] = 'camera'
     circuits: tuple[CircuitParams, ...] = ()
+    finish: ProjectionMaterialParams | None = None

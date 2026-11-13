@@ -1,4 +1,4 @@
-import {defaults, fail, newEdge, newNode, record} from './model';
+import {defaults, fail, newEdge, newNode, record, sectorSegments} from './model';
 
 const range=(value,min,max)=>typeof value==='number'&&Number.isFinite(value)&&value>=min&&value<=max;
 const hex=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value);
@@ -15,12 +15,115 @@ function node(id,label,geometry,style){
  record(n.NodeStyleParams,'NodeStyleParams');
  return n;
 }
-export function radialInstrument({id,x,y,diameter,segments,rings,gap,start,inner,colors,border,glow,z_index}){
+function polarElements({id,x,y,diameter,scales,readings,placements,z_index}){
+ if(!Array.isArray(scales)||scales.length>12||!Array.isArray(readings)||readings.length>48||
+    !Array.isArray(placements)||placements.length>120)fail('Invalid radial instrument elements');
+ const nodes=[],seen=new Set();
+ const key=value=>{
+  if(!idPart(value)||seen.has(value))fail('Invalid or duplicate polar element ID');
+  seen.add(value);
+  return id+'.polar.'+value;
+ };
+ const point=(radius,angle)=>{
+  const a=angle*Math.PI/180;
+  return [.5+radius*Math.cos(a)/2,.5+radius*Math.sin(a)/2];
+ };
+ const format=point=>point.map(value=>Math.min(1,Math.max(0,value)).toFixed(9)).join(' ');
+ const angle=(s,i)=>s.start+s.sweep*i/s.divisions;
+ const orientation=a=>((a+180)%180+180)%180-90;
+ const place=(n,r,a,rotate)=>{
+  const [u,v]=point(r,a),g=n.NodeParams;
+  g.x=x+u*diameter-g.width/2;
+  g.y=y+v*diameter-g.height/2;
+  if(rotate)n.NodeStyleParams.label_angle=orientation(a);
+  nodes.push(n);
+ };
+ for(const p of placements){
+  if(!p||!p.node?.NodeParams||!p.node?.NodeStyleParams||p.node.NodeParams.parent!==null||
+     !range(p.radius,0,2)||!range(p.angle,-360,360)||typeof p.tangent!=='boolean')
+   fail('Invalid PolarPlacement');
+  const n=structuredClone(p.node);
+  key(n.id);
+  place(n,p.radius,p.angle,p.tangent);
+ }
+ for(const s of scales){
+  if(!s||!range(s.radius,.1,1)||!range(s.start,-360,360)||!range(s.sweep,1,360)||
+     !Number.isInteger(s.divisions)||!range(s.divisions,2,144)||
+     !Number.isInteger(s.major_every)||!range(s.major_every,1,s.divisions)||
+     !range(s.tick_length,.005,.2)||s.tick_length>=s.radius||!hex(s.color)||
+     !Array.isArray(s.labels)||!s.labels.every(v=>typeof v==='string'&&v.length<=36)||
+     s.labels.length>Math.floor((s.divisions-(s.sweep===360?1:0))/s.major_every)+1||
+     !range(s.label_radius,0,2)||!range(s.font_size,5,32)||typeof s.arc!=='boolean'||typeof s.arc_caption!=='string'||Array.from(s.arc_caption).length>48)fail('Invalid PolarScaleParams');
+  const prefix=key(s.id), paths=[[],[]],count=s.divisions+(s.sweep===360?0:1);
+  for(let i=0;i<count;i++){
+   const a=angle(s,i),major=i%s.major_every===0;
+   const inner=s.radius-s.tick_length*(major?1:.56);
+   paths[Number(major)].push('M '+format(point(inner,a))+' L '+format(point(s.radius,a)));
+   const label=major?s.labels[i/s.major_every]:null;
+   if(label){
+    const n=node(prefix+'.label-'+i,label,{width:Math.max(36,s.font_size*label.length*.67),height:30,z_index:z_index+2},
+     {...paint(null,s.color),fill_opacity:0,border_width:0,color:s.color,font_size:s.font_size});
+    place(n,s.label_radius,a,true);
+   }
+  }
+  const glyphs=Array.from(s.arc_caption);
+  if(glyphs.length){
+   const spacing=s.font_size*1.22/(diameter*s.label_radius/2)*180/Math.PI;
+   if(!Number.isFinite(spacing)||spacing*glyphs.length>Math.min(160,s.sweep))
+    fail('Polar arc caption does not fit the scale');
+   const middle=s.start+s.sweep/2;
+   const leftToRight=Math.sin(middle*Math.PI/180)<=0;
+   glyphs.forEach((glyph,i)=>{
+    if(glyph===' ')return;
+    const a=middle+(leftToRight?1:-1)*(i-(glyphs.length-1)/2)*spacing;
+    const n=node(prefix+'.glyph-'+i,glyph,{width:36,height:30,z_index:z_index+2},
+     {...paint(null,s.color),fill_opacity:0,border_width:0,color:s.color,font_size:s.font_size});
+    place(n,s.label_radius,a,true);
+   });
+  }
+  if(s.arc){
+   const arc=sectorSegments(s.start,s.sweep,0).filter(command=>command[0]==='M'||command[0]==='C');
+   const path=arc.map(([op,...coords])=>op+' '+coords.map(v=>Math.min(1,Math.max(0,.5+(v-.5)*s.radius)).toFixed(9)).join(' ')).join(' ');
+   nodes.push(node(prefix+'.arc','',{x,y,width:diameter,height:diameter,shape:'path',path,z_index},
+    {...paint(null,s.color),fill_opacity:0,border_width:.7}));
+  }
+  paths.forEach((path,i)=>{
+   if(path.length)nodes.push(node(prefix+'.ticks-'+i,'',{x,y,width:diameter,height:diameter,shape:'path',
+    path:path.join(' '),z_index:z_index+1},{...paint(null,s.color),fill_opacity:0,border_width:i?1.35:.6}));
+  });
+ }
+ for(const r of readings){
+  if(!r||!range(r.radius,.1,1)||!range(r.thickness,.005,r.radius)||!range(r.start,-360,360)||
+     !range(r.sweep,1,360)||!Array.isArray(r.domain)||r.domain.length!==2||!r.domain.every(Number.isFinite)||
+     !(r.domain[1]>r.domain[0])||!Number.isFinite(r.domain[1]-r.domain[0])||!range(r.value,...r.domain)||
+     !hex(r.color)||typeof r.caption!=='string'||r.caption.length>36)fail('Invalid PolarReadingParams');
+  const prefix=key(r.id),size=diameter*r.radius,offset=(diameter-size)/2;
+  if(size<36)fail('Polar readout diameter must be at least 36 pixels');
+  const fraction=(r.value-r.domain[0])/(r.domain[1]-r.domain[0]);
+  const geometry={x:x+offset,y:y+offset,width:size,height:size,shape:'sector',
+   sector_start:((r.start%360)+360)%360,sector_inner:Math.min(.99,1-r.thickness/r.radius),z_index};
+  nodes.push(node(prefix+'.track','',{...geometry,sector_sweep:r.sweep},
+   {...paint(r.color,r.color),fill_opacity:.13,border_width:0}));
+  const reading=node(prefix+'.value','',{...geometry,sector_sweep:Math.max(.01,r.sweep*fraction),z_index:z_index+1},
+   {...paint(r.color,r.color,2),opacity:fraction===0?0:1,border_width:0});
+  reading.metadata={value:r.value,domain:r.domain};
+  nodes.push(reading);
+  if(r.caption){
+   const label=node(prefix+'.readout',r.caption,{width:100,height:30,z_index:z_index+3},
+    {...paint(null,r.color),fill_opacity:0,border_width:0,color:r.color,font_size:12});
+   place(label,Math.max(0,r.radius-r.thickness-.07),r.start+r.sweep*.5,false);
+  }
+ }
+ return nodes;
+}
+
+export function radialInstrument({id,x,y,diameter,segments,rings,gap,start,inner,colors,border,glow,z_index,
+ scales=[],readings=[],placements=[]}){
  if(!idPart(id)||!range(start,-360,360)||!range(glow,0,28)||!range(diameter,36,4000)||!Number.isInteger(segments)||!range(segments,1,96)||
-    !Number.isInteger(rings)||!range(rings,1,16)||!range(inner,0,.94)||!range(gap,0,360/segments-.01)||
+    !Number.isInteger(rings)||!range(rings,0,16)||!range(inner,0,.94)||!range(gap,0,360/segments-.01)||
     !Array.isArray(colors)||!colors.length||colors.length>96||!colors.every(hex)||!hex(border))
   fail('Invalid radial instrument dimensions, spacing, identity, or colors');
- const nodes=[],pitch=(1-inner)/rings,angle=360/segments;
+ const nodes=[],pitch=rings?(1-inner)/rings:0,angle=360/segments;
  for(let ring=0;ring<rings;ring++){
   const radius=inner+pitch*(ring+1),box=diameter*radius,inset=(diameter-box)/2;
   if(box<36)fail('Innermost ring diameter must be at least 36 diagram pixels');
@@ -31,6 +134,7 @@ export function radialInstrument({id,x,y,diameter,segments,rings,gap,start,inner
      sector_inner:Math.min(.99,(radius-pitch*.84)/radius),z_index},paint(colors[i%colors.length],border,glow)));
   }
  }
+ nodes.push(...polarElements({id,x,y,diameter,scales,readings,placements,z_index}));
  return {nodes,edges:[]};
 }
 export function isometricBlock({id,label,x,y,width,depth,height,top,left,right,border,glow,z_index,slots,detail='plain',tiers=1,bevel=0,grouped=false}){

@@ -1,19 +1,63 @@
 """Build the four editable reference compositions with the public API."""
 import json
+from math import atan2, degrees, hypot
 from pathlib import Path
 import sys
 import runpy
 
 from diagramengine import (
     Code, Diagram, Edge, EdgeParams, EdgeStyleParams, EditorParams, Export,
-    IsometricBlock, Node, NodeParams, NodeStyleParams, Open, RadialInstrument, Save, SignalBundle, ThemeParams,
+    IsometricBlock, Node, NodeParams, NodeStyleParams, Open, PolarPlacement, PolarReadingParams,
+    PolarScaleParams, RadialInstrument, Save, SignalBundle, ThemeParams,
 )
+
+
+def source_node(row):
+    return Node(row["id"], row["label"], NodeParams=NodeParams(**row["geometry"]),
+                NodeStyleParams=NodeStyleParams(**row["style"]))
+
+
+def hud_instruments(rows):
+    fixture = json.loads(Path(__file__).with_name("reference-hud.json").read_text(encoding="utf8"))
+    retained, placements = [], []
+    for row in rows:
+        name, geometry = row["id"], row["geometry"]
+        if name.startswith(("bearing-", "scale-fine-")):
+            continue
+        if name.startswith(("left-", "right-", "hud-anchor-")):
+            x = geometry["x"] + geometry["width"] / 2 - 510
+            y = geometry["y"] + geometry["height"] / 2 - 335
+            placements.append(PolarPlacement(source_node(row), hypot(x, y) / 285, degrees(atan2(y, x))))
+        else:
+            retained.append(row)
+    for group, label in enumerate(fixture["controls"]):
+        angle = (166, 194, 346, 14)[group]
+        for i in range(6):
+            fill = ("#9CDEBF", "#F4B76C", "#447D70", "#549D8C", "#9CDEBF", "#294943")[i]
+            n = Node(f"lamp-{group}-{i}", NodeParams=NodeParams(
+                shape="path", width=36, height=30, z_index=132,
+                path="M .39 .5 L .44 .38 L .56 .38 L .61 .5 L .56 .62 L .44 .62 Z"),
+                NodeStyleParams=NodeStyleParams(fill=fill, border_color="#A0D5C1", border_width=.55, shadow=False))
+            placements.append(PolarPlacement(n, 1.23, angle + (i - 2.5) * 3.0))
+        n = Node(f"control-{group}", label, NodeParams=NodeParams(width=100, height=30, z_index=132),
+                 NodeStyleParams=NodeStyleParams(fill="#102B2B", border_color="#5B9C8C",
+                                                  color="#D4ECDD", font_size=9, shadow=False))
+        placements.append(PolarPlacement(n, 1.43, angle))
+    instrument = RadialInstrument("precision", 225, 50, diameter=570, rings=0, z_index=132,
+                                  scales=[PolarScaleParams(**s) for s in fixture["scales"]],
+                                  readings=[PolarReadingParams(**r) for r in fixture["readings"]],
+                                  placements=placements)
+    return retained, instrument
 
 
 def build(name, scene):
     builders = {'blocks': IsometricBlock, 'bundles': SignalBundle, 'radial': RadialInstrument}
     components = dict(scene["components"])
     parts = []
+    rows = scene["nodes"]
+    if name == "hud":
+        rows, hud = hud_instruments(rows)
+        parts.append(hud)
     if name in ("neon", "isometric"):
         equipment = runpy.run_path(str(Path(__file__).with_name("projected-equipment.py")))
         components["blocks"], hardware = equipment["projected_hardware"](components["blocks"], branches=name == "neon")
@@ -23,10 +67,8 @@ def build(name, scene):
     parts.extend(builders[kind](**params) for kind, rows in components.items() for params in rows)
     return Diagram(
         nodes=[
-            Node(row["id"], row["label"],
-                 NodeParams=NodeParams(**row["geometry"]),
-                 NodeStyleParams=NodeStyleParams(**row["style"]))
-            for row in scene["nodes"]
+            source_node(row)
+            for row in rows
         ] + [node for part in parts for node in part['nodes']],
         edges=[
             Edge(row["id"], row["source"], row["target"],

@@ -10,6 +10,13 @@ const number=x=>typeof x==='number'&&Number.isFinite(x);
 const tuple=(x,n)=>Array.isArray(x)&&x.length===n&&x.every(number);
 const color=x=>typeof x==='string'&&/^#[a-f0-9]{6}$/i.test(x);
 const closedPath=points=>points.map(([x,y],i)=>(i?'L':'M')+' '+x+' '+y).join(' ')+' Z';
+const unit=value=>number(value)&&value>=0&&value<=1;
+const mix=(a,b,t)=>'#'+a.slice(1).match(/../g).map((v,i)=>{
+ const channel=parseInt(v,16),target=parseInt(b.slice(1+2*i,3+2*i),16);
+ return Math.round(channel+(target-channel)*t).toString(16).padStart(2,'0');
+}).join('');
+const generatedPaint=['fill','fill_end','fill_middle','fill_middle_position','fill_angle','fill_opacity',
+ 'fill_end_opacity','border_color','stroke_end'];
 const rectangle=rect=>tuple(rect,4)&&rect[0]>=0&&rect[1]>=0&&rect[2]>0&&rect[3]>0&&
  rect[0]+rect[2]<=1&&rect[1]+rect[3]<=1;
 const ident=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,65}$/.test(x);
@@ -128,6 +135,19 @@ function apertureClip(points, aperture){
  return points.length>=3?points:[];
 }
 
+function silhouette(points){
+ const sorted=points.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+ const half=points=>{
+  const chain=[];
+  for(const point of points){
+   while(chain.length>=2&&turn(chain.at(-2),chain.at(-1),point)<=1e-8)chain.pop();
+   chain.push(point);
+  }
+  return chain.slice(0,-1);
+ };
+ return [...half(sorted),...half(sorted.reverse())];
+}
+
 function build(items,view,routes){
  if(!Array.isArray(items)||!items.length||items.length>120)fail('ProjectScene requires one to 120 authored parts');
  const c=camera(view),index=new Map(),world=new Map(),layers=[],groups=[],occluders=[],junctions=new Map();
@@ -137,6 +157,23 @@ function build(items,view,routes){
     !number(diffuse)||diffuse<0||diffuse>1||ambient+diffuse>1)
   fail('Invalid ProjectionLightParams');
  const light=scale(direction,1/magnitude);
+ const shadow=view.lighting?.shadow;
+ if(shadow!=null&&(!number(shadow.elevation)||!color(shadow.color)||!unit(shadow.opacity)||
+    !Number.isInteger(shadow.layer)||shadow.layer< -1000||shadow.layer>1000||light[2]<.1))
+  fail('Invalid ProjectionShadowParams');
+ const shadows=[];
+ const materialStyle=(a,normal,material,projected)=>{
+  const finish=a.finish;
+  if(finish==null)return {fill:material,fill_end:shade(material,.73),border_color:a.outline};
+  const {reflection,rim,opacity,tint}=finish;
+  if(!unit(reflection)||!unit(rim)||!unit(opacity)||!color(tint))fail('Invalid ProjectionMaterialParams');
+  const facing=scale(normal,1/Math.hypot(...normal));
+  const reflect=Math.max(0,dot(facing,light));
+  const angle=(Math.atan2(projected[1][1]-projected[0][1],projected[1][0]-projected[0][0])*180/Math.PI+450)%360;
+  return {fill:shade(material,.81),fill_middle:mix(material,tint,reflection*(.3+.7*reflect)),
+   fill_middle_position:.29,fill_end:shade(material,.62),fill_angle:angle,fill_opacity:opacity,
+   fill_end_opacity:opacity,border_color:mix(a.outline,tint,rim),stroke_end:shade(a.outline,.54)};
+ };
  const emitters=view.lighting?.emitters??[];
  if(!Array.isArray(emitters)||emitters.length>24||emitters.some(e=>!e||!tuple(e.position,3)||
     !color(e.color)||!number(e.radius)||e.radius<=0||!number(e.intensity)||e.intensity<0||e.intensity>1))
@@ -198,7 +235,7 @@ function build(items,view,routes){
   Object.assign(n.NodeParams,{x,y,width:w,height:h,shape:'polygon',vertices});
   if(commands)setPath(n,commands);
   Object.assign(n.NodeStyleParams,style,visible?{}:{opacity:0});
-  n.metadata={projectionFace:true,projectedOpacity:visible?1:0,projectedLabel:label,projectedFill:style.fill,projectedFillEnd:style.fill_end??null};
+  n.metadata={projectionFace:true,projectedOpacity:visible?1:0,projectedLabel:label,projectedFill:style.fill,projectedFillEnd:style.fill_end??null,projectedPaint:Object.fromEntries(generatedPaint.map(key=>[key,n.NodeStyleParams[key]]))};
   const layer={n,owner,depth,points,visible};
   layers.push(layer);
   return layer;
@@ -210,6 +247,22 @@ function build(items,view,routes){
   if(a.kind==='junction'){
    junctions.set(prefix,c.project(t([0,0,0])));
    continue;
+  }
+  if(shadow?.opacity>0&&a.finish?.opacity!==0){
+   const corners=[...faces.top,...faces.bottom].map(p=>t(p.map((v,i)=>v*a.size[i])));
+   if(corners.every(p=>p[2]>=shadow.elevation-1e-8)){
+    const hull=silhouette(corners.map(([x,y,z])=>c.project([
+     x-light[0]*(z-shadow.elevation)/light[2],y-light[1]*(z-shadow.elevation)/light[2],shadow.elevation
+    ])));
+    if(hull.length>=3){
+     const item=polygon(prefix+'.cast-shadow','',hull,{fill:shadow.color,fill_opacity:shadow.opacity,
+      border_width:0,shadow:false},prefix,0);
+     layers.pop();
+     item.n.NodeParams.z_index=shadow.layer;
+     item.n.metadata.projectedShadow=prefix;
+     shadows.push(item.n);
+    }
+   }
   }
   const visible=new Map(),seen=new Set();
   surfaces.set(prefix,visible);
@@ -224,11 +277,12 @@ function build(items,view,routes){
    const opposite=[...points[0]];
    opposite[axis]=1-opposite[axis];
    const inward=sub(t(opposite.map((v,i)=>v*a.size[i])),w[0]);
-   const occluder=front?{points:p,owner:prefix,extent:extent(p)}:null;
+   const occluder=front&&(a.finish?.opacity??1)===1?{points:p,owner:prefix,extent:extent(p)}:null;
    if(occluder)occluders.push(occluder);
    const material=litMaterial(a.material,center,normal);
-   const layer=polygon(prefix+'.'+name,name==='top'?a.label:'',p,{fill:material,fill_end:shade(material,.73),
-    border_color:a.outline,border_width:.9,shadow:false},prefix,depth,active);
+   const layer=polygon(prefix+'.'+name,name==='top'?a.label:'',p,{
+    ...materialStyle(a,normal,material,p),border_width:.9,shadow:false
+   },prefix,depth,active);
    visible.set(name,{world:w,inward,depth,active,layer,occluder});
   }
   const attachments=[...a.attachments];
@@ -451,7 +505,7 @@ function build(items,view,routes){
  const byParent=new Map(groups.map(({a,t})=>[a.id,{a,t,parts:[],children:[]}]));
  for(const v of layers)byParent.get(v.owner).parts.push(v.n);
  for(const g of byParent.values())if(g.a.parent!==null)byParent.get(g.a.parent).children.push(g);
- const output=[];
+ const output=[...shadows];
  function group(g){
   const descendants=g.children.map(group);
   const origin=c.project(g.t([0,0,0]));
@@ -538,7 +592,7 @@ export function projectScene({parts,camera: view,document=null,routes=null}){
  if(!doc)return {nodes,edges};
  const old=new Set(doc.nodes.filter(n=>n.metadata?.projectedPart&&(n.NodeParams.shape==='group'||n.metadata.projectedPart.kind==='junction')).map(n=>n.id));
  const generated=new Map(nodes.map(n=>[n.id,n]));
- const owned=n=>old.has(n.id)||typeof n.metadata?.projectedRouteSegment==='string'||(old.has(n.NodeParams.parent)&&n.metadata?.projectionFace===true);
+ const owned=n=>old.has(n.id)||typeof n.metadata?.projectedRouteSegment==='string'||old.has(n.metadata?.projectedShadow)||(old.has(n.NodeParams.parent)&&n.metadata?.projectionFace===true);
  for(const n of doc.nodes){
   if(!owned(n)){
    if(generated.has(n.id))fail('Projected node collides with a native identity');
@@ -557,11 +611,12 @@ export function projectScene({parts,camera: view,document=null,routes=null}){
    const previousOpacity=previous.projectedOpacity===0?0:previous.authoredOpacity??1;
    const authoredOpacity=n.NodeStyleParams.opacity!==previousOpacity?n.NodeStyleParams.opacity:previous.authoredOpacity??1;
    next.metadata.authoredOpacity=authoredOpacity;
-   const {fill,fill_end}=n.NodeStyleParams;
-   next.NodeStyleParams={...n.NodeStyleParams,
-    fill:fill===previous.projectedFill?next.NodeStyleParams.fill:fill,
-    fill_end:fill_end===previous.projectedFillEnd?next.NodeStyleParams.fill_end:fill_end,
-    opacity:hidden?0:authoredOpacity};
+   const priorPaint=previous.projectedPaint??{fill:previous.projectedFill,fill_end:previous.projectedFillEnd};
+   const retainedStyle={...n.NodeStyleParams,opacity:hidden?0:authoredOpacity};
+   for(const key of generatedPaint){
+    if(Object.hasOwn(priorPaint,key)&&retainedStyle[key]===priorPaint[key])retainedStyle[key]=next.NodeStyleParams[key];
+   }
+   next.NodeStyleParams=retainedStyle;
   }
  }
  const oldEdges=new Map(doc.edges.map(e=>[e.id,e]));

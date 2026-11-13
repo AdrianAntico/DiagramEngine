@@ -1,0 +1,180 @@
+{
+  "scales": [
+    {
+      "id": "bearing",
+      "radius": 0.977,
+      "start": -90,
+      "divisions": 144,
+      "major_every": 12,
+      "tick_length": 0.035,
+      "color": "#B7DACE",
+      "labels": [
+        "",
+        "030",
+        "060",
+        "090",
+        "120",
+        "150",
+        "180",
+        "210",
+        "240",
+        "270",
+        "300",
+        "330"
+      ],
+      "label_radius": 1.035,
+      "font_size": 10
+    },
+    {
+      "id": "phase",
+      "radius": 0.887,
+      "start": -142,
+      "sweep": 284,
+      "divisions": 72,
+      "major_every": 9,
+      "tick_length": 0.046,
+      "color": "#DABD90",
+      "labels": [
+        "-180",
+        "-135",
+        "-090",
+        "-045",
+        "000",
+        "+045",
+        "+090",
+        "+135",
+        "+180"
+      ],
+      "label_radius": 0.815,
+      "font_size": 9
+    },
+    {
+      "id": "range",
+      "radius": 0.615,
+      "start": 18,
+      "sweep": 324,
+      "divisions": 64,
+      "major_every": 8,
+      "tick_length": 0.046,
+      "color": "#7CC8BB",
+      "labels": [
+        "0",
+        "8",
+        "16",
+        "24",
+        "32",
+        "40",
+        "48",
+        "56",
+        "64"
+      ],
+      "label_radius": 0.675,
+      "font_size": 9
+    },
+    {
+      "id": "timing",
+      "radius": 0.39,
+      "start": -65,
+      "sweep": 310,
+      "divisions": 48,
+      "major_every": 8,
+      "tick_length": 0.035,
+      "color": "#AFD9C8",
+      "label_radius": 0.34,
+      "font_size": 8
+    },
+    {
+      "id": "offset",
+      "radius": 0.265,
+      "start": -90,
+      "divisions": 36,
+      "major_every": 6,
+      "tick_length": 0.025,
+      "color": "#EDB577",
+      "label_radius": 0.21,
+      "font_size": 7
+    },
+    {
+      "id": "system-caption",
+      "radius": 0.68,
+      "start": -155,
+      "sweep": 130,
+      "divisions": 26,
+      "major_every": 5,
+      "tick_length": 0.012,
+      "color": "#CDE8D3",
+      "label_radius": 0.71,
+      "font_size": 9,
+      "arc": false,
+      "arc_caption": "ARRAY PHASE MONITOR"
+    },
+    {
+      "id": "status-caption",
+      "radius": 0.68,
+      "start": 31,
+      "sweep": 118,
+      "divisions": 24,
+      "major_every": 4,
+      "tick_length": 0.013,
+      "color": "#DABD90",
+      "label_radius": 0.71,
+      "font_size": 9,
+      "arc": false,
+      "arc_caption": "REFERENCE CHANNEL"
+    }
+  ],
+  "readings": [
+    {
+      "id": "carrier",
+      "value": 0.79,
+      "radius": 0.747,
+      "thickness": 0.027,
+      "start": -145,
+      "sweep": 290,
+      "color": "#73E9CD",
+      "caption": "79%"
+    },
+    {
+      "id": "phase-error",
+      "value": 12.6,
+      "radius": 0.544,
+      "thickness": 0.035,
+      "start": 25,
+      "sweep": 312,
+      "domain": [
+        0,
+        20
+      ],
+      "color": "#F0B070",
+      "caption": "12.6"
+    },
+    {
+      "id": "sync",
+      "value": 0.92,
+      "radius": 0.207,
+      "thickness": 0.028,
+      "start": -90,
+      "sweep": 360,
+      "color": "#A1F2D6"
+    },
+    {
+      "id": "margin",
+      "value": 4.1,
+      "radius": 0.47,
+      "thickness": 0.018,
+      "start": 155,
+      "sweep": 210,
+      "domain": [
+        0,
+        12
+      ],
+      "color": "#89B6CD"
+    }
+  ],
+  "controls": [
+    "SIGNAL ACQUIRE",
+    "TIME BASE",
+    "PHASE TRACK",
+    "DIAGNOSTICS"
+  ]
+}
