@@ -49,7 +49,7 @@ projected_hardware <- function(blocks,branches=FALSE){
    id <- paste0("optic.",spec[1]); x <- as.numeric(spec[2]); y <- as.numeric(spec[3])
    p <- c(x*-sin(a)+y*cos(a)/sin(e),x*cos(a)+y*sin(a)/sin(e),0)
    points[[id]] <- p
-   racks[[length(racks)+1]] <- SpatialPart(id,position=p,kind="junction",material=spec[4],outline=spec[4])
+   racks[[length(racks)+1]] <- SpatialPart(id,position=p,size=c(12,12,12),kind="junction",material=spec[4],outline=spec[4])
   }
   links <- list(c("input","split","#4FDDFF"),c("split","transit","#AA8CFF"),
    c("split","service","#74ECC1"),c("transit","merge","#AA8CFF"),

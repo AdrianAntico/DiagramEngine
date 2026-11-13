@@ -217,3 +217,4 @@ def test_projected_junction_preserves_branch_and_merge_identities():
     assert nodes["in.segment-0-0"]["NodeParams"]["width"] == 65
     assert nodes["upper.segment-0-0"]["NodeParams"]["x"] == 65
     assert nodes["lower.segment-0-0"]["NodeParams"]["x"] == 65
+    assert nodes["lower.segment-0-0"]["label"] == ""

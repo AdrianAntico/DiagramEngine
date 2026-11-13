@@ -412,7 +412,10 @@ function build(items,view,routes){
   Object.assign(parent.NodeParams,{shape:'group',x,y,width,height});
   Object.assign(parent.NodeStyleParams,{fill_opacity:0,border_width:0,shadow:false});
   if(g.a.kind==='junction'){
-   Object.assign(parent.NodeParams,{shape:'ellipse',x:origin[0]-18,y:origin[1]-15,width:36,height:30,z_index:995});
+   const radius=Math.min(15,g.a.size[0]/2);
+   const ring=[[0,-1],[.71,-.71],[1,0],[.71,.71],[0,1],[-.71,.71],[-1,0],[-.71,-.71]];
+   Object.assign(parent.NodeParams,{shape:'path',x:origin[0]-18,y:origin[1]-15,width:36,height:30,z_index:995,
+    path:closedPath(ring.map(([x,y])=>[(18+x*radius)/36,(15+y*radius)/30]))});
    Object.assign(parent.NodeStyleParams,{fill:g.a.material,fill_opacity:1,border_color:g.a.outline,border_width:1.3});
   }
   parent.metadata={projectedPart:g.a,projectedLabel:parent.label};
@@ -444,7 +447,7 @@ function build(items,view,routes){
     const start=lerp(a,b,from),end=lerp(a,b,to);
     const [x,y,width,height]=bounds([start,end]);
     const point=p=>[(p[0]-x)/width,(p[1]-y)/height].join(' ');
-    const n=newNode(route.id+'.segment-'+i+'-'+j);
+    const n=newNode(route.id+'.segment-'+i+'-'+j,'');
     Object.assign(n.NodeParams,{x,y,width,height,shape:'path',z_index:990,path:'M '+point(start)+' L '+point(end)});
     Object.assign(n.NodeStyleParams,{border_color:route.color,border_width:route.width,fill_opacity:0,shadow:false});
     n.metadata={projectedRouteSegment:route.id,interval:[from,to]};

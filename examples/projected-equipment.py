@@ -63,7 +63,7 @@ def projected_hardware(blocks, branches=False):
     if branches:
         def junction(id, x, y, hue):
             p = (x * -sin(a) + y * cos(a) / sin(e), x * cos(a) + y * sin(a) / sin(e), 0)
-            racks.append(SpatialPart(id, position=p, kind="junction", material=hue, outline=hue))
+            racks.append(SpatialPart(id, position=p, size=(12, 12, 12), kind="junction", material=hue, outline=hue))
             return p
 
         nodes = [
