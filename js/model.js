@@ -72,12 +72,43 @@ const same=(a,b)=>key(a)===key(b);
 function id(x){if(typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/.test(x))return;if(typeof x==='number'&&Number.isSafeInteger(x))return;fail('Identity must be an ASCII identifier or safe integer');}
 function data(x,depth=0,parsed=false){if(x!==null&&typeof x==='object'&&ownedData.has(x)){if(depth+ownedDepth.get(x)>30)fail('Metadata nesting exceeds 30');return;}if(depth>30)fail('Metadata nesting exceeds 30');if(typeof x==='string'){if(x.includes(String.fromCharCode(0)))fail('NUL text is not portable to R');if(/[\uD800-\uDFFF]/u.test(x))fail('Use well-formed Unicode text');return;}if(x===null||typeof x==='boolean')return;if(typeof x==='number'){if(!Number.isFinite(x))fail('Use finite binary64 metadata or exact strings');return;}if(parsed){if(Array.isArray(x)){for(const value of x)data(value,depth+1,true);}else for(const k of Object.keys(x)){data(k,depth+1,true);data(x[k],depth+1,true);}return;}if(!x||typeof x!=='object'||(!Array.isArray(x)&&![Object.prototype,null].includes(Object.getPrototypeOf(x))))fail('Finite plain JSON data required');if(Object.getOwnPropertySymbols(x).length||Object.values(Object.getOwnPropertyDescriptors(x)).some(v=>v.get||v.set))fail('Accessor and symbol properties are not data-only JSON');if(Array.isArray(x)&&(Object.getPrototypeOf(x)!==Array.prototype||Object.getOwnPropertyNames(x).length!==x.length+1||Object.keys(x).some((k,i)=>k!==String(i))||Object.keys(x).length!==x.length))fail('Use dense plain JSON arrays without custom properties');for(const [k,v]of Object.entries(x)){data(k,depth+1);data(v,depth+1);}}
 const parameterFields=Object.fromEntries(Object.entries(schema.params).map(([name,fields])=>[name,Object.entries(fields)]));
+const vectorArity={M:2,L:2,C:6,Z:0};
+export const starterPath='M 0 .2 L .2 0 L .8 0 C .91 0 1 .09 1 .2 L 1 .8 L .8 1 L .2 1 C .09 1 0 .91 0 .8 Z';
+export function vectorCommands(value){
+ if(typeof value!=='string'||value.length>24000)return null;
+ if(value==='')return [];
+ const words=value.trim().split(/\s+/),out=[];
+ let current=false,drawn=false;
+ for(let i=0;i<words.length;){
+  const op=words[i++],size=Object.hasOwn(vectorArity,op)?vectorArity[op]:undefined;
+  if(size===undefined||(op==='Z'&&(!current||!drawn))||
+     (op!=='M'&&!current)||(op==='M'&&current&&!drawn)||i+size>words.length)return null;
+  const args=words.slice(i,i+size);i+=size;
+  if(!args.every(x=>/^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(x)&&Number(x)>=0&&Number(x)<=1))return null;
+  out.push([op,...args.map(Number)]);
+  current=op!=='Z';drawn=op!=='M';
+ }
+ return !current||drawn?out:null;
+}
+export function scaleVector(value,width,height){
+ return vectorCommands(value).map(([op,...coords])=>
+  [op,...coords.map((v,i)=>v*(i%2?height:width))].join(' ')).join(' ');
+}
+function validStops(value){
+ return Array.isArray(value)&&(!value.length||(value.length>=2&&value.length<=12&&
+  value[0]?.[0]===0&&value.at(-1)?.[0]===1&&value.every((row,i)=>
+   Array.isArray(row)&&row.length===3&&Number.isFinite(row[0])&&row[0]>=0&&row[0]<=1&&
+   (i===0||row[0]>value[i-1][0])&&typeof row[1]==='string'&&/^#[0-9a-f]{6}$/i.test(row[1])&&
+   Number.isFinite(row[2])&&row[2]>=0&&row[2]<=1)));
+}
 export function record(v,name){const fields=parameterFields[name];if(!v||Array.isArray(v)||Object.keys(v).length!==fields.length)fail('Use complete '+name);
  for(const [k,s]of fields){if(!Object.hasOwn(v,k))fail('Use complete '+name);const x=v[k];if(x===null&&s.nullable)continue;let ok=false;
  if(s.type==='id'){id(x);continue;}
  if(['string','port'].includes(s.type))ok=typeof x==='string'&&(s.type!=='port'||/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(x));
  if(s.type==='boolean')ok=typeof x==='boolean';
  if(['number','integer'].includes(s.type))ok=typeof x==='number'&&Number.isFinite(x)&&x>=(s.min??-Number.MAX_SAFE_INTEGER)&&x<=(s.max??Number.MAX_SAFE_INTEGER)&&(s.type!=='integer'||Number.isInteger(x));
+ if(s.type==='vector')ok=vectorCommands(x)!==null;
+ if(s.type==='stops')ok=validStops(x);
  if(s.type==='points')ok=Array.isArray(x)&&x.length<=s.max_items&&x.every(pair=>Array.isArray(pair)&&pair.length===2&&pair.every(v=>Number.isFinite(v)&&v>=(s.min_coordinate??-s.coordinate_limit)&&v<=s.coordinate_limit));
  if(s.type==='color')ok=typeof x==='string'&&/^#[0-9a-fA-F]{6}$/.test(x);
  if(s.type==='font')ok=typeof x==='string'&&/^[A-Za-z0-9 ,_'-]{1,120}$/.test(x);
@@ -96,7 +127,7 @@ export function upgrade(d){if(d?.format==='DiagramEngine'&&d.version===1){d=clon
 }
 
 export function validate(d){return validateDocument(d,false);}
-const visualFields={"NodeParams":["sector_start","sector_sweep","sector_inner"],"NodeStyleParams":["fill_end","fill_middle","fill_middle_position","fill_angle","fill_opacity","fill_end_opacity","glow_color","glow_radius"],"EdgeStyleParams":["glow_color","glow_radius"]};
+const visualFields={"NodeParams":["sector_start","sector_sweep","sector_inner","path","clip_path"],"NodeStyleParams":["fill_end","fill_middle","fill_middle_position","fill_angle","fill_opacity","fill_end_opacity","glow_color","glow_radius","fill_kind","fill_stops"],"EdgeStyleParams":["glow_color","glow_radius"]};
 function addVisualDefaults(item,name){
  const record=item?.[name];
  if(!record||typeof record!=='object'||Array.isArray(record))return;
@@ -153,7 +184,7 @@ export function parseData(text){
  return value;
 }
 export function parseJSON(text){return validate(parseData(text));}
-export function newNode(id,label='New step',x=0,y=0,shape='roundrect'){const g=defaults('NodeParams');Object.assign(g,{x,y,shape});if(shape==='polygon')g.vertices=[[.16,0],[.84,0],[1,.5],[.84,1],[.16,1],[0,.5]];if(shape==='group')Object.assign(g,{width:460,height:280});return {id,label,NodeParams:g,NodeStyleParams:defaults('NodeStyleParams'),ImageParams:defaults('ImageParams'),NodeContentParams:defaults('NodeContentParams'),ports:[],metadata:{}};}
+export function newNode(id,label='New step',x=0,y=0,shape='roundrect'){const g=defaults('NodeParams');Object.assign(g,{x,y,shape});if(shape==='path')g.path=starterPath;if(shape==='polygon')g.vertices=[[.16,0],[.84,0],[1,.5],[.84,1],[.16,1],[0,.5]];if(shape==='group')Object.assign(g,{width:460,height:280});return {id,label,NodeParams:g,NodeStyleParams:defaults('NodeStyleParams'),ImageParams:defaults('ImageParams'),NodeContentParams:defaults('NodeContentParams'),ports:[],metadata:{}};}
 export function newEdge(id,source,target,source_port=null,target_port=null){const p=defaults('EdgeParams');Object.assign(p,{source_port,target_port});return {id,source,target,label:'',EdgeParams:p,EdgeStyleParams:defaults('EdgeStyleParams'),metadata:{}};}
 export function positions(d){const result=new Map(),map=new Map(d.nodes.map(n=>[key(n.id),n]));function one(n){const k=key(n.id);if(result.has(k))return result.get(k);const g=n.NodeParams,parent=g.parent===null?{x:0,y:0}:one(map.get(key(g.parent))),p={x:parent.x+g.x,y:parent.y+g.y};result.set(k,p);return p;}for(const n of d.nodes)one(n);return result;}
 export function rename(d,target,value,kind='node'){const next=clone(d),item=next[kind+'s'].find(n=>same(n.id,target));if(!item)fail('Unknown target');item.id=value;if(kind==='node'){for(const n of next.nodes)if(n.NodeParams.parent!==null&&same(n.NodeParams.parent,target))n.NodeParams.parent=value;for(const e of next.edges)for(const r of ['source','target'])if(same(e[r],target))e[r]=value;}return validate(next);}
@@ -1056,9 +1087,16 @@ export function gradientVector(angle){
  return [0.5-x,0.5-y,0.5+x,0.5+y];
 }
 export function fillStops(s,fallback){
+ if(s.fill_stops.length)return s.fill_stops;
  return [[0,s.fill||fallback,s.fill_opacity],
   ...(s.fill_middle?[[s.fill_middle_position,s.fill_middle,(s.fill_opacity+s.fill_end_opacity)/2]]:[]),
   [1,s.fill_end,s.fill_end_opacity]];
+}
+export function gradientPaint(s){
+ if(!s.fill_stops.length&&!s.fill_end)return null;
+ if(s.fill_kind==='radial')return {tag:'radialGradient',attrs:{cx:'.5',cy:'.5',r:'.5'}};
+ const [x1,y1,x2,y2]=gradientVector(s.fill_angle);
+ return {tag:'linearGradient',attrs:{x1,y1,x2,y2}};
 }
 export function glowStyle(s){
  return s.glow_radius>0&&s.glow_color?'drop-shadow(0px 0px '+s.glow_radius/2+'px '+s.glow_color+')':undefined;
@@ -1071,10 +1109,12 @@ export function svg(d,includeMetadata=true){validate(d);const routing=d.edges.so
  defs.push(`<marker id="${marker}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="${p.arrow_size}" markerHeight="${p.arrow_size}" orient="auto-start-reverse">${p.arrowhead==='circle'?`<circle cx="5" cy="5" r="4" fill="${color}"/>`:`<path d="M 0 0 L 10 5 L 0 10${p.arrowhead==='arrow'?'':' Z'}" fill="${p.arrowhead==='arrow'?'none':color}" stroke="${color}"/>`}</marker>`);
  body.push(`<path ${glowStyle(s)?`style="filter:${glowStyle(s)}"`:''} data-edge-id="${escape(JSON.stringify(e.id))}" d="${path}" fill="none" stroke="${color}" stroke-width="${s.width}" opacity="${s.opacity}" stroke-dasharray="${s.dash==='dashed'?'7 5':s.dash==='dotted'?'2 4':''}" ${p.direction!=='undirected'&&p.arrowhead!=='none'?`marker-end="url(#${marker})"`:''} ${p.direction==='bidirectional'&&p.arrowhead!=='none'?`marker-start="url(#${marker})"`:''}/>`);
  if(e.label){const lx=x+p.label_offset_x,ly=y+p.label_offset_y;const lines=wrapped(e.label,220,s.font_size,font,400),w=Math.min(240,Math.max(...lines.map(line=>{const c=document.createElement('canvas').getContext('2d');c.font=`${s.font_size}px ${font}`;return c.measureText(line).width;}))+14),h=lines.length*s.font_size*1.4+6;minX=Math.min(minX,lx-w/2-40);minY=Math.min(minY,ly-h/2-40);maxX=Math.max(maxX,lx+w/2+40);maxY=Math.max(maxY,ly+h/2+40);body.push(`<g opacity="${s.opacity}"><rect x="${lx-w/2}" y="${ly-h/2}" width="${w}" height="${h}" rx="5" fill="${t.node}" stroke="${t.grid}"/><text text-anchor="middle" font-size="${s.font_size}" fill="${color}" font-family="${escape(font)}">${lines.map((line,i)=>`<tspan x="${lx}" y="${ly-h/2+3+s.font_size+i*s.font_size*1.4}">${escape(line)}</tspan>`).join('')}</text></g>`);}
- }else{const n=item.node,g=n.NodeParams,s=n.NodeContentParams.kind==='bpmn-end'?{...n.NodeStyleParams,border_width:n.NodeStyleParams.border_width*3}:n.NodeStyleParams,p=world.get(key(n.id)),isGroup=g.shape==='group',font=s.font_family||t.font,size=isGroup?12:s.font_size,paint=scope+'-paint-'+nodeIndex.get(key(n.id)).i,glow=glowStyle(s),attrs=`fill="${s.fill_end?`url(#${paint})`:s.fill||t.node}" fill-opacity="${s.fill_end?1:s.fill_opacity}" stroke="${s.border_color||t.accent}" stroke-width="${s.border_width}" stroke-dasharray="${s.border_style==='dashed'?'7 5':s.border_style==='dotted'?'2 4':''}"${isGroup?' opacity="0.55"':''}${glow?` style="filter:${glow}"`:s.shadow?` filter="url(#${scope}-shadow)"`:''}`;
- if(s.fill_end){const [x1,y1,x2,y2]=gradientVector(s.fill_angle);defs.push(`<linearGradient id="${paint}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${fillStops(s,t.node).map(([offset,color,alpha])=>`<stop offset="${offset}" stop-color="${color}" stop-opacity="${alpha}"/>`).join('')}</linearGradient>`);}
- const stencil=stencilPaths(g,s.border_width/2);
+ }else{const n=item.node,g=n.NodeParams,s=n.NodeContentParams.kind==='bpmn-end'?{...n.NodeStyleParams,border_width:n.NodeStyleParams.border_width*3}:n.NodeStyleParams,p=world.get(key(n.id)),isGroup=g.shape==='group',font=s.font_family||t.font,size=isGroup?12:s.font_size,paint=scope+'-paint-'+nodeIndex.get(key(n.id)).i,glow=glowStyle(s),gradient=gradientPaint(s),attrs=`fill="${gradient?`url(#${paint})`:s.fill||t.node}" fill-opacity="${gradient?1:s.fill_opacity}" stroke="${s.border_color||t.accent}" stroke-width="${s.border_width}" stroke-dasharray="${s.border_style==='dashed'?'7 5':s.border_style==='dotted'?'2 4':''}"${isGroup?' opacity="0.55"':''}${glow?` style="filter:${glow}"`:s.shadow?` filter="url(#${scope}-shadow)"`:''}`;
+ if(gradient){const {tag,attrs}=gradient;defs.push(`<${tag} id="${paint}" ${Object.entries(attrs).map(([k,v])=>k+'="'+v+'"').join(' ')}>${fillStops(s,t.node).map(([offset,color,alpha])=>`<stop offset="${offset}" stop-color="${color}" stop-opacity="${alpha}"/>`).join('')}</${tag}>`);}
+ const stencil=stencilPaths(g,s.border_width/2),clipId=paint+'-clip';
+ if(g.clip_path)defs.push(`<clipPath id="${clipId}"><path d="${scaleVector(g.clip_path,g.width,g.height)}"/></clipPath>`);
  let shape=stencil?`<path data-stencil="${g.shape}" d="${stencil.body}" ${attrs}/>${stencil.detail?`<path d="${stencil.detail}" ${attrs.replace(/fill="[^"]*" fill-opacity="[^"]*"/,'fill="none"')}/>`:''}`:g.shape==='ellipse'?`<ellipse cx="${g.width/2}" cy="${g.height/2}" rx="${g.width/2-s.border_width/2}" ry="${g.height/2-s.border_width/2}" ${attrs}/>`:g.shape==='diamond'?`<polygon points="${g.width/2},1 ${g.width-1},${g.height/2} ${g.width/2},${g.height-1} 1,${g.height/2}" ${attrs}/>`:`<rect x="${s.border_width/2}" y="${s.border_width/2}" width="${g.width-s.border_width}" height="${g.height-s.border_width}" rx="${g.shape==='roundrect'?s.radius:g.shape==='note'?Math.min(s.radius,3):0}" ${attrs}/>`;
+ if(g.clip_path)shape=`<g clip-path="url(#${clipId})">${shape}</g>`;
  if(n.NodeContentParams.kind==='bpmn-timer-catch'){
   const x=g.width/2,y=g.height/2,r=Math.min(g.width,g.height),stroke=s.border_color||t.accent;
   shape+=`<g data-bpmn-marker="timer" stroke="${stroke}" fill="none" stroke-width="2"><circle cx="${x}" cy="${y}" r="${r*.43}"/><circle cx="${x}" cy="${y}" r="${r*.21}"/><path d="M ${x} ${y-r*.13} V ${y} l ${r*.1} ${r*.06}"/></g>`;
@@ -1125,6 +1165,7 @@ export function sectorSegments(start,sweep,inner){
  return [...outer,['Z']];
 }
 export function stencilPaths(g,inset=1){
+ if(g.shape==='path')return {body:scaleVector(g.path||starterPath,g.width,g.height)};
  if(g.shape==='sector'){
   const body=sectorSegments(g.sector_start??0,g.sector_sweep??90,g.sector_inner??.7)
    .map(([op,...p])=>[op,...p.map((v,i)=>v*(i%2?g.height:g.width))].join(' ')).join(' ');
@@ -1164,7 +1205,8 @@ export function stencilPaths(g,inset=1){
 }
 
 export function semanticNode(n){
- const {shape,vertices}=n.NodeParams;
+ const {shape,vertices,path}=n.NodeParams;
+ if((shape==='path')!==Boolean(path))fail('Path shapes require path commands; other shapes must leave path empty');
  if(shape==='polygon'){
   const area=vertices.reduce((sum,[x,y],i)=>{const [a,b]=vertices[(i+1)%vertices.length];return sum+x*b-y*a;},0);
   if(vertices.length<3||Math.abs(area)<1e-8)fail('Polygon requires at least three vertices and nonzero area');

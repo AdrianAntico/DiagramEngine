@@ -14,15 +14,21 @@ def _color(c,opacity=1):
     return '<a:srgbClr val="'+c.lstrip('#').upper()+'"><a:alpha val="'+str(round(opacity*100000))+'"/></a:srgbClr>'
 def _node_fill(style, fallback):
     opacity=style['opacity']
-    if not style['fill_end']:
+    if not style['fill_end'] and not style['fill_stops']:
         return _fill(style['fill'] or fallback,opacity*style['fill_opacity'])
     start,end=style['fill_opacity'],style['fill_end_opacity']
     stops=[(0,style['fill'] or fallback,start)]
     if style['fill_middle']:
         stops.append((style['fill_middle_position'],style['fill_middle'],(start+end)/2))
     stops.append((1,style['fill_end'],end))
+    if style['fill_stops']:
+        stops=style['fill_stops']
+    if style['fill_kind']=='radial':
+        stops=[(1-offset,color,alpha) for offset,color,alpha in reversed(stops)]
     colors=''.join(f'<a:gs pos="{round(offset*100000)}">'+_color(color,alpha*opacity)+'</a:gs>' for offset,color,alpha in stops)
-    return f'<a:gradFill rotWithShape="1"><a:gsLst>{colors}</a:gsLst><a:lin ang="{round(style["fill_angle"]%360*60000)}" scaled="1"/></a:gradFill>'
+    geometry=('<a:path path="circle"><a:fillToRect l="50000" t="50000" r="50000" b="50000"/></a:path>'
+              if style['fill_kind']=='radial' else f'<a:lin ang="{round(style["fill_angle"]%360*60000)}" scaled="1"/>')
+    return f'<a:gradFill rotWithShape="1"><a:gsLst>{colors}</a:gsLst>{geometry}</a:gradFill>'
 
 def _effects(style,shadow=False):
     glow,radius=style['glow_color'],style['glow_radius']
@@ -78,18 +84,37 @@ def _sector_path(g):
     return path+'<a:close/>'
 
 
-def _polygon_geometry(vertices, sector=None):
+def _editable_path(data):
+    arity={'M':2,'L':2,'C':6,'Z':0}
+    tags={'M':'moveTo','L':'lnTo','C':'cubicBezTo'}
+    words=data.split()
+    out=[]
+    i=0
+    while i<len(words):
+        command=words[i]; i+=1
+        if command=='Z':
+            out.append('<a:close/>')
+            continue
+        tag=tags[command]
+        coords=[round(float(v)*100000) for v in words[i:i+arity[command]]]
+        points=''.join(f'<a:pt x="{x}" y="{y}"/>' for x,y in zip(coords[::2],coords[1::2]))
+        out.append(f'<a:{tag}>{points}</a:{tag}>')
+        i+=arity[command]
+    return ''.join(out)
+
+
+def _polygon_geometry(vertices, sector=None, path=None):
     points = [f'<a:pt x="{round(x*100000)}" y="{round(y*100000)}"/>' for x,y in vertices]
     sites, guides = [], []
     for side,angle in [('top',16200000),('left',10800000),('bottom',5400000),('right',0)]:
-        x,y = {'top':(.5,0),'left':(0,.5),'bottom':(.5,1),'right':(1,.5)}[side] if sector else _polygon_site(vertices,side)
+        x,y = {'top':(.5,0),'left':(0,.5),'bottom':(.5,1),'right':(1,.5)}[side] if sector or path else _polygon_site(vertices,side)
         i=len(sites)
         guides.extend((f'<a:gd name="cx{i}" fmla="*/ w {round(x*100000)} 100000"/>',
                        f'<a:gd name="cy{i}" fmla="*/ h {round(y*100000)} 100000"/>'))
         sites.append(f'<a:cxn ang="{angle}"><a:pos x="cx{i}" y="cy{i}"/></a:cxn>')
     return ('<a:custGeom><a:avLst/><a:gdLst>'+''.join(guides)+'</a:gdLst><a:ahLst/><a:cxnLst>'+''.join(sites)+
             '</a:cxnLst><a:rect l="l" t="t" r="r" b="b"/><a:pathLst><a:path w="100000" h="100000">'+
-            (_sector_path(sector) if sector else '<a:moveTo>'+points[0]+'</a:moveTo>'+''.join('<a:lnTo>'+p+'</a:lnTo>' for p in points[1:])+'<a:close/>')+
+            (_editable_path(path) if path else _sector_path(sector) if sector else '<a:moveTo>'+points[0]+'</a:moveTo>'+''.join('<a:lnTo>'+p+'</a:lnTo>' for p in points[1:])+'<a:close/>')+
             '</a:path></a:pathLst></a:custGeom>')
 
 
@@ -181,9 +206,9 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         value=counter;counter+=1;return value
     def shape(n,x,y,id,group=False):
         g=n['NodeParams'];s=dict(n['NodeStyleParams']);s['border_width']*=3 if n['NodeContentParams']['kind']=='bpmn-end' else 1;name=nm('node',n['id'])
-        geom={'roundrect':'roundRect','rectangle':'rect','ellipse':'ellipse','diamond':'diamond','document':'flowChartDocument','database':'can','terminator':'flowChartTerminator','input-output':'flowChartInputOutput','subprocess':'flowChartPredefinedProcess','internal-storage':'flowChartInternalStorage','preparation':'flowChartPreparation','off-page':'flowChartOffpageConnector','cloud':'cloud','manual-input':'flowChartManualInput','manual-operation':'flowChartManualOperation','note':'foldedCorner','group':'rect','image':'rect','polygon':'rect','sector':'rect'}[g['shape']]
+        geom={'roundrect':'roundRect','rectangle':'rect','ellipse':'ellipse','diamond':'diamond','document':'flowChartDocument','database':'can','terminator':'flowChartTerminator','input-output':'flowChartInputOutput','subprocess':'flowChartPredefinedProcess','internal-storage':'flowChartInternalStorage','preparation':'flowChartPreparation','off-page':'flowChartOffpageConnector','cloud':'cloud','manual-input':'flowChartManualInput','manual-operation':'flowChartManualOperation','note':'foldedCorner','group':'rect','image':'rect','polygon':'rect','sector':'rect','path':'rect'}[g['shape']]
         adjust='<a:avLst><a:gd name="adj" fmla="val '+str(round(min(.5,s['radius']/min(g['width'],g['height']))*100000))+'"/></a:avLst>' if g['shape']=='roundrect' else '<a:avLst/>'
-        geometry=_polygon_geometry(g['vertices']) if g['shape']=='polygon' else _polygon_geometry([],g) if g['shape']=='sector' else '<a:prstGeom prst="'+geom+'">'+adjust+'</a:prstGeom>'
+        geometry=_polygon_geometry(g['vertices']) if g['shape']=='polygon' else _polygon_geometry([],g) if g['shape']=='sector' else _polygon_geometry([],path=g['path']) if g['shape']=='path' else '<a:prstGeom prst="'+geom+'">'+adjust+'</a:prstGeom>'
         props=_xfrm(x,y,g['width'],g['height'])+geometry+_node_fill(s,theme['node'])+'<a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['border_style']]+'"/></a:ln>'
         props+=_effects(s,s['shadow'])
         src=n['ImageParams']['src']
@@ -235,10 +260,10 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
             port=next(v for v in n['ports'] if v['id']==p);side=port['side'];offset=port['offset']
         # The flowchart presets use fixed attachment sites. Keep the authored
         # fractional port in the native companion and use the actual Office site.
-        if g['shape'] in ('sector','terminator','input-output','subprocess','internal-storage','preparation','off-page','cloud','manual-input','manual-operation'):
+        if g['shape'] in ('path','sector','terminator','input-output','subprocess','internal-storage','preparation','off-page','cloud','manual-input','manual-operation'):
             offset=.5
         dx,dy,idx={'top':(g['width']*offset,0,0),'right':(g['width'],g['height']*offset,3),'bottom':(g['width']*offset,g['height'],2),'left':(0,g['height']*offset,1)}[side]
-        if g['shape']=='sector':
+        if g['shape'] in ('sector','path'):
             site=idx
         elif g['shape']=='polygon':
             u,v=_polygon_site(g['vertices'],side);dx=u*g['width'];dy=v*g['height'];site=idx

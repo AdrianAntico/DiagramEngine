@@ -57,7 +57,8 @@
           "group",
           "image",
           "polygon",
-          "sector"
+          "sector",
+          "path"
         ]
       },
       "parent": {
@@ -95,6 +96,14 @@
         "default": 0.7,
         "min": 0,
         "max": 0.99
+      },
+      "path": {
+        "type": "vector",
+        "default": ""
+      },
+      "clip_path": {
+        "type": "vector",
+        "default": ""
       }
     },
     "NodeStyleParams": {
@@ -205,6 +214,18 @@
         "default": 0,
         "min": 0,
         "max": 28
+      },
+      "fill_kind": {
+        "type": "string",
+        "default": "linear",
+        "choices": [
+          "linear",
+          "radial"
+        ]
+      },
+      "fill_stops": {
+        "type": "stops",
+        "default": []
       }
     },
     "EdgeParams": {

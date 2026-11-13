@@ -5,7 +5,7 @@ Discover returns actual installed signatures. Python imports diagramengine; R us
 ## NodeParams
 
 ```python
-NodeParams(x: float | None = None, y: float | None = None, width: float = 180, height: float = 90, shape: Literal['rectangle', 'roundrect', 'ellipse', 'diamond', 'document', 'database', 'terminator', 'input-output', 'subprocess', 'internal-storage', 'preparation', 'off-page', 'cloud', 'manual-input', 'manual-operation', 'note', 'group', 'image'] = 'roundrect', parent: str | int | None = None, z_index: int = 0) -> None
+NodeParams(x: float | None = None, y: float | None = None, width: float = 180, height: float = 90, shape: Literal['rectangle', 'roundrect', 'ellipse', 'diamond', 'document', 'database', 'terminator', 'input-output', 'subprocess', 'internal-storage', 'preparation', 'off-page', 'cloud', 'manual-input', 'manual-operation', 'note', 'group', 'image', 'polygon', 'sector', 'path'] = 'roundrect', parent: str | int | None = None, z_index: int = 0, vertices: tuple[tuple[float, float], ...] | list[list[float] | tuple[float, float]] = (), sector_start: float = 0, sector_sweep: float = 90, sector_inner: float = 0.7, path: str = '', clip_path: str = '') -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
@@ -21,7 +21,7 @@ NodeParams(x: float | None = None, y: float | None = None, width: float = 180, h
 ## NodeStyleParams
 
 ```python
-NodeStyleParams(fill: str | None = None, color: str | None = None, border_color: str | None = None, border_width: float = 1.5, border_style: Literal['solid', 'dashed', 'dotted'] = 'solid', font_size: float = 14, font_family: str | None = None, font_weight: int = 600, opacity: float = 1, shadow: bool = True, radius: float = 12, fill_end: str | None = None, fill_middle: str | None = None, fill_middle_position: float = 0.5, fill_angle: float = 90, fill_opacity: float = 1, fill_end_opacity: float = 1, glow_color: str | None = None, glow_radius: float = 0) -> None
+NodeStyleParams(fill: str | None = None, color: str | None = None, border_color: str | None = None, border_width: float = 1.5, border_style: Literal['solid', 'dashed', 'dotted'] = 'solid', font_size: float = 14, font_family: str | None = None, font_weight: int = 600, opacity: float = 1, shadow: bool = True, radius: float = 12, fill_end: str | None = None, fill_middle: str | None = None, fill_middle_position: float = 0.5, fill_angle: float = 90, fill_opacity: float = 1, fill_end_opacity: float = 1, glow_color: str | None = None, glow_radius: float = 0, fill_kind: Literal['linear', 'radial'] = 'linear', fill_stops: tuple[tuple[float, str, float], ...] | list[tuple[float, str, float] | list] = ()) -> None
 ```
 
 | Field | Type | Default | Choices / bounds |

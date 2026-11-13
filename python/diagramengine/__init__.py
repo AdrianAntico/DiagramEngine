@@ -50,6 +50,40 @@ def _data(x,depth=0,detach=False):
             if detach:result[key if type(key) is str else deepcopy(key)]=value
         else:return result
     _fail('Metadata must be finite JSON data; scientific precision stays in supplied strings')
+def _vector(value):
+    if not isinstance(value,str) or len(value)>24000:
+        return False
+    if value=="":
+        return True
+    current=False
+    drawn=False
+    words=value.split()
+    i=0
+    while i<len(words):
+        op=words[i]; i+=1
+        if op=='Z':
+            if not current or not drawn:
+                return False
+            current=False
+            continue
+        size={'M':2,'L':2,'C':6}.get(op)
+        if size is None or (op!='M' and not current) or (op=='M' and current and not drawn):
+            return False
+        args=words[i:i+size]; i+=size
+        if len(args)!=size or not all(re.fullmatch(r'(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?', x) and 0<=float(x)<=1 for x in args):
+            return False
+        current=True
+        drawn=op!='M'
+    return bool(words) and (not current or drawn)
+
+def _stops(value):
+    return (type(value) is list and (not value or 2<=len(value)<=12)
+            and all(type(row) is list and len(row)==3 and type(row[0]) in (int,float)
+                    and 0<=row[0]<=1 and type(row[1]) is str and re.fullmatch(r'#[0-9A-Fa-f]{6}',row[1])
+                    and type(row[2]) in (int,float) and 0<=row[2]<=1 for row in value)
+            and (not value or (value[0][0]==0 and value[-1][0]==1
+                 and all(a[0]<b[0] for a,b in zip(value,value[1:])))))
+
 def _scalar(v,s):
     if v is None and s.get('nullable'):return
     t=s['type'];ok=False
@@ -57,6 +91,8 @@ def _scalar(v,s):
     if t in ('string','port'):ok=isinstance(v,str) and (t!='port' or bool(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}',v)))
     elif t=='boolean':ok=type(v) is bool
     elif t in ('number','integer'):ok=type(v) in (int,float) and s.get('min',-_LIMIT)<=v<=s.get('max',_LIMIT) and math.isfinite(v) and (t!='integer' or int(v)==v)
+    elif t=='vector':ok=_vector(v)
+    elif t=='stops':ok=_stops(v)
     elif t=='points':
         limit=s['coordinate_limit']
         ok=type(v) is list and len(v)<=s['max_items'] and all(
@@ -76,7 +112,7 @@ def _config(v,name):
     if not isinstance(v,globals()[name]):_fail('Use named '+name+' constructor')
     record=asdict(v)
     for key, spec in _SCHEMA['params'][name].items():
-        if spec['type']=='points' and type(record[key]) in (tuple,list):
+        if spec['type'] in ('points','stops') and type(record[key]) in (tuple,list):
             record[key]=[list(pair) if type(pair) in (tuple,list) else pair for pair in record[key]]
     return _record(record,name)
 def _content_header(content,label):
@@ -182,7 +218,7 @@ def _check_native_size(size):
 def _validate(d):
     return _validate_and_measure(d)[0]
 
-_VISUAL_FIELDS = {'NodeStyleParams': ['fill_end', 'fill_middle', 'fill_middle_position', 'fill_angle', 'fill_opacity', 'fill_end_opacity', 'glow_color', 'glow_radius'], 'EdgeStyleParams': ['glow_color', 'glow_radius']}
+_VISUAL_FIELDS = {'NodeStyleParams': ['fill_end', 'fill_middle', 'fill_middle_position', 'fill_angle', 'fill_opacity', 'fill_end_opacity', 'glow_color', 'glow_radius', 'fill_kind', 'fill_stops'], 'EdgeStyleParams': ['glow_color', 'glow_radius']}
 
 
 def _validate_and_measure(d,detach=False):
@@ -197,7 +233,7 @@ def _validate_and_measure(d,detach=False):
     for n in d['nodes']:
         if isinstance(n,dict) and isinstance(n.get('NodeParams'),dict):
             n['NodeParams'].setdefault('vertices',[])
-            for field in ('sector_start','sector_sweep','sector_inner'):
+            for field in ('sector_start','sector_sweep','sector_inner','path','clip_path'):
                 n['NodeParams'].setdefault(field,_SCHEMA['params']['NodeParams'][field]['default'])
     for collection, name in (('nodes','NodeStyleParams'),('edges','EdgeStyleParams')):
         for item in d[collection]:
@@ -766,6 +802,7 @@ __all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams
 # Semantic kinds add explicit, bounded structural meaning; no workflow execution.
 def _semantic_node(n):
     geometry=n['NodeParams']; vertices=geometry['vertices']
+    if (geometry['shape']=='path') != bool(geometry['path']):_fail('Path shapes require path commands; other shapes must leave path empty')
     if geometry['shape']=='polygon':
         area=sum(x*b-y*a for (x,y),(a,b) in zip(vertices,vertices[1:]+vertices[:1]))
         if len(vertices)<3 or abs(area)<1e-8:_fail('Polygon requires at least three vertices and nonzero area')

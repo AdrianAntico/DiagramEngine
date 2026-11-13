@@ -43,6 +43,38 @@ diagram <- Diagram(
 
 Use a targeted `Update()` or the browser properties inspector to edit a node or edge. Use `NodeParams(z_index=...)` and `EdgeParams(z_index=...)` to set layer order. Use `Save()` and `Open()` for editable persistence.
 
+## Build editable paths and lighting
+
+Set `NodeParams(shape="path", path=...)` to draw an absolute, unit-box vector path. Commands must be uppercase `M`, `L`, `C`, or `Z` with whitespace-separated coordinates in [0, 1]. `M` starts a new contour. Give a closed inner contour the opposite winding to make a hole. Open paths can serve as technical traces with `fill_opacity=0`. Curves are editable through the Path field in the browser inspector. Path bounds are the declared node box, and pointer selection uses the painted surface. Connections use box-side sites.
+
+Use `clip_path` to cut the visible shape surface to a second path. Text and ports stay independently editable. Chrome, SVG, and PDF preserve the clip. PowerPoint keeps the unclipped freeform and the exact clip path in the native companion.
+
+Use `NodeStyleParams(fill_kind="radial", fill_stops=...)` for a centered gradient. Each stop is a position, hex color, and opacity. Supply 2–12 strictly increasing stops with endpoints at 0 and 1. Explicit stops override the legacy two- and three-color gradient fields. Browser, SVG, and PDF use the same stop positions. PowerPoint uses its native path-gradient interpolation and retains the original values in the companion.
+
+```python
+from diagramengine import Diagram, Node, NodeParams, NodeStyleParams
+
+diagram = Diagram([Node(
+    "lens", "Optical panel",
+    NodeParams=NodeParams(shape="path", path="M 0 .1 L .9 0 C 1 0 1 .1 1 .2 L 1 1 L 0 1 Z"),
+    NodeStyleParams=NodeStyleParams(fill_kind="radial", fill_stops=[
+        (0, "#9FE5FF", 1), (.32, "#407DB3", .95), (1, "#122441", .9),
+    ]),
+)])
+```
+
+```r
+library(DiagramEngine)
+
+diagram <- Diagram(list(Node(
+  "lens", "Optical panel",
+  NodeParams = NodeParams(shape = "path", path = "M 0 .1 L .9 0 C 1 0 1 .1 1 .2 L 1 1 L 0 1 Z"),
+  NodeStyleParams = NodeStyleParams(fill_kind = "radial", fill_stops = list(
+    list(0, "#9FE5FF", 1), list(0.32, "#407DB3", 0.95), list(1, "#122441", 0.9)
+  ))
+)))
+```
+
 ## Build editable instruments, racks, and cable bundles
 
 The builders in this section use the bundled DiagramEngine kernel and require Node.js 18 or later. They return ordinary `nodes` and `edges` lists for `Diagram()`. Generated elements can be edited, regrouped or deleted independently. Use different prefixes for distinct components.

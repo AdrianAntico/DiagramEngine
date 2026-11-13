@@ -8,13 +8,15 @@ class NodeParams:
     y: float | None = None
     width: float = 180
     height: float = 90
-    shape: Literal['rectangle', 'roundrect', 'ellipse', 'diamond', 'document', 'database', 'terminator', 'input-output', 'subprocess', 'internal-storage', 'preparation', 'off-page', 'cloud', 'manual-input', 'manual-operation', 'note', 'group', 'image', 'polygon', 'sector'] = 'roundrect'
+    shape: Literal['rectangle', 'roundrect', 'ellipse', 'diamond', 'document', 'database', 'terminator', 'input-output', 'subprocess', 'internal-storage', 'preparation', 'off-page', 'cloud', 'manual-input', 'manual-operation', 'note', 'group', 'image', 'polygon', 'sector', 'path'] = 'roundrect'
     parent: str | int | None = None
     z_index: int = 0
     vertices: tuple[tuple[float, float], ...] | list[list[float] | tuple[float, float]] = ()
     sector_start: float = 0
     sector_sweep: float = 90
     sector_inner: float = 0.7
+    path: str = ""
+    clip_path: str = ""
 
 @dataclass(frozen=True)
 class NodeStyleParams:
@@ -37,6 +39,8 @@ class NodeStyleParams:
     fill_end_opacity: float = 1
     glow_color: str | None = None
     glow_radius: float = 0
+    fill_kind: Literal["linear", "radial"] = "linear"
+    fill_stops: tuple[tuple[float, str, float], ...] | list[tuple[float, str, float] | list] = ()
 
 @dataclass(frozen=True)
 class EdgeParams:

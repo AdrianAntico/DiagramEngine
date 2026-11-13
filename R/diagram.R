@@ -19,6 +19,39 @@
  if(length(x)==1L&&is.numeric(x)&&is.finite(x))return(invisible(TRUE))
  .de_fail("Use finite JSON metadata; preserve precise values as supplied strings")
 }
+# Canonical vector commands contain numeric unit-box coordinates only.
+.de_vector <- function(value){
+ if(!is.character(value)||length(value)!=1L||is.na(value)||nchar(value)>24000L)return(FALSE)
+ if(!nzchar(value))return(TRUE)
+ words <- strsplit(trimws(value),"[[:space:]]+")[[1]]; i <- 1L; current <- drawn <- FALSE
+ while(i<=length(words)){
+  op <- words[[i]]; i <- i+1L
+  if(op=="Z"){
+   if(!current||!drawn)return(FALSE)
+   current <- FALSE
+   next
+  }
+  size <- switch(op,M=2L,L=2L,C=6L,0L)
+  if(!size||(op!="M"&&!current)||(op=="M"&&current&&!drawn)||i+size-1L>length(words))return(FALSE)
+  args <- words[seq.int(i,length.out=size)]
+  if(!all(grepl("^(?:[0-9]+(?:[.][0-9]+)?|[.][0-9]+)(?:[eE][+-]?[0-9]+)?$",args,perl=TRUE)))return(FALSE)
+  x <- as.numeric(args)
+  if(any(x<0|x>1))return(FALSE)
+  i <- i+size; current <- TRUE; drawn <- op!="M"
+ }
+ length(words)>0L&&any(nzchar(words))&&(!current||drawn)
+}
+.de_stops <- function(value){
+ if(!is.list(value)||!is.null(names(value)))return(FALSE)
+ n <- length(value)
+ if(!n)return(TRUE)
+ number <- function(x)is.numeric(x)&&length(x)==1L&&is.finite(x)&&x>=0&&x<=1
+ if(n<2L||n>12L||!all(vapply(value,function(row)
+  is.list(row)&&is.null(names(row))&&length(row)==3L&&number(row[[1]])&&number(row[[3]])&&
+  is.character(row[[2]])&&length(row[[2]])==1L&&!is.na(row[[2]])&&grepl("^#[0-9a-fA-F]{6}$",row[[2]]),logical(1))))return(FALSE)
+ at <- vapply(value,function(row)row[[1]],numeric(1))
+ at[1]==0&&at[n]==1&&all(diff(at)>0)
+}
 .de_scalar <- function(v,s) {
  if(is.null(v)&&isTRUE(s$nullable))return(invisible(TRUE))
  if(s$type=="id")return(.de_id(v))
@@ -26,6 +59,8 @@
  if(s$type %in% c("string","port"))ok <- scalar&&is.character(v)&&(s$type!="port"||grepl("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\\z",v,perl=TRUE))
  if(s$type=="boolean")ok <- scalar&&is.logical(v)
  if(s$type %in% c("number","integer"))ok <- scalar&&is.numeric(v)&&is.finite(v)&&v>=(if(is.null(s$min))-9007199254740991 else s$min)&&v<=(if(is.null(s$max))9007199254740991 else s$max)&&(s$type!="integer"||v==trunc(v))
+ if(s$type=="vector")ok <- .de_vector(v)
+ if(s$type=="stops")ok <- .de_stops(v)
  if(s$type=="points")ok <- is.list(v)&&!is.object(v)&&is.null(names(v))&&length(v)<=s$max_items&&all(vapply(v,function(pair) is.list(pair)&&!is.object(pair)&&is.null(names(pair))&&length(pair)==2L&&all(vapply(pair,function(x) is.numeric(x)&&!is.object(x)&&length(x)==1L&&is.finite(x)&&x>=(if(is.null(s$min_coordinate))-s$coordinate_limit else s$min_coordinate)&&x<=s$coordinate_limit,logical(1))),logical(1)))
  if(s$type=="color")ok <- scalar&&is.character(v)&&grepl("^#[0-9a-fA-F]{6}\\z",v,perl=TRUE)
  if(s$type=="font")ok <- scalar&&is.character(v)&&grepl("^[A-Za-z0-9 ,_'-]{1,120}\\z",v,perl=TRUE)
@@ -50,7 +85,7 @@
 .de_config <- function(value,name){
  if(!inherits(value,name)).de_fail(paste("Use named",name,"constructor"))
  record <- unclass(value)
- point <- switch(name,EdgeParams="waypoints",NodeParams="vertices",NULL)
+ point <- switch(name,EdgeParams="waypoints",NodeParams="vertices",NodeStyleParams="fill_stops",NULL)
  if(!is.null(point)&&is.list(record[[point]])&&is.null(names(record[[point]]))){
   record[[point]] <- lapply(record[[point]],function(pair){
    if(is.numeric(pair)&&!is.object(pair)&&is.null(dim(pair))&&is.null(names(pair)))as.list(pair) else pair
@@ -157,13 +192,13 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
   .de_fail(sprintf("Diagram supports up to %d nodes and %d edges",limits$nodes,limits$edges))
  d$nodes <- lapply(d$nodes,function(n){
   if(is.list(n$NodeParams)&&!"vertices" %in% names(n$NodeParams))n$NodeParams$vertices <- list()
-  if(is.list(n$NodeParams))for(field in c("sector_start","sector_sweep","sector_inner"))
+  if(is.list(n$NodeParams))for(field in c("sector_start","sector_sweep","sector_inner","path","clip_path"))
    if(!field %in% names(n$NodeParams))n$NodeParams[field] <- list(.de_schema()$params$NodeParams[[field]]$default)
   n
  })
  for(collection in c("nodes","edges")){
   name <- if(collection=="nodes")"NodeStyleParams" else "EdgeStyleParams"
-  keys <- if(collection=="nodes")c("fill_end","fill_middle","fill_middle_position","fill_angle","fill_opacity","fill_end_opacity","glow_color","glow_radius") else c("glow_color","glow_radius")
+  keys <- if(collection=="nodes")c("fill_end","fill_middle","fill_middle_position","fill_angle","fill_opacity","fill_end_opacity","glow_color","glow_radius","fill_kind","fill_stops") else c("glow_color","glow_radius")
   specs <- .de_schema()$params[[name]]
   d[[collection]] <- lapply(d[[collection]],function(item){
    record <- item[[name]]
@@ -584,6 +619,7 @@ Import <- function(path,format=NULL,preserve=TRUE,node="node",timeout=60,page=NU
 
 .de_semantic_node <- function(n){
  vertices <- n$NodeParams$vertices
+ if((n$NodeParams$shape=="path")!=nzchar(n$NodeParams$path)).de_fail("Path shapes require path commands; other shapes must leave path empty")
  if(n$NodeParams$shape=="polygon"){
   if(length(vertices)<3L).de_fail("Polygon requires at least three vertices and nonzero area")
   x <- vapply(vertices,function(p)p[[1]],numeric(1)); y <- vapply(vertices,function(p)p[[2]],numeric(1))
