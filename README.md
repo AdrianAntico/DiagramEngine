@@ -469,6 +469,10 @@ ThemeParams supports paper/ink plus explicit background, foreground, accent, mut
 
 SVG/PNG use the existing browser routing implementation. Host Export writes JSON, HTML, editable PowerPoint (`.pptx`), Mermaid/DOT/draw.io or readable code; it directs SVG/PNG requests to the browser. Keep JSON or code for DiagramEngine editing.
 
+## Interactive analytical board
+
+The [record pipeline example](examples/analytical-board.py) positions an interactive PlotEngine chart, TableEngine grid, and TextEngine note in a DiagramEngine reader. Select a stage in the diagram, chart, or table to follow it across the board. Each engine saves and reopens its own model. See the [composition contract and run commands](docs/CONTRACT.md#analytical-composition-example).
+
 ## Editable PowerPoint
 
 Use the same installed API in R and Python: `Export(diagram, "diagram.pptx")`. R additionally needs the optional **zip** package (`install.packages("zip")`); Python uses its standard library. PowerPoint is not required to export.

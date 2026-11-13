@@ -14,7 +14,7 @@ Load Assets once per page and mount multiple Render(document, assets=False) frag
 
 Browser methods: Inspect(), Update(patch, expectedRevision=null), Rename(target,new_id,kind), Open(value), Select(nodeIDs,edgeIDs), Layout(ids=null,fixed=[]), CancelLayout(), FitLabels(ids=null), FitContainers(ids=null), Copy(ids=selection), Paste(fragment=null,point=null), Group(ids,id,label), Ungroup(ids), Align(ids,mode), Undo(), Redo(), Save(), Code(language,mode="concise"), Export(format), Destroy(). Global Update replaces explicitly supplied top-level records/arrays. Targeted Update uses {target,kind,label,NodeParams,...} and source_id/target_id for reconnection. Unlike host APIs, browser arrays are full native replacements; inspect before editing. Update preserves mounted component and unaffected record/DOM identities. Invalid edits refuse before committing. Revision guards detect concurrent inspector/host edits. The editor's undo history is bounded to 64 transactions and is not persisted. Selection is ephemeral. Viewport is persistent.
 
-`diagramengine:change` bubbles with {id,revision,reason}; this acknowledges canonical model application, not paint/compositor completion. Destroy unmounts this component and restores its original mount attributes. No page-global selection, routing, Shiny session or workflow execution authority is installed.
+`diagramengine:change` bubbles with {id,revision,reason}; this acknowledges canonical model application, not paint/compositor completion. The bubbling `diagramengine:selection` event provides `{id,nodes,edges}` on selection changes, including selections made by the host. Hosts can use typed IDs to coordinate selection without updating the canonical document. Destroy unmounts this component and restores its original mount attributes. No page-global selection, routing, Shiny session or workflow execution authority is installed.
 
 ## Design integration
 
@@ -110,3 +110,15 @@ Full Fit may complete asynchronously. A superseding fit, manual camera move, nat
 
 
 Native version 6 adds ordered EdgeParams.waypoints pairs. Open upgrades version 5 by supplying an empty array for each connector. The values remain part of the native edge record across Code, Save, Open and undo. Automatic bends and curve controls are derived geometry. Copying to another canvas translates waypoints by the same offset as the copied root shapes. Step rewiring refuses ambiguous connectors with authored points. Native node identities, port attachments, captions and arrows remain independent fields.
+
+
+## Analytical composition example
+
+The [record pipeline example](../examples/analytical-board.py) positions installed PlotEngine, TableEngine, and TextEngine output against named DiagramEngine nodes in a browser host. The example requires those packages and Polars separately. Serve its output from a trusted local HTTP origin so its same-origin adapter can access the component APIs.
+
+```sh
+python examples/analytical-board.py path/to/board
+python -m http.server --bind 127.0.0.1 --directory path/to/board
+```
+
+Run the example with `--reopen` to rebuild the page from the four native archives. Stage IDs coordinate highlighting, row selection, and DiagramEngine selection. Each package retains its own data and model. The host owns transient browser selection and the placement of component frames, including their stacked placement on phones. The example uses a single bar series and a string key in the table. Its browser wiring is sample code for those installed package contracts. Native diagram exports carry the diagram, and the interactive children are delivered with the HTML board.
