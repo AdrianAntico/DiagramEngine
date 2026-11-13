@@ -8,7 +8,7 @@ from diagramengine import (
     CircuitParams, Code, Diagram, Edge, EdgeParams, EdgeStyleParams, EditorParams,
     EquipmentParams, Export, Node, NodeParams, NodeStyleParams, Open, Port,
     ProjectedRoute, ProjectionEmitterParams, ProjectionLightParams,
-    ProjectionMaterialParams, ProjectionParams, ProjectScene, Save, SpatialPart,
+    ProjectionMaterialParams, ProjectionParams, ProjectionShadowParams, ProjectScene, Save, SpatialPart,
     SurfaceParams, SurfacePort, ThemeParams,
 )
 
@@ -66,9 +66,9 @@ def build():
         return tuple(Port(name, side=side) for name, side in names)
 
     node("canvas", "", 0, 0, 1672, 941, z=-900, shape="rectangle",
-         fill="#122A4B", border=0, fill_end="#050F1E",
+         fill="#0B203C", border=0, fill_end="#050F1E",
          pattern_path="M 0 .5 L .5 0 L 1 .5 L .5 1 L 0 .5",
-         pattern_size=105, pattern_color="#285172", pattern_opacity=.32)
+         pattern_size=105, pattern_color="#285578", pattern_opacity=.32)
     node("brand", "", 32, 21, 64, 62, shape="path", hue=CYAN, fill=CYAN, border=0,
          path="M 0 .22 L .5 0 L 1 .22 L .5 .44 Z M 0 .5 L .5 .72 L 1 .5 L 1 .62 L .5 .84 L 0 .62 Z M 0 .69 L .5 .91 L 1 .69 L 1 .78 L .5 1 L 0 .78 Z")
     text("title", DATA["title"], 92, 9, 760, 52, font=38, weight=700)
@@ -96,6 +96,22 @@ def build():
         across = x / 1.01
         return ((along-across)*.7071067811865476, (along+across)*.7071067811865476, z)
 
+    def projected_base(id, x, y, w, hue):
+        # Align the long axis with the screen while preserving a visible return face.
+        parts.append(SpatialPart(id, kind="group", position=world(x, y)))
+        for name, z, span, depth, thick, color in (
+            ("shell", 0, w, 92, 12, "#193D68"),
+            ("trim", 12, w - 18, 82, 4, "#316589"),
+            ("deck", 16, w - 35, 68, 9, "#122B44"),
+        ):
+            parts.append(SpatialPart(id+"."+name, parent=id, position=(-.712026*depth/2+.702153*span/2,-.702153*depth/2-.712026*span/2,z),
+                size=(depth,span,thick), material=color, outline=hue,
+                rotation=(0,0,44.6),
+                finish=ProjectionMaterialParams(.64,.92,tint=hue)))
+        routes.append(ProjectedRoute(id+".light",id+".shell.front",id+".shell.right",
+            ((92,0,9),(92,w,9),(0,w,9)), parent=id+".shell",
+            color=hue,width=2.5,glow=8,end_color="#C6F3FF"))
+
     for i, stage in enumerate(DATA["pipeline"]):
         id, x, w, hue = stage["id"], stage["x"], stage["w"], stage["color"]
         gid = "stage." + id
@@ -114,7 +130,7 @@ def build():
         base_id = "bank." + id
         parts.append(SpatialPart(base_id, kind="group", position=world(x + w*.5, 404)))
         parts.append(SpatialPart(base_id+".plinth", parent=base_id, position=(-76,-77,0),
-            size=(152,154,10), material="#17405B", outline=hue,
+            size=(152,154,10), material="#245987", outline=hue,
             finish=ProjectionMaterialParams(.71,.97,tint=hue),
             surface_ports=(SurfacePort("out","top",(.055,.96),hue),
                            SurfacePort("in","top",(.94,.045),hue),
@@ -124,16 +140,26 @@ def build():
                 ((76-inset,-77,7+j),(76-inset,77-inset,7+j),(-76,77-inset,7+j)),
                 parent=base_id,color=hue,width=3 if j==0 else 1.4,glow=11 if j==0 else 7,
                 end_color="#CDF9FF"))
-        parts.append(SpatialPart(base_id+".deck", parent=base_id, position=(-55,-56,10),
-            size=(110,112,9), material="#17334F", outline=hue,
-            finish=ProjectionMaterialParams(.42,.74,tint=hue)))
+        parts.append(SpatialPart(base_id+".deck", parent=base_id, position=(-64,-65,10),
+            size=(128,130,9), material="#193D63", outline=hue,
+            finish=ProjectionMaterialParams(.58,.87,tint=hue),
+            circuits=(CircuitParams("bus","top",(.05,.05,.9,.9),branches=5,color=hue),)))
+        parts.append(SpatialPart(base_id+".glass", parent=base_id, position=(-50,-51,19),
+            size=(100,102,62), material=hue, outline=hue,
+            finish=ProjectionMaterialParams(.60,.94,opacity=.20,tint=hue)))
         kind = stage["hardware"]
+        # Keep the existing cable-anchor plinth while giving the stack a structural skirt.
+        parts.append(SpatialPart(base_id+".skirt", parent=base_id, position=(-73,-74,-11),
+            size=(146,148,11), material="#0C2442", outline=hue,
+            finish=ProjectionMaterialParams(.52,.84,tint=hue)))
         if kind == "registry":
             for j in range(3):
                 parts.append(SpatialPart(base_id+f".layer-{j}", parent=base_id,
                     position=(-45+j*6,-46+j*6,19+j*44), size=(96-j*12,96-j*12,39),
-                    rotation=(0,0,5+j*4), material="#412566", outline=hue,
+                    rotation=(0,0,5+j*4), material="#702FA1", outline=hue,
                     finish=ProjectionMaterialParams(.72,.9,opacity=.79,tint=hue),
+                    attachments=(SurfaceParams("light","front",(.06,.64,.88,.15),
+                        fill="#8C4ADA",outline="#F7A8FF"),),
                     circuits=(CircuitParams("tracks","top",(.16,.18,.65,.59),branches=3,color=hue),)))
         else:
             positions = ((-25,-49,19),(-25,-2,19),(-25,45,19)) if kind == "compute" else (
@@ -143,27 +169,40 @@ def build():
                 size = (42,43,160-j*9) if kind == "compute" else (50,46,145-j*13)
                 parts.append(SpatialPart(base_id+f".rack-{j}", parent=base_id,
                     position=pos, size=size, rotation=(0,0,(-6,3,9)[j]),
-                    material=("#3D3284" if kind == "compute" else "#1C526C"), outline=hue,
+                    material=("#4B3594" if kind == "compute" else "#237BB6"), outline=hue,
                     finish=ProjectionMaterialParams(.53,.8,tint=hue),
                     attachments=(
                         SurfaceParams("mark","front",(.08,.69,.84,.24),
-                            label="GPU" if kind == "compute" else "", fill="#163351",outline=hue),
+                            label="GPU" if kind == "compute" else "", fill="#2B225D" if kind=="compute" else "#163351",outline=hue),
+                        SurfaceParams("signal","front",(.13,.18,.74,.46),outline=hue,fill_opacity=0,
+                            path="M 0 .22 L 1 .22 M 0 .51 L 1 .51 M 0 .80 L 1 .80"),
                         SurfaceParams("vent","right",(.17,.19,.65,.61),outline=hue,fill_opacity=0,
                             path="M .1 .2 L .9 .2 M .1 .4 L .9 .4 M .1 .6 L .9 .6 M .1 .8 L .9 .8"),
                     ),
                     equipment=EquipmentParams(kind, 4 if kind == "compute" else 3,
                         panel_fill="#2C1760" if kind=="compute" else "#173E56",
                         bay_depth=.12 if kind=="compute" else .075)))
+        if id == "features":
+            parts.append(SpatialPart(base_id+".intake",parent=base_id,position=(-59,-51,19),
+                size=(15,102,144),rotation=(0,0,-4),material="#165B67",outline="#55FFE2",
+                finish=ProjectionMaterialParams(.53,.92,opacity=.66,tint="#76F9E9"),
+                circuits=(CircuitParams("ingest","right",(.15,.10,.70,.8),branches=5,color="#64F4EB"),)))
         if id == "data":
             for j, (dx, dy, w2, h2) in enumerate(((21,106,61,76),(91,69,81,92))):
                 node(f"{gid}.store.{j}", "", dx, dy, w2, h2, parent=gid, z=755, shape="database",
-                     hue=hue, fill="#167CB2", fill_end="#0B2849", glow=6)
+                     hue=hue, fill="#1F9DE4", fill_end="#093159", glow=10,
+                     fill_middle="#0C5BAE", fill_middle_position=.31)
+                for k in (1, 2):
+                    node(f"{gid}.store.{j}.band.{k}", "", dx, dy+h2*k/3, w2, 30,
+                         parent=gid,z=756,shape="path",opacity=0,hue="#5BF4FF",border=1.7,glow=5,
+                         path="M 0 .04 C .19 .75 .81 .75 1 .04")
         for j, label in enumerate(stage["rows"]):
             start = 216 if len(stage["rows"]) <= 2 else (116 if id == "features" else 146)
             wide = len(stage["rows"]) <= 2
             inset, font = (14, 12) if wide else (24, 13)
             node(f"{gid}.item.{j}", label, inset, start + j*31, w-2*inset, 31, parent=gid,
-                 hue=hue, fill="#0C2338", fill_end="#081728", font=font,
+                 hue=hue, fill="#0E3556", fill_end="#081728", font=font,
+                 opacity=.86, fill_end_opacity=.91,
                  ports=vertical_ports(("in","left"),("out","right")))
 
     for i, (left, right) in enumerate(zip(DATA["pipeline"], DATA["pipeline"][1:])):
@@ -206,13 +245,9 @@ def build():
         ("monitoring","Observability & Monitoring",634,967,"#A288FF",DATA["monitoring"]),
     ):
         group(id, x, 627, w, 169)
-        panel(id+".platform", 0, 24, w, 139, hue, parent=id, z=839)
-        node(id+".base", "", -20, 125, w+40, 65, parent=id, z=838,
-             shape="path", path="M 0 .44 L .09 .06 L .91 .06 L 1 .44 L .91 .93 L .09 .93 Z",
-             hue=hue, fill="#194C71", fill_end="#0A203B", glow=12, border=2.1)
-        node(id+".base.rim", "", -18, 135, w+36, 55, parent=id, z=838,
-             shape="path", path="M .003 .42 L .091 .88 L .909 .88 L .997 .42",
-             hue=hue, glow=10, border=2, opacity=0)
+        projected_base(id+".base", x+w/2, 772, w+42, hue)
+        node(id+".platform", "", 0, 24, w, 133, parent=id, z=839, hue=hue, glow=10,
+             fill="#225781", fill_end="#081B34", opacity=.9, fill_end_opacity=.95, radius=14)
         node(id+".title", title, 12, 0, min(w-24,353), 39, parent=id, hue=hue,
              font=18, weight=700, glow=5, ports=vertical_ports(("top","top"),))
         for i, (key, label, caption) in enumerate(values):
@@ -223,9 +258,10 @@ def build():
             icon_hue = "#FFD06C" if key=="aws" else "#FF7292" if key=="drift" else GREEN if id=="monitoring" else CYAN
             node(id+".icon."+key,"",xx+(span-47)/2,43,40,33,parent=id,
                  hue=icon_hue,shape="path",opacity=0,border=2.6,glow=5,path=DATA["icons"][key])
-        source = "governance.workflow" if id == "infrastructure" else "governance.validation"
+        index = 0 if id == "infrastructure" else 3
+        source = "governance." + DATA["governance"][index][0]
         connect("observe."+id,source,id+".title",GREEN,dashed=True,source_port="bottom",
-                target_port="top",points=((x+w*.25,611),(x+12+min(w-24,353)*.5,611)),
+                target_port="top",points=((48+245+index*263+251*.5,611),(x+12+min(w-24,353)*.5,611)),
                 kind="monitoring",width=2)
     for i, item in enumerate(DATA["governance"]):
         xx = 48+245+i*263+251*.5
@@ -239,8 +275,8 @@ def build():
         x=187+i*294
         group(id,x,823,282,100)
         panel(id+".card",0,0,282,100,CYAN,parent=id)
-        text(id+".title",kpi["title"],6,4,164,30,parent=id,font=13)
-        text(id+".value",kpi["display"],4,32,160,39,parent=id,font=21,weight=700,
+        text(id+".title",kpi["title"],4,4,173,30,parent=id,font=13)
+        text(id+".value",kpi["display"],4,32,160,42,parent=id,font=24,weight=700,
              metadata={"value":kpi["value"]})
         text(id+".delta",kpi["change"],9,65,142,30,parent=id,font=14,color=GREEN,weight=700)
         values=kpi["trend"]
@@ -248,13 +284,14 @@ def build():
              path=chart_path(values,True),fill="#1AB99C",fill_end="#092435",
              hue="#1AB99C",border=0,opacity=.4)
         node(id+".trend","",157,33,111,52,parent=id,z=889,shape="path",
-             path=chart_path(values),hue="#35FFE0",border=2,opacity=0,
+             path=chart_path(values),hue="#35FFE0",border=2.6,glow=4,opacity=0,
              metadata={"values":values})
     emitters=tuple(ProjectionEmitterParams(position,radius,stage["color"],strength,"bank."+stage["id"])
                    for stage in DATA["pipeline"] if "hardware" in stage
                    for position,radius,strength in (((25,-13,74),145,.85),((62,50,136),132,.7)))
     camera=ProjectionParams(azimuth=45,elevation=28,zoom=1.01,occlusion="opaque",layer=475,layer_step=.65,
-        lighting=ProjectionLightParams((.68,.29,1),.34,.66,emitters))
+        lighting=ProjectionLightParams((.58,.45,1),.31,.69,emitters,
+            ProjectionShadowParams(opacity=.52,layer=-400)))
     projected=ProjectScene(parts,camera,routes=routes)
     return Diagram(nodes+projected["nodes"],edges+projected["edges"],id="enterprise-ai-platform",
         title=DATA["title"],metadata={"projectionCamera":json.loads(json.dumps(asdict(camera))),"kpis":DATA["kpis"],

@@ -46,9 +46,9 @@ build <- function(){
  part <- function(...) parts[[length(parts)+1]] <<- SpatialPart(...)
  route <- function(...) routes[[length(routes)+1]] <<- ProjectedRoute(...)
 
- node("canvas","",0,0,1672,941,z=-900,shape="rectangle",fill="#122A4B",border=0,fill_end="#050F1E",
+ node("canvas","",0,0,1672,941,z=-900,shape="rectangle",fill="#0B203C",border=0,fill_end="#050F1E",
       pattern_path="M 0 .5 L .5 0 L 1 .5 L .5 1 L 0 .5",
-      pattern_size=105,pattern_color="#285172",pattern_opacity=.32)
+      pattern_size=105,pattern_color="#285578",pattern_opacity=.32)
  node("brand","",32,21,64,62,shape="path",hue=cyan,fill=cyan,border=0,
       path="M 0 .22 L .5 0 L 1 .22 L .5 .44 Z M 0 .5 L .5 .72 L 1 .5 L 1 .62 L .5 .84 L 0 .62 Z M 0 .69 L .5 .91 L 1 .69 L 1 .78 L .5 1 L 0 .78 Z")
  text("title",data$title,92,9,760,52,font=38,weight=700)
@@ -76,6 +76,20 @@ build <- function(){
   across <- x/1.01
   c((along-across)*.7071067811865476,(along+across)*.7071067811865476,z)
  }
+ projected_base <- function(id,x,y,w,hue){
+  part(id,kind="group",position=world(x,y))
+  for(spec in list(list("shell",0,w,92,12,"#193D68"),
+    list("trim",12,w-18,82,4,"#316589"),list("deck",16,w-35,68,9,"#122B44"))){
+   span <- spec[[3]]; depth <- spec[[4]]
+   part(paste0(id,".",spec[[1]]),parent=id,rotation=c(0,0,44.6),
+        position=c(-.712026*depth/2+.702153*span/2,-.702153*depth/2-.712026*span/2,spec[[2]]),
+        size=c(depth,span,spec[[5]]),material=spec[[6]],outline=hue,
+        finish=ProjectionMaterialParams(.64,.92,tint=hue))
+  }
+  route(paste0(id,".light"),paste0(id,".shell.front"),paste0(id,".shell.right"),
+        list(c(92,0,9),c(92,w,9),c(0,w,9)),parent=paste0(id,".shell"),
+        color=hue,width=2.5,glow=8,end_color="#C6F3FF")
+ }
  for(i in seq_along(data$pipeline)){
   stage <- data$pipeline[[i]]
   id <- stage$id; x <- stage$x; w <- stage$w; hue <- stage$color
@@ -94,7 +108,7 @@ build <- function(){
   base <- paste0("bank.",id)
   part(base,kind="group",position=world(x+w*.5,404))
   part(paste0(base,".plinth"),parent=base,position=c(-76,-77,0),size=c(152,154,10),
-       material="#17405B",outline=hue,finish=ProjectionMaterialParams(.71,.97,tint=hue),
+       material="#245987",outline=hue,finish=ProjectionMaterialParams(.71,.97,tint=hue),
        surface_ports=list(SurfacePort("out","top",c(.055,.96),hue),SurfacePort("in","top",c(.94,.045),hue),
                           SurfacePort("control","front",c(.89,.48),gold)))
   for(j in 0:1){
@@ -103,13 +117,19 @@ build <- function(){
          list(c(76-inset,-77,7+j),c(76-inset,77-inset,7+j),c(-76,77-inset,7+j)),
          parent=base,color=hue,width=if(j==0)3 else 1.4,glow=if(j==0)11 else 7,end_color="#CDF9FF")
   }
-  part(paste0(base,".deck"),parent=base,position=c(-55,-56,10),size=c(110,112,9),
-       material="#17334F",outline=hue,finish=ProjectionMaterialParams(.42,.74,tint=hue))
+  part(paste0(base,".deck"),parent=base,position=c(-64,-65,10),size=c(128,130,9),
+       material="#193D63",outline=hue,finish=ProjectionMaterialParams(.58,.87,tint=hue),
+       circuits=list(CircuitParams("bus","top",c(.05,.05,.9,.9),branches=5,color=hue)))
+  part(paste0(base,".glass"),parent=base,position=c(-50,-51,19),size=c(100,102,62),
+       material=hue,outline=hue,finish=ProjectionMaterialParams(.60,.94,opacity=.20,tint=hue))
   kind <- stage$hardware
+  part(paste0(base,".skirt"),parent=base,position=c(-73,-74,-11),size=c(146,148,11),
+       material="#0C2442",outline=hue,finish=ProjectionMaterialParams(.52,.84,tint=hue))
   if(kind=="registry"){
    for(j in 0:2)part(paste0(base,".layer-",j),parent=base,position=c(-45+j*6,-46+j*6,19+j*44),
-        size=c(96-j*12,96-j*12,39),rotation=c(0,0,5+j*4),material="#412566",outline=hue,
+        size=c(96-j*12,96-j*12,39),rotation=c(0,0,5+j*4),material="#702FA1",outline=hue,
         finish=ProjectionMaterialParams(.72,.9,opacity=.79,tint=hue),
+        attachments=list(SurfaceParams("light","front",c(.06,.64,.88,.15),fill="#8C4ADA",outline="#F7A8FF")),
         circuits=list(CircuitParams("tracks","top",c(.16,.18,.65,.59),branches=3,color=hue)))
   }else{
    positions <- if(kind=="compute")list(c(-25,-49,19),c(-25,-2,19),c(-25,45,19)) else
@@ -117,11 +137,13 @@ build <- function(){
    for(j in seq_along(positions)-1){
     size <- if(kind=="compute")c(42,43,160-j*9) else c(50,46,145-j*13)
     part(paste0(base,".rack-",j),parent=base,position=positions[[j+1]],size=size,
-         rotation=c(0,0,c(-6,3,9)[j+1]),material=if(kind=="compute")"#3D3284" else "#1C526C",outline=hue,
+         rotation=c(0,0,c(-6,3,9)[j+1]),material=if(kind=="compute")"#4B3594" else "#237BB6",outline=hue,
          finish=ProjectionMaterialParams(.53,.8,tint=hue),
          attachments=list(
           SurfaceParams("mark","front",c(.08,.69,.84,.24),label=if(kind=="compute")"GPU" else "",
-           fill="#163351",outline=hue),
+           fill=if(kind=="compute")"#2B225D" else "#163351",outline=hue),
+          SurfaceParams("signal","front",c(.13,.18,.74,.46),outline=hue,fill_opacity=0,
+           path="M 0 .22 L 1 .22 M 0 .51 L 1 .51 M 0 .80 L 1 .80"),
           SurfaceParams("vent","right",c(.17,.19,.65,.61),outline=hue,fill_opacity=0,
            path="M .1 .2 L .9 .2 M .1 .4 L .9 .4 M .1 .6 L .9 .6 M .1 .8 L .9 .8")),
          equipment=EquipmentParams(kind,if(kind=="compute")4 else 3,
@@ -129,12 +151,22 @@ build <- function(){
           bay_depth=if(kind=="compute").12 else .075))
    }
   }
+  if(id=="features")
+   part(paste0(base,".intake"),parent=base,position=c(-59,-51,19),size=c(15,102,144),
+        rotation=c(0,0,-4),material="#165B67",outline="#55FFE2",
+        finish=ProjectionMaterialParams(.53,.92,opacity=.66,tint="#76F9E9"),
+        circuits=list(CircuitParams("ingest","right",c(.15,.10,.70,.8),branches=5,color="#64F4EB")))
   if(id=="data"){
    stores <- list(c(21,106,61,76),c(91,69,81,92))
    for(j in 0:1){
     d <- stores[[j+1]]
     node(paste0(gid,".store.",j),"",d[1],d[2],d[3],d[4],parent=gid,z=755,shape="database",
-         hue=hue,fill="#167CB2",fill_end="#0B2849",glow=6)
+         hue=hue,fill="#1F9DE4",fill_end="#093159",glow=10,
+         fill_middle="#0C5BAE",fill_middle_position=.31)
+    for(k in 1:2)
+     node(paste0(gid,".store.",j,".band.",k),"",d[1],d[2]+d[4]*k/3,d[3],30,
+          parent=gid,z=756,shape="path",opacity=0,hue="#5BF4FF",border=1.7,glow=5,
+          path="M 0 .04 C .19 .75 .81 .75 1 .04")
    }
   }
   for(j in seq_along(stage$rows)-1){
@@ -142,7 +174,8 @@ build <- function(){
    wide <- length(stage$rows)<=2
    inset <- if(wide)14 else 24
    node(paste0(gid,".item.",j),stage$rows[[j+1]],inset,start+j*31,w-2*inset,31,parent=gid,
-        hue=hue,fill="#0C2338",fill_end="#081728",font=if(wide)12 else 13,ports=ports(c("in","left"),c("out","right")))
+        hue=hue,fill="#0E3556",fill_end="#081728",font=if(wide)12 else 13,
+        opacity=.86,fill_end_opacity=.91,ports=ports(c("in","left"),c("out","right")))
   }
  }
 
@@ -182,12 +215,9 @@ build <- function(){
                   list("monitoring","Observability & Monitoring",634,967,"#A288FF",data$monitoring))){
   id <- spec[[1]]; title <- spec[[2]]; x <- spec[[3]]; w <- spec[[4]]; hue <- spec[[5]]; values <- spec[[6]]
   group(id,x,627,w,169)
-  panel(paste0(id,".platform"),0,24,w,139,hue,parent=id,z=839)
-  node(paste0(id,".base"),"",-20,125,w+40,65,parent=id,z=838,shape="path",
-       path="M 0 .44 L .09 .06 L .91 .06 L 1 .44 L .91 .93 L .09 .93 Z",
-       hue=hue,fill="#194C71",fill_end="#0A203B",glow=12,border=2.1)
-  node(paste0(id,".base.rim"),"",-18,135,w+36,55,parent=id,z=838,shape="path",
-       path="M .003 .42 L .091 .88 L .909 .88 L .997 .42",hue=hue,glow=10,border=2,opacity=0)
+  projected_base(paste0(id,".base"),x+w/2,772,w+42,hue)
+  node(paste0(id,".platform"),"",0,24,w,133,parent=id,z=839,hue=hue,glow=10,
+       fill="#225781",fill_end="#081B34",opacity=.9,fill_end_opacity=.95,radius=14)
   node(paste0(id,".title"),title,12,0,min(w-24,353),39,parent=id,hue=hue,font=18,weight=700,
        glow=5,ports=ports(c("top","top")))
   for(i in seq_along(values)-1){
@@ -200,9 +230,10 @@ build <- function(){
    node(paste0(id,".icon.",key),"",xx+(span-47)/2,43,40,33,parent=id,hue=icon_hue,
         shape="path",opacity=0,border=2.6,glow=5,path=data$icons[[key]])
   }
-  source <- if(id=="infrastructure")"governance.workflow" else "governance.validation"
+  index <- if(id=="infrastructure")0 else 3
+  source <- paste0("governance.",data$governance[[index+1]][[1]])
   connect(paste0("observe.",id),source,paste0(id,".title"),green,dashed=TRUE,source_port="bottom",
-          target_port="top",points=list(c(x+w*.25,611),c(x+12+min(w-24,353)*.5,611)),kind="monitoring",width=2)
+          target_port="top",points=list(c(48+245+index*263+251*.5,611),c(x+12+min(w-24,353)*.5,611)),kind="monitoring",width=2)
  }
  for(i in 0:4){
   item <- data$governance[[i+1]]
@@ -217,14 +248,14 @@ build <- function(){
   id <- paste0("kpi.",kpi$id); x <- 187+i*294
   group(id,x,823,282,100)
   panel(paste0(id,".card"),0,0,282,100,cyan,parent=id)
-  text(paste0(id,".title"),kpi$title,6,4,164,30,parent=id,font=13)
-  text(paste0(id,".value"),kpi$display,4,32,160,39,parent=id,font=21,weight=700,
+  text(paste0(id,".title"),kpi$title,4,4,173,30,parent=id,font=13)
+  text(paste0(id,".value"),kpi$display,4,32,160,42,parent=id,font=24,weight=700,
        metadata=list(value=kpi$value))
   text(paste0(id,".delta"),kpi$change,9,65,142,30,parent=id,font=14,color=green,weight=700)
   node(paste0(id,".area"),"",157,33,111,52,parent=id,z=888,shape="path",
        path=chart_path(kpi$trend,TRUE),fill="#1AB99C",fill_end="#092435",hue="#1AB99C",border=0,opacity=.4)
   node(paste0(id,".trend"),"",157,33,111,52,parent=id,z=889,shape="path",path=chart_path(kpi$trend),
-       hue="#35FFE0",border=2,opacity=0,metadata=list(values=kpi$trend))
+       hue="#35FFE0",border=2.6,glow=4,opacity=0,metadata=list(values=kpi$trend))
  }
  emitters <- list()
  for(stage in Filter(function(stage)!is.null(stage$hardware),data$pipeline)){
@@ -233,7 +264,8 @@ build <- function(){
                              ProjectionEmitterParams(c(62,50,136),132,stage$color,.7,parent)))
  }
  camera <- ProjectionParams(azimuth=45,elevation=28,zoom=1.01,occlusion="opaque",layer=475,layer_step=.65,
-  lighting=ProjectionLightParams(c(.68,.29,1),.34,.66,emitters))
+  lighting=ProjectionLightParams(c(.58,.45,1),.31,.69,emitters,
+   ProjectionShadowParams(opacity=.52,layer=-400)))
  projected <- ProjectScene(parts,camera,routes=routes)
  Diagram(c(nodes,projected$nodes),c(edges,projected$edges),id="enterprise-ai-platform",title=data$title,
   metadata=list(projectionCamera=unclass(camera),kpis=data$kpis,
