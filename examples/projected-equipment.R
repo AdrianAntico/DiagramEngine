@@ -12,23 +12,52 @@ projected_equipment <- function(){
 }
 
 
-projected_hardware <- function(blocks,branches=FALSE){
+infrastructure_panels <- function(fixture){
+ c(telemetry_panel(),lapply(fixture$cloud_services,function(spec)
+  Node(paste0("cloud.service.",spec[[1]]),spec[[2]],
+   NodeParams=NodeParams(x=spec[[3]],y=spec[[4]],width=55,height=30,z_index=128),
+   NodeStyleParams=NodeStyleParams(fill="#173147",border_color=spec[[5]],color=spec[[5]],
+    font_size=8,shadow=FALSE))))
+}
+
+telemetry_panel <- function(){
+ items <- list()
+ for(spec in list(list("uptime",54,.96,1,"96%","UPTIME","#77F7B8"),
+                  list("latency",138,12,40,"12 ms","LATENCY","#73DBFF"))){
+  key <- spec[[1]]; x <- spec[[2]]; high <- spec[[4]]; color <- spec[[7]]
+  instrument <- RadialInstrument(paste0("health.",key),x,470,diameter=64,rings=0,z_index=125,
+   scales=list(PolarScaleParams("track",.88,start=140,sweep=260,divisions=10,major_every=2,color="#315D71")),
+   readings=list(PolarReadingParams("reading",spec[[3]],.79,thickness=.12,start=140,sweep=260,domain=c(0,high),color=color)))
+  items <- c(items,instrument$nodes,list(
+   Node(paste0("health.",key,".readout"),spec[[5]],
+    NodeParams=NodeParams(x=x,y=486,width=64,height=30,z_index=129),
+    NodeStyleParams=NodeStyleParams(fill_opacity=0,border_width=0,color=color,font_size=12,font_weight=700,shadow=FALSE)),
+   Node(paste0("health.",key,".caption"),spec[[6]],
+    NodeParams=NodeParams(x=x-10,y=513,width=84,height=30,z_index=129),
+    NodeStyleParams=NodeStyleParams(fill_opacity=0,border_width=0,color=color,font_size=8,shadow=FALSE))))
+ }
+ items
+}
+
+projected_hardware <- function(blocks,fixture,branches=FALSE){
  a <- 38*pi/180; e <- 31*pi/180
- profiles <- c(c="compute",s="storage",n="network",store="storage",security="network",
-               gateway="network",events="power",cache="storage")
- hardware <- vapply(blocks,function(b)grepl("\\.rack\\.|^hardware\\.",b$id),logical(1))
+ floor_point <- function(x,y,height=0){
+  y <- y+height*cos(e)
+  c(x*-sin(a)+y*cos(a)/sin(e),x*cos(a)+y*sin(a)/sin(e),height)
+ }
+ plans <- fixture$banks
+ plans_by_id <- setNames(plans,vapply(plans,function(plan)plan$id,character(1)))
+ hardware <- vapply(blocks,function(b)grepl("[.]rack[.]",b$id),logical(1))
  racks <- lapply(blocks[hardware],function(b){
    keys <- strsplit(b$id,".",fixed=TRUE)[[1]]
-   kind <- unname(profiles[if(keys[1]=="hardware") keys[2] else keys[1]])
-   if(is.na(kind)) kind <- "compute"
+   plan <- plans_by_id[[keys[1]]]
+   kind <- plan$rack_kind
    index <- as.integer(tail(keys,1))
-   x <- b$x+b$width*.19
-   y <- b$y+b$depth*.41+b$height*.53
-   base <- c(x*-sin(a)+y*cos(a)/sin(e),x*cos(a)+y*sin(a)/sin(e),0)
+   base <- c(unlist(plan$positions[[index+1]]),21)
    if(keys[1]=="n" && index%%3==2) kind <- "power"
    bays <- c(compute=6,storage=4,network=3,power=3)[[kind]]
-   proportions <- list(compute=c(.51,.53,1.15),storage=c(.57,.63,.91),
-                       network=c(.65,.52,.58),power=c(.49,.51,1.11))[[kind]]
+   proportions <- list(compute=c(.63,.62,1.55),storage=c(.67,.64,1.18),
+                       network=c(.73,.73,.65),power=c(.59,.68,1.59))[[kind]]
    vents <- paste(sprintf("M .08 %.1f L .92 %.1f",(1:9)/10,(1:9)/10),collapse=" ")
    panel <- SurfaceParams("side-intake","right",c(.17,.16,.66,.68),
     fill="#142539",outline=b$border,path=vents,fill_opacity=0)
@@ -50,36 +79,57 @@ projected_hardware <- function(blocks,branches=FALSE){
      module_scale=c(1-.1*(index%%3),.94+.1*(index%%2))))
  })
  routes <- infrastructure <- banks <- list()
- for(prefix in c("c","s","n")){
-  ink <- c(c="#67CEFF",s="#7BE9B4",n="#FFB56F")[[prefix]]
+ for(plan in plans){
+  prefix <- plan$id; ink <- plan$color; size <- unlist(plan$size)
   group <- paste0("bank.",prefix)
   member <- which(vapply(racks,function(r)startsWith(r$id,paste0(prefix,".rack.")),logical(1)))
-  if(!length(member)) next
-  low <- vapply(1:2,function(i)min(vapply(racks[member],function(r)r$position[[i]],numeric(1)))-12,numeric(1))
-  size <- vapply(1:2,function(i)max(vapply(racks[member],function(r)r$position[[i]]+r$size[[i]],numeric(1)))-low[i]+15,numeric(1))
+  center <- floor_point(plan$center[[1]],plan$center[[2]])
+  low <- center[1:2]-size/2
   banks[[group]] <- list(low=low,size=size,ink=ink)
   infrastructure <- c(infrastructure,list(
    SpatialPart(group,kind="group",position=c(low,0)),
-   SpatialPart(paste0(group,".deck"),parent=group,size=c(size,12),material="#243B51",outline=ink,
-    finish=ProjectionMaterialParams(.31,.85,opacity=.96,tint=ink),
+   SpatialPart(paste0(group,".foundation"),parent=group,position=c(-7,-7,0),size=c(size+14,6),
+    material="#132737",outline=ink,finish=ProjectionMaterialParams(.25,.61,tint=ink)),
+   SpatialPart(paste0(group,".riser"),parent=group,position=c(4,4,6),size=c(size-8,4),
+    material="#102334",outline="#355464"),
+   SpatialPart(paste0(group,".deck"),parent=group,position=c(0,0,10),size=c(size,11),material=plan$material,outline=ink,
+    finish=ProjectionMaterialParams(.33,.89,tint=ink),
     attachments=unlist(lapply(c("front","right"),function(face)lapply(0:1,function(i)
      SurfaceParams(paste0("edge-",face,"-",i),face,c(.015,c(.20,.55)[i+1],.97,.10),fill=ink,outline=ink))),recursive=FALSE)),
-   SpatialPart(paste0(group,".conduit"),parent=group,position=c(2,5,12),size=c(12,size[2]-10,10),
+   SpatialPart(paste0(group,".conduit"),parent=group,position=c(2,5,21),size=c(12,size[2]-10,10),
     material="#325171",outline=ink,finish=ProjectionMaterialParams(.55,.75,opacity=.95,tint=ink))))
-  for(j in member){
-   racks[[j]]$parent <- group
-   racks[[j]]$position <- as.list(c(unlist(racks[[j]]$position)[1:2]-low,12))
-  }
-  rims <- list(front=list(c(size[1]+.7,0,8),c(size[1]+.7,size[2],8)),
-               right=list(c(0,size[2]+.7,8),c(size[1],size[2]+.7,8)))
+  for(j in member) racks[[j]]$parent <- group
+  rims <- list(front=list(c(size[1]+.7,0,17),c(size[1]+.7,size[2],17)),
+               right=list(c(0,size[2]+.7,17),c(size[1],size[2]+.7,17)))
   for(face in names(rims)) routes[[length(routes)+1]] <- ProjectedRoute(paste0(group,".rim-",face),
    paste0(group,".deck.",face),paste0(group,".deck.top"),rims[[face]],parent=group,
    color=ink,end_color="#F1FAFF",width=1.6,glow=6)
+  infrastructure[[length(infrastructure)+1]] <- SpatialPart(paste0(group,".distribution"),parent=group,
+   position=c(size[1]-43,size[2]+12,8),size=c(36,19,14),material="#203247",outline=ink,
+   finish=ProjectionMaterialParams(.52,.86,tint=ink),
+   circuits=list(CircuitParams("terminals","top",c(.08,.12,.84,.76),branches=3,color=ink)))
   for(lane in 0:2){
-   x <- 11+4*lane; z <- 15+2*lane
+   offset <- 8+7*lane; z <- 8+lane
    routes[[length(routes)+1]] <- ProjectedRoute(paste0(group,".rail-",lane),paste0(group,".deck.top"),
-    paste0(group,".conduit.front"),list(c(x,-6,z),c(x,size[2]+6,z)),color=ink,width=1.5,parent=group,glow=3.5,end_color="#D1F5FF")
+    paste0(group,".conduit.front"),
+    list(c(20,4,24),c(20,-offset,z),c(size[1]+offset,-offset,z),
+         c(size[1]+offset,size[2]+offset,z),c(size[1]-24,size[2]+offset,z),
+         c(size[1]-24,size[2]+21,21)),
+    color=ink,width=2.2,parent=group,glow=5,end_color="#B2F6FF")
   }
+ }
+ for(beacon in fixture$beacons){
+  parent <- paste0("bank.",beacon[[1]])
+  id <- paste0(parent,".indicator.",beacon[[2]])
+  position <- unlist(beacon[[3]]); ink <- beacon[[4]]
+  infrastructure <- c(infrastructure,list(
+   SpatialPart(id,kind="group",parent=parent,position=c(position,21)),
+   SpatialPart(paste0(id,".socket"),parent=id,size=c(28,28,10),material="#243343",outline=ink,
+    finish=ProjectionMaterialParams(.45,.8,tint=ink)),
+   SpatialPart(paste0(id,".core"),parent=id,position=c(7,7,10),size=c(14,14,25),material=ink,outline="#CFFAFE",
+    finish=ProjectionMaterialParams(.57,.88,opacity=.75,tint=ink)),
+   SpatialPart(paste0(id,".sleeve"),parent=id,position=c(4,4,10),size=c(20,20,30),material=ink,outline=ink,
+    finish=ProjectionMaterialParams(.38,.75,opacity=.31,tint=ink))))
  }
  names_bank <- names(banks)
  for(i in seq_len(length(banks)-1))for(lane in 0:3){
@@ -91,6 +141,24 @@ projected_hardware <- function(blocks,branches=FALSE){
    paste0(source,".conduit.front"),paste0(target,".deck.top"),
    list(c(b$low[1]+b$size[1]-15,sy,20),c(mx,sy,15),c(mx,ey,9),c(t$low[1]+16,ey,20)),
    color=b$ink,end_color=t$ink,width=1.65,glow=5)
+ }
+ for(uplink in fixture$uplinks){
+  bank <- paste0("bank.",uplink$bank)
+  b <- banks[[bank]]
+  terminal <- paste0("uplink.",uplink$id)
+  tx <- uplink$target[[1]]; ty <- uplink$target[[2]]
+  for(i in seq_along(uplink$lanes)){
+   lane <- i-1; offset <- (lane-1)*7; ink <- uplink$lanes[[i]]
+   endpoint <- paste0(terminal,".port-",lane)
+   target <- floor_point(tx+offset,ty,31)
+   infrastructure[[length(infrastructure)+1]] <- SpatialPart(endpoint,kind="junction",
+    position=target,size=c(5,5,5),material=ink,outline=ink)
+   start <- c(b$low[1]+b$size[1]-26+5*lane,b$low[2]+b$size[2]+22,22)
+   elbows <- lapply(uplink$elbows,function(p)floor_point(p[[1]]+offset,p[[2]]+offset,12))
+   routes[[length(routes)+1]] <- ProjectedRoute(paste0(terminal,".lane-",lane),
+    paste0(bank,".distribution.top"),endpoint,c(list(start),elbows,list(target)),
+    color=ink,width=2.25,glow=5.5)
+  }
  }
  for(rack in racks[seq.int(1,length(racks),by=3)])for(i in seq_along(c(.20,.29,.38))){
   point <- function(face,u,v) SurfaceWaypoint(rack$id,face,c(u,v))
@@ -123,7 +191,10 @@ projected_hardware <- function(blocks,branches=FALSE){
  lamps <- lapply(Filter(function(rack)rack$kind=="solid",racks[seq.int(2,length(racks),by=4)]),function(rack)
   ProjectionEmitterParams(c(rack$size[[1]]+16,rack$size[[2]]/2,
      rack$size[[3]]*.65),radius=102,color=rack$outline,intensity=.72,parent=rack$id))
- camera <- ProjectionParams(azimuth=38,elevation=31,layer=475,layer_step=.5,occlusion="painter",
+ lamps <- c(lamps,lapply(plans,function(plan)ProjectionEmitterParams(
+  c(plan$size[[1]]-32,plan$size[[2]]+13,26),radius=145,color=plan$color,intensity=.84,
+  parent=paste0("bank.",plan$id))))
+ camera <- ProjectionParams(azimuth=38,elevation=31,layer=475,layer_step=.5,occlusion="opaque",
    lighting=ProjectionLightParams(c(.6,.24,1),.31,.69,lamps,ProjectionShadowParams(opacity=.48)))
  list(projection=ProjectScene(c(infrastructure,racks),camera,routes=routes),camera=unclass(camera))
 }

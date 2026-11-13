@@ -74,10 +74,13 @@ build <- function(name, scene) {
   })
   builders <- list(blocks=IsometricBlock,bundles=SignalBundle,radial=RadialInstrument)
   if (name == "neon") {
-    hardware <- projected_hardware(scene$components$blocks,branches=name=="neon")
+    path <- file.path(dirname(fixture_path),"reference-neon-infrastructure.json")
+    fixture <- jsonlite::fromJSON(path,simplifyVector=FALSE)
+    hardware <- projected_hardware(scene$components$blocks,fixture,branches=TRUE)
     scene$components$blocks <- NULL
+    scene$components$bundles <- NULL
     metadata <- list(projectionCamera=hardware$camera)
-    nodes <- c(nodes,hardware$projection$nodes); edges <- c(edges,hardware$projection$edges)
+    nodes <- c(nodes,hardware$projection$nodes,infrastructure_panels(fixture)); edges <- c(edges,hardware$projection$edges)
   }
   if (name == "isometric") {
     stack <- spatial_stack("reference-isometric-stack.json")

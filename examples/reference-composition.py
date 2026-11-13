@@ -90,7 +90,9 @@ def build(name, scene):
         rows = [row for row in rows if not row["id"].startswith("fabric.deck.")]
         equipment = runpy.run_path(str(Path(__file__).with_name("projected-equipment.py")))
         hardware, camera = equipment["projected_hardware"](components.pop("blocks"), branches=True)
+        components.pop("bundles", None)
         parts.append(hardware)
+        parts.append({"nodes": equipment["infrastructure_panels"](), "edges": []})
     if name == "isometric":
         components = {}
         omitted = ("security.readout", "compute.readout", "gateway.readout", "cache.readout", "annotation.", "layer.fabric.")

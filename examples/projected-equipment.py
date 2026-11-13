@@ -1,8 +1,10 @@
 """Build an editable projected equipment inset for the isometric study."""
 from math import cos, sin, radians
 from dataclasses import replace
+from pathlib import Path
+import json
 
-from diagramengine import CircuitParams, EquipmentParams, InstrumentParams, ProjectedRoute, ProjectionEmitterParams, ProjectionLightParams, ProjectionMaterialParams, ProjectionParams, ProjectionShadowParams, ProjectScene, SpatialPart, SurfaceParams, SurfaceWaypoint
+from diagramengine import CircuitParams, EquipmentParams, InstrumentParams, Node, NodeParams, NodeStyleParams, PolarReadingParams, PolarScaleParams, RadialInstrument, ProjectedRoute, ProjectionEmitterParams, ProjectionLightParams, ProjectionMaterialParams, ProjectionParams, ProjectionShadowParams, ProjectScene, SpatialPart, SurfaceParams, SurfaceWaypoint
 
 
 def projected_equipment():
@@ -23,30 +25,71 @@ def projected_equipment():
     return ProjectScene([root, base, case], ProjectionParams(zoom=.76, origin=(888, 400), occlusion="opaque", layer=480), routes=[route])
 
 
+def infrastructure_panels():
+    fixture = json.loads(Path(__file__).with_name("reference-neon-infrastructure.json").read_text(encoding="utf-8"))
+    return telemetry_panel() + [
+        Node("cloud.service." + key, label,
+             NodeParams=NodeParams(x=x, y=y, width=55, height=30, z_index=128),
+             NodeStyleParams=NodeStyleParams(fill="#173147", border_color=color,
+                                             color=color, font_size=8, shadow=False))
+        for key, label, x, y, color in fixture["cloud_services"]
+    ]
+
+
+def telemetry_panel():
+    """Build two editable instrument displays from illustrative supplied values."""
+    items = []
+    for key, x, value, high, readout, caption, color in (
+        ("uptime", 54, .96, 1, "96%", "UPTIME", "#77F7B8"),
+        ("latency", 138, 12, 40, "12 ms", "LATENCY", "#73DBFF"),
+    ):
+        instrument = RadialInstrument(
+            "health." + key, x, 470, diameter=64, rings=0, z_index=125,
+            scales=[PolarScaleParams("track", .88, start=140, sweep=260, divisions=10,
+                                     major_every=2, color="#315D71")],
+            readings=[PolarReadingParams("reading", value, .79, thickness=.12, start=140,
+                                         sweep=260, domain=(0, high), color=color)],
+        )
+        items.extend(instrument["nodes"])
+        items.append(Node("health." + key + ".readout", readout,
+                          NodeParams=NodeParams(x=x, y=486, width=64, height=30, z_index=129),
+                          NodeStyleParams=NodeStyleParams(fill_opacity=0, border_width=0, color=color,
+                                                          font_size=12, font_weight=700, shadow=False)))
+        items.append(Node("health." + key + ".caption", caption,
+                          NodeParams=NodeParams(x=x - 10, y=513, width=84, height=30, z_index=129),
+                          NodeStyleParams=NodeStyleParams(fill_opacity=0, border_width=0, color=color,
+                                                          font_size=8, shadow=False)))
+    return items
+
+
 def projected_hardware(blocks, branches=False):
     """Replace equipment footprints with editable spatial cabinets."""
     a, e = radians(38), radians(31)
     racks = []
-    profiles = {"c": "compute", "s": "storage", "n": "network",
-                "store": "storage", "security": "network", "gateway": "network",
-                "events": "power", "cache": "storage"}
+    fixture = json.loads(Path(__file__).with_name("reference-neon-infrastructure.json").read_text(encoding="utf-8"))
+    plans = fixture["banks"]
+
+    def floor_point(x, y, height=0):
+        y += height * cos(e)
+        return (x * -sin(a) + y * cos(a) / sin(e),
+                x * cos(a) + y * sin(a) / sin(e), height)
+
+    plans_by_id = {plan["id"]: plan for plan in plans}
     for block in blocks:
         id = block["id"]
-        if ".rack." not in id and not id.startswith("hardware."):
+        if ".rack." not in id:
             continue
         prefix, index = id.split(".")[-3], int(id.rsplit(".", 1)[1])
-        kind = profiles.get(prefix if ".rack." in id else id.split(".")[1], "compute")
+        plan = plans_by_id[prefix]
+        kind = plan["rack_kind"]
         width = block["width"]
-        x = block["x"] + width * .19
-        y = block["y"] + block["depth"] * .41 + block["height"] * .53
-        base = (x * -sin(a) + y * cos(a) / sin(e),
-                x * cos(a) + y * sin(a) / sin(e), 0)
+        base = (*plan["positions"][index], 21)
         if prefix == "n" and index % 3 == 2:
             kind = "power"
         bays = {"compute": 6, "storage": 4, "network": 3, "power": 3}[kind]
         depth, breadth, height = {
-            "compute": (.51, .53, 1.15), "storage": (.57, .63, .91),
-            "network": (.65, .52, .58), "power": (.49, .51, 1.11),
+            "compute": (.63, .62, 1.55), "storage": (.67, .64, 1.18),
+            "network": (.73, .73, .65), "power": (.59, .68, 1.59),
         }[kind]
         vents = " ".join(f"M .08 {i/10:.1f} L .92 {i/10:.1f}" for i in range(1, 10))
         panel = SurfaceParams("side-intake", "right", (.17, .16, .66, .68),
@@ -75,41 +118,69 @@ def projected_hardware(blocks, branches=False):
                                                         branches=4, color=block["border"]),) if index % 2 == 0 else ()))
     routes, infrastructure = [], []
     banks = {}
-    bank_ids = ("c", "s", "n")
-    for prefix, ink in zip(bank_ids, ("#67CEFF", "#7BE9B4", "#FFB56F")):
-        members = [rack for rack in racks if rack.id.startswith(prefix + ".rack.")]
-        if not members:
-            continue
-        low = [min(rack.position[i] for rack in members) - 12 for i in (0, 1)]
-        size = [max(rack.position[i] + rack.size[i] for rack in members) - low[i] + 15 for i in (0, 1)]
+    for plan in plans:
+        prefix, ink, size = plan["id"], plan["color"], plan["size"]
+        center = floor_point(*plan["center"])
+        low = (center[0] - size[0] / 2, center[1] - size[1] / 2)
         group = "bank." + prefix
         banks[group] = low, size, ink
         infrastructure.extend((
             SpatialPart(group, kind="group", position=(*low, 0)),
-            SpatialPart(group + ".deck", parent=group, size=(*size, 12), material="#243B51", outline=ink,
-                        finish=ProjectionMaterialParams(.31, .85, opacity=.96, tint=ink),
+            SpatialPart(group + ".foundation", parent=group, position=(-7, -7, 0),
+                        size=(size[0] + 14, size[1] + 14, 6), material="#132737", outline=ink,
+                        finish=ProjectionMaterialParams(.25, .61, tint=ink)),
+            SpatialPart(group + ".riser", parent=group, position=(4, 4, 6),
+                        size=(size[0] - 8, size[1] - 8, 4), material="#102334", outline="#355464"),
+            SpatialPart(group + ".deck", parent=group, position=(0, 0, 10), size=(*size, 11),
+                        material=plan["material"], outline=ink,
+                        finish=ProjectionMaterialParams(.33, .89, tint=ink),
                         attachments=tuple(
                             SurfaceParams(f"edge-{face}-{i}", face, (.015, level, .97, .10),
                                           fill=ink, outline=ink)
                             for face in ("front", "right") for i, level in enumerate((.20, .55))
                         )),
-            SpatialPart(group + ".conduit", parent=group, position=(2, 5, 12),
+            SpatialPart(group + ".conduit", parent=group, position=(2, 5, 21),
                         size=(12, size[1]-10, 10), material="#325171", outline=ink,
                         finish=ProjectionMaterialParams(.55, .75, opacity=.95, tint=ink)),
         ))
-        racks = [replace(rack, parent=group, position=(rack.position[0]-low[0], rack.position[1]-low[1], 12))
+        racks = [replace(rack, parent=group)
                  if rack.id.startswith(prefix + ".rack.") else rack for rack in racks]
         for face, points in (
-            ("front", ((size[0]+.7, 0, 8), (size[0]+.7, size[1], 8))),
-            ("right", ((0, size[1]+.7, 8), (size[0], size[1]+.7, 8))),
+            ("front", ((size[0]+.7, 0, 17), (size[0]+.7, size[1], 17))),
+            ("right", ((0, size[1]+.7, 17), (size[0], size[1]+.7, 17))),
         ):
             routes.append(ProjectedRoute(group+".rim-"+face, group+".deck."+face, group+".deck.top",
                          points, parent=group, color=ink, end_color="#F1FAFF", width=1.6, glow=6))
+        infrastructure.append(SpatialPart(
+            group + ".distribution", parent=group, position=(size[0] - 43, size[1] + 12, 8),
+            size=(36, 19, 14), material="#203247", outline=ink,
+            finish=ProjectionMaterialParams(.52, .86, tint=ink),
+            circuits=(CircuitParams("terminals", "top", (.08, .12, .84, .76), branches=3, color=ink),),
+        ))
         for lane in range(3):
-            x, z = 11 + 4*lane, 15 + 2*lane
-            routes.append(ProjectedRoute(group + ".rail-" + str(lane), group + ".deck.top",
-                         group + ".conduit.front", ((x, -6, z), (x, size[1]+6, z)),
-                         color=ink, width=1.5, parent=group, glow=3.5, end_color="#D1F5FF"))
+            offset, z = 8 + 7 * lane, 8 + lane
+            routes.append(ProjectedRoute(
+                group + ".rail-" + str(lane), group + ".deck.top", group + ".conduit.front",
+                ((20, 4, 24), (20, -offset, z), (size[0] + offset, -offset, z),
+                 (size[0] + offset, size[1] + offset, z), (size[0] - 24, size[1] + offset, z),
+                 (size[0] - 24, size[1] + 21, 21)),
+                color=ink, width=2.2, parent=group, glow=5, end_color="#B2F6FF",
+            ))
+    for bank, name, position, ink in fixture["beacons"]:
+        parent = "bank." + bank
+        id = parent + ".indicator." + name
+        x, y = position
+        infrastructure.extend((
+            SpatialPart(id, kind="group", parent=parent, position=(x, y, 21)),
+            SpatialPart(id + ".socket", parent=id, size=(28, 28, 10),
+                        material="#243343", outline=ink, finish=ProjectionMaterialParams(.45, .8, tint=ink)),
+            SpatialPart(id + ".core", parent=id, position=(7, 7, 10), size=(14, 14, 25),
+                        material=ink, outline="#CFFAFE",
+                        finish=ProjectionMaterialParams(.57, .88, opacity=.75, tint=ink)),
+            SpatialPart(id + ".sleeve", parent=id, position=(4, 4, 10), size=(20, 20, 30),
+                        material=ink, outline=ink,
+                        finish=ProjectionMaterialParams(.38, .75, opacity=.31, tint=ink)),
+        ))
     for source, target in zip(banks, tuple(banks)[1:]):
         low, size, ink = banks[source]
         end, _, _ = banks[target]
@@ -121,6 +192,24 @@ def projected_hardware(blocks, branches=False):
                 target+".deck.top", ((low[0]+size[0]-15, start_y, 20), (mid_x, start_y, 15),
                  (mid_x, end_y, 9), (end[0]+16, end_y, 20)), color=ink, end_color=banks[target][2],
                 width=1.65, glow=5))
+    for uplink in fixture["uplinks"]:
+        bank = "bank." + uplink["bank"]
+        low, size, _ = banks[bank]
+        terminal = "uplink." + uplink["id"]
+        tx, ty = uplink["target"]
+        for lane, ink in enumerate(uplink["lanes"]):
+            offset = (lane - 1) * 7
+            endpoint = f"{terminal}.port-{lane}"
+            target = floor_point(tx + offset, ty, 31)
+            infrastructure.append(SpatialPart(
+                endpoint, kind="junction", position=target, size=(5, 5, 5), material=ink, outline=ink,
+            ))
+            start = (low[0] + size[0] - 26 + 5 * lane, low[1] + size[1] + 22, 22)
+            elbows = tuple(floor_point(x + offset, y + offset, 12) for x, y in uplink["elbows"])
+            routes.append(ProjectedRoute(
+                f"{terminal}.lane-{lane}", bank + ".distribution.top", endpoint,
+                (start, *elbows, target), color=ink, width=2.25, glow=5.5,
+            ))
     for rack in racks[::3]:
         def point(face, u, v):
             return SurfaceWaypoint(rack.id, face, (u, v))
@@ -161,7 +250,11 @@ def projected_hardware(blocks, branches=False):
         (rack.size[0] + 16, rack.size[1] / 2, rack.size[2] * .65),
         radius=102, color=rack.outline, intensity=.72, parent=rack.id,
     ) for rack in racks[1::4] if rack.kind == "solid")
-    camera = ProjectionParams(azimuth=38, elevation=31, layer=475, layer_step=.5, occlusion="painter",
+    lamps += tuple(ProjectionEmitterParams(
+        (plan["size"][0] - 32, plan["size"][1] + 13, 26),
+        radius=145, color=plan["color"], intensity=.84, parent="bank." + plan["id"],
+    ) for plan in plans)
+    camera = ProjectionParams(azimuth=38, elevation=31, layer=475, layer_step=.5, occlusion="opaque",
                               lighting=ProjectionLightParams((.6, .24, 1), .31, .69, lamps,
                                                              ProjectionShadowParams(opacity=.48)))
     return ProjectScene([*infrastructure, *racks], camera, routes=routes), camera
