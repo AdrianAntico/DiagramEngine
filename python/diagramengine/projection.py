@@ -12,6 +12,7 @@ class ProjectionParams:
     distance: float = 1000
     origin: tuple[float, float] = (0, 0)
     focus: tuple[float, float, float] = (0, 0, 0)
+    occlusion: Literal['painter', 'opaque'] = 'painter'
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,8 @@ class SurfaceParams:
     fill: str = '#183453'
     outline: str = '#83D5FF'
     label_angle: float = 0
+    path: str = ''
+    fill_opacity: float = 1
 
 
 @dataclass(frozen=True)

@@ -1,10 +1,10 @@
 ProjectionParams <- function(mode="isometric",azimuth=45,elevation=35.26438968,zoom=1,distance=1000,
-                             origin=c(0,0),focus=c(0,0,0)){
+                             origin=c(0,0),focus=c(0,0,0),occlusion="painter"){
  structure(list(mode=mode,azimuth=azimuth,elevation=elevation,zoom=zoom,distance=distance,
-                origin=as.list(origin),focus=as.list(focus)),class="ProjectionParams")
+                origin=as.list(origin),focus=as.list(focus),occlusion=occlusion),class="ProjectionParams")
 }
-SurfaceParams <- function(id,face,rect,label="",fill="#183453",outline="#83D5FF",label_angle=0){
- structure(list(id=id,face=face,rect=as.list(rect),label=label,fill=fill,outline=outline,label_angle=label_angle),
+SurfaceParams <- function(id,face,rect,label="",fill="#183453",outline="#83D5FF",label_angle=0,path="",fill_opacity=1){
+ structure(list(id=id,face=face,rect=as.list(rect),label=label,fill=fill,outline=outline,label_angle=label_angle,path=path,fill_opacity=fill_opacity),
            class="SurfaceParams")
 }
 EquipmentParams <- function(kind='compute',bays=6,face='front')structure(list(kind=kind,bays=bays,face=face),class='EquipmentParams')

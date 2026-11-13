@@ -7,5 +7,5 @@ projected_equipment <- function(){
                      material="#426B94",equipment=EquipmentParams("network",5),attachments=faces[1])
  route <- ProjectedRoute("projected.control.link","projected.plinth.front","projected.cabinet.front",
                          list(c(70,-18,13),c(-10,-18,35),c(105,64,77)),color="#A8EFFF")
- ProjectScene(list(root,base,case),ProjectionParams(zoom=.76,origin=c(910,453)),routes=list(route))
+ ProjectScene(list(root,base,case),ProjectionParams(zoom=.76,origin=c(910,453),occlusion="opaque"),routes=list(route))
 }

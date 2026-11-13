@@ -16,4 +16,4 @@ def projected_equipment():
                        attachments=faces[:1])
     route = ProjectedRoute("projected.control.link", "projected.plinth.front", "projected.cabinet.front",
                            ((70, -18, 13), (-10, -18, 35), (105, 64, 77)), color="#A8EFFF")
-    return ProjectScene([root, base, case], ProjectionParams(zoom=.76, origin=(910, 453)), routes=[route])
+    return ProjectScene([root, base, case], ProjectionParams(zoom=.76, origin=(910, 453), occlusion="opaque"), routes=[route])

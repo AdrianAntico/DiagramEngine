@@ -78,3 +78,45 @@ def test_projected_route_partial_occlusion_keeps_native_endpoint_identity():
     result = ProjectScene([solid], camera, document=doc)
     assert result["edges"] == doc["edges"]
     assert intervals(result) == intervals(first)
+
+
+def test_convex_foreground_clips_rear_face_and_surface_details(tmp_path):
+    rear = SpatialPart("rear", size=(10, 100, 100), attachments=(
+        SurfaceParams("trace", "front", (.2, .2, .6, .6), path="M 0 0 L 1 1", fill_opacity=0),
+    ))
+    front = SpatialPart("front", position=(20, 40, 30), size=(10, 40, 40))
+    camera = ProjectionParams(azimuth=0, elevation=0, occlusion="opaque")
+    parts = [rear, front]
+    first = ProjectScene(parts, camera)
+    native = {n["id"]: n for n in first["nodes"]}
+    assert native["rear.front"]["NodeParams"]["clip_path"].count(" Z") == 4
+    assert native["rear.trace"]["NodeParams"]["clip_path"]
+    assert native["rear.trace"]["NodeParams"]["shape"] == "path"
+    assert not native["front.front"]["NodeParams"]["clip_path"]
+    doc = Diagram(first["nodes"], first["edges"])
+    path = tmp_path / "opaque.json"
+    Save(doc, path)
+    assert Open(path) == doc
+    scope = {}
+    exec(Code(doc), scope)
+    assert scope["diagram"] == doc
+    next_doc = ProjectScene([rear, replace(front, position=(-20, 40, 30))], camera, document=doc)
+    nodes = {n["id"]: n for n in next_doc["nodes"]}
+    assert set(nodes) == set(native)
+    assert not nodes["rear.front"]["NodeParams"]["clip_path"]
+    assert nodes["front.front"]["NodeStyleParams"]["opacity"] == 0
+    with pytest.raises(ValueError, match="occlusion"):
+        ProjectScene(parts, replace(camera, occlusion="unknown"))
+
+
+def test_equipment_models_expose_distinct_native_details():
+    from diagramengine import EquipmentParams
+
+    kinds = {"compute": "fan", "storage": "handle", "network": "trace", "power": "wave"}
+    parts = [SpatialPart(kind, position=(0, i * 90, 0),
+                         equipment=EquipmentParams(kind, 2)) for i, kind in enumerate(kinds)]
+    nodes = {n["id"]: n for n in ProjectScene(parts)["nodes"]}
+    for kind, name in kinds.items():
+        detail = nodes[f"{kind}.{name}-1"]
+        assert detail["NodeParams"]["shape"] == "path"
+        assert detail["NodeParams"]["parent"] == kind
