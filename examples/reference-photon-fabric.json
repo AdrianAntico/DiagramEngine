@@ -674,6 +674,348 @@
         "rim": 0.8,
         "tint": "#E7ACFF"
       }
+    },
+    {
+      "id": "photon.ingest.daughterboard",
+      "parent": "photon.ingest",
+      "position": [
+        -34,
+        109,
+        14
+      ],
+      "size": [
+        63,
+        74,
+        6
+      ],
+      "material": "#243656",
+      "outline": "#57D8FF",
+      "finish": {
+        "reflection": 0.57,
+        "rim": 0.82,
+        "tint": "#57D8FF"
+      },
+      "circuits": [
+        {
+          "id": "bus",
+          "face": "top",
+          "rect": [
+            0.1,
+            0.11,
+            0.8,
+            0.78
+          ],
+          "branches": 7,
+          "color": "#57D8FF"
+        }
+      ]
+    },
+    {
+      "id": "photon.ingest.daughterboard.support",
+      "parent": "photon.ingest",
+      "position": [
+        -23,
+        123,
+        0
+      ],
+      "size": [
+        39,
+        46,
+        14
+      ],
+      "material": "#1A2540",
+      "outline": "#57D8FF"
+    },
+    {
+      "id": "photon.ingest.daughterboard.relay-0",
+      "parent": "photon.ingest",
+      "position": [
+        -27,
+        131,
+        20
+      ],
+      "size": [
+        10,
+        22,
+        9
+      ],
+      "material": "#41638B",
+      "outline": "#57D8FF",
+      "finish": {
+        "reflection": 0.66,
+        "rim": 0.8,
+        "tint": "#57D8FF"
+      }
+    },
+    {
+      "id": "photon.ingest.daughterboard.relay-1",
+      "parent": "photon.ingest",
+      "position": [
+        -11,
+        131,
+        20
+      ],
+      "size": [
+        10,
+        22,
+        9
+      ],
+      "material": "#41638B",
+      "outline": "#57D8FF",
+      "finish": {
+        "reflection": 0.66,
+        "rim": 0.8,
+        "tint": "#57D8FF"
+      }
+    },
+    {
+      "id": "photon.ingest.daughterboard.relay-2",
+      "parent": "photon.ingest",
+      "position": [
+        5,
+        131,
+        20
+      ],
+      "size": [
+        10,
+        22,
+        9
+      ],
+      "material": "#41638B",
+      "outline": "#57D8FF",
+      "finish": {
+        "reflection": 0.66,
+        "rim": 0.8,
+        "tint": "#57D8FF"
+      }
+    },
+    {
+      "id": "photon.model.daughterboard",
+      "parent": "photon.model",
+      "position": [
+        -42,
+        143,
+        14
+      ],
+      "size": [
+        63,
+        74,
+        6
+      ],
+      "material": "#243656",
+      "outline": "#89B7FF",
+      "finish": {
+        "reflection": 0.57,
+        "rim": 0.82,
+        "tint": "#89B7FF"
+      },
+      "circuits": [
+        {
+          "id": "bus",
+          "face": "top",
+          "rect": [
+            0.1,
+            0.11,
+            0.8,
+            0.78
+          ],
+          "branches": 7,
+          "color": "#89B7FF"
+        }
+      ]
+    },
+    {
+      "id": "photon.model.daughterboard.support",
+      "parent": "photon.model",
+      "position": [
+        -31,
+        157,
+        0
+      ],
+      "size": [
+        39,
+        46,
+        14
+      ],
+      "material": "#1A2540",
+      "outline": "#89B7FF"
+    },
+    {
+      "id": "photon.model.daughterboard.relay-0",
+      "parent": "photon.model",
+      "position": [
+        -35,
+        165,
+        20
+      ],
+      "size": [
+        10,
+        22,
+        9
+      ],
+      "material": "#41638B",
+      "outline": "#89B7FF",
+      "finish": {
+        "reflection": 0.66,
+        "rim": 0.8,
+        "tint": "#89B7FF"
+      }
+    },
+    {
+      "id": "photon.model.daughterboard.relay-1",
+      "parent": "photon.model",
+      "position": [
+        -19,
+        165,
+        20
+      ],
+      "size": [
+        10,
+        22,
+        9
+      ],
+      "material": "#41638B",
+      "outline": "#89B7FF",
+      "finish": {
+        "reflection": 0.66,
+        "rim": 0.8,
+        "tint": "#89B7FF"
+      }
+    },
+    {
+      "id": "photon.model.daughterboard.relay-2",
+      "parent": "photon.model",
+      "position": [
+        -3,
+        165,
+        20
+      ],
+      "size": [
+        10,
+        22,
+        9
+      ],
+      "material": "#41638B",
+      "outline": "#89B7FF",
+      "finish": {
+        "reflection": 0.66,
+        "rim": 0.8,
+        "tint": "#89B7FF"
+      }
+    },
+    {
+      "id": "photon.review.daughterboard",
+      "parent": "photon.review",
+      "position": [
+        -34,
+        111,
+        14
+      ],
+      "size": [
+        63,
+        74,
+        6
+      ],
+      "material": "#243656",
+      "outline": "#CF9CFF",
+      "finish": {
+        "reflection": 0.57,
+        "rim": 0.82,
+        "tint": "#CF9CFF"
+      },
+      "circuits": [
+        {
+          "id": "bus",
+          "face": "top",
+          "rect": [
+            0.1,
+            0.11,
+            0.8,
+            0.78
+          ],
+          "branches": 7,
+          "color": "#CF9CFF"
+        }
+      ]
+    },
+    {
+      "id": "photon.review.daughterboard.support",
+      "parent": "photon.review",
+      "position": [
+        -23,
+        125,
+        0
+      ],
+      "size": [
+        39,
+        46,
+        14
+      ],
+      "material": "#1A2540",
+      "outline": "#CF9CFF"
+    },
+    {
+      "id": "photon.review.daughterboard.relay-0",
+      "parent": "photon.review",
+      "position": [
+        -27,
+        133,
+        20
+      ],
+      "size": [
+        10,
+        22,
+        9
+      ],
+      "material": "#41638B",
+      "outline": "#CF9CFF",
+      "finish": {
+        "reflection": 0.66,
+        "rim": 0.8,
+        "tint": "#CF9CFF"
+      }
+    },
+    {
+      "id": "photon.review.daughterboard.relay-1",
+      "parent": "photon.review",
+      "position": [
+        -11,
+        133,
+        20
+      ],
+      "size": [
+        10,
+        22,
+        9
+      ],
+      "material": "#41638B",
+      "outline": "#CF9CFF",
+      "finish": {
+        "reflection": 0.66,
+        "rim": 0.8,
+        "tint": "#CF9CFF"
+      }
+    },
+    {
+      "id": "photon.review.daughterboard.relay-2",
+      "parent": "photon.review",
+      "position": [
+        5,
+        133,
+        20
+      ],
+      "size": [
+        10,
+        22,
+        9
+      ],
+      "material": "#41638B",
+      "outline": "#CF9CFF",
+      "finish": {
+        "reflection": 0.66,
+        "rim": 0.8,
+        "tint": "#CF9CFF"
+      }
     }
   ],
   "routes": [
@@ -1456,6 +1798,240 @@
       "end_color": "#C2ECFF",
       "width": 1.35,
       "glow": 5
+    },
+    {
+      "id": "photon.ingest.daughter-link-0",
+      "parent": "photon.ingest",
+      "source": "photon.ingest.substrate.top",
+      "target": "photon.ingest.daughterboard.top",
+      "points": [
+        [
+          12,
+          96,
+          12
+        ],
+        [
+          12,
+          125,
+          12
+        ],
+        [
+          -23,
+          125,
+          22
+        ]
+      ],
+      "color": "#57D8FF",
+      "width": 1.4,
+      "glow": 4.5
+    },
+    {
+      "id": "photon.ingest.daughter-link-1",
+      "parent": "photon.ingest",
+      "source": "photon.ingest.substrate.top",
+      "target": "photon.ingest.daughterboard.top",
+      "points": [
+        [
+          20,
+          96,
+          14
+        ],
+        [
+          20,
+          125,
+          14
+        ],
+        [
+          -13,
+          125,
+          22
+        ]
+      ],
+      "color": "#57D8FF",
+      "width": 1.4,
+      "glow": 4.5
+    },
+    {
+      "id": "photon.ingest.daughter-link-2",
+      "parent": "photon.ingest",
+      "source": "photon.ingest.substrate.top",
+      "target": "photon.ingest.daughterboard.top",
+      "points": [
+        [
+          28,
+          96,
+          16
+        ],
+        [
+          28,
+          125,
+          16
+        ],
+        [
+          -3,
+          125,
+          22
+        ]
+      ],
+      "color": "#57D8FF",
+      "width": 1.4,
+      "glow": 4.5
+    },
+    {
+      "id": "photon.model.daughter-link-0",
+      "parent": "photon.model",
+      "source": "photon.model.substrate.top",
+      "target": "photon.model.daughterboard.top",
+      "points": [
+        [
+          12,
+          96,
+          12
+        ],
+        [
+          12,
+          159,
+          12
+        ],
+        [
+          -31,
+          159,
+          22
+        ]
+      ],
+      "color": "#89B7FF",
+      "width": 1.4,
+      "glow": 4.5
+    },
+    {
+      "id": "photon.model.daughter-link-1",
+      "parent": "photon.model",
+      "source": "photon.model.substrate.top",
+      "target": "photon.model.daughterboard.top",
+      "points": [
+        [
+          20,
+          96,
+          14
+        ],
+        [
+          20,
+          159,
+          14
+        ],
+        [
+          -21,
+          159,
+          22
+        ]
+      ],
+      "color": "#89B7FF",
+      "width": 1.4,
+      "glow": 4.5
+    },
+    {
+      "id": "photon.model.daughter-link-2",
+      "parent": "photon.model",
+      "source": "photon.model.substrate.top",
+      "target": "photon.model.daughterboard.top",
+      "points": [
+        [
+          28,
+          96,
+          16
+        ],
+        [
+          28,
+          159,
+          16
+        ],
+        [
+          -11,
+          159,
+          22
+        ]
+      ],
+      "color": "#89B7FF",
+      "width": 1.4,
+      "glow": 4.5
+    },
+    {
+      "id": "photon.review.daughter-link-0",
+      "parent": "photon.review",
+      "source": "photon.review.substrate.top",
+      "target": "photon.review.daughterboard.top",
+      "points": [
+        [
+          12,
+          96,
+          12
+        ],
+        [
+          12,
+          127,
+          12
+        ],
+        [
+          -23,
+          127,
+          22
+        ]
+      ],
+      "color": "#CF9CFF",
+      "width": 1.4,
+      "glow": 4.5
+    },
+    {
+      "id": "photon.review.daughter-link-1",
+      "parent": "photon.review",
+      "source": "photon.review.substrate.top",
+      "target": "photon.review.daughterboard.top",
+      "points": [
+        [
+          20,
+          96,
+          14
+        ],
+        [
+          20,
+          127,
+          14
+        ],
+        [
+          -13,
+          127,
+          22
+        ]
+      ],
+      "color": "#CF9CFF",
+      "width": 1.4,
+      "glow": 4.5
+    },
+    {
+      "id": "photon.review.daughter-link-2",
+      "parent": "photon.review",
+      "source": "photon.review.substrate.top",
+      "target": "photon.review.daughterboard.top",
+      "points": [
+        [
+          28,
+          96,
+          16
+        ],
+        [
+          28,
+          127,
+          16
+        ],
+        [
+          -3,
+          127,
+          22
+        ]
+      ],
+      "color": "#CF9CFF",
+      "width": 1.4,
+      "glow": 4.5
     }
   ],
   "camera": {
