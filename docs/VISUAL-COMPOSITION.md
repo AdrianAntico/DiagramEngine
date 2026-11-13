@@ -87,6 +87,10 @@ Use `IsometricBlock(..., detail="equipment")` for projected bezels, vent banks, 
 
 The original reference board and lossless crops are [preserved here](visual-references/README.md). [Reproduce the comparison](../tools/compare_reference_studies.py) from prior and current Chrome captures.
 
+## Projected scenes
+
+[Build projected assemblies, face attachments, and equipment](PROJECTED-SCENES.md) using the public R and Python APIs.
+
 ## Structural study authoring
 
 The rebuilt studies use diagonal circuit harnesses around a model core, grouped infrastructure banks, a face-filling radial instrument, and vertically layered cloud platforms. Technical linework is native vector geometry. Existing connector identities and endpoints remain in the documents.

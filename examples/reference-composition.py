@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import sys
+import runpy
 
 from diagramengine import (
     Code, Diagram, Edge, EdgeParams, EdgeStyleParams, EditorParams, Export,
@@ -12,6 +13,9 @@ from diagramengine import (
 def build(name, scene):
     builders = {'blocks': IsometricBlock, 'bundles': SignalBundle, 'radial': RadialInstrument}
     parts = [builders[kind](**params) for kind, rows in scene['components'].items() for params in rows]
+    if name == "isometric":
+        inset = runpy.run_path(str(Path(__file__).with_name("projected-equipment.py")))
+        parts.append(inset["projected_equipment"]())
     return Diagram(
         nodes=[
             Node(row["id"], row["label"],

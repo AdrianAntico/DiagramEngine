@@ -7,6 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 import inspect,json,math,re,html
 from .params import *
+from .projection import EquipmentParams, ProjectionParams, SpatialPart, SurfaceParams
 _SCHEMA=json.loads(files(__package__).joinpath('assets/schema.json').read_text(encoding='utf8'))
 _PARAMS=tuple(_SCHEMA['params'])
 _LIMIT=9007199254740991
@@ -635,6 +636,14 @@ def RadialInstrument(id: str, x: float, y: float, diameter: float = 360, segment
     return _kernel(dict(operation='radialInstrument', **params),node,timeout)
 
 
+def ProjectScene(parts: list[SpatialPart] | tuple[SpatialPart, ...], projection: ProjectionParams = ProjectionParams(), document=None, node="node", timeout=60):
+    """Project explicit 3D parts into ordinary editable nodes, or reproject a native diagram."""
+    if not isinstance(parts,(list,tuple)) or not all(isinstance(p,SpatialPart) and all(isinstance(a,SurfaceParams) for a in p.attachments) and (p.equipment is None or isinstance(p.equipment,EquipmentParams)) for p in parts) or not isinstance(projection,ProjectionParams):
+        _fail("ProjectScene requires SpatialPart, SurfaceParams and ProjectionParams")
+    request=dict(operation="projectScene",parts=[asdict(p) for p in parts],camera=asdict(projection),document=None if document is None else Open(document))
+    result=_kernel(request,node,timeout)
+    return result if document is None else Open(result)
+
 def IsometricBlock(id: str, x: float, y: float, width: float = 180, depth: float = 84,
                    height: float = 64, label: str = '', top: str = '#416997',
                    left: str = '#234469', right: str = '#172F52', border: str = '#7ACDFF',
@@ -795,10 +804,10 @@ def Discover(operation=None):
     if 'AddToSlide' not in globals():
         from .slides import AddToSlide
         globals()['AddToSlide'] = AddToSlide
-    names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','IsometricBlock','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn']
+    names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','IsometricBlock','ProjectScene','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn']
     if operation is not None and operation not in names:_fail('Unknown public operation')
     return {n:str(inspect.signature(globals()[n])) for n in names if operation is None or n==operation}
-__all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','IsometricBlock','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','Discover']
+__all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','IsometricBlock','ProjectScene','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','Discover']
 
 # Semantic kinds add explicit, bounded structural meaning; no workflow execution.
 def _semantic_node(n):

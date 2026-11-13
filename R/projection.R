@@ -1,0 +1,28 @@
+ProjectionParams <- function(mode="isometric",azimuth=45,elevation=35.26438968,zoom=1,distance=1000,
+                             origin=c(0,0),focus=c(0,0,0)){
+ structure(list(mode=mode,azimuth=azimuth,elevation=elevation,zoom=zoom,distance=distance,
+                origin=as.list(origin),focus=as.list(focus)),class="ProjectionParams")
+}
+SurfaceParams <- function(id,face,rect,label="",fill="#183453",outline="#83D5FF",label_angle=0){
+ structure(list(id=id,face=face,rect=as.list(rect),label=label,fill=fill,outline=outline,label_angle=label_angle),
+           class="SurfaceParams")
+}
+EquipmentParams <- function(kind='compute',bays=6,face='front')structure(list(kind=kind,bays=bays,face=face),class='EquipmentParams')
+SpatialPart <- function(id,position=c(0,0,0),size=c(80,80,80),rotation=c(0,0,0),scale=c(1,1,1),parent=NULL,
+                        label="",kind="solid",material="#466E9D",outline="#78CAED",attachments=list(),
+                        equipment=NULL,depth_bias=0,visibility="camera"){
+ if(!is.null(equipment)&&!inherits(equipment,"EquipmentParams")).de_fail("equipment requires EquipmentParams")
+ if(!is.list(attachments)||!all(vapply(attachments,inherits,logical(1),"SurfaceParams")))
+  .de_fail("attachments require SurfaceParams")
+ structure(list(id=id,position=as.list(position),size=as.list(size),rotation=as.list(rotation),scale=as.list(scale),
+                parent=parent,label=label,kind=kind,material=material,outline=outline,
+                attachments=lapply(attachments,unclass),equipment=if(is.null(equipment))NULL else unclass(equipment),depth_bias=depth_bias,visibility=visibility),class="SpatialPart")
+}
+ProjectScene <- function(parts,projection=ProjectionParams(),document=NULL,node="node",timeout=60){
+ if(!is.list(parts)||!all(vapply(parts,inherits,logical(1),"SpatialPart"))||!inherits(projection,"ProjectionParams"))
+  .de_fail("ProjectScene requires SpatialPart and ProjectionParams")
+ request <- list(operation="projectScene",parts=lapply(parts,unclass),camera=unclass(projection),
+                 document=if(is.null(document))NULL else Open(document))
+ result <- .de_kernel(request,node,timeout)
+ if(is.null(document))result else Open(result)
+}

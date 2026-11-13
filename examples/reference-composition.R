@@ -16,6 +16,7 @@ build <- function(name, scene) {
     part <- do.call(builders[[kind]],params)
     nodes <- c(nodes,part$nodes); edges <- c(edges,part$edges)
   }
+  if (name == "isometric") nodes <- c(nodes, projected_equipment()$nodes)
   Diagram(nodes, edges, id = name, title = scene$title,
           ThemeParams = ThemeParams(mode = scene$mode, font_family = "Bahnschrift,Arial,sans-serif"),
           EditorParams = EditorParams(height = 740, grid_visible = FALSE, minimap = FALSE))
@@ -25,6 +26,7 @@ args <- commandArgs(TRUE)
 out <- if (length(args)) args[[1]] else "reference-composition"
 source_arg <- grep("^--file=", commandArgs(), value = TRUE)
 fixture <- file.path(dirname(sub("^--file=", "", source_arg[[1]])), "reference-composition.json")
+source(file.path(dirname(fixture), "projected-equipment.R"), local = TRUE)
 scenes <- jsonlite::fromJSON(fixture, simplifyVector = FALSE)
 dir.create(out, recursive = TRUE, showWarnings = FALSE)
 for (name in names(scenes)) {

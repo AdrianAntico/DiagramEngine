@@ -10,3 +10,5 @@ Board SHA-256: `9494efb104f9fdee694148e781a120671778d2433ed5aa4bf3b036afa98e7578
 | [neon](neon.png) | (617, 75, 1184, 530) | `ffb89f9b8134823133d3788f31caeb0e450674000b2d79be01b6f00828cebda6` |
 | [hud](hud.png) | (32, 655, 599, 1110) | `1be4be2d57237bbc6148d4c830691877df3535d687244a754a5e962dead159b0` |
 | [isometric](isometric.png) | (617, 655, 1184, 1110) | `bfe3adc5b568e04da8b419b797dfea0b23a7a625bd84dc9db96df4bcd462efdb` |
+
+[Capability checklist and verification](CAPABILITY-CHECKLIST.md)
