@@ -12,6 +12,26 @@ def _key(x):return ('s:' if isinstance(x,str) else 'n:')+(x if isinstance(x,str)
 def _emu(x):return str(round(x*9525))
 def _color(c,opacity=1):
     return '<a:srgbClr val="'+c.lstrip('#').upper()+'"><a:alpha val="'+str(round(opacity*100000))+'"/></a:srgbClr>'
+def _node_fill(style, fallback):
+    opacity=style['opacity']
+    if not style['fill_end']:
+        return _fill(style['fill'] or fallback,opacity*style['fill_opacity'])
+    start,end=style['fill_opacity'],style['fill_end_opacity']
+    stops=[(0,style['fill'] or fallback,start)]
+    if style['fill_middle']:
+        stops.append((style['fill_middle_position'],style['fill_middle'],(start+end)/2))
+    stops.append((1,style['fill_end'],end))
+    colors=''.join(f'<a:gs pos="{round(offset*100000)}">'+_color(color,alpha*opacity)+'</a:gs>' for offset,color,alpha in stops)
+    return f'<a:gradFill rotWithShape="1"><a:gsLst>{colors}</a:gsLst><a:lin ang="{round(style["fill_angle"]%360*60000)}" scaled="1"/></a:gradFill>'
+
+def _effects(style,shadow=False):
+    glow,radius=style['glow_color'],style['glow_radius']
+    if glow and radius:
+        return '<a:effectLst><a:glow rad="'+_emu(radius)+'">'+_color(glow,style['opacity'])+'</a:glow></a:effectLst>'
+    if shadow:
+        return '<a:effectLst><a:outerShdw blurRad="38100" dist="19050" dir="5400000" algn="ctr" rotWithShape="0">'+_color('#000000',.12*style['opacity'])+'</a:outerShdw></a:effectLst>'
+    return ''
+
 def _fill(c,opacity=1):return '<a:solidFill>'+_color(c,opacity)+'</a:solidFill>'
 def _font(value):return (value or 'Arial').split(',')[0].strip().strip("'\"")
 def _text(label,size,font,color,bold=False,group=False,opacity=1,highlight=None):
@@ -120,7 +140,9 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
     if any(re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f]',v) for v in [d['title'],*[n['label'] for n in d['nodes']],*[n['ImageParams']['alt'] for n in d['nodes']],*[n['NodeContentParams'][k] for n in d['nodes'] for k in ('details','footer','stereotype')],*[e['label'] for e in d['edges']]]):
         raise ValueError('DIAGRAMENGINE: PowerPoint labels must contain XML-compatible text')
     t=d['ThemeParams'];ink=t['mode']=='ink'
-    theme={'accent':t['accent'] or ('#67d9dc' if ink else '#087f8c'),'background':t['background'] or ('#10212c' if ink else '#f4f7fb'),'foreground':t['foreground'] or ('#e8f1f7' if ink else '#203448'),'node':t.get('node_background') or ('#193441' if ink else '#ffffff'),'font':t['font_family']}
+    from . import _SCHEMA
+    preset=_SCHEMA['visualThemes'].get(t['mode'],{})
+    theme={'accent':t['accent'] or preset.get('accent') or ('#67d9dc' if ink else '#087f8c'),'background':t['background'] or preset.get('background') or ('#10212c' if ink else '#f4f7fb'),'foreground':t['foreground'] or preset.get('foreground') or ('#e8f1f7' if ink else '#203448'),'node':t.get('node_background') or preset.get('node') or ('#193441' if ink else '#ffffff'),'font':t['font_family']}
     nodes={_key(n['id']):n for n in d['nodes']};world={}
     def position(n):
         k=_key(n['id'])
@@ -138,8 +160,8 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         geom={'roundrect':'roundRect','rectangle':'rect','ellipse':'ellipse','diamond':'diamond','document':'flowChartDocument','database':'can','terminator':'flowChartTerminator','input-output':'flowChartInputOutput','subprocess':'flowChartPredefinedProcess','internal-storage':'flowChartInternalStorage','preparation':'flowChartPreparation','off-page':'flowChartOffpageConnector','cloud':'cloud','manual-input':'flowChartManualInput','manual-operation':'flowChartManualOperation','note':'foldedCorner','group':'rect','image':'rect','polygon':'rect'}[g['shape']]
         adjust='<a:avLst><a:gd name="adj" fmla="val '+str(round(min(.5,s['radius']/min(g['width'],g['height']))*100000))+'"/></a:avLst>' if g['shape']=='roundrect' else '<a:avLst/>'
         geometry=_polygon_geometry(g['vertices']) if g['shape']=='polygon' else '<a:prstGeom prst="'+geom+'">'+adjust+'</a:prstGeom>'
-        props=_xfrm(x,y,g['width'],g['height'])+geometry+_fill(s['fill'] or theme['node'],s['opacity'])+'<a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['border_style']]+'"/></a:ln>'
-        if s['shadow']:props+='<a:effectLst><a:outerShdw blurRad="38100" dist="19050" dir="5400000" algn="ctr" rotWithShape="0">'+_color('#000000',.12*s['opacity'])+'</a:outerShdw></a:effectLst>'
+        props=_xfrm(x,y,g['width'],g['height'])+geometry+_node_fill(s,theme['node'])+'<a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['border_style']]+'"/></a:ln>'
+        props+=_effects(s,s['shadow'])
         src=n['ImageParams']['src']
         backing=(s['fill'] or theme['node']) if src and g['shape']=='image' else None
         label=n['label']
@@ -334,7 +356,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         if route:
             preset,values,_,_=route
             adjust='<a:avLst>'+''.join(f'<a:gd name="adj{i}" fmla="val {round(value)}"/>' for i,value in enumerate(values,1))+'</a:avLst>'
-        props=transform+'<a:prstGeom prst="'+preset+'">'+adjust+'</a:prstGeom><a:ln w="'+_emu(s['width'])+'">'+_fill(s['color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['dash']]+'"/>'+markers+'</a:ln>'
+        props=transform+'<a:prstGeom prst="'+preset+'">'+adjust+'</a:prstGeom><a:ln w="'+_emu(s['width'])+'">'+_fill(s['color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['dash']]+'"/>'+markers+'</a:ln>'+_effects(s)
         result='<p:cxnSp>'+nv+'<p:spPr>'+props+'</p:spPr></p:cxnSp>'
         if e['label']:
             lx,ly,lw,lh=captions[_key(e['id'])]

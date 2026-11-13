@@ -21,7 +21,7 @@ NodeParams(x: float | None = None, y: float | None = None, width: float = 180, h
 ## NodeStyleParams
 
 ```python
-NodeStyleParams(fill: str | None = None, color: str | None = None, border_color: str | None = None, border_width: float = 1.5, border_style: Literal['solid', 'dashed', 'dotted'] = 'solid', font_size: float = 14, font_family: str | None = None, font_weight: int = 600, opacity: float = 1, shadow: bool = True, radius: float = 12) -> None
+NodeStyleParams(fill: str | None = None, color: str | None = None, border_color: str | None = None, border_width: float = 1.5, border_style: Literal['solid', 'dashed', 'dotted'] = 'solid', font_size: float = 14, font_family: str | None = None, font_weight: int = 600, opacity: float = 1, shadow: bool = True, radius: float = 12, fill_end: str | None = None, fill_middle: str | None = None, fill_middle_position: float = 0.5, fill_angle: float = 90, fill_opacity: float = 1, fill_end_opacity: float = 1, glow_color: str | None = None, glow_radius: float = 0) -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
@@ -60,7 +60,7 @@ EdgeParams(direction: Literal['directed', 'undirected', 'bidirectional'] = 'dire
 ## EdgeStyleParams
 
 ```python
-EdgeStyleParams(color: str | None = None, width: float = 2, dash: Literal['solid', 'dashed', 'dotted'] = 'solid', font_size: float = 12, font_family: str | None = None, opacity: float = 1) -> None
+EdgeStyleParams(color: str | None = None, width: float = 2, dash: Literal['solid', 'dashed', 'dotted'] = 'solid', font_size: float = 12, font_family: str | None = None, opacity: float = 1, glow_color: str | None = None, glow_radius: float = 0) -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
@@ -105,7 +105,7 @@ Named ports constrain attachment roles. Literal nonempty `value_type` values mus
 ## ThemeParams
 
 ```python
-ThemeParams(mode: Literal['paper', 'ink'] = 'paper', accent: str | None = None, background: str | None = None, foreground: str | None = None, muted: str | None = None, grid_color: str | None = None, font_family: str = 'Inter,system-ui,sans-serif', node_background: str | None = None, selection_color: str | None = None) -> None
+ThemeParams(mode: Literal['paper', 'ink', 'holographic', 'glassmorphism', 'neon', 'hud', 'isometric', 'executive', 'scientific', 'minimal-technical'] = 'paper', accent: str | None = None, background: str | None = None, foreground: str | None = None, muted: str | None = None, grid_color: str | None = None, font_family: str = 'Inter,system-ui,sans-serif', node_background: str | None = None, selection_color: str | None = None) -> None
 ```
 
 | Field | Type | Default | Choices / bounds |

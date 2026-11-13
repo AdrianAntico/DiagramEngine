@@ -182,6 +182,9 @@ def _check_native_size(size):
 def _validate(d):
     return _validate_and_measure(d)[0]
 
+_VISUAL_FIELDS = {'NodeStyleParams': ['fill_end', 'fill_middle', 'fill_middle_position', 'fill_angle', 'fill_opacity', 'fill_end_opacity', 'glow_color', 'glow_radius'], 'EdgeStyleParams': ['glow_color', 'glow_radius']}
+
+
 def _validate_and_measure(d,detach=False):
     if not isinstance(d,dict) or set(d)!={'format','version','id','title','nodes','edges','metadata',*['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']} or d['format']!='DiagramEngine' or type(d['version']) is not int or d['version']!=6:_fail('Invalid native diagram envelope')
     d=_data(d,detach=detach);_id(d['id'])
@@ -194,6 +197,11 @@ def _validate_and_measure(d,detach=False):
     for n in d['nodes']:
         if isinstance(n,dict) and isinstance(n.get('NodeParams'),dict):
             n['NodeParams'].setdefault('vertices',[])
+    for collection, name in (('nodes','NodeStyleParams'),('edges','EdgeStyleParams')):
+        for item in d[collection]:
+            if isinstance(item,dict) and isinstance(item.get(name),dict):
+                for field in _VISUAL_FIELDS[name]:
+                    item[name].setdefault(field,_SCHEMA['params'][name][field]['default'])
     # json.dumps escapes non-ASCII, so text length is also encoded byte length.
     wire_size=len(json.dumps(d,allow_nan=False))
     _check_native_size(wire_size)

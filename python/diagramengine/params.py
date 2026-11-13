@@ -26,6 +26,14 @@ class NodeStyleParams:
     opacity: float = 1
     shadow: bool = True
     radius: float = 12
+    fill_end: str | None = None
+    fill_middle: str | None = None
+    fill_middle_position: float = 0.5
+    fill_angle: float = 90
+    fill_opacity: float = 1
+    fill_end_opacity: float = 1
+    glow_color: str | None = None
+    glow_radius: float = 0
 
 @dataclass(frozen=True)
 class EdgeParams:
@@ -49,6 +57,8 @@ class EdgeStyleParams:
     font_size: float = 12
     font_family: str | None = None
     opacity: float = 1
+    glow_color: str | None = None
+    glow_radius: float = 0
 
 @dataclass(frozen=True)
 class ImageParams:
@@ -69,7 +79,7 @@ class Port:
 
 @dataclass(frozen=True)
 class ThemeParams:
-    mode: Literal['paper', 'ink'] = 'paper'
+    mode: Literal['paper', 'ink', 'holographic', 'glassmorphism', 'neon', 'hud', 'isometric', 'executive', 'scientific', 'minimal-technical'] = 'paper'
     accent: str | None = None
     background: str | None = None
     foreground: str | None = None

@@ -1,7 +1,11 @@
 {
   "format": "DiagramEngine",
   "version": 6,
-  "limits": {"nodes": 10000, "edges": 20000, "native_json_units": 20000000},
+  "limits": {
+    "nodes": 10000,
+    "edges": 20000,
+    "native_json_units": 20000000
+  },
   "params": {
     "NodeParams": {
       "x": {
@@ -137,6 +141,51 @@
         "default": 12,
         "min": 0,
         "max": 200
+      },
+      "fill_end": {
+        "type": "color",
+        "default": null,
+        "nullable": true
+      },
+      "fill_middle": {
+        "type": "color",
+        "default": null,
+        "nullable": true
+      },
+      "fill_middle_position": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0.01,
+        "max": 0.99
+      },
+      "fill_angle": {
+        "type": "number",
+        "default": 90,
+        "min": 0,
+        "max": 360
+      },
+      "fill_opacity": {
+        "type": "number",
+        "default": 1,
+        "min": 0,
+        "max": 1
+      },
+      "fill_end_opacity": {
+        "type": "number",
+        "default": 1,
+        "min": 0,
+        "max": 1
+      },
+      "glow_color": {
+        "type": "color",
+        "default": null,
+        "nullable": true
+      },
+      "glow_radius": {
+        "type": "number",
+        "default": 0,
+        "min": 0,
+        "max": 28
       }
     },
     "EdgeParams": {
@@ -246,6 +295,17 @@
         "default": 1,
         "min": 0,
         "max": 1
+      },
+      "glow_color": {
+        "type": "color",
+        "default": null,
+        "nullable": true
+      },
+      "glow_radius": {
+        "type": "number",
+        "default": 0,
+        "min": 0,
+        "max": 28
       }
     },
     "ImageParams": {
@@ -319,7 +379,15 @@
         "default": "paper",
         "choices": [
           "paper",
-          "ink"
+          "ink",
+          "holographic",
+          "glassmorphism",
+          "neon",
+          "hud",
+          "isometric",
+          "executive",
+          "scientific",
+          "minimal-technical"
         ]
       },
       "accent": {
@@ -511,13 +579,45 @@
       }
     },
     "BpmnParams": {
-      "role": {"type": "string", "default": null, "nullable": true,
-        "choices": ["lane", "participant", "task", "userTask", "manualTask", "serviceTask"]},
-      "gateway_direction": {"type": "string", "default": null, "nullable": true,
-        "choices": ["Unspecified", "Converging", "Diverging", "Mixed"]},
-      "default_flow": {"type": "string", "default": null, "nullable": true},
-      "condition": {"type": "string", "default": null, "nullable": true},
-      "documentation": {"type": "string", "default": null, "nullable": true},
+      "role": {
+        "type": "string",
+        "default": null,
+        "nullable": true,
+        "choices": [
+          "lane",
+          "participant",
+          "task",
+          "userTask",
+          "manualTask",
+          "serviceTask"
+        ]
+      },
+      "gateway_direction": {
+        "type": "string",
+        "default": null,
+        "nullable": true,
+        "choices": [
+          "Unspecified",
+          "Converging",
+          "Diverging",
+          "Mixed"
+        ]
+      },
+      "default_flow": {
+        "type": "string",
+        "default": null,
+        "nullable": true
+      },
+      "condition": {
+        "type": "string",
+        "default": null,
+        "nullable": true
+      },
+      "documentation": {
+        "type": "string",
+        "default": null,
+        "nullable": true
+      },
       "duration": {
         "type": "string",
         "default": null,
@@ -539,7 +639,9 @@
           "bpmn-start",
           "bpmn-end",
           "bpmn-timer-catch",
-          "bpmn-gateway", "bpmn-parallel-gateway", "bpmn-inclusive-gateway"
+          "bpmn-gateway",
+          "bpmn-parallel-gateway",
+          "bpmn-inclusive-gateway"
         ]
       },
       "details": {
@@ -554,6 +656,72 @@
         "type": "string",
         "default": ""
       }
+    }
+  },
+  "visualThemes": {
+    "holographic": {
+      "background": "#091329",
+      "foreground": "#E3F4FF",
+      "muted": "#9FBCE3",
+      "accent": "#6BE8FF",
+      "grid": "#193456",
+      "node": "#112542"
+    },
+    "glassmorphism": {
+      "background": "#10172B",
+      "foreground": "#F1F7FF",
+      "muted": "#B0BCD8",
+      "accent": "#B0D0FF",
+      "grid": "#304062",
+      "node": "#1B2D4B"
+    },
+    "neon": {
+      "background": "#100B20",
+      "foreground": "#FFF0FA",
+      "muted": "#BAA4C8",
+      "accent": "#FF65D2",
+      "grid": "#3B2453",
+      "node": "#25183A"
+    },
+    "hud": {
+      "background": "#0B2024",
+      "foreground": "#EDFAEF",
+      "muted": "#ADC8BD",
+      "accent": "#66E7CB",
+      "grid": "#244A4C",
+      "node": "#143639"
+    },
+    "isometric": {
+      "background": "#10182C",
+      "foreground": "#EDF4FF",
+      "muted": "#A9B8D6",
+      "accent": "#7DAAFF",
+      "grid": "#273858",
+      "node": "#192847"
+    },
+    "executive": {
+      "background": "#F2F5FA",
+      "foreground": "#17283E",
+      "muted": "#516477",
+      "accent": "#275F96",
+      "grid": "#CFDAE6",
+      "node": "#FFFFFF"
+    },
+    "scientific": {
+      "background": "#F4F9F8",
+      "foreground": "#153737",
+      "muted": "#4D6C6B",
+      "accent": "#087B76",
+      "grid": "#C8DEDB",
+      "node": "#FFFFFF"
+    },
+    "minimal-technical": {
+      "background": "#F4F5F6",
+      "foreground": "#1C242C",
+      "muted": "#51616D",
+      "accent": "#31576C",
+      "grid": "#D5DDE2",
+      "node": "#FFFFFF"
     }
   }
 }

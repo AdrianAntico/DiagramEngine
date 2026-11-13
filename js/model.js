@@ -96,10 +96,19 @@ export function upgrade(d){if(d?.format==='DiagramEngine'&&d.version===1){d=clon
 }
 
 export function validate(d){return validateDocument(d,false);}
+const visualFields={"NodeStyleParams":["fill_end","fill_middle","fill_middle_position","fill_angle","fill_opacity","fill_end_opacity","glow_color","glow_radius"],"EdgeStyleParams":["glow_color","glow_radius"]};
+function addVisualDefaults(item,name){
+ const record=item?.[name];
+ if(!record||typeof record!=='object'||Array.isArray(record))return;
+ const missing=visualFields[name].filter(field=>!Object.hasOwn(record,field));
+ if(missing.length)item[name]={...record,...Object.fromEntries(missing.map(field=>[field,schema.params[name][field].default]))};
+}
 function validateDocument(d,parsed){if(d&&ownedDocuments.has(d))return d;data(d,0,parsed);d=upgrade(d);fields(d,['format','version','id','title','nodes','edges','metadata','ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']);if(d.format!=='DiagramEngine'||d.version!==6)fail('Unsupported native diagram');id(d.id);if(typeof d.title!=='string'||!d.metadata||typeof d.metadata!=='object'||Array.isArray(d.metadata))fail('Title/metadata malformed');
  for(const n of ['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams'])record(d[n],n);
  if(!(d.InteractionParams.min_zoom<=d.ViewportParams.zoom&&d.InteractionParams.max_zoom>=d.ViewportParams.zoom))fail('Viewport outside interaction zoom range');
  if(!Array.isArray(d.nodes)||!Array.isArray(d.edges)||d.nodes.length>schema.limits.nodes||d.edges.length>schema.limits.edges)fail('Native graph size limit');
+ for(const n of d.nodes)addVisualDefaults(n,'NodeStyleParams');
+ for(const e of d.edges)addVisualDefaults(e,'EdgeStyleParams');
  const wireLength=JSON.stringify(d).length;if(wireLength>maxWireLength)fail('Native graph size limit');
  const index=new Map();for(const n of d.nodes){if(n?.NodeParams&&!Object.hasOwn(n.NodeParams,'vertices'))n.NodeParams={...n.NodeParams,vertices:[]};if(ownedNodes.has(n)){const k=key(n.id);if(index.has(k))fail('Duplicate node identity');index.set(k,n);continue;}fields(n,['id','label','NodeParams','NodeStyleParams','ImageParams','NodeContentParams','ports','metadata']);id(n.id);if(index.has(key(n.id)))fail('Duplicate node identity');index.set(key(n.id),n);if(typeof n.label!=='string'||!Array.isArray(n.ports)||!n.metadata||typeof n.metadata!=='object'||Array.isArray(n.metadata))fail('Invalid node metadata or label');for(const k of ['NodeParams','NodeStyleParams','ImageParams','NodeContentParams'])record(n[k],k);semanticNode(n);if(n.NodeParams.x===null||n.NodeParams.y===null)fail('Unresolved coordinates');const ps=new Set();for(const p of n.ports){record(p,'Port');if(ps.has(p.id))fail('Duplicate port');ps.add(p.id);}}
  for(const n of d.nodes){let p=n.NodeParams.parent;const seen=new Set([key(n.id)]);while(p!==null){const k=key(p);if(!index.has(k)||index.get(k).NodeParams.shape!=='group')fail('Parent must identify a group');if(seen.has(k))fail('Container cycle');seen.add(k);p=index.get(k).NodeParams.parent;}}
@@ -584,7 +593,7 @@ export function separateCaptions(d,ids=null,{footprints=null,automatic=false}={}
  return{document:validate(next),moved,remaining};
 }
 export const defaultSides=direction=>({LR:['right','left'],RL:['left','right'],TB:['bottom','top'],BT:['top','bottom']}[direction]);
-export function theme(d){const p=d.ThemeParams,ink=p.mode==='ink';return {accent:p.accent||(ink?'#67d9dc':'#087f8c'),background:p.background||(ink?'#10212c':'#f4f7fb'),foreground:p.foreground||(ink?'#e8f1f7':'#203448'),muted:p.muted||(ink?'#a4b8c8':'#526b80'),grid:p.grid_color||(ink?'#294252':'#d6e0ea'),node:p.node_background||(ink?'#193441':'#ffffff'),selection:p.selection_color||p.accent||(ink?'#67d9dc':'#087f8c'),font:p.font_family};}
+export function theme(d){const p=d.ThemeParams,ink=p.mode==='ink',preset=schema.visualThemes[p.mode]||{};return {accent:p.accent||preset.accent||(ink?'#67d9dc':'#087f8c'),background:p.background||preset.background||(ink?'#10212c':'#f4f7fb'),foreground:p.foreground||preset.foreground||(ink?'#e8f1f7':'#203448'),muted:p.muted||preset.muted||(ink?'#a4b8c8':'#526b80'),grid:p.grid_color||preset.grid||(ink?'#294252':'#d6e0ea'),node:p.node_background||preset.node||(ink?'#193441':'#ffffff'),selection:p.selection_color||p.accent||preset.accent||(ink?'#67d9dc':'#087f8c'),font:p.font_family};}
 const pos={left:Position.Left,right:Position.Right,top:Position.Top,bottom:Position.Bottom};
 const flowchartPolygons={
  'input-output':[[.2,0],[1,0],[.8,1],[0,1]],
@@ -1042,17 +1051,30 @@ export function bpmnExternalLabel(n){
  return {x:b.x-origin.x,y:b.y-origin.y,width:b.width};
 }
 
+export function gradientVector(angle){
+ const radians=angle*Math.PI/180,x=Math.cos(radians)/2,y=Math.sin(radians)/2;
+ return [0.5-x,0.5-y,0.5+x,0.5+y];
+}
+export function fillStops(s,fallback){
+ return [[0,s.fill||fallback,s.fill_opacity],
+  ...(s.fill_middle?[[s.fill_middle_position,s.fill_middle,(s.fill_opacity+s.fill_end_opacity)/2]]:[]),
+  [1,s.fill_end,s.fill_end_opacity]];
+}
+export function glowStyle(s){
+ return s.glow_radius>0&&s.glow_color?'drop-shadow(0px 0px '+s.glow_radius/2+'px '+s.glow_color+')':undefined;
+}
 export function svg(d,includeMetadata=true){validate(d);const routing=d.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(d):null;const scope='de-svg-'+crypto.randomUUID(),world=positions(d),nodeIndex=new Map(d.nodes.map((n,i)=>[key(n.id),{n,i}])),edgeIndex=new Map(d.edges.map((e,i)=>[key(e.id),i])),t=theme(d),xs=d.nodes.map(n=>world.get(key(n.id)).x),ys=d.nodes.map(n=>world.get(key(n.id)).y),initialMinX=Math.min(0,...xs)-40,initialMinY=Math.min(0,...ys)-40,initialMaxX=Math.max(400,...d.nodes.map(n=>world.get(key(n.id)).x+n.NodeParams.width))+130,initialMaxY=Math.max(300,...d.nodes.map(n=>world.get(key(n.id)).y+n.NodeParams.height))+40;
  let minX=initialMinX,minY=initialMinY,maxX=initialMaxX,maxY=initialMaxY;
  const objects=[...d.edges.map(edge=>({edge,z:edge.EdgeParams.z_index})),...d.nodes.map(node=>({node,z:node.NodeParams.z_index+(node.NodeParams.shape==='group'?-100:0)}))].sort((a,b)=>a.z-b.z),defs=['<filter id="'+scope+'-shadow" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-opacity="0.08"/></filter>'],body=[];
  for(const item of objects){if(item.edge){const e=item.edge,p=e.EdgeParams,s=e.EdgeStyleParams,from=nodeIndex.get(key(e.source)).n,to=nodeIndex.get(key(e.target)).n,[a,b]=edgePorts(e,from,world.get(key(from.id)),to,world.get(key(to.id)),d.LayoutParams),[path,x,y,route]=edgePath(e,a,b,same(from.id,to.id),routing),color=s.color||t.accent,marker=scope+'-arrow-'+edgeIndex.get(key(e.id)),font=s.font_family||t.font;
  for(const point of route?.points||[]){minX=Math.min(minX,point.x-40);minY=Math.min(minY,point.y-40);maxX=Math.max(maxX,point.x+40);maxY=Math.max(maxY,point.y+40);}
  defs.push(`<marker id="${marker}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="${p.arrow_size}" markerHeight="${p.arrow_size}" orient="auto-start-reverse">${p.arrowhead==='circle'?`<circle cx="5" cy="5" r="4" fill="${color}"/>`:`<path d="M 0 0 L 10 5 L 0 10${p.arrowhead==='arrow'?'':' Z'}" fill="${p.arrowhead==='arrow'?'none':color}" stroke="${color}"/>`}</marker>`);
- body.push(`<path data-edge-id="${escape(JSON.stringify(e.id))}" d="${path}" fill="none" stroke="${color}" stroke-width="${s.width}" opacity="${s.opacity}" stroke-dasharray="${s.dash==='dashed'?'7 5':s.dash==='dotted'?'2 4':''}" ${p.direction!=='undirected'&&p.arrowhead!=='none'?`marker-end="url(#${marker})"`:''} ${p.direction==='bidirectional'&&p.arrowhead!=='none'?`marker-start="url(#${marker})"`:''}/>`);
+ body.push(`<path ${glowStyle(s)?`style="filter:${glowStyle(s)}"`:''} data-edge-id="${escape(JSON.stringify(e.id))}" d="${path}" fill="none" stroke="${color}" stroke-width="${s.width}" opacity="${s.opacity}" stroke-dasharray="${s.dash==='dashed'?'7 5':s.dash==='dotted'?'2 4':''}" ${p.direction!=='undirected'&&p.arrowhead!=='none'?`marker-end="url(#${marker})"`:''} ${p.direction==='bidirectional'&&p.arrowhead!=='none'?`marker-start="url(#${marker})"`:''}/>`);
  if(e.label){const lx=x+p.label_offset_x,ly=y+p.label_offset_y;const lines=wrapped(e.label,220,s.font_size,font,400),w=Math.min(240,Math.max(...lines.map(line=>{const c=document.createElement('canvas').getContext('2d');c.font=`${s.font_size}px ${font}`;return c.measureText(line).width;}))+14),h=lines.length*s.font_size*1.4+6;minX=Math.min(minX,lx-w/2-40);minY=Math.min(minY,ly-h/2-40);maxX=Math.max(maxX,lx+w/2+40);maxY=Math.max(maxY,ly+h/2+40);body.push(`<g opacity="${s.opacity}"><rect x="${lx-w/2}" y="${ly-h/2}" width="${w}" height="${h}" rx="5" fill="${t.node}" stroke="${t.grid}"/><text text-anchor="middle" font-size="${s.font_size}" fill="${color}" font-family="${escape(font)}">${lines.map((line,i)=>`<tspan x="${lx}" y="${ly-h/2+3+s.font_size+i*s.font_size*1.4}">${escape(line)}</tspan>`).join('')}</text></g>`);}
- }else{const n=item.node,g=n.NodeParams,s=n.NodeContentParams.kind==='bpmn-end'?{...n.NodeStyleParams,border_width:n.NodeStyleParams.border_width*3}:n.NodeStyleParams,p=world.get(key(n.id)),isGroup=g.shape==='group',font=s.font_family||t.font,size=isGroup?12:s.font_size,attrs=`fill="${s.fill||t.node}" stroke="${s.border_color||t.accent}" stroke-width="${s.border_width}" stroke-dasharray="${s.border_style==='dashed'?'7 5':s.border_style==='dotted'?'2 4':''}"${isGroup?' opacity="0.55"':''}${s.shadow?` filter="url(#${scope}-shadow)"`:''}`;
+ }else{const n=item.node,g=n.NodeParams,s=n.NodeContentParams.kind==='bpmn-end'?{...n.NodeStyleParams,border_width:n.NodeStyleParams.border_width*3}:n.NodeStyleParams,p=world.get(key(n.id)),isGroup=g.shape==='group',font=s.font_family||t.font,size=isGroup?12:s.font_size,paint=scope+'-paint-'+nodeIndex.get(key(n.id)).i,glow=glowStyle(s),attrs=`fill="${s.fill_end?`url(#${paint})`:s.fill||t.node}" fill-opacity="${s.fill_end?1:s.fill_opacity}" stroke="${s.border_color||t.accent}" stroke-width="${s.border_width}" stroke-dasharray="${s.border_style==='dashed'?'7 5':s.border_style==='dotted'?'2 4':''}"${isGroup?' opacity="0.55"':''}${glow?` style="filter:${glow}"`:s.shadow?` filter="url(#${scope}-shadow)"`:''}`;
+ if(s.fill_end){const [x1,y1,x2,y2]=gradientVector(s.fill_angle);defs.push(`<linearGradient id="${paint}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${fillStops(s,t.node).map(([offset,color,alpha])=>`<stop offset="${offset}" stop-color="${color}" stop-opacity="${alpha}"/>`).join('')}</linearGradient>`);}
  const stencil=stencilPaths(g,s.border_width/2);
- let shape=stencil?`<path data-stencil="${g.shape}" d="${stencil.body}" ${attrs}/>${stencil.detail?`<path d="${stencil.detail}" ${attrs} style="fill:none"/>`:''}`:g.shape==='ellipse'?`<ellipse cx="${g.width/2}" cy="${g.height/2}" rx="${g.width/2-s.border_width/2}" ry="${g.height/2-s.border_width/2}" ${attrs}/>`:g.shape==='diamond'?`<polygon points="${g.width/2},1 ${g.width-1},${g.height/2} ${g.width/2},${g.height-1} 1,${g.height/2}" ${attrs}/>`:`<rect x="${s.border_width/2}" y="${s.border_width/2}" width="${g.width-s.border_width}" height="${g.height-s.border_width}" rx="${g.shape==='roundrect'?s.radius:g.shape==='note'?Math.min(s.radius,3):0}" ${attrs}/>`;
+ let shape=stencil?`<path data-stencil="${g.shape}" d="${stencil.body}" ${attrs}/>${stencil.detail?`<path d="${stencil.detail}" ${attrs.replace(/fill="[^"]*" fill-opacity="[^"]*"/,'fill="none"')}/>`:''}`:g.shape==='ellipse'?`<ellipse cx="${g.width/2}" cy="${g.height/2}" rx="${g.width/2-s.border_width/2}" ry="${g.height/2-s.border_width/2}" ${attrs}/>`:g.shape==='diamond'?`<polygon points="${g.width/2},1 ${g.width-1},${g.height/2} ${g.width/2},${g.height-1} 1,${g.height/2}" ${attrs}/>`:`<rect x="${s.border_width/2}" y="${s.border_width/2}" width="${g.width-s.border_width}" height="${g.height-s.border_width}" rx="${g.shape==='roundrect'?s.radius:g.shape==='note'?Math.min(s.radius,3):0}" ${attrs}/>`;
  if(n.NodeContentParams.kind==='bpmn-timer-catch'){
   const x=g.width/2,y=g.height/2,r=Math.min(g.width,g.height),stroke=s.border_color||t.accent;
   shape+=`<g data-bpmn-marker="timer" stroke="${stroke}" fill="none" stroke-width="2"><circle cx="${x}" cy="${y}" r="${r*.43}"/><circle cx="${x}" cy="${y}" r="${r*.21}"/><path d="M ${x} ${y-r*.13} V ${y} l ${r*.1} ${r*.06}"/></g>`;

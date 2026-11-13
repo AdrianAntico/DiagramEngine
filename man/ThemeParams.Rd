@@ -4,7 +4,7 @@
 \description{Typed standalone diagram authoring and editing. See the installed Discover operation and repository docs/CONTRACT.md for model and lifecycle semantics.}
 \usage{ThemeParams(mode = "paper", accent = NULL, background = NULL, foreground = NULL, muted = NULL, grid_color = NULL, font_family = "Inter,system-ui,sans-serif", node_background = NULL, selection_color = NULL) }
 \arguments{
-\item{mode}{Typed mode value. See docs/API.md and schema.json for choices and bounds.}
+\item{mode}{Palette name. Choose paper, ink, holographic, glassmorphism, neon, hud, isometric, executive, scientific, or minimal-technical.}
 \item{accent}{Typed accent value. See docs/API.md and schema.json for choices and bounds.}
 \item{background}{Typed background value. See docs/API.md and schema.json for choices and bounds.}
 \item{foreground}{Typed foreground value. See docs/API.md and schema.json for choices and bounds.}

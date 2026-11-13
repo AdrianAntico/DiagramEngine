@@ -46,7 +46,20 @@
  }
  nv <- function(tag,id,name,descr=''){sub <- if(tag=='cxnSp')'Cxn' else if(tag=='grpSp')'Grp' else '';paste0('<p:nv',sub,'SpPr><p:cNvPr id="',id,'" name="',esc(name),'" descr="',esc(descr),'"/><p:cNv',sub,'SpPr/><p:nvPr/></p:nv',sub,'SpPr>')}
  xfrm <- function(x,y,w,h,extra='')paste0('<a:xfrm',extra,'><a:off x="',emu(x),'" y="',emu(y),'"/><a:ext cx="',emu(w),'" cy="',emu(h),'"/></a:xfrm>')
- t <- d$ThemeParams;ink <- t$mode=='ink';theme <- list(accent=first(t$accent,if(ink)'#67d9dc' else '#087f8c'),background=first(t$background,if(ink)'#10212c' else '#f4f7fb'),foreground=first(t$foreground,if(ink)'#e8f1f7' else '#203448'),node=first(t$node_background,if(ink)'#193441' else '#ffffff'),font=t$font_family)
+ node_fill <- function(s,fallback){
+  if(is.null(s$fill_end))return(fill(first(s$fill,fallback),s$opacity*s$fill_opacity))
+  gs <- function(offset,value,alpha)paste0('<a:gs pos="',sprintf("%.0f",round(offset*100000)),'">',color(value,alpha*s$opacity),'</a:gs>')
+  paste0('<a:gradFill rotWithShape="1"><a:gsLst>',gs(0,first(s$fill,fallback),s$fill_opacity),
+   if(!is.null(s$fill_middle))gs(s$fill_middle_position,s$fill_middle,(s$fill_opacity+s$fill_end_opacity)/2),
+   gs(1,s$fill_end,s$fill_end_opacity),'</a:gsLst><a:lin ang="',sprintf("%.0f",round(s$fill_angle%%360*60000)),'" scaled="1"/></a:gradFill>')
+ }
+ effects <- function(s,shadow=FALSE){
+  if(!is.null(s$glow_color)&&s$glow_radius>0)
+   return(paste0('<a:effectLst><a:glow rad="',emu(s$glow_radius),'">',color(s$glow_color,s$opacity),'</a:glow></a:effectLst>'))
+  if(shadow)return(paste0('<a:effectLst><a:outerShdw blurRad="38100" dist="19050" dir="5400000" algn="ctr" rotWithShape="0">',color('#000000',.12*s$opacity),'</a:outerShdw></a:effectLst>'))
+  ''
+ }
+ t <- d$ThemeParams;ink <- t$mode=='ink';preset <- .de_schema()$visualThemes[[t$mode]];theme <- list(accent=first(t$accent,first(preset$accent,if(ink)'#67d9dc' else '#087f8c')),background=first(t$background,first(preset$background,if(ink)'#10212c' else '#f4f7fb')),foreground=first(t$foreground,first(preset$foreground,if(ink)'#e8f1f7' else '#203448')),node=first(t$node_background,first(preset$node,if(ink)'#193441' else '#ffffff')),font=t$font_family)
  nodes <- new.env(hash=TRUE,parent=emptyenv());world <- new.env(hash=TRUE,parent=emptyenv());ids <- new.env(hash=TRUE,parent=emptyenv());media <- list();mapping <- list();counter <- length(d$nodes)+2L
  for(i in seq_along(d$nodes)){k <- .de_key(d$nodes[[i]]$id);nodes[[k]] <- d$nodes[[i]];ids[[k]] <- i+1L}
  position <- function(n){k <- .de_key(n$id);if(is.null(world[[k]])){g <- n$NodeParams;p <- if(is.null(g$parent))c(0,0) else position(nodes[[.de_key(g$parent)]]);world[[k]] <- c(g$x,g$y)+p};world[[k]]}
@@ -63,8 +76,8 @@
   geom <- c(roundrect='roundRect',rectangle='rect',ellipse='ellipse',diamond='diamond',document='flowChartDocument',database='can','terminator'='flowChartTerminator','input-output'='flowChartInputOutput','subprocess'='flowChartPredefinedProcess','internal-storage'='flowChartInternalStorage','preparation'='flowChartPreparation','off-page'='flowChartOffpageConnector',cloud='cloud','manual-input'='flowChartManualInput','manual-operation'='flowChartManualOperation',note='foldedCorner',group='rect',image='rect',polygon='rect')[[g$shape]]
   adjust <- if(g$shape=='roundrect')paste0('<a:avLst><a:gd name="adj" fmla="val ',sprintf('%.0f',round(min(.5,s$radius/min(g$width,g$height))*100000)),'"/></a:avLst>') else '<a:avLst/>'
   geometry <- if(g$shape=='polygon').de_polygon_geometry(g$vertices) else paste0('<a:prstGeom prst="',geom,'">',adjust,'</a:prstGeom>')
-  props <- paste0(xfrm(x,y,g$width,g$height),geometry,fill(first(s$fill,theme$node),s$opacity),'<a:ln w="',emu(s$border_width),'">',fill(first(s$border_color,theme$accent),s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$border_style]],'"/></a:ln>')
-  if(s$shadow)props <- paste0(props,'<a:effectLst><a:outerShdw blurRad="38100" dist="19050" dir="5400000" algn="ctr" rotWithShape="0">',color('#000000',.12*s$opacity),'</a:outerShdw></a:effectLst>')
+  props <- paste0(xfrm(x,y,g$width,g$height),geometry,node_fill(s,theme$node),'<a:ln w="',emu(s$border_width),'">',fill(first(s$border_color,theme$accent),s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$border_style]],'"/></a:ln>')
+  props <- paste0(props,effects(s,s$shadow))
   src <- n$ImageParams$src
   backing <- if(nzchar(src)&&g$shape=='image')first(s$fill,theme$node) else NULL
   marker <- switch(n$NodeContentParams$kind, 'bpmn-parallel-gateway'='+', 'bpmn-inclusive-gateway'='\u25cb', 'bpmn-timer-catch'='\u25f7', '')
@@ -215,7 +228,7 @@
    preset <- route$preset
    adjust <- paste0('<a:avLst>',paste0('<a:gd name="adj',seq_along(route$values),'" fmla="val ',sprintf('%.0f',round(route$values)),'"/>',collapse=''),'</a:avLst>')
   }
-  props <- paste0(transform,'<a:prstGeom prst="',preset,'">',adjust,'</a:prstGeom><a:ln w="',emu(s$width),'">',fill(first(s$color,theme$accent),s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$dash]],'"/>',markers,'</a:ln>')
+  props <- paste0(transform,'<a:prstGeom prst="',preset,'">',adjust,'</a:prstGeom><a:ln w="',emu(s$width),'">',fill(first(s$color,theme$accent),s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$dash]],'"/>',markers,'</a:ln>',effects(s))
   result <- paste0('<p:cxnSp>',cnv,'<p:spPr>',props,'</p:spPr></p:cxnSp>')
   if(nzchar(e$label)){rect <- caption(e);labelid <- nextid();mapping[[length(mapping)+1L]] <<- list(kind='edge-label',id=e$id,object=labelid);result <- paste0(result,'<p:sp>',nv('sp',labelid,paste0('DE edge label ',.de_key(e$id))),'<p:spPr>',xfrm(rect[1]-origin[1],rect[2]-origin[2],rect[3],rect[4]),'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>',text(e$label,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),opacity=s$opacity,highlight=theme$node),'</p:sp>')}
   result

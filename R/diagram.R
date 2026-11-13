@@ -159,6 +159,18 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
   if(is.list(n$NodeParams)&&!"vertices" %in% names(n$NodeParams))n$NodeParams$vertices <- list()
   n
  })
+ for(collection in c("nodes","edges")){
+  name <- if(collection=="nodes")"NodeStyleParams" else "EdgeStyleParams"
+  keys <- if(collection=="nodes")c("fill_end","fill_middle","fill_middle_position","fill_angle","fill_opacity","fill_end_opacity","glow_color","glow_radius") else c("glow_color","glow_radius")
+  specs <- .de_schema()$params[[name]]
+  d[[collection]] <- lapply(d[[collection]],function(item){
+   record <- item[[name]]
+   if(is.list(record))for(field in setdiff(keys,names(record)))record[field] <- list(specs[[field]]$default)
+   if(is.list(record)&&setequal(names(record),names(specs)))record <- record[names(specs)]
+   if(is.list(record))item[[name]] <- record
+   item
+  })
+ }
  node_fields <- c("id","label","NodeParams","NodeStyleParams","ImageParams","NodeContentParams","ports","metadata")
  edge_fields <- c("id","source","target","label","EdgeParams","EdgeStyleParams","metadata")
  index <- new.env(hash=TRUE,parent=emptyenv())
