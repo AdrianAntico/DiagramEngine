@@ -23,7 +23,7 @@ SurfaceParams(id, face, rect, label = "", fill = "#183453",
   outline = "#83D5FF", label_angle = 0, path = "", fill_opacity = 1)
 EquipmentParams(kind = "compute", bays = 6, face = "front",
   bay_kinds = character(), waveform = numeric(), waveform_domain = c(0, 1),
-  bay_gap = 0.28, panel_fill = "#203957")
+  bay_gap = 0.28, panel_fill = "#203957", bay_inset = 0.12, recess = 0)
 }
 \arguments{
 \item{parts}{List of SpatialPart records.}
@@ -52,5 +52,6 @@ EquipmentParams(kind = "compute", bays = 6, face = "front",
 \item{bay_kinds}{Optional equipment kind for each bay.}
 \item{waveform,waveform_domain}{Optional supplied readings for power bays and their increasing domain.}
 \item{bay_gap,panel_fill}{Gap as a fraction of bay pitch and the panel fill color.}
+\item{bay_inset,recess}{Normalized side inset and editable recess shading fraction.}
 }
 \value{A node and edge collection, or an updated native diagram.}

@@ -50,6 +50,8 @@ class EquipmentParams:
     waveform_domain: tuple[float, float] = (0, 1)
     bay_gap: float = .28
     panel_fill: str = '#203957'
+    bay_inset: float = .12
+    recess: float = 0
 
 
 @dataclass(frozen=True)

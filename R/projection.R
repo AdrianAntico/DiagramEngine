@@ -8,9 +8,9 @@ SurfaceParams <- function(id,face,rect,label="",fill="#183453",outline="#83D5FF"
            class="SurfaceParams")
 }
 EquipmentParams <- function(kind="compute",bays=6,face="front",bay_kinds=character(),waveform=numeric(),
-                            waveform_domain=c(0,1),bay_gap=.28,panel_fill="#203957"){
+                            waveform_domain=c(0,1),bay_gap=.28,panel_fill="#203957",bay_inset=.12,recess=0){
  structure(list(kind=kind,bays=bays,face=face,bay_kinds=as.list(bay_kinds),waveform=as.list(waveform),
-                waveform_domain=as.list(waveform_domain),bay_gap=bay_gap,panel_fill=panel_fill),class="EquipmentParams")
+                waveform_domain=as.list(waveform_domain),bay_gap=bay_gap,panel_fill=panel_fill,bay_inset=bay_inset,recess=recess),class="EquipmentParams")
 }
 SpatialPart <- function(id,position=c(0,0,0),size=c(80,80,80),rotation=c(0,0,0),scale=c(1,1,1),parent=NULL,
                         label="",kind="solid",material="#466E9D",outline="#78CAED",attachments=list(),

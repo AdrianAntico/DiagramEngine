@@ -172,11 +172,12 @@ function build(items,view,routes){
   const attachments=[...a.attachments];
   if(a.equipment!==null&&a.equipment!==undefined){
    const {kind,bays,face,bay_kinds:bayKinds=[],waveform=[],waveform_domain:domain=[0,1],
-    bay_gap:gap=.28,panel_fill:panelFill='#203957'}=a.equipment;
+    bay_gap:gap=.28,panel_fill:panelFill='#203957',bay_inset:inset=.12,recess=0}=a.equipment;
    const types=['compute','storage','network','power'];
    if(!types.includes(kind)||!Number.isInteger(bays)||bays<1||bays>12||!visible.has(face)||
       !Array.isArray(bayKinds)||(bayKinds.length!==0&&bayKinds.length!==bays)||!bayKinds.every(v=>types.includes(v))||
-      !number(gap)||gap<0||gap>.75||!color(panelFill)||!tuple(domain,2)||
+      !number(gap)||gap<0||gap>.75||!number(inset)||inset<.08||inset>.35||
+      !number(recess)||recess<0||recess>.24||!color(panelFill)||!tuple(domain,2)||
       domain[1]<=domain[0]||!Number.isFinite(domain[1]-domain[0])||!Array.isArray(waveform)||waveform.length>64||
       waveform.length===1||!waveform.every(v=>number(v)&&v>=domain[0]&&v<=domain[1])||
       (waveform.length>0&&!(bayKinds.length?bayKinds.includes('power'):kind==='power')))
@@ -191,7 +192,14 @@ function build(items,view,routes){
    for(let i=0;i<bays;i++){
     const kind=bayKinds[i]??a.equipment.kind,ink=hues[kind];
     const y=.12+i*step,h=step*(1-gap);
+    const start=attachments.length;
     add('bay-'+i,[.12,y,.76,h],panelFill,ink);
+    if(recess){
+     add('recess-shadow-'+i,[.12,y,.76,h],shade(panelFill,.46),shade(ink,.48),'',
+      `M 0 0 L 1 0 L ${1-recess} ${recess} L ${recess} ${recess} L ${recess} ${1-recess} L 0 1 Z`);
+     add('recess-rim-'+i,[.12,y,.76,h],shade(panelFill,1.55),shade(ink,.78),'',
+      `M 1 0 L 1 1 L 0 1 L ${recess} ${1-recess} L ${1-recess} ${1-recess} L ${1-recess} ${recess} Z`);
+    }
     const count=kind==='network'?5:kind==='storage'?3:2;
     for(let j=0;j<count;j++)add('module-'+i+'-'+j,[.17+j*.115,y+h*.23,.078,h*.52],kind==='storage'?'#35546B':'#15273F',ink);
     add('indicator-'+i,[.79,y+h*.28,.045,h*.42],ink,ink);
@@ -210,6 +218,11 @@ function build(items,view,routes){
      add('meter-'+i,[.43,y+h*.16,.3,h*.68],'#0A1823',ink);
      add('wave-'+i,[.45,y+h*.23,.25,h*.51],'#101E34',ink,'',
       wave||'M 0 .74 L .19 .74 L .32 .27 L .53 .27 L .65 .58 L .83 .58 L 1 .12',0);
+    }
+    const span=(1-2*inset)/.76;
+    for(const detail of attachments.slice(start)){
+     detail.rect[0]=inset+(detail.rect[0]-.12)*span;
+     detail.rect[2]*=span;
     }
    }
   }

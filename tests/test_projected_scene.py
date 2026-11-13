@@ -122,6 +122,24 @@ def test_equipment_models_expose_distinct_native_details():
         assert detail["NodeParams"]["parent"] == kind
 
 
+def test_bay_insets_and_recess_are_projected_geometry():
+    from diagramengine import EquipmentParams
+
+    part = SpatialPart("rack", equipment=EquipmentParams(bays=2, recess=.1))
+    camera = ProjectionParams(azimuth=0, elevation=0)
+    original = ProjectScene([part], camera)
+    inset = replace(part, equipment=replace(part.equipment, bay_inset=.25))
+    edited = ProjectScene([inset], camera, document=Diagram(original["nodes"], original["edges"]))
+    by_id = lambda doc: {n["id"]: n["NodeParams"] for n in doc["nodes"]}
+    before, after = by_id(original), by_id(edited)
+    assert before.keys() == after.keys()
+    assert before["rack.bay-0"]["width"] > after["rack.bay-0"]["width"]
+    assert before["rack.recess-rim-0"]["path"]
+    assert after["rack.recess-shadow-0"]["path"]
+    with pytest.raises(ValueError, match="Invalid EquipmentParams"):
+        ProjectScene([replace(part, equipment=replace(part.equipment, recess=.3))], camera)
+
+
 def test_mixed_bays_and_supplied_waveform_survive_reprojection():
     from diagramengine import EquipmentParams
 
