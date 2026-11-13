@@ -5,24 +5,26 @@ import sys
 
 from diagramengine import (
     Code, Diagram, Edge, EdgeParams, EdgeStyleParams, EditorParams, Export,
-    Node, NodeParams, NodeStyleParams, Open, Save, ThemeParams,
+    IsometricBlock, Node, NodeParams, NodeStyleParams, Open, RadialInstrument, Save, SignalBundle, ThemeParams,
 )
 
 
 def build(name, scene):
+    builders = {'blocks': IsometricBlock, 'bundles': SignalBundle, 'radial': RadialInstrument}
+    parts = [builders[kind](**params) for kind, rows in scene['components'].items() for params in rows]
     return Diagram(
         nodes=[
             Node(row["id"], row["label"],
                  NodeParams=NodeParams(**row["geometry"]),
                  NodeStyleParams=NodeStyleParams(**row["style"]))
             for row in scene["nodes"]
-        ],
+        ] + [node for part in parts for node in part['nodes']],
         edges=[
             Edge(row["id"], row["source"], row["target"],
                  EdgeParams=EdgeParams(**row["geometry"]),
                  EdgeStyleParams=EdgeStyleParams(**row["style"]))
             for row in scene["edges"]
-        ],
+        ] + [edge for part in parts for edge in part['edges']],
         id=name,
         title=scene["title"],
         ThemeParams=ThemeParams(mode=scene["mode"], font_family="Bahnschrift,Arial,sans-serif"),
@@ -42,7 +44,7 @@ def main(output):
         (output / (name + ".py")).write_text(Code(reopened), encoding="utf-8")
         Export(reopened, output / (name + ".html"))
         Export(reopened, output / (name + ".pptx"))
-        print(name, len(scene["nodes"]), len(scene["edges"]))
+        print(name, len(diagram["nodes"]), len(diagram["edges"]))
 
 
 if __name__ == "__main__":

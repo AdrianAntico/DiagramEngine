@@ -11,11 +11,30 @@
  point <- if(length(hits)){if(low)min(hits) else max(hits)}else if(low)0 else 1
  if(horizontal)c(point,.5) else c(.5,point)
 }
-.de_polygon_geometry <- function(vertices){
+.de_sector_path <- function(g){
+ start <- g$sector_start; sweep <- g$sector_sweep; inner <- g$sector_inner
+ pt <- function(x,y)sprintf('<a:pt x="%.0f" y="%.0f"/>',round(x*100000),round(y*100000))
+ arc <- function(r,begin,delta,first){
+  count <- ceiling(abs(delta)/90); step <- delta*pi/(180*count)
+  point <- function(a)c(.5+r*cos(a),.5+r*sin(a))
+  a <- begin*pi/180; p <- point(a)
+  out <- c(paste0('<a:',first,'>',pt(p[1],p[2]),'</a:',first,'>'),vapply(seq_len(count)-1L,function(i){
+   a <- begin*pi/180+i*step; b <- a+step; k <- 4/3*tan(step/4)*r
+   p <- point(a); q <- point(b)
+   paste0('<a:cubicBezTo>',pt(p[1]-k*sin(a),p[2]+k*cos(a)),pt(q[1]+k*sin(b),q[2]-k*cos(b)),pt(q[1],q[2]),'</a:cubicBezTo>')
+  },character(1)))
+  paste0(out,collapse='')
+ }
+ path <- arc(.5,start,sweep,'moveTo')
+ if(inner>0)path <- paste0(path,if(sweep==360)'<a:close/>',arc(inner/2,start+sweep,-sweep,if(sweep==360)'moveTo' else 'lnTo'))
+ else if(sweep!=360)path <- paste0(path,'<a:lnTo><a:pt x="50000" y="50000"/></a:lnTo>')
+ paste0(path,'<a:close/>')
+}
+.de_polygon_geometry <- function(vertices,sector=NULL){
  pt <- function(x,y,tag) sprintf('<a:%s x="%.0f" y="%.0f"/>',tag,round(x*100000),round(y*100000))
  points <- vapply(vertices,function(v)pt(v[[1]],v[[2]],'pt'),character(1))
  angles <- c(top=16200000,left=10800000,bottom=5400000,right=0)
- positions <- lapply(names(angles),function(side).de_polygon_site(vertices,side))
+ positions <- if(is.null(sector))lapply(names(angles),function(side).de_polygon_site(vertices,side)) else list(c(.5,0),c(0,.5),c(.5,1),c(1,.5))
  indices <- seq_along(positions)-1L
  guides <- vapply(indices,function(i){
   p <- positions[[i+1L]]
@@ -24,8 +43,8 @@
  sites <- sprintf('<a:cxn ang="%.0f"><a:pos x="cx%d" y="cy%d"/></a:cxn>',angles,indices,indices)
  paste0('<a:custGeom><a:avLst/><a:gdLst>',paste0(guides,collapse=''),'</a:gdLst><a:ahLst/><a:cxnLst>',paste0(sites,collapse=''),
   '</a:cxnLst><a:rect l="l" t="t" r="r" b="b"/><a:pathLst><a:path w="100000" h="100000">',
-  '<a:moveTo>',points[1],'</a:moveTo>',paste0('<a:lnTo>',points[-1],'</a:lnTo>',collapse=''),
-  '<a:close/></a:path></a:pathLst></a:custGeom>')
+  if(is.null(sector))paste0('<a:moveTo>',points[1],'</a:moveTo>',paste0('<a:lnTo>',points[-1],'</a:lnTo>',collapse=''),'<a:close/>') else .de_sector_path(sector),
+  '</a:path></a:pathLst></a:custGeom>')
 }
 .de_pptx <- function(d,path) {
  if(!requireNamespace("zip",quietly=TRUE)).de_fail("Install the optional zip package for PowerPoint export")
@@ -73,9 +92,9 @@
  }
  shape <- function(n,x,y,id,group=FALSE){
   g <- n$NodeParams;s <- n$NodeStyleParams;if(n$NodeContentParams$kind=="bpmn-end")s$border_width <- s$border_width*3
-  geom <- c(roundrect='roundRect',rectangle='rect',ellipse='ellipse',diamond='diamond',document='flowChartDocument',database='can','terminator'='flowChartTerminator','input-output'='flowChartInputOutput','subprocess'='flowChartPredefinedProcess','internal-storage'='flowChartInternalStorage','preparation'='flowChartPreparation','off-page'='flowChartOffpageConnector',cloud='cloud','manual-input'='flowChartManualInput','manual-operation'='flowChartManualOperation',note='foldedCorner',group='rect',image='rect',polygon='rect')[[g$shape]]
+  geom <- c(roundrect='roundRect',rectangle='rect',ellipse='ellipse',diamond='diamond',document='flowChartDocument',database='can','terminator'='flowChartTerminator','input-output'='flowChartInputOutput','subprocess'='flowChartPredefinedProcess','internal-storage'='flowChartInternalStorage','preparation'='flowChartPreparation','off-page'='flowChartOffpageConnector',cloud='cloud','manual-input'='flowChartManualInput','manual-operation'='flowChartManualOperation',note='foldedCorner',group='rect',image='rect',polygon='rect',sector='rect')[[g$shape]]
   adjust <- if(g$shape=='roundrect')paste0('<a:avLst><a:gd name="adj" fmla="val ',sprintf('%.0f',round(min(.5,s$radius/min(g$width,g$height))*100000)),'"/></a:avLst>') else '<a:avLst/>'
-  geometry <- if(g$shape=='polygon').de_polygon_geometry(g$vertices) else paste0('<a:prstGeom prst="',geom,'">',adjust,'</a:prstGeom>')
+  geometry <- if(g$shape=='polygon').de_polygon_geometry(g$vertices) else if(g$shape=='sector').de_polygon_geometry(list(),g) else paste0('<a:prstGeom prst="',geom,'">',adjust,'</a:prstGeom>')
   props <- paste0(xfrm(x,y,g$width,g$height),geometry,node_fill(s,theme$node),'<a:ln w="',emu(s$border_width),'">',fill(first(s$border_color,theme$accent),s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$border_style]],'"/></a:ln>')
   props <- paste0(props,effects(s,s$shadow))
   src <- n$ImageParams$src
@@ -112,7 +131,7 @@
    if(max(horizontal,vertical)>0)side <- if(horizontal>=vertical){if(dx>0)'right' else 'left'}else{if(dy>0)'bottom' else 'top'}
   }
   if(!is.null(p)){port <- Filter(function(v)v$id==p,n$ports)[[1]];side <- port$side;offset <- port$offset}
-  if(g$shape %in% c('terminator','input-output','subprocess','internal-storage','preparation','off-page','cloud','manual-input','manual-operation'))offset <- .5
+  if(g$shape %in% c('sector','terminator','input-output','subprocess','internal-storage','preparation','off-page','cloud','manual-input','manual-operation'))offset <- .5
   delta <- switch(side,top=c(g$width*offset,0,0),right=c(g$width,g$height*offset,3),bottom=c(g$width*offset,g$height,2),left=c(0,g$height*offset,1))
   site <- delta[3]
   if(g$shape=='polygon'){

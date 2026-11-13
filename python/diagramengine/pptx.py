@@ -54,19 +54,43 @@ def _polygon_site(vertices, side):
     return (point,.5) if horizontal else (.5,point)
 
 
-def _polygon_geometry(vertices):
+def _sector_path(g):
+    start,sweep,inner=(g[k] for k in ('sector_start','sector_sweep','sector_inner'))
+    def arc(radius,begin,delta,first):
+        count=math.ceil(abs(delta)/90); step=math.radians(delta/count)
+        def point(a):
+            return (.5+radius*math.cos(a),.5+radius*math.sin(a))
+        def pt(x,y):
+            return f'<a:pt x="{round(x*100000)}" y="{round(y*100000)}"/>'
+        a=math.radians(begin)
+        out=[f'<a:{first}>'+pt(*point(a))+f'</a:{first}>']
+        for i in range(count):
+            a=math.radians(begin)+i*step; b=a+step; k=4/3*math.tan(step/4)*radius
+            x,y=point(a); u,v=point(b)
+            out.append('<a:cubicBezTo>'+pt(x-k*math.sin(a),y+k*math.cos(a))+
+                       pt(u+k*math.sin(b),v-k*math.cos(b))+pt(u,v)+'</a:cubicBezTo>')
+        return ''.join(out)
+    path=arc(.5,start,sweep,'moveTo')
+    if inner>0:
+        path+=('<a:close/>' if sweep==360 else '')+arc(inner/2,start+sweep,-sweep,'moveTo' if sweep==360 else 'lnTo')
+    elif sweep!=360:
+        path+='<a:lnTo><a:pt x="50000" y="50000"/></a:lnTo>'
+    return path+'<a:close/>'
+
+
+def _polygon_geometry(vertices, sector=None):
     points = [f'<a:pt x="{round(x*100000)}" y="{round(y*100000)}"/>' for x,y in vertices]
     sites, guides = [], []
     for side,angle in [('top',16200000),('left',10800000),('bottom',5400000),('right',0)]:
-        x,y = _polygon_site(vertices,side)
+        x,y = {'top':(.5,0),'left':(0,.5),'bottom':(.5,1),'right':(1,.5)}[side] if sector else _polygon_site(vertices,side)
         i=len(sites)
         guides.extend((f'<a:gd name="cx{i}" fmla="*/ w {round(x*100000)} 100000"/>',
                        f'<a:gd name="cy{i}" fmla="*/ h {round(y*100000)} 100000"/>'))
         sites.append(f'<a:cxn ang="{angle}"><a:pos x="cx{i}" y="cy{i}"/></a:cxn>')
     return ('<a:custGeom><a:avLst/><a:gdLst>'+''.join(guides)+'</a:gdLst><a:ahLst/><a:cxnLst>'+''.join(sites)+
             '</a:cxnLst><a:rect l="l" t="t" r="r" b="b"/><a:pathLst><a:path w="100000" h="100000">'+
-            '<a:moveTo>'+points[0]+'</a:moveTo>'+''.join('<a:lnTo>'+p+'</a:lnTo>' for p in points[1:])+
-            '<a:close/></a:path></a:pathLst></a:custGeom>')
+            (_sector_path(sector) if sector else '<a:moveTo>'+points[0]+'</a:moveTo>'+''.join('<a:lnTo>'+p+'</a:lnTo>' for p in points[1:])+'<a:close/>')+
+            '</a:path></a:pathLst></a:custGeom>')
 
 
 def _sections(n):
@@ -157,9 +181,9 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         value=counter;counter+=1;return value
     def shape(n,x,y,id,group=False):
         g=n['NodeParams'];s=dict(n['NodeStyleParams']);s['border_width']*=3 if n['NodeContentParams']['kind']=='bpmn-end' else 1;name=nm('node',n['id'])
-        geom={'roundrect':'roundRect','rectangle':'rect','ellipse':'ellipse','diamond':'diamond','document':'flowChartDocument','database':'can','terminator':'flowChartTerminator','input-output':'flowChartInputOutput','subprocess':'flowChartPredefinedProcess','internal-storage':'flowChartInternalStorage','preparation':'flowChartPreparation','off-page':'flowChartOffpageConnector','cloud':'cloud','manual-input':'flowChartManualInput','manual-operation':'flowChartManualOperation','note':'foldedCorner','group':'rect','image':'rect','polygon':'rect'}[g['shape']]
+        geom={'roundrect':'roundRect','rectangle':'rect','ellipse':'ellipse','diamond':'diamond','document':'flowChartDocument','database':'can','terminator':'flowChartTerminator','input-output':'flowChartInputOutput','subprocess':'flowChartPredefinedProcess','internal-storage':'flowChartInternalStorage','preparation':'flowChartPreparation','off-page':'flowChartOffpageConnector','cloud':'cloud','manual-input':'flowChartManualInput','manual-operation':'flowChartManualOperation','note':'foldedCorner','group':'rect','image':'rect','polygon':'rect','sector':'rect'}[g['shape']]
         adjust='<a:avLst><a:gd name="adj" fmla="val '+str(round(min(.5,s['radius']/min(g['width'],g['height']))*100000))+'"/></a:avLst>' if g['shape']=='roundrect' else '<a:avLst/>'
-        geometry=_polygon_geometry(g['vertices']) if g['shape']=='polygon' else '<a:prstGeom prst="'+geom+'">'+adjust+'</a:prstGeom>'
+        geometry=_polygon_geometry(g['vertices']) if g['shape']=='polygon' else _polygon_geometry([],g) if g['shape']=='sector' else '<a:prstGeom prst="'+geom+'">'+adjust+'</a:prstGeom>'
         props=_xfrm(x,y,g['width'],g['height'])+geometry+_node_fill(s,theme['node'])+'<a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['border_style']]+'"/></a:ln>'
         props+=_effects(s,s['shadow'])
         src=n['ImageParams']['src']
@@ -211,10 +235,12 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
             port=next(v for v in n['ports'] if v['id']==p);side=port['side'];offset=port['offset']
         # The flowchart presets use fixed attachment sites. Keep the authored
         # fractional port in the native companion and use the actual Office site.
-        if g['shape'] in ('terminator','input-output','subprocess','internal-storage','preparation','off-page','cloud','manual-input','manual-operation'):
+        if g['shape'] in ('sector','terminator','input-output','subprocess','internal-storage','preparation','off-page','cloud','manual-input','manual-operation'):
             offset=.5
         dx,dy,idx={'top':(g['width']*offset,0,0),'right':(g['width'],g['height']*offset,3),'bottom':(g['width']*offset,g['height'],2),'left':(0,g['height']*offset,1)}[side]
-        if g['shape']=='polygon':
+        if g['shape']=='sector':
+            site=idx
+        elif g['shape']=='polygon':
             u,v=_polygon_site(g['vertices'],side);dx=u*g['width'];dy=v*g['height'];site=idx
         elif g['shape']=='input-output':
             site={'top':1,'left':2,'bottom':4,'right':5}[side]

@@ -157,6 +157,8 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
   .de_fail(sprintf("Diagram supports up to %d nodes and %d edges",limits$nodes,limits$edges))
  d$nodes <- lapply(d$nodes,function(n){
   if(is.list(n$NodeParams)&&!"vertices" %in% names(n$NodeParams))n$NodeParams$vertices <- list()
+  if(is.list(n$NodeParams))for(field in c("sector_start","sector_sweep","sector_inner"))
+   if(!field %in% names(n$NodeParams))n$NodeParams[field] <- list(.de_schema()$params$NodeParams[[field]]$default)
   n
  })
  for(collection in c("nodes","edges")){
@@ -489,7 +491,7 @@ Export <- function(document,path,format=NULL,mode="author",node="node",timeout=6
  else .de_fail("Export format is json, html, pptx, svg, python or r; PNG is a browser operation")
  writeLines(enc2utf8(raw),path,useBytes=TRUE);invisible(path)
 }
-Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"PptxFrameParams","SlideExportParams","SlideTargetParams","Node","Edge","Diagram","DiagramDocument","Update","Rename","Inspect","Save","Open","Code","Render","Assets","Export","Align","Arrange","InsertStep","ResizeNode","ReplaceShape","ReorderStep","MoveStep","MoveSection","Template","CopySection","PasteSection","RemoveStep","AddToSlide","Import","ValidateBpmn");if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
+Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"PptxFrameParams","SlideExportParams","SlideTargetParams","Node","Edge","Diagram","DiagramDocument","Update","Rename","Inspect","Save","Open","Code","Render","Assets","Export","Align","Arrange","InsertStep","ResizeNode","ReplaceShape","ReorderStep","MoveStep","MoveSection","Template","RadialInstrument","IsometricBlock","SignalBundle","CopySection","PasteSection","RemoveStep","AddToSlide","Import","ValidateBpmn");if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
 
 # One compiler for host layout and external formats; no second model or shell evaluation.
 .de_kernel <- function(request,node="node",timeout=60) {

@@ -1,0 +1,76 @@
+import {defaults, fail, newEdge, newNode, record} from './model';
+
+const range=(value,min,max)=>typeof value==='number'&&Number.isFinite(value)&&value>=min&&value<=max;
+const hex=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value);
+const idPart=id=>typeof id==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,65}$/.test(id);
+function paint(fill,border,glow=0){
+ return {...defaults('NodeStyleParams'),fill,border_color:border,border_width:1,shadow:false,
+         glow_color:glow?border:null,glow_radius:glow};
+}
+function node(id,label,geometry,style){
+ const n=newNode(id,label);
+ Object.assign(n.NodeParams,geometry);
+ Object.assign(n.NodeStyleParams,style);
+ record(n.NodeParams,'NodeParams');
+ record(n.NodeStyleParams,'NodeStyleParams');
+ return n;
+}
+export function radialInstrument({id,x,y,diameter,segments,rings,gap,start,inner,colors,border,glow,z_index}){
+ if(!idPart(id)||!range(start,-360,360)||!range(glow,0,28)||!range(diameter,36,4000)||!Number.isInteger(segments)||!range(segments,1,96)||
+    !Number.isInteger(rings)||!range(rings,1,16)||!range(inner,0,.94)||!range(gap,0,360/segments-.01)||
+    !Array.isArray(colors)||!colors.length||colors.length>96||!colors.every(hex)||!hex(border))
+  fail('Invalid radial instrument dimensions, spacing, identity, or colors');
+ const nodes=[],pitch=(1-inner)/rings,angle=360/segments;
+ for(let ring=0;ring<rings;ring++){
+  const radius=inner+pitch*(ring+1),box=diameter*radius,inset=(diameter-box)/2;
+  if(box<36)fail('Innermost ring diameter must be at least 36 diagram pixels');
+  for(let i=0;i<segments;i++){
+   const begin=((start+i*angle+gap/2)%360+360)%360;
+   nodes.push(node(id+'.'+(ring+1)+'.'+(i+1),'',{x:x+inset,y:y+inset,width:box,height:box,
+     shape:'sector',sector_start:begin,sector_sweep:angle-gap,
+     sector_inner:Math.min(.99,(radius-pitch*.84)/radius),z_index},paint(colors[i%colors.length],border,glow)));
+  }
+ }
+ return {nodes,edges:[]};
+}
+export function isometricBlock({id,label,x,y,width,depth,height,top,left,right,border,glow,z_index,slots}){
+ if(!idPart(id)||!range(glow,0,28)||typeof label!=='string'||!range(width,72,4000)||!range(depth,36,2000)||
+    !range(height,1,2000)||!Number.isInteger(slots)||!range(slots,0,12)||
+    ![top,left,right,border].every(hex))fail('Invalid isometric block dimensions, identity, or colors');
+ const sideHeight=depth/2+height,sideBox=Math.max(30,sideHeight),a=depth/2/sideBox,b=height/sideBox,c=sideHeight/sideBox;
+ const face=(suffix,xx,yy,w,h,vertices,fill,z,caption='',radius=0)=>node(suffix? id+'.'+suffix:id,caption,
+   {x:xx,y:yy,width:w,height:h,shape:'polygon',vertices,z_index:z},paint(fill,border,radius));
+ const nodes=[
+  face('left',x,y+depth/2,width/2,sideBox,[[0,0],[1,a],[1,c],[0,b]],left,z_index),
+  face('right',x+width/2,y+depth/2,width/2,sideBox,[[0,a],[1,0],[1,b],[0,c]],right,z_index),
+  face('',x,y,width,depth,[[0,.5],[.5,0],[1,.5],[.5,1]],top,z_index+1,label,glow),
+ ];
+ for(let i=0;i<slots;i++){
+  const start=(i+.55)*height/(slots+.5),thickness=Math.min(3,height/(slots+2)/3);
+  const mark=width/2*.72,w=Math.max(36,mark),h=Math.max(30,depth*.36+thickness);
+  const slope=depth*.36/h,line=thickness/h,end=mark/w;
+  nodes.push(face('slot.'+(i+1),x+width*.065,y+depth*.565+start,w,h,[[0,0],[end,slope],[end,slope+line],[0,line]],border,z_index+2));
+ }
+ return {nodes,edges:[]};
+}
+export function signalBundle({id,source,target,waypoints,colors,spacing,width,glow,z_index}){
+ if(!idPart(id)||!Array.isArray(colors)||!colors.length||colors.length>16||!colors.every(hex)||
+    !Array.isArray(waypoints)||waypoints.length<2||waypoints.length>64||
+    !range(spacing,0,200)||!range(glow,0,28))fail('A signal bundle requires 2–64 route points, colors, and bounded spacing');
+ record({...defaults('EdgeParams'),waypoints},'EdgeParams');
+ const offset=(point,i,shift)=>{
+  const before=waypoints[Math.max(0,i-1)],after=waypoints[Math.min(waypoints.length-1,i+1)];
+  const dx=after[0]-before[0],dy=after[1]-before[1],length=Math.hypot(dx,dy);
+  if(!length)fail('Signal route has coincident or reversing points');
+  return [point[0]-dy*shift/length,point[1]+dx*shift/length];
+ };
+ const edges=colors.map((color,i)=>{
+  const e=newEdge(id+'.'+(i+1),source,target);
+  Object.assign(e.EdgeParams,{routing:'curve',arrowhead:'none',z_index,
+   waypoints:waypoints.map((point,j)=>offset(point,j,(i-(colors.length-1)/2)*spacing))});
+  Object.assign(e.EdgeStyleParams,{color,width,glow_color:color,glow_radius:glow});
+  record(e.EdgeParams,'EdgeParams');record(e.EdgeStyleParams,'EdgeStyleParams');
+  return e;
+ });
+ return {nodes:[],edges};
+}

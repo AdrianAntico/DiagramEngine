@@ -197,6 +197,8 @@ def _validate_and_measure(d,detach=False):
     for n in d['nodes']:
         if isinstance(n,dict) and isinstance(n.get('NodeParams'),dict):
             n['NodeParams'].setdefault('vertices',[])
+            for field in ('sector_start','sector_sweep','sector_inner'):
+                n['NodeParams'].setdefault(field,_SCHEMA['params']['NodeParams'][field]['default'])
     for collection, name in (('nodes','NodeStyleParams'),('edges','EdgeStyleParams')):
         for item in d[collection]:
             if isinstance(item,dict) and isinstance(item.get(name),dict):
@@ -587,6 +589,36 @@ def _kernel(request, node="node", timeout=60):
     if result.returncode:_fail('Native operation refused: '+result.stderr[:2000])
     return json.loads(result.stdout)
 
+def RadialInstrument(id: str, x: float, y: float, diameter: float = 360, segments: int = 24,
+                     rings: int = 3, gap: float = 2, start: float = 0, inner: float = .35,
+                     colors: tuple[str, ...] | list[str] = ('#3D897F','#72BBA9','#ADDCC9'),
+                     border: str = '#427970', glow: float = 0, z_index: int = 0,
+                     node: str = 'node', timeout: float = 60):
+    """Return editable concentric sector nodes with predictable ring and sector IDs."""
+    params = {k:v for k,v in locals().items() if k not in ('node','timeout')}
+    return _kernel(dict(operation='radialInstrument', **params),node,timeout)
+
+
+def IsometricBlock(id: str, x: float, y: float, width: float = 180, depth: float = 84,
+                   height: float = 64, label: str = '', top: str = '#416997',
+                   left: str = '#234469', right: str = '#172F52', border: str = '#7ACDFF',
+                   glow: float = 6, z_index: int = 0, slots: int = 0,
+                   node: str = 'node', timeout: float = 60):
+    """Return independent shaded faces and optional editable rack slots."""
+    params = {k:v for k,v in locals().items() if k not in ('node','timeout')}
+    return _kernel(dict(operation='isometricBlock', **params),node,timeout)
+
+
+def SignalBundle(id: str, source: str | int, target: str | int,
+                 waypoints: list[tuple[float, float]] | tuple[tuple[float, float], ...],
+                 colors: tuple[str, ...] | list[str] = ('#50DEFF','#B587FF'),
+                 spacing: float = 6, width: float = 2, glow: float = 7, z_index: int = 0,
+                 node: str = 'node', timeout: float = 60):
+    """Return one attached native connector per color along an authored route."""
+    params = {k:v for k,v in locals().items() if k not in ('node','timeout')}
+    return _kernel(dict(operation='signalBundle', **params),node,timeout)
+
+
 def Align(document, ids: list[str | int] | tuple[str | int, ...],
           mode: Literal['left', 'right', 'top', 'bottom', 'center-x', 'center-y', 'distribute-x', 'distribute-y'],
           node="node", timeout=60):
@@ -726,10 +758,10 @@ def Discover(operation=None):
     if 'AddToSlide' not in globals():
         from .slides import AddToSlide
         globals()['AddToSlide'] = AddToSlide
-    names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn']
+    names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','IsometricBlock','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn']
     if operation is not None and operation not in names:_fail('Unknown public operation')
     return {n:str(inspect.signature(globals()[n])) for n in names if operation is None or n==operation}
-__all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','Discover']
+__all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','IsometricBlock','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','Discover']
 
 # Semantic kinds add explicit, bounded structural meaning; no workflow execution.
 def _semantic_node(n):

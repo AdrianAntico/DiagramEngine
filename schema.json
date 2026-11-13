@@ -56,7 +56,8 @@
           "note",
           "group",
           "image",
-          "polygon"
+          "polygon",
+          "sector"
         ]
       },
       "parent": {
@@ -76,6 +77,24 @@
         "max_items": 64,
         "coordinate_limit": 1,
         "min_coordinate": 0
+      },
+      "sector_start": {
+        "type": "number",
+        "default": 0,
+        "min": -360,
+        "max": 360
+      },
+      "sector_sweep": {
+        "type": "number",
+        "default": 90,
+        "min": 0.01,
+        "max": 360
+      },
+      "sector_inner": {
+        "type": "number",
+        "default": 0.7,
+        "min": 0,
+        "max": 0.99
       }
     },
     "NodeStyleParams": {

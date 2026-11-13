@@ -96,7 +96,7 @@ export function upgrade(d){if(d?.format==='DiagramEngine'&&d.version===1){d=clon
 }
 
 export function validate(d){return validateDocument(d,false);}
-const visualFields={"NodeStyleParams":["fill_end","fill_middle","fill_middle_position","fill_angle","fill_opacity","fill_end_opacity","glow_color","glow_radius"],"EdgeStyleParams":["glow_color","glow_radius"]};
+const visualFields={"NodeParams":["sector_start","sector_sweep","sector_inner"],"NodeStyleParams":["fill_end","fill_middle","fill_middle_position","fill_angle","fill_opacity","fill_end_opacity","glow_color","glow_radius"],"EdgeStyleParams":["glow_color","glow_radius"]};
 function addVisualDefaults(item,name){
  const record=item?.[name];
  if(!record||typeof record!=='object'||Array.isArray(record))return;
@@ -107,7 +107,7 @@ function validateDocument(d,parsed){if(d&&ownedDocuments.has(d))return d;data(d,
  for(const n of ['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams'])record(d[n],n);
  if(!(d.InteractionParams.min_zoom<=d.ViewportParams.zoom&&d.InteractionParams.max_zoom>=d.ViewportParams.zoom))fail('Viewport outside interaction zoom range');
  if(!Array.isArray(d.nodes)||!Array.isArray(d.edges)||d.nodes.length>schema.limits.nodes||d.edges.length>schema.limits.edges)fail('Native graph size limit');
- for(const n of d.nodes)addVisualDefaults(n,'NodeStyleParams');
+ for(const n of d.nodes){addVisualDefaults(n,'NodeParams');addVisualDefaults(n,'NodeStyleParams');}
  for(const e of d.edges)addVisualDefaults(e,'EdgeStyleParams');
  const wireLength=JSON.stringify(d).length;if(wireLength>maxWireLength)fail('Native graph size limit');
  const index=new Map();for(const n of d.nodes){if(n?.NodeParams&&!Object.hasOwn(n.NodeParams,'vertices'))n.NodeParams={...n.NodeParams,vertices:[]};if(ownedNodes.has(n)){const k=key(n.id);if(index.has(k))fail('Duplicate node identity');index.set(k,n);continue;}fields(n,['id','label','NodeParams','NodeStyleParams','ImageParams','NodeContentParams','ports','metadata']);id(n.id);if(index.has(key(n.id)))fail('Duplicate node identity');index.set(key(n.id),n);if(typeof n.label!=='string'||!Array.isArray(n.ports)||!n.metadata||typeof n.metadata!=='object'||Array.isArray(n.metadata))fail('Invalid node metadata or label');for(const k of ['NodeParams','NodeStyleParams','ImageParams','NodeContentParams'])record(n[k],k);semanticNode(n);if(n.NodeParams.x===null||n.NodeParams.y===null)fail('Unresolved coordinates');const ps=new Set();for(const p of n.ports){record(p,'Port');if(ps.has(p.id))fail('Duplicate port');ps.add(p.id);}}
@@ -1102,7 +1102,34 @@ export function svg(d,includeMetadata=true){validate(d);const routing=d.edges.so
 }
 
 
+// Coordinates live in the existing node box. Each arc is at most a quarter turn.
+export function sectorSegments(start,sweep,inner){
+ const arc=(r,from,delta)=>{
+  const count=Math.ceil(Math.abs(delta)/90),step=delta*Math.PI/(180*count);
+  const point=a=>[.5+r*Math.cos(a),.5+r*Math.sin(a)];
+  const segments=[['M',...point(from*Math.PI/180)]];
+  for(let i=0;i<count;i++){
+   const a=from*Math.PI/180+i*step,b=a+step,k=4/3*Math.tan(step/4)*r;
+   const [x,y]=point(a),[u,v]=point(b);
+   segments.push(['C',x-k*Math.sin(a),y+k*Math.cos(a),u+k*Math.sin(b),v-k*Math.cos(b),u,v]);
+  }
+  return segments;
+ };
+ const outer=arc(.5,start,sweep);
+ if(inner>0){
+  const reverse=arc(inner/2,start+sweep,-sweep);
+  reverse[0][0]=sweep===360?'M':'L';
+  if(sweep===360)outer.push(['Z']);
+  outer.push(...reverse);
+ }else if(sweep!==360)outer.push(['L',.5,.5]);
+ return [...outer,['Z']];
+}
 export function stencilPaths(g,inset=1){
+ if(g.shape==='sector'){
+  const body=sectorSegments(g.sector_start??0,g.sector_sweep??90,g.sector_inner??.7)
+   .map(([op,...p])=>[op,...p.map((v,i)=>v*(i%2?g.height:g.width))].join(' ')).join(' ');
+  return {body};
+ }
  if(g.shape==='polygon'&&g.vertices?.length)return {body:g.vertices.map(([x,y],i)=>(i?'L ':'M ')+(x*g.width)+' '+(y*g.height)).join(' ')+' Z'};
  if(!contouredStencil(g.shape)&&!['document','database','subprocess','internal-storage'].includes(g.shape))return null;
  const l=inset,t=inset,r=g.width-inset,b=g.height-inset,m=g.width/2;

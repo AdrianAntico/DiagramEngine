@@ -43,14 +43,24 @@ diagram <- Diagram(
 
 Use a targeted `Update()` or the browser properties inspector to edit a node or edge. Use `NodeParams(z_index=...)` and `EdgeParams(z_index=...)` to set layer order. Use `Save()` and `Open()` for editable persistence.
 
+## Build editable instruments, racks, and cable bundles
+
+The builders in this section use the bundled DiagramEngine kernel and require Node.js 18 or later. They return ordinary `nodes` and `edges` lists for `Diagram()`. Generated elements can be edited, regrouped or deleted independently. Use different prefixes for distinct components.
+
+- `RadialInstrument(id, x, y, diameter, segments, rings, gap, ...)` produces concentric editable sectors. Each ID is `prefix.ring.sector`. You can also create a single shape using `NodeParams(shape="sector", sector_start=30, sector_sweep=120, sector_inner=.7)`. Zero degrees is the right edge and angles advance clockwise. Use a square box for a circular sector and an inner radius of zero for a filled wedge. Sectors use cubic paths, including an independent inner contour for full rings. Sector connectors use box-side attachment sites.
+- `IsometricBlock(id, x, y, width, depth, height, slots=...)` generates a top and two independently shaded faces, plus optional rack marks. The top uses the supplied ID. The helper computes one aligned two-dimensional projection. Subsequent independent face edits are ordinary geometry edits. Move the faces together when the assembled rack should remain aligned.
+- `SignalBundle(id, source, target, waypoints, colors, spacing, ...)` emits one editable curved edge per color, with offset authored waypoints and a shared pair of endpoint IDs. The route is a caller-authored guide. PowerPoint retains native attached connectors and stores exact curved waypoints in the companion. The browser and SVG show the complete route.
+
+The four bilingual reference programs use these same APIs. See the [Python example](../examples/reference-composition.py) and [R example](../examples/reference-composition.R).
+
 ## Reference capability matrix
 
 | Reference element | Implemented behavior | Export and remaining limits |
 | --- | --- | --- |
 | Holographic panels and network | Gradient fills with independent alpha, glows, existing groups, literal labels, and connected network layers | Gradient stops and text remain native in PowerPoint. No refraction or backdrop sampling. The reference has more circuit traces and side annotations. |
-| Neon infrastructure | Colored connector glows, manually placed infrastructure layers, database and cloud stencils | Office retains native attachments and glow objects. The reference has more perspective-rendered server stacks and embedded telemetry panels. |
-| Technical HUD | Editable concentric rings and 146 sampled polygon sectors, warm/cool accents, and routed annotations | Sectors remain native freeforms in PowerPoint. Curved sector boundaries are sampled and there are no mask-based textures. |
-| Isometric architecture | Independently editable polygon faces and declared connectors across layered objects | The faces are projected in two dimensions. There is no perspective transform, lighting simulation, occlusion solver, or automatic face alignment. |
+| Neon infrastructure | Colored connector glows, reusable isometric racks, bundled curved routes, database and cloud stencils | Office retains native attachments and glow objects. The reference has more perspective-rendered server stacks and embedded telemetry panels. |
+| Technical HUD | Editable concentric rings and 146 curved sectors, two additional curved scales, warm/cool accents, and routed annotations | Sectors remain native cubic freeforms in PowerPoint. They use quarter-turn cubic approximations. Masks and fine surface textures remain outside this study. |
+| Isometric architecture | Reusable isometric rack geometry, independently editable faces and bundled connectors across layered objects | The faces are projected in two dimensions. There is no perspective transform, lighting simulation, occlusion solver, or automatic face alignment. |
 | Text | DiagramEngine literal labels with adjustable family, size, weight, color, and alignment by shape | TextEngine has a standalone rich-text component contract. No shape-relative rich-text span binding was added. Use the host to compose a separate TextEngine component when rich spans are required. |
 | Quantitative charts and tables | PlotEngine can supply an independently authored chart and TableEngine an independently authored table at the report level | These diagrams use literal labels and illustrative relationships. They contain no embedded quantitative charts, table adapters, or telemetry claims. |
 | Export behavior | Native Save/Open and source generation keep style values and identities. Browser SVG and Print / PDF preserve the composition. PowerPoint uses DrawingML gradient fills, glow effects and native connectors. | Browser and Office use different paint algorithms. Foreign interchange formats can retain the native companion while simplifying visible effects. |

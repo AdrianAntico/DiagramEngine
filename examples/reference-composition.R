@@ -11,6 +11,11 @@ build <- function(name, scene) {
          EdgeParams = do.call(EdgeParams, row$geometry),
          EdgeStyleParams = do.call(EdgeStyleParams, row$style))
   })
+  builders <- list(blocks=IsometricBlock,bundles=SignalBundle,radial=RadialInstrument)
+  for(kind in names(scene$components))for(params in scene$components[[kind]]){
+    part <- do.call(builders[[kind]],params)
+    nodes <- c(nodes,part$nodes); edges <- c(edges,part$edges)
+  }
   Diagram(nodes, edges, id = name, title = scene$title,
           ThemeParams = ThemeParams(mode = scene$mode, font_family = "Bahnschrift,Arial,sans-serif"),
           EditorParams = EditorParams(height = 740, grid_visible = FALSE, minimap = FALSE))
@@ -31,5 +36,5 @@ for (name in names(scenes)) {
   writeLines(Code(reopened, language = "r"), file.path(out, paste0(name, ".R")), useBytes = TRUE)
   Export(reopened, file.path(out, paste0(name, ".html")))
   Export(reopened, file.path(out, paste0(name, ".pptx")))
-  cat(name, length(scenes[[name]]$nodes), length(scenes[[name]]$edges), "\n")
+  cat(name, length(diagram$nodes), length(diagram$edges), "\n")
 }

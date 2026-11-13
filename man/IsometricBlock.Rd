@@ -1,0 +1,22 @@
+\name{IsometricBlock}
+\alias{IsometricBlock}
+\title{Build editable isometric equipment}
+\usage{IsometricBlock(id, x, y, width = 180, depth = 84, height = 64,
+  label = '', top = '#416997', left = '#234469', right = '#172F52',
+  border = '#7ACDFF', glow = 6, z_index = 0, slots = 0, node = 'node', timeout = 60)}
+\arguments{
+\item{id}{String identity prefix. The top face of an isometric block uses this identity directly.}
+\item{x,y}{Origin in diagram coordinates.}
+\item{width}{Projected horizontal extent.}
+\item{depth}{Projected vertical extent of the top face.}
+\item{height}{Vertical extrusion in diagram pixels.}
+\item{label}{Literal label on the top face.}
+\item{top,left,right}{Hex face colors.}
+\item{border}{Hex border color.}
+\item{glow}{Top-face outer glow radius.}
+\item{slots}{Number of editable marks on the left face, from 0 to 12.}
+\item{z_index}{Base layer order.}
+\item{node}{Node.js executable.}
+\item{timeout}{Maximum seconds for the shared kernel.}
+}
+\value{A list of ordinary nodes and edges for use with Diagram.}
