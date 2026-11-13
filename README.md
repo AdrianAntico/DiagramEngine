@@ -474,7 +474,7 @@ SVG/PNG use the existing browser routing implementation. Host Export writes JSON
 Use `Composition()` to place a live PlotEngine chart, TableEngine grid, or TextEngine note against a diagram node.
 `SelectionBinding()` connects explicit keys across panels. Save the composition manifest and each owner's native model.
 
-[Python board](examples/analytical-board.py) | [R board](examples/analytical-board.R) | [Composition API and export policies](docs/ANALYTICAL-COMPOSITION.md)
+[Python board](examples/analytical-board.py) | [R board](examples/analytical-board.R) | [Composition API and export policies](docs/ANALYTICAL-COMPOSITION.md) | [Publication and editable slides](docs/ANALYTICAL-COMPOSITION.md#publication-and-editable-slides)
 
 ## Editable PowerPoint
 

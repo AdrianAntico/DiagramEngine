@@ -730,9 +730,25 @@ def main(argv=None):
     export.add_argument('--index', type=int, default=0)
     export.add_argument('--frame', default=None)
     export.add_argument('--options', default=None)
+    analytical = commands.add_parser('analytical')
+    analytical.add_argument('--component', required=True)
+    analytical.add_argument('--target', required=True)
+    analytical.add_argument('--representations', required=True)
+    publication = commands.add_parser('publication')
+    publication.add_argument('--component', required=True)
+    publication.add_argument('--target', required=True)
+    publication.add_argument('--inputs', required=True)
     args = parser.parse_args(argv)
     try:
-        if args.command == 'add':
+        if args.command == 'analytical':
+            from .analytical_slides import ExportCompositionSlides
+            rows = json.loads(Path(args.representations).read_text(encoding="utf-8"))
+            manifest = {"path": ExportCompositionSlides(args.component, args.target, rows)}
+        elif args.command == 'publication':
+            from .publication import PreparePublication
+            inputs = json.loads(Path(args.inputs).read_text(encoding="utf-8"))
+            manifest = PreparePublication(args.component, args.target, **inputs)
+        elif args.command == 'add':
             manifest = AddToSlide(args.component, TargetParams(args.target, args.index), _frame_from_json(args.frame), _options_from_json(args.options))
         else:
             from . import Export
