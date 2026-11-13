@@ -920,6 +920,240 @@
           "color": "#62C6EE"
         }
       ]
+    },
+    {
+      "id": "satellite.firewall.monitor-arm",
+      "parent": "satellite.firewall",
+      "position": [
+        8,
+        54,
+        11
+      ],
+      "size": [
+        12,
+        11,
+        43
+      ],
+      "material": "#345373",
+      "outline": "#62D8FF"
+    },
+    {
+      "id": "satellite.firewall.monitor",
+      "parent": "satellite.firewall",
+      "position": [
+        9,
+        31,
+        50
+      ],
+      "size": [
+        8,
+        60,
+        43
+      ],
+      "material": "#152944",
+      "outline": "#62D8FF",
+      "finish": {
+        "reflection": 0.38,
+        "rim": 0.87,
+        "tint": "#62D8FF"
+      },
+      "attachments": [
+        {
+          "id": "screen",
+          "face": "front",
+          "rect": [
+            0.05,
+            0.06,
+            0.9,
+            0.88
+          ],
+          "fill": "#07182A",
+          "outline": "#62D8FF"
+        },
+        {
+          "id": "signal",
+          "face": "front",
+          "rect": [
+            0.12,
+            0.18,
+            0.76,
+            0.38
+          ],
+          "fill": "#142E47",
+          "outline": "#62D8FF",
+          "fill_opacity": 0,
+          "path": "M 0 .25 L .15 .25 L .25 .64 L .37 .18 L .47 .18 L .58 .85 L .71 .49 L .81 .63 L 1 .32"
+        },
+        {
+          "id": "legend",
+          "face": "front",
+          "rect": [
+            0.14,
+            0.64,
+            0.72,
+            0.23
+          ],
+          "label": "SEC",
+          "fill": "#17324B",
+          "outline": "#62D8FF"
+        }
+      ]
+    },
+    {
+      "id": "satellite.compute.monitor-arm",
+      "parent": "satellite.compute",
+      "position": [
+        10,
+        46,
+        11
+      ],
+      "size": [
+        12,
+        11,
+        43
+      ],
+      "material": "#345373",
+      "outline": "#A58BFF"
+    },
+    {
+      "id": "satellite.compute.monitor",
+      "parent": "satellite.compute",
+      "position": [
+        9,
+        31,
+        50
+      ],
+      "size": [
+        8,
+        60,
+        43
+      ],
+      "material": "#152944",
+      "outline": "#A58BFF",
+      "finish": {
+        "reflection": 0.38,
+        "rim": 0.87,
+        "tint": "#A58BFF"
+      },
+      "attachments": [
+        {
+          "id": "screen",
+          "face": "front",
+          "rect": [
+            0.05,
+            0.06,
+            0.9,
+            0.88
+          ],
+          "fill": "#07182A",
+          "outline": "#A58BFF"
+        },
+        {
+          "id": "signal",
+          "face": "front",
+          "rect": [
+            0.12,
+            0.18,
+            0.76,
+            0.38
+          ],
+          "fill": "#142E47",
+          "outline": "#A58BFF",
+          "fill_opacity": 0,
+          "path": "M 0 .25 L .15 .25 L .25 .64 L .37 .18 L .47 .18 L .58 .85 L .71 .49 L .81 .63 L 1 .32"
+        },
+        {
+          "id": "legend",
+          "face": "front",
+          "rect": [
+            0.14,
+            0.64,
+            0.72,
+            0.23
+          ],
+          "label": "CPU",
+          "fill": "#17324B",
+          "outline": "#A58BFF"
+        }
+      ]
+    },
+    {
+      "id": "satellite.cache.monitor-arm",
+      "parent": "satellite.cache",
+      "position": [
+        10,
+        55,
+        11
+      ],
+      "size": [
+        12,
+        11,
+        43
+      ],
+      "material": "#345373",
+      "outline": "#BF99FF"
+    },
+    {
+      "id": "satellite.cache.monitor",
+      "parent": "satellite.cache",
+      "position": [
+        9,
+        31,
+        50
+      ],
+      "size": [
+        8,
+        60,
+        43
+      ],
+      "material": "#152944",
+      "outline": "#BF99FF",
+      "finish": {
+        "reflection": 0.38,
+        "rim": 0.87,
+        "tint": "#BF99FF"
+      },
+      "attachments": [
+        {
+          "id": "screen",
+          "face": "front",
+          "rect": [
+            0.05,
+            0.06,
+            0.9,
+            0.88
+          ],
+          "fill": "#07182A",
+          "outline": "#BF99FF"
+        },
+        {
+          "id": "signal",
+          "face": "front",
+          "rect": [
+            0.12,
+            0.18,
+            0.76,
+            0.38
+          ],
+          "fill": "#142E47",
+          "outline": "#BF99FF",
+          "fill_opacity": 0,
+          "path": "M 0 .25 L .15 .25 L .25 .64 L .37 .18 L .47 .18 L .58 .85 L .71 .49 L .81 .63 L 1 .32"
+        },
+        {
+          "id": "legend",
+          "face": "front",
+          "rect": [
+            0.14,
+            0.64,
+            0.72,
+            0.23
+          ],
+          "label": "I/O",
+          "fill": "#17324B",
+          "outline": "#BF99FF"
+        }
+      ]
     }
   ],
   "routes": [

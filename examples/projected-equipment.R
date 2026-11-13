@@ -25,7 +25,13 @@ projected_hardware <- function(blocks,branches=FALSE){
    x <- b$x+b$width*.19
    y <- b$y+b$depth*.41+b$height*.53
    base <- c(x*-sin(a)+y*cos(a)/sin(e),x*cos(a)+y*sin(a)/sin(e),0)
-   bays <- if(kind=="power") 3 else 4+index%%2
+   if(keys[1]=="n" && index%%3==2) kind <- "power"
+   bays <- c(compute=6,storage=4,network=3,power=3)[[kind]]
+   proportions <- list(compute=c(.51,.53,1.15),storage=c(.57,.63,.91),
+                       network=c(.65,.52,.58),power=c(.49,.51,1.11))[[kind]]
+   vents <- paste(sprintf("M .08 %.1f L .92 %.1f",(1:9)/10,(1:9)/10),collapse=" ")
+   panel <- SurfaceParams("side-intake","right",c(.17,.16,.66,.68),
+    fill="#142539",outline=b$border,path=vents,fill_opacity=0)
    variants <- rep(kind,bays)
    if(index%%3==0 && kind!="power") variants[bays] <- "power"
    displays <- if(index%%3==0) list(
@@ -34,7 +40,8 @@ projected_hardware <- function(blocks,branches=FALSE){
     InstrumentParams(3,"status",text="READY",color=b$border)) else list()
    if("power" %in% variants && bays>3) displays <- c(displays,list(
     InstrumentParams(bays,"waveform",c(0,.28,.64,.45,.58,.32))))
-   SpatialPart(b$id,position=base,size=c(b$width*.46,b$width*.5,b$height*.92),
+   SpatialPart(b$id,position=base,size=c(b$width,b$width,b$height)*proportions,
+    attachments=list(panel),
     material=b$top,outline=b$border,
     finish=ProjectionMaterialParams(if(kind=="network") .52 else .34,.66,tint=b$border),
     circuits=if(index%%2==0)list(CircuitParams("fabric","top",c(.10,.10,.80,.80),color=b$border))else list(),
@@ -54,13 +61,20 @@ projected_hardware <- function(blocks,branches=FALSE){
   infrastructure <- c(infrastructure,list(
    SpatialPart(group,kind="group",position=c(low,0)),
    SpatialPart(paste0(group,".deck"),parent=group,size=c(size,12),material="#243B51",outline=ink,
-    finish=ProjectionMaterialParams(.4,.78,opacity=.96,tint=ink)),
+    finish=ProjectionMaterialParams(.31,.85,opacity=.96,tint=ink),
+    attachments=unlist(lapply(c("front","right"),function(face)lapply(0:1,function(i)
+     SurfaceParams(paste0("edge-",face,"-",i),face,c(.015,c(.20,.55)[i+1],.97,.10),fill=ink,outline=ink))),recursive=FALSE)),
    SpatialPart(paste0(group,".conduit"),parent=group,position=c(2,5,12),size=c(12,size[2]-10,10),
     material="#325171",outline=ink,finish=ProjectionMaterialParams(.55,.75,opacity=.95,tint=ink))))
   for(j in member){
    racks[[j]]$parent <- group
    racks[[j]]$position <- as.list(c(unlist(racks[[j]]$position)[1:2]-low,12))
   }
+  rims <- list(front=list(c(size[1]+.7,0,8),c(size[1]+.7,size[2],8)),
+               right=list(c(0,size[2]+.7,8),c(size[1],size[2]+.7,8)))
+  for(face in names(rims)) routes[[length(routes)+1]] <- ProjectedRoute(paste0(group,".rim-",face),
+   paste0(group,".deck.",face),paste0(group,".deck.top"),rims[[face]],parent=group,
+   color=ink,end_color="#F1FAFF",width=1.6,glow=6)
   for(lane in 0:2){
    x <- 11+4*lane; z <- 15+2*lane
    routes[[length(routes)+1]] <- ProjectedRoute(paste0(group,".rail-",lane),paste0(group,".deck.top"),

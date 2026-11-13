@@ -41,7 +41,16 @@ def projected_hardware(blocks, branches=False):
         y = block["y"] + block["depth"] * .41 + block["height"] * .53
         base = (x * -sin(a) + y * cos(a) / sin(e),
                 x * cos(a) + y * sin(a) / sin(e), 0)
-        bays = 3 if kind == "power" else 4 + index % 2
+        if prefix == "n" and index % 3 == 2:
+            kind = "power"
+        bays = {"compute": 6, "storage": 4, "network": 3, "power": 3}[kind]
+        depth, breadth, height = {
+            "compute": (.51, .53, 1.15), "storage": (.57, .63, .91),
+            "network": (.65, .52, .58), "power": (.49, .51, 1.11),
+        }[kind]
+        vents = " ".join(f"M .08 {i/10:.1f} L .92 {i/10:.1f}" for i in range(1, 10))
+        panel = SurfaceParams("side-intake", "right", (.17, .16, .66, .68),
+                              fill="#142539", outline=block["border"], path=vents, fill_opacity=0)
         variants = [kind] * bays
         if index % 3 == 0 and kind != "power":
             variants[-1] = "power"
@@ -57,7 +66,8 @@ def projected_hardware(blocks, branches=False):
             bay_gap=.2, bay_inset=.09, bay_depth=.09 + .025 * (index % 3),
             module_scale=(1 - .1 * (index % 3), .94 + .1 * (index % 2)),
         )
-        racks.append(SpatialPart(id, position=base, size=(width * .46, width * .5, block["height"] * .92),
+        racks.append(SpatialPart(id, position=base, size=(width * depth, width * breadth, block["height"] * height),
+                                 attachments=(panel,),
                                  material=block["top"], outline=block["border"], equipment=equipment,
                                  finish=ProjectionMaterialParams(.52 if kind == "network" else .34,
                                                                  .66, tint=block["border"]),
@@ -77,13 +87,24 @@ def projected_hardware(blocks, branches=False):
         infrastructure.extend((
             SpatialPart(group, kind="group", position=(*low, 0)),
             SpatialPart(group + ".deck", parent=group, size=(*size, 12), material="#243B51", outline=ink,
-                        finish=ProjectionMaterialParams(.4, .78, opacity=.96, tint=ink)),
+                        finish=ProjectionMaterialParams(.31, .85, opacity=.96, tint=ink),
+                        attachments=tuple(
+                            SurfaceParams(f"edge-{face}-{i}", face, (.015, level, .97, .10),
+                                          fill=ink, outline=ink)
+                            for face in ("front", "right") for i, level in enumerate((.20, .55))
+                        )),
             SpatialPart(group + ".conduit", parent=group, position=(2, 5, 12),
                         size=(12, size[1]-10, 10), material="#325171", outline=ink,
                         finish=ProjectionMaterialParams(.55, .75, opacity=.95, tint=ink)),
         ))
         racks = [replace(rack, parent=group, position=(rack.position[0]-low[0], rack.position[1]-low[1], 12))
                  if rack.id.startswith(prefix + ".rack.") else rack for rack in racks]
+        for face, points in (
+            ("front", ((size[0]+.7, 0, 8), (size[0]+.7, size[1], 8))),
+            ("right", ((0, size[1]+.7, 8), (size[0], size[1]+.7, 8))),
+        ):
+            routes.append(ProjectedRoute(group+".rim-"+face, group+".deck."+face, group+".deck.top",
+                         points, parent=group, color=ink, end_color="#F1FAFF", width=1.6, glow=6))
         for lane in range(3):
             x, z = 11 + 4*lane, 15 + 2*lane
             routes.append(ProjectedRoute(group + ".rail-" + str(lane), group + ".deck.top",

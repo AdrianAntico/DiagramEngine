@@ -326,6 +326,354 @@
       ],
       "material": "#DA9DFF",
       "outline": "#DA9DFF"
+    },
+    {
+      "id": "photon.ingest.buffer-0",
+      "parent": "photon.ingest",
+      "position": [
+        12,
+        10,
+        9
+      ],
+      "size": [
+        16,
+        24,
+        9
+      ],
+      "material": "#2D547B",
+      "outline": "#61DEFF",
+      "finish": {
+        "reflection": 0.64,
+        "rim": 0.81,
+        "tint": "#61DEFF"
+      },
+      "attachments": [
+        {
+          "id": "contacts",
+          "face": "top",
+          "rect": [
+            0.14,
+            0.16,
+            0.72,
+            0.68
+          ],
+          "fill": "#173454",
+          "outline": "#61DEFF",
+          "fill_opacity": 0,
+          "path": "M .05 .15 L .95 .15 M .05 .38 L .95 .38 M .05 .62 L .95 .62 M .05 .85 L .95 .85"
+        }
+      ]
+    },
+    {
+      "id": "photon.ingest.buffer-1",
+      "parent": "photon.ingest",
+      "position": [
+        65,
+        74,
+        9
+      ],
+      "size": [
+        16,
+        24,
+        9
+      ],
+      "material": "#2D547B",
+      "outline": "#61DEFF",
+      "finish": {
+        "reflection": 0.64,
+        "rim": 0.81,
+        "tint": "#61DEFF"
+      },
+      "attachments": [
+        {
+          "id": "contacts",
+          "face": "top",
+          "rect": [
+            0.14,
+            0.16,
+            0.72,
+            0.68
+          ],
+          "fill": "#173454",
+          "outline": "#61DEFF",
+          "fill_opacity": 0,
+          "path": "M .05 .15 L .95 .15 M .05 .38 L .95 .38 M .05 .62 L .95 .62 M .05 .85 L .95 .85"
+        }
+      ]
+    },
+    {
+      "id": "photon.ingest.repeater-0",
+      "parent": "photon.ingest",
+      "position": [
+        46,
+        8,
+        9
+      ],
+      "size": [
+        17,
+        15,
+        15
+      ],
+      "material": "#48688B",
+      "outline": "#61DEFF",
+      "finish": {
+        "reflection": 0.72,
+        "rim": 0.8,
+        "tint": "#61DEFF"
+      }
+    },
+    {
+      "id": "photon.ingest.repeater-1",
+      "parent": "photon.ingest",
+      "position": [
+        46,
+        91,
+        9
+      ],
+      "size": [
+        17,
+        15,
+        15
+      ],
+      "material": "#48688B",
+      "outline": "#61DEFF",
+      "finish": {
+        "reflection": 0.72,
+        "rim": 0.8,
+        "tint": "#61DEFF"
+      }
+    },
+    {
+      "id": "photon.model.buffer-0",
+      "parent": "photon.model",
+      "position": [
+        12,
+        10,
+        9
+      ],
+      "size": [
+        16,
+        24,
+        9
+      ],
+      "material": "#2D547B",
+      "outline": "#A3AEFF",
+      "finish": {
+        "reflection": 0.64,
+        "rim": 0.81,
+        "tint": "#A3AEFF"
+      },
+      "attachments": [
+        {
+          "id": "contacts",
+          "face": "top",
+          "rect": [
+            0.14,
+            0.16,
+            0.72,
+            0.68
+          ],
+          "fill": "#173454",
+          "outline": "#A3AEFF",
+          "fill_opacity": 0,
+          "path": "M .05 .15 L .95 .15 M .05 .38 L .95 .38 M .05 .62 L .95 .62 M .05 .85 L .95 .85"
+        }
+      ]
+    },
+    {
+      "id": "photon.model.buffer-1",
+      "parent": "photon.model",
+      "position": [
+        65,
+        74,
+        9
+      ],
+      "size": [
+        16,
+        24,
+        9
+      ],
+      "material": "#2D547B",
+      "outline": "#A3AEFF",
+      "finish": {
+        "reflection": 0.64,
+        "rim": 0.81,
+        "tint": "#A3AEFF"
+      },
+      "attachments": [
+        {
+          "id": "contacts",
+          "face": "top",
+          "rect": [
+            0.14,
+            0.16,
+            0.72,
+            0.68
+          ],
+          "fill": "#173454",
+          "outline": "#A3AEFF",
+          "fill_opacity": 0,
+          "path": "M .05 .15 L .95 .15 M .05 .38 L .95 .38 M .05 .62 L .95 .62 M .05 .85 L .95 .85"
+        }
+      ]
+    },
+    {
+      "id": "photon.model.repeater-0",
+      "parent": "photon.model",
+      "position": [
+        46,
+        8,
+        9
+      ],
+      "size": [
+        17,
+        15,
+        15
+      ],
+      "material": "#48688B",
+      "outline": "#A3AEFF",
+      "finish": {
+        "reflection": 0.72,
+        "rim": 0.8,
+        "tint": "#A3AEFF"
+      }
+    },
+    {
+      "id": "photon.model.repeater-1",
+      "parent": "photon.model",
+      "position": [
+        46,
+        91,
+        9
+      ],
+      "size": [
+        17,
+        15,
+        15
+      ],
+      "material": "#48688B",
+      "outline": "#A3AEFF",
+      "finish": {
+        "reflection": 0.72,
+        "rim": 0.8,
+        "tint": "#A3AEFF"
+      }
+    },
+    {
+      "id": "photon.review.buffer-0",
+      "parent": "photon.review",
+      "position": [
+        12,
+        10,
+        9
+      ],
+      "size": [
+        16,
+        24,
+        9
+      ],
+      "material": "#2D547B",
+      "outline": "#E7ACFF",
+      "finish": {
+        "reflection": 0.64,
+        "rim": 0.81,
+        "tint": "#E7ACFF"
+      },
+      "attachments": [
+        {
+          "id": "contacts",
+          "face": "top",
+          "rect": [
+            0.14,
+            0.16,
+            0.72,
+            0.68
+          ],
+          "fill": "#173454",
+          "outline": "#E7ACFF",
+          "fill_opacity": 0,
+          "path": "M .05 .15 L .95 .15 M .05 .38 L .95 .38 M .05 .62 L .95 .62 M .05 .85 L .95 .85"
+        }
+      ]
+    },
+    {
+      "id": "photon.review.buffer-1",
+      "parent": "photon.review",
+      "position": [
+        65,
+        74,
+        9
+      ],
+      "size": [
+        16,
+        24,
+        9
+      ],
+      "material": "#2D547B",
+      "outline": "#E7ACFF",
+      "finish": {
+        "reflection": 0.64,
+        "rim": 0.81,
+        "tint": "#E7ACFF"
+      },
+      "attachments": [
+        {
+          "id": "contacts",
+          "face": "top",
+          "rect": [
+            0.14,
+            0.16,
+            0.72,
+            0.68
+          ],
+          "fill": "#173454",
+          "outline": "#E7ACFF",
+          "fill_opacity": 0,
+          "path": "M .05 .15 L .95 .15 M .05 .38 L .95 .38 M .05 .62 L .95 .62 M .05 .85 L .95 .85"
+        }
+      ]
+    },
+    {
+      "id": "photon.review.repeater-0",
+      "parent": "photon.review",
+      "position": [
+        46,
+        8,
+        9
+      ],
+      "size": [
+        17,
+        15,
+        15
+      ],
+      "material": "#48688B",
+      "outline": "#E7ACFF",
+      "finish": {
+        "reflection": 0.72,
+        "rim": 0.8,
+        "tint": "#E7ACFF"
+      }
+    },
+    {
+      "id": "photon.review.repeater-1",
+      "parent": "photon.review",
+      "position": [
+        46,
+        91,
+        9
+      ],
+      "size": [
+        17,
+        15,
+        15
+      ],
+      "material": "#48688B",
+      "outline": "#E7ACFF",
+      "finish": {
+        "reflection": 0.72,
+        "rim": 0.8,
+        "tint": "#E7ACFF"
+      }
     }
   ],
   "routes": [
