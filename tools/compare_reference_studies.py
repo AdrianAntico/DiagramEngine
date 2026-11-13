@@ -16,11 +16,12 @@ CELL = (570, 365)
 REFERENCES = Path(__file__).resolve().parents[1] / "docs" / "visual-references"
 
 
-def compare(previous, current, output, gallery=None, bounds=None):
+def compare(previous, current, output, gallery=None, bounds=None, previous_bounds=None):
     sheet = Image.new("RGB", (1770, 1600), "#101522")
     after = Image.new("RGB", (1440, 900), "#101522")
     draw = ImageDraw.Draw(sheet)
     bounds = bounds or {}
+    previous_bounds = previous_bounds or {}
     for i, study in enumerate(STUDIES):
         inputs = [REFERENCES / (study + ".png"), previous / ("python-" + study + ".png"),
                   current / ("python-" + study + ".png")]
@@ -29,7 +30,7 @@ def compare(previous, current, output, gallery=None, bounds=None):
             if j:
                 if image.size != (1440, 740):
                     raise ValueError(f"Unexpected capture dimensions for {path}: {image.size}")
-                box = bounds.get(study, CAPTURE_BOX) if j == 2 else CAPTURE_BOX
+                box = (bounds if j == 2 else previous_bounds).get(study, CAPTURE_BOX)
                 image = image.crop((math.floor(box[0]), math.floor(box[1]),
                                     math.ceil(box[2]), math.ceil(box[3])))
             tile = ImageOps.contain(image, CELL)
@@ -51,6 +52,8 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--gallery", type=Path)
     parser.add_argument("--bounds", type=Path, help="JSON mapping from study to measured artwork bounds")
+    parser.add_argument("--previous-bounds", type=Path, help="JSON mapping from study to prior artwork bounds")
     options = parser.parse_args()
     bounds = json.loads(options.bounds.read_text(encoding="utf-8")) if options.bounds else None
-    compare(options.previous, options.current, options.output, options.gallery, bounds)
+    previous_bounds = json.loads(options.previous_bounds.read_text(encoding="utf-8")) if options.previous_bounds else None
+    compare(options.previous, options.current, options.output, options.gallery, bounds, previous_bounds)
