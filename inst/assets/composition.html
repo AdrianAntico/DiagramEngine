@@ -2,6 +2,12 @@
 <style>
 .de-composition { position: relative; min-width: 0; color: #183442; font: 16px system-ui, sans-serif }
 .de-composition > .de-composition-status { min-height: 1.4em; margin: 0 0 8px }
+.de-composition .de-composition-links { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 8px }
+.de-composition .de-composition-links[hidden] { display: none }
+.de-composition .de-composition-links button { background: white; color: #183442; font: inherit;
+  border: 1px solid #b4c8dc; border-radius: 7px; padding: 5px 10px; cursor: pointer }
+.de-composition .de-composition-links button[aria-pressed=true] { background: #e0eef9; border-color: #1476a0 }
+.de-composition .de-composition-links button:focus-visible { outline: 3px solid #1476a0; outline-offset: 2px }
 .de-composition > .de-composition-board { position: relative; min-width: 0 }
 .de-composition .de-composition-panels { display: grid; gap: 12px; padding: 10px 0 }
 .de-composition .de-composition-panel { box-sizing: border-box; min-width: 0; display: flex;
@@ -17,6 +23,7 @@
 .de-composition .de-composition-board[data-compact] [data-de-composition-anchor] { visibility: hidden }
 </style>
 <p class="de-composition-status" role="status">Select a linked item to inspect it across the composition.</p>
+<nav class="de-composition-links" aria-label="Linked items" hidden></nav>
 <div class="de-composition-board">
 <!-- DIAGRAM -->
 <div class="de-composition-panels"></div>
@@ -28,6 +35,7 @@
   const board = host.querySelector(".de-composition-board");
   const root = board.querySelector("[data-de-mount]");
   const status = host.querySelector(".de-composition-status");
+  const links = host.querySelector(".de-composition-links");
   const region = board.querySelector(".de-composition-panels");
   const manifest = JSON.parse(host.querySelector("[data-de-composition-value]").textContent);
   const keys = new Map(manifest.bindings.map(link => [link.key, link.node]));
@@ -35,7 +43,20 @@
   const panels = new Map();
   const owns = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
   const path = value => typeof value === "string" &&
-    /^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+[.]html$/.test(value);
+    /^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+[.]html(?![\s\S])/.test(value);
+  const buttons = new Map();
+  for (const [key, id] of keys) {
+    const button = document.createElement("button");
+    const node = [...root.querySelectorAll("[data-de-node]")].find(
+      element => JSON.parse(element.dataset.deNode) === id
+    );
+    button.type = "button";
+    button.textContent = node?.getAttribute("aria-label") || key;
+    button.setAttribute("aria-pressed", "false");
+    button.addEventListener("click", () => select(selection === key ? null : key));
+    links.append(button);
+    buttons.set(key, button);
+  }
   let selection = null, scheduled = null, stopped = false, compact = null, syncing = false;
 
   function say(message) { status.textContent = message; }
@@ -58,7 +79,13 @@
       if (compact !== nextCompact) {
         compact = nextCompact;
         board.toggleAttribute("data-compact", compact);
-        if (compact && keys.size) root.diagramEngine.Fit([...keys.values()]);
+        links.hidden = !compact || !keys.size;
+        if (compact && keys.size) {
+          // Fit after the compact height reaches the native flow viewport.
+          requestAnimationFrame(() => {
+            if (compact && !stopped) root.diagramEngine.Fit([...keys.values()]);
+          });
+        }
         else if (!compact) root.diagramEngine.Home();
       }
       const canvas = root.querySelector(".de-canvas")?.getBoundingClientRect();
@@ -131,6 +158,7 @@
     if (stopped || key === selection || syncing) return;
     syncing = true;
     selection = key;
+    buttons.forEach((button, value) => button.setAttribute("aria-pressed", String(value === key)));
     try {
       if (origin !== root) root.diagramEngine.Select(key === null ? [] : [keys.get(key)]);
       panels.forEach(panel => { if (origin !== panel || panel.spec.filter_on_selection) synchronize(panel, key); });
@@ -275,6 +303,8 @@
       panels.forEach(panel => panel.disconnect?.());
       panels.clear();
       region.replaceChildren();
+      links.replaceChildren();
+      links.hidden = true;
       root.diagramEngine.Destroy();
       delete host.diagramComposition;
     },

@@ -23,7 +23,7 @@ Add `--reopen` to reopen the saved composition and restore missing owner artifac
 
 ## Browser behavior
 
-Panels align to visible node bounds when there is enough room and stack when bounds cannot accommodate them. Resizing moves the original iframes. A source replacement navigates only the targeted iframe. The diagram, other charts, other tables, and their browser state remain mounted.
+Panels align to visible node bounds when there is enough room and stack when bounds cannot accommodate them. Resizing moves the original iframes. The compact layout also provides keyboard-operable buttons for linked items. A source replacement navigates only the targeted iframe. The diagram, other charts, other tables, and their browser state remain mounted.
 
 Plot links use names from one explicitly configured native ECharts series. Table links use the display text of one explicitly configured text column. Use distinct keys for one-to-one selection. Tables with duplicate keys select the first matching row when the selection originates elsewhere. Text components display owner-produced content and do not emit selections. DiagramEngine never infers a binding from chart position or row number. `filter_on_selection` reserves the linked table column's filter while selected and restores its prior value when cleared, preserving filters on other columns. Use a TableEngine artifact with filtering enabled for that operation.
 
