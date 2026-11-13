@@ -14,14 +14,16 @@ ProjectedRoute(id, source, target, points, color = "#71E5FF", width = 2,
   parent = NULL)
 ProjectionParams(mode = "isometric", azimuth = 45, elevation = 35.26438968,
   zoom = 1, distance = 1000, origin = c(0, 0), focus = c(0, 0, 0),
-  occlusion = "painter")
+  occlusion = "painter", layer = 0)
 SpatialPart(id, position = c(0, 0, 0), size = c(80, 80, 80),
   rotation = c(0, 0, 0), scale = c(1, 1, 1), parent = NULL, label = "",
   kind = "solid", material = "#466E9D", outline = "#78CAED",
   attachments = list(), equipment = NULL, depth_bias = 0, visibility = "camera")
 SurfaceParams(id, face, rect, label = "", fill = "#183453",
   outline = "#83D5FF", label_angle = 0, path = "", fill_opacity = 1)
-EquipmentParams(kind = "compute", bays = 6, face = "front")
+EquipmentParams(kind = "compute", bays = 6, face = "front",
+  bay_kinds = character(), waveform = numeric(), waveform_domain = c(0, 1),
+  bay_gap = 0.28, panel_fill = "#203957")
 }
 \arguments{
 \item{parts}{List of SpatialPart records.}
@@ -36,6 +38,7 @@ EquipmentParams(kind = "compute", bays = 6, face = "front")
 \item{azimuth,elevation}{Camera angles in degrees.}
 \item{zoom,distance}{Positive projection scale and perspective distance.}
 \item{occlusion}{Use painter ordering or clip opaque convex projected surfaces against foreground solids.}
+\item{layer}{Center of the projected face layer range in the native diagram.}
 \item{origin,focus}{Diagram origin and spatial camera target.}
 \item{id,parent}{Stable string ID and optional parent part ID.}
 \item{position,size,rotation,scale}{Three-axis local transform and dimensions.}
@@ -46,5 +49,8 @@ EquipmentParams(kind = "compute", bays = 6, face = "front")
 \item{face,rect}{Named face and normalized left, top, width, and height.}
 \item{path,fill_opacity}{Optional normalized face-local vector path and fill opacity.}
 \item{bays}{Number of equipment bays, from one to twelve.}
+\item{bay_kinds}{Optional equipment kind for each bay.}
+\item{waveform,waveform_domain}{Optional supplied readings for power bays and their increasing domain.}
+\item{bay_gap,panel_fill}{Gap as a fraction of bay pitch and the panel fill color.}
 }
 \value{A node and edge collection, or an updated native diagram.}

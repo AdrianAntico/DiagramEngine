@@ -13,6 +13,7 @@ class ProjectionParams:
     origin: tuple[float, float] = (0, 0)
     focus: tuple[float, float, float] = (0, 0, 0)
     occlusion: Literal['painter', 'opaque'] = 'painter'
+    layer: int = 0
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,11 @@ class EquipmentParams:
     kind: Literal['compute', 'storage', 'network', 'power'] = 'compute'
     bays: int = 6
     face: Literal['top', 'bottom', 'front', 'back', 'right', 'left'] = 'front'
+    bay_kinds: tuple[Literal['compute', 'storage', 'network', 'power'], ...] = ()
+    waveform: tuple[float, ...] = ()
+    waveform_domain: tuple[float, float] = (0, 1)
+    bay_gap: float = .28
+    panel_fill: str = '#203957'
 
 
 @dataclass(frozen=True)

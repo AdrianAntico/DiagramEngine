@@ -171,17 +171,27 @@ function build(items,view,routes){
   }
   const attachments=[...a.attachments];
   if(a.equipment!==null&&a.equipment!==undefined){
-   const {kind,bays,face}=a.equipment;
-   if(!['compute','storage','network','power'].includes(kind)||!Number.isInteger(bays)||bays<1||bays>12||!visible.has(face))
+   const {kind,bays,face,bay_kinds:bayKinds=[],waveform=[],waveform_domain:domain=[0,1],
+    bay_gap:gap=.28,panel_fill:panelFill='#203957'}=a.equipment;
+   const types=['compute','storage','network','power'];
+   if(!types.includes(kind)||!Number.isInteger(bays)||bays<1||bays>12||!visible.has(face)||
+      !Array.isArray(bayKinds)||(bayKinds.length!==0&&bayKinds.length!==bays)||!bayKinds.every(v=>types.includes(v))||
+      !number(gap)||gap<0||gap>.75||!color(panelFill)||!tuple(domain,2)||
+      domain[1]<=domain[0]||!Number.isFinite(domain[1]-domain[0])||!Array.isArray(waveform)||waveform.length>64||
+      waveform.length===1||!waveform.every(v=>number(v)&&v>=domain[0]&&v<=domain[1])||
+      (waveform.length>0&&!(bayKinds.length?bayKinds.includes('power'):kind==='power')))
     fail('Invalid EquipmentParams');
    const add=(id,rect,fill,outline,label='',path='',fill_opacity=1)=>
     attachments.push({id,face,rect,fill,outline,label,label_angle:0,path,fill_opacity});
    const hues={compute:'#7BD5FF',storage:'#7FE2B1',network:'#BAA3FA',power:'#FBC071'};
-   const ink=hues[kind],step=.76/bays;
+   const step=.76/bays;
+   const wave=waveform.length?waveform.map((v,i)=>
+    (i?'L':'M')+' '+i/(waveform.length-1)+' '+(1-(v-domain[0])/(domain[1]-domain[0]))).join(' '):'';
    add('bezel',[.06,.06,.88,.88],'#101E34','#527799');
    for(let i=0;i<bays;i++){
-    const y=.12+i*step,h=step*.72;
-    add('bay-'+i,[.12,y,.76,h],'#203957',ink);
+    const kind=bayKinds[i]??a.equipment.kind,ink=hues[kind];
+    const y=.12+i*step,h=step*(1-gap);
+    add('bay-'+i,[.12,y,.76,h],panelFill,ink);
     const count=kind==='network'?5:kind==='storage'?3:2;
     for(let j=0;j<count;j++)add('module-'+i+'-'+j,[.17+j*.115,y+h*.23,.078,h*.52],kind==='storage'?'#35546B':'#15273F',ink);
     add('indicator-'+i,[.79,y+h*.28,.045,h*.42],ink,ink);
@@ -199,7 +209,7 @@ function build(items,view,routes){
     }else{
      add('meter-'+i,[.43,y+h*.16,.3,h*.68],'#0A1823',ink);
      add('wave-'+i,[.45,y+h*.23,.25,h*.51],'#101E34',ink,'',
-      'M 0 .74 L .19 .74 L .32 .27 L .53 .27 L .65 .58 L .83 .58 L 1 .12',0);
+      wave||'M 0 .74 L .19 .74 L .32 .27 L .53 .27 L .65 .58 L .83 .58 L 1 .12',0);
     }
    }
   }
@@ -248,8 +258,10 @@ function build(items,view,routes){
  }else if(view.occlusion!==undefined&&view.occlusion!=='painter')fail('Invalid projected occlusion mode');
  // Paint order remains deterministic for unconstrained or coplanar surfaces.
  layers.sort((a,b)=>a.depth-b.depth||a.n.id.localeCompare(b.n.id,'en'));
- layers.forEach((v,i)=>{v.n.NodeParams.z_index=i-Math.floor(layers.length/2);});
- if(layers.length>1950)fail('Projected scene exceeds native layer capacity');
+ const layer=view.layer??0,first=layer-Math.floor(layers.length/2);
+ if(!Number.isInteger(layer)||layer< -1000||layer>1000||layers.length>1950||first< -1000||first+layers.length>1001)
+  fail('Projected scene exceeds native layer capacity');
+ layers.forEach((v,i)=>{v.n.NodeParams.z_index=first+i;});
  const byParent=new Map(groups.map(({a,t})=>[a.id,{a,t,parts:[],children:[]}]));
  for(const v of layers)byParent.get(v.owner).parts.push(v.n);
  for(const g of byParent.values())if(g.a.parent!==null)byParent.get(g.a.parent).children.push(g);

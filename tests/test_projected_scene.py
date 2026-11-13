@@ -120,3 +120,23 @@ def test_equipment_models_expose_distinct_native_details():
         detail = nodes[f"{kind}.{name}-1"]
         assert detail["NodeParams"]["shape"] == "path"
         assert detail["NodeParams"]["parent"] == kind
+
+
+def test_mixed_bays_and_supplied_waveform_survive_reprojection():
+    from diagramengine import EquipmentParams
+
+    readings = (-0.0, .25, .125, .875, 1.0000000000000002)
+    equipment = EquipmentParams("compute", 4, bay_kinds=("compute", "storage", "network", "power"),
+                                waveform=readings, waveform_domain=(0, 1.0000000000000002))
+    part = SpatialPart("rack", equipment=equipment)
+    camera = ProjectionParams(azimuth=0, elevation=0)
+    result = ProjectScene([part], camera)
+    doc = Diagram(result["nodes"], result["edges"])
+    moved = ProjectScene([replace(part, position=(0, 20, 10))], camera, document=doc)
+    nodes = {node["id"]: node for node in moved["nodes"]}
+    assert {f"rack.{key}" for key in ("fan-0", "handle-1", "trace-2", "wave-3")} <= nodes.keys()
+    assert nodes["rack.wave-3"]["NodeParams"]["path"].count(" L ") == len(readings)-1
+    recorded = nodes["rack"]["metadata"]["projectedPart"]["equipment"]["waveform"]
+    assert [v.hex() for v in readings] == [float(v).hex() for v in recorded]
+    with pytest.raises(ValueError, match="Invalid EquipmentParams"):
+        ProjectScene([replace(part, equipment=replace(equipment, waveform_domain=(0, 1)))], camera)
