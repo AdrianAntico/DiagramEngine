@@ -45,13 +45,12 @@
   const path = value => typeof value === "string" &&
     /^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+[.]html(?![\s\S])/.test(value);
   const buttons = new Map();
+  const labels = new Map(manifest.labels.map(node => [node.id, node.label]));
+  links.hidden = keys.size === 0;
   for (const [key, id] of keys) {
     const button = document.createElement("button");
-    const node = [...root.querySelectorAll("[data-de-node]")].find(
-      element => JSON.parse(element.dataset.deNode) === id
-    );
     button.type = "button";
-    button.textContent = node?.getAttribute("aria-label") || key;
+    button.textContent = labels.get(id) || key;
     button.setAttribute("aria-pressed", "false");
     button.addEventListener("click", () => select(selection === key ? null : key));
     links.append(button);
@@ -79,7 +78,6 @@
       if (compact !== nextCompact) {
         compact = nextCompact;
         board.toggleAttribute("data-compact", compact);
-        links.hidden = !compact || !keys.size;
         if (compact && keys.size) {
           // Fit after the compact height reaches the native flow viewport.
           requestAnimationFrame(() => {
@@ -89,9 +87,19 @@
         else if (!compact) root.diagramEngine.Home();
       }
       const canvas = root.querySelector(".de-canvas")?.getBoundingClientRect();
-      const anchors = new Map([...root.querySelectorAll("[data-de-node]")].map(
-        node => [JSON.parse(node.dataset.deNode), node]
-      ));
+      const anchors = new Map();
+      for (const element of root.querySelectorAll("[data-de-node]")) {
+        const id = JSON.parse(element.dataset.deNode);
+        anchors.set(id, element);
+        const key = nodes.get(id);
+        if (key !== undefined) {
+          const label = element.getAttribute("aria-label") || key;
+          if (buttons.get(key).textContent !== label) {
+            buttons.get(key).textContent = label;
+            if (selection === key) say("Selected: " + label);
+          }
+        }
+      }
       const boxes = [...panels.values()].map(panel => {
         const anchor = anchors.get(panel.spec.node);
         anchor?.setAttribute("data-de-composition-anchor", "");
@@ -162,9 +170,7 @@
     try {
       if (origin !== root) root.diagramEngine.Select(key === null ? [] : [keys.get(key)]);
       panels.forEach(panel => { if (origin !== panel || panel.spec.filter_on_selection) synchronize(panel, key); });
-      const label = [...root.querySelectorAll("[data-de-node]")].find(
-        node => JSON.parse(node.dataset.deNode) === keys.get(key)
-      )?.getAttribute("aria-label");
+      const label = buttons.get(key)?.textContent;
       say(key === null ? "Selection cleared." : "Selected: " + (label || key));
     } finally { syncing = false; }
   }
@@ -255,7 +261,7 @@
   const geometry = new MutationObserver(schedulePlacement);
   root.addEventListener("diagramengine:selection", onSelection);
   size.observe(board);
-  geometry.observe(root, {childList: true, subtree: true, attributes: true, attributeFilter: ["style"]});
+  geometry.observe(root, {childList: true, subtree: true, attributes: true, attributeFilter: ["style", "aria-label"]});
   manifest.components.forEach(mount);
   schedulePlacement();
   if (manifest.options.initial_selection !== null) {

@@ -23,7 +23,7 @@ Add `--reopen` to reopen the saved composition and restore missing owner artifac
 
 ## Browser behavior
 
-Panels align to visible node bounds when there is enough room and stack when bounds cannot accommodate them. Resizing moves the original iframes. The compact layout also provides keyboard-operable buttons for linked items. A source replacement navigates only the targeted iframe. The diagram, other charts, other tables, and their browser state remain mounted.
+Panels align to visible node bounds when there is enough room and stack when bounds cannot accommodate them. Resizing moves the original iframes. Linked-item buttons support keyboard selection at every width, including when the chart marks are difficult to reach. A source replacement navigates only the targeted iframe. The diagram, other charts, other tables, and their browser state remain mounted.
 
 Plot links use names from one explicitly configured native ECharts series. Table links use the display text of one explicitly configured text column. Use distinct keys for one-to-one selection. Tables with duplicate keys select the first matching row when the selection originates elsewhere. Text components display owner-produced content and do not emit selections. DiagramEngine never infers a binding from chart position or row number. `filter_on_selection` reserves the linked table column's filter while selected and restores its prior value when cleared, preserving filters on other columns. Use a TableEngine artifact with filtering enabled for that operation.
 
@@ -75,7 +75,18 @@ recalculate observations, infer series from their appearance, or silently substi
 PowerPoint uses Office formatting and numeric behavior. Keep exact source data in the original
 owner archives. The composition sidecar preserves the manifest. Native charts, tables, and text
 stay editable. Browser selection and filtering stay with the reader, and PowerPoint edits do
-not sync back to the original owners. The exported charts begin workbook-linked. The automated
-desktop Office test required a direct series edit to refresh the chart cache after a workbook
-cell change on the tested workstation, and that series edit removed the formula from the edited
-copy. Workbook-linked editing after reopen is still open.
+not sync back to the original owners. The desktop
+PowerPoint check selected the chart and opened Edit Data, then typed the new value
+into the Excel chart-data window. Both R and Python exports kept the updated plot,
+embedded workbook cell, and workbook-series formula after save and reopen. Assigning
+the Excel cell value through COM alone left the plot cache stale on this workstation,
+including for a chart created in PowerPoint. The acceptance launcher uses the
+interactive edit path and never assigns values directly to a chart series.
+
+Run the check on Windows with desktop PowerPoint, Excel, and pywin32. The launcher
+opens a copy and briefly takes focus to edit the known chart-data window. Use a new
+output directory for each deck.
+
+```powershell
+py -3.12 tools/verify_analytical_powerpoint.py path/to/analytical.pptx path/to/office-evidence
+```

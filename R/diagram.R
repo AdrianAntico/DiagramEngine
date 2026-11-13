@@ -479,13 +479,18 @@ Code <- function(document,language="r",mode="concise") {
  if(full||length(d$metadata))args <- c(args,pair("metadata",d$metadata))
  paste0(if(language=="python")"from diagramengine import *\n\ndiagram = " else paste0("library(DiagramEngine)\n\n",prelude,"diagram <- "),"Diagram(\n  ",paste(args,collapse=",\n  "),"\n)\n")
 }
-Assets <- function(){
+Assets <- local({
+ cached <- NULL
+ function(){
+ if(!is.null(cached))return(cached)
  read <- function(name)paste(readLines(system.file("assets",name,package="DiagramEngine",mustWork=TRUE),encoding="UTF-8",warn=FALSE),collapse="\n")
  script <- gsub("</script",paste0("<",intToUtf8(92),"/script"),read("runtime.js"),fixed=TRUE)
  # Keep the embedded HTML template's delimiters inside the JS literal.
  script <- gsub("</style><script",paste0("<",intToUtf8(92),"/style><script"),script,fixed=TRUE)
- htmltools::HTML(paste0('<style data-diagramengine-assets="style">',read("style.css"),'</style><script data-diagramengine-assets="runtime">',script,'</script>'))
-}
+ cached <<- htmltools::HTML(paste0('<style data-diagramengine-assets="style">',read("style.css"),'</style><script data-diagramengine-assets="runtime">',script,'</script>'))
+ cached
+ }
+})
 .de_render_native <- function(document,assets,mode,standalone=FALSE){
  raw <- .de_json(document)
  packed <- FALSE
@@ -516,7 +521,7 @@ Export <- function(document,path,format=NULL,mode="author",node="node",timeout=6
  if(format=="json")return(Save(d,path))
  if(identical(d$format,"DiagramEngineComposition")){
   if(format!="html").de_fail("Analytical compositions export HTML or JSON. Export the contained diagram separately for static or editable output")
-  writeLines(enc2utf8(paste0('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Analytical composition</title><body>',Render(d,mode=mode),'</body></html>')),path,useBytes=TRUE)
+  writeLines(enc2utf8(paste0('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Analytical composition</title><body>',.de_render_composition(d,TRUE,mode),'</body></html>')),path,useBytes=TRUE)
   return(invisible(path))
  }
  if(identical(d$format,"DiagramEngineDocument")){

@@ -4,12 +4,14 @@ import json
 from pathlib import Path
 from shutil import copyfile
 import sys
+from time import monotonic, sleep
 from zipfile import ZipFile
 from xml.etree import ElementTree
 from io import BytesIO
 
 from pywintypes import com_error
 import win32com.client
+import win32gui
 
 
 def chart_values(deck):
@@ -17,6 +19,55 @@ def chart_values(deck):
     if shape.HasChart != -1:
         raise AssertionError("Expected a native Office chart")
     return shape.Chart.SeriesCollection(1).Values
+
+
+def workbook_edit(deck):
+    window = deck.Windows(1)
+    window.View.GotoSlide(2)
+    shape = deck.Slides(2).Shapes("DE component plot")
+    shape.Select()
+    chart = shape.Chart
+    chart.ChartData.Activate()
+    workbook = chart.ChartData.Workbook
+    try:
+        sheet = workbook.Worksheets(1)
+        sheet.Range("B3").Select()
+        hwnd = workbook.Application.Hwnd
+        title = win32gui.GetWindowText(hwnd)
+        shell = win32com.client.Dispatch("WScript.Shell")
+        if (not title.startswith("Chart in Microsoft PowerPoint") or
+                not shell.AppActivate(title) or win32gui.GetForegroundWindow() != hwnd):
+            raise RuntimeError("Could not focus the PowerPoint chart-data window")
+        shell.SendKeys("105{ENTER}")
+        deadline = monotonic() + 8
+        while monotonic() < deadline:
+            try:
+                if sheet.Range("B3").Value == 105 and tuple(chart_values(deck)) == (120, 105, 96):
+                    break
+            except com_error as error:
+                if error.hresult not in (-2147418111, -2147417846):
+                    raise
+            sleep(0.1)
+        else:
+            raise AssertionError("Workbook cell and chart did not update together")
+        assert [sheet.Range(cell).Value for cell in ("B2", "B4")] == [120, 96]
+    finally:
+        workbook.Close(True)
+
+
+def neighboring_content(deck):
+    result = []
+    for slide in deck.Slides:
+        for shape in slide.Shapes:
+            text = shape.TextFrame.TextRange.Text if shape.HasTextFrame == -1 else None
+            cells = None
+            if shape.HasTable == -1:
+                table = shape.Table
+                cells = [[table.Cell(row, column).Shape.TextFrame.TextRange.Text
+                          for column in range(1, table.Columns.Count + 1)]
+                         for row in range(1, table.Rows.Count + 1)]
+            result.append((slide.SlideIndex, shape.Id, shape.Name, text, cells))
+    return result
 
 
 def verify(app, source, output):
@@ -28,22 +79,9 @@ def verify(app, source, output):
     deck = app.Presentations.Open(str(saved), 0, 0, -1)
     try:
         assert tuple(chart_values(deck)) == (120, 104, 96)
-        chart = deck.Slides(2).Shapes("DE component plot").Chart
-        data = chart.ChartData
-        data.Activate()
-        workbook = data.Workbook
-        sheet = workbook.Worksheets(1)
-        sheet.Cells(3, 2).Value = 105
-        workbook.Close(True)
-        # COM does not refresh the plotted cache after a cell write on this host.
-        chart.SeriesCollection(1).Values = (120, 105, 96)
-        chart.Refresh()
-        table = deck.Slides(3).Shapes("DE component table").Table
-        assert table.Cell(2, 3).Shape.TextFrame.TextRange.Text == "1.0000000000000002"
-        assert table.Cell(3, 3).Shape.TextFrame.TextRange.Text == "-0.0"
-        table.Cell(2, 1).Shape.TextFrame.TextRange.Text = "Ingest stage"
-        notes = deck.Slides(4).Shapes("DE component notes").TextFrame.TextRange
-        notes.Paragraphs(1).Text = "Revised observations\r"
+        before_content = neighboring_content(deck)
+        workbook_edit(deck)
+        assert tuple(chart_values(deck)) == (120, 105, 96)
         deck.Save()
     finally:
         deck.Close()
@@ -52,10 +90,10 @@ def verify(app, source, output):
         assert deck.Slides.Count == 4
         assert tuple(chart_values(deck)) == (120, 105, 96)
         table = deck.Slides(3).Shapes("DE component table").Table
-        assert table.Cell(2, 1).Shape.TextFrame.TextRange.Text == "Ingest stage"
+        assert table.Cell(2, 1).Shape.TextFrame.TextRange.Text == "ingest"
         assert table.Cell(2, 3).Shape.TextFrame.TextRange.Text == "1.0000000000000002"
         assert table.Cell(3, 3).Shape.TextFrame.TextRange.Text == "-0.0"
-        assert deck.Slides(4).Shapes("DE component notes").TextFrame.TextRange.Text.startswith("Revised observations")
+        assert neighboring_content(deck) == before_content
         for i, name in enumerate(("diagram", "chart", "table", "notes"), 1):
             height = round(1200 * deck.PageSetup.SlideHeight / deck.PageSetup.SlideWidth)
             deck.Slides(i).Export(str(output / f"{name}.png"), "PNG", 1200, height)
@@ -67,10 +105,10 @@ def verify(app, source, output):
                 assert any(cell.get("r") == "B3" and next(iter(cell)).text == "105" for cell in cells.iter())
             chart_xml = ElementTree.fromstring(archive.read("ppt/charts/chart1.xml"))
             values = chart_xml.find(".//{*}ser/{*}val/{*}numRef/{*}f")
-            workbook_link_retained = values is not None and "$B$2:$B$4" in values.text
+            assert values is not None and "$B$2:$B$4" in values.text
         return {"office": app.Version, "chart": list(chart_values(deck)),
-                "table_cell": "Ingest stage", "notes": "Revised observations",
-                "edited_workbook_value": 105, "workbook_series_link_retained": workbook_link_retained,
+                "table_cell": "ingest", "unrelated_shape_names_and_cell_text_unchanged": True,
+                "edited_workbook_value": 105, "workbook_series_link_retained": True,
                 "exact_table_strings": ["1.0000000000000002", "-0.0"], "source_sha256": source_hash}
     finally:
         deck.Close()

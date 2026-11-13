@@ -146,11 +146,15 @@ UpdateComponent <- function(composition, id, source=NULL, title=NULL, height=NUL
 .de_render_composition <- function(value, assets, mode) {
  file <- system.file("assets", "composition.html", package="DiagramEngine", mustWork=TRUE)
  template <- paste(readLines(file, encoding="UTF-8", warn=FALSE), collapse="\n")
- manifest <- .de_json(value[c("components","bindings","options")])
+ payload <- value[c("components","bindings","options")]
+ linked <- vapply(value$bindings, function(binding) .de_key(binding$node), character(1))
+ payload$labels <- lapply(Filter(function(node) .de_key(node$id) %in% linked, value$diagram$nodes),
+                          function(node) node[c("id","label")])
+ manifest <- .de_json(payload)
  manifest <- gsub("<", paste0(intToUtf8(92),"u003c"), manifest, fixed=TRUE)
  # Split the trusted template first, so marker-like user text cannot be substituted.
  before <- strsplit(template,"<!-- DIAGRAM -->",fixed=TRUE)[[1]]
  after <- strsplit(before[[2]],"<!-- MANIFEST -->",fixed=TRUE)[[1]]
- htmltools::HTML(paste0(before[[1]], Render(value$diagram,assets,mode),
+ htmltools::HTML(paste0(before[[1]], .de_render_native(value$diagram,assets,mode),
                        after[[1]], manifest, after[[2]]))
 }

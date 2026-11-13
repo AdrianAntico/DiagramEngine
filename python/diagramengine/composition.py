@@ -5,7 +5,7 @@ import json
 import re
 from typing import Literal
 
-from . import ComponentHTML, _fail, _id, _key, Open, Render
+from . import ComponentHTML, _fail, _id, _key, _render_native, Open
 
 
 @dataclass(frozen=True)
@@ -162,9 +162,12 @@ def UpdateComponent(composition, id: str, *, source: str | None = None,
 def _render_composition(value, assets, mode):
     document = value["diagram"]
     template = files(__package__).joinpath("assets/composition.html").read_text(encoding="utf-8")
-    manifest = json.dumps({k: value[k] for k in ("components", "bindings", "options")},
-                          ensure_ascii=True, allow_nan=False).replace("<", "\\u003c")
-    replacements = {"DIAGRAM": str(Render(document, assets, mode)),
+    payload = {k: value[k] for k in ("components", "bindings", "options")}
+    linked = {_key(link["node"]) for link in value["bindings"]}
+    payload["labels"] = [{"id": node["id"], "label": node["label"]}
+                         for node in document["nodes"] if _key(node["id"]) in linked]
+    manifest = json.dumps(payload, ensure_ascii=True, allow_nan=False).replace("<", "\\u003c")
+    replacements = {"DIAGRAM": str(_render_native(document, assets, mode)),
                     "MANIFEST": manifest}
     return ComponentHTML(re.sub(r"<!-- (DIAGRAM|MANIFEST) -->",
                                 lambda match: replacements[match[1]], template))
