@@ -380,3 +380,22 @@ def test_part_local_emitter_follows_parent_without_changing_local_source():
     assert result["metadata"]["projectionCamera"]["lighting"]["emitters"][0]["position"] == [44, 40, 40]
     with pytest.raises(ValueError, match="Unknown or cyclic"):
         ProjectScene([rack, other], camera)
+
+
+def test_occluded_glowing_route_keeps_color_progression():
+    from diagramengine import ProjectedRoute
+
+    rack = SpatialPart("rack", size=(100, 100, 100))
+    camera = ProjectionParams(azimuth=0, elevation=0)
+    route = ProjectedRoute("wire", "rack.front", "rack.back",
+                           ((-10, -50, 50), (-10, 150, 50)),
+                           color="#000000", end_color="#FFFFFF", glow=6)
+    scene = ProjectScene([rack], camera, routes=[route])
+    doc = Diagram(scene["nodes"], scene["edges"])
+    spans = [n for n in doc["nodes"] if n["metadata"].get("projectedRouteSegment") == "wire"]
+    assert [n["metadata"]["interval"] for n in spans] == [[0, .25], [.75, 1]]
+    assert spans[0]["NodeStyleParams"]["stroke_end"] == "#404040"
+    assert spans[1]["NodeStyleParams"]["border_color"] == "#bfbfbf"
+    assert spans[1]["NodeStyleParams"]["glow_radius"] == 6
+    updated = ProjectScene([rack], camera, document=doc, routes=[replace(route, glow=9)])
+    assert next(n for n in updated["nodes"] if n["id"] == spans[0]["id"])["NodeStyleParams"]["glow_radius"] == 9

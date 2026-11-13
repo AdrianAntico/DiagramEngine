@@ -543,6 +543,8 @@ function build(items,view,routes){
      !Array.isArray(authored)||(followsSurface?authored.length!==0||route.parent!==null||
       waypoints.length<2||waypoints.length>32:authored.length<2||authored.length>32||!authored.every(p=>tuple(p,3)))||
      !color(route.color)||!number(route.width)||route.width<.5||route.width>15||
+     (route.glow!=null&&(!number(route.glow)||route.glow<0||route.glow>20))||
+     (route.end_color!=null&&!color(route.end_color))||
      (route.parent!==null&&!index.has(route.parent)))
    fail('Invalid projected route');
   routeIDs.add(route.id);
@@ -574,8 +576,13 @@ function build(items,view,routes){
     const point=p=>[(p[0]-x)/width,(p[1]-y)/height].join(' ');
     const n=newNode(route.id+'.segment-'+i+'-'+j,'');
     Object.assign(n.NodeParams,{x,y,width,height,shape:'path',z_index:990,path:'M '+point(start)+' L '+point(end)});
-    Object.assign(n.NodeStyleParams,{border_color:route.color,border_width:route.width,fill_opacity:0,shadow:false});
-    n.metadata={projectedRouteSegment:route.id,interval:[from,to]};
+    // Use the position along the authored route so a hidden gap never restarts the gradient.
+    const startColor=route.end_color?mix(route.color,route.end_color,(i+from)/(points.length-1)):route.color;
+    const endColor=route.end_color?mix(route.color,route.end_color,(i+to)/(points.length-1)):null;
+    Object.assign(n.NodeStyleParams,{border_color:startColor,border_width:route.width,fill_opacity:0,shadow:false,
+     glow_color:route.glow?startColor:null,glow_radius:route.glow??0,stroke_end:endColor});
+    n.metadata={projectedRouteSegment:route.id,interval:[from,to],projectedPaint:
+     Object.fromEntries([...generatedPaint,'glow_color','glow_radius','border_width'].map(key=>[key,n.NodeStyleParams[key]]))};
     output.push(n);
    });
   }
@@ -615,7 +622,7 @@ export function projectScene({parts,camera: view,document=null,routes=null}){
    next.metadata.authoredOpacity=authoredOpacity;
    const priorPaint=previous.projectedPaint??{fill:previous.projectedFill,fill_end:previous.projectedFillEnd};
    const retainedStyle={...n.NodeStyleParams,opacity:hidden?0:authoredOpacity};
-   for(const key of generatedPaint){
+   for(const key of Object.keys(priorPaint)){
     if(Object.hasOwn(priorPaint,key)&&retainedStyle[key]===priorPaint[key])retainedStyle[key]=next.NodeStyleParams[key];
    }
    next.NodeStyleParams=retainedStyle;

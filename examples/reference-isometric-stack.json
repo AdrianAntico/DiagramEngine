@@ -555,7 +555,9 @@
         ]
       ],
       "color": "#8DEFFF",
-      "width": 2.1
+      "width": 2.1,
+      "glow": 6,
+      "end_color": "#D9F7FF"
     },
     {
       "id": "tier-stack.trunk-1",
@@ -585,7 +587,9 @@
         ]
       ],
       "color": "#797DFF",
-      "width": 2.1
+      "width": 2.1,
+      "glow": 6,
+      "end_color": "#D9F7FF"
     },
     {
       "id": "tier-stack.trunk-2",
@@ -615,7 +619,9 @@
         ]
       ],
       "color": "#B19AFE",
-      "width": 2.1
+      "width": 2.1,
+      "glow": 6,
+      "end_color": "#D9F7FF"
     },
     {
       "id": "tier-stack.trunk-3",
@@ -645,7 +651,9 @@
         ]
       ],
       "color": "#42D3DD",
-      "width": 2.1
+      "width": 2.1,
+      "glow": 6,
+      "end_color": "#D9F7FF"
     }
   ],
   "camera": {

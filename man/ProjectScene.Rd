@@ -18,7 +18,7 @@
 ProjectScene(parts, projection = ProjectionParams(), document = NULL,
   node = "node", timeout = 60, routes = NULL)
 ProjectedRoute(id, source, target, points = list(), color = "#71E5FF", width = 2,
-  parent = NULL, surface_points = list())
+  parent = NULL, surface_points = list(), glow = 0, end_color = NULL)
 SurfaceWaypoint(part, face, uv)
 ProjectionParams(mode = "isometric", azimuth = 45, elevation = 35.26438968,
   zoom = 1, distance = 1000, origin = c(0, 0), focus = c(0, 0, 0),
@@ -48,6 +48,7 @@ InstrumentParams(bay, kind, values = numeric(), domain = c(0, 1), text = "",
 \item{routes}{Optional list of ProjectedRoute records.}
 \item{source,target}{Native endpoint identities.}
 \item{points}{List of finite three-axis waypoints.}
+\item{glow,end_color}{Optional native route glow radius and terminal color. Hidden spans retain their place in the color progression.}
 \item{surface_points}{Alternative typed surface waypoints. Repeat a shared coordinate on both faces at a seam.}
 \item{part,uv}{Solid part identity and two normalized face coordinates.}
 \item{color,width}{Visible route stroke or instrument color, and route width.}

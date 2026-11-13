@@ -82,6 +82,8 @@ class ProjectedRoute:
     width: float = 2
     parent: str | None = None
     surface_points: tuple[SurfaceWaypoint, ...] = ()
+    glow: float = 0
+    end_color: str | None = None
 
 
 @dataclass(frozen=True)

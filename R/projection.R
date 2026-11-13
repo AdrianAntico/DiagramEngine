@@ -56,10 +56,10 @@ SpatialPart <- function(id,position=c(0,0,0),size=c(80,80,80),rotation=c(0,0,0),
 SurfaceWaypoint <- function(part,face,uv){
  structure(list(part=part,face=face,uv=as.list(uv)),class="SurfaceWaypoint")
 }
-ProjectedRoute <- function(id,source,target,points=list(),color="#71E5FF",width=2,parent=NULL,surface_points=list()){
+ProjectedRoute <- function(id,source,target,points=list(),color="#71E5FF",width=2,parent=NULL,surface_points=list(),glow=0,end_color=NULL){
  if(!is.list(surface_points)||!all(vapply(surface_points,inherits,logical(1),"SurfaceWaypoint")))
   .de_fail("surface_points require SurfaceWaypoint")
- structure(list(id=id,source=source,target=target,points=lapply(points,as.list),color=color,width=width,parent=parent,surface_points=lapply(surface_points,unclass)),class="ProjectedRoute")
+ structure(list(id=id,source=source,target=target,points=lapply(points,as.list),color=color,width=width,parent=parent,surface_points=lapply(surface_points,unclass),glow=glow,end_color=end_color),class="ProjectedRoute")
 }
 ProjectScene <- function(parts,projection=ProjectionParams(),document=NULL,node="node",timeout=60,routes=NULL){
  if(!is.null(routes)&&(!is.list(routes)||!all(vapply(routes,inherits,logical(1),"ProjectedRoute"))))

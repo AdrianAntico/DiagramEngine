@@ -354,7 +354,9 @@
         ]
       ],
       "color": "#57D8FF",
-      "width": 1.35
+      "width": 1.35,
+      "glow": 4,
+      "end_color": "#E6D4FF"
     },
     {
       "id": "photon.ingest.rail-1",
@@ -384,7 +386,9 @@
         ]
       ],
       "color": "#57D8FF",
-      "width": 1.35
+      "width": 1.35,
+      "glow": 4,
+      "end_color": "#E6D4FF"
     },
     {
       "id": "photon.ingest.rail-2",
@@ -414,7 +418,9 @@
         ]
       ],
       "color": "#57D8FF",
-      "width": 1.35
+      "width": 1.35,
+      "glow": 4,
+      "end_color": "#E6D4FF"
     },
     {
       "id": "photon.model.rail-0",
@@ -444,7 +450,9 @@
         ]
       ],
       "color": "#90A3FF",
-      "width": 1.35
+      "width": 1.35,
+      "glow": 4,
+      "end_color": "#E6D4FF"
     },
     {
       "id": "photon.model.rail-1",
@@ -474,7 +482,9 @@
         ]
       ],
       "color": "#90A3FF",
-      "width": 1.35
+      "width": 1.35,
+      "glow": 4,
+      "end_color": "#E6D4FF"
     },
     {
       "id": "photon.model.rail-2",
@@ -504,7 +514,9 @@
         ]
       ],
       "color": "#90A3FF",
-      "width": 1.35
+      "width": 1.35,
+      "glow": 4,
+      "end_color": "#E6D4FF"
     },
     {
       "id": "photon.review.rail-0",
@@ -534,7 +546,9 @@
         ]
       ],
       "color": "#DA9DFF",
-      "width": 1.35
+      "width": 1.35,
+      "glow": 4,
+      "end_color": "#E6D4FF"
     },
     {
       "id": "photon.review.rail-1",
@@ -564,7 +578,9 @@
         ]
       ],
       "color": "#DA9DFF",
-      "width": 1.35
+      "width": 1.35,
+      "glow": 4,
+      "end_color": "#E6D4FF"
     },
     {
       "id": "photon.review.rail-2",
@@ -594,7 +610,9 @@
         ]
       ],
       "color": "#DA9DFF",
-      "width": 1.35
+      "width": 1.35,
+      "glow": 4,
+      "end_color": "#E6D4FF"
     }
   ],
   "camera": {
