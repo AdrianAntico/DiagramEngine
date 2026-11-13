@@ -1,0 +1,668 @@
+{
+  "parts": [
+    {
+      "id": "tier-stack",
+      "kind": "group"
+    },
+    {
+      "id": "tier-stack.foundation",
+      "parent": "tier-stack",
+      "size": [
+        265,
+        365,
+        18
+      ],
+      "material": "#1D3859",
+      "outline": "#568CB8"
+    },
+    {
+      "id": "tier-stack.bus",
+      "parent": "tier-stack",
+      "position": [
+        12,
+        17,
+        19
+      ],
+      "kind": "group"
+    },
+    {
+      "id": "tier-stack.bus.deck",
+      "parent": "tier-stack.bus",
+      "size": [
+        231,
+        321,
+        11
+      ],
+      "material": "#28486A",
+      "outline": "#4EBADE"
+    },
+    {
+      "id": "tier-stack.upper",
+      "parent": "tier-stack",
+      "position": [
+        36,
+        64,
+        98
+      ],
+      "kind": "group"
+    },
+    {
+      "id": "tier-stack.upper.deck",
+      "parent": "tier-stack.upper",
+      "size": [
+        135,
+        226,
+        13
+      ],
+      "material": "#294575",
+      "outline": "#87B5F7"
+    },
+    {
+      "id": "tier-stack.upper.support-0",
+      "parent": "tier-stack.upper",
+      "position": [
+        12,
+        13,
+        -67
+      ],
+      "size": [
+        14,
+        16,
+        67
+      ],
+      "material": "#335882",
+      "outline": "#558ACB"
+    },
+    {
+      "id": "tier-stack.upper.support-1",
+      "parent": "tier-stack.upper",
+      "position": [
+        106,
+        190,
+        -67
+      ],
+      "size": [
+        14,
+        16,
+        67
+      ],
+      "material": "#335882",
+      "outline": "#558ACB"
+    },
+    {
+      "id": "tier-stack.upper.rack-0",
+      "parent": "tier-stack.upper",
+      "position": [
+        49,
+        15,
+        13
+      ],
+      "size": [
+        42,
+        56,
+        67
+      ],
+      "material": "#3A5878",
+      "outline": "#95D3FF",
+      "finish": {
+        "reflection": 0.64,
+        "rim": 0.72,
+        "tint": "#95D3FF"
+      },
+      "equipment": {
+        "kind": "network",
+        "bays": 4,
+        "bay_depth": 0.15,
+        "bay_gap": 0.2,
+        "module_scale": [
+          0.84,
+          1.08
+        ]
+      },
+      "circuits": [
+        {
+          "id": "board",
+          "face": "top",
+          "rect": [
+            0.12,
+            0.12,
+            0.76,
+            0.76
+          ],
+          "branches": 4,
+          "color": "#95D3FF"
+        }
+      ],
+      "attachments": [
+        {
+          "id": "legend",
+          "face": "right",
+          "rect": [
+            0.19,
+            0.18,
+            0.6,
+            0.12
+          ],
+          "label": "",
+          "fill": "#192C45",
+          "outline": "#95D3FF"
+        }
+      ]
+    },
+    {
+      "id": "tier-stack.upper.rack-1",
+      "parent": "tier-stack.upper",
+      "position": [
+        49,
+        87,
+        13
+      ],
+      "size": [
+        42,
+        56,
+        67
+      ],
+      "material": "#3A5878",
+      "outline": "#73E7CC",
+      "finish": {
+        "reflection": 0.64,
+        "rim": 0.72,
+        "tint": "#73E7CC"
+      },
+      "equipment": {
+        "kind": "storage",
+        "bays": 4,
+        "bay_depth": 0.15,
+        "bay_gap": 0.2,
+        "module_scale": [
+          0.84,
+          1.08
+        ]
+      },
+      "circuits": [
+        {
+          "id": "board",
+          "face": "top",
+          "rect": [
+            0.12,
+            0.12,
+            0.76,
+            0.76
+          ],
+          "branches": 4,
+          "color": "#73E7CC"
+        }
+      ],
+      "attachments": [
+        {
+          "id": "legend",
+          "face": "right",
+          "rect": [
+            0.19,
+            0.18,
+            0.6,
+            0.12
+          ],
+          "label": "",
+          "fill": "#192C45",
+          "outline": "#73E7CC"
+        }
+      ]
+    },
+    {
+      "id": "tier-stack.upper.rack-2",
+      "parent": "tier-stack.upper",
+      "position": [
+        49,
+        159,
+        13
+      ],
+      "size": [
+        42,
+        56,
+        67
+      ],
+      "material": "#3A5878",
+      "outline": "#BBA5FF",
+      "finish": {
+        "reflection": 0.64,
+        "rim": 0.72,
+        "tint": "#BBA5FF"
+      },
+      "equipment": {
+        "kind": "compute",
+        "bays": 4,
+        "bay_depth": 0.15,
+        "bay_gap": 0.2,
+        "module_scale": [
+          0.84,
+          1.08
+        ]
+      },
+      "circuits": [
+        {
+          "id": "board",
+          "face": "top",
+          "rect": [
+            0.12,
+            0.12,
+            0.76,
+            0.76
+          ],
+          "branches": 4,
+          "color": "#BBA5FF"
+        }
+      ],
+      "attachments": [
+        {
+          "id": "legend",
+          "face": "right",
+          "rect": [
+            0.19,
+            0.18,
+            0.6,
+            0.12
+          ],
+          "label": "",
+          "fill": "#192C45",
+          "outline": "#BBA5FF"
+        }
+      ]
+    },
+    {
+      "id": "tier-stack.bus.rack-0",
+      "parent": "tier-stack.bus",
+      "position": [
+        138,
+        38,
+        11
+      ],
+      "size": [
+        57,
+        61,
+        82
+      ],
+      "material": "#3A5878",
+      "outline": "#6ADDF0",
+      "finish": {
+        "reflection": 0.64,
+        "rim": 0.72,
+        "tint": "#6ADDF0"
+      },
+      "equipment": {
+        "kind": "compute",
+        "bays": 4,
+        "bay_depth": 0.15,
+        "bay_gap": 0.2,
+        "module_scale": [
+          0.84,
+          1.08
+        ]
+      },
+      "circuits": [
+        {
+          "id": "board",
+          "face": "top",
+          "rect": [
+            0.12,
+            0.12,
+            0.76,
+            0.76
+          ],
+          "branches": 4,
+          "color": "#6ADDF0"
+        }
+      ],
+      "attachments": [
+        {
+          "id": "legend",
+          "face": "right",
+          "rect": [
+            0.19,
+            0.18,
+            0.6,
+            0.12
+          ],
+          "label": "",
+          "fill": "#192C45",
+          "outline": "#6ADDF0"
+        }
+      ]
+    },
+    {
+      "id": "tier-stack.bus.rack-1",
+      "parent": "tier-stack.bus",
+      "position": [
+        138,
+        134,
+        11
+      ],
+      "size": [
+        57,
+        61,
+        82
+      ],
+      "material": "#3A5878",
+      "outline": "#F3B475",
+      "finish": {
+        "reflection": 0.64,
+        "rim": 0.72,
+        "tint": "#F3B475"
+      },
+      "equipment": {
+        "kind": "power",
+        "bays": 4,
+        "bay_depth": 0.15,
+        "bay_gap": 0.2,
+        "module_scale": [
+          0.84,
+          1.08
+        ]
+      },
+      "circuits": [
+        {
+          "id": "board",
+          "face": "top",
+          "rect": [
+            0.12,
+            0.12,
+            0.76,
+            0.76
+          ],
+          "branches": 4,
+          "color": "#F3B475"
+        }
+      ],
+      "attachments": [
+        {
+          "id": "legend",
+          "face": "right",
+          "rect": [
+            0.19,
+            0.18,
+            0.6,
+            0.12
+          ],
+          "label": "",
+          "fill": "#192C45",
+          "outline": "#F3B475"
+        }
+      ]
+    },
+    {
+      "id": "tier-stack.bus.rack-2",
+      "parent": "tier-stack.bus",
+      "position": [
+        138,
+        236,
+        11
+      ],
+      "size": [
+        57,
+        61,
+        82
+      ],
+      "material": "#3A5878",
+      "outline": "#A7A6FF",
+      "finish": {
+        "reflection": 0.64,
+        "rim": 0.72,
+        "tint": "#A7A6FF"
+      },
+      "equipment": {
+        "kind": "network",
+        "bays": 4,
+        "bay_depth": 0.15,
+        "bay_gap": 0.2,
+        "module_scale": [
+          0.84,
+          1.08
+        ]
+      },
+      "circuits": [
+        {
+          "id": "board",
+          "face": "top",
+          "rect": [
+            0.12,
+            0.12,
+            0.76,
+            0.76
+          ],
+          "branches": 4,
+          "color": "#A7A6FF"
+        }
+      ],
+      "attachments": [
+        {
+          "id": "legend",
+          "face": "right",
+          "rect": [
+            0.19,
+            0.18,
+            0.6,
+            0.12
+          ],
+          "label": "",
+          "fill": "#192C45",
+          "outline": "#A7A6FF"
+        }
+      ]
+    },
+    {
+      "id": "tier-stack.ingress",
+      "kind": "junction",
+      "parent": "tier-stack",
+      "position": [
+        92,
+        -50,
+        35
+      ],
+      "size": [
+        11,
+        11,
+        11
+      ],
+      "material": "#BCEFFF",
+      "outline": "#62D5FF"
+    },
+    {
+      "id": "tier-stack.egress",
+      "kind": "junction",
+      "parent": "tier-stack",
+      "position": [
+        92,
+        385,
+        35
+      ],
+      "size": [
+        11,
+        11,
+        11
+      ],
+      "material": "#BCEFFF",
+      "outline": "#62D5FF"
+    },
+    {
+      "id": "tier-stack.upper.service",
+      "parent": "tier-stack.upper",
+      "position": [
+        15,
+        9,
+        13
+      ],
+      "size": [
+        22,
+        202,
+        21
+      ],
+      "material": "#417196",
+      "outline": "#97D8FF",
+      "finish": {
+        "reflection": 0.65,
+        "rim": 0.7,
+        "tint": "#97D8FF"
+      }
+    },
+    {
+      "id": "tier-stack.bus.service",
+      "parent": "tier-stack.bus",
+      "position": [
+        197,
+        12,
+        11
+      ],
+      "size": [
+        20,
+        276,
+        15
+      ],
+      "material": "#315D78",
+      "outline": "#63DCEA",
+      "finish": {
+        "reflection": 0.6,
+        "rim": 0.6,
+        "tint": "#63DCEA"
+      }
+    }
+  ],
+  "routes": [
+    {
+      "id": "tier-stack.trunk-0",
+      "source": "tier-stack.ingress",
+      "target": "tier-stack.egress",
+      "parent": "tier-stack",
+      "points": [
+        [
+          92,
+          -50,
+          35
+        ],
+        [
+          92,
+          -35,
+          41
+        ],
+        [
+          92,
+          367,
+          41
+        ],
+        [
+          92,
+          385,
+          35
+        ]
+      ],
+      "color": "#8DEFFF",
+      "width": 2.1
+    },
+    {
+      "id": "tier-stack.trunk-1",
+      "source": "tier-stack.ingress",
+      "target": "tier-stack.egress",
+      "parent": "tier-stack",
+      "points": [
+        [
+          92,
+          -50,
+          35
+        ],
+        [
+          92,
+          -35,
+          48
+        ],
+        [
+          92,
+          367,
+          48
+        ],
+        [
+          92,
+          385,
+          35
+        ]
+      ],
+      "color": "#797DFF",
+      "width": 2.1
+    },
+    {
+      "id": "tier-stack.trunk-2",
+      "source": "tier-stack.ingress",
+      "target": "tier-stack.egress",
+      "parent": "tier-stack",
+      "points": [
+        [
+          92,
+          -50,
+          35
+        ],
+        [
+          92,
+          -35,
+          55
+        ],
+        [
+          92,
+          367,
+          55
+        ],
+        [
+          92,
+          385,
+          35
+        ]
+      ],
+      "color": "#B19AFE",
+      "width": 2.1
+    },
+    {
+      "id": "tier-stack.trunk-3",
+      "source": "tier-stack.ingress",
+      "target": "tier-stack.egress",
+      "parent": "tier-stack",
+      "points": [
+        [
+          92,
+          -50,
+          35
+        ],
+        [
+          92,
+          -35,
+          62
+        ],
+        [
+          92,
+          367,
+          62
+        ],
+        [
+          92,
+          385,
+          35
+        ]
+      ],
+      "color": "#42D3DD",
+      "width": 2.1
+    }
+  ],
+  "camera": {
+    "azimuth": 38,
+    "elevation": 31,
+    "origin": [
+      507,
+      393
+    ],
+    "focus": [
+      130,
+      170,
+      38
+    ],
+    "zoom": 1.18,
+    "occlusion": "opaque",
+    "layer": 420,
+    "layer_step": 0.75
+  }
+}

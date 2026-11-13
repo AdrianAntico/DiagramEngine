@@ -174,9 +174,9 @@ function build(items,view,routes){
    fill_middle_position:.29,fill_end:shade(material,.62),fill_angle:angle,fill_opacity:opacity,
    fill_end_opacity:opacity,border_color:mix(a.outline,tint,rim),stroke_end:shade(a.outline,.54)};
  };
- const emitters=view.lighting?.emitters??[];
- if(!Array.isArray(emitters)||emitters.length>24||emitters.some(e=>!e||!tuple(e.position,3)||
-    !color(e.color)||!number(e.radius)||e.radius<=0||!number(e.intensity)||e.intensity<0||e.intensity>1))
+ const authoredEmitters=view.lighting?.emitters??[];
+ if(!Array.isArray(authoredEmitters)||authoredEmitters.length>24||authoredEmitters.some(e=>!e||!tuple(e.position,3)||
+    !color(e.color)||!number(e.radius)||e.radius<=0||!number(e.intensity)||e.intensity<0||e.intensity>1||(e.parent!=null&&!ident(e.parent))))
   fail('Invalid ProjectionEmitterParams');
  const channels=hex=>hex.slice(1).match(/../g).map(channel=>parseInt(channel,16));
  const litMaterial=(material,center,normal)=>{
@@ -213,6 +213,8 @@ function build(items,view,routes){
   world.set(id,apply);
   return apply;
  }
+ const emitters=authoredEmitters.map(source=>source.parent==null?source:
+  {...source,position:transform(source.parent)(source.position)});
  const surfaceWorld=({world:[p,q,,s],inward},u,v,d=0)=>
   plus(p,plus(scale(sub(q,p),u),plus(scale(sub(s,p),v),scale(inward,d))));
  const surfacePoint=(surface,u,v,d)=>c.project(surfaceWorld(surface,u,v,d));

@@ -34,29 +34,61 @@ hud_instruments <- function(rows){
  list(rows=retained,nodes=radial$nodes)
 }
 
+spatial_stack <- function(filename){
+ fixture <- jsonlite::fromJSON(file.path(dirname(fixture_path),filename),simplifyVector=FALSE)
+ parts <- lapply(fixture$parts,function(fields){
+  fields$attachments <- lapply(fields$attachments,function(p)do.call(SurfaceParams,p))
+  fields$circuits <- lapply(fields$circuits,function(p)do.call(CircuitParams,p))
+  if(!is.null(fields$equipment)) fields$equipment <- do.call(EquipmentParams,fields$equipment)
+  if(!is.null(fields$finish)) fields$finish <- do.call(ProjectionMaterialParams,fields$finish)
+  do.call(SpatialPart,fields)
+ })
+ emitters <- if(filename=="reference-isometric-stack.json")list(
+  ProjectionEmitterParams(c(186,52,80),155,"#40BFFF",.78,"tier-stack.bus"),
+  ProjectionEmitterParams(c(108,154,68),132,"#795DFF",.75,"tier-stack.upper")) else
+  lapply(Filter(function(part)endsWith(part$id,".processor"),parts),function(part)
+    ProjectionEmitterParams(c(67,64,39),95,part$outline,.7,part$parent))
+ light <- ProjectionLightParams(c(.52,.22,1),.32,.68,emitters,ProjectionShadowParams(opacity=.54,layer=140))
+ camera <- do.call(ProjectionParams,c(fixture$camera,list(lighting=light)))
+ routes <- lapply(fixture$routes,function(p)do.call(ProjectedRoute,p))
+ list(scene=ProjectScene(parts,camera,routes=routes), camera=unclass(camera))
+}
+
 build <- function(name, scene) {
   hud <- if(name=="hud")hud_instruments(scene$nodes)else list(rows=scene$nodes,nodes=list())
-  nodes <- c(lapply(hud$rows,source_node),hud$nodes)
+  rows <- hud$rows
+  if(name=="isometric") rows <- Filter(function(row)
+   !grepl("^(security[.]readout|compute[.]readout|gateway[.]readout|cache[.]readout|annotation[.])|[.]placard$",row$id),rows)
+  nodes <- c(lapply(rows,source_node),hud$nodes)
+  metadata <- list()
   edges <- lapply(scene$edges, function(row) {
     Edge(row$id, row$source, row$target,
          EdgeParams = do.call(EdgeParams, row$geometry),
          EdgeStyleParams = do.call(EdgeStyleParams, row$style))
   })
   builders <- list(blocks=IsometricBlock,bundles=SignalBundle,radial=RadialInstrument)
-  if (name %in% c("neon","isometric")) {
+  if (name == "neon") {
     hardware <- projected_hardware(scene$components$blocks,branches=name=="neon")
     scene$components$blocks <- hardware$decks
     nodes <- c(nodes,hardware$projection$nodes); edges <- c(edges,hardware$projection$edges)
-    if (name == "isometric") {
-      control <- projected_equipment()
-      nodes <- c(nodes,control$nodes); edges <- c(edges,control$edges)
-    }
+  }
+  if (name == "isometric") {
+    stack <- spatial_stack("reference-isometric-stack.json")
+    scene$components <- list()
+    nodes <- c(nodes,stack$scene$nodes); edges <- c(edges,stack$scene$edges)
+    metadata <- list(projectionCamera=stack$camera)
+  }
+  if (name == "holographic") {
+    fabric <- spatial_stack("reference-photon-fabric.json")
+    nodes <- c(nodes,fabric$scene$nodes); edges <- c(edges,fabric$scene$edges)
+    metadata <- list(projectionCamera=fabric$camera)
+    scene$components$blocks <- NULL
   }
   for(kind in names(scene$components))for(params in scene$components[[kind]]){
     part <- do.call(builders[[kind]],params)
     nodes <- c(nodes,part$nodes); edges <- c(edges,part$edges)
   }
-  Diagram(nodes, edges, id = name, title = scene$title,
+  Diagram(nodes, edges, id = name, title = scene$title, metadata=metadata,
           ThemeParams = ThemeParams(mode = scene$mode, font_family = "Bahnschrift,Arial,sans-serif"),
           EditorParams = EditorParams(height = 740, grid_visible = FALSE, minimap = FALSE))
 }

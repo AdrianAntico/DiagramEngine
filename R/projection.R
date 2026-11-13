@@ -1,5 +1,5 @@
-ProjectionEmitterParams <- function(position,radius,color="#79E7FF",intensity=1){
- structure(list(position=as.list(position),radius=radius,color=color,intensity=intensity),class="ProjectionEmitterParams")
+ProjectionEmitterParams <- function(position,radius,color="#79E7FF",intensity=1,parent=NULL){
+ structure(list(position=as.list(position),radius=radius,color=color,intensity=intensity,parent=parent),class="ProjectionEmitterParams")
 }
 ProjectionShadowParams <- function(elevation=0,color="#07111F",opacity=.4,layer=160){
  structure(list(elevation=elevation,color=color,opacity=opacity,layer=layer),class="ProjectionShadowParams")

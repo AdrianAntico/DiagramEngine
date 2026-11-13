@@ -361,3 +361,22 @@ def test_polar_layout_labels_and_exact_readings_round_trip(tmp_path):
         readings = {n["id"]: n["metadata"]["value"] for n in result["nodes"] if "value" in n["metadata"]}
         assert readings["readout.polar.zero.value"].hex() == (-0.).hex()
         assert readings["readout.polar.sample.value"].hex() == (1.0000000000000002).hex()
+
+
+def test_part_local_emitter_follows_parent_without_changing_local_source():
+    from diagramengine import ProjectionEmitterParams, ProjectionLightParams
+
+    root = SpatialPart("platform", kind="group")
+    rack = SpatialPart("rack", parent=root.id, size=(20, 80, 80), material="#203040")
+    other = SpatialPart("remote", position=(0, 270, 0), size=rack.size, material=rack.material)
+    light = ProjectionEmitterParams((44, 40, 40), 90, "#73B3FF", .8, root.id)
+    camera = ProjectionParams(lighting=ProjectionLightParams(ambient=.5, diffuse=0, emitters=(light,)))
+    first = ProjectScene([root, rack, other], camera)
+    doc = Diagram(first["nodes"], first["edges"])
+    result = ProjectScene([replace(root, position=(0, 230, 0)), rack, other], camera, document=doc)
+    lookup = lambda d, id: next(n for n in d["nodes"] if n["id"] == id)
+    assert lookup(doc, "rack.front")["NodeStyleParams"]["fill"] == lookup(result, "rack.front")["NodeStyleParams"]["fill"]
+    assert lookup(doc, "remote.front")["NodeStyleParams"]["fill"] != lookup(result, "remote.front")["NodeStyleParams"]["fill"]
+    assert result["metadata"]["projectionCamera"]["lighting"]["emitters"][0]["position"] == [44, 40, 40]
+    with pytest.raises(ValueError, match="Unknown or cyclic"):
+        ProjectScene([rack, other], camera)

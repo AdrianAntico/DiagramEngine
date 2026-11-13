@@ -1,12 +1,15 @@
 """Build the four editable reference compositions with the public API."""
 import json
 from math import atan2, degrees, hypot
+from dataclasses import asdict
 from pathlib import Path
 import sys
 import runpy
 
 from diagramengine import (
-    Code, Diagram, Edge, EdgeParams, EdgeStyleParams, EditorParams, Export,
+    CircuitParams, Code, Diagram, Edge, EdgeParams, EdgeStyleParams, EditorParams, EquipmentParams, Export,
+    ProjectedRoute, ProjectionEmitterParams, ProjectionLightParams, ProjectionMaterialParams, ProjectionParams,
+    ProjectionShadowParams, ProjectScene, SpatialPart, SurfaceParams,
     IsometricBlock, Node, NodeParams, NodeStyleParams, Open, PolarPlacement, PolarReadingParams,
     PolarScaleParams, RadialInstrument, Save, SignalBundle, ThemeParams,
 )
@@ -50,6 +53,31 @@ def hud_instruments(rows):
     return retained, instrument
 
 
+def spatial_stack(filename):
+    fixture = json.loads(Path(__file__).with_name(filename).read_text(encoding="utf8"))
+    parts = []
+    for raw in fixture["parts"]:
+        fields = dict(raw)
+        fields["attachments"] = tuple(SurfaceParams(**p) for p in fields.get("attachments", ()))
+        fields["circuits"] = tuple(CircuitParams(**p) for p in fields.get("circuits", ()))
+        if "equipment" in fields:
+            fields["equipment"] = EquipmentParams(**fields["equipment"])
+        if "finish" in fields:
+            fields["finish"] = ProjectionMaterialParams(**fields["finish"])
+        parts.append(SpatialPart(**fields))
+    emitters = (
+        ProjectionEmitterParams((186, 52, 80), 155, "#40BFFF", .78, "tier-stack.bus"),
+        ProjectionEmitterParams((108, 154, 68), 132, "#795DFF", .75, "tier-stack.upper"),
+    ) if filename == "reference-isometric-stack.json" else tuple(
+        ProjectionEmitterParams((67, 64, 39), 95, part.outline, .7, part.parent)
+        for part in parts if part.id.endswith(".processor")
+    )
+    light = ProjectionLightParams((.52, .22, 1), .32, .68, emitters,
+                                  ProjectionShadowParams(opacity=.54, layer=140))
+    camera = ProjectionParams(**fixture["camera"], lighting=light)
+    return parts, camera, tuple(ProjectedRoute(**route) for route in fixture["routes"])
+
+
 def build(name, scene):
     builders = {'blocks': IsometricBlock, 'bundles': SignalBundle, 'radial': RadialInstrument}
     components = dict(scene["components"])
@@ -58,12 +86,21 @@ def build(name, scene):
     if name == "hud":
         rows, hud = hud_instruments(rows)
         parts.append(hud)
-    if name in ("neon", "isometric"):
+    if name == "neon":
         equipment = runpy.run_path(str(Path(__file__).with_name("projected-equipment.py")))
         components["blocks"], hardware = equipment["projected_hardware"](components["blocks"], branches=name == "neon")
         parts.append(hardware)
-        if name == "isometric":
-            parts.append(equipment["projected_equipment"]())
+    if name == "isometric":
+        components = {}
+        omitted = ("security.readout", "compute.readout", "gateway.readout", "cache.readout", "annotation.")
+        rows = [row for row in rows if not row["id"].startswith(omitted) and not row["id"].endswith(".placard")
+                and not row["id"].startswith(("cable.", "streak."))]
+        spatial, camera, routes = spatial_stack("reference-isometric-stack.json")
+        parts.append(ProjectScene(spatial, camera, routes=routes))
+    if name == "holographic":
+        spatial, camera, routes = spatial_stack("reference-photon-fabric.json")
+        parts.append(ProjectScene(spatial, camera, routes=routes))
+        components.pop("blocks", None)
     parts.extend(builders[kind](**params) for kind, rows in components.items() for params in rows)
     return Diagram(
         nodes=[
@@ -78,6 +115,7 @@ def build(name, scene):
         ] + [edge for part in parts for edge in part['edges']],
         id=name,
         title=scene["title"],
+        metadata={"projectionCamera": json.loads(json.dumps(asdict(camera)))} if name in ("isometric", "holographic") else {},
         ThemeParams=ThemeParams(mode=scene["mode"], font_family="Bahnschrift,Arial,sans-serif"),
         EditorParams=EditorParams(height=740, grid_visible=False, minimap=False),
     )

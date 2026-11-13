@@ -9,6 +9,7 @@ class ProjectionEmitterParams:
     radius: float
     color: str = '#79E7FF'
     intensity: float = 1
+    parent: str | None = None
 
 
 @dataclass(frozen=True)

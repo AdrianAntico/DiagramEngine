@@ -27,7 +27,7 @@ ProjectionLightParams(direction = c(0.36, 0.45, 0.82), ambient = 0.53,
   diffuse = 0.47, emitters = list(), shadow = NULL)
 ProjectionMaterialParams(reflection = 0.34, rim = 0.52, opacity = 1, tint = "#CCEFFF")
 ProjectionShadowParams(elevation = 0, color = "#07111F", opacity = 0.4, layer = 160)
-ProjectionEmitterParams(position, radius, color = "#79E7FF", intensity = 1)
+ProjectionEmitterParams(position, radius, color = "#79E7FF", intensity = 1, parent = NULL)
 SpatialPart(id, position = c(0, 0, 0), size = c(80, 80, 80),
   rotation = c(0, 0, 0), scale = c(1, 1, 1), parent = NULL, label = "",
   kind = "solid", material = "#466E9D", outline = "#78CAED",
