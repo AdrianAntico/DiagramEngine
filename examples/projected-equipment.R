@@ -41,10 +41,26 @@ telemetry_panel <- function(){
 
 projected_hardware <- function(blocks,fixture,branches=FALSE){
  a <- 38*pi/180; e <- 31*pi/180
+ view_origin <- c(510,325)
+ focus <- c(round(view_origin[1]*-sin(a)+view_origin[2]*cos(a)/sin(e),9),
+            round(view_origin[1]*cos(a)+view_origin[2]*sin(a)/sin(e),9),0)
+ distance <- 2800
  floor_point <- function(x,y,height=0){
-  y <- y+height*cos(e)
+  # Intersect the camera ray with the specified world elevation.
+  dx <- x-view_origin[1]; dy <- y-view_origin[2]
+  depth <- (height+dy*cos(e))/(sin(e)+dy*cos(e)/distance)
+  ratio <- 1-depth/distance
+  along <- dy*ratio*sin(e)+depth*cos(e)
   # Stabilize derived artwork coordinates across host math libraries.
-  c(round(x*-sin(a)+y*cos(a)/sin(e),9),round(x*cos(a)+y*sin(a)/sin(e),9),height)
+  c(round(focus[1]-dx*ratio*sin(a)+along*cos(a),9),
+    round(focus[2]+dx*ratio*cos(a)+along*sin(a),9),height)
+ }
+ yaw_point <- function(x,y,angle){
+  a <- angle*pi/180
+  c(round(x*cos(a)-y*sin(a),9),round(x*sin(a)+y*cos(a),9))
+ }
+ bank_point <- function(bank,point){
+  bank$origin+c(yaw_point(point[1],point[2],bank$angle),point[3])
  }
  plans <- fixture$banks
  plans_by_id <- setNames(plans,vapply(plans,function(plan)plan$id,character(1)))
@@ -70,7 +86,12 @@ projected_hardware <- function(blocks,fixture,branches=FALSE){
     InstrumentParams(3,"status",text="READY",color=b$border)) else list()
    if("power" %in% variants && bays>3) displays <- c(displays,list(
     InstrumentParams(bays,"waveform",c(0,.28,.64,.45,.58,.32))))
-   SpatialPart(b$id,position=base,size=c(b$width,b$width,b$height)*proportions,
+   rotation <- c(0,0,0)
+   if(keys[1]=="n" && index==3){
+    rotation <- c(-11,9,-14)
+    base <- c(base[1]-4,base[2]+5,35)
+   }
+   SpatialPart(b$id,position=base,size=c(b$width,b$width,b$height)*proportions,rotation=rotation,
     attachments=list(panel),
     material=b$top,outline=b$border,
     finish=ProjectionMaterialParams(if(kind=="network") .52 else .34,.66,tint=b$border),
@@ -84,11 +105,12 @@ projected_hardware <- function(blocks,fixture,branches=FALSE){
   prefix <- plan$id; ink <- plan$color; size <- unlist(plan$size)
   group <- paste0("bank.",prefix)
   member <- which(vapply(racks,function(r)startsWith(r$id,paste0(prefix,".rack.")),logical(1)))
-  center <- floor_point(plan$center[[1]],plan$center[[2]])
-  low <- center[1:2]-size/2
-  banks[[group]] <- list(low=low,size=size,ink=ink)
+  angle <- plan$yaw
+  center <- floor_point(plan$center[[1]],plan$center[[2]],plan$elevation)
+  origin <- center-c(yaw_point(size[1]/2,size[2]/2,angle),0)
+  banks[[group]] <- list(origin=origin,angle=angle,size=size,ink=ink)
   infrastructure <- c(infrastructure,list(
-   SpatialPart(group,kind="group",position=c(low,0)),
+   SpatialPart(group,kind="group",position=origin,rotation=c(0,0,angle)),
    SpatialPart(paste0(group,".foundation"),parent=group,position=c(-7,-7,0),size=c(size+14,6),
     material="#132737",outline=ink,finish=ProjectionMaterialParams(.25,.61,tint=ink)),
    SpatialPart(paste0(group,".riser"),parent=group,position=c(4,4,6),size=c(size-8,4),
@@ -119,6 +141,12 @@ projected_hardware <- function(blocks,fixture,branches=FALSE){
     color=ink,width=2.2,parent=group,glow=5,end_color="#B2F6FF")
   }
  }
+ infrastructure[[length(infrastructure)+1]] <- SpatialPart("bank.n.console-mount",parent="bank.n",
+  position=c(89,108,21),size=c(29,38,14),material="#3C3941",outline="#C28C61")
+ dock <- function(id,parent,point,ink){
+  list(part=SpatialPart(id,parent=parent,kind="junction",position=point,size=c(3,3,3),material=ink,outline=ink),
+       world=bank_point(banks[[parent]],point))
+ }
  for(beacon in fixture$beacons){
   parent <- paste0("bank.",beacon[[1]])
   id <- paste0(parent,".indicator.",beacon[[2]])
@@ -136,11 +164,13 @@ projected_hardware <- function(blocks,fixture,branches=FALSE){
  for(i in seq_len(length(banks)-1))for(lane in 0:3){
   source <- names_bank[i]; target <- names_bank[i+1]
   b <- banks[[source]]; t <- banks[[target]]; offset <- 6*lane
-  sy <- b$low[2]+b$size[2]*.56+offset; ey <- t$low[2]+31+offset
-  mx <- (b$low[1]+b$size[1]+t$low[1])/2+offset
-  routes[[length(routes)+1]] <- ProjectedRoute(paste0(source,".",target,".bridge-",lane),
-   paste0(source,".conduit.front"),paste0(target,".deck.top"),
-   list(c(b$low[1]+b$size[1]-15,sy,20),c(mx,sy,15),c(mx,ey,9),c(t$low[1]+16,ey,20)),
+  id <- paste0(source,".",target,".bridge-",lane)
+  out <- dock(paste0(id,".out"),source,c(b$size[1]-23,b$size[2]+15+offset,20),b$ink)
+  input <- dock(paste0(id,".in"),target,c(15+offset,3,20),t$ink)
+  infrastructure <- c(infrastructure,list(out$part,input$part))
+  mx <- (out$world[1]+input$world[1])/2+offset
+  routes[[length(routes)+1]] <- ProjectedRoute(id,out$part$id,input$part$id,
+   list(out$world,c(mx,out$world[2],15),c(mx,input$world[2],9),input$world),
    color=b$ink,end_color=t$ink,width=1.65,glow=5)
  }
  for(uplink in fixture$uplinks){
@@ -154,10 +184,11 @@ projected_hardware <- function(blocks,fixture,branches=FALSE){
    target <- floor_point(tx+offset,ty,31)
    infrastructure[[length(infrastructure)+1]] <- SpatialPart(endpoint,kind="junction",
     position=target,size=c(5,5,5),material=ink,outline=ink)
-   start <- c(b$low[1]+b$size[1]-26+5*lane,b$low[2]+b$size[2]+22,22)
+   start <- dock(paste0(terminal,".dock-",lane),bank,c(b$size[1]-26+5*lane,b$size[2]+22,22),ink)
+   infrastructure[[length(infrastructure)+1]] <- start$part
    elbows <- lapply(uplink$elbows,function(p)floor_point(p[[1]]+offset,p[[2]]+offset,12))
    routes[[length(routes)+1]] <- ProjectedRoute(paste0(terminal,".lane-",lane),
-    paste0(bank,".distribution.top"),endpoint,c(list(start),elbows,list(target)),
+    start$part$id,endpoint,c(list(start$world),elbows,list(target)),
     color=ink,width=2.25,glow=5.5)
   }
  }
@@ -195,7 +226,9 @@ projected_hardware <- function(blocks,fixture,branches=FALSE){
  lamps <- c(lamps,lapply(plans,function(plan)ProjectionEmitterParams(
   c(plan$size[[1]]-32,plan$size[[2]]+13,26),radius=145,color=plan$color,intensity=.84,
   parent=paste0("bank.",plan$id))))
- camera <- ProjectionParams(azimuth=38,elevation=31,layer=475,layer_step=.5,occlusion="opaque",
+ # Full face subtraction exceeds the fragment limit for these overlapping banks.
+ camera <- ProjectionParams(mode="perspective",azimuth=38,elevation=31,origin=view_origin,
+   focus=focus,distance=distance,layer=475,layer_step=.5,occlusion="painter",
    lighting=ProjectionLightParams(c(.6,.24,1),.31,.69,lamps,ProjectionShadowParams(opacity=.48)))
  list(projection=ProjectScene(c(infrastructure,racks),camera,routes=routes),camera=unclass(camera))
 }

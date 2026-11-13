@@ -69,11 +69,30 @@ def projected_hardware(blocks, branches=False):
     fixture = json.loads(Path(__file__).with_name("reference-neon-infrastructure.json").read_text(encoding="utf-8"))
     plans = fixture["banks"]
 
+    view_origin = (510, 325)
+    focus = (round(view_origin[0] * -sin(a) + view_origin[1] * cos(a) / sin(e), 9),
+             round(view_origin[0] * cos(a) + view_origin[1] * sin(a) / sin(e), 9), 0)
+    distance = 2800
+
     def floor_point(x, y, height=0):
-        y += height * cos(e)
+        # Intersect the camera ray with the specified world elevation.
+        dx, dy = x - view_origin[0], y - view_origin[1]
+        depth = (height + dy * cos(e)) / (sin(e) + dy * cos(e) / distance)
+        ratio = 1 - depth / distance
+        along = dy * ratio * sin(e) + depth * cos(e)
         # Stabilize derived artwork coordinates across host math libraries.
-        return (round(x * -sin(a) + y * cos(a) / sin(e), 9),
-                round(x * cos(a) + y * sin(a) / sin(e), 9), height)
+        return (round(focus[0] - dx * ratio * sin(a) + along * cos(a), 9),
+                round(focus[1] + dx * ratio * cos(a) + along * sin(a), 9), height)
+
+    def yaw_point(x, y, angle):
+        a = radians(angle)
+        return (round(x * cos(a) - y * sin(a), 9),
+                round(x * sin(a) + y * cos(a), 9))
+
+    def bank_point(bank, point):
+        origin, angle = bank
+        x, y = yaw_point(*point[:2], angle)
+        return (origin[0] + x, origin[1] + y, origin[2] + point[2])
 
     plans_by_id = {plan["id"]: plan for plan in plans}
     for block in blocks:
@@ -110,7 +129,12 @@ def projected_hardware(blocks, branches=False):
             bay_gap=.2, bay_inset=.09, bay_depth=.09 + .025 * (index % 3),
             module_scale=(1 - .1 * (index % 3), .94 + .1 * (index % 2)),
         )
-        racks.append(SpatialPart(id, position=base, size=(width * depth, width * breadth, block["height"] * height),
+        size = (width * depth, width * breadth, block["height"] * height)
+        rotation = (0, 0, 0)
+        if prefix == "n" and index == 3:
+            rotation = (-11, 9, -14)
+            base = (base[0] - 4, base[1] + 5, 35)
+        racks.append(SpatialPart(id, position=base, size=size, rotation=rotation,
                                  attachments=(panel,),
                                  material=block["top"], outline=block["border"], equipment=equipment,
                                  finish=ProjectionMaterialParams(.52 if kind == "network" else .34,
@@ -121,12 +145,14 @@ def projected_hardware(blocks, branches=False):
     banks = {}
     for plan in plans:
         prefix, ink, size = plan["id"], plan["color"], plan["size"]
-        center = floor_point(*plan["center"])
-        low = (center[0] - size[0] / 2, center[1] - size[1] / 2)
+        angle = plan["yaw"]
+        center = floor_point(*plan["center"], plan["elevation"])
+        dx, dy = yaw_point(size[0] / 2, size[1] / 2, angle)
+        origin = (center[0] - dx, center[1] - dy, center[2])
         group = "bank." + prefix
-        banks[group] = low, size, ink
+        banks[group] = (origin, angle), size, ink
         infrastructure.extend((
-            SpatialPart(group, kind="group", position=(*low, 0)),
+            SpatialPart(group, kind="group", position=origin, rotation=(0, 0, angle)),
             SpatialPart(group + ".foundation", parent=group, position=(-7, -7, 0),
                         size=(size[0] + 14, size[1] + 14, 6), material="#132737", outline=ink,
                         finish=ProjectionMaterialParams(.25, .61, tint=ink)),
@@ -167,6 +193,16 @@ def projected_hardware(blocks, branches=False):
                  (size[0] - 24, size[1] + 21, 21)),
                 color=ink, width=2.2, parent=group, glow=5, end_color="#B2F6FF",
             ))
+    infrastructure.append(SpatialPart(
+        "bank.n.console-mount", parent="bank.n", position=(89, 108, 21),
+        size=(29, 38, 14), material="#3C3941", outline="#C28C61",
+    ))
+
+    def dock(id, parent, point, ink):
+        infrastructure.append(SpatialPart(id, parent=parent, kind="junction",
+                                          position=point, size=(3, 3, 3), material=ink, outline=ink))
+        return bank_point(banks[parent][0], point)
+
     for bank, name, position, ink in fixture["beacons"]:
         parent = "bank." + bank
         id = parent + ".indicator." + name
@@ -183,19 +219,22 @@ def projected_hardware(blocks, branches=False):
                         finish=ProjectionMaterialParams(.38, .75, opacity=.31, tint=ink)),
         ))
     for source, target in zip(banks, tuple(banks)[1:]):
-        low, size, ink = banks[source]
-        end, _, _ = banks[target]
+        _, size, ink = banks[source]
+        end_color = banks[target][2]
         for lane in range(4):
+            id = f"{source}.{target}.bridge-{lane}"
             offset = 6 * lane
-            start_y, end_y = low[1]+size[1]*.56+offset, end[1]+31+offset
-            mid_x = (low[0]+size[0]+end[0]) / 2 + offset
-            routes.append(ProjectedRoute(f"{source}.{target}.bridge-{lane}", source+".conduit.front",
-                target+".deck.top", ((low[0]+size[0]-15, start_y, 20), (mid_x, start_y, 15),
-                 (mid_x, end_y, 9), (end[0]+16, end_y, 20)), color=ink, end_color=banks[target][2],
-                width=1.65, glow=5))
+            start = dock(id + ".out", source, (size[0] - 23, size[1] + 15 + offset, 20), ink)
+            end = dock(id + ".in", target, (15 + offset, 3, 20), end_color)
+            mid_x = (start[0] + end[0]) / 2 + offset
+            routes.append(ProjectedRoute(
+                id, id + ".out", id + ".in",
+                (start, (mid_x, start[1], 15), (mid_x, end[1], 9), end),
+                color=ink, end_color=end_color, width=1.65, glow=5,
+            ))
     for uplink in fixture["uplinks"]:
         bank = "bank." + uplink["bank"]
-        low, size, _ = banks[bank]
+        _, size, _ = banks[bank]
         terminal = "uplink." + uplink["id"]
         tx, ty = uplink["target"]
         for lane, ink in enumerate(uplink["lanes"]):
@@ -205,10 +244,11 @@ def projected_hardware(blocks, branches=False):
             infrastructure.append(SpatialPart(
                 endpoint, kind="junction", position=target, size=(5, 5, 5), material=ink, outline=ink,
             ))
-            start = (low[0] + size[0] - 26 + 5 * lane, low[1] + size[1] + 22, 22)
+            start = dock(f"{terminal}.dock-{lane}", bank,
+                         (size[0] - 26 + 5 * lane, size[1] + 22, 22), ink)
             elbows = tuple(floor_point(x + offset, y + offset, 12) for x, y in uplink["elbows"])
             routes.append(ProjectedRoute(
-                f"{terminal}.lane-{lane}", bank + ".distribution.top", endpoint,
+                f"{terminal}.lane-{lane}", f"{terminal}.dock-{lane}", endpoint,
                 (start, *elbows, target), color=ink, width=2.25, glow=5.5,
             ))
     for rack in racks[::3]:
@@ -255,7 +295,10 @@ def projected_hardware(blocks, branches=False):
         (plan["size"][0] - 32, plan["size"][1] + 13, 26),
         radius=145, color=plan["color"], intensity=.84, parent="bank." + plan["id"],
     ) for plan in plans)
-    camera = ProjectionParams(azimuth=38, elevation=31, layer=475, layer_step=.5, occlusion="opaque",
+    # Full face subtraction exceeds the fragment limit for these overlapping banks.
+    camera = ProjectionParams(mode="perspective", azimuth=38, elevation=31,
+                              origin=view_origin, focus=focus, distance=distance,
+                              layer=475, layer_step=.5, occlusion="painter",
                               lighting=ProjectionLightParams((.6, .24, 1), .31, .69, lamps,
                                                              ProjectionShadowParams(opacity=.48)))
     return ProjectScene([*infrastructure, *racks], camera, routes=routes), camera

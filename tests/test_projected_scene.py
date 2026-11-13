@@ -399,3 +399,107 @@ def test_occluded_glowing_route_keeps_color_progression():
     assert spans[1]["NodeStyleParams"]["glow_radius"] == 6
     updated = ProjectScene([rack], camera, document=doc, routes=[replace(route, glow=9)])
     assert next(n for n in updated["nodes"] if n["id"] == spans[0]["id"])["NodeStyleParams"]["glow_radius"] == 9
+
+
+@pytest.mark.parametrize("mode", ["isometric", "perspective"])
+@pytest.mark.parametrize("rotation", [(27, 0, 0), (0, 32, 0), (0, 0, -41), (24, -17, 66)])
+def test_nested_local_axes_match_world_projection(rotation, mode):
+    from math import cos, radians, sin
+
+    camera = ProjectionParams(mode=mode, azimuth=0, elevation=25, origin=(350, 280))
+    parent = SpatialPart("platform", position=(12, 25, 40), kind="group", rotation=rotation)
+    child = SpatialPart("enclosure", parent=parent.id, position=(15, 10, 8),
+                        size=(50, 72, 96), rotation=(0, 0, 14))
+    other = SpatialPart("other", position=(30, 240, 20), size=(46, 80, 51))
+
+    def index(parts):
+        return {n["id"]: n for n in ProjectScene(parts, camera)["nodes"]}
+
+    def world_vertices(nodes, key):
+        g = nodes[key]["NodeParams"]
+        ancestor = g["parent"]
+        x, y = g["x"], g["y"]
+        while ancestor:
+            p = nodes[ancestor]["NodeParams"]
+            x, y = x + p["x"], y + p["y"]
+            ancestor = p["parent"]
+        return [(x + u * g["width"], y + v * g["height"]) for u, v in g["vertices"]]
+
+    before = index([replace(parent, rotation=(0, 0, 0)), child, other])
+    after = index([parent, child, other])
+    # Independent axis matrices and the fixed camera's analytic projection.
+    ax, ay, az = map(radians, rotation)
+    phi = radians(14)
+    expected = []
+    for x, y in ((0, 0), (50, 0), (50, 72), (0, 72)):
+        x, y, z = (15 + x * cos(phi) - y * sin(phi), 10 + x * sin(phi) + y * cos(phi), 104)
+        y, z = y * cos(ax) - z * sin(ax), y * sin(ax) + z * cos(ax)
+        x, z = x * cos(ay) + z * sin(ay), z * cos(ay) - x * sin(ay)
+        x, y = x * cos(az) - y * sin(az) + 12, x * sin(az) + y * cos(az) + 25
+        z += 40
+        depth = x * cos(radians(25)) + z * sin(radians(25))
+        perspective = camera.distance / (camera.distance - depth) if mode == "perspective" else 1
+        expected.append((350 + y * perspective,
+                         280 + (x * sin(radians(25)) - z * cos(radians(25))) * perspective))
+    actual = world_vertices(after, "enclosure.top")
+    for got, want in zip(actual, expected, strict=True):
+        assert got == pytest.approx(want, abs=1e-8)
+    assert actual != world_vertices(before, "enclosure.top")
+    assert world_vertices(before, "other.top") == world_vertices(after, "other.top")
+
+
+def test_local_rotation_reclips_nested_equipment_and_retains_attachments(tmp_path):
+    from diagramengine import CircuitParams, EdgeParams, EquipmentParams, InstrumentParams, Port
+    from diagramengine import ProjectedRoute, SurfaceWaypoint
+
+    reading = 1.0000000000000002
+    deck = SpatialPart("deck", kind="group")
+    enclosure = SpatialPart("enclosure", parent="deck", size=(42, 70, 98),
+        attachments=(
+            SurfaceParams("vent", "right", (.1, .1, .7, .7), path="M 0 0 L 1 1"),
+            SurfaceParams("legend", "front", (.15, .1, .7, .28), label="CONTROL"),
+        ),
+        equipment=EquipmentParams(bays=3, displays=(InstrumentParams(1, "gauge", (reading,), (0, 2)),)),
+        circuits=(CircuitParams("board", "top", (.1, .1, .8, .8), branches=3),))
+    shield = SpatialPart("shield", position=(79, 20, 29), size=(12, 35, 36))
+    camera = ProjectionParams(azimuth=25, elevation=23, occlusion="opaque")
+    cable = ProjectedRoute("surface", "enclosure.front", "enclosure.top", surface_points=(
+        SurfaceWaypoint("enclosure", "front", (.3, .25)),
+        SurfaceWaypoint("enclosure", "front", (.3, 1)),
+        SurfaceWaypoint("enclosure", "top", (1, .3)),
+        SurfaceWaypoint("enclosure", "top", (.45, .3)),
+    ))
+    remote = SpatialPart("remote", kind="junction", position=(0, 210, 60))
+    dock = SpatialPart("dock", kind="junction", parent="deck", position=(46, 60, 60))
+    trunk = ProjectedRoute("trunk", "dock", "remote", ((46, 60, 60), (0, 210, 60)))
+    initial = ProjectScene([deck, enclosure, shield, dock, remote], camera, routes=[cable, trunk])
+    doc = Diagram([*initial["nodes"], Node("sink")], initial["edges"])
+    doc = Update(doc, target="enclosure.front", ports=[Port("signal")])
+    doc = Update(doc, edges=[Edge("port-wire", "enclosure.front", "sink",
+                                  EdgeParams=EdgeParams(source_port="signal"))])
+    doc = Update(doc, target="enclosure.legend", label="Operator edit")
+
+    after = ProjectScene([replace(deck, rotation=(13, -15, 28)), enclosure,
+                          replace(shield, rotation=(0, 0, 145)), dock, remote], camera, document=doc)
+    index = lambda d: {n["id"]: n for n in d["nodes"]}
+    old, moved = index(doc), index(after)
+    for key in ("enclosure.vent", "enclosure.legend", "enclosure.display-mark-0", "enclosure.board.via-0"):
+        assert old[key]["NodeParams"] != moved[key]["NodeParams"]
+    assert moved["enclosure.legend"]["label"] == "Operator edit"
+    assert moved["enclosure.front"]["ports"] == old["enclosure.front"]["ports"]
+    assert moved["enclosure"]["metadata"]["projectedPart"]["equipment"]["displays"][0]["values"] == [reading]
+    assert moved["shield.front"]["NodeStyleParams"]["opacity"] != old["shield.front"]["NodeStyleParams"]["opacity"]
+    assert moved["enclosure.front"]["NodeParams"]["clip_path"] != old["enclosure.front"]["NodeParams"]["clip_path"]
+    assert moved["enclosure.front"]["NodeParams"]["z_index"] != old["enclosure.front"]["NodeParams"]["z_index"]
+    assert {e["id"]: e for e in after["edges"]} == {e["id"]: e for e in doc["edges"]}
+    for route in ("surface", "trunk"):
+        segments = lambda nodes: [n["NodeParams"] for n in nodes.values()
+                                  if n["metadata"].get("projectedRouteSegment") == route]
+        assert segments(old) and segments(moved) and segments(old) != segments(moved)
+
+    path = tmp_path / "rotated.json"
+    Save(after, path)
+    assert Open(path) == after
+    scope = {}
+    exec(Code(after), scope)
+    assert scope["diagram"] == after
