@@ -4,6 +4,7 @@
 \alias{SpatialPart}
 \alias{SurfaceParams}
 \alias{EquipmentParams}
+\alias{InstrumentParams}
 \alias{ProjectedRoute}
 \title{Project editable technical scene components}
 \description{Generate or reproject native editable nodes using the bundled Node.js kernel.}
@@ -14,7 +15,7 @@ ProjectedRoute(id, source, target, points, color = "#71E5FF", width = 2,
   parent = NULL)
 ProjectionParams(mode = "isometric", azimuth = 45, elevation = 35.26438968,
   zoom = 1, distance = 1000, origin = c(0, 0), focus = c(0, 0, 0),
-  occlusion = "painter", layer = 0)
+  occlusion = "painter", layer = 0, layer_step = 1)
 SpatialPart(id, position = c(0, 0, 0), size = c(80, 80, 80),
   rotation = c(0, 0, 0), scale = c(1, 1, 1), parent = NULL, label = "",
   kind = "solid", material = "#466E9D", outline = "#78CAED",
@@ -23,14 +24,19 @@ SurfaceParams(id, face, rect, label = "", fill = "#183453",
   outline = "#83D5FF", label_angle = 0, path = "", fill_opacity = 1)
 EquipmentParams(kind = "compute", bays = 6, face = "front",
   bay_kinds = character(), waveform = numeric(), waveform_domain = c(0, 1),
-  bay_gap = 0.28, panel_fill = "#203957", bay_inset = 0.12, recess = 0)
+  bay_gap = 0.28, panel_fill = "#203957", bay_inset = 0.12, recess = 0,
+  bay_depth = 0, module_scale = c(1, 1), displays = list())
+InstrumentParams(bay, kind, values = numeric(), domain = c(0, 1), text = "",
+  color = "#80E8FF")
 }
 \arguments{
 \item{parts}{List of SpatialPart records.}
 \item{routes}{Optional list of ProjectedRoute records.}
 \item{source,target}{Native endpoint identities.}
 \item{points}{List of finite three-axis waypoints.}
-\item{color,width}{Visible route stroke color and width.}
+\item{color,width}{Visible route stroke or instrument color, and route width.}
+\item{displays}{List of InstrumentParams records, one per selected bay.}
+\item{bay,values,domain,text}{One-based bay index, supplied values, increasing scale and optional literal display text. Instrument kinds are gauge, counter, status and waveform.}
 \item{projection}{Camera configuration.}
 \item{document}{Optional existing native diagram to reproject.}
 \item{node,timeout}{Bundled kernel launcher and timeout.}
@@ -38,12 +44,12 @@ EquipmentParams(kind = "compute", bays = 6, face = "front",
 \item{azimuth,elevation}{Camera angles in degrees.}
 \item{zoom,distance}{Positive projection scale and perspective distance.}
 \item{occlusion}{Use painter ordering or clip opaque convex projected surfaces against foreground solids.}
-\item{layer}{Center of the projected face layer range in the native diagram.}
+\item{layer,layer_step}{Center and positive increment of the projected face layer range in the native diagram.}
 \item{origin,focus}{Diagram origin and spatial camera target.}
 \item{id,parent}{Stable string ID and optional parent part ID.}
 \item{position,size,rotation,scale}{Three-axis local transform and dimensions.}
 \item{label,fill,material,outline,label_angle}{Editable literal label and surface paint.}
-\item{kind}{Solid or group part, or compute, storage, network, or power equipment.}
+\item{kind}{Solid, group, or junction part, equipment profile, or instrument kind.}
 \item{attachments,equipment}{Typed optional surface attachments and equipment.}
 \item{depth_bias,visibility}{Authored painter offset and camera or all face visibility.}
 \item{face,rect}{Named face and normalized left, top, width, and height.}
@@ -52,6 +58,7 @@ EquipmentParams(kind = "compute", bays = 6, face = "front",
 \item{bay_kinds}{Optional equipment kind for each bay.}
 \item{waveform,waveform_domain}{Optional supplied readings for power bays and their increasing domain.}
 \item{bay_gap,panel_fill}{Gap as a fraction of bay pitch and the panel fill color.}
+\item{bay_depth,module_scale}{Physical inset as a fraction of the cuboid depth and independent horizontal and vertical scale for tray modules.}
 \item{bay_inset,recess}{Normalized side inset and editable recess shading fraction.}
 }
 \value{A node and edge collection, or an updated native diagram.}

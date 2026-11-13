@@ -9,6 +9,7 @@ const cross=([x,y,z],[u,v,w])=>[y*w-z*v,z*u-x*w,x*v-y*u];
 const number=x=>typeof x==='number'&&Number.isFinite(x);
 const tuple=(x,n)=>Array.isArray(x)&&x.length===n&&x.every(number);
 const color=x=>typeof x==='string'&&/^#[a-f0-9]{6}$/i.test(x);
+const closedPath=points=>points.map(([x,y],i)=>(i?'L':'M')+' '+x+' '+y).join(' ')+' Z';
 const ident=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,65}$/.test(x);
 
 function rotate([x,y,z],angles){
@@ -110,18 +111,34 @@ function subtractForeground(points, subject, foreground, depth){
  return outside;
 }
 
+function apertureClip(points, aperture){
+ const sign=Math.sign(turn(...aperture.slice(0,3)));
+ for(let i=0;i<aperture.length&&points.length;i++){
+  const a=aperture[i],b=aperture[(i+1)%aperture.length],next=[];
+  for(let j=0;j<points.length;j++){
+   const p=points[j],q=points[(j+1)%points.length];
+   const x=sign*turn(a,b,p),y=sign*turn(a,b,q);
+   if(x>=0)next.push(p);
+   if((x<0)!==(y<0))next.push(lerp(p,q,x/(x-y)));
+  }
+  points=next;
+ }
+ return points.length>=3?points:[];
+}
+
 function build(items,view,routes){
  if(!Array.isArray(items)||!items.length||items.length>120)fail('ProjectScene requires one to 120 authored parts');
- const c=camera(view),index=new Map(),world=new Map(),layers=[],groups=[],occluders=[];
+ const c=camera(view),index=new Map(),world=new Map(),layers=[],groups=[],occluders=[],junctions=new Map();
  for(const item of items){
   if(!item||!ident(item.id)||index.has(item.id)||!(item.parent===null||ident(item.parent))||
      !tuple(item.position,3)||!tuple(item.size,3)||item.size.some(v=>v<=0)||!tuple(item.rotation,3)||
      !tuple(item.scale,3)||item.scale.some(v=>v<=0)||!color(item.material)||!color(item.outline)||
-     typeof item.label!=='string'||!['solid','group'].includes(item.kind)||!Array.isArray(item.attachments)||
+     typeof item.label!=='string'||!['solid','group','junction'].includes(item.kind)||!Array.isArray(item.attachments)||
      item.attachments.length>96||!number(item.depth_bias)||!['all','camera'].includes(item.visibility))
    fail('Invalid or duplicate projected part');
   index.set(item.id,item);
  }
+ for(const item of items)if(index.get(item.parent)?.kind==='junction')fail('A projected junction cannot contain parts');
  function transform(id,seen=new Set()){
   if(world.has(id))return world.get(id);
   const a=index.get(id);
@@ -132,6 +149,14 @@ function build(items,view,routes){
   world.set(id,apply);
   return apply;
  }
+ const surfacePoint=({world:[p,q,,s],inward},u,v,d=0)=>
+  c.project(plus(p,plus(scale(sub(q,p),u),plus(scale(sub(s,p),v),scale(inward,d)))));
+ const setPath=(node,commands)=>{
+  const {x,y,width,height}=node.NodeParams;
+  const point=([u,v])=>[(u-x)/width,(v-y)/height].map(n=>Math.min(1,Math.max(0,n)).toFixed(9)).join(' ');
+  Object.assign(node.NodeParams,{shape:'path',vertices:[],
+   path:commands.map(([op,...args])=>[op,...args.map(point)].join(' ')).join(' ')});
+ };
  const polygon=(id,label,points,style,owner,depth,visible=true,commands=null)=>{
   const [x,y,w,h]=bounds(points),vertices=points.map(p=>[(p[0]-x)/w,(p[1]-y)/h]);
   const area=vertices.reduce((sum,p,i)=>{const q=vertices[(i+1)%vertices.length];return sum+p[0]*q[1]-p[1]*q[0];},0);
@@ -142,19 +167,21 @@ function build(items,view,routes){
   }
   const n=newNode(id,label);
   Object.assign(n.NodeParams,{x,y,width:w,height:h,shape:'polygon',vertices});
-  if(commands){
-   const point=([u,v])=>[(u-x)/w,(v-y)/h].map(n=>Math.min(1,Math.max(0,n)).toFixed(9)).join(' ');
-   Object.assign(n.NodeParams,{shape:'path',vertices:[],
-    path:commands.map(([op,...args])=>[op,...args.map(point)].join(' ')).join(' ')});
-  }
+  if(commands)setPath(n,commands);
   Object.assign(n.NodeStyleParams,style,visible?{}:{opacity:0});
   n.metadata={projectionFace:true,projectedOpacity:visible?1:0,projectedLabel:label,projectedFill:style.fill,projectedFillEnd:style.fill_end??null};
-  layers.push({n,owner,depth,points,visible});
+  const layer={n,owner,depth,points,visible};
+  layers.push(layer);
+  return layer;
  };
  for(const a of items){
   const t=transform(a.id),prefix=a.id;
   groups.push({a,t});
   if(a.kind==='group')continue;
+  if(a.kind==='junction'){
+   junctions.set(prefix,c.project(t([0,0,0])));
+   continue;
+  }
   const visible=new Map(),seen=new Set();
   for(const [name,points] of Object.entries(faces)){
    const w=points.map(p=>t(p.map((v,i)=>v*a.size[i]))),p=w.map(c.project);
@@ -163,21 +190,29 @@ function build(items,view,routes){
    const front=dot(normal,eye)>0;
    const active=front||a.visibility==='all';
    const depth=p.reduce((s,v)=>s+v[2],0)/4+a.depth_bias;
-   visible.set(name,{world:w,depth,active});
-   if(front)occluders.push({points:p,owner:prefix,extent:extent(p)});
+   const axis=points[0].findIndex((value,i)=>points.every(p=>p[i]===value));
+   const opposite=[...points[0]];
+   opposite[axis]=1-opposite[axis];
+   const inward=sub(t(opposite.map((v,i)=>v*a.size[i])),w[0]);
+   const occluder=front?{points:p,owner:prefix,extent:extent(p)}:null;
+   if(occluder)occluders.push(occluder);
    const material=shade(a.material,.53+.47*Math.max(0,dot(normal, [.36,.45,.82])/Math.hypot(...normal)));
-   polygon(prefix+'.'+name,name==='top'?a.label:'',p,{fill:material,fill_end:shade(material,.73),
+   const layer=polygon(prefix+'.'+name,name==='top'?a.label:'',p,{fill:material,fill_end:shade(material,.73),
     border_color:a.outline,border_width:.9,shadow:false},prefix,depth,active);
+   visible.set(name,{world:w,inward,depth,active,layer,occluder});
   }
   const attachments=[...a.attachments];
   if(a.equipment!==null&&a.equipment!==undefined){
-   const {kind,bays,face,bay_kinds:bayKinds=[],waveform=[],waveform_domain:domain=[0,1],
-    bay_gap:gap=.28,panel_fill:panelFill='#203957',bay_inset:inset=.12,recess=0}=a.equipment;
+   const {kind,bays,face,bay_kinds:bayKinds=[],waveform=[],waveform_domain:domain=[0,1],displays=[],
+    bay_gap:gap=.28,panel_fill:panelFill='#203957',bay_inset:inset=.12,recess=0,
+    bay_depth:bayDepth=0,module_scale:moduleScale=[1,1]}=a.equipment;
    const types=['compute','storage','network','power'];
    if(!types.includes(kind)||!Number.isInteger(bays)||bays<1||bays>12||!visible.has(face)||
       !Array.isArray(bayKinds)||(bayKinds.length!==0&&bayKinds.length!==bays)||!bayKinds.every(v=>types.includes(v))||
       !number(gap)||gap<0||gap>.75||!number(inset)||inset<.08||inset>.35||
-      !number(recess)||recess<0||recess>.24||!color(panelFill)||!tuple(domain,2)||
+      !number(recess)||recess<0||recess>.24||!number(bayDepth)||bayDepth<0||bayDepth>.3||
+      !tuple(moduleScale,2)||moduleScale.some(value=>value<.35||value>1.4)||
+      !color(panelFill)||!tuple(domain,2)||
       domain[1]<=domain[0]||!Number.isFinite(domain[1]-domain[0])||!Array.isArray(waveform)||waveform.length>64||
       waveform.length===1||!waveform.every(v=>number(v)&&v>=domain[0]&&v<=domain[1])||
       (waveform.length>0&&!(bayKinds.length?bayKinds.includes('power'):kind==='power')))
@@ -185,23 +220,42 @@ function build(items,view,routes){
    const add=(id,rect,fill,outline,label='',path='',fill_opacity=1)=>
     attachments.push({id,face,rect,fill,outline,label,label_angle:0,path,fill_opacity});
    const hues={compute:'#7BD5FF',storage:'#7FE2B1',network:'#BAA3FA',power:'#FBC071'};
+   if(!Array.isArray(displays))fail('Invalid EquipmentParams displays');
+   const instruments=new Map();
+   for(const d of displays){
+    if(!d||!Number.isInteger(d.bay)||d.bay<1||d.bay>bays||instruments.has(d.bay)||
+       !['gauge','counter','status','waveform'].includes(d.kind)||!Array.isArray(d.values)||
+       !tuple(d.domain,2)||d.domain[1]<=d.domain[0]||!Number.isFinite(d.domain[1]-d.domain[0])||
+       !d.values.every(v=>number(v)&&v>=d.domain[0]&&v<=d.domain[1])||
+       typeof d.text!=='string'||d.text.length>24||!color(d.color)||
+       (d.kind==='status'?d.values.length!==0||!d.text:d.kind==='waveform'?d.values.length<2||d.values.length>64:d.values.length!==1))
+     fail('Invalid InstrumentParams');
+    instruments.set(d.bay,d);
+   }
    const step=.76/bays;
    const wave=waveform.length?waveform.map((v,i)=>
     (i?'L':'M')+' '+i/(waveform.length-1)+' '+(1-(v-domain[0])/(domain[1]-domain[0]))).join(' '):'';
-   add('bezel',[.06,.06,.88,.88],'#101E34','#527799');
+   const housing=visible.get(face);
+   const openings=[];
+   const bezel=[.06,.06,.88,.88];
+   if(!bayDepth)add('bezel',bezel,'#101E34','#527799');
    for(let i=0;i<bays;i++){
     const kind=bayKinds[i]??a.equipment.kind,ink=hues[kind];
     const y=.12+i*step,h=step*(1-gap);
     const start=attachments.length;
     add('bay-'+i,[.12,y,.76,h],panelFill,ink);
-    if(recess){
+    if(recess&&!bayDepth){
      add('recess-shadow-'+i,[.12,y,.76,h],shade(panelFill,.46),shade(ink,.48),'',
       `M 0 0 L 1 0 L ${1-recess} ${recess} L ${recess} ${recess} L ${recess} ${1-recess} L 0 1 Z`);
      add('recess-rim-'+i,[.12,y,.76,h],shade(panelFill,1.55),shade(ink,.78),'',
       `M 1 0 L 1 1 L 0 1 L ${recess} ${1-recess} L ${1-recess} ${1-recess} L ${1-recess} ${recess} Z`);
     }
     const count=kind==='network'?5:kind==='storage'?3:2;
-    for(let j=0;j<count;j++)add('module-'+i+'-'+j,[.17+j*.115,y+h*.23,.078,h*.52],kind==='storage'?'#35546B':'#15273F',ink);
+    for(let j=0;j<count;j++){
+     const width=.078*moduleScale[0],height=h*.52*moduleScale[1];
+     add('module-'+i+'-'+j,[.209+j*.115-width/2,y+h*.49-height/2,width,height],
+      kind==='storage'?'#35546B':'#15273F',ink);
+    }
     add('indicator-'+i,[.79,y+h*.28,.045,h*.42],ink,ink);
     if(kind==='compute'){
      add('fan-'+i,[.47,y+h*.15,.12,h*.7],'#1C3349',ink,'',
@@ -219,10 +273,67 @@ function build(items,view,routes){
      add('wave-'+i,[.45,y+h*.23,.25,h*.51],'#101E34',ink,'',
       wave||'M 0 .74 L .19 .74 L .32 .27 L .53 .27 L .65 .58 L .83 .58 L 1 .12',0);
     }
+    const display=instruments.get(i+1);
+    if(display){
+     const {kind,values,domain,text,color}=display;
+     const normalize=v=>(v-domain[0])/(domain[1]-domain[0]);
+     const path=kind==='waveform'?values.map((v,j)=>(j?'L':'M')+' '+j/(values.length-1)+' '+(1-normalize(v))).join(' '):
+      kind==='gauge'&&normalize(values[0])>0?closedPath([[0,.2],[normalize(values[0]),.2],[normalize(values[0]),.8],[0,.8]]):'';
+     add('display-'+i,[.44,y+h*.14,.32,h*.72],'#071521',color,
+      kind==='counter'?(text||String(values[0])):kind==='status'?text:'');
+     attachments.at(-1).fontSize=6;
+     if(path||kind==='gauge')add('display-mark-'+i,[.46,y+h*.26,.28,h*.48],color,color,'',
+      path||'M 0 .2 L 0 .8',kind==='gauge'&&path?1:0);
+    }
     const span=(1-2*inset)/.76;
+    const opening=[[inset,y],[1-inset,y],[1-inset,y+h],[inset,y+h]];
+    if(bayDepth)openings.push(opening);
     for(const detail of attachments.slice(start)){
      detail.rect[0]=inset+(detail.rect[0]-.12)*span;
      detail.rect[2]*=span;
+     if(bayDepth){detail.opening=opening;detail.recessDepth=bayDepth;}
+    }
+    if(bayDepth){
+     const at=(u,v,d)=>surfacePoint(housing,u,v,d);
+     const rim=opening.map(([u,v])=>at(u,v,0)),floor=opening.map(([u,v])=>at(u,v,bayDepth));
+     for(let side=0;side<4;side++){
+      const next=(side+1)%4, wall=[rim[side],rim[next],floor[next],floor[side]];
+      const visibleWall=housing.active&&Math.abs(turn(...wall.slice(0,3)))>=1e-8;
+      const layer=polygon(prefix+'.well-'+i+'-'+side,'',wall,{fill:shade(panelFill,[.48,.7,1.25,.58][side]),
+       border_width:0,shadow:false},prefix,housing.depth+.0002+side*1e-8,visibleWall);
+      layer.aperture=rim;
+      if(visibleWall){
+       const silhouette=apertureClip(wall,rim);
+       if(silhouette.length)occluders.push({points:silhouette,owner:prefix,extent:extent(silhouette)});
+      }
+     }
+    }
+   }
+   if(bayDepth){
+    const [x,y,w,h]=bezel;
+    const path=closedPath([[0,0],[1,0],[1,1],[0,1]])+' '+openings.map(opening=>
+     closedPath([...opening].reverse().map(([u,v])=>[(u-x)/w,(v-y)/h]))).join(' ');
+    add('bezel',bezel,'#101E34','#527799','',path);
+    const shell=housing.layer;
+    const points=[[0,0],[1,0],[1,1],[0,1]];
+    const commands=[points,...openings.map(opening=>[...opening].reverse())].flatMap(loop=>[
+     ...loop.map(([u,v],i)=>[i?'L':'M',surfacePoint(housing,u,v)]),['Z']
+    ]);
+    setPath(shell.n,commands);
+    if(housing.occluder){
+     occluders.splice(occluders.indexOf(housing.occluder),1);
+     const addOccluder=points=>occluders.push({points,owner:prefix,extent:extent(points)});
+     const rect=(left,top,right,bottom,depth=0)=>[[left,top],[right,top],[right,bottom],[left,bottom]]
+      .map(([u,v])=>surfacePoint(housing,u,v,depth));
+     let top=0;
+     for(const [[u,v],,,[,bottom]] of openings){
+      if(v>top)addOccluder(rect(0,top,1,v));
+      addOccluder(rect(0,v,u,bottom));
+      addOccluder(rect(1-u,v,1,bottom));
+      addOccluder(rect(u,v,1-u,bottom,bayDepth));
+      top=bottom;
+     }
+     if(top<1)addOccluder(rect(0,top,1,1));
     }
    }
   }
@@ -234,24 +345,32 @@ function build(items,view,routes){
       path===null||!number(opacity)||opacity<0||opacity>1)
     fail('Invalid projected surface attachment');
    seen.add(d.id);
-   const [u,v,w,h]=d.rect,[p,q,,s]=f.world;
-   const at=(x,y)=>c.project(plus(p,plus(scale(sub(q,p),x),scale(sub(s,p),y))));
+   const [u,v,w,h]=d.rect;
+   const at=(x,y)=>surfacePoint(f,x,y,d.recessDepth);
    const commands=path.length?path.map(([op,...xy])=>{
     const points=[];
     for(let i=0;i<xy.length;i+=2)points.push(at(u+w*xy[i],v+h*xy[i+1]));
     return [op,...points];
    }):null;
-   polygon(prefix+'.'+d.id,d.label,[at(u,v),at(u+w,v),at(u+w,v+h),at(u,v+h)],{fill:d.fill,fill_opacity:opacity,
-    border_color:d.outline,border_width:.7,label_angle:d.label_angle,font_size:10,shadow:false},prefix,f.depth+.00001+seen.size*1e-8,f.active,commands);
+   const layer=polygon(prefix+'.'+d.id,d.label,[at(u,v),at(u+w,v),at(u+w,v+h),at(u,v+h)],{fill:d.fill,fill_opacity:opacity,
+    border_color:d.outline,border_width:.7,label_angle:d.label_angle,font_size:d.fontSize??10,shadow:false},prefix,f.depth+.00001+seen.size*1e-8,f.active,commands);
+   if(d.opening)layer.aperture=d.opening.map(([u,v])=>surfacePoint(f,u,v));
   }
  }
- if(view.occlusion==='opaque'){
+ if(view.occlusion!==undefined&&!['painter','opaque'].includes(view.occlusion))fail('Invalid projected occlusion mode');
+ {
+
   const depth=p=>view.mode==='perspective'?1/(view.distance-p[2]):p[2];
   for(const item of layers){
    if(!item.visible)continue;
-   let pieces=[item.points];
+   let pieces=item.aperture?[apertureClip(item.points,item.aperture)].filter(p=>p.length):[item.points];
+   if(item.aperture&&!pieces.length){
+    item.n.NodeStyleParams.opacity=0;
+    item.n.metadata.projectedOpacity=0;
+    continue;
+   }
    const box=extent(item.points);
-   for(const front of occluders){
+   for(const front of view.occlusion==='opaque'?occluders:[]){
     if(front.owner===item.owner||!intersects(box,front.extent))continue;
     pieces=pieces.flatMap(piece=>subtractForeground(piece,item.points,front.points,depth));
     if(pieces.length>128)fail('Projected face exceeds 128 occlusion fragments');
@@ -268,13 +387,17 @@ function build(items,view,routes){
    g.clip_path=pieces.map(piece=>piece.map(([x,y],i)=>
     (i?'L ':'M ')+coord(x,g.x,g.width)+' '+coord(y,g.y,g.height)).join(' ')+' Z').join(' ');
   }
- }else if(view.occlusion!==undefined&&view.occlusion!=='painter')fail('Invalid projected occlusion mode');
+ }
  // Paint order remains deterministic for unconstrained or coplanar surfaces.
  layers.sort((a,b)=>a.depth-b.depth||a.n.id.localeCompare(b.n.id,'en'));
- const layer=view.layer??0,first=layer-Math.floor(layers.length/2);
- if(!Number.isInteger(layer)||layer< -1000||layer>1000||layers.length>1950||first< -1000||first+layers.length>1001)
+ const visibleLayers=layers.filter(v=>v.n.metadata.projectedOpacity!==0);
+ const layer=view.layer??0;
+ const step=view.layer_step??1,first=layer-Math.floor(visibleLayers.length/2)*step;
+ if(!Number.isInteger(layer)||layer< -1000||layer>1000||!number(step)||step<=0||step>1||
+    layers.length>1950||first< -1000||first+visibleLayers.length*step>1001)
   fail('Projected scene exceeds native layer capacity');
- layers.forEach((v,i)=>{v.n.NodeParams.z_index=first+i;});
+ for(const v of layers)v.n.NodeParams.z_index=-1000;
+ visibleLayers.forEach((v,i)=>{v.n.NodeParams.z_index=Math.round(first+i*step);});
  const byParent=new Map(groups.map(({a,t})=>[a.id,{a,t,parts:[],children:[]}]));
  for(const v of layers)byParent.get(v.owner).parts.push(v.n);
  for(const g of byParent.values())if(g.a.parent!==null)byParent.get(g.a.parent).children.push(g);
@@ -285,9 +408,13 @@ function build(items,view,routes){
   const boxes=[...g.parts.map(n=>n.NodeParams),...descendants.map(n=>n.NodeParams)];
   const points=boxes.flatMap(b=>[[b.x,b.y],[b.x+b.width,b.y+b.height]]);
   const [x,y,width,height]=bounds(points.length?points:[origin]);
-  const parent=newNode(g.a.id,g.a.kind==='group'?g.a.label:'');
+  const parent=newNode(g.a.id,g.a.kind==='solid'?'':g.a.label);
   Object.assign(parent.NodeParams,{shape:'group',x,y,width,height});
   Object.assign(parent.NodeStyleParams,{fill_opacity:0,border_width:0,shadow:false});
+  if(g.a.kind==='junction'){
+   Object.assign(parent.NodeParams,{shape:'ellipse',x:origin[0]-18,y:origin[1]-15,width:36,height:30,z_index:995});
+   Object.assign(parent.NodeStyleParams,{fill:g.a.material,fill_opacity:1,border_color:g.a.outline,border_width:1.3});
+  }
   parent.metadata={projectedPart:g.a,projectedLabel:parent.label};
   for(const n of [...g.parts,...descendants]){
    const geom=n.NodeParams;
@@ -308,6 +435,8 @@ function build(items,view,routes){
   routeIDs.add(route.id);
   const t=route.parent===null?p=>p:transform(route.parent);
   const points=route.points.map(p=>c.project(t(p)));
+  if(junctions.has(route.source))points[0]=junctions.get(route.source);
+  if(junctions.has(route.target))points[points.length-1]=junctions.get(route.target);
   const depth=p=>view.mode==='perspective'?1/(view.distance-p[2]):p[2];
   for(let i=0;i<points.length-1;i++){
    const a=points[i],b=points[i+1];
@@ -335,7 +464,7 @@ export function projectScene({parts,camera: view,document=null,routes=null}){
  const doc=document?validate(document):null;
  const {nodes,edges}=build(parts,view,routes??(doc?.edges.filter(e=>e.metadata?.projectedRoute).map(e=>e.metadata.projectedRoute)||[]));
  if(!doc)return {nodes,edges};
- const old=new Set(doc.nodes.filter(n=>n.metadata?.projectedPart&&n.NodeParams.shape==='group').map(n=>n.id));
+ const old=new Set(doc.nodes.filter(n=>n.metadata?.projectedPart&&(n.NodeParams.shape==='group'||n.metadata.projectedPart.kind==='junction')).map(n=>n.id));
  const generated=new Map(nodes.map(n=>[n.id,n]));
  const owned=n=>old.has(n.id)||typeof n.metadata?.projectedRouteSegment==='string'||(old.has(n.NodeParams.parent)&&n.metadata?.projectionFace===true);
  for(const n of doc.nodes){

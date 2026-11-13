@@ -12,13 +12,18 @@ build <- function(name, scene) {
          EdgeStyleParams = do.call(EdgeStyleParams, row$style))
   })
   builders <- list(blocks=IsometricBlock,bundles=SignalBundle,radial=RadialInstrument)
+  if (name %in% c("neon","isometric")) {
+    hardware <- projected_hardware(scene$components$blocks,branches=name=="neon")
+    scene$components$blocks <- hardware$decks
+    nodes <- c(nodes,hardware$projection$nodes); edges <- c(edges,hardware$projection$edges)
+    if (name == "isometric") {
+      control <- projected_equipment()
+      nodes <- c(nodes,control$nodes); edges <- c(edges,control$edges)
+    }
+  }
   for(kind in names(scene$components))for(params in scene$components[[kind]]){
     part <- do.call(builders[[kind]],params)
     nodes <- c(nodes,part$nodes); edges <- c(edges,part$edges)
-  }
-  if (name == "isometric") {
-    projection <- projected_equipment()
-    nodes <- c(nodes, projection$nodes); edges <- c(edges, projection$edges)
   }
   Diagram(nodes, edges, id = name, title = scene$title,
           ThemeParams = ThemeParams(mode = scene$mode, font_family = "Bahnschrift,Arial,sans-serif"),

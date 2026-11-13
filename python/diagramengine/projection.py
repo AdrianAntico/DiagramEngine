@@ -14,6 +14,7 @@ class ProjectionParams:
     focus: tuple[float, float, float] = (0, 0, 0)
     occlusion: Literal['painter', 'opaque'] = 'painter'
     layer: int = 0
+    layer_step: float = 1
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,16 @@ class ProjectedRoute:
 
 
 @dataclass(frozen=True)
+class InstrumentParams:
+    bay: int
+    kind: Literal['gauge', 'counter', 'status', 'waveform']
+    values: tuple[float, ...] = ()
+    domain: tuple[float, float] = (0, 1)
+    text: str = ''
+    color: str = '#80E8FF'
+
+
+@dataclass(frozen=True)
 class EquipmentParams:
     kind: Literal['compute', 'storage', 'network', 'power'] = 'compute'
     bays: int = 6
@@ -52,6 +63,9 @@ class EquipmentParams:
     panel_fill: str = '#203957'
     bay_inset: float = .12
     recess: float = 0
+    bay_depth: float = 0
+    module_scale: tuple[float, float] = (1, 1)
+    displays: tuple[InstrumentParams, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -63,7 +77,7 @@ class SpatialPart:
     scale: tuple[float, float, float] = (1, 1, 1)
     parent: str | None = None
     label: str = ''
-    kind: Literal['solid', 'group'] = 'solid'
+    kind: Literal['solid', 'group', 'junction'] = 'solid'
     material: str = '#466E9D'
     outline: str = '#78CAED'
     attachments: tuple[SurfaceParams, ...] = ()

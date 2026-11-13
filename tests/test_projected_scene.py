@@ -158,3 +158,62 @@ def test_mixed_bays_and_supplied_waveform_survive_reprojection():
     assert [v.hex() for v in readings] == [float(v).hex() for v in recorded]
     with pytest.raises(ValueError, match="Invalid EquipmentParams"):
         ProjectScene([replace(part, equipment=replace(equipment, waveform_domain=(0, 1)))], camera)
+
+
+def test_spatial_recesses_and_independent_instruments(tmp_path):
+    from diagramengine import EquipmentParams, InstrumentParams
+
+    values = (-0.0, .5, 1.0000000000000002)
+    config = EquipmentParams(bays=4, bay_depth=.12, displays=(
+        InstrumentParams(1, "gauge", (0,)),
+        InstrumentParams(2, "counter", (42,), domain=(0, 100)),
+        InstrumentParams(3, "status", text="READY"),
+        InstrumentParams(4, "waveform", values, domain=(0, values[-1])),
+    ))
+    part = SpatialPart("rack", size=(70, 110, 220), equipment=config)
+    camera = ProjectionParams(azimuth=35, elevation=24, layer=475, layer_step=.5)
+    scene = ProjectScene([part], camera)
+    doc = Diagram(scene["nodes"], scene["edges"])
+    by_id = lambda d: {n["id"]: n for n in d["nodes"]}
+    nodes = by_id(doc)
+    assert nodes["rack.front"]["NodeParams"]["path"].count(" Z") == 5
+    assert sum(".well-" in n for n in nodes) == 16
+    assert nodes["rack.bay-0"]["NodeParams"]["clip_path"]
+    assert nodes["rack.display-1"]["label"] == "42"
+    assert nodes["rack.display-2"]["label"] == "READY"
+    assert nodes["rack.display-mark-0"]["NodeParams"]["path"]
+    assert [float(v).hex() for v in nodes["rack"]["metadata"]["projectedPart"]["equipment"]["displays"][3]["values"]] == [v.hex() for v in values]
+    next_part = replace(part, equipment=replace(config, bay_depth=.19, module_scale=(.75, 1.2)))
+    moved = ProjectScene([next_part], replace(camera, mode="perspective"), document=doc)
+    assert nodes.keys() == by_id(moved).keys()
+    assert nodes["rack.bay-0"]["NodeParams"] != by_id(moved)["rack.bay-0"]["NodeParams"]
+    Save(moved, tmp_path / "recess.json")
+    assert Open(tmp_path / "recess.json") == moved
+    namespace = {}
+    exec(Code(moved), namespace)
+    assert namespace["diagram"] == moved
+    with pytest.raises(ValueError, match="InstrumentParams"):
+        ProjectScene([replace(part, equipment=replace(config, displays=config.displays * 2))])
+
+
+def test_projected_junction_preserves_branch_and_merge_identities():
+    from diagramengine import ProjectedRoute
+
+    left = SpatialPart("left", kind="junction", position=(0, 0, 0))
+    split = SpatialPart("split", kind="junction", position=(0, 60, 0))
+    merge = SpatialPart("merge", kind="junction", position=(0, 120, 0))
+    camera = ProjectionParams(azimuth=0, elevation=0)
+    routes = [
+        ProjectedRoute("in", "left", "split", ((0, 0, 0), (0, 60, 0))),
+        ProjectedRoute("upper", "split", "merge", ((0, 60, 0), (0, 90, 30), (0, 120, 0))),
+        ProjectedRoute("lower", "split", "merge", ((0, 60, 0), (0, 90, -30), (0, 120, 0))),
+    ]
+    projected = ProjectScene([left, split, merge], camera, routes=routes)
+    doc = Diagram(projected["nodes"], projected["edges"])
+    result = ProjectScene([left, replace(split, position=(0, 65, 4)), merge], camera, document=doc)
+    assert result["edges"] == doc["edges"]
+    nodes = {n["id"]: n for n in result["nodes"]}
+    assert nodes["split"]["NodeParams"]["x"] == 47
+    assert nodes["in.segment-0-0"]["NodeParams"]["width"] == 65
+    assert nodes["upper.segment-0-0"]["NodeParams"]["x"] == 65
+    assert nodes["lower.segment-0-0"]["NodeParams"]["x"] == 65

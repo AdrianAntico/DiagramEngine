@@ -12,10 +12,15 @@ from diagramengine import (
 
 def build(name, scene):
     builders = {'blocks': IsometricBlock, 'bundles': SignalBundle, 'radial': RadialInstrument}
-    parts = [builders[kind](**params) for kind, rows in scene['components'].items() for params in rows]
-    if name == "isometric":
-        inset = runpy.run_path(str(Path(__file__).with_name("projected-equipment.py")))
-        parts.append(inset["projected_equipment"]())
+    components = dict(scene["components"])
+    parts = []
+    if name in ("neon", "isometric"):
+        equipment = runpy.run_path(str(Path(__file__).with_name("projected-equipment.py")))
+        components["blocks"], hardware = equipment["projected_hardware"](components["blocks"], branches=name == "neon")
+        parts.append(hardware)
+        if name == "isometric":
+            parts.append(equipment["projected_equipment"]())
+    parts.extend(builders[kind](**params) for kind, rows in components.items() for params in rows)
     return Diagram(
         nodes=[
             Node(row["id"], row["label"],

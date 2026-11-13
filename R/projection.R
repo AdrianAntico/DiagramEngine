@@ -1,16 +1,24 @@
 ProjectionParams <- function(mode="isometric",azimuth=45,elevation=35.26438968,zoom=1,distance=1000,
-                             origin=c(0,0),focus=c(0,0,0),occlusion="painter",layer=0){
+                             origin=c(0,0),focus=c(0,0,0),occlusion="painter",layer=0,layer_step=1){
  structure(list(mode=mode,azimuth=azimuth,elevation=elevation,zoom=zoom,distance=distance,
-                origin=as.list(origin),focus=as.list(focus),occlusion=occlusion,layer=layer),class="ProjectionParams")
+                origin=as.list(origin),focus=as.list(focus),occlusion=occlusion,layer=layer,layer_step=layer_step),class="ProjectionParams")
 }
 SurfaceParams <- function(id,face,rect,label="",fill="#183453",outline="#83D5FF",label_angle=0,path="",fill_opacity=1){
  structure(list(id=id,face=face,rect=as.list(rect),label=label,fill=fill,outline=outline,label_angle=label_angle,path=path,fill_opacity=fill_opacity),
            class="SurfaceParams")
 }
+InstrumentParams <- function(bay,kind,values=numeric(),domain=c(0,1),text="",color="#80E8FF"){
+ structure(list(bay=bay,kind=kind,values=as.list(values),domain=as.list(domain),text=text,color=color),
+           class="InstrumentParams")
+}
 EquipmentParams <- function(kind="compute",bays=6,face="front",bay_kinds=character(),waveform=numeric(),
-                            waveform_domain=c(0,1),bay_gap=.28,panel_fill="#203957",bay_inset=.12,recess=0){
+                            waveform_domain=c(0,1),bay_gap=.28,panel_fill="#203957",bay_inset=.12,recess=0,
+                            bay_depth=0,module_scale=c(1,1),displays=list()){
+ if(!is.list(displays)||!all(vapply(displays,inherits,logical(1),"InstrumentParams")))
+  .de_fail("displays require InstrumentParams")
  structure(list(kind=kind,bays=bays,face=face,bay_kinds=as.list(bay_kinds),waveform=as.list(waveform),
-                waveform_domain=as.list(waveform_domain),bay_gap=bay_gap,panel_fill=panel_fill,bay_inset=bay_inset,recess=recess),class="EquipmentParams")
+                waveform_domain=as.list(waveform_domain),bay_gap=bay_gap,panel_fill=panel_fill,bay_inset=bay_inset,recess=recess,
+                bay_depth=bay_depth,module_scale=as.list(module_scale),displays=lapply(displays,unclass)),class="EquipmentParams")
 }
 SpatialPart <- function(id,position=c(0,0,0),size=c(80,80,80),rotation=c(0,0,0),scale=c(1,1,1),parent=NULL,
                         label="",kind="solid",material="#466E9D",outline="#78CAED",attachments=list(),
