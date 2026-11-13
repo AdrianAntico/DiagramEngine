@@ -16,7 +16,10 @@ build <- function(name, scene) {
     part <- do.call(builders[[kind]],params)
     nodes <- c(nodes,part$nodes); edges <- c(edges,part$edges)
   }
-  if (name == "isometric") nodes <- c(nodes, projected_equipment()$nodes)
+  if (name == "isometric") {
+    projection <- projected_equipment()
+    nodes <- c(nodes, projection$nodes); edges <- c(edges, projection$edges)
+  }
   Diagram(nodes, edges, id = name, title = scene$title,
           ThemeParams = ThemeParams(mode = scene$mode, font_family = "Bahnschrift,Arial,sans-serif"),
           EditorParams = EditorParams(height = 740, grid_visible = FALSE, minimap = FALSE))

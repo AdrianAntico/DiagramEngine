@@ -60,3 +60,21 @@ def test_equipment_is_editable_and_tracks_surface_dimensions():
     assert first["rack.module-1-2"]["NodeParams"] != second["rack.module-1-2"]["NodeParams"]
     assert first["rack.indicator-3"]["NodeParams"]["parent"] == "rack"
     assert len([name for name in first if ".bay-" in name]) == 4
+
+def test_projected_route_partial_occlusion_keeps_native_endpoint_identity():
+    from diagramengine import ProjectedRoute
+    camera = ProjectionParams(azimuth=0, elevation=0)
+    solid = SpatialPart("rack", size=(100, 100, 100))
+    behind = ProjectedRoute("wire", "rack.front", "rack.back",
+                            ((-10, -50, 50), (-10, 150, 50)))
+    ahead = replace(behind, points=((110, -50, 50), (110, 150, 50)))
+    first = ProjectScene([solid], camera, routes=[behind])
+    second = ProjectScene([solid], camera, routes=[ahead])
+    intervals = lambda value: [n["metadata"]["interval"] for n in value["nodes"]
+                               if "interval" in n["metadata"]]
+    assert intervals(first) == [[0, .25], [.75, 1]]
+    assert intervals(second) == [[0, 1]]
+    doc = Diagram(first["nodes"], first["edges"])
+    result = ProjectScene([solid], camera, document=doc)
+    assert result["edges"] == doc["edges"]
+    assert intervals(result) == intervals(first)

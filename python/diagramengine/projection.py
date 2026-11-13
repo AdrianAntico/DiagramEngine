@@ -26,6 +26,17 @@ class SurfaceParams:
 
 
 @dataclass(frozen=True)
+class ProjectedRoute:
+    id: str
+    source: str
+    target: str
+    points: tuple[tuple[float, float, float], ...]
+    color: str = '#71E5FF'
+    width: float = 2
+    parent: str | None = None
+
+
+@dataclass(frozen=True)
 class EquipmentParams:
     kind: Literal['compute', 'storage', 'network', 'power'] = 'compute'
     bays: int = 6

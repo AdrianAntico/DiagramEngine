@@ -18,11 +18,17 @@ SpatialPart <- function(id,position=c(0,0,0),size=c(80,80,80),rotation=c(0,0,0),
                 parent=parent,label=label,kind=kind,material=material,outline=outline,
                 attachments=lapply(attachments,unclass),equipment=if(is.null(equipment))NULL else unclass(equipment),depth_bias=depth_bias,visibility=visibility),class="SpatialPart")
 }
-ProjectScene <- function(parts,projection=ProjectionParams(),document=NULL,node="node",timeout=60){
+ProjectedRoute <- function(id,source,target,points,color="#71E5FF",width=2,parent=NULL){
+ structure(list(id=id,source=source,target=target,points=lapply(points,as.list),color=color,width=width,parent=parent),class="ProjectedRoute")
+}
+ProjectScene <- function(parts,projection=ProjectionParams(),document=NULL,node="node",timeout=60,routes=NULL){
+ if(!is.null(routes)&&(!is.list(routes)||!all(vapply(routes,inherits,logical(1),"ProjectedRoute"))))
+  .de_fail("routes require ProjectedRoute")
  if(!is.list(parts)||!all(vapply(parts,inherits,logical(1),"SpatialPart"))||!inherits(projection,"ProjectionParams"))
   .de_fail("ProjectScene requires SpatialPart and ProjectionParams")
  request <- list(operation="projectScene",parts=lapply(parts,unclass),camera=unclass(projection),
-                 document=if(is.null(document))NULL else Open(document))
+                 document=if(is.null(document))NULL else Open(document),
+                 routes=if(is.null(routes))NULL else lapply(routes,unclass))
  result <- .de_kernel(request,node,timeout)
  if(is.null(document))result else Open(result)
 }

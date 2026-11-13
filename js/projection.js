@@ -1,4 +1,4 @@
-import {fail,newNode,validate} from './model';
+import {fail,newEdge,newNode,validate} from './model';
 
 const radians=x=>x*Math.PI/180;
 const plus=(a,b)=>a.map((v,i)=>v+b[i]);
@@ -44,9 +44,42 @@ function bounds(points){
  return [x,y,Math.max(36,Math.max(...points.map(p=>p[0]))-x),Math.max(30,Math.max(...points.map(p=>p[1]))-y)];
 }
 const shade=(hex,factor)=>'#'+hex.slice(1).match(/../g).map(v=>Math.round(Math.min(255,parseInt(v,16)*factor)).toString(16).padStart(2,'0')).join('');
-function build(items,view){
+const lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+const turn=(a,b,p)=>(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]);
+
+// Clip a projected line to one convex polygon. Depth is affine in screen
+// space for parallel cameras and reciprocal camera distance for perspective.
+function hiddenInterval(a,b,face,depth){
+ const [p,q,r]=face;
+ const area=turn(p,q,r);
+ if(Math.abs(area)<1e-8)return null;
+ let lo=0,hi=1;
+ const keep=(x,y)=>{
+  if(x<0&&y<0)return false;
+  if(x<0)lo=Math.max(lo,x/(x-y));
+  else if(y<0)hi=Math.min(hi,x/(x-y));
+  return hi-lo>1e-8;
+ };
+ const sign=Math.sign(area);
+ for(let i=0;i<face.length;i++){
+  const u=face[i],v=face[(i+1)%face.length];
+  if(!keep(sign*turn(u,v,a),sign*turn(u,v,b)))return null;
+ }
+ const surface=x=>depth(p)+(depth(q)-depth(p))*turn(p,x,r)/area+(depth(r)-depth(p))*turn(p,q,x)/area;
+ if(!keep(surface(a)-depth(a)-1e-9,surface(b)-depth(b)-1e-9))return null;
+ return [lo,hi];
+}
+function visibleIntervals(a,b,occluders,depth){
+ const spans=occluders.map(face=>hiddenInterval(a,b,face,depth)).filter(Boolean).sort((x,y)=>x[0]-y[0]);
+ const result=[];let end=0;
+ for(const [lo,hi] of spans){if(lo>end+1e-8)result.push([end,lo]);end=Math.max(end,hi);}
+ if(end<1-1e-8)result.push([end,1]);
+ return result;
+}
+
+function build(items,view,routes){
  if(!Array.isArray(items)||!items.length||items.length>120)fail('ProjectScene requires one to 120 authored parts');
- const c=camera(view),index=new Map(),world=new Map(),layers=[],groups=[];
+ const c=camera(view),index=new Map(),world=new Map(),layers=[],groups=[],occluders=[];
  for(const item of items){
   if(!item||!ident(item.id)||index.has(item.id)||!(item.parent===null||ident(item.parent))||
      !tuple(item.position,3)||!tuple(item.size,3)||item.size.some(v=>v<=0)||!tuple(item.rotation,3)||
@@ -93,6 +126,7 @@ function build(items,view){
    const active=front||a.visibility==='all';
    const depth=p.reduce((s,v)=>s+v[2],0)/4+a.depth_bias;
    visible.set(name,{world:w,depth,active});
+   if(front)occluders.push(p);
    const material=shade(a.material,.53+.47*Math.max(0,dot(normal, [.36,.45,.82])/Math.hypot(...normal)));
    polygon(prefix+'.'+name,name==='top'?a.label:'',p,{fill:material,fill_end:shade(material,.73),
     border_color:a.outline,border_width:.9,shadow:false},prefix,depth,active);
@@ -154,16 +188,47 @@ function build(items,view){
   return parent;
  }
  for(const g of byParent.values())if(g.a.parent===null)group(g);
- return output;
+ const edges=[],routeIDs=new Set();
+ if(!Array.isArray(routes)||routes.length>64)fail('Use up to 64 projected routes');
+ for(const route of routes){
+  if(!route||!ident(route.id)||routeIDs.has(route.id)||!ident(route.source)||!ident(route.target)||
+     !Array.isArray(route.points)||route.points.length<2||route.points.length>32||!route.points.every(p=>tuple(p,3))||
+     !color(route.color)||!number(route.width)||route.width<.5||route.width>15||
+     (route.parent!==null&&!index.has(route.parent)))
+   fail('Invalid projected route');
+  routeIDs.add(route.id);
+  const t=route.parent===null?p=>p:transform(route.parent);
+  const points=route.points.map(p=>c.project(t(p)));
+  const depth=p=>view.mode==='perspective'?1/(view.distance-p[2]):p[2];
+  for(let i=0;i<points.length-1;i++){
+   const a=points[i],b=points[i+1];
+   visibleIntervals(a,b,occluders,depth).forEach(([from,to],j)=>{
+    const start=lerp(a,b,from),end=lerp(a,b,to);
+    const [x,y,width,height]=bounds([start,end]);
+    const point=p=>[(p[0]-x)/width,(p[1]-y)/height].join(' ');
+    const n=newNode(route.id+'.segment-'+i+'-'+j);
+    Object.assign(n.NodeParams,{x,y,width,height,shape:'path',z_index:990,path:'M '+point(start)+' L '+point(end)});
+    Object.assign(n.NodeStyleParams,{border_color:route.color,border_width:route.width,fill_opacity:0,shadow:false});
+    n.metadata={projectedRouteSegment:route.id,interval:[from,to]};
+    output.push(n);
+   });
+  }
+  const edge=newEdge(route.id,route.source,route.target);
+  edge.EdgeParams.arrowhead='none';
+  edge.EdgeStyleParams.opacity=0;
+  edge.metadata={projectedRoute:route};
+  edges.push(edge);
+ }
+ return {nodes:output,edges};
 }
 
-export function projectScene({parts,camera: view,document=null}){
- const nodes=build(parts,view);
- if(!document)return {nodes,edges:[]};
- const doc=validate(document);
+export function projectScene({parts,camera: view,document=null,routes=null}){
+ const doc=document?validate(document):null;
+ const {nodes,edges}=build(parts,view,routes??(doc?.edges.filter(e=>e.metadata?.projectedRoute).map(e=>e.metadata.projectedRoute)||[]));
+ if(!doc)return {nodes,edges};
  const old=new Set(doc.nodes.filter(n=>n.metadata?.projectedPart&&n.NodeParams.shape==='group').map(n=>n.id));
  const generated=new Map(nodes.map(n=>[n.id,n]));
- const owned=n=>old.has(n.id)||(old.has(n.NodeParams.parent)&&n.metadata?.projectionFace===true);
+ const owned=n=>old.has(n.id)||typeof n.metadata?.projectedRouteSegment==='string'||(old.has(n.NodeParams.parent)&&n.metadata?.projectionFace===true);
  for(const n of doc.nodes){
   if(!owned(n)){
    if(generated.has(n.id))fail('Projected node collides with a native identity');
@@ -189,6 +254,15 @@ export function projectScene({parts,camera: view,document=null}){
     opacity:hidden?0:authoredOpacity};
   }
  }
+ const oldEdges=new Map(doc.edges.map(e=>[e.id,e]));
+ for(const edge of edges){
+  const oldEdge=oldEdges.get(edge.id);
+  if(!oldEdge)continue;
+  if(!oldEdge.metadata?.projectedRoute)fail('Projected route collides with a native edge identity');
+  edge.label=oldEdge.label;
+  edge.metadata={...oldEdge.metadata,...edge.metadata};
+ }
  return validate({...doc,nodes:[...doc.nodes.filter(n=>!owned(n)),...nodes],
+  edges:[...doc.edges.filter(e=>!e.metadata?.projectedRoute),...edges],
   metadata:{...doc.metadata,projectionCamera:view}});
 }

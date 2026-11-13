@@ -4,11 +4,14 @@
 \alias{SpatialPart}
 \alias{SurfaceParams}
 \alias{EquipmentParams}
+\alias{ProjectedRoute}
 \title{Project editable technical scene components}
 \description{Generate or reproject native editable nodes using the bundled Node.js kernel.}
 \usage{
 ProjectScene(parts, projection = ProjectionParams(), document = NULL,
-  node = "node", timeout = 60)
+  node = "node", timeout = 60, routes = NULL)
+ProjectedRoute(id, source, target, points, color = "#71E5FF", width = 2,
+  parent = NULL)
 ProjectionParams(mode = "isometric", azimuth = 45, elevation = 35.26438968,
   zoom = 1, distance = 1000, origin = c(0, 0), focus = c(0, 0, 0))
 SpatialPart(id, position = c(0, 0, 0), size = c(80, 80, 80),
@@ -21,6 +24,10 @@ EquipmentParams(kind = "compute", bays = 6, face = "front")
 }
 \arguments{
 \item{parts}{List of SpatialPart records.}
+\item{routes}{Optional list of ProjectedRoute records.}
+\item{source,target}{Native endpoint identities.}
+\item{points}{List of finite three-axis waypoints.}
+\item{color,width}{Visible route stroke color and width.}
 \item{projection}{Camera configuration.}
 \item{document}{Optional existing native diagram to reproject.}
 \item{node,timeout}{Bundled kernel launcher and timeout.}

@@ -1,5 +1,5 @@
 """Build an editable projected equipment inset for the isometric study."""
-from diagramengine import EquipmentParams, ProjectionParams, ProjectScene, SpatialPart, SurfaceParams
+from diagramengine import EquipmentParams, ProjectedRoute, ProjectionParams, ProjectScene, SpatialPart, SurfaceParams
 
 
 def projected_equipment():
@@ -14,4 +14,6 @@ def projected_equipment():
     case = SpatialPart("projected.cabinet", position=(10, 8, 9), size=(62, 48, 95),
                        parent=root.id, material="#426B94", equipment=EquipmentParams("network", 5),
                        attachments=faces[:1])
-    return ProjectScene([root, base, case], ProjectionParams(zoom=.76, origin=(910, 453)))
+    route = ProjectedRoute("projected.control.link", "projected.plinth.front", "projected.cabinet.front",
+                           ((70, -18, 13), (-10, -18, 35), (105, 64, 77)), color="#A8EFFF")
+    return ProjectScene([root, base, case], ProjectionParams(zoom=.76, origin=(910, 453)), routes=[route])
