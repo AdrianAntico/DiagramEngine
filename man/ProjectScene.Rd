@@ -2,6 +2,7 @@
 \alias{ProjectScene}
 \alias{ProjectionParams}
 \alias{ProjectionLightParams}
+\alias{ProjectionEmitterParams}
 \alias{SpatialPart}
 \alias{SurfaceParams}
 \alias{EquipmentParams}
@@ -20,7 +21,9 @@ SurfaceWaypoint(part, face, uv)
 ProjectionParams(mode = "isometric", azimuth = 45, elevation = 35.26438968,
   zoom = 1, distance = 1000, origin = c(0, 0), focus = c(0, 0, 0),
   occlusion = "painter", layer = 0, layer_step = 1, lighting = NULL)
-ProjectionLightParams(direction = c(0.36, 0.45, 0.82), ambient = 0.53, diffuse = 0.47)
+ProjectionLightParams(direction = c(0.36, 0.45, 0.82), ambient = 0.53,
+  diffuse = 0.47, emitters = list())
+ProjectionEmitterParams(position, radius, color = "#79E7FF", intensity = 1)
 SpatialPart(id, position = c(0, 0, 0), size = c(80, 80, 80),
   rotation = c(0, 0, 0), scale = c(1, 1, 1), parent = NULL, label = "",
   kind = "solid", material = "#466E9D", outline = "#78CAED",
@@ -48,6 +51,7 @@ InstrumentParams(bay, kind, values = numeric(), domain = c(0, 1), text = "",
 \item{displays}{List of InstrumentParams records, one per selected bay.}
 \item{bay,values,domain,text}{One-based bay index, supplied values, increasing scale and optional literal display text. Instrument kinds are gauge, counter, status and waveform.}
 \item{projection}{Camera configuration.}
+\item{emitters,radius,intensity}{Typed world-space point lights, finite radius, and strength from zero to one.}
 \item{lighting,direction,ambient,diffuse}{Optional directional illumination, nonzero world vector, and ambient and diffuse factors whose sum is at most one.}
 \item{document}{Optional existing native diagram to reproject.}
 \item{node,timeout}{Bundled kernel launcher and timeout.}

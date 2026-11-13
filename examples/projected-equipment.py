@@ -1,7 +1,7 @@
 """Build an editable projected equipment inset for the isometric study."""
 from math import cos, sin, radians
 
-from diagramengine import CircuitParams, EquipmentParams, InstrumentParams, ProjectedRoute, ProjectionLightParams, ProjectionParams, ProjectScene, SpatialPart, SurfaceParams, SurfaceWaypoint
+from diagramengine import CircuitParams, EquipmentParams, InstrumentParams, ProjectedRoute, ProjectionEmitterParams, ProjectionLightParams, ProjectionParams, ProjectScene, SpatialPart, SurfaceParams, SurfaceWaypoint
 
 
 def projected_equipment():
@@ -98,7 +98,11 @@ def projected_hardware(blocks, branches=False):
             source, target = "optic." + start, "optic." + end
             routes.append(ProjectedRoute("optic." + start + "-" + end, source, target,
                                          (points[source], points[target]), color=color, width=2.8))
+    lamps = tuple(ProjectionEmitterParams(
+        (rack.position[0] + rack.size[0] + 16, rack.position[1] + rack.size[1] / 2, rack.size[2] * .65),
+        radius=102, color=rack.outline, intensity=.72,
+    ) for rack in racks[1::4] if rack.kind == "solid")
     return decks, ProjectScene(racks, ProjectionParams(azimuth=38, elevation=31, layer=475,
                                                        layer_step=.5, occlusion="opaque",
-                                                       lighting=ProjectionLightParams((1, .35, .75), .31, .69)),
+                                                       lighting=ProjectionLightParams((1, .35, .75), .31, .69, lamps)),
                               routes=routes)

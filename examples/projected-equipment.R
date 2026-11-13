@@ -70,7 +70,10 @@ projected_hardware <- function(blocks,branches=FALSE){
                   color=spec[3],width=2.8)
   }))
  }
+ lamps <- lapply(Filter(function(rack)rack$kind=="solid",racks[seq.int(2,length(racks),by=4)]),function(rack)
+  ProjectionEmitterParams(c(rack$position[[1]]+rack$size[[1]]+16,rack$position[[2]]+rack$size[[2]]/2,
+     rack$size[[3]]*.65),radius=102,color=rack$outline,intensity=.72))
  list(decks=blocks[!hardware],projection=ProjectScene(racks,ProjectionParams(
       azimuth=38,elevation=31,layer=475,layer_step=.5,occlusion="opaque",
-      lighting=ProjectionLightParams(c(1,.35,.75),.31,.69)),routes=routes))
+      lighting=ProjectionLightParams(c(1,.35,.75),.31,.69,lamps)),routes=routes))
 }

@@ -285,3 +285,20 @@ def test_directional_light_changes_faces_and_respects_native_fill():
     assert new["rack.top"]["NodeParams"] == first["rack.top"]["NodeParams"]
     with pytest.raises(ValueError, match="ProjectionLightParams"):
         ProjectScene([rack], replace(camera, lighting=ProjectionLightParams((0, 0, 0))))
+
+
+def test_emitters_illuminate_nearby_facing_surfaces_only():
+    from diagramengine import ProjectionEmitterParams, ProjectionLightParams
+
+    near = SpatialPart("near", size=(20, 80, 80), material="#201020")
+    far = replace(near, id="far", position=(0, 300, 0))
+    camera = ProjectionParams(lighting=ProjectionLightParams(ambient=.5, diffuse=0))
+    first = ProjectScene([near, far], camera)
+    doc = Diagram(first["nodes"], first["edges"])
+    lamp = ProjectionEmitterParams((40, 40, 40), 80, "#FF4500")
+    lit = ProjectScene([near, far], replace(camera, lighting=replace(camera.lighting, emitters=(lamp,))), document=doc)
+    fills = lambda d: {n["id"]: n["NodeStyleParams"]["fill"] for n in d["nodes"]}
+    assert fills(lit)["near.front"] != fills(doc)["near.front"]
+    assert fills(lit)["near.back"] == fills(doc)["near.back"]
+    assert fills(lit)["far.front"] == fills(doc)["far.front"]
+    assert lit["metadata"]["projectionCamera"]["lighting"]["emitters"][0]["position"] == [40, 40, 40]

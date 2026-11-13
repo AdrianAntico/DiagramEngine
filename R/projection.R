@@ -1,5 +1,11 @@
-ProjectionLightParams <- function(direction=c(.36,.45,.82),ambient=.53,diffuse=.47){
- structure(list(direction=as.list(direction),ambient=ambient,diffuse=diffuse),class="ProjectionLightParams")
+ProjectionEmitterParams <- function(position,radius,color="#79E7FF",intensity=1){
+ structure(list(position=as.list(position),radius=radius,color=color,intensity=intensity),class="ProjectionEmitterParams")
+}
+ProjectionLightParams <- function(direction=c(.36,.45,.82),ambient=.53,diffuse=.47,emitters=list()){
+ if(!is.list(emitters)||!all(vapply(emitters,inherits,logical(1),"ProjectionEmitterParams")))
+  .de_fail("emitters require ProjectionEmitterParams")
+ structure(list(direction=as.list(direction),ambient=ambient,diffuse=diffuse,
+                emitters=lapply(emitters,unclass)),class="ProjectionLightParams")
 }
 ProjectionParams <- function(mode="isometric",azimuth=45,elevation=35.26438968,zoom=1,distance=1000,
                              origin=c(0,0),focus=c(0,0,0),occlusion="painter",layer=0,layer_step=1,lighting=NULL){

@@ -4,10 +4,19 @@ from typing import Literal
 
 
 @dataclass(frozen=True)
+class ProjectionEmitterParams:
+    position: tuple[float, float, float]
+    radius: float
+    color: str = '#79E7FF'
+    intensity: float = 1
+
+
+@dataclass(frozen=True)
 class ProjectionLightParams:
     direction: tuple[float, float, float] = (.36, .45, .82)
     ambient: float = .53
     diffuse: float = .47
+    emitters: tuple[ProjectionEmitterParams, ...] = ()
 
 
 @dataclass(frozen=True)

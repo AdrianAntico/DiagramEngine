@@ -137,6 +137,25 @@ function build(items,view,routes){
     !number(diffuse)||diffuse<0||diffuse>1||ambient+diffuse>1)
   fail('Invalid ProjectionLightParams');
  const light=scale(direction,1/magnitude);
+ const emitters=view.lighting?.emitters??[];
+ if(!Array.isArray(emitters)||emitters.length>24||emitters.some(e=>!e||!tuple(e.position,3)||
+    !color(e.color)||!number(e.radius)||e.radius<=0||!number(e.intensity)||e.intensity<0||e.intensity>1))
+  fail('Invalid ProjectionEmitterParams');
+ const channels=hex=>hex.slice(1).match(/../g).map(channel=>parseInt(channel,16));
+ const litMaterial=(material,center,normal)=>{
+  const facing=scale(normal,1/Math.hypot(...normal));
+  const base=ambient+diffuse*Math.max(0,dot(facing,light));
+  if(!emitters.length)return shade(material,base);
+  const result=channels(material).map(channel=>channel*base);
+  for(const source of emitters){
+   const delta=sub(source.position,center),distance=Math.hypot(...delta);
+   if(distance===0||distance>=source.radius)continue;
+   const strength=source.intensity*(1-distance/source.radius)**2*Math.max(0,dot(facing,scale(delta,1/distance)));
+   if(strength===0)continue;
+   channels(source.color).forEach((value,i)=>{result[i]+=strength*value;});
+  }
+  return '#'+result.map(value=>Math.round(Math.min(255,value)).toString(16).padStart(2,'0')).join('');
+ };
  for(const item of items){
   if(!item||!ident(item.id)||index.has(item.id)||!(item.parent===null||ident(item.parent))||
      !tuple(item.position,3)||!tuple(item.size,3)||item.size.some(v=>v<=0)||!tuple(item.rotation,3)||
@@ -207,7 +226,7 @@ function build(items,view,routes){
    const inward=sub(t(opposite.map((v,i)=>v*a.size[i])),w[0]);
    const occluder=front?{points:p,owner:prefix,extent:extent(p)}:null;
    if(occluder)occluders.push(occluder);
-   const material=shade(a.material,ambient+diffuse*Math.max(0,dot(normal,light)/Math.hypot(...normal)));
+   const material=litMaterial(a.material,center,normal);
    const layer=polygon(prefix+'.'+name,name==='top'?a.label:'',p,{fill:material,fill_end:shade(material,.73),
     border_color:a.outline,border_width:.9,shadow:false},prefix,depth,active);
    visible.set(name,{world:w,inward,depth,active,layer,occluder});
