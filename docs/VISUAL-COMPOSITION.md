@@ -75,6 +75,18 @@ diagram <- Diagram(list(Node(
 )))
 ```
 
+## Add reusable technical surfaces
+
+`NodeStyleParams(pattern_path=..., pattern_size=..., pattern_color=..., pattern_opacity=...)` repeats a normalized M/L/C/Z stroke motif inside the node shape. Pattern tiles use diagram pixels. `mask_path` defines a white vector aperture over the painted surface. Existing `clip_path` also applies. Labels and ports remain independent. Pattern and mask render in HTML, SVG, and PDF. Editable PowerPoint keeps the native geometry and records the exact pattern and mask in the companion.
+
+`stroke_end` supplies the second stroke color. Node gradients run across the local box diagonal. Edge gradients run from source to target. Arrowheads retain the base color. Native PowerPoint uses its own editable line-gradient orientation.
+
+`glow_color` and `glow_radius` specify the near glow. `halo_color` and `halo_radius` add a broad pass. Node directional shadow uses `shadow_x`, `shadow_y`, `shadow_radius`, and `shadow_color`. Browser and SVG apply these through a shared filter stack. PowerPoint renders one native glow with the directional shadow and stores the full stack in the companion.
+
+Use `IsometricBlock(..., detail="equipment")` for projected bezels, vent banks, status marks, and lid details. These are independently editable compound paths with stable IDs. The R spelling is the same. The existing `slots` setting adds separate slot shapes when desired.
+
+The original reference board and lossless crops are [preserved here](visual-references/README.md). [Reproduce the comparison](../tools/compare_reference_studies.py) from prior and current Chrome captures.
+
 ## Build editable instruments, racks, and cable bundles
 
 The builders in this section use the bundled DiagramEngine kernel and require Node.js 18 or later. They return ordinary `nodes` and `edges` lists for `Diagram()`. Generated elements can be edited, regrouped or deleted independently. Use different prefixes for distinct components.

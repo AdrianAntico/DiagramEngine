@@ -41,6 +41,18 @@ class NodeStyleParams:
     glow_radius: float = 0
     fill_kind: Literal["linear", "radial"] = "linear"
     fill_stops: tuple[tuple[float, str, float], ...] | list[tuple[float, str, float] | list] = ()
+    pattern_path: str = ''
+    pattern_size: float = 12
+    pattern_color: str | None = None
+    pattern_opacity: float = 0.35
+    mask_path: str = ''
+    halo_color: str | None = None
+    halo_radius: float = 0
+    shadow_x: float = 0
+    shadow_y: float = 0
+    shadow_radius: float = 0
+    shadow_color: str | None = None
+    stroke_end: str | None = None
 
 @dataclass(frozen=True)
 class EdgeParams:
@@ -66,6 +78,9 @@ class EdgeStyleParams:
     opacity: float = 1
     glow_color: str | None = None
     glow_radius: float = 0
+    halo_color: str | None = None
+    halo_radius: float = 0
+    stroke_end: str | None = None
 
 @dataclass(frozen=True)
 class ImageParams:

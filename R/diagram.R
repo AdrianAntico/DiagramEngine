@@ -198,7 +198,7 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
  })
  for(collection in c("nodes","edges")){
   name <- if(collection=="nodes")"NodeStyleParams" else "EdgeStyleParams"
-  keys <- if(collection=="nodes")c("fill_end","fill_middle","fill_middle_position","fill_angle","fill_opacity","fill_end_opacity","glow_color","glow_radius","fill_kind","fill_stops") else c("glow_color","glow_radius")
+  keys <- if(collection=="nodes")c("fill_end","fill_middle","fill_middle_position","fill_angle","fill_opacity","fill_end_opacity","glow_color","glow_radius","fill_kind","fill_stops","pattern_path","pattern_size","pattern_color","pattern_opacity","mask_path","halo_color","halo_radius","shadow_x","shadow_y","shadow_radius","shadow_color","stroke_end") else c("glow_color","glow_radius","halo_color","halo_radius","stroke_end")
   specs <- .de_schema()$params[[name]]
   d[[collection]] <- lapply(d[[collection]],function(item){
    record <- item[[name]]

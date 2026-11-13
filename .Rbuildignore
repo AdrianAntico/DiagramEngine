@@ -12,3 +12,4 @@
 ^tests/__pycache__$
 ^[.]gitattributes$
 ^[.]git$
+^docs/visual-references$

@@ -31,12 +31,25 @@ def _node_fill(style, fallback):
     return f'<a:gradFill rotWithShape="1"><a:gsLst>{colors}</a:gsLst>{geometry}</a:gradFill>'
 
 def _effects(style,shadow=False):
-    glow,radius=style['glow_color'],style['glow_radius']
+    glow=style['glow_color'] or style['halo_color']
+    radius=style['glow_radius'] if style['glow_color'] else style['halo_radius']
+    effects=''
     if glow and radius:
-        return '<a:effectLst><a:glow rad="'+_emu(radius)+'">'+_color(glow,style['opacity'])+'</a:glow></a:effectLst>'
-    if shadow:
-        return '<a:effectLst><a:outerShdw blurRad="38100" dist="19050" dir="5400000" algn="ctr" rotWithShape="0">'+_color('#000000',.12*style['opacity'])+'</a:outerShdw></a:effectLst>'
-    return ''
+        effects+='<a:glow rad="'+_emu(radius)+'">'+_color(glow,style['opacity'])+'</a:glow>'
+    custom=style.get('shadow_color') and style.get('shadow_radius')
+    if custom or (shadow and not effects):
+        x,y=(style['shadow_x'],style['shadow_y']) if custom else (0,2)
+        direction=round(math.degrees(math.atan2(y,x))%360*60000)%21600000
+        effects+=f'<a:outerShdw blurRad="{_emu(style["shadow_radius"] if custom else 4)}" dist="{_emu(math.hypot(x,y))}" dir="{direction}" algn="ctr" rotWithShape="0">'+_color(style['shadow_color'] if custom else '#000000',(.48 if custom else .12)*style['opacity'])+'</a:outerShdw>'
+    return '<a:effectLst>'+effects+'</a:effectLst>' if effects else ''
+
+def _stroke(first,last,opacity):
+    if not last:
+        return _fill(first,opacity)
+    return ('<a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0">'+_color(first,opacity)+
+            '</a:gs><a:gs pos="100000">'+_color(last,opacity)+
+            '</a:gs></a:gsLst><a:lin ang="2700000" scaled="1"/></a:gradFill>')
+
 
 def _fill(c,opacity=1):return '<a:solidFill>'+_color(c,opacity)+'</a:solidFill>'
 def _font(value):return (value or 'Arial').split(',')[0].strip().strip("'\"")
@@ -209,7 +222,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         geom={'roundrect':'roundRect','rectangle':'rect','ellipse':'ellipse','diamond':'diamond','document':'flowChartDocument','database':'can','terminator':'flowChartTerminator','input-output':'flowChartInputOutput','subprocess':'flowChartPredefinedProcess','internal-storage':'flowChartInternalStorage','preparation':'flowChartPreparation','off-page':'flowChartOffpageConnector','cloud':'cloud','manual-input':'flowChartManualInput','manual-operation':'flowChartManualOperation','note':'foldedCorner','group':'rect','image':'rect','polygon':'rect','sector':'rect','path':'rect'}[g['shape']]
         adjust='<a:avLst><a:gd name="adj" fmla="val '+str(round(min(.5,s['radius']/min(g['width'],g['height']))*100000))+'"/></a:avLst>' if g['shape']=='roundrect' else '<a:avLst/>'
         geometry=_polygon_geometry(g['vertices']) if g['shape']=='polygon' else _polygon_geometry([],g) if g['shape']=='sector' else _polygon_geometry([],path=g['path']) if g['shape']=='path' else '<a:prstGeom prst="'+geom+'">'+adjust+'</a:prstGeom>'
-        props=_xfrm(x,y,g['width'],g['height'])+geometry+_node_fill(s,theme['node'])+'<a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['border_style']]+'"/></a:ln>'
+        props=_xfrm(x,y,g['width'],g['height'])+geometry+_node_fill(s,theme['node'])+'<a:ln w="'+_emu(s['border_width'])+'">'+_stroke(s['border_color'] or theme['accent'],s['stroke_end'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['border_style']]+'"/></a:ln>'
         props+=_effects(s,s['shadow'])
         src=n['ImageParams']['src']
         backing=(s['fill'] or theme['node']) if src and g['shape']=='image' else None
@@ -407,7 +420,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         if route:
             preset,values,_,_=route
             adjust='<a:avLst>'+''.join(f'<a:gd name="adj{i}" fmla="val {round(value)}"/>' for i,value in enumerate(values,1))+'</a:avLst>'
-        props=transform+'<a:prstGeom prst="'+preset+'">'+adjust+'</a:prstGeom><a:ln w="'+_emu(s['width'])+'">'+_fill(s['color'] or theme['accent'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['dash']]+'"/>'+markers+'</a:ln>'+_effects(s)
+        props=transform+'<a:prstGeom prst="'+preset+'">'+adjust+'</a:prstGeom><a:ln w="'+_emu(s['width'])+'">'+_stroke(s['color'] or theme['accent'],s['stroke_end'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['dash']]+'"/>'+markers+'</a:ln>'+_effects(s)
         result='<p:cxnSp>'+nv+'<p:spPr>'+props+'</p:spPr></p:cxnSp>'
         if e['label']:
             lx,ly,lw,lh=captions[_key(e['id'])]

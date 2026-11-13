@@ -226,6 +226,70 @@
       "fill_stops": {
         "type": "stops",
         "default": []
+      },
+      "pattern_path": {
+        "type": "vector",
+        "default": ""
+      },
+      "pattern_size": {
+        "type": "number",
+        "default": 12,
+        "min": 2,
+        "max": 200
+      },
+      "pattern_color": {
+        "type": "color",
+        "default": null,
+        "nullable": true
+      },
+      "pattern_opacity": {
+        "type": "number",
+        "default": 0.35,
+        "min": 0,
+        "max": 1
+      },
+      "mask_path": {
+        "type": "vector",
+        "default": ""
+      },
+      "halo_color": {
+        "type": "color",
+        "default": null,
+        "nullable": true
+      },
+      "halo_radius": {
+        "type": "number",
+        "default": 0,
+        "min": 0,
+        "max": 60
+      },
+      "shadow_x": {
+        "type": "number",
+        "default": 0,
+        "min": -50,
+        "max": 50
+      },
+      "shadow_y": {
+        "type": "number",
+        "default": 0,
+        "min": -50,
+        "max": 50
+      },
+      "shadow_radius": {
+        "type": "number",
+        "default": 0,
+        "min": 0,
+        "max": 60
+      },
+      "shadow_color": {
+        "type": "color",
+        "default": null,
+        "nullable": true
+      },
+      "stroke_end": {
+        "type": "color",
+        "default": null,
+        "nullable": true
       }
     },
     "EdgeParams": {
@@ -346,6 +410,22 @@
         "default": 0,
         "min": 0,
         "max": 28
+      },
+      "halo_color": {
+        "type": "color",
+        "default": null,
+        "nullable": true
+      },
+      "halo_radius": {
+        "type": "number",
+        "default": 0,
+        "min": 0,
+        "max": 60
+      },
+      "stroke_end": {
+        "type": "color",
+        "default": null,
+        "nullable": true
       }
     },
     "ImageParams": {

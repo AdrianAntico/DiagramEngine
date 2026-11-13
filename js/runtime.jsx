@@ -103,8 +103,31 @@ async function png(doc){if(doc.nodes.some(n=>n.ImageParams.src.startsWith('https
 
 
 
-const Shape=({g,s,t,paint})=>{const gradient=gradientPaint(s),Gradient=gradient?.tag,glow=glowStyle(s);const clipId=paint+'-clip';const attrs={fill:gradient?`url(#${paint})`:s.fill||t.node,fillOpacity:gradient?1:s.fill_opacity,stroke:s.border_color||t.accent,strokeWidth:s.border_width,clipPath:g.clip_path?`url(#${clipId})`:undefined,strokeDasharray:s.border_style==='dashed'?'7 5':s.border_style==='dotted'?'2 4':undefined};const stencil=stencilPaths(g,s.border_width/2);return <svg className="de-node-shape" viewBox={`0 0 ${g.width} ${g.height}`} preserveAspectRatio="none" aria-hidden="true" style={{filter:glow}}>
- {(Gradient||g.clip_path)&&<defs>{g.clip_path&&<clipPath id={clipId}><path d={scaleVector(g.clip_path,g.width,g.height)}/></clipPath>}{Gradient&&<Gradient id={paint} {...gradient.attrs}>{fillStops(s,t.node).map(([offset,color,alpha])=><stop key={offset} offset={offset} stopColor={color} stopOpacity={alpha}/>)}</Gradient>}</defs>}{stencil?<><path data-stencil={g.shape} d={stencil.body} {...attrs} style={['sector','path'].includes(g.shape)?{pointerEvents:!gradient&&s.fill_opacity===0?'visibleStroke':'visiblePainted'}:undefined}/>{stencil.detail&&<path d={stencil.detail} {...attrs} fill="none"/>}</>:g.shape==='ellipse'?<ellipse cx={g.width/2} cy={g.height/2} rx={g.width/2-s.border_width/2} ry={g.height/2-s.border_width/2} {...attrs}/>:g.shape==='diamond'?<polygon points={`${g.width/2},1 ${g.width-1},${g.height/2} ${g.width/2},${g.height-1} 1,${g.height/2}`} {...attrs}/>:<rect x={s.border_width/2} y={s.border_width/2} width={g.width-s.border_width} height={g.height-s.border_width} rx={g.shape==='roundrect'?s.radius:g.shape==='note'?Math.min(s.radius,3):0} {...attrs}/>}</svg>;};
+const Shape=({g,s,t,paint})=>{
+ const gradient=gradientPaint(s),Gradient=gradient?.tag,glow=glowStyle(s),stencil=stencilPaths(g,s.border_width/2);
+ const geometry=stencil?['path',{d:stencil.body,'data-stencil':g.shape}]:g.shape==='ellipse'?
+  ['ellipse',{cx:g.width/2,cy:g.height/2,rx:Math.max(0,g.width/2-s.border_width/2),ry:Math.max(0,g.height/2-s.border_width/2)}]:g.shape==='diamond'?
+  ['polygon',{points:`${g.width/2},1 ${g.width-1},${g.height/2} ${g.width/2},${g.height-1} 1,${g.height/2}`}]:
+  ['rect',{x:s.border_width/2,y:s.border_width/2,width:Math.max(0,g.width-s.border_width),height:Math.max(0,g.height-s.border_width),rx:g.shape==='roundrect'?s.radius:g.shape==='note'?Math.min(s.radius,3):0}];
+ const [Tag,shape]=geometry,clipId=paint+'-clip',pattern=s.pattern_path&&s.pattern_opacity>0;
+ const attrs={fill:gradient?`url(#${paint})`:s.fill||t.node,fillOpacity:gradient?1:s.fill_opacity,
+  stroke:s.stroke_end?`url(#${paint}-stroke)`:s.border_color||t.accent,strokeWidth:s.border_width,
+  strokeDasharray:s.border_style==='dashed'?'7 5':s.border_style==='dotted'?'2 4':undefined};
+ return <svg className="de-node-shape" viewBox={` 0 0 ${g.width} ${g.height}`} preserveAspectRatio="none" aria-hidden="true" style={{filter:glow}}>
+  {(Gradient||g.clip_path||pattern||s.mask_path||s.stroke_end)&&<defs>
+   {g.clip_path&&<clipPath id={clipId}><path d={scaleVector(g.clip_path,g.width,g.height)}/></clipPath>}
+   {Gradient&&<Gradient id={paint} {...gradient.attrs}>{fillStops(s,t.node).map(([offset,color,alpha])=><stop key={offset} offset={offset} stopColor={color} stopOpacity={alpha}/>)}</Gradient>}
+   {pattern&&<pattern id={paint+'-pattern'} patternUnits="userSpaceOnUse" width={s.pattern_size} height={s.pattern_size}><path d={scaleVector(s.pattern_path,s.pattern_size,s.pattern_size)} fill="none" stroke={s.pattern_color||t.accent} strokeWidth=".75" opacity={s.pattern_opacity}/></pattern>}
+   {s.mask_path&&<mask id={paint+'-mask'} maskUnits="userSpaceOnUse" x="0" y="0" width={g.width} height={g.height}><path d={scaleVector(s.mask_path,g.width,g.height)} fill="white"/></mask>}
+   {s.stroke_end&&<linearGradient id={paint+'-stroke'} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={g.width} y2={g.height}><stop offset="0" stopColor={s.border_color||t.accent}/><stop offset="1" stopColor={s.stroke_end}/></linearGradient>}
+  </defs>}
+  <g clipPath={g.clip_path?`url(#${clipId})`:undefined} mask={s.mask_path?`url(#${paint}-mask)`:undefined}>
+   <Tag {...shape} {...attrs} style={['sector','path'].includes(g.shape)?{pointerEvents:!gradient&&s.fill_opacity===0?'visibleStroke':'visiblePainted'}:undefined}/>
+   {stencil?.detail&&<path d={stencil.detail} {...attrs} fill="none"/>}
+   {pattern&&<Tag {...shape} data-stencil={undefined} fill={`url(#${paint}-pattern)`} stroke="none" pointerEvents="none"/>}
+  </g>
+ </svg>;
+};
 
 function PaletteStencil({shape}){
  const {body,detail}=stencilPaths({shape,width:36,height:22,vertices:starterVertices},2);
@@ -325,7 +348,7 @@ function DiagramEdge(props){
  if(e.source!==projected.source||e.target!==projected.target||
     p.source_port!==projected.EdgeParams.source_port||p.target_port!==projected.EdgeParams.target_port||
     (p.routing==='orthogonal'&&routing&&(!routing.rectById.has(props.source)||!routing.rectById.has(props.target))))return null;
- const t=props.data.theme,s=e.EdgeStyleParams,color=s.color||t.accent,[path,x,y]=edgePath(preview,{x:props.sourceX,y:props.sourceY,position:props.sourcePosition},{x:props.targetX,y:props.targetY,position:props.targetPosition},props.source===props.target,routing),shared=p.arrowhead===schema.params.EdgeParams.arrowhead.default&&p.arrow_size===schema.params.EdgeParams.arrow_size.default&&color===t.accent,usesMarker=p.direction!=='undirected'&&p.arrowhead!=='none',id=shared?props.data.scope+'-default-arrow':props.data.scope+'-edge-'+Array.from(key(e.id),c=>c.codePointAt(0).toString(16)).join('-'),marker='url(#'+id+')';return <><title id={props.data.scope+'-edge-name-'+props.id}>{e.label||('Connection from '+nodeIdentity(e.source)+' to '+nodeIdentity(e.target))}</title>{usesMarker&&!shared&&<defs><Marker id={id} shape={p.arrowhead} color={color} size={p.arrow_size}/></defs>}<BaseEdge id={props.id} path={path} markerStart={p.direction==='bidirectional'&&p.arrowhead!=='none'?marker:undefined} markerEnd={p.direction!=='undirected'&&p.arrowhead!=='none'?marker:undefined} style={{stroke:color,strokeWidth:s.width,filter:glowStyle(s),strokeDasharray:s.dash==='dashed'?'7 5':s.dash==='dotted'?'2 4':undefined,opacity:s.opacity}} interactionWidth={20}/>{pins&&<EdgeLabelRenderer>{preview.EdgeParams.waypoints.map((point,i)=><WaypointHandle key={i}
+ const t=props.data.theme,s=e.EdgeStyleParams,color=s.color||t.accent,[path,x,y]=edgePath(preview,{x:props.sourceX,y:props.sourceY,position:props.sourcePosition},{x:props.targetX,y:props.targetY,position:props.targetPosition},props.source===props.target,routing),shared=p.arrowhead===schema.params.EdgeParams.arrowhead.default&&p.arrow_size===schema.params.EdgeParams.arrow_size.default&&color===t.accent,usesMarker=p.direction!=='undirected'&&p.arrowhead!=='none',id=shared?props.data.scope+'-default-arrow':props.data.scope+'-edge-'+Array.from(key(e.id),c=>c.codePointAt(0).toString(16)).join('-'),marker='url(#'+id+')',stroke=props.data.scope+'-gradient-'+props.id;return <><title id={props.data.scope+'-edge-name-'+props.id}>{e.label||('Connection from '+nodeIdentity(e.source)+' to '+nodeIdentity(e.target))}</title>{s.stroke_end&&<defs><linearGradient id={stroke} gradientUnits="userSpaceOnUse" x1={props.sourceX} y1={props.sourceY} x2={props.sourceX===props.targetX&&props.sourceY===props.targetY?props.targetX+1:props.targetX} y2={props.targetY}><stop offset="0" stopColor={color}/><stop offset="1" stopColor={s.stroke_end}/></linearGradient></defs>}{usesMarker&&!shared&&<defs><Marker id={id} shape={p.arrowhead} color={color} size={p.arrow_size}/></defs>}<BaseEdge id={props.id} path={path} markerStart={p.direction==='bidirectional'&&p.arrowhead!=='none'?marker:undefined} markerEnd={p.direction!=='undirected'&&p.arrowhead!=='none'?marker:undefined} style={{stroke:s.stroke_end?'url(#'+stroke+')':color,strokeWidth:s.width,filter:glowStyle(s),strokeDasharray:s.dash==='dashed'?'7 5':s.dash==='dotted'?'2 4':undefined,opacity:s.opacity}} interactionWidth={20}/>{pins&&<EdgeLabelRenderer>{preview.EdgeParams.waypoints.map((point,i)=><WaypointHandle key={i}
   index={i} point={point} data={props.data} focus={focus===i}
   onDraft={value=>setDraft(value?{base:p,index:i,point:value}:null)}
   onChange={(value,revision)=>{setFocus(null);props.data.setWaypoints(e,p.waypoints.map((v,j)=>i===j?value:v),revision);}}

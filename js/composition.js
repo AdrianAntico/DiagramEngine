@@ -33,10 +33,10 @@ export function radialInstrument({id,x,y,diameter,segments,rings,gap,start,inner
  }
  return {nodes,edges:[]};
 }
-export function isometricBlock({id,label,x,y,width,depth,height,top,left,right,border,glow,z_index,slots}){
+export function isometricBlock({id,label,x,y,width,depth,height,top,left,right,border,glow,z_index,slots,detail='plain'}){
  if(!idPart(id)||!range(glow,0,28)||typeof label!=='string'||!range(width,72,4000)||!range(depth,36,2000)||
     !range(height,1,2000)||!Number.isInteger(slots)||!range(slots,0,12)||
-    ![top,left,right,border].every(hex))fail('Invalid isometric block dimensions, identity, or colors');
+    !['plain','equipment'].includes(detail)||![top,left,right,border].every(hex))fail('Invalid isometric block dimensions, identity, or colors');
  const sideHeight=depth/2+height,sideBox=Math.max(30,sideHeight),a=depth/2/sideBox,b=height/sideBox,c=sideHeight/sideBox;
  const face=(suffix,xx,yy,w,h,vertices,fill,z,caption='',radius=0)=>node(suffix? id+'.'+suffix:id,caption,
    {x:xx,y:yy,width:w,height:h,shape:'polygon',vertices,z_index:z},paint(fill,border,radius));
@@ -50,6 +50,29 @@ export function isometricBlock({id,label,x,y,width,depth,height,top,left,right,b
   const mark=width/2*.72,w=Math.max(36,mark),h=Math.max(30,depth*.36+thickness);
   const slope=depth*.36/h,line=thickness/h,end=mark/w;
   nodes.push(face('slot.'+(i+1),x+width*.065,y+depth*.565+start,w,h,[[0,0],[end,slope],[end,slope+line],[0,line]],border,z_index+2));
+ }
+ if(detail==='equipment'){
+  // Project a local unit-square motif onto each visible face. A motif is one
+  // editable compound path, regardless of how many grooves or lamps it has.
+  const surface=(suffix,xx,yy,w,h,project,paths,color,opacity)=>{
+   const boxW=Math.max(36,w),boxH=Math.max(30,h);
+   const point=pair=>project(...pair).map((v,i)=>Number(Math.max(0,Math.min(1,v*(i?h/boxH:w/boxW))).toFixed(8))).join(' ');
+   const path=paths.map(line=>line.map((pair,i)=>(i?'L ':'M ')+point(pair)).join(' ')).join(' ');
+   nodes.push(node(id+'.'+suffix,'',{x:xx,y:yy,width:boxW,height:boxH,shape:'path',path,z_index:z_index+3},
+    {...paint(null,color),border_width:.68,fill_opacity:0,opacity}));
+  };
+  const leftMap=(u,v)=>[u,(u*depth/2+v*height)/sideBox];
+  const rightMap=(u,v)=>[u,((1-u)*depth/2+v*height)/sideBox];
+  const topMap=(u,v)=>[(u+v)/2,(1+u-v)/2];
+  const bezel=[[.10,.09],[.90,.09],[.90,.91],[.10,.91],[.10,.09]];
+  const vents=Array.from({length:8},(_,i)=>{const u=.17+i*.085;return [[u,.18],[u,.80]];});
+  const rails=[.18,.38,.58,.78].map(v=>[[.20,v],[.79,v]]);
+  const square=k=>[[k,k],[1-k,k],[1-k,1-k],[k,1-k],[k,k]];
+  const lamps=[.22,.42,.62,.82].map(v=>[[.82,v],[.87,v]]);
+  surface('bezel',x,y+depth/2,width/2,sideBox,leftMap,[bezel,...rails],border,.62);
+  surface('lamps',x,y+depth/2,width/2,sideBox,leftMap,lamps,'#CDF8FF',.9);
+  surface('vents',x+width/2,y+depth/2,width/2,sideBox,rightMap,[bezel,...vents],border,.52);
+  surface('lid',x,y,width,depth,topMap,[square(.12),square(.25),square(.36)],border,.7);
  }
  return {nodes,edges:[]};
 }
