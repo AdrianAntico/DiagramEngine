@@ -290,7 +290,8 @@ app.whenReady().then(async () => {
           (field === "width" && Number.isInteger(ownerEdit.width) && ownerEdit.width >= 48 && ownerEdit.width <= 1200) ||
           (field === "align" && ["left", "center", "right"].includes(ownerEdit.align)));
       const plot = panel.kind === "plot" && fields.length && fields.every(field =>
-        field === "legendVisible" ? typeof ownerEdit[field] === "boolean" :
+        ["legendVisible", "titleVisible"].includes(field) ? typeof ownerEdit[field] === "boolean" :
+          field === "gridTop" ? Number.isInteger(ownerEdit.gridTop) && ownerEdit.gridTop >= 0 && ownerEdit.gridTop <= 240 :
           field === "chartTheme" ? ["studio", "nocturne", "aurora", "editorial", "copper", "ink"].includes(ownerEdit[field]) :
           field === "seriesColor" ? typeof ownerEdit.seriesColor === "string" && /^#[a-f0-9]{6}$/i.test(ownerEdit.seriesColor) :
           ["chartTitle", "xAxisLabel", "yAxisLabel"].includes(field) && valid(ownerEdit[field], 200));

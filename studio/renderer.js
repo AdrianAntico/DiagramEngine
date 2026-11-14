@@ -340,7 +340,7 @@ boardPanel.onchange = async () => {
   const hasRPlot = boardAssets.has(panel.source?.replace(/[.]html$/, ".rds")) &&
     boardAssets.has(panel.source + "/manifest.json") && boardAssets.has(panel.source + "/index.html");
   byId("board-chart-fields").hidden = panel.kind !== "plot" || !(hasArchive || hasRPlot);
-  for (const field of ["chart-theme", "chart-title", "x-axis-label", "y-axis-label", "series-color", "legend"]) {
+  for (const field of ["chart-theme", "chart-title", "chart-title-visibility", "chart-grid-top", "x-axis-label", "y-axis-label", "series-color", "legend"]) {
     byId("board-" + field).value = "";
   }
   for (const field of ["column", "header", "digits", "column-width", "column-align"]) {
@@ -410,6 +410,10 @@ byId("board-edit-form").onsubmit = async event => {
       xAxisLabel: byId("board-x-axis-label").value,
       yAxisLabel: byId("board-y-axis-label").value,
     }).filter(([, value]) => value));
+    const titleVisibility = byId("board-chart-title-visibility").value;
+    const gridTop = byId("board-chart-grid-top");
+    if (titleVisibility) chartEdit.titleVisible = titleVisibility === "show";
+    if (gridTop.value !== "") chartEdit.gridTop = gridTop.valueAsNumber;
     if (legend) chartEdit.legendVisible = legend === "show";
     const ownerEdit = Object.keys(chartEdit).length ? chartEdit :
       Object.keys(textEdit).length ? textEdit : tableEdit;

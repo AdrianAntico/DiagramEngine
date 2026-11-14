@@ -63,6 +63,9 @@
       <legend>Chart settings</legend>
       <label>Theme <select id="board-chart-theme"><option value="">Keep current</option><option value="studio">Studio</option><option value="nocturne">Nocturne</option><option value="aurora">Aurora</option><option value="editorial">Editorial</option><option value="copper">Copper</option><option value="ink">Ink</option></select></label>
       <label>Chart title <input id="board-chart-title" maxlength="200" placeholder="Keep current"></label>
+      <label>Chart title visibility <select id="board-chart-title-visibility"><option value="">Keep current</option><option value="show">Show</option><option value="hide">Hide</option></select></label>
+      <label>Space above plot (px) <input id="board-chart-grid-top" type="number" min="0" max="240" step="1" placeholder="Keep current" aria-describedby="board-chart-grid-top-hint"></label>
+      <small id="board-chart-grid-top-hint">For a chart with one Cartesian grid. Increase this when the chart heading overlaps the plot.</small>
       <label>X-axis label <input id="board-x-axis-label" maxlength="200" placeholder="Keep current"></label>
       <label>Y-axis label <input id="board-y-axis-label" maxlength="200" placeholder="Keep current"></label>
       <label>Series color <input id="board-series-color" type="text" pattern="#[0-9A-Fa-f]{6}" maxlength="7" placeholder="#267E9B" aria-describedby="board-series-color-hint"></label>

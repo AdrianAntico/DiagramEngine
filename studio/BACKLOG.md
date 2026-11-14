@@ -22,6 +22,11 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - Source `d915ecc` built successfully and passed all 15 serial Studio tests. Its built CLI passed init and validate using the previously installed Electron executable in hidden Node mode. Exact build hashes and predecessor hashes are in the external source-qualification-d915ecc receipt. The earlier portable installer and this CLI test have distinct source identities.
 - Resume from the bundled head. The external studio-bilingual-boards-20261114 evidence directory has the published-reader, reconstruction, PowerPoint, source and keyboard witnesses. Next verify the Electron board route and PowerPoint editing in a suitable environment. Continue analytical editing where the installed owner exposes a meaningful operation. Persistent table column hiding still needs an owner operation.
 
+2026-11-14, from `c94fc21` on local `main`
+
+- Git HTTPS failed noninteractively because Credential Manager has no usable credential. GitHub SSH rejected the existing identity with publickey after verification against GitHub's published host key. The GitHub connector can read private refs but has no transport for the preserved local objects. Local main was fast-forwarded without rewriting history. Preserve the bundles and resume publication once Git transport can authenticate.
+- A single-Cartesian-grid chart exposes title visibility and explicit space above the plot. The Python board's observed title bottom was 66 px and plot top 26 px. PlotEngine GridParams(top=90) moved the plot top to 90 px. The R board already cleared the title and also preserved the edit. Both installed archives retained native data and panel bindings. Evidence is under studio-completion-board. R reordered named title fields during owner reserialization; their named values matched exactly after canonical ordering.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.

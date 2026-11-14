@@ -223,9 +223,16 @@ if (!is.list(option) || is.null(option$series))
 setting <- list(chart=chart)
 if (!is.null(edit$chartTheme)) setting$theme <- PlotEngine::Theme(edit$chartTheme)
 multiple <- function(x) is.list(x) && is.null(names(x)) && length(x) > 1L
-if (!is.null(edit$chartTitle)) {
+if (!is.null(edit$chartTitle) || !is.null(edit$titleVisible)) {
   if (multiple(option$title)) stop("Use PlotEngine to edit a chart with multiple titles.", call.=FALSE)
-  setting$TitleParams <- PlotEngine::TitleParams(text=edit$chartTitle, show=TRUE)
+  title <- list(show=if (is.null(edit$titleVisible)) TRUE else edit$titleVisible)
+  if (!is.null(edit$chartTitle)) title$text <- edit$chartTitle
+  setting$TitleParams <- do.call(PlotEngine::TitleParams, title)
+}
+if (!is.null(edit$gridTop)) {
+  if (!is.list(option$grid) || !length(option$grid) || multiple(option$grid))
+    stop("Space above plot requires one existing Cartesian grid.", call.=FALSE)
+  setting$GridParams <- PlotEngine::GridParams(top=edit$gridTop)
 }
 if (!is.null(edit$legendVisible)) {
   if (multiple(option$legend)) stop("Use PlotEngine to edit a chart with multiple legends.", call.=FALSE)
@@ -295,7 +302,7 @@ if edit is not None:
     archive = directory / native
     if panel["kind"] == "plot":
         try:
-            from plotengine import (Open, Update, AxisParams, ComponentsParams, LegendParams, Theme,
+            from plotengine import (Open, Update, AxisParams, ComponentsParams, GridParams, LegendParams, Theme,
                                     TitleParams, SeriesParams, LineStyleParams, ItemStyleParams, PlotOption, Save, Export)
         except ModuleNotFoundError as error:
             if error.name != "plotengine":
@@ -308,10 +315,18 @@ if edit is not None:
         settings = {}
         if "chartTheme" in edit:
             settings["theme"] = Theme(edit["chartTheme"])
-        if "chartTitle" in edit:
+        if "chartTitle" in edit or "titleVisible" in edit:
             if isinstance(option.get("title"), list) and len(option["title"]) > 1:
                 raise ValueError("Use PlotEngine to edit a chart with multiple titles")
-            settings["TitleParams"] = TitleParams(text=edit["chartTitle"], show=True)
+            title = {"show": edit.get("titleVisible", True)}
+            if "chartTitle" in edit:
+                title["text"] = edit["chartTitle"]
+            settings["TitleParams"] = TitleParams(**title)
+        if "gridTop" in edit:
+            grid = option.get("grid")
+            if not (isinstance(grid, dict) and grid or isinstance(grid, list) and len(grid) == 1):
+                raise ValueError("Space above plot requires one existing Cartesian grid.")
+            settings["GridParams"] = GridParams(top=edit["gridTop"])
         if "legendVisible" in edit:
             if isinstance(option.get("legend"), list) and len(option["legend"]) > 1:
                 raise ValueError("Use PlotEngine to edit a chart with multiple legends")
