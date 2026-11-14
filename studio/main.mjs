@@ -335,7 +335,7 @@ app.whenReady().then(async () => {
           "document.querySelector('[data-de-composition]').diagramComposition.UpdateComponent(..." + args + ")");
         if (ownerEdit !== null) return {refreshing: true};
       } catch {
-        if (ownerEdit !== null && !viewer.isDestroyed()) {
+        if (!viewer.isDestroyed()) {
           try {
             const key = await viewer.webContents.executeJavaScript(
               "document.querySelector('[data-de-composition]').diagramComposition.Inspect().selection");
