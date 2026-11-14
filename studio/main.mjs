@@ -8,7 +8,7 @@ import {readFile, mkdir, rename, unlink} from "node:fs/promises";
 import {project, load, save, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {readPublication, servePublication} from "./analytical.mjs";
-import {arrangeBoardPanel, authoredPlot, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredPlot, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, isAuthoredComponent, readPlotOptions} from "./plot-authoring.mjs";
+import {arrangeBoardPanel, authoredPlot, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, isAuthoredComponent, readPlotOptions} from "./plot-authoring.mjs";
 import {readReference} from "./references.mjs";
 import {buildProject, requireBuildSource, exportPowerPoint, exportBoardPowerPoint, tablePanelColumns, textPanelParagraph, updateBoardPanel, runPlotAuthoring} from "./runner.mjs";
 
@@ -494,7 +494,7 @@ app.whenReady().then(async () => {
     });
     if (selected.canceled) return null;
     const folder = join(selected.filePaths[0], "plot-studio-" + randomUUID());
-    await exportAuthoredPlot(current.value.publication, id, folder);
+    await exportAuthoredComponent(current.value.publication, id, folder, false);
     return folder;
   });
   request("viewPublication", async () => {

@@ -2,7 +2,7 @@
 
 Studio is the Windows workspace for DiagramEngine. Edit a diagram visually, work in R or Python, or keep both in **Split**. Save the source, native diagram, references, and compatible visual overrides together. Export editable PowerPoint from the same project.
 
-[First project](#first-project) Â· [Reference reconstruction](#reconstruct-from-a-reference) Â· [Analytical boards](#open-an-analytical-board) Â· [Workspace and agent CLI](#workspace-and-agent-cli) Â· [Build and install](#build-the-portable-folder) Â· [Acceptance](ACCEPTANCE.md)
+[First project](#first-project) Ã‚Â· [Reference reconstruction](#reconstruct-from-a-reference) Ã‚Â· [Analytical boards](#open-an-analytical-board) Ã‚Â· [Workspace and agent CLI](#workspace-and-agent-cli) Ã‚Â· [Build and install](#build-the-portable-folder) Ã‚Â· [Acceptance](ACCEPTANCE.md)
 
 Open **DiagramEngine Studio.exe** with the other files still beside it, or run
 `install-studio.cmd` for an unsigned per-user installation under LocalAppData.
@@ -51,6 +51,11 @@ studio-cli adopt WORKSPACE native.json authored.py python --handoff=NEW_OUTPUT_D
 ```
 
 The optional `context` command reads a UTF-8 file into the same reconstruction brief that appears in Compare. Use an empty file to clear the brief.
+
+For a mixed board, the handoff also includes its owner and component manifest
+with artifact hashes. Use `studio-cli component-export WORKSPACE PANEL_ID
+NEW_DIRECTORY` to explicitly extract an authored component, its settings, and
+the accompanying source and data where available.
 
 Use **Check handoff receipt** in desktop Studio or pass `--handoff` in the CLI to
 verify a new handoff against the current project. The check refuses adoption if the

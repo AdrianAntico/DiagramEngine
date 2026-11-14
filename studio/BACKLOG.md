@@ -10,6 +10,7 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - Table Studio creates native tables with density and sorting, filtering, search and pagination. Hidden Electron verified a board containing a chart, text and table. Table presentation changes preserved the values digest, stable component ID and exact adjacent owner archives.
 - Studio-authored mixed boards now export supported native chart, table, and text slides without a separate representations file. The installed Office object model opened and saved the native deck again. The refusal path left no output for unsupported equation blocks.
 - Wide board placement now edits the existing top-level diagram anchors through numeric controls and CLI commands. Hidden Electron verified that placement stayed mounted and left all three owner archives and iframe documents intact. The compact reading order remains independent.
+- The shared agent handoff now publishes board ownership, identities, and hashes alongside the diagram brief. Explicit local component export extracts the native model and authoring inputs. A mixed-board run verified the manifest and a separate native table export, with no CSV copied by the handoff itself.
 - Next broaden inspector coverage and multi-page placement and publication. Continue improving authoring and source round trips through each engine's public contract.
 - Full parity, in-workspace authoring for every chart family, independent competitive measurements, and the existing desktop qualification gaps remain open.
 
@@ -59,7 +60,7 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - Portable packaging copies the explicit set of 12 build files. A local package witness verified byte equality and exclusion of an incidental build scratch file. Inspection of the older runtime kit found that python-pptx only resolved from the workstation user site, while PlotEngine, TableEngine, and TextEngine were absent from its isolated Python. That kit is not a closed owner-runtime release.
 
 - Linked selection is captured before fallback when either a layout edit or an owner edit forces the viewer to reopen. The mocked Electron handler verified a selected key and a cleared selection.
-- Recent projects remains keyboard accessible at 740Ã—540. Headless Chrome verified no document overflow and that cancelling Open allows immediately retrying the same item.
+- Recent projects remains keyboard accessible at 740Ãƒâ€”540. Headless Chrome verified no document overflow and that cancelling Open allows immediately retrying the same item.
 
 2026-11-14, from `ec41597`
 
@@ -125,7 +126,7 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 5. Qualify packaging and editable PowerPoint in an appropriate Windows environment. Keep exact source and artifact identities. Run Office editing acceptance and competitive workflow comparisons when they can be done without disrupting the workstation.
 
 6. Keep the modernized DiagramEngine and Studio READMEs synchronized with verified behavior. The showcase, analytical examples, reconstruction instructions and installation guide are published. Add eyewitness screenshots and compatibility claims when independent desktop and clean Windows acceptance provide their evidence.
-   - Teach the complete reference image â†’ agent reconstruction â†’ native editing â†’ R/Python source â†’ saved Studio project â†’ editable PowerPoint workflow. Cover Visual, Code, and Split modes, external-agent collaboration, persistence, and source-preserving edits.
+   - Teach the complete reference image Ã¢â€ â€™ agent reconstruction Ã¢â€ â€™ native editing Ã¢â€ â€™ R/Python source Ã¢â€ â€™ saved Studio project Ã¢â€ â€™ editable PowerPoint workflow. Cover Visual, Code, and Split modes, external-agent collaboration, persistence, and source-preserving edits.
    - Showcase boards built with PlotEngine, TableEngine, and TextEngine. Capture actual application output and identify the source used for each image. Use progressive examples for people and agents.
    - Document installation, bundled runtimes, supported environments, and limitations. Run the examples with current installed packages, check navigation and images, and publish verified documentation to private main when authenticated Git transport is available.
 

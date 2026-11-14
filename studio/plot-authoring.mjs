@@ -547,9 +547,14 @@ export async function readPlotOptions(publication, id, run) {
   }
 }
 
-export async function exportAuthoredPlot(publication, id, folder) {
-  authoredPlot(publication, id);
-  const artifacts = [".csv", ".json", ".html", ".py", ".R"].map(suffix => [id + suffix, fileIn(publication, id + suffix)]);
+export async function exportAuthoredComponent(publication, id, folder, includeSettings = true) {
+  const kind = publication?.manifest.components.find(panel => panel.id === id)?.kind;
+  if (!isAuthoredComponent(publication, id, kind))
+    throw Error("Choose a component created in Unified Studio.");
+  const suffixes = {plot: [".csv", ".json", ".html", ".py", ".R"],
+    table: [".csv", ".json", ".html"], text: [".json", ".html"]}[kind];
+  if (includeSettings) suffixes.push("-authoring.json");
+  const artifacts = suffixes.map(suffix => [id + suffix, fileIn(publication, id + suffix)]);
   await mkdir(folder);
   try {
     for (const [name, contents] of artifacts) await writeFile(join(folder, name), contents, {flag: "wx"});
