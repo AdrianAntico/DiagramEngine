@@ -36,8 +36,11 @@ The equivalent terminal commands are:
 ```powershell
 studio-cli reference WORKSPACE architecture.png
 studio-cli handoff WORKSPACE NEW_OUTPUT_DIRECTORY
-studio-cli adopt WORKSPACE native.json authored.py python
+studio-cli adopt WORKSPACE native.json authored.py python --handoff=NEW_OUTPUT_DIRECTORY/request.json
 ```
+
+The optional CLI handoff check refuses adoption if the project changed after the request
+was prepared. Review the two versions or prepare a fresh request before proceeding.
 
 ## Open an analytical board
 

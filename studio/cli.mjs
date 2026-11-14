@@ -1,13 +1,13 @@
 import {resolve, dirname} from "node:path";
-import {readFile, writeFile} from "node:fs/promises";
+import {writeFile} from "node:fs/promises";
 import {project, load, save, effective, exportProject, makeOperations, check, stringifyData, workspaceFile} from "./project.mjs";
-import {writeHandoff, adoptResult} from "./handoff.mjs";
+import {writeHandoff, adoptResult, readText} from "./handoff.mjs";
 import {readPublication} from "./analytical.mjs";
 import {readReference} from "./references.mjs";
 import {buildProject, exportPowerPoint} from "./runner.mjs";
 
 async function main() {
-  const [command, location, arg, option, extra] = process.argv.slice(2);
+  const [command, location, arg, option, extra, ...remaining] = process.argv.slice(2);
   if (!location || !["init", "inspect", "validate", "source", "reference", "publication", "handoff", "adopt", "set-label", "build", "export", "pack", "unpack"].includes(command)) {
     throw Error("Usage: studio init|inspect|validate|source|reference|publication|handoff|adopt|set-label|build|export|pack|unpack WORKSPACE [ARG]");
   }
@@ -31,7 +31,7 @@ async function main() {
     console.log("Valid Studio project");
   } else if (command === "source") {
     const language = option || value.language;
-    const source = await readFile(resolve(arg), "utf8");
+    const source = await readText(resolve(arg), 1000000);
     await save(path, {...value, language, source}, token);
   } else if (command === "reference") {
     const reference = await readReference(resolve(arg));
@@ -44,7 +44,15 @@ async function main() {
     await writeHandoff(value, resolve(arg));
   } else if (command === "adopt") {
     if (!arg) throw Error("Provide native diagram JSON");
-    await save(path, await adoptResult(value, resolve(arg), option && resolve(option), extra), token);
+    const args = [option, extra, ...remaining].filter(item => item !== undefined);
+    const receipt = args.find(item => item.startsWith("--handoff="));
+    const positional = args.filter(item => !item.startsWith("--handoff="));
+    if (args.length - positional.length > 1 || receipt === "--handoff=" ||
+        positional.length > 2 || positional.some(item => item.startsWith("--")))
+      throw Error("Use adopt WORKSPACE DIAGRAM_JSON [SOURCE_FILE [r|python]] [--handoff=REQUEST_JSON]");
+    const [source, language] = positional;
+    await save(path, await adoptResult(value, resolve(arg), source && resolve(source), language,
+      receipt && resolve(receipt.slice("--handoff=".length))), token);
   } else if (command === "set-label") {
     if (!arg || typeof option !== "string") throw Error("Provide a string node ID and label");
     const document = effective(value);

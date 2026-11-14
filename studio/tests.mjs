@@ -101,8 +101,12 @@ test("CLI handoff and adoption preserve source intent", async () => {
     assert.equal(request.current, "current.diagram.json");
     const source = join(folder, "authored.py");
     await writeFile(source, "raise Exception('Adoption must not execute source')\r\n");
-    await cli("adopt", workspace, join(handoff, request.current), source, "python");
-    assert.equal((await load(workspaceFile(workspace))).value.source, await readFile(source, "utf8"));
+    const receipt = "--handoff=" + join(handoff, "request.json");
+    await cli("adopt", workspace, join(handoff, request.current), source, "python", receipt);
+    const saved = await load(workspaceFile(workspace));
+    assert.equal(saved.value.source, await readFile(source, "utf8"));
+    await assert.rejects(cli("adopt", workspace, join(handoff, request.current), receipt), /handoff does not match/);
+    assert.equal((await load(workspaceFile(workspace))).token, saved.token);
     await cli("adopt", workspace, join(handoff, request.current));
     assert.equal((await load(workspaceFile(workspace))).value.source, "");
     await cli("set-label", workspace, "request", "Preserve visual edit");
