@@ -8,6 +8,7 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - Local agent commands now use the same PlotEngine authoring path, with installed-engine validation, stable panel IDs, and native export. The CLI verifies before replacing the project and preserves the previous bytes when an unsupported setting is refused.
 - Text Studio adds editable TextEngine headings, paragraphs, bold text, code, and equations. Hidden Electron verified a mixed chart and text board, rendered content, persisted block reorder and unchanged PlotEngine archive hash.
 - Table Studio creates native tables with density and sorting, filtering, search and pagination. Hidden Electron verified a board containing a chart, text and table. Table presentation changes preserved the values digest, stable component ID and exact adjacent owner archives.
+- Studio-authored mixed boards now export supported native chart, table, and text slides without a separate representations file. The installed Office object model opened and saved the native deck again. The refusal path left no output for unsupported equation blocks.
 - Next broaden inspector coverage and multi-page placement and publication. Continue improving authoring and source round trips through each engine's public contract.
 - Full parity, in-workspace authoring for every chart family, independent competitive measurements, and the existing desktop qualification gaps remain open.
 

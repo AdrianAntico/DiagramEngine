@@ -376,17 +376,23 @@ app.whenReady().then(async () => {
     return {reopen: false, state};
   });
   request("exportPublication", async () => {
-    const selected = await dialog.showOpenDialog(window, {
-      title: "Choose editable slide representations", properties: ["openFile"],
-      filters: [{name: "Slide representations", extensions: ["json"]}],
-    });
-    if (selected.canceled) return false;
+    const publication = current.value.publication;
+    if (!publication) throw Error("Create or import an analytical board first.");
+    let representations = null;
+    if (!publication.manifest.components.every(panel => isAuthoredComponent(publication, panel.id, panel.kind))) {
+      const answer = await dialog.showOpenDialog(window, {
+        title: "Choose editable slide representations", properties: ["openFile"],
+        filters: [{name: "Slide representations", extensions: ["json"]}],
+      });
+      if (answer.canceled) return false;
+      representations = answer.filePaths[0];
+    }
     const output = await dialog.showSaveDialog(window, {
       title: "Export editable analytical slides", defaultPath: "analytical.pptx",
       filters: [{name: "PowerPoint", extensions: ["pptx"]}],
     });
     if (output.canceled) return false;
-    await exportBoardPowerPoint(current.value.publication, output.filePath, selected.filePaths[0]);
+    await exportBoardPowerPoint(publication, output.filePath, representations);
     return true;
   });
   request("importPlotData", async expected => {

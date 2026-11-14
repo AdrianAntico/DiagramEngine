@@ -183,6 +183,17 @@ refreshes the edited panel and preserves the other frames and linked selection.
 If the viewer needs to reopen, Studio can resume the linked selection in this session.
 Filters independently set inside the edited panel can reset when that panel reloads.
 
+### Editable PowerPoint from Studio-authored components
+
+Choose **Export board slides** to publish editable native PowerPoint objects.
+For a board built in Studio, supported components use their saved native archives
+directly. The current conversion supports bar and line charts with distinct
+categories and the same category set in every series, tables up to 25 rows by 12
+columns, and plain text, headings, or code text. It refuses duplicate chart rows,
+missing values, unsupported chart families, and text blocks such as equations.
+Imported boards still take a supplied representations file. At the CLI, you can
+also pass that file explicitly for a Studio-authored board.
+
 ## Workspace and agent CLI
 
 `studio.json` contains the project version and revision, source text and language, the last native source build, and ordered visual operations. Native IDs keep their string or numeric type. Visual operations carry old and new values, allowing replay and conflict detection without rewriting handwritten source. A `.destudio` file contains the same data-only project. It can be opened directly, packed, or unpacked. It does not copy external inputs or dependencies.

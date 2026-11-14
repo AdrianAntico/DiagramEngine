@@ -278,6 +278,74 @@ def build_table(directory, key, replace_key):
     publish(root, key, replace_key, "table", title, 435, [archive, recipe, source.name])
 
 
+def slide_representations(directory):
+    import csv
+    import tableengine as te
+    import textengine as text
+    root = Path(directory)
+    panels = json.loads((root / "panels.json").read_text(encoding="utf-8"))
+    result = []
+    for panel in panels:
+        key, kind, title = panel["id"], panel["kind"], panel["title"]
+        settings = json.loads((root / (key + "-authoring.json")).read_text(encoding="utf-8"))
+        native = root / (key + ".json")
+        if kind == "plot":
+            family = settings["family"]
+            if family not in ("Lines", "Bars"):
+                raise ValueError(f"{title}: editable PowerPoint supports native bar and line charts.")
+            frame = pe.Open(native).data()
+            mapping = settings["mappings"]
+            x, y, group = mapping["x"], mapping["y"], mapping.get("group")
+            categories, categories_seen, grouped = [], set(), {}
+            columns = list(dict.fromkeys([x, y, *([group] if group else [])]))
+            for row in frame.select(columns).iter_rows(named=True):
+                label, value, group_value = row[x], row[y], row[group] if group else y
+                if (label is None or group_value is None or type(value) not in (float, int)
+                        or not math.isfinite(value)):
+                    raise ValueError(f"{title}: editable slides require supplied categories and finite values.")
+                category, series = str(label), str(group_value)
+                if category not in categories_seen:
+                    if len(categories) >= 100:
+                        raise ValueError(f"{title}: an editable slide chart supports at most 100 categories.")
+                    categories.append(category)
+                    categories_seen.add(category)
+                if series not in grouped and len(grouped) >= 12:
+                    raise ValueError(f"{title}: an editable slide chart supports at most 12 series.")
+                values = grouped.setdefault(series, {})
+                if category in values:
+                    raise ValueError(f"{title}: more than one observation per category and series. No aggregation was applied.")
+                values[category] = value
+            if any(len(series) != len(categories) for series in grouped.values()):
+                raise ValueError(f"{title}: each series needs the same supplied categories.")
+            result.append({"id": key, "kind": "bar" if family == "Bars" else "line",
+                           "categories": categories, "category_title": x, "value_title": y,
+                           "series": [{"name": name, "values": [values[label] for label in categories]}
+                                      for name, values in grouped.items()]})
+        elif kind == "table":
+            model = te.Open(native)
+            info = te.Inspect(model)
+            if info["nrow"] > 25 or info["ncol"] > 12:
+                raise ValueError(f"{title}: an editable slide table supports up to 25 rows and 12 columns.")
+            csv_path = root / (key + "-office.csv")
+            te.Export(model, csv_path, format="csv")
+            with csv_path.open(encoding="utf-8", newline="") as stream:
+                header, *rows = list(csv.reader(stream))
+            result.append({"id": key, "columns": header, "rows": rows})
+        else:
+            blocks = text.Open(native)["content"]["content"]
+            paragraphs = []
+            for block in blocks:
+                if block["type"] not in ("heading", "paragraph", "codeBlock"):
+                    raise ValueError(f"{title}: editable PowerPoint cannot convert {block['type']} to a native text block.")
+                if any(span.get("marks") and (block["type"] != "heading" or
+                       any(mark["type"] != "bold" for mark in span["marks"])) or span["type"] != "text"
+                       for span in block["content"]):
+                    raise ValueError(f"{title}: styled inline text requires an explicit slide representation.")
+                paragraphs.append("".join(span["text"] for span in block["content"]))
+            result.append({"id": key, "paragraphs": paragraphs, "bold_first": blocks[0]["type"] == "heading"})
+    print(json.dumps(result, ensure_ascii=True, allow_nan=False))
+
+
 if sys.argv[1] == "inspect":
     print(json.dumps(inspect_data(Path(sys.argv[2])), ensure_ascii=True))
 elif sys.argv[1] == "build":
@@ -286,6 +354,8 @@ elif sys.argv[1] == "text":
     build_text(sys.argv[2], sys.argv[3], sys.argv[4] == "replace")
 elif sys.argv[1] == "table":
     build_table(sys.argv[2], sys.argv[3], sys.argv[4] == "replace")
+elif sys.argv[1] == "slides":
+    slide_representations(sys.argv[2])
 elif sys.argv[1] == "option":
     print(json.dumps(pe.PlotOption(pe.Open(sys.argv[2])), ensure_ascii=True, allow_nan=False))
 `;
@@ -443,5 +513,24 @@ export async function exportAuthoredPlot(publication, id, folder) {
   } catch (error) {
     await rm(folder, {recursive: true, force: true});
     throw error;
+  }
+}
+
+
+export async function authoredSlideRepresentations(publication, run) {
+  if (!publication) throw Error("Create or import an analytical board first.");
+  const {components} = publication.manifest;
+  if (!components.every(panel => isAuthoredComponent(publication, panel.id, panel.kind)))
+    throw Error("Imported panels need an explicit slide representation file.");
+  const work = await mkdtemp(join(tmpdir(), "studio-slide-data-"));
+  try {
+    await writeFile(join(work, "panels.json"), JSON.stringify(components));
+    for (const {id} of components) {
+      for (const suffix of [".json", "-authoring.json"])
+        await writeFile(join(work, id + suffix), fileIn(publication, id + suffix));
+    }
+    return await run("slides", work);
+  } finally {
+    await rm(work, {recursive: true, force: true});
   }
 }

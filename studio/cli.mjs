@@ -120,8 +120,8 @@ async function main() {
     if (!arg || !option || extra) throw Error("Use plot-export WORKSPACE PANEL_ID NEW_DIRECTORY");
     await exportAuthoredPlot(value.publication, arg, resolve(option));
   } else if (command === "export-board") {
-    if (!arg || !option || extra) throw Error("Use export-board WORKSPACE OUTPUT_PPTX REPRESENTATIONS_JSON");
-    await exportBoardPowerPoint(value.publication, resolve(arg), resolve(option));
+    if (!arg || extra) throw Error("Use export-board WORKSPACE OUTPUT_PPTX [REPRESENTATIONS_JSON]");
+    await exportBoardPowerPoint(value.publication, resolve(arg), option ? resolve(option) : null);
   } else {
     await writeFile(resolve(arg), stringifyData(value, 2) + "\n", {flag: "wx"});
   }

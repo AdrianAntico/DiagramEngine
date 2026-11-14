@@ -5,7 +5,7 @@ import {join, basename, dirname, relative, sep} from "node:path";
 import {constants, existsSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {nativePublication, readPublication} from "./analytical.mjs";
-import {plotDriver} from "./plot-authoring.mjs";
+import {authoredSlideRepresentations, plotDriver} from "./plot-authoring.mjs";
 import {readBoundedFile} from "./read-file.mjs";
 import {effective, rebuilt, parseData, stringifyData, ViewportConflict} from "./project.mjs";
 
@@ -502,11 +502,15 @@ output.write_text(json.dumps(receipt), encoding="utf-8")`;
   }
 }
 
-export async function exportBoardPowerPoint(publication, output, representationPath) {
+export async function exportBoardPowerPoint(publication, output, representationPath = null) {
   if (!publication) throw Error("Import an analytical board first.");
   await publishPowerPoint(output, [".composition.json"], async (work, staged) => {
     const input = join(work, "composition.json");
     await writeFile(input, nativePublication(publication));
+    if (representationPath === null) {
+      representationPath = join(work, "representations.json");
+      await writeFile(representationPath, await authoredSlideRepresentations(publication, runPlotAuthoring));
+    }
     try {
       await runInterpreter("python", ["-m", "diagramengine.slides", "analytical",
         "--component", input, "--target", staged, "--representations", representationPath],
