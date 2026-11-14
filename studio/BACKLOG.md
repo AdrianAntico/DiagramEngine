@@ -87,6 +87,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - A damaged bundled runtime now refuses a missing interpreter with a reinstall message. Previously, an absent bundled Python executable caused editable export to try Python on PATH. The hidden installed CLI reproduced that fallback, then rejected it without publishing any deck or companion. Restoring the executable produced the expected native deck.
 
+- Analytical table fields now follow the native column type and linked key. The linked column exposes width and alignment while preventing changes that would break selection. Numeric formatting stays available on eligible columns, including zero decimal places. Hidden Electron reproduced the misleading enabled inputs and verified the correction. Installed TableEngine Open confirmed exact values, types and order. The readback was corrected to allow absent authored style and include TableEngine's own column identity property.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.

@@ -354,7 +354,15 @@ tableColumn.onchange = () => {
   tableDigits.placeholder = settings?.digits == null ? "Keep current" : String(settings.digits);
   tableWidth.placeholder = settings?.width == null ? "Keep current" : String(settings.width);
   tableAlign.options[0].textContent = settings?.align ? "Keep " + settings.align : "Keep current";
-  tableHeader.disabled = tableDigits.disabled = tableWidth.disabled = tableAlign.disabled = !settings;
+  const panel = boardPanels.find(item => item.id === boardPanel.value);
+  const linked = settings && panel?.key_column != null &&
+    [settings.name, settings.label].includes(panel.key_column);
+  tableHeader.disabled = !settings || linked;
+  tableDigits.disabled = !settings?.numeric || linked;
+  tableWidth.disabled = tableAlign.disabled = !settings;
+  byId("board-column-hint").textContent = linked
+    ? "This column links selections. You can change its width and alignment."
+    : settings && !settings.numeric ? "Decimal places apply to numeric columns." : "";
 };
 boardPanel.onchange = async () => {
   if (editingBoard?.stale) return;
