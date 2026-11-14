@@ -564,7 +564,12 @@ app.whenReady().then(async () => {
     const path = resolve(candidate);
     await assign(path, await load(path));
   };
-  if (!recovery) await openStartupProject();
+  let startupProblem;
+  const tryOpenStartupProject = async () => {
+    try { await openStartupProject(); }
+    catch (error) { startupProblem = "Could not open the requested project. " + error.message; }
+  };
+  if (!recovery) await tryOpenStartupProject();
   await window.loadFile(join(directory, "index.html"));
   ready = true;
   if (recoveryProblem) dialog.showErrorBox("Recovery could not be opened", recoveryProblem);
@@ -584,10 +589,10 @@ app.whenReady().then(async () => {
       }
     } else {
       await checkpoint();
-      try { await openStartupProject(); }
-      catch (error) { window.webContents.send("studio:conflict", "Could not open the requested project. " + error.message); }
+      await tryOpenStartupProject();
     }
   }
+  if (startupProblem) window.webContents.send("studio:conflict", startupProblem);
 }).catch(error => { closing = true; dialog.showErrorBox("Studio could not start", error.message); app.quit(); });
 
 app.on("window-all-closed", () => app.quit());
