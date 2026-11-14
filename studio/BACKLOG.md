@@ -26,6 +26,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- Before an owner edit closes its viewer, Studio reads the linked selection through the composition API. The new publication can resume that key on the next open without persisting browser state to the scientific board. Headless Chrome verified actual linked selection, table filtering and selection restoration after reader reload. The desktop window-close and reopen sequence still needs native Electron acceptance.
+
 - Same-workspace refreshes keep a pending reference context draft. Handoff and adoption flush the live canvas as well as source and context before using the saved Studio snapshot.
 
 - Studio startup and failed renderer loads can close without asking an unavailable editor to flush. Once the renderer is ready, normal close keeps the coordinated edit flush.

@@ -74,7 +74,9 @@ Blank fields keep the existing settings. Include the archive in the publication 
 PlotEngine in the matching Studio runtime. Use a Python JSON archive with standalone HTML,
 or an R RDS archive with the directory export and its owner manifest. Use owner APIs for multiple axes in one direction,
 multiple titles or legends, advanced table settings, and rich text. Prepare and import a new
-snapshot when an owner artifact changes. Viewer selections and filters stay in that session.
+snapshot when an owner artifact changes. When an owner edit refreshes the viewer, Studio
+can resume its last linked observation on the next open. The selection stays in the
+current Studio session. Independent owner filters remain local to the old viewer.
 
 ## Workspace and agent CLI
 

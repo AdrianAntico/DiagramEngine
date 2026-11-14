@@ -22,6 +22,7 @@ function enqueue(action) {
 const trusted = new Set();
 const trustedBoards = new Set();
 const boardIdentity = publication => publication ? JSON.stringify(publication.manifest.artifacts) : null;
+const selectionResume = new WeakMap();
 const profile = process.env.DIAGRAMENGINE_STUDIO_PROFILE;
 if (profile) app.setPath("userData", resolve(profile));
 const recoveryPath = () => join(app.getPath("userData"), "recovery.json");
@@ -297,6 +298,7 @@ app.whenReady().then(async () => {
     }
     if (ownerEdit === null && title === panel.title && height === panel.height) return {unchanged: true};
     const next = await updateBoardPanel(publication, id, {title, height}, ownerEdit);
+    if (selectionResume.has(publication)) selectionResume.set(next, selectionResume.get(publication));
     current.value = {...current.value, publication: next};
     if (trustedBoards.has(boardIdentity(publication))) trustedBoards.add(boardIdentity(next));
     changed = true;
@@ -305,7 +307,15 @@ app.whenReady().then(async () => {
     const viewer = analyticalWindow;
     if (viewer && !viewer.isDestroyed()) {
       if (ownerEdit !== null) {
-        viewer.close();
+        try {
+          const key = await viewer.webContents.executeJavaScript(
+            "document.querySelector('[data-de-composition]').diagramComposition.Inspect().selection");
+          if (key === null || (typeof key === "string" && key.length <= 100000))
+            selectionResume.set(next, key);
+        } catch {
+          // The viewer may be closing. The authored initial selection still applies on reopen.
+        }
+        if (!viewer.isDestroyed()) viewer.close();
         return {reopen: true};
       }
       const args = JSON.stringify([id, {title, height}]);
@@ -364,6 +374,21 @@ app.whenReady().then(async () => {
     viewer.on("closed", () => { analyticalWindow = undefined; publication.close(); });
     try { await viewer.loadURL(publication.entry); }
     catch (error) { if (!viewer.isDestroyed()) viewer.close(); throw error; }
+    if (selectionResume.has(snapshot)) {
+      const key = JSON.stringify(selectionResume.get(snapshot));
+      try {
+        // The composition schedules initial selection before the window load completes.
+        await viewer.webContents.executeJavaScript(`new Promise((resolve, reject) => requestAnimationFrame(() => {
+          try {
+            document.querySelector('[data-de-composition]').diagramComposition.Select(${key});
+            resolve();
+          } catch (error) { reject(error); }
+        }))`);
+        selectionResume.delete(snapshot);
+      } catch {
+        window.webContents.send("studio:conflict", "Board opened, but the previous selection could not be restored.");
+      }
+    }
   });
   request("referenceContext", async (context, expected) => {
     if (expected !== current.token) throw Error("Project changed before the context edit");
