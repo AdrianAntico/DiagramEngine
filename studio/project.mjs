@@ -198,7 +198,10 @@ export async function recoveryTarget(recovery) {
   const {file, token: expected} = recovery;
   if (typeof file !== "string" || !/^[a-f0-9]{64}$/.test(expected ?? "")) return null;
   try {
-    return (await load(file)).token === expected ? {file, token: expected} : null;
+    // The recovery snapshot was already validated. The saved file only has to
+    // match the exact bytes originally opened, just as it does before Save.
+    const actual = token(await readBoundedFile(file, maxProjectBytes, "Project"));
+    return actual === expected ? {file, token: expected} : null;
   } catch {
     return null;
   }
