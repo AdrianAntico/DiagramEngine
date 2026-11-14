@@ -15,7 +15,9 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - Board creation and actions share keyboard-operable menus. Recent board edits can be undone or redone independently of diagram and source edits, with bounded in-session history. The hidden desktop viewer verified exact Undo and Redo across saves. A history step may reopen the board reader.
 - Panel order and removal now use the native composition across desktop and CLI. Reorder changes the narrow reading order without moving wide anchors, and removal of a Studio-authored panel keeps other owner archives intact. Undo reopens the native board snapshot.
 - Plot Studio adds typed grouped displays, Cartesian-axis settings and family-specific line, mark and fill styling. Installed owner APIs verified the faceted option, bilingual source export and safe refusal without a grouping column.
-- Next broaden inspector coverage and multi-page placement and publication. Continue improving authoring and source round trips through each engine's public contract.
+- Next allow chart, table and text authoring in the workspace without a separate preview window. Extend table column and text typography authoring through the owner APIs, and design multi-page boards using native document operations.
+- Broaden shared history beyond in-session board edits and qualify native multi-panel interaction and exports. Preserve linked selection on imported boards and require explicit observation bindings for new links.
+- Verify diagnostics and rendered output on a clean Windows environment and through direct assistive technology and Microsoft PowerPoint when an appropriate test machine is available.
 - Full parity, in-workspace authoring for every chart family, independent competitive measurements, and the existing desktop qualification gaps remain open.
 
 ## Engineering journal

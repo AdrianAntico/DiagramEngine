@@ -202,7 +202,8 @@ Filters independently set inside the edited panel can reset when that panel relo
 In **Edit board**, choose **Wide board placement** to position and size a
 top-level panel with explicit X, Y, width, and height. The owner chart, table, or
 text stays mounted while the native diagram anchor changes. At narrow widths,
-the board still uses its stacked order and the separate stacked-height setting.
+the board still uses its stacked order and the separate stacked-height setting. Wide layouts also
+stack if the authored anchors exceed the available canvas.
 
 The CLI offers `board-position WORKSPACE PANEL_ID` and
 `board-place WORKSPACE PANEL_ID GEOMETRY_JSON`. Supply `x`, `y`, `width`, and
@@ -210,9 +211,9 @@ The CLI offers `board-position WORKSPACE PANEL_ID` and
 
 ### Editable PowerPoint from Studio-authored components
 
-Choose **Export board slides** to publish editable native PowerPoint objects.
+Choose **Board actions** → **Export board slides** to publish editable native PowerPoint objects.
 For a board built in Studio, supported components use their saved native archives
-directly. The current conversion supports bar and line charts with distinct
+directly. The current conversion supports single-view bar and line charts with distinct
 categories and the same category set in every series, tables up to 25 rows by 12
 columns, and plain text, headings, or code text. It refuses duplicate chart rows,
 missing values, unsupported chart families, and text blocks such as equations.
@@ -289,4 +290,4 @@ The desktop renderer runs in Electron's sandbox with context isolation and no No
 
 ## Current scope
 
-Press Tab on launch to reach **Skip to workspace**. The CodeMirror editor provides Python and R highlighting, line numbers, search, bracket matching, and indentation. Build diagnostics appear in the status area. Use **Export board slides** with a JSON array of the explicit editable slide representations produced by the DiagramEngine package. The exporter uses the imported native composition and the existing Office writer. Choose a new output name on a filesystem that supports hard links, such as NTFS. Studio stages both the deck and its composition companion beside the destination and checks for existing files before publishing. The main **Export** action exports the editable diagram with its native diagram and slide mapping companions. Both PowerPoint export paths use the same staged publication. The portable build is an unsigned directory distribution. A signed installer, a clean-machine deployment check, independent reconstruction, and screen-reader acceptance are pending. Unlisted owner files, external source inputs, and package dependencies still travel separately.
+Press Tab on launch to reach **Skip to workspace**. The CodeMirror editor provides Python and R highlighting, line numbers, search, bracket matching, and indentation. Build diagnostics appear in the status area. For imported boards, supply the editable slide representations produced by DiagramEngine. The exporter uses the native composition and the existing Office writer. Choose a new output name on a filesystem that supports hard links, such as NTFS. Studio stages both the deck and its composition companion beside the destination and checks for existing files before publishing. The main **Export** action exports the editable diagram with its native diagram and slide mapping companions. Both PowerPoint export paths use the same staged publication. The portable build is an unsigned directory distribution. A signed installer, a clean-machine deployment check, independent reconstruction, and screen-reader acceptance are pending. Unlisted owner files, external source inputs, and package dependencies still travel separately.

@@ -24,11 +24,18 @@ This controlled reconstruction uses native nodes, a group, and attached connecto
 
 ### Analytical boards
 
+In Unified Studio, choose **Add to board** to create PlotEngine charts, TableEngine
+tables, and TextEngine notes in one project. Arrange panels for desktop, set
+a separate reading order for narrow windows, and undo recent board edits. Use
+the component inspector to make changes after reopening the saved project.
+
+![Unified Studio capacity review with an editable area chart, table, and notes](docs/images/unified-studio-board.png)
+
 Compose a diagram with PlotEngine charts, TableEngine grids, and TextEngine notes. Choose a declared observation to link the diagram and its analytical panels. Make supported panel edits through the owning package and save the board in the Studio project.
 
 ![Analytical reader with a native PlotEngine chart, TableEngine observations, and TextEngine notes](docs/images/studio-analytical-board.png)
 
-Build the board in [R](examples/analytical-board.R) or [Python](examples/analytical-board.py), then run the corresponding [publication example](docs/ANALYTICAL-COMPOSITION.md#publication-and-editable-slides). **Export board slides** uses supplied chart, table, and text representations to create editable PowerPoint objects.
+Build the board in [R](examples/analytical-board.R) or [Python](examples/analytical-board.py), then run the corresponding [publication example](docs/ANALYTICAL-COMPOSITION.md#publication-and-editable-slides). **Export board slides** creates editable PowerPoint objects from supported Studio-authored panels. Use explicit editable representations to publish imported boards.
 
 [Install or build Studio](studio/README.md#build-the-portable-folder) · [Technical diagramming and Visio import](docs/TECHNICAL-DIAGRAMMING.md#vsdx-import) · [Embedding contract](docs/CONTRACT.md#retained-editing) · [Installed regression suite](docs/TESTING.md) · [Engine limits](#current-limits) · [Engineering qualification](docs/qualification/MATURITY-6.md)
 

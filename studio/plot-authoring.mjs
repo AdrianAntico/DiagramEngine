@@ -343,6 +343,8 @@ def slide_representations(directory):
             family = settings["family"]
             if family not in ("Lines", "Bars"):
                 raise ValueError(f"{title}: editable PowerPoint supports native bar and line charts.")
+            if settings["components"].get("DisplayParams", {}).get("type", "single") != "single":
+                raise ValueError(f"{title}: use a single grouped chart for editable PowerPoint.")
             frame = pe.Open(native).data()
             mapping = settings["mappings"]
             x, y, group = mapping["x"], mapping["y"], mapping.get("group")
