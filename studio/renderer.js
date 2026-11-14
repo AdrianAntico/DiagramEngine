@@ -1,5 +1,5 @@
 import {basicSetup, EditorView} from "codemirror";
-import {Compartment} from "@codemirror/state";
+import {Compartment, EditorState} from "@codemirror/state";
 import {StreamLanguage} from "@codemirror/language";
 import {python} from "@codemirror/lang-python";
 import {r} from "@codemirror/legacy-modes/mode/r";
@@ -7,10 +7,10 @@ import {r} from "@codemirror/legacy-modes/mode/r";
 const byId = id => document.getElementById(id);
 const syntax = new Compartment();
 const highlight = name => name === "r" ? StreamLanguage.define(r) : python();
-const editor = new EditorView({
-  parent: byId("source"),
+const sourceState = (doc, lang) => EditorState.create({
+  doc,
   extensions: [
-    basicSetup, syntax.of(highlight("python")),
+    basicSetup, syntax.of(highlight(lang)),
     EditorView.contentAttributes.of({"aria-label": "Diagram source", spellcheck: "false"}),
     EditorView.updateListener.of(update => {
       if (update.docChanged && !applying) {
@@ -19,9 +19,11 @@ const editor = new EditorView({
     }),
   ],
 });
+const editor = new EditorView({parent: byId("source"), state: sourceState("", "python")});
 const sourceText = () => editor.state.doc.toString();
 function setSource(text) {
-  if (text !== sourceText()) editor.dispatch({changes: {from: 0, to: editor.state.doc.length, insert: text}});
+  const insert = editor.state.toText(text);
+  if (!insert.eq(editor.state.doc)) editor.dispatch({changes: {from: 0, to: editor.state.doc.length, insert}});
 }
 const language = byId("language");
 const mount = byId("diagram");
@@ -85,12 +87,19 @@ async function receive(state) {
     }
     else mount.diagramEngine.Open(incoming);
 
-    sourceEnding = p.source.includes("\r\n") && !p.source.replaceAll("\r\n", "").includes("\n") ? "\r\n" : "\n";
-    setSource(p.source);
-    lastSource = sourceText().replaceAll("\n", sourceEnding);
-    language.value = lastLanguage = p.language;
-    editor.dispatch({effects: syntax.reconfigure(highlight(p.language))});
     const sameWorkspace = file === state.file && token === state.token && incoming.id === activeDiagram;
+    const sourceDraft = sameWorkspace &&
+      (sourceText().replaceAll("\n", sourceEnding) !== lastSource || language.value !== lastLanguage);
+    if (!sourceDraft) {
+      sourceEnding = p.source.includes("\r\n") && !p.source.replaceAll("\r\n", "").includes("\n") ? "\r\n" : "\n";
+      if (!sameWorkspace) editor.setState(sourceState(p.source, p.language));
+      else {
+        setSource(p.source);
+        if (language.value !== p.language) editor.dispatch({effects: syntax.reconfigure(highlight(p.language))});
+      }
+      lastSource = sourceText().replaceAll("\n", sourceEnding);
+      language.value = lastLanguage = p.language;
+    }
     const contextDraft = sameWorkspace && context.value !== lastContext ? context.value : p.context;
     if (file !== state.file || incoming.id !== activeDiagram) byId("handoff-result").hidden = true;
     activeDiagram = incoming.id;

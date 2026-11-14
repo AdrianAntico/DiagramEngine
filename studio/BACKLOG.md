@@ -30,6 +30,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- Source undo history is isolated when switching projects. A same-project refresh preserves source still in the edit queue. Headless Chrome with mock preload reproduced both failures on the parent and verified the fixes. The first browser harness supplied the wrong same-diagram identity and was corrected against the real workspace boundary.
+
 - Visual edits compare generated overrides before writing recovery. Unchanged edits skip recovery and changed edits validate their replay without rehashing unchanged board assets. The regression covers stable identity and exact binary64 metadata.
 
 - The board dialog retains the version it opened against and disables Apply when a refresh replaces that source. Existing form content stays available for review. The build and background project checks passed.
