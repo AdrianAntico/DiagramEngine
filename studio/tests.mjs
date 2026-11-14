@@ -115,6 +115,8 @@ test("CLI handoff and adoption preserve source intent", async () => {
     assert.deepEqual(request.references, ["1-request.md"]);
     assert.equal(request.current, "current.diagram.json");
     assert.equal(request.base, undefined);
+    await assert.rejects(cli("handoff", workspace, handoff), /Choose a new handoff folder/);
+    assert.deepEqual(JSON.parse(await readFile(join(handoff, "request.json"), "utf8")), request);
     const source = join(folder, "authored.py");
     await writeFile(source, "raise Exception('Adoption must not execute source')\r\n");
     const receipt = "--handoff=" + join(handoff, "request.json");
