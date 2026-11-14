@@ -49,7 +49,11 @@ filtering behavior. The validated files travel with the Studio project and its p
 Only import trusted publications. A fresh Studio session asks before running the saved board.
 Use **Edit board** to change an individual panel's title and stacked height. The mounted reader
 keeps the other panels and its current selection. Save to keep these changes with the project.
-Chart, table, and text configuration is handled by each owner package. Prepare and import a new
+For a TextEngine panel with its matching native JSON beside the HTML, Studio can also replace
+a single plain paragraph while retaining its style and identity. Include the JSON in the
+publication artifact list, and use a Studio Python runtime that has TextEngine installed.
+Reopen the board to see the regenerated text. Chart, table, and rich-text configuration
+remains with each owner package. Prepare and import a new
 snapshot when an owner artifact changes. Viewer selections and filters stay in that session.
 
 ## Workspace and agent CLI

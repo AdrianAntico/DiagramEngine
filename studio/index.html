@@ -47,6 +47,8 @@
     <label>Panel <select id="board-panel"></select></label>
     <label>Title <input id="board-panel-title" maxlength="200" required></label>
     <label>Stacked height (px) <input id="board-panel-height" type="number" min="100" max="1600" required></label>
+    <label id="board-paragraph-field" hidden>Replace plain paragraph <input id="board-paragraph" maxlength="10000" placeholder="Leave empty to keep current text"></label>
+    <p id="board-paragraph-hint" hidden>To edit the paragraph here, include the matching TextEngine JSON in the board publication.</p>
     <p id="board-problem" role="alert"></p>
     <div class="dialog-actions"><button type="button" id="board-cancel">Cancel</button><button type="submit" id="board-apply" class="accent">Apply panel settings</button></div>
   </form>

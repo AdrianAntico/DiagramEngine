@@ -224,14 +224,18 @@ app.whenReady().then(async () => {
     await checkpoint();
     emit();
   });
-  request("updatePublication", async (id, title, height, expected) => {
+  request("updatePublication", async (id, title, height, paragraph, expected) => {
     if (expected !== current.token) throw Error("Project changed before editing the board");
     const publication = current.value.publication;
-    if (!publication || !publication.manifest.components.some(panel => panel.id === id) ||
+    const panel = publication?.manifest.components.find(item => item.id === id);
+    if (!panel ||
         typeof title !== "string" || title.length > 200 || !title.trim() ||
         !Number.isInteger(height) || height < 100 || height > 1600)
       throw Error("Choose a board panel, a title, and a height from 100 to 1600.");
-    const next = await updateBoardPanel(publication, id, {title, height});
+    if (paragraph !== null && (panel.kind !== "text" || typeof paragraph !== "string" ||
+        !paragraph.trim() || paragraph.length > 10000 || /[\r\n]/.test(paragraph)))
+      throw Error("Enter one nonempty plain paragraph of up to 10,000 characters.");
+    const next = await updateBoardPanel(publication, id, {title, height}, paragraph);
     current.value = {...current.value, publication: next};
     trustedBoards.add(boardIdentity(next));
     changed = true;
@@ -239,6 +243,10 @@ app.whenReady().then(async () => {
     emit();
     const viewer = analyticalWindow;
     if (viewer && !viewer.isDestroyed()) {
+      if (paragraph !== null) {
+        viewer.close();
+        return {reopen: true};
+      }
       const args = JSON.stringify([id, {title, height}]);
       try {
         await viewer.webContents.executeJavaScript(

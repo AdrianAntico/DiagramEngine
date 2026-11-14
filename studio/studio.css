@@ -75,3 +75,5 @@ main[data-mode=reference] #code-pane { display:none; }
 #board-settings input { font:inherit; padding:6px 10px; border:1px solid var(--border); border-radius:6px; background:var(--chrome); color:var(--ink); }
 .dialog-actions { display:flex; justify-content:flex-end; gap:8px; }
 .workspace-actions { flex-wrap:wrap; }
+
+#board-settings [hidden] { display:none; }

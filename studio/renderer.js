@@ -28,6 +28,7 @@ const mount = byId("diagram");
 let applying = false, dirty = false, file = null, token = null;
 let lastSource = "", lastLanguage = "python";
 let sourceEnding = "\n", boardPanels = [];
+let boardAssets = new Set();
 let pending = Promise.resolve();
 const status = text => { byId("status").textContent = text; };
 const diagnostic = error => status(error.message || String(error));
@@ -93,6 +94,7 @@ async function receive(state) {
     if (file !== state.file) byId("handoff-location").hidden = true;
     setReferences(p.references, p.context);
     boardPanels = p.publication?.components ?? [];
+    boardAssets = new Set(p.publication?.artifacts.map(artifact => artifact.path) ?? []);
     byId("view-publication").disabled = byId("export-publication").disabled = !p.publication;
     byId("edit-publication").disabled = !boardPanels.length;
     file = state.file;
@@ -249,6 +251,10 @@ boardPanel.onchange = () => {
   const panel = boardPanels.find(item => item.id === boardPanel.value);
   boardTitle.value = panel.title;
   boardHeight.value = panel.height;
+  const hasTextArchive = panel.kind === "text" && boardAssets.has(panel.source?.replace(/\.html$/, ".json"));
+  byId("board-paragraph-field").hidden = !hasTextArchive;
+  byId("board-paragraph-hint").hidden = panel.kind !== "text" || hasTextArchive;
+  byId("board-paragraph").value = "";
   boardProblem.textContent = "";
 };
 byId("edit-publication").onclick = () => {
@@ -264,9 +270,10 @@ byId("board-edit-form").onsubmit = async event => {
   boardProblem.textContent = "";
   try {
     await pending;
-    const result = await window.studio.updatePublication(boardPanel.value, boardTitle.value, boardHeight.valueAsNumber, token);
+    const result = await window.studio.updatePublication(boardPanel.value, boardTitle.value, boardHeight.valueAsNumber,
+      byId("board-paragraph").value || null, token);
     boardSettings.close();
-    status(result.reopen ? "Panel settings applied. Reopen the board to see the change." :
+    status(result.reopen ? "Panel settings applied. Save to keep the change. Open View board to review it." :
       "Panel settings applied. Save to update the project.");
   } catch (error) { boardProblem.textContent = error.message; }
   finally { boardApply.disabled = false; }
