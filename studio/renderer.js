@@ -1,9 +1,33 @@
+import {basicSetup, EditorView} from "codemirror";
+import {Compartment} from "@codemirror/state";
+import {StreamLanguage} from "@codemirror/language";
+import {python} from "@codemirror/lang-python";
+import {r} from "@codemirror/legacy-modes/mode/r";
+
 const byId = id => document.getElementById(id);
-const source = byId("source");
+const syntax = new Compartment();
+const highlight = name => name === "r" ? StreamLanguage.define(r) : python();
+const editor = new EditorView({
+  parent: byId("source"),
+  extensions: [
+    basicSetup, syntax.of(highlight("python")),
+    EditorView.contentAttributes.of({"aria-label": "Diagram source", spellcheck: "false"}),
+    EditorView.updateListener.of(update => {
+      if (update.docChanged && !applying) {
+        flushSource().catch(diagnostic);
+      }
+    }),
+  ],
+});
+const sourceText = () => editor.state.doc.toString();
+function setSource(text) {
+  if (text !== sourceText()) editor.dispatch({changes: {from: 0, to: editor.state.doc.length, insert: text}});
+}
 const language = byId("language");
 const mount = byId("diagram");
 let applying = false, dirty = false, file = null, token = null;
 let lastSource = "", lastLanguage = "python";
+let sourceEnding = "\n";
 let pending = Promise.resolve();
 const status = text => { byId("status").textContent = text; };
 const diagnostic = error => status(error.message || String(error));
@@ -20,7 +44,7 @@ function nativeJSON(value) {
   return JSON.stringify(value);
 }
 function flushSource() {
-  const text = source.value, lang = language.value, expected = token;
+  const text = sourceText().replaceAll("\n", sourceEnding), lang = language.value, expected = token;
   if (text === lastSource && lang === lastLanguage) return Promise.resolve();
   return queue(async () => {
     await window.studio.source(lang, text, expected);
@@ -49,9 +73,13 @@ async function receive(state) {
       mount.diagramEngine.Update(patch);
     }
     else mount.diagramEngine.Open(incoming);
-    source.value = p.source;
-    lastSource = source.value;
+
+    sourceEnding = p.source.includes("\r\n") && !p.source.replaceAll("\r\n", "").includes("\n") ? "\r\n" : "\n";
+    setSource(p.source);
+    lastSource = sourceText().replaceAll("\n", sourceEnding);
     language.value = lastLanguage = p.language;
+    editor.dispatch({effects: syntax.reconfigure(highlight(p.language))});
+    setReferences(p.references, p.context);
     file = state.file;
     token = state.token;
     dirty = state.dirty;
@@ -72,17 +100,20 @@ async function receive(state) {
     status(dirty ? "Unsaved changes ? recovery available" : "Ready");
   } finally { applying = false; }
 }
-mount.addEventListener("diagramengine:change", () => {
-  if (applying) return;
+mount.addEventListener("diagramengine:change", event => {
+  if (applying || event.detail?.reason === "viewport") return;
   flushVisual().catch(diagnostic);
 });
-for (const control of [source, language]) control.addEventListener("input", () => {
+language.addEventListener("change", () => {
+  editor.dispatch({effects: syntax.reconfigure(highlight(language.value))});
   flushSource().catch(diagnostic);
 });
 for (const button of document.querySelectorAll("button[data-mode]")) button.onclick = () => {
   byId("workspace").dataset.mode = button.dataset.mode;
   for (const item of document.querySelectorAll("button[data-mode]"))
     item.setAttribute("aria-pressed", String(item === button));
+
+  if (button.dataset.mode === "split" || button.dataset.mode === "code") editor.requestMeasure();
 };
 for (const name of ["new", "open", "save", "export", "build"]) byId(name).onclick = async () => {
   try {
@@ -97,8 +128,8 @@ byId("recent").onchange = async event => {
   catch (error) { diagnostic(error); }
 };
 byId("generate").onclick = () => {
-  if (source.value.trim() && !confirm("Replace the source editor with code generated from the current diagram?")) return;
-  source.value = mount.diagramEngine.Code(language.value);
+  if (sourceText().trim() && !confirm("Replace the source editor with code generated from the current diagram?")) return;
+  setSource(mount.diagramEngine.Code(language.value));
   flushSource().catch(diagnostic);
 };
 byId("remove-override").onclick = async () => {
@@ -110,6 +141,60 @@ byId("remove-override").onclick = async () => {
 byId("clear").onclick = () => {
   if (confirm("Discard every visual override and restore the source build?"))
     window.studio.clearOverrides().catch(diagnostic);
+};
+let references = [];
+const referenceList = byId("reference-list");
+const context = byId("reference-context");
+function showReference() {
+  const ref = references.find(item => item.id === referenceList.value);
+  const preview = byId("reference-preview");
+  const content = document.createElement(!ref ? "p" : ref.type === "text/plain" ? "pre" : "img");
+  if (!ref) content.textContent = "Import an image or source document to compare it with the editable diagram.";
+  else if (ref.type === "text/plain") content.textContent = ref.content;
+  else {
+    content.alt = ref.name;
+    content.src = "data:" + ref.type + ";base64," + ref.content;
+  }
+  preview.replaceChildren(content);
+  byId("remove-reference").disabled = !ref;
+}
+function setReferences(items, description) {
+  const selected = referenceList.value;
+  references = items;
+  if (context.value !== description) context.value = description;
+  referenceList.replaceChildren(...items.map(ref => new Option(ref.name, ref.id)));
+  if (items.some(ref => ref.id === selected)) referenceList.value = selected;
+  showReference();
+}
+referenceList.onchange = showReference;
+context.addEventListener("change", () => {
+  const value = context.value, expected = token;
+  queue(async () => {
+    if (await window.studio.referenceContext(value, expected)) status("Reference context saved to recovery");
+  }).catch(diagnostic);
+});
+byId("remove-reference").onclick = () => {
+  const id = referenceList.value, expected = token;
+  queue(() => window.studio.removeReference(id, expected)).catch(diagnostic);
+};
+for (const id of ["import-reference", "add-reference"]) byId(id).onclick = async () => {
+  try {
+    await pending;
+    document.querySelector('button[data-mode="reference"]').click();
+    await window.studio.references(token);
+  } catch (error) { diagnostic(error); }
+};
+const theme = byId("theme");
+function appearance(dark) {
+  document.documentElement.dataset.appearance = dark ? "dark" : "light";
+  theme.textContent = dark ? "Light appearance" : "Dark appearance";
+  theme.setAttribute("aria-pressed", String(dark));
+}
+appearance(localStorage.getItem("studio-appearance") === "dark");
+theme.onclick = () => {
+  const dark = theme.getAttribute("aria-pressed") !== "true";
+  appearance(dark);
+  localStorage.setItem("studio-appearance", dark ? "dark" : "light");
 };
 window.studio.onProject(state => receive(state).catch(diagnostic));
 window.studio.onConflict(diagnostic);

@@ -12,21 +12,28 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span aria-hidden="true">?</span><h1>DiagramEngine Studio</h1></div>
-  <nav aria-label="Project actions"><button id="new">New</button><button id="open">Open</button><button id="save" class="accent">Save</button><button id="export">Export</button></nav>
+  <div class="brand"><span aria-hidden="true">&#9670;</span><h1>DiagramEngine Studio</h1></div>
+  <nav aria-label="Project actions"><button id="import-reference">Import reference</button><button id="new">New</button><button id="open">Open</button><button id="save" class="accent">Save</button><button id="export">Export</button></nav>
   <label class="recent">Recent <select id="recent"><option value="">Choose a project</option></select></label>
 </header>
 <div class="project">
   <div><strong id="title">Untitled project</strong><small id="path">Unsaved project</small></div>
-  <nav aria-label="Editing mode" class="tabs"><button data-mode="visual" aria-pressed="true">Visual</button><button data-mode="code" aria-pressed="false">Code</button><button data-mode="split" aria-pressed="false">Split</button></nav>
-  <button id="build" class="accent">Build diagram</button>
+  <nav aria-label="Editing mode" class="tabs"><button data-mode="visual" aria-pressed="true">Visual</button><button data-mode="code" aria-pressed="false">Code</button><button data-mode="split" aria-pressed="false">Split</button><button data-mode="reference" aria-pressed="false">Compare</button></nav>
+  <div class="workspace-actions"><button id="theme" type="button" aria-pressed="false">Dark appearance</button><button id="build" class="accent">Build diagram</button></div>
 </div>
 <main id="workspace" data-mode="visual">
   <section id="code-pane" aria-label="Source editor">
     <div class="pane-header"><label>Language <select id="language"><option value="python">Python</option><option value="r">R</option></select></label><button id="generate">Generate from diagram</button></div>
-    <label class="screen-reader" for="source">Diagram source</label>
-    <textarea id="source" spellcheck="false" placeholder="Assign the built DiagramEngine document to diagram."></textarea>
+    <div id="source"></div>
     <details><summary id="overrides">Visual overrides</summary><p>These operations run after the handwritten source builds.</p><pre id="operations"></pre><label>Override <select id="override-list"></select></label> <button id="remove-override">Remove selected override</button> <button id="clear">Discard all overrides</button></details>
+  </section>
+  <section id="reference-pane" aria-labelledby="reference-heading">
+    <div class="pane-header"><h2 id="reference-heading">Reference</h2><button id="add-reference">Add files</button></div>
+    <div class="reference-controls"><label>File <select id="reference-list"></select></label><button id="remove-reference">Remove file</button></div>
+    <div id="reference-preview"><p>Import an image or a source document to compare it with the editable diagram.</p></div>
+    <label class="context-label" for="reference-context">Context for your coding agent</label>
+    <textarea id="reference-context" rows="4" maxlength="100000" placeholder="What should the reconstruction preserve? What remains uncertain?"></textarea>
+    <details><summary>Hand off to a coding agent</summary><p>Save the workspace. In your agent's terminal, run the Studio CLI handoff command and give the agent the resulting folder. Use the adopt command to load the returned native diagram.</p><code>studio-cli handoff WORKSPACE OUTPUT</code></details>
   </section>
   <section id="visual-pane" aria-label="Diagram canvas"><div id="diagram"></div></section>
 </main>

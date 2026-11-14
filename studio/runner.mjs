@@ -1,7 +1,8 @@
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {mkdtemp, readFile, writeFile, rm, stat, lstat} from "node:fs/promises";
-import {join} from "node:path";
+import {join, dirname} from "node:path";
+import {existsSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {effective, rebuilt, parseData, stringifyData} from "./project.mjs";
 
@@ -23,6 +24,19 @@ if(!exists("diagram",envir=workspace,inherits=FALSE)) stop("Assign the result to
 DiagramEngine::Save(workspace$diagram,args[[2]])
 `;
 
+export function resolveInterpreter(language) {
+  const override = language === "python" ? process.env.DIAGRAMENGINE_PYTHON : process.env.DIAGRAMENGINE_RSCRIPT;
+  if (override) return override;
+  const resources = process.resourcesPath || (process.env.ELECTRON_RUN_AS_NODE ? join(dirname(process.execPath), "resources") : null);
+  if (resources) {
+    const bundled = language === "python"
+      ? join(resources, "runtime", "python", "python.exe")
+      : join(resources, "runtime", "R", "bin", "Rscript.exe");
+    if (existsSync(bundled)) return bundled;
+  }
+  return language === "python" ? "python" : "Rscript";
+}
+
 export async function buildProject(value, directory, interpreter) {
   if (!value.source.trim()) throw Error("Write source and assign the result to diagram before building.");
   const work = await mkdtemp(join(tmpdir(), "diagramengine-studio-"));
@@ -34,7 +48,7 @@ export async function buildProject(value, directory, interpreter) {
     await writeFile(source, value.source);
     await writeFile(driver, py ? python : r);
     try {
-      await run(interpreter || (py ? "python" : "Rscript"), [driver, source, output],
+      await run(interpreter || resolveInterpreter(value.language), [driver, source, output],
         {cwd: directory, timeout: 60000, maxBuffer: 1048576, windowsHide: true});
     } catch (error) {
       throw Error((error.stderr || error.message).slice(-5000));
@@ -60,7 +74,7 @@ export async function exportPowerPoint(value, output, interpreter) {
     await writeFile(input, stringifyData(effective(value)));
     const code = "from diagramengine import Export; import sys; Export(sys.argv[1], sys.argv[2], format='pptx')";
     try {
-      await run(interpreter || process.env.DIAGRAMENGINE_PYTHON || "python",
+      await run(interpreter || resolveInterpreter("python"),
         ["-c", code, input, output], {timeout: 60000, windowsHide: true, maxBuffer: 1048576});
     } catch (error) {
       throw Error("PowerPoint export requires an installed DiagramEngine Python interpreter. " +

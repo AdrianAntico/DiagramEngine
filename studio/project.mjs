@@ -5,9 +5,11 @@ import {parseData, stringifyData, validate, key, equalNative, code} from "../js/
 import {makeTemplate} from "../js/templates.js";
 import {exportInterchange} from "../js/interchange.js";
 
+import {checkReferences} from "./references.mjs";
+
 export {parseData, stringifyData};
 const format = "DiagramEngineStudio";
-const header = ["format", "version", "revision", "title", "language", "source", "base", "operations"];
+const header = ["format", "version", "revision", "title", "language", "source", "base", "operations", "references", "context"];
 const fields = ["title", "ThemeParams", "LayoutParams", "EditorParams", "InteractionParams", "ViewportParams", "metadata"];
 const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const own = (value, field) => Object.hasOwn(value, field);
@@ -100,16 +102,21 @@ export function applyOperations(base, operations, rebuilding = false) {
 
 export function project(title = "Untitled project", template = "simple-flow") {
   const base = makeTemplate(template === "simple-flow" ? "approval" : template, title, null, "studio-" + randomUUID());
-  return check({format, version: 1, revision: randomUUID(), title, language: "python", source: "", base, operations: []});
+  return check({format, version: 1, revision: randomUUID(), title, language: "python", source: "", base, operations: [], references: [], context: ""});
 }
 
 export function check(value) {
+  if (object(value) && value.format === format && value.version === 1 &&
+      !own(value, "references") && !own(value, "context"))
+    value = {...value, references: [], context: ""};
   ensure(object(value) && Object.keys(value).length === header.length && header.every(k => own(value, k)) &&
     value.format === format && value.version === 1 && typeof value.title === "string" &&
     typeof value.revision === "string" && /^[0-9a-f-]{36}$/.test(value.revision) &&
     ["r", "python"].includes(value.language) && typeof value.source === "string" &&
     Array.isArray(value.operations), "Invalid Studio project");
   ensure(value.source.length <= 1000000 && value.operations.length <= 100000, "Studio project exceeds limits");
+  checkReferences(value.references);
+  ensure(typeof value.context === "string" && value.context.length <= 100000, "Invalid reconstruction context");
   applyOperations(value.base, value.operations);
   return value;
 }
@@ -146,7 +153,7 @@ export async function atomicFile(path, raw) {
 }
 
 export async function save(path, value, expected = null) {
-  check(value);
+  value = check(value);
   await mkdir(dirname(path), {recursive: true});
   const lock = path + ".lock";
   const handle = await open(lock, "wx").catch(error => {

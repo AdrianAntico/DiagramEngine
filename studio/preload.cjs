@@ -2,6 +2,7 @@ const {contextBridge, ipcRenderer} = require("electron");
 const invoke = name => (...args) => ipcRenderer.invoke("studio:" + name, ...args);
 const on = name => callback => ipcRenderer.on("studio:" + name, (_event, value) => callback(value));
 contextBridge.exposeInMainWorld("studio", {
+  references: invoke("references"), referenceContext: invoke("referenceContext"), removeReference: invoke("removeReference"),
   state: invoke("state"), recent: invoke("recent"), openRecent: invoke("openRecent"),
   new: invoke("new"), open: invoke("open"), save: invoke("save"), saveAs: invoke("saveAs"),
   export: invoke("export"), build: invoke("build"), source: invoke("source"),

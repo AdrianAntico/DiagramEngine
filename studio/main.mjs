@@ -5,6 +5,7 @@ import {createHash} from "node:crypto";
 import {watch} from "node:fs";
 import {readFile, mkdir, unlink} from "node:fs/promises";
 import {project, load, save, effective, exportProject, check, makeOperations, parseData, stringifyData, atomicFile} from "./project.mjs";
+import {readReference} from "./references.mjs";
 import {buildProject, exportPowerPoint} from "./runner.mjs";
 
 const directory = dirname(fileURLToPath(import.meta.url));
@@ -138,6 +139,37 @@ app.whenReady().then(async () => {
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
   for (const [name, callback] of Object.entries(actions)) request(name, callback);
   request("state", response);
+  request("references", async expected => {
+    if (expected !== current.token) throw Error("Project changed before import");
+    const result = await dialog.showOpenDialog(window, {
+      properties: ["openFile", "multiSelections"],
+      filters: [{name: "Reference images and documents", extensions:
+        ["png", "jpg", "jpeg", "webp", "md", "txt", "r", "py", "sql", "json", "yaml", "yml", "dot", "mmd"]}],
+    });
+    if (result.canceled) return;
+    if (result.filePaths.length > 20 - current.value.references.length) throw Error("Use up to 20 reference files");
+    const imported = [];
+    for (const name of result.filePaths) imported.push(await readReference(name));
+    current.value = check({...current.value, references: [...current.value.references, ...imported]});
+    changed = true;
+    await checkpoint();
+    emit();
+  });
+  request("referenceContext", async (context, expected) => {
+    if (expected !== current.token) throw Error("Project changed before the context edit");
+    if (context === current.value.context) return false;
+    current.value = check({...current.value, context});
+    changed = true;
+    await checkpoint();
+    return true;
+  });
+  request("removeReference", async (id, expected) => {
+    if (expected !== current.token) throw Error("Project changed before removing the reference");
+    current.value = check({...current.value, references: current.value.references.filter(ref => ref.id !== id)});
+    changed = true;
+    await checkpoint();
+    emit();
+  });
   request("recent", recent);
   request("openRecent", async path => {
     if (!(await recent()).includes(path)) throw Error("Project is outside the recent list");

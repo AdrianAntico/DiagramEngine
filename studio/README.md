@@ -10,7 +10,25 @@ Studio uses DiagramEngine?s native model and React Flow editor. A Windows portab
 4. Choose **Build diagram**. The first execution of a given source version in that workspace prompts for approval. The project runs with your operating-system permissions. Treat the source and all its imports as trusted code.
 5. Make another visual edit and save. Open **Visual overrides** to inspect or remove changes. A rebuild applies the same operations to the new source result. Studio reports a conflict when the source and visual editor independently change the same field.
 
-Code builds use installed DiagramEngine in the selected interpreter. Set `DIAGRAMENGINE_PYTHON` or `DIAGRAMENGINE_RSCRIPT` before launching Studio to choose an executable. Without an override, Studio uses `python` or `Rscript` from PATH. The editable PowerPoint command uses the installed Python exporter. These interpreter integrations are separate from the portable editor.
+The optional runtime directory can supply relocatable Python and R with DiagramEngine and their dependencies already installed. Pass it as the second argument to package-windows.mjs. Code builds use DiagramEngine in the selected interpreter. Set `DIAGRAMENGINE_PYTHON` or `DIAGRAMENGINE_RSCRIPT` before launching Studio to choose an executable. Without an override, Studio uses `python` or `Rscript` from PATH. The editable PowerPoint command uses the installed Python exporter. These interpreter integrations are separate from the portable editor.
+
+## Reconstruct from a reference
+
+Use **Import reference** for raster images and UTF-8 source or technical documents. **Compare**
+keeps the selected reference next to the editable diagram. Add context for your coding agent,
+then save. Up to 20 files and 8 MiB of combined reference content travel with the project.
+Text is displayed as text, including imported source. It never runs on import.
+
+```powershell
+studio-cli reference WORKSPACE architecture.png
+studio-cli handoff WORKSPACE NEW_OUTPUT_DIRECTORY
+studio-cli adopt WORKSPACE native.json authored.py python
+```
+
+Give the handoff folder to your existing coding agent. Its request and instructions distinguish
+confirmed relationships from interpretations. Adopt loads a native result without executing the
+returned source. It refuses replacement while visual overrides exist. Inspect the result in
+Compare, then use Visual or Split to revise it. Studio does not interpret the image itself.
 
 ## Workspace and agent CLI
 
@@ -50,4 +68,4 @@ The desktop renderer runs in Electron's sandbox with context isolation and no No
 
 ## Current scope
 
-The source editor is plain text. Linked analytical components, a component palette, and combined analytical PowerPoint export remain available through the DiagramEngine packages outside Studio. The portable build is an unsigned directory distribution. Installer, bundled language runtimes, embedded asset packaging, independent usability, and screen-reader acceptance are pending.
+The CodeMirror editor provides Python and R highlighting, line numbers, search, bracket matching, and indentation. Build diagnostics appear in the status area. Linked analytical components, a component palette, and combined analytical PowerPoint export remain available through the DiagramEngine packages outside Studio. The portable build is an unsigned directory distribution. A signed installer, a clean-machine deployment check, independent reconstruction, and screen-reader acceptance are pending. External analytical assets and dependencies still travel separately.

@@ -1,5 +1,5 @@
 import {build} from "esbuild";
-import {cp, mkdir} from "node:fs/promises";
+import {cp, mkdir, readFile, writeFile} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 
 process.chdir(fileURLToPath(new URL(".", import.meta.url)));
@@ -9,7 +9,30 @@ await build({
   outdir: "dist", outExtension: {".js": ".mjs"}, platform: "node",
   format: "esm", bundle: true, external: ["electron"],
 });
+const client = await build({
+  metafile: true, entryPoints: ["renderer.js"], outfile: "dist/renderer.js", platform: "browser",
+  format: "iife", bundle: true, legalComments: "linked",
+});
 await Promise.all([
-  ...["index.html", "renderer.js", "studio.css", "preload.cjs"].map(name => cp(name, "dist/" + name)),
+  ...["index.html", "studio.css", "preload.cjs"].map(name => cp(name, "dist/" + name)),
   ...["runtime.js", "style.css", "THIRD-PARTY-NOTICES.txt"].map(name => cp("../inst/assets/" + name, "dist/" + name)),
 ]);
+const packages = new Set(Object.keys(client.metafile.inputs).flatMap(path => {
+  const parts = path.split("/");
+  if (parts[0] !== "node_modules") return [];
+  return [parts[1].startsWith("@") ? parts.slice(1, 3).join("/") : parts[1]];
+}));
+const notices = [];
+for (const name of [...packages].sort()) {
+  let license;
+  for (const leaf of ["LICENSE", "LICENSE.md", "LICENSE.txt"]) {
+    license = await readFile("node_modules/" + name + "/" + leaf, "utf8").catch(error => {
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    });
+    if (license) break;
+  }
+  if (!license) throw Error("Missing bundled editor license: " + name);
+  notices.push(name + "\n" + license);
+}
+await writeFile("dist/EDITOR-NOTICES.txt", notices.join("\n\n"));

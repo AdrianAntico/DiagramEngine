@@ -26,3 +26,7 @@ await writeFile(join(output, "studio-cli.cmd"), [
   '"%~dp0DiagramEngine Studio.exe" "%~dp0resources/app/dist/cli.mjs" %*',
   "exit /b %ERRORLEVEL%", "",
 ].join("\r\n"));
+if (process.argv[3]) {
+  const runtime = resolve(process.argv[3]);
+  await cp(runtime, join(output, "resources", "runtime"), {recursive: true});
+}
