@@ -223,6 +223,21 @@ test("Analytical publication persists verified artifacts and refuses tampered fi
   }
 });
 
+test("Targeted owner edits refuse a source shared by two panels", async () => {
+  const {updateBoardPanel} = await import("./dist/runner.mjs");
+  const publication = {manifest: {
+    entry: "composition-reader.html", native: "composition-native.json",
+    components: [
+      {id: "first", kind: "text", source: "shared.html"},
+      {id: "second", kind: "text", source: "shared.html"},
+    ],
+    artifacts: [],
+  }, assets: []};
+  await assert.rejects(updateBoardPanel(publication, "first", {}, {paragraph: "Changed"}),
+    /separate owner artifacts/);
+  assert.equal(publication.manifest.components[1].source, "shared.html");
+});
+
 test("Source edits keep admitted native records and reject invalid source", () => {
   const original = project();
   const updated = updateSource(original, "r", "# unchanged bytes\r\n");

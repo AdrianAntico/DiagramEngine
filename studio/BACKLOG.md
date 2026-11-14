@@ -24,6 +24,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- Owner edits refuse a shared panel source. The target can no longer silently overwrite another panel's content through a shared filename. A bounded regression verifies the refusal before any owner operation.
+
 - The close command now queues pending editor and reference input before the existing unsaved-work prompt. Headless Chrome exercised the Compare form, Tab/Enter handoff and focused selectable path using a mock preload. Native close and menu behavior still require a desktop check.
 
 - Recovery now uses the bounded file reader and strict UTF-8 validation. A lightweight regression round-tripped signed zero and a one-ULP value, then verified invalid bytes are refused and remain on disk. The existing desktop flow preserves the unreadable record for inspection.

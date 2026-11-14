@@ -156,6 +156,9 @@ export async function updateBoardPanel(publication, id, changes, ownerEdit = nul
     const rPlot = ownerEdit !== null && panel?.kind === "plot" &&
       manifest.artifacts.some(item => item.path === rArchive) &&
       manifest.artifacts.some(item => item.path === panel.source + "/index.html");
+    if (ownerEdit !== null && panel && manifest.components.some(item => item.id !== id &&
+      (item.source === panel.source || (rPlot && item.source.startsWith(panel.source + "/")))))
+      throw Error("Publish separate owner artifacts before editing a shared panel source.");
     for (const [index, {path}] of manifest.artifacts.entries()) {
       if (outputs.includes(path)) continue;
       retained.push(path);
@@ -166,9 +169,6 @@ export async function updateBoardPanel(publication, id, changes, ownerEdit = nul
     if (rPlot) {
       const target = join(directory, panel.source);
       const prefix = panel.source + "/";
-      if (manifest.components.some(item => item.id !== id &&
-        (item.source === panel.source || item.source.startsWith(prefix))))
-        throw Error("Export independent PlotEngine files before editing a shared chart directory.");
       const receiptPath = prefix + "manifest.json";
       if (!retained.includes(receiptPath))
         throw Error("Include the PlotEngine export manifest to edit an R chart.");
