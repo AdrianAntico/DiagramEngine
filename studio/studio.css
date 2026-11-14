@@ -1,0 +1,30 @@
+* { box-sizing: border-box; }
+:root { color-scheme: light; font-family: "Segoe UI", sans-serif; color: #13293b; background: #edf3f8; }
+body { height: 100vh; margin: 0; display: grid; grid-template-rows: auto auto minmax(0,1fr) auto; }
+h1 { font-size: 17px; margin: 0; font-weight: 650; }
+.top,.project,.pane-header,footer { display: flex; align-items: center; gap: 16px; padding: 12px 18px; }
+.top { background: #102c43; color: #f4f9fc; justify-content: space-between; }
+.brand,nav { display: flex; align-items: center; gap: 7px; }
+.brand span { font-size: 20px; color: #6ae3dc; padding-right: 6px; }
+button,select { font: inherit; border: 1px solid #b8cada; background: #fff; color: #13293b; border-radius: 6px; padding: 6px 11px; }
+button { cursor: pointer; }
+button:hover { background: #eaf3f9; }
+button:focus-visible,select:focus-visible,textarea:focus-visible { outline: 3px solid #318ca2; outline-offset: 2px; }
+button.accent { background: #075e65; color: #fff; border-color: #075e65; }
+button.accent:hover { background: #094951; }
+.project { justify-content: space-between; border-bottom: 1px solid #c8d8e4; background: #f8fbfd; }
+.project strong,.project small { display: block; }
+.project small,.recent { font-size: 12px; }
+.project small { max-width: 330px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tabs button[aria-pressed=true] { background: #d5e8f3; border-color: #7199b0; }
+main { display: grid; min-height: 0; min-width: 0; }
+main[data-mode=split] { grid-template-columns: minmax(260px, 35%) minmax(0, 1fr); }
+main[data-mode=visual] #code-pane,main[data-mode=code] #visual-pane { display: none; }
+#code-pane { min-height: 0; display: flex; flex-direction: column; background: #fff; border-right: 1px solid #c8d8e4; }
+#visual-pane { min-width: 0; overflow: auto; padding: 12px; }
+#source { flex: 1; min-height: 120px; margin: 0 12px 12px; padding: 12px; resize: none; font: 14px/1.6 "Cascadia Mono", Consolas, monospace; color: #102c43; border: 1px solid #b8cada; border-radius: 6px; tab-size: 4; }
+details { padding: 0 14px 12px; }
+details pre { max-height: 130px; overflow: auto; background: #edf3f8; padding: 8px; }
+footer { justify-content: space-between; padding-block: 7px; background: #f8fbfd; border-top: 1px solid #c8d8e4; font-size: 12px; }
+#status { white-space: pre-wrap; max-height: 88px; overflow: auto; }
+.screen-reader { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

@@ -1,0 +1,15 @@
+{
+  "name": "diagramengine-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.mjs",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "electron .",
+    "test": "node --test tests.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.3.2"
+  }
+}

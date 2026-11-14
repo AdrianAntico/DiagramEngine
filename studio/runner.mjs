@@ -1,0 +1,72 @@
+import {execFile} from "node:child_process";
+import {promisify} from "node:util";
+import {mkdtemp, readFile, writeFile, rm, stat, lstat} from "node:fs/promises";
+import {join} from "node:path";
+import {tmpdir} from "node:os";
+import {effective, rebuilt, parseData, stringifyData} from "./project.mjs";
+
+const run = promisify(execFile);
+const python = String.raw`import os, runpy, sys
+from diagramengine import Save
+source, output = sys.argv[1:3]
+sys.argv = [source]
+sys.path.insert(0, os.getcwd())
+namespace = runpy.run_path(source, run_name="__main__")
+if "diagram" not in namespace:
+    raise ValueError("Assign the result to diagram")
+Save(namespace["diagram"], output)
+`;
+const r = String.raw`args <- commandArgs(trailingOnly=TRUE)
+workspace <- new.env()
+sys.source(args[[1]], envir=workspace, keep.source=TRUE)
+if(!exists("diagram",envir=workspace,inherits=FALSE)) stop("Assign the result to diagram")
+DiagramEngine::Save(workspace$diagram,args[[2]])
+`;
+
+export async function buildProject(value, directory, interpreter) {
+  if (!value.source.trim()) throw Error("Write source and assign the result to diagram before building.");
+  const work = await mkdtemp(join(tmpdir(), "diagramengine-studio-"));
+  const py = value.language === "python";
+  const source = join(work, py ? "source.py" : "source.R");
+  const driver = join(work, py ? "build.py" : "build.R");
+  const output = join(work, "diagram.json");
+  try {
+    await writeFile(source, value.source);
+    await writeFile(driver, py ? python : r);
+    try {
+      await run(interpreter || (py ? "python" : "Rscript"), [driver, source, output],
+        {cwd: directory, timeout: 60000, maxBuffer: 1048576, windowsHide: true});
+    } catch (error) {
+      throw Error((error.stderr || error.message).slice(-5000));
+    }
+    if ((await stat(output)).size > 64 * 1024 * 1024) throw Error("Build output exceeds 64 MiB");
+    return rebuilt(value, parseData(await readFile(output, "utf8")));
+  } finally {
+    await rm(work, {recursive: true, force: true});
+  }
+}
+
+export async function exportPowerPoint(value, output, interpreter) {
+  for (const path of [output, output.replace(/[.]pptx$/i, ".diagram.json")]) {
+    const exists = await lstat(path).then(() => true, error => {
+      if (error.code !== "ENOENT") throw error;
+      return false;
+    });
+    if (exists) throw Error("PowerPoint output already exists. Choose a new name.");
+  }
+  const work = await mkdtemp(join(tmpdir(), "diagramengine-studio-pptx-"));
+  try {
+    const input = join(work, "diagram.json");
+    await writeFile(input, stringifyData(effective(value)));
+    const code = "from diagramengine import Export; import sys; Export(sys.argv[1], sys.argv[2], format='pptx')";
+    try {
+      await run(interpreter || process.env.DIAGRAMENGINE_PYTHON || "python",
+        ["-c", code, input, output], {timeout: 60000, windowsHide: true, maxBuffer: 1048576});
+    } catch (error) {
+      throw Error("PowerPoint export requires an installed DiagramEngine Python interpreter. " +
+        (error.stderr || error.message).slice(-4000));
+    }
+  } finally {
+    await rm(work, {recursive: true, force: true});
+  }
+}

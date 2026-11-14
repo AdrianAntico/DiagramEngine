@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>DiagramEngine Studio</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="studio.css">
+<script defer src="runtime.js"></script>
+<script defer src="renderer.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span aria-hidden="true">?</span><h1>DiagramEngine Studio</h1></div>
+  <nav aria-label="Project actions"><button id="new">New</button><button id="open">Open</button><button id="save" class="accent">Save</button><button id="export">Export</button></nav>
+  <label class="recent">Recent <select id="recent"><option value="">Choose a project</option></select></label>
+</header>
+<div class="project">
+  <div><strong id="title">Untitled project</strong><small id="path">Unsaved project</small></div>
+  <nav aria-label="Editing mode" class="tabs"><button data-mode="visual" aria-pressed="true">Visual</button><button data-mode="code" aria-pressed="false">Code</button><button data-mode="split" aria-pressed="false">Split</button></nav>
+  <button id="build" class="accent">Build diagram</button>
+</div>
+<main id="workspace" data-mode="visual">
+  <section id="code-pane" aria-label="Source editor">
+    <div class="pane-header"><label>Language <select id="language"><option value="python">Python</option><option value="r">R</option></select></label><button id="generate">Generate from diagram</button></div>
+    <label class="screen-reader" for="source">Diagram source</label>
+    <textarea id="source" spellcheck="false" placeholder="Assign the built DiagramEngine document to diagram."></textarea>
+    <details><summary id="overrides">Visual overrides</summary><p>These operations run after the handwritten source builds.</p><pre id="operations"></pre><label>Override <select id="override-list"></select></label> <button id="remove-override">Remove selected override</button> <button id="clear">Discard all overrides</button></details>
+  </section>
+  <section id="visual-pane" aria-label="Diagram canvas"><div id="diagram"></div></section>
+</main>
+<footer><span id="status" role="status">Ready</span><span id="revision"></span></footer>
+</body>
+</html>

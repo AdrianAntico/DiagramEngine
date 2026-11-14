@@ -10,6 +10,8 @@ A standalone React Flow editor with typed nodes, connections, nested containers,
 
 [Quick start](#quick-start) | [Visual editing](#visual-editing) | [Code round trips](#code-round-trips) | [API reference](docs/API.md) | [Visio import](docs/TECHNICAL-DIAGRAMMING.md#vsdx-import) | [Embedding](docs/CONTRACT.md#retained-editing) | [Installed regression suite](docs/TESTING.md) | [Limits](#current-limits) | [Engineering qualification](docs/qualification/MATURITY-6.md)
 
+[DiagramEngine Studio](studio/README.md) provides a Windows portable editor and project CLI.
+
 ## Advanced visual composition
 
 Build editable holographic pipelines, neon infrastructure diagrams, radial technical interfaces, and isometric scenes. [Style presets, native export behavior, and runnable R and Python examples](docs/VISUAL-COMPOSITION.md).
