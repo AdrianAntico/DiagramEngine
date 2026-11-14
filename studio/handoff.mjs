@@ -60,9 +60,15 @@ export async function adoptResult(value, diagram, source, language, handoff, rep
       throw Error("This handoff does not match the current project. Prepare a fresh handoff or review the result in a separate workspace.");
   }
   const base = parseData(await readText(diagram, 32 * 1024 * 1024));
+  return replaceDiagram(value, base, source ? await readText(source, 1000000) : "",
+    language || value.language, replay);
+}
+
+export function replaceDiagram(value, base, source = "", language = value.language, replay = false) {
+  if (value.operations.length && !replay)
+    throw Error("Use a separate workspace or explicitly replay visual overrides before replacing the diagram.");
   if (value.operations.length && base?.id !== value.base.id)
     throw Error("Replay requires the same diagram ID. Review a different diagram in a separate workspace.");
   const adopted = value.operations.length ? rebuilt(value, base) : {...value, base};
-  return check({...adopted, source: source ? await readText(source, 1000000) : "",
-    language: language || value.language});
+  return check({...adopted, source, language});
 }

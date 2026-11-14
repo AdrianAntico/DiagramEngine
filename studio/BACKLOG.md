@@ -30,6 +30,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- Opening a native diagram from the canvas now starts a new unsaved Studio project after the existing discard check. It no longer attempts to store the imported identity as a visual override. Headless Chrome routed an actual native-file selection to the import bridge with the expected title and nodes. Native discard/open dialogs remain unqualified.
+
 - Reference images and source imports share the bounded file reader used for projects and recovery. The size check and read now use the same open file. The existing CLI lifecycle still preserves imported reference and source bytes.
 
 - The loopback viewer reuses already decoded bytes for identical hashed artifacts across targeted panel refreshes. Updated artifacts and temporary panel URLs still come from the verified new publication.

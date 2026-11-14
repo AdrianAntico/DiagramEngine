@@ -5,7 +5,7 @@ import {createHash, randomUUID} from "node:crypto";
 import {watch} from "node:fs";
 import {readFile, mkdir, rename, unlink} from "node:fs/promises";
 import {project, load, save, effective, exportProject, check, makeOperations, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
-import {writeHandoff, adoptResult, readText} from "./handoff.mjs";
+import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {readPublication, servePublication} from "./analytical.mjs";
 import {readReference} from "./references.mjs";
 import {buildProject, exportPowerPoint, exportBoardPowerPoint, tablePanelColumns, updateBoardPanel} from "./runner.mjs";
@@ -449,6 +449,22 @@ app.whenReady().then(async () => {
     current.value = next;
     changed = true;
     await checkpoint();
+    return true;
+  });
+  request("openDiagram", async (raw, expected) => {
+    if (expected !== current.token) throw Error("Project changed before opening the diagram.");
+    // Native canvas imports open as a new unsaved Studio project.
+    let value;
+    try {
+      if (typeof raw !== "string" || raw.length > 64 * 1024 * 1024) throw Error("Invalid native diagram.");
+      const base = parseData(raw);
+      value = replaceDiagram(project(), base);
+    } catch (error) {
+      emit();
+      throw error;
+    }
+    if (!await confirmDiscard()) { emit(); return false; }
+    await assign(null, {value: {...value, title: value.base.title}, token: null}, {restore: true});
     return true;
   });
   request("viewport", async (viewport, expected) => {

@@ -25,7 +25,7 @@ function setSource(text) {
 }
 const language = byId("language");
 const mount = byId("diagram");
-let applying = false, dirty = false, file = null, token = null;
+let applying = false, importingDiagram = false, dirty = false, file = null, token = null;
 let lastSource = "", lastLanguage = "python", lastContext = "";
 let sourceEnding = "\n", boardPanels = [], activeDiagram;
 let boardAssets = new Set();
@@ -55,7 +55,7 @@ function flushSource() {
   });
 }
 function flushVisual() {
-  if (!mount.diagramEngine || applying) return Promise.resolve();
+  if (!mount.diagramEngine || applying || importingDiagram) return pending;
   const raw = nativeJSON(mount.diagramEngine.Save()), expected = token;
   return queue(async () => {
     const changed = await window.studio.visual(raw, expected);
@@ -114,6 +114,14 @@ async function receive(state) {
 }
 mount.addEventListener("diagramengine:change", ({detail}) => {
   if (applying) return;
+  if (detail?.reason === "open") {
+    const raw = nativeJSON(mount.diagramEngine.Save()), expected = token;
+    importingDiagram = true;
+    queue(() => window.studio.openDiagram(raw, expected)).catch(diagnostic)
+      .finally(() => { importingDiagram = false; });
+    return;
+  }
+  if (importingDiagram) return;
   if (detail?.reason === "viewport" && detail.viewport) {
     const expected = token;
     queue(async () => {
