@@ -31,6 +31,9 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - Recovery matches the saved project by exact bytes without re-decoding its board. With an explicit startup project, discarding recovery now opens that project. A bounded mock-dialog check verified clean startup, restore, discard then open, and missing-project feedback.
 - The installed TableEngine column style exposes `groupShow` for header groups. Studio needs a persistent per-column visibility operation with inspection and Save/Open on both hosts, retaining data, column identities and linked selection. That operation is still an owner dependency.
 
+- Reconstruction handoff now stages each complete request and refuses an occupied destination. The maintained CLI lifecycle test verifies that a second handoff leaves the existing receipt exact.
+- Two new controlled raster fixtures (flowchart and event ingestion architecture) were adopted with receipts, edited, packed, exported and rebuilt through installed R and Python. Browser readers retained native text and geometry with zero image nodes. PowerPoint contained the native group and all attached connectors. These builder-authored fixtures verify the workflow within their scope. Independent fidelity and complex geometry, isometric and analytical trials remain open.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.
