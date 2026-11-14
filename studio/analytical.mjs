@@ -16,15 +16,17 @@ export function checkPublication(value) {
   ensure(manifest?.contract === "DiagramEnginePublication" && manifest.version === 1 &&
     manifest.mode === "reader" && manifest.browser_policy === "trusted-separate-origin" &&
     manifest.entry === "composition-reader.html" && manifest.native === "composition-native.json" &&
+    Array.isArray(manifest.components) &&
     Array.isArray(manifest.artifacts) && manifest.artifacts.length <= 256 &&
     Array.isArray(assets) && assets.length === manifest.artifacts.length, "Invalid analytical publication");
-  const names = new Set();
+  const names = new Set(), paths = new Set();
   let total = 0;
   for (const [index, item] of manifest.artifacts.entries()) {
     ensure(typeof item?.path === "string" && relativeFile.test(item.path) &&
       !names.has(item.path.toLowerCase()) && Number.isSafeInteger(item.bytes) && item.bytes >= 0 &&
       /^[a-f0-9]{64}$/.test(item.sha256), "Invalid analytical artifact entry");
     names.add(item.path.toLowerCase());
+    paths.add(item.path);
     total += item.bytes;
     ensure(total <= limit, "Analytical publication exceeds 32 MiB");
     const asset = assets[index];
@@ -33,8 +35,15 @@ export function checkPublication(value) {
     const bytes = Buffer.from(asset, "base64");
     ensure(bytes.length === item.bytes && hash(bytes) === item.sha256, "Analytical artifact differs: " + item.path);
   }
-  ensure(manifest.artifacts.some(item => item.path === manifest.entry) &&
-    manifest.artifacts.some(item => item.path === manifest.native), "Missing analytical publication files");
+  ensure(paths.has(manifest.entry) && paths.has(manifest.native), "Missing analytical publication files");
+  for (const component of manifest.components) {
+    const source = component?.source;
+    ensure(typeof source === "string" && relativeFile.test(source) && source.endsWith(".html"),
+      "Invalid analytical panel source");
+    const standalone = paths.has(source), directory = paths.has(source + "/index.html");
+    ensure(standalone || directory, "Missing analytical panel artifact: " + source);
+    ensure(!(standalone && directory), "Ambiguous analytical panel artifact: " + source);
+  }
   return value;
 }
 

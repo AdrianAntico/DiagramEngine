@@ -133,9 +133,13 @@ test("Analytical publication persists verified artifacts and refuses tampered fi
       artifacts.push({path, bytes: Buffer.byteLength(text), sha256: createHash("sha256").update(text).digest("hex")});
     }
     const manifest = {contract: "DiagramEnginePublication", version: 1, mode: "reader",
-      browser_policy: "trusted-separate-origin", entry: "composition-reader.html", native: "composition-native.json", artifacts};
+      browser_policy: "trusted-separate-origin", entry: "composition-reader.html", native: "composition-native.json",
+      components: [{source: "plot.html"}], artifacts};
     const handoff = join(folder, "handoff.json");
     await writeFile(handoff, JSON.stringify(manifest));
+    const incomplete = join(folder, "incomplete.json");
+    await writeFile(incomplete, JSON.stringify({...manifest, artifacts: artifacts.slice(0, 2)}));
+    await assert.rejects(readPublication(incomplete), /Missing analytical panel artifact: plot.html/);
     const publication = await readPublication(handoff);
     await save(workspaceFile(folder), {...project(), publication});
     const {value} = await load(workspaceFile(folder));

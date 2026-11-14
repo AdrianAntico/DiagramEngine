@@ -5,12 +5,14 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 ## Next in priority order
 
 1. Complete routine analytical editing. Inspect the owner API for a persistent column visibility control. Preserve canonical values and selection bindings. Add portable round-trip witnesses for an R-authored and a Python-authored board.
-2. Improve bidirectional editing and reconstruction handoff. Preserve authored source, native overrides, and revision identity. Add deterministic asset-completeness checking. Qualify the desktop receipt prompt in a suitable GUI environment. Run fresh reference trials in an appropriate independent environment.
+2. Improve bidirectional editing and reconstruction handoff. Preserve authored source, native overrides, and revision identity. Check nested owner dependencies where their manifests declare assets. Qualify the desktop receipt prompt in a suitable GUI environment. Run fresh reference trials in an appropriate independent environment.
 3. Reduce avoidable full-document work in editing and persistence. Use small matched command-line workloads to isolate the cost before changing renderer behavior. Keep pointer and large-canvas acceptance deferred.
 4. Improve first-run clarity and keyboard access. Check source, board, recovery, and export flows with static and bounded background verification. Actual assistive-technology acceptance remains pending.
 5. Qualify packaging and editable PowerPoint in an appropriate Windows environment. Keep exact source and artifact identities. Run Office editing acceptance and competitive workflow comparisons when they can be done without disrupting the workstation.
 
 ## Verified changes
+
+- Analytical publication import rejects a missing panel HTML entry before offering the board. The check covers both standalone HTML and directory-based panel exports.
 
 - Guarded CLI adoption checks a reconstruction receipt against the original project snapshot and refuses stale adoption without changing project bytes. CLI source import now shares bounded UTF-8 reading with desktop import. The headless lifecycle test verifies inert CRLF-preserving source and stale refusal.
 
