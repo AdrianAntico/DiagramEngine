@@ -133,7 +133,30 @@ export async function readPublication(file, directory = dirname(resolve(file))) 
 export async function servePublication(value) {
   const {manifest, assets} = checkPublication(value);
   const prefix = "/" + randomBytes(24).toString("hex");
-  const files = new Map(manifest.artifacts.map(({path}, index) => [prefix + "/" + path, Buffer.from(assets[index], "base64")]));
+  let files = new Map(manifest.artifacts.map(({path}, index) => [prefix + "/" + path, Buffer.from(assets[index], "base64")]));
+  const aliasRoot = "studio-refresh-" + randomBytes(12).toString("hex");
+  const aliases = new Map();
+  let refresh = 0;
+  function replacePanel(next, id) {
+    checkPublication(next);
+    const panel = next.manifest.components.find(item => item.id === id);
+    ensure(panel && next.manifest.component_id === manifest.component_id, "Unknown board panel.");
+    const target = prefix + "/" + panel.source;
+    const nextFiles = new Map(next.manifest.artifacts.map(({path}, index) =>
+      [prefix + "/" + path, Buffer.from(next.assets[index], "base64")]));
+    const slash = panel.source.lastIndexOf("/") + 1;
+    const source = panel.source.slice(0, slash) + aliasRoot + "-" + (++refresh) + "-" + panel.source.slice(slash);
+    const alias = prefix + "/" + source;
+    const copies = [...nextFiles].filter(([path]) => path === target || path.startsWith(target + "/"))
+      .map(([path, contents]) => [alias + path.slice(target.length), contents]);
+    ensure(copies.length, "Board panel has no replacement artifact.");
+    aliases.set(id, copies);
+    for (const resources of aliases.values()) {
+      for (const [path, contents] of resources) nextFiles.set(path, contents);
+    }
+    files = nextFiles;
+    return source;
+  }
   const server = createServer((request, response) => {
     const path = request.url;
     if (request.headers.host !== new URL(origin).host || !["GET", "HEAD"].includes(request.method)) {
@@ -161,5 +184,5 @@ export async function servePublication(value) {
     server.listen(0, "127.0.0.1", ready);
   });
   const origin = "http://127.0.0.1:" + server.address().port;
-  return {origin, entry: origin + prefix + "/" + manifest.entry, close: () => {server.close(); server.closeAllConnections();}};
+  return {origin, entry: origin + prefix + "/" + manifest.entry, replacePanel, close: () => {server.close(); server.closeAllConnections();}};
 }

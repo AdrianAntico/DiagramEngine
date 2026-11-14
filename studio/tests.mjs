@@ -228,6 +228,24 @@ test("Analytical publication persists verified artifacts and refuses tampered fi
     assert.ok(chart.url.endsWith("/plot.html/"));
     assert.equal(await chart.text(), entries["plot.html/index.html"]);
     assert.equal(await (await fetch(new URL("assets/widget.js", chart.url))).text(), entries[widget]);
+    const replacement = structuredClone(publication);
+    const index = manifest.artifacts.findIndex(item => item.path === "plot.html/index.html");
+    const updatedHTML = "<title>New chart</title>";
+    const ownerIndex = manifest.artifacts.findIndex(item => item.path === "plot.html/manifest.json");
+    const updatedOwner = JSON.parse(entries["plot.html/manifest.json"]);
+    for (const [assetIndex, html] of [[index, updatedHTML], [ownerIndex, null]]) {
+      const nextText = html ?? JSON.stringify(updatedOwner);
+      const bytes = Buffer.from(nextText);
+      const checksum = createHash("sha256").update(bytes).digest("hex");
+      Object.assign(replacement.manifest.artifacts[assetIndex], {bytes: bytes.length, sha256: checksum});
+      replacement.assets[assetIndex] = bytes.toString("base64");
+      if (assetIndex === index) Object.assign(updatedOwner.files[0], {bytes: bytes.length, sha256: checksum});
+    }
+    const alias = served.replacePanel(replacement, "plot");
+    const updatedChart = await fetch(new URL(alias, served.entry));
+    assert.equal(await updatedChart.text(), updatedHTML);
+    assert.equal(await (await fetch(new URL("assets/widget.js", updatedChart.url))).text(), entries[widget]);
+    assert.equal(await (await fetch(served.entry)).text(), entries[manifest.entry]);
     assert.equal((await fetch(new URL("handoff.json", served.entry))).status, 404);
     assert.equal((await fetch(served.origin + "/composition-reader.html")).status, 404);
   } finally {

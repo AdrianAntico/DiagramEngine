@@ -13,7 +13,7 @@ import {buildProject, exportPowerPoint, exportBoardPowerPoint, tablePanelColumns
 const directory = dirname(fileURLToPath(import.meta.url));
 let window, file, current, subscription, timer, ready = false, changed = false, closing = false;
 let serial = Promise.resolve();
-let analyticalWindow;
+let analyticalWindow, analyticalServer;
 function enqueue(action) {
   const next = serial.then(action);
   serial = next.catch(() => {});
@@ -309,23 +309,23 @@ app.whenReady().then(async () => {
     emit();
     const viewer = analyticalWindow;
     if (viewer && !viewer.isDestroyed()) {
-      if (ownerEdit !== null) {
-        try {
-          const key = await viewer.webContents.executeJavaScript(
-            "document.querySelector('[data-de-composition]').diagramComposition.Inspect().selection");
-          if (key === null || (typeof key === "string" && key.length <= 100000))
-            selectionResume.set(next, key);
-        } catch {
-          // The viewer may be closing. The authored initial selection still applies on reopen.
-        }
-        if (!viewer.isDestroyed()) viewer.close();
-        return {reopen: true};
-      }
-      const args = JSON.stringify([id, {title, height}]);
       try {
+        const patch = {title, height};
+        if (ownerEdit !== null) patch.source = analyticalServer.replacePanel(next, id);
+        const args = JSON.stringify([id, patch]);
         await viewer.webContents.executeJavaScript(
           "document.querySelector('[data-de-composition]').diagramComposition.UpdateComponent(..." + args + ")");
       } catch {
+        if (ownerEdit !== null && !viewer.isDestroyed()) {
+          try {
+            const key = await viewer.webContents.executeJavaScript(
+              "document.querySelector('[data-de-composition]').diagramComposition.Inspect().selection");
+            if (key === null || (typeof key === "string" && key.length <= 100000))
+              selectionResume.set(next, key);
+          } catch {
+            // The authored initial selection applies when the old viewer is gone.
+          }
+        }
         if (!viewer.isDestroyed()) viewer.close();
         return {reopen: true};
       }
@@ -371,10 +371,11 @@ app.whenReady().then(async () => {
     const viewer = new BrowserWindow({width: 1150, height: 850, parent: window, title: "Analytical board",
       webPreferences: {session: sandbox, sandbox: true, contextIsolation: true, nodeIntegration: false}});
     analyticalWindow = viewer;
+    analyticalServer = publication;
     viewer.webContents.setWindowOpenHandler(() => ({action: "deny"}));
     viewer.webContents.on("will-navigate", event => event.preventDefault());
     viewer.webContents.on("will-attach-webview", event => event.preventDefault());
-    viewer.on("closed", () => { analyticalWindow = undefined; publication.close(); });
+    viewer.on("closed", () => { analyticalWindow = analyticalServer = undefined; publication.close(); });
     try { await viewer.loadURL(publication.entry); }
     catch (error) { if (!viewer.isDestroyed()) viewer.close(); throw error; }
     if (selectionResume.has(snapshot)) {

@@ -16,7 +16,7 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - The reconstruction handoff now includes the pre-edit diagram alongside the effective diagram when needed. Headless Chrome with a mock preload verified keyboard Tab and Enter in Compare and focus on the handoff path. Desktop IPC, native dialogs, and screen-reader acceptance remain open.
 - `e4ea4bb` preserves the linked observation across an owner refresh within the current Studio session. The actual reader passed headless click, filter, reload, and Select readback. Verify the external Electron window orchestration in a suitable desktop environment.
 - `6e3b4d7` qualified column width and alignment on the edited bilingual boards. `86c96b0` verified fast edit-and-revert ordering in actual headless Chrome with delayed mock IPC. `6c6c22f` exposed desktop source export through the existing exporter. Both generated files rebuilt the exact edited graph.
-- Continue from the bundled head with the complete R/Python board witnesses in the external studio-bilingual-boards-20261114 evidence directory. Next prioritize a targeted panel refresh without recreating unaffected chart instances. Persistent general table column hiding needs an owner operation. Keep serial Node tests and installed owner checks for changed contracts.
+- Continue from the bundled head with the complete R/Python board witnesses in the external studio-bilingual-boards-20261114 evidence directory. Next qualify the targeted refresh through native Electron and the R chart directory path. Persistent general table column hiding needs an owner operation. Keep serial Node tests and installed owner checks for changed contracts.
 
 ## Next in priority order
 
@@ -27,6 +27,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 5. Qualify packaging and editable PowerPoint in an appropriate Windows environment. Keep exact source and artifact identities. Run Office editing acceptance and competitive workflow comparisons when they can be done without disrupting the workstation.
 
 ## Verified changes
+
+- Studio serves a new, temporary URL for the edited panel and refreshes that iframe through the existing composition controller. Its native archive keeps the original source path. Headless Chrome waited for a fresh chart document and the owner ready state, and observed the same table and notes window objects and retained selected key. The loopback regression also verified a directory export's relative dependencies. Electron orchestration and actual R iframe refresh remain unqualified.
 
 - The desktop Export dialog offers R and Python code through the same native exporter as the CLI. Both exported programs from the edited reconstruction were reopened in fresh workspaces and rebuilt to the exact expected graph using installed R and Python. The native file chooser remains unqualified.
 

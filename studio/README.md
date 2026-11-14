@@ -67,7 +67,7 @@ choosing a native column from the owner-provided list and setting decimal places
 The editor shows the existing label and precise formatting before you make a change.
 You can also set column width and alignment.
 The linked selection column keeps its label and display values. The runtime
-must include TableEngine for this operation. Reopen the board to see regenerated content.
+must include TableEngine for this operation.
 For a single PlotEngine chart with a matching native archive, **Chart settings**
 can choose a common PlotEngine theme, set and show the title, name either single Cartesian
 axis, and show or hide the legend.
@@ -75,9 +75,10 @@ Blank fields keep the existing settings. Include the archive in the publication 
 PlotEngine in the matching Studio runtime. Use a Python JSON archive with standalone HTML,
 or an R RDS archive with the directory export and its owner manifest. Use owner APIs for multiple axes in one direction,
 multiple titles or legends, advanced table settings, and rich text. Prepare and import a new
-snapshot when an owner artifact changes. When an owner edit refreshes the viewer, Studio
-can resume its last linked observation on the next open. The selection stays in the
-current Studio session. Independent owner filters remain local to the old viewer.
+snapshot when an owner artifact changes outside Studio. With the viewer open, Studio
+refreshes the edited panel and preserves the other frames and linked selection.
+If the viewer needs to reopen, Studio can resume the linked selection in this session.
+Filters independently set inside the edited panel can reset when that panel reloads.
 
 ## Workspace and agent CLI
 
