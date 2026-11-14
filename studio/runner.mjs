@@ -26,17 +26,35 @@ if(!exists("diagram",envir=workspace,inherits=FALSE)) stop("Assign the result to
 DiagramEngine::Save(workspace$diagram,args[[2]])
 `;
 
+function bundledInterpreter(language) {
+  const resources = process.resourcesPath || (process.env.ELECTRON_RUN_AS_NODE ? join(dirname(process.execPath), "resources") : null);
+  if (!resources) return null;
+  const path = language === "python"
+    ? join(resources, "runtime", "python", "python.exe")
+    : join(resources, "runtime", "R", "bin", "Rscript.exe");
+  return existsSync(path) ? path : null;
+}
+
 export function resolveInterpreter(language) {
   const override = language === "python" ? process.env.DIAGRAMENGINE_PYTHON : process.env.DIAGRAMENGINE_RSCRIPT;
-  if (override) return override;
-  const resources = process.resourcesPath || (process.env.ELECTRON_RUN_AS_NODE ? join(dirname(process.execPath), "resources") : null);
-  if (resources) {
-    const bundled = language === "python"
-      ? join(resources, "runtime", "python", "python.exe")
-      : join(resources, "runtime", "R", "bin", "Rscript.exe");
-    if (existsSync(bundled)) return bundled;
+  return override || bundledInterpreter(language) || (language === "python" ? "python" : "Rscript");
+}
+
+function runInterpreter(language, args, options, executable = resolveInterpreter(language)) {
+  if (executable !== bundledInterpreter(language)) return run(executable, args, options);
+  const env = {...process.env};
+  const python = bundledInterpreter("python");
+  // Use the bundled catalogs instead of user or site libraries and profiles.
+  for (const name of Object.keys(env)) {
+    if (/^(?:PYTHON[A-Z_]*|R_(?:HOME|USER|LIBS.*|ENVIRON.*|PROFILE.*))$/i.test(name)) delete env[name];
   }
-  return language === "python" ? "python" : "Rscript";
+  env.R_LIBS_SITE = "NULL";
+  env.R_LIBS_USER = "NULL";
+  if (python) env.DIAGRAMENGINE_PYTHON = python;
+  env.PYTHONNOUSERSITE = "1";
+  const isolated = language === "python" ? ["-I", ...args] :
+    args[0] === "--vanilla" ? args : ["--vanilla", ...args];
+  return run(executable, isolated, {...options, env});
 }
 
 export async function buildProject(value, directory, interpreter, chooseViewport) {
@@ -50,8 +68,8 @@ export async function buildProject(value, directory, interpreter, chooseViewport
     await writeFile(source, value.source);
     await writeFile(driver, py ? python : r);
     try {
-      await run(interpreter || resolveInterpreter(value.language), [driver, source, output],
-        {cwd: directory, timeout: 60000, maxBuffer: 1048576, windowsHide: true});
+      await runInterpreter(value.language, [driver, source, output],
+        {cwd: directory, timeout: 60000, maxBuffer: 1048576, windowsHide: true}, interpreter);
     } catch (error) {
       throw Error((error.stderr || error.message).slice(-5000));
     }
@@ -134,8 +152,8 @@ export async function exportPowerPoint(value, output, interpreter) {
     await writeFile(input, stringifyData(effective(value)));
     const code = "from diagramengine import Export; import sys; Export(sys.argv[1], sys.argv[2], format='pptx')";
     try {
-      await run(interpreter || resolveInterpreter("python"),
-        ["-c", code, input, staged], {timeout: 60000, windowsHide: true, maxBuffer: 1048576});
+      await runInterpreter("python",
+        ["-c", code, input, staged], {timeout: 60000, windowsHide: true, maxBuffer: 1048576}, interpreter);
     } catch (error) {
       throw Error("DiagramEngine PowerPoint export failed. " + (error.stderr || error.message).slice(-4000));
     }
@@ -164,7 +182,7 @@ print(json.dumps([{"name": name, "label": styles.get(name, {}).get("header", nam
                    "digits": styles.get(name, {}).get("digits"),
                    "width": styles.get(name, {}).get("width"),
                    "align": styles.get(name, {}).get("align")} for name in info["columns"]]))`;
-    const {stdout} = await run(resolveInterpreter("python"), ["-c", driver, archive],
+    const {stdout} = await runInterpreter("python", ["-c", driver, archive],
       {timeout: 15000, windowsHide: true, maxBuffer: 1048576});
     return JSON.parse(stdout);
   } catch (error) {
@@ -207,7 +225,7 @@ style = attrs["style"]
 print(json.dumps({"text": text,
                   "align": style.get("align"), "size": style.get("font_size")}))
 `;
-    const {stdout} = await run(resolveInterpreter("python"), ["-c", driver, archive],
+    const {stdout} = await runInterpreter("python", ["-c", driver, archive],
       {timeout: 15000, windowsHide: true, maxBuffer: 1048576});
     return JSON.parse(stdout);
   } catch (error) {
@@ -307,7 +325,7 @@ updated <- do.call(PlotEngine::Update, setting)
 PlotEngine::Save(updated, archive, overwrite=TRUE)
 PlotEngine::Export(updated, args[[3L]])
 `);
-      await run(resolveInterpreter("r"), ["--vanilla", script, rRequest, join(directory, rArchive), output],
+      await runInterpreter("r", ["--vanilla", script, rRequest, join(directory, rArchive), output],
         {timeout: 60000, windowsHide: true, maxBuffer: 1048576});
       const fresh = await readdir(output, {recursive: true, withFileTypes: true});
       const nextPaths = fresh.filter(item => item.isFile()).map(item => {
@@ -455,7 +473,7 @@ if edit is not None:
         raise ValueError("The requested edit does not apply to this panel")
 receipt = PreparePublication(composition, directory, files=request["files"], evidence=request["evidence"])
 output.write_text(json.dumps(receipt), encoding="utf-8")`;
-    await run(resolveInterpreter("python"), ["-c", driver, input, handoff, directory],
+    await runInterpreter("python", ["-c", driver, input, handoff, directory],
       {timeout: 60000, windowsHide: true, maxBuffer: 1048576});
     return await readPublication(handoff, directory);
   } catch (error) {
@@ -471,7 +489,7 @@ export async function exportBoardPowerPoint(publication, output, representationP
     const input = join(work, "composition.json");
     await writeFile(input, nativePublication(publication));
     try {
-      await run(resolveInterpreter("python"), ["-m", "diagramengine.slides", "analytical",
+      await runInterpreter("python", ["-m", "diagramengine.slides", "analytical",
         "--component", input, "--target", staged, "--representations", representationPath],
         {timeout: 60000, windowsHide: true, maxBuffer: 1048576});
     } catch (error) {
