@@ -48,11 +48,10 @@ function flushSource() {
   const text = sourceText().replaceAll("\n", sourceEnding), lang = language.value, expected = token;
   if (text === lastSource && lang === lastLanguage) return Promise.resolve();
   return queue(async () => {
-    await window.studio.source(lang, text, expected);
+    const changed = await window.studio.source(lang, text, expected);
     lastSource = text;
     lastLanguage = lang;
-    dirty = true;
-    status("Source saved to recovery");
+    if (changed) { dirty = true; status("Source saved to recovery"); }
   });
 }
 function flushVisual() {

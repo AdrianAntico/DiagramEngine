@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {mkdtemp, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {project, save, load, effective, makeOperations, rebuilt, updateViewport, recoveryTarget, workspaceFile, check} from "./dist/project.mjs";
+import {project, save, load, effective, makeOperations, rebuilt, updateSource, updateViewport, recoveryTarget, workspaceFile, check} from "./dist/project.mjs";
 
 test("Visual changes replay on a fresh source build without replacing source", () => {
   const base = project();
@@ -175,6 +175,22 @@ test("Analytical publication persists verified artifacts and refuses tampered fi
     served?.close();
     await rm(folder, {recursive: true, force: true});
   }
+});
+
+test("Source edits keep admitted native records and reject invalid source", () => {
+  const original = project();
+  const updated = updateSource(original, "r", "# unchanged bytes\r\n");
+  assert.equal(updated.source, "# unchanged bytes\r\n");
+  assert.equal(updated.language, "r");
+  assert.equal(original.source, "");
+  assert.equal(updated.base, original.base);
+  assert.equal(updated.operations, original.operations);
+  assert.equal(updated.references, original.references);
+  assert.equal(updated.revision, original.revision);
+  assert.equal(updateSource(updated, updated.language, updated.source), updated);
+  assert.throws(() => updateSource(updated, "js", "text"), /Choose R or Python/);
+  assert.throws(() => updateSource(updated, "r", null), /supply source text/);
+  assert.throws(() => updateSource(updated, "r", "X".repeat(1000001)), /size limit/);
 });
 
 test("Viewport-only project edits preserve graph overrides and exact values", () => {

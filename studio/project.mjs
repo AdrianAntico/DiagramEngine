@@ -115,14 +115,27 @@ export function check(value) {
   ensure(object(value) && Object.keys(value).length === header.length && header.every(k => own(value, k)) &&
     value.format === format && value.version === 1 && typeof value.title === "string" &&
     typeof value.revision === "string" && /^[0-9a-f-]{36}$/.test(value.revision) &&
-    ["r", "python"].includes(value.language) && typeof value.source === "string" &&
     Array.isArray(value.operations), "Invalid Studio project");
-  ensure(value.source.length <= 1000000 && value.operations.length <= 100000, "Studio project exceeds limits");
+  checkSource(value.language, value.source);
+  ensure(value.operations.length <= 100000, "Studio project exceeds limits");
   checkReferences(value.references);
   if (value.publication !== null) checkPublication(value.publication);
   ensure(typeof value.context === "string" && value.context.length <= 100000, "Invalid reconstruction context");
   applyOperations(value.base, value.operations);
   return value;
+}
+
+function checkSource(language, source) {
+  ensure((language === "r" || language === "python") && typeof source === "string",
+    "Choose R or Python and supply source text.");
+  ensure(source.length <= 1000000, "Source exceeds the Studio size limit.");
+}
+
+// The current project has already been validated at its load or edit boundary.
+export function updateSource(value, language, source) {
+  checkSource(language, source);
+  if (language === value.language && source === value.source) return value;
+  return {...value, language, source};
 }
 
 export function updateViewport(value, viewport) {

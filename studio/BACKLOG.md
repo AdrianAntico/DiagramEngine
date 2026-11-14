@@ -12,6 +12,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- Source typing validates only the edited language and text before writing recovery. Unchanged text skips the recovery write. Native graph, references and board assets retain their admitted objects, and the project still receives full validation when saved or reopened.
+
 - Studio validates nested file sizes and hashes against a supplied PlotEngine directory export receipt. A bounded Node test covers missing dependencies, conflicting hashes and serving the intact dependency after Save/Open.
 
 - Analytical publication import rejects a missing panel HTML entry before offering the board. The check covers both standalone HTML and directory-based panel exports.

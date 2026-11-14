@@ -4,7 +4,7 @@ import {fileURLToPath} from "node:url";
 import {createHash, randomUUID} from "node:crypto";
 import {watch} from "node:fs";
 import {readFile, mkdir, rename, unlink} from "node:fs/promises";
-import {project, load, save, effective, exportProject, check, makeOperations, updateViewport, recoveryTarget, parseData, stringifyData, atomicFile} from "./project.mjs";
+import {project, load, save, effective, exportProject, check, makeOperations, updateSource, updateViewport, recoveryTarget, parseData, stringifyData, atomicFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText} from "./handoff.mjs";
 import {readPublication, servePublication} from "./analytical.mjs";
 import {readReference} from "./references.mjs";
@@ -29,10 +29,6 @@ const recentPath = () => join(app.getPath("userData"), "recent.json");
 const recent = async () => readFile(recentPath(), "utf8").then(JSON.parse).catch(() => []);
 const response = () => ({file, token: current.token, project: stringifyData({...current.value, publication: current.value.publication?.manifest ?? null}), diagram: stringifyData(effective(current.value)), dirty: changed});
 function emit() { window.webContents.send("studio:project", response()); }
-function validated(raw) {
-  if (typeof raw !== "string" || raw.length > 64 * 1024 * 1024) throw Error("Invalid or oversized Studio request");
-  return check(parseData(raw));
-}
 async function checkpoint() {
   await mkdir(dirname(recoveryPath()), {recursive: true});
   if (changed) await atomicFile(recoveryPath(), stringifyData({file: file ?? null, token: current.token, project: current.value}));
@@ -57,7 +53,11 @@ async function assign(path, loaded, {restore = false, broadcast = true} = {}) {
           const disk = await load(watched);
           if (disk.token === current.token) return;
           if (changed) window.webContents.send("studio:conflict", "This project changed on disk. Your edits are preserved. Save As to keep both versions.");
-          else { current = disk; emit(); }
+          else {
+            if (disk.value.publication !== current.value.publication) analyticalWindow?.close();
+            current = disk;
+            emit();
+          }
         } catch (error) {
           window.webContents.send("studio:conflict", "Workspace refresh: " + error.message);
         }
@@ -377,9 +377,12 @@ app.whenReady().then(async () => {
   });
   request("source", async (language, source, expected) => {
     if (expected !== current.token) throw Error("Project changed before the source edit was applied.");
-    current.value = validated(stringifyData({...current.value, language, source}));
+    const next = updateSource(current.value, language, source);
+    if (next === current.value) return false;
+    current.value = next;
     changed = true;
     await checkpoint();
+    return true;
   });
   request("viewport", async (viewport, expected) => {
     if (expected !== current.token) throw Error("Project changed before the view was applied.");
