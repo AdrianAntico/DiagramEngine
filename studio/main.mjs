@@ -181,7 +181,16 @@ app.whenReady().then(async () => {
   });
   request("adopt", async expected => {
     if (expected !== current.token) throw Error("Project changed before adoption");
-    if (current.value.operations.length) throw Error("Use a separate workspace or remove visual overrides before replacing the diagram.");
+    const replay = current.value.operations.length > 0;
+    if (replay) {
+      const options = await dialog.showMessageBox(window, {
+        type: "question", cancelId: 0, defaultId: 0,
+        buttons: ["Cancel", "Replay visual edits"],
+        message: "Keep current visual edits on the reconstruction?",
+        detail: "Studio will apply compatible edits to the returned diagram. If an edit conflicts, your current project stays open.",
+      });
+      if (options.response !== 1) return false;
+    }
     const diagram = await dialog.showOpenDialog(window, {title: "Choose the reconstructed native diagram",
       properties: ["openFile"], filters: [{name: "Native diagram", extensions: ["json"]}]});
     if (diagram.canceled) return false;
@@ -214,7 +223,7 @@ app.whenReady().then(async () => {
       if (chosen.canceled) return false;
       receipt = chosen.filePaths[0];
     }
-    current.value = await adoptResult(current.value, diagram.filePaths[0], source, language, receipt);
+    current.value = await adoptResult(current.value, diagram.filePaths[0], source, language, receipt, replay);
     changed = true;
     await checkpoint();
     emit();

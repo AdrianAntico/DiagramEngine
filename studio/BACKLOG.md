@@ -21,6 +21,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- Reconstruction adoption can explicitly replay compatible visual edits on the same diagram. CLI verification covered successful replay with authored source and reference preservation, conflict refusal, unrelated diagram refusal, and exact workspace protection on both refusal paths.
+
 - The board settings dialog lists table columns from installed TableEngine Inspect. On preserved R and Python boards, lookup, format, Save/Open, and installed owner readback retained exact scores (including signed zero and a one-ULP value), companion hashes, and the filter binding. The linked column still refuses label edits.
 
 - R-authored plain notes also passed the Studio style-edit and save/reopen round trip, followed by installed R TextEngine readback.

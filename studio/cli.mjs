@@ -47,13 +47,14 @@ async function main() {
     if (!arg) throw Error("Provide native diagram JSON");
     const args = [option, extra, ...remaining].filter(item => item !== undefined);
     const receipt = args.find(item => item.startsWith("--handoff="));
-    const positional = args.filter(item => !item.startsWith("--handoff="));
-    if (args.length - positional.length > 1 || receipt === "--handoff=" ||
-        positional.length > 2 || positional.some(item => item.startsWith("--")))
-      throw Error("Use adopt WORKSPACE DIAGRAM_JSON [SOURCE_FILE [r|python]] [--handoff=REQUEST_JSON]");
+    const replay = args.includes("--replay-overrides");
+    const positional = args.filter(item => !item.startsWith("--"));
+    if (args.length - positional.length !== Number(Boolean(receipt)) + Number(replay) ||
+        receipt === "--handoff=" || positional.length > 2)
+      throw Error("Use adopt WORKSPACE DIAGRAM_JSON [SOURCE_FILE [r|python]] [--handoff=REQUEST_JSON] [--replay-overrides]");
     const [source, language] = positional;
     await save(path, await adoptResult(value, resolve(arg), source && resolve(source), language,
-      receipt && resolve(receipt.slice("--handoff=".length))), token);
+      receipt && resolve(receipt.slice("--handoff=".length)), replay), token);
   } else if (command === "set-label") {
     if (!arg || typeof option !== "string") throw Error("Provide a string node ID and label");
     const document = effective(value);

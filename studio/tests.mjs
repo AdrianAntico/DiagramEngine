@@ -111,6 +111,32 @@ test("CLI handoff and adoption preserve source intent", async () => {
     assert.equal((await load(workspaceFile(workspace))).value.source, "");
     await cli("set-label", workspace, "request", "Preserve visual edit");
     await assert.rejects(cli("adopt", workspace, join(handoff, request.current)), /visual overrides/);
+    const beforeReplay = await load(workspaceFile(workspace));
+    const replayHandoff = join(folder, "replay");
+    await cli("handoff", workspace, replayHandoff);
+    const replayReceipt = "--handoff=" + join(replayHandoff, "request.json");
+    const replacement = join(folder, "replacement.json");
+    const candidate = structuredClone(beforeReplay.value.base);
+    candidate.title = "Reconstructed diagram";
+    candidate.nodes.find(node => node.id === "request").label = "Conflicting reconstruction";
+    await writeFile(replacement, JSON.stringify(candidate));
+    await assert.rejects(cli("adopt", workspace, replacement, replayReceipt, "--replay-overrides"), /override conflicts/);
+    assert.equal((await load(workspaceFile(workspace))).token, beforeReplay.token);
+    candidate.nodes.find(node => node.id === "request").label =
+      beforeReplay.value.base.nodes.find(node => node.id === "request").label;
+    const originalIdentity = candidate.id;
+    candidate.id = "unrelated-diagram";
+    await writeFile(replacement, JSON.stringify(candidate));
+    await assert.rejects(cli("adopt", workspace, replacement, replayReceipt, "--replay-overrides"), /same diagram ID/);
+    assert.equal((await load(workspaceFile(workspace))).token, beforeReplay.token);
+    candidate.id = originalIdentity;
+    await writeFile(replacement, JSON.stringify(candidate));
+    await cli("adopt", workspace, replacement, source, "python", replayReceipt, "--replay-overrides");
+    const replayed = (await load(workspaceFile(workspace))).value;
+    assert.equal(effective(replayed).title, candidate.title);
+    assert.equal(effective(replayed).nodes.find(node => node.id === "request").label, "Preserve visual edit");
+    assert.equal(replayed.source, saved.value.source);
+    assert.deepEqual(replayed.references, saved.value.references);
   } finally {
     await rm(folder, {recursive: true, force: true});
   }

@@ -28,8 +28,8 @@ and use Visual or Split to refine it before saving or exporting.
 
 Up to 20 files and 8 MiB of combined reference content travel with the project. Studio
 displays source as text on import. Adoption replaces the diagram and source, preserves
-references and context, and refuses to discard pending visual overrides. Use a separate
-workspace if you need both versions. Studio leaves interpretation to your coding agent.
+references and context, and offers to replay compatible visual edits on the same diagram ID.
+Studio preserves the current project if replay conflicts. Use a separate workspace if you need both versions. Studio leaves interpretation to your coding agent.
 
 The equivalent terminal commands are:
 
@@ -41,7 +41,8 @@ studio-cli adopt WORKSPACE native.json authored.py python --handoff=NEW_OUTPUT_D
 
 Use **Check handoff receipt** in desktop Studio or pass `--handoff` in the CLI to
 verify a new handoff against the current project. The check refuses adoption if the
-project changed after the request was prepared. Review both versions in separate
+project changed after the request was prepared. Use `--replay-overrides` in the CLI
+to apply compatible visual edits to the reconstruction. Review both versions in separate
 workspaces or prepare a fresh request before proceeding. Older requests can be
 reviewed through adoption without a receipt.
 

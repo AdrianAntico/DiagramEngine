@@ -1,6 +1,6 @@
 import {mkdir, open, writeFile} from "node:fs/promises";
 import {join} from "node:path";
-import {check, parseData, stringifyData, effective, token} from "./project.mjs";
+import {check, parseData, stringifyData, effective, rebuilt, token} from "./project.mjs";
 
 function handoffToken(value) {
   const {publication, ...project} = value;
@@ -34,6 +34,7 @@ export async function writeHandoff(value, directory) {
     "Review the result with Studio's Adopt result command in Compare. Use Check handoff receipt with the original request.json.",
     "For guarded CLI adoption, run studio-cli adopt WORKSPACE DIAGRAM_JSON --handoff=REQUEST_JSON.",
     "To attach source, insert SOURCE_FILE and r or python before --handoff=REQUEST_JSON.",
+    "When the project has visual edits, confirm replay in Studio or add --replay-overrides in the CLI. Conflicts preserve the current project.",
     "If Studio changed after the handoff was prepared, reconcile those changes before adopting a replacement.",
     "",
   ].join("\n"), {flag: "wx"});
@@ -59,15 +60,18 @@ export async function readText(path, max) {
   }
 }
 
-export async function adoptResult(value, diagram, source, language, handoff) {
+export async function adoptResult(value, diagram, source, language, handoff, replay = false) {
   value = check(value);
-  if (value.operations.length) throw Error("Use a separate workspace or remove visual overrides before replacing the diagram.");
+  if (value.operations.length && !replay) throw Error("Use a separate workspace or explicitly replay visual overrides before replacing the diagram.");
   if (handoff) {
     const request = parseData(await readText(handoff, 512 * 1024));
     if (request?.projectToken !== handoffToken(value))
       throw Error("This handoff does not match the current project. Prepare a fresh handoff or review the result in a separate workspace.");
   }
   const base = parseData(await readText(diagram, 32 * 1024 * 1024));
-  return check({...value, base, source: source ? await readText(source, 1000000) : "",
+  if (value.operations.length && base?.id !== value.base.id)
+    throw Error("Replay requires the same diagram ID. Review a different diagram in a separate workspace.");
+  const adopted = value.operations.length ? rebuilt(value, base) : {...value, base};
+  return check({...adopted, source: source ? await readText(source, 1000000) : "",
     language: language || value.language});
 }
