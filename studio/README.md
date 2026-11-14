@@ -116,7 +116,7 @@ node studio/dist/cli.mjs pack ./my-project ./project.destudio
 node studio/dist/cli.mjs unpack ./second-project ./project.destudio
 ```
 
-Use the CLI or a same-directory atomic replacement when editing the workspace while Studio is open. A clean session refreshes in place. Save publishes visual edits to the workspace. Unsaved edits are checkpointed to the local Studio profile. Restore resumes the original project when its saved revision matches. If the original changed or is missing, Studio restores an unsaved copy for Save As. If an external update conflicts with unsaved changes, use Save As to keep both versions. CLI and Studio saves refuse stale revisions and coordinate with an adjacent lock file. If a writer crashes and leaves that lock behind, first confirm no writer is active.
+Use the CLI or a same-directory atomic replacement when editing the workspace while Studio is open. A clean session refreshes in place. Save publishes visual edits to the workspace. Unsaved edits are checkpointed to the local Studio profile. Restore resumes the original project when its saved revision matches. Choose Quit and keep recovery to leave the draft untouched, or Discard recovery to remove it explicitly. If the original changed or is missing, Studio restores an unsaved copy for Save As. If an external update conflicts with unsaved changes, use Save As to keep both versions. CLI and Studio saves refuse stale revisions and coordinate with an adjacent lock file. If a writer crashes and leaves that lock behind, first confirm no writer is active.
 
 ## Build the portable folder
 

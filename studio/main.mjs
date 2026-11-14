@@ -576,8 +576,15 @@ app.whenReady().then(async () => {
   ready = true;
   if (recoveryProblem) dialog.showErrorBox("Recovery could not be opened", recoveryProblem);
   if (recovery) {
-    const answer = await dialog.showMessageBox(window, {type: "question", buttons: ["Discard", "Restore"],
-      cancelId: 0, message: "Restore unsaved Studio edits?"});
+    const answer = await dialog.showMessageBox(window, {
+      type: "question", buttons: ["Quit and keep recovery", "Restore", "Discard recovery"],
+      defaultId: 1, cancelId: 0, message: "Restore unsaved Studio edits?",
+    });
+    if (answer.response === 0) {
+      closing = true;
+      app.quit();
+      return;
+    }
     if (answer.response === 1) {
       const target = await recoveryTarget(recovery);
       if (target) await assign(target.file, {value: recovery.project, token: target.token}, {restore: true});

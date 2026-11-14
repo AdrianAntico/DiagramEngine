@@ -103,6 +103,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - Applied the same recovery ordering to board edits and imports, diagram builds, reference operations, adoption and override removal. Hidden Electron reproduced a failed board checkpoint that had already changed the in-memory publication on the parent. The corrected run retained the original board and the unsaved form, then retried successfully after removing the test obstruction. Only the note frame refreshed, and linked selection plus the exact companion assets remained intact.
 
+- Startup recovery now offers Restore, explicit Discard, and Quit and keep recovery. Closing or cancelling the dialog keeps the draft instead of interpreting cancellation as Discard. In hidden Electron, the parent removed the record for the cancel response. The corrected run quit with the exact recovery bytes intact and separately verified explicit Discard followed by opening the requested project.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.
