@@ -59,6 +59,9 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - Hidden packaged Electron with real preload IPC passed startup, keyboard reference import, restart recovery, Save As, native PowerPoint export, project switching and an analytical panel title change while the selected key stayed `validate`. Both Electron windows reported invisible throughout. Only the native dialog responses were substituted. Earlier harness runs exited normally instead of preserving recovery, used ambiguous Export selectors, and reset the open-dialog index on restart. Each failure remained outside the production path and was corrected in the witness.
 
+- The next hidden Electron check exercised the installed PlotEngine editor through preload IPC. The chart reached ready after refreshing, table and notes documents retained identity, and linked selection survived. Save persisted the layout through the native PlotEngine archive. Its first verifier attempted to parse the owner archive as plain JSON. Reading it through PlotEngine Open confirmed the saved grid after correction.
+- The root README now leads with the engine and Studio workflows. It adds actual analytical and reconstruction reader captures and links the bilingual examples. The Studio README explains release scope and navigation. Quick-start R and Python blocks ran against the installed runtime. The Markdown link check also found and repaired a stale performance section anchor. A hidden Electron screenshot timed out, so the gallery uses verified browser reader captures with accurate captions.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.

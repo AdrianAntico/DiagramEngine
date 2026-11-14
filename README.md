@@ -1,16 +1,34 @@
 # DiagramEngine
 
-Create diagrams in R or Python, edit them visually, and export readable code that reconstructs the edited result.
+Build technical diagrams in **R or Python**, refine them in the native visual editor, and export readable source or editable PowerPoint. **DiagramEngine Studio** is the standalone Windows workspace for visual authoring, reference reconstruction, and analytical boards.
 
-![DiagramEngine 8.0 architecture in the installed reader](docs/images/architecture-80-reader.png)
+![Nested technical architecture rendered by the installed DiagramEngine reader](docs/images/architecture-80-reader.png)
 
-A nested technical architecture built by the [executable Python and R gallery programs](#current-gallery).
+The [bilingual gallery](#current-gallery) includes the source for this architecture and examples of flowcharts, compound layouts, and projected scenes. Shapes, groups, labels, and connectors remain native diagram objects.
 
-A standalone React Flow editor with typed nodes, connections, nested containers, ports, geometry, styles and metadata. Drag, resize, connect, inspect, group, arrange, undo and save directly in the canvas. The same native document powers both language packages and browser editing.
+[Start in R or Python](#quick-start) · [Open Studio](studio/README.md) · [Reconstruct a reference](studio/README.md#reconstruct-from-a-reference) · [Analytical boards](#analytical-boards) · [Editable PowerPoint](docs/POWERPOINT.md) · [API reference](docs/API.md) · [Verification and limits](studio/ACCEPTANCE.md)
 
-[Quick start](#quick-start) | [Visual editing](#visual-editing) | [Code round trips](#code-round-trips) | [API reference](docs/API.md) | [Visio import](docs/TECHNICAL-DIAGRAMMING.md#vsdx-import) | [Embedding](docs/CONTRACT.md#retained-editing) | [Installed regression suite](docs/TESTING.md) | [Limits](#current-limits) | [Engineering qualification](docs/qualification/MATURITY-6.md)
+## Work in Studio
 
-[DiagramEngine Studio](studio/README.md) provides a Windows portable editor and project CLI.
+Use **Visual** to arrange and edit the diagram, **Code** to work with R or Python, and **Split** to see both. Studio saves the project, references, source, and visual edits together. Rebuilds replay compatible visual edits against the new source result. If the source and canvas change the same property differently, Studio reports the conflict.
+
+### Reconstruct a reference
+
+Import an image or supporting document, write down what the reconstruction should preserve, and prepare a handoff for your coding agent. Adopt the returned native diagram and optional source, edit it, save the Studio project, then export R, Python, or editable PowerPoint. The handoff includes a receipt so Studio can detect when the project changed before adoption.
+
+![Editable event-ingestion reconstruction in the DiagramEngine reader](docs/images/studio-reconstructed-architecture.png)
+
+This controlled reconstruction uses native nodes, a group, and attached connectors. The diagram shown was edited and rebuilt from installed R and Python. See the [Studio reconstruction workflow](studio/README.md#reconstruct-from-a-reference) for the steps and the [acceptance matrix](studio/ACCEPTANCE.md) for the scope of verification.
+
+### Analytical boards
+
+Compose a diagram with PlotEngine charts, TableEngine grids, and TextEngine notes. Choose a declared observation to link the diagram and its analytical panels. Make supported panel edits through the owning package and save the board in the Studio project.
+
+![Analytical reader with a native PlotEngine chart, TableEngine observations, and TextEngine notes](docs/images/studio-analytical-board.png)
+
+Build the board in [R](examples/analytical-board.R) or [Python](examples/analytical-board.py), then run the corresponding [publication example](docs/ANALYTICAL-COMPOSITION.md#publication-and-editable-slides). **Export board slides** uses supplied chart, table, and text representations to create editable PowerPoint objects.
+
+[Install or build Studio](studio/README.md#build-the-portable-folder) · [Technical diagramming and Visio import](docs/TECHNICAL-DIAGRAMMING.md#vsdx-import) · [Embedding contract](docs/CONTRACT.md#retained-editing) · [Installed regression suite](docs/TESTING.md) · [Engine limits](#current-limits) · [Engineering qualification](docs/qualification/MATURITY-6.md)
 
 ## Advanced visual composition
 
@@ -488,7 +506,7 @@ Use the same installed API in R and Python: `Export(diagram, "diagram.pptx")`. R
 
 Export also writes a `.diagram.json` companion containing the original native document. The full original document, exact metadata and typed identity-to-object mapping are embedded in `customXml/item1.xml`. This retains the original source; it does **not** import subsequent PowerPoint edits. Native connector routing and font metrics can differ from the browser. Native connectors retain endpoint references across nested groups; custom ports approximate native side sites. Edge labels are independent editable text boxes. Inline PNG/JPEG are editable picture objects, stretched to node bounds; other/remote images refuse. Office may remove the embedded XML on save; keep the automatically written companion. See the [export contract](docs/POWERPOINT.md).
 
-[DiagramEngine 8.0 browser and host measurements](docs/qualification/TECHNICAL-DIAGRAMMING-8.0.md#performance-measured-boundaries) separate model work, observed DOM application and collected JavaScript heap. Large R host updates and whole-result layout validation remain material costs.
+[DiagramEngine 8.0 browser and host measurements](docs/qualification/TECHNICAL-DIAGRAMMING-8.0.md#measured-performance) separate model work, observed DOM application and collected JavaScript heap. Large R host updates and whole-result layout validation remain material costs.
 
 [Scoped 6.0 measurements](docs/qualification/TECHNICAL-DIAGRAMMING-6.0.md#performance) cover SVG export, layout and host updates. Historical measurements remain [source-specific](docs/qualification/POWERPOINT-PERFORMANCE.md).
 

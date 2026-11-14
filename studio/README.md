@@ -1,11 +1,15 @@
 # DiagramEngine Studio
 
-Studio uses DiagramEngine?s native model and React Flow editor. A Windows portable folder includes Electron. Open **DiagramEngine Studio.exe** with the other files still beside it. Visual editing, local project storage, and diagram JSON, R and Python source, Mermaid, DOT, and draw.io export work without a system Node.js, R, or Python installation.
+Studio is the Windows workspace for DiagramEngine. Edit a diagram visually, work in R or Python, or keep both in **Split**. Save the source, native diagram, references, and compatible visual overrides together. Export editable PowerPoint from the same project.
 
-Run `install-studio.cmd` for an unsigned, per-user installation under LocalAppData,
-or pass a new destination directory as its argument. The installer uses bundled
-Electron and refuses to overwrite an existing installation. Launch the executable
-in the installed directory. The portable folder can also run directly.
+[First project](#first-project) · [Reference reconstruction](#reconstruct-from-a-reference) · [Analytical boards](#open-an-analytical-board) · [Workspace and agent CLI](#workspace-and-agent-cli) · [Build and install](#build-the-portable-folder) · [Acceptance](ACCEPTANCE.md)
+
+Open **DiagramEngine Studio.exe** with the other files still beside it, or run
+`install-studio.cmd` for an unsigned per-user installation under LocalAppData.
+The installer accepts a new destination directory and refuses to overwrite an
+existing one. The full runtime build bundles R, Python, the analytical owner
+packages, and native PowerPoint support. Visual editing and local Save/Open work
+with the application-only portable build.
 
 ## First project
 
