@@ -1,0 +1,17 @@
+# DiagramEngine Studio acceptance
+
+Each result applies to the named environment and evidence. Local workstations and Office-compatible object models cover different parts of the release exercise.
+
+| Capability | Pass criterion | Method and environment | Evidence | Result and limit |
+| --- | --- | --- | --- | --- |
+| Offline owner runtimes | All four packages and native libraries load from the distribution | Bundled Python 3.12.10 with an isolated search path and bundled R 4.5.2 with one library. Local Windows. | `studio-self-contained/installed-runtime-versions.json` | Verified on this workstation. Windows system prerequisites need a clean-machine pass. |
+| Portable and installed binaries | Package, install to a new directory and bind it to the verified files | Windows installer with bundled Electron 45.3.2 in hidden Node mode | `studio-self-contained/install.stdout` and `installed-release-manifest.json` | Verified for the candidate build on this workstation. GUI startup and uninstall on a clean Windows machine remain open. |
+| Diagram authoring and persistence | Build R and Python source, edit, save, reopen and export | Installed Studio CLI in Electron Node mode with external Python and R search paths disabled | `studio-self-contained/installed-node-workflows.txt` | Verified under the stated conditions. Native file dialogs and editor focus require desktop acceptance. |
+| Analytical boards | Owner-backed edit and reopen charts, tables and notes in both languages | Installed Studio CLI plus the desktop owner-update module using bundled runtimes | `studio-self-contained/bundled-boards.stdout` | Native host operations and persistence verified. Electron viewer orchestration and persistent TableEngine column visibility remain open. |
+| PowerPoint | Editable positions, groups, connectors, charts, tables and text | Edit/save/reopen in python-pptx 1.0.2, plus bundled export | `studio-final-cab5f93/office-object-roundtrip.json` and the bundled workflow outputs | Verified through the object model. Microsoft PowerPoint desktop rendering and editing remain open. |
+| Reconstruction | Import an unseen reference and reproduce native editability and geometry | Two builder-authored flow and architecture fixtures with installed R/Python and headless Chrome | `studio-completion-board/reconstruction-browser.stdout` | Partially verified. Independent unseen trials, isometric fidelity and complex analytical references remain open. |
+| Keyboard and error feedback | Navigate the workspace and board dialog from the keyboard and preserve edit errors | Headless Chrome with mocked preload at short and narrow desktop sizes | `studio-final-cab5f93/dialog.stdout`, `announcements.stdout` and `recent.stdout` | Partially verified. Direct assistive-technology and native desktop checks remain open. |
+| Clean-machine release | Install, launch, edit, recover, export and remove the app on a clean Windows environment | Dedicated Windows VM or equivalent | Pending | Blocked on an appropriate test environment under the workstation policy. |
+| Product documentation | Verified visuals and executable bilingual examples match the shipping app | Public API examples and current product screenshots | [Studio README](README.md), [engineering backlog](BACKLOG.md) | Release build instructions are covered. The full product showcase and independent acceptance review remain open. |
+
+Evidence directories are under the local DiagramEngine evidence root. `studio-final-cab5f93` and `studio-completion-board` are under its `studio-continuous` folder.

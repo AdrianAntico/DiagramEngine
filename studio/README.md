@@ -15,7 +15,12 @@ in the installed directory. The portable folder can also run directly.
 4. Choose **Build diagram**. The first execution of a given source version in that workspace prompts for approval. The project runs with your operating-system permissions. Treat the source and all its imports as trusted code.
 5. Make another visual edit and save. Open **Visual overrides** to inspect or remove changes. A rebuild applies the same operations to the new source result. Studio reports a conflict when the source and visual editor independently change the same field. When only the canvas view conflicts, choose which view to keep or cancel. The CLI accepts `--viewport=visual` or `--viewport=source` after `--trust-source` for that case.
 
-The optional runtime directory can supply relocatable Python and R with DiagramEngine and their dependencies already installed. Pass it as the second argument to package-windows.mjs. Code builds use DiagramEngine in the selected interpreter. Set `DIAGRAMENGINE_PYTHON` or `DIAGRAMENGINE_RSCRIPT` before launching Studio to choose an executable. Without an override, Studio uses `python` or `Rscript` from PATH. The editable PowerPoint command uses the installed Python exporter. These interpreter integrations are separate from the portable editor.
+The optional runtime directory supplies relocatable Python and R. If present, Studio selects
+the bundled interpreters, runs Python in isolated mode, and limits R to the bundled library.
+Use a bundle with DiagramEngine and its slide extra for editable PowerPoint. Analytical editing
+also needs the owner packages. `DIAGRAMENGINE_PYTHON` and `DIAGRAMENGINE_RSCRIPT` explicitly
+choose external interpreters. A visual-only build can use `python` or `Rscript` on PATH for
+runtime operations. See [the acceptance matrix](ACCEPTANCE.md) for verified scope.
 
 ## Reconstruct from a reference
 
@@ -118,6 +123,34 @@ npm --prefix studio run build
 npm --prefix studio test
 node studio/package-windows.mjs C:/path/to/new-studio-folder
 ```
+
+For a runtime build, supply an offline Windows x64 runtime directory with the following layout.
+
+```text
+runtime/
+  python/python.exe
+  python/Lib/site-packages/
+  R/bin/Rscript.exe
+  R/library/
+```
+
+Use Windows-compatible wheels for the included Python version and packages built for the
+bundled R version. Install wheels into `Lib/site-packages` before packaging. For Windows
+embedded Python, include `Lib/site-packages` in its `._pth` file and omit `import site`
+so that user startup files and user packages cannot add paths. Include the R package
+dependencies in `R/library`. Studio performs no dependency installation at runtime.
+
+```powershell
+node studio/verify-runtime.mjs C:/path/to/runtime > runtime-versions.json
+node studio/package-windows.mjs C:/path/to/new-studio-folder C:/path/to/runtime
+node studio/verify-runtime.mjs C:/path/to/new-studio-folder/resources/runtime
+node studio/release-manifest.mjs C:/path/to/new-studio-folder FULL_GIT_SHA runtime-versions.json > release-manifest.json
+```
+
+Store the manifests outside the build directory. Removing the installed application folder
+removes its executable and bundled runtimes. Studio stores recovery and recent-project
+information separately in its application profile. Keep the profile and your workspaces if you
+intend to retain their data.
 
 The desktop renderer runs in Electron's sandbox with context isolation and no Node integration. It uses a fixed preload API. Studio never builds imported source on open. The external build process is separate from the renderer and has the user?s normal privileges.
 

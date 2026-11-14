@@ -50,6 +50,13 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - Linked selection is captured before fallback when either a layout edit or an owner edit forces the viewer to reopen. The mocked Electron handler verified a selected key and a cleared selection.
 - Recent projects remains keyboard accessible at 740×540. Headless Chrome verified no document overflow and that cancelling Open allows immediately retrying the same item.
 
+2026-11-14, from `ec41597`
+
+- Built the Windows runtime candidate in an external workspace with 17 offline Python wheels, bundled Python 3.12.10, and R 4.5.2 with the owner packages and their dependency closure. Native probe checks and both installed board workflows passed. The candidate package source is `30ae792`. The manifest records 10,020 installed files with SHA-256 hashes.
+- The bundled Studio executable built, edited, reopened and exported diagrams from both languages. Both fresh analytical boards were also built, edited through PlotEngine, TableEngine and TextEngine, then reopened and exported through the installed package. The tests used hidden Electron Node mode. Real Electron UI, a clean Windows instance, screen readers and PowerPoint desktop remain distinct gaps.
+- Initial probes encountered Windows R multiline expression handling and a base namespace introspection error. The final probe uses a temporary R script and treats R's own base namespace separately. The PowerShell witness could not run under the workstation's script policy. A Node witness exercised the same packaged commands without changing policy.
+- See [Studio acceptance](ACCEPTANCE.md) for current evidence and remaining qualification.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.
