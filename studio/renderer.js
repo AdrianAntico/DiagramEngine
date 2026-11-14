@@ -26,7 +26,7 @@ function setSource(text) {
 const language = byId("language");
 const mount = byId("diagram");
 let applying = false, dirty = false, file = null, token = null;
-let lastSource = "", lastLanguage = "python";
+let lastSource = "", lastLanguage = "python", lastContext = "";
 let sourceEnding = "\n", boardPanels = [], activeDiagram;
 let boardAssets = new Set();
 let pending = Promise.resolve();
@@ -90,9 +90,10 @@ async function receive(state) {
     lastSource = sourceText().replaceAll("\n", sourceEnding);
     language.value = lastLanguage = p.language;
     editor.dispatch({effects: syntax.reconfigure(highlight(p.language))});
-    if (file !== state.file || (mount.diagramEngine && incoming.id !== activeDiagram)) byId("handoff-result").hidden = true;
+    if (file !== state.file || incoming.id !== activeDiagram) byId("handoff-result").hidden = true;
     activeDiagram = incoming.id;
     setReferences(p.references, p.context);
+    lastContext = p.context;
     boardPanels = p.publication?.components ?? [];
     boardAssets = new Set(p.publication?.artifacts.map(artifact => artifact.path) ?? []);
     byId("view-publication").disabled = byId("export-publication").disabled = !p.publication;
@@ -215,7 +216,10 @@ referenceList.onchange = showReference;
 function flushContext() {
   const value = context.value, expected = token;
   return queue(async () => {
-    if (await window.studio.referenceContext(value, expected)) {
+    if (lastContext === value) return;
+    const changed = await window.studio.referenceContext(value, expected);
+    lastContext = value;
+    if (changed) {
       dirty = true;
       status("Reference context saved to recovery");
     }

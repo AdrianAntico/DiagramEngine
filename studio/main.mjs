@@ -395,7 +395,10 @@ app.whenReady().then(async () => {
     const path = result.filePaths[0], extension = extname(path).toLowerCase();
     if (![".r", ".py"].includes(extension)) throw Error("Choose an .R or .py file.");
     const source = await readText(path, 1000000);
-    if (current.value.source && current.value.source !== source) {
+    const language = extension === ".r" ? "r" : "python";
+    const next = updateSource(current.value, language, source);
+    if (next === current.value) return false;
+    if (current.value.source) {
       const answer = await dialog.showMessageBox(window, {
         type: "question", buttons: ["Cancel", "Replace source"], cancelId: 0, defaultId: 0,
         message: "Replace the current source?",
@@ -403,7 +406,7 @@ app.whenReady().then(async () => {
       });
       if (answer.response !== 1) return false;
     }
-    current.value = check({...current.value, source, language: extension === ".r" ? "r" : "python"});
+    current.value = next;
     changed = true;
     await checkpoint();
     emit();
