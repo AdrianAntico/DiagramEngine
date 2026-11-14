@@ -97,6 +97,33 @@ export async function exportPowerPoint(value, output, interpreter) {
   }
 }
 
+export async function tablePanelColumns(publication, id) {
+  const panel = publication?.manifest.components.find(item => item.id === id && item.kind === "table");
+  const index = panel ? publication.manifest.artifacts.findIndex(item =>
+    item.path === panel.source.replace(/[.]html$/, ".json")) : -1;
+  if (index === -1) throw Error("Include the matching TableEngine JSON to edit table columns.");
+  const work = await mkdtemp(join(tmpdir(), "diagramengine-studio-columns-"));
+  try {
+    const archive = join(work, "table.json");
+    await writeFile(archive, Buffer.from(publication.assets[index], "base64"));
+    const driver = String.raw`import json, sys
+try:
+    from tableengine import Inspect, Open
+except ModuleNotFoundError as error:
+    if error.name != "tableengine":
+        raise
+    sys.exit("Install TableEngine in Studio's Python runtime to edit table columns.")
+print(json.dumps(Inspect(Open(sys.argv[1]))["columns"]))`;
+    const {stdout} = await run(resolveInterpreter("python"), ["-c", driver, archive],
+      {timeout: 15000, windowsHide: true, maxBuffer: 1048576});
+    return JSON.parse(stdout);
+  } catch (error) {
+    throw Error((error.stderr || error.message).slice(-4000));
+  } finally {
+    await rm(work, {recursive: true, force: true});
+  }
+}
+
 export async function updateBoardPanel(publication, id, changes, ownerEdit = null) {
   const work = await mkdtemp(join(tmpdir(), "diagramengine-studio-panel-"));
   const {manifest, assets} = publication;

@@ -257,8 +257,11 @@ byId("export-publication").onclick = async () => {
 const boardSettings = byId("board-settings"), boardPanel = byId("board-panel");
 const boardTitle = byId("board-panel-title"), boardHeight = byId("board-panel-height");
 const boardProblem = byId("board-problem"), boardApply = byId("board-apply");
-boardPanel.onchange = () => {
+let boardPanelRequest = 0;
+boardPanel.onchange = async () => {
+  const request = ++boardPanelRequest;
   const panel = boardPanels.find(item => item.id === boardPanel.value);
+  if (!panel) return;
   boardTitle.value = panel.title;
   boardHeight.value = panel.height;
   const hasArchive = boardAssets.has(panel.source?.replace(/\.html$/, ".json"));
@@ -276,11 +279,25 @@ boardPanel.onchange = () => {
   byId("board-paragraph-hint").hidden = panel.kind !== "text" || hasTextArchive;
   for (const field of ["paragraph", "text-align", "text-size"]) byId("board-" + field).value = "";
   boardProblem.textContent = "";
+  const column = byId("board-column");
+  column.replaceChildren(new Option(hasTableArchive ? "Loading columns..." : "Choose a column", ""));
+  column.disabled = true;
+  if (!hasTableArchive) return;
+  try {
+    const columns = await window.studio.tablePanelColumns(panel.id, token);
+    if (request !== boardPanelRequest || !boardSettings.open) return;
+    column.replaceChildren(new Option("Choose a column", ""), ...columns.map(name => new Option(name, name)));
+    column.disabled = false;
+  } catch (error) {
+    if (request !== boardPanelRequest || !boardSettings.open) return;
+    column.replaceChildren(new Option("Columns unavailable", ""));
+    boardProblem.textContent = error.message;
+  }
 };
 byId("edit-publication").onclick = () => {
   boardPanel.replaceChildren(...boardPanels.map(panel => new Option(panel.title + " (" + panel.owner + ")", panel.id)));
-  boardPanel.onchange();
   boardSettings.showModal();
+  void boardPanel.onchange();
   boardPanel.focus();
 };
 byId("board-cancel").onclick = () => boardSettings.close();

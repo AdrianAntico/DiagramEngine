@@ -12,6 +12,10 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- The board settings dialog lists table columns from installed TableEngine Inspect. On preserved R and Python boards, lookup, format, Save/Open, and installed owner readback retained exact scores (including signed zero and a one-ULP value), companion hashes, and the filter binding. The linked column still refuses label edits.
+
+- R-authored plain notes also passed the Studio style-edit and save/reopen round trip, followed by installed R TextEngine readback.
+
 - Analytical PowerPoint export stages the native deck and composition together and publishes through exclusive links. Installed readback of preserved R and Python boards found native chart, table, and text objects and an equivalent companion. Existing companion files were preserved and invalid representations left neither output. Filesystem support for same-volume hard links is required. PowerPoint desktop editing remains deferred.
 
 - Studio can change alignment and font size on a plain TextEngine paragraph independently of its wording. Installed-owner round trip preserved text, identity, color, board bytes and evidence references. Mixed formatting still belongs in the TextEngine editor.

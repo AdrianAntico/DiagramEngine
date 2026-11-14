@@ -8,7 +8,7 @@ import {project, load, save, effective, exportProject, check, makeOperations, up
 import {writeHandoff, adoptResult, readText} from "./handoff.mjs";
 import {readPublication, servePublication} from "./analytical.mjs";
 import {readReference} from "./references.mjs";
-import {buildProject, exportPowerPoint, exportBoardPowerPoint, updateBoardPanel} from "./runner.mjs";
+import {buildProject, exportPowerPoint, exportBoardPowerPoint, tablePanelColumns, updateBoardPanel} from "./runner.mjs";
 
 const directory = dirname(fileURLToPath(import.meta.url));
 let window, file, current, subscription, timer, changed = false, closing = false;
@@ -240,6 +240,10 @@ app.whenReady().then(async () => {
     changed = true;
     await checkpoint();
     emit();
+  });
+  request("tablePanelColumns", async (id, expected) => {
+    if (expected !== current.token) throw Error("Project changed before reading table columns.");
+    return tablePanelColumns(current.value.publication, id);
   });
   request("updatePublication", async (id, title, height, ownerEdit, expected) => {
     if (expected !== current.token) throw Error("Project changed before editing the board");
