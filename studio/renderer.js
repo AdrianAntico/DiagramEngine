@@ -79,6 +79,7 @@ async function receive(state) {
     lastSource = sourceText().replaceAll("\n", sourceEnding);
     language.value = lastLanguage = p.language;
     editor.dispatch({effects: syntax.reconfigure(highlight(p.language))});
+    if (file !== state.file) byId("handoff-location").hidden = true;
     setReferences(p.references, p.context);
     file = state.file;
     token = state.token;
@@ -100,8 +101,8 @@ async function receive(state) {
     status(dirty ? "Unsaved changes ? recovery available" : "Ready");
   } finally { applying = false; }
 }
-mount.addEventListener("diagramengine:change", event => {
-  if (applying || event.detail?.reason === "viewport") return;
+mount.addEventListener("diagramengine:change", () => {
+  if (applying) return;
   flushVisual().catch(diagnostic);
 });
 language.addEventListener("change", () => {
@@ -182,6 +183,19 @@ for (const id of ["import-reference", "add-reference"]) byId(id).onclick = async
     await pending;
     document.querySelector('button[data-mode="reference"]').click();
     await window.studio.references(token);
+  } catch (error) { diagnostic(error); }
+};
+for (const task of ["handoff", "adopt"]) byId(task).onclick = async () => {
+  try {
+    await flushSource();
+    await pending;
+    const result = await window.studio[task](token);
+    if (task === "handoff" && result) {
+      const location = byId("handoff-location");
+      location.textContent = result;
+      location.hidden = false;
+      status("Handoff ready. Open its folder in your coding agent.");
+    } else if (result) status("Reconstruction adopted. Save to update the workspace.");
   } catch (error) { diagnostic(error); }
 };
 const theme = byId("theme");

@@ -14,21 +14,25 @@ The optional runtime directory can supply relocatable Python and R with DiagramE
 
 ## Reconstruct from a reference
 
-Use **Import reference** for raster images and UTF-8 source or technical documents. **Compare**
-keeps the selected reference next to the editable diagram. Add context for your coding agent,
-then save. Up to 20 files and 8 MiB of combined reference content travel with the project.
-Text is displayed as text, including imported source. It never runs on import.
+Use **Import reference** for raster images and UTF-8 source or technical documents. Open
+**Compare**, add any context, then choose **Prepare agent handoff**. Give the generated
+folder to your existing coding agent. It contains your reference files, request, and
+the current native diagram. Choose **Adopt result** to load a returned native diagram,
+with optional R or Python source. Confirm the replacement, review it beside the reference,
+and use Visual or Split to refine it before saving or exporting.
+
+Up to 20 files and 8 MiB of combined reference content travel with the project. Studio
+displays source as text on import. Adoption replaces the diagram and source, preserves
+references and context, and refuses to discard pending visual overrides. Use a separate
+workspace if you need both versions. Studio leaves interpretation to your coding agent.
+
+The equivalent terminal commands are:
 
 ```powershell
 studio-cli reference WORKSPACE architecture.png
 studio-cli handoff WORKSPACE NEW_OUTPUT_DIRECTORY
 studio-cli adopt WORKSPACE native.json authored.py python
 ```
-
-Give the handoff folder to your existing coding agent. Its request and instructions distinguish
-confirmed relationships from interpretations. Adopt loads a native result without executing the
-returned source. It refuses replacement while visual overrides exist. Inspect the result in
-Compare, then use Visual or Split to revise it. Studio does not interpret the image itself.
 
 ## Workspace and agent CLI
 

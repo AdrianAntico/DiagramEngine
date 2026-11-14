@@ -25,3 +25,5 @@ Do not modify other ecosystem packages. Tests live in tests; keep temporary inst
 Use Composition with ComponentParams and SelectionBinding to host trusted owner-exported analytical artifacts. Use UpdateComponent for targeted panel changes. Save the native owner files and the composition manifest, then export HTML beside the trusted artifacts. See docs/ANALYTICAL-COMPOSITION.md.
 
 Use PreparePublication for a hashed reader handoff and ExportCompositionSlides with explicit chart, table, and text representations. Keep report evidence and native owner files authoritative.
+
+For Studio reconstruction, use the staged request and the public R or Python API. Return native diagram JSON and the matching authored source. Keep reference-only interpretations distinct from confirmed relationships.

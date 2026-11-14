@@ -33,7 +33,11 @@
     <div id="reference-preview"><p>Import an image or a source document to compare it with the editable diagram.</p></div>
     <label class="context-label" for="reference-context">Context for your coding agent</label>
     <textarea id="reference-context" rows="4" maxlength="100000" placeholder="What should the reconstruction preserve? What remains uncertain?"></textarea>
-    <details><summary>Hand off to a coding agent</summary><p>Save the workspace. In your agent's terminal, run the Studio CLI handoff command and give the agent the resulting folder. Use the adopt command to load the returned native diagram.</p><code>studio-cli handoff WORKSPACE OUTPUT</code></details>
+    <div class="reference-controls">
+      <button id="handoff" class="accent">Prepare agent handoff</button>
+      <button id="adopt">Adopt result</button>
+    </div>
+    <p id="handoff-location" class="context-label" hidden></p>
   </section>
   <section id="visual-pane" aria-label="Diagram canvas"><div id="diagram"></div></section>
 </main>

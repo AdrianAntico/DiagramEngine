@@ -59,3 +59,34 @@ test("Portable project retains an inert reference and rejects unsafe filenames",
     await rm(folder, {recursive: true, force: true});
   }
 });
+
+test("CLI handoff and adoption preserve source intent", async () => {
+  const {execFile} = await import("node:child_process");
+  const {promisify} = await import("node:util");
+  const {readFile, writeFile} = await import("node:fs/promises");
+  const run = promisify(execFile);
+  const folder = await mkdtemp(join(tmpdir(), "diagramengine-handoff-test-"));
+  const workspace = join(folder, "workspace");
+  const cli = (...args) => run(process.execPath, ["dist/cli.mjs", ...args]);
+  try {
+    await cli("init", workspace);
+    const context = join(folder, "request.md");
+    await writeFile(context, "Only the documented connections are confirmed.");
+    await cli("reference", workspace, context);
+    const handoff = join(folder, "handoff");
+    await cli("handoff", workspace, handoff);
+    const request = JSON.parse(await readFile(join(handoff, "request.json"), "utf8"));
+    assert.deepEqual(request.references, ["1-request.md"]);
+    assert.equal(request.current, "current.diagram.json");
+    const source = join(folder, "authored.py");
+    await writeFile(source, "raise Exception('Adoption must not execute source')\r\n");
+    await cli("adopt", workspace, join(handoff, request.current), source, "python");
+    assert.equal((await load(workspaceFile(workspace))).value.source, await readFile(source, "utf8"));
+    await cli("adopt", workspace, join(handoff, request.current));
+    assert.equal((await load(workspaceFile(workspace))).value.source, "");
+    await cli("set-label", workspace, "request", "Preserve visual edit");
+    await assert.rejects(cli("adopt", workspace, join(handoff, request.current)), /visual overrides/);
+  } finally {
+    await rm(folder, {recursive: true, force: true});
+  }
+});

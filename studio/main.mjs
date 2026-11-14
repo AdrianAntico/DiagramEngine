@@ -5,6 +5,7 @@ import {createHash} from "node:crypto";
 import {watch} from "node:fs";
 import {readFile, mkdir, unlink} from "node:fs/promises";
 import {project, load, save, effective, exportProject, check, makeOperations, parseData, stringifyData, atomicFile} from "./project.mjs";
+import {writeHandoff, adoptResult} from "./handoff.mjs";
 import {readReference} from "./references.mjs";
 import {buildProject, exportPowerPoint} from "./runner.mjs";
 
@@ -154,6 +155,41 @@ app.whenReady().then(async () => {
     changed = true;
     await checkpoint();
     emit();
+  });
+  request("handoff", async expected => {
+    if (expected !== current.token) throw Error("Project changed before preparing the handoff");
+    const selected = await dialog.showOpenDialog(window, {
+      title: "Choose where to create the reconstruction handoff", properties: ["openDirectory"],
+    });
+    if (selected.canceled) return null;
+    const folder = join(selected.filePaths[0], "diagramengine-handoff-" + new Date().toISOString().replace(/[:.]/g, "-"));
+    return writeHandoff(current.value, folder);
+  });
+  request("adopt", async expected => {
+    if (expected !== current.token) throw Error("Project changed before adoption");
+    if (current.value.operations.length) throw Error("Use a separate workspace or remove visual overrides before replacing the diagram.");
+    const diagram = await dialog.showOpenDialog(window, {title: "Choose the reconstructed native diagram",
+      properties: ["openFile"], filters: [{name: "Native diagram", extensions: ["json"]}]});
+    if (diagram.canceled) return false;
+    const options = await dialog.showMessageBox(window, {type: "question", cancelId: 0, defaultId: 1,
+      buttons: ["Cancel", "Adopt diagram", "Attach R or Python source"],
+      message: "Replace the current diagram with the reconstruction?",
+      detail: "Existing source will be replaced. Reference files and context stay with the project."});
+    if (options.response === 0) return false;
+    let source, language;
+    if (options.response === 2) {
+      const chosen = await dialog.showOpenDialog(window, {title: "Choose the reconstruction source",
+        properties: ["openFile"], filters: [{name: "R or Python", extensions: ["r", "py"]}]});
+      if (chosen.canceled) return false;
+      source = chosen.filePaths[0];
+      language = /[.]r$/i.test(source) ? "r" : "python";
+      if (!/[.](r|py)$/i.test(source)) throw Error("Choose R or Python source.");
+    }
+    current.value = await adoptResult(current.value, diagram.filePaths[0], source, language);
+    changed = true;
+    await checkpoint();
+    emit();
+    return true;
   });
   request("referenceContext", async (context, expected) => {
     if (expected !== current.token) throw Error("Project changed before the context edit");
