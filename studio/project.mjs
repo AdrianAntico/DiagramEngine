@@ -1,5 +1,5 @@
 import {randomUUID, createHash} from "node:crypto";
-import {readFile, writeFile, rename, mkdir, open, unlink, stat} from "node:fs/promises";
+import {writeFile, rename, mkdir, open, unlink} from "node:fs/promises";
 import {basename, dirname, join, resolve} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
 import {parseData, stringifyData, validate, key, equalNative, code, record} from "../js/model.js";
@@ -190,11 +190,29 @@ export async function recoveryTarget(recovery) {
     return null;
   }
 }
+async function readProjectBytes(path) {
+  const file = await open(path, "r");
+  try {
+    const info = await file.stat();
+    ensure(info.isFile() && info.size <= maxProjectBytes, "Project must be a regular file within the 64 MiB limit");
+    const bytes = Buffer.allocUnsafe(info.size + 1);
+    let offset = 0;
+    while (offset < bytes.length) {
+      const {bytesRead} = await file.read(bytes, offset, bytes.length - offset, offset);
+      if (!bytesRead) break;
+      offset += bytesRead;
+    }
+    ensure(offset === info.size, "Project size changed while reading. Reopen and try again.");
+    return bytes.subarray(0, offset);
+  } finally {
+    await file.close();
+  }
+}
+
 export async function load(path) {
-  const info = await stat(path);
-  ensure(info.isFile() && info.size <= maxProjectBytes, "Project must be a file smaller than 64 MiB");
-  const raw = await readFile(path, "utf8");
-  return {value: check(parseData(raw)), token: token(raw)};
+  const bytes = await readProjectBytes(path);
+  const raw = new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(bytes);
+  return {value: check(parseData(raw)), token: token(bytes)};
 }
 
 export async function atomicFile(path, raw) {
@@ -228,7 +246,7 @@ export async function save(path, value, expected = null) {
     throw error;
   });
   try {
-    const actual = await readFile(path, "utf8").then(token).catch(error => {
+    const actual = await readProjectBytes(path).then(token).catch(error => {
       if (!missing(error)) throw error;
       return null;
     });

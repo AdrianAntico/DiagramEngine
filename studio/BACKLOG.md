@@ -12,6 +12,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- Project Open and stale-writer checks hash the exact file bytes and read through a bounded file handle. The regression test reproduces an external invalid UTF-8 edit that used to decode to the same text, and verifies that Studio refuses to overwrite those bytes.
+
 - Editing a reopened analytical board preserves its trust status. The existing viewer confirmation still applies to a board the current session has never approved.
 - Atomic file replacement now retries brief Windows sharing errors up to three times without removing the current file. A single CLI regression run hit an intermittent Windows rename refusal and the unchanged rerun passed. The process causing the refusal was not identified.
 

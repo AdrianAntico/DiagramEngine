@@ -213,6 +213,26 @@ test("Viewport-only project edits preserve graph overrides and exact values", ()
   assert.throws(() => updateViewport(value, {...view, x: Infinity}), /Invalid ViewportParams/);
 });
 
+test("Project loading and stale saves preserve raw UTF-8 file identity", async () => {
+  const {readFile, writeFile} = await import("node:fs/promises");
+  const folder = await mkdtemp(join(tmpdir(), "diagramengine-file-test-"));
+  try {
+    const file = workspaceFile(folder);
+    const original = project("Replacement character: \uFFFD");
+    const saved = await save(file, original);
+    const bytes = await readFile(file);
+    const index = bytes.indexOf(Buffer.from("\uFFFD"));
+    assert.ok(index >= 0);
+    const changed = Buffer.concat([bytes.subarray(0, index), Buffer.from([0xff]), bytes.subarray(index + 3)]);
+    await writeFile(file, changed);
+    await assert.rejects(load(file), /UTF-8/i);
+    await assert.rejects(save(file, saved.value, saved.token), /changed on disk/);
+    assert.deepEqual(await readFile(file), changed);
+  } finally {
+    await rm(folder, {recursive: true, force: true});
+  }
+});
+
 test("Recovery resumes the original file only when its saved revision still matches", async () => {
   const folder = await mkdtemp(join(tmpdir(), "diagramengine-recovery-"));
   try {
