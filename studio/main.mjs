@@ -544,8 +544,7 @@ app.whenReady().then(async () => {
     current.value = value;
     changed = true;
     await checkpoint();
-    emit();
-    return true;
+    return response();
   });
   request("removeOverride", async index => {
     if (!Number.isInteger(index) || index < 0 || index >= current.value.operations.length) throw Error("Unknown override");

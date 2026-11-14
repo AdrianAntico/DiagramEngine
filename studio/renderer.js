@@ -181,18 +181,34 @@ async function projectAction(name, recentPath) {
   if (!["new", "open", "close", "save", "saveAs", "export", "build", "openRecent"].includes(name)) return;
   if (projectActionPending || document.querySelector("dialog[open]")) return;
   projectActionPending = true;
+  const building = name === "build";
+  const workspace = byId("workspace");
+  const buildButton = byId("build");
+  if (building) {
+    if (workspace.contains(document.activeElement)) buildButton.focus();
+    workspace.inert = true;
+    buildButton.setAttribute("aria-disabled", "true");
+  }
   try {
     await flushSource();
     await flushVisual();
     await flushContext();
-    if (name === "build") status("Preparing source build.");
+    if (building) status("Building diagram. The editor will unlock when the build finishes.");
     const args = name === "close" ? [token] : name === "openRecent" ? [recentPath] : [];
     const done = await window.studio[name](...args);
     if (name === "export" && done) status("Diagram exported.");
-    if (name === "build" && byId("status").textContent === "Preparing source build.")
-      status(done ? "Build complete." : "Build cancelled.");
+    if (building) {
+      if (done) await receive(done);
+      status(done ? "Build complete. Save to keep the new diagram." : "Build cancelled.");
+    }
   } catch (error) { diagnostic(error); }
-  finally { projectActionPending = false; }
+  finally {
+    if (building) {
+      workspace.inert = false;
+      buildButton.removeAttribute("aria-disabled");
+    }
+    projectActionPending = false;
+  }
 }
 for (const name of ["new", "open", "save", "export", "build"])
   byId(name).onclick = () => projectAction(name);

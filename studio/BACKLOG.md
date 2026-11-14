@@ -77,6 +77,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - Reopening the same project and refreshing unchanged analytical files now keep the board window, its native selection and the tracked publication. Hidden Electron reproduced the old close, then passed same-file reopen, a clean external refresh, conflict with a retained source draft and refusal to overwrite the newer disk bytes. The first candidate witness used the wrong conflict text; the final assertion uses the actual stale-save message.
 
+- Studio locks the source and canvas while a build runs, then applies its exact project result before re-enabling edits and announcing completion. A delayed installed-Python source verified the locked and unlocked states and persisted source after same-file save/reopen in hidden Electron. The baseline left the workspace editable, and a first candidate lost the completion announcement to its separate project event. The final IPC response carries the result directly.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.
