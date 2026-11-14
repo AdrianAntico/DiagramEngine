@@ -93,7 +93,7 @@ export async function exportPowerPoint(value, output, interpreter) {
   }
 }
 
-export async function updateBoardPanel(publication, id, changes, paragraph = null) {
+export async function updateBoardPanel(publication, id, changes, ownerEdit = null) {
   const work = await mkdtemp(join(tmpdir(), "diagramengine-studio-panel-"));
   const {manifest, assets} = publication;
   const outputs = [manifest.entry, manifest.native];
@@ -110,7 +110,7 @@ export async function updateBoardPanel(publication, id, changes, paragraph = nul
     }
     const input = join(work, "panel-change.json");
     const handoff = join(work, "panel-handoff.json");
-    await writeFile(input, JSON.stringify({id, changes, paragraph, files: retained,
+    await writeFile(input, JSON.stringify({id, changes, ownerEdit, files: retained,
       evidence: Object.fromEntries(manifest.components.map(panel => [panel.id, panel.evidence_ids])),
       composition: "panel-source.json"}));
     await writeFile(join(work, "panel-source.json"), nativePublication(publication));
@@ -120,30 +120,54 @@ from diagramengine import PreparePublication, UpdateComponent
 source, output, directory = map(Path, sys.argv[1:])
 request = json.loads(source.read_text(encoding="utf-8"))
 composition = UpdateComponent(source.parent / request["composition"], request["id"], **request["changes"])
-if request["paragraph"] is not None:
-    try:
-        from textengine import Open, Update, Paragraph, StyleParams, Save, Export
-    except ModuleNotFoundError as error:
-        if error.name != "textengine":
-            raise
-        sys.exit("Install TextEngine in Studio's Python runtime to edit this paragraph.")
+edit = request["ownerEdit"]
+if edit is not None:
     panel = next(panel for panel in composition["components"] if panel["id"] == request["id"])
     native = str(Path(panel["source"]).with_suffix(".json")).replace(chr(92), "/")
-    if panel["kind"] != "text" or native not in request["files"]:
-        raise ValueError("Include the matching TextEngine native JSON beside the panel HTML")
+    if native not in request["files"]:
+        raise ValueError("Include the matching owner JSON beside the panel HTML")
     archive = directory / native
-    document = Open(archive)
-    blocks = document["content"].get("content", [])
-    if len(blocks) != 1 or blocks[0]["type"] != "paragraph":
-        raise ValueError("Studio paragraph editing requires a single plain TextEngine paragraph")
-    block = blocks[0]
-    if any(item["type"] != "text" or item.get("marks") for item in block.get("content", [])):
-        raise ValueError("Use TextEngine to edit paragraphs with inline styling")
-    attrs = block["attrs"]
-    document = Update(document, target=attrs["id"], content=Paragraph(
-        request["paragraph"], id=attrs["id"], StyleParams=StyleParams(**attrs["style"])))
-    Save(document, archive)
-    Export(document, directory / panel["source"])
+    if panel["kind"] == "table" and "column" in edit:
+        try:
+            from tableengine import Open, Update, ColumnStyleParams, Save, Export
+        except ModuleNotFoundError as error:
+            if error.name != "tableengine":
+                raise
+            sys.exit("Install TableEngine in Studio's Python runtime to edit this column.")
+        table = Open(archive)
+        column, header = edit["column"], edit["header"]
+        if column not in table["order"]:
+            raise ValueError("Enter an existing native table column name")
+        previous = table["presentation"]["ColumnStyleParams"].get(column, {}).get("header", column)
+        linked = panel["key_column"]
+        if linked is not None and linked in (column, previous, header):
+            raise ValueError("The linked selection column must keep its current label")
+        updated = Update(table, ColumnStyleParams=ColumnStyleParams(column=column, header=header))
+        if updated["values_digest"] != table["values_digest"]:
+            raise ValueError("The column label edit changed the admitted table values")
+        Save(updated, archive)
+        Export(updated, directory / panel["source"])
+    elif panel["kind"] == "text" and "paragraph" in edit:
+        try:
+            from textengine import Open, Update, Paragraph, StyleParams, Save, Export
+        except ModuleNotFoundError as error:
+            if error.name != "textengine":
+                raise
+            sys.exit("Install TextEngine in Studio's Python runtime to edit this paragraph.")
+        document = Open(archive)
+        blocks = document["content"].get("content", [])
+        if len(blocks) != 1 or blocks[0]["type"] != "paragraph":
+            raise ValueError("Studio paragraph editing requires a single plain TextEngine paragraph")
+        block = blocks[0]
+        if any(item["type"] != "text" or item.get("marks") for item in block.get("content", [])):
+            raise ValueError("Use TextEngine to edit paragraphs with inline styling")
+        attrs = block["attrs"]
+        document = Update(document, target=attrs["id"], content=Paragraph(
+            edit["paragraph"], id=attrs["id"], StyleParams=StyleParams(**attrs["style"])))
+        Save(document, archive)
+        Export(document, directory / panel["source"])
+    else:
+        raise ValueError("The requested edit does not apply to this panel")
 receipt = PreparePublication(composition, directory, files=request["files"], evidence=request["evidence"])
 output.write_text(json.dumps(receipt), encoding="utf-8")`;
     await run(resolveInterpreter("python"), ["-c", driver, input, handoff, directory],

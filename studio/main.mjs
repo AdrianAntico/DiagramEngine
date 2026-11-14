@@ -224,7 +224,7 @@ app.whenReady().then(async () => {
     await checkpoint();
     emit();
   });
-  request("updatePublication", async (id, title, height, paragraph, expected) => {
+  request("updatePublication", async (id, title, height, ownerEdit, expected) => {
     if (expected !== current.token) throw Error("Project changed before editing the board");
     const publication = current.value.publication;
     const panel = publication?.manifest.components.find(item => item.id === id);
@@ -232,10 +232,18 @@ app.whenReady().then(async () => {
         typeof title !== "string" || title.length > 200 || !title.trim() ||
         !Number.isInteger(height) || height < 100 || height > 1600)
       throw Error("Choose a board panel, a title, and a height from 100 to 1600.");
-    if (paragraph !== null && (panel.kind !== "text" || typeof paragraph !== "string" ||
-        !paragraph.trim() || paragraph.length > 10000 || /[\r\n]/.test(paragraph)))
-      throw Error("Enter one nonempty plain paragraph of up to 10,000 characters.");
-    const next = await updateBoardPanel(publication, id, {title, height}, paragraph);
+    const valid = (value, max) => typeof value === "string" && value.trim() &&
+      value.length <= max && !/[\r\n]/.test(value);
+    if (ownerEdit !== null) {
+      if (!ownerEdit || typeof ownerEdit !== "object" || Array.isArray(ownerEdit))
+        throw Error("Choose a supported owner edit.");
+      const fields = Object.keys(ownerEdit);
+      const text = panel.kind === "text" && fields.length === 1 && valid(ownerEdit.paragraph, 10000);
+      const table = panel.kind === "table" && fields.length === 2 &&
+        valid(ownerEdit.column, 200) && valid(ownerEdit.header, 200);
+      if (!text && !table) throw Error("Supply a plain paragraph or an existing column name and its new label.");
+    }
+    const next = await updateBoardPanel(publication, id, {title, height}, ownerEdit);
     current.value = {...current.value, publication: next};
     trustedBoards.add(boardIdentity(next));
     changed = true;
@@ -243,7 +251,7 @@ app.whenReady().then(async () => {
     emit();
     const viewer = analyticalWindow;
     if (viewer && !viewer.isDestroyed()) {
-      if (paragraph !== null) {
+      if (ownerEdit !== null) {
         viewer.close();
         return {reopen: true};
       }

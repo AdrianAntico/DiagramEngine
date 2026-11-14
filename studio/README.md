@@ -52,8 +52,10 @@ keeps the other panels and its current selection. Save to keep these changes wit
 For a TextEngine panel with its matching native JSON beside the HTML, Studio can also replace
 a single plain paragraph while retaining its style and identity. Include the JSON in the
 publication artifact list, and use a Studio Python runtime that has TextEngine installed.
-Reopen the board to see the regenerated text. Chart, table, and rich-text configuration
-remains with each owner package. Prepare and import a new
+A TableEngine panel with a matching JSON artifact supports changing a display label by
+native column name. The linked selection column keeps its existing label. The runtime
+must include TableEngine for this operation. Reopen the board to see regenerated content.
+Chart settings, advanced table settings, and rich text remain in their owner packages. Prepare and import a new
 snapshot when an owner artifact changes. Viewer selections and filters stay in that session.
 
 ## Workspace and agent CLI

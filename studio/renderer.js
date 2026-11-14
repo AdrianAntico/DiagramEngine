@@ -251,7 +251,13 @@ boardPanel.onchange = () => {
   const panel = boardPanels.find(item => item.id === boardPanel.value);
   boardTitle.value = panel.title;
   boardHeight.value = panel.height;
-  const hasTextArchive = panel.kind === "text" && boardAssets.has(panel.source?.replace(/\.html$/, ".json"));
+  const hasArchive = boardAssets.has(panel.source?.replace(/\.html$/, ".json"));
+  const hasTextArchive = panel.kind === "text" && hasArchive;
+  const hasTableArchive = panel.kind === "table" && hasArchive;
+  for (const field of ["column", "header"]) {
+    byId("board-" + field + "-field").hidden = !hasTableArchive;
+    byId("board-" + field).value = "";
+  }
   byId("board-paragraph-field").hidden = !hasTextArchive;
   byId("board-paragraph-hint").hidden = panel.kind !== "text" || hasTextArchive;
   byId("board-paragraph").value = "";
@@ -270,8 +276,11 @@ byId("board-edit-form").onsubmit = async event => {
   boardProblem.textContent = "";
   try {
     await pending;
+    const paragraph = byId("board-paragraph").value;
+    const column = byId("board-column").value, header = byId("board-header").value;
+    const ownerEdit = paragraph ? {paragraph} : column || header ? {column, header} : null;
     const result = await window.studio.updatePublication(boardPanel.value, boardTitle.value, boardHeight.valueAsNumber,
-      byId("board-paragraph").value || null, token);
+      ownerEdit, token);
     boardSettings.close();
     status(result.reopen ? "Panel settings applied. Save to keep the change. Open View board to review it." :
       "Panel settings applied. Save to update the project.");
