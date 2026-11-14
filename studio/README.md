@@ -89,6 +89,8 @@ node studio/dist/cli.mjs export ./my-project ./diagram.py python
 node studio/dist/cli.mjs source ./my-project ./diagram.py python
 node studio/dist/cli.mjs build ./my-project --trust-source
 node studio/dist/cli.mjs export ./my-project ./diagram.pptx pptx
+node studio/dist/cli.mjs publication ./my-project ./board/handoff.json
+node studio/dist/cli.mjs export-board ./my-project ./board.pptx ./representations.json
 node studio/dist/cli.mjs pack ./my-project ./project.destudio
 node studio/dist/cli.mjs unpack ./second-project ./project.destudio
 ```

@@ -4,12 +4,12 @@ import {project, load, save, effective, exportProject, makeOperations, check, st
 import {writeHandoff, adoptResult, readText} from "./handoff.mjs";
 import {readPublication} from "./analytical.mjs";
 import {readReference} from "./references.mjs";
-import {buildProject, exportPowerPoint} from "./runner.mjs";
+import {buildProject, exportPowerPoint, exportBoardPowerPoint} from "./runner.mjs";
 
 async function main() {
   const [command, location, arg, option, extra, ...remaining] = process.argv.slice(2);
-  if (!location || !["init", "inspect", "validate", "source", "reference", "publication", "handoff", "adopt", "set-label", "build", "export", "pack", "unpack"].includes(command)) {
-    throw Error("Usage: studio init|inspect|validate|source|reference|publication|handoff|adopt|set-label|build|export|pack|unpack WORKSPACE [ARG]");
+  if (!location || !["init", "inspect", "validate", "source", "reference", "publication", "handoff", "adopt", "set-label", "build", "export", "export-board", "pack", "unpack"].includes(command)) {
+    throw Error("Usage: studio init|inspect|validate|source|reference|publication|handoff|adopt|set-label|build|export|export-board|pack|unpack WORKSPACE [ARG]");
   }
   const path = workspaceFile(location);
   if (command === "init") {
@@ -72,6 +72,9 @@ async function main() {
     if (!arg || !option) throw Error("Provide an output path and export format");
     if (option === "pptx") await exportPowerPoint(value, resolve(arg));
     else await exportProject(value, resolve(arg), option);
+  } else if (command === "export-board") {
+    if (!arg || !option || extra) throw Error("Use export-board WORKSPACE OUTPUT_PPTX REPRESENTATIONS_JSON");
+    await exportBoardPowerPoint(value.publication, resolve(arg), resolve(option));
   } else {
     await writeFile(resolve(arg), stringifyData(value, 2) + "\n", {flag: "wx"});
   }
