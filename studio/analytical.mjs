@@ -133,7 +133,8 @@ export async function readPublication(file, directory = dirname(resolve(file))) 
 export async function servePublication(value) {
   const {manifest, assets} = checkPublication(value);
   const prefix = "/" + randomBytes(24).toString("hex");
-  let files = new Map(manifest.artifacts.map(({path}, index) => [prefix + "/" + path, Buffer.from(assets[index], "base64")]));
+  let files = new Map(manifest.artifacts.map(({path, sha256}, index) =>
+    [prefix + "/" + path, {sha256, contents: Buffer.from(assets[index], "base64")}]));
   const aliasRoot = "studio-refresh-" + randomBytes(12).toString("hex");
   const aliases = new Map();
   let refresh = 0;
@@ -142,8 +143,13 @@ export async function servePublication(value) {
     const panel = next.manifest.components.find(item => item.id === id);
     ensure(panel && next.manifest.component_id === manifest.component_id, "Unknown board panel.");
     const target = prefix + "/" + panel.source;
-    const nextFiles = new Map(next.manifest.artifacts.map(({path}, index) =>
-      [prefix + "/" + path, Buffer.from(next.assets[index], "base64")]));
+    const nextFiles = new Map(next.manifest.artifacts.map(({path, sha256}, index) => {
+      const name = prefix + "/" + path;
+      const previous = files.get(name);
+      return [name, previous?.sha256 === sha256 ? previous : {
+        sha256, contents: Buffer.from(next.assets[index], "base64"),
+      }];
+    }));
     const slash = panel.source.lastIndexOf("/") + 1;
     const source = panel.source.slice(0, slash) + aliasRoot + "-" + (++refresh) + "-" + panel.source.slice(slash);
     const alias = prefix + "/" + source;
@@ -168,7 +174,7 @@ export async function servePublication(value) {
       return;
     }
     const name = path.endsWith("/") ? path + "index.html" : path;
-    const bytes = files.get(name);
+    const bytes = files.get(name)?.contents;
     if (!bytes) {
       response.writeHead(404).end();
       return;
