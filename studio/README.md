@@ -122,6 +122,31 @@ or bold paragraphs, code, and LaTeX equations as blocks. Reorder blocks with
 charts. Open **Edit board**, select the component, and choose **Edit in Text Studio**
 to continue. Save the project to keep the native document and block identities.
 
+Local agents can create and inspect all three native analytical component types
+in the same workspace. Get column metadata with `plot-data`, then use
+`table-build WORKSPACE SETTINGS_JSON CSV` or `text-build WORKSPACE SETTINGS_JSON`.
+Use `table-inspect` and `text-inspect` with the returned panel ID. Add
+`--replace=PANEL_ID` to replace a component using the retained inputs. For text
+edits, keep the block IDs returned by inspection to preserve block identities.
+
+```json
+{
+  "title": "Prepared data",
+  "density": "compact",
+  "interactions": {"sorting": true, "filtering": true, "search": true, "pagination": false}
+}
+```
+
+```json
+{
+  "title": "Analyst notes",
+  "blocks": [
+    {"kind": "heading", "text": "Observed data"},
+    {"kind": "paragraph", "text": "Values are supplied observations."}
+  ]
+}
+```
+
 ## Open an analytical board
 
 Build an owner-backed board using the [R or Python analytical examples](../docs/ANALYTICAL-COMPOSITION.md).

@@ -4,13 +4,15 @@ import {project, load, save, effective, exportProject, makeOperations, check, pa
 import {writeHandoff, adoptResult, readText} from "./handoff.mjs";
 import {readPublication} from "./analytical.mjs";
 import {readReference} from "./references.mjs";
-import {buildPlotPublication, exportAuthoredPlot, inspectAuthoredPlot, inspectPlotData, readPlotOptions} from "./plot-authoring.mjs";
+import {authoredText, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredPlot, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, readPlotOptions} from "./plot-authoring.mjs";
 import {buildProject, exportPowerPoint, exportBoardPowerPoint, runPlotAuthoring} from "./runner.mjs";
 
 async function main() {
   const [command, location, arg, option, extra, ...remaining] = process.argv.slice(2);
-  if (!location || !["init", "inspect", "validate", "source", "reference", "context", "publication", "handoff", "adopt", "set-label", "build", "export", "export-board", "plot-data", "plot-build", "plot-inspect", "plot-option", "plot-export", "pack", "unpack"].includes(command)) {
-    throw Error("Plot commands: plot-data|plot-build|plot-inspect|plot-option|plot-export WORKSPACE [ARG]\n" +
+  const authorBuild = { "plot-build": buildPlotPublication, "table-build": buildTablePublication };
+  if (!location || !["init", "inspect", "validate", "source", "reference", "context", "publication", "handoff", "adopt", "set-label", "build", "export", "export-board", "plot-data", "plot-build", "plot-inspect", "plot-option", "plot-export", "table-build", "table-inspect", "text-build", "text-inspect", "pack", "unpack"].includes(command)) {
+    throw Error("Component commands: table-build|table-inspect|text-build|text-inspect WORKSPACE [ARG]\n" +
+      "Plot commands: plot-data|plot-build|plot-inspect|plot-option|plot-export WORKSPACE [ARG]\n" +
       "Usage: studio init|inspect|validate|source|reference|context|publication|handoff|adopt|set-label|build|export|export-board|pack|unpack WORKSPACE [ARG]");
   }
   const path = workspaceFile(location);
@@ -82,17 +84,32 @@ async function main() {
     if (!arg || option) throw Error("Use plot-data WORKSPACE PREPARED_CSV");
     const {data: _data, ...info} = await inspectPlotData(resolve(arg), runPlotAuthoring);
     console.log(stringifyData(info, 2));
-  } else if (command === "plot-build") {
+  } else if (command === "plot-build" || command === "table-build") {
     if (!arg || remaining.length || (option?.startsWith("--replace=") && extra) ||
         (extra && !extra.startsWith("--replace=")))
-      throw Error("Use plot-build WORKSPACE SETTINGS_JSON [PREPARED_CSV] [--replace=PANEL_ID]");
+      throw Error("Use " + command + " WORKSPACE SETTINGS_JSON [PREPARED_CSV] [--replace=PANEL_ID]");
     const replacement = (extra ?? option)?.startsWith("--replace=") ? (extra ?? option).slice(10) : null;
     const input = option && !option.startsWith("--replace=") ? await inspectPlotData(resolve(option), runPlotAuthoring) : null;
     if ((!replacement && !input) || replacement === "") throw Error("Specify a prepared CSV or an existing panel to replace.");
     const recipe = parseData(await readText(resolve(arg), 32 * 1024));
-    const next = await buildPlotPublication(value.publication, input, recipe, runPlotAuthoring, replacement);
+    const next = await authorBuild[command](value.publication, input, recipe, runPlotAuthoring, replacement);
     await save(path, {...value, publication: next.publication}, token);
     console.log(stringifyData({panel: next.id}, 2));
+  } else if (command === "text-build") {
+    if (!arg || extra || (option && !option.startsWith("--replace=")))
+      throw Error("Use text-build WORKSPACE SETTINGS_JSON [--replace=PANEL_ID]");
+    const panel = option ? option.slice(10) : null;
+    if (panel === "") throw Error("Supply an existing panel ID after --replace=.");
+    const recipe = parseData(await readText(resolve(arg), 256 * 1024));
+    const next = await buildTextPublication(value.publication, recipe, runPlotAuthoring, panel);
+    await save(path, {...value, publication: next.publication}, token);
+    console.log(stringifyData({panel: next.id}, 2));
+  } else if (command === "table-inspect") {
+    if (!arg || option) throw Error("Use table-inspect WORKSPACE PANEL_ID");
+    console.log(stringifyData(await inspectAuthoredTable(value.publication, arg, runPlotAuthoring), 2));
+  } else if (command === "text-inspect") {
+    if (!arg || option) throw Error("Use text-inspect WORKSPACE PANEL_ID");
+    console.log(stringifyData(authoredText(value.publication, arg), 2));
   } else if (command === "plot-inspect") {
     if (!arg || option) throw Error("Use plot-inspect WORKSPACE PANEL_ID");
     console.log(stringifyData(await inspectAuthoredPlot(value.publication, arg, runPlotAuthoring), 2));
