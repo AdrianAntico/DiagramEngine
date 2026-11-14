@@ -34,6 +34,13 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - Reconstruction handoff now stages each complete request and refuses an occupied destination. The maintained CLI lifecycle test verifies that a second handoff leaves the existing receipt exact.
 - Two new controlled raster fixtures (flowchart and event ingestion architecture) were adopted with receipts, edited, packed, exported and rebuilt through installed R and Python. Browser readers retained native text and geometry with zero image nodes. PowerPoint contained the native group and all attached connectors. These builder-authored fixtures verify the workflow within their scope. Independent fidelity and complex geometry, isometric and analytical trials remain open.
 
+2026-11-14, from `cab5f93`
+
+- Recorded the working Git Credential Manager publication procedure in AGENTS.md and published from local main over authenticated HTTPS.
+- The board settings dialog keeps the draft visible while applying an owner change. A headless Chrome check with mocked preload confirmed progress, Escape handling, error announcement, draft retention, and successful retry.
+- Open now checks the selected project before asking what to do with the current edits. Save As keeps the active analytical board window when its publication is the same. Five Open paths and three board viewer ownership cases passed with mocked native services.
+- Edited and reopened PowerPoint packages through python-pptx 1.0.2. The architecture deck retained its group, moved node, edited text, and three attached connectors. Analytical exports from both R and Python retained changed chart values, a changed table cell, changed note text, exact object positions, and connector attachment IDs. The first witness looked for a longer note than the actual supplied representation. This is Office-compatible object-model evidence. Microsoft PowerPoint UI and rendering remain open.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.

@@ -36,7 +36,8 @@ async function checkpoint() {
   else await unlink(recoveryPath()).catch(error => { if (error.code !== "ENOENT") throw error; });
 }
 async function assign(path, loaded, {restore = false, broadcast = true} = {}) {
-  if (path !== file || loaded.value.publication !== current.value.publication) analyticalWindow?.close();
+  const publicationChanged = loaded.value.publication !== current.value.publication;
+  if (publicationChanged || (broadcast && path !== file)) analyticalWindow?.close();
   file = path;
   current = loaded;
   changed = restore;
@@ -80,10 +81,13 @@ async function confirmLeave() {
   return answer.response === 2;
 }
 async function openProject() {
-  if (!await confirmLeave()) return;
   const answer = await dialog.showOpenDialog(window, {properties: ["openFile"],
     filters: [{name: "Studio project", extensions: ["json", "destudio"]}]});
-  if (!answer.canceled) await assign(answer.filePaths[0], await load(answer.filePaths[0]));
+  if (answer.canceled) return;
+  const target = answer.filePaths[0];
+  const loaded = await load(target);
+  const sameFile = file && resolve(target).toLowerCase() === resolve(file).toLowerCase();
+  if (await confirmLeave()) await assign(target, sameFile ? await load(target) : loaded);
 }
 async function saveProject(forceDialog = false) {
   let path = file;
