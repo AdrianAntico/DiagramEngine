@@ -20,6 +20,8 @@ function enqueue(action) {
   return next;
 }
 const trusted = new Set();
+const trustedBoards = new Set();
+const boardIdentity = publication => JSON.stringify(publication.manifest.artifacts);
 const profile = process.env.DIAGRAMENGINE_STUDIO_PROFILE;
 if (profile) app.setPath("userData", resolve(profile));
 const recoveryPath = () => join(app.getPath("userData"), "recovery.json");
@@ -209,6 +211,7 @@ app.whenReady().then(async () => {
     });
     if (confirmation.response !== 1) return;
     analyticalWindow?.close();
+    trustedBoards.add(boardIdentity(publication));
     current.value = {...current.value, publication};
     changed = true;
     await checkpoint();
@@ -230,8 +233,19 @@ app.whenReady().then(async () => {
   });
   request("viewPublication", async () => {
     if (analyticalWindow) { analyticalWindow.focus(); return; }
-    if (!current.value.publication) throw Error("Import an analytical board first.");
-    const publication = await servePublication(current.value.publication);
+    const snapshot = current.value.publication;
+    if (!snapshot) throw Error("Import an analytical board first.");
+    const identity = boardIdentity(snapshot);
+    if (!trustedBoards.has(identity)) {
+      const confirmation = await dialog.showMessageBox(window, {
+        type: "warning", buttons: ["Cancel", "Open trusted board"], cancelId: 0, defaultId: 0,
+        message: "Open this analytical publication?",
+        detail: "The board contains executable HTML from its author. Open only boards you trust.",
+      });
+      if (confirmation.response !== 1) return;
+      trustedBoards.add(identity);
+    }
+    const publication = await servePublication(snapshot);
     const sandbox = session.fromPartition("diagramengine-analytical-" + randomUUID());
     sandbox.setPermissionCheckHandler(() => false);
     sandbox.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));

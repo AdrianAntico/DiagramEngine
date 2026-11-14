@@ -41,7 +41,8 @@ Use `PreparePublication()` to stage the reader and owner assets, including compa
 save its returned manifest as JSON in that directory. In Studio, choose **Import board** and
 select the manifest. **View board** opens a separate window with the existing selection and
 filtering behavior. The validated files travel with the Studio project and its portable archive.
-Only import trusted publications. Owner updates can be prepared and imported as a new snapshot.
+Only import trusted publications. A fresh Studio session asks before running the saved board.
+Owner updates can be prepared and imported as a new snapshot.
 The project records the imported snapshot, while temporary viewer interactions stay in that session.
 
 ## Workspace and agent CLI
@@ -82,4 +83,4 @@ The desktop renderer runs in Electron's sandbox with context isolation and no No
 
 ## Current scope
 
-The CodeMirror editor provides Python and R highlighting, line numbers, search, bracket matching, and indentation. Build diagnostics appear in the status area. Use **Export board slides** with a JSON array of the explicit editable slide representations produced by the DiagramEngine package. The exporter uses the imported native composition and the existing Office writer. The main **Export** action exports the editable diagram independently. The portable build is an unsigned directory distribution. A signed installer, a clean-machine deployment check, independent reconstruction, and screen-reader acceptance are pending. External analytical assets and dependencies still travel separately.
+The CodeMirror editor provides Python and R highlighting, line numbers, search, bracket matching, and indentation. Build diagnostics appear in the status area. Use **Export board slides** with a JSON array of the explicit editable slide representations produced by the DiagramEngine package. The exporter uses the imported native composition and the existing Office writer. The main **Export** action exports the editable diagram independently. The portable build is an unsigned directory distribution. A signed installer, a clean-machine deployment check, independent reconstruction, and screen-reader acceptance are pending. Unlisted owner files, external source inputs, and package dependencies still travel separately.
