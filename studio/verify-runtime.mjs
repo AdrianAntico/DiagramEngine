@@ -2,7 +2,7 @@ import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {mkdtemp, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
-import {join, resolve} from "node:path";
+import {basename, join, resolve} from "node:path";
 
 const run = promisify(execFile);
 const directory = process.argv[2];
@@ -19,10 +19,13 @@ const options = {env, windowsHide: true, timeout: 30000, maxBuffer: 1024 * 1024}
 const pyProbe = String.raw`
 import importlib.metadata as md
 import json, pathlib, site, sys
-import diagramengine, lxml.etree, plotengine, polars, pptx, pyarrow, tableengine, textengine
+import diagramengine, jsonschema, lxml.etree, plotengine, polars, pptx, pyarrow, tableengine, textengine
 root = pathlib.Path(sys.executable).parent.resolve()
 assert site.ENABLE_USER_SITE is not True
 assert all(pathlib.Path(path).resolve().is_relative_to(root) for path in sys.path)
+for module in (diagramengine, jsonschema, lxml.etree, plotengine, polars, pptx, pyarrow, tableengine, textengine):
+    assert pathlib.Path(module.__file__).resolve().is_relative_to(root), module.__name__
+jsonschema.validate({"count": 2}, {"type": "object", "properties": {"count": {"type": "integer"}}})
 packages = sorted((d.metadata["Name"], d.version) for d in md.distributions())
 assert len({name.lower() for name, version in packages}) == len(packages)
 assert int(polars.Series([1, 2]).sum()) == 3
@@ -45,13 +48,21 @@ cat(jsonlite::toJSON(list(version=as.character(getRversion()),
                           packages=as.list(setNames(packages[,"Version"], packages[,"Package"]))),
                      auto_unbox=TRUE))
 `;
-const pyResult = await run(python, ["-I", "-c", pyProbe], options);
+async function probe(executable, args) {
+  try {
+    return await run(executable, args, options);
+  } catch (error) {
+    const reason = error.stderr?.trim() || ("Process exited with " + (error.code ?? error.signal ?? "an error"));
+    throw Error(basename(executable) + " bundled runtime check failed. " + reason);
+  }
+}
+const pyResult = await probe(python, ["-I", "-c", pyProbe]);
 const work = await mkdtemp(join(tmpdir(), "diagramengine-runtime-probe-"));
 let rResult;
 try {
   const script = join(work, "probe.R");
   await writeFile(script, rProbe);
-  rResult = await run(r, ["--vanilla", script], options);
+  rResult = await probe(r, ["--vanilla", script]);
 } finally {
   await rm(work, {recursive: true, force: true});
 }
