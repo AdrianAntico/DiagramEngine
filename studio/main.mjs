@@ -7,7 +7,7 @@ import {watch} from "node:fs";
 import {readFile, mkdir, rename, unlink} from "node:fs/promises";
 import {project, load, save, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
-import {readPublication, servePublication} from "./analytical.mjs";
+import {nativePublication, readPublication, servePublication} from "./analytical.mjs";
 import {arrangeBoardPanel, authoredPlot, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, isAuthoredComponent, readPlotOptions} from "./plot-authoring.mjs";
 import {readReference} from "./references.mjs";
 import {buildProject, requireBuildSource, exportPowerPoint, exportBoardPowerPoint, tablePanelColumns, textPanelParagraph, updateBoardPanel, runPlotAuthoring} from "./runner.mjs";
@@ -310,9 +310,17 @@ app.whenReady().then(async () => {
     const viewer = analyticalWindow;
     if (viewer && !viewer.isDestroyed()) {
       try {
-        const payload = JSON.stringify([next.publication.manifest.components.find(panel => panel.id === id).node, geometry]);
+        const {diagram} = parseData(nativePublication(next.publication).toString("utf8"));
+        const target = next.publication.manifest.components.find(panel => panel.id === id).node;
+        const payload = stringifyData([target, geometry, diagram.EditorParams]);
         await viewer.webContents.executeJavaScript(
-          "(([target,geometry])=>{const editor=document.querySelector('[data-de-composition] [data-de-mount]').diagramEngine; const node=editor.Save().nodes.find(n=>n.id===target); editor.Update({target,NodeParams:{...node.NodeParams,...geometry}})})(" + payload + ")");
+          `(([target, geometry, settings]) => {
+            const editor = document.querySelector('[data-de-composition] [data-de-mount]').diagramEngine;
+            const current = editor.Save();
+            const node = current.nodes.find(n => n.id === target);
+            editor.Update({target, NodeParams: {...node.NodeParams, ...geometry}});
+            if (current.EditorParams.height !== settings.height) editor.Update({EditorParams: settings});
+          })(${payload})`);
       } catch { viewer.close(); }
     }
     return {state: response()};
@@ -527,7 +535,13 @@ app.whenReady().then(async () => {
     viewer.webContents.on("will-navigate", event => event.preventDefault());
     viewer.webContents.on("will-attach-webview", event => event.preventDefault());
     viewer.on("closed", () => { analyticalWindow = analyticalServer = undefined; publication.close(); });
-    try { await viewer.loadURL(publication.entry); }
+    try {
+      await viewer.loadURL(publication.entry);
+      if (snapshot.manifest.components.every(panel => isAuthoredComponent(snapshot, panel.id, panel.kind))) {
+        await viewer.webContents.insertCSS(
+          ".de-composition-board:not([data-compact]) .de-reader { max-height: none; }");
+      }
+    }
     catch (error) { if (!viewer.isDestroyed()) viewer.close(); throw error; }
     if (selectionResume.has(snapshot)) {
       const key = JSON.stringify(selectionResume.get(snapshot));

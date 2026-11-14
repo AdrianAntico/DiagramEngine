@@ -191,6 +191,20 @@ def build(directory, key, replace_key):
             [archive, source.name, script, r_script, recipe])
 
 
+def size_board(doc, panels):
+    if not all(panel["node"] == panel["id"] + "-anchor" and
+               panel["source"] == panel["id"] + ".html" for panel in panels):
+        return doc
+    anchors = {panel["node"] for panel in panels}
+    nodes = [node["NodeParams"] for node in doc["nodes"] if node["id"] in anchors]
+    if len(nodes) != len(anchors) or any(node["parent"] is not None for node in nodes):
+        return doc
+    # Include space for the native reader header and status outside the canvas.
+    height = min(2000, max(680, math.ceil(max(node["y"] + node["height"] for node in nodes)) + 160))
+    params = doc["EditorParams"]
+    return doc if params["height"] == height else Update(doc, EditorParams=EditorParams(**{**params, "height": height}))
+
+
 def publish(root, key, replace_key, kind, title, height, artifacts):
     prior = root / "prior.json"
     if prior.exists():
@@ -212,7 +226,7 @@ def publish(root, key, replace_key, kind, title, height, artifacts):
                       for n in doc["nodes"] if n["NodeParams"]["parent"] is None), default=0)
         doc = Update(doc, nodes=[Node(node, "", NodeParams=NodeParams(x=24, y=bottom + 24, width=920, height=height))])
         panels.append(ComponentParams(key, node, kind, key + ".html", title, height=height))
-    updated = Composition(doc, panels, bindings=bindings, CompositionParams=options)
+    updated = Composition(size_board(doc, panels), panels, bindings=bindings, CompositionParams=options)
     manifest = PreparePublication(updated, root, files=[*retained, *artifacts], evidence=evidence)
     (root / "handoff.json").write_text(json.dumps(manifest, ensure_ascii=True), encoding="utf-8")
 
@@ -365,7 +379,7 @@ def arrange(directory, key):
         raise ValueError("Enter positions from 0 to 12,000 and positive panel dimensions.")
     params = NodeParams(**{**node["NodeParams"], **settings})
     updated = Update(native, target=node["id"], NodeParams=params)
-    value = Composition(updated, prior["components"], prior["bindings"], prior["options"])
+    value = Composition(size_board(updated, prior["components"]), prior["components"], prior["bindings"], prior["options"])
     meta = json.loads((root / "prior-files.json").read_text(encoding="utf-8"))
     manifest = PreparePublication(value, root, files=meta["files"], evidence=meta["evidence"])
     (root / "handoff.json").write_text(json.dumps(manifest, ensure_ascii=True), encoding="utf-8")
