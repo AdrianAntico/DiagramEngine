@@ -3,11 +3,11 @@ const invoke = name => (...args) => ipcRenderer.invoke("studio:" + name, ...args
 const on = name => callback => ipcRenderer.on("studio:" + name, (_event, value) => callback(value));
 contextBridge.exposeInMainWorld("studio", {
   references: invoke("references"), referenceContext: invoke("referenceContext"), removeReference: invoke("removeReference"),
-  importPublication: invoke("importPublication"), viewPublication: invoke("viewPublication"), exportPublication: invoke("exportPublication"),
+  updatePublication: invoke("updatePublication"), importPublication: invoke("importPublication"), viewPublication: invoke("viewPublication"), exportPublication: invoke("exportPublication"),
   handoff: invoke("handoff"), adopt: invoke("adopt"),
   state: invoke("state"), recent: invoke("recent"), openRecent: invoke("openRecent"),
   new: invoke("new"), open: invoke("open"), save: invoke("save"), saveAs: invoke("saveAs"),
   export: invoke("export"), build: invoke("build"), source: invoke("source"),
-  visual: invoke("visual"), removeOverride: invoke("removeOverride"), clearOverrides: invoke("clearOverrides"),
+  viewport: invoke("viewport"), visual: invoke("visual"), removeOverride: invoke("removeOverride"), clearOverrides: invoke("clearOverrides"),
   onProject: on("project"), onConflict: on("conflict"),
 });

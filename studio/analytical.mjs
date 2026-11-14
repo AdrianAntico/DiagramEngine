@@ -63,9 +63,9 @@ export function nativePublication(value) {
   return Buffer.from(assets[manifest.artifacts.findIndex(item => item.path === manifest.native)], "base64");
 }
 
-export async function readPublication(file) {
+export async function readPublication(file, directory = dirname(resolve(file))) {
   const manifest = JSON.parse((await boundedRead(file, 1024 * 1024)).toString("utf8"));
-  const root = await realpath(dirname(resolve(file)));
+  const root = await realpath(directory);
   ensure(Array.isArray(manifest?.artifacts) && manifest.artifacts.length <= 256, "Invalid analytical artifact list");
   let remaining = limit;
   const assets = [];

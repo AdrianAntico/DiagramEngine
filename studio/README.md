@@ -42,8 +42,10 @@ save its returned manifest as JSON in that directory. In Studio, choose **Import
 select the manifest. **View board** opens a separate window with the existing selection and
 filtering behavior. The validated files travel with the Studio project and its portable archive.
 Only import trusted publications. A fresh Studio session asks before running the saved board.
-Owner updates can be prepared and imported as a new snapshot.
-The project records the imported snapshot, while temporary viewer interactions stay in that session.
+Use **Edit board** to change an individual panel's title and stacked height. The mounted reader
+keeps the other panels and its current selection. Save to keep these changes with the project.
+Chart, table, and text configuration is handled by each owner package. Prepare and import a new
+snapshot when an owner artifact changes. Viewer selections and filters stay in that session.
 
 ## Workspace and agent CLI
 

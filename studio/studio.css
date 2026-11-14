@@ -65,3 +65,13 @@ main[data-mode=reference] #code-pane { display:none; }
 #workspace[data-mode=reference] #diagram .de-tools { max-height:68px; overflow:auto; }
 #workspace[data-mode=reference] #diagram .de-palette { display:none; }
 [data-appearance=dark] #reference-context::placeholder { color:#a5b7c8; }
+
+#board-settings { width:min(420px,calc(100% - 36px)); padding:22px; background:var(--panel); color:var(--ink); border:1px solid var(--border); border-radius:10px; }
+#board-settings::backdrop { background:#09152388; }
+#board-settings form,#board-settings label { display:grid; gap:8px; }
+#board-settings form { gap:14px; }
+#board-settings h2,#board-problem { margin:0; }
+#board-problem:empty { display:none; }
+#board-settings input { font:inherit; padding:6px 10px; border:1px solid var(--border); border-radius:6px; background:var(--chrome); color:var(--ink); }
+.dialog-actions { display:flex; justify-content:flex-end; gap:8px; }
+.workspace-actions { flex-wrap:wrap; }

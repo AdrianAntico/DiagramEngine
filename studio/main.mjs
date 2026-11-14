@@ -4,11 +4,11 @@ import {fileURLToPath} from "node:url";
 import {createHash, randomUUID} from "node:crypto";
 import {watch} from "node:fs";
 import {readFile, mkdir, unlink} from "node:fs/promises";
-import {project, load, save, effective, exportProject, check, makeOperations, parseData, stringifyData, atomicFile} from "./project.mjs";
+import {project, load, save, effective, exportProject, check, makeOperations, updateViewport, parseData, stringifyData, atomicFile} from "./project.mjs";
 import {writeHandoff, adoptResult} from "./handoff.mjs";
 import {readPublication, servePublication} from "./analytical.mjs";
 import {readReference} from "./references.mjs";
-import {buildProject, exportPowerPoint, exportBoardPowerPoint} from "./runner.mjs";
+import {buildProject, exportPowerPoint, exportBoardPowerPoint, updateBoardPanel} from "./runner.mjs";
 
 const directory = dirname(fileURLToPath(import.meta.url));
 let window, file, current, subscription, timer, changed = false, closing = false;
@@ -100,7 +100,9 @@ async function exportDialog() {
     const ext = answer.filePath.split(".").at(-1);
     if (ext === "pptx") await exportPowerPoint(current.value, answer.filePath);
     else await exportProject(current.value, answer.filePath, ext === "mmd" ? "mermaid" : ext);
+    return true;
   }
+  return false;
 }
 const report = action => async () => {
   try { await enqueue(action); }
@@ -217,6 +219,32 @@ app.whenReady().then(async () => {
     await checkpoint();
     emit();
   });
+  request("updatePublication", async (id, title, height, expected) => {
+    if (expected !== current.token) throw Error("Project changed before editing the board");
+    const publication = current.value.publication;
+    if (!publication || !publication.manifest.components.some(panel => panel.id === id) ||
+        typeof title !== "string" || title.length > 200 || !title.trim() ||
+        !Number.isInteger(height) || height < 100 || height > 1600)
+      throw Error("Choose a board panel, a title, and a height from 100 to 1600.");
+    const next = await updateBoardPanel(publication, id, {title, height});
+    current.value = {...current.value, publication: next};
+    trustedBoards.add(boardIdentity(next));
+    changed = true;
+    await checkpoint();
+    emit();
+    const viewer = analyticalWindow;
+    if (viewer && !viewer.isDestroyed()) {
+      const args = JSON.stringify([id, {title, height}]);
+      try {
+        await viewer.webContents.executeJavaScript(
+          "document.querySelector('[data-de-composition]').diagramComposition.UpdateComponent(..." + args + ")");
+      } catch {
+        if (!viewer.isDestroyed()) viewer.close();
+        return {reopen: true};
+      }
+    }
+    return {reopen: false};
+  });
   request("exportPublication", async () => {
     const selected = await dialog.showOpenDialog(window, {
       title: "Choose editable slide representations", properties: ["openFile"],
@@ -289,6 +317,15 @@ app.whenReady().then(async () => {
     changed = true;
     await checkpoint();
   });
+  request("viewport", async (viewport, expected) => {
+    if (expected !== current.token) throw Error("Project changed before the view was applied.");
+    const next = updateViewport(current.value, viewport);
+    if (next === current.value) return false;
+    current.value = next;
+    changed = true;
+    await checkpoint();
+    return true;
+  });
   request("visual", async (raw, expected) => {
     if (expected !== current.token) throw Error("Project changed before the visual edit was applied.");
     if (typeof raw !== "string" || raw.length > 64 * 1024 * 1024) throw Error("Invalid visual document");
@@ -325,6 +362,7 @@ app.whenReady().then(async () => {
     changed = true;
     await checkpoint();
     emit();
+    return true;
   });
   request("removeOverride", async index => {
     if (!Number.isInteger(index) || index < 0 || index >= current.value.operations.length) throw Error("Unknown override");

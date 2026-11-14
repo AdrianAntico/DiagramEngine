@@ -1,7 +1,7 @@
 import {clone,parseSnapshot,key,fail,immutableSnapshot,equalNative} from './model';
 export function makeStore(root,initial,initialMode){let doc=typeof initial==='string'?parseSnapshot(initial):immutableSnapshot(initial),revision=0,snapshot,selection={nodes:[],edges:[]},undo=[],redo=[],status='Ready',dead=false,mode=initialMode,viewport=clone(doc.ViewportParams);const listeners=new Set();
  const publish=()=>{snapshot={doc,revision,selection,undo:undo.length,redo:redo.length,status,mode,viewport};for(const fn of listeners)fn();};
- const emit=reason=>root.dispatchEvent(new CustomEvent('diagramengine:change',{bubbles:true,detail:{id:doc.id,revision,reason}}));
+ const emit=reason=>root.dispatchEvent(new CustomEvent('diagramengine:change',{bubbles:true,detail:{id:doc.id,revision,reason,...(reason==='viewport'?{viewport:clone(doc.ViewportParams)}:{})}}));
  const check=()=>{if(dead)fail('Component was destroyed');};
  const retainSelection=(previous,next)=>{
   const keep=(ids,prior,items)=>{

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {mkdtemp, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {project, save, load, effective, makeOperations, rebuilt, workspaceFile, check} from "./dist/project.mjs";
+import {project, save, load, effective, makeOperations, rebuilt, updateViewport, workspaceFile, check} from "./dist/project.mjs";
 
 test("Visual changes replay on a fresh source build without replacing source", () => {
   const base = project();
@@ -149,4 +149,19 @@ test("Analytical publication persists verified artifacts and refuses tampered fi
     served?.close();
     await rm(folder, {recursive: true, force: true});
   }
+});
+
+test("Viewport-only project edits preserve graph overrides and exact values", () => {
+  const base = project();
+  const after = structuredClone(base.base);
+  after.nodes[0].metadata = {value: 1.0000000000000002};
+  after.InteractionParams.min_zoom = 0.2;
+  const value = {...base, operations: makeOperations(base.base, after)};
+  const view = {x: -0, y: 1.0000000000000002, zoom: 0.4};
+  const changed = updateViewport(value, view);
+  assert.deepEqual(effective(changed).nodes, after.nodes);
+  assert.deepEqual(effective(changed).ViewportParams, view);
+  assert.equal(updateViewport(changed, view), changed);
+  assert.throws(() => updateViewport(value, {...view, zoom: 0.19}), /interaction zoom range/);
+  assert.throws(() => updateViewport(value, {...view, x: Infinity}), /Invalid ViewportParams/);
 });

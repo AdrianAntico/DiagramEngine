@@ -1,10 +1,10 @@
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
-import {mkdtemp, readFile, writeFile, rm, stat, lstat} from "node:fs/promises";
+import {mkdtemp, mkdir, readFile, writeFile, rm, stat, lstat} from "node:fs/promises";
 import {join, dirname} from "node:path";
 import {existsSync} from "node:fs";
 import {tmpdir} from "node:os";
-import {nativePublication} from "./analytical.mjs";
+import {nativePublication, readPublication} from "./analytical.mjs";
 import {effective, rebuilt, parseData, stringifyData, ViewportConflict} from "./project.mjs";
 
 const run = promisify(execFile);
@@ -88,6 +88,45 @@ export async function exportPowerPoint(value, output, interpreter) {
       throw Error("PowerPoint export requires an installed DiagramEngine Python interpreter. " +
         (error.stderr || error.message).slice(-4000));
     }
+  } finally {
+    await rm(work, {recursive: true, force: true});
+  }
+}
+
+export async function updateBoardPanel(publication, id, changes) {
+  const work = await mkdtemp(join(tmpdir(), "diagramengine-studio-panel-"));
+  const {manifest, assets} = publication;
+  const outputs = [manifest.entry, manifest.native];
+  try {
+    const directory = join(work, "publication");
+    await mkdir(directory);
+    const retained = [];
+    for (const [index, {path}] of manifest.artifacts.entries()) {
+      if (outputs.includes(path)) continue;
+      retained.push(path);
+      const output = join(directory, ...path.split("/"));
+      await mkdir(dirname(output), {recursive: true});
+      await writeFile(output, Buffer.from(assets[index], "base64"));
+    }
+    const input = join(work, "panel-change.json");
+    const handoff = join(work, "panel-handoff.json");
+    await writeFile(input, JSON.stringify({id, changes, files: retained,
+      evidence: Object.fromEntries(manifest.components.map(panel => [panel.id, panel.evidence_ids])),
+      composition: "panel-source.json"}));
+    await writeFile(join(work, "panel-source.json"), nativePublication(publication));
+    const driver = String.raw`import json, sys
+from pathlib import Path
+from diagramengine import PreparePublication, UpdateComponent
+source, output, directory = map(Path, sys.argv[1:])
+request = json.loads(source.read_text(encoding="utf-8"))
+composition = UpdateComponent(source.parent / request["composition"], request["id"], **request["changes"])
+receipt = PreparePublication(composition, directory, files=request["files"], evidence=request["evidence"])
+output.write_text(json.dumps(receipt), encoding="utf-8")`;
+    await run(resolveInterpreter("python"), ["-c", driver, input, handoff, directory],
+      {timeout: 60000, windowsHide: true, maxBuffer: 1048576});
+    return await readPublication(handoff, directory);
+  } catch (error) {
+    throw Error((error.stderr || error.message).slice(-4000));
   } finally {
     await rm(work, {recursive: true, force: true});
   }

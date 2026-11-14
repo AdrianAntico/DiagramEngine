@@ -27,7 +27,7 @@ const language = byId("language");
 const mount = byId("diagram");
 let applying = false, dirty = false, file = null, token = null;
 let lastSource = "", lastLanguage = "python";
-let sourceEnding = "\n";
+let sourceEnding = "\n", boardPanels = [];
 let pending = Promise.resolve();
 const status = text => { byId("status").textContent = text; };
 const diagnostic = error => status(error.message || String(error));
@@ -81,7 +81,9 @@ async function receive(state) {
     editor.dispatch({effects: syntax.reconfigure(highlight(p.language))});
     if (file !== state.file) byId("handoff-location").hidden = true;
     setReferences(p.references, p.context);
+    boardPanels = p.publication?.components ?? [];
     byId("view-publication").disabled = byId("export-publication").disabled = !p.publication;
+    byId("edit-publication").disabled = !boardPanels.length;
     file = state.file;
     token = state.token;
     dirty = state.dirty;
@@ -102,9 +104,17 @@ async function receive(state) {
     status(dirty ? "Unsaved changes ? recovery available" : "Ready");
   } finally { applying = false; }
 }
-mount.addEventListener("diagramengine:change", () => {
+mount.addEventListener("diagramengine:change", ({detail}) => {
   if (applying) return;
-  flushVisual().catch(diagnostic);
+  if (detail?.reason === "viewport" && detail.viewport) {
+    const expected = token;
+    queue(async () => {
+      if (await window.studio.viewport(detail.viewport, expected)) {
+        dirty = true;
+        status("View saved to recovery");
+      }
+    }).catch(diagnostic);
+  } else flushVisual().catch(diagnostic);
 });
 language.addEventListener("change", () => {
   editor.dispatch({effects: syntax.reconfigure(highlight(language.value))});
@@ -121,7 +131,11 @@ for (const name of ["new", "open", "save", "export", "build"]) byId(name).onclic
   try {
     await flushSource();
     await flushVisual();
-    await window.studio[name]();
+    if (name === "build") status("Preparing source build?");
+    const done = await window.studio[name]();
+    if (name === "export" && done) status("Diagram exported.");
+    if (name === "build" && byId("status").textContent === "Preparing source build?")
+      status(done ? "Build complete." : "Build cancelled.");
   } catch (error) { diagnostic(error); }
 };
 byId("recent").onchange = async event => {
@@ -214,6 +228,35 @@ byId("export-publication").onclick = async () => {
   try {
     if (await window.studio.exportPublication()) status("Editable analytical slides exported.");
   } catch (error) { diagnostic(error); }
+};
+const boardSettings = byId("board-settings"), boardPanel = byId("board-panel");
+const boardTitle = byId("board-panel-title"), boardHeight = byId("board-panel-height");
+const boardProblem = byId("board-problem"), boardApply = byId("board-apply");
+boardPanel.onchange = () => {
+  const panel = boardPanels.find(item => item.id === boardPanel.value);
+  boardTitle.value = panel.title;
+  boardHeight.value = panel.height;
+  boardProblem.textContent = "";
+};
+byId("edit-publication").onclick = () => {
+  boardPanel.replaceChildren(...boardPanels.map(panel => new Option(panel.title + " (" + panel.owner + ")", panel.id)));
+  boardPanel.onchange();
+  boardSettings.showModal();
+  boardPanel.focus();
+};
+byId("board-cancel").onclick = () => boardSettings.close();
+byId("board-edit-form").onsubmit = async event => {
+  event.preventDefault();
+  boardApply.disabled = true;
+  boardProblem.textContent = "";
+  try {
+    await pending;
+    const result = await window.studio.updatePublication(boardPanel.value, boardTitle.value, boardHeight.valueAsNumber, token);
+    boardSettings.close();
+    status(result.reopen ? "Panel settings applied. Reopen the board to see the change." :
+      "Panel settings applied. Save to update the project.");
+  } catch (error) { boardProblem.textContent = error.message; }
+  finally { boardApply.disabled = false; }
 };
 const theme = byId("theme");
 function appearance(dark) {

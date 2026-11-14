@@ -1,7 +1,7 @@
 import {randomUUID, createHash} from "node:crypto";
 import {readFile, writeFile, rename, mkdir, open, unlink, stat} from "node:fs/promises";
 import {basename, dirname, join, resolve} from "node:path";
-import {parseData, stringifyData, validate, key, equalNative, code} from "../js/model.js";
+import {parseData, stringifyData, validate, key, equalNative, code, record} from "../js/model.js";
 import {makeTemplate} from "../js/templates.js";
 import {exportInterchange} from "../js/interchange.js";
 
@@ -123,6 +123,20 @@ export function check(value) {
   ensure(typeof value.context === "string" && value.context.length <= 100000, "Invalid reconstruction context");
   applyOperations(value.base, value.operations);
   return value;
+}
+
+export function updateViewport(value, viewport) {
+  const view = record(viewport, "ViewportParams");
+  const {base, operations} = value;
+  // Interaction bounds can themselves be retained visual edits.
+  const other = operations.filter(op => op.kind !== "document" || op.path[0] !== "ViewportParams");
+  const authoredBounds = other.some(op => op.kind === "document" && op.path[0] === "InteractionParams");
+  const bounds = authoredBounds ? effective(value).InteractionParams : (base.InteractionParams ?? validate(base).InteractionParams);
+  ensure(view.zoom >= bounds.min_zoom && view.zoom <= bounds.max_zoom, "Viewport outside interaction zoom range");
+  const prior = value.operations.filter(op => op.kind === "document" && op.path[0] === "ViewportParams");
+  const baseView = base.ViewportParams ?? validate(base).ViewportParams;
+  const next = change(baseView, view, ["ViewportParams"]).map(patch => ({kind: "document", ...patch}));
+  return equal(prior, next) ? value : {...value, operations: [...other, ...next]};
 }
 
 export function effective(value) {
