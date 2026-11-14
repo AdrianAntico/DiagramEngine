@@ -269,6 +269,32 @@ test("Targeted owner edits refuse a source shared by two panels", async () => {
   assert.equal(publication.manifest.components[1].source, "shared.html");
 });
 
+test("PowerPoint publication preserves competing companions and removes an incomplete file set", async () => {
+  const {readFile, readdir, writeFile} = await import("node:fs/promises");
+  const {publishPowerPoint} = await import("./dist/runner.mjs");
+  const folder = await mkdtemp(join(tmpdir(), "diagramengine-slide-transaction-"));
+  try {
+    const deck = join(folder, "example.pptx");
+    const existing = join(folder, "example.slides.json");
+    const suffixes = [".diagram.json", ".slides.json"];
+    const stage = async (work, path) => {
+      await writeFile(path, "deck bytes");
+      await writeFile(join(work, "export.diagram.json"), "native bytes");
+    };
+    await assert.rejects(publishPowerPoint(deck, suffixes, stage), /did not produce example\.slides\.json/);
+    assert.deepEqual(await readdir(folder), []);
+    await assert.rejects(publishPowerPoint(deck, suffixes, async (work, path) => {
+      await stage(work, path);
+      await writeFile(join(work, "export.slides.json"), "staged mapping");
+      await writeFile(existing, "another writer", {flag: "wx"});
+    }), /already exists: example\.slides\.json/);
+    assert.deepEqual(await readdir(folder), ["example.slides.json"]);
+    assert.equal(await readFile(existing, "utf8"), "another writer");
+  } finally {
+    await rm(folder, {recursive: true, force: true});
+  }
+});
+
 test("Source edits keep admitted native records and reject invalid source", () => {
   const original = project();
   const updated = updateSource(original, "r", "# unchanged bytes\r\n");

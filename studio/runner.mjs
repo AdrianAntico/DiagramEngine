@@ -83,7 +83,7 @@ async function requireNewPowerPointPaths(paths) {
   }
 }
 
-async function publishPowerPoint(output, companionSuffixes, render) {
+export async function publishPowerPoint(output, companionSuffixes, render) {
   if (!/[.]pptx$/i.test(output)) throw Error("Choose a .pptx output file.");
   // Publish the deck last so a successful publish always points to all companions.
   const suffixes = [...companionSuffixes, ".pptx"];
