@@ -2,6 +2,15 @@
 
 Keep verification bounded and in the background. GUI acceptance and broader benchmarks require a suitable environment and explicit authorization under the workstation policy.
 
+## Engineering journal
+
+2026-11-14, from `7f50dd3`
+
+- `9d17e29` completed owner-backed alignment and font size for plain notes. A fresh R-authored board and a Python-authored board both reopened through their respective installed owner packages after Studio saved the change.
+- `1eb94b7` staged analytical PowerPoint plus its companion before publication. Two installed exports passed structural reopening. An initial size threshold in the witness was replaced by actual presentation structure checks. Existing output and invalid-representation paths were exercised.
+- `5ba9a5b` replaced typed table column names with owner discovery. Verified on both preserved board archives with retained values and artifact hashes. An initial readback assertion omitted the owner-returned column key and was corrected to compare the requested style fields.
+- Next implementation priorities are guarded reconstruction adoption and ordinary portable authoring. Keep using bundled build and serial Node tests, with installed owner checks for changed contracts. Do not restart an authentication or desktop acceptance campaign.
+
 ## Next in priority order
 
 1. Complete routine analytical editing. Inspect the owner API for a persistent column visibility control. Preserve canonical values and selection bindings. Extend authoring against the installed owner APIs. Keep the existing R/Python portable board witnesses.
