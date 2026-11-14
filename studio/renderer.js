@@ -283,13 +283,19 @@ let columnSettings = new Map();
 const tableColumn = byId("board-column");
 const tableHeader = byId("board-header");
 const tableDigits = byId("board-digits");
+const tableWidth = byId("board-column-width");
+const tableAlign = byId("board-column-align");
 tableColumn.onchange = () => {
   const settings = columnSettings.get(tableColumn.value);
   tableHeader.value = "";
   tableDigits.value = "";
+  tableWidth.value = "";
+  tableAlign.value = "";
   tableHeader.placeholder = settings?.label ?? "Keep current";
   tableDigits.placeholder = settings?.digits == null ? "Keep current" : String(settings.digits);
-  tableHeader.disabled = tableDigits.disabled = !settings;
+  tableWidth.placeholder = settings?.width == null ? "Keep current" : String(settings.width);
+  tableAlign.options[0].textContent = settings?.align ? "Keep " + settings.align : "Keep current";
+  tableHeader.disabled = tableDigits.disabled = tableWidth.disabled = tableAlign.disabled = !settings;
 };
 boardPanel.onchange = async () => {
   const request = ++boardPanelRequest;
@@ -306,7 +312,7 @@ boardPanel.onchange = async () => {
   for (const field of ["chart-theme", "chart-title", "x-axis-label", "y-axis-label", "legend"]) {
     byId("board-" + field).value = "";
   }
-  for (const field of ["column", "header", "digits"]) {
+  for (const field of ["column", "header", "digits", "column-width", "column-align"]) {
     byId("board-" + field + "-field").hidden = !hasTableArchive;
     byId("board-" + field).value = "";
   }
@@ -353,9 +359,11 @@ byId("board-edit-form").onsubmit = async event => {
     if (size.value) textEdit.textSize = size.valueAsNumber;
     const column = byId("board-column").value, header = byId("board-header").value;
     const digits = byId("board-digits");
-    const tableEdit = header || digits.value ? {column} : null;
+    const tableEdit = header || digits.value || tableWidth.value || tableAlign.value ? {column} : null;
     if (header) tableEdit.header = header;
     if (digits.value) tableEdit.digits = digits.valueAsNumber;
+    if (tableWidth.value) tableEdit.width = tableWidth.valueAsNumber;
+    if (tableAlign.value) tableEdit.align = tableAlign.value;
     const legend = byId("board-legend").value;
     const chartEdit = Object.fromEntries(Object.entries({
       chartTheme: byId("board-chart-theme").value,

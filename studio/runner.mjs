@@ -135,7 +135,9 @@ except ModuleNotFoundError as error:
 info = Inspect(Open(sys.argv[1]))
 styles = info["supplied_columns"]
 print(json.dumps([{"name": name, "label": styles.get(name, {}).get("header", name),
-                   "digits": styles.get(name, {}).get("digits")} for name in info["columns"]]))`;
+                   "digits": styles.get(name, {}).get("digits"),
+                   "width": styles.get(name, {}).get("width"),
+                   "align": styles.get(name, {}).get("align")} for name in info["columns"]]))`;
     const {stdout} = await run(resolveInterpreter("python"), ["-c", driver, archive],
       {timeout: 15000, windowsHide: true, maxBuffer: 1048576});
     return JSON.parse(stdout);
@@ -313,6 +315,9 @@ if edit is not None:
             if linked is not None and linked in (column, previous):
                 raise ValueError("The linked selection column must keep its display values")
             settings["digits"] = edit["digits"]
+        for field in ("width", "align"):
+            if field in edit:
+                settings[field] = edit[field]
         updated = Update(table, ColumnStyleParams=ColumnStyleParams(column=column, **settings))
         if updated["values_digest"] != table["values_digest"]:
             raise ValueError("The column label edit changed the admitted table values")

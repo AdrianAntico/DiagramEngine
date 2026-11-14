@@ -280,7 +280,9 @@ app.whenReady().then(async () => {
         (field === "textSize" && Number.isInteger(ownerEdit.textSize) && ownerEdit.textSize >= 8 && ownerEdit.textSize <= 96));
       const table = panel.kind === "table" && valid(ownerEdit.column, 200) && fields.length > 1 &&
         fields.every(field => field === "column" || (field === "header" && valid(ownerEdit.header, 200)) ||
-          (field === "digits" && Number.isInteger(ownerEdit.digits) && ownerEdit.digits >= 0 && ownerEdit.digits <= 12));
+          (field === "digits" && Number.isInteger(ownerEdit.digits) && ownerEdit.digits >= 0 && ownerEdit.digits <= 12) ||
+          (field === "width" && Number.isInteger(ownerEdit.width) && ownerEdit.width >= 48 && ownerEdit.width <= 1200) ||
+          (field === "align" && ["left", "center", "right"].includes(ownerEdit.align)));
       const plot = panel.kind === "plot" && fields.length && fields.every(field =>
         field === "legendVisible" ? typeof ownerEdit[field] === "boolean" :
           field === "chartTheme" ? ["studio", "nocturne", "aurora", "editorial", "copper", "ink"].includes(ownerEdit[field]) :
