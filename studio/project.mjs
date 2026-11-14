@@ -165,9 +165,20 @@ export function rebuilt(value, base, viewport = null) {
 export const token = text => createHash("sha256").update(text).digest("hex");
 export const workspaceFile = path => join(resolve(path), "studio.json");
 const missing = error => error.code === "ENOENT";
+const maxProjectBytes = 64 * 1024 * 1024;
+
+export async function recoveryTarget(recovery) {
+  const {file, token: expected} = recovery;
+  if (typeof file !== "string" || !/^[a-f0-9]{64}$/.test(expected ?? "")) return null;
+  try {
+    return (await load(file)).token === expected ? {file, token: expected} : null;
+  } catch {
+    return null;
+  }
+}
 export async function load(path) {
   const info = await stat(path);
-  ensure(info.isFile() && info.size <= 64 * 1024 * 1024, "Project must be a file smaller than 64 MiB");
+  ensure(info.isFile() && info.size <= maxProjectBytes, "Project must be a file smaller than 64 MiB");
   const raw = await readFile(path, "utf8");
   return {value: check(parseData(raw)), token: token(raw)};
 }
@@ -200,6 +211,7 @@ export async function save(path, value, expected = null) {
     ensure(actual === expected, "Project changed on disk. Reload or save to a different file.");
     value = {...value, revision: randomUUID()};
     const raw = stringifyData(value, 2) + "\n";
+    ensure(Buffer.byteLength(raw, "utf8") <= maxProjectBytes, "Project exceeds the 64 MiB reopen limit.");
     await atomicFile(path, raw);
     return {value, token: token(raw)};
   } finally {

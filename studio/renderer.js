@@ -143,6 +143,16 @@ byId("recent").onchange = async event => {
   try { if (name) { await flushSource(); await flushVisual(); await window.studio.openRecent(name); } }
   catch (error) { diagnostic(error); }
 };
+byId("import-source").onclick = async () => {
+  try {
+    await flushSource();
+    await pending;
+    if (await window.studio.importSource(token)) {
+      editor.focus();
+      status("Source opened. Choose Build diagram when ready to run it.");
+    }
+  } catch (error) { diagnostic(error); }
+};
 byId("generate").onclick = () => {
   if (sourceText().trim() && !confirm("Replace the source editor with code generated from the current diagram?")) return;
   setSource(mount.diagramEngine.Code(language.value));

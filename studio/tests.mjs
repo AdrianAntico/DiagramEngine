@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {mkdtemp, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {project, save, load, effective, makeOperations, rebuilt, updateViewport, workspaceFile, check} from "./dist/project.mjs";
+import {project, save, load, effective, makeOperations, rebuilt, updateViewport, recoveryTarget, workspaceFile, check} from "./dist/project.mjs";
 
 test("Visual changes replay on a fresh source build without replacing source", () => {
   const base = project();
@@ -164,4 +164,21 @@ test("Viewport-only project edits preserve graph overrides and exact values", ()
   assert.equal(updateViewport(changed, view), changed);
   assert.throws(() => updateViewport(value, {...view, zoom: 0.19}), /interaction zoom range/);
   assert.throws(() => updateViewport(value, {...view, x: Infinity}), /Invalid ViewportParams/);
+});
+
+test("Recovery resumes the original file only when its saved revision still matches", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "diagramengine-recovery-"));
+  try {
+    const file = workspaceFile(folder);
+    const saved = await save(file, project());
+    const recovery = {file, token: saved.token, project: {...saved.value, source: "# unsaved edit"}};
+    assert.deepEqual(await recoveryTarget(recovery), {file, token: saved.token});
+    const newer = await save(file, {...saved.value, source: "# agent edit"}, saved.token);
+    assert.equal(await recoveryTarget(recovery), null);
+    await assert.rejects(save(file, recovery.project, recovery.token), /changed on disk/);
+    assert.equal((await load(file)).token, newer.token);
+    assert.equal(await recoveryTarget({...recovery, file: file + ".missing"}), null);
+  } finally {
+    await rm(folder, {recursive: true, force: true});
+  }
 });

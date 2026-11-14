@@ -32,15 +32,20 @@ export async function writeHandoff(value, directory) {
   return directory;
 }
 
-async function readText(path, max) {
+export async function readText(path, max) {
   const file = await open(path);
   try {
     const stat = await file.stat();
     if (!stat.isFile() || stat.size > max) throw Error("Choose a regular file within the import size limit.");
     const bytes = Buffer.alloc(stat.size + 1);
-    const {bytesRead} = await file.read(bytes, 0, bytes.length, 0);
-    if (bytesRead !== stat.size) throw Error("The file changed while Studio was reading it.");
-    return new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(bytes.subarray(0, bytesRead));
+    let offset = 0;
+    while (offset < bytes.length) {
+      const {bytesRead} = await file.read(bytes, offset, bytes.length - offset, offset);
+      if (!bytesRead) break;
+      offset += bytesRead;
+    }
+    if (offset !== stat.size) throw Error("The file changed while Studio was reading it.");
+    return new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(bytes.subarray(0, offset));
   } finally {
     await file.close();
   }

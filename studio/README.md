@@ -6,7 +6,7 @@ Studio uses DiagramEngine?s native model and React Flow editor. A Windows portab
 
 1. Open Studio and edit the starter flowchart. Use the diagram toolbar and properties to add or group nodes and change connections.
 2. Save as `studio.json` in a workspace directory. Use Save As to keep a separate copy.
-3. Switch to **Code** or **Split**. Select R or Python, then use **Generate from diagram** or enter source that assigns its result to `diagram`.
+3. Switch to **Code** or **Split**. Select R or Python. Use **Open source file**, **Generate from diagram**, or enter source that assigns its result to `diagram`. Opening a source file leaves it inert until you choose **Build diagram**.
 4. Choose **Build diagram**. The first execution of a given source version in that workspace prompts for approval. The project runs with your operating-system permissions. Treat the source and all its imports as trusted code.
 5. Make another visual edit and save. Open **Visual overrides** to inspect or remove changes. A rebuild applies the same operations to the new source result. Studio reports a conflict when the source and visual editor independently change the same field. When only the canvas view conflicts, choose which view to keep or cancel. The CLI accepts `--viewport=visual` or `--viewport=source` after `--trust-source` for that case.
 
@@ -66,7 +66,7 @@ node studio/dist/cli.mjs pack ./my-project ./project.destudio
 node studio/dist/cli.mjs unpack ./second-project ./project.destudio
 ```
 
-Use the CLI or a same-directory atomic replacement when editing the workspace while Studio is open. A clean session refreshes in place. Save publishes visual edits to the workspace. Unsaved edits are checkpointed to the local Studio profile for recovery. If an external update conflicts with unsaved changes, use Save As to keep both versions. CLI and Studio saves refuse stale revisions and coordinate with an adjacent lock file. If a writer crashes and leaves that lock behind, first confirm no writer is active.
+Use the CLI or a same-directory atomic replacement when editing the workspace while Studio is open. A clean session refreshes in place. Save publishes visual edits to the workspace. Unsaved edits are checkpointed to the local Studio profile. Restore resumes the original project when its saved revision matches. If the original changed or is missing, Studio restores an unsaved copy for Save As. If an external update conflicts with unsaved changes, use Save As to keep both versions. CLI and Studio saves refuse stale revisions and coordinate with an adjacent lock file. If a writer crashes and leaves that lock behind, first confirm no writer is active.
 
 ## Build the portable folder
 

@@ -1,11 +1,11 @@
 import {app, BrowserWindow, dialog, ipcMain, Menu, session} from "electron";
-import {join, dirname, resolve} from "node:path";
+import {join, dirname, extname, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {createHash, randomUUID} from "node:crypto";
 import {watch} from "node:fs";
-import {readFile, mkdir, unlink} from "node:fs/promises";
-import {project, load, save, effective, exportProject, check, makeOperations, updateViewport, parseData, stringifyData, atomicFile} from "./project.mjs";
-import {writeHandoff, adoptResult} from "./handoff.mjs";
+import {readFile, mkdir, rename, unlink} from "node:fs/promises";
+import {project, load, save, effective, exportProject, check, makeOperations, updateViewport, recoveryTarget, parseData, stringifyData, atomicFile} from "./project.mjs";
+import {writeHandoff, adoptResult, readText} from "./handoff.mjs";
 import {readPublication, servePublication} from "./analytical.mjs";
 import {readReference} from "./references.mjs";
 import {buildProject, exportPowerPoint, exportBoardPowerPoint, updateBoardPanel} from "./runner.mjs";
@@ -38,11 +38,11 @@ async function checkpoint() {
   if (changed) await atomicFile(recoveryPath(), stringifyData({file: file ?? null, token: current.token, project: current.value}));
   else await unlink(recoveryPath()).catch(error => { if (error.code !== "ENOENT") throw error; });
 }
-async function assign(path, loaded) {
+async function assign(path, loaded, {restore = false} = {}) {
   if (path !== file || loaded.value.publication !== current.value.publication) analyticalWindow?.close();
   file = path;
   current = loaded;
-  changed = false;
+  changed = restore;
   subscription?.close();
   if (file) {
     const latest = [file, ...(await recent()).filter(p => p !== file)].slice(0, 8);
@@ -311,6 +311,30 @@ app.whenReady().then(async () => {
     if (!(await recent()).includes(path)) throw Error("Project is outside the recent list");
     if (await confirmDiscard()) await assign(path, await load(path));
   });
+  request("importSource", async expected => {
+    if (expected !== current.token) throw Error("Project changed before importing source.");
+    const result = await dialog.showOpenDialog(window, {
+      title: "Choose R or Python source", properties: ["openFile"],
+      filters: [{name: "R or Python source", extensions: ["r", "py"]}],
+    });
+    if (result.canceled) return false;
+    const path = result.filePaths[0], extension = extname(path).toLowerCase();
+    if (![".r", ".py"].includes(extension)) throw Error("Choose an .R or .py file.");
+    const source = await readText(path, 1000000);
+    if (current.value.source && current.value.source !== source) {
+      const answer = await dialog.showMessageBox(window, {
+        type: "question", buttons: ["Cancel", "Replace source"], cancelId: 0, defaultId: 0,
+        message: "Replace the current source?",
+        detail: "The diagram and its visual edits stay in place. Import opens the file for editing. Build diagram runs it separately.",
+      });
+      if (answer.response !== 1) return false;
+    }
+    current.value = check({...current.value, source, language: extension === ".r" ? "r" : "python"});
+    changed = true;
+    await checkpoint();
+    emit();
+    return true;
+  });
   request("source", async (language, source, expected) => {
     if (expected !== current.token) throw Error("Project changed before the source edit was applied.");
     current.value = validated(stringifyData({...current.value, language, source}));
@@ -386,7 +410,19 @@ app.whenReady().then(async () => {
       if (await confirmDiscard()) { await unlink(recoveryPath()).catch(() => {}); closing = true; window.close(); }
     })();
   });
-  const recovery = await readFile(recoveryPath(), "utf8").then(parseData).catch(() => null);
+  let recovery;
+  let recoveryProblem;
+  try {
+    const raw = await readFile(recoveryPath(), "utf8");
+    const parsed = parseData(raw);
+    recovery = {...parsed, project: check(parsed.project)};
+  } catch (error) {
+    if (error.code !== "ENOENT") {
+      const preserved = join(app.getPath("userData"), "recovery-invalid-" + randomUUID() + ".json");
+      await rename(recoveryPath(), preserved);
+      recoveryProblem = "Studio preserved the unreadable recovery file at " + preserved;
+    }
+  }
   const candidate = process.argv.find(arg => arg.startsWith("--studio-project="))?.slice(17);
   if (candidate && !recovery) {
     const path = resolve(candidate);
@@ -394,14 +430,21 @@ app.whenReady().then(async () => {
     await assign(path, current);
   }
   await window.loadFile(join(directory, "index.html"));
+  if (recoveryProblem) dialog.showErrorBox("Recovery could not be opened", recoveryProblem);
   if (recovery) {
     const answer = await dialog.showMessageBox(window, {type: "question", buttons: ["Discard", "Restore"],
       cancelId: 0, message: "Restore unsaved Studio edits?"});
     if (answer.response === 1) {
-      current = {value: check(recovery.project), token: null};
-      changed = true;
-      await checkpoint();
-      emit();
+      const target = await recoveryTarget(recovery);
+      if (target) await assign(target.file, {value: recovery.project, token: target.token}, {restore: true});
+      else {
+        current = {value: recovery.project, token: null};
+        changed = true;
+        await checkpoint();
+        emit();
+        if (recovery.file) window.webContents.send("studio:conflict",
+          "Recovered a separate copy. The original changed or could not be reopened. Use Save As to keep both versions.");
+      }
     } else await checkpoint();
   }
 }).catch(error => { dialog.showErrorBox("Studio could not start", error.message); app.quit(); });
