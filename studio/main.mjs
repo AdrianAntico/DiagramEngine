@@ -239,8 +239,9 @@ app.whenReady().then(async () => {
         throw Error("Choose a supported owner edit.");
       const fields = Object.keys(ownerEdit);
       const text = panel.kind === "text" && fields.length === 1 && valid(ownerEdit.paragraph, 10000);
-      const table = panel.kind === "table" && fields.length === 2 &&
-        valid(ownerEdit.column, 200) && valid(ownerEdit.header, 200);
+      const table = panel.kind === "table" && valid(ownerEdit.column, 200) && fields.length > 1 &&
+        fields.every(field => field === "column" || (field === "header" && valid(ownerEdit.header, 200)) ||
+          (field === "digits" && Number.isInteger(ownerEdit.digits) && ownerEdit.digits >= 0 && ownerEdit.digits <= 12));
       const plot = panel.kind === "plot" && fields.length && fields.every(field =>
         field === "legendVisible" ? typeof ownerEdit[field] === "boolean" :
           ["chartTitle", "xAxisLabel", "yAxisLabel"].includes(field) && valid(ownerEdit[field], 200));

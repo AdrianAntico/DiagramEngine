@@ -169,14 +169,23 @@ if edit is not None:
                 raise
             sys.exit("Install TableEngine in Studio's Python runtime to edit this column.")
         table = Open(archive)
-        column, header = edit["column"], edit["header"]
+        column = edit["column"]
         if column not in table["order"]:
             raise ValueError("Enter an existing native table column name")
         previous = table["presentation"]["ColumnStyleParams"].get(column, {}).get("header", column)
         linked = panel["key_column"]
-        if linked is not None and linked in (column, previous, header):
-            raise ValueError("The linked selection column must keep its current label")
-        updated = Update(table, ColumnStyleParams=ColumnStyleParams(column=column, header=header))
+        settings = {}
+        if "header" in edit:
+            if linked is not None and linked in (column, previous, edit["header"]):
+                raise ValueError("The linked selection column must keep its current label")
+            settings["header"] = edit["header"]
+        if "digits" in edit:
+            if table["types"][column] not in ("integer", "number"):
+                raise ValueError("Decimal places apply to numeric table columns")
+            if linked is not None and linked in (column, previous):
+                raise ValueError("The linked selection column must keep its display values")
+            settings["digits"] = edit["digits"]
+        updated = Update(table, ColumnStyleParams=ColumnStyleParams(column=column, **settings))
         if updated["values_digest"] != table["values_digest"]:
             raise ValueError("The column label edit changed the admitted table values")
         Save(updated, archive)

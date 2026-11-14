@@ -53,7 +53,8 @@ For a TextEngine panel with its matching native JSON beside the HTML, Studio can
 a single plain paragraph while retaining its style and identity. Include the JSON in the
 publication artifact list, and use a Studio Python runtime that has TextEngine installed.
 A TableEngine panel with a matching JSON artifact supports changing a display label by
-native column name. The linked selection column keeps its existing label. The runtime
+native column name and setting the decimal places for a numeric column.
+The linked selection column keeps its label and display values. The runtime
 must include TableEngine for this operation. Reopen the board to see regenerated content.
 For a single PlotEngine chart with a matching Python-readable archive, **Chart settings**
 can set and show the title, name either single Cartesian axis, and show or hide the legend.

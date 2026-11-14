@@ -4,13 +4,15 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Next in priority order
 
-1. Complete routine analytical editing. Inspect owner APIs for table formatting and safe visibility controls. Preserve canonical values and selection bindings. Add portable round-trip witnesses for an R-authored and a Python-authored board.
+1. Complete routine analytical editing. Inspect the owner API for a persistent column visibility control. Preserve canonical values and selection bindings. Add portable round-trip witnesses for an R-authored and a Python-authored board.
 2. Improve bidirectional editing and reconstruction handoff. Preserve authored source, native overrides, and revision identity. Add deterministic checks for asset completeness and stale adoption, then run fresh reference trials when an appropriate independent environment is available.
 3. Reduce avoidable full-document work in editing and persistence. Use small matched command-line workloads to isolate the cost before changing renderer behavior. Keep pointer and large-canvas acceptance deferred.
 4. Improve first-run clarity and keyboard access. Check source, board, recovery, and export flows with static and bounded background verification. Actual assistive-technology acceptance remains pending.
 5. Qualify packaging and editable PowerPoint in an appropriate Windows environment. Keep exact source and artifact identities. Run Office editing acceptance and competitive workflow comparisons when they can be done without disrupting the workstation.
 
 ## Verified changes
+
+- TableEngine display labels and numeric decimal places share an owner update. Headless archive readback verified zero decimal places, the exact values including signed zero, the selection key, unchanged companion hashes, and refusal on a text column. The owner column-style API does not expose general column hiding, and header-group collapse has a different meaning.
 
 - PlotEngine title, single-axis labels, and legend visibility share one owner update. An installed Python fixture verified reopened native options, exact series/data, unchanged companion hashes, and preserved filtering configuration.
 

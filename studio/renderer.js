@@ -258,7 +258,7 @@ boardPanel.onchange = () => {
   for (const field of ["chart-title", "x-axis-label", "y-axis-label", "legend"]) {
     byId("board-" + field).value = "";
   }
-  for (const field of ["column", "header"]) {
+  for (const field of ["column", "header", "digits"]) {
     byId("board-" + field + "-field").hidden = !hasTableArchive;
     byId("board-" + field).value = "";
   }
@@ -282,6 +282,10 @@ byId("board-edit-form").onsubmit = async event => {
     await pending;
     const paragraph = byId("board-paragraph").value;
     const column = byId("board-column").value, header = byId("board-header").value;
+    const digits = byId("board-digits");
+    const tableEdit = column || header || digits.value ? {column} : null;
+    if (header) tableEdit.header = header;
+    if (digits.value) tableEdit.digits = digits.valueAsNumber;
     const legend = byId("board-legend").value;
     const chartEdit = Object.fromEntries(Object.entries({
       chartTitle: byId("board-chart-title").value,
@@ -290,7 +294,7 @@ byId("board-edit-form").onsubmit = async event => {
     }).filter(([, value]) => value));
     if (legend) chartEdit.legendVisible = legend === "show";
     const ownerEdit = Object.keys(chartEdit).length ? chartEdit :
-      paragraph ? {paragraph} : column || header ? {column, header} : null;
+      paragraph ? {paragraph} : tableEdit;
     const result = await window.studio.updatePublication(boardPanel.value, boardTitle.value, boardHeight.valueAsNumber,
       ownerEdit, token);
     boardSettings.close();
