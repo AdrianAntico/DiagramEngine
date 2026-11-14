@@ -101,6 +101,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - Source, canvas, viewport and reconstruction-context edits now commit the recovery checkpoint before advancing the active Studio snapshot. A hidden Electron test blocked the recovery file path and reproduced the old in-memory source mutation on failure. With the fix, the editor retained the draft and the saved project remained unchanged. After removing the obstruction, Save retried the exact draft without retyping it. An early witness incorrectly expected the retry to happen before the user invoked Save.
 
+- Applied the same recovery ordering to board edits and imports, diagram builds, reference operations, adoption and override removal. Hidden Electron reproduced a failed board checkpoint that had already changed the in-memory publication on the parent. The corrected run retained the original board and the unsaved form, then retried successfully after removing the test obstruction. Only the note frame refreshed, and linked selection plus the exact companion assets remained intact.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.

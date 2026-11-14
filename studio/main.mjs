@@ -204,9 +204,7 @@ app.whenReady().then(async () => {
     if (result.filePaths.length > 20 - current.value.references.length) throw Error("Use up to 20 reference files");
     const imported = [];
     for (const name of result.filePaths) imported.push(await readReference(name));
-    current.value = check({...current.value, references: [...current.value.references, ...imported]});
-    changed = true;
-    await checkpoint();
+    await retainEdit(check({...current.value, references: [...current.value.references, ...imported]}));
     emit();
     return imported.length;
   });
@@ -263,9 +261,7 @@ app.whenReady().then(async () => {
       if (chosen.canceled) return false;
       receipt = chosen.filePaths[0];
     }
-    current.value = await adoptResult(current.value, diagram.filePaths[0], source, language, receipt, replay);
-    changed = true;
-    await checkpoint();
+    await retainEdit(await adoptResult(current.value, diagram.filePaths[0], source, language, receipt, replay));
     emit();
     return true;
   });
@@ -283,11 +279,9 @@ app.whenReady().then(async () => {
       detail: "The publication contains executable HTML from its author. Only open analytical boards you trust. Studio verifies and stores the listed files with the project.",
     });
     if (confirmation.response !== 1) return;
+    await retainEdit({...current.value, publication});
     analyticalWindow?.close();
     trustedBoards.add(boardIdentity(publication));
-    current.value = {...current.value, publication};
-    changed = true;
-    await checkpoint();
     emit();
   });
   request("textPanelParagraph", async (id, expected, expectedBoard) => {
@@ -346,11 +340,9 @@ app.whenReady().then(async () => {
     }
     if (ownerEdit === null && title === panel.title && height === panel.height) return {unchanged: true};
     const next = await updateBoardPanel(publication, id, {title, height}, ownerEdit);
+    await retainEdit({...current.value, publication: next});
     if (selectionResume.has(publication)) selectionResume.set(next, selectionResume.get(publication));
-    current.value = {...current.value, publication: next};
     if (trustedBoards.has(boardIdentity(publication))) trustedBoards.add(boardIdentity(next));
-    changed = true;
-    await checkpoint();
     const state = response();
     const viewer = analyticalWindow;
     if (viewer && !viewer.isDestroyed()) {
@@ -447,9 +439,7 @@ app.whenReady().then(async () => {
   });
   request("removeReference", async (id, expected) => {
     if (expected !== current.token) throw Error("Project changed before removing the reference");
-    current.value = check({...current.value, references: current.value.references.filter(ref => ref.id !== id)});
-    changed = true;
-    await checkpoint();
+    await retainEdit(check({...current.value, references: current.value.references.filter(ref => ref.id !== id)}));
     emit();
   });
   request("recent", recent);
@@ -478,9 +468,7 @@ app.whenReady().then(async () => {
       });
       if (answer.response !== 1) return false;
     }
-    current.value = next;
-    changed = true;
-    await checkpoint();
+    await retainEdit(next);
     emit();
     return true;
   });
@@ -541,23 +529,18 @@ app.whenReady().then(async () => {
     });
     if (!value) return;
     if (file && (await load(file)).token !== current.token) throw Error("Project changed during the build. Save As to keep local changes.");
-    current.value = value;
-    changed = true;
-    await checkpoint();
+    await retainEdit(value);
     return response();
   });
   request("removeOverride", async index => {
     if (!Number.isInteger(index) || index < 0 || index >= current.value.operations.length) throw Error("Unknown override");
     const operations = current.value.operations.filter((_operation, i) => i !== index);
-    current.value = check({...current.value, operations});
-    changed = true;
-    await checkpoint();
+    await retainEdit(check({...current.value, operations}));
     emit();
   });
   request("clearOverrides", async () => {
-    current.value = {...current.value, operations: []};
-    changed = true;
-    await checkpoint();
+    if (!current.value.operations.length) return;
+    await retainEdit({...current.value, operations: []});
     emit();
   });
   menus();
