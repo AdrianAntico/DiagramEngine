@@ -139,17 +139,17 @@ runtime/
 ```
 
 Use Windows-compatible wheels for the included Python version and packages built for the
-bundled R version. Install wheels into `Lib/site-packages` before packaging. For Windows
+bundled R version. Build the DiagramEngine wheel and R package from the same source tree; package versions alone do not identify the bundled browser assets. Compare the installed runtime.js in each DiagramEngine package with its corresponding tracked asset before packaging. Install wheels into `Lib/site-packages` before packaging. For Windows
 embedded Python, include `Lib/site-packages` in its `._pth` file and omit `import site`
 so that user startup files and user packages cannot add paths. Include the R package
 dependencies in `R/library`. Packaging checks the supplied runtime before copying it.
 Studio performs no dependency installation at runtime.
 
 ```powershell
-node studio/verify-runtime.mjs C:/path/to/runtime > runtime-versions.json
+node studio/verify-runtime.mjs C:/path/to/runtime | Out-File -Encoding utf8 runtime-versions.json
 node studio/package-windows.mjs C:/path/to/new-studio-folder C:/path/to/runtime
 node studio/verify-runtime.mjs C:/path/to/new-studio-folder/resources/runtime
-node studio/release-manifest.mjs C:/path/to/new-studio-folder FULL_GIT_SHA runtime-versions.json > release-manifest.json
+node studio/release-manifest.mjs C:/path/to/new-studio-folder FULL_GIT_SHA runtime-versions.json | Out-File -Encoding utf8 release-manifest.json
 node studio/release-manifest.mjs C:/path/to/installed-studio --verify release-manifest.json
 ```
 
@@ -158,7 +158,7 @@ removes its executable and bundled runtimes. Studio stores recovery and recent-p
 information separately in its application profile. Keep the profile and your workspaces if you
 intend to retain their data.
 
-The desktop renderer runs in Electron's sandbox with context isolation and no Node integration. It uses a fixed preload API. Studio never builds imported source on open. The external build process is separate from the renderer and has the user?s normal privileges.
+The desktop renderer runs in Electron's sandbox with context isolation and no Node integration. It uses a fixed preload API. Studio never builds imported source on open. The external build process is separate from the renderer and has the user's normal privileges.
 
 ## Current scope
 

@@ -71,6 +71,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - Recent projects now check the target before asking to save current edits. Reopening the current file after saving reads the saved contents. A blank Build reports the missing source before asking to run code. Hidden Electron reproduced both old prompts and the unwanted save, then verified the correction, a valid installed Python build, and a same-file save and reopen. The first candidate witness used a canvas selector while in Code mode; the final witness read the native diagram state.
 
+- Rebuilt the bundled R DiagramEngine from the current Git tree after finding that the prior installed R package had an older editor bundle despite its unchanged version. Both language packages now contain the exact Git editor asset. The new local portable and installed distributions use app source `bb120e6`; all 10,020 files matched the portable manifest. Complete R/Python diagram and owner-board workflows passed again. Removing the installation from its location left the external project and profile bytes intact. The first R install invocation split the library flag incorrectly. The first manifest invocation encountered Windows PowerShell UTF-16 redirected JSON; the corrected commands use UTF-8.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.
