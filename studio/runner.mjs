@@ -127,18 +127,38 @@ if edit is not None:
     if native not in request["files"]:
         raise ValueError("Include the matching owner JSON beside the panel HTML")
     archive = directory / native
-    if panel["kind"] == "plot" and "chartTitle" in edit:
+    if panel["kind"] == "plot":
         try:
-            from plotengine import Open, Update, TitleStyle, PlotOption, Save, Export
+            from plotengine import Open, Update, AxisStyle, LegendStyle, TitleStyle, PlotOption, Save, Export
         except ModuleNotFoundError as error:
             if error.name != "plotengine":
                 raise
-            sys.exit("Install PlotEngine in Studio's Python runtime to edit this chart title.")
+            sys.exit("Install PlotEngine in Studio's Python runtime to edit this chart.")
         chart = Open(archive)
         option = PlotOption(chart)
-        if not isinstance(option, dict) or isinstance(option.get("title"), list) and len(option["title"]) > 1:
-            raise ValueError("Studio title editing supports one chart with one title")
-        updated = Update(chart, TitleStyle=TitleStyle(text=edit["chartTitle"], show=True))
+        if not isinstance(option, dict):
+            raise ValueError("Studio chart editing requires a single chart")
+        settings = {}
+        if "chartTitle" in edit:
+            if isinstance(option.get("title"), list) and len(option["title"]) > 1:
+                raise ValueError("Use PlotEngine to edit a chart with multiple titles")
+            settings["TitleStyle"] = TitleStyle(text=edit["chartTitle"], show=True)
+        if "legendVisible" in edit:
+            if isinstance(option.get("legend"), list) and len(option["legend"]) > 1:
+                raise ValueError("Use PlotEngine to edit a chart with multiple legends")
+            settings["LegendStyle"] = LegendStyle(show=edit["legendVisible"])
+        axes = []
+        for axis in ("x", "y"):
+            field = axis + "AxisLabel"
+            if field not in edit:
+                continue
+            native = option.get(axis + "Axis")
+            if not isinstance(native, dict) and not (isinstance(native, list) and len(native) == 1):
+                raise ValueError("Studio axis labels require one existing axis per edited direction")
+            axes.append(AxisStyle(axis=axis, index=0, name=edit[field]))
+        if axes:
+            settings["AxisStyle"] = axes
+        updated = Update(chart, **settings)
         Save(updated, archive, overwrite=True)
         Export(updated, directory / panel["source"], overwrite=True)
     elif panel["kind"] == "table" and "column" in edit:

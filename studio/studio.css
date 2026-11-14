@@ -77,3 +77,5 @@ main[data-mode=reference] #code-pane { display:none; }
 .workspace-actions { flex-wrap:wrap; }
 
 #board-settings [hidden] { display:none; }
+
+#board-chart-fields { display:grid; gap:8px; min-width:0; margin:0; border:1px solid var(--border); border-radius:6px; }

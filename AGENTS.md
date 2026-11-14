@@ -27,3 +27,5 @@ Use Composition with ComponentParams and SelectionBinding to host trusted owner-
 Use PreparePublication for a hashed reader handoff and ExportCompositionSlides with explicit chart, table, and text representations. Keep report evidence and native owner files authoritative.
 
 For Studio reconstruction, use the staged request and the public R or Python API. Return native diagram JSON and the matching authored source. Keep reference-only interpretations distinct from confirmed relationships.
+
+For Studio work, follow the prioritized [engineering backlog](studio/BACKLOG.md) and its workstation verification constraints.

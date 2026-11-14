@@ -241,8 +241,10 @@ app.whenReady().then(async () => {
       const text = panel.kind === "text" && fields.length === 1 && valid(ownerEdit.paragraph, 10000);
       const table = panel.kind === "table" && fields.length === 2 &&
         valid(ownerEdit.column, 200) && valid(ownerEdit.header, 200);
-      const plot = panel.kind === "plot" && fields.length === 1 && valid(ownerEdit.chartTitle, 200);
-      if (!text && !table && !plot) throw Error("Enter a valid chart title, paragraph, or column label.");
+      const plot = panel.kind === "plot" && fields.length && fields.every(field =>
+        field === "legendVisible" ? typeof ownerEdit[field] === "boolean" :
+          ["chartTitle", "xAxisLabel", "yAxisLabel"].includes(field) && valid(ownerEdit[field], 200));
+      if (!text && !table && !plot) throw Error("Enter supported settings for the selected panel.");
     }
     const next = await updateBoardPanel(publication, id, {title, height}, ownerEdit);
     current.value = {...current.value, publication: next};

@@ -55,10 +55,11 @@ publication artifact list, and use a Studio Python runtime that has TextEngine i
 A TableEngine panel with a matching JSON artifact supports changing a display label by
 native column name. The linked selection column keeps its existing label. The runtime
 must include TableEngine for this operation. Reopen the board to see regenerated content.
-For a single PlotEngine chart with a matching Python-readable archive, **Chart title**
-sets and shows the title inside the chart. Include the archive in the publication and
-install PlotEngine in Studio's Python runtime. Use owner APIs for multi-title charts,
-advanced table settings, and rich text. Prepare and import a new
+For a single PlotEngine chart with a matching Python-readable archive, **Chart settings**
+can set and show the title, name either single Cartesian axis, and show or hide the legend.
+Blank fields keep the existing settings. Include the archive in the publication and install
+PlotEngine in Studio's Python runtime. Use owner APIs for multiple axes in one direction,
+multiple titles or legends, advanced table settings, and rich text. Prepare and import a new
 snapshot when an owner artifact changes. Viewer selections and filters stay in that session.
 
 ## Workspace and agent CLI

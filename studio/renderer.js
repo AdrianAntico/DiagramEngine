@@ -254,8 +254,10 @@ boardPanel.onchange = () => {
   const hasArchive = boardAssets.has(panel.source?.replace(/\.html$/, ".json"));
   const hasTextArchive = panel.kind === "text" && hasArchive;
   const hasTableArchive = panel.kind === "table" && hasArchive;
-  byId("board-chart-title-field").hidden = panel.kind !== "plot" || !hasArchive;
-  byId("board-chart-title").value = "";
+  byId("board-chart-fields").hidden = panel.kind !== "plot" || !hasArchive;
+  for (const field of ["chart-title", "x-axis-label", "y-axis-label", "legend"]) {
+    byId("board-" + field).value = "";
+  }
   for (const field of ["column", "header"]) {
     byId("board-" + field + "-field").hidden = !hasTableArchive;
     byId("board-" + field).value = "";
@@ -280,8 +282,15 @@ byId("board-edit-form").onsubmit = async event => {
     await pending;
     const paragraph = byId("board-paragraph").value;
     const column = byId("board-column").value, header = byId("board-header").value;
-    const chartTitle = byId("board-chart-title").value;
-    const ownerEdit = chartTitle ? {chartTitle} : paragraph ? {paragraph} : column || header ? {column, header} : null;
+    const legend = byId("board-legend").value;
+    const chartEdit = Object.fromEntries(Object.entries({
+      chartTitle: byId("board-chart-title").value,
+      xAxisLabel: byId("board-x-axis-label").value,
+      yAxisLabel: byId("board-y-axis-label").value,
+    }).filter(([, value]) => value));
+    if (legend) chartEdit.legendVisible = legend === "show";
+    const ownerEdit = Object.keys(chartEdit).length ? chartEdit :
+      paragraph ? {paragraph} : column || header ? {column, header} : null;
     const result = await window.studio.updatePublication(boardPanel.value, boardTitle.value, boardHeight.valueAsNumber,
       ownerEdit, token);
     boardSettings.close();
