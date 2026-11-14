@@ -254,6 +254,8 @@ boardPanel.onchange = () => {
   const hasArchive = boardAssets.has(panel.source?.replace(/\.html$/, ".json"));
   const hasTextArchive = panel.kind === "text" && hasArchive;
   const hasTableArchive = panel.kind === "table" && hasArchive;
+  byId("board-chart-title-field").hidden = panel.kind !== "plot" || !hasArchive;
+  byId("board-chart-title").value = "";
   for (const field of ["column", "header"]) {
     byId("board-" + field + "-field").hidden = !hasTableArchive;
     byId("board-" + field).value = "";
@@ -278,7 +280,8 @@ byId("board-edit-form").onsubmit = async event => {
     await pending;
     const paragraph = byId("board-paragraph").value;
     const column = byId("board-column").value, header = byId("board-header").value;
-    const ownerEdit = paragraph ? {paragraph} : column || header ? {column, header} : null;
+    const chartTitle = byId("board-chart-title").value;
+    const ownerEdit = chartTitle ? {chartTitle} : paragraph ? {paragraph} : column || header ? {column, header} : null;
     const result = await window.studio.updatePublication(boardPanel.value, boardTitle.value, boardHeight.valueAsNumber,
       ownerEdit, token);
     boardSettings.close();

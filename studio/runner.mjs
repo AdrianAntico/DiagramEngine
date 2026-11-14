@@ -127,7 +127,21 @@ if edit is not None:
     if native not in request["files"]:
         raise ValueError("Include the matching owner JSON beside the panel HTML")
     archive = directory / native
-    if panel["kind"] == "table" and "column" in edit:
+    if panel["kind"] == "plot" and "chartTitle" in edit:
+        try:
+            from plotengine import Open, Update, TitleStyle, PlotOption, Save, Export
+        except ModuleNotFoundError as error:
+            if error.name != "plotengine":
+                raise
+            sys.exit("Install PlotEngine in Studio's Python runtime to edit this chart title.")
+        chart = Open(archive)
+        option = PlotOption(chart)
+        if not isinstance(option, dict) or isinstance(option.get("title"), list) and len(option["title"]) > 1:
+            raise ValueError("Studio title editing supports one chart with one title")
+        updated = Update(chart, TitleStyle=TitleStyle(text=edit["chartTitle"], show=True))
+        Save(updated, archive, overwrite=True)
+        Export(updated, directory / panel["source"], overwrite=True)
+    elif panel["kind"] == "table" and "column" in edit:
         try:
             from tableengine import Open, Update, ColumnStyleParams, Save, Export
         except ModuleNotFoundError as error:

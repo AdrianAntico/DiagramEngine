@@ -241,7 +241,8 @@ app.whenReady().then(async () => {
       const text = panel.kind === "text" && fields.length === 1 && valid(ownerEdit.paragraph, 10000);
       const table = panel.kind === "table" && fields.length === 2 &&
         valid(ownerEdit.column, 200) && valid(ownerEdit.header, 200);
-      if (!text && !table) throw Error("Supply a plain paragraph or an existing column name and its new label.");
+      const plot = panel.kind === "plot" && fields.length === 1 && valid(ownerEdit.chartTitle, 200);
+      if (!text && !table && !plot) throw Error("Enter a valid chart title, paragraph, or column label.");
     }
     const next = await updateBoardPanel(publication, id, {title, height}, ownerEdit);
     current.value = {...current.value, publication: next};
