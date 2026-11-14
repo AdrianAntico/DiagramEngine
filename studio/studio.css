@@ -77,7 +77,8 @@ main[data-mode=reference] #code-pane { display:none; }
 #board-settings form,#board-settings label { display:grid; gap:8px; }
 #board-settings form { gap:14px; }
 #board-settings h2,#board-problem { margin:0; }
-#board-problem:empty { display:none; }
+#board-progress { margin:0; }
+#board-problem:empty,#board-progress:empty { display:none; }
 #board-settings input { font:inherit; padding:6px 10px; border:1px solid var(--border); border-radius:6px; background:var(--chrome); color:var(--ink); }
 .dialog-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
 .workspace-actions { flex-wrap:wrap; }

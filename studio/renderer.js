@@ -308,6 +308,7 @@ byId("export-publication").onclick = async () => {
 const boardSettings = byId("board-settings"), boardPanel = byId("board-panel");
 const boardTitle = byId("board-panel-title"), boardHeight = byId("board-panel-height");
 const boardProblem = byId("board-problem"), boardApply = byId("board-apply");
+const boardCancel = byId("board-cancel");
 let boardPanelRequest = 0, boardEditPending = false, editingBoard;
 let columnSettings = new Map();
 const tableColumn = byId("board-column");
@@ -378,15 +379,18 @@ byId("edit-publication").onclick = () => {
   void boardPanel.onchange();
   boardPanel.focus();
 };
-byId("board-cancel").onclick = () => boardSettings.close();
+boardCancel.onclick = () => boardSettings.close();
+boardSettings.addEventListener("cancel", event => {
+  if (boardEditPending) event.preventDefault();
+});
 byId("board-edit-form").onsubmit = async event => {
   event.preventDefault();
   if (boardEditPending || editingBoard.stale) return;
   boardEditPending = true;
-  boardApply.disabled = true;
+  boardApply.disabled = boardCancel.disabled = true;
   boardProblem.textContent = "";
+  const snapshot = editingBoard;
   try {
-    const snapshot = editingBoard;
     await pending;
     if (snapshot.stale || snapshot !== editingBoard || !boardSettings.open) return;
     const paragraph = byId("board-paragraph").value, alignment = byId("board-text-align").value;
@@ -417,8 +421,10 @@ byId("board-edit-form").onsubmit = async event => {
     if (legend) chartEdit.legendVisible = legend === "show";
     const ownerEdit = Object.keys(chartEdit).length ? chartEdit :
       Object.keys(textEdit).length ? textEdit : tableEdit;
-    const result = await window.studio.updatePublication(boardPanel.value, boardTitle.value, boardHeight.valueAsNumber,
-      ownerEdit, snapshot.token, snapshot.artifacts);
+    const args = [boardPanel.value, boardTitle.value, boardHeight.valueAsNumber, ownerEdit, snapshot.token, snapshot.artifacts];
+    boardApply.setAttribute("aria-busy", "true");
+    byId("board-progress").textContent = "Applying panel settings…";
+    const result = await window.studio.updatePublication(...args);
     if (result.cancelled) return;
     boardSettings.close();
     if (result.unchanged) { status("Panel settings are unchanged."); return; }
@@ -426,7 +432,13 @@ byId("board-edit-form").onsubmit = async event => {
     else if (result.refreshing) status("Panel settings applied. The viewer is reloading the edited panel. Save to keep the change.");
     else status("Panel settings applied. Save to update the project.");
   } catch (error) { boardProblem.textContent = error.message; }
-  finally { boardEditPending = false; boardApply.disabled = editingBoard.stale; }
+  finally {
+    boardEditPending = false;
+    boardApply.removeAttribute("aria-busy");
+    byId("board-progress").textContent = "";
+    boardCancel.disabled = false;
+    boardApply.disabled = snapshot.stale;
+  }
 };
 const theme = byId("theme");
 function appearance(dark) {
