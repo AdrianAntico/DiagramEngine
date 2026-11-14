@@ -11,7 +11,7 @@ import {readReference} from "./references.mjs";
 import {buildProject, exportPowerPoint, exportBoardPowerPoint, tablePanelColumns, updateBoardPanel} from "./runner.mjs";
 
 const directory = dirname(fileURLToPath(import.meta.url));
-let window, file, current, subscription, timer, changed = false, closing = false;
+let window, file, current, subscription, timer, ready = false, changed = false, closing = false;
 let serial = Promise.resolve();
 let analyticalWindow;
 function enqueue(action) {
@@ -485,7 +485,7 @@ app.whenReady().then(async () => {
   });
   menus();
   window.on("close", event => {
-    if (closing || window.webContents.isCrashed()) return;
+    if (closing || !ready || window.webContents.isCrashed()) return;
     event.preventDefault();
     window.webContents.send("studio:command", "close");
   });
@@ -507,6 +507,7 @@ app.whenReady().then(async () => {
     await assign(path, current);
   }
   await window.loadFile(join(directory, "index.html"));
+  ready = true;
   if (recoveryProblem) dialog.showErrorBox("Recovery could not be opened", recoveryProblem);
   if (recovery) {
     const answer = await dialog.showMessageBox(window, {type: "question", buttons: ["Discard", "Restore"],
@@ -524,6 +525,6 @@ app.whenReady().then(async () => {
       }
     } else await checkpoint();
   }
-}).catch(error => { dialog.showErrorBox("Studio could not start", error.message); app.quit(); });
+}).catch(error => { closing = true; dialog.showErrorBox("Studio could not start", error.message); app.quit(); });
 
 app.on("window-all-closed", () => app.quit());

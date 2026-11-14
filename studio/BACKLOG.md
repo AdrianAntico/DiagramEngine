@@ -26,6 +26,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- Studio startup and failed renderer loads can close without asking an unavailable editor to flush. Once the renderer is ready, normal close keeps the coordinated edit flush.
+
 - Studio now checks that the publication ID and panel records agree with the hashed native composition. The regression separates an independently valid receipt from a mismatched panel record. Both historical and fresh R/Python boards still open (23, 6, 25, and 8 artifacts).
 
 - Table settings now display the owner-provided label and explicit decimal places before editing. Installed inspection of both fresh bilingual archives returned their saved formatting. Choosing a column alone no longer submits a formatting change.
