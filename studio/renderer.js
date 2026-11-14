@@ -132,20 +132,26 @@ for (const button of document.querySelectorAll("button[data-mode]")) button.oncl
 
   if (button.dataset.mode === "split" || button.dataset.mode === "code") editor.requestMeasure();
 };
-for (const name of ["new", "open", "save", "export", "build"]) byId(name).onclick = async () => {
+async function projectAction(name) {
+  if (!["new", "open", "save", "saveAs", "export", "build"].includes(name)) return;
+  if (document.querySelector("dialog[open]")) return;
   try {
     await flushSource();
     await flushVisual();
+    await flushContext();
     if (name === "build") status("Preparing source build?");
     const done = await window.studio[name]();
     if (name === "export" && done) status("Diagram exported.");
     if (name === "build" && byId("status").textContent === "Preparing source build?")
       status(done ? "Build complete." : "Build cancelled.");
   } catch (error) { diagnostic(error); }
-};
+}
+for (const name of ["new", "open", "save", "export", "build"])
+  byId(name).onclick = () => projectAction(name);
+window.studio.onCommand(projectAction);
 byId("recent").onchange = async event => {
   const name = event.target.value;
-  try { if (name) { await flushSource(); await flushVisual(); await window.studio.openRecent(name); } }
+  try { if (name) { await flushSource(); await flushVisual(); await flushContext(); await window.studio.openRecent(name); } }
   catch (error) { diagnostic(error); }
 };
 byId("import-source").onclick = async () => {
@@ -203,12 +209,16 @@ function setReferences(items, description) {
   updateHandoffAvailability();
 }
 referenceList.onchange = showReference;
-context.addEventListener("change", () => {
+function flushContext() {
   const value = context.value, expected = token;
-  queue(async () => {
-    if (await window.studio.referenceContext(value, expected)) status("Reference context saved to recovery");
-  }).catch(diagnostic);
-});
+  return queue(async () => {
+    if (await window.studio.referenceContext(value, expected)) {
+      dirty = true;
+      status("Reference context saved to recovery");
+    }
+  });
+}
+context.addEventListener("change", () => flushContext().catch(diagnostic));
 byId("remove-reference").onclick = () => {
   const id = referenceList.value, expected = token;
   queue(() => window.studio.removeReference(id, expected)).catch(diagnostic);
@@ -227,12 +237,13 @@ for (const id of ["import-reference", "add-reference"]) byId(id).onclick = async
 for (const task of ["handoff", "adopt"]) byId(task).onclick = async () => {
   try {
     await flushSource();
-    await pending;
+    await flushContext();
     const result = await window.studio[task](token);
     if (task === "handoff" && result) {
       const location = byId("handoff-location");
       location.value = result;
       byId("handoff-result").hidden = false;
+      location.focus();
       location.select();
       status("Handoff ready.");
     } else if (result) status("Reconstruction adopted. Save to update the workspace.");

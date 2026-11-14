@@ -9,7 +9,10 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - `9d17e29` completed owner-backed alignment and font size for plain notes. A fresh R-authored board and a Python-authored board both reopened through their respective installed owner packages after Studio saved the change.
 - `1eb94b7` staged analytical PowerPoint plus its companion before publication. Two installed exports passed structural reopening. An initial size threshold in the witness was replaced by actual presentation structure checks. Existing output and invalid-representation paths were exercised.
 - `5ba9a5b` replaced typed table column names with owner discovery. Verified on both preserved board archives with retained values and artifact hashes. An initial readback assertion omitted the owner-returned column key and was corrected to compare the requested style fields.
-- Next implementation priorities are guarded reconstruction adoption and ordinary portable authoring. Keep using bundled build and serial Node tests, with installed owner checks for changed contracts. Do not restart an authentication or desktop acceptance campaign.
+- `6a29bb5` added guarded visual override replay on adoption. Verified conflict and mismatched IDs leave the workspace bytes exact.
+- `417c6d4` and `60c13e8` qualified current PlotEngine Params and both native chart archive formats in complete bilingual boards. First attempt at the existing examples found old Style arguments. The updated examples and final native readback passed. R retained its startup locale warnings.
+- A new illustrative raster intake-flow reference traveled through import, handoff, editable reconstruction, adoption, visual override persistence, installed R and Python source builds, and native grouped PowerPoint output. Both languages reopened to equal native graphs. This was a builder-directed proof of the workflow. Visual fidelity and independent reconstruction remain unqualified.
+- Next work stays with common authoring and first-run accessibility. Use serial Node tests and installed owner checks for changed contracts.
 
 ## Next in priority order
 
@@ -20,6 +23,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 5. Qualify packaging and editable PowerPoint in an appropriate Windows environment. Keep exact source and artifact identities. Run Office editing acceptance and competitive workflow comparisons when they can be done without disrupting the workstation.
 
 ## Verified changes
+
+- Native File menu shortcuts and toolbar actions now use the same pending-edit flush. The reference context is committed before save, export, project changes, or handoff even when its input still has focus. Studio build and background lifecycle checks passed. Physical keyboard acceptance remains pending.
 
 - Chart editing now supports both Python JSON and R RDS. Studio updates through the installed language's PlotEngine API, refreshes only the R owner export inventory, and retains other artifacts and evidence. The current examples include all three editable owner archives. Fresh R and Python three-panel boards completed chart, table and notes edits, save/reopen, installed native readback, and structural PowerPoint reopening (25 R artifacts and 8 Python artifacts). The first example run exposed outdated PlotEngine constructor names, corrected to Params. The Viewer still reloads after owner appearance updates, and live selection is session-local. Desktop trust and editing dialogs remain unqualified.
 

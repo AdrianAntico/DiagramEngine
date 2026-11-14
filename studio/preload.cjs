@@ -10,5 +10,6 @@ contextBridge.exposeInMainWorld("studio", {
   new: invoke("new"), open: invoke("open"), save: invoke("save"), saveAs: invoke("saveAs"),
   export: invoke("export"), build: invoke("build"), source: invoke("source"), importSource: invoke("importSource"),
   viewport: invoke("viewport"), visual: invoke("visual"), removeOverride: invoke("removeOverride"), clearOverrides: invoke("clearOverrides"),
+  onCommand: on("command"),
   onProject: on("project"), onSaved: on("saved"), onConflict: on("conflict"),
 });

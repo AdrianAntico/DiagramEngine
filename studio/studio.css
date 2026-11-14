@@ -9,7 +9,7 @@ h1 { font-size: 17px; margin: 0; font-weight: 650; }
 button,select { font: inherit; border: 1px solid #b8cada; background: #fff; color: #13293b; border-radius: 6px; padding: 6px 11px; }
 button { cursor: pointer; }
 button:hover { background: #eaf3f9; }
-button:focus-visible,select:focus-visible,textarea:focus-visible { outline: 3px solid #318ca2; outline-offset: 2px; }
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible { outline: 3px solid #318ca2; outline-offset: 2px; }
 button.accent { background: #075e65; color: #fff; border-color: #075e65; }
 button.accent:hover { background: #094951; }
 .project { justify-content: space-between; border-bottom: 1px solid #c8d8e4; background: #f8fbfd; }
@@ -80,4 +80,4 @@ main[data-mode=reference] #code-pane { display:none; }
 
 #board-settings [hidden] { display:none; }
 
-#board-chart-fields { display:grid; gap:8px; min-width:0; margin:0; border:1px solid var(--border); border-radius:6px; }
+#board-chart-fields,#board-text-fields { display:grid; gap:8px; min-width:0; margin:0; border:1px solid var(--border); border-radius:6px; }

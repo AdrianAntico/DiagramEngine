@@ -122,13 +122,14 @@ const actions = {
   export: exportDialog,
 };
 function menus() {
+  const command = name => () => window.webContents.send("studio:command", name);
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     {label: "File", submenu: [
-      {label: "New Project", accelerator: "Ctrl+N", click: report(actions.new)},
-      {label: "Open Project", accelerator: "Ctrl+O", click: report(actions.open)},
-      {label: "Save", accelerator: "Ctrl+S", click: report(actions.save)},
-      {label: "Save As", accelerator: "Ctrl+Shift+S", click: report(actions.saveAs)},
-      {label: "Export Diagram", click: report(actions.export)},
+      {label: "New Project", accelerator: "Ctrl+N", click: command("new")},
+      {label: "Open Project", accelerator: "Ctrl+O", click: command("open")},
+      {label: "Save", accelerator: "Ctrl+S", click: command("save")},
+      {label: "Save As", accelerator: "Ctrl+Shift+S", click: command("saveAs")},
+      {label: "Export Diagram", click: command("export")},
     ]},
     {role: "editMenu"}, {role: "viewMenu"},
   ]));
@@ -361,8 +362,9 @@ app.whenReady().then(async () => {
   });
   request("referenceContext", async (context, expected) => {
     if (expected !== current.token) throw Error("Project changed before the context edit");
+    if (typeof context !== "string" || context.length > 100000) throw Error("Invalid reconstruction context");
     if (context === current.value.context) return false;
-    current.value = check({...current.value, context});
+    current.value = {...current.value, context};
     changed = true;
     await checkpoint();
     return true;
