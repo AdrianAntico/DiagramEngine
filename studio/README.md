@@ -24,7 +24,7 @@ the bundled interpreters, runs Python in isolated mode, and limits R to the bund
 Use a bundle with DiagramEngine and its slide extra for editable PowerPoint. Analytical editing
 also needs the owner packages. `DIAGRAMENGINE_PYTHON` and `DIAGRAMENGINE_RSCRIPT` explicitly
 choose external interpreters. A visual-only build can use `python` or `Rscript` on PATH for
-runtime operations. See [the acceptance matrix](ACCEPTANCE.md) for verified scope.
+runtime operations. A partial bundled runtime reports a missing interpreter rather than switching to a workstation interpreter. See [the acceptance matrix](ACCEPTANCE.md) for verified scope.
 
 ## Reconstruct from a reference
 

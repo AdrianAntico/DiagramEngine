@@ -85,6 +85,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - Studio can clear a plain analytical paragraph without deleting its TextEngine identity or style. The board edit applies the returned state after closing its dialog, so the editor no longer announces its own refresh as an external conflict. Hidden Electron reproduced the old no-op, then verified that only the notes frame reloaded, linked selection stayed active, and the R chart and table assets were byte-identical after Save. Early witnesses found an ambiguous nested label and the transient stale message.
 
+- A damaged bundled runtime now refuses a missing interpreter with a reinstall message. Previously, an absent bundled Python executable caused editable export to try Python on PATH. The hidden installed CLI reproduced that fallback, then rejected it without publishing any deck or companion. Restoring the executable produced the expected native deck.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.

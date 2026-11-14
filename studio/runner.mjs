@@ -32,16 +32,18 @@ function bundledInterpreter(language) {
   const path = language === "python"
     ? join(resources, "runtime", "python", "python.exe")
     : join(resources, "runtime", "R", "bin", "Rscript.exe");
-  return existsSync(path) ? path : null;
+  return existsSync(join(resources, "runtime")) ? path : null;
 }
 
-export function resolveInterpreter(language) {
+function resolveInterpreter(language) {
   const override = language === "python" ? process.env.DIAGRAMENGINE_PYTHON : process.env.DIAGRAMENGINE_RSCRIPT;
   return override || bundledInterpreter(language) || (language === "python" ? "python" : "Rscript");
 }
 
 function runInterpreter(language, args, options, executable = resolveInterpreter(language)) {
   if (executable !== bundledInterpreter(language)) return run(executable, args, options);
+  if (!existsSync(executable))
+    throw Error("The bundled " + (language === "python" ? "Python" : "R") + " interpreter is missing. Reinstall the complete Studio runtime.");
   const env = {...process.env};
   const python = bundledInterpreter("python");
   // Use the bundled catalogs instead of user or site libraries and profiles.
