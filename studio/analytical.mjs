@@ -1,7 +1,8 @@
 import {createHash, randomBytes} from "node:crypto";
 import {createServer} from "node:http";
 import {isDeepStrictEqual} from "node:util";
-import {open, realpath} from "node:fs/promises";
+import {realpath} from "node:fs/promises";
+import {readBoundedFile} from "./read-file.mjs";
 import {dirname, extname, join, resolve} from "node:path";
 
 const limit = 32 * 1024 * 1024;
@@ -88,33 +89,13 @@ export function checkPublication(value) {
   return value;
 }
 
-async function boundedRead(path, max, expected) {
-  const file = await open(path, "r");
-  try {
-    const stat = await file.stat();
-    ensure(stat.isFile() && stat.size <= max && (expected === undefined || stat.size === expected),
-      "Invalid analytical file size: " + path);
-    const bytes = Buffer.alloc(stat.size + 1);
-    let offset = 0;
-    while (offset < bytes.length) {
-      const {bytesRead} = await file.read(bytes, offset, bytes.length - offset, offset);
-      if (!bytesRead) break;
-      offset += bytesRead;
-    }
-    ensure(offset === stat.size, "Analytical file changed during import: " + path);
-    return bytes.subarray(0, offset);
-  } finally {
-    await file.close();
-  }
-}
-
 export function nativePublication(value) {
   const {manifest, assets} = value;
   return Buffer.from(assets[manifest.artifacts.findIndex(item => item.path === manifest.native)], "base64");
 }
 
 export async function readPublication(file, directory = dirname(resolve(file))) {
-  const manifest = parseReceipt(await boundedRead(file, 1024 * 1024));
+  const manifest = parseReceipt(await readBoundedFile(file, 1024 * 1024, "Publication manifest"));
   const root = await realpath(directory);
   ensure(Array.isArray(manifest?.artifacts) && manifest.artifacts.length <= 256, "Invalid analytical artifact list");
   let remaining = limit;
@@ -124,7 +105,9 @@ export async function readPublication(file, directory = dirname(resolve(file))) 
       Number.isSafeInteger(item.bytes) && item.bytes >= 0 && item.bytes <= remaining, "Invalid analytical artifact");
     const path = join(root, ...item.path.split("/"));
     ensure(await realpath(path) === path, "Analytical artifacts must be ordinary files inside the publication directory");
-    assets.push((await boundedRead(path, remaining, item.bytes)).toString("base64"));
+    const bytes = await readBoundedFile(path, item.bytes, "Analytical artifact");
+    ensure(bytes.length === item.bytes, "Analytical artifact differs in size: " + item.path);
+    assets.push(bytes.toString("base64"));
     remaining -= item.bytes;
   }
   return checkPublication({manifest, assets});

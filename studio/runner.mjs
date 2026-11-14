@@ -1,10 +1,11 @@
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
-import {copyFile, mkdtemp, mkdir, readFile, writeFile, rm, stat, lstat, link, unlink, readdir, rename} from "node:fs/promises";
+import {copyFile, mkdtemp, mkdir, readFile, writeFile, rm, lstat, link, unlink, readdir, rename} from "node:fs/promises";
 import {join, dirname, relative, sep} from "node:path";
 import {constants, existsSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {nativePublication, readPublication} from "./analytical.mjs";
+import {readBoundedFile} from "./read-file.mjs";
 import {effective, rebuilt, parseData, stringifyData, ViewportConflict} from "./project.mjs";
 
 const run = promisify(execFile);
@@ -54,8 +55,8 @@ export async function buildProject(value, directory, interpreter, chooseViewport
     } catch (error) {
       throw Error((error.stderr || error.message).slice(-5000));
     }
-    if ((await stat(output)).size > 64 * 1024 * 1024) throw Error("Build output exceeds 64 MiB");
-    const base = parseData(await readFile(output, "utf8"));
+    const bytes = await readBoundedFile(output, 64 * 1024 * 1024, "Build output");
+    const base = parseData(new TextDecoder("utf-8", {fatal: true}).decode(bytes));
     try {
       return rebuilt(value, base);
     } catch (error) {
