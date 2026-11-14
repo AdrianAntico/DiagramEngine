@@ -81,6 +81,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - The same Studio profile now has a single desktop owner, protecting its shared recovery and Recent records. A short hidden Electron witness found that a second launch stayed open on the parent. It exited successfully without a second window or recovery prompt on the candidate, leaving the first draft and recovery bytes intact. The extended conflict witness also restored a separate copy after an external write and saved it without changing the newer original.
 
+- Hidden Electron now covers the actual visual-to-source workflow. A node label edit was applied through the canvas dialog and saved to recovery. Generate from diagram produced executable R and Python source. Each bundled interpreter reconstructed the same native diagram and consumed the matching visual override. The first witness sent Enter to a multiline field; Ctrl+Enter completed the documented keyboard action.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.
@@ -194,4 +196,4 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## External constraints
 
-Authenticated Git write transport and clean Windows VM access are unavailable. Preserve unpublished history in a verified bundle. Defer screen-reader, independent desktop, and large benchmark campaigns on this workstation.
+Git publication works with the explicit Git Credential Manager account documented in AGENTS.md. A clean Windows test environment is still unavailable. Defer screen-reader, Microsoft PowerPoint desktop, independent desktop, and large benchmark campaigns on this workstation.
