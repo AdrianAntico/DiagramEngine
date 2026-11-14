@@ -109,11 +109,12 @@ def dataset(path):
 
 
 def inspect_data(source):
+    import tableengine as te
     frame = dataset(source)
     return {"rows": frame.height,
             "columns": [{"name": key, "type": str(dtype), "numeric": dtype.is_numeric()}
                         for key, dtype in frame.schema.items()],
-            "families": families(), "themes": list(THEMES)}
+            "families": families(), "themes": list(THEMES), "tableThemes": te.theme_names()}
 
 
 def typed(name, supplied, description):
@@ -290,7 +291,10 @@ def build_text(directory, key, replace_key):
             raise ValueError("Each text block needs a supported type, text and a distinct identity.")
         used.add(id)
         component.append(constructors[kind](text, {"id": id}))
-    doc = te.Text(*component, title=title, id=key)
+    typography = settings.get("TypographyParams", {})
+    if type(typography) is not dict or not set(typography) <= {"font_family", "font_size", "line_height", "align"}:
+        raise ValueError("Choose supported text typography.")
+    doc = te.Text(*component, title=title, id=key, TypographyParams=te.TypographyParams(**typography))
     archive, html, recipe = key + ".json", key + ".html", key + "-authoring.json"
     te.Save(doc, root / archive)
     te.Export(doc, root / html)
@@ -298,12 +302,11 @@ def build_text(directory, key, replace_key):
     publish(root, key, replace_key, "text", title, 380, [archive, recipe])
 
 
-def build_table(directory, key, replace_key):
+def build_table(directory, key, replace_key, replace_data):
     import tableengine as te
     root = Path(directory)
     settings = json.loads((root / "settings.json").read_text(encoding="utf-8"))
     source = root / (key + ".csv")
-    frame = dataset(source)
     title, density = settings["title"], settings["density"]
     if type(title) is not str or not title.strip() or len(title) > 200:
         raise ValueError("Enter a table title.")
@@ -313,14 +316,20 @@ def build_table(directory, key, replace_key):
     if (type(interaction) is not dict or set(interaction) != {"sorting", "filtering", "search", "pagination"}
             or any(type(value) is not bool for value in interaction.values())):
         raise ValueError("Choose supported table interactions.")
+    options = {"title": title, "density": density, "InteractionParams": te.InteractionParams(**interaction)}
+    theme = settings.get("theme")
+    if theme is not None:
+        if theme not in te.theme_names():
+            raise ValueError("Choose a TableEngine theme.")
+        options["theme"] = theme
     prior = root / "prior-table.json"
     if prior.exists():
         model = te.Open(prior)
-        model = te.Update(model, data=frame, title=title, density=density,
-                          InteractionParams=te.InteractionParams(**interaction))
+        if replace_data:
+            options["data"] = dataset(source)
+        model = te.Update(model, **options)
     else:
-        model = te.Table(frame, title=title, density=density,
-                         InteractionParams=te.InteractionParams(**interaction))
+        model = te.Table(dataset(source), **options)
     archive, html, recipe = key + ".json", key + ".html", key + "-authoring.json"
     te.Save(model, root / archive)
     te.Export(model, root / html)
@@ -449,7 +458,7 @@ elif sys.argv[1] == "build":
 elif sys.argv[1] == "text":
     build_text(sys.argv[2], sys.argv[3], sys.argv[4] == "replace")
 elif sys.argv[1] == "table":
-    build_table(sys.argv[2], sys.argv[3], sys.argv[4] == "replace")
+    build_table(sys.argv[2], sys.argv[3], sys.argv[4] == "replace", (Path(sys.argv[2]) / "replace-data").exists())
 elif sys.argv[1] == "slides":
     slide_representations(sys.argv[2])
 elif sys.argv[1] == "arrange":
@@ -539,7 +548,10 @@ export function buildTablePublication(publication, input, recipe, run, previous)
   return buildPublication(publication, "table", {...recipe, fileName: authored.name}, run, previous,
     async (work, id) => {
       await writeFile(join(work, id + ".csv"), authored.data);
-      if (previous) await writeFile(join(work, "prior-table.json"), fileIn(publication, previous + ".json"));
+      if (previous) {
+        await writeFile(join(work, "prior-table.json"), fileIn(publication, previous + ".json"));
+        if (input) await writeFile(join(work, "replace-data"), "");
+      }
     });
 }
 

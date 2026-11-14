@@ -1,6 +1,7 @@
 export function attachTextAuthoring({workspace, receive, flush}) {
   const at = id => document.getElementById(id);
   const dialog = at("text-settings"), blocks = at("text-blocks"), title = at("text-title");
+  const typography = [...at("text-typography").querySelectorAll("[data-text-type]")];
   const status = at("text-status"), problem = at("text-problem"), build = at("text-build");
   const types = {heading: "Heading", paragraph: "Paragraph", emphasis: "Bold paragraph",
     code: "Code", equation: "LaTeX equation"};
@@ -49,7 +50,7 @@ export function attachTextAuthoring({workspace, receive, flush}) {
     problem.textContent = "";
     pending = true;
     at("text-form").setAttribute("aria-busy", "true");
-    for (const field of [title, blocks, at("text-add"), at("text-close"), build]) {
+    for (const field of [title, blocks, at("text-add"), at("text-close"), build, ...typography]) {
       if (field === blocks) field.inert = true;
       else field.disabled = true;
     }
@@ -57,7 +58,7 @@ export function attachTextAuthoring({workspace, receive, flush}) {
     catch (error) { status.textContent = ""; problem.textContent = error.message || String(error); }
     finally {
       at("text-form").removeAttribute("aria-busy");
-      for (const field of [title, at("text-close"), build]) field.disabled = false;
+      for (const field of [title, at("text-close"), build, ...typography]) field.disabled = false;
       at("text-add").disabled = draft.length >= 40;
       blocks.inert = false;
       pending = false;
@@ -68,6 +69,8 @@ export function attachTextAuthoring({workspace, receive, flush}) {
     project = workspace();
     panel = id;
     title.value = "";
+    for (const field of typography) field.value = "";
+    at("text-typography").parentElement.open = false;
     status.textContent = "";
     problem.textContent = "";
     draft = [{kind: "paragraph", text: ""}];
@@ -77,6 +80,8 @@ export function attachTextAuthoring({workspace, receive, flush}) {
     if (id) void action(async () => {
       const recipe = await window.studio.inspectAuthoredText(id, project.token);
       title.value = recipe.title;
+      for (const field of typography)
+        field.value = recipe.TypographyParams?.[field.dataset.textType] ?? "";
       draft = recipe.blocks;
       render();
     });
@@ -96,7 +101,10 @@ export function attachTextAuthoring({workspace, receive, flush}) {
     void action(async () => {
       await flush();
       status.textContent = "Rendering with TextEngine…";
-      const result = await window.studio.buildText({title: title.value, blocks: draft}, panel, project.token, project.board);
+      const styles = Object.fromEntries(typography.filter(field => field.value)
+        .map(field => [field.dataset.textType, field.type === "number" ? field.valueAsNumber : field.value]));
+      const result = await window.studio.buildText(
+        {title: title.value, blocks: draft, TypographyParams: styles}, panel, project.token, project.board);
       panel = result.id;
       await receive(result.state);
       project = workspace();

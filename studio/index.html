@@ -103,6 +103,7 @@
     <div class="plot-data"><button id="table-import" type="button">Import CSV</button><p id="table-dataset">Choose a prepared UTF-8 CSV.</p></div>
     <fieldset id="table-fields" disabled>
       <label>Table title <input id="table-title" maxlength="200" required></label>
+      <label>Theme <select id="table-theme" aria-label="Table theme"></select></label>
       <label>Density <select id="table-density" aria-label="Density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></label>
       <fieldset id="table-interactions">
         <legend>Interactions</legend>
@@ -124,6 +125,15 @@
   <form id="text-form">
     <header><h2 id="text-heading">Text Studio</h2><p>Write structured notes, equations and code in editable TextEngine blocks.</p></header>
     <label>Component title <input id="text-title" maxlength="200" required></label>
+    <details>
+      <summary>Text typography</summary>
+      <div id="text-typography" class="plot-design">
+        <label>Font <select data-text-type="font_family"><option value="">Default</option><option value="serif">Serif</option><option value="sans-serif">Sans serif</option><option value="monospace">Monospace</option></select></label>
+        <label>Size (px) <input data-text-type="font_size" type="number" min="1" max="240" placeholder="Default"></label>
+        <label>Line height <input data-text-type="line_height" type="number" min="0.8" max="4" step="any" placeholder="Default"></label>
+        <label>Alignment <select data-text-type="align"><option value="">Default</option><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option><option value="justify">Justify</option></select></label>
+      </div>
+    </details>
     <div id="text-blocks"></div>
     <button id="text-add" type="button">Add block</button>
     <p id="text-status" role="status"></p><p id="text-problem" role="alert"></p>

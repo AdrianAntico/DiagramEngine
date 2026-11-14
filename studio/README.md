@@ -116,7 +116,7 @@ build returns the stable panel ID. A settings file for a CSV with `month` and
 ## Create a table in Table Studio
 
 Choose **Add to board** → **Create table**, import a prepared UTF-8 CSV, and set its title, density,
-and available sorting, filtering, search, and pagination controls. The preview
+theme, and available sorting, filtering, search, and pagination controls. The preview
 uses the native TableEngine grid. Use **Edit board** for column formatting or
 **Edit in Table Studio** for table-wide settings. Save the project to keep the
 table archive and original CSV alongside your charts and text.
@@ -125,7 +125,8 @@ table archive and original CSV alongside your charts and text.
 
 Choose **Add to board** → **Create text** to add a native TextEngine component. Add headings, plain
 or bold paragraphs, code, and LaTeX equations as blocks. Reorder blocks with
-**Move up** and **Move down**. The board reader displays the result beside existing
+**Move up** and **Move down**. Open **Text typography** to change the document
+font, size, line height, or alignment. The board reader displays the result beside existing
 charts. Open **Edit board**, select the component, and choose **Edit in Text Studio**
 to continue. Save the project to keep the native document and block identities.
 
