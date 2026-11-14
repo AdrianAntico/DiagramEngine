@@ -198,6 +198,7 @@ for (const name of ["new", "open", "save", "export", "build"])
 window.studio.onCommand(projectAction);
 byId("recent").onchange = async event => {
   const name = event.target.value;
+  event.target.value = "";
   try { if (name) { await flushSource(); await flushVisual(); await flushContext(); await window.studio.openRecent(name); } }
   catch (error) { diagnostic(error); }
 };

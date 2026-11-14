@@ -47,6 +47,9 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - Portable packaging copies the explicit set of 12 build files. A local package witness verified byte equality and exclusion of an incidental build scratch file. Inspection of the older runtime kit found that python-pptx only resolved from the workstation user site, while PlotEngine, TableEngine, and TextEngine were absent from its isolated Python. That kit is not a closed owner-runtime release.
 
+- Linked selection is captured before fallback when either a layout edit or an owner edit forces the viewer to reopen. The mocked Electron handler verified a selected key and a cleared selection.
+- Recent projects remains keyboard accessible at 740×540. Headless Chrome verified no document overflow and that cancelling Open allows immediately retrying the same item.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.

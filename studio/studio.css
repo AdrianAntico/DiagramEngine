@@ -62,7 +62,7 @@ main[data-mode=reference] #code-pane { display:none; }
 [data-appearance=dark] #source .cm-editor { background:#edf3f8; color:#102c43; }
 @media(max-width:1000px) {
  .top,.project { flex-wrap:wrap; gap:8px; padding:8px 12px; }
- .recent { display:none; }
+ .recent select { max-width:min(40vw, 260px); }
 }
 @media(prefers-reduced-motion:reduce) {
  *,*::before,*::after { scroll-behavior:auto!important; }
