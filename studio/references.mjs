@@ -1,4 +1,4 @@
-import {readFile, stat} from "node:fs/promises";
+import {readBoundedFile} from "./read-file.mjs";
 import {randomUUID} from "node:crypto";
 import {basename, extname} from "node:path";
 
@@ -38,12 +38,10 @@ export function checkReferences(items) {
 }
 
 export async function readReference(path) {
-  const info = await stat(path);
-  if (!info.isFile() || info.size > max) throw Error("Choose a reference file smaller than 8 MiB");
   const name = basename(path), ext = extname(name).toLowerCase();
   const type = imageTypes[ext] || (textTypes.includes(ext) ? "text/plain" : null);
   if (!type) throw Error("Choose a PNG, JPEG, WebP, or supported text document");
-  const bytes = await readFile(path);
+  const bytes = await readBoundedFile(path, max, "Reference");
   const content = type === "text/plain" ? new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(bytes) : bytes.toString("base64");
   return checkReferences([{id: randomUUID(), name, type, content}])[0];
 }

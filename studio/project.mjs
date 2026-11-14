@@ -8,6 +8,7 @@ import {exportInterchange} from "../js/interchange.js";
 
 import {checkPublication} from "./analytical.mjs";
 import {checkReferences} from "./references.mjs";
+import {readBoundedFile} from "./read-file.mjs";
 
 export {parseData, stringifyData};
 const format = "DiagramEngineStudio";
@@ -193,36 +194,17 @@ export async function recoveryTarget(recovery) {
     return null;
   }
 }
-async function readProjectBytes(path, limit = maxProjectBytes) {
-  const file = await open(path, "r");
-  try {
-    const info = await file.stat();
-    ensure(info.isFile() && info.size <= limit, "Studio file must be a regular file within its size limit");
-    const bytes = Buffer.allocUnsafe(info.size + 1);
-    let offset = 0;
-    while (offset < bytes.length) {
-      const {bytesRead} = await file.read(bytes, offset, bytes.length - offset, offset);
-      if (!bytesRead) break;
-      offset += bytesRead;
-    }
-    ensure(offset === info.size, "Project size changed while reading. Reopen and try again.");
-    return bytes.subarray(0, offset);
-  } finally {
-    await file.close();
-  }
-}
-
 function decodeProject(bytes) {
   return parseData(new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(bytes));
 }
 
 export async function load(path) {
-  const bytes = await readProjectBytes(path);
+  const bytes = await readBoundedFile(path, maxProjectBytes, "Project");
   return {value: check(decodeProject(bytes)), token: token(bytes)};
 }
 
 export async function loadRecovery(path) {
-  const record = decodeProject(await readProjectBytes(path, maxRecoveryBytes));
+  const record = decodeProject(await readBoundedFile(path, maxRecoveryBytes, "Recovery"));
   ensure(record && (record.file === null || typeof record.file === "string") &&
     (record.token === null || (typeof record.token === "string" && /^[a-f0-9]{64}$/.test(record.token))),
   "Invalid Studio recovery record.");
@@ -266,7 +248,7 @@ export async function save(path, value, expected = null) {
     throw error;
   });
   try {
-    const actual = await readProjectBytes(path).then(token).catch(error => {
+    const actual = await readBoundedFile(path, maxProjectBytes, "Project").then(token).catch(error => {
       if (!missing(error)) throw error;
       return null;
     });

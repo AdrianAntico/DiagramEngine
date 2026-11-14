@@ -1,5 +1,6 @@
-import {mkdir, open, writeFile} from "node:fs/promises";
+import {mkdir, writeFile} from "node:fs/promises";
 import {join} from "node:path";
+import {readBoundedFile} from "./read-file.mjs";
 import {check, parseData, stringifyData, effective, rebuilt, token} from "./project.mjs";
 
 function handoffToken(value) {
@@ -46,22 +47,8 @@ export async function writeHandoff(value, directory) {
 }
 
 export async function readText(path, max) {
-  const file = await open(path);
-  try {
-    const stat = await file.stat();
-    if (!stat.isFile() || stat.size > max) throw Error("Choose a regular file within the import size limit.");
-    const bytes = Buffer.alloc(stat.size + 1);
-    let offset = 0;
-    while (offset < bytes.length) {
-      const {bytesRead} = await file.read(bytes, offset, bytes.length - offset, offset);
-      if (!bytesRead) break;
-      offset += bytesRead;
-    }
-    if (offset !== stat.size) throw Error("The file changed while Studio was reading it.");
-    return new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(bytes.subarray(0, offset));
-  } finally {
-    await file.close();
-  }
+  const bytes = await readBoundedFile(path, max, "Text input");
+  return new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(bytes);
 }
 
 export async function adoptResult(value, diagram, source, language, handoff, replay = false) {

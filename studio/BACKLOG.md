@@ -28,6 +28,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- Reference images and source imports share the bounded file reader used for projects and recovery. The size check and read now use the same open file. The existing CLI lifecycle still preserves imported reference and source bytes.
+
 - The loopback viewer reuses already decoded bytes for identical hashed artifacts across targeted panel refreshes. Updated artifacts and temporary panel URLs still come from the verified new publication.
 
 - Studio serves a new, temporary URL for the edited panel and refreshes that iframe through the existing composition controller. Its native archive keeps the original source path. Headless Chrome waited for a fresh chart document and the owner ready state, and observed the same table and notes window objects and retained selected key. The loopback regression also verified a directory export's relative dependencies. Headless Chrome also verified a refreshed R chart loaded its relative widget bundle, reached ready state, and kept both companion documents and selection. Electron orchestration remains unqualified.
