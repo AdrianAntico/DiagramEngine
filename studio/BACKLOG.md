@@ -91,6 +91,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - Studio now treats an invalid Recent cache as an empty list and admits only nonempty string paths. A hidden startup with a valid project and an old-shaped JSON object previously reported an Open failure. The corrected run opened the project without a spurious alert and rewrote a valid Recent list.
 
+- Rebuilt and installed the current application at `d71b25d` with the verified matching runtimes. The manifest matched all 10,020 installed files. The shipped installer wrapper refused an occupied target. The untouched installed executable opened an edited project and saved source in hidden Electron without substituting dialogs. Both bilingual installed diagram and analytical board workflows completed again.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.
@@ -99,7 +101,7 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 4. Improve first-run clarity and keyboard access. Check source, board, recovery, and export flows with static and bounded background verification. Actual assistive-technology acceptance remains pending.
 5. Qualify packaging and editable PowerPoint in an appropriate Windows environment. Keep exact source and artifact identities. Run Office editing acceptance and competitive workflow comparisons when they can be done without disrupting the workstation.
 
-6. Modernize the DiagramEngine and Studio READMEs after the major workflows are implemented and before Product-Ready 10 qualification. Audit every capability claim against verified behavior. Lead with the strongest real engine, standalone Studio, and analytical-board examples. Preserve the mathematics, technical contracts, API guidance, and useful examples.
+6. Keep the modernized DiagramEngine and Studio READMEs synchronized with verified behavior. The showcase, analytical examples, reconstruction instructions and installation guide are published. Add eyewitness screenshots and compatibility claims when independent desktop and clean Windows acceptance provide their evidence.
    - Teach the complete reference image → agent reconstruction → native editing → R/Python source → saved Studio project → editable PowerPoint workflow. Cover Visual, Code, and Split modes, external-agent collaboration, persistence, and source-preserving edits.
    - Showcase boards built with PlotEngine, TableEngine, and TextEngine. Capture actual application output and identify the source used for each image. Use progressive examples for people and agents.
    - Document installation, bundled runtimes, supported environments, and limitations. Run the examples with current installed packages, check navigation and images, and publish verified documentation to private main when authenticated Git transport is available.
