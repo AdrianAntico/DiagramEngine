@@ -24,6 +24,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- The build resolves input paths from the Studio directory even when invoked from the repo root. Windows packaging checks the required app bundles and notices before copying Electron. One portable folder's seven selected artifacts matched the build and its bundled Electron-as-Node CLI successfully initialized and validated a project. The first shell invocation did not wait for the GUI-subsystem executable; the explicit hidden, awaited Node-mode run verified both exit codes and produced the expected project. Fresh-machine and visible app checks remain pending.
+
 - Native File menu shortcuts and toolbar actions now use the same pending-edit flush. The reference context is committed before save, export, project changes, or handoff even when its input still has focus. Studio build and background lifecycle checks passed. Physical keyboard acceptance remains pending.
 
 - Chart editing now supports both Python JSON and R RDS. Studio updates through the installed language's PlotEngine API, refreshes only the R owner export inventory, and retains other artifacts and evidence. The current examples include all three editable owner archives. Fresh R and Python three-panel boards completed chart, table and notes edits, save/reopen, installed native readback, and structural PowerPoint reopening (25 R artifacts and 8 Python artifacts). The first example run exposed outdated PlotEngine constructor names, corrected to Params. The Viewer still reloads after owner appearance updates, and live selection is session-local. Desktop trust and editing dialogs remain unqualified.

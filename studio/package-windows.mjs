@@ -1,4 +1,4 @@
-import {cp, mkdir, rename, writeFile} from "node:fs/promises";
+import {cp, mkdir, rename, stat, writeFile} from "node:fs/promises";
 import {join, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {createRequire} from "node:module";
@@ -10,12 +10,22 @@ const require = createRequire(import.meta.url);
 const electron = require("electron");
 const app = fileURLToPath(new URL("./", import.meta.url));
 const output = resolve(process.argv[2]);
+const distribution = join(app, "dist");
+for (const name of ["main.mjs", "cli.mjs", "index.html", "preload.cjs", "renderer.js",
+  "runtime.js", "style.css", "studio.css", "EDITOR-NOTICES.txt", "THIRD-PARTY-NOTICES.txt"]) {
+  const info = await stat(join(distribution, name)).catch(error => {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  });
+  if (!info?.isFile() || !info.size)
+    throw Error("Studio build is missing " + name + ". Build Studio before packaging.");
+}
 await mkdir(output);
 await cp(resolve(electron, ".."), output, {recursive: true});
 await rename(join(output, "electron.exe"), join(output, "DiagramEngine Studio.exe"));
 const resources = join(output, "resources", "app");
 await mkdir(resources);
-await cp(join(app, "dist"), join(resources, "dist"), {recursive: true});
+await cp(distribution, join(resources, "dist"), {recursive: true});
 await cp(join(app, "..", "LICENSE"), join(resources, "LICENSE"));
 await writeFile(join(resources, "package.json"), JSON.stringify({
   name: "diagramengine-studio", version: "0.1.0", main: "dist/main.mjs", type: "module",

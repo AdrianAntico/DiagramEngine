@@ -2,14 +2,17 @@ import {build} from "esbuild";
 import {cp, mkdir, readFile, writeFile} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 
-process.chdir(fileURLToPath(new URL(".", import.meta.url)));
+const studioDirectory = fileURLToPath(new URL(".", import.meta.url));
+process.chdir(studioDirectory);
 await mkdir("dist", {recursive: true});
 await build({
+  absWorkingDir: studioDirectory,
   entryPoints: ["main.mjs", "cli.mjs", "project.mjs"],
   outdir: "dist", outExtension: {".js": ".mjs"}, platform: "node",
   format: "esm", bundle: true, external: ["electron"],
 });
 const client = await build({
+  absWorkingDir: studioDirectory,
   metafile: true, entryPoints: ["renderer.js"], outfile: "dist/renderer.js", platform: "browser",
   format: "iife", bundle: true, legalComments: "linked",
 });
