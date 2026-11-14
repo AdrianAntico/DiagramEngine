@@ -14,6 +14,7 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - The shared agent handoff now publishes board ownership, identities, and hashes alongside the diagram brief. Explicit local component export extracts the native model and authoring inputs. A mixed-board run verified the manifest and a separate native table export, with no CSV copied by the handoff itself.
 - Board creation and actions share keyboard-operable menus. Recent board edits can be undone or redone independently of diagram and source edits, with bounded in-session history. The hidden desktop viewer verified exact Undo and Redo across saves. A history step may reopen the board reader.
 - Panel order and removal now use the native composition across desktop and CLI. Reorder changes the narrow reading order without moving wide anchors, and removal of a Studio-authored panel keeps other owner archives intact. Undo reopens the native board snapshot.
+- Plot Studio adds typed grouped displays, Cartesian-axis settings and family-specific line, mark and fill styling. Installed owner APIs verified the faceted option, bilingual source export and safe refusal without a grouping column.
 - Next broaden inspector coverage and multi-page placement and publication. Continue improving authoring and source round trips through each engine's public contract.
 - Full parity, in-workspace authoring for every chart family, independent competitive measurements, and the existing desktop qualification gaps remain open.
 

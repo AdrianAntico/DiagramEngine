@@ -2,7 +2,7 @@
 
 Studio is the Windows workspace for DiagramEngine. Edit a diagram visually, work in R or Python, or keep both in **Split**. Save the source, native diagram, references, and compatible visual overrides together. Export editable PowerPoint from the same project.
 
-[First project](#first-project) Ã‚Â· [Reference reconstruction](#reconstruct-from-a-reference) Ã‚Â· [Analytical boards](#open-an-analytical-board) Ã‚Â· [Workspace and agent CLI](#workspace-and-agent-cli) Ã‚Â· [Build and install](#build-the-portable-folder) Ã‚Â· [Acceptance](ACCEPTANCE.md)
+[First project](#first-project) · [Reference reconstruction](#reconstruct-from-a-reference) · [Analytical boards](#open-an-analytical-board) · [Workspace and agent CLI](#workspace-and-agent-cli) · [Build and install](#build-the-portable-folder) · [Acceptance](ACCEPTANCE.md)
 
 Open **DiagramEngine Studio.exe** with the other files still beside it, or run
 `install-studio.cmd` for an unsigned per-user installation under LocalAppData.
@@ -69,7 +69,9 @@ reviewed through adoption without a receipt.
 Choose **Add to board** → **Create chart** in Unified Studio. Import a prepared UTF-8 CSV, choose a
 line, bar, area, scatter, or heatmap, and select its fields. Grouping is optional.
 The inspector shows supported typed settings from the installed PlotEngine
-signatures, including nested title typography. Leave an input blank to use the
+signatures. Use **Grouped display** to arrange group panels in a grid, tabs, or
+sections. The inspector also exposes one Cartesian axis at a time, along with
+the relevant line, fill, or mark settings. Leave an input blank to use the
 engine or theme default.
 
 **Add chart** builds the editable native chart and opens the existing board reader.

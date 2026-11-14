@@ -37,8 +37,21 @@ export function attachPlotAuthoring({workspace, receive, flush, announce}) {
   function controls(descriptor, initial, labels = []) {
     const section = document.createElement("details"), name = document.createElement("summary");
     const path = [...labels, descriptor.name];
-    name.textContent = descriptor.name;
-    section.append(name);
+    const labelsByComponent = {
+      TitleParams: "Title", TextStyleParams: "Typography",
+      AxisParams: "Axis", AxisLabelParams: "Axis labels",
+      DisplayParams: "Grouped display", LineStyleParams: "Line styling",
+      ItemStyleParams: "Mark styling", AreaStyleParams: "Fill styling",
+      GridParams: "Plot margins", TooltipParams: "Tooltip", LegendParams: "Legend",
+    };
+    name.textContent = labelsByComponent[descriptor.name] ?? descriptor.name;
+    if (descriptor.name === "AxisParams" || descriptor.name === "DisplayParams") {
+      const hint = document.createElement("p");
+      hint.textContent = descriptor.name === "AxisParams"
+        ? "Choose an axis to change its title, labels or limits."
+        : "With a group field, show one chart with grouped series or a panel for each group.";
+      section.append(name, hint);
+    } else section.append(name);
     for (const field of descriptor.fields) {
       if (field.component) {
         section.append(controls(field.component, initial[field.name] ?? {}, path));
@@ -84,7 +97,7 @@ export function attachPlotAuthoring({workspace, receive, flush, announce}) {
       field.required = !optional;
       choices(field, [["", optional ? "No grouping" : "Choose a column"], ...data.columns
         .filter(column => !numeric || column.numeric)
-        .map(column => [column.name, column.name + " Ã‚Â· " + column.type])]);
+        .map(column => [column.name, column.name + " / " + column.type])]);
       field.value = recipe.mappings?.[role] ?? "";
       const label = {x: "X field", y: "Y field", value: "Value field", group: "Group field"}[role];
       mapping.append(labelled(label, field));
@@ -96,7 +109,7 @@ export function attachPlotAuthoring({workspace, receive, flush, announce}) {
 
   function showData(info) {
     data = info.metadata;
-    at("plot-dataset").textContent = info.name + " Ã‚Â· " + data.rows.toLocaleString() + " rows Ã‚Â· " + data.columns.length + " columns";
+    at("plot-dataset").textContent = info.name + " / " + data.rows.toLocaleString() + " rows / " + data.columns.length + " columns";
     choices(family, data.families.map(item => [item.name, item.label]));
     choices(theme, data.themes.map(item => [item, item[0].toUpperCase() + item.slice(1)]));
     if (info.recipe) {
@@ -144,8 +157,9 @@ export function attachPlotAuthoring({workspace, receive, flush, announce}) {
   family.onchange = () => showFamily();
   at("plot-search").oninput = event => {
     const query = event.target.value.trim().toLowerCase();
+    const terms = query.split(/\s+/).filter(Boolean);
     for (const label of parameters.querySelectorAll("[data-setting]"))
-      label.hidden = !label.dataset.setting.includes(query);
+      label.hidden = !terms.every(term => label.dataset.setting.includes(term));
     for (const group of [...parameters.querySelectorAll("details")].reverse()) {
       group.hidden = !group.querySelector("[data-setting]:not([hidden])");
       if (query && !group.hidden) group.open = true;
@@ -169,7 +183,7 @@ export function attachPlotAuthoring({workspace, receive, flush, announce}) {
     const recipe = {family: family.value, theme: theme.value, title: title.value, mappings, components};
     return action(async () => {
       await flush();
-      status.textContent = "Rendering with PlotEngineÃ¢â‚¬Â¦";
+      status.textContent = "Rendering with PlotEngine…";
       const result = await window.studio.buildPlot(recipe, active, input, project.token, project.board);
       active = result.id;
       await receive(result.state);

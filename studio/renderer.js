@@ -586,7 +586,7 @@ byId("board-edit-form").onsubmit = async event => {
       Object.keys(textEdit).length ? textEdit : tableEdit;
     const args = [boardPanel.value, boardTitle.value, boardHeight.valueAsNumber, ownerEdit, snapshot.token, snapshot.artifacts];
     boardApply.setAttribute("aria-busy", "true");
-    byId("board-progress").textContent = "Applying panel settingsÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦";
+    byId("board-progress").textContent = "Applying panel settings…";
     const result = await window.studio.updatePublication(...args);
     if (result.cancelled) return;
     boardSettings.close();

@@ -13,6 +13,7 @@ import json
 import math
 import sys
 import typing
+from dataclasses import asdict
 from pathlib import Path
 
 import plotengine as pe
@@ -26,7 +27,26 @@ COMPONENTS = {
     "LegendParams": ("show", "orient", "left", "top", "bottom"),
     "TooltipParams": ("show", "trigger", "confine"),
     "GridParams": ("left", "right", "top", "bottom", "containLabel"),
+    "DisplayParams": ("type", "columns", "gap"),
+    "AxisParams": ("axis", "name", "min", "max", "scale", "inverse", "AxisLabelParams"),
+    "AxisLabelParams": ("show", "rotate", "hideOverlap", "fontSize"),
+    "LineStyleParams": ("color", "type", "width", "opacity"),
+    "ItemStyleParams": ("color", "opacity", "borderWidth"),
+    "AreaStyleParams": ("color", "opacity"),
     "TextStyleParams": ("color", "fontSize", "fontWeight", "fontFamily"),
+}
+NESTED_PARAMS = {"TextStyleParams", "AxisLabelParams"}
+AXIS_VALUES = {
+    "axis": ("enum", ("x", "y")),
+    "min": ("number", ()),
+    "max": ("number", ()),
+}
+NUMERIC_STYLE = {
+    "DisplayParams": {"columns", "gap"},
+    "AxisLabelParams": {"rotate", "fontSize"},
+    "LineStyleParams": {"width", "opacity"},
+    "ItemStyleParams": {"opacity", "borderWidth"},
+    "AreaStyleParams": {"opacity"},
 }
 THEMES = ("nocturne", "studio", "aurora", "editorial", "copper", "ink")
 
@@ -56,6 +76,12 @@ def descriptor(name):
         kind = ("enum" if choices else "bool" if signature.startswith("bool") else
                 "number" if signature.startswith("float") and " | str" not in signature else
                 "size" if signature.startswith(("float", "str | float")) else "text")
+        if name == "AxisParams" and key in AXIS_VALUES:
+            kind, choices = AXIS_VALUES[key]
+        if key in NUMERIC_STYLE.get(name, ()):
+            kind, choices = "number", []
+        if key == "color" and name in ("LineStyleParams", "ItemStyleParams", "AreaStyleParams"):
+            kind, choices = "text", []
         fields.append({"name": key, "type": signature, "default": repr(parameter.default),
                        "choices": choices, "kind": kind})
     return {"name": name, "fields": fields}
@@ -69,7 +95,7 @@ def families():
             continue
         args = inspect.signature(fn).parameters
         fields = [key for key in ("x", "y", "value", "group") if key in args]
-        components = [descriptor(key) for key in COMPONENTS if key in args and key != "TextStyleParams"]
+        components = [descriptor(key) for key in COMPONENTS if key in args and key not in NESTED_PARAMS]
         if {"x", "y"} <= set(fields) and "TitleParams" in args:
             result.append({"name": name, "label": label, "fields": fields, "components": components})
     return result
@@ -105,7 +131,13 @@ def typed(name, supplied, description):
                     (type(value) is float and not math.isfinite(value)) or
                     (spec.get("choices") and value not in spec["choices"])):
                 raise ValueError("Unsupported value for " + name + "." + field)
+            if spec.get("kind") == "number" and type(value) not in (int, float):
+                raise ValueError("Enter a finite number for " + name + "." + field)
+            if spec.get("kind") == "bool" and type(value) is not bool:
+                raise ValueError("Enter true or false for " + name + "." + field)
             values[field] = value
+    if name == "AxisParams" and values.get("axis") not in ("x", "y"):
+        raise ValueError("Choose the x or y axis before applying axis settings.")
     return getattr(pe, name)(**values)
 
 
@@ -129,6 +161,9 @@ def call(settings, frame):
     registry = {item["name"]: item for item in family["components"]}
     if type(supplied) is not dict or not set(supplied) <= registry.keys():
         raise ValueError("Choose settings supported by this chart.")
+    display = supplied.get("DisplayParams")
+    if isinstance(display, dict) and display.get("type", "single") != "single" and "group" not in mappings:
+        raise ValueError("Choose a group field to use a partitioned display.")
     params = {name: typed(name, value, registry[name]) for name, value in supplied.items()
               if name != "TitleParams"}
     title = supplied.get("TitleParams", {})
@@ -192,6 +227,7 @@ def build(directory, key, replace_key):
 
 
 def size_board(doc, panels):
+    panels = [asdict(panel) if isinstance(panel, ComponentParams) else panel for panel in panels]
     if not all(panel["node"] == panel["id"] + "-anchor" and
                panel["source"] == panel["id"] + ".html" for panel in panels):
         return doc

@@ -47,6 +47,7 @@
   const buttons = new Map();
   const labels = new Map(manifest.labels.map(node => [node.id, node.label]));
   links.hidden = keys.size === 0;
+  if (!keys.size) status.hidden = true;
   for (const [key, id] of keys) {
     const button = document.createElement("button");
     button.type = "button";
@@ -58,7 +59,7 @@
   }
   let selection = null, scheduled = null, stopped = false, compact = null, syncing = false;
 
-  function say(message) { status.textContent = message; }
+  function say(message) { status.hidden = false; status.textContent = message; }
 
   function safeSource(url) {
     if (!path(url)) throw Error("Invalid component artifact path");
@@ -190,15 +191,21 @@
       const spec = panel.spec;
       if (spec.kind === "plot") {
         const plots = child.document.querySelectorAll("[data-vi-renderer]");
-        if (plots.length !== 1) throw Error("Expected one PlotEngine chart");
-        panel.chart = child.PlotEngine?.getChart(plots[0].id);
-        if (!panel.chart?.getModel().getSeriesByIndex(spec.series))
-          throw Error("PlotEngine chart or series is unavailable");
-        const click = event => {
-          if (event.seriesIndex === spec.series && keys.has(event.name)) select(event.name);
-        };
-        panel.chart.on("click", click);
-        panel.disconnect = () => panel.chart.off("click", click);
+        if (!keys.size) {
+          // A standalone plot panel may contain several owner-managed views.
+          if (!plots.length || ![...plots].some(plot => child.PlotEngine?.getChart(plot.id)?.getModel()))
+            throw Error("PlotEngine chart is unavailable");
+        } else {
+          if (plots.length !== 1) throw Error("Expected one linked PlotEngine chart");
+          panel.chart = child.PlotEngine?.getChart(plots[0].id);
+          if (!panel.chart?.getModel().getSeriesByIndex(spec.series))
+            throw Error("PlotEngine chart or series is unavailable");
+          const click = event => {
+            if (event.seriesIndex === spec.series && keys.has(event.name)) select(event.name);
+          };
+          panel.chart.on("click", click);
+          panel.disconnect = () => panel.chart.off("click", click);
+        }
       } else if (spec.kind === "table") {
         panel.grid = child.TableEngineGrid?.api(spec.table_id);
         if (!panel.grid) throw Error("TableEngine grid is unavailable");
