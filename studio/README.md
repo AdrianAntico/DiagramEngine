@@ -81,6 +81,31 @@ choosing fields. The visual authoring form covers a subset of PlotEngine; use th
 exported code to access the rest. R code re-creates the chart from the CSV using
 the installed R package.
 
+For local automation, use the same native authoring path through the CLI.
+
+```powershell
+studio-cli plot-data WORKSPACE observations.csv
+studio-cli plot-build WORKSPACE chart-settings.json observations.csv
+studio-cli plot-inspect WORKSPACE PANEL_ID
+studio-cli plot-option WORKSPACE PANEL_ID
+studio-cli plot-build WORKSPACE chart-settings.json --replace=PANEL_ID
+studio-cli plot-export WORKSPACE PANEL_ID NEW_DIRECTORY
+```
+
+`plot-data` lists detected columns, supported families and typed settings. The
+build returns the stable panel ID. A settings file for a CSV with `month` and
+`revenue` columns looks like this.
+
+```json
+{
+  "family": "Lines",
+  "title": "Observed revenue",
+  "theme": "nocturne",
+  "mappings": {"x": "month", "y": "revenue"},
+  "components": {"TitleParams": {"TextStyleParams": {"fontSize": 24}}}
+}
+```
+
 ## Open an analytical board
 
 Build an owner-backed board using the [R or Python analytical examples](../docs/ANALYTICAL-COMPOSITION.md).

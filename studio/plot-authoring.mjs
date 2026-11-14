@@ -263,7 +263,17 @@ export async function inspectAuthoredPlot(publication, id, run) {
   return {name, recipe, metadata: await describe(data, run)};
 }
 
+function validateRecipe(recipe) {
+  if (!recipe || typeof recipe !== "object" || Array.isArray(recipe) ||
+      Object.keys(recipe).length !== 5 ||
+      !["family", "theme", "title"].every(key => typeof recipe[key] === "string" && recipe[key].length <= 200) ||
+      !["mappings", "components"].every(key => recipe[key] && typeof recipe[key] === "object" && !Array.isArray(recipe[key])) ||
+      Buffer.byteLength(JSON.stringify(recipe)) > 32 * 1024)
+    throw Error("Supply chart family, theme, title, field mappings, and typed components.");
+}
+
 export async function buildPlotPublication(publication, input, recipe, run, previous) {
+  validateRecipe(recipe);
   const work = await mkdtemp(join(tmpdir(), "studio-plot-build-"));
   try {
     const id = previous || "plot-" + randomUUID().replaceAll("-", "");

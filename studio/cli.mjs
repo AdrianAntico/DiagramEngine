@@ -1,15 +1,17 @@
 import {resolve, dirname} from "node:path";
 import {writeFile} from "node:fs/promises";
-import {project, load, save, effective, exportProject, makeOperations, check, stringifyData, workspaceFile} from "./project.mjs";
+import {project, load, save, effective, exportProject, makeOperations, check, parseData, stringifyData, workspaceFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText} from "./handoff.mjs";
 import {readPublication} from "./analytical.mjs";
 import {readReference} from "./references.mjs";
-import {buildProject, exportPowerPoint, exportBoardPowerPoint} from "./runner.mjs";
+import {buildPlotPublication, exportAuthoredPlot, inspectAuthoredPlot, inspectPlotData, readPlotOptions} from "./plot-authoring.mjs";
+import {buildProject, exportPowerPoint, exportBoardPowerPoint, runPlotAuthoring} from "./runner.mjs";
 
 async function main() {
   const [command, location, arg, option, extra, ...remaining] = process.argv.slice(2);
-  if (!location || !["init", "inspect", "validate", "source", "reference", "context", "publication", "handoff", "adopt", "set-label", "build", "export", "export-board", "pack", "unpack"].includes(command)) {
-    throw Error("Usage: studio init|inspect|validate|source|reference|context|publication|handoff|adopt|set-label|build|export|export-board|pack|unpack WORKSPACE [ARG]");
+  if (!location || !["init", "inspect", "validate", "source", "reference", "context", "publication", "handoff", "adopt", "set-label", "build", "export", "export-board", "plot-data", "plot-build", "plot-inspect", "plot-option", "plot-export", "pack", "unpack"].includes(command)) {
+    throw Error("Plot commands: plot-data|plot-build|plot-inspect|plot-option|plot-export WORKSPACE [ARG]\n" +
+      "Usage: studio init|inspect|validate|source|reference|context|publication|handoff|adopt|set-label|build|export|export-board|pack|unpack WORKSPACE [ARG]");
   }
   const path = workspaceFile(location);
   if (command === "init") {
@@ -76,6 +78,30 @@ async function main() {
     if (!arg || !option) throw Error("Provide an output path and export format");
     if (option === "pptx") await exportPowerPoint(value, resolve(arg));
     else await exportProject(value, resolve(arg), option);
+  } else if (command === "plot-data") {
+    if (!arg || option) throw Error("Use plot-data WORKSPACE PREPARED_CSV");
+    const {data: _data, ...info} = await inspectPlotData(resolve(arg), runPlotAuthoring);
+    console.log(stringifyData(info, 2));
+  } else if (command === "plot-build") {
+    if (!arg || remaining.length || (option?.startsWith("--replace=") && extra) ||
+        (extra && !extra.startsWith("--replace=")))
+      throw Error("Use plot-build WORKSPACE SETTINGS_JSON [PREPARED_CSV] [--replace=PANEL_ID]");
+    const replacement = (extra ?? option)?.startsWith("--replace=") ? (extra ?? option).slice(10) : null;
+    const input = option && !option.startsWith("--replace=") ? await inspectPlotData(resolve(option), runPlotAuthoring) : null;
+    if ((!replacement && !input) || replacement === "") throw Error("Specify a prepared CSV or an existing panel to replace.");
+    const recipe = parseData(await readText(resolve(arg), 32 * 1024));
+    const next = await buildPlotPublication(value.publication, input, recipe, runPlotAuthoring, replacement);
+    await save(path, {...value, publication: next.publication}, token);
+    console.log(stringifyData({panel: next.id}, 2));
+  } else if (command === "plot-inspect") {
+    if (!arg || option) throw Error("Use plot-inspect WORKSPACE PANEL_ID");
+    console.log(stringifyData(await inspectAuthoredPlot(value.publication, arg, runPlotAuthoring), 2));
+  } else if (command === "plot-option") {
+    if (!arg || option) throw Error("Use plot-option WORKSPACE PANEL_ID");
+    console.log(await readPlotOptions(value.publication, arg, runPlotAuthoring));
+  } else if (command === "plot-export") {
+    if (!arg || !option || extra) throw Error("Use plot-export WORKSPACE PANEL_ID NEW_DIRECTORY");
+    await exportAuthoredPlot(value.publication, arg, resolve(option));
   } else if (command === "export-board") {
     if (!arg || !option || extra) throw Error("Use export-board WORKSPACE OUTPUT_PPTX REPRESENTATIONS_JSON");
     await exportBoardPowerPoint(value.publication, resolve(arg), resolve(option));
