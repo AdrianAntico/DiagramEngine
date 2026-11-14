@@ -12,6 +12,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- The reference flow now explains the next action, enables handoff only when there is material to share, confirms imports and exposes a selectable handoff path. Studio build and CLI lifecycle tests pass. Interactive keyboard and screen-reader acceptance remain pending.
+
 - CLI inspection shows the board manifest without dumping encoded asset bytes. Two preserved owner-backed projects, authored in R and Python, unpacked and passed CLI validation with all three panels and 23 and 6 artifacts respectively.
 
 - Source typing validates only the edited language and text before writing recovery. Unchanged text skips the recovery write. Native graph, references and board assets retain their admitted objects, and the project still receives full validation when saved or reopened.

@@ -32,12 +32,17 @@
     <div class="reference-controls"><label>File <select id="reference-list"></select></label><button id="remove-reference">Remove file</button></div>
     <div id="reference-preview"><p>Import an image or a source document to compare it with the editable diagram.</p></div>
     <label class="context-label" for="reference-context">Context for your coding agent</label>
-    <textarea id="reference-context" rows="4" maxlength="100000" placeholder="What should the reconstruction preserve? What remains uncertain?"></textarea>
+    <textarea id="reference-context" aria-describedby="reference-next" rows="4" maxlength="100000" placeholder="What should the reconstruction preserve? What remains uncertain?"></textarea>
+    <p id="reference-next" class="context-label">Add a reference or describe the diagram. Then prepare a folder for your coding agent.</p>
     <div class="reference-controls">
-      <button id="handoff" class="accent">Prepare agent handoff</button>
+      <button id="handoff" class="accent" disabled>Prepare agent handoff</button>
       <button id="adopt">Adopt result</button>
     </div>
-    <p id="handoff-location" class="context-label" hidden></p>
+    <div id="handoff-result" class="context-label" hidden>
+      <label for="handoff-location">Handoff folder</label>
+      <input id="handoff-location" type="text" readonly>
+      <p>Give this folder to your coding agent. Choose Adopt result when it returns native diagram JSON.</p>
+    </div>
   </section>
   <section id="visual-pane" aria-label="Diagram canvas"><div id="diagram"></div></section>
 </main>

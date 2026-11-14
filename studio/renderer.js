@@ -27,7 +27,7 @@ const language = byId("language");
 const mount = byId("diagram");
 let applying = false, dirty = false, file = null, token = null;
 let lastSource = "", lastLanguage = "python";
-let sourceEnding = "\n", boardPanels = [];
+let sourceEnding = "\n", boardPanels = [], activeDiagram;
 let boardAssets = new Set();
 let pending = Promise.resolve();
 const status = text => { byId("status").textContent = text; };
@@ -90,7 +90,8 @@ async function receive(state) {
     lastSource = sourceText().replaceAll("\n", sourceEnding);
     language.value = lastLanguage = p.language;
     editor.dispatch({effects: syntax.reconfigure(highlight(p.language))});
-    if (file !== state.file) byId("handoff-location").hidden = true;
+    if (file !== state.file || (mount.diagramEngine && incoming.id !== activeDiagram)) byId("handoff-result").hidden = true;
+    activeDiagram = incoming.id;
     setReferences(p.references, p.context);
     boardPanels = p.publication?.components ?? [];
     boardAssets = new Set(p.publication?.artifacts.map(artifact => artifact.path) ?? []);
@@ -175,6 +176,10 @@ byId("clear").onclick = () => {
 let references = [];
 const referenceList = byId("reference-list");
 const context = byId("reference-context");
+function updateHandoffAvailability() {
+  byId("handoff").disabled = !references.length && !context.value.trim();
+}
+context.addEventListener("input", updateHandoffAvailability);
 function showReference() {
   const ref = references.find(item => item.id === referenceList.value);
   const preview = byId("reference-preview");
@@ -195,6 +200,7 @@ function setReferences(items, description) {
   referenceList.replaceChildren(...items.map(ref => new Option(ref.name, ref.id)));
   if (items.some(ref => ref.id === selected)) referenceList.value = selected;
   showReference();
+  updateHandoffAvailability();
 }
 referenceList.onchange = showReference;
 context.addEventListener("change", () => {
@@ -211,7 +217,11 @@ for (const id of ["import-reference", "add-reference"]) byId(id).onclick = async
   try {
     await pending;
     document.querySelector('button[data-mode="reference"]').click();
-    await window.studio.references(token);
+    const count = await window.studio.references(token);
+    if (count) {
+      context.focus();
+      status(count === 1 ? "Reference imported." : count + " references imported.");
+    }
   } catch (error) { diagnostic(error); }
 };
 for (const task of ["handoff", "adopt"]) byId(task).onclick = async () => {
@@ -221,9 +231,10 @@ for (const task of ["handoff", "adopt"]) byId(task).onclick = async () => {
     const result = await window.studio[task](token);
     if (task === "handoff" && result) {
       const location = byId("handoff-location");
-      location.textContent = result;
-      location.hidden = false;
-      status("Handoff ready. Open its folder in your coding agent.");
+      location.value = result;
+      byId("handoff-result").hidden = false;
+      location.select();
+      status("Handoff ready.");
     } else if (result) status("Reconstruction adopted. Save to update the workspace.");
   } catch (error) { diagnostic(error); }
 };
@@ -319,7 +330,7 @@ window.studio.onSaved(saved => {
   file = saved.file;
   token = saved.token;
   dirty = false;
-  if (previous !== file) byId("handoff-location").hidden = true;
+  if (previous !== file) byId("handoff-result").hidden = true;
   byId("path").textContent = file;
   byId("revision").textContent = saved.revision.slice(0, 8);
   showOverrides(saved.operations);

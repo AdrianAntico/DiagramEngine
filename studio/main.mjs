@@ -168,6 +168,7 @@ app.whenReady().then(async () => {
     changed = true;
     await checkpoint();
     emit();
+    return imported.length;
   });
   request("handoff", async expected => {
     if (expected !== current.token) throw Error("Project changed before preparing the handoff");
