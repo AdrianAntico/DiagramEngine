@@ -20,9 +20,11 @@ export async function writeHandoff(value, directory) {
   }
   const current = "current.diagram.json";
   await writeFile(join(directory, current), stringifyData(effective(value), 2), {flag: "wx"});
+  const base = value.operations.length ? "base.diagram.json" : null;
+  if (base) await writeFile(join(directory, base), stringifyData(value.base, 2), {flag: "wx"});
   await writeFile(join(directory, "request.json"), stringifyData({
     title: value.title, revision: value.revision, projectToken: handoffToken(value),
-    context: value.context, references, current,
+    context: value.context, references, current, ...(base && {base}),
   }, 2), {flag: "wx"});
   await writeFile(join(directory, "AGENTS.md"), [
     "# Reconstruct an editable DiagramEngine diagram",
@@ -34,7 +36,9 @@ export async function writeHandoff(value, directory) {
     "Review the result with Studio's Adopt result command in Compare. Use Check handoff receipt with the original request.json.",
     "For guarded CLI adoption, run studio-cli adopt WORKSPACE DIAGRAM_JSON --handoff=REQUEST_JSON.",
     "To attach source, insert SOURCE_FILE and r or python before --handoff=REQUEST_JSON.",
-    "When the project has visual edits, confirm replay in Studio or add --replay-overrides in the CLI. Conflicts preserve the current project.",
+    "When request.json lists a base diagram, it shows the diagram before the current visual edits. Compare it with the current diagram before choosing what to keep.",
+    "Keep the diagram ID and IDs of edited elements when returning a reconstruction that should carry those edits.",
+    "Confirm replay in Studio or add --replay-overrides in the CLI. Conflicts preserve the current project.",
     "If Studio changed after the handoff was prepared, reconcile those changes before adopting a replacement.",
     "",
   ].join("\n"), {flag: "wx"});

@@ -114,6 +114,7 @@ test("CLI handoff and adoption preserve source intent", async () => {
     const request = JSON.parse(await readFile(join(handoff, "request.json"), "utf8"));
     assert.deepEqual(request.references, ["1-request.md"]);
     assert.equal(request.current, "current.diagram.json");
+    assert.equal(request.base, undefined);
     const source = join(folder, "authored.py");
     await writeFile(source, "raise Exception('Adoption must not execute source')\r\n");
     const receipt = "--handoff=" + join(handoff, "request.json");
@@ -129,6 +130,13 @@ test("CLI handoff and adoption preserve source intent", async () => {
     const beforeReplay = await load(workspaceFile(workspace));
     const replayHandoff = join(folder, "replay");
     await cli("handoff", workspace, replayHandoff);
+    const replayRequest = JSON.parse(await readFile(join(replayHandoff, "request.json"), "utf8"));
+    assert.equal(replayRequest.base, "base.diagram.json");
+    const handedBase = JSON.parse(await readFile(join(replayHandoff, replayRequest.base), "utf8"));
+    const handedCurrent = JSON.parse(await readFile(join(replayHandoff, replayRequest.current), "utf8"));
+    assert.equal(handedBase.nodes.find(node => node.id === "request").label,
+      beforeReplay.value.base.nodes.find(node => node.id === "request").label);
+    assert.equal(handedCurrent.nodes.find(node => node.id === "request").label, "Preserve visual edit");
     const replayReceipt = "--handoff=" + join(replayHandoff, "request.json");
     const replacement = join(folder, "replacement.json");
     const candidate = structuredClone(beforeReplay.value.base);

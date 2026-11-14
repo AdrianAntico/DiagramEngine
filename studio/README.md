@@ -22,7 +22,8 @@ The optional runtime directory can supply relocatable Python and R with DiagramE
 Use **Import reference** for raster images and UTF-8 source or technical documents. Open
 **Compare**, add any context, then choose **Prepare agent handoff**. Give the generated
 folder to your existing coding agent. It contains your reference files, request, and
-the current native diagram. Choose **Adopt result** to load a returned native diagram,
+the current native diagram, plus its starting diagram when there are visual edits to
+reconcile. Choose **Adopt result** to load a returned native diagram,
 with optional R or Python source. Confirm the replacement, review it beside the reference,
 and use Visual or Split to refine it before saving or exporting.
 
