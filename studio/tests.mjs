@@ -43,6 +43,21 @@ test("Rebuild reconciles compatible canvas views and requires a choice for compe
   assert.throws(() => rebuilt(withVisual, incoming, "visual"), /conflicts with source.*label/);
 });
 
+test("Rebuilt source may already contain an exact visual reorder", () => {
+  const value = project();
+  const reordered = structuredClone(value.base);
+  reordered.nodes.reverse();
+  const operations = makeOperations(value.base, reordered);
+  assert.ok(operations.some(op => op.kind === "order"));
+  const saved = {...value, operations};
+  const adopted = rebuilt(saved, reordered);
+  assert.deepEqual(effective(adopted), reordered);
+  assert.deepEqual(adopted.operations, []);
+  const conflicting = structuredClone(value.base);
+  conflicting.nodes.push(conflicting.nodes.shift());
+  assert.throws(() => rebuilt(saved, conflicting), /Visual order conflicts with source/);
+});
+
 test("Typed identities, project persistence, and stale writer refusal", async () => {
   const folder = await mkdtemp(join(tmpdir(), "diagramengine-studio-test-"));
   try {

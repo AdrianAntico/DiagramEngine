@@ -63,8 +63,10 @@ export function applyOperations(base, operations, rebuilding = false) {
   for (const op of operations) {
     ensure(object(op) && ["document", "nodes", "edges", "order"].includes(op.kind), "Unknown visual operation");
     if (op.kind === "order") {
-      ensure(["nodes", "edges"].includes(op.field) && equal(originalOrder[op.field], op.before) &&
-        Array.isArray(op.after) && op.after.length === records[op.field].size, "Visual order conflicts with source");
+      ensure(["nodes", "edges"].includes(op.field) && Array.isArray(op.after) &&
+        op.after.length === records[op.field].size, "Invalid visual order");
+      if (rebuilding && equal([...records[op.field].values()].map(item => item.id), op.after)) continue;
+      ensure(equal(originalOrder[op.field], op.before), "Visual order conflicts with source");
       const ids = op.after.map(key);
       ensure(new Set(ids).size === ids.length && ids.every(id => records[op.field].has(id)), "Invalid visual order");
       records[op.field] = new Map(ids.map(id => [id, records[op.field].get(id)]));

@@ -24,6 +24,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- Rebuilding or adopting source that already contains the exact retained node order consumes that override. Different source ordering still refuses replay. The regression covers both cases.
+
 - Standalone diagram and analytical PowerPoint exports now use the same staged publisher. The standalone path protects its slide mapping as well as its diagram companion. The CLI refused an occupied mapping without changing it and published a fresh complete three-file set.
 
 - The portable CLI now exports analytical boards through the same staged Office export used by the desktop. Existing edited R and Python board archives unpacked and exported successfully without a visible app.
