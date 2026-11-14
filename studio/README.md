@@ -39,8 +39,11 @@ studio-cli handoff WORKSPACE NEW_OUTPUT_DIRECTORY
 studio-cli adopt WORKSPACE native.json authored.py python --handoff=NEW_OUTPUT_DIRECTORY/request.json
 ```
 
-The optional CLI handoff check refuses adoption if the project changed after the request
-was prepared. Review the two versions or prepare a fresh request before proceeding.
+Use **Check handoff receipt** in desktop Studio or pass `--handoff` in the CLI to
+verify a new handoff against the current project. The check refuses adoption if the
+project changed after the request was prepared. Review both versions in separate
+workspaces or prepare a fresh request before proceeding. Older requests can be
+reviewed through adoption without a receipt.
 
 ## Open an analytical board
 

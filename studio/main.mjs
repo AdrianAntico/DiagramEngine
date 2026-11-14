@@ -197,7 +197,22 @@ app.whenReady().then(async () => {
       language = /[.]r$/i.test(source) ? "r" : "python";
       if (!/[.](r|py)$/i.test(source)) throw Error("Choose R or Python source.");
     }
-    current.value = await adoptResult(current.value, diagram.filePaths[0], source, language);
+    const verification = await dialog.showMessageBox(window, {
+      type: "question", buttons: ["Cancel", "Check handoff receipt", "Continue without receipt"],
+      defaultId: 1, cancelId: 0, message: "Check the original handoff before adopting?",
+      detail: "Choose the original request.json to confirm the project has not changed since the handoff.",
+    });
+    if (verification.response === 0) return false;
+    let receipt;
+    if (verification.response === 1) {
+      const chosen = await dialog.showOpenDialog(window, {
+        title: "Choose the original handoff request.json", properties: ["openFile"],
+        filters: [{name: "Handoff receipt", extensions: ["json"]}],
+      });
+      if (chosen.canceled) return false;
+      receipt = chosen.filePaths[0];
+    }
+    current.value = await adoptResult(current.value, diagram.filePaths[0], source, language, receipt);
     changed = true;
     await checkpoint();
     emit();

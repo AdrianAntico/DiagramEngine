@@ -31,7 +31,7 @@ export async function writeHandoff(value, directory) {
     "Use the supplied sources to confirm relationships. Record image-only interpretations and unknowns.",
     "Use DiagramEngine's public R or Python API. Save the result as native diagram JSON and return the authored source.",
     "Keep shapes, connectors, groups and labels independently editable. Use the reference as a visual target.",
-    "Review the result with Studio's Adopt result command in Compare.",
+    "Review the result with Studio's Adopt result command in Compare. Use Check handoff receipt with the original request.json.",
     "For guarded CLI adoption, run studio-cli adopt WORKSPACE DIAGRAM_JSON --handoff=REQUEST_JSON.",
     "To attach source, insert SOURCE_FILE and r or python before --handoff=REQUEST_JSON.",
     "If Studio changed after the handoff was prepared, reconcile those changes before adopting a replacement.",
