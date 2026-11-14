@@ -21,6 +21,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- Studio chart editing now calls PlotEngine's current Params constructors. A Studio/Nocturne change combined with title, both axis labels, and legend visibility reopened through the published owner install with identical series identities, binary64 values, and board binding. UI offers six common owner themes. R PlotEngine directory exports remain viewable, with RDS appearance edits left to the owner.
+
 - Reconstruction adoption can explicitly replay compatible visual edits on the same diagram. CLI verification covered successful replay with authored source and reference preservation, conflict refusal, unrelated diagram refusal, and exact workspace protection on both refusal paths.
 
 - The board settings dialog lists table columns from installed TableEngine Inspect. On preserved R and Python boards, lookup, format, Save/Open, and installed owner readback retained exact scores (including signed zero and a one-ULP value), companion hashes, and the filter binding. The linked column still refuses label edits.

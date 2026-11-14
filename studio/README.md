@@ -66,7 +66,8 @@ choosing a native column from the owner-provided list and setting decimal places
 The linked selection column keeps its label and display values. The runtime
 must include TableEngine for this operation. Reopen the board to see regenerated content.
 For a single PlotEngine chart with a matching Python-readable archive, **Chart settings**
-can set and show the title, name either single Cartesian axis, and show or hide the legend.
+can choose a common PlotEngine theme, set and show the title, name either single Cartesian
+axis, and show or hide the legend.
 Blank fields keep the existing settings. Include the archive in the publication and install
 PlotEngine in Studio's Python runtime. Use owner APIs for multiple axes in one direction,
 multiple titles or legends, advanced table settings, and rich text. Prepare and import a new

@@ -277,6 +277,7 @@ app.whenReady().then(async () => {
           (field === "digits" && Number.isInteger(ownerEdit.digits) && ownerEdit.digits >= 0 && ownerEdit.digits <= 12));
       const plot = panel.kind === "plot" && fields.length && fields.every(field =>
         field === "legendVisible" ? typeof ownerEdit[field] === "boolean" :
+          field === "chartTheme" ? ["studio", "nocturne", "aurora", "editorial", "copper", "ink"].includes(ownerEdit[field]) :
           ["chartTitle", "xAxisLabel", "yAxisLabel"].includes(field) && valid(ownerEdit[field], 200));
       if (!text && !table && !plot) throw Error("Enter supported settings for the selected panel.");
     }
