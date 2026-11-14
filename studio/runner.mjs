@@ -174,6 +174,49 @@ print(json.dumps([{"name": name, "label": styles.get(name, {}).get("header", nam
   }
 }
 
+const plainParagraph = String.raw`def plain_paragraph(document):
+    blocks = document["content"].get("content", [])
+    if len(blocks) != 1 or blocks[0]["type"] != "paragraph":
+        raise ValueError("Studio paragraph editing requires a single plain TextEngine paragraph.")
+    block = blocks[0]
+    items = block.get("content", [])
+    if any(item["type"] != "text" or item.get("marks") for item in items):
+        raise ValueError("Use TextEngine to edit paragraphs with inline styling.")
+    return block["attrs"], "".join(item["text"] for item in items)
+`;
+
+export async function textPanelParagraph(publication, id) {
+  const panel = publication?.manifest.components.find(item => item.id === id && item.kind === "text");
+  const index = panel ? publication.manifest.artifacts.findIndex(item =>
+    item.path === panel.source.replace(/[.]html$/, ".json")) : -1;
+  if (index === -1) throw Error("Include the matching TextEngine JSON to edit the paragraph.");
+  const work = await mkdtemp(join(tmpdir(), "diagramengine-studio-paragraph-"));
+  try {
+    const archive = join(work, "notes.json");
+    await writeFile(archive, Buffer.from(publication.assets[index], "base64"));
+    const driver = String.raw`import json, sys
+try:
+    from textengine import Open
+except ModuleNotFoundError as error:
+    if error.name != "textengine":
+        raise
+    sys.exit("Install TextEngine in Studio's Python runtime to inspect this paragraph.")
+${plainParagraph}
+attrs, text = plain_paragraph(Open(sys.argv[1]))
+style = attrs["style"]
+print(json.dumps({"text": text,
+                  "align": style.get("align"), "size": style.get("font_size")}))
+`;
+    const {stdout} = await run(resolveInterpreter("python"), ["-c", driver, archive],
+      {timeout: 15000, windowsHide: true, maxBuffer: 1048576});
+    return JSON.parse(stdout);
+  } catch (error) {
+    throw Error((error.stderr || error.message).slice(-4000));
+  } finally {
+    await rm(work, {recursive: true, force: true});
+  }
+}
+
 export async function updateBoardPanel(publication, id, changes, ownerEdit = null) {
   const work = await mkdtemp(join(tmpdir(), "diagramengine-studio-panel-"));
   const {manifest, assets} = publication;
@@ -290,6 +333,7 @@ PlotEngine::Export(updated, args[[3L]])
     const driver = String.raw`import json, sys
 from pathlib import Path
 from diagramengine import PreparePublication, UpdateComponent
+${plainParagraph}
 source, output, directory = map(Path, sys.argv[1:])
 request = json.loads(source.read_text(encoding="utf-8"))
 composition = UpdateComponent(source.parent / request["composition"], request["id"], **request["changes"])
@@ -396,19 +440,13 @@ if edit is not None:
                 raise
             sys.exit("Install TextEngine in Studio's Python runtime to edit this paragraph.")
         document = Open(archive)
-        blocks = document["content"].get("content", [])
-        if len(blocks) != 1 or blocks[0]["type"] != "paragraph":
-            raise ValueError("Studio paragraph editing requires a single plain TextEngine paragraph")
-        block = blocks[0]
-        if any(item["type"] != "text" or item.get("marks") for item in block.get("content", [])):
-            raise ValueError("Use TextEngine to edit paragraphs with inline styling")
-        attrs = block["attrs"]
+        attrs, current_text = plain_paragraph(document)
         style = dict(attrs["style"])
         if "textAlign" in edit:
             style["align"] = edit["textAlign"]
         if "textSize" in edit:
             style["font_size"] = edit["textSize"]
-        text = edit.get("paragraph", "".join(item["text"] for item in block.get("content", [])))
+        text = edit.get("paragraph", current_text)
         document = Update(document, target=attrs["id"], content=Paragraph(
             text, id=attrs["id"], StyleParams=StyleParams(**style)))
         Save(document, archive)

@@ -321,7 +321,7 @@ const boardTitle = byId("board-panel-title"), boardHeight = byId("board-panel-he
 const boardProblem = byId("board-problem"), boardApply = byId("board-apply");
 const boardCancel = byId("board-cancel");
 let boardPanelRequest = 0, boardEditPending = false, editingBoard;
-let columnSettings = new Map();
+let columnSettings = new Map(), savedParagraph;
 const tableColumn = byId("board-column");
 const tableHeader = byId("board-header");
 const tableDigits = byId("board-digits");
@@ -361,12 +361,33 @@ boardPanel.onchange = async () => {
   }
   byId("board-text-fields").hidden = !hasTextArchive;
   byId("board-paragraph-hint").hidden = panel.kind !== "text" || hasTextArchive;
-  for (const field of ["paragraph", "text-align", "text-size"]) byId("board-" + field).value = "";
+  savedParagraph = undefined;
+  const paragraphField = byId("board-paragraph"), textSize = byId("board-text-size");
+  for (const field of [paragraphField, byId("board-text-align"), textSize]) field.value = "";
+  textSize.placeholder = "Keep current";
+  byId("board-text-align").options[0].textContent = "Keep current";
   boardProblem.textContent = "";
   columnSettings.clear();
   tableColumn.replaceChildren(new Option(hasTableArchive ? "Loading columns..." : "Choose a column", ""));
   tableColumn.disabled = true;
   tableColumn.onchange();
+  if (hasTextArchive) {
+    try {
+      const info = await window.studio.textPanelParagraph(panel.id, editingBoard.token, editingBoard.artifacts);
+      if (request !== boardPanelRequest || !boardSettings.open || editingBoard.stale || !info) return;
+      if (!paragraphField.value && !/[\r\n]/.test(info.text) && info.text.length <= paragraphField.maxLength) {
+        paragraphField.value = info.text;
+        savedParagraph = info.text;
+      }
+      if (info.size != null) textSize.placeholder = String(info.size);
+      const textAlign = byId("board-text-align");
+      textAlign.options[0].textContent = info.align ? "Keep " + info.align : "Keep current";
+    } catch (error) {
+      if (request === boardPanelRequest && boardSettings.open && !editingBoard.stale)
+        boardProblem.textContent = error.message;
+    }
+    return;
+  }
   if (!hasTableArchive) return;
   try {
     const columns = await window.studio.tablePanelColumns(panel.id, token);
@@ -407,7 +428,7 @@ byId("board-edit-form").onsubmit = async event => {
     const paragraph = byId("board-paragraph").value, alignment = byId("board-text-align").value;
     const size = byId("board-text-size");
     const textEdit = {};
-    if (paragraph) textEdit.paragraph = paragraph;
+    if (paragraph && paragraph !== savedParagraph) textEdit.paragraph = paragraph;
     if (alignment) textEdit.textAlign = alignment;
     if (size.value) textEdit.textSize = size.valueAsNumber;
     const column = byId("board-column").value, header = byId("board-header").value;

@@ -42,6 +42,9 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - Workspace errors now use an alert region. Delayed recent-project lists cannot replace a newer list or clear a workspace error. Headless Chrome verified both cases with mocked preload. Screen-reader behavior still needs direct acceptance.
 - Edited and reopened PowerPoint packages through python-pptx 1.0.2. The architecture deck retained its group, moved node, edited text, and three attached connectors. Analytical exports from both R and Python retained changed chart values, a changed table cell, changed note text, exact object positions, and connector attachment IDs. The first witness looked for a longer note than the actual supplied representation. This is Office-compatible object-model evidence. Microsoft PowerPoint UI and rendering remain open.
 
+- Verified a local Windows portable build and install from `e8e6074`. All 12 app files matched, and the installed executable initialized and validated a workspace in hidden Node mode. The first manual harness used the wrong installer script path and was corrected to the shipping wrapper's path. Bundled runtimes and clean-machine interactive acceptance remain open.
+- The board editor loads the existing plain paragraph and shows its alignment and size after the publication has been trusted. Installed TextEngine reads and style edits passed for R- and Python-authored boards, then reopened through Studio. The first verification caught an escaped interpolation in the shared helper and was rerun after correction.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.
