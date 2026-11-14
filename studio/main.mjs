@@ -558,11 +558,12 @@ app.whenReady().then(async () => {
     }
   }
   const candidate = process.argv.find(arg => arg.startsWith("--studio-project="))?.slice(17);
-  if (candidate && !recovery) {
+  const openStartupProject = async () => {
+    if (!candidate) return;
     const path = resolve(candidate);
-    current = await load(path);
-    await assign(path, current);
-  }
+    await assign(path, await load(path));
+  };
+  if (!recovery) await openStartupProject();
   await window.loadFile(join(directory, "index.html"));
   ready = true;
   if (recoveryProblem) dialog.showErrorBox("Recovery could not be opened", recoveryProblem);
@@ -580,7 +581,11 @@ app.whenReady().then(async () => {
         if (recovery.file) window.webContents.send("studio:conflict",
           "Recovered a separate copy. The original changed or could not be reopened. Use Save As to keep both versions.");
       }
-    } else await checkpoint();
+    } else {
+      await checkpoint();
+      try { await openStartupProject(); }
+      catch (error) { window.webContents.send("studio:conflict", "Could not open the requested project. " + error.message); }
+    }
   }
 }).catch(error => { closing = true; dialog.showErrorBox("Studio could not start", error.message); app.quit(); });
 
