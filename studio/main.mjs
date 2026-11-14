@@ -261,9 +261,11 @@ app.whenReady().then(async () => {
     if (expected !== current.token) throw Error("Project changed before reading table columns.");
     return tablePanelColumns(current.value.publication, id);
   });
-  request("updatePublication", async (id, title, height, ownerEdit, expected) => {
+  request("updatePublication", async (id, title, height, ownerEdit, expected, expectedBoard) => {
     if (expected !== current.token) throw Error("Project changed before editing the board");
     const publication = current.value.publication;
+    if (boardIdentity(publication) !== expectedBoard)
+      throw Error("The board changed before applying the edit. Reopen Edit board.");
     const panel = publication?.manifest.components.find(item => item.id === id);
     if (!panel ||
         typeof title !== "string" || title.length > 200 || !title.trim() ||

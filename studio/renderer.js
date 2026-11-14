@@ -356,7 +356,8 @@ boardPanel.onchange = async () => {
 };
 byId("edit-publication").onclick = () => {
   boardPanel.replaceChildren(...boardPanels.map(panel => new Option(panel.title + " (" + panel.owner + ")", panel.id)));
-  editingBoard = {token, manifest: JSON.stringify(boardManifest), stale: false};
+  editingBoard = {token, manifest: JSON.stringify(boardManifest),
+    artifacts: JSON.stringify(boardManifest.artifacts), stale: false};
   boardApply.disabled = false;
   boardSettings.showModal();
   void boardPanel.onchange();
@@ -398,7 +399,7 @@ byId("board-edit-form").onsubmit = async event => {
     const ownerEdit = Object.keys(chartEdit).length ? chartEdit :
       Object.keys(textEdit).length ? textEdit : tableEdit;
     const result = await window.studio.updatePublication(boardPanel.value, boardTitle.value, boardHeight.valueAsNumber,
-      ownerEdit, snapshot.token);
+      ownerEdit, snapshot.token, snapshot.artifacts);
     if (result.cancelled) return;
     boardSettings.close();
     if (result.unchanged) { status("Panel settings are unchanged."); return; }
