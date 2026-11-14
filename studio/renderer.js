@@ -392,8 +392,8 @@ boardPanel.onchange = async () => {
     try {
       const info = await window.studio.textPanelParagraph(panel.id, editingBoard.token, editingBoard.artifacts);
       if (request !== boardPanelRequest || !boardSettings.open || editingBoard.stale || !info) return;
-      if (!paragraphField.value && !/[\r\n]/.test(info.text) && info.text.length <= paragraphField.maxLength) {
-        paragraphField.value = info.text;
+      if (!/[\r\n]/.test(info.text) && info.text.length <= paragraphField.maxLength) {
+        if (!paragraphField.value) paragraphField.value = info.text;
         savedParagraph = info.text;
       }
       if (info.size != null) textSize.placeholder = String(info.size);
@@ -446,7 +446,7 @@ byId("board-edit-form").onsubmit = async event => {
     const paragraph = byId("board-paragraph").value, alignment = byId("board-text-align").value;
     const size = byId("board-text-size");
     const textEdit = {};
-    if (paragraph && paragraph !== savedParagraph) textEdit.paragraph = paragraph;
+    if (paragraph !== (savedParagraph ?? "")) textEdit.paragraph = paragraph;
     if (alignment) textEdit.textAlign = alignment;
     if (size.value) textEdit.textSize = size.valueAsNumber;
     const column = byId("board-column").value, header = byId("board-header").value;
@@ -477,6 +477,7 @@ byId("board-edit-form").onsubmit = async event => {
     const result = await window.studio.updatePublication(...args);
     if (result.cancelled) return;
     boardSettings.close();
+    if (result.state) await receive(result.state);
     if (result.unchanged) { status("Panel settings are unchanged."); return; }
     if (result.reopen) status("Panel settings applied. Open View board to review them, then save.");
     else if (result.refreshing) status("Panel settings applied. The viewer is reloading the edited panel. Save to keep the change.");

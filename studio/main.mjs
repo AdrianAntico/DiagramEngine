@@ -307,7 +307,8 @@ app.whenReady().then(async () => {
         throw Error("Choose a supported owner edit.");
       const fields = Object.keys(ownerEdit);
       const text = panel.kind === "text" && fields.length && fields.every(field =>
-        (field === "paragraph" && valid(ownerEdit.paragraph, 10000)) ||
+        (field === "paragraph" && typeof ownerEdit.paragraph === "string" &&
+          ownerEdit.paragraph.length <= 10000 && !/[\r\n]/.test(ownerEdit.paragraph)) ||
         (field === "textAlign" && ["left", "center", "right", "justify"].includes(ownerEdit.textAlign)) ||
         (field === "textSize" && Number.isInteger(ownerEdit.textSize) && ownerEdit.textSize >= 8 && ownerEdit.textSize <= 96));
       const table = panel.kind === "table" && valid(ownerEdit.column, 200) && fields.length > 1 &&
@@ -339,7 +340,7 @@ app.whenReady().then(async () => {
     if (trustedBoards.has(boardIdentity(publication))) trustedBoards.add(boardIdentity(next));
     changed = true;
     await checkpoint();
-    emit();
+    const state = response();
     const viewer = analyticalWindow;
     if (viewer && !viewer.isDestroyed()) {
       try {
@@ -348,7 +349,7 @@ app.whenReady().then(async () => {
         const args = JSON.stringify([id, patch]);
         await viewer.webContents.executeJavaScript(
           "document.querySelector('[data-de-composition]').diagramComposition.UpdateComponent(..." + args + ")");
-        if (ownerEdit !== null) return {refreshing: true};
+        if (ownerEdit !== null) return {refreshing: true, state};
       } catch {
         if (!viewer.isDestroyed()) {
           try {
@@ -361,10 +362,10 @@ app.whenReady().then(async () => {
           }
         }
         if (!viewer.isDestroyed()) viewer.close();
-        return {reopen: true};
+        return {reopen: true, state};
       }
     }
-    return {reopen: false};
+    return {reopen: false, state};
   });
   request("exportPublication", async () => {
     const selected = await dialog.showOpenDialog(window, {

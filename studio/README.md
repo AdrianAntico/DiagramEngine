@@ -69,7 +69,7 @@ Only import trusted publications. A fresh Studio session asks before running the
 Use **Edit board** to change an individual panel's title and stacked height. The mounted reader
 keeps the other panels and its current selection. Save to keep these changes with the project.
 For a TextEngine panel with its matching native JSON beside the HTML, Studio can also replace
-the text, alignment, or font size of a single plain paragraph while retaining its identity and other styling. Include the JSON in the
+the text, alignment, or font size of a single plain paragraph while retaining its identity and other styling. Clear the loaded text field to keep an empty paragraph. Include the JSON in the
 publication artifact list, and use a Studio Python runtime that has TextEngine installed.
 A TableEngine panel with a matching JSON artifact supports changing a display label by
 choosing a native column from the owner-provided list and setting decimal places for a numeric column.

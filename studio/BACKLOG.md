@@ -83,6 +83,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - Hidden Electron now covers the actual visual-to-source workflow. A node label edit was applied through the canvas dialog and saved to recovery. Generate from diagram produced executable R and Python source. Each bundled interpreter reconstructed the same native diagram and consumed the matching visual override. The first witness sent Enter to a multiline field; Ctrl+Enter completed the documented keyboard action.
 
+- Studio can clear a plain analytical paragraph without deleting its TextEngine identity or style. The board edit applies the returned state after closing its dialog, so the editor no longer announces its own refresh as an external conflict. Hidden Electron reproduced the old no-op, then verified that only the notes frame reloaded, linked selection stayed active, and the R chart and table assets were byte-identical after Save. Early witnesses found an ambiguous nested label and the transient stale message.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.
