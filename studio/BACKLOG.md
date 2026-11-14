@@ -30,6 +30,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- Studio now has a keyboard skip link and scrollable code and board forms. Headless Chrome with test preload used Tab and Enter to focus the workspace, then reached Apply inside the chart settings form at 740x540, 1024x650, and 1440x940 with no horizontal document overflow. The first browser command had a trailing-semicolon harness error. No screen-reader claim.
+
 - Switching between workspaces that share a diagram ID now opens the new snapshot on the existing canvas with clean undo and selection state. Matched headless Chrome verified the overwritten label on the parent and the retained copy label, signed zero, and one-ULP value on the successor. The unsaved-work prompt can save directly before leaving. A mock-dialog check covered keep editing, discard, cancelled Save As, stale save, and successful save. Native dialog acceptance is still pending.
 
 - PowerPoint export checks staged companions before publishing and identifies the exact occupied filename. The installed exporter produced two analytical decks and one diagram deck. A separate bounded witness exercised missing output and a late companion collision, and verified rollback preserved the competing file. A mock writer argument mismatch was corrected before that witness passed.

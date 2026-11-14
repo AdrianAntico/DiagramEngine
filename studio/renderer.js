@@ -27,6 +27,10 @@ function setSource(text) {
 }
 const language = byId("language");
 const mount = byId("diagram");
+document.querySelector(".skip-workspace").addEventListener("click", event => {
+  event.preventDefault();
+  byId("workspace").focus();
+});
 let applying = false, importingDiagram = false, dirty = false, file = null, token = null;
 let lastSource = "", lastLanguage = "python", lastContext = "";
 let sourceEnding = "\n", boardPanels = [], activeDiagram, activeRevision;

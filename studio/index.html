@@ -11,6 +11,7 @@
 <script defer src="renderer.js"></script>
 </head>
 <body>
+<a class="skip-workspace" href="#workspace">Skip to workspace</a>
 <header class="top">
   <div class="brand"><span aria-hidden="true">&#9670;</span><h1>DiagramEngine Studio</h1></div>
   <nav aria-label="Project actions"><button id="import-reference">Import reference</button><button id="new">New</button><button id="open">Open</button><button id="save" class="accent">Save</button><button id="export">Export</button></nav>
@@ -21,7 +22,7 @@
   <nav aria-label="Editing mode" class="tabs"><button data-mode="visual" aria-pressed="true">Visual</button><button data-mode="code" aria-pressed="false">Code</button><button data-mode="split" aria-pressed="false">Split</button><button data-mode="reference" aria-pressed="false">Compare</button></nav>
   <div class="workspace-actions"><button id="theme" type="button" aria-pressed="false">Dark appearance</button><button id="build" class="accent">Build diagram</button><button id="import-publication">Import board</button><button id="view-publication" disabled>View board</button><button id="edit-publication" disabled>Edit board</button><button id="export-publication" disabled>Export board slides</button></div>
 </div>
-<main id="workspace" data-mode="visual">
+<main id="workspace" tabindex="-1" aria-label="Diagram workspace" data-mode="visual">
   <section id="code-pane" aria-label="Source editor">
     <div class="pane-header"><label>Language <select id="language"><option value="python">Python</option><option value="r">R</option></select></label><button id="import-source">Open source file</button><button id="generate">Generate from diagram</button></div>
     <div id="source"></div>
