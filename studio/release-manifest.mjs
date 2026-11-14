@@ -3,11 +3,13 @@ import {createReadStream} from "node:fs";
 import {readFile, readdir, stat} from "node:fs/promises";
 import {join, relative, resolve, sep} from "node:path";
 
-const [folder, source, inventoryPath] = process.argv.slice(2);
-if (!folder || !/^[a-f0-9]{40}$/.test(source ?? "") || !inventoryPath)
-  throw Error("Usage: node studio/release-manifest.mjs RELEASE_DIRECTORY SOURCE_SHA RUNTIME_VERSIONS_JSON");
+const [folder, sourceOrVerify, inventoryPath] = process.argv.slice(2);
+const verify = sourceOrVerify === "--verify";
+if (!folder || (!verify && !/^[a-f0-9]{40}$/.test(sourceOrVerify ?? "")) || !inventoryPath)
+  throw Error("Usage: node studio/release-manifest.mjs RELEASE_DIRECTORY SOURCE_SHA RUNTIME_VERSIONS_JSON\n" +
+    "       node studio/release-manifest.mjs RELEASE_DIRECTORY --verify RELEASE_MANIFEST_JSON");
 const root = resolve(folder);
-const runtime = JSON.parse((await readFile(inventoryPath, "utf8")).replace(/^\uFEFF/, ""));
+const receipt = JSON.parse((await readFile(inventoryPath, "utf8")).replace(/^\uFEFF/, ""));
 const electron = (await readFile(join(root, "version"), "utf8")).trim();
 const files = [];
 async function inventory(directory) {
@@ -24,4 +26,20 @@ async function inventory(directory) {
   }
 }
 await inventory(root);
-console.log(JSON.stringify({source, electron, ...runtime, files}, null, 2));
+if (verify) {
+  if (!Array.isArray(receipt.files) || receipt.electron !== electron)
+    throw Error("Invalid manifest or mismatched Electron version.");
+  const expected = new Map(receipt.files.map(record => [record.path, record]));
+  if (expected.size !== receipt.files.length) throw Error("Duplicate file path in the release manifest.");
+  for (const current of files) {
+    const record = expected.get(current.path);
+    if (!record) throw Error("Unexpected release file: " + current.path);
+    if (record.bytes !== current.bytes || record.sha256 !== current.sha256)
+      throw Error("Release file differs from the manifest: " + current.path);
+    expected.delete(current.path);
+  }
+  if (expected.size) throw Error("Missing release file: " + expected.keys().next().value);
+  console.log("Verified " + files.length + " release files.");
+} else {
+  console.log(JSON.stringify({source: sourceOrVerify, electron, python: receipt.python, r: receipt.r, files}, null, 2));
+}

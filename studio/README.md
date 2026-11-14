@@ -150,6 +150,7 @@ node studio/verify-runtime.mjs C:/path/to/runtime > runtime-versions.json
 node studio/package-windows.mjs C:/path/to/new-studio-folder C:/path/to/runtime
 node studio/verify-runtime.mjs C:/path/to/new-studio-folder/resources/runtime
 node studio/release-manifest.mjs C:/path/to/new-studio-folder FULL_GIT_SHA runtime-versions.json > release-manifest.json
+node studio/release-manifest.mjs C:/path/to/installed-studio --verify release-manifest.json
 ```
 
 Store the manifests outside the build directory. Removing the installed application folder
