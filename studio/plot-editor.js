@@ -1,0 +1,197 @@
+export function attachPlotAuthoring({workspace, receive, flush, announce}) {
+  const at = id => document.getElementById(id);
+  const dialog = at("plot-settings"), fields = at("plot-fields");
+  const family = at("plot-family"), theme = at("plot-theme"), title = at("plot-title");
+  const build = at("plot-build"), status = at("plot-status"), problem = at("plot-problem");
+  const mapping = at("plot-mappings"), parameters = at("plot-parameters");
+  let project, data, input = null, active = null, busy = false;
+
+  function choices(select, items) {
+    select.replaceChildren(...items.map(([name, label]) => new Option(label, name)));
+  }
+
+  function setBusy(value) {
+    busy = value;
+    fields.disabled = value || !data;
+    build.disabled = fields.disabled;
+    for (const id of ["plot-import", "plot-close", "plot-inspect", "plot-export"])
+      at(id).disabled = value;
+  }
+
+  async function action(task) {
+    if (busy) return;
+    problem.textContent = "";
+    setBusy(true);
+    try { await task(); }
+    catch (error) { status.textContent = ""; problem.textContent = error.message || String(error); }
+    finally { setBusy(false); }
+  }
+
+  function labelled(text, control) {
+    const label = document.createElement("label");
+    label.append(text, control);
+    control.setAttribute("aria-label", text);
+    return label;
+  }
+
+  function controls(descriptor, initial, labels = []) {
+    const section = document.createElement("details"), name = document.createElement("summary");
+    const path = [...labels, descriptor.name];
+    name.textContent = descriptor.name;
+    section.append(name);
+    for (const field of descriptor.fields) {
+      if (field.component) {
+        section.append(controls(field.component, initial[field.name] ?? {}, path));
+        continue;
+      }
+      let control;
+      if (field.kind === "enum" || field.kind === "bool") {
+        control = document.createElement("select");
+        const options = field.kind === "bool" ? ["true", "false"] : field.choices;
+        choices(control, [["", "Default"], ...options.map(option => [option, option])]);
+      } else {
+        control = document.createElement("input");
+        control.type = field.kind === "number" ? "number" : "text";
+        if (control.type === "number") control.step = "any";
+        else control.maxLength = 200;
+        control.placeholder = field.kind === "size" ? "Default, px or percent" : "Default";
+      }
+      control.dataset.plotParam = [...path, field.name].join(".");
+      control.dataset.kind = field.kind;
+      control.value = initial[field.name] ?? "";
+      const label = labelled(field.name, control);
+      const hint = document.createElement("small");
+      hint.textContent = field.default === "UNSET" ? "Uses the chart or theme default" : "Default " + field.default;
+      hint.title = field.type;
+      hint.id = "plot-hint-" + control.dataset.plotParam.replaceAll(".", "-");
+      control.setAttribute("aria-describedby", hint.id);
+      label.append(hint);
+      label.dataset.setting = [...path, field.name].join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+      section.append(label);
+    }
+    return section;
+  }
+
+  function showFamily(recipe = {}) {
+    const chart = data.families.find(item => item.name === family.value);
+    mapping.replaceChildren();
+    parameters.replaceChildren();
+    if (!chart) return;
+    for (const role of chart.fields) {
+      const field = document.createElement("select"), optional = role === "group";
+      const numeric = role === (chart.fields.includes("value") ? "value" : "y");
+      field.dataset.role = role;
+      field.required = !optional;
+      choices(field, [["", optional ? "No grouping" : "Choose a column"], ...data.columns
+        .filter(column => !numeric || column.numeric)
+        .map(column => [column.name, column.name + " Â· " + column.type])]);
+      field.value = recipe.mappings?.[role] ?? "";
+      const label = {x: "X field", y: "Y field", value: "Value field", group: "Group field"}[role];
+      mapping.append(labelled(label, field));
+    }
+    for (const descriptor of chart.components)
+      parameters.append(controls(descriptor, recipe.components?.[descriptor.name] ?? {}));
+    at("plot-search").value = "";
+  }
+
+  function showData(info) {
+    data = info.metadata;
+    at("plot-dataset").textContent = info.name + " Â· " + data.rows.toLocaleString() + " rows Â· " + data.columns.length + " columns";
+    choices(family, data.families.map(item => [item.name, item.label]));
+    choices(theme, data.themes.map(item => [item, item[0].toUpperCase() + item.slice(1)]));
+    if (info.recipe) {
+      family.value = info.recipe.family;
+      theme.value = info.recipe.theme;
+      title.value = info.recipe.title;
+    }
+    showFamily(info.recipe);
+  }
+
+  function open(id = null) {
+    project = workspace();
+    data = null;
+    active = id;
+    input = null;
+    title.value = "";
+    status.textContent = "";
+    problem.textContent = "";
+    at("plot-dataset").textContent = "Choose a prepared UTF-8 CSV.";
+    at("plot-native").hidden = !id;
+    at("plot-option").hidden = true;
+    at("plot-option").textContent = "";
+    mapping.replaceChildren();
+    parameters.replaceChildren();
+    setBusy(false);
+    dialog.showModal();
+    build.textContent = id ? "Update chart" : "Add chart";
+    if (id) {
+      void action(async () => showData(await window.studio.inspectAuthoredPlot(id, project.token)));
+    } else at("plot-import").focus();
+  }
+
+  at("plot-author").onclick = () => open();
+  at("plot-close").onclick = () => { if (!busy) dialog.close(); };
+  dialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
+  at("plot-import").onclick = () => action(async () => {
+    const next = await window.studio.importPlotData(project.token);
+    if (next) {
+      const mappings = Object.fromEntries([...mapping.querySelectorAll("select")].filter(el => el.value).map(el => [el.dataset.role, el.value]));
+      const current = {family: family.value, title: title.value, theme: theme.value, mappings, components: {}};
+      input = next.input;
+      showData({...next, recipe: data ? current : null});
+    }
+  });
+  family.onchange = () => showFamily();
+  at("plot-search").oninput = event => {
+    const query = event.target.value.trim().toLowerCase();
+    for (const label of parameters.querySelectorAll("[data-setting]"))
+      label.hidden = !label.dataset.setting.includes(query);
+    for (const group of [...parameters.querySelectorAll("details")].reverse()) {
+      group.hidden = !group.querySelector("[data-setting]:not([hidden])");
+      if (query && !group.hidden) group.open = true;
+    }
+  };
+
+  at("plot-form").onsubmit = event => {
+    event.preventDefault();
+    if (!data || busy) return;
+    const mappings = Object.fromEntries([...mapping.querySelectorAll("select")].filter(el => el.value).map(el => [el.dataset.role, el.value]));
+    const components = {};
+    for (const control of parameters.querySelectorAll("[data-plot-param]")) {
+      if (!control.value) continue;
+      const path = control.dataset.plotParam.split("."), name = path.pop();
+      let branch = components;
+      for (const key of path) branch = branch[key] ??= {};
+      const kind = control.dataset.kind, value = control.value;
+      branch[name] = kind === "bool" ? value === "true" :
+        kind === "number" || (kind === "size" && /^-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(value)) ? Number(value) : value;
+    }
+    const recipe = {family: family.value, theme: theme.value, title: title.value, mappings, components};
+    return action(async () => {
+      await flush();
+      status.textContent = "Rendering with PlotEngineâ€¦";
+      const result = await window.studio.buildPlot(recipe, active, input, project.token, project.board);
+      active = result.id;
+      await receive(result.state);
+      project = workspace();
+      at("plot-native").hidden = false;
+      at("plot-option").hidden = true;
+      build.textContent = "Update chart";
+      status.textContent = "Chart ready. Save to keep it.";
+      try { await window.studio.viewPublication(); }
+      catch { announce("Chart is ready. Use View board to open the preview."); }
+    });
+  };
+
+  at("plot-inspect").onclick = () => action(async () => {
+    const raw = await window.studio.inspectPlotOptions(active, project.token);
+    const output = at("plot-option");
+    output.textContent = JSON.stringify(JSON.parse(raw), null, 2);
+    output.hidden = false;
+  });
+  at("plot-export").onclick = () => action(async () => {
+    const folder = await window.studio.exportAuthoredPlot(active, project.token);
+    if (folder) status.textContent = "Native chart, HTML, CSV, R and Python saved in " + folder;
+  });
+  return open;
+}

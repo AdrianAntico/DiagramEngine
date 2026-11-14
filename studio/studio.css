@@ -91,3 +91,22 @@ main[data-mode=reference] #code-pane { display:none; }
 .workspace-feedback { min-width:0; overflow-wrap:anywhere; }
 
 #board-inputs { display:grid; gap:14px; min-width:0; padding:0; margin:0; border:0; }
+
+#plot-settings { width:min(640px,calc(100% - 32px)); max-height:calc(100% - 32px); overflow:auto; padding:24px; background:var(--panel); color:var(--ink); border:1px solid var(--border); border-radius:12px; }
+#plot-settings::backdrop { background:#09152388; }
+#plot-settings h2,#plot-settings p { margin:0; }
+#plot-settings p,#plot-settings small { font-size:13px; }
+#plot-settings input,#plot-settings select { min-width:0; padding:7px 10px; font:inherit; background:var(--chrome); color:var(--ink); border:1px solid var(--border); border-radius:6px; }
+#plot-settings label { display:grid; gap:6px; min-width:0; }
+#plot-form,#plot-fields,#plot-parameters { display:grid; gap:14px; }
+#plot-fields { border:0; padding:0; margin:0; min-width:0; }
+#plot-settings [hidden],#plot-status:empty,#plot-problem:empty { display:none; }
+.plot-data { display:flex; flex-wrap:wrap; gap:10px; align-items:center; border-block:1px solid var(--border); padding:12px 0; }
+.plot-design { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
+.plot-title-field { grid-column:1/-1; }
+#plot-settings details { padding:10px; border:1px solid var(--border); border-radius:8px; }
+#plot-settings details > :not(summary) { margin-top:9px; }
+#plot-settings summary { cursor:pointer; font-weight:600; }
+#plot-option { overflow:auto; max-height:220px; }
+#plot-problem { color:var(--ink); font-weight:650; overflow-wrap:anywhere; }
+#plot-status { overflow-wrap:anywhere; }

@@ -59,6 +59,28 @@ to apply compatible visual edits to the reconstruction. Review both versions in 
 workspaces or prepare a fresh request before proceeding. Older requests can be
 reviewed through adoption without a receipt.
 
+## Create a chart in Plot Studio
+
+Choose **Create chart** in Unified Studio. Import a prepared UTF-8 CSV, choose a
+line, bar, area, scatter, or heatmap, and select its fields. Grouping is optional.
+The inspector shows supported typed settings from the installed PlotEngine
+signatures, including nested title typography. Leave an input blank to use the
+engine or theme default.
+
+**Add chart** builds the editable native chart and opens the existing board reader.
+Use **Edit board** and **Edit in Plot Studio** to change an authored chart. **Save**
+keeps its mapping, source CSV, and native archive in the Studio project. **Inspect
+native options** displays the PlotEngine option. **Export native chart** writes the
+archive, interactive HTML, original CSV, and generated R and Python files. Run the
+R example from the export directory. Use the standalone HTML for viewing and the
+archive for continued Python PlotEngine editing.
+
+CSV import uses Polars type inference, with a limit of 2 MiB, 50,000 rows and 80
+columns. The original CSV travels with the chart. Verify inferred types before
+choosing fields. The visual authoring form covers a subset of PlotEngine; use the
+exported code to access the rest. R code re-creates the chart from the CSV using
+the installed R package.
+
 ## Open an analytical board
 
 Build an owner-backed board using the [R or Python analytical examples](../docs/ANALYTICAL-COMPOSITION.md).

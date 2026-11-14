@@ -2,6 +2,12 @@
 
 Keep verification bounded and in the background. GUI acceptance and broader benchmarks require a suitable environment and explicit authorization under the workstation policy.
 
+## Unified Studio priorities
+
+- Plot Studio can create, edit, inspect, save and export charts from prepared CSVs in the existing native board project. Installed Python owns the preview and archive; R and Python export code uses the public constructors. Hidden Electron verified a grouped chart, nested title styling, native paint, export, and editing after reopening the same component ID.
+- Next extend the shared authoring operations to agent workflows and broaden the inspector from installed metadata. Keep hand-written source independent from visual edits. Complete first-class Table and Text authoring using the existing owner runtimes, then progress to multi-page placement and publication.
+- Full parity, in-workspace authoring for every chart family, independent competitive measurements, and the existing desktop qualification gaps remain open.
+
 ## Engineering journal
 
 2026-11-14, from `7f50dd3`

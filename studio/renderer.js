@@ -1,3 +1,4 @@
+import {attachPlotAuthoring} from "./plot-editor.js";
 import {basicSetup, EditorView} from "codemirror";
 import {Compartment, EditorState} from "@codemirror/state";
 import {StreamLanguage} from "@codemirror/language";
@@ -369,6 +370,8 @@ boardPanel.onchange = async () => {
   const request = ++boardPanelRequest;
   const panel = boardPanels.find(item => item.id === boardPanel.value);
   if (!panel) return;
+  const authored = panel.kind === "plot" && boardAssets.has(panel.id + "-authoring.json");
+  byId("board-open-plot").hidden = !authored;
   boardTitle.value = panel.title;
   boardHeight.value = panel.height;
   const hasArchive = boardAssets.has(panel.source?.replace(/\.html$/, ".json"));
@@ -376,7 +379,7 @@ boardPanel.onchange = async () => {
   const hasTableArchive = panel.kind === "table" && hasArchive;
   const hasRPlot = boardAssets.has(panel.source?.replace(/[.]html$/, ".rds")) &&
     boardAssets.has(panel.source + "/manifest.json") && boardAssets.has(panel.source + "/index.html");
-  byId("board-chart-fields").hidden = panel.kind !== "plot" || !(hasArchive || hasRPlot);
+  byId("board-chart-fields").hidden = panel.kind !== "plot" || authored || !(hasArchive || hasRPlot);
   for (const field of ["chart-theme", "chart-title", "chart-title-visibility", "chart-grid-top", "x-axis-label", "y-axis-label", "series-color", "legend"]) {
     byId("board-" + field).value = "";
   }
@@ -498,6 +501,17 @@ byId("board-edit-form").onsubmit = async event => {
     inputs.disabled = boardCancel.disabled = false;
     boardApply.disabled = snapshot.stale;
   }
+};
+const openPlot = attachPlotAuthoring({
+  workspace: () => ({token, board: boardManifest ? JSON.stringify(boardManifest.artifacts) : null}),
+  receive,
+  flush: async () => { await flushSource(); await flushVisual(); await flushContext(); },
+  announce: status,
+});
+byId("board-open-plot").onclick = () => {
+  const id = boardPanel.value;
+  boardSettings.close();
+  openPlot(id);
 };
 const theme = byId("theme");
 function appearance(dark) {

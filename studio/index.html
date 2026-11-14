@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>DiagramEngine Studio</title>
+<title>Unified Studio</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="studio.css">
 <script defer src="runtime.js"></script>
@@ -13,14 +13,14 @@
 <body>
 <a class="skip-workspace" href="#workspace">Skip to workspace</a>
 <header class="top">
-  <div class="brand"><span aria-hidden="true">&#9670;</span><h1>DiagramEngine Studio</h1></div>
+  <div class="brand"><span aria-hidden="true">&#9670;</span><h1>Unified Studio</h1></div>
   <nav aria-label="Project actions"><button id="import-reference">Import reference</button><button id="new">New</button><button id="open">Open</button><button id="save" class="accent">Save</button><button id="export">Export</button></nav>
   <label class="recent">Recent <select id="recent"><option value="">Choose a project</option></select></label>
 </header>
 <div class="project">
   <div><strong id="title">Untitled project</strong><small id="path">Unsaved project</small></div>
   <nav aria-label="Editing mode" class="tabs"><button data-mode="visual" aria-pressed="true">Visual</button><button data-mode="code" aria-pressed="false">Code</button><button data-mode="split" aria-pressed="false">Split</button><button data-mode="reference" aria-pressed="false">Compare</button></nav>
-  <div class="workspace-actions"><button id="theme" type="button" aria-pressed="false">Dark appearance</button><button id="build" class="accent">Build diagram</button><button id="import-publication">Import board</button><button id="view-publication" disabled>View board</button><button id="edit-publication" disabled>Edit board</button><button id="export-publication" disabled>Export board slides</button></div>
+  <div class="workspace-actions"><button id="theme" type="button" aria-pressed="false">Dark appearance</button><button id="build" class="accent">Build diagram</button><button id="plot-author">Create chart</button><button id="import-publication">Import board</button><button id="view-publication" disabled>View board</button><button id="edit-publication" disabled>Edit board</button><button id="export-publication" disabled>Export board slides</button></div>
 </div>
 <main id="workspace" tabindex="-1" aria-label="Diagram workspace" data-mode="visual">
   <section id="code-pane" aria-label="Source editor">
@@ -47,6 +47,38 @@
   </section>
   <section id="visual-pane" aria-label="Diagram canvas"><div id="diagram"></div></section>
 </main>
+<dialog id="plot-settings" aria-labelledby="plot-heading">
+  <form id="plot-form">
+    <header><h2 id="plot-heading">Plot Studio</h2><p>Build a native PlotEngine chart from prepared observations.</p></header>
+    <div class="plot-data">
+      <button id="plot-import" type="button">Import CSV</button>
+      <p id="plot-dataset">Choose a prepared UTF-8 CSV.</p>
+    </div>
+    <fieldset id="plot-fields" disabled>
+      <div class="plot-design">
+        <label>Chart family <select id="plot-family" aria-label="Chart family"></select></label>
+        <label>Theme <select id="plot-theme" aria-label="Theme"></select></label>
+        <label class="plot-title-field">Chart title <input id="plot-title" maxlength="200" required></label>
+      </div>
+      <div id="plot-mappings" class="plot-design"></div>
+      <details>
+        <summary>Chart configuration</summary>
+        <label>Find a setting <input id="plot-search" type="search" placeholder="For example, legend or font"></label>
+        <div id="plot-parameters"></div>
+      </details>
+    </fieldset>
+    <div id="plot-native" hidden>
+      <button type="button" id="plot-inspect">Inspect native options</button>
+      <button type="button" id="plot-export">Export native chart</button>
+      <pre id="plot-option" hidden></pre>
+    </div>
+    <p id="plot-status" role="status"></p><p id="plot-problem" role="alert"></p>
+    <div class="dialog-actions">
+      <button id="plot-close" type="button">Done</button>
+      <button id="plot-build" type="submit" class="accent" disabled>Add chart</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="board-settings" aria-labelledby="board-title">
   <form id="board-edit-form">
     <h2 id="board-title">Analytical board</h2>
@@ -83,7 +115,7 @@
     </fieldset>
     <p id="board-progress" role="status"></p>
     <p id="board-problem" role="alert"></p>
-    <div class="dialog-actions"><button type="button" id="board-cancel">Cancel</button><button type="submit" id="board-apply" class="accent">Apply panel settings</button></div>
+    <div class="dialog-actions"><button type="button" id="board-open-plot" hidden>Edit in Plot Studio</button><button type="button" id="board-cancel">Cancel</button><button type="submit" id="board-apply" class="accent">Apply panel settings</button></div>
   </form>
 </dialog>
 <footer><div class="workspace-feedback"><span id="status" role="status">Ready</span><span id="workspace-alert" role="alert"></span></div><span id="revision"></span></footer>

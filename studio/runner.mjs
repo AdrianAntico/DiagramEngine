@@ -5,6 +5,7 @@ import {join, basename, dirname, relative, sep} from "node:path";
 import {constants, existsSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {nativePublication, readPublication} from "./analytical.mjs";
+import {plotDriver} from "./plot-authoring.mjs";
 import {readBoundedFile} from "./read-file.mjs";
 import {effective, rebuilt, parseData, stringifyData, ViewportConflict} from "./project.mjs";
 
@@ -57,6 +58,16 @@ function runInterpreter(language, args, options, executable = resolveInterpreter
   const isolated = language === "python" ? ["-I", ...args] :
     args[0] === "--vanilla" ? args : ["--vanilla", ...args];
   return run(executable, isolated, {...options, env});
+}
+
+export async function runPlotAuthoring(...args) {
+  try {
+    const {stdout} = await runInterpreter("python", ["-c", plotDriver, ...args],
+      {timeout: 45000, windowsHide: true, maxBuffer: 2 * 1024 * 1024});
+    return stdout;
+  } catch (error) {
+    throw Error((error.stderr || error.message).trim().slice(-1800));
+  }
 }
 
 export function requireBuildSource(value) {
