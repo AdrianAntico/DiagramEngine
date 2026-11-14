@@ -90,9 +90,11 @@ async function receive(state) {
     lastSource = sourceText().replaceAll("\n", sourceEnding);
     language.value = lastLanguage = p.language;
     editor.dispatch({effects: syntax.reconfigure(highlight(p.language))});
+    const sameWorkspace = file === state.file && token === state.token && incoming.id === activeDiagram;
+    const contextDraft = sameWorkspace && context.value !== lastContext ? context.value : p.context;
     if (file !== state.file || incoming.id !== activeDiagram) byId("handoff-result").hidden = true;
     activeDiagram = incoming.id;
-    setReferences(p.references, p.context);
+    setReferences(p.references, contextDraft);
     lastContext = p.context;
     boardPanels = p.publication?.components ?? [];
     boardAssets = new Set(p.publication?.artifacts.map(artifact => artifact.path) ?? []);
@@ -244,6 +246,7 @@ for (const id of ["import-reference", "add-reference"]) byId(id).onclick = async
 for (const task of ["handoff", "adopt"]) byId(task).onclick = async () => {
   try {
     await flushSource();
+    await flushVisual();
     await flushContext();
     const result = await window.studio[task](token);
     if (task === "handoff" && result) {

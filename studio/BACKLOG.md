@@ -26,6 +26,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- Same-workspace refreshes keep a pending reference context draft. Handoff and adoption flush the live canvas as well as source and context before using the saved Studio snapshot.
+
 - Studio startup and failed renderer loads can close without asking an unavailable editor to flush. Once the renderer is ready, normal close keeps the coordinated edit flush.
 
 - Studio now checks that the publication ID and panel records agree with the hashed native composition. The regression separates an independently valid receipt from a mismatched panel record. Both historical and fresh R/Python boards still open (23, 6, 25, and 8 artifacts).
