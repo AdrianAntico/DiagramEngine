@@ -1,5 +1,5 @@
 import {app, BrowserWindow, dialog, ipcMain, Menu, session} from "electron";
-import {join, dirname, extname, resolve} from "node:path";
+import {join, basename, dirname, extname, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {createHash, randomUUID} from "node:crypto";
 import {watch} from "node:fs";
@@ -38,7 +38,7 @@ async function checkpoint() {
   if (changed) await atomicFile(recoveryPath(), stringifyData({file: file ?? null, token: current.token, project: current.value}));
   else await unlink(recoveryPath()).catch(error => { if (error.code !== "ENOENT") throw error; });
 }
-async function assign(path, loaded, {restore = false} = {}) {
+async function assign(path, loaded, {restore = false, broadcast = true} = {}) {
   if (path !== file || loaded.value.publication !== current.value.publication) analyticalWindow?.close();
   file = path;
   current = loaded;
@@ -47,7 +47,8 @@ async function assign(path, loaded, {restore = false} = {}) {
   if (file) {
     const latest = [file, ...(await recent()).filter(p => p !== file)].slice(0, 8);
     await atomicFile(recentPath(), JSON.stringify(latest));
-    subscription = watch(dirname(file), {persistent: false}, () => {
+    subscription = watch(dirname(file), {persistent: false}, (_event, name) => {
+      if (name && name.toLowerCase() !== basename(file).toLowerCase()) return;
       clearTimeout(timer);
       const watched = file;
       timer = setTimeout(() => enqueue(async () => {
@@ -64,7 +65,7 @@ async function assign(path, loaded, {restore = false} = {}) {
     });
   }
   await checkpoint();
-  if (!window.webContents.isLoadingMainFrame()) emit();
+  if (broadcast && !window.webContents.isLoadingMainFrame()) emit();
 }
 async function confirmDiscard() {
   if (!changed) return true;
@@ -89,7 +90,11 @@ async function saveProject(forceDialog = false) {
     path = answer.filePath;
   }
   const result = await save(path, current.value, path === file ? current.token : null);
-  await assign(path, result);
+  await assign(path, result, {broadcast: false});
+  window.webContents.send("studio:saved", {
+    file, token: current.token, revision: current.value.revision, recent: await recent(),
+    operations: current.value.operations,
+  });
 }
 async function exportDialog() {
   const answer = await dialog.showSaveDialog(window, {defaultPath: "diagram.json",

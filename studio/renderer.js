@@ -62,6 +62,17 @@ function flushVisual() {
     if (changed) { dirty = true; status("Visual changes saved to recovery"); }
   });
 }
+function showOverrides(operations) {
+  byId("overrides").textContent = "Visual overrides ? " + operations.length;
+  byId("operations").textContent = JSON.stringify(operations, null, 2);
+  byId("override-list").replaceChildren(...operations.map((operation, index) => {
+    const option = document.createElement("option");
+    option.value = index;
+    option.textContent = [operation.kind, operation.id, operation.path?.join(".")].filter(Boolean).join(" / ");
+    return option;
+  }));
+  byId("remove-override").disabled = !operations.length;
+}
 async function receive(state) {
   const p = JSON.parse(state.project);
   applying = true;
@@ -90,15 +101,7 @@ async function receive(state) {
     byId("title").textContent = p.title;
     byId("path").textContent = file || "Unsaved project";
     byId("revision").textContent = p.revision.slice(0, 8);
-    byId("overrides").textContent = "Visual overrides ? " + p.operations.length;
-    byId("operations").textContent = JSON.stringify(p.operations, null, 2);
-    byId("override-list").replaceChildren(...p.operations.map((operation, index) => {
-      const option = document.createElement("option");
-      option.value = index;
-      option.textContent = [operation.kind, operation.id, operation.path?.join(".")].filter(Boolean).join(" / ");
-      return option;
-    }));
-    byId("remove-override").disabled = !p.operations.length;
+    showOverrides(p.operations);
     const recent = await window.studio.recent();
     byId("recent").replaceChildren(new Option("Choose a project", ""), ...recent.map(name => new Option(name, name)));
     status(dirty ? "Unsaved changes ? recovery available" : "Ready");
@@ -280,6 +283,19 @@ theme.onclick = () => {
   appearance(dark);
   localStorage.setItem("studio-appearance", dark ? "dark" : "light");
 };
+window.studio.onSaved(saved => {
+  const previous = file;
+  file = saved.file;
+  token = saved.token;
+  dirty = false;
+  if (previous !== file) byId("handoff-location").hidden = true;
+  byId("path").textContent = file;
+  byId("revision").textContent = saved.revision.slice(0, 8);
+  showOverrides(saved.operations);
+  byId("recent").replaceChildren(new Option("Choose a project", ""),
+    ...saved.recent.map(name => new Option(name, name)));
+  status("Ready");
+});
 window.studio.onProject(state => receive(state).catch(diagnostic));
 window.studio.onConflict(diagnostic);
 window.studio.state().then(receive).catch(diagnostic);
