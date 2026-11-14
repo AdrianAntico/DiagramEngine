@@ -64,6 +64,7 @@ the text, alignment, or font size of a single plain paragraph while retaining it
 publication artifact list, and use a Studio Python runtime that has TextEngine installed.
 A TableEngine panel with a matching JSON artifact supports changing a display label by
 choosing a native column from the owner-provided list and setting decimal places for a numeric column.
+The editor shows the existing label and precision before you make a change.
 The linked selection column keeps its label and display values. The runtime
 must include TableEngine for this operation. Reopen the board to see regenerated content.
 For a single PlotEngine chart with a matching native archive, **Chart settings**

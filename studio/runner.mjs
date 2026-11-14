@@ -132,7 +132,10 @@ except ModuleNotFoundError as error:
     if error.name != "tableengine":
         raise
     sys.exit("Install TableEngine in Studio's Python runtime to edit table columns.")
-print(json.dumps(Inspect(Open(sys.argv[1]))["columns"]))`;
+info = Inspect(Open(sys.argv[1]))
+styles = info["supplied_columns"]
+print(json.dumps([{"name": name, "label": styles.get(name, {}).get("header", name),
+                   "digits": styles.get(name, {}).get("digits")} for name in info["columns"]]))`;
     const {stdout} = await run(resolveInterpreter("python"), ["-c", driver, archive],
       {timeout: 15000, windowsHide: true, maxBuffer: 1048576});
     return JSON.parse(stdout);

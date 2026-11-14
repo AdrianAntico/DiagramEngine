@@ -276,6 +276,18 @@ const boardSettings = byId("board-settings"), boardPanel = byId("board-panel");
 const boardTitle = byId("board-panel-title"), boardHeight = byId("board-panel-height");
 const boardProblem = byId("board-problem"), boardApply = byId("board-apply");
 let boardPanelRequest = 0;
+let columnSettings = new Map();
+const tableColumn = byId("board-column");
+const tableHeader = byId("board-header");
+const tableDigits = byId("board-digits");
+tableColumn.onchange = () => {
+  const settings = columnSettings.get(tableColumn.value);
+  tableHeader.value = "";
+  tableDigits.value = "";
+  tableHeader.placeholder = settings?.label ?? "Keep current";
+  tableDigits.placeholder = settings?.digits == null ? "Keep current" : String(settings.digits);
+  tableHeader.disabled = tableDigits.disabled = !settings;
+};
 boardPanel.onchange = async () => {
   const request = ++boardPanelRequest;
   const panel = boardPanels.find(item => item.id === boardPanel.value);
@@ -299,18 +311,21 @@ boardPanel.onchange = async () => {
   byId("board-paragraph-hint").hidden = panel.kind !== "text" || hasTextArchive;
   for (const field of ["paragraph", "text-align", "text-size"]) byId("board-" + field).value = "";
   boardProblem.textContent = "";
-  const column = byId("board-column");
-  column.replaceChildren(new Option(hasTableArchive ? "Loading columns..." : "Choose a column", ""));
-  column.disabled = true;
+  columnSettings.clear();
+  tableColumn.replaceChildren(new Option(hasTableArchive ? "Loading columns..." : "Choose a column", ""));
+  tableColumn.disabled = true;
+  tableColumn.onchange();
   if (!hasTableArchive) return;
   try {
     const columns = await window.studio.tablePanelColumns(panel.id, token);
     if (request !== boardPanelRequest || !boardSettings.open) return;
-    column.replaceChildren(new Option("Choose a column", ""), ...columns.map(name => new Option(name, name)));
-    column.disabled = false;
+    columnSettings = new Map(columns.map(item => [item.name, item]));
+    tableColumn.replaceChildren(new Option("Choose a column", ""), ...columns.map(({name, label}) =>
+      new Option(name === label ? name : label + " (" + name + ")", name)));
+    tableColumn.disabled = false;
   } catch (error) {
     if (request !== boardPanelRequest || !boardSettings.open) return;
-    column.replaceChildren(new Option("Columns unavailable", ""));
+    tableColumn.replaceChildren(new Option("Columns unavailable", ""));
     boardProblem.textContent = error.message;
   }
 };
@@ -335,7 +350,7 @@ byId("board-edit-form").onsubmit = async event => {
     if (size.value) textEdit.textSize = size.valueAsNumber;
     const column = byId("board-column").value, header = byId("board-header").value;
     const digits = byId("board-digits");
-    const tableEdit = column || header || digits.value ? {column} : null;
+    const tableEdit = header || digits.value ? {column} : null;
     if (header) tableEdit.header = header;
     if (digits.value) tableEdit.digits = digits.valueAsNumber;
     const legend = byId("board-legend").value;
