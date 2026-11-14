@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {mkdtemp, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {project, save, load, effective, makeOperations, rebuilt, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check} from "./dist/project.mjs";
+import {project, save, load, effective, makeOperations, rebuilt, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check} from "./dist/project.mjs";
 
 test("Visual changes replay on a fresh source build without replacing source", () => {
   const base = project();
@@ -283,6 +283,21 @@ test("Source edits keep admitted native records and reject invalid source", () =
   assert.throws(() => updateSource(updated, "js", "text"), /Choose R or Python/);
   assert.throws(() => updateSource(updated, "r", null), /supply source text/);
   assert.throws(() => updateSource(updated, "r", "X".repeat(1000001)), /size limit/);
+});
+
+test("Visual updates keep other project records and reject a new diagram identity", () => {
+  const original = project();
+  assert.equal(updateVisual(original, effective(original)), original);
+  const after = effective(original);
+  after.nodes[0].metadata = {value: 1.0000000000000002, zero: -0};
+  const next = updateVisual(original, after);
+  assert.equal(next.base, original.base);
+  assert.equal(next.references, original.references);
+  assert.equal(next.publication, original.publication);
+  assert.deepEqual(effective(next), after);
+  assert.equal(updateVisual(next, after), next);
+  after.id = "unrelated";
+  assert.throws(() => updateVisual(next, after), /identity cannot change/);
 });
 
 test("Viewport-only project edits preserve graph overrides and exact values", () => {

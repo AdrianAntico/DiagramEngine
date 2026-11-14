@@ -58,6 +58,7 @@ export function makeOperations(before, after) {
 
 export function applyOperations(base, operations, rebuilding = false) {
   const result = structuredClone(validate(base));
+  if (!operations.length) return result;
   const originalOrder = {nodes: result.nodes.map(x => x.id), edges: result.edges.map(x => x.id)};
   const records = Object.fromEntries(["nodes", "edges"].map(kind =>
     [kind, new Map(result[kind].map(record => [key(record.id), record]))]));
@@ -154,6 +155,14 @@ export function updateViewport(value, viewport) {
   const baseView = base.ViewportParams ?? validate(base).ViewportParams;
   const next = change(baseView, view, ["ViewportParams"]).map(patch => ({kind: "document", ...patch}));
   return equal(prior, next) ? value : {...value, operations: [...other, ...next]};
+}
+
+export function updateVisual(value, document) {
+  const operations = makeOperations(value.base, document);
+  if (equal(operations, value.operations)) return value;
+  ensure(operations.length <= 100000, "Studio project exceeds limits");
+  applyOperations(value.base, operations);
+  return {...value, operations};
 }
 
 export function effective(value) {

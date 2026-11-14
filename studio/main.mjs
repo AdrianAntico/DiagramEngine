@@ -4,7 +4,7 @@ import {fileURLToPath} from "node:url";
 import {createHash, randomUUID} from "node:crypto";
 import {watch} from "node:fs";
 import {readFile, mkdir, rename, unlink} from "node:fs/promises";
-import {project, load, save, effective, exportProject, check, makeOperations, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
+import {project, load, save, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {readPublication, servePublication} from "./analytical.mjs";
 import {readReference} from "./references.mjs";
@@ -482,9 +482,9 @@ app.whenReady().then(async () => {
   request("visual", async (raw, expected) => {
     if (expected !== current.token) throw Error("Project changed before the visual edit was applied.");
     if (typeof raw !== "string" || raw.length > 64 * 1024 * 1024) throw Error("Invalid visual document");
-    const after = parseData(raw);
-    if (stringifyData(effective(current.value)) === stringifyData(after)) return false;
-    current.value = check({...current.value, operations: makeOperations(current.value.base, after)});
+    const next = updateVisual(current.value, parseData(raw));
+    if (next === current.value) return false;
+    current.value = next;
     changed = true;
     await checkpoint();
     return true;
