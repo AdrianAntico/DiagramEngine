@@ -1,6 +1,7 @@
 import {randomUUID, createHash} from "node:crypto";
 import {readFile, writeFile, rename, mkdir, open, unlink, stat} from "node:fs/promises";
 import {basename, dirname, join, resolve} from "node:path";
+import {setTimeout as delay} from "node:timers/promises";
 import {parseData, stringifyData, validate, key, equalNative, code, record} from "../js/model.js";
 import {makeTemplate} from "../js/templates.js";
 import {exportInterchange} from "../js/interchange.js";
@@ -202,7 +203,17 @@ export async function atomicFile(path, raw) {
   try {
     try { await file.writeFile(raw, "utf8"); await file.sync(); }
     finally { await file.close(); }
-    await rename(temporary, path);
+    // Windows can briefly deny replacement while another process reads the file.
+    // Keep the original in place and retry the same atomic operation.
+    for (const pause of [15, 45, 120, 0]) {
+      try {
+        await rename(temporary, path);
+        break;
+      } catch (error) {
+        if (!pause || process.platform !== "win32" || !["EPERM", "EBUSY", "EACCES"].includes(error.code)) throw error;
+        await delay(pause);
+      }
+    }
   } finally {
     await unlink(temporary).catch(error => { if (!missing(error)) throw error; });
   }

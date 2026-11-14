@@ -12,6 +12,9 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- Editing a reopened analytical board preserves its trust status. The existing viewer confirmation still applies to a board the current session has never approved.
+- Atomic file replacement now retries brief Windows sharing errors up to three times without removing the current file. A single CLI regression run hit an intermittent Windows rename refusal and the unchanged rerun passed. The process causing the refusal was not identified.
+
 - The reference flow now explains the next action, enables handoff only when there is material to share, confirms imports and exposes a selectable handoff path. Studio build and CLI lifecycle tests pass. Interactive keyboard and screen-reader acceptance remain pending.
 
 - CLI inspection shows the board manifest without dumping encoded asset bytes. Two preserved owner-backed projects, authored in R and Python, unpacked and passed CLI validation with all three panels and 23 and 6 artifacts respectively.

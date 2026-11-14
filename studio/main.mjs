@@ -266,7 +266,7 @@ app.whenReady().then(async () => {
     }
     const next = await updateBoardPanel(publication, id, {title, height}, ownerEdit);
     current.value = {...current.value, publication: next};
-    trustedBoards.add(boardIdentity(next));
+    if (trustedBoards.has(boardIdentity(publication))) trustedBoards.add(boardIdentity(next));
     changed = true;
     await checkpoint();
     emit();
