@@ -97,6 +97,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - Split mode now wraps long generated source lines without changing the source bytes. Hidden Electron measured the same 473 px available and scrollable widths for generated R and Python, compared with 781 px in the prior R view. Both languages still rebuilt the exact edited native graph. The README adds an actual hidden Electron capture of Split mode.
 
+- The Windows distribution from `6474874` was installed through the shipped wrapper. All 10,020 files matched the manifest. The untouched installed Electron UI saved generated source in Split mode. The packaged CLI also passed a context-only handoff with spaced paths. Both installed languages passed diagram and analytical workflows. Focused package verification passed 27 Python native tests, 11 Python analytical tests, 31 R native assertions, and R composition checks. Pytest and its dependencies were supplied outside the installed product; an initial direct test showed that the release correctly excludes that test tooling.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.
