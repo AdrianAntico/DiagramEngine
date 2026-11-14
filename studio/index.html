@@ -64,6 +64,8 @@
       <label>Chart title <input id="board-chart-title" maxlength="200" placeholder="Keep current"></label>
       <label>X-axis label <input id="board-x-axis-label" maxlength="200" placeholder="Keep current"></label>
       <label>Y-axis label <input id="board-y-axis-label" maxlength="200" placeholder="Keep current"></label>
+      <label>Series color <input id="board-series-color" type="text" pattern="#[0-9A-Fa-f]{6}" maxlength="7" placeholder="#267E9B" aria-describedby="board-series-color-hint"></label>
+      <small id="board-series-color-hint">Optional for a single bar, line, area, or scatter series. On areas, this changes the outline.</small>
       <label>Legend <select id="board-legend"><option value="">Keep current</option><option value="show">Show</option><option value="hide">Hide</option></select></label>
     </fieldset>
     <label id="board-column-field" hidden>Existing column name <select id="board-column"><option value="">Choose a column</option></select></label>

@@ -317,7 +317,7 @@ boardPanel.onchange = async () => {
   const hasRPlot = boardAssets.has(panel.source?.replace(/[.]html$/, ".rds")) &&
     boardAssets.has(panel.source + "/manifest.json") && boardAssets.has(panel.source + "/index.html");
   byId("board-chart-fields").hidden = panel.kind !== "plot" || !(hasArchive || hasRPlot);
-  for (const field of ["chart-theme", "chart-title", "x-axis-label", "y-axis-label", "legend"]) {
+  for (const field of ["chart-theme", "chart-title", "x-axis-label", "y-axis-label", "series-color", "legend"]) {
     byId("board-" + field).value = "";
   }
   for (const field of ["column", "header", "digits", "column-width", "column-align"]) {
@@ -375,6 +375,7 @@ byId("board-edit-form").onsubmit = async event => {
     const legend = byId("board-legend").value;
     const chartEdit = Object.fromEntries(Object.entries({
       chartTheme: byId("board-chart-theme").value,
+      seriesColor: byId("board-series-color").value,
       chartTitle: byId("board-chart-title").value,
       xAxisLabel: byId("board-x-axis-label").value,
       yAxisLabel: byId("board-y-axis-label").value,

@@ -70,7 +70,8 @@ The linked selection column keeps its label and display values. The runtime
 must include TableEngine for this operation.
 For a single PlotEngine chart with a matching native archive, **Chart settings**
 can choose a common PlotEngine theme, set and show the title, name either single Cartesian
-axis, and show or hide the legend.
+axis, and show or hide the legend. Set a hex color for a single bar, line, area, or
+scatter series. The area option changes its outline.
 Blank fields keep the existing settings. Include the archive in the publication and install
 PlotEngine in the matching Studio runtime. Use a Python JSON archive with standalone HTML,
 or an R RDS archive with the directory export and its owner manifest. Use owner APIs for multiple axes in one direction,

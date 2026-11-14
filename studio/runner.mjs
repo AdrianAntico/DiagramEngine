@@ -216,6 +216,18 @@ for (axis in c("x", "y")) {
   axes[[length(axes)+1L]] <- PlotEngine::AxisParams(axis=axis, index=0L, name=label)
 }
 if (length(axes)) setting$AxisParams <- do.call(PlotEngine::ComponentsParams, axes)
+if (!is.null(edit$seriesColor)) {
+  series <- option$series
+  if (length(series) != 1L || !(series[[1L]]$type %in% c("line", "bar", "scatter")))
+    stop("Series color requires a single bar, line, area, or scatter series.", call.=FALSE)
+  series <- series[[1L]]
+  target <- if (!is.null(series$id)) series$id else series$name
+  if (is.null(target) || !nzchar(target))
+    stop("Series color requires a named series.", call.=FALSE)
+  setting$SeriesParams <- if (series$type == "line")
+    PlotEngine::SeriesParams(target=target, LineStyleParams=PlotEngine::LineStyleParams(color=edit$seriesColor))
+  else PlotEngine::SeriesParams(target=target, ItemStyleParams=PlotEngine::ItemStyleParams(color=edit$seriesColor))
+}
 updated <- do.call(PlotEngine::Update, setting)
 PlotEngine::Save(updated, archive, overwrite=TRUE)
 PlotEngine::Export(updated, args[[3L]])
@@ -258,7 +270,8 @@ if edit is not None:
     archive = directory / native
     if panel["kind"] == "plot":
         try:
-            from plotengine import Open, Update, AxisParams, ComponentsParams, LegendParams, Theme, TitleParams, PlotOption, Save, Export
+            from plotengine import (Open, Update, AxisParams, ComponentsParams, LegendParams, Theme,
+                                    TitleParams, SeriesParams, LineStyleParams, ItemStyleParams, PlotOption, Save, Export)
         except ModuleNotFoundError as error:
             if error.name != "plotengine":
                 raise
@@ -289,6 +302,17 @@ if edit is not None:
             axes.append(AxisParams(axis=axis, index=0, name=edit[field]))
         if axes:
             settings["AxisParams"] = ComponentsParams(*axes)
+        if "seriesColor" in edit:
+            series = option.get("series", [])
+            if len(series) != 1 or series[0].get("type") not in {"line", "bar", "scatter"}:
+                raise ValueError("Series color requires a single bar, line, area, or scatter series.")
+            series = series[0]
+            target = series.get("id") or series.get("name")
+            if not target:
+                raise ValueError("Series color requires a named series.")
+            style = {"LineStyleParams": LineStyleParams(color=edit["seriesColor"])} if series["type"] == "line" else {
+                "ItemStyleParams": ItemStyleParams(color=edit["seriesColor"])}
+            settings["SeriesParams"] = SeriesParams(target=target, **style)
         updated = Update(chart, **settings)
         Save(updated, archive, overwrite=True)
         Export(updated, directory / panel["source"], overwrite=True)

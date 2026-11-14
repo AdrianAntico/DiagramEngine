@@ -287,6 +287,7 @@ app.whenReady().then(async () => {
       const plot = panel.kind === "plot" && fields.length && fields.every(field =>
         field === "legendVisible" ? typeof ownerEdit[field] === "boolean" :
           field === "chartTheme" ? ["studio", "nocturne", "aurora", "editorial", "copper", "ink"].includes(ownerEdit[field]) :
+          field === "seriesColor" ? typeof ownerEdit.seriesColor === "string" && /^#[a-f0-9]{6}$/i.test(ownerEdit.seriesColor) :
           ["chartTitle", "xAxisLabel", "yAxisLabel"].includes(field) && valid(ownerEdit[field], 200));
       if (!text && !table && !plot) throw Error("Enter supported settings for the selected panel.");
       if (!trustedBoards.has(boardIdentity(publication))) {
