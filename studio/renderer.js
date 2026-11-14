@@ -36,8 +36,18 @@ let lastSource = "", lastLanguage = "python", lastContext = "";
 let sourceEnding = "\n", boardPanels = [], activeDiagram, activeRevision;
 let boardAssets = new Set(), boardManifest = null;
 let pending = Promise.resolve();
-const status = text => { byId("status").textContent = text; };
-const diagnostic = error => status(error.message || String(error));
+let recentRequest = 0;
+const status = text => {
+  byId("workspace-alert").textContent = "";
+  byId("status").textContent = text;
+};
+const diagnostic = error => {
+  byId("status").textContent = "";
+  byId("workspace-alert").textContent = error.message || String(error);
+};
+function showRecent(paths) {
+  byId("recent").replaceChildren(new Option("Choose a project", ""), ...paths.map(path => new Option(path, path)));
+}
 const queue = task => {
   const result = pending.then(task);
   pending = result.catch(diagnostic);
@@ -129,10 +139,11 @@ async function receive(state) {
     byId("path").textContent = file || "Unsaved project";
     byId("revision").textContent = p.revision.slice(0, 8);
     showOverrides(p.operations);
-    const recent = await window.studio.recent();
-    byId("recent").replaceChildren(new Option("Choose a project", ""), ...recent.map(name => new Option(name, name)));
-    status(dirty ? "Unsaved changes ? recovery available" : "Ready");
+    status(dirty ? "Unsaved changes. Recovery available." : "Ready");
   } finally { applying = false; }
+  const request = ++recentRequest;
+  const recent = await window.studio.recent();
+  if (request === recentRequest) showRecent(recent);
 }
 mount.addEventListener("diagramengine:change", ({detail}) => {
   if (applying) return;
@@ -462,8 +473,8 @@ window.studio.onSaved(saved => {
   byId("path").textContent = file;
   byId("revision").textContent = saved.revision.slice(0, 8);
   showOverrides(saved.operations);
-  byId("recent").replaceChildren(new Option("Choose a project", ""),
-    ...saved.recent.map(name => new Option(name, name)));
+  recentRequest++;
+  showRecent(saved.recent);
   status("Ready");
 });
 window.studio.onProject(state => receive(state).catch(diagnostic));

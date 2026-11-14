@@ -39,6 +39,7 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - Recorded the working Git Credential Manager publication procedure in AGENTS.md and published from local main over authenticated HTTPS.
 - The board settings dialog keeps the draft visible while applying an owner change. A headless Chrome check with mocked preload confirmed progress, Escape handling, error announcement, draft retention, and successful retry.
 - Open now checks the selected project before asking what to do with the current edits. Save As keeps the active analytical board window when its publication is the same. Five Open paths and three board viewer ownership cases passed with mocked native services.
+- Workspace errors now use an alert region. Delayed recent-project lists cannot replace a newer list or clear a workspace error. Headless Chrome verified both cases with mocked preload. Screen-reader behavior still needs direct acceptance.
 - Edited and reopened PowerPoint packages through python-pptx 1.0.2. The architecture deck retained its group, moved node, edited text, and three attached connectors. Analytical exports from both R and Python retained changed chart values, a changed table cell, changed note text, exact object positions, and connector attachment IDs. The first witness looked for a longer note than the actual supplied representation. This is Office-compatible object-model evidence. Microsoft PowerPoint UI and rendering remain open.
 
 ## Next in priority order

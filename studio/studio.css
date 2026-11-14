@@ -29,7 +29,7 @@ main[data-mode=visual] #code-pane,main[data-mode=code] #visual-pane { display: n
 details { padding: 0 14px 12px; }
 details pre { max-height: 130px; overflow: auto; background: #edf3f8; padding: 8px; }
 footer { justify-content: space-between; padding-block: 7px; background: #f8fbfd; border-top: 1px solid #c8d8e4; font-size: 12px; }
-#status { white-space: pre-wrap; max-height: 88px; overflow: auto; }
+#status,#workspace-alert { display:block; white-space: pre-wrap; max-height: 88px; overflow: auto; }
 .screen-reader { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 :root { --work-bg: #edf3f8; --panel: #fff; --chrome: #f8fbfd; --border: #c8d8e4; --ink: #13293b; --inset: #e5f0f7; }
@@ -86,3 +86,6 @@ main[data-mode=reference] #code-pane { display:none; }
 #board-settings [hidden] { display:none; }
 
 #board-chart-fields,#board-text-fields { display:grid; gap:8px; min-width:0; margin:0; border:1px solid var(--border); border-radius:6px; }
+
+#workspace-alert { font-weight:600; }
+.workspace-feedback { min-width:0; overflow-wrap:anywhere; }
