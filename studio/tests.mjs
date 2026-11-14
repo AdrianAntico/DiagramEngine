@@ -126,6 +126,14 @@ test("Analytical publication persists verified artifacts and refuses tampered fi
   try {
     const entries = {"composition-reader.html": "<title>Board</title>", "composition-native.json": "{}",
       "plot.html/index.html": "<title>Chart</title>"};
+    entries["plot.html/assets/widget.js"] = "/* packaged widget runtime */";
+    entries["plot.html/manifest.json"] = JSON.stringify({
+      contract: "plotengine.export", version: "1.0.0", index: "index.html",
+      files: ["index.html", "assets/widget.js"].map(path => {
+        const text = entries["plot.html/" + path];
+        return {path, bytes: Buffer.byteLength(text), sha256: createHash("sha256").update(text).digest("hex")};
+      }),
+    });
     const artifacts = [];
     for (const [path, text] of Object.entries(entries)) {
       await mkdir(dirname(join(folder, path)), {recursive: true});
@@ -140,6 +148,15 @@ test("Analytical publication persists verified artifacts and refuses tampered fi
     const incomplete = join(folder, "incomplete.json");
     await writeFile(incomplete, JSON.stringify({...manifest, artifacts: artifacts.slice(0, 2)}));
     await assert.rejects(readPublication(incomplete), /Missing analytical panel artifact: plot.html/);
+    const widget = "plot.html/assets/widget.js";
+    await writeFile(incomplete, JSON.stringify({...manifest, artifacts: artifacts.filter(item => item.path !== widget)}));
+    await assert.rejects(readPublication(incomplete), /Missing analytical panel dependency: plot.html\/assets\/widget.js/);
+    const changed = "/* another widget runtime */";
+    await writeFile(join(folder, widget), changed);
+    await writeFile(incomplete, JSON.stringify({...manifest, artifacts: artifacts.map(item => item.path !== widget
+      ? item : {...item, bytes: Buffer.byteLength(changed), sha256: createHash("sha256").update(changed).digest("hex")})}));
+    await assert.rejects(readPublication(incomplete), /dependency differs from the PlotEngine receipt/);
+    await writeFile(join(folder, widget), entries[widget]);
     const publication = await readPublication(handoff);
     await save(workspaceFile(folder), {...project(), publication});
     const {value} = await load(workspaceFile(folder));
@@ -151,6 +168,7 @@ test("Analytical publication persists verified artifacts and refuses tampered fi
     const chart = await fetch(new URL("plot.html", served.entry));
     assert.ok(chart.url.endsWith("/plot.html/"));
     assert.equal(await chart.text(), entries["plot.html/index.html"]);
+    assert.equal(await (await fetch(new URL("assets/widget.js", chart.url))).text(), entries[widget]);
     assert.equal((await fetch(new URL("handoff.json", served.entry))).status, 404);
     assert.equal((await fetch(served.origin + "/composition-reader.html")).status, 404);
   } finally {

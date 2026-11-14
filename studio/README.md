@@ -52,6 +52,8 @@ Use `PreparePublication()` to stage the reader and owner assets, including compa
 save its returned manifest as JSON in that directory. In Studio, choose **Import board** and
 select the manifest. **View board** opens a separate window with the existing selection and
 filtering behavior. The validated files travel with the Studio project and its portable archive.
+Include the owner manifest and every file it lists for a directory-based PlotEngine export.
+Studio checks those nested files against the PlotEngine receipt when it is supplied.
 Only import trusted publications. A fresh Studio session asks before running the saved board.
 Use **Edit board** to change an individual panel's title and stacked height. The mounted reader
 keeps the other panels and its current selection. Save to keep these changes with the project.

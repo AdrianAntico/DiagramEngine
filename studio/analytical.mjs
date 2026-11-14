@@ -19,14 +19,14 @@ export function checkPublication(value) {
     Array.isArray(manifest.components) &&
     Array.isArray(manifest.artifacts) && manifest.artifacts.length <= 256 &&
     Array.isArray(assets) && assets.length === manifest.artifacts.length, "Invalid analytical publication");
-  const names = new Set(), paths = new Set();
+  const names = new Set(), paths = new Map();
   let total = 0;
   for (const [index, item] of manifest.artifacts.entries()) {
     ensure(typeof item?.path === "string" && relativeFile.test(item.path) &&
       !names.has(item.path.toLowerCase()) && Number.isSafeInteger(item.bytes) && item.bytes >= 0 &&
       /^[a-f0-9]{64}$/.test(item.sha256), "Invalid analytical artifact entry");
     names.add(item.path.toLowerCase());
-    paths.add(item.path);
+    paths.set(item.path, item);
     total += item.bytes;
     ensure(total <= limit, "Analytical publication exceeds 32 MiB");
     const asset = assets[index];
@@ -43,6 +43,29 @@ export function checkPublication(value) {
     const standalone = paths.has(source), directory = paths.has(source + "/index.html");
     ensure(standalone || directory, "Missing analytical panel artifact: " + source);
     ensure(!(standalone && directory), "Ambiguous analytical panel artifact: " + source);
+    if (directory) {
+      const prefix = source + "/";
+      const receipt = paths.get(prefix + "manifest.json");
+      if (receipt) {
+        const index = manifest.artifacts.indexOf(receipt);
+        let owner;
+        try { owner = JSON.parse(Buffer.from(assets[index], "base64").toString("utf8")); }
+        catch { throw Error("Unreadable analytical panel manifest: " + receipt.path); }
+        if (owner?.contract === "plotengine.export") {
+          ensure(owner.version === "1.0.0" && owner.index === "index.html" &&
+            Array.isArray(owner.files) && owner.files.length <= manifest.artifacts.length,
+            "Unsupported or incomplete PlotEngine receipt: " + receipt.path);
+          for (const file of owner.files) {
+            ensure(typeof file?.path === "string" && relativeFile.test(file.path),
+              "Invalid PlotEngine receipt entry: " + receipt.path);
+            const staged = paths.get(prefix + file.path);
+            ensure(staged, "Missing analytical panel dependency: " + prefix + file.path);
+            ensure(staged.bytes === file.bytes && staged.sha256 === file.sha256,
+              "Analytical panel dependency differs from the PlotEngine receipt: " + staged.path);
+          }
+        }
+      }
+    }
   }
   return value;
 }
