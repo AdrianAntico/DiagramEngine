@@ -255,7 +255,10 @@ app.whenReady().then(async () => {
       if (!ownerEdit || typeof ownerEdit !== "object" || Array.isArray(ownerEdit))
         throw Error("Choose a supported owner edit.");
       const fields = Object.keys(ownerEdit);
-      const text = panel.kind === "text" && fields.length === 1 && valid(ownerEdit.paragraph, 10000);
+      const text = panel.kind === "text" && fields.length && fields.every(field =>
+        (field === "paragraph" && valid(ownerEdit.paragraph, 10000)) ||
+        (field === "textAlign" && ["left", "center", "right", "justify"].includes(ownerEdit.textAlign)) ||
+        (field === "textSize" && Number.isInteger(ownerEdit.textSize) && ownerEdit.textSize >= 8 && ownerEdit.textSize <= 96));
       const table = panel.kind === "table" && valid(ownerEdit.column, 200) && fields.length > 1 &&
         fields.every(field => field === "column" || (field === "header" && valid(ownerEdit.header, 200)) ||
           (field === "digits" && Number.isInteger(ownerEdit.digits) && ownerEdit.digits >= 0 && ownerEdit.digits <= 12));

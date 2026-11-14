@@ -272,9 +272,9 @@ boardPanel.onchange = () => {
     byId("board-" + field + "-field").hidden = !hasTableArchive;
     byId("board-" + field).value = "";
   }
-  byId("board-paragraph-field").hidden = !hasTextArchive;
+  byId("board-text-fields").hidden = !hasTextArchive;
   byId("board-paragraph-hint").hidden = panel.kind !== "text" || hasTextArchive;
-  byId("board-paragraph").value = "";
+  for (const field of ["paragraph", "text-align", "text-size"]) byId("board-" + field).value = "";
   boardProblem.textContent = "";
 };
 byId("edit-publication").onclick = () => {
@@ -290,7 +290,12 @@ byId("board-edit-form").onsubmit = async event => {
   boardProblem.textContent = "";
   try {
     await pending;
-    const paragraph = byId("board-paragraph").value;
+    const paragraph = byId("board-paragraph").value, alignment = byId("board-text-align").value;
+    const size = byId("board-text-size");
+    const textEdit = {};
+    if (paragraph) textEdit.paragraph = paragraph;
+    if (alignment) textEdit.textAlign = alignment;
+    if (size.value) textEdit.textSize = size.valueAsNumber;
     const column = byId("board-column").value, header = byId("board-header").value;
     const digits = byId("board-digits");
     const tableEdit = column || header || digits.value ? {column} : null;
@@ -304,7 +309,7 @@ byId("board-edit-form").onsubmit = async event => {
     }).filter(([, value]) => value));
     if (legend) chartEdit.legendVisible = legend === "show";
     const ownerEdit = Object.keys(chartEdit).length ? chartEdit :
-      paragraph ? {paragraph} : tableEdit;
+      Object.keys(textEdit).length ? textEdit : tableEdit;
     const result = await window.studio.updatePublication(boardPanel.value, boardTitle.value, boardHeight.valueAsNumber,
       ownerEdit, token);
     boardSettings.close();

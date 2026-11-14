@@ -12,6 +12,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- Studio can change alignment and font size on a plain TextEngine paragraph independently of its wording. Installed-owner round trip preserved text, identity, color, board bytes and evidence references. Mixed formatting still belongs in the TextEngine editor.
+
 - Project Open and stale-writer checks hash the exact file bytes and read through a bounded file handle. The regression test reproduces an external invalid UTF-8 edit that used to decode to the same text, and verifies that Studio refuses to overwrite those bytes.
 
 - Editing a reopened analytical board preserves its trust status. The existing viewer confirmation still applies to a board the current session has never approved.

@@ -190,7 +190,7 @@ if edit is not None:
             raise ValueError("The column label edit changed the admitted table values")
         Save(updated, archive)
         Export(updated, directory / panel["source"])
-    elif panel["kind"] == "text" and "paragraph" in edit:
+    elif panel["kind"] == "text":
         try:
             from textengine import Open, Update, Paragraph, StyleParams, Save, Export
         except ModuleNotFoundError as error:
@@ -205,8 +205,14 @@ if edit is not None:
         if any(item["type"] != "text" or item.get("marks") for item in block.get("content", [])):
             raise ValueError("Use TextEngine to edit paragraphs with inline styling")
         attrs = block["attrs"]
+        style = dict(attrs["style"])
+        if "textAlign" in edit:
+            style["align"] = edit["textAlign"]
+        if "textSize" in edit:
+            style["font_size"] = edit["textSize"]
+        text = edit.get("paragraph", "".join(item["text"] for item in block.get("content", [])))
         document = Update(document, target=attrs["id"], content=Paragraph(
-            edit["paragraph"], id=attrs["id"], StyleParams=StyleParams(**attrs["style"])))
+            text, id=attrs["id"], StyleParams=StyleParams(**style)))
         Save(document, archive)
         Export(document, directory / panel["source"])
     else:
