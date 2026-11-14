@@ -57,6 +57,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - Initial probes encountered Windows R multiline expression handling and a base namespace introspection error. The final probe uses a temporary R script and treats R's own base namespace separately. The PowerShell witness could not run under the workstation's script policy. A Node witness exercised the same packaged commands without changing policy.
 - See [Studio acceptance](ACCEPTANCE.md) for current evidence and remaining qualification.
 
+- Hidden packaged Electron with real preload IPC passed startup, keyboard reference import, restart recovery, Save As, native PowerPoint export, project switching and an analytical panel title change while the selected key stayed `validate`. Both Electron windows reported invisible throughout. Only the native dialog responses were substituted. Earlier harness runs exited normally instead of preserving recovery, used ambiguous Export selectors, and reset the open-dialog index on restart. Each failure remained outside the production path and was corrected in the witness.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.

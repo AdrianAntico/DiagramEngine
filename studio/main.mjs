@@ -24,6 +24,7 @@ const trustedBoards = new Set();
 const boardIdentity = publication => publication ? JSON.stringify(publication.manifest.artifacts) : null;
 const selectionResume = new WeakMap();
 const profile = process.env.DIAGRAMENGINE_STUDIO_PROFILE;
+const background = process.argv.includes("--studio-background");
 if (profile) app.setPath("userData", resolve(profile));
 const recoveryPath = () => join(app.getPath("userData"), "recovery.json");
 const recentPath = () => join(app.getPath("userData"), "recent.json");
@@ -149,7 +150,7 @@ function request(name, callback) {
 app.whenReady().then(async () => {
   await mkdir(app.getPath("userData"), {recursive: true});
   current = {value: project(), token: null};
-  window = new BrowserWindow({width: 1440, height: 940, minWidth: 740, minHeight: 540,
+  window = new BrowserWindow({show: !background, width: 1440, height: 940, minWidth: 740, minHeight: 540,
     title: "DiagramEngine Studio", backgroundColor: "#edf3f8",
     webPreferences: {preload: join(directory, "preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false}});
   window.webContents.setWindowOpenHandler(() => ({action: "deny"}));
@@ -366,7 +367,7 @@ app.whenReady().then(async () => {
     return true;
   });
   request("viewPublication", async () => {
-    if (analyticalWindow) { analyticalWindow.focus(); return; }
+    if (analyticalWindow) { if (!background) analyticalWindow.focus(); return; }
     const snapshot = current.value.publication;
     if (!snapshot) throw Error("Import an analytical board first.");
     const identity = boardIdentity(snapshot);
@@ -387,7 +388,7 @@ app.whenReady().then(async () => {
     sandbox.webRequest.onBeforeRequest((details, done) => {
       done({cancel: !details.url.startsWith(publication.origin + "/")});
     });
-    const viewer = new BrowserWindow({width: 1150, height: 850, parent: window, title: "Analytical board",
+    const viewer = new BrowserWindow({show: !background, width: 1150, height: 850, parent: window, title: "Analytical board",
       webPreferences: {session: sandbox, sandbox: true, contextIsolation: true, nodeIntegration: false}});
     analyticalWindow = viewer;
     analyticalServer = publication;
