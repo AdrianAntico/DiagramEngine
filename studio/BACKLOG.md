@@ -99,6 +99,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - The Windows distribution from `6474874` was installed through the shipped wrapper. All 10,020 files matched the manifest. The untouched installed Electron UI saved generated source in Split mode. The packaged CLI also passed a context-only handoff with spaced paths. Both installed languages passed diagram and analytical workflows. Focused package verification passed 27 Python native tests, 11 Python analytical tests, 31 R native assertions, and R composition checks. Pytest and its dependencies were supplied outside the installed product; an initial direct test showed that the release correctly excludes that test tooling.
 
+- Source, canvas, viewport and reconstruction-context edits now commit the recovery checkpoint before advancing the active Studio snapshot. A hidden Electron test blocked the recovery file path and reproduced the old in-memory source mutation on failure. With the fix, the editor retained the draft and the saved project remained unchanged. After removing the obstruction, Save retried the exact draft without retyping it. An early witness incorrectly expected the retry to happen before the user invoked Save.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.

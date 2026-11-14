@@ -42,10 +42,18 @@ const recent = async () => {
 };
 const response = () => ({file, token: current.token, project: stringifyData({...current.value, publication: current.value.publication?.manifest ?? null}), diagram: stringifyData(effective(current.value)), dirty: changed});
 function emit() { window.webContents.send("studio:project", response()); }
-async function checkpoint() {
+async function checkpoint(value = current.value) {
   await mkdir(dirname(recoveryPath()), {recursive: true});
-  if (changed) await saveRecovery(recoveryPath(), {file: file ?? null, token: current.token, project: current.value});
+  if (changed || value !== current.value)
+    await saveRecovery(recoveryPath(), {file: file ?? null, token: current.token, project: value});
   else await unlink(recoveryPath()).catch(error => { if (error.code !== "ENOENT") throw error; });
+}
+async function retainEdit(value) {
+  if (value === current.value) return false;
+  await checkpoint(value);
+  current.value = value;
+  changed = true;
+  return true;
 }
 function retainPublication(loaded) {
   const publication = current.value.publication;
@@ -435,11 +443,7 @@ app.whenReady().then(async () => {
   request("referenceContext", async (context, expected) => {
     if (expected !== current.token) throw Error("Project changed before the context edit");
     if (typeof context !== "string" || context.length > 100000) throw Error("Invalid reconstruction context");
-    if (context === current.value.context) return false;
-    current.value = {...current.value, context};
-    changed = true;
-    await checkpoint();
-    return true;
+    return retainEdit(context === current.value.context ? current.value : {...current.value, context});
   });
   request("removeReference", async (id, expected) => {
     if (expected !== current.token) throw Error("Project changed before removing the reference");
@@ -482,12 +486,7 @@ app.whenReady().then(async () => {
   });
   request("source", async (language, source, expected) => {
     if (expected !== current.token) throw Error("Project changed before the source edit was applied.");
-    const next = updateSource(current.value, language, source);
-    if (next === current.value) return false;
-    current.value = next;
-    changed = true;
-    await checkpoint();
-    return true;
+    return retainEdit(updateSource(current.value, language, source));
   });
   request("openDiagram", async (raw, expected) => {
     if (expected !== current.token) throw Error("Project changed before opening the diagram.");
@@ -512,22 +511,12 @@ app.whenReady().then(async () => {
   });
   request("viewport", async (viewport, expected) => {
     if (expected !== current.token) throw Error("Project changed before the view was applied.");
-    const next = updateViewport(current.value, viewport);
-    if (next === current.value) return false;
-    current.value = next;
-    changed = true;
-    await checkpoint();
-    return true;
+    return retainEdit(updateViewport(current.value, viewport));
   });
   request("visual", async (raw, expected) => {
     if (expected !== current.token) throw Error("Project changed before the visual edit was applied.");
     if (typeof raw !== "string" || raw.length > 64 * 1024 * 1024) throw Error("Invalid visual document");
-    const next = updateVisual(current.value, parseData(raw));
-    if (next === current.value) return false;
-    current.value = next;
-    changed = true;
-    await checkpoint();
-    return true;
+    return retainEdit(updateVisual(current.value, parseData(raw)));
   });
   request("build", async () => {
     const start = current.value;
