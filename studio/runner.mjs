@@ -78,23 +78,42 @@ async function requireNewPowerPointPaths(paths) {
   }
 }
 
-export async function exportPowerPoint(value, output, interpreter) {
-  await requireNewPowerPointPaths([output, output.replace(/[.]pptx$/i, ".diagram.json")]);
-  const work = await mkdtemp(join(tmpdir(), "diagramengine-studio-pptx-"));
+async function publishPowerPoint(output, companionSuffixes, render) {
+  if (!/[.]pptx$/i.test(output)) throw Error("Choose a .pptx output file.");
+  // Publish the deck last so a successful publish always points to all companions.
+  const suffixes = [...companionSuffixes, ".pptx"];
+  const paths = suffixes.map(suffix => output.replace(/[.]pptx$/i, suffix));
+  await requireNewPowerPointPaths(paths);
+  const work = await mkdtemp(join(dirname(output), ".diagramengine-export-"));
   try {
+    await render(work, join(work, "export.pptx"));
+    const published = [];
+    try {
+      for (const [index, suffix] of suffixes.entries()) {
+        await link(join(work, "export" + suffix), paths[index]);
+        published.push(paths[index]);
+      }
+    } catch (error) {
+      for (const path of published.reverse()) await unlink(path);
+      throw error;
+    }
+  } finally {
+    await rm(work, {recursive: true, force: true});
+  }
+}
+
+export async function exportPowerPoint(value, output, interpreter) {
+  await publishPowerPoint(output, [".diagram.json", ".slides.json"], async (work, staged) => {
     const input = join(work, "diagram.json");
     await writeFile(input, stringifyData(effective(value)));
     const code = "from diagramengine import Export; import sys; Export(sys.argv[1], sys.argv[2], format='pptx')";
     try {
       await run(interpreter || resolveInterpreter("python"),
-        ["-c", code, input, output], {timeout: 60000, windowsHide: true, maxBuffer: 1048576});
+        ["-c", code, input, staged], {timeout: 60000, windowsHide: true, maxBuffer: 1048576});
     } catch (error) {
-      throw Error("PowerPoint export requires an installed DiagramEngine Python interpreter. " +
-        (error.stderr || error.message).slice(-4000));
+      throw Error("DiagramEngine PowerPoint export failed. " + (error.stderr || error.message).slice(-4000));
     }
-  } finally {
-    await rm(work, {recursive: true, force: true});
-  }
+  });
 }
 
 export async function tablePanelColumns(publication, id) {
@@ -337,14 +356,8 @@ output.write_text(json.dumps(receipt), encoding="utf-8")`;
 
 export async function exportBoardPowerPoint(publication, output, representationPath) {
   if (!publication) throw Error("Import an analytical board first.");
-  if (!/\.pptx$/i.test(output)) throw Error("Choose a .pptx output file.");
-  const companion = output.replace(/[.]pptx$/i, ".composition.json");
-  await requireNewPowerPointPaths([output, companion]);
-  const work = await mkdtemp(join(dirname(output), ".diagramengine-board-"));
-  try {
+  await publishPowerPoint(output, [".composition.json"], async (work, staged) => {
     const input = join(work, "composition.json");
-    const staged = join(work, "board.pptx");
-    const stagedCompanion = join(work, "board.composition.json");
     await writeFile(input, nativePublication(publication));
     try {
       await run(resolveInterpreter("python"), ["-m", "diagramengine.slides", "analytical",
@@ -353,14 +366,5 @@ export async function exportBoardPowerPoint(publication, output, representationP
     } catch (error) {
       throw Error((error.stderr || error.message).slice(-4000));
     }
-    // Expose the finished files exclusively. The composition precedes the deck.
-    await link(stagedCompanion, companion);
-    try { await link(staged, output); }
-    catch (error) {
-      await unlink(companion);
-      throw error;
-    }
-  } finally {
-    await rm(work, {recursive: true, force: true});
-  }
+  });
 }

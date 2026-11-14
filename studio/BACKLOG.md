@@ -24,6 +24,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- Standalone diagram and analytical PowerPoint exports now use the same staged publisher. The standalone path protects its slide mapping as well as its diagram companion. The CLI refused an occupied mapping without changing it and published a fresh complete three-file set.
+
 - The portable CLI now exports analytical boards through the same staged Office export used by the desktop. Existing edited R and Python board archives unpacked and exported successfully without a visible app.
 
 - The build resolves input paths from the Studio directory even when invoked from the repo root. Windows packaging checks the required app bundles and notices before copying Electron. One portable folder's seven selected artifacts matched the build and its bundled Electron-as-Node CLI successfully initialized and validated a project. The first shell invocation did not wait for the GUI-subsystem executable; the explicit hidden, awaited Node-mode run verified both exit codes and produced the expected project. Fresh-machine and visible app checks remain pending.
