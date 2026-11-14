@@ -173,7 +173,10 @@ test("Analytical publication persists verified artifacts and refuses tampered fi
   const folder = await mkdtemp(join(tmpdir(), "diagramengine-publication-test-"));
   let served;
   try {
-    const entries = {"composition-reader.html": "<title>Board</title>", "composition-native.json": "{}",
+    const panel = {id: "plot", source: "plot.html", kind: "plot"};
+    const native = JSON.stringify({format: "DiagramEngineComposition", version: 1,
+      diagram: {id: "board"}, components: [panel]});
+    const entries = {"composition-reader.html": "<title>Board</title>", "composition-native.json": native,
       "plot.html/index.html": "<title>Chart</title>"};
     entries["plot.html/assets/widget.js"] = "/* packaged widget runtime */";
     entries["plot.html/manifest.json"] = JSON.stringify({
@@ -191,7 +194,7 @@ test("Analytical publication persists verified artifacts and refuses tampered fi
     }
     const manifest = {contract: "DiagramEnginePublication", version: 1, mode: "reader",
       browser_policy: "trusted-separate-origin", entry: "composition-reader.html", native: "composition-native.json",
-      components: [{source: "plot.html"}], artifacts};
+      component_id: "board", components: [{...panel, evidence_ids: ["observation"]}], artifacts};
     const handoff = join(folder, "handoff.json");
     await writeFile(handoff, JSON.stringify(manifest));
     const incomplete = join(folder, "incomplete.json");
@@ -206,6 +209,8 @@ test("Analytical publication persists verified artifacts and refuses tampered fi
       ? item : {...item, bytes: Buffer.byteLength(changed), sha256: createHash("sha256").update(changed).digest("hex")})}));
     await assert.rejects(readPublication(incomplete), /dependency differs from the PlotEngine receipt/);
     await writeFile(join(folder, widget), entries[widget]);
+    await writeFile(incomplete, JSON.stringify({...manifest, components: [{...panel, title: "Wrong panel", evidence_ids: []}]}));
+    await assert.rejects(readPublication(incomplete), /Published panel settings differ/);
     const publication = await readPublication(handoff);
     await save(workspaceFile(folder), {...project(), publication});
     const {value} = await load(workspaceFile(folder));
@@ -215,7 +220,7 @@ test("Analytical publication persists verified artifacts and refuses tampered fi
     const cli = fileURLToPath(new URL("./dist/cli.mjs", import.meta.url));
     const inspect = JSON.parse(execFileSync(process.execPath, [cli, "inspect", folder], {encoding: "utf8"}));
     assert.deepEqual(inspect.publication, manifest);
-    await writeFile(join(folder, "composition-native.json"), "[]");
+    await writeFile(join(folder, "composition-native.json"), "[" + " ".repeat(Buffer.byteLength(native) - 2) + "]");
     await assert.rejects(readPublication(handoff), /artifact differs/);
     served = await servePublication(value.publication);
     assert.equal(await (await fetch(served.entry)).text(), entries[manifest.entry]);

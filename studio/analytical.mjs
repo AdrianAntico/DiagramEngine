@@ -1,5 +1,6 @@
 import {createHash, randomBytes} from "node:crypto";
 import {createServer} from "node:http";
+import {isDeepStrictEqual} from "node:util";
 import {open, realpath} from "node:fs/promises";
 import {dirname, extname, join, resolve} from "node:path";
 
@@ -11,6 +12,8 @@ const types = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 const ensure = (ok, message) => { if (!ok) throw Error(message); };
 
+const parseReceipt = bytes => JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(bytes));
+
 export function checkPublication(value) {
   const {manifest, assets} = value ?? {};
   ensure(manifest?.contract === "DiagramEnginePublication" && manifest.version === 1 &&
@@ -20,6 +23,7 @@ export function checkPublication(value) {
     Array.isArray(manifest.artifacts) && manifest.artifacts.length <= 256 &&
     Array.isArray(assets) && assets.length === manifest.artifacts.length, "Invalid analytical publication");
   const names = new Set(), paths = new Map();
+  let native;
   let total = 0;
   for (const [index, item] of manifest.artifacts.entries()) {
     ensure(typeof item?.path === "string" && relativeFile.test(item.path) &&
@@ -34,6 +38,7 @@ export function checkPublication(value) {
       "Analytical artifact is missing or has a different size: " + item.path);
     const bytes = Buffer.from(asset, "base64");
     ensure(bytes.length === item.bytes && hash(bytes) === item.sha256, "Analytical artifact differs: " + item.path);
+    if (item.path === manifest.native) native = bytes;
   }
   ensure(paths.has(manifest.entry) && paths.has(manifest.native), "Missing analytical publication files");
   for (const component of manifest.components) {
@@ -67,6 +72,19 @@ export function checkPublication(value) {
       }
     }
   }
+  let composition;
+  try { composition = parseReceipt(native); }
+  catch { throw Error("Unreadable native analytical composition."); }
+  ensure(composition?.format === "DiagramEngineComposition" && composition.version === 1 &&
+    composition.diagram?.id === manifest.component_id && Array.isArray(composition.components) &&
+    manifest.components.length > 0, "Native composition does not match the publication.");
+  const panels = manifest.components.map(({evidence_ids, ...panel}) => {
+    ensure(Array.isArray(evidence_ids) && evidence_ids.every(id => typeof id === "string"),
+      "Invalid analytical evidence references: " + panel.id);
+    return panel;
+  });
+  ensure(isDeepStrictEqual(panels, composition.components),
+    "Published panel settings differ from the native composition.");
   return value;
 }
 
@@ -96,7 +114,7 @@ export function nativePublication(value) {
 }
 
 export async function readPublication(file, directory = dirname(resolve(file))) {
-  const manifest = JSON.parse((await boundedRead(file, 1024 * 1024)).toString("utf8"));
+  const manifest = parseReceipt(await boundedRead(file, 1024 * 1024));
   const root = await realpath(directory);
   ensure(Array.isArray(manifest?.artifacts) && manifest.artifacts.length <= 256, "Invalid analytical artifact list");
   let remaining = limit;
