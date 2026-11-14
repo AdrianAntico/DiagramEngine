@@ -57,8 +57,12 @@ function runInterpreter(language, args, options, executable = resolveInterpreter
   return run(executable, isolated, {...options, env});
 }
 
-export async function buildProject(value, directory, interpreter, chooseViewport) {
+export function requireBuildSource(value) {
   if (!value.source.trim()) throw Error("Write source and assign the result to diagram before building.");
+}
+
+export async function buildProject(value, directory, interpreter, chooseViewport) {
+  requireBuildSource(value);
   const work = await mkdtemp(join(tmpdir(), "diagramengine-studio-"));
   const py = value.language === "python";
   const source = join(work, py ? "source.py" : "source.R");

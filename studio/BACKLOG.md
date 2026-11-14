@@ -69,6 +69,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - Board fields and the panel picker stay locked while an owner edit is running. A hidden Electron run confirmed that both controls were disabled during a real chart update, then verified reload, selection and persistence. The initial witness clicked View before startup enabled it. The corrected witness waits for readiness.
 
+- Recent projects now check the target before asking to save current edits. Reopening the current file after saving reads the saved contents. A blank Build reports the missing source before asking to run code. Hidden Electron reproduced both old prompts and the unwanted save, then verified the correction, a valid installed Python build, and a same-file save and reopen. The first candidate witness used a canvas selector while in Code mode; the final witness read the native diagram state.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.

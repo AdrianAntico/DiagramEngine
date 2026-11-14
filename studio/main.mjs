@@ -8,7 +8,7 @@ import {project, load, save, effective, exportProject, check, updateVisual, upda
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {readPublication, servePublication} from "./analytical.mjs";
 import {readReference} from "./references.mjs";
-import {buildProject, exportPowerPoint, exportBoardPowerPoint, tablePanelColumns, textPanelParagraph, updateBoardPanel} from "./runner.mjs";
+import {buildProject, requireBuildSource, exportPowerPoint, exportBoardPowerPoint, tablePanelColumns, textPanelParagraph, updateBoardPanel} from "./runner.mjs";
 
 const directory = dirname(fileURLToPath(import.meta.url));
 let window, file, current, subscription, timer, ready = false, changed = false, closing = false;
@@ -81,14 +81,15 @@ async function confirmLeave() {
   if (answer.response === 1) return saveProject();
   return answer.response === 2;
 }
-async function openProject() {
-  const answer = await dialog.showOpenDialog(window, {properties: ["openFile"],
-    filters: [{name: "Studio project", extensions: ["json", "destudio"]}]});
-  if (answer.canceled) return;
-  const target = answer.filePaths[0];
+async function openPath(target) {
   const loaded = await load(target);
   const sameFile = file && resolve(target).toLowerCase() === resolve(file).toLowerCase();
   if (await confirmLeave()) await assign(target, sameFile ? await load(target) : loaded);
+}
+async function openProject() {
+  const answer = await dialog.showOpenDialog(window, {properties: ["openFile"],
+    filters: [{name: "Studio project", extensions: ["json", "destudio"]}]});
+  if (!answer.canceled) await openPath(answer.filePaths[0]);
 }
 async function saveProject(forceDialog = false) {
   let path = file;
@@ -433,7 +434,7 @@ app.whenReady().then(async () => {
   request("recent", recent);
   request("openRecent", async path => {
     if (!(await recent()).includes(path)) throw Error("Project is outside the recent list");
-    if (await confirmLeave()) await assign(path, await load(path));
+    await openPath(path);
   });
   request("importSource", async expected => {
     if (expected !== current.token) throw Error("Project changed before importing source.");
@@ -513,6 +514,7 @@ app.whenReady().then(async () => {
   });
   request("build", async () => {
     const start = current.value;
+    requireBuildSource(start);
     const cwd = file ? dirname(file) : app.getPath("documents");
     const digest = createHash("sha256").update(cwd + "\n" + start.language + "\n" + start.source).digest("hex");
     if (!trusted.has(digest)) {
