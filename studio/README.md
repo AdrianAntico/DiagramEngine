@@ -45,9 +45,12 @@ The equivalent terminal commands are:
 
 ```powershell
 studio-cli reference WORKSPACE architecture.png
+studio-cli context WORKSPACE reconstruction-notes.md
 studio-cli handoff WORKSPACE NEW_OUTPUT_DIRECTORY
 studio-cli adopt WORKSPACE native.json authored.py python --handoff=NEW_OUTPUT_DIRECTORY/request.json
 ```
+
+The optional `context` command reads a UTF-8 file into the same reconstruction brief that appears in Compare. Use an empty file to clear the brief.
 
 Use **Check handoff receipt** in desktop Studio or pass `--handoff` in the CLI to
 verify a new handoff against the current project. The check refuses adoption if the

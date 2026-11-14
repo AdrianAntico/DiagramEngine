@@ -93,6 +93,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - Rebuilt and installed the current application at `d71b25d` with the verified matching runtimes. The manifest matched all 10,020 installed files. The shipped installer wrapper refused an occupied target. The untouched installed executable opened an edited project and saved source in hidden Electron without substituting dialogs. Both bilingual installed diagram and analytical board workflows completed again.
 
+- The Studio CLI can set or clear the same reconstruction brief as the Compare editor. The CLI lifecycle test verifies a brief-only handoff, then a brief plus a reference, preserving CRLF text in the receipt. This lets a local agent prepare a fully described handoff without a desktop session.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.

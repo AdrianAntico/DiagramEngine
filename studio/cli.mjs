@@ -8,8 +8,8 @@ import {buildProject, exportPowerPoint, exportBoardPowerPoint} from "./runner.mj
 
 async function main() {
   const [command, location, arg, option, extra, ...remaining] = process.argv.slice(2);
-  if (!location || !["init", "inspect", "validate", "source", "reference", "publication", "handoff", "adopt", "set-label", "build", "export", "export-board", "pack", "unpack"].includes(command)) {
-    throw Error("Usage: studio init|inspect|validate|source|reference|publication|handoff|adopt|set-label|build|export|export-board|pack|unpack WORKSPACE [ARG]");
+  if (!location || !["init", "inspect", "validate", "source", "reference", "context", "publication", "handoff", "adopt", "set-label", "build", "export", "export-board", "pack", "unpack"].includes(command)) {
+    throw Error("Usage: studio init|inspect|validate|source|reference|context|publication|handoff|adopt|set-label|build|export|export-board|pack|unpack WORKSPACE [ARG]");
   }
   const path = workspaceFile(location);
   if (command === "init") {
@@ -37,6 +37,10 @@ async function main() {
   } else if (command === "reference") {
     const reference = await readReference(resolve(arg));
     await save(path, {...value, references: [...value.references, reference]}, token);
+  } else if (command === "context") {
+    if (!arg || option) throw Error("Use context WORKSPACE UTF8_TEXT_FILE");
+    const context = await readText(resolve(arg), 400000);
+    await save(path, {...value, context}, token);
   } else if (command === "publication") {
     if (!arg) throw Error("Provide a publication manifest");
     await save(path, {...value, publication: await readPublication(resolve(arg))}, token);

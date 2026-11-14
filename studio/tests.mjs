@@ -107,12 +107,20 @@ test("CLI handoff and adoption preserve source intent", async () => {
   try {
     await cli("init", workspace);
     const context = join(folder, "request.md");
-    await writeFile(context, "Only the documented connections are confirmed.");
+    const brief = "Retain documented relationships.\r\nMark all other interpretations as uncertain.";
+    await writeFile(context, brief);
+    await cli("context", workspace, context);
+    const contextOnly = join(folder, "brief-only");
+    await cli("handoff", workspace, contextOnly);
+    const briefOnly = JSON.parse(await readFile(join(contextOnly, "request.json"), "utf8"));
+    assert.deepEqual(briefOnly.references, []);
+    assert.equal(briefOnly.context, brief);
     await cli("reference", workspace, context);
     const handoff = join(folder, "handoff");
     await cli("handoff", workspace, handoff);
     const request = JSON.parse(await readFile(join(handoff, "request.json"), "utf8"));
     assert.deepEqual(request.references, ["1-request.md"]);
+    assert.equal(request.context, brief);
     assert.equal(request.current, "current.diagram.json");
     assert.equal(request.base, undefined);
     await assert.rejects(cli("handoff", workspace, handoff), /Choose a new handoff folder/);
