@@ -182,6 +182,7 @@ export const token = text => createHash("sha256").update(text).digest("hex");
 export const workspaceFile = path => join(resolve(path), "studio.json");
 const missing = error => error.code === "ENOENT";
 const maxProjectBytes = 64 * 1024 * 1024;
+const maxRecoveryBytes = maxProjectBytes + 64 * 1024;
 
 export async function recoveryTarget(recovery) {
   const {file, token: expected} = recovery;
@@ -192,11 +193,11 @@ export async function recoveryTarget(recovery) {
     return null;
   }
 }
-async function readProjectBytes(path) {
+async function readProjectBytes(path, limit = maxProjectBytes) {
   const file = await open(path, "r");
   try {
     const info = await file.stat();
-    ensure(info.isFile() && info.size <= maxProjectBytes, "Project must be a regular file within the 64 MiB limit");
+    ensure(info.isFile() && info.size <= limit, "Studio file must be a regular file within its size limit");
     const bytes = Buffer.allocUnsafe(info.size + 1);
     let offset = 0;
     while (offset < bytes.length) {
@@ -211,10 +212,27 @@ async function readProjectBytes(path) {
   }
 }
 
+function decodeProject(bytes) {
+  return parseData(new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(bytes));
+}
+
 export async function load(path) {
   const bytes = await readProjectBytes(path);
-  const raw = new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(bytes);
-  return {value: check(parseData(raw)), token: token(bytes)};
+  return {value: check(decodeProject(bytes)), token: token(bytes)};
+}
+
+export async function loadRecovery(path) {
+  const record = decodeProject(await readProjectBytes(path, maxRecoveryBytes));
+  ensure(record && (record.file === null || typeof record.file === "string") &&
+    (record.token === null || (typeof record.token === "string" && /^[a-f0-9]{64}$/.test(record.token))),
+  "Invalid Studio recovery record.");
+  return {...record, project: check(record.project)};
+}
+
+export async function saveRecovery(path, record) {
+  const raw = stringifyData(record);
+  ensure(Buffer.byteLength(raw, "utf8") <= maxRecoveryBytes, "Recovery exceeds the Studio file size limit.");
+  await atomicFile(path, raw);
 }
 
 export async function atomicFile(path, raw) {

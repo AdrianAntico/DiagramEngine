@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {mkdtemp, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {project, save, load, effective, makeOperations, rebuilt, updateSource, updateViewport, recoveryTarget, workspaceFile, check} from "./dist/project.mjs";
+import {project, save, load, effective, makeOperations, rebuilt, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check} from "./dist/project.mjs";
 
 test("Visual changes replay on a fresh source build without replacing source", () => {
   const base = project();
@@ -269,6 +269,28 @@ test("Project loading and stale saves preserve raw UTF-8 file identity", async (
     await assert.rejects(load(file), /UTF-8/i);
     await assert.rejects(save(file, saved.value, saved.token), /changed on disk/);
     assert.deepEqual(await readFile(file), changed);
+  } finally {
+    await rm(folder, {recursive: true, force: true});
+  }
+});
+
+test("Recovery round trips exact native values and refuses malformed UTF-8", async () => {
+  const {readFile, writeFile} = await import("node:fs/promises");
+  const folder = await mkdtemp(join(tmpdir(), "diagramengine-recovery-read-"));
+  try {
+    const file = join(folder, "recovery.json");
+    const value = project("Recovery \uFFFD");
+    value.base.nodes[0].metadata = {zero: -0, value: 1.0000000000000002};
+    const recovery = {file: null, token: null, project: value};
+    await saveRecovery(file, recovery);
+    assert.deepEqual(await loadRecovery(file), recovery);
+    const bytes = await readFile(file);
+    const index = bytes.indexOf(Buffer.from("\uFFFD"));
+    assert.ok(index >= 0);
+    bytes[index] = 0xff;
+    await writeFile(file, bytes);
+    await assert.rejects(loadRecovery(file), /UTF-8/i);
+    assert.deepEqual(await readFile(file), bytes);
   } finally {
     await rm(folder, {recursive: true, force: true});
   }

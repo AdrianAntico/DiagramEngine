@@ -4,7 +4,7 @@ import {fileURLToPath} from "node:url";
 import {createHash, randomUUID} from "node:crypto";
 import {watch} from "node:fs";
 import {readFile, mkdir, rename, unlink} from "node:fs/promises";
-import {project, load, save, effective, exportProject, check, makeOperations, updateSource, updateViewport, recoveryTarget, parseData, stringifyData, atomicFile} from "./project.mjs";
+import {project, load, save, effective, exportProject, check, makeOperations, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText} from "./handoff.mjs";
 import {readPublication, servePublication} from "./analytical.mjs";
 import {readReference} from "./references.mjs";
@@ -31,7 +31,7 @@ const response = () => ({file, token: current.token, project: stringifyData({...
 function emit() { window.webContents.send("studio:project", response()); }
 async function checkpoint() {
   await mkdir(dirname(recoveryPath()), {recursive: true});
-  if (changed) await atomicFile(recoveryPath(), stringifyData({file: file ?? null, token: current.token, project: current.value}));
+  if (changed) await saveRecovery(recoveryPath(), {file: file ?? null, token: current.token, project: current.value});
   else await unlink(recoveryPath()).catch(error => { if (error.code !== "ENOENT") throw error; });
 }
 async function assign(path, loaded, {restore = false, broadcast = true} = {}) {
@@ -486,9 +486,7 @@ app.whenReady().then(async () => {
   let recovery;
   let recoveryProblem;
   try {
-    const raw = await readFile(recoveryPath(), "utf8");
-    const parsed = parseData(raw);
-    recovery = {...parsed, project: check(parsed.project)};
+    recovery = await loadRecovery(recoveryPath());
   } catch (error) {
     if (error.code !== "ENOENT") {
       const preserved = join(app.getPath("userData"), "recovery-invalid-" + randomUUID() + ".json");

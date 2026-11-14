@@ -24,6 +24,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- Recovery now uses the bounded file reader and strict UTF-8 validation. A lightweight regression round-tripped signed zero and a one-ULP value, then verified invalid bytes are refused and remain on disk. The existing desktop flow preserves the unreadable record for inspection.
+
 - Rebuilding or adopting source that already contains the exact retained node order consumes that override. Different source ordering still refuses replay. The regression covers both cases.
 
 - Standalone diagram and analytical PowerPoint exports now use the same staged publisher. The standalone path protects its slide mapping as well as its diagram companion. The CLI refused an occupied mapping without changing it and published a fresh complete three-file set.
