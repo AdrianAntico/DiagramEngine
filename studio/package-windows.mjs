@@ -26,6 +26,14 @@ await writeFile(join(output, "studio-cli.cmd"), [
   '"%~dp0DiagramEngine Studio.exe" "%~dp0resources/app/dist/cli.mjs" %*',
   "exit /b %ERRORLEVEL%", "",
 ].join("\r\n"));
+await cp(join(app, "install-windows.mjs"), join(resources, "install-windows.mjs"));
+await writeFile(join(output, "install-studio.cmd"), [
+  "@echo off", "setlocal", "set ELECTRON_RUN_AS_NODE=1",
+  "set ELECTRON_NO_ASAR=1",
+  '"%~dp0DiagramEngine Studio.exe" "%~dp0resources/app/install-windows.mjs" %*',
+  "exit /b %ERRORLEVEL%", "",
+].join("\r\n"));
+
 if (process.argv[3]) {
   const runtime = resolve(process.argv[3]);
   await cp(runtime, join(output, "resources", "runtime"), {recursive: true});

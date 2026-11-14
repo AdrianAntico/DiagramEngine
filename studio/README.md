@@ -2,6 +2,11 @@
 
 Studio uses DiagramEngine?s native model and React Flow editor. A Windows portable folder includes Electron. Open **DiagramEngine Studio.exe** with the other files still beside it. Visual editing, local project storage, and diagram JSON, Mermaid, DOT, and draw.io export work without a system Node.js, R, or Python installation.
 
+Run `install-studio.cmd` for an unsigned, per-user installation under LocalAppData,
+or pass a new destination directory as its argument. The installer uses bundled
+Electron and refuses to overwrite an existing installation. Launch the executable
+in the installed directory. The portable folder can also run directly.
+
 ## First project
 
 1. Open Studio and edit the starter flowchart. Use the diagram toolbar and properties to add or group nodes and change connections.
