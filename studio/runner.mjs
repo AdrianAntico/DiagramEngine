@@ -1,6 +1,6 @@
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
-import {mkdtemp, mkdir, readFile, writeFile, rm, stat, lstat} from "node:fs/promises";
+import {mkdtemp, mkdir, readFile, writeFile, rm, stat, lstat, link, unlink} from "node:fs/promises";
 import {join, dirname} from "node:path";
 import {existsSync} from "node:fs";
 import {tmpdir} from "node:os";
@@ -68,14 +68,18 @@ export async function buildProject(value, directory, interpreter, chooseViewport
   }
 }
 
-export async function exportPowerPoint(value, output, interpreter) {
-  for (const path of [output, output.replace(/[.]pptx$/i, ".diagram.json")]) {
+async function requireNewPowerPointPaths(paths) {
+  for (const path of paths) {
     const exists = await lstat(path).then(() => true, error => {
       if (error.code !== "ENOENT") throw error;
       return false;
     });
-    if (exists) throw Error("PowerPoint output already exists. Choose a new name.");
+    if (exists) throw Error("PowerPoint output or its companion already exists. Choose a new name.");
   }
+}
+
+export async function exportPowerPoint(value, output, interpreter) {
+  await requireNewPowerPointPaths([output, output.replace(/[.]pptx$/i, ".diagram.json")]);
   const work = await mkdtemp(join(tmpdir(), "diagramengine-studio-pptx-"));
   try {
     const input = join(work, "diagram.json");
@@ -232,16 +236,27 @@ output.write_text(json.dumps(receipt), encoding="utf-8")`;
 export async function exportBoardPowerPoint(publication, output, representationPath) {
   if (!publication) throw Error("Import an analytical board first.");
   if (!/\.pptx$/i.test(output)) throw Error("Choose a .pptx output file.");
-  const work = await mkdtemp(join(tmpdir(), "diagramengine-studio-board-"));
+  const companion = output.replace(/[.]pptx$/i, ".composition.json");
+  await requireNewPowerPointPaths([output, companion]);
+  const work = await mkdtemp(join(dirname(output), ".diagramengine-board-"));
   try {
     const input = join(work, "composition.json");
+    const staged = join(work, "board.pptx");
+    const stagedCompanion = join(work, "board.composition.json");
     await writeFile(input, nativePublication(publication));
     try {
       await run(resolveInterpreter("python"), ["-m", "diagramengine.slides", "analytical",
-        "--component", input, "--target", output, "--representations", representationPath],
+        "--component", input, "--target", staged, "--representations", representationPath],
         {timeout: 60000, windowsHide: true, maxBuffer: 1048576});
     } catch (error) {
       throw Error((error.stderr || error.message).slice(-4000));
+    }
+    // Expose the finished files exclusively. The composition precedes the deck.
+    await link(stagedCompanion, companion);
+    try { await link(staged, output); }
+    catch (error) {
+      await unlink(companion);
+      throw error;
     }
   } finally {
     await rm(work, {recursive: true, force: true});
