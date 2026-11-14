@@ -46,8 +46,8 @@ function nativeJSON(value) {
 }
 function flushSource() {
   const text = sourceText().replaceAll("\n", sourceEnding), lang = language.value, expected = token;
-  if (text === lastSource && lang === lastLanguage) return Promise.resolve();
   return queue(async () => {
+    if (text === lastSource && lang === lastLanguage) return;
     const changed = await window.studio.source(lang, text, expected);
     lastSource = text;
     lastLanguage = lang;

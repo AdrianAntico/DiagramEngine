@@ -26,6 +26,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- Source saves compare against the last submitted text inside the edit queue. In a headless Chrome shell with delayed mock IPC, entering and erasing a draft before the first write completed queued the final empty text and saved in that order.
+
 - Studio supports TableEngine column width and alignment. Both bilingual board archives reopened with the requested width and alignment, retained display label and decimal places, and kept the binding on the original key.
 
 - Before an owner edit closes its viewer, Studio reads the linked selection through the composition API. The new publication can resume that key on the next open without persisting browser state to the scientific board. Headless Chrome verified actual linked selection, table filtering and selection restoration after reader reload. The desktop window-close and reopen sequence still needs native Electron acceptance.
