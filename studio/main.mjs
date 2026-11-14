@@ -100,13 +100,14 @@ async function saveProject(forceDialog = false) {
 }
 async function exportDialog() {
   const answer = await dialog.showSaveDialog(window, {defaultPath: "diagram.json",
-    filters: [{name: "Diagram JSON", extensions: ["json"]}, {name: "Mermaid", extensions: ["mmd"]},
+    filters: [{name: "Diagram JSON", extensions: ["json"]}, {name: "Python source", extensions: ["py"]},
+      {name: "R source", extensions: ["r"]}, {name: "Mermaid", extensions: ["mmd"]},
       {name: "Graphviz", extensions: ["dot"]}, {name: "draw.io", extensions: ["drawio"]},
       {name: "Editable PowerPoint", extensions: ["pptx"]}]});
   if (!answer.canceled) {
-    const ext = answer.filePath.split(".").at(-1);
+    const ext = extname(answer.filePath).slice(1).toLowerCase();
     if (ext === "pptx") await exportPowerPoint(current.value, answer.filePath);
-    else await exportProject(current.value, answer.filePath, ext === "mmd" ? "mermaid" : ext);
+    else await exportProject(current.value, answer.filePath, ext === "mmd" ? "mermaid" : ext === "py" ? "python" : ext);
     return true;
   }
   return false;

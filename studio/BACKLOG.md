@@ -26,6 +26,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- The desktop Export dialog offers R and Python code through the same native exporter as the CLI. Both exported programs from the edited reconstruction were reopened in fresh workspaces and rebuilt to the exact expected graph using installed R and Python. The native file chooser remains unqualified.
+
 - Source saves compare against the last submitted text inside the edit queue. In a headless Chrome shell with delayed mock IPC, entering and erasing a draft before the first write completed queued the final empty text and saved in that order.
 
 - Studio supports TableEngine column width and alignment. Both bilingual board archives reopened with the requested width and alignment, retained display label and decimal places, and kept the binding on the original key.
