@@ -110,3 +110,14 @@ main[data-mode=reference] #code-pane { display:none; }
 #plot-option { overflow:auto; max-height:220px; }
 #plot-problem { color:var(--ink); font-weight:650; overflow-wrap:anywhere; }
 #plot-status { overflow-wrap:anywhere; }
+
+#text-settings { width:min(660px,calc(100% - 32px)); max-height:calc(100% - 32px); overflow:auto; padding:24px; background:var(--panel); color:var(--ink); border:1px solid var(--border); border-radius:12px; }
+#text-settings::backdrop { background:#09152388; }
+#text-settings h2,#text-settings p { margin:0; }
+#text-settings p { font-size:13px; }
+#text-form,#text-blocks,#text-settings fieldset,#text-settings label { display:grid; gap:12px; min-width:0; }
+#text-settings fieldset { border:1px solid var(--border); border-radius:8px; }
+#text-settings input,#text-settings select,#text-settings textarea { min-width:0; padding:7px 10px; font:inherit; background:var(--chrome); color:var(--ink); border:1px solid var(--border); border-radius:6px; }
+.text-order { display:flex; flex-wrap:wrap; gap:8px; }
+#text-status:empty,#text-problem:empty { display:none; }
+#text-problem { font-weight:650; overflow-wrap:anywhere; }

@@ -1,3 +1,4 @@
+import {attachTextAuthoring} from "./text-editor.js";
 import {attachPlotAuthoring} from "./plot-editor.js";
 import {basicSetup, EditorView} from "codemirror";
 import {Compartment, EditorState} from "@codemirror/state";
@@ -370,12 +371,13 @@ boardPanel.onchange = async () => {
   const request = ++boardPanelRequest;
   const panel = boardPanels.find(item => item.id === boardPanel.value);
   if (!panel) return;
-  const authored = panel.kind === "plot" && boardAssets.has(panel.id + "-authoring.json");
-  byId("board-open-plot").hidden = !authored;
+  const authored = boardAssets.has(panel.id + "-authoring.json");
+  byId("board-open-plot").hidden = !authored || panel.kind !== "plot";
+  byId("board-open-text").hidden = !authored || panel.kind !== "text";
   boardTitle.value = panel.title;
   boardHeight.value = panel.height;
   const hasArchive = boardAssets.has(panel.source?.replace(/\.html$/, ".json"));
-  const hasTextArchive = panel.kind === "text" && hasArchive;
+  const hasTextArchive = panel.kind === "text" && hasArchive && !authored;
   const hasTableArchive = panel.kind === "table" && hasArchive;
   const hasRPlot = boardAssets.has(panel.source?.replace(/[.]html$/, ".rds")) &&
     boardAssets.has(panel.source + "/manifest.json") && boardAssets.has(panel.source + "/index.html");
@@ -388,7 +390,7 @@ boardPanel.onchange = async () => {
     byId("board-" + field).value = "";
   }
   byId("board-text-fields").hidden = !hasTextArchive;
-  byId("board-paragraph-hint").hidden = panel.kind !== "text" || hasTextArchive;
+  byId("board-paragraph-hint").hidden = panel.kind !== "text" || hasTextArchive || authored;
   savedParagraph = undefined;
   const paragraphField = byId("board-paragraph"), textSize = byId("board-text-size");
   for (const field of [paragraphField, byId("board-text-align"), textSize]) field.value = "";
@@ -502,16 +504,23 @@ byId("board-edit-form").onsubmit = async event => {
     boardApply.disabled = snapshot.stale;
   }
 };
-const openPlot = attachPlotAuthoring({
+const authoring = {
   workspace: () => ({token, board: boardManifest ? JSON.stringify(boardManifest.artifacts) : null}),
   receive,
   flush: async () => { await flushSource(); await flushVisual(); await flushContext(); },
   announce: status,
-});
+};
+const openPlot = attachPlotAuthoring(authoring);
+const openText = attachTextAuthoring(authoring);
 byId("board-open-plot").onclick = () => {
   const id = boardPanel.value;
   boardSettings.close();
   openPlot(id);
+};
+byId("board-open-text").onclick = () => {
+  const id = boardPanel.value;
+  boardSettings.close();
+  openText(id);
 };
 const theme = byId("theme");
 function appearance(dark) {

@@ -8,7 +8,7 @@ import {readFile, mkdir, rename, unlink} from "node:fs/promises";
 import {project, load, save, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {readPublication, servePublication} from "./analytical.mjs";
-import {authoredPlot, buildPlotPublication, exportAuthoredPlot, inspectAuthoredPlot, inspectPlotData, isAuthoredPlot, readPlotOptions} from "./plot-authoring.mjs";
+import {authoredPlot, authoredText, buildPlotPublication, buildTextPublication, exportAuthoredPlot, inspectAuthoredPlot, inspectPlotData, isAuthoredComponent, readPlotOptions} from "./plot-authoring.mjs";
 import {readReference} from "./references.mjs";
 import {buildProject, requireBuildSource, exportPowerPoint, exportBoardPowerPoint, tablePanelColumns, textPanelParagraph, updateBoardPanel, runPlotAuthoring} from "./runner.mjs";
 
@@ -310,8 +310,8 @@ app.whenReady().then(async () => {
       throw Error("Choose a board panel, a title, and a height from 100 to 1600.");
     const valid = (value, max) => typeof value === "string" && value.trim() &&
       value.length <= max && !/[\r\n]/.test(value);
-    if (ownerEdit !== null && isAuthoredPlot(publication, id))
-      throw Error("Use Plot Studio to edit this chart.");
+    if (ownerEdit !== null && isAuthoredComponent(publication, id, panel.kind))
+      throw Error("Use the component's authoring editor.");
     if (ownerEdit !== null) {
       if (!ownerEdit || typeof ownerEdit !== "object" || Array.isArray(ownerEdit))
         throw Error("Choose a supported owner edit.");
@@ -411,20 +411,35 @@ app.whenReady().then(async () => {
     if (input !== null && (plotInput?.id !== input || plotInput.revision !== current.value.revision))
       throw Error("Import the prepared data again.");
     const next = await buildPlotPublication(publication, input === null ? null : plotInput, recipe, runPlotAuthoring, prior);
+    return applyAuthoredComponent(next, prior);
+  });
+  request("inspectAuthoredText", (id, expected) => {
+    if (expected !== current.token) throw Error("The project changed before inspecting text.");
+    return authoredText(current.value.publication, id);
+  });
+  request("buildText", async (recipe, prior, expected, expectedBoard) => {
+    const publication = current.value.publication;
+    if (expected !== current.token || expectedBoard !== boardIdentity(publication))
+      throw Error("The project or board changed. Reopen the text authoring form.");
+    const next = await buildTextPublication(publication, recipe, runPlotAuthoring, prior);
+    return applyAuthoredComponent(next, prior);
+  });
+  async function applyAuthoredComponent(next, prior) {
+    const publication = current.value.publication;
     await retainEdit({...current.value, publication: next.publication});
     if (!publication || trustedBoards.has(boardIdentity(publication)))
       trustedBoards.add(boardIdentity(next.publication));
     if (analyticalWindow && prior) {
       try {
         const args = JSON.stringify([next.id, {
-          title: recipe.title, source: analyticalServer.replacePanel(next.publication, next.id),
+          title: next.publication.manifest.components.find(item => item.id === next.id).title, source: analyticalServer.replacePanel(next.publication, next.id),
         }]);
         await analyticalWindow.webContents.executeJavaScript(
           "document.querySelector('[data-de-composition]').diagramComposition.UpdateComponent(..." + args + ")");
       } catch { analyticalWindow?.close(); }
     } else analyticalWindow?.close();
-    return {id: next.id, state: response()};
-  });
+    return {id: next.id, state: response(), previewTrusted: trustedBoards.has(boardIdentity(next.publication))};
+  }
   request("inspectPlotOptions", (id, expected) => {
     if (expected !== current.token) throw Error("The project changed before inspecting native options.");
     return readPlotOptions(current.value.publication, id, runPlotAuthoring);

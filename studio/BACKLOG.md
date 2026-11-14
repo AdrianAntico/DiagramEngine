@@ -5,7 +5,9 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 ## Unified Studio priorities
 
 - Plot Studio can create, edit, inspect, save and export charts from prepared CSVs in the existing native board project. Installed Python owns the preview and archive; R and Python export code uses the public constructors. Hidden Electron verified a grouped chart, nested title styling, native paint, export, and editing after reopening the same component ID.
-- Next extend the shared authoring operations to agent workflows and broaden the inspector from installed metadata. Keep hand-written source independent from visual edits. Complete first-class Table and Text authoring using the existing owner runtimes, then progress to multi-page placement and publication.
+- Local agent commands now use the same PlotEngine authoring path, with installed-engine validation, stable panel IDs, and native export. The CLI verifies before replacing the project and preserves the previous bytes when an unsupported setting is refused.
+- Text Studio adds editable TextEngine headings, paragraphs, bold text, code, and equations. Hidden Electron verified a mixed chart and text board, rendered content, persisted block reorder and unchanged PlotEngine archive hash.
+- Next deliver first-class Table authoring and broaden the inspectors, then progress to multi-page placement and publication.
 - Full parity, in-workspace authoring for every chart family, independent competitive measurements, and the existing desktop qualification gaps remain open.
 
 ## Engineering journal

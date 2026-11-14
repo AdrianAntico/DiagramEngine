@@ -187,6 +187,11 @@ def build(directory, key, replace_key):
     ]), encoding="utf-8")
     recipe = key + "-authoring.json"
     (root / recipe).write_text(json.dumps(settings, ensure_ascii=True), encoding="utf-8")
+    publish(root, key, replace_key, "plot", settings["title"], 510,
+            [archive, source.name, script, r_script, recipe])
+
+
+def publish(root, key, replace_key, kind, title, height, artifacts):
     prior = root / "prior.json"
     if prior.exists():
         meta = json.loads((root / "prior-files.json").read_text(encoding="utf-8"))
@@ -200,28 +205,61 @@ def build(directory, key, replace_key):
         retained, evidence = [], {}
     if replace_key:
         panel = next(item for item in panels if item["id"] == key)
-        panel["title"] = settings["title"]
+        panel["title"] = title
     else:
         node = key + "-anchor"
         bottom = max((n["NodeParams"]["y"] + n["NodeParams"]["height"]
                       for n in doc["nodes"] if n["NodeParams"]["parent"] is None), default=0)
-        doc = Update(doc, nodes=[Node(node, "", NodeParams=NodeParams(x=24, y=bottom + 24, width=920, height=510))])
-        panels.append(ComponentParams(key, node, "plot", html, settings["title"], height=510))
+        doc = Update(doc, nodes=[Node(node, "", NodeParams=NodeParams(x=24, y=bottom + 24, width=920, height=height))])
+        panels.append(ComponentParams(key, node, kind, key + ".html", title, height=height))
     updated = Composition(doc, panels, bindings=bindings, CompositionParams=options)
-    manifest = PreparePublication(updated, root, files=[*retained, archive, source.name, script, r_script, recipe], evidence=evidence)
+    manifest = PreparePublication(updated, root, files=[*retained, *artifacts], evidence=evidence)
     (root / "handoff.json").write_text(json.dumps(manifest, ensure_ascii=True), encoding="utf-8")
+
+
+def build_text(directory, key, replace_key):
+    import textengine as te
+    root = Path(directory)
+    settings = json.loads((root / "settings.json").read_text(encoding="utf-8"))
+    title, blocks = settings["title"], settings["blocks"]
+    if type(title) is not str or not title.strip() or len(title) > 200 or type(blocks) is not list or not 1 <= len(blocks) <= 40:
+        raise ValueError("Supply a title and one to forty text blocks.")
+    constructors = {
+        "heading": lambda text, attrs: te.Heading(text, level=2, **attrs),
+        "paragraph": lambda text, attrs: te.Paragraph(text, **attrs),
+        "emphasis": lambda text, attrs: te.Paragraph([te.Span(text, bold=True)], **attrs),
+        "code": lambda text, attrs: te.Code(text, **attrs),
+        "equation": lambda text, attrs: te.Equation(text, **attrs),
+    }
+    component = []
+    used = set()
+    for item in blocks:
+        kind, text, id = item["kind"], item["text"], item["id"]
+        if (kind not in constructors or type(text) is not str or not text.strip() or len(text) > 10000
+                or type(id) is not str or not id.startswith(key + "-") or id in used):
+            raise ValueError("Each text block needs a supported type, text and a distinct identity.")
+        used.add(id)
+        component.append(constructors[kind](text, {"id": id}))
+    doc = te.Text(*component, title=title, id=key)
+    archive, html, recipe = key + ".json", key + ".html", key + "-authoring.json"
+    te.Save(doc, root / archive)
+    te.Export(doc, root / html)
+    (root / recipe).write_text(json.dumps(settings, ensure_ascii=True), encoding="utf-8")
+    publish(root, key, replace_key, "text", title, 380, [archive, recipe])
 
 
 if sys.argv[1] == "inspect":
     print(json.dumps(inspect_data(Path(sys.argv[2])), ensure_ascii=True))
 elif sys.argv[1] == "build":
     build(sys.argv[2], sys.argv[3], sys.argv[4] == "replace")
+elif sys.argv[1] == "text":
+    build_text(sys.argv[2], sys.argv[3], sys.argv[4] == "replace")
 elif sys.argv[1] == "option":
     print(json.dumps(pe.PlotOption(pe.Open(sys.argv[2])), ensure_ascii=True, allow_nan=False))
 `;
 
 const csvLimit = 2 * 1024 * 1024;
-const chartKey = /^plot-[a-f0-9]{32}$/;
+const authoredKey = /^(plot|text)-[a-f0-9]{32}$/;
 
 function fileIn(publication, path) {
   const index = publication?.manifest.artifacts.findIndex(record => record.path === path) ?? -1;
@@ -229,10 +267,18 @@ function fileIn(publication, path) {
   return Buffer.from(publication.assets[index], "base64");
 }
 
-export function isAuthoredPlot(publication, id) {
-  return typeof id === "string" && chartKey.test(id) &&
-    publication?.manifest.components.some(item => item.id === id && item.kind === "plot" && item.source === id + ".html") &&
+export function isAuthoredComponent(publication, id, kind) {
+  return typeof id === "string" && authoredKey.test(id) && id.startsWith(kind + "-") &&
+    publication?.manifest.components.some(item => item.id === id && item.kind === kind && item.source === id + ".html") &&
     publication.manifest.artifacts.some(item => item.path === id + "-authoring.json");
+}
+
+export const isAuthoredPlot = (publication, id) => isAuthoredComponent(publication, id, "plot");
+
+export function authoredText(publication, id) {
+  if (!isAuthoredComponent(publication, id, "text"))
+    throw Error("Choose a component created in Text Studio.");
+  return JSON.parse(fileIn(publication, id + "-authoring.json"));
 }
 
 export function authoredPlot(publication, id) {
@@ -274,14 +320,29 @@ function validateRecipe(recipe) {
 
 export async function buildPlotPublication(publication, input, recipe, run, previous) {
   validateRecipe(recipe);
-  const work = await mkdtemp(join(tmpdir(), "studio-plot-build-"));
+  const authored = input ?? (previous ? authoredPlot(publication, previous) : null);
+  if (!authored) throw Error("Import a prepared CSV before building the chart.");
+  if (previous) authoredPlot(publication, previous);
+  return buildPublication(publication, "plot", {...recipe, fileName: authored.name}, run, previous,
+    async (work, id) => writeFile(join(work, id + ".csv"), authored.data));
+}
+
+export function buildTextPublication(publication, recipe, run, previous) {
+  if (!recipe || typeof recipe.title !== "string" || !Array.isArray(recipe.blocks) ||
+      Buffer.byteLength(JSON.stringify(recipe)) > 256 * 1024)
+    throw Error("Supply a title and typed text blocks.");
+  if (previous) authoredText(publication, previous);
+  return buildPublication(publication, "text", recipe, run, previous);
+}
+
+async function buildPublication(publication, kind, recipe, run, previous, stage) {
+  const work = await mkdtemp(join(tmpdir(), "studio-component-"));
   try {
-    const id = previous || "plot-" + randomUUID().replaceAll("-", "");
-    const authored = input ?? (previous ? authoredPlot(publication, previous) : null);
-    if (!authored) throw Error("Import a prepared CSV before building the chart.");
-    if (previous) authoredPlot(publication, previous);
-    await writeFile(join(work, "settings.json"), JSON.stringify({...recipe, fileName: authored.name}));
-    await writeFile(join(work, id + ".csv"), authored.data);
+    const id = previous || kind + "-" + randomUUID().replaceAll("-", "");
+    const settings = kind === "text" ? {...recipe, blocks: recipe.blocks.map(block =>
+      ({...block, id: block.id || id + "-" + randomUUID().replaceAll("-", "")}))} : recipe;
+    await writeFile(join(work, "settings.json"), JSON.stringify(settings));
+    if (stage) await stage(work, id);
     if (publication) {
       await writeFile(join(work, "prior.json"), nativePublication(publication));
       const {manifest} = publication;
@@ -299,7 +360,7 @@ export async function buildPlotPublication(publication, input, recipe, run, prev
         evidence: Object.fromEntries(manifest.components.map(item => [item.id, item.evidence_ids])),
       }));
     }
-    await run("build", work, id, previous ? "replace" : "append");
+    await run(kind === "plot" ? "build" : kind, work, id, previous ? "replace" : "append");
     return {id, publication: await readPublication(join(work, "handoff.json"), work)};
   } finally {
     await rm(work, {recursive: true, force: true});

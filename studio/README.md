@@ -106,6 +106,14 @@ build returns the stable panel ID. A settings file for a CSV with `month` and
 }
 ```
 
+## Write notes in Text Studio
+
+Choose **Create text** to add a native TextEngine component. Add headings, plain
+or bold paragraphs, code, and LaTeX equations as blocks. Reorder blocks with
+**Move up** and **Move down**. The board reader displays the result beside existing
+charts. Open **Edit board**, select the component, and choose **Edit in Text Studio**
+to continue. Save the project to keep the native document and block identities.
+
 ## Open an analytical board
 
 Build an owner-backed board using the [R or Python analytical examples](../docs/ANALYTICAL-COMPOSITION.md).
