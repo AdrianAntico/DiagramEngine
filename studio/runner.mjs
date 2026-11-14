@@ -1,7 +1,7 @@
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {copyFile, mkdtemp, mkdir, readFile, writeFile, rm, lstat, link, unlink, readdir, rename} from "node:fs/promises";
-import {join, dirname, relative, sep} from "node:path";
+import {join, basename, dirname, relative, sep} from "node:path";
 import {constants, existsSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {nativePublication, readPublication} from "./analytical.mjs";
@@ -69,13 +69,17 @@ export async function buildProject(value, directory, interpreter, chooseViewport
   }
 }
 
+function occupiedPowerPointPath(path) {
+  return Error("PowerPoint output already exists: " + basename(path) + ". Choose a new name.");
+}
+
 async function requireNewPowerPointPaths(paths) {
   for (const path of paths) {
     const exists = await lstat(path).then(() => true, error => {
       if (error.code !== "ENOENT") throw error;
       return false;
     });
-    if (exists) throw Error("PowerPoint output or its companion already exists. Choose a new name.");
+    if (exists) throw occupiedPowerPointPath(path);
   }
 }
 
@@ -88,14 +92,35 @@ async function publishPowerPoint(output, companionSuffixes, render) {
   const work = await mkdtemp(join(dirname(output), ".diagramengine-export-"));
   try {
     await render(work, join(work, "export.pptx"));
+    const staged = await Promise.all(suffixes.map(async (suffix, index) => {
+      const input = join(work, "export" + suffix);
+      const file = await lstat(input).catch(error => {
+        if (error.code !== "ENOENT") throw error;
+        return null;
+      });
+      if (!file?.isFile() || !file.size)
+        throw Error("PowerPoint export did not produce " + basename(paths[index]) + ".");
+      return {input, path: paths[index]};
+    }));
     const published = [];
     try {
-      for (const [index, suffix] of suffixes.entries()) {
-        await link(join(work, "export" + suffix), paths[index]);
-        published.push(paths[index]);
+      for (const {input, path} of staged) {
+        try {
+          await link(input, path);
+        } catch (error) {
+          if (error.code === "EEXIST") throw occupiedPowerPointPath(path);
+          throw error;
+        }
+        published.push(path);
       }
     } catch (error) {
-      for (const path of published.reverse()) await unlink(path);
+      const remaining = [];
+      for (const path of published.reverse()) {
+        try { await unlink(path); }
+        catch (cleanup) { if (cleanup.code !== "ENOENT") remaining.push(basename(path)); }
+      }
+      if (remaining.length)
+        throw Error(error.message + " Studio could not remove these companions: " + remaining.join(", ") + ".", {cause: error});
       throw error;
     }
   } finally {
