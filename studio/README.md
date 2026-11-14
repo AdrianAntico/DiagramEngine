@@ -66,7 +66,7 @@ reviewed through adoption without a receipt.
 
 ## Create a chart in Plot Studio
 
-Choose **Create chart** in Unified Studio. Import a prepared UTF-8 CSV, choose a
+Choose **Add to board** → **Create chart** in Unified Studio. Import a prepared UTF-8 CSV, choose a
 line, bar, area, scatter, or heatmap, and select its fields. Grouping is optional.
 The inspector shows supported typed settings from the installed PlotEngine
 signatures, including nested title typography. Leave an input blank to use the
@@ -113,7 +113,7 @@ build returns the stable panel ID. A settings file for a CSV with `month` and
 
 ## Create a table in Table Studio
 
-Choose **Create table**, import a prepared UTF-8 CSV, and set its title, density,
+Choose **Add to board** → **Create table**, import a prepared UTF-8 CSV, and set its title, density,
 and available sorting, filtering, search, and pagination controls. The preview
 uses the native TableEngine grid. Use **Edit board** for column formatting or
 **Edit in Table Studio** for table-wide settings. Save the project to keep the
@@ -121,7 +121,7 @@ table archive and original CSV alongside your charts and text.
 
 ## Write notes in Text Studio
 
-Choose **Create text** to add a native TextEngine component. Add headings, plain
+Choose **Add to board** → **Create text** to add a native TextEngine component. Add headings, plain
 or bold paragraphs, code, and LaTeX equations as blocks. Reorder blocks with
 **Move up** and **Move down**. The board reader displays the result beside existing
 charts. Open **Edit board**, select the component, and choose **Edit in Text Studio**
@@ -156,14 +156,21 @@ edits, keep the block IDs returned by inspection to preserve block identities.
 
 Build an owner-backed board using the [R or Python analytical examples](../docs/ANALYTICAL-COMPOSITION.md).
 Use `PreparePublication()` to stage the reader and owner assets, including companion files, and
-save its returned manifest as JSON in that directory. In Studio, choose **Import board** and
+save its returned manifest as JSON in that directory. In Studio, choose **Board actions** → **Import board** and
 select the manifest. **View board** opens a separate window with the existing selection and
 filtering behavior. The validated files travel with the Studio project and its portable archive.
 Include the owner manifest and every file it lists for a directory-based PlotEngine export.
 Studio checks those nested files against the PlotEngine receipt when it is supplied.
 Only import trusted publications. A fresh Studio session asks before running the saved board.
-Use **Edit board** to change an individual panel's title and stacked height. The mounted reader
-keeps the other panels and its current selection. Save to keep these changes with the project.
+Use **Edit board** to change an individual panel's title and stacked height.
+**Board actions** offers Undo and Redo for recent board edits within the open
+project. Board history does not change your diagram or source history. Save
+keeps the current board. Opening a project starts a fresh edit history.
+Use **Panel order** to move a panel earlier or later in the narrow layout or
+remove a panel created in Studio. Undo restores the native files and the panel's
+place in the board. An order change keeps the wide layout positions.
+The equivalent CLI operation is
+`studio-cli board-organize WORKSPACE PANEL_ID earlier|later|remove`.
 For a TextEngine panel with its matching native JSON beside the HTML, Studio can also replace
 the text, alignment, or font size of a single plain paragraph while retaining its identity and other styling. Clear the loaded text field to keep an empty paragraph. Include the JSON in the
 publication artifact list, and use a Studio Python runtime that has TextEngine installed.

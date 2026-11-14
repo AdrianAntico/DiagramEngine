@@ -123,3 +123,17 @@ main[data-mode=reference] #code-pane { display:none; }
 #text-problem { font-weight:650; overflow-wrap:anywhere; }
 
 #table-settings #table-interactions label { display:flex; align-items:center; gap:8px; }
+
+.workspace-actions [popover] {
+  margin: 6px 0 0;
+  padding: 6px;
+  inset: auto;
+  position-area: bottom span-right;
+  position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px #14283b2e;
+}
+.workspace-actions [popover]:popover-open { display:grid; gap:4px; }
+.workspace-actions [popover] button { text-align:left; }

@@ -20,7 +20,25 @@
 <div class="project">
   <div><strong id="title">Untitled project</strong><small id="path">Unsaved project</small></div>
   <nav aria-label="Editing mode" class="tabs"><button data-mode="visual" aria-pressed="true">Visual</button><button data-mode="code" aria-pressed="false">Code</button><button data-mode="split" aria-pressed="false">Split</button><button data-mode="reference" aria-pressed="false">Compare</button></nav>
-  <div class="workspace-actions"><button id="theme" type="button" aria-pressed="false">Dark appearance</button><button id="build" class="accent">Build diagram</button><button id="plot-author">Create chart</button><button id="table-author">Create table</button><button id="text-author">Create text</button><button id="import-publication">Import board</button><button id="view-publication" disabled>View board</button><button id="edit-publication" disabled>Edit board</button><button id="export-publication" disabled>Export board slides</button></div>
+  <div class="workspace-actions">
+    <button id="theme" type="button" aria-pressed="false">Dark appearance</button>
+    <button id="build" class="accent">Build diagram</button>
+    <button id="create-component" popovertarget="component-actions">Add to board</button>
+    <div id="component-actions" popover aria-label="Create a board component">
+      <button id="plot-author" popovertarget="component-actions" popovertargetaction="hide">Create chart</button>
+      <button id="table-author" popovertarget="component-actions" popovertargetaction="hide">Create table</button>
+      <button id="text-author" popovertarget="component-actions" popovertargetaction="hide">Create text</button>
+    </div>
+    <button id="view-publication" disabled>View board</button>
+    <button id="edit-publication" disabled>Edit board</button>
+    <button id="board-more" popovertarget="board-actions">Board actions</button>
+    <div id="board-actions" popover aria-label="Board actions">
+      <button id="board-undo" popovertarget="board-actions" popovertargetaction="hide" disabled>Undo board edit</button>
+      <button id="board-redo" popovertarget="board-actions" popovertargetaction="hide" disabled>Redo board edit</button>
+      <button id="import-publication" popovertarget="board-actions" popovertargetaction="hide">Import board</button>
+      <button id="export-publication" popovertarget="board-actions" popovertargetaction="hide" disabled>Export board slides</button>
+    </div>
+  </div>
 </div>
 <main id="workspace" tabindex="-1" aria-label="Diagram workspace" data-mode="visual">
   <section id="code-pane" aria-label="Source editor">
@@ -149,6 +167,15 @@
       <label id="board-column-align-field" hidden>Column alignment <select id="board-column-align"><option value="">Keep current</option><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
       <p id="board-paragraph-hint" hidden>To edit the paragraph here, include the matching TextEngine JSON in the board publication.</p>
     </fieldset>
+    <details id="board-order">
+      <summary>Panel order</summary>
+      <p>Change the reading order in narrow windows.</p>
+      <div class="text-order">
+        <button id="board-earlier" type="button">Move earlier</button>
+        <button id="board-later" type="button">Move later</button>
+        <button id="board-remove" type="button">Remove panel</button>
+      </div>
+    </details>
     <details id="board-placement" hidden>
       <summary>Wide board placement</summary>
       <p>Position this panel on the board. Narrow windows keep the stacked order.</p>
@@ -162,7 +189,7 @@
     </details>
     <p id="board-progress" role="status"></p>
     <p id="board-problem" role="alert"></p>
-    <div class="dialog-actions"><button type="button" id="board-open-plot" hidden>Edit in Plot Studio</button><button type="button" id="board-open-table" hidden>Edit in Table Studio</button><button type="button" id="board-open-text" hidden>Edit in Text Studio</button><button type="button" id="board-cancel">Cancel</button><button type="submit" id="board-apply" class="accent">Apply panel settings</button></div>
+    <div class="dialog-actions" id="board-actions-footer"><button type="button" id="board-open-plot" hidden>Edit in Plot Studio</button><button type="button" id="board-open-table" hidden>Edit in Table Studio</button><button type="button" id="board-open-text" hidden>Edit in Text Studio</button><button type="button" id="board-cancel">Cancel</button><button type="submit" id="board-apply" class="accent">Apply panel settings</button></div>
   </form>
 </dialog>
 <footer><div class="workspace-feedback"><span id="status" role="status">Ready</span><span id="workspace-alert" role="alert"></span></div><span id="revision"></span></footer>

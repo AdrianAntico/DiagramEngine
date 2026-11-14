@@ -135,6 +135,8 @@ async function receive(state) {
     boardManifest = p.publication ?? null;
     byId("view-publication").disabled = byId("export-publication").disabled = !p.publication;
     byId("edit-publication").disabled = !boardPanels.length;
+    byId("board-undo").disabled = !state.boardUndo;
+    byId("board-redo").disabled = !state.boardRedo;
     file = state.file;
     token = state.token;
     dirty = state.dirty;
@@ -336,6 +338,22 @@ byId("export-publication").onclick = async () => {
     if (await window.studio.exportPublication()) status("Editable analytical slides exported.");
   } catch (error) { diagnostic(error); }
 };
+let boardHistoryPending = false;
+for (const direction of ["undo", "redo"]) {
+  byId("board-" + direction).onclick = async () => {
+    if (boardHistoryPending) return;
+    boardHistoryPending = true;
+    try {
+      const expected = token, board = boardManifest ? JSON.stringify(boardManifest.artifacts) : null;
+      await pending;
+      const result = await window.studio.boardHistory(direction, expected, board);
+      await receive(result.state);
+      if (result.reopen) await window.studio.viewPublication();
+      status(direction === "undo" ? "Board edit undone." : "Board edit redone.");
+    } catch (error) { diagnostic(error); }
+    finally { boardHistoryPending = false; }
+  };
+}
 const boardSettings = byId("board-settings"), boardPanel = byId("board-panel");
 const boardTitle = byId("board-panel-title"), boardHeight = byId("board-panel-height");
 const boardProblem = byId("board-problem"), boardApply = byId("board-apply");
@@ -373,6 +391,10 @@ boardPanel.onchange = async () => {
   const panel = boardPanels.find(item => item.id === boardPanel.value);
   if (!panel) return;
   const authored = boardAssets.has(panel.id + "-authoring.json");
+  const index = boardPanels.indexOf(panel);
+  byId("board-earlier").disabled = index <= 0;
+  byId("board-later").disabled = index >= boardPanels.length - 1;
+  byId("board-remove").hidden = !authored;
   byId("board-open-plot").hidden = !authored || panel.kind !== "plot";
   byId("board-open-table").hidden = !authored || panel.kind !== "table";
   byId("board-open-text").hidden = !authored || panel.kind !== "text";
@@ -464,6 +486,7 @@ boardPlace.onclick = async () => {
   const geometry = Object.fromEntries(Object.entries(geometryInputs).map(([key, input]) => [key, input.valueAsNumber]));
   const locked = [boardPlace, boardApply, boardCancel, byId("board-inputs"), ...inputs];
   for (const control of locked) control.disabled = true;
+  byId("board-order").inert = true;
   boardProblem.textContent = "";
   byId("board-progress").textContent = "Applying panel placementâ€¦";
   try {
@@ -475,16 +498,44 @@ boardPlace.onclick = async () => {
   } catch (error) { boardProblem.textContent = error.message; }
   finally {
     for (const control of locked) control.disabled = false;
+    byId("board-order").inert = false;
     boardApply.disabled = boardPlace.disabled = snapshot.stale;
     boardEditPending = false;
     byId("board-progress").textContent = "";
   }
 };
+for (const action of ["earlier", "later", "remove"]) {
+  byId("board-" + action).onclick = async () => {
+    if (boardEditPending || !editingBoard || editingBoard.stale) return;
+    boardEditPending = true;
+    const snapshot = editingBoard;
+    const id = boardPanel.value;
+    const groups = [byId("board-inputs"), byId("board-order"), boardPlacement, byId("board-actions-footer")];
+    for (const group of groups) group.inert = true;
+    byId("board-progress").textContent = "Organizing panel…";
+    boardProblem.textContent = "";
+    try {
+      await pending;
+      const outcome = await window.studio.organizeBoard(id, action, snapshot.token, snapshot.artifacts);
+      if (outcome.cancelled) return;
+      boardSettings.close();
+      await receive(outcome.state);
+      if (outcome.reopen) await window.studio.viewPublication();
+      status(action === "remove" ? "Panel removed. Use Board actions to undo." : "Panel reading order changed.");
+    } catch (error) { boardProblem.textContent = error.message; }
+    finally {
+      boardEditPending = false;
+      for (const group of groups) group.inert = false;
+      byId("board-progress").textContent = "";
+    }
+  };
+}
 byId("edit-publication").onclick = () => {
   boardPanel.replaceChildren(...boardPanels.map(panel => new Option(panel.title + " (" + panel.owner + ")", panel.id)));
   editingBoard = {token, manifest: JSON.stringify(boardManifest),
     artifacts: JSON.stringify(boardManifest.artifacts), stale: false};
   boardApply.disabled = false;
+  byId("board-order").open = false;
   boardSettings.showModal();
   void boardPanel.onchange();
   boardPanel.focus();
@@ -498,7 +549,7 @@ byId("board-edit-form").onsubmit = async event => {
   if (boardEditPending || editingBoard.stale) return;
   boardEditPending = true;
   const inputs = byId("board-inputs");
-  boardPlacement.inert = true;
+  boardPlacement.inert = byId("board-order").inert = true;
   inputs.disabled = boardApply.disabled = boardCancel.disabled = true;
   boardProblem.textContent = "";
   const snapshot = editingBoard;
@@ -549,7 +600,7 @@ byId("board-edit-form").onsubmit = async event => {
     boardEditPending = false;
     boardApply.removeAttribute("aria-busy");
     byId("board-progress").textContent = "";
-    boardPlacement.inert = false;
+    boardPlacement.inert = byId("board-order").inert = false;
     inputs.disabled = boardCancel.disabled = false;
     boardApply.disabled = snapshot.stale;
   }

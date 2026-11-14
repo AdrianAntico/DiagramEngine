@@ -360,6 +360,25 @@ def slide_representations(directory):
     print(json.dumps(result, ensure_ascii=True, allow_nan=False))
 
 
+def organize(directory, key):
+    root = Path(directory)
+    prior = Open(root / "prior.json")
+    action = json.loads((root / "settings.json").read_text(encoding="utf-8"))
+    panels = prior["components"]
+    index = next(i for i, panel in enumerate(panels) if panel["id"] == key)
+    native = prior["diagram"]
+    if action == "remove":
+        panel = panels.pop(index)
+        native = Update(native, remove_nodes=[panel["node"]])
+    else:
+        neighbor = index + (-1 if action == "earlier" else 1)
+        panels[index], panels[neighbor] = panels[neighbor], panels[index]
+    value = Composition(size_board(native, panels), panels, prior["bindings"], prior["options"])
+    meta = json.loads((root / "prior-files.json").read_text(encoding="utf-8"))
+    manifest = PreparePublication(value, root, files=meta["files"], evidence=meta["evidence"])
+    (root / "handoff.json").write_text(json.dumps(manifest, ensure_ascii=True), encoding="utf-8")
+
+
 def arrange(directory, key):
     root = Path(directory)
     settings = json.loads((root / "settings.json").read_text(encoding="utf-8"))
@@ -397,6 +416,8 @@ elif sys.argv[1] == "slides":
     slide_representations(sys.argv[2])
 elif sys.argv[1] == "arrange":
     arrange(sys.argv[2], sys.argv[3])
+elif sys.argv[1] == "organize":
+    organize(sys.argv[2], sys.argv[3])
 elif sys.argv[1] == "option":
     print(json.dumps(pe.PlotOption(pe.Open(sys.argv[2])), ensure_ascii=True, allow_nan=False))
 `;
@@ -507,6 +528,22 @@ export function arrangeBoardPanel(publication, id, geometry, run) {
   return buildPublication(publication, "arrange", geometry, run, id);
 }
 
+export async function organizeBoard(publication, id, action, run) {
+  const panels = publication?.manifest.components ?? [];
+  const index = panels.findIndex(panel => panel.id === id);
+  if (index < 0 || !["earlier", "later", "remove"].includes(action))
+    throw Error("Choose a board panel and a supported operation.");
+  if (action === "remove") {
+    if (!isAuthoredComponent(publication, id, panels[index].kind))
+      throw Error("Remove imported components through their original publication.");
+    if (panels.length === 1) return {id, publication: null};
+  } else if ((action === "earlier" && index === 0) ||
+             (action === "later" && index + 1 === panels.length)) {
+    throw Error("The panel is already at the end of this direction.");
+  }
+  return buildPublication(publication, "organize", action, run, id);
+}
+
 export function boardPanelGeometry(publication, id) {
   const panel = publication?.manifest.components.find(item => item.id === id);
   if (!panel) throw Error("Choose an existing board component.");
@@ -528,7 +565,8 @@ async function buildPublication(publication, kind, recipe, run, previous, stage)
     if (publication) {
       await writeFile(join(work, "prior.json"), nativePublication(publication));
       const {manifest} = publication;
-      const replaced = new Set(kind === "arrange" ? [] : [".csv", ".json", ".html", ".py", ".R", "-authoring.json"].map(suffix => id + suffix));
+      const keepComponents = kind === "arrange" || (kind === "organize" && recipe !== "remove");
+      const replaced = new Set(keepComponents ? [] : [".csv", ".json", ".html", ".py", ".R", "-authoring.json"].map(suffix => id + suffix));
       const retained = [];
       for (const [index, {path}] of manifest.artifacts.entries()) {
         if (path === manifest.entry || path === manifest.native || replaced.has(path)) continue;
@@ -539,7 +577,9 @@ async function buildPublication(publication, kind, recipe, run, previous, stage)
       }
       await writeFile(join(work, "prior-files.json"), JSON.stringify({
         files: retained,
-        evidence: Object.fromEntries(manifest.components.map(item => [item.id, item.evidence_ids])),
+        evidence: Object.fromEntries(manifest.components
+          .filter(item => !(kind === "organize" && recipe === "remove" && item.id === id))
+          .map(item => [item.id, item.evidence_ids])),
       }));
     }
     await run(kind === "plot" ? "build" : kind, work, id, previous ? "replace" : "append");

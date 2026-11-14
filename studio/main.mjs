@@ -8,7 +8,7 @@ import {readFile, mkdir, rename, unlink} from "node:fs/promises";
 import {project, load, save, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {nativePublication, readPublication, servePublication} from "./analytical.mjs";
-import {arrangeBoardPanel, authoredPlot, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, isAuthoredComponent, readPlotOptions} from "./plot-authoring.mjs";
+import {arrangeBoardPanel, authoredPlot, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, isAuthoredComponent, organizeBoard, readPlotOptions} from "./plot-authoring.mjs";
 import {readReference} from "./references.mjs";
 import {buildProject, requireBuildSource, exportPowerPoint, exportBoardPowerPoint, tablePanelColumns, textPanelParagraph, updateBoardPanel, runPlotAuthoring} from "./runner.mjs";
 
@@ -26,6 +26,13 @@ const trusted = new Set();
 const trustedBoards = new Set();
 const boardIdentity = publication => publication ? JSON.stringify(publication.manifest.artifacts) : null;
 const selectionResume = new WeakMap();
+const boardHistory = [];
+let boardCursor = 0;
+const publicationBytes = board => board?.manifest.artifacts.reduce((sum, item) => sum + item.bytes, 0) ?? 0;
+function resetBoardHistory() {
+  boardHistory.length = 0;
+  boardCursor = 0;
+}
 const profile = process.env.DIAGRAMENGINE_STUDIO_PROFILE;
 const background = process.argv.includes("--studio-background");
 if (profile) app.setPath("userData", resolve(profile));
@@ -42,7 +49,7 @@ const recent = async () => {
   const paths = await readFile(recentPath(), "utf8").then(JSON.parse).catch(() => []);
   return Array.isArray(paths) ? paths.filter(path => typeof path === "string" && path).slice(0, 8) : [];
 };
-const response = () => ({file, token: current.token, project: stringifyData({...current.value, publication: current.value.publication?.manifest ?? null}), diagram: stringifyData(effective(current.value)), dirty: changed});
+const response = () => ({file, token: current.token, project: stringifyData({...current.value, publication: current.value.publication?.manifest ?? null}), diagram: stringifyData(effective(current.value)), dirty: changed, boardUndo: boardCursor > 0, boardRedo: boardCursor < boardHistory.length});
 function emit() { window.webContents.send("studio:project", response()); }
 async function checkpoint(value = current.value) {
   await mkdir(dirname(recoveryPath()), {recursive: true});
@@ -57,15 +64,32 @@ async function retainEdit(value) {
   changed = true;
   return true;
 }
+async function retainBoard(publication) {
+  const previous = current.value.publication;
+  await retainEdit({...current.value, publication});
+  boardHistory.splice(boardCursor);
+  boardHistory.push({previous, publication});
+  boardCursor++;
+  const limit = 64 * 1024 * 1024;
+  while (boardHistory.length > 1 && (boardHistory.length > 8 ||
+         boardHistory.reduce((sum, entry) => sum + publicationBytes(entry.previous),
+                             publicationBytes(publication)) > limit)) {
+    boardHistory.shift();
+    boardCursor--;
+  }
+}
 function retainPublication(loaded) {
   const publication = current.value.publication;
   if (isDeepStrictEqual(loaded.value.publication?.manifest, publication?.manifest))
     loaded.value.publication = publication;
-  else analyticalWindow?.close();
+  else { analyticalWindow?.close(); resetBoardHistory(); }
 }
 async function assign(path, loaded, {restore = false, broadcast = true} = {}) {
-  if (broadcast && path !== file) analyticalWindow?.close();
-  else retainPublication(loaded);
+  if (broadcast) {
+    resetBoardHistory();
+    if (path !== file) analyticalWindow?.close();
+  }
+  retainPublication(loaded);
   file = path;
   if (plotInput && loaded.value.revision !== current.value.revision) plotInput = undefined;
   current = loaded;
@@ -282,7 +306,7 @@ app.whenReady().then(async () => {
       detail: "The publication contains executable HTML from its author. Only open analytical boards you trust. Studio verifies and stores the listed files with the project.",
     });
     if (confirmation.response !== 1) return;
-    await retainEdit({...current.value, publication});
+    await retainBoard(publication);
     analyticalWindow?.close();
     trustedBoards.add(boardIdentity(publication));
     emit();
@@ -305,7 +329,7 @@ app.whenReady().then(async () => {
       throw Error("The project or board changed before applying placement.");
     if (isDeepStrictEqual(geometry, boardPanelGeometry(publication, id))) return {unchanged: true};
     const next = await arrangeBoardPanel(publication, id, geometry, runPlotAuthoring);
-    await retainEdit({...current.value, publication: next.publication});
+    await retainBoard(next.publication);
     if (trustedBoards.has(expectedBoard)) trustedBoards.add(boardIdentity(next.publication));
     const viewer = analyticalWindow;
     if (viewer && !viewer.isDestroyed()) {
@@ -376,7 +400,7 @@ app.whenReady().then(async () => {
     }
     if (ownerEdit === null && title === panel.title && height === panel.height) return {unchanged: true};
     const next = await updateBoardPanel(publication, id, {title, height}, ownerEdit);
-    await retainEdit({...current.value, publication: next});
+    await retainBoard(next);
     if (selectionResume.has(publication)) selectionResume.set(next, selectionResume.get(publication));
     if (trustedBoards.has(boardIdentity(publication))) trustedBoards.add(boardIdentity(next));
     const state = response();
@@ -476,7 +500,7 @@ app.whenReady().then(async () => {
   });
   async function applyAuthoredComponent(next, prior) {
     const publication = current.value.publication;
-    await retainEdit({...current.value, publication: next.publication});
+    await retainBoard(next.publication);
     if (!publication || trustedBoards.has(boardIdentity(publication)))
       trustedBoards.add(boardIdentity(next.publication));
     if (analyticalWindow && prior) {
@@ -504,6 +528,54 @@ app.whenReady().then(async () => {
     const folder = join(selected.filePaths[0], "plot-studio-" + randomUUID());
     await exportAuthoredComponent(current.value.publication, id, folder, false);
     return folder;
+  });
+  async function captureBoardSelection(viewer, publication, next) {
+    if (!viewer || !publication || !next || next.manifest.component_id !== publication.manifest.component_id)
+      return;
+    try {
+      const key = await viewer.webContents.executeJavaScript(
+        "document.querySelector('[data-de-composition]').diagramComposition.Inspect().selection");
+      if (key === null || (typeof key === "string" && key.length <= 100000)) selectionResume.set(next, key);
+    } catch { /* Restore the board's declared initial selection. */ }
+  }
+  request("organizeBoard", async (id, action, expected, expectedBoard) => {
+    const publication = current.value.publication;
+    if (expected !== current.token || expectedBoard !== boardIdentity(publication))
+      throw Error("The project or board changed before organizing the panels.");
+    if (action === "remove") {
+      const panel = publication?.manifest.components.find(item => item.id === id);
+      if (!panel) throw Error("Choose an existing board component.");
+      const choice = await dialog.showMessageBox(window, {
+        type: "warning", buttons: ["Cancel", "Remove panel"], defaultId: 0, cancelId: 0,
+        message: "Remove this board panel?", detail: panel.title,
+      });
+      if (choice.response !== 1) return {cancelled: true};
+    }
+    const {publication: next} = await organizeBoard(publication, id, action, runPlotAuthoring);
+    const viewer = analyticalWindow;
+    await captureBoardSelection(viewer, publication, next);
+    await retainBoard(next);
+    const trusted = next && trustedBoards.has(expectedBoard);
+    if (trusted) trustedBoards.add(boardIdentity(next));
+    if (viewer && !viewer.isDestroyed()) viewer.close();
+    return {state: response(), reopen: !!viewer && !!trusted};
+  });
+  request("boardHistory", async (direction, expected, expectedBoard) => {
+    const publication = current.value.publication;
+    if (expected !== current.token || expectedBoard !== boardIdentity(publication))
+      throw Error("The project or board changed before applying history.");
+    const entry = direction === "undo" ? boardHistory[boardCursor - 1]
+      : direction === "redo" ? boardHistory[boardCursor] : null;
+    if (!entry) throw Error("No board change is available in that direction.");
+    const next = direction === "undo" ? entry.previous : entry.publication;
+    if (publication !== (direction === "undo" ? entry.publication : entry.previous))
+      throw Error("The board no longer matches its edit history.");
+    const viewer = analyticalWindow;
+    await captureBoardSelection(viewer, publication, next);
+    await retainEdit({...current.value, publication: next});
+    boardCursor += direction === "undo" ? -1 : 1;
+    if (viewer && !viewer.isDestroyed()) viewer.close();
+    return {state: response(), reopen: !!viewer && next !== null && trustedBoards.has(boardIdentity(next))};
   });
   request("viewPublication", async () => {
     if (analyticalWindow) { if (!background) analyticalWindow.focus(); return; }
