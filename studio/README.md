@@ -142,7 +142,8 @@ Use Windows-compatible wheels for the included Python version and packages built
 bundled R version. Install wheels into `Lib/site-packages` before packaging. For Windows
 embedded Python, include `Lib/site-packages` in its `._pth` file and omit `import site`
 so that user startup files and user packages cannot add paths. Include the R package
-dependencies in `R/library`. Studio performs no dependency installation at runtime.
+dependencies in `R/library`. Packaging checks the supplied runtime before copying it.
+Studio performs no dependency installation at runtime.
 
 ```powershell
 node studio/verify-runtime.mjs C:/path/to/runtime > runtime-versions.json

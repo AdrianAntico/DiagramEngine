@@ -64,6 +64,9 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - The hidden Electron reconstruction flow used the actual reference import, handoff, receipt check, adoption and save IPC. It retained three native connectors, exact CRLF source, and the supplied reference. Dialog responses were substituted and this was a controlled reconstruction rather than an independent trial. Electron capture of the hidden analytical viewer did not show its panel layers, so the README retains the verified browser reader output.
 
+- Verified live owner refresh in hidden Electron for R as well as Python. The untouched frames kept their documents, selection stayed on `validate`, and the reopened R archive retained grid top 104 through PlotEngine Open.
+- The Windows packager now verifies the complete interpreter and owner package set before copying a supplied runtime. The old incomplete runtime was refused and left no output. The assembled runtime passed, and packaging produced a new portable directory.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.

@@ -2,6 +2,7 @@ import {cp, lstat, mkdir, mkdtemp, rename, rm, stat, writeFile} from "node:fs/pr
 import {dirname, isAbsolute, join, relative, resolve, sep} from "node:path";
 import {fileURLToPath} from "node:url";
 import {createRequire} from "node:module";
+import {execFileSync} from "node:child_process";
 
 if (process.platform !== "win32" || !process.argv[2]) {
   throw Error("Run on Windows with a new output directory argument.");
@@ -35,6 +36,11 @@ async function requireNewDirectory(path) {
   );
 }
 await requireNewDirectory(output);
+if (runtime) {
+  // Probe before copying the runtime or publishing an installable folder.
+  execFileSync(process.execPath, [join(app, "verify-runtime.mjs"), runtime],
+    {stdio: "inherit", windowsHide: true, timeout: 75000});
+}
 const staging = await mkdtemp(join(dirname(output), ".diagramengine-portable-"));
 const portable = join(staging, "app");
 try {
