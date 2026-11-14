@@ -38,7 +38,7 @@ async function requireNewDirectory(path) {
 await requireNewDirectory(output);
 if (runtime) {
   // Probe before copying the runtime or publishing an installable folder.
-  execFileSync(process.execPath, [join(app, "verify-runtime.mjs"), runtime],
+  execFileSync(process.execPath, [join(app, "verify-runtime.mjs"), runtime, join(distribution, "runtime.js")],
     {stdio: "inherit", windowsHide: true, timeout: 75000});
 }
 const staging = await mkdtemp(join(dirname(output), ".diagramengine-portable-"));

@@ -73,6 +73,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - Rebuilt the bundled R DiagramEngine from the current Git tree after finding that the prior installed R package had an older editor bundle despite its unchanged version. Both language packages now contain the exact Git editor asset. The new local portable and installed distributions use app source `bb120e6`; all 10,020 files matched the portable manifest. Complete R/Python diagram and owner-board workflows passed again. Removing the installation from its location left the external project and profile bytes intact. The first R install invocation split the library flag incorrectly. The first manifest invocation encountered Windows PowerShell UTF-16 redirected JSON; the corrected commands use UTF-8.
 
+- Packaging now compares both installed DiagramEngine editor assets with the Studio build before copying. The old R kit was refused without an output directory; the rebuilt installed runtime passed exact comparison and native package checks. Bundled python-pptx also edited and reopened the current two analytical decks, preserving shape positions and connector attachment IDs. The grouped diagram in that witness is the earlier qualified reconstruction deck.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.

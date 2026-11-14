@@ -1,12 +1,12 @@
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
-import {mkdtemp, rm, writeFile} from "node:fs/promises";
+import {mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {basename, join, resolve} from "node:path";
 
 const run = promisify(execFile);
-const directory = process.argv[2];
-if (!directory) throw Error("Usage: node studio/verify-runtime.mjs RUNTIME_DIRECTORY");
+const [directory, editorAsset] = process.argv.slice(2);
+if (!directory) throw Error("Usage: node studio/verify-runtime.mjs RUNTIME_DIRECTORY [STUDIO_EDITOR_ASSET]");
 const root = resolve(directory);
 const python = join(root, "python", "python.exe");
 const r = join(root, "R", "bin", "Rscript.exe");
@@ -56,6 +56,21 @@ async function probe(executable, args) {
     throw Error(basename(executable) + " bundled runtime check failed. " + reason);
   }
 }
+if (editorAsset) {
+  const expected = await readFile(editorAsset);
+  for (const [language, path] of [
+    ["Python", join(root, "python", "Lib", "site-packages", "diagramengine", "assets", "runtime.js")],
+    ["R", join(root, "R", "library", "DiagramEngine", "assets", "runtime.js")],
+  ]) {
+    const installed = await readFile(path).catch(error => {
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    });
+    if (!installed?.equals(expected))
+      throw Error(language + " DiagramEngine editor differs from the Studio build. Install the matching DiagramEngine package.");
+  }
+}
+
 const pyResult = await probe(python, ["-I", "-c", pyProbe]);
 const work = await mkdtemp(join(tmpdir(), "diagramengine-runtime-probe-"));
 let rResult;
