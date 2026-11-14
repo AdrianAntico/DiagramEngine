@@ -4,13 +4,15 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Next in priority order
 
-1. Complete routine analytical editing. Inspect the owner API for a persistent column visibility control. Preserve canonical values and selection bindings. Add portable round-trip witnesses for an R-authored and a Python-authored board.
+1. Complete routine analytical editing. Inspect the owner API for a persistent column visibility control. Preserve canonical values and selection bindings. Extend authoring against the installed owner APIs. Keep the existing R/Python portable board witnesses.
 2. Improve bidirectional editing and reconstruction handoff. Preserve authored source, native overrides, and revision identity. Extend dependency coverage when other owners expose a receipt contract. Qualify the desktop receipt prompt in a suitable GUI environment. Run fresh reference trials in an appropriate independent environment.
 3. Reduce avoidable full-document work in editing and persistence. Use small matched command-line workloads to isolate the cost before changing renderer behavior. Keep pointer and large-canvas acceptance deferred.
 4. Improve first-run clarity and keyboard access. Check source, board, recovery, and export flows with static and bounded background verification. Actual assistive-technology acceptance remains pending.
 5. Qualify packaging and editable PowerPoint in an appropriate Windows environment. Keep exact source and artifact identities. Run Office editing acceptance and competitive workflow comparisons when they can be done without disrupting the workstation.
 
 ## Verified changes
+
+- CLI inspection shows the board manifest without dumping encoded asset bytes. Two preserved owner-backed projects, authored in R and Python, unpacked and passed CLI validation with all three panels and 23 and 6 artifacts respectively.
 
 - Source typing validates only the edited language and text before writing recovery. Unchanged text skips the recovery write. Native graph, references and board assets retain their admitted objects, and the project still receives full validation when saved or reopened.
 

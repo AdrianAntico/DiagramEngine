@@ -21,7 +21,7 @@ function enqueue(action) {
 }
 const trusted = new Set();
 const trustedBoards = new Set();
-const boardIdentity = publication => JSON.stringify(publication.manifest.artifacts);
+const boardIdentity = publication => publication ? JSON.stringify(publication.manifest.artifacts) : null;
 const profile = process.env.DIAGRAMENGINE_STUDIO_PROFILE;
 if (profile) app.setPath("userData", resolve(profile));
 const recoveryPath = () => join(app.getPath("userData"), "recovery.json");
@@ -54,7 +54,8 @@ async function assign(path, loaded, {restore = false, broadcast = true} = {}) {
           if (disk.token === current.token) return;
           if (changed) window.webContents.send("studio:conflict", "This project changed on disk. Your edits are preserved. Save As to keep both versions.");
           else {
-            if (disk.value.publication !== current.value.publication) analyticalWindow?.close();
+            if (analyticalWindow && boardIdentity(disk.value.publication) !== boardIdentity(current.value.publication))
+              analyticalWindow.close();
             current = disk;
             emit();
           }

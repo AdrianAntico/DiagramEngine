@@ -25,7 +25,8 @@ async function main() {
     const document = effective(value);
     console.log(stringifyData({title: value.title, revision: value.revision, language: value.language,
       sourceBytes: Buffer.byteLength(value.source), references: value.references.map(({id, name, type}) => ({id, name, type})), operations: value.operations.length, nodes: document.nodes.length,
-      edges: document.edges.length}, 2));
+      edges: document.edges.length,
+      publication: value.publication?.manifest ?? null}, 2));
   } else if (command === "validate") {
     check(value);
     console.log("Valid Studio project");
