@@ -30,6 +30,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- The board dialog retains the version it opened against and disables Apply when a refresh replaces that source. Existing form content stays available for review. The build and background project checks passed.
+
 - Studio adds a direct series color control for a single bar, line, area outline, or scatter series using typed PlotEngine settings. Both installed owners accepted these four series styles. Both bilingual boards passed persisted bar color readback with the same series data and bindings. R targets an exact name when the native option supplies no ID.
 
 - Opening a native diagram from the canvas now starts a new unsaved Studio project after the existing discard check. It no longer attempts to store the imported identity as a visual override. Headless Chrome routed an actual native-file selection to the import bridge with the expected title and nodes. Native discard/open dialogs remain unqualified.

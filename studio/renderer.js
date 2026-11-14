@@ -28,7 +28,7 @@ const mount = byId("diagram");
 let applying = false, importingDiagram = false, dirty = false, file = null, token = null;
 let lastSource = "", lastLanguage = "python", lastContext = "";
 let sourceEnding = "\n", boardPanels = [], activeDiagram;
-let boardAssets = new Set();
+let boardAssets = new Set(), boardManifest = null;
 let pending = Promise.resolve();
 const status = text => { byId("status").textContent = text; };
 const diagnostic = error => status(error.message || String(error));
@@ -96,8 +96,15 @@ async function receive(state) {
     activeDiagram = incoming.id;
     setReferences(p.references, contextDraft);
     lastContext = p.context;
+    if (boardSettings.open && editingBoard &&
+        (editingBoard.token !== state.token || editingBoard.manifest !== JSON.stringify(p.publication))) {
+      boardProblem.textContent = "The board changed. Close this dialog and reopen Edit board to review the current settings.";
+      editingBoard.stale = true;
+      boardApply.disabled = true;
+    }
     boardPanels = p.publication?.components ?? [];
     boardAssets = new Set(p.publication?.artifacts.map(artifact => artifact.path) ?? []);
+    boardManifest = p.publication ?? null;
     byId("view-publication").disabled = byId("export-publication").disabled = !p.publication;
     byId("edit-publication").disabled = !boardPanels.length;
     file = state.file;
@@ -286,7 +293,7 @@ byId("export-publication").onclick = async () => {
 const boardSettings = byId("board-settings"), boardPanel = byId("board-panel");
 const boardTitle = byId("board-panel-title"), boardHeight = byId("board-panel-height");
 const boardProblem = byId("board-problem"), boardApply = byId("board-apply");
-let boardPanelRequest = 0;
+let boardPanelRequest = 0, boardEditPending = false, editingBoard;
 let columnSettings = new Map();
 const tableColumn = byId("board-column");
 const tableHeader = byId("board-header");
@@ -306,6 +313,7 @@ tableColumn.onchange = () => {
   tableHeader.disabled = tableDigits.disabled = tableWidth.disabled = tableAlign.disabled = !settings;
 };
 boardPanel.onchange = async () => {
+  if (editingBoard?.stale) return;
   const request = ++boardPanelRequest;
   const panel = boardPanels.find(item => item.id === boardPanel.value);
   if (!panel) return;
@@ -335,19 +343,21 @@ boardPanel.onchange = async () => {
   if (!hasTableArchive) return;
   try {
     const columns = await window.studio.tablePanelColumns(panel.id, token);
-    if (request !== boardPanelRequest || !boardSettings.open) return;
+    if (request !== boardPanelRequest || !boardSettings.open || editingBoard.stale) return;
     columnSettings = new Map(columns.map(item => [item.name, item]));
     tableColumn.replaceChildren(new Option("Choose a column", ""), ...columns.map(({name, label}) =>
       new Option(name === label ? name : label + " (" + name + ")", name)));
     tableColumn.disabled = false;
   } catch (error) {
-    if (request !== boardPanelRequest || !boardSettings.open) return;
+    if (request !== boardPanelRequest || !boardSettings.open || editingBoard.stale) return;
     tableColumn.replaceChildren(new Option("Columns unavailable", ""));
     boardProblem.textContent = error.message;
   }
 };
 byId("edit-publication").onclick = () => {
   boardPanel.replaceChildren(...boardPanels.map(panel => new Option(panel.title + " (" + panel.owner + ")", panel.id)));
+  editingBoard = {token, manifest: JSON.stringify(boardManifest), stale: false};
+  boardApply.disabled = false;
   boardSettings.showModal();
   void boardPanel.onchange();
   boardPanel.focus();
@@ -355,10 +365,14 @@ byId("edit-publication").onclick = () => {
 byId("board-cancel").onclick = () => boardSettings.close();
 byId("board-edit-form").onsubmit = async event => {
   event.preventDefault();
+  if (boardEditPending || editingBoard.stale) return;
+  boardEditPending = true;
   boardApply.disabled = true;
   boardProblem.textContent = "";
   try {
+    const snapshot = editingBoard;
     await pending;
+    if (snapshot.stale || snapshot !== editingBoard || !boardSettings.open) return;
     const paragraph = byId("board-paragraph").value, alignment = byId("board-text-align").value;
     const size = byId("board-text-size");
     const textEdit = {};
@@ -384,14 +398,14 @@ byId("board-edit-form").onsubmit = async event => {
     const ownerEdit = Object.keys(chartEdit).length ? chartEdit :
       Object.keys(textEdit).length ? textEdit : tableEdit;
     const result = await window.studio.updatePublication(boardPanel.value, boardTitle.value, boardHeight.valueAsNumber,
-      ownerEdit, token);
+      ownerEdit, snapshot.token);
     if (result.cancelled) return;
     boardSettings.close();
     if (result.unchanged) { status("Panel settings are unchanged."); return; }
     status(result.reopen ? "Panel settings applied. Save to keep the change. Open View board to review it." :
       "Panel settings applied. Save to update the project.");
   } catch (error) { boardProblem.textContent = error.message; }
-  finally { boardApply.disabled = false; }
+  finally { boardEditPending = false; boardApply.disabled = editingBoard.stale; }
 };
 const theme = byId("theme");
 function appearance(dark) {
