@@ -2,6 +2,7 @@ import {app, BrowserWindow, dialog, ipcMain, Menu, session} from "electron";
 import {join, basename, dirname, extname, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {createHash, randomUUID} from "node:crypto";
+import {isDeepStrictEqual} from "node:util";
 import {watch} from "node:fs";
 import {readFile, mkdir, rename, unlink} from "node:fs/promises";
 import {project, load, save, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
@@ -36,9 +37,15 @@ async function checkpoint() {
   if (changed) await saveRecovery(recoveryPath(), {file: file ?? null, token: current.token, project: current.value});
   else await unlink(recoveryPath()).catch(error => { if (error.code !== "ENOENT") throw error; });
 }
+function retainPublication(loaded) {
+  const publication = current.value.publication;
+  if (isDeepStrictEqual(loaded.value.publication?.manifest, publication?.manifest))
+    loaded.value.publication = publication;
+  else analyticalWindow?.close();
+}
 async function assign(path, loaded, {restore = false, broadcast = true} = {}) {
-  const publicationChanged = loaded.value.publication !== current.value.publication;
-  if (publicationChanged || (broadcast && path !== file)) analyticalWindow?.close();
+  if (broadcast && path !== file) analyticalWindow?.close();
+  else retainPublication(loaded);
   file = path;
   current = loaded;
   changed = restore;
@@ -57,8 +64,7 @@ async function assign(path, loaded, {restore = false, broadcast = true} = {}) {
           if (disk.token === current.token) return;
           if (changed) window.webContents.send("studio:conflict", "This project changed on disk. Your edits are preserved. Save As to keep both versions.");
           else {
-            if (analyticalWindow && boardIdentity(disk.value.publication) !== boardIdentity(current.value.publication))
-              analyticalWindow.close();
+            retainPublication(disk);
             current = disk;
             emit();
           }

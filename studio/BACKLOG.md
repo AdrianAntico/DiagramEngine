@@ -75,6 +75,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - Packaging now compares both installed DiagramEngine editor assets with the Studio build before copying. The old R kit was refused without an output directory; the rebuilt installed runtime passed exact comparison and native package checks. Bundled python-pptx also edited and reopened the current two analytical decks, preserving shape positions and connector attachment IDs. The grouped diagram in that witness is the earlier qualified reconstruction deck.
 
+- Reopening the same project and refreshing unchanged analytical files now keep the board window, its native selection and the tracked publication. Hidden Electron reproduced the old close, then passed same-file reopen, a clean external refresh, conflict with a retained source draft and refusal to overwrite the newer disk bytes. The first candidate witness used the wrong conflict text; the final assertion uses the actual stale-save message.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.
