@@ -1,8 +1,8 @@
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
-import {mkdtemp, mkdir, readFile, writeFile, rm, stat, lstat, link, unlink} from "node:fs/promises";
-import {join, dirname} from "node:path";
-import {existsSync} from "node:fs";
+import {copyFile, mkdtemp, mkdir, readFile, writeFile, rm, stat, lstat, link, unlink, readdir, rename} from "node:fs/promises";
+import {join, dirname, relative, sep} from "node:path";
+import {constants, existsSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {nativePublication, readPublication} from "./analytical.mjs";
 import {effective, rebuilt, parseData, stringifyData, ViewportConflict} from "./project.mjs";
@@ -131,13 +131,86 @@ export async function updateBoardPanel(publication, id, changes, ownerEdit = nul
   try {
     const directory = join(work, "publication");
     await mkdir(directory);
-    const retained = [];
+    let retained = [];
+    const panel = manifest.components.find(item => item.id === id);
+    const rArchive = panel?.source.replace(/[.]html$/, ".rds");
+    const rPlot = ownerEdit !== null && panel?.kind === "plot" &&
+      manifest.artifacts.some(item => item.path === rArchive) &&
+      manifest.artifacts.some(item => item.path === panel.source + "/index.html");
     for (const [index, {path}] of manifest.artifacts.entries()) {
       if (outputs.includes(path)) continue;
       retained.push(path);
       const output = join(directory, ...path.split("/"));
       await mkdir(dirname(output), {recursive: true});
       await writeFile(output, Buffer.from(assets[index], "base64"));
+    }
+    if (rPlot) {
+      const target = join(directory, panel.source);
+      const prefix = panel.source + "/";
+      if (manifest.components.some(item => item.id !== id &&
+        (item.source === panel.source || item.source.startsWith(prefix))))
+        throw Error("Export independent PlotEngine files before editing a shared chart directory.");
+      const receiptPath = prefix + "manifest.json";
+      if (!retained.includes(receiptPath))
+        throw Error("Include the PlotEngine export manifest to edit an R chart.");
+      const receipt = JSON.parse(await readFile(join(directory, receiptPath), "utf8"));
+      if (receipt.contract !== "plotengine.export" || !Array.isArray(receipt.files))
+        throw Error("Include the PlotEngine export manifest to edit an R chart.");
+      const previousFiles = new Set([receiptPath, ...receipt.files.map(item => prefix + item.path)]);
+      const rRequest = join(work, "r-plot-change.json");
+      const script = join(work, "r-plot-edit.R");
+      const output = join(work, "r-plot-export");
+      await writeFile(rRequest, JSON.stringify(ownerEdit));
+      await writeFile(script, String.raw`args <- commandArgs(trailingOnly=TRUE)
+if (!requireNamespace("PlotEngine", quietly=TRUE))
+  stop("Install PlotEngine in Studio's R runtime to edit this chart.", call.=FALSE)
+edit <- jsonlite::read_json(args[[1L]])
+archive <- args[[2L]]
+chart <- PlotEngine::Open(archive)
+option <- PlotEngine::PlotOption(chart)
+if (!is.list(option) || is.null(option$series))
+  stop("Studio chart editing requires a single chart.", call.=FALSE)
+setting <- list(chart=chart)
+if (!is.null(edit$chartTheme)) setting$theme <- PlotEngine::Theme(edit$chartTheme)
+multiple <- function(x) is.list(x) && is.null(names(x)) && length(x) > 1L
+if (!is.null(edit$chartTitle)) {
+  if (multiple(option$title)) stop("Use PlotEngine to edit a chart with multiple titles.", call.=FALSE)
+  setting$TitleParams <- PlotEngine::TitleParams(text=edit$chartTitle, show=TRUE)
+}
+if (!is.null(edit$legendVisible)) {
+  if (multiple(option$legend)) stop("Use PlotEngine to edit a chart with multiple legends.", call.=FALSE)
+  setting$LegendParams <- PlotEngine::LegendParams(show=edit$legendVisible)
+}
+axes <- list()
+for (axis in c("x", "y")) {
+  label <- edit[[paste0(axis, "AxisLabel")]]
+  if (is.null(label)) next
+  native <- option[[paste0(axis, "Axis")]]
+  if (!is.list(native) || !length(native) || multiple(native))
+    stop("Studio axis labels require one existing axis per edited direction.", call.=FALSE)
+  axes[[length(axes)+1L]] <- PlotEngine::AxisParams(axis=axis, index=0L, name=label)
+}
+if (length(axes)) setting$AxisParams <- do.call(PlotEngine::ComponentsParams, axes)
+updated <- do.call(PlotEngine::Update, setting)
+PlotEngine::Save(updated, archive, overwrite=TRUE)
+PlotEngine::Export(updated, args[[3L]])
+`);
+      await run(resolveInterpreter("r"), ["--vanilla", script, rRequest, join(directory, rArchive), output],
+        {timeout: 60000, windowsHide: true, maxBuffer: 1048576});
+      const fresh = await readdir(output, {recursive: true, withFileTypes: true});
+      const nextPaths = fresh.filter(item => item.isFile()).map(item => {
+        const path = join(item.parentPath, item.name);
+        return prefix + relative(output, path).split(sep).join("/");
+      });
+      for (const path of retained.filter(path => path.startsWith(prefix) && !previousFiles.has(path))) {
+        const destination = join(output, path.slice(prefix.length));
+        await mkdir(dirname(destination), {recursive: true});
+        await copyFile(join(directory, path), destination, constants.COPYFILE_EXCL);
+      }
+      await rename(target, join(work, "previous-plot-export"));
+      await rename(output, target);
+      retained = retained.filter(path => !previousFiles.has(path)).concat(nextPaths);
+      ownerEdit = null;
     }
     const input = join(work, "panel-change.json");
     const handoff = join(work, "panel-handoff.json");

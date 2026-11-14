@@ -21,7 +21,9 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
-- Studio chart editing now calls PlotEngine's current Params constructors. A Studio/Nocturne change combined with title, both axis labels, and legend visibility reopened through the published owner install with identical series identities, binary64 values, and board binding. UI offers six common owner themes. R PlotEngine directory exports remain viewable, with RDS appearance edits left to the owner.
+- Chart editing now supports both Python JSON and R RDS. Studio updates through the installed language's PlotEngine API, refreshes only the R owner export inventory, and retains other artifacts and evidence. The current examples include all three editable owner archives. Fresh R and Python three-panel boards completed chart, table and notes edits, save/reopen, installed native readback, and structural PowerPoint reopening (25 R artifacts and 8 Python artifacts). The first example run exposed outdated PlotEngine constructor names, corrected to Params. The Viewer still reloads after owner appearance updates, and live selection is session-local. Desktop trust and editing dialogs remain unqualified.
+
+- Studio chart editing now calls PlotEngine's current Params constructors. A Studio/Nocturne change combined with title, both axis labels, and legend visibility reopened through the published owner install with identical series identities, binary64 values, and board binding. UI offers six common owner themes. RDS editing was subsequently verified against installed PlotEngine.
 
 - Reconstruction adoption can explicitly replay compatible visual edits on the same diagram. CLI verification covered successful replay with authored source and reference preservation, conflict refusal, unrelated diagram refusal, and exact workspace protection on both refusal paths.
 

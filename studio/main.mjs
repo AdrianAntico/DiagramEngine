@@ -280,6 +280,15 @@ app.whenReady().then(async () => {
           field === "chartTheme" ? ["studio", "nocturne", "aurora", "editorial", "copper", "ink"].includes(ownerEdit[field]) :
           ["chartTitle", "xAxisLabel", "yAxisLabel"].includes(field) && valid(ownerEdit[field], 200));
       if (!text && !table && !plot) throw Error("Enter supported settings for the selected panel.");
+      if (!trustedBoards.has(boardIdentity(publication))) {
+        const confirmation = await dialog.showMessageBox(window, {
+          type: "warning", buttons: ["Cancel", "Trust board and apply"], cancelId: 0, defaultId: 0,
+          message: "Open this board's native archive for editing?",
+          detail: "Studio will read a native archive from the board. Edit only publications you trust.",
+        });
+        if (confirmation.response !== 1) return {cancelled: true};
+        trustedBoards.add(boardIdentity(publication));
+      }
     }
     const next = await updateBoardPanel(publication, id, {title, height}, ownerEdit);
     current.value = {...current.value, publication: next};

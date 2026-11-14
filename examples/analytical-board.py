@@ -44,8 +44,8 @@ def build_models():
         ),
         "plot": pe.Bars(
             data=data, x="stage", y="records", height=246, theme="studio",
-            TitleStyle=pe.TitleStyle(show=False), ToolboxStyle=pe.ToolboxStyle(show=False),
-            GridStyle=pe.GridStyle(top=26, bottom=52),
+            TitleParams=pe.TitleParams(show=False), ToolboxParams=pe.ToolboxParams(show=False),
+            GridParams=pe.GridParams(top=26, bottom=52),
         ),
         "table": ta.Table(data, theme="studio", density="compact", InteractionParams=ta.InteractionParams(
             sorting=True, filtering=True, search=False, pagination=False,

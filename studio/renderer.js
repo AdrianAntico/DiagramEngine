@@ -267,7 +267,9 @@ boardPanel.onchange = async () => {
   const hasArchive = boardAssets.has(panel.source?.replace(/\.html$/, ".json"));
   const hasTextArchive = panel.kind === "text" && hasArchive;
   const hasTableArchive = panel.kind === "table" && hasArchive;
-  byId("board-chart-fields").hidden = panel.kind !== "plot" || !hasArchive;
+  const hasRPlot = boardAssets.has(panel.source?.replace(/[.]html$/, ".rds")) &&
+    boardAssets.has(panel.source + "/manifest.json") && boardAssets.has(panel.source + "/index.html");
+  byId("board-chart-fields").hidden = panel.kind !== "plot" || !(hasArchive || hasRPlot);
   for (const field of ["chart-theme", "chart-title", "x-axis-label", "y-axis-label", "legend"]) {
     byId("board-" + field).value = "";
   }
@@ -330,6 +332,7 @@ byId("board-edit-form").onsubmit = async event => {
       Object.keys(textEdit).length ? textEdit : tableEdit;
     const result = await window.studio.updatePublication(boardPanel.value, boardTitle.value, boardHeight.valueAsNumber,
       ownerEdit, token);
+    if (result.cancelled) return;
     boardSettings.close();
     status(result.reopen ? "Panel settings applied. Save to keep the change. Open View board to review it." :
       "Panel settings applied. Save to update the project.");

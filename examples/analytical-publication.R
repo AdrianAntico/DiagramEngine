@@ -6,7 +6,7 @@ assets <- if (dir.exists(plot)) {
  files <- list.files(plot,recursive=TRUE)
  paste0("plot.html/",setdiff(files,"index.html"))
 } else character()
-handoff <- DiagramEngine::PreparePublication(value,root,c("table.json",assets),
+handoff <- DiagramEngine::PreparePublication(value,root,c("plot.rds","table.json","notes.json",assets),
                                             list(table="stage-observations"))
 scalar_records <- function(value) {
  if (is.null(value)) return(NULL)

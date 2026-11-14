@@ -31,9 +31,9 @@ if (reopen) {
   EditorParams=DiagramEngine::EditorParams(toolbar=FALSE,inspector=FALSE,minimap=FALSE,palette=FALSE,height=745))
  plot <- PlotEngine::Bars(
   data=data,x="stage",y="records",height=246,theme="studio",
-  TitleStyle=PlotEngine::TitleStyle(text="Records by stage"),
-  ToolboxStyle=PlotEngine::ToolboxStyle(show=FALSE),
-  GridStyle=PlotEngine::GridStyle(top=85,bottom=52))
+  TitleParams=PlotEngine::TitleParams(text="Records by stage"),
+  ToolboxParams=PlotEngine::ToolboxParams(show=FALSE),
+  GridParams=PlotEngine::GridParams(top=85,bottom=52))
  table <- TableEngine::Table(data,theme="studio",density="compact",
   InteractionParams=TableEngine::InteractionParams(
    sorting=TRUE,filtering=TRUE,search=FALSE,pagination=FALSE,selection="single",editable=FALSE))

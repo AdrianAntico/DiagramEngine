@@ -7,7 +7,7 @@ import diagramengine as de
 
 root = Path(sys.argv[1])
 value = de.Open(root / "composition.json")
-handoff = de.PreparePublication(value, root, files=["table.json"],
+handoff = de.PreparePublication(value, root, files=["plot.json", "table.json", "notes.json"],
                                 evidence={"table": ["stage-observations"]})
 (root / "handoff.json").write_text(json.dumps(handoff, indent=2), encoding="utf-8")
 de.ExportCompositionSlides(value, root / "analytical.pptx", [
