@@ -422,8 +422,9 @@ byId("board-edit-form").onsubmit = async event => {
     if (result.cancelled) return;
     boardSettings.close();
     if (result.unchanged) { status("Panel settings are unchanged."); return; }
-    status(result.reopen ? "Panel settings applied. Save to keep the change. Open View board to review it." :
-      "Panel settings applied. Save to update the project.");
+    if (result.reopen) status("Panel settings applied. Open View board to review them, then save.");
+    else if (result.refreshing) status("Panel settings applied. The viewer is reloading the edited panel. Save to keep the change.");
+    else status("Panel settings applied. Save to update the project.");
   } catch (error) { boardProblem.textContent = error.message; }
   finally { boardEditPending = false; boardApply.disabled = editingBoard.stale; }
 };

@@ -322,6 +322,7 @@ app.whenReady().then(async () => {
         const args = JSON.stringify([id, patch]);
         await viewer.webContents.executeJavaScript(
           "document.querySelector('[data-de-composition]').diagramComposition.UpdateComponent(..." + args + ")");
+        if (ownerEdit !== null) return {refreshing: true};
       } catch {
         if (ownerEdit !== null && !viewer.isDestroyed()) {
           try {
