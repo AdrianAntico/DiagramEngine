@@ -268,6 +268,39 @@ def publish(root, key, replace_key, kind, title, height, artifacts):
     (root / "handoff.json").write_text(json.dumps(manifest, ensure_ascii=True), encoding="utf-8")
 
 
+def text_sources(root, key, settings):
+    block_calls = {"heading": "Heading", "paragraph": "Paragraph", "emphasis": "Paragraph",
+                   "code": "Code", "equation": "Equation"}
+    python_lines = ["import textengine as te", "", "document = te.Text("]
+    r_lines = ["document <- TextEngine::Text("]
+    for block in settings["blocks"]:
+        kind, identifier = block["kind"], block["id"]
+        fn = block_calls[kind]
+        text, r_text = repr(block["text"]), r_value(block["text"])
+        if kind == "emphasis":
+            text = f"[te.Span({text}, bold=True)]"
+            r_text = f"list(TextEngine::Span({r_text}, bold = TRUE))"
+        pyargs = [text, *(["level=2"] if kind == "heading" else []), f"id={identifier!r}"]
+        rargs = [r_text, *(["level = 2"] if kind == "heading" else []), f"id = {r_value(identifier)}"]
+        python_lines.append(f"    te.{fn}({', '.join(pyargs)}),")
+        r_lines.append(f"  TextEngine::{fn}({', '.join(rargs)}),")
+    python_lines.extend([f"    title={settings['title']!r},", f"    id={key!r},"])
+    r_lines.extend([f"  title = {r_value(settings['title'])},", f"  id = {r_value(key)},"])
+    values = settings.get("TypographyParams", {})
+    pyargs = ", ".join(f"{field}={value!r}" for field, value in values.items())
+    rargs = ", ".join(f"{field} = {r_value(value)}" for field, value in values.items())
+    python_lines.extend([f"    TypographyParams=te.TypographyParams({pyargs}),", ")", ""])
+    r_lines.extend([f"  TypographyParams = TextEngine::TypographyParams({rargs})", ")", ""])
+    return write_sources(root, key, python_lines, r_lines)
+
+
+def write_sources(root, key, python_lines, r_lines):
+    python_source, r_source = key + ".py", key + ".R"
+    (root / python_source).write_text("\n".join(python_lines), encoding="utf-8")
+    (root / r_source).write_text("\n".join(r_lines), encoding="utf-8")
+    return [python_source, r_source]
+
+
 def build_text(directory, key, replace_key):
     import textengine as te
     root = Path(directory)
@@ -299,7 +332,16 @@ def build_text(directory, key, replace_key):
     te.Save(doc, root / archive)
     te.Export(doc, root / html)
     (root / recipe).write_text(json.dumps(settings, ensure_ascii=True), encoding="utf-8")
-    publish(root, key, replace_key, "text", title, 380, [archive, recipe])
+    publish(root, key, replace_key, "text", title, 380, [archive, recipe, *text_sources(root, key, settings)])
+
+
+def table_sources(root, key):
+    # The native archive is authoritative, including later column and formatting edits.
+    archive = key + ".json"
+    return write_sources(root, key,
+        ["from pathlib import Path", "import tableengine as te",
+         f"table = te.Open(Path(__file__).with_name({archive!r}))", ""],
+        [f"table <- TableEngine::Open({r_value(archive)})", ""])
 
 
 def build_table(directory, key, replace_key, replace_data):
@@ -334,7 +376,8 @@ def build_table(directory, key, replace_key, replace_data):
     te.Save(model, root / archive)
     te.Export(model, root / html)
     (root / recipe).write_text(json.dumps(settings, ensure_ascii=True), encoding="utf-8")
-    publish(root, key, replace_key, "table", title, 435, [archive, recipe, source.name])
+    publish(root, key, replace_key, "table", title, 435,
+            [archive, recipe, source.name, *table_sources(root, key)])
 
 
 def slide_representations(directory):
@@ -657,6 +700,10 @@ export async function exportAuthoredComponent(publication, id, folder, includeSe
     throw Error("Choose a component created in Unified Studio.");
   const suffixes = {plot: [".csv", ".json", ".html", ".py", ".R"],
     table: [".csv", ".json", ".html"], text: [".json", ".html"]}[kind];
+  if (kind !== "plot") {
+    for (const suffix of [".py", ".R"])
+      if (publication.manifest.artifacts.some(item => item.path === id + suffix)) suffixes.push(suffix);
+  }
   if (includeSettings) suffixes.push("-authoring.json");
   const artifacts = suffixes.map(suffix => [id + suffix, fileIn(publication, id + suffix)]);
   await mkdir(folder);

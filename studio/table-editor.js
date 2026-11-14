@@ -9,6 +9,7 @@ export function attachTableAuthoring({workspace, receive, flush}) {
   function lock(value) {
     busy = value;
     fields.disabled = build.disabled = value || !ready;
+    at("table-export").disabled = value || !panel;
     at("table-import").disabled = at("table-close").disabled = value;
   }
 
@@ -61,6 +62,10 @@ export function attachTableAuthoring({workspace, receive, flush}) {
   }
 
   at("table-author").onclick = () => open();
+  at("table-export").onclick = () => action(async () => {
+    const folder = await window.studio.exportAuthoredComponent(panel, project.token, project.board);
+    if (folder) status.textContent = "Native component exported to " + folder;
+  });
   at("table-close").onclick = () => { if (!busy) dialog.close(); };
   dialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
   at("table-import").onclick = () => action(async () => {

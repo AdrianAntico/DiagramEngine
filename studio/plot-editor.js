@@ -204,7 +204,7 @@ export function attachPlotAuthoring({workspace, receive, flush, announce}) {
     output.hidden = false;
   });
   at("plot-export").onclick = () => action(async () => {
-    const folder = await window.studio.exportAuthoredPlot(active, project.token);
+    const folder = await window.studio.exportAuthoredComponent(active, project.token, project.board);
     if (folder) status.textContent = "Native chart, HTML, CSV, R and Python saved in " + folder;
   });
   return open;

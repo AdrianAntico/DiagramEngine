@@ -49,6 +49,7 @@ export function attachTextAuthoring({workspace, receive, flush}) {
     if (pending) return;
     problem.textContent = "";
     pending = true;
+    at("text-export").disabled = true;
     at("text-form").setAttribute("aria-busy", "true");
     for (const field of [title, blocks, at("text-add"), at("text-close"), build, ...typography]) {
       if (field === blocks) field.inert = true;
@@ -62,12 +63,14 @@ export function attachTextAuthoring({workspace, receive, flush}) {
       at("text-add").disabled = draft.length >= 40;
       blocks.inert = false;
       pending = false;
+      at("text-export").disabled = !panel;
     }
   }
 
   function open(id = null) {
     project = workspace();
     panel = id;
+    at("text-export").disabled = !panel;
     title.value = "";
     for (const field of typography) field.value = "";
     at("text-typography").parentElement.open = false;
@@ -89,6 +92,10 @@ export function attachTextAuthoring({workspace, receive, flush}) {
   }
 
   at("text-author").onclick = () => open();
+  at("text-export").onclick = () => action(async () => {
+    const folder = await window.studio.exportAuthoredComponent(panel, project.token, project.board);
+    if (folder) status.textContent = "Native component exported to " + folder;
+  });
   at("text-close").onclick = () => { if (!pending) dialog.close(); };
   dialog.addEventListener("cancel", event => { if (pending) event.preventDefault(); });
   at("text-add").onclick = () => {

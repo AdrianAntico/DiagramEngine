@@ -119,7 +119,9 @@ Choose **Add to board** → **Create table**, import a prepared UTF-8 CSV, and s
 theme, and available sorting, filtering, search, and pagination controls. The preview
 uses the native TableEngine grid. Use **Edit board** for column formatting or
 **Edit in Table Studio** for table-wide settings. Save the project to keep the
-table archive and original CSV alongside your charts and text.
+table archive and original CSV alongside your charts and text. **Export native
+table** includes R and Python entry points that open the native table archive,
+including its formatted columns and retained values.
 
 ## Write notes in Text Studio
 
@@ -129,6 +131,8 @@ or bold paragraphs, code, and LaTeX equations as blocks. Reorder blocks with
 font, size, line height, or alignment. The board reader displays the result beside existing
 charts. Open **Edit board**, select the component, and choose **Edit in Text Studio**
 to continue. Save the project to keep the native document and block identities.
+**Export native text** includes R and Python constructors for the authored blocks
+and typography.
 
 Local agents can create and inspect all three native analytical component types
 in the same workspace. Get column metadata with `plot-data`, then use
