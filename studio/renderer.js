@@ -132,19 +132,22 @@ for (const button of document.querySelectorAll("button[data-mode]")) button.oncl
 
   if (button.dataset.mode === "split" || button.dataset.mode === "code") editor.requestMeasure();
 };
+let projectActionPending = false;
 async function projectAction(name) {
-  if (!["new", "open", "save", "saveAs", "export", "build"].includes(name)) return;
-  if (document.querySelector("dialog[open]")) return;
+  if (!["new", "open", "close", "save", "saveAs", "export", "build"].includes(name)) return;
+  if (projectActionPending || document.querySelector("dialog[open]")) return;
+  projectActionPending = true;
   try {
     await flushSource();
     await flushVisual();
     await flushContext();
     if (name === "build") status("Preparing source build?");
-    const done = await window.studio[name]();
+    const done = name === "close" ? await window.studio.close(token) : await window.studio[name]();
     if (name === "export" && done) status("Diagram exported.");
     if (name === "build" && byId("status").textContent === "Preparing source build?")
       status(done ? "Build complete." : "Build cancelled.");
   } catch (error) { diagnostic(error); }
+  finally { projectActionPending = false; }
 }
 for (const name of ["new", "open", "save", "export", "build"])
   byId(name).onclick = () => projectAction(name);

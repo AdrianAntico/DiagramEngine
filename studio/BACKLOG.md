@@ -24,6 +24,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- The close command now queues pending editor and reference input before the existing unsaved-work prompt. Headless Chrome exercised the Compare form, Tab/Enter handoff and focused selectable path using a mock preload. Native close and menu behavior still require a desktop check.
+
 - Recovery now uses the bounded file reader and strict UTF-8 validation. A lightweight regression round-tripped signed zero and a one-ULP value, then verified invalid bytes are refused and remain on disk. The existing desktop flow preserves the unreadable record for inspection.
 
 - Rebuilding or adopting source that already contains the exact retained node order consumes that override. Different source ordering still refuses replay. The regression covers both cases.

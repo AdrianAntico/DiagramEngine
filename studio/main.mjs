@@ -110,10 +110,6 @@ async function exportDialog() {
   }
   return false;
 }
-const report = action => async () => {
-  try { await enqueue(action); }
-  catch (error) { window.webContents.send("studio:conflict", error.message); }
-};
 const actions = {
   new: async () => { if (await confirmDiscard()) await assign(null, {value: project(), token: null}); },
   open: openProject,
@@ -154,6 +150,14 @@ app.whenReady().then(async () => {
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
   for (const [name, callback] of Object.entries(actions)) request(name, callback);
   request("state", response);
+  request("close", async expected => {
+    if (expected !== current.token) throw Error("Project changed before closing. Review the current version first.");
+    if (!await confirmDiscard()) return false;
+    if (changed) await unlink(recoveryPath()).catch(error => { if (error.code !== "ENOENT") throw error; });
+    closing = true;
+    window.close();
+    return true;
+  });
   request("references", async expected => {
     if (expected !== current.token) throw Error("Project changed before import");
     const result = await dialog.showOpenDialog(window, {
@@ -477,11 +481,9 @@ app.whenReady().then(async () => {
   });
   menus();
   window.on("close", event => {
-    if (!changed || closing) return;
+    if (closing || window.webContents.isCrashed()) return;
     event.preventDefault();
-    void report(async () => {
-      if (await confirmDiscard()) { await unlink(recoveryPath()).catch(() => {}); closing = true; window.close(); }
-    })();
+    window.webContents.send("studio:command", "close");
   });
   let recovery;
   let recoveryProblem;
