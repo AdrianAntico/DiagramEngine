@@ -3,6 +3,7 @@ const invoke = name => (...args) => ipcRenderer.invoke("studio:" + name, ...args
 const on = name => callback => ipcRenderer.on("studio:" + name, (_event, value) => callback(value));
 contextBridge.exposeInMainWorld("studio", {
   importPlotData: invoke("importPlotData"), inspectAuthoredPlot: invoke("inspectAuthoredPlot"), buildPlot: invoke("buildPlot"), inspectPlotOptions: invoke("inspectPlotOptions"), exportAuthoredPlot: invoke("exportAuthoredPlot"),
+  inspectAuthoredTable: invoke("inspectAuthoredTable"), buildTable: invoke("buildTable"),
   inspectAuthoredText: invoke("inspectAuthoredText"), buildText: invoke("buildText"),
   references: invoke("references"), referenceContext: invoke("referenceContext"), removeReference: invoke("removeReference"),
   textPanelParagraph: invoke("textPanelParagraph"), tablePanelColumns: invoke("tablePanelColumns"),

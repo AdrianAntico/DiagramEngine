@@ -20,7 +20,7 @@
 <div class="project">
   <div><strong id="title">Untitled project</strong><small id="path">Unsaved project</small></div>
   <nav aria-label="Editing mode" class="tabs"><button data-mode="visual" aria-pressed="true">Visual</button><button data-mode="code" aria-pressed="false">Code</button><button data-mode="split" aria-pressed="false">Split</button><button data-mode="reference" aria-pressed="false">Compare</button></nav>
-  <div class="workspace-actions"><button id="theme" type="button" aria-pressed="false">Dark appearance</button><button id="build" class="accent">Build diagram</button><button id="plot-author">Create chart</button><button id="text-author">Create text</button><button id="import-publication">Import board</button><button id="view-publication" disabled>View board</button><button id="edit-publication" disabled>Edit board</button><button id="export-publication" disabled>Export board slides</button></div>
+  <div class="workspace-actions"><button id="theme" type="button" aria-pressed="false">Dark appearance</button><button id="build" class="accent">Build diagram</button><button id="plot-author">Create chart</button><button id="table-author">Create table</button><button id="text-author">Create text</button><button id="import-publication">Import board</button><button id="view-publication" disabled>View board</button><button id="edit-publication" disabled>Edit board</button><button id="export-publication" disabled>Export board slides</button></div>
 </div>
 <main id="workspace" tabindex="-1" aria-label="Diagram workspace" data-mode="visual">
   <section id="code-pane" aria-label="Source editor">
@@ -79,6 +79,29 @@
     </div>
   </form>
 </dialog>
+<dialog id="table-settings" aria-labelledby="table-heading">
+  <form id="table-form">
+    <header><h2 id="table-heading">Table Studio</h2><p>Turn prepared observations into an editable TableEngine grid.</p></header>
+    <div class="plot-data"><button id="table-import" type="button">Import CSV</button><p id="table-dataset">Choose a prepared UTF-8 CSV.</p></div>
+    <fieldset id="table-fields" disabled>
+      <label>Table title <input id="table-title" maxlength="200" required></label>
+      <label>Density <select id="table-density" aria-label="Density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></label>
+      <fieldset id="table-interactions">
+        <legend>Interactions</legend>
+        <label><input type="checkbox" data-feature="sorting" checked> Sort columns</label>
+        <label><input type="checkbox" data-feature="filtering" checked> Filter columns</label>
+        <label><input type="checkbox" data-feature="search" checked> Search</label>
+        <label><input type="checkbox" data-feature="pagination" checked> Pagination</label>
+      </fieldset>
+      <details><summary>Supplied columns</summary><ul id="table-columns"></ul></details>
+    </fieldset>
+    <p id="table-status" role="status"></p><p id="table-problem" role="alert"></p>
+    <div class="dialog-actions">
+      <button id="table-close" type="button">Done</button>
+      <button id="table-build" type="submit" class="accent" disabled>Add table</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="text-settings" aria-labelledby="text-heading">
   <form id="text-form">
     <header><h2 id="text-heading">Text Studio</h2><p>Write structured notes, equations and code in editable TextEngine blocks.</p></header>
@@ -128,7 +151,7 @@
     </fieldset>
     <p id="board-progress" role="status"></p>
     <p id="board-problem" role="alert"></p>
-    <div class="dialog-actions"><button type="button" id="board-open-plot" hidden>Edit in Plot Studio</button><button type="button" id="board-open-text" hidden>Edit in Text Studio</button><button type="button" id="board-cancel">Cancel</button><button type="submit" id="board-apply" class="accent">Apply panel settings</button></div>
+    <div class="dialog-actions"><button type="button" id="board-open-plot" hidden>Edit in Plot Studio</button><button type="button" id="board-open-table" hidden>Edit in Table Studio</button><button type="button" id="board-open-text" hidden>Edit in Text Studio</button><button type="button" id="board-cancel">Cancel</button><button type="submit" id="board-apply" class="accent">Apply panel settings</button></div>
   </form>
 </dialog>
 <footer><div class="workspace-feedback"><span id="status" role="status">Ready</span><span id="workspace-alert" role="alert"></span></div><span id="revision"></span></footer>

@@ -7,7 +7,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - Plot Studio can create, edit, inspect, save and export charts from prepared CSVs in the existing native board project. Installed Python owns the preview and archive; R and Python export code uses the public constructors. Hidden Electron verified a grouped chart, nested title styling, native paint, export, and editing after reopening the same component ID.
 - Local agent commands now use the same PlotEngine authoring path, with installed-engine validation, stable panel IDs, and native export. The CLI verifies before replacing the project and preserves the previous bytes when an unsupported setting is refused.
 - Text Studio adds editable TextEngine headings, paragraphs, bold text, code, and equations. Hidden Electron verified a mixed chart and text board, rendered content, persisted block reorder and unchanged PlotEngine archive hash.
-- Next deliver first-class Table authoring and broaden the inspectors, then progress to multi-page placement and publication.
+- Table Studio creates native tables with density and sorting, filtering, search and pagination. Hidden Electron verified a board containing a chart, text and table. Table presentation changes preserved the values digest, stable component ID and exact adjacent owner archives.
+- Next broaden inspector coverage and multi-page placement and publication. Continue improving authoring and source round trips through each engine's public contract.
 - Full parity, in-workspace authoring for every chart family, independent competitive measurements, and the existing desktop qualification gaps remain open.
 
 ## Engineering journal

@@ -248,18 +248,50 @@ def build_text(directory, key, replace_key):
     publish(root, key, replace_key, "text", title, 380, [archive, recipe])
 
 
+def build_table(directory, key, replace_key):
+    import tableengine as te
+    root = Path(directory)
+    settings = json.loads((root / "settings.json").read_text(encoding="utf-8"))
+    source = root / (key + ".csv")
+    frame = dataset(source)
+    title, density = settings["title"], settings["density"]
+    if type(title) is not str or not title.strip() or len(title) > 200:
+        raise ValueError("Enter a table title.")
+    if density not in ("compact", "comfortable"):
+        raise ValueError("Choose a supported table density.")
+    interaction = settings["interactions"]
+    if (type(interaction) is not dict or set(interaction) != {"sorting", "filtering", "search", "pagination"}
+            or any(type(value) is not bool for value in interaction.values())):
+        raise ValueError("Choose supported table interactions.")
+    prior = root / "prior-table.json"
+    if prior.exists():
+        model = te.Open(prior)
+        model = te.Update(model, data=frame, title=title, density=density,
+                          InteractionParams=te.InteractionParams(**interaction))
+    else:
+        model = te.Table(frame, title=title, density=density,
+                         InteractionParams=te.InteractionParams(**interaction))
+    archive, html, recipe = key + ".json", key + ".html", key + "-authoring.json"
+    te.Save(model, root / archive)
+    te.Export(model, root / html)
+    (root / recipe).write_text(json.dumps(settings, ensure_ascii=True), encoding="utf-8")
+    publish(root, key, replace_key, "table", title, 435, [archive, recipe, source.name])
+
+
 if sys.argv[1] == "inspect":
     print(json.dumps(inspect_data(Path(sys.argv[2])), ensure_ascii=True))
 elif sys.argv[1] == "build":
     build(sys.argv[2], sys.argv[3], sys.argv[4] == "replace")
 elif sys.argv[1] == "text":
     build_text(sys.argv[2], sys.argv[3], sys.argv[4] == "replace")
+elif sys.argv[1] == "table":
+    build_table(sys.argv[2], sys.argv[3], sys.argv[4] == "replace")
 elif sys.argv[1] == "option":
     print(json.dumps(pe.PlotOption(pe.Open(sys.argv[2])), ensure_ascii=True, allow_nan=False))
 `;
 
 const csvLimit = 2 * 1024 * 1024;
-const authoredKey = /^(plot|text)-[a-f0-9]{32}$/;
+const authoredKey = /^(plot|text|table)-[a-f0-9]{32}$/;
 
 function fileIn(publication, path) {
   const index = publication?.manifest.artifacts.findIndex(record => record.path === path) ?? -1;
@@ -316,6 +348,29 @@ function validateRecipe(recipe) {
       !["mappings", "components"].every(key => recipe[key] && typeof recipe[key] === "object" && !Array.isArray(recipe[key])) ||
       Buffer.byteLength(JSON.stringify(recipe)) > 32 * 1024)
     throw Error("Supply chart family, theme, title, field mappings, and typed components.");
+}
+
+export async function inspectAuthoredTable(publication, id, run) {
+  if (!isAuthoredComponent(publication, id, "table"))
+    throw Error("Choose a component created in Table Studio.");
+  const recipe = JSON.parse(fileIn(publication, id + "-authoring.json"));
+  return {name: recipe.fileName, recipe, metadata: await describe(fileIn(publication, id + ".csv"), run)};
+}
+
+export function buildTablePublication(publication, input, recipe, run, previous) {
+  if (!recipe || typeof recipe.title !== "string" || typeof recipe.density !== "string" ||
+      !recipe.interactions || Buffer.byteLength(JSON.stringify(recipe)) > 8192)
+    throw Error("Supply a title, density and table interactions.");
+  if (previous && !isAuthoredComponent(publication, previous, "table"))
+    throw Error("Choose a component created in Table Studio.");
+  const prior = previous ? JSON.parse(fileIn(publication, previous + "-authoring.json")) : null;
+  const authored = input ?? (previous ? {name: prior.fileName, data: fileIn(publication, previous + ".csv")} : null);
+  if (!authored) throw Error("Import a prepared CSV before building the table.");
+  return buildPublication(publication, "table", {...recipe, fileName: authored.name}, run, previous,
+    async (work, id) => {
+      await writeFile(join(work, id + ".csv"), authored.data);
+      if (previous) await writeFile(join(work, "prior-table.json"), fileIn(publication, previous + ".json"));
+    });
 }
 
 export async function buildPlotPublication(publication, input, recipe, run, previous) {

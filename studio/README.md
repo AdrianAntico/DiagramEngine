@@ -106,6 +106,14 @@ build returns the stable panel ID. A settings file for a CSV with `month` and
 }
 ```
 
+## Create a table in Table Studio
+
+Choose **Create table**, import a prepared UTF-8 CSV, and set its title, density,
+and available sorting, filtering, search, and pagination controls. The preview
+uses the native TableEngine grid. Use **Edit board** for column formatting or
+**Edit in Table Studio** for table-wide settings. Save the project to keep the
+table archive and original CSV alongside your charts and text.
+
 ## Write notes in Text Studio
 
 Choose **Create text** to add a native TextEngine component. Add headings, plain

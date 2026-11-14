@@ -1,3 +1,4 @@
+import {attachTableAuthoring} from "./table-editor.js";
 import {attachTextAuthoring} from "./text-editor.js";
 import {attachPlotAuthoring} from "./plot-editor.js";
 import {basicSetup, EditorView} from "codemirror";
@@ -373,6 +374,7 @@ boardPanel.onchange = async () => {
   if (!panel) return;
   const authored = boardAssets.has(panel.id + "-authoring.json");
   byId("board-open-plot").hidden = !authored || panel.kind !== "plot";
+  byId("board-open-table").hidden = !authored || panel.kind !== "table";
   byId("board-open-text").hidden = !authored || panel.kind !== "text";
   boardTitle.value = panel.title;
   boardHeight.value = panel.height;
@@ -486,7 +488,7 @@ byId("board-edit-form").onsubmit = async event => {
       Object.keys(textEdit).length ? textEdit : tableEdit;
     const args = [boardPanel.value, boardTitle.value, boardHeight.valueAsNumber, ownerEdit, snapshot.token, snapshot.artifacts];
     boardApply.setAttribute("aria-busy", "true");
-    byId("board-progress").textContent = "Applying panel settings…";
+    byId("board-progress").textContent = "Applying panel settingsâ€¦";
     const result = await window.studio.updatePublication(...args);
     if (result.cancelled) return;
     boardSettings.close();
@@ -512,6 +514,7 @@ const authoring = {
 };
 const openPlot = attachPlotAuthoring(authoring);
 const openText = attachTextAuthoring(authoring);
+const openTable = attachTableAuthoring(authoring);
 byId("board-open-plot").onclick = () => {
   const id = boardPanel.value;
   boardSettings.close();
@@ -521,6 +524,11 @@ byId("board-open-text").onclick = () => {
   const id = boardPanel.value;
   boardSettings.close();
   openText(id);
+};
+byId("board-open-table").onclick = () => {
+  const id = boardPanel.value;
+  boardSettings.close();
+  openTable(id);
 };
 const theme = byId("theme");
 function appearance(dark) {
