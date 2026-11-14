@@ -367,6 +367,7 @@ byId("board-edit-form").onsubmit = async event => {
       ownerEdit, token);
     if (result.cancelled) return;
     boardSettings.close();
+    if (result.unchanged) { status("Panel settings are unchanged."); return; }
     status(result.reopen ? "Panel settings applied. Save to keep the change. Open View board to review it." :
       "Panel settings applied. Save to update the project.");
   } catch (error) { boardProblem.textContent = error.message; }
