@@ -35,6 +35,11 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 4. Improve first-run clarity and keyboard access. Check source, board, recovery, and export flows with static and bounded background verification. Actual assistive-technology acceptance remains pending.
 5. Qualify packaging and editable PowerPoint in an appropriate Windows environment. Keep exact source and artifact identities. Run Office editing acceptance and competitive workflow comparisons when they can be done without disrupting the workstation.
 
+6. Modernize the DiagramEngine and Studio READMEs after the major workflows are implemented and before Product-Ready 10 qualification. Audit every capability claim against verified behavior. Lead with the strongest real engine, standalone Studio, and analytical-board examples. Preserve the mathematics, technical contracts, API guidance, and useful examples.
+   - Teach the complete reference image → agent reconstruction → native editing → R/Python source → saved Studio project → editable PowerPoint workflow. Cover Visual, Code, and Split modes, external-agent collaboration, persistence, and source-preserving edits.
+   - Showcase boards built with PlotEngine, TableEngine, and TextEngine. Capture actual application output and identify the source used for each image. Use progressive examples for people and agents.
+   - Document installation, bundled runtimes, supported environments, and limitations. Run the examples with current installed packages, check navigation and images, and publish verified documentation to private main when authenticated Git transport is available.
+
 ## Verified changes
 
 - Studio now has a keyboard skip link and scrollable code and board forms. Headless Chrome with test preload used Tab and Enter to focus the workspace, then reached Apply inside the chart settings form at 740x540, 1024x650, and 1440x940 with no horizontal document overflow. The first browser command had a trailing-semicolon harness error. No screen-reader claim.
