@@ -29,3 +29,14 @@ Use PreparePublication for a hashed reader handoff and ExportCompositionSlides w
 For Studio reconstruction, use the staged request and the public R or Python API. Return native diagram JSON and the matching authored source. Keep reference-only interpretations distinct from confirmed relationships.
 
 For Studio work, follow the prioritized [engineering backlog](studio/BACKLOG.md) and its workstation verification constraints.
+
+## DiagramEngine publication
+
+Use the existing Git Credential Manager account over HTTPS. Compare the live private main to the local ancestry before publishing verified work directly to main.
+
+```sh
+git -c credential.https://github.com.username=AdrianAntico ls-remote origin refs/heads/main
+git -c credential.https://github.com.username=AdrianAntico push origin HEAD:main
+```
+
+Use a normal fast-forward and verify the remote SHA after pushing. If main advances, preserve the concurrent work and verify the combined source before publishing. For unattended commands, disable terminal and Git Credential Manager prompts.
