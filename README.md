@@ -12,6 +12,8 @@ The [bilingual gallery](#current-gallery) includes the source for this architect
 
 Use **Visual** to arrange and edit the diagram, **Code** to work with R or Python, and **Split** to see both. Studio saves the project, references, source, and visual edits together. Rebuilds replay compatible visual edits against the new source result. If the source and canvas change the same property differently, Studio reports the conflict.
 
+![DiagramEngine Studio Split mode with generated Python and an editable two-node diagram](docs/images/studio-split.png)
+
 ### Reconstruct a reference
 
 Import an image or supporting document, write down what the reconstruction should preserve, and prepare a handoff for your coding agent. Adopt the returned native diagram and optional source, edit it, save the Studio project, then export R, Python, or editable PowerPoint. The handoff includes a receipt so Studio can detect when the project changed before adoption.

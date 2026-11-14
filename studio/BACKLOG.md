@@ -95,6 +95,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - The Studio CLI can set or clear the same reconstruction brief as the Compare editor. The CLI lifecycle test verifies a brief-only handoff, then a brief plus a reference, preserving CRLF text in the receipt. This lets a local agent prepare a fully described handoff without a desktop session.
 
+- Split mode now wraps long generated source lines without changing the source bytes. Hidden Electron measured the same 473 px available and scrollable widths for generated R and Python, compared with 781 px in the prior R view. Both languages still rebuilt the exact edited native graph. The README adds an actual hidden Electron capture of Split mode.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.

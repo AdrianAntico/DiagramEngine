@@ -10,7 +10,7 @@ const highlight = name => name === "r" ? StreamLanguage.define(r) : python();
 const sourceState = (doc, lang) => EditorState.create({
   doc,
   extensions: [
-    basicSetup, syntax.of(highlight(lang)),
+    basicSetup, syntax.of(highlight(lang)), EditorView.lineWrapping,
     EditorView.contentAttributes.of({"aria-label": "Diagram source", spellcheck: "false"}),
     EditorView.updateListener.of(update => {
       if (update.docChanged && !applying) {
@@ -79,7 +79,7 @@ function flushVisual() {
   });
 }
 function showOverrides(operations) {
-  byId("overrides").textContent = "Visual overrides ? " + operations.length;
+  byId("overrides").textContent = "Visual overrides (" + operations.length + ")";
   byId("operations").textContent = JSON.stringify(operations, null, 2);
   byId("override-list").replaceChildren(...operations.map((operation, index) => {
     const option = document.createElement("option");
