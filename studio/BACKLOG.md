@@ -79,6 +79,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - Studio locks the source and canvas while a build runs, then applies its exact project result before re-enabling edits and announcing completion. A delayed installed-Python source verified the locked and unlocked states and persisted source after same-file save/reopen in hidden Electron. The baseline left the workspace editable, and a first candidate lost the completion announcement to its separate project event. The final IPC response carries the result directly.
 
+- The same Studio profile now has a single desktop owner, protecting its shared recovery and Recent records. A short hidden Electron witness found that a second launch stayed open on the parent. It exited successfully without a second window or recovery prompt on the candidate, leaving the first draft and recovery bytes intact. The extended conflict witness also restored a separate copy after an external write and saved it without changing the newer original.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.

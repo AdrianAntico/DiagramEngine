@@ -27,6 +27,13 @@ const selectionResume = new WeakMap();
 const profile = process.env.DIAGRAMENGINE_STUDIO_PROFILE;
 const background = process.argv.includes("--studio-background");
 if (profile) app.setPath("userData", resolve(profile));
+// Recovery and recent projects belong to one desktop process per profile.
+if (!app.requestSingleInstanceLock({background})) app.exit(0);
+app.on("second-instance", (_event, _arguments, _directory, launch) => {
+  if (background || launch?.background || !window || window.isDestroyed()) return;
+  if (window.isMinimized()) window.restore();
+  window.focus();
+});
 const recoveryPath = () => join(app.getPath("userData"), "recovery.json");
 const recentPath = () => join(app.getPath("userData"), "recent.json");
 const recent = async () => readFile(recentPath(), "utf8").then(JSON.parse).catch(() => []);

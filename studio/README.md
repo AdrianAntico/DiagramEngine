@@ -9,7 +9,7 @@ Open **DiagramEngine Studio.exe** with the other files still beside it, or run
 The installer accepts a new destination directory and refuses to overwrite an
 existing one. The full runtime build bundles R, Python, the analytical owner
 packages, and native PowerPoint support. Visual editing and local Save/Open work
-with the application-only portable build.
+with the application-only portable build. One desktop process owns each Studio profile. Launching Studio again returns to the open window; use **Open** there to change projects.
 
 ## First project
 
