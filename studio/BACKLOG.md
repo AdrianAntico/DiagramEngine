@@ -45,6 +45,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - Verified a local Windows portable build and install from `e8e6074`. All 12 app files matched, and the installed executable initialized and validated a workspace in hidden Node mode. The first manual harness used the wrong installer script path and was corrected to the shipping wrapper's path. Bundled runtimes and clean-machine interactive acceptance remain open.
 - The board editor loads the existing plain paragraph and shows its alignment and size after the publication has been trusted. Installed TextEngine reads and style edits passed for R- and Python-authored boards, then reopened through Studio. The first verification caught an escaped interpolation in the shared helper and was rerun after correction.
 
+- Portable packaging copies the explicit set of 12 build files. A local package witness verified byte equality and exclusion of an incidental build scratch file. Inspection of the older runtime kit found that python-pptx only resolved from the workstation user site, while PlotEngine, TableEngine, and TextEngine were absent from its isolated Python. That kit is not a closed owner-runtime release.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.

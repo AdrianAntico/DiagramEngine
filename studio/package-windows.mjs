@@ -11,8 +11,9 @@ const electron = require("electron");
 const app = fileURLToPath(new URL("./", import.meta.url));
 const output = resolve(process.argv[2]);
 const distribution = join(app, "dist");
-for (const name of ["main.mjs", "cli.mjs", "index.html", "preload.cjs", "renderer.js",
-  "runtime.js", "style.css", "studio.css", "EDITOR-NOTICES.txt", "THIRD-PARTY-NOTICES.txt"]) {
+const appFiles = ["main.mjs", "cli.mjs", "runner.mjs", "project.mjs", "index.html", "preload.cjs",
+  "renderer.js", "runtime.js", "style.css", "studio.css", "EDITOR-NOTICES.txt", "THIRD-PARTY-NOTICES.txt"];
+for (const name of appFiles) {
   const info = await stat(join(distribution, name)).catch(error => {
     if (error.code === "ENOENT") return null;
     throw error;
@@ -42,7 +43,9 @@ try {
   await rename(join(portable, "electron.exe"), join(portable, "DiagramEngine Studio.exe"));
   const resources = join(portable, "resources", "app");
   await mkdir(resources);
-  await cp(distribution, join(resources, "dist"), {recursive: true});
+  const packagedDist = join(resources, "dist");
+  await mkdir(packagedDist);
+  for (const name of appFiles) await cp(join(distribution, name), join(packagedDist, name));
   await cp(join(app, "..", "LICENSE"), join(resources, "LICENSE"));
   await writeFile(join(resources, "package.json"), JSON.stringify({
     name: "diagramengine-studio", version: "0.1.0", main: "dist/main.mjs", type: "module",
