@@ -30,6 +30,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Verified changes
 
+- Switching between workspaces that share a diagram ID now opens the new snapshot on the existing canvas with clean undo and selection state. Matched headless Chrome verified the overwritten label on the parent and the retained copy label, signed zero, and one-ULP value on the successor. The unsaved-work prompt can save directly before leaving. A mock-dialog check covered keep editing, discard, cancelled Save As, stale save, and successful save. Native dialog acceptance is still pending.
+
 - PowerPoint export checks staged companions before publishing and identifies the exact occupied filename. The installed exporter produced two analytical decks and one diagram deck. A separate bounded witness exercised missing output and a late companion collision, and verified rollback preserved the competing file. A mock writer argument mismatch was corrected before that witness passed.
 
 - Source undo history is isolated when switching projects. A same-project refresh preserves source still in the edit queue. Headless Chrome with mock preload reproduced both failures on the parent and verified the fixes. The first browser harness supplied the wrong same-diagram identity and was corrected against the real workspace boundary.

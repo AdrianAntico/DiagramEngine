@@ -29,7 +29,7 @@ const language = byId("language");
 const mount = byId("diagram");
 let applying = false, importingDiagram = false, dirty = false, file = null, token = null;
 let lastSource = "", lastLanguage = "python", lastContext = "";
-let sourceEnding = "\n", boardPanels = [], activeDiagram;
+let sourceEnding = "\n", boardPanels = [], activeDiagram, activeRevision;
 let boardAssets = new Set(), boardManifest = null;
 let pending = Promise.resolve();
 const status = text => { byId("status").textContent = text; };
@@ -80,14 +80,15 @@ async function receive(state) {
   applying = true;
   try {
     const incoming = JSON.parse(state.diagram);
+    const sameWorkspace = file === state.file && token === state.token &&
+      incoming.id === activeDiagram && p.revision === activeRevision;
     if (!mount.diagramEngine) DiagramEngineRuntime.mount(mount, state.diagram);
-    else if (mount.diagramEngine.Save().id === incoming.id) {
+    else if (sameWorkspace && mount.diagramEngine.Save().id === incoming.id) {
       const {id, format, version, ...patch} = incoming;
       mount.diagramEngine.Update(patch);
     }
-    else mount.diagramEngine.Open(incoming);
+    else mount.diagramEngine.Open(state.diagram);
 
-    const sameWorkspace = file === state.file && token === state.token && incoming.id === activeDiagram;
     const sourceDraft = sameWorkspace &&
       (sourceText().replaceAll("\n", sourceEnding) !== lastSource || language.value !== lastLanguage);
     if (!sourceDraft) {
@@ -103,6 +104,7 @@ async function receive(state) {
     const contextDraft = sameWorkspace && context.value !== lastContext ? context.value : p.context;
     if (file !== state.file || incoming.id !== activeDiagram) byId("handoff-result").hidden = true;
     activeDiagram = incoming.id;
+    activeRevision = p.revision;
     setReferences(p.references, contextDraft);
     lastContext = p.context;
     if (boardSettings.open && editingBoard &&
@@ -433,6 +435,7 @@ window.studio.onSaved(saved => {
   const previous = file;
   file = saved.file;
   token = saved.token;
+  activeRevision = saved.revision;
   dirty = false;
   if (previous !== file) byId("handoff-result").hidden = true;
   byId("path").textContent = file;

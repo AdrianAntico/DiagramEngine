@@ -69,16 +69,18 @@ async function assign(path, loaded, {restore = false, broadcast = true} = {}) {
   await checkpoint();
   if (broadcast && !window.webContents.isLoadingMainFrame()) emit();
 }
-async function confirmDiscard() {
+async function confirmLeave() {
   if (!changed) return true;
   const answer = await dialog.showMessageBox(window, {
-    type: "warning", buttons: ["Keep editing", "Discard unsaved changes"], cancelId: 0,
-    message: "Unsaved Studio changes", detail: "Save before opening a different project to keep your edits.",
+    type: "warning", buttons: ["Keep editing", "Save changes", "Discard unsaved changes"],
+    defaultId: 1, cancelId: 0,
+    message: "Save changes to this Studio project?", detail: "You can keep editing, save this project, or leave without saving.",
   });
-  return answer.response === 1;
+  if (answer.response === 1) return saveProject();
+  return answer.response === 2;
 }
 async function openProject() {
-  if (!await confirmDiscard()) return;
+  if (!await confirmLeave()) return;
   const answer = await dialog.showOpenDialog(window, {properties: ["openFile"],
     filters: [{name: "Studio project", extensions: ["json", "destudio"]}]});
   if (!answer.canceled) await assign(answer.filePaths[0], await load(answer.filePaths[0]));
@@ -88,7 +90,7 @@ async function saveProject(forceDialog = false) {
   if (!path || forceDialog) {
     const answer = await dialog.showSaveDialog(window, {defaultPath: "studio.json",
       filters: [{name: "Studio project", extensions: ["json", "destudio"]}]});
-    if (answer.canceled) return;
+    if (answer.canceled) return false;
     path = answer.filePath;
   }
   const result = await save(path, current.value, path === file ? current.token : null);
@@ -97,6 +99,7 @@ async function saveProject(forceDialog = false) {
     file, token: current.token, revision: current.value.revision, recent: await recent(),
     operations: current.value.operations,
   });
+  return true;
 }
 async function exportDialog() {
   const answer = await dialog.showSaveDialog(window, {defaultPath: "diagram.json",
@@ -113,7 +116,7 @@ async function exportDialog() {
   return false;
 }
 const actions = {
-  new: async () => { if (await confirmDiscard()) await assign(null, {value: project(), token: null}); },
+  new: async () => { if (await confirmLeave()) await assign(null, {value: project(), token: null}); },
   open: openProject,
   save: () => saveProject(),
   saveAs: () => saveProject(true),
@@ -154,7 +157,7 @@ app.whenReady().then(async () => {
   request("state", response);
   request("close", async expected => {
     if (expected !== current.token) throw Error("Project changed before closing. Review the current version first.");
-    if (!await confirmDiscard()) return false;
+    if (!await confirmLeave()) return false;
     if (changed) await unlink(recoveryPath()).catch(error => { if (error.code !== "ENOENT") throw error; });
     closing = true;
     window.close();
@@ -416,7 +419,7 @@ app.whenReady().then(async () => {
   request("recent", recent);
   request("openRecent", async path => {
     if (!(await recent()).includes(path)) throw Error("Project is outside the recent list");
-    if (await confirmDiscard()) await assign(path, await load(path));
+    if (await confirmLeave()) await assign(path, await load(path));
   });
   request("importSource", async expected => {
     if (expected !== current.token) throw Error("Project changed before importing source.");
@@ -466,7 +469,12 @@ app.whenReady().then(async () => {
       emit();
       throw error;
     }
-    if (!await confirmDiscard()) { emit(); return false; }
+    try {
+      if (!await confirmLeave()) { emit(); return false; }
+    } catch (error) {
+      emit();
+      throw error;
+    }
     await assign(null, {value: {...value, title: value.base.title}, token: null}, {restore: true});
     return true;
   });
