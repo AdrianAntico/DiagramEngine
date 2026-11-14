@@ -346,6 +346,31 @@ def slide_representations(directory):
     print(json.dumps(result, ensure_ascii=True, allow_nan=False))
 
 
+def arrange(directory, key):
+    root = Path(directory)
+    settings = json.loads((root / "settings.json").read_text(encoding="utf-8"))
+    prior = Open(root / "prior.json")
+    panel = next((item for item in prior["components"] if item["id"] == key), None)
+    if panel is None:
+        raise ValueError("Choose an existing board component.")
+    native = prior["diagram"]
+    node = next(item for item in native["nodes"] if item["id"] == panel["node"])
+    if node["NodeParams"]["parent"] is not None:
+        raise ValueError("Use DiagramEngine to place a panel attached inside a group.")
+    if (type(settings) is not dict or set(settings) != {"x", "y", "width", "height"} or
+            any(type(settings[name]) not in (int, float) or not math.isfinite(settings[name])
+                for name in settings) or
+            not 0 <= settings["x"] <= 12000 or not 0 <= settings["y"] <= 12000 or
+            not 120 <= settings["width"] <= 4000 or not 100 <= settings["height"] <= 1600):
+        raise ValueError("Enter positions from 0 to 12,000 and positive panel dimensions.")
+    params = NodeParams(**{**node["NodeParams"], **settings})
+    updated = Update(native, target=node["id"], NodeParams=params)
+    value = Composition(updated, prior["components"], prior["bindings"], prior["options"])
+    meta = json.loads((root / "prior-files.json").read_text(encoding="utf-8"))
+    manifest = PreparePublication(value, root, files=meta["files"], evidence=meta["evidence"])
+    (root / "handoff.json").write_text(json.dumps(manifest, ensure_ascii=True), encoding="utf-8")
+
+
 if sys.argv[1] == "inspect":
     print(json.dumps(inspect_data(Path(sys.argv[2])), ensure_ascii=True))
 elif sys.argv[1] == "build":
@@ -356,6 +381,8 @@ elif sys.argv[1] == "table":
     build_table(sys.argv[2], sys.argv[3], sys.argv[4] == "replace")
 elif sys.argv[1] == "slides":
     slide_representations(sys.argv[2])
+elif sys.argv[1] == "arrange":
+    arrange(sys.argv[2], sys.argv[3])
 elif sys.argv[1] == "option":
     print(json.dumps(pe.PlotOption(pe.Open(sys.argv[2])), ensure_ascii=True, allow_nan=False))
 `;
@@ -460,6 +487,22 @@ export function buildTextPublication(publication, recipe, run, previous) {
   return buildPublication(publication, "text", recipe, run, previous);
 }
 
+export function arrangeBoardPanel(publication, id, geometry, run) {
+  if (!publication?.manifest.components.some(panel => panel.id === id))
+    throw Error("Choose an existing board component.");
+  return buildPublication(publication, "arrange", geometry, run, id);
+}
+
+export function boardPanelGeometry(publication, id) {
+  const panel = publication?.manifest.components.find(item => item.id === id);
+  if (!panel) throw Error("Choose an existing board component.");
+  const native = JSON.parse(nativePublication(publication));
+  const node = native.diagram.nodes.find(item => item.id === panel.node);
+  if (!node) throw Error("The component has no placement anchor.");
+  const {x, y, width, height, parent} = node.NodeParams;
+  return parent === null ? {x, y, width, height} : null;
+}
+
 async function buildPublication(publication, kind, recipe, run, previous, stage) {
   const work = await mkdtemp(join(tmpdir(), "studio-component-"));
   try {
@@ -471,7 +514,7 @@ async function buildPublication(publication, kind, recipe, run, previous, stage)
     if (publication) {
       await writeFile(join(work, "prior.json"), nativePublication(publication));
       const {manifest} = publication;
-      const replaced = new Set([".csv", ".json", ".html", ".py", ".R", "-authoring.json"].map(suffix => id + suffix));
+      const replaced = new Set(kind === "arrange" ? [] : [".csv", ".json", ".html", ".py", ".R", "-authoring.json"].map(suffix => id + suffix));
       const retained = [];
       for (const [index, {path}] of manifest.artifacts.entries()) {
         if (path === manifest.entry || path === manifest.native || replaced.has(path)) continue;

@@ -149,6 +149,17 @@
       <label id="board-column-align-field" hidden>Column alignment <select id="board-column-align"><option value="">Keep current</option><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
       <p id="board-paragraph-hint" hidden>To edit the paragraph here, include the matching TextEngine JSON in the board publication.</p>
     </fieldset>
+    <details id="board-placement" hidden>
+      <summary>Wide board placement</summary>
+      <p>Position this panel on the board. Narrow windows keep the stacked order.</p>
+      <div class="plot-design" id="board-geometry">
+        <label>X <input id="board-place-x" type="number" step="any" min="0" max="12000"></label>
+        <label>Y <input id="board-place-y" type="number" step="any" min="0" max="12000"></label>
+        <label>Width <input id="board-place-width" type="number" step="any" min="120" max="4000"></label>
+        <label>Height <input id="board-place-height" type="number" step="any" min="100" max="1600"></label>
+      </div>
+      <button id="board-place" type="button">Apply placement</button>
+    </details>
     <p id="board-progress" role="status"></p>
     <p id="board-problem" role="alert"></p>
     <div class="dialog-actions"><button type="button" id="board-open-plot" hidden>Edit in Plot Studio</button><button type="button" id="board-open-table" hidden>Edit in Table Studio</button><button type="button" id="board-open-text" hidden>Edit in Text Studio</button><button type="button" id="board-cancel">Cancel</button><button type="submit" id="board-apply" class="accent">Apply panel settings</button></div>

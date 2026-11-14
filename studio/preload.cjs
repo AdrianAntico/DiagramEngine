@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld("studio", {
   importPlotData: invoke("importPlotData"), inspectAuthoredPlot: invoke("inspectAuthoredPlot"), buildPlot: invoke("buildPlot"), inspectPlotOptions: invoke("inspectPlotOptions"), exportAuthoredPlot: invoke("exportAuthoredPlot"),
   inspectAuthoredTable: invoke("inspectAuthoredTable"), buildTable: invoke("buildTable"),
   inspectAuthoredText: invoke("inspectAuthoredText"), buildText: invoke("buildText"),
+  boardPanelGeometry: invoke("boardPanelGeometry"), placeBoardPanel: invoke("placeBoardPanel"),
   references: invoke("references"), referenceContext: invoke("referenceContext"), removeReference: invoke("removeReference"),
   textPanelParagraph: invoke("textPanelParagraph"), tablePanelColumns: invoke("tablePanelColumns"),
   updatePublication: invoke("updatePublication"), importPublication: invoke("importPublication"), viewPublication: invoke("viewPublication"), exportPublication: invoke("exportPublication"),

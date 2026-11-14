@@ -8,7 +8,7 @@ import {readFile, mkdir, rename, unlink} from "node:fs/promises";
 import {project, load, save, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {readPublication, servePublication} from "./analytical.mjs";
-import {authoredPlot, authoredText, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredPlot, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, isAuthoredComponent, readPlotOptions} from "./plot-authoring.mjs";
+import {arrangeBoardPanel, authoredPlot, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredPlot, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, isAuthoredComponent, readPlotOptions} from "./plot-authoring.mjs";
 import {readReference} from "./references.mjs";
 import {buildProject, requireBuildSource, exportPowerPoint, exportBoardPowerPoint, tablePanelColumns, textPanelParagraph, updateBoardPanel, runPlotAuthoring} from "./runner.mjs";
 
@@ -293,6 +293,29 @@ app.whenReady().then(async () => {
       throw Error("The board changed before reading the paragraph.");
     if (!trustedBoards.has(expectedBoard)) return null;
     return textPanelParagraph(publication, id);
+  });
+  request("boardPanelGeometry", (id, expected, expectedBoard) => {
+    if (expected !== current.token || boardIdentity(current.value.publication) !== expectedBoard)
+      throw Error("The project or board changed before reading placement.");
+    return boardPanelGeometry(current.value.publication, id);
+  });
+  request("placeBoardPanel", async (id, geometry, expected, expectedBoard) => {
+    const publication = current.value.publication;
+    if (expected !== current.token || boardIdentity(publication) !== expectedBoard)
+      throw Error("The project or board changed before applying placement.");
+    if (isDeepStrictEqual(geometry, boardPanelGeometry(publication, id))) return {unchanged: true};
+    const next = await arrangeBoardPanel(publication, id, geometry, runPlotAuthoring);
+    await retainEdit({...current.value, publication: next.publication});
+    if (trustedBoards.has(expectedBoard)) trustedBoards.add(boardIdentity(next.publication));
+    const viewer = analyticalWindow;
+    if (viewer && !viewer.isDestroyed()) {
+      try {
+        const payload = JSON.stringify([next.publication.manifest.components.find(panel => panel.id === id).node, geometry]);
+        await viewer.webContents.executeJavaScript(
+          "(([target,geometry])=>{const editor=document.querySelector('[data-de-composition] [data-de-mount]').diagramEngine; const node=editor.Save().nodes.find(n=>n.id===target); editor.Update({target,NodeParams:{...node.NodeParams,...geometry}})})(" + payload + ")");
+      } catch { viewer.close(); }
+    }
+    return {state: response()};
   });
   request("tablePanelColumns", async (id, expected) => {
     if (expected !== current.token) throw Error("Project changed before reading table columns.");

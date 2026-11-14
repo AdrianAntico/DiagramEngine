@@ -376,6 +376,9 @@ boardPanel.onchange = async () => {
   byId("board-open-plot").hidden = !authored || panel.kind !== "plot";
   byId("board-open-table").hidden = !authored || panel.kind !== "table";
   byId("board-open-text").hidden = !authored || panel.kind !== "text";
+  boardPlacement.open = false;
+  boardPlacement.hidden = false;
+  boardPlace.disabled = true;
   boardTitle.value = panel.title;
   boardHeight.value = panel.height;
   const hasArchive = boardAssets.has(panel.source?.replace(/\.html$/, ".json"));
@@ -434,6 +437,49 @@ boardPanel.onchange = async () => {
     boardProblem.textContent = error.message;
   }
 };
+const boardPlacement = byId("board-placement"), boardPlace = byId("board-place");
+const geometryInputs = Object.fromEntries(["x", "y", "width", "height"].map(key => [key, byId("board-place-" + key)]));
+boardPlacement.ontoggle = async () => {
+  if (!boardPlacement.open || !editingBoard || editingBoard.stale) return;
+  const position = boardPanel.value, snapshot = editingBoard;
+  boardPlace.disabled = true;
+  for (const input of Object.values(geometryInputs)) input.value = "";
+  try {
+    const g = await window.studio.boardPanelGeometry(position, snapshot.token, snapshot.artifacts);
+    if (!boardPlacement.open || position !== boardPanel.value || snapshot !== editingBoard || snapshot.stale) return;
+    for (const [key, input] of Object.entries(geometryInputs)) input.value = g ? g[key] : "";
+    if (g) boardPlace.disabled = false;
+    else boardProblem.textContent = "Use DiagramEngine to move a panel placed inside a group.";
+  } catch (error) { boardProblem.textContent = error.message; }
+};
+boardPlace.onclick = async () => {
+  if (boardEditPending || editingBoard.stale) return;
+  const inputs = Object.values(geometryInputs);
+  if (inputs.some(input => !input.value || !input.checkValidity())) {
+    boardProblem.textContent = "Enter a valid position and dimension for each field.";
+    return;
+  }
+  boardEditPending = true;
+  const snapshot = editingBoard;
+  const geometry = Object.fromEntries(Object.entries(geometryInputs).map(([key, input]) => [key, input.valueAsNumber]));
+  const locked = [boardPlace, boardApply, boardCancel, byId("board-inputs"), ...inputs];
+  for (const control of locked) control.disabled = true;
+  boardProblem.textContent = "";
+  byId("board-progress").textContent = "Applying panel placementâ€¦";
+  try {
+    await pending;
+    const result = await window.studio.placeBoardPanel(boardPanel.value, geometry, snapshot.token, snapshot.artifacts);
+    boardSettings.close();
+    if (result.state) await receive(result.state);
+    status(result.unchanged ? "Panel placement is unchanged." : "Panel placed. Save to keep the layout.");
+  } catch (error) { boardProblem.textContent = error.message; }
+  finally {
+    for (const control of locked) control.disabled = false;
+    boardApply.disabled = boardPlace.disabled = snapshot.stale;
+    boardEditPending = false;
+    byId("board-progress").textContent = "";
+  }
+};
 byId("edit-publication").onclick = () => {
   boardPanel.replaceChildren(...boardPanels.map(panel => new Option(panel.title + " (" + panel.owner + ")", panel.id)));
   editingBoard = {token, manifest: JSON.stringify(boardManifest),
@@ -452,6 +498,7 @@ byId("board-edit-form").onsubmit = async event => {
   if (boardEditPending || editingBoard.stale) return;
   boardEditPending = true;
   const inputs = byId("board-inputs");
+  boardPlacement.inert = true;
   inputs.disabled = boardApply.disabled = boardCancel.disabled = true;
   boardProblem.textContent = "";
   const snapshot = editingBoard;
@@ -488,7 +535,7 @@ byId("board-edit-form").onsubmit = async event => {
       Object.keys(textEdit).length ? textEdit : tableEdit;
     const args = [boardPanel.value, boardTitle.value, boardHeight.valueAsNumber, ownerEdit, snapshot.token, snapshot.artifacts];
     boardApply.setAttribute("aria-busy", "true");
-    byId("board-progress").textContent = "Applying panel settingsâ€¦";
+    byId("board-progress").textContent = "Applying panel settingsÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦";
     const result = await window.studio.updatePublication(...args);
     if (result.cancelled) return;
     boardSettings.close();
@@ -502,6 +549,7 @@ byId("board-edit-form").onsubmit = async event => {
     boardEditPending = false;
     boardApply.removeAttribute("aria-busy");
     byId("board-progress").textContent = "";
+    boardPlacement.inert = false;
     inputs.disabled = boardCancel.disabled = false;
     boardApply.disabled = snapshot.stale;
   }

@@ -2,7 +2,7 @@
 
 Studio is the Windows workspace for DiagramEngine. Edit a diagram visually, work in R or Python, or keep both in **Split**. Save the source, native diagram, references, and compatible visual overrides together. Export editable PowerPoint from the same project.
 
-[First project](#first-project) · [Reference reconstruction](#reconstruct-from-a-reference) · [Analytical boards](#open-an-analytical-board) · [Workspace and agent CLI](#workspace-and-agent-cli) · [Build and install](#build-the-portable-folder) · [Acceptance](ACCEPTANCE.md)
+[First project](#first-project) Â· [Reference reconstruction](#reconstruct-from-a-reference) Â· [Analytical boards](#open-an-analytical-board) Â· [Workspace and agent CLI](#workspace-and-agent-cli) Â· [Build and install](#build-the-portable-folder) Â· [Acceptance](ACCEPTANCE.md)
 
 Open **DiagramEngine Studio.exe** with the other files still beside it, or run
 `install-studio.cmd` for an unsigned per-user installation under LocalAppData.
@@ -182,6 +182,17 @@ snapshot when an owner artifact changes outside Studio. With the viewer open, St
 refreshes the edited panel and preserves the other frames and linked selection.
 If the viewer needs to reopen, Studio can resume the linked selection in this session.
 Filters independently set inside the edited panel can reset when that panel reloads.
+
+### Place panels
+
+In **Edit board**, choose **Wide board placement** to position and size a
+top-level panel with explicit X, Y, width, and height. The owner chart, table, or
+text stays mounted while the native diagram anchor changes. At narrow widths,
+the board still uses its stacked order and the separate stacked-height setting.
+
+The CLI offers `board-position WORKSPACE PANEL_ID` and
+`board-place WORKSPACE PANEL_ID GEOMETRY_JSON`. Supply `x`, `y`, `width`, and
+`height`. Save after using the visual placement controls.
 
 ### Editable PowerPoint from Studio-authored components
 
