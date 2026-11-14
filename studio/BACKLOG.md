@@ -89,6 +89,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - Analytical table fields now follow the native column type and linked key. The linked column exposes width and alignment while preventing changes that would break selection. Numeric formatting stays available on eligible columns, including zero decimal places. Hidden Electron reproduced the misleading enabled inputs and verified the correction. Installed TableEngine Open confirmed exact values, types and order. The readback was corrected to allow absent authored style and include TableEngine's own column identity property.
 
+- Studio now treats an invalid Recent cache as an empty list and admits only nonempty string paths. A hidden startup with a valid project and an old-shaped JSON object previously reported an Open failure. The corrected run opened the project without a spurious alert and rewrote a valid Recent list.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.

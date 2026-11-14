@@ -36,7 +36,10 @@ app.on("second-instance", (_event, _arguments, _directory, launch) => {
 });
 const recoveryPath = () => join(app.getPath("userData"), "recovery.json");
 const recentPath = () => join(app.getPath("userData"), "recent.json");
-const recent = async () => readFile(recentPath(), "utf8").then(JSON.parse).catch(() => []);
+const recent = async () => {
+  const paths = await readFile(recentPath(), "utf8").then(JSON.parse).catch(() => []);
+  return Array.isArray(paths) ? paths.filter(path => typeof path === "string" && path).slice(0, 8) : [];
+};
 const response = () => ({file, token: current.token, project: stringifyData({...current.value, publication: current.value.publication?.manifest ?? null}), diagram: stringifyData(effective(current.value)), dirty: changed});
 function emit() { window.webContents.send("studio:project", response()); }
 async function checkpoint() {
