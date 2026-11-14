@@ -67,6 +67,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - Verified live owner refresh in hidden Electron for R as well as Python. The untouched frames kept their documents, selection stayed on `validate`, and the reopened R archive retained grid top 104 through PlotEngine Open.
 - The Windows packager now verifies the complete interpreter and owner package set before copying a supplied runtime. The old incomplete runtime was refused and left no output. The assembled runtime passed, and packaging produced a new portable directory.
 
+- Board fields and the panel picker stay locked while an owner edit is running. A hidden Electron run confirmed that both controls were disabled during a real chart update, then verified reload, selection and persistence. The initial witness clicked View before startup enabled it. The corrected witness waits for readiness.
+
 ## Next in priority order
 
 1. Continue analytical editing with focused viewer-state preservation. Common PlotEngine, TableEngine and TextEngine edits now round-trip for both board authoring languages. Retain linked observation selection across owner refresh when supported. The installed TableEngine column API has no general visibility setting.

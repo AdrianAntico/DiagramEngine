@@ -89,3 +89,5 @@ main[data-mode=reference] #code-pane { display:none; }
 
 #workspace-alert { font-weight:600; }
 .workspace-feedback { min-width:0; overflow-wrap:anywhere; }
+
+#board-inputs { display:grid; gap:14px; min-width:0; padding:0; margin:0; border:0; }

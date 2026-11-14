@@ -50,34 +50,36 @@
 <dialog id="board-settings" aria-labelledby="board-title">
   <form id="board-edit-form">
     <h2 id="board-title">Analytical board</h2>
-    <label>Panel <select id="board-panel"></select></label>
-    <label>Title <input id="board-panel-title" maxlength="200" required></label>
-    <label>Stacked height (px) <input id="board-panel-height" type="number" min="100" max="1600" required></label>
-    <fieldset id="board-text-fields" hidden>
-      <legend>Plain paragraph</legend>
-      <label>Paragraph text <input id="board-paragraph" maxlength="10000" placeholder="Keep current"></label>
-      <label>Alignment <select id="board-text-align"><option value="">Keep current</option><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option><option value="justify">Justify</option></select></label>
-      <label>Font size (px) <input id="board-text-size" type="number" min="8" max="96" step="1" placeholder="Keep current"></label>
+    <fieldset id="board-inputs" aria-label="Panel settings">
+      <label>Panel <select id="board-panel"></select></label>
+      <label>Title <input id="board-panel-title" maxlength="200" required></label>
+      <label>Stacked height (px) <input id="board-panel-height" type="number" min="100" max="1600" required></label>
+      <fieldset id="board-text-fields" hidden>
+        <legend>Plain paragraph</legend>
+        <label>Paragraph text <input id="board-paragraph" maxlength="10000" placeholder="Keep current"></label>
+        <label>Alignment <select id="board-text-align"><option value="">Keep current</option><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option><option value="justify">Justify</option></select></label>
+        <label>Font size (px) <input id="board-text-size" type="number" min="8" max="96" step="1" placeholder="Keep current"></label>
+      </fieldset>
+      <fieldset id="board-chart-fields" hidden>
+        <legend>Chart settings</legend>
+        <label>Theme <select id="board-chart-theme"><option value="">Keep current</option><option value="studio">Studio</option><option value="nocturne">Nocturne</option><option value="aurora">Aurora</option><option value="editorial">Editorial</option><option value="copper">Copper</option><option value="ink">Ink</option></select></label>
+        <label>Chart title <input id="board-chart-title" maxlength="200" placeholder="Keep current"></label>
+        <label>Chart title visibility <select id="board-chart-title-visibility"><option value="">Keep current</option><option value="show">Show</option><option value="hide">Hide</option></select></label>
+        <label>Space above plot (px) <input id="board-chart-grid-top" type="number" min="0" max="240" step="1" placeholder="Keep current" aria-describedby="board-chart-grid-top-hint"></label>
+        <small id="board-chart-grid-top-hint">For a chart with one Cartesian grid. Increase this when the chart heading overlaps the plot.</small>
+        <label>X-axis label <input id="board-x-axis-label" maxlength="200" placeholder="Keep current"></label>
+        <label>Y-axis label <input id="board-y-axis-label" maxlength="200" placeholder="Keep current"></label>
+        <label>Series color <input id="board-series-color" type="text" pattern="#[0-9A-Fa-f]{6}" maxlength="7" placeholder="#267E9B" aria-describedby="board-series-color-hint"></label>
+        <small id="board-series-color-hint">Optional for a single bar, line, area, or scatter series. On areas, this changes the outline.</small>
+        <label>Legend <select id="board-legend"><option value="">Keep current</option><option value="show">Show</option><option value="hide">Hide</option></select></label>
+      </fieldset>
+      <label id="board-column-field" hidden>Existing column name <select id="board-column"><option value="">Choose a column</option></select></label>
+      <label id="board-header-field" hidden>New column label <input id="board-header" maxlength="200"></label>
+      <label id="board-digits-field" hidden>Decimal places <input id="board-digits" type="number" min="0" max="12" step="1" placeholder="Keep current"></label>
+      <label id="board-column-width-field" hidden>Column width (px) <input id="board-column-width" type="number" min="48" max="1200" step="1" placeholder="Keep current"></label>
+      <label id="board-column-align-field" hidden>Column alignment <select id="board-column-align"><option value="">Keep current</option><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
+      <p id="board-paragraph-hint" hidden>To edit the paragraph here, include the matching TextEngine JSON in the board publication.</p>
     </fieldset>
-    <fieldset id="board-chart-fields" hidden>
-      <legend>Chart settings</legend>
-      <label>Theme <select id="board-chart-theme"><option value="">Keep current</option><option value="studio">Studio</option><option value="nocturne">Nocturne</option><option value="aurora">Aurora</option><option value="editorial">Editorial</option><option value="copper">Copper</option><option value="ink">Ink</option></select></label>
-      <label>Chart title <input id="board-chart-title" maxlength="200" placeholder="Keep current"></label>
-      <label>Chart title visibility <select id="board-chart-title-visibility"><option value="">Keep current</option><option value="show">Show</option><option value="hide">Hide</option></select></label>
-      <label>Space above plot (px) <input id="board-chart-grid-top" type="number" min="0" max="240" step="1" placeholder="Keep current" aria-describedby="board-chart-grid-top-hint"></label>
-      <small id="board-chart-grid-top-hint">For a chart with one Cartesian grid. Increase this when the chart heading overlaps the plot.</small>
-      <label>X-axis label <input id="board-x-axis-label" maxlength="200" placeholder="Keep current"></label>
-      <label>Y-axis label <input id="board-y-axis-label" maxlength="200" placeholder="Keep current"></label>
-      <label>Series color <input id="board-series-color" type="text" pattern="#[0-9A-Fa-f]{6}" maxlength="7" placeholder="#267E9B" aria-describedby="board-series-color-hint"></label>
-      <small id="board-series-color-hint">Optional for a single bar, line, area, or scatter series. On areas, this changes the outline.</small>
-      <label>Legend <select id="board-legend"><option value="">Keep current</option><option value="show">Show</option><option value="hide">Hide</option></select></label>
-    </fieldset>
-    <label id="board-column-field" hidden>Existing column name <select id="board-column"><option value="">Choose a column</option></select></label>
-    <label id="board-header-field" hidden>New column label <input id="board-header" maxlength="200"></label>
-    <label id="board-digits-field" hidden>Decimal places <input id="board-digits" type="number" min="0" max="12" step="1" placeholder="Keep current"></label>
-    <label id="board-column-width-field" hidden>Column width (px) <input id="board-column-width" type="number" min="48" max="1200" step="1" placeholder="Keep current"></label>
-    <label id="board-column-align-field" hidden>Column alignment <select id="board-column-align"><option value="">Keep current</option><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
-    <p id="board-paragraph-hint" hidden>To edit the paragraph here, include the matching TextEngine JSON in the board publication.</p>
     <p id="board-progress" role="status"></p>
     <p id="board-problem" role="alert"></p>
     <div class="dialog-actions"><button type="button" id="board-cancel">Cancel</button><button type="submit" id="board-apply" class="accent">Apply panel settings</button></div>

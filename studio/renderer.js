@@ -420,7 +420,8 @@ byId("board-edit-form").onsubmit = async event => {
   event.preventDefault();
   if (boardEditPending || editingBoard.stale) return;
   boardEditPending = true;
-  boardApply.disabled = boardCancel.disabled = true;
+  const inputs = byId("board-inputs");
+  inputs.disabled = boardApply.disabled = boardCancel.disabled = true;
   boardProblem.textContent = "";
   const snapshot = editingBoard;
   try {
@@ -469,7 +470,7 @@ byId("board-edit-form").onsubmit = async event => {
     boardEditPending = false;
     boardApply.removeAttribute("aria-busy");
     byId("board-progress").textContent = "";
-    boardCancel.disabled = false;
+    inputs.disabled = boardCancel.disabled = false;
     boardApply.disabled = snapshot.stale;
   }
 };
