@@ -2,13 +2,14 @@ import {resolve, dirname} from "node:path";
 import {readFile, writeFile} from "node:fs/promises";
 import {project, load, save, effective, exportProject, makeOperations, check, stringifyData, workspaceFile} from "./project.mjs";
 import {writeHandoff, adoptResult} from "./handoff.mjs";
+import {readPublication} from "./analytical.mjs";
 import {readReference} from "./references.mjs";
 import {buildProject, exportPowerPoint} from "./runner.mjs";
 
 async function main() {
   const [command, location, arg, option, extra] = process.argv.slice(2);
-  if (!location || !["init", "inspect", "validate", "source", "reference", "handoff", "adopt", "set-label", "build", "export", "pack", "unpack"].includes(command)) {
-    throw Error("Usage: studio init|inspect|validate|source|reference|handoff|adopt|set-label|build|export|pack|unpack WORKSPACE [ARG]");
+  if (!location || !["init", "inspect", "validate", "source", "reference", "publication", "handoff", "adopt", "set-label", "build", "export", "pack", "unpack"].includes(command)) {
+    throw Error("Usage: studio init|inspect|validate|source|reference|publication|handoff|adopt|set-label|build|export|pack|unpack WORKSPACE [ARG]");
   }
   const path = workspaceFile(location);
   if (command === "init") {
@@ -35,6 +36,9 @@ async function main() {
   } else if (command === "reference") {
     const reference = await readReference(resolve(arg));
     await save(path, {...value, references: [...value.references, reference]}, token);
+  } else if (command === "publication") {
+    if (!arg) throw Error("Provide a publication manifest");
+    await save(path, {...value, publication: await readPublication(resolve(arg))}, token);
   } else if (command === "handoff") {
     if (!arg) throw Error("Provide a new handoff directory");
     await writeHandoff(value, resolve(arg));
@@ -50,7 +54,10 @@ async function main() {
     await save(path, {...value, operations: makeOperations(value.base, document)}, token);
   } else if (command === "build") {
     if (arg !== "--trust-source") throw Error("Build executes local code with your permissions. Pass --trust-source explicitly.");
-    await save(path, await buildProject(value, dirname(path), option), token);
+    if (option?.startsWith("--viewport=") && !["--viewport=visual", "--viewport=source"].includes(option))
+      throw Error("Choose --viewport=visual or --viewport=source");
+    await save(path, await buildProject(value, dirname(path), option?.startsWith("--viewport=") ? undefined : option,
+      option === "--viewport=visual" ? () => "visual" : option === "--viewport=source" ? () => "source" : undefined), token);
   } else if (command === "export") {
     if (!arg || !option) throw Error("Provide an output path and export format");
     if (option === "pptx") await exportPowerPoint(value, resolve(arg));

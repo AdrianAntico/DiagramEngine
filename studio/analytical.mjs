@@ -1,0 +1,115 @@
+import {createHash, randomBytes} from "node:crypto";
+import {createServer} from "node:http";
+import {open, realpath} from "node:fs/promises";
+import {dirname, extname, join, resolve} from "node:path";
+
+const limit = 32 * 1024 * 1024;
+const relativeFile = /^(?:[A-Za-z0-9_-]+(?:[.][A-Za-z0-9_-]+)*\/)*[A-Za-z0-9_-]+(?:[.][A-Za-z0-9_-]+)*$/;
+const types = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript",
+  ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpeg": "image/jpeg",
+  ".jpg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".woff": "font/woff", ".woff2": "font/woff2"};
+const hash = bytes => createHash("sha256").update(bytes).digest("hex");
+const ensure = (ok, message) => { if (!ok) throw Error(message); };
+
+export function checkPublication(value) {
+  const {manifest, assets} = value ?? {};
+  ensure(manifest?.contract === "DiagramEnginePublication" && manifest.version === 1 &&
+    manifest.mode === "reader" && manifest.browser_policy === "trusted-separate-origin" &&
+    manifest.entry === "composition-reader.html" && manifest.native === "composition-native.json" &&
+    Array.isArray(manifest.artifacts) && manifest.artifacts.length <= 256 &&
+    Array.isArray(assets) && assets.length === manifest.artifacts.length, "Invalid analytical publication");
+  const names = new Set();
+  let total = 0;
+  for (const [index, item] of manifest.artifacts.entries()) {
+    ensure(typeof item?.path === "string" && relativeFile.test(item.path) &&
+      !names.has(item.path.toLowerCase()) && Number.isSafeInteger(item.bytes) && item.bytes >= 0 &&
+      /^[a-f0-9]{64}$/.test(item.sha256), "Invalid analytical artifact entry");
+    names.add(item.path.toLowerCase());
+    total += item.bytes;
+    ensure(total <= limit, "Analytical publication exceeds 32 MiB");
+    const asset = assets[index];
+    ensure(typeof asset === "string" && asset.length === 4 * Math.ceil(item.bytes / 3),
+      "Analytical artifact is missing or has a different size: " + item.path);
+    const bytes = Buffer.from(asset, "base64");
+    ensure(bytes.length === item.bytes && hash(bytes) === item.sha256, "Analytical artifact differs: " + item.path);
+  }
+  ensure(manifest.artifacts.some(item => item.path === manifest.entry) &&
+    manifest.artifacts.some(item => item.path === manifest.native), "Missing analytical publication files");
+  return value;
+}
+
+async function boundedRead(path, max, expected) {
+  const file = await open(path, "r");
+  try {
+    const stat = await file.stat();
+    ensure(stat.isFile() && stat.size <= max && (expected === undefined || stat.size === expected),
+      "Invalid analytical file size: " + path);
+    const bytes = Buffer.alloc(stat.size + 1);
+    let offset = 0;
+    while (offset < bytes.length) {
+      const {bytesRead} = await file.read(bytes, offset, bytes.length - offset, offset);
+      if (!bytesRead) break;
+      offset += bytesRead;
+    }
+    ensure(offset === stat.size, "Analytical file changed during import: " + path);
+    return bytes.subarray(0, offset);
+  } finally {
+    await file.close();
+  }
+}
+
+export function nativePublication(value) {
+  const {manifest, assets} = value;
+  return Buffer.from(assets[manifest.artifacts.findIndex(item => item.path === manifest.native)], "base64");
+}
+
+export async function readPublication(file) {
+  const manifest = JSON.parse((await boundedRead(file, 1024 * 1024)).toString("utf8"));
+  const root = await realpath(dirname(resolve(file)));
+  ensure(Array.isArray(manifest?.artifacts) && manifest.artifacts.length <= 256, "Invalid analytical artifact list");
+  let remaining = limit;
+  const assets = [];
+  for (const item of manifest.artifacts) {
+    ensure(typeof item?.path === "string" && relativeFile.test(item.path) &&
+      Number.isSafeInteger(item.bytes) && item.bytes >= 0 && item.bytes <= remaining, "Invalid analytical artifact");
+    const path = join(root, ...item.path.split("/"));
+    ensure(await realpath(path) === path, "Analytical artifacts must be ordinary files inside the publication directory");
+    assets.push((await boundedRead(path, remaining, item.bytes)).toString("base64"));
+    remaining -= item.bytes;
+  }
+  return checkPublication({manifest, assets});
+}
+
+export async function servePublication(value) {
+  const {manifest, assets} = checkPublication(value);
+  const prefix = "/" + randomBytes(24).toString("hex");
+  const files = new Map(manifest.artifacts.map(({path}, index) => [prefix + "/" + path, Buffer.from(assets[index], "base64")]));
+  const server = createServer((request, response) => {
+    const path = request.url;
+    if (request.headers.host !== new URL(origin).host || !["GET", "HEAD"].includes(request.method)) {
+      response.writeHead(404).end();
+      return;
+    }
+    if (!path.endsWith("/") && !files.has(path) && files.has(path + "/index.html")) {
+      response.writeHead(308, {Location: path + "/"}).end();
+      return;
+    }
+    const name = path.endsWith("/") ? path + "index.html" : path;
+    const bytes = files.get(name);
+    if (!bytes) {
+      response.writeHead(404).end();
+      return;
+    }
+    response.writeHead(200, {"Content-Type": types[extname(name)] || "application/octet-stream",
+      "Content-Length": bytes.length, "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store",
+      "Cross-Origin-Resource-Policy": "same-origin", "Referrer-Policy": "no-referrer",
+      "Content-Security-Policy": "default-src 'self' data: blob:; connect-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; object-src 'none'; form-action 'none'"});
+    response.end(request.method === "HEAD" ? undefined : bytes);
+  });
+  await new Promise((ready, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", ready);
+  });
+  const origin = "http://127.0.0.1:" + server.address().port;
+  return {origin, entry: origin + prefix + "/" + manifest.entry, close: () => {server.close(); server.closeAllConnections();}};
+}

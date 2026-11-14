@@ -81,6 +81,7 @@ async function receive(state) {
     editor.dispatch({effects: syntax.reconfigure(highlight(p.language))});
     if (file !== state.file) byId("handoff-location").hidden = true;
     setReferences(p.references, p.context);
+    byId("view-publication").disabled = byId("export-publication").disabled = !p.publication;
     file = state.file;
     token = state.token;
     dirty = state.dirty;
@@ -196,6 +197,22 @@ for (const task of ["handoff", "adopt"]) byId(task).onclick = async () => {
       location.hidden = false;
       status("Handoff ready. Open its folder in your coding agent.");
     } else if (result) status("Reconstruction adopted. Save to update the workspace.");
+  } catch (error) { diagnostic(error); }
+};
+byId("import-publication").onclick = async () => {
+  try {
+    await flushSource();
+    await pending;
+    await window.studio.importPublication(token);
+  } catch (error) { diagnostic(error); }
+};
+byId("view-publication").onclick = async () => {
+  try { await window.studio.viewPublication(); }
+  catch (error) { diagnostic(error); }
+};
+byId("export-publication").onclick = async () => {
+  try {
+    if (await window.studio.exportPublication()) status("Editable analytical slides exported.");
   } catch (error) { diagnostic(error); }
 };
 const theme = byId("theme");

@@ -8,7 +8,7 @@ Studio uses DiagramEngine?s native model and React Flow editor. A Windows portab
 2. Save as `studio.json` in a workspace directory. Use Save As to keep a separate copy.
 3. Switch to **Code** or **Split**. Select R or Python, then use **Generate from diagram** or enter source that assigns its result to `diagram`.
 4. Choose **Build diagram**. The first execution of a given source version in that workspace prompts for approval. The project runs with your operating-system permissions. Treat the source and all its imports as trusted code.
-5. Make another visual edit and save. Open **Visual overrides** to inspect or remove changes. A rebuild applies the same operations to the new source result. Studio reports a conflict when the source and visual editor independently change the same field.
+5. Make another visual edit and save. Open **Visual overrides** to inspect or remove changes. A rebuild applies the same operations to the new source result. Studio reports a conflict when the source and visual editor independently change the same field. When only the canvas view conflicts, choose which view to keep or cancel. The CLI accepts `--viewport=visual` or `--viewport=source` after `--trust-source` for that case.
 
 The optional runtime directory can supply relocatable Python and R with DiagramEngine and their dependencies already installed. Pass it as the second argument to package-windows.mjs. Code builds use DiagramEngine in the selected interpreter. Set `DIAGRAMENGINE_PYTHON` or `DIAGRAMENGINE_RSCRIPT` before launching Studio to choose an executable. Without an override, Studio uses `python` or `Rscript` from PATH. The editable PowerPoint command uses the installed Python exporter. These interpreter integrations are separate from the portable editor.
 
@@ -33,6 +33,16 @@ studio-cli reference WORKSPACE architecture.png
 studio-cli handoff WORKSPACE NEW_OUTPUT_DIRECTORY
 studio-cli adopt WORKSPACE native.json authored.py python
 ```
+
+## Open an analytical board
+
+Build an owner-backed board using the [R or Python analytical examples](../docs/ANALYTICAL-COMPOSITION.md).
+Use `PreparePublication()` to stage the reader and owner assets, including companion files, and
+save its returned manifest as JSON in that directory. In Studio, choose **Import board** and
+select the manifest. **View board** opens a separate window with the existing selection and
+filtering behavior. The validated files travel with the Studio project and its portable archive.
+Only import trusted publications. Owner updates can be prepared and imported as a new snapshot.
+The project records the imported snapshot, while temporary viewer interactions stay in that session.
 
 ## Workspace and agent CLI
 
@@ -72,4 +82,4 @@ The desktop renderer runs in Electron's sandbox with context isolation and no No
 
 ## Current scope
 
-The CodeMirror editor provides Python and R highlighting, line numbers, search, bracket matching, and indentation. Build diagnostics appear in the status area. Linked analytical components, a component palette, and combined analytical PowerPoint export remain available through the DiagramEngine packages outside Studio. The portable build is an unsigned directory distribution. A signed installer, a clean-machine deployment check, independent reconstruction, and screen-reader acceptance are pending. External analytical assets and dependencies still travel separately.
+The CodeMirror editor provides Python and R highlighting, line numbers, search, bracket matching, and indentation. Build diagnostics appear in the status area. Use **Export board slides** with a JSON array of the explicit editable slide representations produced by the DiagramEngine package. The exporter uses the imported native composition and the existing Office writer. The main **Export** action exports the editable diagram independently. The portable build is an unsigned directory distribution. A signed installer, a clean-machine deployment check, independent reconstruction, and screen-reader acceptance are pending. External analytical assets and dependencies still travel separately.

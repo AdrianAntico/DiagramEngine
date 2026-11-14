@@ -1,17 +1,19 @@
-import {app, BrowserWindow, dialog, ipcMain, Menu} from "electron";
+import {app, BrowserWindow, dialog, ipcMain, Menu, session} from "electron";
 import {join, dirname, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
-import {createHash} from "node:crypto";
+import {createHash, randomUUID} from "node:crypto";
 import {watch} from "node:fs";
 import {readFile, mkdir, unlink} from "node:fs/promises";
 import {project, load, save, effective, exportProject, check, makeOperations, parseData, stringifyData, atomicFile} from "./project.mjs";
 import {writeHandoff, adoptResult} from "./handoff.mjs";
+import {readPublication, servePublication} from "./analytical.mjs";
 import {readReference} from "./references.mjs";
-import {buildProject, exportPowerPoint} from "./runner.mjs";
+import {buildProject, exportPowerPoint, exportBoardPowerPoint} from "./runner.mjs";
 
 const directory = dirname(fileURLToPath(import.meta.url));
 let window, file, current, subscription, timer, changed = false, closing = false;
 let serial = Promise.resolve();
+let analyticalWindow;
 function enqueue(action) {
   const next = serial.then(action);
   serial = next.catch(() => {});
@@ -23,7 +25,7 @@ if (profile) app.setPath("userData", resolve(profile));
 const recoveryPath = () => join(app.getPath("userData"), "recovery.json");
 const recentPath = () => join(app.getPath("userData"), "recent.json");
 const recent = async () => readFile(recentPath(), "utf8").then(JSON.parse).catch(() => []);
-const response = () => ({file, token: current.token, project: stringifyData(current.value), diagram: stringifyData(effective(current.value)), dirty: changed});
+const response = () => ({file, token: current.token, project: stringifyData({...current.value, publication: current.value.publication?.manifest ?? null}), diagram: stringifyData(effective(current.value)), dirty: changed});
 function emit() { window.webContents.send("studio:project", response()); }
 function validated(raw) {
   if (typeof raw !== "string" || raw.length > 64 * 1024 * 1024) throw Error("Invalid or oversized Studio request");
@@ -35,6 +37,7 @@ async function checkpoint() {
   else await unlink(recoveryPath()).catch(error => { if (error.code !== "ENOENT") throw error; });
 }
 async function assign(path, loaded) {
+  if (path !== file || loaded.value.publication !== current.value.publication) analyticalWindow?.close();
   file = path;
   current = loaded;
   changed = false;
@@ -191,6 +194,61 @@ app.whenReady().then(async () => {
     emit();
     return true;
   });
+  request("importPublication", async expected => {
+    if (expected !== current.token) throw Error("Project changed before importing the analytical board");
+    const result = await dialog.showOpenDialog(window, {
+      title: "Choose a DiagramEngine publication manifest", properties: ["openFile"],
+      filters: [{name: "Publication manifest", extensions: ["json"]}],
+    });
+    if (result.canceled) return;
+    const publication = await readPublication(result.filePaths[0]);
+    const confirmation = await dialog.showMessageBox(window, {
+      type: "warning", buttons: ["Cancel", "Import trusted board"], cancelId: 0, defaultId: 0,
+      message: "Import this analytical publication?",
+      detail: "The publication contains executable HTML from its author. Only open analytical boards you trust. Studio verifies and stores the listed files with the project.",
+    });
+    if (confirmation.response !== 1) return;
+    analyticalWindow?.close();
+    current.value = {...current.value, publication};
+    changed = true;
+    await checkpoint();
+    emit();
+  });
+  request("exportPublication", async () => {
+    const selected = await dialog.showOpenDialog(window, {
+      title: "Choose editable slide representations", properties: ["openFile"],
+      filters: [{name: "Slide representations", extensions: ["json"]}],
+    });
+    if (selected.canceled) return false;
+    const output = await dialog.showSaveDialog(window, {
+      title: "Export editable analytical slides", defaultPath: "analytical.pptx",
+      filters: [{name: "PowerPoint", extensions: ["pptx"]}],
+    });
+    if (output.canceled) return false;
+    await exportBoardPowerPoint(current.value.publication, output.filePath, selected.filePaths[0]);
+    return true;
+  });
+  request("viewPublication", async () => {
+    if (analyticalWindow) { analyticalWindow.focus(); return; }
+    if (!current.value.publication) throw Error("Import an analytical board first.");
+    const publication = await servePublication(current.value.publication);
+    const sandbox = session.fromPartition("diagramengine-analytical-" + randomUUID());
+    sandbox.setPermissionCheckHandler(() => false);
+    sandbox.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
+    sandbox.on("will-download", event => event.preventDefault());
+    sandbox.webRequest.onBeforeRequest((details, done) => {
+      done({cancel: !details.url.startsWith(publication.origin + "/")});
+    });
+    const viewer = new BrowserWindow({width: 1150, height: 850, parent: window, title: "Analytical board",
+      webPreferences: {session: sandbox, sandbox: true, contextIsolation: true, nodeIntegration: false}});
+    analyticalWindow = viewer;
+    viewer.webContents.setWindowOpenHandler(() => ({action: "deny"}));
+    viewer.webContents.on("will-navigate", event => event.preventDefault());
+    viewer.webContents.on("will-attach-webview", event => event.preventDefault());
+    viewer.on("closed", () => { analyticalWindow = undefined; publication.close(); });
+    try { await viewer.loadURL(publication.entry); }
+    catch (error) { if (!viewer.isDestroyed()) viewer.close(); throw error; }
+  });
   request("referenceContext", async (context, expected) => {
     if (expected !== current.token) throw Error("Project changed before the context edit");
     if (context === current.value.context) return false;
@@ -239,7 +297,15 @@ app.whenReady().then(async () => {
       if (result.response !== 1) return;
       trusted.add(digest);
     }
-    const value = await buildProject(start, cwd, start.language === "python" ? process.env.DIAGRAMENGINE_PYTHON : process.env.DIAGRAMENGINE_RSCRIPT);
+    const value = await buildProject(start, cwd, undefined, async () => {
+      const answer = await dialog.showMessageBox(window, {
+        type: "question", buttons: ["Cancel build", "Keep current view", "Use source view"],
+        defaultId: 1, cancelId: 0, message: "Which canvas view should Studio keep?",
+        detail: "The source and the visual editor both set pan or zoom. This choice applies only to the view. Compatible diagram edits will still be replayed.",
+      });
+      return [null, "visual", "source"][answer.response];
+    });
+    if (!value) return;
     if (file && (await load(file)).token !== current.token) throw Error("Project changed during the build. Save As to keep local changes.");
     current.value = value;
     changed = true;

@@ -5,11 +5,12 @@ import {parseData, stringifyData, validate, key, equalNative, code} from "../js/
 import {makeTemplate} from "../js/templates.js";
 import {exportInterchange} from "../js/interchange.js";
 
+import {checkPublication} from "./analytical.mjs";
 import {checkReferences} from "./references.mjs";
 
 export {parseData, stringifyData};
 const format = "DiagramEngineStudio";
-const header = ["format", "version", "revision", "title", "language", "source", "base", "operations", "references", "context"];
+const header = ["format", "version", "revision", "title", "language", "source", "base", "operations", "references", "context", "publication"];
 const fields = ["title", "ThemeParams", "LayoutParams", "EditorParams", "InteractionParams", "ViewportParams", "metadata"];
 const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const own = (value, field) => Object.hasOwn(value, field);
@@ -102,13 +103,15 @@ export function applyOperations(base, operations, rebuilding = false) {
 
 export function project(title = "Untitled project", template = "simple-flow") {
   const base = makeTemplate(template === "simple-flow" ? "approval" : template, title, null, "studio-" + randomUUID());
-  return check({format, version: 1, revision: randomUUID(), title, language: "python", source: "", base, operations: [], references: [], context: ""});
+  return check({format, version: 1, revision: randomUUID(), title, language: "python", source: "", base, operations: [], references: [], context: "", publication: null});
 }
 
 export function check(value) {
   if (object(value) && value.format === format && value.version === 1 &&
       !own(value, "references") && !own(value, "context"))
     value = {...value, references: [], context: ""};
+  if (object(value) && value.format === format && value.version === 1 && !own(value, "publication"))
+    value = {...value, publication: null};
   ensure(object(value) && Object.keys(value).length === header.length && header.every(k => own(value, k)) &&
     value.format === format && value.version === 1 && typeof value.title === "string" &&
     typeof value.revision === "string" && /^[0-9a-f-]{36}$/.test(value.revision) &&
@@ -116,6 +119,7 @@ export function check(value) {
     Array.isArray(value.operations), "Invalid Studio project");
   ensure(value.source.length <= 1000000 && value.operations.length <= 100000, "Studio project exceeds limits");
   checkReferences(value.references);
+  if (value.publication !== null) checkPublication(value.publication);
   ensure(typeof value.context === "string" && value.context.length <= 100000, "Invalid reconstruction context");
   applyOperations(value.base, value.operations);
   return value;
@@ -125,8 +129,22 @@ export function effective(value) {
   return applyOperations(value.base, value.operations);
 }
 
-export function rebuilt(value, base) {
-  const document = applyOperations(base, value.operations, true);
+export class ViewportConflict extends Error {
+  constructor() {
+    super("The source and the visual editor both set the canvas view. Choose which view to keep.");
+  }
+}
+
+export function rebuilt(value, base, viewport = null) {
+  const isViewport = op => op.kind === "document" && op.path[0] === "ViewportParams";
+  const document = applyOperations(base, value.operations.filter(op => !isViewport(op)), true);
+  const before = validate(value.base).ViewportParams;
+  const view = effective(value).ViewportParams;
+  if (viewport === "visual" || (!viewport && equal(document.ViewportParams, before))) {
+    document.ViewportParams = view;
+  } else if (!viewport && !equal(view, before) && !equal(document.ViewportParams, view)) {
+    throw new ViewportConflict();
+  }
   return check({...value, base, operations: makeOperations(base, document)});
 }
 

@@ -4,7 +4,8 @@ import {mkdtemp, readFile, writeFile, rm, stat, lstat} from "node:fs/promises";
 import {join, dirname} from "node:path";
 import {existsSync} from "node:fs";
 import {tmpdir} from "node:os";
-import {effective, rebuilt, parseData, stringifyData} from "./project.mjs";
+import {nativePublication} from "./analytical.mjs";
+import {effective, rebuilt, parseData, stringifyData, ViewportConflict} from "./project.mjs";
 
 const run = promisify(execFile);
 const python = String.raw`import os, runpy, sys
@@ -37,7 +38,7 @@ export function resolveInterpreter(language) {
   return language === "python" ? "python" : "Rscript";
 }
 
-export async function buildProject(value, directory, interpreter) {
+export async function buildProject(value, directory, interpreter, chooseViewport) {
   if (!value.source.trim()) throw Error("Write source and assign the result to diagram before building.");
   const work = await mkdtemp(join(tmpdir(), "diagramengine-studio-"));
   const py = value.language === "python";
@@ -54,7 +55,14 @@ export async function buildProject(value, directory, interpreter) {
       throw Error((error.stderr || error.message).slice(-5000));
     }
     if ((await stat(output)).size > 64 * 1024 * 1024) throw Error("Build output exceeds 64 MiB");
-    return rebuilt(value, parseData(await readFile(output, "utf8")));
+    const base = parseData(await readFile(output, "utf8"));
+    try {
+      return rebuilt(value, base);
+    } catch (error) {
+      if (!(error instanceof ViewportConflict) || !chooseViewport) throw error;
+      const choice = await chooseViewport();
+      return choice === null ? null : rebuilt(value, base, choice);
+    }
   } finally {
     await rm(work, {recursive: true, force: true});
   }
@@ -79,6 +87,25 @@ export async function exportPowerPoint(value, output, interpreter) {
     } catch (error) {
       throw Error("PowerPoint export requires an installed DiagramEngine Python interpreter. " +
         (error.stderr || error.message).slice(-4000));
+    }
+  } finally {
+    await rm(work, {recursive: true, force: true});
+  }
+}
+
+export async function exportBoardPowerPoint(publication, output, representationPath) {
+  if (!publication) throw Error("Import an analytical board first.");
+  if (!/\.pptx$/i.test(output)) throw Error("Choose a .pptx output file.");
+  const work = await mkdtemp(join(tmpdir(), "diagramengine-studio-board-"));
+  try {
+    const input = join(work, "composition.json");
+    await writeFile(input, nativePublication(publication));
+    try {
+      await run(resolveInterpreter("python"), ["-m", "diagramengine.slides", "analytical",
+        "--component", input, "--target", output, "--representations", representationPath],
+        {timeout: 60000, windowsHide: true, maxBuffer: 1048576});
+    } catch (error) {
+      throw Error((error.stderr || error.message).slice(-4000));
     }
   } finally {
     await rm(work, {recursive: true, force: true});

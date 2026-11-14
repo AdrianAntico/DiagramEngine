@@ -22,6 +22,27 @@ test("Visual changes replay on a fresh source build without replacing source", (
   assert.throws(() => rebuilt(withVisual, newBase), /conflicts with source/);
 });
 
+test("Rebuild reconciles compatible canvas views and requires a choice for competing views", () => {
+  const value = project();
+  const edited = structuredClone(value.base);
+  edited.ViewportParams.x = 19;
+  edited.ViewportParams.y = -0;
+  edited.nodes[0].label = "Reviewed";
+  const withVisual = {...value, operations: makeOperations(value.base, edited)};
+  assert.deepEqual(effective(rebuilt(withVisual, value.base)), edited);
+
+  const incoming = structuredClone(value.base);
+  incoming.ViewportParams.zoom = 2;
+  assert.throws(() => rebuilt(withVisual, incoming), /both set the canvas view/);
+  const kept = effective(rebuilt(withVisual, incoming, "visual"));
+  assert.deepEqual(kept, edited);
+  const reset = effective(rebuilt(withVisual, incoming, "source"));
+  assert.deepEqual(reset.ViewportParams, incoming.ViewportParams);
+  assert.equal(reset.nodes[0].label, "Reviewed");
+  incoming.nodes[0].label = "Conflicting source edit";
+  assert.throws(() => rebuilt(withVisual, incoming, "visual"), /conflicts with source.*label/);
+});
+
 test("Typed identities, project persistence, and stale writer refusal", async () => {
   const folder = await mkdtemp(join(tmpdir(), "diagramengine-studio-test-"));
   try {
@@ -87,6 +108,45 @@ test("CLI handoff and adoption preserve source intent", async () => {
     await cli("set-label", workspace, "request", "Preserve visual edit");
     await assert.rejects(cli("adopt", workspace, join(handoff, request.current)), /visual overrides/);
   } finally {
+    await rm(folder, {recursive: true, force: true});
+  }
+});
+
+test("Analytical publication persists verified artifacts and refuses tampered files", async () => {
+  const {createHash} = await import("node:crypto");
+  const {mkdir, writeFile} = await import("node:fs/promises");
+  const {dirname} = await import("node:path");
+  const {readPublication, servePublication} = await import("./analytical.mjs");
+  const folder = await mkdtemp(join(tmpdir(), "diagramengine-publication-test-"));
+  let served;
+  try {
+    const entries = {"composition-reader.html": "<title>Board</title>", "composition-native.json": "{}",
+      "plot.html/index.html": "<title>Chart</title>"};
+    const artifacts = [];
+    for (const [path, text] of Object.entries(entries)) {
+      await mkdir(dirname(join(folder, path)), {recursive: true});
+      await writeFile(join(folder, path), text);
+      artifacts.push({path, bytes: Buffer.byteLength(text), sha256: createHash("sha256").update(text).digest("hex")});
+    }
+    const manifest = {contract: "DiagramEnginePublication", version: 1, mode: "reader",
+      browser_policy: "trusted-separate-origin", entry: "composition-reader.html", native: "composition-native.json", artifacts};
+    const handoff = join(folder, "handoff.json");
+    await writeFile(handoff, JSON.stringify(manifest));
+    const publication = await readPublication(handoff);
+    await save(workspaceFile(folder), {...project(), publication});
+    const {value} = await load(workspaceFile(folder));
+    assert.deepEqual(value.publication, publication);
+    await writeFile(join(folder, "composition-native.json"), "[]");
+    await assert.rejects(readPublication(handoff), /artifact differs/);
+    served = await servePublication(value.publication);
+    assert.equal(await (await fetch(served.entry)).text(), entries[manifest.entry]);
+    const chart = await fetch(new URL("plot.html", served.entry));
+    assert.ok(chart.url.endsWith("/plot.html/"));
+    assert.equal(await chart.text(), entries["plot.html/index.html"]);
+    assert.equal((await fetch(new URL("handoff.json", served.entry))).status, 404);
+    assert.equal((await fetch(served.origin + "/composition-reader.html")).status, 404);
+  } finally {
+    served?.close();
     await rm(folder, {recursive: true, force: true});
   }
 });
