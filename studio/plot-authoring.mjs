@@ -414,14 +414,10 @@ def build_table(directory, key, replace_key, replace_data):
             [archive, recipe, source.name, *table_sources(root, key)])
 
 
-def source_chart_slide(chart, key, title):
-    option = pe.PlotOption(chart)
-    datasets = option.get("dataset", [])
-    series = option.get("series", [])
-    if (not isinstance(datasets, list) or len(datasets) != 1 or not isinstance(series, list)
-            or not 1 <= len(series) <= 12 or option.get("baseOption") or option.get("options")):
-        raise ValueError(f"{title}: editable slides require a single native plot and one supplied dataset.")
-    data = datasets[0].get("source")
+def source_chart_slide(option, data, key, title, dataset_id=None):
+    series = option.get("series") if isinstance(option, dict) else None
+    if not isinstance(series, list) or not 1 <= len(series) <= 12:
+        raise ValueError(f"{title}: editable slides require a single native plot with up to 12 series.")
     kind = series[0].get("type")
     if type(data) is not dict or kind not in ("line", "bar"):
         raise ValueError(f"{title}: only native line and bar charts with column data have automatic editable slides.")
@@ -432,7 +428,9 @@ def source_chart_slide(chart, key, title):
         x, y = binding.get("x"), binding.get("y")
         name = item.get("name")
         if (item.get("type") != kind or item.get("stack") or item.get("datasetIndex", 0) != 0
-                or item.get("datasetId", datasets[0].get("id")) != datasets[0].get("id")
+                or item.get("data") is not None or item.get("areaStyle") is not None
+                or item.get("coordinateSystem", "cartesian2d") != "cartesian2d"
+                or item.get("datasetId", dataset_id) != dataset_id
                 or item.get("xAxisIndex", 0) != 0 or item.get("yAxisIndex", 0) != 0
                 or type(name) is not str or name in seen or type(x) is not str or type(y) is not str
                 or (x_column is not None and x != x_column) or x not in data or y not in data):
@@ -454,6 +452,9 @@ def source_chart_slide(chart, key, title):
             or any(len(item["values"]) != len(labels) for item in result)):
         raise ValueError(f"{title}: editable slides require up to 100 matching supplied category labels.")
     labels = list(map(str, labels))
+    axis_data = axes[0].get("data")
+    if axis_data is not None and (not isinstance(axis_data, list) or list(map(str, axis_data)) != labels):
+        raise ValueError(f"{title}: editable slides cannot change the native category order.")
     if len(set(labels)) != len(labels):
         raise ValueError(f"{title}: duplicate categories need an explicit slide representation.")
     if len({item["encode"]["y"] for item in series}) > 1:
@@ -462,12 +463,32 @@ def source_chart_slide(chart, key, title):
             "value_title": y_column, "series": result}
 
 
+def python_chart_slide(chart, key, title):
+    option = pe.PlotOption(chart)
+    datasets = option.get("dataset") if isinstance(option, dict) else None
+    if (not isinstance(datasets, list) or len(datasets) != 1 or option.get("baseOption") or option.get("options")
+            or any(datasets[0].get(name) is not None for name in ("transform", "fromDatasetId", "fromDatasetIndex"))):
+        raise ValueError(f"{title}: editable slides require a single native plot and one supplied dataset.")
+    dataset = datasets[0]
+    return source_chart_slide(option, dataset.get("source"), key, title, dataset.get("id"))
+
+
+def r_chart_slide(packet, key, title):
+    import struct
+    columns = {name: ([struct.unpack(">d", bytes.fromhex(word))[0] for word in column["values"]]
+                      if column["kind"] == "binary64" else column["values"])
+               for name, column in packet["columns"].items()}
+    return source_chart_slide(packet["option"], columns, key, title)
+
+
 def slide_representations(directory):
     import csv
     import tableengine as te
     import textengine as text
     root = Path(directory)
     panels = json.loads((root / "panels.json").read_text(encoding="utf-8"))
+    packets = root / "r-chart-slides.json"
+    r_charts = json.loads(packets.read_text(encoding="utf-8")) if packets.is_file() else {}
     result = []
     for panel in panels:
         key, kind, title = panel["id"], panel["kind"], panel["title"]
@@ -475,7 +496,8 @@ def slide_representations(directory):
         if kind == "plot":
             recipe = root / (key + "-authoring.json")
             if not recipe.exists():
-                result.append(source_chart_slide(pe.Open(native), key, title))
+                result.append(r_chart_slide(r_charts[key], key, title) if key in r_charts
+                              else python_chart_slide(pe.Open(native), key, title))
                 continue
             settings = json.loads(recipe.read_text(encoding="utf-8"))
             family = settings["family"]
@@ -858,23 +880,32 @@ export async function exportAuthoredComponent(publication, id, folder, includeSe
 }
 
 
-export async function authoredSlideRepresentations(publication, run) {
+export async function authoredSlideRepresentations(publication, run, stageRCharts) {
   if (!publication) throw Error("Create or import an analytical board first.");
   const {components} = publication.manifest;
+  const paths = new Set(publication.manifest.artifacts.map(file => file.path));
+  const rCharts = [];
   for (const {id, kind, title} of components) {
     if (isAuthoredComponent(publication, id, kind)) continue;
-    const paths = publication.manifest.artifacts.map(file => file.path);
-    if (!paths.includes(id + "-native-authoring.json") || !paths.includes(id + ".json"))
-      throw Error(title + ": supply an explicit editable slide representation for this owner archive.");
+    if (isSourceAuthored(publication, id, kind)) {
+      if (kind === "plot" && paths.has(id + ".rds")) {
+        rCharts.push(id);
+        continue;
+      }
+      if (paths.has(id + ".json")) continue;
+    }
+    throw Error(title + ": supply an explicit editable slide representation for this owner archive.");
   }
   const work = await mkdtemp(join(tmpdir(), "studio-slide-data-"));
   try {
     await writeFile(join(work, "panels.json"), JSON.stringify(components));
     for (const {id} of components) {
-      await writeFile(join(work, id + ".json"), fileIn(publication, id + ".json"));
-      if (publication.manifest.artifacts.some(file => file.path === id + "-authoring.json"))
+      const archive = id + (rCharts.includes(id) ? ".rds" : ".json");
+      await writeFile(join(work, archive), fileIn(publication, archive));
+      if (paths.has(id + "-authoring.json"))
         await writeFile(join(work, id + "-authoring.json"), fileIn(publication, id + "-authoring.json"));
     }
+    if (rCharts.length) await stageRCharts(work, rCharts);
     return await run("slides", work);
   } finally {
     await rm(work, {recursive: true, force: true});

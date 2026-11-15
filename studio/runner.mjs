@@ -6,6 +6,7 @@ import {constants, existsSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {nativePublication, readPublication} from "./analytical.mjs";
 import {authoredSlideRepresentations, plotDriver} from "./plot-authoring.mjs";
+import {rChartSlides} from "./native-r-slides.mjs";
 import {plotRDriver} from "./native-r-plot.mjs";
 import {nativeDriver} from "./native-driver.mjs";
 import {readBoundedFile} from "./read-file.mjs";
@@ -577,6 +578,18 @@ output.write_text(json.dumps(receipt), encoding="utf-8")`;
   }
 }
 
+async function stageRChartSlides(directory, ids) {
+  const path = join(directory, "r-chart-slides.R");
+  await writeFile(path, rChartSlides);
+  try {
+    await runInterpreter("r", ["--vanilla", path, directory, ...ids],
+      {timeout: 30000, windowsHide: true, maxBuffer: 1024 * 1024});
+  } catch (error) {
+    const message = (error.stderr || error.message).trim().split("\n").filter(line => !line.includes("Execution halted"));
+    throw Error(message.slice(-2).join("\n"));
+  }
+}
+
 export async function exportBoardPowerPoint(publication, output, representationPath = null) {
   if (!publication) throw Error("Import an analytical board first.");
   await publishPowerPoint(output, [".composition.json"], async (work, staged) => {
@@ -584,7 +597,7 @@ export async function exportBoardPowerPoint(publication, output, representationP
     await writeFile(input, nativePublication(publication));
     if (representationPath === null) {
       representationPath = join(work, "representations.json");
-      await writeFile(representationPath, await authoredSlideRepresentations(publication, runPlotAuthoring));
+      await writeFile(representationPath, await authoredSlideRepresentations(publication, runPlotAuthoring, stageRChartSlides));
     }
     try {
       await runInterpreter("python", ["-m", "diagramengine.slides", "analytical",
@@ -604,7 +617,7 @@ export async function exportBoardBookPowerPoint(pages, output) {
     for (const {id, title, publication} of pages) {
       try {
         native.push({id, title, composition: publication ? parseData(nativePublication(publication).toString("utf8")) : null,
-          representations: publication ? parseData(await authoredSlideRepresentations(publication, runPlotAuthoring)) : []});
+          representations: publication ? parseData(await authoredSlideRepresentations(publication, runPlotAuthoring, stageRChartSlides)) : []});
       } catch (error) {
         throw Error(title + ": " + error.message);
       }

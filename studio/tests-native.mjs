@@ -321,3 +321,48 @@ test("Placement and presets update only the native board and its retained reader
     await rm(work, {recursive: true, force: true});
   }
 });
+
+test("Bilingual categorical charts export editable series from their retained owner archives", options, async () => {
+  const work = await mkdtemp(join(tmpdir(), "studio-native-chart-slides-"));
+  const python = "from plotengine import Lines\nimport polars as pl\ncomponent=Lines(pl.DataFrame({'step':['Start','Check','Finish'],'measured':[-0.0,1.0000000000000002,4.0],'expected':[1,2,3]}),x='step',y=['measured','expected'])";
+  const r = "d <- data.table::data.table(step=c('Start','Check','Finish'),measured=c(-0.0,1.0000000000000002,4),expected=c(1,2,3))\ncomponent <- PlotEngine::Bars(d,x='step',y=c('measured','expected'))";
+  try {
+    const {applyNativeComponent: apply} = await nativeHost(work);
+    const build = (publication, language, program) => apply(publication,
+      {mode: "create", kind: "plot", title: language + " observations"}, {language, bytes: Buffer.from(program)});
+    const first = await build(null, "python", python);
+    const second = await build(first.publication, "r", r);
+    const host = await import("./dist/project.mjs");
+    const workspace = join(work, "workspace");
+    await host.save(host.workspaceFile(workspace), host.withPublication(host.project(), second.publication));
+    const deck = join(work, "observations.pptx");
+    const run = promisify(execFile);
+    const cli = fileURLToPath(new URL("./dist/cli.mjs", import.meta.url));
+    const slide = async (path, publication) => {
+      const target = join(work, path);
+      await host.save(host.workspaceFile(target), host.withPublication(host.project(), publication));
+      return run(process.execPath, [cli, "export-board-book-slides", target, deck],
+        {windowsHide: true, timeout: 45000});
+    };
+    const unsupported = await build(null, "r", r.replace("Bars(d,x=", "Bars(d,y_axis=c(0,1),x="));
+    await assert.rejects(slide("dual-axis", unsupported.publication), /common primary categorical axis/);
+    await assert.rejects(readFile(deck), {code: "ENOENT"});
+    await run(process.execPath, [cli, "export-board-book-slides", workspace, deck], {windowsHide: true, timeout: 45000});
+    const check = join(work, "verify.py");
+    await writeFile(check, [
+      "import struct, sys",
+      "from pptx import Presentation",
+      "deck = Presentation(sys.argv[1])",
+      "charts = [shape.chart for slide in deck.slides for shape in slide.shapes if shape.has_chart]",
+      "assert len(charts)==2, len(charts)",
+      "for chart in charts:",
+      "    assert [c.label for c in chart.plots[0].categories] == ['Start','Check','Finish']",
+      "    assert [series.name for series in chart.series] == ['measured','expected']",
+      "    assert [struct.pack('>d', value).hex() for value in chart.series[0].values] == ['8000000000000000','3ff0000000000001','4010000000000000']",
+      "    assert tuple(chart.series[1].values)==(1.0,2.0,3.0)",
+    ].join("\n"));
+    await run(process.env.DIAGRAMENGINE_PYTHON, ["-I", check, deck], {windowsHide: true, timeout: 15000});
+  } finally {
+    await rm(work, {recursive: true, force: true});
+  }
+});
