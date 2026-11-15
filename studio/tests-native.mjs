@@ -203,3 +203,48 @@ test("Partitioned PlotEngine views reconcile by stable owner name across order c
     await rm(work, {recursive: true, force: true});
   }
 });
+
+test("Native text content edits preserve identities, style and exact multiline input", options, async () => {
+  const work = await mkdtemp(join(tmpdir(), "studio-native-text-content-"));
+  const entered = "first_value = 2\nsecond_value = first_value ** 2";
+  const programs = {
+    python: [
+      "import textengine as te",
+      "component=te.Text(te.Code('first_value = 1',language='python',id='code',StyleParams=te.StyleParams(font_size=22)),",
+      "    te.Paragraph([te.Span('Strong',bold=True),te.Span(' ordinary')],id='rich'),te.Equation('x^2',id='math'),id='document')",
+    ].join("\n"),
+    r: [
+      "component <- TextEngine::Text(TextEngine::Code('first_value = 1',language='python',id='code',StyleParams=TextEngine::StyleParams(font_size=22)),",
+      "  TextEngine::Paragraph(list(TextEngine::Span('Strong',bold=TRUE),TextEngine::Span(' ordinary')),id='rich'),TextEngine::Equation('x^2',id='math'),id='document')",
+    ].join("\n"),
+  };
+  try {
+    const {applyNativeComponent: apply, inspectNativeComponent: inspect} = await nativeHost(work);
+    for (const [language, program] of Object.entries(programs)) {
+      const source = text => ({language, bytes: Buffer.from(text)});
+      const {id, inspection, publication} = await apply(null, {mode: "create", kind: "text", title: "Code and equations"}, source(program));
+      const path = ["Update", "content"];
+      const content = (info, target) => info.fields.find(field => field.target === target && field.path.join(".") === path.join("."));
+      assert.equal(content(inspection, "rich"), undefined);
+      const edited = await apply(publication, {mode: "edit", id, receipt: inspection.receipt,
+        change: {target: "code", path, value: entered}});
+      const saved = await inspect(edited.publication, id);
+      assert.equal(content(saved, "code").current.value, entered);
+      assert.equal(content(saved, "code").identity, "codeBlock");
+      assert.equal(saved.fields.find(field => field.target === "code" &&
+        field.path.join(".") === "StyleParams.font_size").current.value, 22);
+      assert.equal(saved.source, program);
+      const math = await apply(edited.publication, {mode: "edit", id, receipt: saved.receipt,
+        change: {target: "math", path, value: "x^2 + 1"}});
+      const rebuild = {mode: "rebuild", id, receipt: math.inspection.receipt};
+      const changed = program.replace(" ordinary", " revised");
+      const rebuilt = await apply(math.publication, rebuild, source(changed));
+      assert.equal(content(rebuilt.inspection, "code").current.value, entered);
+      assert.equal(content(rebuilt.inspection, "math").current.value, "x^2 + 1");
+      await assert.rejects(apply(math.publication, rebuild, source(program.replace("first_value = 1", "first_value = 3"))),
+        /both source and visual editing changed/);
+    }
+  } finally {
+    await rm(work, {recursive: true, force: true});
+  }
+});

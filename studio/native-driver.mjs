@@ -12,6 +12,7 @@ import subprocess
 from secrets import token_hex
 import sys
 import typing
+from copy import deepcopy
 from pathlib import Path
 
 ENGINE = {"plot": "plotengine", "table": "tableengine", "text": "textengine"}
@@ -197,9 +198,34 @@ def schema_for(groups, target, identity, native, depth=0, signatures=None):
                "description": description.splitlines()[0] if description else ""}
 
 
+def text_blocks(model):
+    return engine.Inspect(model)["document"]["content"]["content"]
+
+
 def block_order(model):
-    return [(block["attrs"]["id"], block["type"])
-            for block in engine.Inspect(model)["document"]["content"]["content"]]
+    return [(block["attrs"]["id"], block["type"]) for block in text_blocks(model)]
+
+
+def content_slot(block):
+    kind = block["type"]
+    if kind == "blockMath" and isinstance(block.get("attrs", {}).get("latex"), str):
+        return block["attrs"], "latex"
+    children = block.get("content", ())
+    if (kind in ("heading", "paragraph", "codeBlock") and len(children) == 1 and
+            children[0].get("type") == "text" and isinstance(children[0].get("text"), str)):
+        return children[0], "text"
+    return None
+
+
+def content_field(block):
+    slot = content_slot(block)
+    if slot is None:
+        return None
+    record, key = slot
+    return {"target": block["attrs"]["id"], "path": ["Update", "content"], "identity": block["type"],
+            "current": packet(record, key), "types": ["str"], "choices": [], "hasDefault": False,
+            "multiline": True,
+            "description": "Edit the selected native block while keeping its type, style and identity."}
 
 
 def move_field(order, position):
@@ -222,6 +248,7 @@ def fields(model):
         order = block_order(model)
         if len(order) > 1:
             result += [move_field(order, position) for position in range(len(order))]
+        result.extend(field for block in text_blocks(model) if (field := content_field(block)) is not None)
     return result
 
 
@@ -231,6 +258,10 @@ def matching(model, change):
         for position, (target, _) in enumerate(order):
             if target == change["target"]:
                 return move_field(order, position), {}, {}
+    elif KIND == "text" and change["path"] == ["Update", "content"]:
+        for block in text_blocks(model):
+            if block["attrs"]["id"] == change["target"] and (field := content_field(block)) is not None:
+                return field, {}, block
     else:
         signatures = model["signatures"] if R_PLOT else None
         for view, option in owner_views(model):
@@ -268,6 +299,15 @@ def set_field(model, change, field, selector, native):
         result, _, _ = matching(updated, change)
         if result["current"]["value"] != value:
             raise ValueError("TextEngine did not move the block: " + label(change))
+        return updated
+    if KIND == "text" and change["path"] == ["Update", "content"]:
+        replacement = deepcopy(native)
+        record, key = content_slot(replacement)
+        record[key] = value
+        updated = engine.Update(model, target=change["target"], content=replacement)
+        _, _, actual = matching(updated, change)
+        if not equal(replacement, actual):
+            raise ValueError("TextEngine did not retain the block replacement: " + label(change))
         return updated
     if R_PLOT:
         request = {**change, "selector": selector}

@@ -41,6 +41,7 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - The local CLI can preview or commit one data-only transaction across distinct source-authored panels. Every component receipt is checked before owner code runs, and the board publishes once after all edits pass.
 - Named PlotEngine partitions now retain targeted overrides when source order changes. Removing a targeted partition refuses replay.
 - Saved projects retain up to four board Undo/Redo steps within an 8 MiB history budget. Owner artifacts are deduplicated by verified hash. Native CLI transactions record one undoable board revision.
+- The native inspector edits the literal content of identified headings, paragraphs, code and equations. The dedicated multiline field retains code, owner block identity, and formatting across compatible source rebuilds.
 - Follow with richer collection editors, more PlotEngine target types, more native TextEngine structural edits, multi-component alignment, and unified diagram-and-board history. Keep graph/source, board selection and native owner transient state distinct.
 - Under the workstation policy, continue bounded headless checks. Actual screen-reader and desktop Office qualification remain open.
 

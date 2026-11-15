@@ -447,9 +447,14 @@ function nativeFieldInput() {
   const present = field?.current.present;
   const types = field?.types.filter(type => type !== "NoneType") ?? [];
   const value = present ? field.current.value : undefined;
-  const input = field?.choices.length && !types.length ? document.createElement("select") : document.createElement("input");
+  const input = document.createElement(field?.multiline ? "textarea" :
+    field?.choices.length && !types.length ? "select" : "input");
   input.id = "native-value";
-  if (input instanceof HTMLSelectElement) {
+  if (input instanceof HTMLTextAreaElement) {
+    input.rows = 5;
+    input.dataset.string = "true";
+    input.value = value ?? "";
+  } else if (input instanceof HTMLSelectElement) {
     for (const choice of field.choices) input.add(new Option(String(choice), JSON.stringify(choice)));
     if (present) input.value = JSON.stringify(value);
     else input.selectedIndex = -1;
