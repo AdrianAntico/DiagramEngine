@@ -6,6 +6,8 @@ From **Edit board ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢Ã
 
 To continue in code, edit the original file and choose **Rebuild and replay overrides**. Studio refuses when the addressed native target disappears or changes type, or source and visual editing assign different values to the same field. Edit the source and retry, choose **Rebuild without selected override** to keep your other overrides, or explicitly select **Rebuild using source only** to discard them all. A refusal retains the last trusted panel, project and source. Use **Undo** or **Redo** in the project toolbar to traverse diagram edits, source revisions, builds, panel edits, page operations, layout changes, and native CLI transactions in order. Page navigation and viewport changes do not add history steps. Save retains up to four steps within an 8 MiB history budget, sharing owner artifacts and diagram revisions by hash. Reopen restores both Undo and Redo where the steps fit. The 64 MiB project limit takes priority over history. Crash recovery restores the latest project content.
 
+The inspector exposes named axes and series, plus a chart’s single retained legend. Ordered padding uses labelled side controls. TextEngine typography exposes named variable-font axes as editable rows. The same inspected field contracts accept numeric lists or tag-value records through the CLI. Rendering a font axis requires a font that supports that tag.
+
 ## Examples
 
 ~~~python

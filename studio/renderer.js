@@ -465,11 +465,96 @@ const nativeSearch = byId("native-search"), nativeField = byId("native-field");
 const nativeProblem = byId("native-problem");
 let nativeComponent, nativeSnapshot, nativeFields = [], nativePending = false;
 
+let collectionValue;
+function nativeNumber(value) {
+  const input = document.createElement("input");
+  input.type = "number";
+  input.step = "any";
+  input.value = Object.is(value, -0) ? "-0" : (value ?? "");
+  return input;
+}
+
+function labeledControl(label, input) {
+  const control = document.createElement("label");
+  control.append(document.createTextNode(label), input);
+  return control;
+}
+
+function finiteInput(input) {
+  if (!input.value || !Number.isFinite(input.valueAsNumber)) throw Error("Enter a finite number.");
+  return Number(input.value);
+}
+
+function showNativeCollection(spec, value) {
+  const controls = byId("native-collection-controls");
+  controls.replaceChildren();
+  if (spec.kind === "insets") {
+    const mode = document.createElement("select"), rows = document.createElement("div");
+    rows.className = "native-insets";
+    mode.add(new Option("All sides", "1"));
+    for (const count of spec.lengths) mode.add(new Option(count + " ordered values", String(count)));
+    const edges = {1: ["All sides"], 2: ["Top and bottom", "Right and left"],
+      3: ["Top", "Right and left", "Bottom"], 4: ["Top", "Right", "Bottom", "Left"]};
+    let inputs;
+    function insert(values) {
+      const count = Number(mode.value);
+      inputs = edges[count].map((_, index) => nativeNumber(values[index] ?? values[0]));
+      rows.replaceChildren(...inputs.map((item, index) => labeledControl(edges[count][index], item)));
+    }
+    mode.value = String(Array.isArray(value) ? value.length : 1);
+    mode.onchange = () => insert(inputs.map(item => item.value === "" ? undefined : Number(item.value)));
+    insert(Array.isArray(value) ? value : [value]);
+    controls.append(labeledControl("Apply padding to", mode), rows);
+    return () => inputs.length === 1 ? finiteInput(inputs[0]) : inputs.map(finiteInput);
+  }
+
+  const rows = [], list = document.createElement("div"), add = document.createElement("button");
+  list.id = "native-font-axis-list";
+  add.type = "button";
+  add.textContent = "Add font axis";
+  function appendAxis(item = {}) {
+    if (rows.length >= spec.max) return;
+    const tag = document.createElement("input"), amount = nativeNumber(item.value);
+    const remove = document.createElement("button"), row = document.createElement("div");
+    tag.maxLength = 4;
+    tag.value = item.tag ?? "";
+    remove.type = "button";
+    remove.textContent = "Remove";
+    remove.setAttribute("aria-label", "Remove font axis " + (item.tag || "row"));
+    row.className = "native-axis-row";
+    row.append(labeledControl("Axis tag", tag), labeledControl("Axis value", amount), remove);
+    list.append(row);
+    const pair = {tag, amount};
+    rows.push(pair);
+    add.disabled = rows.length >= spec.max;
+    remove.onclick = () => {
+      rows.splice(rows.indexOf(pair), 1);
+      row.remove();
+      add.disabled = false;
+      add.focus();
+    };
+    return tag;
+  }
+  for (const item of value ?? []) appendAxis(item);
+  add.onclick = () => appendAxis()?.focus();
+  controls.append(list, add);
+  return () => {
+    const values = rows.map(({tag, amount}) => ({tag: tag.value.trim(), value: finiteInput(amount)}));
+    if (values.some(item => !/^[A-Za-z0-9]{4}$/.test(item.tag)) ||
+        new Set(values.map(item => item.tag)).size !== values.length)
+      throw Error("Enter distinct four-character font axis tags.");
+    return values;
+  };
+}
+
 function nativeFieldInput() {
   const field = (nativeField.value === "" ? undefined : nativeFields[Number(nativeField.value)]);
   const present = field?.current.present;
   const types = field?.types.filter(type => type !== "NoneType") ?? [];
   const value = present ? field.current.value : undefined;
+  byId("native-collection").hidden = !field?.collection;
+  byId("native-scalar").hidden = !!field?.collection;
+  collectionValue = field?.collection ? showNativeCollection(field.collection, value) : undefined;
   const input = document.createElement(field?.multiline ? "textarea" :
     field?.choices.length && !types.length ? "select" : "input");
   input.id = "native-value";
@@ -493,7 +578,8 @@ function nativeFieldInput() {
   byId("native-value").replaceWith(input);
   byId("native-apply").disabled = !field;
   byId("native-hint").textContent = field ?
-    [field.types.join(", "), field.choices.length ? "Values: " + field.choices.join(", ") : "",
+    [field.collection?.kind === "fontAxes" ? "Use axis tags supported by the selected variable font." :
+      field.types.join(", "), field.choices.length ? "Values: " + field.choices.join(", ") : "",
       field.hasDefault ? "Default: " + JSON.stringify(field.default) : "",
       present ? "" : "No supplied value.", field.description].filter(Boolean).join(" · ") :
     "No matching fields on this component.";
@@ -596,10 +682,13 @@ byId("native-apply").onclick = () => {
   const field = (nativeField.value === "" ? undefined : nativeFields[Number(nativeField.value)]), input = byId("native-value");
   if (!field) return;
   try {
-    const value = input.dataset.string === "true" ? input.value : JSON.parse(input.value);
+    const value = collectionValue ? collectionValue() : input.dataset.string === "true" ? input.value : JSON.parse(input.value);
     changeNative({mode: "edit", id: nativeComponent.id, receipt: nativeComponent.receipt,
       change: {target: field.target, path: field.path, value, ...(field.view === undefined ? {} : {view: field.view})}});
-  } catch { nativeProblem.textContent = 'Enter a value of the indicated type. Put quotes around text when multiple types are supported.'; }
+  } catch (error) {
+    nativeProblem.textContent = collectionValue ? error.message :
+      'Enter a value of the indicated type. Put quotes around text when multiple types are supported.';
+  }
 };
 for (const [id, resolution] of [["native-rebuild", "replay"], ["native-replace", "source"]]) {
   byId(id).onclick = () => changeNative({mode: "rebuild", id: nativeComponent.id, receipt: nativeComponent.receipt, resolution});

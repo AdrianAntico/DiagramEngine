@@ -385,3 +385,45 @@ test("Bilingual categorical charts export editable series from their retained ow
     await rm(work, {recursive: true, force: true});
   }
 });
+
+test("Named font axes and ordered legend insets round trip through installed owners", options, async () => {
+  const work = await mkdtemp(join(tmpdir(), "studio-native-collections-"));
+  try {
+    const {applyNativeComponent: apply, inspectNativeComponent: inspect} = await nativeHost(work);
+    const cases = [
+      {kind: "plot", target: "legend", path: ["LegendParams", "padding"], collection: "insets",
+        original: [4,8], value: [6,10,8,2], invalid: [1,2,3,4,5],
+        python: 'import plotengine as p, polars as pl\ncomponent=p.Lines(pl.DataFrame({"x":["A","B"], "y":[-0.0,1.0000000000000002]}),x="x",y="y",LegendParams=p.LegendParams(show=True,padding=[4,8]))',
+        r: 'd <- data.table::data.table(x=c("A","B"), y=c(-0.0,1.0000000000000002))\ncomponent <- PlotEngine::Lines(d,x="x",y="y",LegendParams=PlotEngine::LegendParams(show=TRUE,padding=c(4,8)))'},
+      {kind: "text", target: "document", path: ["TypographyParams","FontAxisParams"], collection: "fontAxes",
+        original: [{tag:"wdth",value:95}], value: [{tag:"wdth",value:105},{tag:"opsz",value:14}],
+        invalid: [{tag:"wdth",value:95},{tag:"wdth",value:100}],
+        python: 'import textengine as t\ncomponent=t.Text(t.Paragraph("Supplied notes",id="intro"),id="document",TypographyParams=t.TypographyParams(FontAxisParams=(t.FontAxisParams("wdth",95),)))',
+        r: 'component <- TextEngine::Text(TextEngine::Paragraph("Supplied notes",id="intro"),id="document",TypographyParams=TextEngine::TypographyParams(FontAxisParams=list(TextEngine::FontAxisParams("wdth",95))))'},
+    ];
+    for (const language of ["python", "r"]) for (const fixture of cases) {
+      const source = text => ({language, bytes: Buffer.from(text)});
+      const {kind, target, path} = fixture;
+      const created = await apply(null, {mode:"create", kind, title:"Collection example"}, source(fixture[language]));
+      const {id} = created;
+      const field = info => info.fields.find(record => record.target === target && record.path.join(".") === path.join("."));
+      const before = await inspect(created.publication, id);
+      assert.equal(field(before)?.collection?.kind, fixture.collection, language + " " + fixture.kind);
+      assert.deepEqual(field(before).current.value, fixture.original);
+      const edit = value => ({mode:"edit", id, receipt:before.receipt, change:{target, path, value}});
+      await assert.rejects(apply(created.publication, edit(fixture.invalid)), /Value does not match the installed constructor/);
+      const edited = await apply(created.publication, edit(fixture.value));
+      const after = await inspect(edited.publication, id);
+      assert.deepEqual(field(after).current.value, fixture.value);
+      const nextSource = fixture[language] + "\n# Replay without changing this field.";
+      const rebuilt = await apply(edited.publication,
+        {mode:"rebuild", id, receipt:after.receipt}, source(nextSource));
+      const replayed = await inspect(rebuilt.publication, id);
+      assert.deepEqual(field(replayed).current.value, fixture.value);
+      assert.equal(replayed.source, nextSource);
+      assert.deepEqual(replayed.operations, after.operations);
+    }
+  } finally {
+    await rm(work, {recursive: true, force: true});
+  }
+});

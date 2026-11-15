@@ -13,7 +13,8 @@ process <- function(action, chart) {
   if (is.null(chart) || action == "build") chart <- PlotEngine::Open(archive)
   if (action == "edit") {
     request <- jsonlite::read_json(path("edit.json"), simplifyVector = FALSE)
-    value <- setNames(list(request$value), tail(request$path, 1L))
+    supplied <- if (isTRUE(request$vector)) unlist(request$value, use.names = FALSE) else request$value
+    value <- setNames(list(supplied), tail(request$path, 1L))
     groups <- rev(head(unlist(request$path), -1L))
     for (name in groups) {
       if (identical(name, tail(groups, 1L))) value <- c(request$selector, value)
@@ -29,7 +30,7 @@ process <- function(action, chart) {
   }
   # Inspect presentation only. Data stays in the owner archive and export.
   option <- PlotEngine::PlotOption(chart)
-  keys <- c("title", "xAxis", "yAxis", "xAxis3D", "yAxis3D", "zAxis3D", "angleAxis",
+  keys <- c("title", "legend", "xAxis", "yAxis", "xAxis3D", "yAxis3D", "zAxis3D", "angleAxis",
             "radiusAxis", "singleAxis", "parallelAxis", "series")
   presentation <- function(x, depth = 0L) {
     if (depth > 5L || inherits(x, "JS_EVAL") || is.function(x)) return(NULL)

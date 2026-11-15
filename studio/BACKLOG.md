@@ -47,6 +47,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - Saved projects retain up to four project Undo/Redo steps within an 8 MiB budget. Owner artifacts and diagram revisions are deduplicated by hash. A hidden Electron run verified interleaved diagram and board placement history with the mounted owner frames retained, then verified page Undo/Redo after Save and Reopen. CLI operations use guarded project receipts.
 - The native inspector edits the literal content of identified headings, paragraphs, code and equations. The dedicated multiline field retains code, owner block identity, and formatting across compatible source rebuilds.
 - Panel headers open Move and Resize grips directly on anchored boards. Selected panels can align or distribute through the same geometry transaction in Studio and the CLI. A hidden 1440px browser run moved and resized an actual note, aligned it with a chart, and kept chart, table and note frames plus all 13 owner artifact hashes. At 740px Place opened numeric placement.
+- The native inspector now edits an existing PlotEngine legend, ordered padding, and named TextEngine font axes. Both installed languages validated, persisted and replayed the collections. A hidden Studio browser also edited the R legend and a note’s font axes and exported editable R and Python charts from the same board.
+
 - Follow with richer collection editors, more PlotEngine target types, more native TextEngine structural edits, and supported owner-state restoration through panel rebuilds. Keep graph/source, board selection and native owner transient state distinct.
 - Under the workstation policy, continue bounded headless checks. Actual screen-reader and desktop Office qualification remain open.
 

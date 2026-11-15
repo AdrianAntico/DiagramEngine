@@ -176,6 +176,10 @@ main[data-mode=reference] #code-pane { display:none; }
 #native-editor fieldset,#native-editor details { border:1px solid var(--border); border-radius:8px; padding:12px; }
 #native-editor input,#native-editor select,#native-editor textarea { width:100%; min-width:0; box-sizing:border-box;
   background:var(--chrome); color:var(--ink); border:1px solid var(--border); border-radius:6px; padding:7px; font:inherit; }
+#native-editor #native-scalar[hidden] { display:none; }
+#native-collection-controls { display:grid; gap:8px; }
+.native-insets,.native-axis-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; align-items:end; }
+.native-axis-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; }
 #native-editor textarea { resize:vertical; font-family:monospace; }
 #native-editor details[open] summary { margin-bottom:8px; }
 #native-editor p { margin:0; overflow-wrap:anywhere; }

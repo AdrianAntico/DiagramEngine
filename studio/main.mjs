@@ -579,7 +579,8 @@ app.whenReady().then(async () => {
     const publication = activePublication(current.value);
     if (!publication) throw Error("Create or import an analytical board first.");
     let representations = null;
-    if (!publication.manifest.components.every(panel => isAuthoredComponent(publication, panel.id, panel.kind))) {
+    if (!publication.manifest.components.every(panel =>
+        isAuthoredComponent(publication, panel.id, panel.kind) || isNativeComponent(publication, panel.id))) {
       const answer = await dialog.showOpenDialog(window, {
         title: "Choose editable slide representations", properties: ["openFile"],
         filters: [{name: "Slide representations", extensions: ["json"]}],

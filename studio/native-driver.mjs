@@ -120,6 +120,9 @@ def native_targets(model, option=None):
     titles = records(option.get("title"))
     if len(titles) == 1:
         result.append(("title", ["TitleParams"], {}, "title", titles[0]))
+    legends = records(option.get("legend"))
+    if len(legends) == 1 and isinstance(legends[0], dict):
+        result.append(("legend", ["LegendParams"], {}, legends[0].get("id"), legends[0]))
     for role, axis in AXES.items():
         axes = records(option.get(role))
         # A positional group of unnamed axes does not establish a stable target.
@@ -157,6 +160,15 @@ def owner_views(model):
     return zip(ids, option)
 
 
+def property_collection(group, field, annotation):
+    if KIND == "plot" and field == "padding" and "Sequence[float]" in str(annotation):
+        return {"kind": "insets", "lengths": [2, 3, 4]}
+    if (KIND == "text" and field == "FontAxisParams" and group in ("TypographyParams", "StyleParams") and
+            typing.get_args(annotation) == (engine.FontAxisParams, Ellipsis)):
+        return {"kind": "fontAxes", "max": 16}
+    return None
+
+
 def schema_for(groups, target, identity, native, depth=0, signatures=None):
     group = groups[-1]
     _, signature, hints = constructor(group)
@@ -180,10 +192,12 @@ def schema_for(groups, target, identity, native, depth=0, signatures=None):
         allowed, choices = scalar_types(annotation)
         if group == "ColumnStyleParams":
             allowed = COLUMN_TYPES.get(field, [])
-        if not allowed and not choices:
+        collection = property_collection(group, field, annotation)
+        if not allowed and not choices and not collection:
             continue
         value = current.get("value")
-        if type(value) not in (str, bool, int, float, type(None)):
+        if type(value) not in (str, bool, int, float, type(None)) and not (
+                type(value) is list and collection and valid_collection(collection, value)):
             continue
         # For PlotEngine require an observed native field or a recognized nested
         # style group; do not offer family-incompatible fields from union schemas.
@@ -195,7 +209,8 @@ def schema_for(groups, target, identity, native, depth=0, signatures=None):
                "types": [t.__name__ for t in allowed], "choices": choices,
                "default": default if type(default) in (str, bool, int, float, type(None)) else None,
                "hasDefault": type(default) in (str, bool, int, float, type(None)),
-               "description": description.splitlines()[0] if description else ""}
+               "description": description.splitlines()[0] if description else "",
+               **({"collection": collection} if collection else {})}
 
 
 def text_blocks(model):
@@ -280,7 +295,23 @@ def label(change):
     return " / ".join(part for part in parts if part is not None)
 
 
+def finite_number(value):
+    return (type(value) is int and abs(value) <= 9007199254740991 or
+            type(value) is float and math.isfinite(value))
+
+
+def valid_collection(collection, value):
+    if collection["kind"] == "insets":
+        return len(value) in collection["lengths"] and all(finite_number(item) for item in value)
+    return (len(value) <= collection["max"] and all(
+        type(item) is dict and set(item) == {"tag", "value"} and type(item["tag"]) is str and
+        len(item["tag"]) == 4 and item["tag"].isascii() and item["tag"].isalnum() and finite_number(item["value"])
+        for item in value) and len({item["tag"] for item in value}) == len(value))
+
+
 def valid_value(field, value):
+    if type(value) is list:
+        return "collection" in field and valid_collection(field["collection"], value)
     name = type(value).__name__
     return (name in field["types"] or (name == "int" and "float" in field["types"]) or
             any(equal(value, choice) for choice in field["choices"])) and (
@@ -310,7 +341,7 @@ def set_field(model, change, field, selector, native):
             raise ValueError("TextEngine did not retain the block replacement: " + label(change))
         return updated
     if R_PLOT:
-        request = {**change, "selector": selector}
+        request = {**change, "selector": selector, "vector": type(value) is list}
         (root / "edit.json").write_text(json.dumps(request, ensure_ascii=True, allow_nan=False), encoding="utf-8")
         updated = run_r("edit")
         result, _, _ = matching(updated, change)
@@ -345,8 +376,9 @@ def checked_operation(change):
             type(change.get("path")) is not list or not 2 <= len(change["path"]) <= 5 or
             any(type(part) is not str or not part.isidentifier() for part in change["path"]) or
             ("view" in change and (KIND != "plot" or type(change["view"]) is not str or not 1 <= len(change["view"]) <= 1024)) or
-            "value" not in change or type(change["value"]) not in (str, bool, int, float, type(None))):
-        raise ValueError("Supply an explicit native target, Params field path, and scalar value.")
+            "value" not in change or type(change["value"]) not in (str, bool, int, float, list, type(None)) or
+            type(change["value"]) is list and len(change["value"]) > 16):
+        raise ValueError("Supply an explicit native target, Params field path, and typed value.")
 
 
 def edit(model, operation, history):
