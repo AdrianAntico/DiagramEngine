@@ -16,6 +16,11 @@ const client = await build({
   metafile: true, entryPoints: ["renderer.js"], outfile: "dist/renderer.js", platform: "browser",
   format: "iife", bundle: true, legalComments: "linked",
 });
+await build({
+  absWorkingDir: studioDirectory,
+  entryPoints: ["diagram-host.js"], outfile: "dist/diagram-host.js",
+  platform: "browser", format: "esm", bundle: true,
+});
 await Promise.all([
   ...["index.html", "studio.css", "preload.cjs"].map(name => cp(name, "dist/" + name)),
   ...["runtime.js", "style.css", "THIRD-PARTY-NOTICES.txt"].map(name => cp("../inst/assets/" + name, "dist/" + name)),

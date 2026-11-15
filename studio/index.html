@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'none'; frame-src http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Unified Studio</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Diagram Studio</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="studio.css">
 <script defer src="runtime.js"></script>
@@ -13,7 +13,7 @@
 <body>
 <a class="skip-workspace" href="#workspace">Skip to workspace</a>
 <header class="top">
-  <div class="brand"><span aria-hidden="true">&#9670;</span><h1>Unified Studio</h1></div>
+  <div class="brand"><span aria-hidden="true">&#9670;</span><h1>Diagram Studio</h1></div>
   <nav aria-label="Project actions" class="file-actions">
     <button id="project-more" popovertarget="project-menu">File</button>
     <div id="project-menu" popover aria-label="Project file actions">
@@ -37,7 +37,6 @@
     </div>
   </div>
   <nav aria-label="Workspace" class="tabs">
-    <button id="view-publication" aria-pressed="false">Board</button>
     <button data-mode="visual" aria-pressed="true">Diagram</button>
     <button data-mode="code" aria-pressed="false">Code</button>
     <button data-mode="split" aria-pressed="false">Split</button>
@@ -47,26 +46,7 @@
     <button id="build">Build diagram</button>
     <button id="project-undo" type="button" aria-label="Undo project edit" disabled>Undo</button>
     <button id="project-redo" type="button" aria-label="Redo project edit" disabled>Redo</button>
-    <button id="create-component" popovertarget="component-actions">Add to board</button>
-    <div id="component-actions" popover aria-label="Create a board component">
-      <button id="plot-author" popovertarget="component-actions" popovertargetaction="hide">Create chart</button>
-      <button id="table-author" popovertarget="component-actions" popovertargetaction="hide">Create table</button>
-      <button id="native-author" popovertarget="component-actions" popovertargetaction="hide">Build from source</button>
-      <button id="text-author" popovertarget="component-actions" popovertargetaction="hide">Create text</button>
-    </div>
-    <button id="edit-publication" disabled>Panel settings</button>
-    <button id="export">Export</button>
-    <button id="board-more" popovertarget="board-actions">Board actions</button>
-    <div id="board-actions" popover aria-label="Board actions">
-      <button id="board-new-page" popovertarget="board-actions" popovertargetaction="hide">Add board page</button>
-      <button id="import-publication" popovertarget="board-actions" popovertargetaction="hide">Import board</button>
-    </div>
-    <div id="board-exports" popover aria-label="Export board">
-      <button id="export-board-html" popovertarget="board-exports" popovertargetaction="hide" disabled>Current page as interactive HTML</button>
-      <button id="export-publication" popovertarget="board-exports" popovertargetaction="hide" disabled>Current page as PowerPoint</button>
-      <button id="export-board-book" popovertarget="board-exports" popovertargetaction="hide" disabled>All pages as interactive HTML</button>
-      <button id="export-board-book-slides" popovertarget="board-exports" popovertargetaction="hide" disabled>All pages as PowerPoint</button>
-    </div>
+    <button id="export">Export diagram</button>
   </div>
 </div>
 <main id="workspace" tabindex="-1" aria-label="Diagram workspace" data-mode="visual">
@@ -96,45 +76,6 @@
     aria-label="Resize workspace panes" aria-controls="code-pane" aria-valuemin="25" aria-valuemax="65" aria-valuenow="35"
     title="Drag or use the arrow keys to resize the panes"></div>
   <section id="visual-pane" aria-label="Diagram canvas"><div id="diagram"></div></section>
-  <section id="board-pane" aria-labelledby="workspace-board-heading">
-    <div class="pane-header">
-      <h2 id="workspace-board-heading">Analytical board</h2>
-      <nav class="board-page-chooser" aria-label="Board pages" aria-describedby="board-page-position">
-        <button id="board-page-prev" type="button" aria-label="Previous board page" title="Previous page" disabled>&larr;</button>
-        <select id="board-page-select" aria-label="Board page"></select>
-        <button id="board-page-next" type="button" aria-label="Next board page" title="Next page" disabled>&rarr;</button>
-        <span id="board-page-position" aria-live="polite"></span>
-      </nav>
-      <button type="button" id="board-page-settings">Page settings</button>
-      <button type="button" id="board-align" disabled>Arrange panels</button>
-    </div>
-    <div id="board-notice" hidden>
-      <p id="board-notice-text" role="status"></p>
-      <button id="board-retry" type="button" hidden>Open board preview</button>
-    </div>
-    <section id="board-empty" hidden aria-labelledby="board-empty-title">
-      <h2 id="board-empty-title">Start this board</h2>
-      <p>Choose what to add to this page.</p>
-      <div class="board-empty-actions">
-        <button id="board-empty-chart" type="button" class="accent">Add chart</button>
-        <button id="board-empty-table" type="button">Add table</button>
-        <button id="board-empty-text" type="button">Add text</button>
-      </div>
-    </section>
-    <div id="canvas-placement" hidden>
-      <div id="canvas-placement-preview" aria-hidden="true"></div>
-      <div id="canvas-guide-x" class="canvas-guide" aria-hidden="true" hidden></div>
-      <div id="canvas-guide-y" class="canvas-guide" aria-hidden="true" hidden></div>
-      <button type="button" id="canvas-move" class="canvas-grip" aria-describedby="canvas-placement-hint">Move</button>
-      <button type="button" id="canvas-resize" class="canvas-grip" aria-describedby="canvas-placement-hint">Resize</button>
-      <div class="canvas-placement-tools" role="group" aria-label="Canvas placement">
-        <button type="button" id="canvas-apply">Apply</button>
-        <button type="button" id="canvas-cancel">Cancel</button>
-        <p id="canvas-placement-hint">Drag to align, or use arrow keys. Hold Shift for fine adjustment.</p>
-      </div>
-    </div>
-    <iframe id="workspace-board" title="Analytical board preview" sandbox="allow-scripts allow-same-origin"></iframe>
-  </section>
 </main>
 <dialog id="shortcuts-dialog" aria-labelledby="shortcuts-heading">
   <h2 id="shortcuts-heading">Keyboard shortcuts</h2>
@@ -144,244 +85,8 @@
     <dt>Save project as</dt><dd><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd></dd>
     <dt>Move among workspace buttons</dt><dd><kbd>←</kbd> <kbd>→</kbd>, then <kbd>Enter</kbd></dd>
     <dt>Resize Split and Compare panes</dt><dd>Focus the divider, then use <kbd>←</kbd> <kbd>→</kbd></dd>
-    <dt>Move or resize a board panel</dt><dd>Choose Place, then use the arrow keys on Move or Resize. <kbd>Shift</kbd> adjusts one pixel.</dd>
-    <dt>Cancel panel placement</dt><dd><kbd>Esc</kbd></dd>
   </dl>
   <form class="dialog-actions" method="dialog"><button autofocus>Close</button></form>
-</dialog>
-<dialog id="board-align-dialog" aria-labelledby="board-align-heading">
-  <form id="board-align-form">
-    <h2 id="board-align-heading">Arrange panels</h2>
-    <p>Choose panels to align or space evenly on the wide board.</p>
-    <fieldset><legend>Panels</legend><div id="board-align-picks"></div></fieldset>
-    <label>Arrangement <select id="board-align-action">
-      <option value="left">Align left edges</option><option value="right">Align right edges</option>
-      <option value="top">Align top edges</option><option value="bottom">Align bottom edges</option>
-      <option value="horizontal">Space horizontally</option><option value="vertical">Space vertically</option>
-    </select></label>
-    <p id="board-align-problem" role="alert" hidden></p>
-    <div class="dialog-actions">
-      <button type="button" id="board-align-cancel">Cancel</button>
-      <button type="submit" class="accent" id="board-align-apply" disabled>Apply arrangement</button>
-    </div>
-  </form>
-</dialog>
-<dialog id="board-page-dialog" aria-labelledby="board-page-title">
-  <form id="board-page-form">
-    <h2 id="board-page-title">Board page</h2>
-    <label>Page name <input id="board-page-name" required maxlength="100"></label>
-    <div id="board-page-order" class="dialog-actions">
-      <button type="button" data-page-action="earlier">Move earlier</button>
-      <button type="button" data-page-action="later">Move later</button>
-      <button type="button" data-page-action="remove">Remove page</button>
-    </div>
-    <fieldset id="board-page-layout" hidden>
-      <legend>Arrange page</legend>
-      <label>Wide layout <select id="board-layout-choice"><option value="stack">Single column</option><option value="columns">Two columns</option><option value="lead">Lead panel with support</option></select></label>
-      <button type="button" data-page-action="layout">Apply layout</button>
-    </fieldset>
-    <p id="board-page-problem" role="alert"></p>
-    <div class="dialog-actions">
-      <button type="button" id="board-page-cancel">Cancel</button>
-      <button type="submit" class="accent" id="board-page-save">Save page</button>
-    </div>
-  </form>
-</dialog>
-<dialog id="plot-settings" aria-labelledby="plot-heading">
-  <form id="plot-form">
-    <header><h2 id="plot-heading">Plot Studio</h2><p>Build a native PlotEngine chart from prepared observations.</p></header>
-    <div class="plot-data">
-      <button id="plot-import" type="button">Import CSV</button>
-      <p id="plot-dataset">Choose a prepared UTF-8 CSV.</p>
-    </div>
-    <fieldset id="plot-fields" disabled>
-      <div class="plot-design">
-        <label>Chart family <select id="plot-family" aria-label="Chart family"></select></label>
-        <label>Theme <select id="plot-theme" aria-label="Theme"></select></label>
-        <label class="plot-title-field">Chart title <input id="plot-title" maxlength="200" required></label>
-      </div>
-      <div id="plot-mappings" class="plot-design"></div>
-      <details>
-        <summary>Chart configuration</summary>
-        <label>Find a setting <input id="plot-search" type="search" placeholder="For example, legend or font"></label>
-        <div id="plot-parameters"></div>
-      </details>
-    </fieldset>
-    <div id="plot-native" hidden>
-      <button type="button" id="plot-inspect">Inspect native options</button>
-      <button type="button" id="plot-export">Export native chart</button>
-      <pre id="plot-option" hidden></pre>
-    </div>
-    <p id="plot-status" role="status"></p><p id="plot-problem" role="alert"></p>
-    <div class="dialog-actions">
-      <button id="plot-close" type="button">Done</button>
-      <button id="plot-build" type="submit" class="accent" disabled>Add chart</button>
-    </div>
-  </form>
-</dialog>
-<dialog id="table-settings" aria-labelledby="table-heading">
-  <form id="table-form">
-    <header><h2 id="table-heading">Table Studio</h2><p>Turn prepared observations into an editable TableEngine grid.</p></header>
-    <div class="plot-data"><button id="table-import" type="button">Import CSV</button><p id="table-dataset">Choose a prepared UTF-8 CSV.</p></div>
-    <fieldset id="table-fields" disabled>
-      <label>Table title <input id="table-title" maxlength="200" required></label>
-      <label>Theme <select id="table-theme" aria-label="Table theme"></select></label>
-      <label>Density <select id="table-density" aria-label="Density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></label>
-      <fieldset id="table-interactions">
-        <legend>Interactions</legend>
-        <label><input type="checkbox" data-feature="sorting" checked> Sort columns</label>
-        <label><input type="checkbox" data-feature="filtering" checked> Filter columns</label>
-        <label><input type="checkbox" data-feature="search" checked> Search</label>
-        <label><input type="checkbox" data-feature="pagination" checked> Pagination</label>
-      </fieldset>
-      <details><summary>Supplied columns</summary><ul id="table-columns"></ul></details>
-    </fieldset>
-    <p id="table-status" role="status"></p><p id="table-problem" role="alert"></p>
-    <div class="dialog-actions">
-      <button id="table-export" type="button" disabled>Export native table</button>
-      <button id="table-close" type="button">Done</button>
-      <button id="table-build" type="submit" class="accent" disabled>Add table</button>
-    </div>
-  </form>
-</dialog>
-<dialog id="text-settings" aria-labelledby="text-heading">
-  <form id="text-form">
-    <header><h2 id="text-heading">Text Studio</h2><p>Write structured notes, equations and code in editable TextEngine blocks.</p></header>
-    <label>Component title <input id="text-title" maxlength="200" required></label>
-    <details>
-      <summary>Text typography</summary>
-      <div id="text-typography" class="plot-design">
-        <label>Font <select data-text-type="font_family"><option value="">Default</option><option value="serif">Serif</option><option value="sans-serif">Sans serif</option><option value="monospace">Monospace</option></select></label>
-        <label>Size (px) <input data-text-type="font_size" type="number" min="1" max="240" placeholder="Default"></label>
-        <label>Line height <input data-text-type="line_height" type="number" min="0.8" max="4" step="any" placeholder="Default"></label>
-        <label>Alignment <select data-text-type="align"><option value="">Default</option><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option><option value="justify">Justify</option></select></label>
-      </div>
-    </details>
-    <div id="text-blocks"></div>
-    <button id="text-add" type="button">Add block</button>
-    <p id="text-status" role="status"></p><p id="text-problem" role="alert"></p>
-    <div class="dialog-actions">
-      <button id="text-export" type="button" disabled>Export native text</button>
-      <button id="text-close" type="button">Done</button>
-      <button id="text-build" type="submit" class="accent">Add text</button>
-    </div>
-  </form>
-</dialog>
-<dialog id="native-editor" aria-labelledby="native-heading">
-  <h2 id="native-heading">Native component</h2>
-  <p id="native-problem" role="alert"></p>
-  <p id="native-message" role="status"></p>
-  <fieldset id="native-create-fields">
-    <legend>Build from source</legend>
-    <label>Engine <select id="native-kind"><option value="plot">PlotEngine</option><option value="table">TableEngine</option><option value="text">TextEngine</option></select></label>
-    <label>Panel title <input id="native-title" maxlength="200"></label>
-    <p>Assign the native result to <code>component</code> in an R or Python program.</p>
-    <button id="native-build">Choose and build source</button>
-  </fieldset>
-  <fieldset id="native-edit-fields" hidden>
-    <legend>Component properties</legend>
-    <div id="native-scope" hidden>
-      <label id="native-view-label" hidden>View <select id="native-view" aria-label="Native view"></select></label>
-      <label id="native-target-label" hidden>Target <select id="native-target" aria-label="Native target"></select></label>
-    </div>
-    <label>Find a property <input type="search" id="native-search" placeholder="Search by target or property name"></label>
-    <div id="native-search-controls"><p id="native-search-count" role="status"></p><button id="native-clear-filters" type="button" hidden>Clear filters</button></div>
-    <label>Property <select id="native-field"></select></label>
-    <label id="native-scalar">Value <input id="native-value"></label>
-    <label id="native-null-option" hidden><input type="checkbox" id="native-null"> Use native null</label>
-    <fieldset id="native-collection" hidden><legend>Values</legend><div id="native-collection-controls"></div></fieldset>
-    <p id="native-hint"></p>
-    <details><summary>Source and visual overrides</summary>
-      <label>Original source preview <textarea id="native-source" readonly rows="6" wrap="off" spellcheck="false"></textarea></label>
-      <p id="native-overrides"></p>
-      <button id="native-export">Export exact source and native archive</button>
-      <button id="native-rebuild">Rebuild and replay overrides</button>
-      <button id="native-replace">Rebuild using source only</button>
-      <div id="native-resolve" hidden>
-        <label>Override to drop <select id="native-drop-override"></select></label>
-        <button id="native-rebuild-without">Rebuild without selected override</button>
-      </div>
-    </details>
-  </fieldset>
-  <div class="native-editor-actions">
-    <button id="native-apply" class="accent" hidden>Apply change</button>
-    <form method="dialog"><button>Close</button></form>
-  </div>
-</dialog>
-<dialog id="board-settings" aria-labelledby="board-title">
-  <form id="board-edit-form">
-    <h2 id="board-title">Panel settings</h2>
-    <fieldset id="board-inputs" aria-label="Panel settings">
-      <label for="board-panel">Panel</label><select id="board-panel"></select>
-      <label>Title <input id="board-panel-title" maxlength="200" required></label>
-      <label>Stacked height (px) <input id="board-panel-height" type="number" min="100" max="1600" required></label>
-      <fieldset id="board-text-fields" hidden>
-        <legend>Plain paragraph</legend>
-        <label>Paragraph text <input id="board-paragraph" maxlength="10000" placeholder="Keep current"></label>
-        <label>Alignment <select id="board-text-align"><option value="">Keep current</option><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option><option value="justify">Justify</option></select></label>
-        <label>Font size (px) <input id="board-text-size" type="number" min="8" max="96" step="1" placeholder="Keep current"></label>
-      </fieldset>
-      <fieldset id="board-chart-fields" hidden>
-        <legend>Chart settings</legend>
-        <label>Theme <select id="board-chart-theme"><option value="">Keep current</option><option value="studio">Studio</option><option value="nocturne">Nocturne</option><option value="aurora">Aurora</option><option value="editorial">Editorial</option><option value="copper">Copper</option><option value="ink">Ink</option></select></label>
-        <label>Chart title <input id="board-chart-title" maxlength="200" placeholder="Keep current"></label>
-        <label>Chart title visibility <select id="board-chart-title-visibility"><option value="">Keep current</option><option value="show">Show</option><option value="hide">Hide</option></select></label>
-        <label>Space above plot (px) <input id="board-chart-grid-top" type="number" min="0" max="240" step="1" placeholder="Keep current" aria-describedby="board-chart-grid-top-hint"></label>
-        <small id="board-chart-grid-top-hint">For a chart with one Cartesian grid. Increase this when the chart heading overlaps the plot.</small>
-        <label>X-axis label <input id="board-x-axis-label" maxlength="200" placeholder="Keep current"></label>
-        <label>Y-axis label <input id="board-y-axis-label" maxlength="200" placeholder="Keep current"></label>
-        <label>Series color <input id="board-series-color" type="text" pattern="#[0-9A-Fa-f]{6}" maxlength="7" placeholder="#267E9B" aria-describedby="board-series-color-hint"></label>
-        <small id="board-series-color-hint">Optional for a single bar, line, area, or scatter series. On areas, this changes the outline.</small>
-        <label>Legend <select id="board-legend"><option value="">Keep current</option><option value="show">Show</option><option value="hide">Hide</option></select></label>
-      </fieldset>
-      <label id="board-column-field" hidden>Existing column name <select id="board-column" aria-describedby="board-column-hint"><option value="">Choose a column</option></select></label>
-      <small id="board-column-hint"></small>
-      <label id="board-header-field" hidden>New column label <input id="board-header" maxlength="200"></label>
-      <label id="board-digits-field" hidden>Decimal places <input id="board-digits" type="number" min="0" max="12" step="1" placeholder="Keep current"></label>
-      <details id="board-number-format" hidden>
-        <summary>Number display</summary>
-        <label>Percentage <select data-table-format="percent"><option value="">Keep current</option><option value="true">On</option><option value="false">Off</option></select></label>
-        <label>Scientific notation <select data-table-format="scientific"><option value="">Keep current</option><option value="true">On</option><option value="false">Off</option></select></label>
-        <label>Digit grouping <select data-table-format="grouping"><option value="">Keep current</option><option value="true">On</option><option value="false">Off</option></select></label>
-      </details>
-      <label id="board-column-width-field" hidden>Column width (px) <input id="board-column-width" type="number" min="48" max="1200" step="1" placeholder="Keep current"></label>
-      <label id="board-column-align-field" hidden>Column alignment <select id="board-column-align"><option value="">Keep current</option><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
-      <p id="board-paragraph-hint" hidden>To edit the paragraph here, include the matching TextEngine JSON in the board publication.</p>
-    </fieldset>
-    <details id="board-source" hidden>
-      <summary>Native source</summary>
-      <label>Language <select id="board-source-language"><option value="python">Python</option><option value="r">R</option></select></label>
-      <label>Generated program <textarea id="board-source-code" spellcheck="false" readonly rows="9"></textarea></label>
-      <p id="board-source-status" role="status"></p>
-      <button type="button" id="board-component-export">Export panel files</button>
-    </details>
-    <details id="board-order">
-      <summary>Panel order</summary>
-      <p>Change the reading order in narrow windows.</p>
-      <div class="text-order">
-        <button id="board-earlier" type="button">Move earlier</button>
-        <button id="board-later" type="button">Move later</button>
-        <button id="board-duplicate" type="button">Duplicate panel</button>
-        <button id="board-remove" type="button">Remove panel</button>
-      </div>
-    </details>
-    <details id="board-placement" hidden>
-      <summary>Wide board placement</summary>
-      <p>Position this panel on the board. Narrow windows keep the stacked order.</p>
-      <div class="plot-design" id="board-geometry">
-        <label>X <input id="board-place-x" type="number" step="any" min="0" max="12000"></label>
-        <label>Y <input id="board-place-y" type="number" step="any" min="0" max="12000"></label>
-        <label>Width <input id="board-place-width" type="number" step="any" min="120" max="4000"></label>
-        <label>Height <input id="board-place-height" type="number" step="any" min="100" max="1600"></label>
-      </div>
-      <button id="board-place-canvas" type="button">Arrange on canvas</button>
-      <button id="board-place" type="button">Apply placement</button>
-    </details>
-    <p id="board-progress" role="status"></p>
-    <p id="board-problem" role="alert"></p>
-    <button id="board-open-native" type="button" hidden>Edit native component</button>
-    <div class="dialog-actions" id="board-actions-footer"><button type="button" id="board-open-plot" hidden>Edit in Plot Studio</button><button type="button" id="board-open-table" hidden>Edit in Table Studio</button><button type="button" id="board-open-text" hidden>Edit in Text Studio</button><button type="button" id="board-cancel">Cancel</button><button type="submit" id="board-apply" class="accent">Apply panel settings</button></div>
-  </form>
 </dialog>
 <footer><div class="workspace-feedback"><span id="status" role="status">Ready</span><span id="workspace-alert" role="alert"></span></div><span id="revision"></span></footer>
 </body>

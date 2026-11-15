@@ -1,13 +1,11 @@
 import {lstat, mkdir, mkdtemp, rename, rm, writeFile} from "node:fs/promises";
 import {dirname, join, resolve} from "node:path";
 import {readBoundedFile} from "./read-file.mjs";
-import {activePublication, boardPages, check, parseData, stringifyData, effective, rebuilt, token} from "./project.mjs";
+import {check, parseData, stringifyData, effective, rebuilt, token} from "./project.mjs";
 
 function handoffToken(value) {
-  const {publication, boardPages: pages, boardJournal, ...project} = value;
-  const boards = pages ? {boardPages: pages.map(({id, title, publication}) =>
-    ({id, title, publication: publication?.manifest ?? null}))} : {publication: publication?.manifest ?? null};
-  return token(stringifyData({...project, ...boards}));
+  const {history, ...project} = value;
+  return token(stringifyData(project));
 }
 
 export async function writeHandoff(value, directory) {
@@ -34,16 +32,9 @@ export async function writeHandoff(value, directory) {
     await writeFile(join(staged, current), stringifyData(effective(value), 2), {flag: "wx"});
     const base = value.operations.length ? "base.diagram.json" : null;
     if (base) await writeFile(join(staged, base), stringifyData(value.base, 2), {flag: "wx"});
-    const board = activePublication(value)?.manifest;
-    if (board)
-      await writeFile(join(staged, "board-manifest.json"), stringifyData(board, 2), {flag: "wx"});
-    const pageManifest = value.boardPages ? "board-pages.json" : null;
-    if (pageManifest) await writeFile(join(staged, pageManifest),
-      stringifyData(boardPages(value).map(({id, title, publication}) =>
-        ({id, title, publication: publication?.manifest ?? null})), 2), {flag: "wx"});
     await writeFile(join(staged, "request.json"), stringifyData({
       title: value.title, revision: value.revision, projectToken: handoffToken(value),
-      context: value.context, references, current, ...(base && {base}), ...(board && {board: "board-manifest.json"}), ...(pageManifest && {boardPages: pageManifest}),
+      context: value.context, references, current, ...(base && {base}),
     }, 2), {flag: "wx"});
     await writeFile(join(staged, "AGENTS.md"), [
       "# Reconstruct an editable DiagramEngine diagram",
@@ -57,11 +48,6 @@ export async function writeHandoff(value, directory) {
       "To attach source, insert SOURCE_FILE and r or python before --handoff=REQUEST_JSON.",
       "When request.json lists a base diagram, it shows the diagram before the current visual edits. Compare it with the current diagram before choosing what to keep.",
       "Keep the diagram ID and IDs of edited elements when returning a reconstruction that should carry those edits.",
-      ...(board ? [
-        "board-manifest.json lists components, owners, and artifact hashes. The handoff does not copy private board data.",
-        "For local access to an authored owner component, run studio-cli component-export WORKSPACE PANEL_ID NEW_DIRECTORY.",
-        "Use studio-cli inspect to read the current workspace, and the plot-build, table-build, or text-build operations to edit native components.",
-      ] : []),
       "Confirm replay in Studio or add --replay-overrides in the CLI. Conflicts preserve the current project.",
       "If Studio changed after the handoff was prepared, reconcile those changes before adopting a replacement.",
       "",

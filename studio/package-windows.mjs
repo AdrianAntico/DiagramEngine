@@ -1,5 +1,5 @@
 import {cp, lstat, mkdir, mkdtemp, rename, rm, stat, writeFile} from "node:fs/promises";
-import {dirname, isAbsolute, join, relative, resolve, sep} from "node:path";
+import {basename, dirname, isAbsolute, join, relative, resolve, sep} from "node:path";
 import {fileURLToPath} from "node:url";
 import {createRequire} from "node:module";
 import {execFileSync} from "node:child_process";
@@ -13,7 +13,7 @@ const app = fileURLToPath(new URL("./", import.meta.url));
 const output = resolve(process.argv[2]);
 const distribution = join(app, "dist");
 const appFiles = ["main.mjs", "cli.mjs", "runner.mjs", "project.mjs", "index.html", "preload.cjs",
-  "renderer.js", "runtime.js", "style.css", "studio.css", "EDITOR-NOTICES.txt", "THIRD-PARTY-NOTICES.txt"];
+  "renderer.js", "diagram-host.js", "runtime.js", "style.css", "studio.css", "EDITOR-NOTICES.txt", "THIRD-PARTY-NOTICES.txt"];
 for (const name of appFiles) {
   const info = await stat(join(distribution, name)).catch(error => {
     if (error.code === "ENOENT") return null;
@@ -23,6 +23,9 @@ for (const name of appFiles) {
     throw Error("Studio build is missing " + name + ". Build Studio before packaging.");
 }
 const runtime = process.argv[3] ? resolve(process.argv[3]) : null;
+const option = process.argv[4];
+if (option !== undefined && option !== "--python-only") throw Error("Expected --python-only.");
+if (option && !runtime) throw Error("--python-only requires a runtime directory.");
 if (runtime) {
   if (!(await stat(runtime)).isDirectory()) throw Error("Choose a runtime directory.");
   const inside = relative(runtime, output);
@@ -36,11 +39,6 @@ async function requireNewDirectory(path) {
   );
 }
 await requireNewDirectory(output);
-if (runtime) {
-  // Probe before copying the runtime or publishing an installable folder.
-  execFileSync(process.execPath, [join(app, "verify-runtime.mjs"), runtime, join(distribution, "runtime.js")],
-    {stdio: "inherit", windowsHide: true, timeout: 75000});
-}
 const staging = await mkdtemp(join(dirname(output), ".diagramengine-portable-"));
 const portable = join(staging, "app");
 try {
@@ -70,7 +68,25 @@ try {
     "exit /b %ERRORLEVEL%", "",
   ].join("\r\n"));
 
-  if (runtime) await cp(runtime, join(portable, "resources", "runtime"), {recursive: true});
+  if (runtime) {
+    const bundled = join(portable, "resources", "runtime");
+    const omitted = /^(?:plotengine|tableengine|textengine)(?:$|[.-])/i;
+    await mkdir(bundled);
+    for (const language of option === "--python-only" ? ["python"] : ["python", "R"]) {
+      const source = join(runtime, language);
+      const info = await lstat(source).catch(error => {
+        if (error.code !== "ENOENT") throw error;
+        return null;
+      });
+      if (info) {
+        if (!info.isDirectory()) throw Error("Runtime entry must be a directory: " + language);
+        await cp(source, join(bundled, language), {recursive: true,
+          filter: path => !omitted.test(basename(path))});
+      }
+    }
+    execFileSync(process.execPath, [join(app, "verify-runtime.mjs"), bundled, join(distribution, "runtime.js")],
+      {stdio: "inherit", windowsHide: true, timeout: 75000});
+  }
   await requireNewDirectory(output);
   await rename(portable, output);
 } finally {

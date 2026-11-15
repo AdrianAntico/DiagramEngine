@@ -1,4 +1,4 @@
-import {packBoardHistory, revisionFingerprint, unpackBoardHistory} from "./board-history.mjs";
+import {packHistory, revisionFingerprint, unpackHistory} from "./project-history.mjs";
 import {randomUUID, createHash} from "node:crypto";
 import {writeFile, rename, mkdir, open, unlink} from "node:fs/promises";
 import {basename, dirname, join, resolve} from "node:path";
@@ -7,13 +7,12 @@ import {parseData, stringifyData, validate, key, equalNative, code, record} from
 import {makeTemplate} from "../js/templates.js";
 import {exportInterchange} from "../js/interchange.js";
 
-import {checkPublication} from "./analytical.mjs";
 import {checkReferences} from "./references.mjs";
 import {readBoundedFile} from "./read-file.mjs";
 
 export {parseData, stringifyData};
 const format = "DiagramEngineStudio";
-const header = ["format", "version", "revision", "title", "language", "source", "base", "operations", "references", "context", "publication"];
+const header = ["format", "version", "revision", "title", "language", "source", "base", "operations", "references", "context"];
 const fields = ["title", "ThemeParams", "LayoutParams", "EditorParams", "InteractionParams", "ViewportParams", "metadata"];
 const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const own = (value, field) => Object.hasOwn(value, field);
@@ -109,162 +108,60 @@ export function applyOperations(base, operations, rebuilding = false) {
 
 export function project(title = "Untitled project", template = "simple-flow") {
   const base = makeTemplate(template === "simple-flow" ? "approval" : template, title, null, "studio-" + randomUUID());
-  return check({format, version: 1, revision: randomUUID(), title, language: "python", source: "", base, operations: [], references: [], context: "", publication: null});
+  return check({format, version: 1, revision: randomUUID(), title, language: "python", source: "", base, operations: [], references: [], context: ""});
 }
-
-export const activeBoardId = value => value.activeBoard ?? "main";
-export const boardPages = value => value.boardPages ?? [{id: "main", title: "Board 1", publication: value.publication}];
-export const activePublication = value => boardPages(value).find(page => page.id === activeBoardId(value))?.publication ?? null;
-export const boardSnapshot = value => value.boardPages
-  ? {boardPages: value.boardPages, activeBoard: value.activeBoard} : {publication: value.publication};
-export const boardPageIndex = value => boardPages(value).map(({id, title, publication}) =>
-  ({id, title, components: publication?.manifest.components.length ?? 0}));
 
 const viewportOperation = operation => operation.kind === "document" && operation.path[0] === "ViewportParams";
 
 export function projectSnapshot(value) {
   const {base, language, source, operations} = value;
-  return {...boardSnapshot(value), diagram: {base, language, source,
-    operations: operations.some(viewportOperation) ? operations.filter(op => !viewportOperation(op)) : operations}};
+  return {base, language, source,
+    operations: operations.some(viewportOperation) ? operations.filter(op => !viewportOperation(op)) : operations};
 }
 
 export function applyRevision(value, expected, replacement) {
-  const board = expected.diagram ? projectSnapshot(value) : boardSnapshot(value);
-  ensure(revisionFingerprint(board, stringifyData) === revisionFingerprint(expected, stringifyData),
+  ensure(revisionFingerprint(projectSnapshot(value), stringifyData) === revisionFingerprint(expected, stringifyData),
     "The project has changed since this history step.");
-  const {diagram, ...nextBoard} = replacement;
-  const activeBoard = expected.activeBoard === replacement.activeBoard &&
-    nextBoard.boardPages?.some(page => page.id === value.activeBoard) ? value.activeBoard : nextBoard.activeBoard;
-  const restored = withBoardSnapshot(value, nextBoard.boardPages ? {...nextBoard, activeBoard} : nextBoard);
-  if (!diagram) return restored;
-  const next = {...restored, ...diagram};
+  const next = {...value, ...replacement};
   const view = effective(value).ViewportParams;
   const {min_zoom, max_zoom} = effective(next).InteractionParams;
   return view.zoom >= min_zoom && view.zoom <= max_zoom ? updateViewport(next, view) : next;
 }
 
-export function withBoardSnapshot(value, board) {
-  const {boardPages, activeBoard, publication, boardJournal, ...rest} = value;
-  return {...rest, ...board};
-}
-
-export function withPublication(value, publication) {
-  const {boardJournal, ...current} = value;
-  if (!current.boardPages) return {...current, publication};
-  return {...current, boardPages: current.boardPages.map(page =>
-    page.id === value.activeBoard ? {...page, publication} : page)};
-}
-
-export function changeBoardPages(value, action, input) {
-  const pages = [...boardPages(value)];
-  let active = activeBoardId(value);
-  const index = pages.findIndex(page => page.id === active);
-  const title = () => {
-    ensure(typeof input === "string" && input.trim().length > 0 && input.length <= 100,
-      "Enter a page name of up to 100 characters.");
-    return input.trim();
-  };
-  switch (action) {
-    case "add":
-      ensure(pages.length < 12, "Use up to 12 board pages in a project.");
-      active = randomUUID();
-      pages.splice(index + 1, 0, {id: active, title: title(), publication: null});
-      break;
-    case "select":
-      ensure(pages.some(page => page.id === input), "Unknown board page.");
-      return active === input ? value : {...value, activeBoard: input};
-    case "rename":
-      pages[index] = {...pages[index], title: title()};
-      break;
-    case "earlier":
-    case "later": {
-      const neighbor = index + (action === "earlier" ? -1 : 1);
-      ensure(pages[neighbor], "This page is already at the end of that direction.");
-      [pages[index], pages[neighbor]] = [pages[neighbor], pages[index]];
-      break;
-    }
-    case "remove":
-      ensure(pages.length > 1, "A project needs at least one board page.");
-      pages.splice(index, 1);
-      active = pages[Math.min(index, pages.length - 1)].id;
-      break;
-    default: throw Error("Unknown board page operation.");
-  }
-  return withBoardSnapshot(value, {boardPages: pages, activeBoard: active});
-}
-
-function checkBoard(value, validatePublication = checkPublication) {
-  if (!own(value, "boardPages")) {
-    if (value.publication !== null) validatePublication(value.publication);
-    return;
-  }
-  ensure(Array.isArray(value.boardPages) && value.boardPages.length > 0 && value.boardPages.length <= 12,
-    "Invalid Studio board pages.");
-  const used = new Set();
-  for (const page of value.boardPages) {
-    ensure(object(page) && Object.keys(page).length === 3 &&
-      typeof page.id === "string" && /^(?:main|[0-9a-f-]{36})$/.test(page.id) && !used.has(page.id) &&
-      typeof page.title === "string" && page.title.trim().length > 0 && page.title.length <= 100 &&
-      own(page, "publication"), "Invalid Studio board page.");
-    used.add(page.id);
-    if (page.publication !== null) validatePublication(page.publication);
-  }
-  ensure(used.has(value.activeBoard), "Invalid active board page.");
-}
-
-export function projectBoardHistory(value) {
-  if (!own(value, "boardJournal")) return null;
-  const seen = new WeakSet();
-  const diagrams = new WeakSet();
-  const versioned = value.boardJournal?.version === 2;
-  return unpackBoardHistory(value.boardJournal, versioned ? projectSnapshot(value) : boardSnapshot(value), snapshot => {
-    checkBoard(snapshot, publication => {
-      if (!seen.has(publication)) {
-        checkPublication(publication);
-        seen.add(publication);
-      }
-    });
-    const {diagram} = snapshot;
-    if (versioned && !diagrams.has(diagram)) {
-      ensure(object(diagram) && Object.keys(diagram).length === 4 &&
-        Array.isArray(diagram.operations) && diagram.operations.length <= 100000 && !diagram.operations.some(viewportOperation),
-        "Invalid diagram history state.");
-      checkSource(diagram.language, diagram.source);
-      applyOperations(diagram.base, diagram.operations);
-      diagrams.add(diagram);
-    }
-  }, stringifyData);
-}
-
 export function projectHistory(value) {
-  const saved = projectBoardHistory(value);
-  if (!saved || value.boardJournal.version === 2) return saved;
-  // Historical board-only files acquire the current diagram at every step.
-  const {diagram} = projectSnapshot(value);
-  return {cursor: saved.cursor, entries: saved.entries.map(({previous, next}) => ({
-    previous: {...previous, diagram}, next: {...next, diagram}, origin: "board",
-  }))};
+  if (!own(value, "history")) return null;
+  return unpackHistory(value.history, projectSnapshot(value), snapshot => {
+    ensure(object(snapshot) && Object.keys(snapshot).length === 4 &&
+      ["base", "language", "source", "operations"].every(field => own(snapshot, field)) &&
+      Array.isArray(snapshot.operations) && snapshot.operations.length <= 100000 &&
+      !snapshot.operations.some(viewportOperation), "Invalid diagram history state.");
+    checkSource(snapshot.language, snapshot.source);
+    applyOperations(snapshot.base, snapshot.operations);
+  }, stringifyData);
 }
 
 export function check(value) {
   if (object(value) && value.format === format && value.version === 1 &&
       !own(value, "references") && !own(value, "context"))
     value = {...value, references: [], context: ""};
-  if (object(value) && value.format === format && value.version === 1 &&
-      !own(value, "publication") && !own(value, "boardPages"))
-    value = {...value, publication: null};
-  const fields = object(value) && own(value, "boardPages")
-    ? [...header.filter(k => k !== "publication"), "boardPages", "activeBoard"] : header;
-  const extras = object(value) && own(value, "boardJournal") ? 1 : 0;
-  ensure(object(value) && Object.keys(value).length === fields.length + extras && fields.every(k => own(value, k)) &&
+  if (value?.format === format) {
+    ensure(!own(value, "boardPages") && !own(value, "activeBoard") && !own(value, "boardJournal") &&
+      (!own(value, "publication") || value.publication === null),
+      "This project contains Unified Studio records. Open it with the archived Unified Studio and export the diagram separately.");
+    if (own(value, "publication")) {
+      const {publication, ...diagramProject} = value;
+      value = diagramProject;
+    }
+  }
+  const extras = object(value) && own(value, "history") ? 1 : 0;
+  ensure(object(value) && Object.keys(value).length === header.length + extras && header.every(k => own(value, k)) &&
     value.format === format && value.version === 1 && typeof value.title === "string" &&
     typeof value.revision === "string" && /^[0-9a-f-]{36}$/.test(value.revision) &&
     Array.isArray(value.operations), "Invalid Studio project");
   checkSource(value.language, value.source);
   ensure(value.operations.length <= 100000, "Studio project exceeds limits");
   checkReferences(value.references);
-  checkBoard(value);
-  projectBoardHistory(value);
+  projectHistory(value);
   ensure(typeof value.context === "string" && value.context.length <= 100000, "Invalid reconstruction context");
   applyOperations(value.base, value.operations);
   return value;
@@ -391,20 +288,19 @@ export async function atomicFile(path, raw) {
   }
 }
 
-export async function saveWithBoardHistory(path, value, expected, entries, cursor) {
-  const board = entries[0]?.previous.diagram ? projectSnapshot(value) : boardSnapshot(value);
-  const {boardJournal: persisted, ...active} = value;
-  let boardJournal;
+export async function saveWithHistory(path, value, expected, entries, cursor) {
+  const {history: persisted, ...active} = value;
+  let history;
   try {
-    boardJournal = packBoardHistory(entries, cursor, board, stringifyData);
+    history = packHistory(entries, cursor, projectSnapshot(value), stringifyData);
   } catch (error) {
     if (error.message !== "Metadata nesting exceeds 30") throw error;
   }
   value = active;
   try {
-    return await save(path, boardJournal ? {...value, boardJournal} : value, expected);
+    return await save(path, history ? {...value, history} : value, expected);
   } catch (error) {
-    if (!boardJournal || error.message !== "Project exceeds the 64 MiB reopen limit.") throw error;
+    if (!history || error.message !== "Project exceeds the 64 MiB reopen limit.") throw error;
     return save(path, value, expected);
   }
 }
@@ -413,7 +309,7 @@ export async function saveProjectEdit(path, value, next, expected, origin = "age
   const saved = projectHistory(value);
   const entries = saved ? saved.entries.slice(0, saved.cursor) : [];
   entries.push({previous: projectSnapshot(value), next: projectSnapshot(next), origin});
-  return saveWithBoardHistory(path, next, expected, entries, entries.length);
+  return saveWithHistory(path, next, expected, entries, entries.length);
 }
 
 export async function save(path, value, expected = null) {

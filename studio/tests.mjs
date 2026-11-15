@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {mkdtemp, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {packBoardHistory} from "./board-history.mjs";
-import {boardSnapshot, projectBoardHistory, changeBoardPages, activePublication, activeBoardId, withPublication, project, save, load, effective, makeOperations, rebuilt, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check} from "./dist/project.mjs";
+import {fileURLToPath} from "node:url";
+import {project, save, load, projectHistory, saveProjectEdit, saveWithHistory, applyRevision, effective, makeOperations, rebuilt, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check} from "./dist/project.mjs";
 
 test("Visual changes replay on a fresh source build without replacing source", () => {
   const base = project();
@@ -104,7 +104,7 @@ test("CLI handoff and adoption preserve source intent", async () => {
   const run = promisify(execFile);
   const folder = await mkdtemp(join(tmpdir(), "diagramengine-handoff-test-"));
   const workspace = join(folder, "workspace");
-  const cli = (...args) => run(process.execPath, ["dist/cli.mjs", ...args]);
+  const cli = (...args) => run(process.execPath, [fileURLToPath(new URL("./dist/cli.mjs", import.meta.url)), ...args]);
   try {
     await cli("init", workspace);
     const context = join(folder, "request.md");
@@ -174,207 +174,6 @@ test("CLI handoff and adoption preserve source intent", async () => {
   } finally {
     await rm(folder, {recursive: true, force: true});
   }
-});
-
-test("CLI project history restores diagram, page, and source in chronological order", async () => {
-  const {execFile} = await import("node:child_process");
-  const {promisify} = await import("node:util");
-  const {readFile, writeFile} = await import("node:fs/promises");
-  const run = promisify(execFile);
-  const folder = await mkdtemp(join(tmpdir(), "diagramengine-history-test-"));
-  const workspace = join(folder, "workspace"), model = workspaceFile(workspace);
-  const cli = (...args) => run(process.execPath, ["dist/cli.mjs", args[0], workspace, ...args.slice(1)]);
-  const read = async () => (await load(model)).value;
-  const inspect = async () => JSON.parse((await cli("inspect")).stdout);
-  const restore = async direction => cli("project-history", direction, (await inspect()).receipt);
-  const label = value => effective(value).nodes.find(node => node.id === "request").label;
-  try {
-    await cli("init");
-    const original = await read();
-    original.base.nodes[0].NodeParams.x = -0;
-    await save(model, original, (await load(model)).token);
-    const stale = (await inspect()).receipt;
-    await cli("set-label", "request", "Visible edit");
-    const page = JSON.parse((await cli("board-page", "add", "Second page")).stdout).active;
-    const source = join(folder, "draft.py");
-    await writeFile(source, "# Exact source for the second revision");
-    await cli("source", source, "python");
-    const before = await readFile(model);
-    await assert.rejects(cli("project-history", "undo", stale), /Stale project receipt/);
-    assert.deepEqual(await readFile(model), before);
-    await restore("undo");
-    assert.equal((await read()).source, original.source);
-    assert.equal((await read()).activeBoard, page);
-    await restore("undo");
-    assert.equal((await inspect()).boardPages.length, 1);
-    assert.equal(label(await read()), "Visible edit");
-    await restore("undo");
-    assert.equal(label(await read()), label(original));
-    assert.ok(Object.is(effective(await read()).nodes[0].NodeParams.x, -0));
-    await restore("redo");
-    await restore("redo");
-    await restore("redo");
-    const final = await read();
-    assert.equal(final.activeBoard, page);
-    assert.equal(label(final), "Visible edit");
-    assert.equal(final.source, await readFile(source, "utf8"));
-    assert.ok(Object.is(effective(final).nodes[0].NodeParams.x, -0));
-  } finally {
-    await rm(folder, {recursive: true, force: true});
-  }
-});
-
-test("Analytical publication persists verified artifacts and refuses tampered files", async () => {
-  const {createHash} = await import("node:crypto");
-  const {mkdir, writeFile} = await import("node:fs/promises");
-  const {dirname} = await import("node:path");
-  const {readPublication, servePublication} = await import("./analytical.mjs");
-  const folder = await mkdtemp(join(tmpdir(), "diagramengine-publication-test-"));
-  let served;
-  try {
-    const panel = {id: "plot", source: "plot.html", kind: "plot"};
-    const native = JSON.stringify({format: "DiagramEngineComposition", version: 1,
-      diagram: {id: "board"}, components: [panel]});
-    const entries = {"composition-reader.html": "<title>Board</title>", "composition-native.json": native,
-      "plot.html/index.html": "<title>Chart</title>"};
-    entries["plot.html/assets/widget.js"] = "/* packaged widget runtime */";
-    entries["plot.html/manifest.json"] = JSON.stringify({
-      contract: "plotengine.export", version: "1.0.0", index: "index.html",
-      files: ["index.html", "assets/widget.js"].map(path => {
-        const text = entries["plot.html/" + path];
-        return {path, bytes: Buffer.byteLength(text), sha256: createHash("sha256").update(text).digest("hex")};
-      }),
-    });
-    const artifacts = [];
-    for (const [path, text] of Object.entries(entries)) {
-      await mkdir(dirname(join(folder, path)), {recursive: true});
-      await writeFile(join(folder, path), text);
-      artifacts.push({path, bytes: Buffer.byteLength(text), sha256: createHash("sha256").update(text).digest("hex")});
-    }
-    const manifest = {contract: "DiagramEnginePublication", version: 1, mode: "reader",
-      browser_policy: "trusted-separate-origin", entry: "composition-reader.html", native: "composition-native.json",
-      component_id: "board", components: [{...panel, evidence_ids: ["observation"]}], artifacts};
-    const handoff = join(folder, "handoff.json");
-    await writeFile(handoff, JSON.stringify(manifest));
-    const incomplete = join(folder, "incomplete.json");
-    await writeFile(incomplete, JSON.stringify({...manifest, artifacts: artifacts.slice(0, 2)}));
-    await assert.rejects(readPublication(incomplete), /Missing analytical panel artifact: plot.html/);
-    const widget = "plot.html/assets/widget.js";
-    await writeFile(incomplete, JSON.stringify({...manifest, artifacts: artifacts.filter(item => item.path !== widget)}));
-    await assert.rejects(readPublication(incomplete), /Missing analytical panel dependency: plot.html\/assets\/widget.js/);
-    const changed = "/* another widget runtime */";
-    await writeFile(join(folder, widget), changed);
-    await writeFile(incomplete, JSON.stringify({...manifest, artifacts: artifacts.map(item => item.path !== widget
-      ? item : {...item, bytes: Buffer.byteLength(changed), sha256: createHash("sha256").update(changed).digest("hex")})}));
-    await assert.rejects(readPublication(incomplete), /dependency differs from the PlotEngine receipt/);
-    await writeFile(join(folder, widget), entries[widget]);
-    await writeFile(incomplete, JSON.stringify({...manifest, components: [{...panel, title: "Wrong panel", evidence_ids: []}]}));
-    await assert.rejects(readPublication(incomplete), /Published panel settings differ/);
-    const publication = await readPublication(handoff);
-    await save(workspaceFile(folder), {...project(), publication});
-    const {value} = await load(workspaceFile(folder));
-    assert.deepEqual(value.publication, publication);
-    const {execFileSync} = await import("node:child_process");
-    const {fileURLToPath} = await import("node:url");
-    const cli = fileURLToPath(new URL("./dist/cli.mjs", import.meta.url));
-    const inspect = JSON.parse(execFileSync(process.execPath, [cli, "inspect", folder], {encoding: "utf8"}));
-    assert.deepEqual(inspect.publication, manifest);
-    const folderExport = join(folder, "exported-board");
-    const args = [cli, "export-board-html", folder, folderExport];
-    const exportReceipt = execFileSync(process.execPath, args, {encoding: "utf8"}).trim();
-    assert.equal(exportReceipt, join(folderExport, "studio-board.json"));
-    assert.deepEqual(await readPublication(exportReceipt), publication);
-    assert.throws(() => execFileSync(process.execPath, args, {stdio: "pipe"}), /EEXIST/);
-    assert.deepEqual(await readPublication(exportReceipt), publication);
-    const book = changeBoardPages(value, "add", "Second page");
-    assert.equal(activePublication(book), null);
-    assert.equal(Object.hasOwn(book, "publication"), false);
-    const bookPath = join(folder, "book.json");
-    await save(bookPath, withPublication(book, publication));
-    const reopened = (await load(bookPath)).value;
-    assert.deepEqual(activePublication(reopened), publication);
-    assert.deepEqual(activePublication(changeBoardPages(reopened, "select", "main")), publication);
-    assert.equal(activeBoardId(changeBoardPages(reopened, "remove")), "main");
-    assert.deepEqual(reopened.boardPages.map(page => page.title), ["Board 1", "Second page"]);
-    const oldReader = "<title>Earlier board</title>";
-    const alternate = structuredClone(publication);
-    const readerIndex = alternate.manifest.artifacts.findIndex(file => file.path === alternate.manifest.entry);
-    const alternateId = createHash("sha256").update(oldReader).digest("hex");
-    alternate.assets[readerIndex] = Buffer.from(oldReader).toString("base64");
-    alternate.manifest.artifacts[readerIndex].sha256 = alternateId;
-    alternate.manifest.artifacts[readerIndex].bytes = Buffer.byteLength(oldReader);
-    const earlier = boardSnapshot(withPublication(reopened, alternate));
-    const current = boardSnapshot(reopened);
-    const later = boardSnapshot(changeBoardPages(reopened, "rename", "Later page title"));
-    const history = [{previous: earlier, next: current}, {previous: current, next: later}];
-    const boardJournal = packBoardHistory(history, 1, current);
-    assert.deepEqual(Object.keys(boardJournal.assets), [alternateId]);
-    const journalPath = join(folder, "with-board-history.json");
-    await save(journalPath, {...reopened, boardJournal});
-    const saved = (await load(journalPath)).value;
-    assert.deepEqual(projectBoardHistory(saved), {entries: history, cursor: 1});
-    assert.equal(Object.hasOwn(withPublication(saved, alternate), "boardJournal"), false);
-    const damaged = structuredClone(saved);
-    damaged.boardJournal.assets[alternateId] = alternate.assets[readerIndex].replace(/^./, "A");
-    assert.throws(() => check(damaged), /Analytical artifact differs/);
-    assert.throws(() => check({...saved, boardJournal: {...boardJournal, cursor: 2}}), /Saved board history does not match/);
-    const bookFolder = join(folder, "book-workspace");
-    await save(workspaceFile(bookFolder), changeBoardPages(reopened, "rename", "<second page>"));
-    const bookExport = join(folder, "exported-book");
-    const bookEntry = execFileSync(process.execPath, [cli, "export-board-book", bookFolder, bookExport],
-      {encoding:"utf8"}).trim();
-    assert.equal(bookEntry, join(bookExport, "index.html"));
-    const {readFile} = await import("node:fs/promises");
-    assert.match(await readFile(bookEntry, "utf8"), /&lt;second page&gt;/);
-    assert.deepEqual(await readPublication(join(bookExport, "page-1", "studio-board.json")), publication);
-    assert.deepEqual(await readPublication(join(bookExport, "page-2", "studio-board.json")), publication);
-    await writeFile(join(folder, "composition-native.json"), "[" + " ".repeat(Buffer.byteLength(native) - 2) + "]");
-    await assert.rejects(readPublication(handoff), /artifact differs/);
-    served = await servePublication(value.publication);
-    assert.equal(await (await fetch(served.entry)).text(), entries[manifest.entry]);
-    const chart = await fetch(new URL("plot.html", served.entry));
-    assert.ok(chart.url.endsWith("/plot.html/"));
-    assert.equal(await chart.text(), entries["plot.html/index.html"]);
-    assert.equal(await (await fetch(new URL("assets/widget.js", chart.url))).text(), entries[widget]);
-    const replacement = structuredClone(publication);
-    const index = manifest.artifacts.findIndex(item => item.path === "plot.html/index.html");
-    const updatedHTML = "<title>New chart</title>";
-    const ownerIndex = manifest.artifacts.findIndex(item => item.path === "plot.html/manifest.json");
-    const updatedOwner = JSON.parse(entries["plot.html/manifest.json"]);
-    for (const [assetIndex, html] of [[index, updatedHTML], [ownerIndex, null]]) {
-      const nextText = html ?? JSON.stringify(updatedOwner);
-      const bytes = Buffer.from(nextText);
-      const checksum = createHash("sha256").update(bytes).digest("hex");
-      Object.assign(replacement.manifest.artifacts[assetIndex], {bytes: bytes.length, sha256: checksum});
-      replacement.assets[assetIndex] = bytes.toString("base64");
-      if (assetIndex === index) Object.assign(updatedOwner.files[0], {bytes: bytes.length, sha256: checksum});
-    }
-    const alias = served.replacePanel(replacement, "plot");
-    const updatedChart = await fetch(new URL(alias, served.entry));
-    assert.equal(await updatedChart.text(), updatedHTML);
-    assert.equal(await (await fetch(new URL("assets/widget.js", updatedChart.url))).text(), entries[widget]);
-    assert.equal(await (await fetch(served.entry)).text(), entries[manifest.entry]);
-    assert.equal((await fetch(new URL("handoff.json", served.entry))).status, 404);
-    assert.equal((await fetch(served.origin + "/composition-reader.html")).status, 404);
-  } finally {
-    served?.close();
-    await rm(folder, {recursive: true, force: true});
-  }
-});
-
-test("Targeted owner edits refuse a source shared by two panels", async () => {
-  const {updateBoardPanel} = await import("./dist/runner.mjs");
-  const publication = {manifest: {
-    entry: "composition-reader.html", native: "composition-native.json",
-    components: [
-      {id: "first", kind: "text", source: "shared.html"},
-      {id: "second", kind: "text", source: "shared.html"},
-    ],
-    artifacts: [],
-  }, assets: []};
-  await assert.rejects(updateBoardPanel(publication, "first", {}, {paragraph: "Changed"}),
-    /separate owner artifacts/);
-  assert.equal(publication.manifest.components[1].source, "shared.html");
 });
 
 test("PowerPoint publication preserves competing companions and removes an incomplete file set", async () => {
@@ -506,4 +305,40 @@ test("Recovery resumes the original file only when its saved revision still matc
   } finally {
     await rm(folder, {recursive: true, force: true});
   }
+});
+
+
+test("Unified board files are refused without rewriting their contents", () => {
+  const original = project();
+  assert.deepEqual(check({...original, publication: null}), original);
+  for (const obsolete of [{publication: {}}, {boardPages: []}, {activeBoard: "main"}, {boardJournal: {}}])
+    assert.throws(() => check({...original, ...obsolete}), /archived Unified Studio/);
+});
+
+test("Diagram and source edits persist chronological undo and redo across reopen", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "diagram-history-"));
+  try {
+    const path = workspaceFile(folder);
+    const first = await save(path, project());
+    const source = updateSource(first.value, "python", "# retained source");
+    const second = await saveProjectEdit(path, first.value, source, first.token, "source");
+    const document = effective(second.value);
+    document.nodes[0] = {...document.nodes[0], label: "Retained label", metadata: {zero: -0}};
+    const edited = updateVisual(second.value, document);
+    await saveProjectEdit(path, second.value, edited, second.token, "diagram");
+    const loaded = await load(path);
+    const history = projectHistory(loaded.value);
+    assert.deepEqual(history.entries.map(step => step.origin), ["source", "diagram"]);
+    assert.equal(history.cursor, 2);
+    assert.ok(Object.is(effective(loaded.value).nodes[0].metadata.zero, -0));
+    const step = history.entries[1];
+    const undone = applyRevision(loaded.value, step.next, step.previous);
+    await saveWithHistory(path, undone, loaded.token, history.entries, 1);
+    const reopened = await load(path);
+    const redo = projectHistory(reopened.value);
+    assert.equal(redo.cursor, 1);
+    const redone = applyRevision(reopened.value, redo.entries[1].previous, redo.entries[1].next);
+    assert.equal(redone.source, "# retained source");
+    assert.ok(Object.is(effective(redone).nodes[0].metadata.zero, -0));
+  } finally { await rm(folder, {recursive: true, force: true}); }
 });

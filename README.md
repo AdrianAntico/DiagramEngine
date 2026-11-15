@@ -1,22 +1,18 @@
 # DiagramEngine
 
-Build technical diagrams in **R or Python**, refine them in the native visual editor, and export readable source or editable PowerPoint. **DiagramEngine Studio** is the standalone Windows workspace for visual authoring, reference reconstruction, and analytical boards.
-
-![Unified Studio showing the Northline Grid Operations dashboard](docs/images/studio-northline-system.png)
-
-[Open the Northline showcase](studio/showcase/README.md) to explore two analytical pages with native PlotEngine charts, a TableEngine ledger, TextEngine notes and equations, and an editable DiagramEngine workflow. Arrange or resize a panel, edit it through its owning engine, and save the complete project.
+Build technical diagrams in **R or Python**, refine them in the native visual editor, and export readable source or editable PowerPoint. **Diagram Studio** is the standalone Windows editor for visual diagram authoring, R and Python source, and reference reconstruction.
 
 ![Nested technical architecture rendered by the installed DiagramEngine reader](docs/images/architecture-80-reader.png)
 
 The [bilingual gallery](#current-gallery) includes the source for this architecture and examples of flowcharts, compound layouts, and projected scenes. Shapes, groups, labels, and connectors remain native diagram objects.
 
-[Start in R or Python](#quick-start) · [Open Studio](studio/README.md) · [Reconstruct a reference](studio/README.md#reconstruct-from-a-reference) · [Analytical boards](#analytical-boards) · [Editable PowerPoint](docs/POWERPOINT.md) · [API reference](docs/API.md) · [Verification and limits](studio/ACCEPTANCE.md)
+[Start in R or Python](#quick-start) · [Open Studio](studio/README.md) · [Reconstruct a reference](studio/README.md#reconstruct-from-a-reference) · [Editable PowerPoint](docs/POWERPOINT.md) · [API reference](docs/API.md) · [Verification and limits](studio/ACCEPTANCE.md)
 
 ## Work in Studio
 
-Use **Visual** to arrange and edit the diagram, **Code** to work with R or Python, and **Split** to see both. Studio saves the project, references, source, and visual edits together. Rebuilds replay compatible visual edits against the new source result. If the source and canvas change the same property differently, Studio reports the conflict.
+Use **Diagram** to arrange and edit the diagram, **Code** to work with R or Python, and **Split** to see both. Studio saves the project, references, source, and visual edits together. Rebuilds replay compatible visual edits against the new source result. If the source and canvas change the same property differently, Studio reports the conflict.
 
-![DiagramEngine Studio Split mode with generated Python and an editable two-node diagram](docs/images/studio-split.png)
+![Diagram Studio Split mode showing generated Python and the live approval workflow](docs/images/diagram-studio-split.png)
 
 ### Reconstruct a reference
 
@@ -26,21 +22,9 @@ Import an image or supporting document, write down what the reconstruction shoul
 
 This controlled reconstruction uses native nodes, a group, and attached connectors. The diagram shown was edited and rebuilt from installed R and Python. See the [Studio reconstruction workflow](studio/README.md#reconstruct-from-a-reference) for the steps and the [acceptance matrix](studio/ACCEPTANCE.md) for the scope of verification.
 
-### Analytical boards
+### Embed the diagram editor
 
-In Unified Studio, choose **Add to board** to create PlotEngine charts, TableEngine
-tables, and TextEngine notes in one project. Open the board in the workspace to
-edit or place any panel, inspect its native source, and arrange related work
-across pages. Save the project to keep the native components together, or export
-the book as interactive HTML or supported editable PowerPoint.
-
-![Unified Studio capacity review with an editable area chart, table, and notes](docs/images/unified-studio-board.png)
-
-Compose a diagram with PlotEngine charts, TableEngine grids, and TextEngine notes. Choose a declared observation to link the diagram and its analytical panels. Make supported panel edits through the owning package and save the board in the Studio project.
-
-![Analytical reader with a native PlotEngine chart, TableEngine observations, and TextEngine notes](docs/images/studio-analytical-board.png)
-
-Build the board in [R](examples/analytical-board.R) or [Python](examples/analytical-board.py), then run the corresponding [publication example](docs/ANALYTICAL-COMPOSITION.md#publication-and-editable-slides). **Export → Current page as PowerPoint** creates editable PowerPoint objects from supported Studio-authored panels. Use explicit editable representations to publish imported boards.
+Use the [browser host contract](studio/HOST.md) to open, edit, validate, and save a native diagram inside another application. The host supplies artifact identity and storage. DiagramEngine's [library composition tools](docs/ANALYTICAL-COMPOSITION.md) remain available to report and application hosts. See the [Unified Studio migration record](studio/migration/README.md) for archived cross-engine authoring.
 
 [Install or build Studio](studio/README.md#build-the-portable-folder) · [Technical diagramming and Visio import](docs/TECHNICAL-DIAGRAMMING.md#vsdx-import) · [Embedding contract](docs/CONTRACT.md#retained-editing) · [Installed regression suite](docs/TESTING.md) · [Engine limits](#current-limits) · [Engineering qualification](docs/qualification/MATURITY-6.md)
 
