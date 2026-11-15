@@ -8,7 +8,7 @@ import {readFile, mkdir, rename, unlink} from "node:fs/promises";
 import {activeBoardId, activePublication, boardPageIndex, boardPages as projectBoardPages, boardSnapshot, changeBoardPages, withBoardSnapshot, withPublication, project, load, save, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {exportBoardBook, exportPublicationFolder, nativePublication, readPublication, servePublication} from "./analytical.mjs";
-import {arrangeBoardPanel, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, isAuthoredComponent, organizeBoard, readAuthoredSource, readPlotOptions} from "./plot-authoring.mjs";
+import {arrangeBoardPanel, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, isAuthoredComponent, layoutBoard, organizeBoard, readAuthoredSource, readPlotOptions} from "./plot-authoring.mjs";
 import {readReference} from "./references.mjs";
 import {buildProject, requireBuildSource, exportPowerPoint, exportBoardPowerPoint, exportBoardBookPowerPoint, tablePanelColumns, textPanelParagraph, updateBoardPanel, runPlotAuthoring} from "./runner.mjs";
 
@@ -405,7 +405,8 @@ app.whenReady().then(async () => {
         fields.every(field => field === "column" || (field === "header" && valid(ownerEdit.header, 200)) ||
           (field === "digits" && Number.isInteger(ownerEdit.digits) && ownerEdit.digits >= 0 && ownerEdit.digits <= 12) ||
           (field === "width" && Number.isInteger(ownerEdit.width) && ownerEdit.width >= 48 && ownerEdit.width <= 1200) ||
-          (field === "align" && ["left", "center", "right"].includes(ownerEdit.align)));
+          (field === "align" && ["left", "center", "right"].includes(ownerEdit.align)) ||
+          (["percent", "scientific", "grouping"].includes(field) && typeof ownerEdit[field] === "boolean"));
       const plot = panel.kind === "plot" && fields.length && fields.every(field =>
         ["legendVisible", "titleVisible"].includes(field) ? typeof ownerEdit[field] === "boolean" :
           field === "gridTop" ? Number.isInteger(ownerEdit.gridTop) && ownerEdit.gridTop >= 0 && ownerEdit.gridTop <= 240 :
@@ -618,6 +619,27 @@ app.whenReady().then(async () => {
     }
     if (viewer) viewer.close();
     return {state: response(), target, reopen: !!viewer && !!trusted};
+  });
+  request("layoutBoard", async (scheme, expected, key) => {
+    const publication = activePublication(current.value);
+    if (expected !== current.token || key !== guardedBoard(current.value))
+      throw Error("The project or page changed.");
+    const {publication: next} = await layoutBoard(publication, scheme, runPlotAuthoring);
+    await retainBoard(next);
+    if (trustedBoards.has(boardIdentity(publication))) trustedBoards.add(boardIdentity(next));
+    const viewer = analyticalView;
+    if (viewer) {
+      try {
+        const {diagram: {nodes, EditorParams}} = parseData(nativePublication(next).toString("utf8"));
+        const patch = stringifyData({nodes, EditorParams});
+        await viewer.executeJavaScript(
+          "document.querySelector('[data-de-composition] [data-de-mount]').diagramEngine.Update(" + patch + ")");
+      } catch {
+        await captureBoardSelection(viewer, publication, next);
+        viewer.close();
+      }
+    }
+    return response();
   });
   request("changeBoardPage", async (action, input, expected, key) => {
     if (expected !== current.token || key !== guardedBoard(current.value))

@@ -194,7 +194,9 @@ publication artifact list, and use a Studio Python runtime that has TextEngine i
 A TableEngine panel with a matching JSON artifact supports changing a display label by
 choosing a native column from the owner-provided list and setting decimal places for a numeric column.
 The editor shows the existing label and precise formatting before you make a change.
-You can also set column width and alignment.
+You can also set column width and alignment. **Number display** exposes
+percentage, scientific notation, and digit grouping for unlinked numeric
+columns. These choices use TableEngine's native formatting.
 The linked selection column keeps its label and display values. The runtime
 must include TableEngine for this operation.
 For a single PlotEngine chart with a matching native archive, **Chart settings**
@@ -231,7 +233,12 @@ board** to populate it. The **Page** chooser switches among the native boards
 inside the same project. **Page settings** renames, reorders, or removes the
 current page. Board Undo and Redo include page edits. Save keeps each page's
 layout, panel IDs, and owner files, along with the active page. Page changes
-remount the reader for the chosen page.
+remount the reader for the chosen page. **Arrange page** applies a single
+column, two columns, or a lead panel with supporting panels to Studio-authored
+boards. This updates the existing native placement anchors and keeps the panel
+reading order. Use Undo to recover the previous placement.
+
+Use `studio-cli board-layout WORKSPACE stack|columns|lead` for the same operation.
 
 `studio-cli board-page WORKSPACE add|select|rename|earlier|later|remove [VALUE]`
 provides the same page operations. Supply the new name for `add` or `rename` and

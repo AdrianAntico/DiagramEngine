@@ -200,6 +200,9 @@ print(json.dumps([{"name": name, "label": styles.get(name, {}).get("header", nam
                    "digits": styles.get(name, {}).get("digits"),
                    "width": styles.get(name, {}).get("width"),
                    "align": styles.get(name, {}).get("align"),
+                   "percent": styles.get(name, {}).get("percent"),
+                   "scientific": styles.get(name, {}).get("scientific"),
+                   "grouping": styles.get(name, {}).get("grouping"),
                    "numeric": table["types"][name] in ("integer", "number")} for name in info["columns"]]))`;
     const {stdout} = await runInterpreter("python", ["-c", driver, archive],
       {timeout: 15000, windowsHide: true, maxBuffer: 1048576});
@@ -455,18 +458,19 @@ if edit is not None:
             if linked is not None and linked in (column, previous, edit["header"]):
                 raise ValueError("The linked selection column must keep its current label")
             settings["header"] = edit["header"]
-        if "digits" in edit:
+        number_fields = ("digits", "percent", "scientific", "grouping")
+        if any(field in edit for field in number_fields):
             if table["types"][column] not in ("integer", "number"):
-                raise ValueError("Decimal places apply to numeric table columns")
+                raise ValueError("Number formatting applies to numeric table columns")
             if linked is not None and linked in (column, previous):
                 raise ValueError("The linked selection column must keep its display values")
-            settings["digits"] = edit["digits"]
+            settings.update({field: edit[field] for field in number_fields if field in edit})
         for field in ("width", "align"):
             if field in edit:
                 settings[field] = edit[field]
         updated = Update(table, ColumnStyleParams=ColumnStyleParams(column=column, **settings))
         if updated["values_digest"] != table["values_digest"]:
-            raise ValueError("The column label edit changed the admitted table values")
+            raise ValueError("The column formatting edit changed the admitted table values")
         Save(updated, archive)
         Export(updated, directory / panel["source"])
     elif panel["kind"] == "text":
@@ -494,7 +498,7 @@ receipt = PreparePublication(composition, directory, files=request["files"], evi
 output.write_text(json.dumps(receipt), encoding="utf-8")`;
     await runInterpreter("python", ["-c", driver, input, handoff, directory],
       {timeout: 60000, windowsHide: true, maxBuffer: 1048576});
-    return await readPublication(handoff, directory);
+    return await readPublication(handoff, directory, publication);
   } catch (error) {
     throw Error((error.stderr || error.message).slice(-4000));
   } finally {

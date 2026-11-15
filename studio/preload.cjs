@@ -5,7 +5,7 @@ contextBridge.exposeInMainWorld("studio", {
   importPlotData: invoke("importPlotData"), inspectAuthoredPlot: invoke("inspectAuthoredPlot"), buildPlot: invoke("buildPlot"), inspectPlotOptions: invoke("inspectPlotOptions"), exportAuthoredComponent: invoke("exportAuthoredComponent"), readAuthoredSource: invoke("readAuthoredSource"),
   inspectAuthoredTable: invoke("inspectAuthoredTable"), buildTable: invoke("buildTable"),
   inspectAuthoredText: invoke("inspectAuthoredText"), buildText: invoke("buildText"),
-  boardHistory: invoke("boardHistory"), changeBoardPage: invoke("changeBoardPage"), organizeBoard: invoke("organizeBoard"), boardPanelGeometry: invoke("boardPanelGeometry"), placeBoardPanel: invoke("placeBoardPanel"),
+  boardHistory: invoke("boardHistory"), changeBoardPage: invoke("changeBoardPage"), layoutBoard: invoke("layoutBoard"), organizeBoard: invoke("organizeBoard"), boardPanelGeometry: invoke("boardPanelGeometry"), placeBoardPanel: invoke("placeBoardPanel"),
   references: invoke("references"), referenceContext: invoke("referenceContext"), removeReference: invoke("removeReference"),
   textPanelParagraph: invoke("textPanelParagraph"), tablePanelColumns: invoke("tablePanelColumns"),
   updatePublication: invoke("updatePublication"), importPublication: invoke("importPublication"), viewPublication: invoke("viewPublication"), boardMounted: invoke("boardMounted"), onBoardClosed: on("boardClosed"), exportPublication: invoke("exportPublication"), exportBoardHTML: invoke("exportBoardHTML"), exportBoardBookHTML: invoke("exportBoardBookHTML"), exportBoardBookSlides: invoke("exportBoardBookSlides"),

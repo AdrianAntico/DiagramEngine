@@ -446,6 +446,8 @@ const tableHeader = byId("board-header");
 const tableDigits = byId("board-digits");
 const tableWidth = byId("board-column-width");
 const tableAlign = byId("board-column-align");
+const tableNumberFormat = byId("board-number-format");
+const tableNumberFields = [...tableNumberFormat.querySelectorAll("[data-table-format]")];
 tableColumn.onchange = () => {
   const settings = columnSettings.get(tableColumn.value);
   tableHeader.value = "";
@@ -462,6 +464,14 @@ tableColumn.onchange = () => {
   tableHeader.disabled = !settings || linked;
   tableDigits.disabled = !settings?.numeric || linked;
   tableWidth.disabled = tableAlign.disabled = !settings;
+  tableNumberFormat.hidden = !settings?.numeric || linked;
+  tableNumberFormat.open = false;
+  for (const select of tableNumberFields) {
+    select.value = "";
+    const previous = settings?.[select.dataset.tableFormat];
+    select.options[0].textContent = previous == null ? "Keep current" : previous ? "Keep on" : "Keep off";
+    select.disabled = tableNumberFormat.hidden;
+  }
   byId("board-column-hint").textContent = linked
     ? "This column links selections. You can change its width and alignment."
     : settings && !settings.numeric ? "Decimal places apply to numeric columns." : "";
@@ -668,6 +678,8 @@ function editPage(action) {
   pageName.value = action === "add" ? "Board " + (boardPages.length + 1) : boardPages[index].title;
   byId("board-page-title").textContent = action === "add" ? "Add board page" : "Page settings";
   byId("board-page-order").hidden = action === "add";
+  byId("board-page-layout").hidden = action === "add" || !boardPanels.length ||
+    !boardPanels.every(panel => boardAssets.has(panel.id + "-authoring.json"));
   pageForm.querySelector('[data-page-action="earlier"]').disabled = index === 0;
   pageForm.querySelector('[data-page-action="later"]').disabled = index === boardPages.length - 1;
   pageForm.querySelector('[data-page-action="remove"]').disabled = boardPages.length === 1;
@@ -683,11 +695,14 @@ async function changePage(action, value) {
   try {
     const {expected, key} = pageDialog.open ? pageEditSnapshot : {expected: token, key: boardKey};
     await pending;
-    const state = await window.studio.changeBoardPage(action, value, expected, key);
+    const state = action === "layout"
+      ? await window.studio.layoutBoard(value, expected, key)
+      : await window.studio.changeBoardPage(action, value, expected, key);
     if (state) {
       pageDialog.close();
       await receive(state);
       await viewBoard();
+      if (action === "layout") status("Page layout applied. Save to keep it.");
       if (action === "select") byId("board-page-select").focus();
       else byId("board-page-settings").focus();
     }
@@ -707,7 +722,8 @@ byId("board-page-cancel").onclick = () => pageDialog.close();
 pageDialog.addEventListener("cancel", event => { if (pageBusy) event.preventDefault(); });
 pageForm.onsubmit = event => { event.preventDefault(); void changePage(pageAction, pageName.value); };
 for (const button of pageForm.querySelectorAll("[data-page-action]"))
-  button.onclick = () => void changePage(button.dataset.pageAction);
+  button.onclick = () => void changePage(button.dataset.pageAction,
+    button.dataset.pageAction === "layout" ? byId("board-layout-choice").value : undefined);
 byId("edit-publication").onclick = () => openBoardSettings();
 boardCancel.onclick = () => boardSettings.close();
 boardSettings.addEventListener("cancel", event => {
@@ -733,7 +749,10 @@ byId("board-edit-form").onsubmit = async event => {
     if (size.value) textEdit.textSize = size.valueAsNumber;
     const column = byId("board-column").value, header = byId("board-header").value;
     const digits = byId("board-digits");
-    const tableEdit = header || digits.value || tableWidth.value || tableAlign.value ? {column} : null;
+    const formats = Object.fromEntries(tableNumberFields.filter(field => !field.disabled && field.value)
+      .map(field => [field.dataset.tableFormat, field.value === "true"]));
+    const tableEdit = header || digits.value || tableWidth.value || tableAlign.value || Object.keys(formats).length
+      ? {column, ...formats} : null;
     if (header) tableEdit.header = header;
     if (digits.value) tableEdit.digits = digits.valueAsNumber;
     if (tableWidth.value) tableEdit.width = tableWidth.valueAsNumber;

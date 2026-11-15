@@ -88,6 +88,11 @@
       <button type="button" data-page-action="later">Move later</button>
       <button type="button" data-page-action="remove">Remove page</button>
     </div>
+    <fieldset id="board-page-layout" hidden>
+      <legend>Arrange page</legend>
+      <label>Wide layout <select id="board-layout-choice"><option value="stack">Single column</option><option value="columns">Two columns</option><option value="lead">Lead panel with support</option></select></label>
+      <button type="button" data-page-action="layout">Apply layout</button>
+    </fieldset>
     <p id="board-page-problem" role="alert"></p>
     <div class="dialog-actions">
       <button type="button" id="board-page-cancel">Cancel</button>
@@ -205,6 +210,12 @@
       <small id="board-column-hint"></small>
       <label id="board-header-field" hidden>New column label <input id="board-header" maxlength="200"></label>
       <label id="board-digits-field" hidden>Decimal places <input id="board-digits" type="number" min="0" max="12" step="1" placeholder="Keep current"></label>
+      <details id="board-number-format" hidden>
+        <summary>Number display</summary>
+        <label>Percentage <select data-table-format="percent"><option value="">Keep current</option><option value="true">On</option><option value="false">Off</option></select></label>
+        <label>Scientific notation <select data-table-format="scientific"><option value="">Keep current</option><option value="true">On</option><option value="false">Off</option></select></label>
+        <label>Digit grouping <select data-table-format="grouping"><option value="">Keep current</option><option value="true">On</option><option value="false">Off</option></select></label>
+      </details>
       <label id="board-column-width-field" hidden>Column width (px) <input id="board-column-width" type="number" min="48" max="1200" step="1" placeholder="Keep current"></label>
       <label id="board-column-align-field" hidden>Column alignment <select id="board-column-align"><option value="">Keep current</option><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
       <p id="board-paragraph-hint" hidden>To edit the paragraph here, include the matching TextEngine JSON in the board publication.</p>

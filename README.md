@@ -25,9 +25,10 @@ This controlled reconstruction uses native nodes, a group, and attached connecto
 ### Analytical boards
 
 In Unified Studio, choose **Add to board** to create PlotEngine charts, TableEngine
-tables, and TextEngine notes in one project. Arrange panels for desktop, set
-a separate reading order for narrow windows, and undo recent board edits. Use
-the component inspector to make changes after reopening the saved project.
+tables, and TextEngine notes in one project. Open the board in the workspace to
+edit or place any panel, inspect its native source, and arrange related work
+across pages. Save the project to keep the native components together, or export
+the book as interactive HTML or supported editable PowerPoint.
 
 ![Unified Studio capacity review with an editable area chart, table, and notes](docs/images/unified-studio-board.png)
 

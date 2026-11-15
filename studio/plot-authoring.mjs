@@ -500,6 +500,39 @@ def organize(directory, key):
     (root / "handoff.json").write_text(json.dumps(manifest, ensure_ascii=True), encoding="utf-8")
 
 
+def layout_board(directory):
+    root = Path(directory)
+    prior = Open(root / "prior.json")
+    scheme = json.loads((root / "settings.json").read_text(encoding="utf-8"))
+    canvas = prior["diagram"]
+    panels = prior["components"]
+    anchors = {node["id"]: node for node in canvas["nodes"]}
+    width, gap, y = 900, 24, 24
+    groups = [[panel] for panel in panels] if scheme == "stack" else []
+    if scheme != "stack":
+        start = 1 if scheme == "lead" else 0
+        if start:
+            groups.append(panels[:1])
+        groups.extend(panels[i:i+2] for i in range(start, len(panels), 2))
+    for row in groups:
+        column_width = (width - (len(row) - 1) * gap) / len(row)
+        row_height = 0
+        for i, panel in enumerate(row):
+            node = anchors[panel["node"]]
+            params = node["NodeParams"]
+            if params["parent"] is not None:
+                raise ValueError("Layout presets require top-level panel anchors.")
+            row_height = max(row_height, params["height"])
+            placement = NodeParams(**{**params, "x": 24 + i * (column_width + gap),
+                                      "y": y, "width": column_width})
+            canvas = Update(canvas, target=node["id"], NodeParams=placement)
+        y += row_height + gap
+    value = Composition(size_board(canvas, panels), panels, prior["bindings"], prior["options"])
+    meta = json.loads((root / "prior-files.json").read_text(encoding="utf-8"))
+    manifest = PreparePublication(value, root, files=meta["files"], evidence=meta["evidence"])
+    (root / "handoff.json").write_text(json.dumps(manifest, ensure_ascii=True), encoding="utf-8")
+
+
 def arrange(directory, key):
     root = Path(directory)
     settings = json.loads((root / "settings.json").read_text(encoding="utf-8"))
@@ -537,6 +570,8 @@ elif sys.argv[1] == "slides":
     slide_representations(sys.argv[2])
 elif sys.argv[1] == "arrange":
     arrange(sys.argv[2], sys.argv[3])
+elif sys.argv[1] == "layout":
+    layout_board(sys.argv[2])
 elif sys.argv[1] == "organize":
     organize(sys.argv[2], sys.argv[3])
 elif sys.argv[1] == "option":
@@ -646,6 +681,14 @@ export function buildTextPublication(publication, recipe, run, previous) {
   return buildPublication(publication, "text", recipe, run, previous);
 }
 
+export function layoutBoard(publication, scheme, run) {
+  if (!publication || !["stack", "columns", "lead"].includes(scheme))
+    throw Error("Choose a supported layout and a populated page.");
+  if (!publication.manifest.components.every(panel => isAuthoredComponent(publication, panel.id, panel.kind)))
+    throw Error("Apply page layouts to boards authored in Studio.");
+  return buildPublication(publication, "layout", scheme, run);
+}
+
 export function arrangeBoardPanel(publication, id, geometry, run) {
   if (!publication?.manifest.components.some(panel => panel.id === id))
     throw Error("Choose an existing board component.");
@@ -707,7 +750,7 @@ async function buildPublication(publication, kind, recipe, run, previous, stage)
     if (publication) {
       await writeFile(join(work, "prior.json"), nativePublication(publication));
       const {manifest} = publication;
-      const keepComponents = kind === "arrange" || (kind === "organize" && recipe !== "remove");
+      const keepComponents = kind === "arrange" || kind === "layout" || (kind === "organize" && recipe !== "remove");
       const replaced = new Set(keepComponents ? [] : [".csv", ".json", ".html", ".py", ".R", "-authoring.json"].map(suffix => id + suffix));
       const retained = [];
       for (const [index, {path}] of manifest.artifacts.entries()) {
