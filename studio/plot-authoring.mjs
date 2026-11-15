@@ -655,6 +655,12 @@ export function isAuthoredComponent(publication, id, kind) {
     publication.manifest.artifacts.some(item => item.path === id + "-authoring.json");
 }
 
+export function isSourceAuthored(publication, id, kind) {
+  return typeof id === "string" && /^native-[a-f0-9]{32}$/.test(id) &&
+    publication?.manifest.components.some(panel => panel.id === id && panel.kind === kind && panel.source === id + ".html") &&
+    publication.manifest.artifacts.some(file => file.path === id + "-native-authoring.json");
+}
+
 export const isAuthoredPlot = (publication, id) => isAuthoredComponent(publication, id, "plot");
 
 export function authoredText(publication, id) {
@@ -746,7 +752,8 @@ export function buildTextPublication(publication, recipe, run, previous) {
 export function layoutBoard(publication, scheme, run) {
   if (!publication || !["stack", "columns", "lead"].includes(scheme))
     throw Error("Choose a supported layout and a populated page.");
-  if (!publication.manifest.components.every(panel => isAuthoredComponent(publication, panel.id, panel.kind)))
+  if (!publication.manifest.components.every(panel =>
+      isAuthoredComponent(publication, panel.id, panel.kind) || isSourceAuthored(publication, panel.id, panel.kind)))
     throw Error("Apply page layouts to boards authored in Studio.");
   return buildPublication(publication, "layout", scheme, run);
 }
@@ -782,7 +789,7 @@ export async function organizeBoard(publication, id, action, run) {
   if (action === "duplicate") return duplicateAuthoredPanel(publication, panels[index], run);
   if (action === "remove") {
     if (!isAuthoredComponent(publication, id, panels[index].kind) &&
-        !publication.manifest.artifacts.some(file => file.path === id + "-native-authoring.json"))
+        !isSourceAuthored(publication, id, panels[index].kind))
       throw Error("Remove imported components through their original publication.");
     if (panels.length === 1) return {id, publication: null};
   } else if ((action === "earlier" && index === 0) ||

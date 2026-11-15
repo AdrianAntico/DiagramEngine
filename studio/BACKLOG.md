@@ -37,7 +37,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - Studio and the local CLI now use the same transaction for handwritten R/Python PlotEngine, TableEngine, and TextEngine panels. The retained native archive, exact program bytes, field-level visual operations and receipt live in the existing board publication.
 - The searchable inspector uses installed constructor signatures and native state. Verified boundaries include chart axis/series styles, TableEngine column formatting, and TextEngine typography and top-level moves. Inspectable field counts do not represent fully qualified coverage.
-- Follow with richer collection editors, partitioned chart targets, more native TextEngine structural edits, finer conflict resolution, and persistent shared undo. Keep graph/source, board selection and native owner transient state distinct.
+- Rebuilds can drop one explicitly selected visual override while replaying the rest. Wide boards now support pointer placement and keyboard resizing of a panel; Apply commits through the same retained board operation as numeric placement.
+- Follow with richer collection editors, partitioned chart targets, more native TextEngine structural edits, multi-component alignment, and persistent shared undo. Keep graph/source, board selection and native owner transient state distinct.
 - Under the workstation policy, continue bounded headless checks. Actual screen-reader and desktop Office qualification remain open.
 
 ## Engineering journal

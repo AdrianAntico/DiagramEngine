@@ -4,7 +4,7 @@ In Unified Studio, choose **Add to board → Build from source**, select the eng
 
 From **Edit board → Edit native component**, search by target, exact Params constructor, or property. The inspector shows the owner’s current value, documented type choices where available, and defaults that the constructor declares. Applying a property creates a visual override and updates the addressed native archive. Original source stays available under **Source and visual overrides**.
 
-To continue in code, edit the original file and choose **Rebuild and replay overrides**. Studio refuses when the addressed native target disappears or changes type, or source and visual editing assign different values to the same field. Edit the source and retry, or explicitly select **Rebuild using source only** to discard all overrides for that component. A refusal retains the last trusted panel, project and source. Both source revisions and property edits participate in the bounded in-session board Undo/Redo. Save stores the current archive, source and visual operations.
+To continue in code, edit the original file and choose **Rebuild and replay overrides**. Studio refuses when the addressed native target disappears or changes type, or source and visual editing assign different values to the same field. Edit the source and retry, choose **Rebuild without selected override** to keep your other overrides, or explicitly select **Rebuild using source only** to discard them all. A refusal retains the last trusted panel, project and source. Both source revisions and property edits participate in the bounded in-session board Undo/Redo. Save stores the current archive, source and visual operations.
 
 ## Examples
 
@@ -43,6 +43,10 @@ Set the x-axis label rotation to 24 in the inspector. Changing the source offset
 
 Use a native TableEngine table or TextEngine document for the corresponding panel type. Give text blocks explicit IDs if you intend to restyle or move them across rebuilds. Use distinct series names for R charts that do not expose explicit series IDs.
 
+## Place source-authored panels
+
+Wide boards support the same layouts for retained source panels and panels authored in Studio's chart, table, and text forms. Open **Edit board → Wide board placement → Arrange on canvas** to move or resize the selected panel. Drag the **Move** or **Resize** control, or use the arrow keys. Movement snaps to eight pixels. Hold Shift for fine adjustment. Choose **Apply** to commit the placement through the board's existing native update, or press Escape to cancel. Numeric placement remains available on stacked narrow boards.
+
 ## Local agent workflow
 
 The Studio CLI uses the same validated operations. Pass an operation JSON file to **native-apply** or **native-preview**. Pass a source file and **--trust-source** for creation or rebuild. The preview validates against the current native archive and reports the resulting component without saving the project.
@@ -69,7 +73,7 @@ Create with **{"mode":"create","kind":"plot","title":"Response"}**. The kinds ar
 }
 ~~~
 
-Use **mode: "rebuild"** with the same ID and receipt to replay visual overrides against trusted new source. Set **resolution: "source"** to explicitly discard visual overrides. A stale receipt is refused. The CLI also compares the project file with the version it originally read before committing a change.
+Use **mode: "rebuild"** with the same ID and receipt to replay visual overrides against trusted new source. Set **resolution: "source"** to discard all visual overrides, or pass **discard** with zero-based indices into the inspected operation list to omit only those overrides. A stale receipt is refused. The CLI also compares the project file with the version it originally read before committing a change.
 
 ## Scope
 

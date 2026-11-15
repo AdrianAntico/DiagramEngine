@@ -77,6 +77,16 @@
       <button type="button" id="back-to-diagram">Back to diagram</button>
     </div>
     <p id="board-empty" hidden>This page is empty. Choose Add to board to create its first component.</p>
+    <div id="canvas-placement" hidden>
+      <div id="canvas-placement-preview" aria-hidden="true"></div>
+      <div class="canvas-placement-tools" role="group" aria-label="Canvas placement">
+        <button type="button" id="canvas-move" aria-describedby="canvas-placement-hint">Move</button>
+        <button type="button" id="canvas-resize" aria-describedby="canvas-placement-hint">Resize</button>
+        <button type="button" id="canvas-apply">Apply</button>
+        <button type="button" id="canvas-cancel">Cancel</button>
+      </div>
+      <p id="canvas-placement-hint">Drag or use arrow keys. Hold Shift for fine adjustment.</p>
+    </div>
     <iframe id="workspace-board" title="Analytical board preview" sandbox="allow-scripts allow-same-origin"></iframe>
   </section>
 </main>
@@ -204,6 +214,10 @@
       <button id="native-export">Export exact source and native archive</button>
       <button id="native-rebuild">Rebuild and replay overrides</button>
       <button id="native-replace">Rebuild using source only</button>
+      <div id="native-resolve" hidden>
+        <label>Override to drop <select id="native-drop-override"></select></label>
+        <button id="native-rebuild-without">Rebuild without selected override</button>
+      </div>
     </details>
   </fieldset>
   <form method="dialog"><button>Close</button></form>
@@ -274,6 +288,7 @@
         <label>Width <input id="board-place-width" type="number" step="any" min="120" max="4000"></label>
         <label>Height <input id="board-place-height" type="number" step="any" min="100" max="1600"></label>
       </div>
+      <button id="board-place-canvas" type="button">Arrange on canvas</button>
       <button id="board-place" type="button">Apply placement</button>
     </details>
     <p id="board-progress" role="status"></p>

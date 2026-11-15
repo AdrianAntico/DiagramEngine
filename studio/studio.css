@@ -179,3 +179,15 @@ main[data-mode=reference] #code-pane { display:none; }
 #native-editor p { margin:0; overflow-wrap:anywhere; }
 #native-editor #native-problem:not(:empty) { color:var(--ink); margin:0 0 12px; font-weight:600; }
 #native-editor form { display:flex; justify-content:flex-end; margin-top:12px; }
+
+#canvas-placement { position:fixed; z-index:6; overflow:hidden; background:rgb(11 30 45 / 12%); }
+#canvas-placement-preview { position:absolute; box-sizing:border-box; outline:3px solid #02a4be;
+  outline-offset:-3px; background:rgb(2 164 190 / 13%); pointer-events:none; }
+.canvas-placement-tools { position:absolute; top:10px; left:10px; max-width:calc(100% - 20px);
+  display:flex; flex-wrap:wrap; gap:6px; padding:8px; color:var(--ink);
+  background:var(--panel); border:1px solid var(--border); border-radius:8px; }
+#canvas-move,#canvas-resize { touch-action:none; }
+#canvas-move { cursor:move; }
+#canvas-resize { cursor:nwse-resize; }
+#canvas-placement-hint { position:absolute; top:58px; left:10px; margin:0; padding:6px 10px;
+  color:var(--ink); background:var(--panel); border-radius:5px; }

@@ -1,7 +1,7 @@
 import {createHash} from "node:crypto";
 import {mkdir, rm, writeFile} from "node:fs/promises";
 import {extname, join} from "node:path";
-import {buildPublication, fileIn} from "./plot-authoring.mjs";
+import {buildPublication, fileIn, isSourceAuthored} from "./plot-authoring.mjs";
 import {runNativeAuthoring, runPlotAuthoring} from "./runner.mjs";
 import {readBoundedFile} from "./read-file.mjs";
 import {parseData, stringifyData} from "./project.mjs";
@@ -14,8 +14,8 @@ const sourcePath = (id, language) => id + (language === "r" ? ".R" : ".py");
 const archivePath = (id, kind, language) => id + (kind === "plot" && language === "r" ? ".rds" : ".json");
 
 export function isNativeComponent(publication, id) {
-  return publication?.manifest.components.some(panel => panel.id === id &&
-    engines.has(panel.kind) && publication.manifest.artifacts.some(file => file.path === id + suffix));
+  const kind = publication?.manifest.components.find(panel => panel.id === id)?.kind;
+  return engines.has(kind) && isSourceAuthored(publication, id, kind);
 }
 
 function component(publication, id) {
@@ -65,12 +65,18 @@ export async function applyNativeComponent(publication, operation, trustedSource
   const source = mode === "edit" ? prior.source : trustedSource.bytes;
   const operations = prior?.metadata.operations ?? [];
   const resolution = operation.resolution ?? "replay";
-  if (!["replay", "source"].includes(resolution)) throw Error("Choose replay or keep the new source.");
+  if (!["replay", "source"].includes(resolution) || (mode !== "rebuild" && operation.resolution !== undefined))
+    throw Error("Choose replay or keep the new source when rebuilding.");
+  const discard = operation.discard ?? [];
+  if (!Array.isArray(discard) || (operation.discard !== undefined && (mode !== "rebuild" || resolution !== "replay")) ||
+      discard.length > operations.length || new Set(discard).size !== discard.length ||
+      discard.some(index => !Number.isSafeInteger(index) || index < 0 || index >= operations.length))
+    throw Error("Discard only explicitly selected visual overrides from the current receipt.");
+  const retained = resolution === "source" ? [] : operations.filter((_, index) => !discard.includes(index));
   const prepared = await runNativeAuthoring({mode, kind, language,
     archive: mode === "edit" ? prior.archive : undefined,
     source: mode !== "edit" ? source : undefined,
-    options: {operations: resolution === "source" && mode === "rebuild" ? [] : operations,
-      operation: mode === "edit" ? operation.change : null}});
+    options: {operations: retained, operation: mode === "edit" ? operation.change : null}});
   let record;
   const next = await buildPublication(publication, "native", {kind, title, language}, runPlotAuthoring, prior?.panel.id, async (directory, key) => {
     const archive = prepared.archive;

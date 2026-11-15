@@ -94,6 +94,16 @@ test("Retained owner source, validated edits, replay, and refusal in both langua
       const extracted = join(work, label);
       await exportNativeComponent(board, id, extracted);
       assert.deepEqual(await readFile(join(extracted, id + (language === "r" ? ".R" : ".py"))), Buffer.from(changed));
+      if (kind === "plot") {
+        const discard = {mode: "rebuild", id, receipt: result.receipt, discard: [0]};
+        const conflicting = changed.replace("rotate=12", "rotate=9");
+        await assert.rejects(apply(board, {...discard, discard: [3]}, trusted(language, conflicting)), /current receipt/);
+        board = (await apply(board, discard, trusted(language, conflicting))).publication;
+        const resolved = await inspect(board, id);
+        assert.equal(field(resolved, change).current.value, 9);
+        assert.equal(resolved.operations.length, 1);
+        assert.equal(field(resolved, resolved.operations[0]).current.value, 5);
+      }
       t.diagnostic(JSON.stringify({label, discovered: result.fields.length, createdMs, editMs, rebuiltMs}));
     }
   } finally {

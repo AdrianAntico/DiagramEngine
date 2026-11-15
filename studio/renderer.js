@@ -379,6 +379,7 @@ byId("back-to-diagram").onclick = () => {
 byId("view-publication").onclick = () => viewBoard().catch(diagnostic);
 window.studio.onBoardClosed(entry => {
   if (entry !== boardEntry) return;
+  if (canvasDraft && !canvasDraft.pending) closeCanvasPlacement(false);
   boardFrame.removeAttribute("src");
   mountedBoard = boardEntry = undefined;
   if (byId("workspace").dataset.mode === "board") byId("back-to-diagram").click();
@@ -495,6 +496,9 @@ function showNativeComponent(info) {
   byId("native-source").value = info.source;
   byId("native-overrides").textContent = info.operations.length ?
     info.operations.map(item => item.target + " · " + item.path.join(" → ")).join(", ") : "No visual overrides.";
+  byId("native-resolve").hidden = info.operations.length < 2;
+  byId("native-drop-override").replaceChildren(...info.operations.map((operation, index) =>
+    new Option(operation.target + " · " + operation.path.join(" → "), String(index))));
   filterNativeFields();
 }
 
@@ -568,6 +572,10 @@ byId("native-apply").onclick = () => {
 for (const [id, resolution] of [["native-rebuild", "replay"], ["native-replace", "source"]]) {
   byId(id).onclick = () => changeNative({mode: "rebuild", id: nativeComponent.id, receipt: nativeComponent.receipt, resolution});
 }
+byId("native-rebuild-without").onclick = () => changeNative({
+  mode: "rebuild", id: nativeComponent.id, receipt: nativeComponent.receipt,
+  discard: [Number(byId("native-drop-override").value)],
+});
 byId("native-export").onclick = async () => {
   try {
     const path = await window.studio.exportAuthoredComponent(nativeComponent.id, nativeSnapshot.token, nativeSnapshot.board);
@@ -775,6 +783,127 @@ boardPlace.onclick = async () => {
     byId("board-progress").textContent = "";
   }
 };
+
+const canvasPlacement = byId("canvas-placement"), placementOutline = byId("canvas-placement-preview");
+const placementButtons = ["move", "resize", "apply", "cancel"].map(action => byId("canvas-" + action));
+let canvasDraft;
+
+function closeCanvasPlacement(restoreFocus = true) {
+  canvasDraft = null;
+  canvasPlacement.hidden = true;
+  for (const button of placementButtons) button.disabled = false;
+  if (restoreFocus) byId("edit-publication").focus();
+}
+
+function drawCanvasPlacement(draft) {
+  if (canvasDraft !== draft) return;
+  const {geometry: initial, bounds, scale, geometryDraft: g} = draft;
+  const x = bounds.left + (g.x - initial.x) * scale.x;
+  const y = bounds.top + (g.y - initial.y) * scale.y;
+  Object.assign(placementOutline.style, {left: x + "px", top: y + "px",
+    width: g.width * scale.x + "px", height: g.height * scale.y + "px"});
+  byId("canvas-move").setAttribute("aria-label", "Move panel, X " + g.x + ", Y " + g.y);
+  byId("canvas-resize").setAttribute("aria-label", "Resize panel, width " + g.width + ", height " + g.height);
+}
+
+function adjustCanvasPlacement(draft, initial, action, dx, dy, fine) {
+  const bounded = (value, delta, min, max) => delta === 0 ? value :
+    Math.min(max, Math.max(min, fine ? value + Math.round(delta) : Math.round((value + delta) / 8) * 8));
+  const next = {...initial};
+  if (action === "move") {
+    next.x = bounded(initial.x, dx, 0, 12000);
+    next.y = bounded(initial.y, dy, 0, 12000);
+  } else {
+    next.width = bounded(initial.width, dx, 120, 4000);
+    next.height = bounded(initial.height, dy, 100, 1600);
+  }
+  draft.geometryDraft = next;
+  if (!draft.scheduled) {
+    draft.scheduled = requestAnimationFrame(() => {
+      draft.scheduled = 0;
+      drawCanvasPlacement(draft);
+    });
+  }
+}
+
+byId("board-place-canvas").onclick = async () => {
+  const snapshot = editingBoard;
+  const id = boardPanel.value;
+  if (!snapshot || snapshot.stale || boardEditPending) return;
+  try {
+    const measured = await window.studio.boardPanelBounds(id, snapshot.token, snapshot.artifacts);
+    if (snapshot !== editingBoard || snapshot.stale || !boardSettings.open || id !== boardPanel.value) return;
+    if (!measured || measured.bounds.width <= 0 || measured.bounds.height <= 0) {
+      boardProblem.textContent = "Canvas placement needs the visible wide board and a top-level panel. Numeric placement is available here.";
+      return;
+    }
+    const {bounds, geometry} = measured;
+    const frame = boardFrame.getBoundingClientRect();
+    const scale = {x: bounds.width / geometry.width, y: bounds.height / geometry.height};
+    if (!Object.values(scale).every(value => Number.isFinite(value) && value > 0)) return;
+    canvasDraft = {id, snapshot, geometry, bounds, scale, geometryDraft: {...geometry}};
+    Object.assign(canvasPlacement.style, {left: frame.left + "px", top: frame.top + "px",
+      width: frame.width + "px", height: frame.height + "px"});
+    canvasPlacement.hidden = false;
+    boardSettings.close();
+    drawCanvasPlacement(canvasDraft);
+    byId("canvas-move").focus();
+  } catch (error) { boardProblem.textContent = error.message; }
+};
+
+for (const action of ["move", "resize"]) {
+  const handle = byId("canvas-" + action);
+  let gesture;
+  handle.onpointerdown = event => {
+    if (!canvasDraft || !event.isPrimary || event.button !== 0) return;
+    handle.setPointerCapture(event.pointerId);
+    gesture = {draft: canvasDraft, origin: canvasDraft.geometryDraft, x: event.clientX, y: event.clientY};
+  };
+  handle.onpointermove = event => {
+    if (!gesture || gesture.draft !== canvasDraft) return;
+    const {draft, origin, x, y} = gesture;
+    adjustCanvasPlacement(draft, origin, action,
+      (event.clientX - x) / draft.scale.x, (event.clientY - y) / draft.scale.y, event.shiftKey);
+  };
+  handle.onpointerup = handle.onlostpointercapture = () => { gesture = null; };
+  handle.onpointercancel = () => {
+    if (gesture?.draft === canvasDraft) adjustCanvasPlacement(canvasDraft, gesture.origin, action, 0, 0, false);
+    gesture = null;
+  };
+  handle.onkeydown = event => {
+    if (!canvasDraft) return;
+    const directions = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]};
+    const direction = directions[event.key];
+    if (!direction) return;
+    event.preventDefault();
+    const step = event.shiftKey ? 1 : 8;
+    adjustCanvasPlacement(canvasDraft, canvasDraft.geometryDraft, action, direction[0] * step, direction[1] * step, event.shiftKey);
+  };
+}
+
+byId("canvas-apply").onclick = async () => {
+  const draft = canvasDraft;
+  if (!draft || draft.pending) return;
+  draft.pending = true;
+  for (const button of placementButtons) button.disabled = true;
+  status("Applying panel placement…");
+  try {
+    await pending;
+    const result = await window.studio.placeBoardPanel(draft.id, draft.geometryDraft, draft.snapshot.token, draft.snapshot.artifacts);
+    if (result.state) await receive(result.state);
+    status(result.unchanged ? "Panel placement is unchanged." : "Panel placed. Save to keep the layout.");
+  } catch (error) { diagnostic(error); }
+  finally { closeCanvasPlacement(); }
+};
+byId("canvas-cancel").onclick = () => closeCanvasPlacement();
+canvasPlacement.onkeydown = event => {
+  if (event.key === "Escape" && !canvasDraft?.pending) { event.preventDefault(); closeCanvasPlacement(); }
+};
+window.addEventListener("resize", () => {
+  if (canvasDraft && !canvasDraft.pending) closeCanvasPlacement();
+});
+canvasPlacement.addEventListener("wheel", event => event.preventDefault(), {passive: false});
+
 for (const action of ["earlier", "later", "duplicate", "remove"]) {
   byId("board-" + action).onclick = async () => {
     if (boardEditPending || !editingBoard || editingBoard.stale) return;

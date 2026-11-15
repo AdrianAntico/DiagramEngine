@@ -349,6 +349,23 @@ app.whenReady().then(async () => {
       throw Error("The project or board changed before reading placement.");
     return boardPanelGeometry(activePublication(current.value), id);
   });
+  request("boardPanelBounds", async (id, expected, expectedBoard) => {
+    const publication = activePublication(current.value);
+    if (expected !== current.token || expectedBoard !== guardedBoard(current.value))
+      throw Error("The project or board changed before reading placement.");
+    const geometry = boardPanelGeometry(publication, id);
+    if (!geometry || !analyticalView) return null;
+    const bounds = await analyticalView.executeJavaScript(
+      `(target => {
+        const board = document.querySelector(".de-composition-board");
+        if (board?.dataset.placement !== "anchored") return null;
+        const panel = [...board.querySelectorAll("[data-component]")].find(el => el.dataset.component === target);
+        if (!panel) return null;
+        const {left, top, width, height} = panel.getBoundingClientRect();
+        return {left, top, width, height};
+      })((` + JSON.stringify(id) + "))");
+    return bounds && {geometry, bounds};
+  });
   request("placeBoardPanel", async (id, geometry, expected, expectedBoard) => {
     const publication = activePublication(current.value);
     if (expected !== current.token || guardedBoard(current.value) !== expectedBoard)
