@@ -11,7 +11,7 @@ h1 { font-size: 17px; margin: 0; font-weight: 650; }
 .brand span { display:grid; place-items:center; width:29px; height:29px; border-radius:8px; background:#163748; color:#72e2d8; font-size:15px; }
 button,select { font: inherit; border: 1px solid #b8cada; background: #fff; color: #13293b; border-radius: 6px; padding: 6px 11px; }
 button { cursor: pointer; }
-button:hover { background: #eaf3f9; }
+button:where(:not(.de-app *, .accent)):enabled:hover { background: var(--inset); color: var(--ink); }
 button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible { outline: 3px solid #318ca2; outline-offset: 2px; }
 button.accent { background: #075e65; color: #fff; border-color: #075e65; }
 button.accent:hover { background: #094951; }

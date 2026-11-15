@@ -871,6 +871,9 @@ app.whenReady().then(async () => {
       const style = document.createElement("style");
       style.textContent = \`
         [data-de-composition] { --studio-panel: #f5f8fb; --studio-ink: #192e41; --studio-border: #c9d6e1; --studio-accent: #127888; }
+        .de-composition-board[data-placement=stacked] [data-de-composition-anchor] { visibility:hidden; }
+        .de-composition-board[data-placement=stacked]:not([data-compact]) > .de-composition-panels {
+          position:relative; z-index:5; margin-block-start:var(--studio-stacked-offset,0px); }
         [data-de-composition][data-studio-appearance=dark] { --studio-panel: #1a2b3d; --studio-ink: #e7f2fa;
           --studio-border: #3c5368; --studio-accent: #67d0d6; }
         html[data-studio-appearance=dark] { background:#131d29; }
@@ -890,6 +893,21 @@ app.whenReady().then(async () => {
         ${authored ? ".de-composition-board:not([data-compact]) .de-reader { max-height:none; }" : ""}
       \`;
       board.append(style);
+      const canvas = board.querySelector(".de-canvas");
+      const panelRegion = board.querySelector(".de-composition-panels");
+      const reader = canvas?.closest("[data-de-mount]");
+      if (reader && panelRegion) {
+        const alignStack = () => {
+          const offset = canvas.getBoundingClientRect().top - reader.getBoundingClientRect().bottom;
+          const value = Math.min(0, Math.round(offset)) + "px";
+          if (panelRegion.style.getPropertyValue("--studio-stacked-offset") !== value)
+            panelRegion.style.setProperty("--studio-stacked-offset", value);
+        };
+        const size = new ResizeObserver(alignStack);
+        size.observe(reader);
+        size.observe(canvas);
+        alignStack();
+      }
       board.addEventListener("click", event => {
         const panel = event.target.closest("[data-component]");
         if (!panel || !panel.querySelector("h2").contains(event.target)) return;
@@ -897,6 +915,20 @@ app.whenReady().then(async () => {
       });
       for (const [index, panel] of [...board.querySelectorAll("[data-component]")].entries()) {
         const heading = panel.querySelector("h2");
+        const frame = panel.querySelector("iframe");
+        const stabilizeFillWidget = () => {
+          const doc = frame.contentDocument;
+          const widget = doc?.querySelector("#htmlwidget_container > .plotengine[data-vi-renderer]");
+          if (widget?.style.width === "100%" && widget.style.height === "100%" &&
+              !doc.documentElement.style.overflow &&
+              ["visible", "auto"].includes(doc.defaultView.getComputedStyle(doc.documentElement).overflow)) {
+            // The filling widget resizes its own viewport. A canvas rounding by a
+            // pixel must not add scrollbars and trigger a second native resize.
+            doc.documentElement.style.overflow = "hidden";
+          }
+        };
+        frame.addEventListener("load", stabilizeFillWidget);
+        stabilizeFillWidget();
         heading.id = "studio-panel-title-" + index;
         const header = document.createElement("header");
         header.className = "studio-panel-header";
