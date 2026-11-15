@@ -27,14 +27,17 @@ const edits={
 const options = process.env.DIAGRAMENGINE_PYTHON && process.env.DIAGRAMENGINE_RSCRIPT
   ? {timeout: 150000} : {skip: "Set DIAGRAMENGINE_PYTHON and DIAGRAMENGINE_RSCRIPT to the installed engines."};
 
+async function nativeHost(work) {
+  const bundle = join(work, "test-host.mjs");
+  await build({entryPoints: [fileURLToPath(new URL("./native-authoring.mjs", import.meta.url))],
+    bundle: true, platform: "node", format: "esm", outfile: bundle});
+  return import(pathToFileURL(bundle).href);
+}
+
 test("Retained owner source, validated edits, replay, and refusal in both languages", options, async t => {
   const work = await mkdtemp(join(tmpdir(), "studio-native-tests-"));
   try {
-    const bundle = join(work, "test-host.mjs");
-    await build({entryPoints: [fileURLToPath(new URL("./native-authoring.mjs", import.meta.url))],
-      bundle: true, platform: "node", format: "esm", outfile: bundle});
-    const {applyNativeComponent: apply, inspectNativeComponent: inspect, exportNativeComponent} =
-      await import(pathToFileURL(bundle).href);
+    const {applyNativeComponent: apply, inspectNativeComponent: inspect, exportNativeComponent} = await nativeHost(work);
     const field = (inspection, edit) => inspection.fields.find(record =>
       record.target === edit.target && record.path.join(".") === edit.path.join("."));
     const trusted = (language, program) => ({language, bytes: Buffer.from(program)});
@@ -147,6 +150,50 @@ test("Retained owner source, validated edits, replay, and refusal in both langua
       if ([board.manifest.entry, board.manifest.native].includes(item.path) ||
           [table.id, note.id].some(id => item.path.startsWith(id))) continue;
       assert.deepEqual(written.manifest.artifacts.find(file => file.path === item.path), item);
+    }
+  } finally {
+    await rm(work, {recursive: true, force: true});
+  }
+});
+
+test("Partitioned PlotEngine views reconcile by stable owner name across order changes", options, async () => {
+  const work = await mkdtemp(join(tmpdir(), "studio-native-partitions-"));
+  const axis = {target: "xAxis", path: ["AxisParams", "AxisLabelParams", "rotate"]};
+  const programs = {
+    python: [
+      "import plotengine as p, polars as pl",
+      "data=pl.DataFrame({'x':[1,2,1,2],'y':[2.,3.,4.,6.],'g':['west','west','east','east']})",
+      "if False: data=data.sort('g')",
+      "component=p.Lines(data,x='x',y='y',group='g',DisplayParams=p.DisplayParams(type='grid',columns=2),",
+      "    AxisParams=p.AxisParams(axis='x',AxisLabelParams=p.AxisLabelParams(rotate=12)))",
+    ].join("\n"),
+    r: [
+      "data <- data.table::data.table(x=c(1,2,1,2),y=c(2,3,4,6),g=c('west','west','east','east'))",
+      "if (FALSE) data <- data[order(g)]",
+      "component <- PlotEngine::Lines(data,x='x',y='y',group='g',DisplayParams=PlotEngine::DisplayParams(type='grid',columns=2),",
+      "  AxisParams=PlotEngine::AxisParams(axis='x',AxisLabelParams=PlotEngine::AxisLabelParams(rotate=12)))",
+    ].join("\n"),
+  };
+  try {
+    const {applyNativeComponent: apply, inspectNativeComponent: inspect} = await nativeHost(work);
+    for (const [language, program] of Object.entries(programs)) {
+      const source = text => ({language, bytes: Buffer.from(text)});
+      const result = await apply(null, {mode: "create", kind: "plot", title: language + " facets"}, source(program));
+      const {id} = result;
+      const rotation = inspection => inspection.fields.filter(field => field.target === axis.target &&
+        field.path.join(".") === axis.path.join(".")).map(field => [field.view, field.current.value]);
+      const created = await inspect(result.publication, id);
+      assert.deepEqual(rotation(created), [["west", 12], ["east", 12]]);
+      const edited = await apply(result.publication, {mode: "edit", id, receipt: created.receipt,
+        change: {view: "west", ...axis, value: 30}});
+      assert.deepEqual(rotation(edited.inspection), [["west", 30], ["east", 12]]);
+      const rebuild = {mode: "rebuild", id, receipt: edited.inspection.receipt};
+      await assert.rejects(apply(edited.publication, rebuild, source(program.replaceAll("west", "north"))),
+        /native target or field is missing/);
+      const changed = program.replace("if False:", "if True:").replace("if (FALSE)", "if (TRUE)");
+      const reordered = await apply(edited.publication, rebuild, source(changed));
+      assert.deepEqual(rotation(reordered.inspection), [["east", 12], ["west", 30]]);
+      assert.equal(reordered.inspection.source, changed);
     }
   } finally {
     await rm(work, {recursive: true, force: true});

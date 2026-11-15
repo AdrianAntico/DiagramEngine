@@ -103,7 +103,7 @@ def records(value):
     return [value] if isinstance(value, dict) else value if isinstance(value, list) else []
 
 
-def native_targets(model):
+def native_targets(model, option=None):
     if KIND == "table":
         info = engine.Inspect(model)
         return [(name, ["ColumnStyleParams"], {"column": name}, model["types"][name],
@@ -115,9 +115,6 @@ def native_targets(model):
                       for block in document["content"]["content"] if isinstance(block.get("attrs", {}).get("style"), dict))
         return result
 
-    option = model["option"] if R_PLOT else engine.PlotOption(model)
-    if not isinstance(option, dict) or "series" not in option:
-        raise ValueError("This PlotEngine archive does not resolve to a single native option.")
     result = []
     titles = records(option.get("title"))
     if len(titles) == 1:
@@ -143,6 +140,20 @@ def native_targets(model):
             result.append((identifier, ["SeriesParams"], {"target": identifier},
                            [part.get("type"), part.get("name")], part))
     return result
+
+
+def owner_views(model):
+    if KIND != "plot":
+        return [(None, None)]
+    option = model["option"] if R_PLOT else engine.PlotOption(model)
+    if isinstance(option, dict) and "series" in option:
+        return [(None, option)]
+    ids = model.get("view_ids") if R_PLOT else getattr(model, "ids", None)
+    if (type(option) is not list or not isinstance(ids, (list, tuple)) or len(option) != len(ids) or
+            not all(isinstance(identity, str) and identity for identity in ids) or len(set(ids)) != len(ids) or
+            not all(isinstance(item, dict) and "series" in item for item in option)):
+        raise ValueError("PlotEngine views need stable, distinct native identities.")
+    return zip(ids, option)
 
 
 def schema_for(groups, target, identity, native, depth=0, signatures=None):
@@ -201,8 +212,12 @@ def move_field(order, position):
 
 
 def fields(model):
-    result = [record for target, groups, _, identity, value in native_targets(model)
-              for record in schema_for(groups, target, identity, value, signatures=model["signatures"] if R_PLOT else None)]
+    result = []
+    signatures = model["signatures"] if R_PLOT else None
+    for view, option in owner_views(model):
+        for target, groups, _, identity, value in native_targets(model, option):
+            for record in schema_for(groups, target, identity, value, signatures=signatures):
+                result.append({**record, "view": view} if view is not None else record)
     if KIND == "text":
         order = block_order(model)
         if len(order) > 1:
@@ -217,16 +232,21 @@ def matching(model, change):
             if target == change["target"]:
                 return move_field(order, position), {}, {}
     else:
-        for target, groups, selector, identity, native in native_targets(model):
-            if target == change["target"] and groups[0] == change["path"][0]:
-                for field in schema_for(groups, target, identity, native, signatures=model["signatures"] if R_PLOT else None):
-                    if field["path"] == change["path"]:
-                        return field, selector, native
+        signatures = model["signatures"] if R_PLOT else None
+        for view, option in owner_views(model):
+            if view != change.get("view"):
+                continue
+            for target, groups, selector, identity, native in native_targets(model, option):
+                if target == change["target"] and groups[0] == change["path"][0]:
+                    for field in schema_for(groups, target, identity, native, signatures=signatures):
+                        if field["path"] == change["path"]:
+                            return field, selector, native
     raise ValueError("The native target or field is missing: " + label(change))
 
 
 def label(change):
-    return str(change["target"]) + " / " + ".".join(change["path"])
+    parts = [change.get("view"), change["target"], ".".join(change["path"])]
+    return " / ".join(part for part in parts if part is not None)
 
 
 def valid_value(field, value):
@@ -266,6 +286,8 @@ def set_field(model, change, field, selector, native):
     for group in reversed(groups[1:]):
         args = {group: constructor(group)[0](**args)}
     options = {groups[0]: constructor(groups[0])[0](**selector, **args)}
+    if KIND == "plot" and "view" in change:
+        options["view"] = change["view"]
     before = engine.Inspect(model)["values_digest"] if KIND == "table" else None
     if groups[0] == "StyleParams" and KIND == "text":
         options["target"] = change["target"]
@@ -282,16 +304,17 @@ def checked_operation(change):
     if (type(change) is not dict or type(change.get("target")) is not str or
             type(change.get("path")) is not list or not 2 <= len(change["path"]) <= 5 or
             any(type(part) is not str or not part.isidentifier() for part in change["path"]) or
+            ("view" in change and (KIND != "plot" or type(change["view"]) is not str or not 1 <= len(change["view"]) <= 1024)) or
             "value" not in change or type(change["value"]) not in (str, bool, int, float, type(None))):
         raise ValueError("Supply an explicit native target, Params field path, and scalar value.")
 
 
 def edit(model, operation, history):
     checked_operation(operation)
-    change = {key: operation[key] for key in ("target", "path", "value")}
+    change = {key: operation[key] for key in ("target", "path", "value", "view") if key in operation}
     field, selector, native = matching(model, change)
     previous = None if change["path"] == ["Update", "before"] else next(
-        (item for item in history if (item["target"], item["path"]) == (change["target"], change["path"])), None)
+        (item for item in history if (item.get("view"), item["target"], item["path"]) == (change.get("view"), change["target"], change["path"])), None)
     if previous:
         history.remove(previous)
     original = previous["original"] if previous else field["current"]

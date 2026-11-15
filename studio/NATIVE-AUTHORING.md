@@ -41,6 +41,8 @@ component <- PlotEngine::Lines(
 
 Set the x-axis label rotation to 24 in the inspector. Changing the source offset from 2 to 3 allows the rotation to replay. Changing the original rotation from 12 to 9 produces a conflict.
 
+For a partitioned chart, the inspector groups fields by the installed owner's view name. A visual override follows that view if the source changes its order. In a CLI change, include the inspected **view** alongside **target** and **path**.
+
 Use a native TableEngine table or TextEngine document for the corresponding panel type. Give text blocks explicit IDs if you intend to restyle or move them across rebuilds. Use distinct series names for R charts that do not expose explicit series IDs.
 
 ## Place source-authored panels
@@ -81,7 +83,7 @@ For a data-only operation across two to six distinct panels, pass an array of ed
 
 ## Scope
 
-- PlotEngine editing uses the owner’s single native option. Editable candidates come from typed constructor signatures and native title, axis, and series properties. R uses its installed signatures and actual R **Update()** read-back. Multiple unnamed axes and ambiguous series identities are withheld. Some fields may be rejected by the owner for a particular chart.
+- PlotEngine editing uses the owner's native options and accepts partitioned views with distinct, stable names. Editable candidates come from typed constructor signatures and native title, axis, and series properties. R uses its installed signatures and actual R **Update()** read-back. Multiple unnamed axes and ambiguous series identities are withheld. Some fields may be rejected by the owner for a particular chart.
 - TableEngine covers column formatting matched by column name and owner type. Data comes from the source program. The edit verifies the exact owner values digest. TableEngine and TextEngine use their shared JSON archives; visual edits call the installed Python owner APIs, including for R-authored source.
 - TextEngine supports document typography, styles of identified top-level blocks, and moving a block before another identified block. The move conflicts if its recorded neighborhood changes. Structured callbacks, arbitrary property collections, new observation bindings, and editing nested text structure remain outside this inspector.
 - The original source, owner-native archive, interactive HTML export and operation record can be extracted together. Automatic editable PowerPoint uses supported native tables, plain text blocks, and single-dataset Python line or bar charts on a categorical axis. R plots, equations, and other unsupported content need an explicit editable representation. HTML retains the owner’s full styling and interactivity; native slides have the existing slide format’s limits.

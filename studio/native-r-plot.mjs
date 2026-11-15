@@ -19,7 +19,8 @@ process <- function(action, chart) {
       if (identical(name, tail(groups, 1L))) value <- c(request$selector, value)
       value <- setNames(list(do.call(getExportedValue("PlotEngine", name), value)), name)
     }
-    chart <- do.call(PlotEngine::Update, c(list(chart), value))
+    selector <- if (is.null(request$view)) list() else list(view = request$view)
+    chart <- do.call(PlotEngine::Update, c(list(chart), selector, value))
     PlotEngine::Save(chart, archive, overwrite = TRUE)
   }
   if (action == "export") {
@@ -43,7 +44,11 @@ process <- function(action, chart) {
   package <- asNamespace("PlotEngine")
   groups <- grep("Params$", getNamespaceExports("PlotEngine"), value = TRUE)
   signatures <- setNames(lapply(groups, function(name) as.list(names(formals(get(name, package))))), groups)
-  jsonlite::write_json(list(option = presentation(option[intersect(keys, names(option))]), signatures = signatures),
+  select <- function(view) presentation(view[intersect(keys, names(view))])
+  is_board <- inherits(chart, "vi_board")
+  details <- if (is_board) lapply(option, select) else select(option)
+  view_ids <- if (is_board) as.list(chart$partition_labels) else NULL
+  jsonlite::write_json(list(option = details, signatures = signatures, view_ids = view_ids),
     path("r-snapshot.json"), auto_unbox = TRUE, digits = NA, null = "null")
   chart
 }

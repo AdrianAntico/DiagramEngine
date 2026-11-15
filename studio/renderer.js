@@ -476,7 +476,7 @@ function filterNativeFields() {
   const groups = new Map();
   for (const [index, field] of (nativeComponent?.fields ?? []).entries()) {
     const name = field.path.slice(1).join(" → ");
-    const group = field.target + " · " + field.path[0];
+    const group = [field.view, field.target, field.path[0]].filter(Boolean).join(" · ");
     if (!query.split(/\s+/).every(term => (group + " " + name).toLowerCase().includes(term))) continue;
     if (!groups.has(group)) {
       const options = document.createElement("optgroup");
@@ -490,15 +490,19 @@ function filterNativeFields() {
   nativeFieldInput();
 }
 
+function nativeOperationLabel(operation) {
+  return [operation.view, operation.target, operation.path.join(" → ")].filter(Boolean).join(" · ");
+}
+
 function showNativeComponent(info) {
   nativeComponent = info;
   byId("native-heading").textContent = info.title;
   byId("native-source").value = info.source;
   byId("native-overrides").textContent = info.operations.length ?
-    info.operations.map(item => item.target + " · " + item.path.join(" → ")).join(", ") : "No visual overrides.";
+    info.operations.map(nativeOperationLabel).join(", ") : "No visual overrides.";
   byId("native-resolve").hidden = info.operations.length < 2;
   byId("native-drop-override").replaceChildren(...info.operations.map((operation, index) =>
-    new Option(operation.target + " · " + operation.path.join(" → "), String(index))));
+    new Option(nativeOperationLabel(operation), String(index))));
   filterNativeFields();
 }
 
@@ -566,7 +570,7 @@ byId("native-apply").onclick = () => {
   try {
     const value = input.dataset.string === "true" ? input.value : JSON.parse(input.value);
     changeNative({mode: "edit", id: nativeComponent.id, receipt: nativeComponent.receipt,
-      change: {target: field.target, path: field.path, value}});
+      change: {target: field.target, path: field.path, value, ...(field.view === undefined ? {} : {view: field.view})}});
   } catch { nativeProblem.textContent = 'Enter a value of the indicated type. Put quotes around text when multiple types are supported.'; }
 };
 for (const [id, resolution] of [["native-rebuild", "replay"], ["native-replace", "source"]]) {
