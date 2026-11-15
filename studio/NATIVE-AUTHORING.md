@@ -75,6 +75,10 @@ Create with **{"mode":"create","kind":"plot","title":"Response"}**. The kinds ar
 
 Use **mode: "rebuild"** with the same ID and receipt to replay visual overrides against trusted new source. Set **resolution: "source"** to discard all visual overrides, or pass **discard** with zero-based indices into the inspected operation list to omit only those overrides. A stale receipt is refused. The CLI also compares the project file with the version it originally read before committing a change.
 
+### Apply a batch
+
+For a data-only operation across two to six distinct panels, pass an array of edit operations instead of a single operation. Inspect each panel for its own receipt first. Studio checks all receipts against the same saved page, stages the native edits, and publishes the page once. A refused operation leaves the saved project intact. Preview follows the same validation path without saving.
+
 ## Scope
 
 - PlotEngine editing uses the owner’s single native option. Editable candidates come from typed constructor signatures and native title, axis, and series properties. R uses its installed signatures and actual R **Update()** read-back. Multiple unnamed axes and ambiguous series identities are withheld. Some fields may be rejected by the owner for a particular chart.

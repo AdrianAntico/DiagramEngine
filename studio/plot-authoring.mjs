@@ -271,7 +271,7 @@ def size_board(doc, panels):
     return doc if params["height"] == height else Update(doc, EditorParams=EditorParams(**{**params, "height": height}))
 
 
-def publish(root, key, replace_key, kind, title, height, artifacts):
+def publish(root, key, replace_key, kind, title, height, artifacts, replacements=None):
     prior = root / "prior.json"
     if prior.exists():
         meta = json.loads((root / "prior-files.json").read_text(encoding="utf-8"))
@@ -283,7 +283,11 @@ def publish(root, key, replace_key, kind, title, height, artifacts):
                       EditorParams=EditorParams(toolbar=False, palette=False, inspector=False, minimap=False))
         panels, bindings, options = [], [], CompositionParams()
         retained, evidence = [], {}
-    if replace_key:
+    if replacements is not None:
+        for panel in panels:
+            if panel["id"] in replacements:
+                panel["title"] = replacements[panel["id"]]
+    elif replace_key:
         panel = next(item for item in panels if item["id"] == key)
         panel["title"] = title
     else:
@@ -610,6 +614,15 @@ def arrange(directory, key):
     (root / "handoff.json").write_text(json.dumps(manifest, ensure_ascii=True), encoding="utf-8")
 
 
+def native_artifacts(root, key, settings):
+    is_r = settings["language"] == "r"
+    plot_r = is_r and settings["kind"] == "plot"
+    files = [key + (".rds" if plot_r else ".json"), key + (".R" if is_r else ".py"), key + "-native-authoring.json"]
+    if plot_r:
+        files += [f.relative_to(root).as_posix() for f in (root / (key + ".html")).rglob("*") if f.is_file()]
+    return files
+
+
 if sys.argv[1] == "inspect":
     print(json.dumps(inspect_data(Path(sys.argv[2])), ensure_ascii=True))
 elif sys.argv[1] == "build":
@@ -622,12 +635,12 @@ elif sys.argv[1] == "native":
     root = Path(sys.argv[2])
     key = sys.argv[3]
     settings = json.loads((root / "settings.json").read_text(encoding="utf-8"))
-    is_r = settings["language"] == "r"
-    plot_r = is_r and settings["kind"] == "plot"
-    files = [key + (".rds" if plot_r else ".json"), key + (".R" if is_r else ".py"), key + "-native-authoring.json"]
-    if plot_r:
-        files += [f.relative_to(root).as_posix() for f in (root / (key + ".html")).rglob("*") if f.is_file()]
-    publish(root, key, sys.argv[4] == "replace", settings["kind"], settings["title"], 440, files)
+    publish(root, key, sys.argv[4] == "replace", settings["kind"], settings["title"], 440, native_artifacts(root, key, settings))
+elif sys.argv[1] == "native-batch":
+    root = Path(sys.argv[2])
+    items = json.loads((root / "settings.json").read_text(encoding="utf-8"))
+    artifacts = [path for item in items for path in native_artifacts(root, item["id"], item)]
+    publish(root, None, False, None, None, None, artifacts, {item["id"]: item["title"] for item in items})
 elif sys.argv[1] == "slides":
     slide_representations(sys.argv[2])
 elif sys.argv[1] == "arrange":
@@ -821,10 +834,12 @@ export async function buildPublication(publication, kind, recipe, run, previous,
       await writeFile(join(work, "prior.json"), nativePublication(publication));
       const {manifest} = publication;
       const keepComponents = kind === "arrange" || kind === "layout" || (kind === "organize" && recipe !== "remove");
-      const replaced = new Set(keepComponents ? [] : [".csv", ".json", ".rds", ".html", ".py", ".R", "-authoring.json", "-native-authoring.json"].map(suffix => id + suffix));
+      const removed = keepComponents ? [] : kind === "native-batch" ? recipe.map(item => item.id) : [id];
+      const replaced = new Set(removed.flatMap(key =>
+        [".csv", ".json", ".rds", ".html", ".py", ".R", "-authoring.json", "-native-authoring.json"].map(suffix => key + suffix)));
       const retained = [];
       for (const [index, {path}] of manifest.artifacts.entries()) {
-        if (path === manifest.entry || path === manifest.native || replaced.has(path) || (!keepComponents && path.startsWith(id + ".html/"))) continue;
+        if (path === manifest.entry || path === manifest.native || replaced.has(path) || removed.some(key => path.startsWith(key + ".html/"))) continue;
         const parts = path.split("/");
         await mkdir(join(work, ...parts.slice(0, -1)), {recursive: true});
         await writeFile(join(work, ...parts), Buffer.from(publication.assets[index], "base64"));

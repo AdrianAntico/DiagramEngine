@@ -1,9 +1,11 @@
 import {build} from "esbuild";
-import {mkdtemp, rm, readFile} from "node:fs/promises";
+import {mkdtemp, rm, readFile, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
 import {test} from "node:test";
+import {execFile} from "node:child_process";
+import {promisify} from "node:util";
 import assert from "node:assert/strict";
 import {performance} from "node:perf_hooks";
 const data={
@@ -23,7 +25,7 @@ const edits={
 };
 
 const options = process.env.DIAGRAMENGINE_PYTHON && process.env.DIAGRAMENGINE_RSCRIPT
-  ? {timeout: 120000} : {skip: "Set DIAGRAMENGINE_PYTHON and DIAGRAMENGINE_RSCRIPT to the installed engines."};
+  ? {timeout: 150000} : {skip: "Set DIAGRAMENGINE_PYTHON and DIAGRAMENGINE_RSCRIPT to the installed engines."};
 
 test("Retained owner source, validated edits, replay, and refusal in both languages", options, async t => {
   const work = await mkdtemp(join(tmpdir(), "studio-native-tests-"));
@@ -105,6 +107,46 @@ test("Retained owner source, validated edits, replay, and refusal in both langua
         assert.equal(field(resolved, resolved.operations[0]).current.value, 5);
       }
       t.diagnostic(JSON.stringify({label, discovered: result.fields.length, createdMs, editMs, rebuiltMs}));
+    }
+
+    const workspace = join(work, "transaction");
+    const projectHost = await import("./dist/project.mjs");
+    const path = projectHost.workspaceFile(workspace);
+    await projectHost.save(path, projectHost.withPublication(projectHost.project("Atomic authoring"), board));
+    const native = async label => {
+      const panel = board.manifest.components.find(item => item.title === label);
+      return inspect(board, panel.id);
+    };
+    const table = await native("python-table"), note = await native("python-text");
+    const editTable = {mode: "edit", id: table.id, receipt: table.receipt,
+      change: {...edits.table, value: 5}};
+    const editNote = {mode: "edit", id: note.id, receipt: note.receipt,
+      change: {...edits.text, value: 26}};
+    const operationFile = join(work, "batch.json");
+    const runCLI = promisify(execFile);
+    const transaction = async (command, operations) => {
+      await writeFile(operationFile, JSON.stringify(operations));
+      return runCLI(process.execPath, [fileURLToPath(new URL("./dist/cli.mjs", import.meta.url)),
+        command, workspace, operationFile], {windowsHide: true, timeout: 45000});
+    };
+    const before = await readFile(path);
+    await assert.rejects(transaction("native-apply", [editTable, {...editNote, receipt: "stale"}]),
+      /Stale component receipt/);
+    assert.deepEqual(await readFile(path), before);
+    await assert.rejects(transaction("native-apply", [editTable, {...editNote,
+      change: {...editNote.change, value: "invalid"}}]), /Value does not match the installed constructor/);
+    assert.deepEqual(await readFile(path), before);
+    const preview = JSON.parse((await transaction("native-preview", [editTable, editNote])).stdout);
+    assert.deepEqual(preview.ids, [table.id, note.id]);
+    assert.deepEqual(await readFile(path), before);
+    await transaction("native-apply", [editTable, editNote]);
+    const written = projectHost.activePublication((await projectHost.load(path)).value);
+    assert.equal(field(await inspect(written, table.id), editTable.change).current.value, 5);
+    assert.equal(field(await inspect(written, note.id), editNote.change).current.value, 26);
+    for (const item of board.manifest.artifacts) {
+      if ([board.manifest.entry, board.manifest.native].includes(item.path) ||
+          [table.id, note.id].some(id => item.path.startsWith(id))) continue;
+      assert.deepEqual(written.manifest.artifacts.find(file => file.path === item.path), item);
     }
   } finally {
     await rm(work, {recursive: true, force: true});

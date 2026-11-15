@@ -23,11 +23,12 @@ function component(publication, id) {
   const panel = publication.manifest.components.find(item => item.id === id);
   const bytes = fileIn(publication, id + suffix);
   const metadata = parseData(bytes.toString("utf8"));
+  if (metadata?.version !== 1 || !["r", "python"].includes(metadata.language) || metadata.id !== id ||
+      metadata.kind !== panel.kind || !Array.isArray(metadata.operations) || metadata.operations.length > 100)
+    throw Error("Invalid source-authoring record.");
   const source = fileIn(publication, sourcePath(id, metadata.language));
   const archive = fileIn(publication, archivePath(id, panel.kind, metadata.language));
-  if (metadata.version !== 1 || !["r", "python"].includes(metadata.language) || metadata.id !== id || metadata.kind !== panel.kind ||
-      metadata.source !== digest(source) || metadata.archive !== digest(archive) ||
-      !Array.isArray(metadata.operations) || metadata.operations.length > 100)
+  if (metadata.source !== digest(source) || metadata.archive !== digest(archive))
     throw Error("The source-authoring record does not match the retained component.");
   return {panel, source, archive, metadata, receipt: digest(bytes)};
 }
@@ -49,7 +50,9 @@ export async function inspectNativeComponent(publication, id) {
     operations: prior.metadata.operations, ...result};
 }
 
-export async function applyNativeComponent(publication, operation, trustedSource) {
+function nativeRequest(publication, operation, trustedSource) {
+  if (!operation || typeof operation !== "object" || Array.isArray(operation))
+    throw Error("Provide a native component operation.");
   const {mode, id, receipt} = operation;
   if (!["create", "edit", "rebuild"].includes(mode)) throw Error("Choose create, edit, or rebuild.");
   const prior = mode === "create" ? null : component(publication, id);
@@ -57,7 +60,8 @@ export async function applyNativeComponent(publication, operation, trustedSource
     throw Error("Stale component receipt. Inspect the current component before making changes.");
   const kind = prior?.panel.kind || operation.kind;
   if (!engines.has(kind)) throw Error("Choose PlotEngine, TableEngine, or TextEngine.");
-  const title = String(operation.title ?? prior?.panel.title ?? "").trim();
+  if (prior && operation.title !== undefined) throw Error("Rename an existing panel through its board settings.");
+  const title = prior?.panel.title ?? (typeof operation.title === "string" ? operation.title.trim() : "");
   if (!title || title.length > 200) throw Error("Enter a panel title of at most 200 characters.");
   if (mode !== "edit" && !Buffer.isBuffer(trustedSource?.bytes)) throw Error("Building requires explicitly trusted source bytes.");
   const language = mode === "edit" ? prior.metadata.language : trustedSource.language;
@@ -73,28 +77,56 @@ export async function applyNativeComponent(publication, operation, trustedSource
       discard.some(index => !Number.isSafeInteger(index) || index < 0 || index >= operations.length))
     throw Error("Discard only explicitly selected visual overrides from the current receipt.");
   const retained = resolution === "source" ? [] : operations.filter((_, index) => !discard.includes(index));
-  const prepared = await runNativeAuthoring({mode, kind, language,
+  return {kind, title, language, id: prior?.panel.id, source, request: {mode, kind, language,
     archive: mode === "edit" ? prior.archive : undefined,
     source: mode !== "edit" ? source : undefined,
-    options: {operations: retained, operation: mode === "edit" ? operation.change : null}});
-  let record;
-  const next = await buildPublication(publication, "native", {kind, title, language}, runPlotAuthoring, prior?.panel.id, async (directory, key) => {
-    const archive = prepared.archive;
-    record = {version: 1, id: key, kind, language, source: digest(source), archive: digest(archive),
-      operations: prepared.result.operations};
-    await Promise.all([
-      writeFile(join(directory, archivePath(key, kind, language)), archive),
-      ...prepared.files.map(async ([part, content]) => {
-        const segments = (key + ".html" + part).split("/");
-        await mkdir(join(directory, ...segments.slice(0, -1)), {recursive: true});
-        await writeFile(join(directory, ...segments), content);
-      }),
-      writeFile(join(directory, sourcePath(key, language)), source),
-      writeFile(join(directory, key + suffix), stringifyData(record)),
-    ]);
-  });
-  return {...next, inspection: {id: next.id, kind, language, title, receipt: digest(Buffer.from(stringifyData(record))),
-    source: source.toString("utf8"), sourceDigest: record.source, ...prepared.result}};
+    options: {operations: retained, operation: mode === "edit" ? operation.change : null}}};
+}
+
+async function stageNative(directory, key, {kind, language, source}, prepared) {
+  const archive = prepared.archive;
+  const record = {version: 1, id: key, kind, language, source: digest(source), archive: digest(archive),
+    operations: prepared.result.operations};
+  const metadata = stringifyData(record);
+  await Promise.all([
+    writeFile(join(directory, archivePath(key, kind, language)), archive),
+    ...prepared.files.map(async ([part, content]) => {
+      const segments = (key + ".html" + part).split("/");
+      await mkdir(join(directory, ...segments.slice(0, -1)), {recursive: true});
+      await writeFile(join(directory, ...segments), content);
+    }),
+    writeFile(join(directory, sourcePath(key, language)), source),
+    writeFile(join(directory, key + suffix), metadata),
+  ]);
+  return {receipt: digest(Buffer.from(metadata)), sourceDigest: record.source};
+}
+
+export async function applyNativeComponent(publication, operation, trustedSource) {
+  const {kind, title, language, id, source, request} = nativeRequest(publication, operation, trustedSource);
+  const prepared = await runNativeAuthoring(request);
+  let bindings;
+  const next = await buildPublication(publication, "native", {kind, title, language}, runPlotAuthoring, id,
+    async (directory, key) => { bindings = await stageNative(directory, key, {kind, language, source}, prepared); });
+  return {...next, inspection: {id: next.id, kind, language, title, ...bindings,
+    source: source.toString("utf8"), ...prepared.result}};
+}
+
+export async function applyNativeTransaction(publication, operations) {
+  if (!Array.isArray(operations) || operations.length < 2 || operations.length > 6 ||
+      operations.some(operation => operation?.mode !== "edit") ||
+      new Set(operations.map(operation => operation.id)).size !== operations.length)
+    throw Error("A transaction needs two to six distinct source-authored components and one edit per component.");
+  // Validate every receipt against the same revision before touching owner code.
+  const items = operations.map(operation => nativeRequest(publication, operation));
+  const settings = items.map(({id, kind, title, language}) => ({id, kind, title, language}));
+  const next = await buildPublication(publication, "native-batch", settings, runPlotAuthoring, null,
+    async directory => {
+      for (const item of items) {
+        const prepared = await runNativeAuthoring(item.request);
+        await stageNative(directory, item.id, item, prepared);
+      }
+    });
+  return {ids: items.map(item => item.id), publication: next.publication};
 }
 
 export async function exportNativeComponent(publication, id, directory) {

@@ -5,7 +5,7 @@ import {writeHandoff, adoptResult, readText} from "./handoff.mjs";
 import {exportBoardBook, exportPublicationFolder, readPublication} from "./analytical.mjs";
 import {readReference} from "./references.mjs";
 import {arrangeBoardPanel, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, layoutBoard, organizeBoard, readPlotOptions} from "./plot-authoring.mjs";
-import {applyNativeComponent, exportNativeComponent, inspectNativeComponent, isNativeComponent, readComponentSource} from "./native-authoring.mjs";
+import {applyNativeComponent, applyNativeTransaction, exportNativeComponent, inspectNativeComponent, isNativeComponent, readComponentSource} from "./native-authoring.mjs";
 import {buildProject, exportPowerPoint, exportBoardPowerPoint, exportBoardBookPowerPoint, runPlotAuthoring} from "./runner.mjs";
 
 async function main() {
@@ -91,10 +91,15 @@ async function main() {
       throw Error("Use native-apply|native-preview WORKSPACE OPERATION_JSON [SOURCE_FILE --trust-source]");
     const operation = parseData(await readText(resolve(arg), 1000000));
     const source = option ? await readComponentSource(resolve(option)) : undefined;
-    const next = await applyNativeComponent(publication, operation, source);
+    if (source && Array.isArray(operation)) throw Error("A batch applies retained data-only edits. Use one operation when building source.");
+    const next = Array.isArray(operation) ? await applyNativeTransaction(publication, operation) :
+      await applyNativeComponent(publication, operation, source);
     if (command === "native-apply") await save(path, withPublication(value, next.publication), token);
-    console.log(stringifyData({id: next.id, preview: command === "native-preview",
-      component: next.publication.manifest.components.find(item => item.id === next.id)}, 2));
+    const preview = command === "native-preview";
+    const components = next.publication.manifest.components;
+    const result = next.ids ? {ids: next.ids, preview, components: components.filter(item => next.ids.includes(item.id))} :
+      {id: next.id, preview, component: components.find(item => item.id === next.id)};
+    console.log(stringifyData(result, 2));
   } else if (command === "plot-data") {
     if (!arg || option) throw Error("Use plot-data WORKSPACE PREPARED_CSV");
     const {data: _data, ...info} = await inspectPlotData(resolve(arg), runPlotAuthoring);
