@@ -187,6 +187,13 @@
       <label id="board-column-align-field" hidden>Column alignment <select id="board-column-align"><option value="">Keep current</option><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
       <p id="board-paragraph-hint" hidden>To edit the paragraph here, include the matching TextEngine JSON in the board publication.</p>
     </fieldset>
+    <details id="board-source" hidden>
+      <summary>Native source</summary>
+      <label>Language <select id="board-source-language"><option value="python">Python</option><option value="r">R</option></select></label>
+      <label>Generated program <textarea id="board-source-code" spellcheck="false" readonly rows="9"></textarea></label>
+      <p id="board-source-status" role="status"></p>
+      <button type="button" id="board-component-export">Export panel files</button>
+    </details>
     <details id="board-order">
       <summary>Panel order</summary>
       <p>Change the reading order in narrow windows.</p>

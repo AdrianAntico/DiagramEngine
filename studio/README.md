@@ -166,7 +166,10 @@ Build an owner-backed board using the [R or Python analytical examples](../docs/
 Use `PreparePublication()` to stage the reader and owner assets, including companion files, and
 save its returned manifest as JSON in that directory. In Studio, choose **Board actions** → **Import board** and
 select the manifest. **View board** opens the board in the shared workspace.
-Choose **Edit** on a panel to open its properties or **Place** to change its position and size. **Back to diagram** returns to
+Choose **Edit** on a panel to open its properties or **Place** to change its
+position and size. **Native source** shows the retained R or Python program for
+supported authored panels. Use **Export panel files** to continue editing in the
+owner package. **Back to diagram** returns to
 diagram authoring and keeps the board mounted for a return visit. The existing
 selection and filtering behavior remains available. The validated files travel with the Studio project and its portable archive.
 Include the owner manifest and every file it lists for a directory-based PlotEngine export.

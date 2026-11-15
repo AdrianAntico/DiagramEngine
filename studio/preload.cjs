@@ -2,7 +2,7 @@ const {contextBridge, ipcRenderer} = require("electron");
 const invoke = name => (...args) => ipcRenderer.invoke("studio:" + name, ...args);
 const on = name => callback => ipcRenderer.on("studio:" + name, (_event, value) => callback(value));
 contextBridge.exposeInMainWorld("studio", {
-  importPlotData: invoke("importPlotData"), inspectAuthoredPlot: invoke("inspectAuthoredPlot"), buildPlot: invoke("buildPlot"), inspectPlotOptions: invoke("inspectPlotOptions"), exportAuthoredComponent: invoke("exportAuthoredComponent"),
+  importPlotData: invoke("importPlotData"), inspectAuthoredPlot: invoke("inspectAuthoredPlot"), buildPlot: invoke("buildPlot"), inspectPlotOptions: invoke("inspectPlotOptions"), exportAuthoredComponent: invoke("exportAuthoredComponent"), readAuthoredSource: invoke("readAuthoredSource"),
   inspectAuthoredTable: invoke("inspectAuthoredTable"), buildTable: invoke("buildTable"),
   inspectAuthoredText: invoke("inspectAuthoredText"), buildText: invoke("buildText"),
   boardHistory: invoke("boardHistory"), organizeBoard: invoke("organizeBoard"), boardPanelGeometry: invoke("boardPanelGeometry"), placeBoardPanel: invoke("placeBoardPanel"),

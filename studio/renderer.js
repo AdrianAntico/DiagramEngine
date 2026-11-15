@@ -439,12 +439,44 @@ tableColumn.onchange = () => {
     ? "This column links selections. You can change its width and alignment."
     : settings && !settings.numeric ? "Decimal places apply to numeric columns." : "";
 };
+const boardSource = byId("board-source"), boardSourceLanguage = byId("board-source-language");
+const boardSourceCode = byId("board-source-code"), boardSourceStatus = byId("board-source-status");
+let boardSourceRequest = 0;
+async function refreshBoardSource() {
+  const request = ++boardSourceRequest;
+  const snapshot = editingBoard;
+  if (!boardSource.open || !snapshot || snapshot.stale) return;
+  boardSourceCode.value = "";
+  boardSourceStatus.textContent = "Reading source…";
+  try {
+    const source = await window.studio.readAuthoredSource(
+      boardPanel.value, boardSourceLanguage.value, snapshot.token, snapshot.artifacts);
+    if (request !== boardSourceRequest || !boardSettings.open || snapshot.stale) return;
+    boardSourceCode.value = source;
+    boardSourceStatus.textContent = "";
+  } catch (error) {
+    if (request === boardSourceRequest && boardSettings.open) boardSourceStatus.textContent = error.message;
+  }
+}
+boardSource.ontoggle = boardSourceLanguage.onchange = refreshBoardSource;
+byId("board-component-export").onclick = async () => {
+  if (boardEditPending || !editingBoard || editingBoard.stale) return;
+  const snapshot = editingBoard;
+  try {
+    const result = await window.studio.exportAuthoredComponent(boardPanel.value, snapshot.token, snapshot.artifacts);
+    if (result && editingBoard === snapshot && boardSettings.open) boardSourceStatus.textContent = "Exported to " + result;
+  } catch (error) { boardSourceStatus.textContent = error.message; }
+};
 boardPanel.onchange = async () => {
   if (editingBoard?.stale) return;
   const request = ++boardPanelRequest;
   const panel = boardPanels.find(item => item.id === boardPanel.value);
   if (!panel) return;
   const authored = boardAssets.has(panel.id + "-authoring.json");
+  boardSourceRequest++;
+  boardSourceCode.value = boardSourceStatus.textContent = "";
+  boardSource.hidden = !authored || !boardAssets.has(panel.id + ".py");
+  boardSource.open = false;
   const index = boardPanels.indexOf(panel);
   byId("board-earlier").disabled = index <= 0;
   byId("board-later").disabled = index >= boardPanels.length - 1;

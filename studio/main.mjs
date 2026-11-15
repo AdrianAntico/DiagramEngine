@@ -8,7 +8,7 @@ import {readFile, mkdir, rename, unlink} from "node:fs/promises";
 import {project, load, save, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {exportPublicationFolder, nativePublication, readPublication, servePublication} from "./analytical.mjs";
-import {arrangeBoardPanel, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, isAuthoredComponent, organizeBoard, readPlotOptions} from "./plot-authoring.mjs";
+import {arrangeBoardPanel, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, isAuthoredComponent, organizeBoard, readAuthoredSource, readPlotOptions} from "./plot-authoring.mjs";
 import {readReference} from "./references.mjs";
 import {buildProject, requireBuildSource, exportPowerPoint, exportBoardPowerPoint, tablePanelColumns, textPanelParagraph, updateBoardPanel, runPlotAuthoring} from "./runner.mjs";
 
@@ -523,6 +523,12 @@ app.whenReady().then(async () => {
   request("inspectPlotOptions", (id, expected) => {
     if (expected !== current.token) throw Error("The project changed before inspecting native options.");
     return readPlotOptions(current.value.publication, id, runPlotAuthoring);
+  });
+  request("readAuthoredSource", (id, language, expected, expectedBoard) => {
+    const publication = current.value.publication;
+    if (expected !== current.token || expectedBoard !== boardIdentity(publication))
+      throw Error("The project or board changed before reading the source.");
+    return readAuthoredSource(publication, id, language);
   });
   request("exportAuthoredComponent", async (id, expected, expectedBoard) => {
     const publication = current.value.publication;

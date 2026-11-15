@@ -144,3 +144,8 @@ main[data-mode=reference] #code-pane { display:none; }
 #board-pane .pane-header { justify-content:space-between; border-bottom:1px solid var(--border); }
 #workspace-board-heading { margin:0; font-size:15px; }
 #workspace-board { display:block; border:0; width:100%; height:100%; min-height:0; background:#fff; }
+
+#board-source-code { width:100%; padding:8px; resize:vertical; background:var(--chrome);
+  color:var(--ink); border:1px solid var(--border); border-radius:6px; font:13px Consolas,monospace; }
+#board-source-status { overflow-wrap:anywhere; }
+#board-source-status:empty { display:none; }

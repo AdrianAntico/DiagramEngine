@@ -727,6 +727,17 @@ export async function readPlotOptions(publication, id, run) {
   }
 }
 
+export function readAuthoredSource(publication, id, language) {
+  const panel = publication?.manifest.components.find(item => item.id === id);
+  if (!panel || !isAuthoredComponent(publication, id, panel.kind) || !["r", "python"].includes(language))
+    throw Error("Choose an authored panel and a source language.");
+  const path = id + (language === "r" ? ".R" : ".py");
+  const entry = publication.manifest.artifacts.find(item => item.path === path);
+  if (!entry) throw Error("This panel does not include source in that language.");
+  if (entry.bytes > 1024 * 1024) throw Error("Export this panel to inspect its source files.");
+  return new TextDecoder("utf-8", {fatal: true}).decode(fileIn(publication, path));
+}
+
 export async function exportAuthoredComponent(publication, id, folder, includeSettings = true) {
   const kind = publication?.manifest.components.find(panel => panel.id === id)?.kind;
   if (!isAuthoredComponent(publication, id, kind))
