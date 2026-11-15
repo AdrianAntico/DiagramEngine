@@ -4,6 +4,7 @@ dir <- args[[1]]
 path <- function(name) file.path(dir, name)
 archive <- path("component.rds")
 process <- function(action, chart) {
+  title_edit <- NULL
   if (action == "build") {
     env <- new.env()
     source(path("component.R"), local = env, encoding = "UTF-8", keep.source = TRUE)
@@ -13,6 +14,12 @@ process <- function(action, chart) {
   if (is.null(chart) || action == "build") chart <- PlotEngine::Open(archive)
   if (action == "edit") {
     request <- jsonlite::read_json(path("edit.json"), simplifyVector = FALSE)
+    field <- request$title_field
+    wanted <- if (!is.null(field) && !inherits(chart, "vi_board")) PlotEngine::PlotOption(chart) else NULL
+    previous <- if (!is.null(wanted)) wanted$title[[field]] else NULL
+    if (!is.character(previous) || length(previous) != 1L || identical(previous, request$value)) {
+      wanted <- NULL
+    } else wanted$title[[field]] <- request$value
     supplied <- if (isTRUE(request$vector)) unlist(request$value, use.names = FALSE) else request$value
     value <- setNames(list(supplied), tail(request$path, 1L))
     groups <- rev(head(unlist(request$path), -1L))
@@ -23,6 +30,8 @@ process <- function(action, chart) {
     selector <- if (is.null(request$view)) list() else list(view = request$view)
     chart <- do.call(PlotEngine::Update, c(list(chart), selector, value))
     PlotEngine::Save(chart, archive, overwrite = TRUE)
+    if (!is.null(wanted) && identical(wanted, PlotEngine::PlotOption(PlotEngine::Open(archive)), num.eq = FALSE))
+      title_edit <- list(field = field, previous = previous, value = request$value)
   }
   if (action == "export") {
     chart <- PlotEngine::Open(archive)
@@ -49,7 +58,7 @@ process <- function(action, chart) {
   is_board <- inherits(chart, "vi_board")
   details <- if (is_board) lapply(option, select) else select(option)
   view_ids <- if (is_board) as.list(chart$partition_labels) else NULL
-  jsonlite::write_json(list(option = details, signatures = signatures, view_ids = view_ids),
+  jsonlite::write_json(list(option = details, signatures = signatures, view_ids = view_ids, title_edit = title_edit),
     path("r-snapshot.json"), auto_unbox = TRUE, digits = NA, null = "null")
   chart
 }

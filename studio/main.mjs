@@ -12,7 +12,7 @@ import {alignBoardPanels, arrangeBoardPanel, authoredText, boardPanelGeometry, b
 import {readReference} from "./references.mjs";
 import {patchMountedPlotTitle} from "./retained-plot.mjs";
 import {patchMountedTableDisplay} from "./retained-table.mjs";
-import {applyNativeComponent, exportNativeComponent, inspectNativeComponent, isNativeComponent, readComponentSource} from "./native-authoring.mjs";
+import {applyNativeComponent, duplicateNativeComponent, exportNativeComponent, inspectNativeComponent, isNativeComponent, readComponentSource} from "./native-authoring.mjs";
 import {buildProject, requireBuildSource, exportPowerPoint, exportBoardPowerPoint, exportBoardBookPowerPoint, tablePanelColumns, textPanelParagraph, updateBoardPanel, runPlotAuthoring} from "./runner.mjs";
 
 const directory = dirname(fileURLToPath(import.meta.url));
@@ -749,7 +749,8 @@ app.whenReady().then(async () => {
       });
       if (choice.response !== 1) return {cancelled: true};
     }
-    const {id: target, publication: next} = await organizeBoard(publication, id, action, runPlotAuthoring);
+    const {id: target, publication: next} = action === "duplicate" && isNativeComponent(publication, id)
+      ? await duplicateNativeComponent(publication, id) : await organizeBoard(publication, id, action, runPlotAuthoring);
     const viewer = analyticalView;
     await captureBoardSelection(viewer, publication, next);
     await retainBoard(next);

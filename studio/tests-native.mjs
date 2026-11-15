@@ -383,6 +383,18 @@ test("Bilingual categorical charts export editable series from their retained ow
       "    assert tuple(chart.series[1].values)==(1.0,2.0,3.0)",
     ].join("\n"));
     await run(process.env.DIAGRAMENGINE_PYTHON, ["-I", check, deck], {windowsHide: true, timeout: 15000});
+
+    const copy = JSON.parse((await run(process.execPath, [cli, "board-organize", workspace, second.id, "duplicate"],
+      {windowsHide: true, timeout: 45000})).stdout).panel;
+    assert.notEqual(copy, second.id);
+    const current = host.activePublication((await host.load(host.workspaceFile(workspace))).value);
+    assert.equal(current.manifest.components.find(item => item.id === copy).title, "r observations (copy)");
+    const byPath = new Map(current.manifest.artifacts.map(file => [file.path, file.sha256]));
+    for (const item of second.publication.manifest.artifacts.filter(item => item.path.startsWith(second.id) &&
+      !item.path.endsWith("-native-authoring.json"))) {
+      assert.equal(byPath.get(item.path), item.sha256);
+      assert.equal(byPath.get(copy + item.path.slice(second.id.length)), item.sha256);
+    }
   } finally {
     await rm(work, {recursive: true, force: true});
   }

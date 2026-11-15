@@ -463,6 +463,7 @@ mount.addEventListener("click", event => {
 const nativeEditor = byId("native-editor");
 const nativeSearch = byId("native-search"), nativeField = byId("native-field");
 const nativeProblem = byId("native-problem");
+const nativeView = byId("native-view"), nativeTarget = byId("native-target");
 let nativeComponent, nativeSnapshot, nativeFields = [], nativePending = false;
 
 let collectionValue;
@@ -593,13 +594,51 @@ function nativeFieldInput() {
     "No matching fields on this component.";
 }
 
+const nativeTargetKey = field => JSON.stringify([field.target, field.path[0]]);
+const nativeFieldKey = field => JSON.stringify([field.view, field.target, field.path]);
+function nativeTargetName(field) {
+  const [shape, ownerName] = Array.isArray(field.identity) ? field.identity : [];
+  const role = field.path[0];
+  if (role === "SeriesParams" && ownerName) return ownerName + (shape ? " (" + shape + ")" : "");
+  if (role === "TitleParams") return "Chart title";
+  if (role === "LegendParams") return "Legend";
+  if (role === "AxisParams") return [field.target, ownerName, "axis"].filter(Boolean).join(" ");
+  if (role === "TypographyParams") return "Document typography";
+  return field.target + " (" + role + ")";
+}
+
+function scopeChoices(select, choices, label, empty) {
+  const prior = select.value;
+  select.replaceChildren(new Option(empty, ""), ...[...choices].map(([key, text]) => new Option(text, key)));
+  select.value = choices.has(prior) ? prior : "";
+  label.hidden = choices.size < 2;
+  if (label.hidden) select.value = "";
+}
+
+function scopeNativeTargets() {
+  const fields = nativeComponent?.fields ?? [];
+  const targets = new Map();
+  for (const field of fields)
+    if (!nativeView.value || nativeView.value === field.view)
+      targets.set(nativeTargetKey(field), nativeTargetName(field));
+  scopeChoices(nativeTarget, targets, byId("native-target-label"), "All targets");
+  byId("native-scope").hidden = byId("native-view-label").hidden && byId("native-target-label").hidden;
+  filterNativeFields();
+}
+
 function filterNativeFields() {
-  const query = nativeSearch.value.toLowerCase().trim();
+  const query = nativeSearch.value.toLowerCase().trim().split(/\s+/);
+  const previous = nativeField.value === "" ? undefined : nativeFields[Number(nativeField.value)];
+  const precedingKey = previous && nativeFieldKey(previous);
+  let restore;
   const groups = new Map();
   for (const [index, field] of (nativeComponent?.fields ?? []).entries()) {
+    if (nativeView.value && nativeView.value !== field.view ||
+        nativeTarget.value && nativeTarget.value !== nativeTargetKey(field)) continue;
     const name = field.path.slice(1).join(" → ");
     const group = [field.view, field.target, field.path[0]].filter(Boolean).join(" · ");
-    if (!query.split(/\s+/).every(term => (group + " " + name).toLowerCase().includes(term))) continue;
+    if (!query.every(term => (group + " " + name + " " + nativeTargetName(field)).toLowerCase().includes(term))) continue;
+    if (precedingKey && precedingKey === nativeFieldKey(field)) restore = String(index);
     if (!groups.has(group)) {
       const options = document.createElement("optgroup");
       options.label = group;
@@ -609,6 +648,7 @@ function filterNativeFields() {
   }
   nativeFields = nativeComponent?.fields ?? [];
   nativeField.replaceChildren(...groups.values());
+  if (restore !== undefined) nativeField.value = restore;
   nativeFieldInput();
 }
 
@@ -625,7 +665,9 @@ function showNativeComponent(info) {
   byId("native-resolve").hidden = info.operations.length < 2;
   byId("native-drop-override").replaceChildren(...info.operations.map((operation, index) =>
     new Option(nativeOperationLabel(operation), String(index))));
-  filterNativeFields();
+  const views = new Map(info.fields.filter(field => field.view !== undefined).map(field => [field.view, field.view]));
+  scopeChoices(nativeView, views, byId("native-view-label"), "All views");
+  scopeNativeTargets();
 }
 
 async function openNative(id) {
@@ -633,7 +675,8 @@ async function openNative(id) {
   nativeComponent = null;
   nativeSnapshot = {token, board: boardKey};
   nativeProblem.textContent = "";
-  nativeSearch.value = "";
+  nativeSearch.value = nativeView.value = nativeTarget.value = "";
+  nativeField.replaceChildren();
   byId("native-heading").textContent = id ? "Native component" : "Build native component";
   byId("native-create-fields").hidden = !!id;
   byId("native-edit-fields").hidden = true;
@@ -678,7 +721,8 @@ async function changeNative(operation) {
 
 nativeEditor.addEventListener("cancel", event => { if (nativePending) event.preventDefault(); });
 nativeEditor.querySelector("form").addEventListener("submit", event => { if (nativePending) event.preventDefault(); });
-nativeSearch.oninput = filterNativeFields;
+nativeSearch.oninput = nativeTarget.onchange = filterNativeFields;
+nativeView.onchange = scopeNativeTargets;
 nativeField.onchange = nativeFieldInput;
 byId("native-author").onclick = () => openNative();
 byId("native-build").onclick = () => {
@@ -803,7 +847,7 @@ boardPanel.onchange = async () => {
   byId("board-earlier").disabled = index <= 0;
   byId("board-later").disabled = index >= boardPanels.length - 1;
   byId("board-remove").hidden = !authored && !sourceAuthored;
-  byId("board-duplicate").hidden = !authored;
+  byId("board-duplicate").hidden = !authored && !sourceAuthored;
   byId("board-open-plot").hidden = !authored || panel.kind !== "plot";
   byId("board-open-table").hidden = !authored || panel.kind !== "table";
   byId("board-open-text").hidden = !authored || panel.kind !== "text";

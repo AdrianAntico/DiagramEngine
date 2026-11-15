@@ -179,6 +179,8 @@ main[data-mode=reference] #code-pane { display:none; }
 #native-editor #native-scalar[hidden],#native-editor #native-null-option[hidden] { display:none; }
 #native-editor #native-null-option { display:flex; align-items:center; }
 #native-editor #native-null { width:auto; }
+#native-scope:not([hidden]) { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); }
+#native-scope label[hidden] { display:none; }
 #native-collection-controls { display:grid; gap:8px; }
 .native-insets,.native-axis-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; align-items:end; }
 .native-axis-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; }

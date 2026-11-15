@@ -341,7 +341,8 @@ def set_field(model, change, field, selector, native):
             raise ValueError("TextEngine did not retain the block replacement: " + label(change))
         return updated
     if R_PLOT:
-        request = {**change, "selector": selector, "vector": type(value) is list}
+        request = {**change, "selector": selector, "vector": type(value) is list,
+                   "title_field": plain_title_field(change)}
         (root / "edit.json").write_text(json.dumps(request, ensure_ascii=True, allow_nan=False), encoding="utf-8")
         updated = run_r("edit")
         result, _, _ = matching(updated, change)
@@ -413,16 +414,22 @@ def replay(model, history):
     return model
 
 
+def plain_title_field(change):
+    if (KIND == "plot" and MODE == "edit" and type(change) is dict and
+            change.get("target") == "title" and "view" not in change and
+            change.get("path") in (["TitleParams", "text"], ["TitleParams", "subtext"]) and
+            type(change.get("value")) is str):
+        return change["path"][1]
+    return None
+
+
 def title_edit_before(model, change):
-    if (KIND != "plot" or R_PLOT or MODE != "edit" or type(change) is not dict or
-            change.get("target") != "title" or "view" in change or
-            change.get("path") not in (["TitleParams", "text"], ["TitleParams", "subtext"]) or
-            type(change.get("value")) is not str):
+    field = plain_title_field(change)
+    if R_PLOT or field is None:
         return None
     option = engine.PlotOption(model)
     if type(option) is not dict or type(option.get("title")) is not dict:
         return None
-    field = change["path"][1]
     previous = option["title"].get(field)
     if type(previous) is not str or previous == change["value"]:
         return None
@@ -457,6 +464,7 @@ def main():
                             ["ColumnStyleParams", "scientific"], ["ColumnStyleParams", "grouping"],
                             ["ColumnStyleParams", "currency"]) else None)
         model = edit(model, options["operation"], history) if MODE == "edit" else replay(model, history)
+        r_title = model.get("title_edit") if R_PLOT else None
         if R_PLOT:
             model = run_r("export")
         else:
@@ -467,6 +475,8 @@ def main():
         result = {"engine": ENGINE[KIND], "operations": history, "fields": fields(model)}
         if title and equal(title[0], engine.PlotOption(model)):
             result["titleEdit"] = title[1]
+        if r_title is not None:
+            result["titleEdit"] = r_title
         if table_digest is not None and engine.Inspect(model)["values_digest"] == table_digest:
             result["tableDisplayEdit"] = True
     (root / "result.json").write_text(json.dumps(result, ensure_ascii=True, allow_nan=False), encoding="utf-8")

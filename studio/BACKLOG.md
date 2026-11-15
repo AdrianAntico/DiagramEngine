@@ -49,9 +49,11 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - Panel headers open Move and Resize grips directly on anchored boards. Selected panels can align or distribute through the same geometry transaction in Studio and the CLI. A hidden 1440px browser run moved and resized an actual note, aligned it with a chart, and kept chart, table and note frames plus all 13 owner artifact hashes. At 740px Place opened numeric placement.
 - The native inspector now edits an existing PlotEngine legend, ordered padding, and named TextEngine font axes. Both installed languages validated, persisted and replayed the collections. A hidden Studio browser also edited the R legend and a note’s font axes and exported editable R and Python charts from the same board.
 
-- Plain title or caption edits in eligible single-view Python charts now use the installed PlotEngine browser update contract. Hidden Electron preserved the chart instance, a hidden legend series, both active zoom ranges, exact supplied values, and all neighboring frames. The saved title reopened. Other edits continue through the affected-panel refresh.
+- Plain title or caption edits in eligible single-view R and Python charts now use the installed PlotEngine browser update contract. Hidden Electron preserved both chart instances, hidden legend series, exact supplied values, and all neighboring frames. The Python chart kept both active zoom ranges. The saved title reopened. Other edits continue through the affected-panel refresh.
 
 - Eligible source-authored table numeric formats now update the mounted TableEngine grid. Hidden Electron kept the filter, search, selected row and neighboring frame documents while the native cell changed from 1 to 100%. The archive reopened with unchanged signed zero, adjacent binary64 value and values digest.
+- The inspector filters by named view and native target, keeping the selected field after Apply. A hidden browser updated west axis rotation to 30 degrees while east stayed at 12.
+- Source-authored panel duplication uses the existing saved archive, source, and visual overrides with a fresh panel ID.
 - Follow with richer collection editors, more PlotEngine target types, more native TextEngine structural edits, and supported owner-state restoration through panel rebuilds. Keep graph/source, board selection and native owner transient state distinct.
 - Under the workstation policy, continue bounded headless checks. Actual screen-reader and desktop Office qualification remain open.
 

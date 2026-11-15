@@ -130,11 +130,25 @@ export async function applyNativeTransaction(publication, operations) {
   return {ids: items.map(item => item.id), publication: next.publication};
 }
 
+function nativeHTMLPaths(publication, id) {
+  const html = id + ".html";
+  return publication.manifest.artifacts.map(item => item.path).filter(path => path === html || path.startsWith(html + "/"));
+}
+
+export function duplicateNativeComponent(publication, id) {
+  const {panel, source, archive, metadata} = component(publication, id);
+  const {language, operations} = metadata;
+  const title = panel.title.slice(0, 193) + " (copy)";
+  const files = nativeHTMLPaths(publication, id).map(path => [path.slice((id + ".html").length), fileIn(publication, path)]);
+  return buildPublication(publication, "native", {kind: panel.kind, language, title}, runPlotAuthoring, null,
+    (directory, key) => stageNative(directory, key, {kind: panel.kind, language, source},
+      {archive, files, result: {operations}}));
+}
+
 export async function exportNativeComponent(publication, id, directory) {
   const prior = component(publication, id);
-  const html = id + ".html";
   const paths = [sourcePath(id, prior.metadata.language), archivePath(id, prior.panel.kind, prior.metadata.language), id + suffix,
-    ...publication.manifest.artifacts.map(item => item.path).filter(path => path === html || path.startsWith(html + "/"))];
+    ...nativeHTMLPaths(publication, id)];
   const files = paths.map(path => [path, fileIn(publication, path)]);
   await mkdir(directory);
   try {

@@ -5,7 +5,7 @@ import {writeHandoff, adoptResult, readText} from "./handoff.mjs";
 import {exportBoardBook, exportPublicationFolder, readPublication} from "./analytical.mjs";
 import {readReference} from "./references.mjs";
 import {alignBoardPanels, arrangeBoardPanel, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, layoutBoard, organizeBoard, readPlotOptions} from "./plot-authoring.mjs";
-import {applyNativeComponent, applyNativeTransaction, exportNativeComponent, inspectNativeComponent, isNativeComponent, readComponentSource} from "./native-authoring.mjs";
+import {applyNativeComponent, applyNativeTransaction, duplicateNativeComponent, exportNativeComponent, inspectNativeComponent, isNativeComponent, readComponentSource} from "./native-authoring.mjs";
 import {buildProject, exportPowerPoint, exportBoardPowerPoint, exportBoardBookPowerPoint, runPlotAuthoring} from "./runner.mjs";
 
 async function main() {
@@ -158,7 +158,8 @@ async function main() {
     await saveProjectEdit(path, value, withPublication(value, next.publication), token);
   } else if (command === "board-organize") {
     if (!arg || !option || extra) throw Error("Use board-organize WORKSPACE PANEL_ID earlier|later|duplicate|remove");
-    const next = await organizeBoard(publication, arg, option, runPlotAuthoring);
+    const next = option === "duplicate" && isNativeComponent(publication, arg) ? await duplicateNativeComponent(publication, arg)
+      : await organizeBoard(publication, arg, option, runPlotAuthoring);
     await saveProjectEdit(path, value, withPublication(value, next.publication), token);
     if (option === "duplicate") console.log(stringifyData({panel: next.id}, 2));
   } else if (command === "board-align") {
