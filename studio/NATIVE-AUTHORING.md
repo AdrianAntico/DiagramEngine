@@ -4,7 +4,7 @@ In Unified Studio, choose **Add to board ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚�
 
 From **Edit board ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ Edit native component**, search by target, exact Params constructor, or property. The inspector shows the ownerÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢s current value, documented type choices where available, and defaults that the constructor declares. Applying a property creates a visual override and updates the addressed native archive. Original source stays available under **Source and visual overrides**.
 
-To continue in code, edit the original file and choose **Rebuild and replay overrides**. Studio refuses when the addressed native target disappears or changes type, or source and visual editing assign different values to the same field. Edit the source and retry, choose **Rebuild without selected override** to keep your other overrides, or explicitly select **Rebuild using source only** to discard them all. A refusal retains the last trusted panel, project and source. Source revisions, property edits, page operations, and native CLI transactions participate in board Undo/Redo. Save retains up to four board steps within an 8 MiB history budget, sharing artifacts by hash. Reopen restores both Undo and Redo where the saved steps fit. The 64 MiB project limit takes priority over the extra history.
+To continue in code, edit the original file and choose **Rebuild and replay overrides**. Studio refuses when the addressed native target disappears or changes type, or source and visual editing assign different values to the same field. Edit the source and retry, choose **Rebuild without selected override** to keep your other overrides, or explicitly select **Rebuild using source only** to discard them all. A refusal retains the last trusted panel, project and source. Use **Undo** or **Redo** in the project toolbar to traverse diagram edits, source revisions, builds, panel edits, page operations, layout changes, and native CLI transactions in order. Page navigation and viewport changes do not add history steps. Save retains up to four steps within an 8 MiB history budget, sharing owner artifacts and diagram revisions by hash. Reopen restores both Undo and Redo where the steps fit. The 64 MiB project limit takes priority over history. Crash recovery restores the latest project content.
 
 ## Examples
 
@@ -81,7 +81,7 @@ Use **mode: "rebuild"** with the same ID and receipt to replay visual overrides 
 
 For a data-only operation across two to six distinct panels, pass an array of edit operations instead of a single operation. Inspect each panel for its own receipt first. Studio checks all receipts against the same saved page, stages the native edits, and publishes the page once. A refused operation leaves the saved project intact. Preview follows the same validation path without saving.
 
-The CLI records a committed native transaction as a single board history step. Undo restores all of its owner revisions together.
+A committed native transaction is one project history step. Undo restores all of its owner revisions together. Use `inspect WORKSPACE` to obtain the current project receipt, then run `project-history WORKSPACE undo RECEIPT` or `project-history WORKSPACE redo RECEIPT`. Read a fresh receipt after each change.
 
 ## Scope
 

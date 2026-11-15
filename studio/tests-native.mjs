@@ -115,7 +115,8 @@ test("Retained owner source, validated edits, replay, and refusal in both langua
     const workspace = join(work, "transaction");
     const projectHost = await import("./dist/project.mjs");
     const path = projectHost.workspaceFile(workspace);
-    await projectHost.save(path, projectHost.withPublication(projectHost.project("Atomic authoring"), board));
+    const initial = projectHost.withPublication(projectHost.project("Atomic authoring"), board);
+    await projectHost.save(path, initial);
     const native = async label => {
       const panel = board.manifest.components.find(item => item.title === label);
       return inspect(board, panel.id);
@@ -147,7 +148,7 @@ test("Retained owner source, validated edits, replay, and refusal in both langua
     const written = projectHost.activePublication(loaded);
     const history = projectHost.projectBoardHistory(loaded);
     assert.equal(history.entries.length, 1);
-    assert.deepEqual(history.entries[0].previous, projectHost.boardSnapshot(projectHost.withPublication(projectHost.project(), board)));
+    assert.deepEqual(history.entries[0].previous, projectHost.projectSnapshot(initial));
     assert.equal(field(await inspect(written, table.id), editTable.change).current.value, 5);
     assert.equal(field(await inspect(written, note.id), editNote.change).current.value, 26);
     for (const item of board.manifest.artifacts) {

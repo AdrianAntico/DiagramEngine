@@ -23,6 +23,8 @@
   <div class="workspace-actions">
     <button id="theme" type="button" aria-pressed="false">Dark appearance</button>
     <button id="build" class="accent">Build diagram</button>
+    <button id="project-undo" type="button" aria-label="Undo project edit" disabled>Undo</button>
+    <button id="project-redo" type="button" aria-label="Redo project edit" disabled>Redo</button>
     <button id="create-component" popovertarget="component-actions">Add to board</button>
     <div id="component-actions" popover aria-label="Create a board component">
       <button id="plot-author" popovertarget="component-actions" popovertargetaction="hide">Create chart</button>
@@ -35,8 +37,8 @@
     <button id="board-more" popovertarget="board-actions">Board actions</button>
     <div id="board-actions" popover aria-label="Board actions">
       <button id="board-new-page" popovertarget="board-actions" popovertargetaction="hide">Add board page</button>
-      <button id="board-undo" popovertarget="board-actions" popovertargetaction="hide" disabled>Undo board edit</button>
-      <button id="board-redo" popovertarget="board-actions" popovertargetaction="hide" disabled>Redo board edit</button>
+      <button id="board-undo" popovertarget="board-actions" popovertargetaction="hide" disabled>Undo project edit</button>
+      <button id="board-redo" popovertarget="board-actions" popovertargetaction="hide" disabled>Redo project edit</button>
       <button id="import-publication" popovertarget="board-actions" popovertargetaction="hide">Import board</button>
       <button id="export-board-html" popovertarget="board-actions" popovertargetaction="hide" disabled>Export interactive HTML</button>
       <button id="export-board-book" popovertarget="board-actions" popovertargetaction="hide" disabled>Export all pages as HTML</button>

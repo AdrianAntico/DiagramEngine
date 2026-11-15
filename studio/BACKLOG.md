@@ -14,7 +14,7 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - Wide board placement now edits the existing top-level diagram anchors through numeric controls and CLI commands. Hidden Electron verified that placement stayed mounted and left all three owner archives and iframe documents intact. The compact reading order remains independent.
 - Studio-authored boards now size the native canvas to their actual top-level panel anchors within the existing height bound. A mixed-board viewer matched all three panel boxes to their anchors at desktop width, stacked at tablet width, and returned to the saved geometry without replacing a panel document. Imported boards retain their original layout rules.
 - The shared agent handoff now publishes board ownership, identities, and hashes alongside the diagram brief. Explicit local component export extracts the native model and authoring inputs. A mixed-board run verified the manifest and a separate native table export, with no CSV copied by the handoff itself.
-- Board creation and actions share keyboard-operable menus. Recent board edits can be undone or redone independently of diagram and source edits, with bounded in-session history. The hidden desktop viewer verified exact Undo and Redo across saves. A history step may reopen the board reader.
+- Board creation and actions share keyboard-operable menus. Project Undo and Redo traverse diagram, source, board and agent edits in order. A history step that replaces owner content may reopen the board reader.
 - Panel order and removal now use the native composition across desktop and CLI. Reorder changes the narrow reading order without moving wide anchors, and removal of a Studio-authored panel keeps other owner archives intact. Undo reopens the native board snapshot.
 - Plot Studio adds typed grouped displays, Cartesian-axis settings and family-specific line, mark and fill styling. Installed owner APIs verified the faceted option, bilingual source export and safe refusal without a grouping column.
 - Table Studio now changes owner themes without re-admitting retained data. Text Studio exposes native document typography. Hidden Electron verified the theme change, typography readback, saved block order, and unaffected owner artifacts.
@@ -31,7 +31,7 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - Native page layouts now apply stack, columns, or lead-and-support placement to existing anchors. Hidden Electron verified the lead layout and all three retained frame documents. The observed action took 5.06 s.
 - The table inspector now uses owner numeric formatting for percentage, scientific notation, and digit grouping.
 - Next broaden native column grouping and rich-text authoring, and qualify freehand placement without compromising the sandbox. Keep Microsoft PowerPoint desktop, clean-machine packaging, and direct accessibility work distinct from the bounded local witnesses.
-- Broaden shared history beyond in-session board edits and qualify native multi-panel interaction and exports. Preserve linked selection on imported boards and require explicit observation bindings for new links.
+- Qualify native multi-panel interaction and exports. Preserve linked selection on imported boards and require explicit observation bindings for new links.
 - Verify diagnostics and rendered output on a clean Windows environment and through direct assistive technology and Microsoft PowerPoint when an appropriate test machine is available.
 - Full parity, in-workspace authoring for every chart family, independent competitive measurements, and the existing desktop qualification gaps remain open.
 
@@ -44,9 +44,9 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - Rebuilds can drop one explicitly selected visual override while replaying the rest. Wide boards now support pointer placement, nearby-edge guides, and keyboard resizing of a panel; Apply commits through the same retained board operation as numeric placement.
 - The local CLI can preview or commit one data-only transaction across distinct source-authored panels. Every component receipt is checked before owner code runs, and the board publishes once after all edits pass.
 - Named PlotEngine partitions now retain targeted overrides when source order changes. Removing a targeted partition refuses replay.
-- Saved projects retain up to four board Undo/Redo steps within an 8 MiB history budget. Owner artifacts are deduplicated by verified hash. Native CLI transactions record one undoable board revision.
+- Saved projects retain up to four project Undo/Redo steps within an 8 MiB budget. Owner artifacts and diagram revisions are deduplicated by hash. A hidden Electron run verified interleaved diagram and board placement history with the mounted owner frames retained, then verified page Undo/Redo after Save and Reopen. CLI operations use guarded project receipts.
 - The native inspector edits the literal content of identified headings, paragraphs, code and equations. The dedicated multiline field retains code, owner block identity, and formatting across compatible source rebuilds.
-- Follow with richer collection editors, more PlotEngine target types, more native TextEngine structural edits, multi-component alignment, and unified diagram-and-board history. Keep graph/source, board selection and native owner transient state distinct.
+- Follow with richer collection editors, more PlotEngine target types, more native TextEngine structural edits, and multi-component alignment. Keep graph/source, board selection and native owner transient state distinct.
 - Under the workstation policy, continue bounded headless checks. Actual screen-reader and desktop Office qualification remain open.
 
 ## Engineering journal

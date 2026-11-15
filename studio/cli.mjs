@@ -1,6 +1,6 @@
 import {resolve, dirname} from "node:path";
 import {writeFile} from "node:fs/promises";
-import {activeBoardId, activePublication, boardPageIndex, boardPages, changeBoardPages, withPublication, project, load, save, saveBoardEdit, effective, exportProject, makeOperations, check, parseData, stringifyData, workspaceFile} from "./project.mjs";
+import {applyRevision, projectHistory, saveWithBoardHistory, activeBoardId, activePublication, boardPageIndex, boardPages, changeBoardPages, withPublication, project, load, save, saveProjectEdit, effective, exportProject, makeOperations, check, parseData, stringifyData, workspaceFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText} from "./handoff.mjs";
 import {exportBoardBook, exportPublicationFolder, readPublication} from "./analytical.mjs";
 import {readReference} from "./references.mjs";
@@ -11,11 +11,11 @@ import {buildProject, exportPowerPoint, exportBoardPowerPoint, exportBoardBookPo
 async function main() {
   const [command, location, arg, option, extra, ...remaining] = process.argv.slice(2);
   const authorBuild = { "plot-build": buildPlotPublication, "table-build": buildTablePublication };
-  if (!location || !["init", "inspect", "validate", "source", "reference", "context", "publication", "handoff", "adopt", "set-label", "build", "export", "export-board", "export-board-html", "export-board-book", "export-board-book-slides", "plot-data", "plot-build", "plot-inspect", "plot-option", "plot-export", "table-build", "table-inspect", "text-build", "text-inspect", "board-place", "board-page", "board-layout", "board-organize", "board-position", "component-export", "native-inspect", "native-apply", "native-preview", "pack", "unpack"].includes(command)) {
+  if (!location || !["init", "inspect", "validate", "source", "reference", "context", "publication", "handoff", "adopt", "set-label", "build", "export", "export-board", "export-board-html", "export-board-book", "export-board-book-slides", "plot-data", "plot-build", "plot-inspect", "plot-option", "plot-export", "table-build", "table-inspect", "text-build", "text-inspect", "board-place", "board-page", "board-layout", "board-organize", "board-position", "component-export", "project-history", "native-inspect", "native-apply", "native-preview", "pack", "unpack"].includes(command)) {
     throw Error("Native authoring: native-inspect WORKSPACE ID | native-apply|native-preview WORKSPACE OPERATION_JSON [SOURCE_FILE --trust-source]\n" +
       "Component commands: table-build|table-inspect|text-build|text-inspect|board-place|board-page|board-layout|board-organize|board-position|component-export WORKSPACE [ARG]\n" +
       "Plot commands: plot-data|plot-build|plot-inspect|plot-option|plot-export WORKSPACE [ARG]\n" +
-      "Usage: studio init|inspect|validate|source|reference|context|publication|handoff|adopt|set-label|build|export|export-board|export-board-html|export-board-book|export-board-book-slides|pack|unpack WORKSPACE [ARG]");
+      "Usage: studio init|inspect|project-history|validate|source|reference|context|publication|handoff|adopt|set-label|build|export|export-board|export-board-html|export-board-book|export-board-book-slides|pack|unpack WORKSPACE [ARG]");
   }
   const path = workspaceFile(location);
   if (command === "init") {
@@ -27,20 +27,32 @@ async function main() {
     return;
   }
   const {value, token} = await load(path);
+  const {boardJournal, ...active} = value;
   const publication = activePublication(value);
   if (command === "inspect") {
     const document = effective(value);
-    console.log(stringifyData({title: value.title, revision: value.revision, language: value.language,
+    console.log(stringifyData({title: value.title, revision: value.revision, receipt: token, language: value.language,
       sourceBytes: Buffer.byteLength(value.source), references: value.references.map(({id, name, type}) => ({id, name, type})), operations: value.operations.length, nodes: document.nodes.length,
       edges: document.edges.length,
       publication: publication?.manifest ?? null, boardPage: activeBoardId(value), boardPages: boardPageIndex(value)}, 2));
+  } else if (command === "project-history") {
+    if (!["undo", "redo"].includes(arg) || !option || extra)
+      throw Error("Use project-history WORKSPACE undo|redo PROJECT_RECEIPT");
+    if (option !== token) throw Error("Stale project receipt. Inspect the current revision before restoring history.");
+    const history = projectHistory(value);
+    const undo = arg === "undo", index = (history?.cursor ?? 0) - Number(undo);
+    const step = history?.entries[index];
+    if (!step) throw Error("No project history in this direction.");
+    const next = applyRevision(value, undo ? step.next : step.previous, undo ? step.previous : step.next);
+    const {token: receipt} = await saveWithBoardHistory(path, next, token, history.entries, history.cursor + (undo ? -1 : 1));
+    console.log(stringifyData({receipt, origin: step.origin, direction: arg}, 2));
   } else if (command === "validate") {
     check(value);
     console.log("Valid Studio project");
   } else if (command === "source") {
     const language = option || value.language;
     const source = await readText(resolve(arg), 1000000);
-    await save(path, {...value, language, source}, token);
+    await saveProjectEdit(path, value, {...active, language, source}, token);
   } else if (command === "reference") {
     const reference = await readReference(resolve(arg));
     await save(path, {...value, references: [...value.references, reference]}, token);
@@ -50,7 +62,7 @@ async function main() {
     await save(path, {...value, context}, token);
   } else if (command === "publication") {
     if (!arg) throw Error("Provide a publication manifest");
-    await save(path, withPublication(value, await readPublication(resolve(arg))), token);
+    await saveProjectEdit(path, value, withPublication(value, await readPublication(resolve(arg))), token);
   } else if (command === "handoff") {
     if (!arg) throw Error("Provide a new handoff directory");
     await writeHandoff(value, resolve(arg));
@@ -64,7 +76,7 @@ async function main() {
         receipt === "--handoff=" || positional.length > 2)
       throw Error("Use adopt WORKSPACE DIAGRAM_JSON [SOURCE_FILE [r|python]] [--handoff=REQUEST_JSON] [--replay-overrides]");
     const [source, language] = positional;
-    await save(path, await adoptResult(value, resolve(arg), source && resolve(source), language,
+    await saveProjectEdit(path, value, await adoptResult(active, resolve(arg), source && resolve(source), language,
       receipt && resolve(receipt.slice("--handoff=".length)), replay), token);
   } else if (command === "set-label") {
     if (!arg || typeof option !== "string") throw Error("Provide a string node ID and label");
@@ -72,12 +84,12 @@ async function main() {
     const node = document.nodes.find(item => item.id === arg);
     if (!node) throw Error("Unknown string node ID");
     node.label = option;
-    await save(path, {...value, operations: makeOperations(value.base, document)}, token);
+    await saveProjectEdit(path, value, {...active, operations: makeOperations(value.base, document)}, token);
   } else if (command === "build") {
     if (arg !== "--trust-source") throw Error("Build executes local code with your permissions. Pass --trust-source explicitly.");
     if (option?.startsWith("--viewport=") && !["--viewport=visual", "--viewport=source"].includes(option))
       throw Error("Choose --viewport=visual or --viewport=source");
-    await save(path, await buildProject(value, dirname(path), option?.startsWith("--viewport=") ? undefined : option,
+    await saveProjectEdit(path, value, await buildProject(active, dirname(path), option?.startsWith("--viewport=") ? undefined : option,
       option === "--viewport=visual" ? () => "visual" : option === "--viewport=source" ? () => "source" : undefined), token);
   } else if (command === "export") {
     if (!arg || !option) throw Error("Provide an output path and export format");
@@ -94,7 +106,7 @@ async function main() {
     if (source && Array.isArray(operation)) throw Error("A batch applies retained data-only edits. Use one operation when building source.");
     const next = Array.isArray(operation) ? await applyNativeTransaction(publication, operation) :
       await applyNativeComponent(publication, operation, source);
-    if (command === "native-apply") await saveBoardEdit(path, value, withPublication(value, next.publication), token);
+    if (command === "native-apply") await saveProjectEdit(path, value, withPublication(value, next.publication), token);
     const preview = command === "native-preview";
     const components = next.publication.manifest.components;
     const result = next.ids ? {ids: next.ids, preview, components: components.filter(item => next.ids.includes(item.id))} :
@@ -113,7 +125,7 @@ async function main() {
     if ((!replacement && !input) || replacement === "") throw Error("Specify a prepared CSV or an existing panel to replace.");
     const recipe = parseData(await readText(resolve(arg), 32 * 1024));
     const next = await authorBuild[command](publication, input, recipe, runPlotAuthoring, replacement);
-    await save(path, withPublication(value, next.publication), token);
+    await saveProjectEdit(path, value, withPublication(value, next.publication), token);
     console.log(stringifyData({panel: next.id}, 2));
   } else if (command === "text-build") {
     if (!arg || extra || (option && !option.startsWith("--replace=")))
@@ -122,7 +134,7 @@ async function main() {
     if (panel === "") throw Error("Supply an existing panel ID after --replace=.");
     const recipe = parseData(await readText(resolve(arg), 256 * 1024));
     const next = await buildTextPublication(publication, recipe, runPlotAuthoring, panel);
-    await save(path, withPublication(value, next.publication), token);
+    await saveProjectEdit(path, value, withPublication(value, next.publication), token);
     console.log(stringifyData({panel: next.id}, 2));
   } else if (command === "table-inspect") {
     if (!arg || option) throw Error("Use table-inspect WORKSPACE PANEL_ID");
@@ -143,20 +155,23 @@ async function main() {
     if (!arg || !option || extra) throw Error("Use board-place WORKSPACE PANEL_ID GEOMETRY_JSON");
     const geometry = parseData(await readText(resolve(option), 8192));
     const next = await arrangeBoardPanel(publication, arg, geometry, runPlotAuthoring);
-    await saveBoardEdit(path, value, withPublication(value, next.publication), token);
+    await saveProjectEdit(path, value, withPublication(value, next.publication), token);
   } else if (command === "board-organize") {
     if (!arg || !option || extra) throw Error("Use board-organize WORKSPACE PANEL_ID earlier|later|duplicate|remove");
     const next = await organizeBoard(publication, arg, option, runPlotAuthoring);
-    await save(path, withPublication(value, next.publication), token);
+    await saveProjectEdit(path, value, withPublication(value, next.publication), token);
     if (option === "duplicate") console.log(stringifyData({panel: next.id}, 2));
   } else if (command === "board-layout") {
     if (!arg || option) throw Error("Use board-layout WORKSPACE stack|columns|lead");
     const next = await layoutBoard(publication, arg, runPlotAuthoring);
-    await saveBoardEdit(path, value, withPublication(value, next.publication), token);
+    await saveProjectEdit(path, value, withPublication(value, next.publication), token);
   } else if (command === "board-page") {
     if (!arg || extra || remaining.length) throw Error("Use board-page WORKSPACE add|select|rename|earlier|later|remove [VALUE]");
     const next = changeBoardPages(value, arg, option);
-    if (next !== value) await save(path, next, token);
+    if (next !== value) {
+      if (arg === "select") await save(path, next, token);
+      else await saveProjectEdit(path, value, next, token);
+    }
     console.log(stringifyData({active: activeBoardId(next), pages: boardPageIndex(next)}, 2));
   } else if (command === "component-export") {
     if (!arg || !option || extra) throw Error("Use component-export WORKSPACE PANEL_ID NEW_DIRECTORY");

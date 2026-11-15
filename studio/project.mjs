@@ -1,4 +1,4 @@
-import {packBoardHistory, unpackBoardHistory} from "./board-history.mjs";
+import {packBoardHistory, revisionFingerprint, unpackBoardHistory} from "./board-history.mjs";
 import {randomUUID, createHash} from "node:crypto";
 import {writeFile, rename, mkdir, open, unlink} from "node:fs/promises";
 import {basename, dirname, join, resolve} from "node:path";
@@ -120,6 +120,29 @@ export const boardSnapshot = value => value.boardPages
 export const boardPageIndex = value => boardPages(value).map(({id, title, publication}) =>
   ({id, title, components: publication?.manifest.components.length ?? 0}));
 
+const viewportOperation = operation => operation.kind === "document" && operation.path[0] === "ViewportParams";
+
+export function projectSnapshot(value) {
+  const {base, language, source, operations} = value;
+  return {...boardSnapshot(value), diagram: {base, language, source,
+    operations: operations.some(viewportOperation) ? operations.filter(op => !viewportOperation(op)) : operations}};
+}
+
+export function applyRevision(value, expected, replacement) {
+  const board = expected.diagram ? projectSnapshot(value) : boardSnapshot(value);
+  ensure(revisionFingerprint(board, stringifyData) === revisionFingerprint(expected, stringifyData),
+    "The project has changed since this history step.");
+  const {diagram, ...nextBoard} = replacement;
+  const activeBoard = expected.activeBoard === replacement.activeBoard &&
+    nextBoard.boardPages?.some(page => page.id === value.activeBoard) ? value.activeBoard : nextBoard.activeBoard;
+  const restored = withBoardSnapshot(value, nextBoard.boardPages ? {...nextBoard, activeBoard} : nextBoard);
+  if (!diagram) return restored;
+  const next = {...restored, ...diagram};
+  const view = effective(value).ViewportParams;
+  const {min_zoom, max_zoom} = effective(next).InteractionParams;
+  return view.zoom >= min_zoom && view.zoom <= max_zoom ? updateViewport(next, view) : next;
+}
+
 export function withBoardSnapshot(value, board) {
   const {boardPages, activeBoard, publication, boardJournal, ...rest} = value;
   return {...rest, ...board};
@@ -192,12 +215,35 @@ function checkBoard(value, validatePublication = checkPublication) {
 export function projectBoardHistory(value) {
   if (!own(value, "boardJournal")) return null;
   const seen = new WeakSet();
-  return unpackBoardHistory(value.boardJournal, boardSnapshot(value), snapshot => checkBoard(snapshot, publication => {
-    if (!seen.has(publication)) {
-      checkPublication(publication);
-      seen.add(publication);
+  const diagrams = new WeakSet();
+  const versioned = value.boardJournal?.version === 2;
+  return unpackBoardHistory(value.boardJournal, versioned ? projectSnapshot(value) : boardSnapshot(value), snapshot => {
+    checkBoard(snapshot, publication => {
+      if (!seen.has(publication)) {
+        checkPublication(publication);
+        seen.add(publication);
+      }
+    });
+    const {diagram} = snapshot;
+    if (versioned && !diagrams.has(diagram)) {
+      ensure(object(diagram) && Object.keys(diagram).length === 4 &&
+        Array.isArray(diagram.operations) && diagram.operations.length <= 100000 && !diagram.operations.some(viewportOperation),
+        "Invalid diagram history state.");
+      checkSource(diagram.language, diagram.source);
+      applyOperations(diagram.base, diagram.operations);
+      diagrams.add(diagram);
     }
-  }));
+  }, stringifyData);
+}
+
+export function projectHistory(value) {
+  const saved = projectBoardHistory(value);
+  if (!saved || value.boardJournal.version === 2) return saved;
+  // Historical board-only files acquire the current diagram at every step.
+  const {diagram} = projectSnapshot(value);
+  return {cursor: saved.cursor, entries: saved.entries.map(({previous, next}) => ({
+    previous: {...previous, diagram}, next: {...next, diagram}, origin: "board",
+  }))};
 }
 
 export function check(value) {
@@ -346,7 +392,15 @@ export async function atomicFile(path, raw) {
 }
 
 export async function saveWithBoardHistory(path, value, expected, entries, cursor) {
-  const boardJournal = packBoardHistory(entries, cursor, boardSnapshot(value));
+  const board = entries[0]?.previous.diagram ? projectSnapshot(value) : boardSnapshot(value);
+  const {boardJournal: persisted, ...active} = value;
+  let boardJournal;
+  try {
+    boardJournal = packBoardHistory(entries, cursor, board, stringifyData);
+  } catch (error) {
+    if (error.message !== "Metadata nesting exceeds 30") throw error;
+  }
+  value = active;
   try {
     return await save(path, boardJournal ? {...value, boardJournal} : value, expected);
   } catch (error) {
@@ -355,10 +409,10 @@ export async function saveWithBoardHistory(path, value, expected, entries, curso
   }
 }
 
-export async function saveBoardEdit(path, value, next, expected) {
-  const saved = projectBoardHistory(value);
+export async function saveProjectEdit(path, value, next, expected, origin = "agent") {
+  const saved = projectHistory(value);
   const entries = saved ? saved.entries.slice(0, saved.cursor) : [];
-  entries.push({previous: boardSnapshot(value), next: boardSnapshot(next)});
+  entries.push({previous: projectSnapshot(value), next: projectSnapshot(next), origin});
   return saveWithBoardHistory(path, next, expected, entries, entries.length);
 }
 

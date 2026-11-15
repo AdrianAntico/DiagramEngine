@@ -4,7 +4,7 @@ import {readBoundedFile} from "./read-file.mjs";
 import {activePublication, boardPages, check, parseData, stringifyData, effective, rebuilt, token} from "./project.mjs";
 
 function handoffToken(value) {
-  const {publication, boardPages: pages, ...project} = value;
+  const {publication, boardPages: pages, boardJournal, ...project} = value;
   const boards = pages ? {boardPages: pages.map(({id, title, publication}) =>
     ({id, title, publication: publication?.manifest ?? null}))} : {publication: publication?.manifest ?? null};
   return token(stringifyData({...project, ...boards}));

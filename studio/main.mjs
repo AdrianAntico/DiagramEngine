@@ -5,8 +5,7 @@ import {createHash, randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {watch} from "node:fs";
 import {readFile, mkdir, rename, unlink} from "node:fs/promises";
-import {boardFingerprint} from "./board-history.mjs";
-import {projectBoardHistory, activeBoardId, activePublication, boardPageIndex, boardPages as projectBoardPages, boardSnapshot, changeBoardPages, withBoardSnapshot, withPublication, project, load, saveWithBoardHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
+import {applyRevision, projectHistory, projectSnapshot, activeBoardId, activePublication, boardPageIndex, boardPages as projectBoardPages, boardSnapshot, changeBoardPages, withBoardSnapshot, withPublication, project, load, saveWithBoardHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {exportBoardBook, exportPublicationFolder, nativePublication, readPublication, servePublication} from "./analytical.mjs";
 import {arrangeBoardPanel, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, isAuthoredComponent, layoutBoard, organizeBoard, readAuthoredSource, readPlotOptions} from "./plot-authoring.mjs";
@@ -61,7 +60,7 @@ function response() {
     diagram: stringifyData(effective(current.value)), dirty: changed,
     boardKey: guardedBoard(current.value), boardPage: activeBoardId(current.value),
     boardPages: boardPageIndex(current.value),
-    boardUndo: boardCursor > 0, boardRedo: boardCursor < boardHistory.length};
+    ...historyStatus()};
 }
 function emit() { window.webContents.send("studio:project", response()); }
 async function checkpoint(value = current.value) {
@@ -80,13 +79,16 @@ async function retainEdit(value) {
 const boardBytes = board => board.boardPages
   ? board.boardPages.reduce((sum, page) => sum + publicationBytes(page.publication), 0)
   : publicationBytes(board.publication);
-const contentIdentity = board => board.boardPages ?? board.publication;
-async function retainBoardEdit(value) {
-  const previous = boardSnapshot(current.value);
-  const next = boardSnapshot(value);
-  await retainEdit(value);
+function historyStatus() {
+  return {boardUndo: boardCursor > 0, boardRedo: boardCursor < boardHistory.length};
+}
+
+async function retainRevision(value, origin) {
+  const previous = projectSnapshot(current.value);
+  if (!await retainEdit(value)) return false;
+  const next = projectSnapshot(value);
   boardHistory.splice(boardCursor);
-  boardHistory.push({previous, next});
+  boardHistory.push({previous, next, origin});
   boardCursor++;
   const limit = 64 * 1024 * 1024;
   while (boardHistory.length > 1 && (boardHistory.length > 8 ||
@@ -94,8 +96,11 @@ async function retainBoardEdit(value) {
     boardHistory.shift();
     boardCursor--;
   }
+  window.webContents.send("studio:history", historyStatus());
+  return true;
 }
-const retainBoard = publication => retainBoardEdit(withPublication(current.value, publication));
+
+const retainBoard = publication => retainRevision(withPublication(current.value, publication), "board");
 function retainPublication(loaded) {
   const publication = activePublication(current.value);
   if (isDeepStrictEqual(boardSnapshot(loaded.value), boardSnapshot(current.value))) {
@@ -106,7 +111,7 @@ function retainPublication(loaded) {
   }
 }
 function takeBoardJournal(loaded) {
-  const history = projectBoardHistory(loaded.value);
+  const history = projectHistory(loaded.value);
   if (history) {
     const {boardJournal, ...value} = loaded.value;
     loaded.value = value;
@@ -149,6 +154,8 @@ async function assign(path, loaded, {restore = false, broadcast = true} = {}) {
           else {
             const savedHistory = takeBoardJournal(disk);
             retainPublication(disk);
+            if (!savedHistory && !isDeepStrictEqual(projectSnapshot(disk.value).diagram, projectSnapshot(current.value).diagram))
+              resetBoardHistory();
             restoreBoardJournal(savedHistory);
             current = disk;
             emit();
@@ -380,7 +387,7 @@ app.whenReady().then(async () => {
       if (chosen.canceled) return false;
       receipt = chosen.filePaths[0];
     }
-    await retainEdit(await adoptResult(current.value, diagram.filePaths[0], source, language, receipt, replay));
+    await retainRevision(await adoptResult(current.value, diagram.filePaths[0], source, language, receipt, replay), "build");
     emit();
     return true;
   });
@@ -762,7 +769,7 @@ app.whenReady().then(async () => {
       if (choice.response !== 1) return null;
     }
     if (action === "select") await retainEdit(next);
-    else await retainBoardEdit(next);
+    else await retainRevision(next, "board");
     if (activeBoardId(before) !== activeBoardId(next)) {
       await captureBoardSelection(analyticalView, activePublication(before), activePublication(before));
       analyticalView?.close();
@@ -770,24 +777,33 @@ app.whenReady().then(async () => {
     }
     return response();
   });
-  request("boardHistory", async (direction, expected, expectedBoard) => {
+  request("projectHistory", async (direction, expected, expectedBoard) => {
     const publication = activePublication(current.value);
     if (expected !== current.token || expectedBoard !== guardedBoard(current.value))
       throw Error("The project or board changed before applying history.");
     const entry = direction === "undo" ? boardHistory[boardCursor - 1]
       : direction === "redo" ? boardHistory[boardCursor] : null;
     if (!entry) throw Error("No board change is available in that direction.");
-    const expectedState = direction === "undo" ? entry.next : entry.previous;
-    const board = boardSnapshot(current.value);
-    if (contentIdentity(board) !== contentIdentity(expectedState) && boardFingerprint(board) !== boardFingerprint(expectedState))
-      throw Error("The board no longer matches its edit history.");
-    const value = withBoardSnapshot(current.value, direction === "undo" ? entry.previous : entry.next);
+    const undo = direction === "undo";
+    const value = applyRevision(current.value, undo ? entry.next : entry.previous, undo ? entry.previous : entry.next);
     const next = activePublication(value);
+    const boardChanged = !isDeepStrictEqual(publication?.manifest, next?.manifest);
     const viewer = analyticalView;
-    await captureBoardSelection(viewer, publication, next);
+    if (boardChanged) await captureBoardSelection(viewer, publication, next);
     await retainEdit(value);
-    boardCursor += direction === "undo" ? -1 : 1;
-    if (viewer) viewer.close();
+    boardCursor += undo ? -1 : 1;
+    if (viewer && boardChanged) {
+      const comparable = publication && next && isDeepStrictEqual(publication.manifest.components, next.manifest.components);
+      const owned = board => board.manifest.artifacts.filter(file =>
+        file.path !== board.manifest.entry && file.path !== board.manifest.native);
+      try {
+        if (!comparable || !isDeepStrictEqual(owned(publication), owned(next))) viewer.close();
+        else {
+          analyticalServer.replaceLayout(next);
+          await synchronizeBoardLayout(viewer, next);
+        }
+      } catch { viewer.close(); }
+    }
     return {state: response(), reopen: !!viewer && next !== null && trustedBoards.has(boardIdentity(next))};
   });
   request("viewPublication", async () => {
@@ -930,13 +946,13 @@ app.whenReady().then(async () => {
       });
       if (answer.response !== 1) return false;
     }
-    await retainEdit(next);
+    await retainRevision(next, "source");
     emit();
     return true;
   });
   request("source", async (language, source, expected) => {
     if (expected !== current.token) throw Error("Project changed before the source edit was applied.");
-    return retainEdit(updateSource(current.value, language, source));
+    return retainRevision(updateSource(current.value, language, source), "source");
   });
   request("openDiagram", async (raw, expected) => {
     if (expected !== current.token) throw Error("Project changed before opening the diagram.");
@@ -966,7 +982,7 @@ app.whenReady().then(async () => {
   request("visual", async (raw, expected) => {
     if (expected !== current.token) throw Error("Project changed before the visual edit was applied.");
     if (typeof raw !== "string" || raw.length > 64 * 1024 * 1024) throw Error("Invalid visual document");
-    return retainEdit(updateVisual(current.value, parseData(raw)));
+    return retainRevision(updateVisual(current.value, parseData(raw)), "diagram");
   });
   request("build", async () => {
     const start = current.value;
@@ -991,18 +1007,18 @@ app.whenReady().then(async () => {
     });
     if (!value) return;
     if (file && (await load(file)).token !== current.token) throw Error("Project changed during the build. Save As to keep local changes.");
-    await retainEdit(value);
+    await retainRevision(value, "build");
     return response();
   });
   request("removeOverride", async index => {
     if (!Number.isInteger(index) || index < 0 || index >= current.value.operations.length) throw Error("Unknown override");
     const operations = current.value.operations.filter((_operation, i) => i !== index);
-    await retainEdit(check({...current.value, operations}));
+    await retainRevision(check({...current.value, operations}), "diagram");
     emit();
   });
   request("clearOverrides", async () => {
     if (!current.value.operations.length) return;
-    await retainEdit({...current.value, operations: []});
+    await retainRevision({...current.value, operations: []}, "diagram");
     emit();
   });
   menus();

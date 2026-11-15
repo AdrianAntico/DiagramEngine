@@ -147,8 +147,7 @@ async function receive(state) {
     byId("export-board-book").disabled = byId("export-board-book-slides").disabled = !boardPages.some(page => page.components);
     byId("view-publication").disabled = !p.publication && boardPages.length <= 1;
     byId("edit-publication").disabled = !boardPanels.length;
-    byId("board-undo").disabled = !state.boardUndo;
-    byId("board-redo").disabled = !state.boardRedo;
+    setHistoryControls(state);
     file = state.file;
     token = state.token;
     dirty = state.dirty;
@@ -419,23 +418,45 @@ byId("export-publication").onclick = async () => {
     if (await window.studio.exportPublication()) status("Editable analytical slides exported.");
   } catch (error) { diagnostic(error); }
 };
-let boardHistoryPending = false;
-for (const direction of ["undo", "redo"]) {
-  byId("board-" + direction).onclick = async () => {
-    if (boardHistoryPending) return;
-    boardHistoryPending = true;
-    try {
-      const expected = token, board = boardKey;
-      const wasBoard = byId("workspace").dataset.mode === "board";
-      await pending;
-      const result = await window.studio.boardHistory(direction, expected, board);
-      await receive(result.state);
-      if (result.reopen || wasBoard) await viewBoard();
-      status(direction === "undo" ? "Board edit undone." : "Board edit redone.");
-    } catch (error) { diagnostic(error); }
-    finally { boardHistoryPending = false; }
-  };
+let historyPending = false;
+function setHistoryControls({boardUndo, boardRedo}) {
+  for (const prefix of ["project-", "board-"]) {
+    byId(prefix + "undo").disabled = !boardUndo;
+    byId(prefix + "redo").disabled = !boardRedo;
+  }
 }
+window.studio.onHistory(setHistoryControls);
+async function restoreHistory(direction) {
+  if (historyPending || byId("project-" + direction).disabled) return;
+  historyPending = true;
+  try {
+    const expected = token, board = boardKey;
+    const wasBoard = byId("workspace").dataset.mode === "board";
+    await pending;
+    const result = await window.studio.projectHistory(direction, expected, board);
+    await receive(result.state);
+    if (result.reopen || wasBoard) await viewBoard();
+    status(direction === "undo" ? "Project edit undone." : "Project edit redone.");
+  } catch (error) { diagnostic(error); }
+  finally { historyPending = false; }
+}
+for (const direction of ["undo", "redo"])
+  for (const prefix of ["project-", "board-"])
+    byId(prefix + direction).onclick = () => restoreHistory(direction);
+mount.addEventListener("keydown", event => {
+  if (!(event.ctrlKey || event.metaKey) || !["y", "z"].includes(event.key.toLowerCase()) ||
+      event.target.closest("input, textarea, select, [contenteditable]")) return;
+  event.preventDefault();
+  event.stopPropagation();
+  restoreHistory(event.key.toLowerCase() === "y" || event.shiftKey ? "redo" : "undo");
+}, true);
+mount.addEventListener("click", event => {
+  const label = event.target.closest(".de-header button")?.textContent.trim().toLowerCase();
+  if (!["undo", "redo"].includes(label)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  restoreHistory(label);
+}, true);
 
 const nativeEditor = byId("native-editor");
 const nativeSearch = byId("native-search"), nativeField = byId("native-field");

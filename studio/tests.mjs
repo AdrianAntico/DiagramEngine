@@ -176,6 +176,54 @@ test("CLI handoff and adoption preserve source intent", async () => {
   }
 });
 
+test("CLI project history restores diagram, page, and source in chronological order", async () => {
+  const {execFile} = await import("node:child_process");
+  const {promisify} = await import("node:util");
+  const {readFile, writeFile} = await import("node:fs/promises");
+  const run = promisify(execFile);
+  const folder = await mkdtemp(join(tmpdir(), "diagramengine-history-test-"));
+  const workspace = join(folder, "workspace"), model = workspaceFile(workspace);
+  const cli = (...args) => run(process.execPath, ["dist/cli.mjs", args[0], workspace, ...args.slice(1)]);
+  const read = async () => (await load(model)).value;
+  const inspect = async () => JSON.parse((await cli("inspect")).stdout);
+  const restore = async direction => cli("project-history", direction, (await inspect()).receipt);
+  const label = value => effective(value).nodes.find(node => node.id === "request").label;
+  try {
+    await cli("init");
+    const original = await read();
+    original.base.nodes[0].NodeParams.x = -0;
+    await save(model, original, (await load(model)).token);
+    const stale = (await inspect()).receipt;
+    await cli("set-label", "request", "Visible edit");
+    const page = JSON.parse((await cli("board-page", "add", "Second page")).stdout).active;
+    const source = join(folder, "draft.py");
+    await writeFile(source, "# Exact source for the second revision");
+    await cli("source", source, "python");
+    const before = await readFile(model);
+    await assert.rejects(cli("project-history", "undo", stale), /Stale project receipt/);
+    assert.deepEqual(await readFile(model), before);
+    await restore("undo");
+    assert.equal((await read()).source, original.source);
+    assert.equal((await read()).activeBoard, page);
+    await restore("undo");
+    assert.equal((await inspect()).boardPages.length, 1);
+    assert.equal(label(await read()), "Visible edit");
+    await restore("undo");
+    assert.equal(label(await read()), label(original));
+    assert.ok(Object.is(effective(await read()).nodes[0].NodeParams.x, -0));
+    await restore("redo");
+    await restore("redo");
+    await restore("redo");
+    const final = await read();
+    assert.equal(final.activeBoard, page);
+    assert.equal(label(final), "Visible edit");
+    assert.equal(final.source, await readFile(source, "utf8"));
+    assert.ok(Object.is(effective(final).nodes[0].NodeParams.x, -0));
+  } finally {
+    await rm(folder, {recursive: true, force: true});
+  }
+});
+
 test("Analytical publication persists verified artifacts and refuses tampered files", async () => {
   const {createHash} = await import("node:crypto");
   const {mkdir, writeFile} = await import("node:fs/promises");
