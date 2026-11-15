@@ -397,8 +397,11 @@ def Rename(document,target,new_id,kind='node'):
             for role in ['source','target']:
                 if _key(edge[role])==_key(target):edge[role]=new_id
     return _validate(d)
+def _native_json(value):
+    return json.dumps(value,ensure_ascii=False,allow_nan=False,separators=(',',':'))+'\n'
+
 def Save(document,path):
-    Path(path).write_text(json.dumps(Open(document),ensure_ascii=False,allow_nan=False,separators=(',',':'))+'\n',encoding='utf8');return str(path)
+    Path(path).write_text(_native_json(Open(document)),encoding='utf8');return str(path)
 def _upgrade(d):
     if isinstance(d,dict) and d.get('format')=='DiagramEngine' and d.get('version')==1:
         fields={'NodeStyleParams': ['radius'], 'ThemeParams': ['node_background', 'selection_color'], 'LayoutParams': ['fit_groups', 'padding', 'header'], 'EditorParams': ['palette', 'grid_visible', 'guides']}
@@ -579,6 +582,13 @@ def Render(document,assets=True,mode="author"):
     if value["format"]=="DiagramEngineComposition":return _render_composition(value,assets,mode)
     return _render_native(value,assets,mode)
 
+def _composition_html(value, mode):
+    return ('<!doctype html><html lang="en"><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            '<title>Analytical composition</title><body>'
+            + str(_render_composition(value, True, mode)) + '</body></html>')
+
+
 def Export(document,path,format=None,mode="author",node="node",timeout=60,PptxFrameParams=None,SlideExportParams=None):
     """Export json, html, pptx, python/r, mermaid/mmd, dot, drawio/xml or bpmn.
 
@@ -592,7 +602,7 @@ def Export(document,path,format=None,mode="author",node="node",timeout=60,PptxFr
     if fmt=='json':return Save(d,path)
     if d['format']=='DiagramEngineComposition':
         if fmt!='html':_fail('Analytical compositions export HTML or JSON. Export the contained diagram separately for static or editable output')
-        Path(path).write_text('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Analytical composition</title><body>'+str(Render(d,mode=mode))+'</body></html>',encoding='utf8')
+        Path(path).write_text(_composition_html(d,mode),encoding='utf8')
         return str(path)
     if d['format']=='DiagramEngineDocument':
         if fmt=='pptx':

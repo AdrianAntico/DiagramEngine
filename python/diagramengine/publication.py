@@ -1,9 +1,10 @@
 """Prepare an integrity-checked, reader-only handoff for a publication host."""
 from hashlib import sha256
 from pathlib import Path
+from os import linesep
 import re
 
-from . import Export, Open, Save, _fail, _id
+from . import Open, _composition_html, _fail, _id, _native_json
 
 
 def _artifact(root, name):
@@ -26,6 +27,14 @@ def sha256_stream(stream):
     for chunk in iter(lambda: stream.read(1048576), b""):
         digest.update(chunk)
     return digest.hexdigest()
+
+
+def _write_artifact(root, name, text):
+    # Hash the same bytes written to disk without reopening the generated file.
+    data = text.replace("\n", linesep).encode("utf-8")
+    with (root / name).open("xb") as stream:
+        stream.write(data)
+    return {"path": name, "bytes": len(data), "sha256": sha256(data).hexdigest()}
 
 
 def PreparePublication(composition, directory, files=(), evidence=None):
@@ -65,9 +74,8 @@ def PreparePublication(composition, directory, files=(), evidence=None):
     if any((root / name).exists() or (root / name).is_symlink() for name in outputs):
         _fail("Publication output already exists. Choose unused publication output paths")
     artifacts = [_artifact(root, name) for name in sorted(set(names))]
-    Export(value, root / outputs[0], mode="reader")
-    Save(value, root / outputs[1])
-    artifacts.extend(_artifact(root, name) for name in outputs)
+    artifacts.append(_write_artifact(root, outputs[0], _composition_html(value, "reader")))
+    artifacts.append(_write_artifact(root, outputs[1], _native_json(value)))
     return {
         "contract": "DiagramEnginePublication", "version": 1,
         "component_id": value["diagram"]["id"], "mode": "reader",
