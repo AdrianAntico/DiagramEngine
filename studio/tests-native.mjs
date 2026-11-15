@@ -248,3 +248,76 @@ test("Native text content edits preserve identities, style and exact multiline i
     await rm(work, {recursive: true, force: true});
   }
 });
+
+test("Placement and presets update only the native board and its retained reader", options, async () => {
+  const work = await mkdtemp(join(tmpdir(), "studio-native-placement-"));
+  try {
+    const {applyNativeComponent} = await nativeHost(work);
+    const source = text => ({language: "python", bytes: Buffer.from(text)});
+    const plot = await applyNativeComponent(null, {mode: "create", kind: "plot", title: "Observations"},
+      source("from plotengine import Lines\nimport polars as pl\ncomponent=Lines(pl.DataFrame({'x':[1,2], 'y':[-0.0,1.0000000000000002]}),x='x',y='y')"));
+    const note = await applyNativeComponent(plot.publication, {mode: "create", kind: "text", title: "Notes"},
+      source("from textengine import Text, Paragraph\ncomponent=Text(Paragraph('Retained owner text'))"));
+    const projectHost = await import("./dist/project.mjs");
+    const workspace = join(work, "workspace"), model = projectHost.workspaceFile(workspace);
+    await projectHost.save(model, projectHost.withPublication(projectHost.project(), note.publication));
+    const cli = promisify(execFile);
+    const run = (...args) => cli(process.execPath, [
+      fileURLToPath(new URL("./dist/cli.mjs", import.meta.url)), args[0], workspace, ...args.slice(1),
+    ], {windowsHide: true, timeout: 20000});
+    const previous = await readFile(model);
+    const placement = join(work, "geometry.json");
+    await writeFile(placement, '{"x":-1,"y":1,"width":800,"height":440}');
+    await assert.rejects(run("board-place", plot.id, placement), /valid panel dimensions/);
+    assert.deepEqual(await readFile(model), previous);
+    await writeFile(placement, '{"x":-0,"y":1.0000000000000002,"width":800,"height":440}');
+    await run("board-place", plot.id, placement);
+    const {value} = await projectHost.load(model);
+    const current = projectHost.activePublication(value);
+    const original = note.publication;
+    const artifact = (publication, path) => Buffer.from(publication.assets[
+      publication.manifest.artifacts.findIndex(item => item.path === path)], "base64");
+    const native = parsed => projectHost.parseData(artifact(parsed, parsed.manifest.native).toString());
+    const marked = native(current);
+    const placed = marked.diagram.nodes[0].NodeParams;
+    assert(Object.is(placed.x, -0));
+    assert.equal(placed.y, 1.0000000000000002);
+    assert.deepEqual(marked.diagram.nodes[1], native(original).diagram.nodes[1]);
+    const entry = current.manifest.entry;
+    const html = artifact(current, entry).toString();
+    const frame = html.split('<div data-de-mount></div><script type="application/json" data-de-value>{');
+    assert.equal(frame.length, 2);
+    assert.deepEqual(projectHost.parseData("{" + frame[1].split("</script>", 1)[0]), marked.diagram);
+    for (const file of original.manifest.artifacts) {
+      if (file.path === entry || file.path === current.manifest.native) continue;
+      assert.deepEqual(artifact(current, file.path), artifact(original, file.path));
+      assert.deepEqual(current.manifest.artifacts.find(item => item.path === file.path), file);
+    }
+    assert.deepEqual(projectHost.projectBoardHistory(value).entries[0].previous.publication, original);
+    await run("board-layout", "columns");
+    const revision = (await projectHost.load(model)).value;
+    const final = native(projectHost.activePublication(revision));
+    assert.deepEqual(final.diagram.nodes.map(({NodeParams: {x, y, width}}) => ({x, y, width})), [
+      {x: 24, y: 24, width: 438}, {x: 486, y: 24, width: 438},
+    ]);
+
+    const legacy = structuredClone(original);
+    const mark = legacy.manifest.artifacts.findIndex(file => file.path === entry);
+    const bytes = Buffer.from("<title>Reader supplied before the retained template</title>");
+    const {createHash} = await import("node:crypto");
+    legacy.assets[mark] = bytes.toString("base64");
+    legacy.manifest.artifacts[mark] = {path: entry, bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex")};
+    const loaded = await projectHost.load(model);
+    await projectHost.save(model, projectHost.withPublication(loaded.value, legacy), loaded.token);
+    await run("board-place", plot.id, placement);
+    const regenerated = projectHost.activePublication((await projectHost.load(model)).value);
+    assert.deepEqual(native(regenerated), marked);
+    assert.match(artifact(regenerated, entry).toString(), /data-de-mount><\/div>/);
+    for (const file of original.manifest.artifacts) {
+      if (file.path === entry || file.path === current.manifest.native) continue;
+      assert.deepEqual(artifact(regenerated, file.path), artifact(original, file.path));
+    }
+  } finally {
+    await rm(work, {recursive: true, force: true});
+  }
+});

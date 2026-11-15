@@ -216,6 +216,15 @@ export async function servePublication(value, {embedded = false} = {}) {
     files = nextFiles;
     return source;
   }
+  function replaceLayout(next) {
+    ensure(next.manifest.component_id === manifest.component_id, "Placement changed the board.");
+    for (const name of [manifest.entry, manifest.native]) {
+      const index = next.manifest.artifacts.findIndex(item => item.path === name);
+      const item = next.manifest.artifacts[index];
+      ensure(item, "Missing updated board artifact.");
+      files.set(prefix + "/" + name, {sha256: item.sha256, contents: Buffer.from(next.assets[index], "base64")});
+    }
+  }
   const server = createServer((request, response) => {
     const path = request.url;
     if (request.headers.host !== new URL(origin).host || !["GET", "HEAD"].includes(request.method)) {
@@ -244,5 +253,5 @@ export async function servePublication(value, {embedded = false} = {}) {
   });
   const origin = "http://127.0.0.1:" + server.address().port;
   return {origin, entry: origin + prefix + "/" + manifest.entry,
-    ownsURL: url => url.startsWith(origin + prefix + "/"), replacePanel, close: () => {server.close(); server.closeAllConnections();}};
+    ownsURL: url => url.startsWith(origin + prefix + "/"), replacePanel, replaceLayout, close: () => {server.close(); server.closeAllConnections();}};
 }

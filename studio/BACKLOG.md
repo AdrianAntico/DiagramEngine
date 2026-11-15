@@ -4,6 +4,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Unified Studio priorities
 
+- Ordinary placement and presets share one native geometry update. A compatible embedded reader keeps all owner archives in place. The matched hidden-browser Apply median fell from 4.10 s to 51 ms, including recovery persistence and mounted DOM updates. Legacy reader markup still uses installed native publication.
+
 - Plot Studio can create, edit, inspect, save and export charts from prepared CSVs in the existing native board project. Installed Python owns the preview and archive; R and Python export code uses the public constructors. Hidden Electron verified a grouped chart, nested title styling, native paint, export, and editing after reopening the same component ID.
 - Local agent commands now use the same PlotEngine authoring path, with installed-engine validation, stable panel IDs, and native export. The CLI verifies before replacing the project and preserves the previous bytes when an unsupported setting is refused.
 - Text Studio adds editable TextEngine headings, paragraphs, bold text, code, and equations. Hidden Electron verified a mixed chart and text board, rendered content, persisted block reorder and unchanged PlotEngine archive hash.

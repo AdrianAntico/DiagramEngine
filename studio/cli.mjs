@@ -143,7 +143,7 @@ async function main() {
     if (!arg || !option || extra) throw Error("Use board-place WORKSPACE PANEL_ID GEOMETRY_JSON");
     const geometry = parseData(await readText(resolve(option), 8192));
     const next = await arrangeBoardPanel(publication, arg, geometry, runPlotAuthoring);
-    await save(path, withPublication(value, next.publication), token);
+    await saveBoardEdit(path, value, withPublication(value, next.publication), token);
   } else if (command === "board-organize") {
     if (!arg || !option || extra) throw Error("Use board-organize WORKSPACE PANEL_ID earlier|later|duplicate|remove");
     const next = await organizeBoard(publication, arg, option, runPlotAuthoring);
@@ -152,7 +152,7 @@ async function main() {
   } else if (command === "board-layout") {
     if (!arg || option) throw Error("Use board-layout WORKSPACE stack|columns|lead");
     const next = await layoutBoard(publication, arg, runPlotAuthoring);
-    await save(path, withPublication(value, next.publication), token);
+    await saveBoardEdit(path, value, withPublication(value, next.publication), token);
   } else if (command === "board-page") {
     if (!arg || extra || remaining.length) throw Error("Use board-page WORKSPACE add|select|rename|earlier|later|remove [VALUE]");
     const next = changeBoardPages(value, arg, option);

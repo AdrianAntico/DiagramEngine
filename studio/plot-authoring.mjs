@@ -3,6 +3,7 @@ import {basename, join} from "node:path";
 import {tmpdir} from "node:os";
 import {randomUUID} from "node:crypto";
 import {nativePublication, readPublication} from "./analytical.mjs";
+import {applyBoardPreset, moveBoardPanel} from "./board-layout.mjs";
 import {readBoundedFile} from "./read-file.mjs";
 
 // Studio selects the supported authoring workflows. Field availability, types,
@@ -556,61 +557,11 @@ def organize(directory, key):
     (root / "handoff.json").write_text(json.dumps(manifest, ensure_ascii=True), encoding="utf-8")
 
 
-def layout_board(directory):
+def reflow_board(directory):
     root = Path(directory)
-    prior = Open(root / "prior.json")
-    scheme = json.loads((root / "settings.json").read_text(encoding="utf-8"))
-    canvas = prior["diagram"]
-    panels = prior["components"]
-    anchors = {node["id"]: node for node in canvas["nodes"]}
-    width, gap, y = 900, 24, 24
-    groups = [[panel] for panel in panels] if scheme == "stack" else []
-    if scheme != "stack":
-        start = 1 if scheme == "lead" else 0
-        if start:
-            groups.append(panels[:1])
-        groups.extend(panels[i:i+2] for i in range(start, len(panels), 2))
-    for row in groups:
-        column_width = (width - (len(row) - 1) * gap) / len(row)
-        row_height = 0
-        for i, panel in enumerate(row):
-            node = anchors[panel["node"]]
-            params = node["NodeParams"]
-            if params["parent"] is not None:
-                raise ValueError("Layout presets require top-level panel anchors.")
-            row_height = max(row_height, params["height"])
-            placement = NodeParams(**{**params, "x": 24 + i * (column_width + gap),
-                                      "y": y, "width": column_width})
-            canvas = Update(canvas, target=node["id"], NodeParams=placement)
-        y += row_height + gap
-    value = Composition(size_board(canvas, panels), panels, prior["bindings"], prior["options"])
-    meta = json.loads((root / "prior-files.json").read_text(encoding="utf-8"))
-    manifest = PreparePublication(value, root, files=meta["files"], evidence=meta["evidence"])
-    (root / "handoff.json").write_text(json.dumps(manifest, ensure_ascii=True), encoding="utf-8")
-
-
-def arrange(directory, key):
-    root = Path(directory)
-    settings = json.loads((root / "settings.json").read_text(encoding="utf-8"))
-    prior = Open(root / "prior.json")
-    panel = next((item for item in prior["components"] if item["id"] == key), None)
-    if panel is None:
-        raise ValueError("Choose an existing board component.")
-    native = prior["diagram"]
-    node = next(item for item in native["nodes"] if item["id"] == panel["node"])
-    if node["NodeParams"]["parent"] is not None:
-        raise ValueError("Use DiagramEngine to place a panel attached inside a group.")
-    if (type(settings) is not dict or set(settings) != {"x", "y", "width", "height"} or
-            any(type(settings[name]) not in (int, float) or not math.isfinite(settings[name])
-                for name in settings) or
-            not 0 <= settings["x"] <= 12000 or not 0 <= settings["y"] <= 12000 or
-            not 120 <= settings["width"] <= 4000 or not 100 <= settings["height"] <= 1600):
-        raise ValueError("Enter positions from 0 to 12,000 and positive panel dimensions.")
-    params = NodeParams(**{**node["NodeParams"], **settings})
-    updated = Update(native, target=node["id"], NodeParams=params)
-    value = Composition(size_board(updated, prior["components"]), prior["components"], prior["bindings"], prior["options"])
-    meta = json.loads((root / "prior-files.json").read_text(encoding="utf-8"))
-    manifest = PreparePublication(value, root, files=meta["files"], evidence=meta["evidence"])
+    value = Open(root / "placed.json")
+    retained = json.loads((root / "prior-files.json").read_text(encoding="utf-8"))
+    manifest = PreparePublication(value, root, files=retained["files"], evidence=retained["evidence"])
     (root / "handoff.json").write_text(json.dumps(manifest, ensure_ascii=True), encoding="utf-8")
 
 
@@ -643,10 +594,8 @@ elif sys.argv[1] == "native-batch":
     publish(root, None, False, None, None, None, artifacts, {item["id"]: item["title"] for item in items})
 elif sys.argv[1] == "slides":
     slide_representations(sys.argv[2])
-elif sys.argv[1] == "arrange":
-    arrange(sys.argv[2], sys.argv[3])
-elif sys.argv[1] == "layout":
-    layout_board(sys.argv[2])
+elif sys.argv[1] == "reflow":
+    reflow_board(sys.argv[2])
 elif sys.argv[1] == "organize":
     organize(sys.argv[2], sys.argv[3])
 elif sys.argv[1] == "option":
@@ -768,13 +717,18 @@ export function layoutBoard(publication, scheme, run) {
   if (!publication.manifest.components.every(panel =>
       isAuthoredComponent(publication, panel.id, panel.kind) || isSourceAuthored(publication, panel.id, panel.kind)))
     throw Error("Apply page layouts to boards authored in Studio.");
-  return buildPublication(publication, "layout", scheme, run);
+  return finishBoardLayout(publication, applyBoardPreset(publication, scheme), run);
 }
 
 export function arrangeBoardPanel(publication, id, geometry, run) {
-  if (!publication?.manifest.components.some(panel => panel.id === id))
-    throw Error("Choose an existing board component.");
-  return buildPublication(publication, "arrange", geometry, run, id);
+  const panel = publication?.manifest.components.find(item => item.id === id);
+  if (!panel) throw Error("Choose an existing board component.");
+  return finishBoardLayout(publication, moveBoardPanel(publication, panel, geometry), run, id);
+}
+
+function finishBoardLayout(previous, {archive, publication}, run, id) {
+  if (publication) return {id, publication};
+  return buildPublication(previous, "reflow", null, run, id, work => writeFile(join(work, "placed.json"), archive));
 }
 
 async function duplicateAuthoredPanel(publication, panel, run) {
@@ -831,9 +785,9 @@ export async function buildPublication(publication, kind, recipe, run, previous,
     await writeFile(join(work, "settings.json"), JSON.stringify(settings));
     if (stage) await stage(work, id);
     if (publication) {
-      await writeFile(join(work, "prior.json"), nativePublication(publication));
+      if (kind !== "reflow") await writeFile(join(work, "prior.json"), nativePublication(publication));
       const {manifest} = publication;
-      const keepComponents = kind === "arrange" || kind === "layout" || (kind === "organize" && recipe !== "remove");
+      const keepComponents = kind === "reflow" || (kind === "organize" && recipe !== "remove");
       const removed = keepComponents ? [] : kind === "native-batch" ? recipe.map(item => item.id) : [id];
       const replaced = new Set(removed.flatMap(key =>
         [".csv", ".json", ".rds", ".html", ".py", ".R", "-authoring.json", "-native-authoring.json"].map(suffix => key + suffix)));

@@ -233,6 +233,51 @@ function menus() {
     {role: "editMenu"}, {role: "viewMenu"},
   ]));
 }
+async function synchronizeBoardLayout(viewer, publication) {
+  const {diagram: {nodes, EditorParams}, components} = parseData(nativePublication(publication).toString("utf8"));
+  const patch = stringifyData([{nodes, EditorParams}, components.map(({id, node}) => [id, node])]);
+  await viewer.executeJavaScript(
+    `(([patch, bindings]) => {
+      const root = document.querySelector('[data-de-composition]');
+      const board = root.querySelector('.de-composition-board');
+      const editor = root.querySelector('[data-de-mount]').diagramEngine;
+      const current = editor.Save();
+      const updates = [];
+      if (board.dataset.placement === "anchored" && current.EditorParams.height === patch.EditorParams.height) {
+        const before = new Map(current.nodes.map(node => [node.id, node.NodeParams]));
+        const after = new Map(patch.nodes.map(node => [node.id, node.NodeParams]));
+        const panels = new Map([...board.querySelectorAll('[data-component]')].map(panel => [panel.dataset.component, panel]));
+        const area = board.getBoundingClientRect();
+        const canvas = board.querySelector('.de-canvas').getBoundingClientRect();
+        for (const [id, anchor] of bindings) {
+          const panel = panels.get(id), old = before.get(anchor), next = after.get(anchor);
+          if (!panel || !old || !next || old.parent !== null || next.parent !== null) {
+            updates.length = 0;
+            break;
+          }
+          if (["x", "y", "width", "height"].every(key => old[key] === next[key])) continue;
+          const rect = panel.getBoundingClientRect();
+          const zoom = rect.width / old.width;
+          const left = rect.left + (next.x - old.x) * zoom, top = rect.top + (next.y - old.y) * zoom;
+          const width = next.width * zoom, height = next.height * zoom;
+          if (!Number.isFinite(zoom) || Math.abs(rect.height - old.height * zoom) > 1 ||
+              width < 180 || height < 100 || left < canvas.left - 1 || left + width > canvas.right + 1 ||
+              top < canvas.top - 1 || top + height > canvas.bottom + 1) {
+            updates.length = 0;
+            break;
+          }
+          updates.push([panel, {left: (left - area.left) + "px", top: (top - area.top) + "px",
+            width: width + "px", height: height + "px"}]);
+        }
+      }
+      editor.Update(patch);
+      // Publish the committed boxes now. The reader still handles responsive
+      // fallback, zoom changes, and subsequent native anchor measurement.
+      for (const [panel, box] of updates) Object.assign(panel.style, box);
+    })(${patch})`
+  );
+}
+
 function request(name, callback) {
   ipcMain.handle("studio:" + name, async (event, ...args) => {
     if (event.senderFrame !== window.webContents.mainFrame || fileURLToPath(event.senderFrame.url) !== join(directory, "index.html")) throw Error("Untrusted Studio sender");
@@ -398,21 +443,12 @@ app.whenReady().then(async () => {
     if (isDeepStrictEqual(geometry, boardPanelGeometry(publication, id))) return {unchanged: true};
     const next = await arrangeBoardPanel(publication, id, geometry, runPlotAuthoring);
     await retainBoard(next.publication);
+    analyticalServer?.replaceLayout(next.publication);
     if (trustedBoards.has(boardIdentity(publication))) trustedBoards.add(boardIdentity(next.publication));
     const viewer = analyticalView;
     if (viewer) {
       try {
-        const {diagram} = parseData(nativePublication(next.publication).toString("utf8"));
-        const target = next.publication.manifest.components.find(panel => panel.id === id).node;
-        const payload = stringifyData([target, geometry, diagram.EditorParams]);
-        await viewer.executeJavaScript(
-          `(([target, geometry, settings]) => {
-            const editor = document.querySelector('[data-de-composition] [data-de-mount]').diagramEngine;
-            const current = editor.Save();
-            const node = current.nodes.find(n => n.id === target);
-            editor.Update({target, NodeParams: {...node.NodeParams, ...geometry}});
-            if (current.EditorParams.height !== settings.height) editor.Update({EditorParams: settings});
-          })(${payload})`);
+        await synchronizeBoardLayout(viewer, next.publication);
       } catch { viewer.close(); }
     }
     return {state: response()};
@@ -699,14 +735,12 @@ app.whenReady().then(async () => {
       throw Error("The project or page changed.");
     const {publication: next} = await layoutBoard(publication, scheme, runPlotAuthoring);
     await retainBoard(next);
+    analyticalServer?.replaceLayout(next);
     if (trustedBoards.has(boardIdentity(publication))) trustedBoards.add(boardIdentity(next));
     const viewer = analyticalView;
     if (viewer) {
       try {
-        const {diagram: {nodes, EditorParams}} = parseData(nativePublication(next).toString("utf8"));
-        const patch = stringifyData({nodes, EditorParams});
-        await viewer.executeJavaScript(
-          "document.querySelector('[data-de-composition] [data-de-mount]').diagramEngine.Update(" + patch + ")");
+        await synchronizeBoardLayout(viewer, next);
       } catch {
         await captureBoardSelection(viewer, publication, next);
         viewer.close();

@@ -1,8 +1,8 @@
 # Author an analytical panel from source
 
-In Unified Studio, choose **Add to board ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Build from source**, select the engine, and give the panel a title. Choose a trusted UTF-8 .R or .py file that binds the native result to a variable named **component**. The file can use functions, loops and computed configuration. It runs with your local permissions in a temporary working directory. Use absolute paths for any external inputs. Studio retains the exact program bytes and the native owner archive. Export both from the inspector.
+In Unified Studio, choose **Add to board ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ Build from source**, select the engine, and give the panel a title. Choose a trusted UTF-8 .R or .py file that binds the native result to a variable named **component**. The file can use functions, loops and computed configuration. It runs with your local permissions in a temporary working directory. Use absolute paths for any external inputs. Studio retains the exact program bytes and the native owner archive. Export both from the inspector.
 
-From **Edit board ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Edit native component**, search by target, exact Params constructor, or property. The inspector shows the ownerÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢s current value, documented type choices where available, and defaults that the constructor declares. Applying a property creates a visual override and updates the addressed native archive. Original source stays available under **Source and visual overrides**.
+From **Edit board ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ Edit native component**, search by target, exact Params constructor, or property. The inspector shows the ownerÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢s current value, documented type choices where available, and defaults that the constructor declares. Applying a property creates a visual override and updates the addressed native archive. Original source stays available under **Source and visual overrides**.
 
 To continue in code, edit the original file and choose **Rebuild and replay overrides**. Studio refuses when the addressed native target disappears or changes type, or source and visual editing assign different values to the same field. Edit the source and retry, choose **Rebuild without selected override** to keep your other overrides, or explicitly select **Rebuild using source only** to discard them all. A refusal retains the last trusted panel, project and source. Source revisions, property edits, page operations, and native CLI transactions participate in board Undo/Redo. Save retains up to four board steps within an 8 MiB history budget, sharing artifacts by hash. Reopen restores both Undo and Redo where the saved steps fit. The 64 MiB project limit takes priority over the extra history.
 
@@ -47,7 +47,7 @@ Use a native TableEngine table or TextEngine document for the corresponding pane
 
 ## Place source-authored panels
 
-Wide boards support the same layouts for retained source panels and panels authored in Studio's chart, table, and text forms. Open **Edit board ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Wide board placement ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Arrange on canvas** to move or resize the selected panel. Drag the **Move** or **Resize** control, or use the arrow keys. Movement snaps to eight pixels. A pointer drag also shows a guide and aligns the moving edge to a nearby panel. Hold Shift for fine adjustment. Choose **Apply** to commit the placement through the board's existing native update, or press Escape to cancel. Numeric placement remains available on stacked narrow boards.
+Wide boards support the same layouts for retained source panels and panels authored in Studio's chart, table, and text forms. Open **Edit board ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ Wide board placement ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ Arrange on canvas** to move or resize the selected panel. Drag the **Move** or **Resize** control, or use the arrow keys. Movement snaps to eight pixels. A pointer drag also shows a guide and aligns the moving edge to a nearby panel. Hold Shift for fine adjustment. Choose **Apply** to commit the placement through the board's existing native update, or press Escape to cancel. Numeric placement remains available on stacked narrow boards. Placement and layout presets preserve retained owner archives and share validation across desktop and CLI. The CLI records an applied layout as a single board Undo step.
 
 ## Local agent workflow
 
@@ -65,8 +65,8 @@ Create with **{"mode":"create","kind":"plot","title":"Response"}**. The kinds ar
 ~~~json
 {
   "mode": "edit",
-  "id": "ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦",
-  "receipt": "ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦",
+  "id": "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦",
+  "receipt": "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦",
   "change": {
     "target": "xAxis",
     "path": ["AxisParams", "AxisLabelParams", "rotate"],
@@ -88,5 +88,5 @@ The CLI records a committed native transaction as a single board history step. U
 - PlotEngine editing uses the owner's native options and accepts partitioned views with distinct, stable names. Editable candidates come from typed constructor signatures and native title, axis, and series properties. R uses its installed signatures and actual R **Update()** read-back. Multiple unnamed axes and ambiguous series identities are withheld. Some fields may be rejected by the owner for a particular chart.
 - TableEngine covers column formatting matched by column name and owner type. Data comes from the source program. The edit verifies the exact owner values digest. TableEngine and TextEngine use their shared JSON archives; visual edits call the installed Python owner APIs, including for R-authored source.
 - TextEngine supports document typography, styles of identified top-level blocks, moving a block before another identified block, and direct editing of single-run headings and paragraphs, code, and equations. Code is edited as multiline text. Existing native block metadata and marks are retained. The move conflicts if its recorded neighborhood changes. Structured callbacks, arbitrary property collections, new observation bindings, and multi-run or nested text editing remain outside this inspector.
-- The original source, owner-native archive, interactive HTML export and operation record can be extracted together. Automatic editable PowerPoint uses supported native tables, plain text blocks, and single-dataset Python line or bar charts on a categorical axis. R plots, equations, and other unsupported content need an explicit editable representation. HTML retains the ownerÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢s full styling and interactivity; native slides have the existing slide formatÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢s limits.
+- The original source, owner-native archive, interactive HTML export and operation record can be extracted together. Automatic editable PowerPoint uses supported native tables, plain text blocks, and single-dataset Python line or bar charts on a categorical axis. R plots, equations, and other unsupported content need an explicit editable representation. HTML retains the ownerÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢s full styling and interactivity; native slides have the existing slide formatÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢s limits.
 - The panel ID and unaffected panels survive a property edit. The edited owner frame refreshes from its verified new export, so transient viewport and selection state within that frame are outside the retained-authoring contract.
