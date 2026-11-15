@@ -107,8 +107,9 @@ export async function applyNativeComponent(publication, operation, trustedSource
   let bindings;
   const next = await buildPublication(publication, "native", {kind, title, language}, runPlotAuthoring, id,
     async (directory, key) => { bindings = await stageNative(directory, key, {kind, language, source}, prepared); });
-  return {...next, inspection: {id: next.id, kind, language, title, ...bindings,
-    source: source.toString("utf8"), ...prepared.result}};
+  const {titleEdit, ...presentation} = prepared.result;
+  return {...next, titleEdit, inspection: {id: next.id, kind, language, title, ...bindings,
+    source: source.toString("utf8"), ...presentation}};
 }
 
 export async function applyNativeTransaction(publication, operations) {

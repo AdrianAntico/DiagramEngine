@@ -190,8 +190,8 @@ export async function servePublication(value, {embedded = false} = {}) {
     [prefix + "/" + path, {sha256, contents: Buffer.from(assets[index], "base64")}]));
   const aliasRoot = "studio-refresh-" + randomBytes(12).toString("hex");
   const aliases = new Map();
-  let refresh = 0;
-  function replacePanel(next, id) {
+  let refreshSequence = 0;
+  function replacePanel(next, id, {refresh = true} = {}) {
     checkPublication(next);
     const panel = next.manifest.components.find(item => item.id === id);
     ensure(panel && next.manifest.component_id === manifest.component_id, "Unknown board panel.");
@@ -203,13 +203,16 @@ export async function servePublication(value, {embedded = false} = {}) {
         sha256, contents: Buffer.from(next.assets[index], "base64"),
       }];
     }));
-    const slash = panel.source.lastIndexOf("/") + 1;
-    const source = panel.source.slice(0, slash) + aliasRoot + "-" + (++refresh) + "-" + panel.source.slice(slash);
-    const alias = prefix + "/" + source;
-    const copies = [...nextFiles].filter(([path]) => path === target || path.startsWith(target + "/"))
-      .map(([path, contents]) => [alias + path.slice(target.length), contents]);
-    ensure(copies.length, "Board panel has no replacement artifact.");
-    aliases.set(id, copies);
+    let source = panel.source;
+    if (refresh) {
+      const slash = source.lastIndexOf("/") + 1;
+      source = source.slice(0, slash) + aliasRoot + "-" + (++refreshSequence) + "-" + source.slice(slash);
+      const alias = prefix + "/" + source;
+      const copies = [...nextFiles].filter(([path]) => path === target || path.startsWith(target + "/"))
+        .map(([path, contents]) => [alias + path.slice(target.length), contents]);
+      ensure(copies.length, "Board panel has no replacement artifact.");
+      aliases.set(id, copies);
+    }
     for (const resources of aliases.values()) {
       for (const [path, contents] of resources) nextFiles.set(path, contents);
     }

@@ -10,6 +10,7 @@ import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs
 import {exportBoardBook, exportPublicationFolder, nativePublication, readPublication, servePublication} from "./analytical.mjs";
 import {alignBoardPanels, arrangeBoardPanel, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, isAuthoredComponent, layoutBoard, organizeBoard, readAuthoredSource, readPlotOptions} from "./plot-authoring.mjs";
 import {readReference} from "./references.mjs";
+import {patchMountedPlotTitle} from "./retained-plot.mjs";
 import {applyNativeComponent, exportNativeComponent, inspectNativeComponent, isNativeComponent, readComponentSource} from "./native-authoring.mjs";
 import {buildProject, requireBuildSource, exportPowerPoint, exportBoardPowerPoint, exportBoardBookPowerPoint, tablePanelColumns, textPanelParagraph, updateBoardPanel, runPlotAuthoring} from "./runner.mjs";
 
@@ -678,6 +679,11 @@ app.whenReady().then(async () => {
       trustedBoards.add(boardIdentity(next.publication));
     if (analyticalView && prior) {
       try {
+        const kept = await patchMountedPlotTitle(analyticalView, next.id, next.titleEdit).catch(() => false);
+        if (kept) {
+          analyticalServer.replacePanel(next.publication, next.id, {refresh: false});
+          return {id: next.id, state: response(), previewTrusted: true};
+        }
         const args = JSON.stringify([next.id, {
           title: next.publication.manifest.components.find(item => item.id === next.id).title, source: analyticalServer.replacePanel(next.publication, next.id),
         }]);

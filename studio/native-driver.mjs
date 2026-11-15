@@ -413,6 +413,23 @@ def replay(model, history):
     return model
 
 
+def title_edit_before(model, change):
+    if (KIND != "plot" or R_PLOT or MODE != "edit" or type(change) is not dict or
+            change.get("target") != "title" or "view" in change or
+            change.get("path") not in (["TitleParams", "text"], ["TitleParams", "subtext"]) or
+            type(change.get("value")) is not str):
+        return None
+    option = engine.PlotOption(model)
+    if type(option) is not dict or type(option.get("title")) is not dict:
+        return None
+    field = change["path"][1]
+    previous = option["title"].get(field)
+    if type(previous) is not str or previous == change["value"]:
+        return None
+    expected = {**option, "title": {**option["title"], field: change["value"]}}
+    return (expected, {"field": field, "previous": previous, "value": change["value"]})
+
+
 def main():
     if R_PLOT:
         model = run_r("build" if MODE in ("create", "rebuild") else "inspect")
@@ -432,6 +449,7 @@ def main():
     else:
         options = json.loads((root / "options.json").read_text(encoding="utf-8"))
         history = options["operations"]
+        title = title_edit_before(model, options.get("operation"))
         model = edit(model, options["operation"], history) if MODE == "edit" else replay(model, history)
         if R_PLOT:
             model = run_r("export")
@@ -441,6 +459,8 @@ def main():
             model = engine.Open(archive)
             engine.Export(model, root / "component.html")
         result = {"engine": ENGINE[KIND], "operations": history, "fields": fields(model)}
+        if title and equal(title[0], engine.PlotOption(model)):
+            result["titleEdit"] = title[1]
     (root / "result.json").write_text(json.dumps(result, ensure_ascii=True, allow_nan=False), encoding="utf-8")
 
 

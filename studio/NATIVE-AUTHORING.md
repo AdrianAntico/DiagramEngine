@@ -8,6 +8,8 @@ To continue in code, edit the original file and choose **Rebuild and replay over
 
 The inspector exposes named axes and series, plus a chart’s single retained legend. Ordered padding uses labelled side controls. TextEngine typography exposes named variable-font axes as editable rows. The same inspected field contracts accept numeric lists or tag-value records through the CLI. Rendering a font axis requires a font that supports that tag.
 
+Single, source-authored Python PlotEngine charts can keep the current frame and chart instance when editing an existing plain title or caption. Studio compares the retained owner configuration, then requires the native finished receipt and title readback. Edits outside this boundary use the normal panel refresh. Use Native null when a present field explicitly accepts it.
+
 ## Examples
 
 ~~~python

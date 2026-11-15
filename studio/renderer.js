@@ -555,26 +555,33 @@ function nativeFieldInput() {
   byId("native-collection").hidden = !field?.collection;
   byId("native-scalar").hidden = !!field?.collection;
   collectionValue = field?.collection ? showNativeCollection(field.collection, value) : undefined;
+  const single = types.length === 1 && !field.choices.length ? types[0] : null;
+  const nullable = !field?.collection && field?.types.includes("NoneType");
+  const nullableInput = byId("native-null");
+  byId("native-null-option").hidden = !nullable;
+  nullableInput.checked = Boolean(nullable && present && value === null);
   const input = document.createElement(field?.multiline ? "textarea" :
-    field?.choices.length && !types.length ? "select" : "input");
+    field?.choices.length && !types.length || single === "bool" ? "select" : "input");
   input.id = "native-value";
   if (input instanceof HTMLTextAreaElement) {
     input.rows = 5;
     input.dataset.string = "true";
     input.value = value ?? "";
   } else if (input instanceof HTMLSelectElement) {
-    for (const choice of field.choices) input.add(new Option(String(choice), JSON.stringify(choice)));
-    if (present) input.value = JSON.stringify(value);
+    const choices = single === "bool" ? [true, false] : field.choices;
+    for (const choice of choices)
+      input.add(new Option(choice === true ? "Yes" : choice === false ? "No" : String(choice), JSON.stringify(choice)));
+    if (present && value !== null) input.value = JSON.stringify(value);
     else input.selectedIndex = -1;
   } else {
-    input.type = field && types.length === 1 && types[0] === "str" && !field.types.includes("NoneType") ? "text" :
-      ["float", "int"].includes(types[0]) && types.length === 1 && !field.types.includes("NoneType") ? "number" : "text";
-    if (input.type === "number") input.step = types[0] === "int" ? "1" : "any";
-    input.dataset.string = String(types.length === 1 && types[0] === "str" && !field.types.includes("NoneType"));
-    input.value = !present ? "" : input.dataset.string === "true" ? value :
+    input.type = ["float", "int"].includes(single) ? "number" : "text";
+    if (input.type === "number") input.step = single === "int" ? "1" : "any";
+    input.dataset.string = String(single === "str");
+    input.value = !present || value === null ? "" : input.dataset.string === "true" ? value :
       Object.is(value, -0) ? "-0" : JSON.stringify(value);
   }
-  input.disabled = !field;
+  input.disabled = !field || nullableInput.checked;
+  nullableInput.onchange = () => { input.disabled = nullableInput.checked; };
   byId("native-value").replaceWith(input);
   byId("native-apply").disabled = !field;
   byId("native-hint").textContent = field ?
@@ -682,7 +689,8 @@ byId("native-apply").onclick = () => {
   const field = (nativeField.value === "" ? undefined : nativeFields[Number(nativeField.value)]), input = byId("native-value");
   if (!field) return;
   try {
-    const value = collectionValue ? collectionValue() : input.dataset.string === "true" ? input.value : JSON.parse(input.value);
+    const value = collectionValue ? collectionValue() : byId("native-null").checked ? null :
+      input.dataset.string === "true" ? input.value : input.type === "number" ? finiteInput(input) : JSON.parse(input.value);
     changeNative({mode: "edit", id: nativeComponent.id, receipt: nativeComponent.receipt,
       change: {target: field.target, path: field.path, value, ...(field.view === undefined ? {} : {view: field.view})}});
   } catch (error) {
