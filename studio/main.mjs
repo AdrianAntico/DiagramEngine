@@ -1,4 +1,4 @@
-import {app, BrowserWindow, dialog, ipcMain, Menu, session} from "electron";
+import {app, BrowserWindow, dialog, ipcMain, Menu} from "electron";
 import {join, basename, dirname, extname, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {createHash, randomUUID} from "node:crypto";
@@ -15,7 +15,7 @@ import {buildProject, requireBuildSource, exportPowerPoint, exportBoardPowerPoin
 const directory = dirname(fileURLToPath(import.meta.url));
 let window, file, current, subscription, timer, ready = false, changed = false, closing = false;
 let serial = Promise.resolve();
-let analyticalWindow, analyticalServer;
+let analyticalView, analyticalServer;
 function enqueue(action) {
   const next = serial.then(action);
   serial = next.catch(() => {});
@@ -82,12 +82,12 @@ function retainPublication(loaded) {
   const publication = current.value.publication;
   if (isDeepStrictEqual(loaded.value.publication?.manifest, publication?.manifest))
     loaded.value.publication = publication;
-  else { analyticalWindow?.close(); resetBoardHistory(); }
+  else { analyticalView?.close(); resetBoardHistory(); }
 }
 async function assign(path, loaded, {restore = false, broadcast = true} = {}) {
   if (broadcast) {
     resetBoardHistory();
-    if (path !== file) analyticalWindow?.close();
+    if (path !== file) analyticalView?.close();
   }
   retainPublication(loaded);
   file = path;
@@ -207,6 +207,12 @@ app.whenReady().then(async () => {
     webPreferences: {preload: join(directory, "preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false}});
   window.webContents.setWindowOpenHandler(() => ({action: "deny"}));
   window.webContents.on("will-navigate", event => event.preventDefault());
+  window.webContents.on("will-frame-navigate", event => {
+    if (event.isMainFrame || !analyticalServer?.ownsURL(event.url))
+      event.preventDefault();
+  });
+  window.webContents.session.on("will-download", event => event.preventDefault());
+  window.on("closed", () => analyticalView?.close());
   window.webContents.on("will-attach-webview", event => event.preventDefault());
   window.webContents.session.setPermissionCheckHandler(() => false);
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
@@ -307,7 +313,7 @@ app.whenReady().then(async () => {
     });
     if (confirmation.response !== 1) return;
     await retainBoard(publication);
-    analyticalWindow?.close();
+    analyticalView?.close();
     trustedBoards.add(boardIdentity(publication));
     emit();
   });
@@ -331,13 +337,13 @@ app.whenReady().then(async () => {
     const next = await arrangeBoardPanel(publication, id, geometry, runPlotAuthoring);
     await retainBoard(next.publication);
     if (trustedBoards.has(expectedBoard)) trustedBoards.add(boardIdentity(next.publication));
-    const viewer = analyticalWindow;
-    if (viewer && !viewer.isDestroyed()) {
+    const viewer = analyticalView;
+    if (viewer) {
       try {
         const {diagram} = parseData(nativePublication(next.publication).toString("utf8"));
         const target = next.publication.manifest.components.find(panel => panel.id === id).node;
         const payload = stringifyData([target, geometry, diagram.EditorParams]);
-        await viewer.webContents.executeJavaScript(
+        await viewer.executeJavaScript(
           `(([target, geometry, settings]) => {
             const editor = document.querySelector('[data-de-composition] [data-de-mount]').diagramEngine;
             const current = editor.Save();
@@ -404,27 +410,18 @@ app.whenReady().then(async () => {
     if (selectionResume.has(publication)) selectionResume.set(next, selectionResume.get(publication));
     if (trustedBoards.has(boardIdentity(publication))) trustedBoards.add(boardIdentity(next));
     const state = response();
-    const viewer = analyticalWindow;
-    if (viewer && !viewer.isDestroyed()) {
+    const viewer = analyticalView;
+    if (viewer) {
       try {
         const patch = {title, height};
         if (ownerEdit !== null) patch.source = analyticalServer.replacePanel(next, id);
         const args = JSON.stringify([id, patch]);
-        await viewer.webContents.executeJavaScript(
+        await viewer.executeJavaScript(
           "document.querySelector('[data-de-composition]').diagramComposition.UpdateComponent(..." + args + ")");
         if (ownerEdit !== null) return {refreshing: true, state};
       } catch {
-        if (!viewer.isDestroyed()) {
-          try {
-            const key = await viewer.webContents.executeJavaScript(
-              "document.querySelector('[data-de-composition]').diagramComposition.Inspect().selection");
-            if (key === null || (typeof key === "string" && key.length <= 100000))
-              selectionResume.set(next, key);
-          } catch {
-            // The authored initial selection applies when the old viewer is gone.
-          }
-        }
-        if (!viewer.isDestroyed()) viewer.close();
+        await captureBoardSelection(viewer, publication, next);
+        viewer.close();
         return {reopen: true, state};
       }
     }
@@ -503,15 +500,15 @@ app.whenReady().then(async () => {
     await retainBoard(next.publication);
     if (!publication || trustedBoards.has(boardIdentity(publication)))
       trustedBoards.add(boardIdentity(next.publication));
-    if (analyticalWindow && prior) {
+    if (analyticalView && prior) {
       try {
         const args = JSON.stringify([next.id, {
           title: next.publication.manifest.components.find(item => item.id === next.id).title, source: analyticalServer.replacePanel(next.publication, next.id),
         }]);
-        await analyticalWindow.webContents.executeJavaScript(
+        await analyticalView.executeJavaScript(
           "document.querySelector('[data-de-composition]').diagramComposition.UpdateComponent(..." + args + ")");
-      } catch { analyticalWindow?.close(); }
-    } else analyticalWindow?.close();
+      } catch { analyticalView?.close(); }
+    } else analyticalView?.close();
     return {id: next.id, state: response(), previewTrusted: trustedBoards.has(boardIdentity(next.publication))};
   }
   request("inspectPlotOptions", (id, expected) => {
@@ -537,7 +534,7 @@ app.whenReady().then(async () => {
     if (!viewer || !publication || !next || next.manifest.component_id !== publication.manifest.component_id)
       return;
     try {
-      const key = await viewer.webContents.executeJavaScript(
+      const key = await viewer.executeJavaScript(
         "document.querySelector('[data-de-composition]').diagramComposition.Inspect().selection");
       if (key === null || (typeof key === "string" && key.length <= 100000)) selectionResume.set(next, key);
     } catch { /* Restore the board's declared initial selection. */ }
@@ -556,12 +553,12 @@ app.whenReady().then(async () => {
       if (choice.response !== 1) return {cancelled: true};
     }
     const {publication: next} = await organizeBoard(publication, id, action, runPlotAuthoring);
-    const viewer = analyticalWindow;
+    const viewer = analyticalView;
     await captureBoardSelection(viewer, publication, next);
     await retainBoard(next);
     const trusted = next && trustedBoards.has(expectedBoard);
     if (trusted) trustedBoards.add(boardIdentity(next));
-    if (viewer && !viewer.isDestroyed()) viewer.close();
+    if (viewer) viewer.close();
     return {state: response(), reopen: !!viewer && !!trusted};
   });
   request("boardHistory", async (direction, expected, expectedBoard) => {
@@ -574,15 +571,15 @@ app.whenReady().then(async () => {
     const next = direction === "undo" ? entry.previous : entry.publication;
     if (publication !== (direction === "undo" ? entry.publication : entry.previous))
       throw Error("The board no longer matches its edit history.");
-    const viewer = analyticalWindow;
+    const viewer = analyticalView;
     await captureBoardSelection(viewer, publication, next);
     await retainEdit({...current.value, publication: next});
     boardCursor += direction === "undo" ? -1 : 1;
-    if (viewer && !viewer.isDestroyed()) viewer.close();
+    if (viewer) viewer.close();
     return {state: response(), reopen: !!viewer && next !== null && trustedBoards.has(boardIdentity(next))};
   });
   request("viewPublication", async () => {
-    if (analyticalWindow) { if (!background) analyticalWindow.focus(); return; }
+    if (analyticalView) return analyticalServer.entry;
     const snapshot = current.value.publication;
     if (!snapshot) throw Error("Import an analytical board first.");
     const identity = boardIdentity(snapshot);
@@ -595,35 +592,73 @@ app.whenReady().then(async () => {
       if (confirmation.response !== 1) return;
       trustedBoards.add(identity);
     }
-    const publication = await servePublication(snapshot);
-    const sandbox = session.fromPartition("diagramengine-analytical-" + randomUUID());
-    sandbox.setPermissionCheckHandler(() => false);
-    sandbox.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
-    sandbox.on("will-download", event => event.preventDefault());
-    sandbox.webRequest.onBeforeRequest((details, done) => {
-      done({cancel: !details.url.startsWith(publication.origin + "/")});
-    });
-    const viewer = new BrowserWindow({show: !background, width: 1150, height: 850, parent: window, title: "Analytical board",
-      webPreferences: {session: sandbox, sandbox: true, contextIsolation: true, nodeIntegration: false}});
-    analyticalWindow = viewer;
+    const publication = await servePublication(snapshot, {embedded: true});
     analyticalServer = publication;
-    viewer.webContents.setWindowOpenHandler(() => ({action: "deny"}));
-    viewer.webContents.on("will-navigate", event => event.preventDefault());
-    viewer.webContents.on("will-attach-webview", event => event.preventDefault());
-    viewer.on("closed", () => { analyticalWindow = analyticalServer = undefined; publication.close(); });
-    try {
-      await viewer.loadURL(publication.entry);
-      if (snapshot.manifest.components.every(panel => isAuthoredComponent(snapshot, panel.id, panel.kind))) {
-        await viewer.webContents.insertCSS(
-          ".de-composition-board:not([data-compact]) .de-reader { max-height: none; }");
+    const viewer = {
+      executeJavaScript(script) {
+        const frames = window.webContents.mainFrame.frames.filter(frame => frame.url === publication.entry);
+        if (analyticalView !== viewer || frames.length !== 1)
+          throw Error("The board is no longer mounted.");
+        return frames[0].executeJavaScript(script);
+      },
+      close() {
+        if (analyticalView !== viewer) return;
+        analyticalView = analyticalServer = undefined;
+        publication.close();
+        if (!window.isDestroyed()) window.webContents.send("studio:boardClosed", publication.entry);
+      },
+    };
+    analyticalView = viewer;
+    return publication.entry;
+  });
+  request("boardMounted", async entry => {
+    if (!analyticalView || analyticalServer.entry !== entry) return;
+    const viewer = analyticalView;
+    const snapshot = current.value.publication;
+    const authored = snapshot.manifest.components.every(panel => isAuthoredComponent(snapshot, panel.id, panel.kind));
+    await viewer.executeJavaScript(`(() => {
+      const board = document.querySelector("[data-de-composition]");
+      if (!board?.diagramComposition) throw Error("The board reader is unavailable.");
+      if (board.querySelector(".studio-select-panel")) return;
+      const style = document.createElement("style");
+      style.textContent = \`
+        .de-composition .de-composition-panel h2 { display:flex; align-items:center; justify-content:space-between; padding-right:72px; gap:8px; }
+        .de-composition-panel { position:relative; }
+        .studio-select-panel { position:absolute; inset:5px 8px auto auto; z-index:1; color:inherit; background:transparent; border:1px solid #8da8bc; border-radius:5px; padding:3px 8px; font:inherit; cursor:pointer; }
+        .studio-select-panel:focus-visible { outline:2px solid #087f8c; outline-offset:2px; }
+        [data-component][data-studio-selected] { outline:2px solid #087f8c; outline-offset:2px; }
+        ${authored ? ".de-composition-board:not([data-compact]) .de-reader { max-height:none; }" : ""}
+      \`;
+      board.append(style);
+      board.addEventListener("click", event => {
+        const panel = event.target.closest("[data-component]");
+        if (!panel || !panel.querySelector("h2").contains(event.target)) return;
+        parent.postMessage({type:"studio-select-panel", id:panel.dataset.component}, "*");
+      });
+      for (const [index, panel] of [...board.querySelectorAll("[data-component]")].entries()) {
+        const heading = panel.querySelector("h2");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "studio-select-panel";
+        button.textContent = "Edit";
+        heading.id = "studio-panel-title-" + index;
+        button.id = "studio-panel-edit-" + index;
+        button.setAttribute("aria-labelledby", button.id + " " + heading.id);
+        heading.insertAdjacentElement("afterend", button);
+        button.addEventListener("click", () =>
+          parent.postMessage({type:"studio-select-panel", id:panel.dataset.component}, "*"));
       }
-    }
-    catch (error) { if (!viewer.isDestroyed()) viewer.close(); throw error; }
+      addEventListener("message", event => {
+        if (event.source !== parent || event.data?.type !== "studio-panel-focus") return;
+        for (const panel of board.querySelectorAll("[data-component]"))
+          panel.toggleAttribute("data-studio-selected", panel.dataset.component === event.data.id);
+      });
+    })()`);
     if (selectionResume.has(snapshot)) {
       const key = JSON.stringify(selectionResume.get(snapshot));
       try {
         // The composition schedules initial selection before the window load completes.
-        await viewer.webContents.executeJavaScript(`new Promise((resolve, reject) => requestAnimationFrame(() => {
+        await viewer.executeJavaScript(`new Promise((resolve, reject) => requestAnimationFrame(() => {
           try {
             document.querySelector('[data-de-composition]').diagramComposition.Select(${key});
             resolve();

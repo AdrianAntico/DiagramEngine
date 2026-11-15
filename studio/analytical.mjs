@@ -113,7 +113,7 @@ export async function readPublication(file, directory = dirname(resolve(file))) 
   return checkPublication({manifest, assets});
 }
 
-export async function servePublication(value) {
+export async function servePublication(value, {embedded = false} = {}) {
   const {manifest, assets} = checkPublication(value);
   const prefix = "/" + randomBytes(24).toString("hex");
   let files = new Map(manifest.artifacts.map(({path, sha256}, index) =>
@@ -165,7 +165,7 @@ export async function servePublication(value) {
     response.writeHead(200, {"Content-Type": types[extname(name)] || "application/octet-stream",
       "Content-Length": bytes.length, "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store",
       "Cross-Origin-Resource-Policy": "same-origin", "Referrer-Policy": "no-referrer",
-      "Content-Security-Policy": "default-src 'self' data: blob:; connect-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; object-src 'none'; form-action 'none'"});
+      "Content-Security-Policy": `default-src 'self' data: blob:; connect-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'${embedded ? " file:" : ""}; base-uri 'none'; object-src 'none'; form-action 'none'`});
     response.end(request.method === "HEAD" ? undefined : bytes);
   });
   await new Promise((ready, reject) => {
@@ -173,5 +173,6 @@ export async function servePublication(value) {
     server.listen(0, "127.0.0.1", ready);
   });
   const origin = "http://127.0.0.1:" + server.address().port;
-  return {origin, entry: origin + prefix + "/" + manifest.entry, replacePanel, close: () => {server.close(); server.closeAllConnections();}};
+  return {origin, entry: origin + prefix + "/" + manifest.entry,
+    ownsURL: url => url.startsWith(origin + prefix + "/"), replacePanel, close: () => {server.close(); server.closeAllConnections();}};
 }

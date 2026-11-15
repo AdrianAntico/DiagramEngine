@@ -164,8 +164,10 @@ edits, keep the block IDs returned by inspection to preserve block identities.
 Build an owner-backed board using the [R or Python analytical examples](../docs/ANALYTICAL-COMPOSITION.md).
 Use `PreparePublication()` to stage the reader and owner assets, including companion files, and
 save its returned manifest as JSON in that directory. In Studio, choose **Board actions** → **Import board** and
-select the manifest. **View board** opens a separate window with the existing selection and
-filtering behavior. The validated files travel with the Studio project and its portable archive.
+select the manifest. **View board** opens the board in the shared workspace.
+Choose **Edit** on a panel to open its properties. **Back to diagram** returns to
+diagram authoring and keeps the board mounted for a return visit. The existing
+selection and filtering behavior remains available. The validated files travel with the Studio project and its portable archive.
 Include the owner manifest and every file it lists for a directory-based PlotEngine export.
 Studio checks those nested files against the PlotEngine receipt when it is supplied.
 Only import trusted publications. A fresh Studio session asks before running the saved board.

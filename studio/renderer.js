@@ -176,6 +176,7 @@ language.addEventListener("change", () => {
 });
 for (const button of document.querySelectorAll("button[data-mode]")) button.onclick = () => {
   byId("workspace").dataset.mode = button.dataset.mode;
+  byId("view-publication").setAttribute("aria-pressed", "false");
   for (const item of document.querySelectorAll("button[data-mode]"))
     item.setAttribute("aria-pressed", String(item === button));
 
@@ -329,10 +330,50 @@ byId("import-publication").onclick = async () => {
     await window.studio.importPublication(token);
   } catch (error) { diagnostic(error); }
 };
-byId("view-publication").onclick = async () => {
-  try { await window.studio.viewPublication(); }
-  catch (error) { diagnostic(error); }
+const boardFrame = byId("workspace-board");
+let boardEntry, mountedBoard;
+async function viewBoard() {
+  const entry = await window.studio.viewPublication();
+  if (!entry) return;
+  const url = new URL(entry);
+  if (url.protocol !== "http:" || url.hostname !== "127.0.0.1") throw Error("Invalid board origin.");
+  byId("workspace").dataset.mode = "board";
+  byId("view-publication").setAttribute("aria-pressed", "true");
+  for (const button of document.querySelectorAll("button[data-mode]"))
+    button.setAttribute("aria-pressed", "false");
+  if (boardEntry !== url.href) {
+    mountedBoard = undefined;
+    boardEntry = url.href;
+    boardFrame.src = boardEntry;
+  }
+}
+boardFrame.addEventListener("load", async () => {
+  const entry = boardEntry;
+  if (!entry || entry === mountedBoard) return;
+  try {
+    await window.studio.boardMounted(entry);
+    if (boardEntry === entry) mountedBoard = entry;
+  } catch (error) { diagnostic(error); }
+});
+byId("back-to-diagram").onclick = () => {
+  const visual = document.querySelector('button[data-mode="visual"]');
+  visual.click();
+  visual.focus();
 };
+byId("view-publication").onclick = () => viewBoard().catch(diagnostic);
+window.studio.onBoardClosed(entry => {
+  if (entry !== boardEntry) return;
+  boardFrame.removeAttribute("src");
+  mountedBoard = boardEntry = undefined;
+  if (byId("workspace").dataset.mode === "board") byId("back-to-diagram").click();
+});
+window.addEventListener("message", event => {
+  if (!mountedBoard || event.source !== boardFrame.contentWindow ||
+      event.origin !== new URL(mountedBoard).origin || event.data?.type !== "studio-select-panel" ||
+      document.querySelector("dialog[open]")) return;
+  const id = event.data.id;
+  if (boardPanels.some(panel => panel.id === id)) openBoardSettings(id);
+});
 byId("export-publication").onclick = async () => {
   try {
     if (await window.studio.exportPublication()) status("Editable analytical slides exported.");
@@ -348,7 +389,7 @@ for (const direction of ["undo", "redo"]) {
       await pending;
       const result = await window.studio.boardHistory(direction, expected, board);
       await receive(result.state);
-      if (result.reopen) await window.studio.viewPublication();
+      if (result.reopen) await viewBoard();
       status(direction === "undo" ? "Board edit undone." : "Board edit redone.");
     } catch (error) { diagnostic(error); }
     finally { boardHistoryPending = false; }
@@ -520,7 +561,7 @@ for (const action of ["earlier", "later", "remove"]) {
       if (outcome.cancelled) return;
       boardSettings.close();
       await receive(outcome.state);
-      if (outcome.reopen) await window.studio.viewPublication();
+      if (outcome.reopen) await viewBoard();
       status(action === "remove" ? "Panel removed. Use Board actions to undo." : "Panel reading order changed.");
     } catch (error) { boardProblem.textContent = error.message; }
     finally {
@@ -530,8 +571,11 @@ for (const action of ["earlier", "later", "remove"]) {
     }
   };
 }
-byId("edit-publication").onclick = () => {
+function openBoardSettings(id) {
   boardPanel.replaceChildren(...boardPanels.map(panel => new Option(panel.title + " (" + panel.owner + ")", panel.id)));
+  if (id !== undefined) boardPanel.value = id;
+  if (mountedBoard) boardFrame.contentWindow.postMessage(
+    {type:"studio-panel-focus", id:boardPanel.value}, new URL(mountedBoard).origin);
   editingBoard = {token, manifest: JSON.stringify(boardManifest),
     artifacts: JSON.stringify(boardManifest.artifacts), stale: false};
   boardApply.disabled = false;
@@ -539,7 +583,8 @@ byId("edit-publication").onclick = () => {
   boardSettings.showModal();
   void boardPanel.onchange();
   boardPanel.focus();
-};
+}
+byId("edit-publication").onclick = () => openBoardSettings();
 boardCancel.onclick = () => boardSettings.close();
 boardSettings.addEventListener("cancel", event => {
   if (boardEditPending) event.preventDefault();
@@ -607,7 +652,7 @@ byId("board-edit-form").onsubmit = async event => {
 };
 const authoring = {
   workspace: () => ({token, board: boardManifest ? JSON.stringify(boardManifest.artifacts) : null}),
-  receive,
+  receive, viewBoard,
   flush: async () => { await flushSource(); await flushVisual(); await flushContext(); },
   announce: status,
 };

@@ -1,4 +1,4 @@
-export function attachTableAuthoring({workspace, receive, flush}) {
+export function attachTableAuthoring({workspace, receive, viewBoard, flush}) {
   const at = id => document.getElementById(id);
   const dialog = at("table-settings"), title = at("table-title"), density = at("table-density");
   const theme = at("table-theme");
@@ -89,7 +89,7 @@ export function attachTableAuthoring({workspace, receive, flush}) {
       project = workspace();
       build.textContent = "Update table";
       status.textContent = "Table ready. Save to keep it.";
-      if (result.previewTrusted) await window.studio.viewPublication();
+      if (result.previewTrusted) await viewBoard();
     });
   };
   return open;

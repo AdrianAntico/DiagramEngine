@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'none'; frame-src http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Unified Studio</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="studio.css">
@@ -29,7 +29,7 @@
       <button id="table-author" popovertarget="component-actions" popovertargetaction="hide">Create table</button>
       <button id="text-author" popovertarget="component-actions" popovertargetaction="hide">Create text</button>
     </div>
-    <button id="view-publication" disabled>View board</button>
+    <button id="view-publication" aria-pressed="false" disabled>View board</button>
     <button id="edit-publication" disabled>Edit board</button>
     <button id="board-more" popovertarget="board-actions">Board actions</button>
     <div id="board-actions" popover aria-label="Board actions">
@@ -64,6 +64,13 @@
     </div>
   </section>
   <section id="visual-pane" aria-label="Diagram canvas"><div id="diagram"></div></section>
+  <section id="board-pane" aria-labelledby="workspace-board-heading">
+    <div class="pane-header">
+      <h2 id="workspace-board-heading">Analytical board</h2>
+      <button type="button" id="back-to-diagram">Back to diagram</button>
+    </div>
+    <iframe id="workspace-board" title="Analytical board preview" sandbox="allow-scripts allow-same-origin"></iframe>
+  </section>
 </main>
 <dialog id="plot-settings" aria-labelledby="plot-heading">
   <form id="plot-form">

@@ -137,3 +137,10 @@ main[data-mode=reference] #code-pane { display:none; }
 }
 .workspace-actions [popover]:popover-open { display:grid; gap:4px; }
 .workspace-actions [popover] button { text-align:left; }
+
+#board-pane { display:none; min-width:0; min-height:0; background:var(--panel); }
+#workspace[data-mode=board] > :not(#board-pane) { display:none; }
+#workspace[data-mode=board] #board-pane { display:grid; grid-template-rows:auto minmax(0,1fr); }
+#board-pane .pane-header { justify-content:space-between; border-bottom:1px solid var(--border); }
+#workspace-board-heading { margin:0; font-size:15px; }
+#workspace-board { display:block; border:0; width:100%; height:100%; min-height:0; background:#fff; }

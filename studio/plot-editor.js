@@ -1,4 +1,4 @@
-export function attachPlotAuthoring({workspace, receive, flush, announce}) {
+export function attachPlotAuthoring({workspace, receive, viewBoard, flush, announce}) {
   const at = id => document.getElementById(id);
   const dialog = at("plot-settings"), fields = at("plot-fields");
   const family = at("plot-family"), theme = at("plot-theme"), title = at("plot-title");
@@ -192,7 +192,7 @@ export function attachPlotAuthoring({workspace, receive, flush, announce}) {
       at("plot-option").hidden = true;
       build.textContent = "Update chart";
       status.textContent = "Chart ready. Save to keep it.";
-      try { if (result.previewTrusted) await window.studio.viewPublication(); }
+      try { if (result.previewTrusted) await viewBoard(); }
       catch { announce("Chart is ready. Use View board to open the preview."); }
     });
   };

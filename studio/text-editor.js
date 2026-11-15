@@ -1,4 +1,4 @@
-export function attachTextAuthoring({workspace, receive, flush}) {
+export function attachTextAuthoring({workspace, receive, viewBoard, flush}) {
   const at = id => document.getElementById(id);
   const dialog = at("text-settings"), blocks = at("text-blocks"), title = at("text-title");
   const typography = [...at("text-typography").querySelectorAll("[data-text-type]")];
@@ -119,7 +119,7 @@ export function attachTextAuthoring({workspace, receive, flush}) {
       render();
       build.textContent = "Update text";
       status.textContent = "Text ready. Save to keep it.";
-      if (result.previewTrusted) await window.studio.viewPublication();
+      if (result.previewTrusted) await viewBoard();
     });
   };
   return open;
