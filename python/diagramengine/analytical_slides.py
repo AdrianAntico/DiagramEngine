@@ -1,6 +1,7 @@
 """Bounded native PowerPoint representations for composition panels."""
 from dataclasses import dataclass
 from pathlib import Path
+import json
 import math
 
 from . import Open, Save, _fail
@@ -119,16 +120,23 @@ def ExportCompositionSlides(composition, path, representations):
         _fail("Analytical slide output must be a .pptx file")
     representations = _representations(value, representations)
     pptx = _require_pptx()
-    from pptx.chart.data import CategoryChartData
-    from pptx.dml.color import RGBColor
-    from pptx.enum.chart import XL_CHART_TYPE
-    from pptx.util import Pt
-
     diagram = value["diagram"]
     with TemporaryDirectory() as work:
         original = Path(work) / "diagram.pptx"
         export_pptx(diagram, original)
         deck = pptx.Presentation(original)
+
+    _append_component_slides(deck, value, representations, deck.slides[0].slide_layout)
+    _atomic_save(deck, path)
+    Save(value, Path(path).with_suffix(".composition.json"))
+    return str(path)
+
+
+def _append_component_slides(deck, value, representations, layout):
+    from pptx.chart.data import CategoryChartData
+    from pptx.dml.color import RGBColor
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.util import Pt
 
     width, height = deck.slide_width, deck.slide_height
     if representations and (width < Pt(320) or height < Pt(220)):
@@ -137,7 +145,7 @@ def ExportCompositionSlides(composition, path, representations):
     content_width, content_height = width - margin * 2, height - top - margin
     for panel in value["components"]:
         rep, series = representations[panel["id"]]
-        slide = deck.slides.add_slide(deck.slides[0].slide_layout)
+        slide = deck.slides.add_slide(layout)
         slide.name = panel["id"]
         title = slide.shapes.add_textbox(margin, Pt(13), content_width, Pt(36))
         title.name = f"DE component title {panel['id']}"
@@ -179,6 +187,39 @@ def ExportCompositionSlides(composition, path, representations):
                 paragraph.font.size = Pt(rep.font_size)
                 paragraph.font.bold = rep.bold_first and i == 0
         shape.name = f"DE component {panel['id']}"
+
+
+def export_book_slides(pages, path):
+    """Assemble ordered analytical boards in one widescreen editable deck."""
+    from pptx.util import Pt
+    from .slides import AddToSlide, ExportParams, FrameParams
+
+    if Path(path).suffix.lower() != ".pptx" or not pages:
+        _fail("Choose a PowerPoint path and at least one board page")
+    deck = _require_pptx().Presentation()
+    deck.slide_width = 12192000
+    deck.slide_height = 6858000
+    frame = FrameParams(int(Pt(26)), int(Pt(65)), deck.slide_width - Pt(52), deck.slide_height - Pt(91))
+    layout = deck.slide_layouts[6]
+    archived = []
+    for page in pages:
+        slide = deck.slides.add_slide(layout)
+        slide.name = page["id"]
+        title = slide.shapes.add_textbox(Pt(26), Pt(14), frame.width, Pt(37))
+        title.text_frame.text = page["title"]
+        title.text_frame.paragraphs[0].font.size = Pt(23)
+        composition = page["composition"]
+        if composition is not None:
+            value = Open(composition)
+            if value["format"] != "DiagramEngineComposition":
+                _fail("Expected native analytical composition for board page")
+            representations = _representations(value, page["representations"])
+            AddToSlide(value["diagram"], slide, frame, ExportParams(title=False, sidecar=False))
+            _append_component_slides(deck, value, representations, layout)
+        else:
+            value = None
+        archived.append({"id": page["id"], "title": page["title"], "composition": value})
     _atomic_save(deck, path)
-    Save(value, Path(path).with_suffix(".composition.json"))
+    Path(path).with_suffix(".book.json").write_text(
+        json.dumps(archived, ensure_ascii=False, allow_nan=False, separators=(",", ":")) + "\n", encoding="utf-8")
     return str(path)

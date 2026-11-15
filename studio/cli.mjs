@@ -5,15 +5,15 @@ import {writeHandoff, adoptResult, readText} from "./handoff.mjs";
 import {exportBoardBook, exportPublicationFolder, readPublication} from "./analytical.mjs";
 import {readReference} from "./references.mjs";
 import {arrangeBoardPanel, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, organizeBoard, readPlotOptions} from "./plot-authoring.mjs";
-import {buildProject, exportPowerPoint, exportBoardPowerPoint, runPlotAuthoring} from "./runner.mjs";
+import {buildProject, exportPowerPoint, exportBoardPowerPoint, exportBoardBookPowerPoint, runPlotAuthoring} from "./runner.mjs";
 
 async function main() {
   const [command, location, arg, option, extra, ...remaining] = process.argv.slice(2);
   const authorBuild = { "plot-build": buildPlotPublication, "table-build": buildTablePublication };
-  if (!location || !["init", "inspect", "validate", "source", "reference", "context", "publication", "handoff", "adopt", "set-label", "build", "export", "export-board", "export-board-html", "export-board-book", "plot-data", "plot-build", "plot-inspect", "plot-option", "plot-export", "table-build", "table-inspect", "text-build", "text-inspect", "board-place", "board-page", "board-organize", "board-position", "component-export", "pack", "unpack"].includes(command)) {
+  if (!location || !["init", "inspect", "validate", "source", "reference", "context", "publication", "handoff", "adopt", "set-label", "build", "export", "export-board", "export-board-html", "export-board-book", "export-board-book-slides", "plot-data", "plot-build", "plot-inspect", "plot-option", "plot-export", "table-build", "table-inspect", "text-build", "text-inspect", "board-place", "board-page", "board-organize", "board-position", "component-export", "pack", "unpack"].includes(command)) {
     throw Error("Component commands: table-build|table-inspect|text-build|text-inspect|board-place|board-page|board-organize|board-position|component-export WORKSPACE [ARG]\n" +
       "Plot commands: plot-data|plot-build|plot-inspect|plot-option|plot-export WORKSPACE [ARG]\n" +
-      "Usage: studio init|inspect|validate|source|reference|context|publication|handoff|adopt|set-label|build|export|export-board|export-board-html|export-board-book|pack|unpack WORKSPACE [ARG]");
+      "Usage: studio init|inspect|validate|source|reference|context|publication|handoff|adopt|set-label|build|export|export-board|export-board-html|export-board-book|export-board-book-slides|pack|unpack WORKSPACE [ARG]");
   }
   const path = workspaceFile(location);
   if (command === "init") {
@@ -141,6 +141,9 @@ async function main() {
   } else if (command === "plot-export") {
     if (!arg || !option || extra) throw Error("Use plot-export WORKSPACE PANEL_ID NEW_DIRECTORY");
     await exportAuthoredComponent(publication, arg, resolve(option), false);
+  } else if (command === "export-board-book-slides") {
+    if (!arg || option || extra) throw Error("Use export-board-book-slides WORKSPACE OUTPUT_PPTX");
+    await exportBoardBookPowerPoint(boardPages(value), resolve(arg));
   } else if (command === "export-board-book") {
     if (!arg || option || extra) throw Error("Use export-board-book WORKSPACE NEW_DIRECTORY");
     console.log(await exportBoardBook(boardPages(value), value.title, resolve(arg)));

@@ -520,3 +520,28 @@ export async function exportBoardPowerPoint(publication, output, representationP
     }
   });
 }
+
+export async function exportBoardBookPowerPoint(pages, output) {
+  if (!pages.some(page => page.publication)) throw Error("Add content to a board page before exporting.");
+  await publishPowerPoint(output, [".book.json"], async (work, staged) => {
+    const pagesFile = join(work, "board-pages.json");
+    const native = [];
+    for (const {id, title, publication} of pages) {
+      try {
+        native.push({id, title, composition: publication ? parseData(nativePublication(publication).toString("utf8")) : null,
+          representations: publication ? parseData(await authoredSlideRepresentations(publication, runPlotAuthoring)) : []});
+      } catch (error) {
+        throw Error(title + ": " + error.message);
+      }
+    }
+    await writeFile(pagesFile, stringifyData(native));
+    const driver = "from diagramengine.analytical_slides import export_book_slides; from pathlib import Path; " +
+      "import json,sys; export_book_slides(json.loads(Path(sys.argv[1]).read_text(encoding='utf-8')),sys.argv[2])";
+    try {
+      await runInterpreter("python", ["-c", driver, pagesFile, staged],
+        {timeout: 60000, windowsHide: true, maxBuffer: 1048576});
+    } catch (error) {
+      throw Error((error.stderr || error.message).slice(-4000));
+    }
+  });
+}

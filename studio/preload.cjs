@@ -8,7 +8,7 @@ contextBridge.exposeInMainWorld("studio", {
   boardHistory: invoke("boardHistory"), changeBoardPage: invoke("changeBoardPage"), organizeBoard: invoke("organizeBoard"), boardPanelGeometry: invoke("boardPanelGeometry"), placeBoardPanel: invoke("placeBoardPanel"),
   references: invoke("references"), referenceContext: invoke("referenceContext"), removeReference: invoke("removeReference"),
   textPanelParagraph: invoke("textPanelParagraph"), tablePanelColumns: invoke("tablePanelColumns"),
-  updatePublication: invoke("updatePublication"), importPublication: invoke("importPublication"), viewPublication: invoke("viewPublication"), boardMounted: invoke("boardMounted"), onBoardClosed: on("boardClosed"), exportPublication: invoke("exportPublication"), exportBoardHTML: invoke("exportBoardHTML"), exportBoardBookHTML: invoke("exportBoardBookHTML"),
+  updatePublication: invoke("updatePublication"), importPublication: invoke("importPublication"), viewPublication: invoke("viewPublication"), boardMounted: invoke("boardMounted"), onBoardClosed: on("boardClosed"), exportPublication: invoke("exportPublication"), exportBoardHTML: invoke("exportBoardHTML"), exportBoardBookHTML: invoke("exportBoardBookHTML"), exportBoardBookSlides: invoke("exportBoardBookSlides"),
   handoff: invoke("handoff"), adopt: invoke("adopt"),
   state: invoke("state"), recent: invoke("recent"), openRecent: invoke("openRecent"),
   new: invoke("new"), open: invoke("open"), close: invoke("close"), save: invoke("save"), saveAs: invoke("saveAs"),

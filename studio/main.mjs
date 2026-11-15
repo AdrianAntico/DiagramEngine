@@ -10,7 +10,7 @@ import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs
 import {exportBoardBook, exportPublicationFolder, nativePublication, readPublication, servePublication} from "./analytical.mjs";
 import {arrangeBoardPanel, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, isAuthoredComponent, organizeBoard, readAuthoredSource, readPlotOptions} from "./plot-authoring.mjs";
 import {readReference} from "./references.mjs";
-import {buildProject, requireBuildSource, exportPowerPoint, exportBoardPowerPoint, tablePanelColumns, textPanelParagraph, updateBoardPanel, runPlotAuthoring} from "./runner.mjs";
+import {buildProject, requireBuildSource, exportPowerPoint, exportBoardPowerPoint, exportBoardBookPowerPoint, tablePanelColumns, textPanelParagraph, updateBoardPanel, runPlotAuthoring} from "./runner.mjs";
 
 const directory = dirname(fileURLToPath(import.meta.url));
 let window, file, current, subscription, timer, ready = false, changed = false, closing = false;
@@ -445,6 +445,14 @@ app.whenReady().then(async () => {
       }
     }
     return {reopen: false, state};
+  });
+  request("exportBoardBookSlides", async () => {
+    const pages = projectBoardPages(current.value);
+    const answer = await dialog.showSaveDialog(window, {defaultPath: "board-book.pptx",
+      filters: [{name: "Editable PowerPoint", extensions: ["pptx"]}]});
+    if (answer.canceled) return false;
+    await exportBoardBookPowerPoint(pages, answer.filePath);
+    return true;
   });
   request("exportBoardBookHTML", async () => {
     const value = current.value;

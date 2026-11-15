@@ -144,7 +144,7 @@ async function receive(state) {
     byId("workspace-board").hidden = !p.publication;
     for (const id of ["export-publication", "export-board-html"])
       byId(id).disabled = !p.publication;
-    byId("export-board-book").disabled = !boardPages.some(page => page.components);
+    byId("export-board-book").disabled = byId("export-board-book-slides").disabled = !boardPages.some(page => page.components);
     byId("view-publication").disabled = !p.publication && boardPages.length <= 1;
     byId("edit-publication").disabled = !boardPanels.length;
     byId("board-undo").disabled = !state.boardUndo;
@@ -396,6 +396,11 @@ window.addEventListener("message", event => {
     geometryInputs.x.focus();
   }
 });
+byId("export-board-book-slides").onclick = async () => {
+  try {
+    if (await window.studio.exportBoardBookSlides()) status("Editable board book slides exported.");
+  } catch (error) { diagnostic(error); }
+};
 byId("export-board-book").onclick = async () => {
   try {
     const file = await window.studio.exportBoardBookHTML();
@@ -655,10 +660,11 @@ function openBoardSettings(id) {
 }
 const pageDialog = byId("board-page-dialog"), pageForm = byId("board-page-form");
 const pageName = byId("board-page-name"), pageProblem = byId("board-page-problem");
-let pageAction, pageBusy = false;
+let pageAction, pageEditSnapshot, pageBusy = false;
 function editPage(action) {
   const index = boardPages.findIndex(page => page.id === boardPage);
   pageAction = action;
+  pageEditSnapshot = {expected: token, key: boardKey};
   pageName.value = action === "add" ? "Board " + (boardPages.length + 1) : boardPages[index].title;
   byId("board-page-title").textContent = action === "add" ? "Add board page" : "Page settings";
   byId("board-page-order").hidden = action === "add";
@@ -675,7 +681,7 @@ async function changePage(action, value) {
   pageBusy = true;
   pageForm.inert = true;
   try {
-    const expected = token, key = boardKey;
+    const {expected, key} = pageDialog.open ? pageEditSnapshot : {expected: token, key: boardKey};
     await pending;
     const state = await window.studio.changeBoardPage(action, value, expected, key);
     if (state) {

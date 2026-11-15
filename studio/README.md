@@ -267,6 +267,16 @@ missing values, unsupported chart families, and text blocks such as equations.
 Imported boards still take a supplied representations file. At the CLI, you can
 also pass that file explicitly for a Studio-authored board.
 
+**Export all pages as slides** writes one widescreen deck and a `.book.json`
+companion. Each page starts with its title and editable diagram, followed by its
+supported native component slides. Empty pages get a title slide. If any panel
+has no supported editable representation, Studio leaves both destination files
+uncreated and names the page and component. For a whole book, the populated
+pages must be Studio-authored. Export an imported page individually with its
+explicit editable representations.
+
+`studio-cli export-board-book-slides WORKSPACE OUTPUT_PPTX` uses the same path.
+
 ## Workspace and agent CLI
 
 `studio.json` contains the project version and revision, source text and language, the last native source build, and ordered visual operations. Native IDs keep their string or numeric type. Visual operations carry old and new values, allowing replay and conflict detection without rewriting handwritten source. A `.destudio` file contains the same data-only project. It can be opened directly, packed, or unpacked. It does not copy external inputs or dependencies.
