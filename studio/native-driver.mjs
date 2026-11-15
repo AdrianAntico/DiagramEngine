@@ -449,7 +449,13 @@ def main():
     else:
         options = json.loads((root / "options.json").read_text(encoding="utf-8"))
         history = options["operations"]
-        title = title_edit_before(model, options.get("operation"))
+        operation = options.get("operation")
+        title = title_edit_before(model, operation)
+        table_digest = (engine.Inspect(model)["values_digest"] if KIND == "table" and MODE == "edit" and
+                        type(operation) is dict and operation.get("path") in (
+                            ["ColumnStyleParams", "digits"], ["ColumnStyleParams", "percent"],
+                            ["ColumnStyleParams", "scientific"], ["ColumnStyleParams", "grouping"],
+                            ["ColumnStyleParams", "currency"]) else None)
         model = edit(model, options["operation"], history) if MODE == "edit" else replay(model, history)
         if R_PLOT:
             model = run_r("export")
@@ -461,6 +467,8 @@ def main():
         result = {"engine": ENGINE[KIND], "operations": history, "fields": fields(model)}
         if title and equal(title[0], engine.PlotOption(model)):
             result["titleEdit"] = title[1]
+        if table_digest is not None and engine.Inspect(model)["values_digest"] == table_digest:
+            result["tableDisplayEdit"] = True
     (root / "result.json").write_text(json.dumps(result, ensure_ascii=True, allow_nan=False), encoding="utf-8")
 
 

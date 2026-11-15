@@ -10,6 +10,8 @@ The inspector exposes named axes and series, plus a chart’s single retained le
 
 Single, source-authored Python PlotEngine charts can keep the current frame and chart instance when editing an existing plain title or caption. Studio compares the retained owner configuration, then requires the native finished receipt and title readback. Edits outside this boundary use the normal panel refresh. Use Native null when a present field explicitly accepts it.
 
+Supported numeric-format edits on source-authored table columns retain the TableEngine grid when the new export has the same native values, columns, and interaction configuration. TableEngine keeps the filter, search, and selected row while it applies the new display values. Column definitions and source changes continue through the native panel refresh.
+
 ## Examples
 
 ~~~python

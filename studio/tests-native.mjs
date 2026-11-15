@@ -55,7 +55,9 @@ test("Retained owner source, validated edits, replay, and refusal in both langua
       const oldCompanions = new Map(board.manifest.artifacts.map((item, index) => [item.path, board.assets[index]]));
       const edit = {mode: "edit", id, receipt: before.receipt, change};
       started = performance.now();
-      board = (await apply(board, edit)).publication;
+      const edited = await apply(board, edit);
+      if (kind === "table") assert.equal(edited.tableDisplayEdit, true);
+      board = edited.publication;
       const editMs = performance.now() - started;
       let after = await inspect(board, id);
       assert.equal(after.operations.length, 1);

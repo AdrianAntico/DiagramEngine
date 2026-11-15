@@ -563,6 +563,7 @@ function nativeFieldInput() {
   const input = document.createElement(field?.multiline ? "textarea" :
     field?.choices.length && !types.length || single === "bool" ? "select" : "input");
   input.id = "native-value";
+  input.setAttribute("aria-label", "Value");
   if (input instanceof HTMLTextAreaElement) {
     input.rows = 5;
     input.dataset.string = "true";

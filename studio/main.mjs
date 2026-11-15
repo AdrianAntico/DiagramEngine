@@ -11,6 +11,7 @@ import {exportBoardBook, exportPublicationFolder, nativePublication, readPublica
 import {alignBoardPanels, arrangeBoardPanel, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, isAuthoredComponent, layoutBoard, organizeBoard, readAuthoredSource, readPlotOptions} from "./plot-authoring.mjs";
 import {readReference} from "./references.mjs";
 import {patchMountedPlotTitle} from "./retained-plot.mjs";
+import {patchMountedTableDisplay} from "./retained-table.mjs";
 import {applyNativeComponent, exportNativeComponent, inspectNativeComponent, isNativeComponent, readComponentSource} from "./native-authoring.mjs";
 import {buildProject, requireBuildSource, exportPowerPoint, exportBoardPowerPoint, exportBoardBookPowerPoint, tablePanelColumns, textPanelParagraph, updateBoardPanel, runPlotAuthoring} from "./runner.mjs";
 
@@ -684,8 +685,14 @@ app.whenReady().then(async () => {
           analyticalServer.replacePanel(next.publication, next.id, {refresh: false});
           return {id: next.id, state: response(), previewTrusted: true};
         }
+        const panel = next.publication.manifest.components.find(item => item.id === next.id);
+        if (next.tableDisplayEdit) {
+          const source = analyticalServer.replacePanel(next.publication, next.id, {refresh: false});
+          if (await patchMountedTableDisplay(analyticalView, panel, source).catch(() => false))
+            return {id: next.id, state: response(), previewTrusted: true};
+        }
         const args = JSON.stringify([next.id, {
-          title: next.publication.manifest.components.find(item => item.id === next.id).title, source: analyticalServer.replacePanel(next.publication, next.id),
+          title: panel.title, source: analyticalServer.replacePanel(next.publication, next.id),
         }]);
         await analyticalView.executeJavaScript(
           "document.querySelector('[data-de-composition]').diagramComposition.UpdateComponent(..." + args + ")");

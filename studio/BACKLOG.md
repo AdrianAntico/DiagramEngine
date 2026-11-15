@@ -30,7 +30,7 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - Supported board books now export one editable PowerPoint with a page-ordered native companion. A six-slide witness was opened, edited, saved, and reopened through python-pptx. Unsupported equations refused before creating either output.
 - Native page layouts now apply stack, columns, or lead-and-support placement to existing anchors. Hidden Electron verified the lead layout and all three retained frame documents. The observed action took 5.06 s.
 - The table inspector now uses owner numeric formatting for percentage, scientific notation, and digit grouping.
-- Next broaden native column grouping and rich-text authoring, and qualify freehand placement without compromising the sandbox. Keep Microsoft PowerPoint desktop, clean-machine packaging, and direct accessibility work distinct from the bounded local witnesses.
+- Next broaden native column grouping and rich-text authoring. Keep Microsoft PowerPoint desktop, clean-machine packaging, and direct accessibility work distinct from the bounded local witnesses.
 - Qualify native multi-panel interaction and exports. Preserve linked selection on imported boards and require explicit observation bindings for new links.
 - Verify diagnostics and rendered output on a clean Windows environment and through direct assistive technology and Microsoft PowerPoint when an appropriate test machine is available.
 - Full parity, in-workspace authoring for every chart family, independent competitive measurements, and the existing desktop qualification gaps remain open.
@@ -51,6 +51,7 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 - Plain title or caption edits in eligible single-view Python charts now use the installed PlotEngine browser update contract. Hidden Electron preserved the chart instance, a hidden legend series, both active zoom ranges, exact supplied values, and all neighboring frames. The saved title reopened. Other edits continue through the affected-panel refresh.
 
+- Eligible source-authored table numeric formats now update the mounted TableEngine grid. Hidden Electron kept the filter, search, selected row and neighboring frame documents while the native cell changed from 1 to 100%. The archive reopened with unchanged signed zero, adjacent binary64 value and values digest.
 - Follow with richer collection editors, more PlotEngine target types, more native TextEngine structural edits, and supported owner-state restoration through panel rebuilds. Keep graph/source, board selection and native owner transient state distinct.
 - Under the workstation policy, continue bounded headless checks. Actual screen-reader and desktop Office qualification remain open.
 
