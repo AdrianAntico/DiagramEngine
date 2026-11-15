@@ -1,11 +1,13 @@
 import {lstat, mkdir, mkdtemp, rename, rm, writeFile} from "node:fs/promises";
 import {dirname, join, resolve} from "node:path";
 import {readBoundedFile} from "./read-file.mjs";
-import {check, parseData, stringifyData, effective, rebuilt, token} from "./project.mjs";
+import {activePublication, boardPages, check, parseData, stringifyData, effective, rebuilt, token} from "./project.mjs";
 
 function handoffToken(value) {
-  const {publication, ...project} = value;
-  return token(stringifyData({...project, publication: publication?.manifest ?? null}));
+  const {publication, boardPages: pages, ...project} = value;
+  const boards = pages ? {boardPages: pages.map(({id, title, publication}) =>
+    ({id, title, publication: publication?.manifest ?? null}))} : {publication: publication?.manifest ?? null};
+  return token(stringifyData({...project, ...boards}));
 }
 
 export async function writeHandoff(value, directory) {
@@ -32,12 +34,16 @@ export async function writeHandoff(value, directory) {
     await writeFile(join(staged, current), stringifyData(effective(value), 2), {flag: "wx"});
     const base = value.operations.length ? "base.diagram.json" : null;
     if (base) await writeFile(join(staged, base), stringifyData(value.base, 2), {flag: "wx"});
-    const board = value.publication?.manifest;
+    const board = activePublication(value)?.manifest;
     if (board)
       await writeFile(join(staged, "board-manifest.json"), stringifyData(board, 2), {flag: "wx"});
+    const pageManifest = value.boardPages ? "board-pages.json" : null;
+    if (pageManifest) await writeFile(join(staged, pageManifest),
+      stringifyData(boardPages(value).map(({id, title, publication}) =>
+        ({id, title, publication: publication?.manifest ?? null})), 2), {flag: "wx"});
     await writeFile(join(staged, "request.json"), stringifyData({
       title: value.title, revision: value.revision, projectToken: handoffToken(value),
-      context: value.context, references, current, ...(base && {base}), ...(board && {board: "board-manifest.json"}),
+      context: value.context, references, current, ...(base && {base}), ...(board && {board: "board-manifest.json"}), ...(pageManifest && {boardPages: pageManifest}),
     }, 2), {flag: "wx"});
     await writeFile(join(staged, "AGENTS.md"), [
       "# Reconstruct an editable DiagramEngine diagram",

@@ -224,6 +224,20 @@ The CLI offers `board-position WORKSPACE PANEL_ID` and
 `board-place WORKSPACE PANEL_ID GEOMETRY_JSON`. Supply `x`, `y`, `width`, and
 `height`. Save after using the visual placement controls.
 
+### Work across board pages
+
+Choose **Board actions** → **Add board page**, name the page, then use **Add to
+board** to populate it. The **Page** chooser switches among the native boards
+inside the same project. **Page settings** renames, reorders, or removes the
+current page. Board Undo and Redo include page edits. Save keeps each page's
+layout, panel IDs, and owner files, along with the active page. Page changes
+remount the reader for the chosen page.
+
+`studio-cli board-page WORKSPACE add|select|rename|earlier|later|remove [VALUE]`
+provides the same page operations. Supply the new name for `add` or `rename` and
+the page ID for `select`. Other component and export commands address the active
+page. Use `studio-cli inspect WORKSPACE` to see the page IDs.
+
 ### Publish an interactive HTML board
 
 Choose **Board actions** → **Export interactive HTML**. Studio writes the exact
@@ -233,8 +247,14 @@ the complete folder from a trusted HTTP origin and open
 `composition-reader.html`. Owner panels use same-origin iframe access, so the
 HTML needs an HTTP host. Keep the files together.
 
-The corresponding CLI command is
-`studio-cli export-board-html WORKSPACE NEW_DIRECTORY`.
+Use **Export all pages as HTML** to create one folder with a page navigator.
+Serve the whole folder and open `index.html`. Each populated page keeps its own
+HTML, native composition, and verified receipt. Use the Studio project archive
+to reopen all pages for editing.
+
+The corresponding CLI commands are
+`studio-cli export-board-html WORKSPACE NEW_DIRECTORY` for one page and
+`studio-cli export-board-book WORKSPACE NEW_DIRECTORY` for all pages.
 
 ### Editable PowerPoint from Studio-authored components
 

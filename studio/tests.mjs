@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {mkdtemp, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {project, save, load, effective, makeOperations, rebuilt, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check} from "./dist/project.mjs";
+import {changeBoardPages, activePublication, activeBoardId, withPublication, project, save, load, effective, makeOperations, rebuilt, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check} from "./dist/project.mjs";
 
 test("Visual changes replay on a fresh source build without replacing source", () => {
   const base = project();
@@ -237,6 +237,26 @@ test("Analytical publication persists verified artifacts and refuses tampered fi
     assert.deepEqual(await readPublication(exportReceipt), publication);
     assert.throws(() => execFileSync(process.execPath, args, {stdio: "pipe"}), /EEXIST/);
     assert.deepEqual(await readPublication(exportReceipt), publication);
+    const book = changeBoardPages(value, "add", "Second page");
+    assert.equal(activePublication(book), null);
+    assert.equal(Object.hasOwn(book, "publication"), false);
+    const bookPath = join(folder, "book.json");
+    await save(bookPath, withPublication(book, publication));
+    const reopened = (await load(bookPath)).value;
+    assert.deepEqual(activePublication(reopened), publication);
+    assert.deepEqual(activePublication(changeBoardPages(reopened, "select", "main")), publication);
+    assert.equal(activeBoardId(changeBoardPages(reopened, "remove")), "main");
+    assert.deepEqual(reopened.boardPages.map(page => page.title), ["Board 1", "Second page"]);
+    const bookFolder = join(folder, "book-workspace");
+    await save(workspaceFile(bookFolder), changeBoardPages(reopened, "rename", "<second page>"));
+    const bookExport = join(folder, "exported-book");
+    const bookEntry = execFileSync(process.execPath, [cli, "export-board-book", bookFolder, bookExport],
+      {encoding:"utf8"}).trim();
+    assert.equal(bookEntry, join(bookExport, "index.html"));
+    const {readFile} = await import("node:fs/promises");
+    assert.match(await readFile(bookEntry, "utf8"), /&lt;second page&gt;/);
+    assert.deepEqual(await readPublication(join(bookExport, "page-1", "studio-board.json")), publication);
+    assert.deepEqual(await readPublication(join(bookExport, "page-2", "studio-board.json")), publication);
     await writeFile(join(folder, "composition-native.json"), "[" + " ".repeat(Buffer.byteLength(native) - 2) + "]");
     await assert.rejects(readPublication(handoff), /artifact differs/);
     served = await servePublication(value.publication);

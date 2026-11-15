@@ -3,7 +3,7 @@ import {createServer} from "node:http";
 import {isDeepStrictEqual} from "node:util";
 import {mkdir, realpath, rm, writeFile} from "node:fs/promises";
 import {readBoundedFile} from "./read-file.mjs";
-import {dirname, extname, join, resolve} from "node:path";
+import {basename, dirname, extname, join, resolve} from "node:path";
 
 const limit = 32 * 1024 * 1024;
 const relativeFile = /^(?:[A-Za-z0-9_-]+(?:[.][A-Za-z0-9_-]+)*\/)*[A-Za-z0-9_-]+(?:[.][A-Za-z0-9_-]+)*$/;
@@ -138,6 +138,47 @@ export async function exportPublicationFolder(publication, output) {
     return join(output, receipt);
   } catch (error) {
     await rm(output, {recursive: true, force: true});
+    throw error;
+  }
+}
+
+export async function exportBoardBook(pages, title, output) {
+  ensure(pages.some(page => page.publication), "Add content to a board page before exporting.");
+  const escape = text => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  await mkdir(output);
+  try {
+    const links = [];
+    const receipts = [];
+    for (const [index, {id, title: label, publication}] of pages.entries()) {
+      if (!publication) {
+        links.push(`<li>${escape(label)} <small>Empty page</small></li>`);
+        receipts.push({id, title: label, receipt: null});
+        continue;
+      }
+      const folder = "page-" + (index + 1);
+      const receipt = await exportPublicationFolder(publication, join(output, folder));
+      links.push(`<li><a href="${folder}/composition-reader.html" target="board-page">${escape(label)}</a></li>`);
+      receipts.push({id, title: label, receipt: folder + "/" + basename(receipt)});
+    }
+    const initial = receipts.find(page => page.receipt).receipt.split("/")[0] + "/composition-reader.html";
+    const index = join(output, "index.html");
+    await writeFile(index, `<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escape(title)}</title><style>
+body{margin:0;display:grid;grid-template-rows:auto minmax(0,1fr);min-height:100dvh;
+background:#f4f8fb;color:#183442;font:16px system-ui}
+header{padding:14px 20px;border-bottom:1px solid #b4c8dc;background:#fff}
+h1{margin:0;font-size:1.3rem}ul{margin:9px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:12px;list-style:none}
+a{color:#075e65}a:focus-visible{outline:2px solid #087f8c;outline-offset:3px}
+small{color:#506a78}iframe{display:block;width:100%;height:100%;min-height:65dvh;border:0}
+</style><header><h1>${escape(title)}</h1><nav aria-label="Board pages"><ul>${links.join("")}</ul></nav></header>
+<iframe name="board-page" title="Analytical board page" src="${initial}"></iframe></html>`,
+      {flag:"wx"});
+    await writeFile(join(output, "studio-book.json"), JSON.stringify({title, pages: receipts}, null, 2) + "\n",
+      {flag:"wx"});
+    return index;
+  } catch (error) {
+    await rm(output, {recursive:true, force:true});
     throw error;
   }
 }

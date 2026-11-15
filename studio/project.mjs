@@ -111,20 +111,99 @@ export function project(title = "Untitled project", template = "simple-flow") {
   return check({format, version: 1, revision: randomUUID(), title, language: "python", source: "", base, operations: [], references: [], context: "", publication: null});
 }
 
+export const activeBoardId = value => value.activeBoard ?? "main";
+export const boardPages = value => value.boardPages ?? [{id: "main", title: "Board 1", publication: value.publication}];
+export const activePublication = value => boardPages(value).find(page => page.id === activeBoardId(value))?.publication ?? null;
+export const boardSnapshot = value => value.boardPages
+  ? {boardPages: value.boardPages, activeBoard: value.activeBoard} : {publication: value.publication};
+export const boardPageIndex = value => boardPages(value).map(({id, title, publication}) =>
+  ({id, title, components: publication?.manifest.components.length ?? 0}));
+
+export function withBoardSnapshot(value, board) {
+  const {boardPages, activeBoard, publication, ...rest} = value;
+  return {...rest, ...board};
+}
+
+export function withPublication(value, publication) {
+  if (!value.boardPages) return {...value, publication};
+  return {...value, boardPages: value.boardPages.map(page =>
+    page.id === value.activeBoard ? {...page, publication} : page)};
+}
+
+export function changeBoardPages(value, action, input) {
+  const pages = [...boardPages(value)];
+  let active = activeBoardId(value);
+  const index = pages.findIndex(page => page.id === active);
+  const title = () => {
+    ensure(typeof input === "string" && input.trim().length > 0 && input.length <= 100,
+      "Enter a page name of up to 100 characters.");
+    return input.trim();
+  };
+  switch (action) {
+    case "add":
+      ensure(pages.length < 12, "Use up to 12 board pages in a project.");
+      active = randomUUID();
+      pages.splice(index + 1, 0, {id: active, title: title(), publication: null});
+      break;
+    case "select":
+      ensure(pages.some(page => page.id === input), "Unknown board page.");
+      return active === input ? value : {...value, activeBoard: input};
+    case "rename":
+      pages[index] = {...pages[index], title: title()};
+      break;
+    case "earlier":
+    case "later": {
+      const neighbor = index + (action === "earlier" ? -1 : 1);
+      ensure(pages[neighbor], "This page is already at the end of that direction.");
+      [pages[index], pages[neighbor]] = [pages[neighbor], pages[index]];
+      break;
+    }
+    case "remove":
+      ensure(pages.length > 1, "A project needs at least one board page.");
+      pages.splice(index, 1);
+      active = pages[Math.min(index, pages.length - 1)].id;
+      break;
+    default: throw Error("Unknown board page operation.");
+  }
+  return withBoardSnapshot(value, {boardPages: pages, activeBoard: active});
+}
+
+function checkBoard(value) {
+  if (!own(value, "boardPages")) {
+    if (value.publication !== null) checkPublication(value.publication);
+    return;
+  }
+  ensure(Array.isArray(value.boardPages) && value.boardPages.length > 0 && value.boardPages.length <= 12,
+    "Invalid Studio board pages.");
+  const used = new Set();
+  for (const page of value.boardPages) {
+    ensure(object(page) && Object.keys(page).length === 3 &&
+      typeof page.id === "string" && /^(?:main|[0-9a-f-]{36})$/.test(page.id) && !used.has(page.id) &&
+      typeof page.title === "string" && page.title.trim().length > 0 && page.title.length <= 100 &&
+      own(page, "publication"), "Invalid Studio board page.");
+    used.add(page.id);
+    if (page.publication !== null) checkPublication(page.publication);
+  }
+  ensure(used.has(value.activeBoard), "Invalid active board page.");
+}
+
 export function check(value) {
   if (object(value) && value.format === format && value.version === 1 &&
       !own(value, "references") && !own(value, "context"))
     value = {...value, references: [], context: ""};
-  if (object(value) && value.format === format && value.version === 1 && !own(value, "publication"))
+  if (object(value) && value.format === format && value.version === 1 &&
+      !own(value, "publication") && !own(value, "boardPages"))
     value = {...value, publication: null};
-  ensure(object(value) && Object.keys(value).length === header.length && header.every(k => own(value, k)) &&
+  const fields = object(value) && own(value, "boardPages")
+    ? [...header.filter(k => k !== "publication"), "boardPages", "activeBoard"] : header;
+  ensure(object(value) && Object.keys(value).length === fields.length && fields.every(k => own(value, k)) &&
     value.format === format && value.version === 1 && typeof value.title === "string" &&
     typeof value.revision === "string" && /^[0-9a-f-]{36}$/.test(value.revision) &&
     Array.isArray(value.operations), "Invalid Studio project");
   checkSource(value.language, value.source);
   ensure(value.operations.length <= 100000, "Studio project exceeds limits");
   checkReferences(value.references);
-  if (value.publication !== null) checkPublication(value.publication);
+  checkBoard(value);
   ensure(typeof value.context === "string" && value.context.length <= 100000, "Invalid reconstruction context");
   applyOperations(value.base, value.operations);
   return value;

@@ -5,9 +5,9 @@ import {createHash, randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {watch} from "node:fs";
 import {readFile, mkdir, rename, unlink} from "node:fs/promises";
-import {project, load, save, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
+import {activeBoardId, activePublication, boardPageIndex, boardPages as projectBoardPages, boardSnapshot, changeBoardPages, withBoardSnapshot, withPublication, project, load, save, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
-import {exportPublicationFolder, nativePublication, readPublication, servePublication} from "./analytical.mjs";
+import {exportBoardBook, exportPublicationFolder, nativePublication, readPublication, servePublication} from "./analytical.mjs";
 import {arrangeBoardPanel, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, isAuthoredComponent, organizeBoard, readAuthoredSource, readPlotOptions} from "./plot-authoring.mjs";
 import {readReference} from "./references.mjs";
 import {buildProject, requireBuildSource, exportPowerPoint, exportBoardPowerPoint, tablePanelColumns, textPanelParagraph, updateBoardPanel, runPlotAuthoring} from "./runner.mjs";
@@ -49,7 +49,18 @@ const recent = async () => {
   const paths = await readFile(recentPath(), "utf8").then(JSON.parse).catch(() => []);
   return Array.isArray(paths) ? paths.filter(path => typeof path === "string" && path).slice(0, 8) : [];
 };
-const response = () => ({file, token: current.token, project: stringifyData({...current.value, publication: current.value.publication?.manifest ?? null}), diagram: stringifyData(effective(current.value)), dirty: changed, boardUndo: boardCursor > 0, boardRedo: boardCursor < boardHistory.length});
+const guardedBoard = value => value.boardPages
+  ? JSON.stringify([activeBoardId(value), activePublication(value)?.manifest.artifacts ?? null])
+  : boardIdentity(activePublication(value));
+function response() {
+  const {boardPages, activeBoard, publication, ...summary} = current.value;
+  return {file, token: current.token,
+    project: stringifyData({...summary, publication: activePublication(current.value)?.manifest ?? null}),
+    diagram: stringifyData(effective(current.value)), dirty: changed,
+    boardKey: guardedBoard(current.value), boardPage: activeBoardId(current.value),
+    boardPages: boardPageIndex(current.value),
+    boardUndo: boardCursor > 0, boardRedo: boardCursor < boardHistory.length};
+}
 function emit() { window.webContents.send("studio:project", response()); }
 async function checkpoint(value = current.value) {
   await mkdir(dirname(recoveryPath()), {recursive: true});
@@ -64,25 +75,33 @@ async function retainEdit(value) {
   changed = true;
   return true;
 }
-async function retainBoard(publication) {
-  const previous = current.value.publication;
-  await retainEdit({...current.value, publication});
+const boardBytes = board => board.boardPages
+  ? board.boardPages.reduce((sum, page) => sum + publicationBytes(page.publication), 0)
+  : publicationBytes(board.publication);
+const contentIdentity = board => board.boardPages ?? board.publication;
+async function retainBoardEdit(value) {
+  const previous = boardSnapshot(current.value);
+  const next = boardSnapshot(value);
+  await retainEdit(value);
   boardHistory.splice(boardCursor);
-  boardHistory.push({previous, publication});
+  boardHistory.push({previous, next});
   boardCursor++;
   const limit = 64 * 1024 * 1024;
   while (boardHistory.length > 1 && (boardHistory.length > 8 ||
-         boardHistory.reduce((sum, entry) => sum + publicationBytes(entry.previous),
-                             publicationBytes(publication)) > limit)) {
+         boardHistory.reduce((sum, entry) => sum + boardBytes(entry.previous), boardBytes(next)) > limit)) {
     boardHistory.shift();
     boardCursor--;
   }
 }
+const retainBoard = publication => retainBoardEdit(withPublication(current.value, publication));
 function retainPublication(loaded) {
-  const publication = current.value.publication;
-  if (isDeepStrictEqual(loaded.value.publication?.manifest, publication?.manifest))
-    loaded.value.publication = publication;
-  else { analyticalView?.close(); resetBoardHistory(); }
+  const publication = activePublication(current.value);
+  if (isDeepStrictEqual(boardSnapshot(loaded.value), boardSnapshot(current.value))) {
+    loaded.value = withBoardSnapshot(loaded.value, boardSnapshot(current.value));
+  } else {
+    if (!isDeepStrictEqual(activePublication(loaded.value)?.manifest, publication?.manifest)) analyticalView?.close();
+    resetBoardHistory();
+  }
 }
 async function assign(path, loaded, {restore = false, broadcast = true} = {}) {
   if (broadcast) {
@@ -318,25 +337,25 @@ app.whenReady().then(async () => {
     emit();
   });
   request("textPanelParagraph", async (id, expected, expectedBoard) => {
-    const publication = current.value.publication;
-    if (expected !== current.token || boardIdentity(publication) !== expectedBoard)
+    const publication = activePublication(current.value);
+    if (expected !== current.token || guardedBoard(current.value) !== expectedBoard)
       throw Error("The board changed before reading the paragraph.");
-    if (!trustedBoards.has(expectedBoard)) return null;
+    if (!trustedBoards.has(boardIdentity(publication))) return null;
     return textPanelParagraph(publication, id);
   });
   request("boardPanelGeometry", (id, expected, expectedBoard) => {
-    if (expected !== current.token || boardIdentity(current.value.publication) !== expectedBoard)
+    if (expected !== current.token || guardedBoard(current.value) !== expectedBoard)
       throw Error("The project or board changed before reading placement.");
-    return boardPanelGeometry(current.value.publication, id);
+    return boardPanelGeometry(activePublication(current.value), id);
   });
   request("placeBoardPanel", async (id, geometry, expected, expectedBoard) => {
-    const publication = current.value.publication;
-    if (expected !== current.token || boardIdentity(publication) !== expectedBoard)
+    const publication = activePublication(current.value);
+    if (expected !== current.token || guardedBoard(current.value) !== expectedBoard)
       throw Error("The project or board changed before applying placement.");
     if (isDeepStrictEqual(geometry, boardPanelGeometry(publication, id))) return {unchanged: true};
     const next = await arrangeBoardPanel(publication, id, geometry, runPlotAuthoring);
     await retainBoard(next.publication);
-    if (trustedBoards.has(expectedBoard)) trustedBoards.add(boardIdentity(next.publication));
+    if (trustedBoards.has(boardIdentity(publication))) trustedBoards.add(boardIdentity(next.publication));
     const viewer = analyticalView;
     if (viewer) {
       try {
@@ -357,12 +376,12 @@ app.whenReady().then(async () => {
   });
   request("tablePanelColumns", async (id, expected) => {
     if (expected !== current.token) throw Error("Project changed before reading table columns.");
-    return tablePanelColumns(current.value.publication, id);
+    return tablePanelColumns(activePublication(current.value), id);
   });
   request("updatePublication", async (id, title, height, ownerEdit, expected, expectedBoard) => {
     if (expected !== current.token) throw Error("Project changed before editing the board");
-    const publication = current.value.publication;
-    if (boardIdentity(publication) !== expectedBoard)
+    const publication = activePublication(current.value);
+    if (guardedBoard(current.value) !== expectedBoard)
       throw Error("The board changed before applying the edit. Reopen Edit board.");
     const panel = publication?.manifest.components.find(item => item.id === id);
     if (!panel ||
@@ -427,8 +446,16 @@ app.whenReady().then(async () => {
     }
     return {reopen: false, state};
   });
+  request("exportBoardBookHTML", async () => {
+    const value = current.value;
+    const answer = await dialog.showOpenDialog(window, {
+      title: "Choose where to export the board pages", properties: ["openDirectory"],
+    });
+    if (answer.canceled) return null;
+    return exportBoardBook(projectBoardPages(value), value.title, join(answer.filePaths[0], "studio-book-" + randomUUID()));
+  });
   request("exportBoardHTML", async () => {
-    const publication = current.value.publication;
+    const publication = activePublication(current.value);
     if (!publication) throw Error("Create or import an analytical board first.");
     const answer = await dialog.showOpenDialog(window, {
       title: "Choose where to export the analytical board", properties: ["openDirectory"],
@@ -437,7 +464,7 @@ app.whenReady().then(async () => {
     return exportPublicationFolder(publication, join(answer.filePaths[0], "studio-board-" + randomUUID()));
   });
   request("exportPublication", async () => {
-    const publication = current.value.publication;
+    const publication = activePublication(current.value);
     if (!publication) throw Error("Create or import an analytical board first.");
     let representations = null;
     if (!publication.manifest.components.every(panel => isAuthoredComponent(publication, panel.id, panel.kind))) {
@@ -469,11 +496,11 @@ app.whenReady().then(async () => {
   });
   request("inspectAuthoredPlot", async (id, expected) => {
     if (expected !== current.token) throw Error("The project changed before inspecting the chart.");
-    return inspectAuthoredPlot(current.value.publication, id, runPlotAuthoring);
+    return inspectAuthoredPlot(activePublication(current.value), id, runPlotAuthoring);
   });
   request("buildPlot", async (recipe, prior, input, expected, expectedBoard) => {
-    const publication = current.value.publication;
-    if (expected !== current.token || expectedBoard !== boardIdentity(publication))
+    const publication = activePublication(current.value);
+    if (expected !== current.token || expectedBoard !== guardedBoard(current.value))
       throw Error("The project or board changed. Reopen the chart authoring form.");
     if (input !== null && (plotInput?.id !== input || plotInput.revision !== current.value.revision))
       throw Error("Import the prepared data again.");
@@ -482,11 +509,11 @@ app.whenReady().then(async () => {
   });
   request("inspectAuthoredTable", async (id, expected) => {
     if (expected !== current.token) throw Error("The project changed before inspecting the table.");
-    return inspectAuthoredTable(current.value.publication, id, runPlotAuthoring);
+    return inspectAuthoredTable(activePublication(current.value), id, runPlotAuthoring);
   });
   request("buildTable", async (recipe, prior, input, expected, expectedBoard) => {
-    const publication = current.value.publication;
-    if (expected !== current.token || expectedBoard !== boardIdentity(publication))
+    const publication = activePublication(current.value);
+    if (expected !== current.token || expectedBoard !== guardedBoard(current.value))
       throw Error("The project or board changed. Reopen the table authoring form.");
     if (input !== null && (plotInput?.id !== input || plotInput.revision !== current.value.revision))
       throw Error("Import the prepared data again.");
@@ -495,17 +522,17 @@ app.whenReady().then(async () => {
   });
   request("inspectAuthoredText", (id, expected) => {
     if (expected !== current.token) throw Error("The project changed before inspecting text.");
-    return authoredText(current.value.publication, id);
+    return authoredText(activePublication(current.value), id);
   });
   request("buildText", async (recipe, prior, expected, expectedBoard) => {
-    const publication = current.value.publication;
-    if (expected !== current.token || expectedBoard !== boardIdentity(publication))
+    const publication = activePublication(current.value);
+    if (expected !== current.token || expectedBoard !== guardedBoard(current.value))
       throw Error("The project or board changed. Reopen the text authoring form.");
     const next = await buildTextPublication(publication, recipe, runPlotAuthoring, prior);
     return applyAuthoredComponent(next, prior);
   });
   async function applyAuthoredComponent(next, prior) {
-    const publication = current.value.publication;
+    const publication = activePublication(current.value);
     await retainBoard(next.publication);
     if (!publication || trustedBoards.has(boardIdentity(publication)))
       trustedBoards.add(boardIdentity(next.publication));
@@ -522,17 +549,17 @@ app.whenReady().then(async () => {
   }
   request("inspectPlotOptions", (id, expected) => {
     if (expected !== current.token) throw Error("The project changed before inspecting native options.");
-    return readPlotOptions(current.value.publication, id, runPlotAuthoring);
+    return readPlotOptions(activePublication(current.value), id, runPlotAuthoring);
   });
   request("readAuthoredSource", (id, language, expected, expectedBoard) => {
-    const publication = current.value.publication;
-    if (expected !== current.token || expectedBoard !== boardIdentity(publication))
+    const publication = activePublication(current.value);
+    if (expected !== current.token || expectedBoard !== guardedBoard(current.value))
       throw Error("The project or board changed before reading the source.");
     return readAuthoredSource(publication, id, language);
   });
   request("exportAuthoredComponent", async (id, expected, expectedBoard) => {
-    const publication = current.value.publication;
-    if (expected !== current.token || expectedBoard !== boardIdentity(publication))
+    const publication = activePublication(current.value);
+    if (expected !== current.token || expectedBoard !== guardedBoard(current.value))
       throw Error("The project or board changed before exporting the component.");
     const panel = publication?.manifest.components.find(item => item.id === id);
     if (!panel || !isAuthoredComponent(publication, id, panel.kind))
@@ -555,8 +582,8 @@ app.whenReady().then(async () => {
     } catch { /* Restore the board's declared initial selection. */ }
   }
   request("organizeBoard", async (id, action, expected, expectedBoard) => {
-    const publication = current.value.publication;
-    if (expected !== current.token || expectedBoard !== boardIdentity(publication))
+    const publication = activePublication(current.value);
+    if (expected !== current.token || expectedBoard !== guardedBoard(current.value))
       throw Error("The project or board changed before organizing the panels.");
     if (action === "remove") {
       const panel = publication?.manifest.components.find(item => item.id === id);
@@ -571,7 +598,7 @@ app.whenReady().then(async () => {
     const viewer = analyticalView;
     await captureBoardSelection(viewer, publication, next);
     await retainBoard(next);
-    const trusted = next && trustedBoards.has(expectedBoard);
+    const trusted = next && trustedBoards.has(boardIdentity(publication));
     if (trusted) trustedBoards.add(boardIdentity(next));
     if (viewer && (action === "earlier" || action === "later")) {
       try {
@@ -584,27 +611,51 @@ app.whenReady().then(async () => {
     if (viewer) viewer.close();
     return {state: response(), target, reopen: !!viewer && !!trusted};
   });
+  request("changeBoardPage", async (action, input, expected, key) => {
+    if (expected !== current.token || key !== guardedBoard(current.value))
+      throw Error("The project or page changed.");
+    const before = current.value;
+    const next = changeBoardPages(before, action, input);
+    if (next === before) return response();
+    if (action === "remove" && activePublication(before)) {
+      const choice = await dialog.showMessageBox(window, {
+        type: "warning", buttons: ["Cancel", "Remove page"], defaultId: 0, cancelId: 0,
+        message: "Remove this board page and its panels?",
+      });
+      if (choice.response !== 1) return null;
+    }
+    if (action === "select") await retainEdit(next);
+    else await retainBoardEdit(next);
+    if (activeBoardId(before) !== activeBoardId(next)) {
+      await captureBoardSelection(analyticalView, activePublication(before), activePublication(before));
+      analyticalView?.close();
+      plotInput = undefined;
+    }
+    return response();
+  });
   request("boardHistory", async (direction, expected, expectedBoard) => {
-    const publication = current.value.publication;
-    if (expected !== current.token || expectedBoard !== boardIdentity(publication))
+    const publication = activePublication(current.value);
+    if (expected !== current.token || expectedBoard !== guardedBoard(current.value))
       throw Error("The project or board changed before applying history.");
     const entry = direction === "undo" ? boardHistory[boardCursor - 1]
       : direction === "redo" ? boardHistory[boardCursor] : null;
     if (!entry) throw Error("No board change is available in that direction.");
-    const next = direction === "undo" ? entry.previous : entry.publication;
-    if (publication !== (direction === "undo" ? entry.publication : entry.previous))
+    const expectedState = direction === "undo" ? entry.next : entry.previous;
+    if (contentIdentity(boardSnapshot(current.value)) !== contentIdentity(expectedState))
       throw Error("The board no longer matches its edit history.");
+    const value = withBoardSnapshot(current.value, direction === "undo" ? entry.previous : entry.next);
+    const next = activePublication(value);
     const viewer = analyticalView;
     await captureBoardSelection(viewer, publication, next);
-    await retainEdit({...current.value, publication: next});
+    await retainEdit(value);
     boardCursor += direction === "undo" ? -1 : 1;
     if (viewer) viewer.close();
     return {state: response(), reopen: !!viewer && next !== null && trustedBoards.has(boardIdentity(next))};
   });
   request("viewPublication", async () => {
     if (analyticalView) return analyticalServer.entry;
-    const snapshot = current.value.publication;
-    if (!snapshot) throw Error("Import an analytical board first.");
+    const snapshot = activePublication(current.value);
+    if (!snapshot) return null;
     const identity = boardIdentity(snapshot);
     if (!trustedBoards.has(identity)) {
       const confirmation = await dialog.showMessageBox(window, {
@@ -637,7 +688,7 @@ app.whenReady().then(async () => {
   request("boardMounted", async entry => {
     if (!analyticalView || analyticalServer.entry !== entry) return;
     const viewer = analyticalView;
-    const snapshot = current.value.publication;
+    const snapshot = activePublication(current.value);
     const authored = snapshot.manifest.components.every(panel => isAuthoredComponent(snapshot, panel.id, panel.kind));
     await viewer.executeJavaScript(`(() => {
       const board = document.querySelector("[data-de-composition]");

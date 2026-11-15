@@ -33,10 +33,12 @@
     <button id="edit-publication" disabled>Edit board</button>
     <button id="board-more" popovertarget="board-actions">Board actions</button>
     <div id="board-actions" popover aria-label="Board actions">
+      <button id="board-new-page" popovertarget="board-actions" popovertargetaction="hide">Add board page</button>
       <button id="board-undo" popovertarget="board-actions" popovertargetaction="hide" disabled>Undo board edit</button>
       <button id="board-redo" popovertarget="board-actions" popovertargetaction="hide" disabled>Redo board edit</button>
       <button id="import-publication" popovertarget="board-actions" popovertargetaction="hide">Import board</button>
       <button id="export-board-html" popovertarget="board-actions" popovertargetaction="hide" disabled>Export interactive HTML</button>
+      <button id="export-board-book" popovertarget="board-actions" popovertargetaction="hide" disabled>Export all pages as HTML</button>
       <button id="export-publication" popovertarget="board-actions" popovertargetaction="hide" disabled>Export board slides</button>
     </div>
   </div>
@@ -68,11 +70,30 @@
   <section id="board-pane" aria-labelledby="workspace-board-heading">
     <div class="pane-header">
       <h2 id="workspace-board-heading">Analytical board</h2>
+      <label class="board-page-chooser">Page <select id="board-page-select"></select></label>
+      <button type="button" id="board-page-settings">Page settings</button>
       <button type="button" id="back-to-diagram">Back to diagram</button>
     </div>
+    <p id="board-empty" hidden>This page is empty. Choose Add to board to create its first component.</p>
     <iframe id="workspace-board" title="Analytical board preview" sandbox="allow-scripts allow-same-origin"></iframe>
   </section>
 </main>
+<dialog id="board-page-dialog" aria-labelledby="board-page-title">
+  <form id="board-page-form">
+    <h2 id="board-page-title">Board page</h2>
+    <label>Page name <input id="board-page-name" required maxlength="100"></label>
+    <div id="board-page-order" class="dialog-actions">
+      <button type="button" data-page-action="earlier">Move earlier</button>
+      <button type="button" data-page-action="later">Move later</button>
+      <button type="button" data-page-action="remove">Remove page</button>
+    </div>
+    <p id="board-page-problem" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" id="board-page-cancel">Cancel</button>
+      <button type="submit" class="accent" id="board-page-save">Save page</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="plot-settings" aria-labelledby="plot-heading">
   <form id="plot-form">
     <header><h2 id="plot-heading">Plot Studio</h2><p>Build a native PlotEngine chart from prepared observations.</p></header>

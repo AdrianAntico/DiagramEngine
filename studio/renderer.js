@@ -37,7 +37,8 @@ document.querySelector(".skip-workspace").addEventListener("click", event => {
 let applying = false, importingDiagram = false, dirty = false, file = null, token = null;
 let lastSource = "", lastLanguage = "python", lastContext = "";
 let sourceEnding = "\n", boardPanels = [], activeDiagram, activeRevision;
-let boardAssets = new Set(), boardManifest = null;
+let boardAssets = new Set(), boardManifest = null, boardKey = null;
+let boardPage = "main", boardPages = [];
 let pending = Promise.resolve();
 let recentRequest = 0;
 const status = text => {
@@ -125,7 +126,7 @@ async function receive(state) {
     setReferences(p.references, contextDraft);
     lastContext = p.context;
     if (boardSettings.open && editingBoard &&
-        (editingBoard.token !== state.token || editingBoard.manifest !== JSON.stringify(p.publication))) {
+        (editingBoard.token !== state.token || editingBoard.artifacts !== state.boardKey || editingBoard.manifest !== JSON.stringify(p.publication))) {
       boardProblem.textContent = "The board changed. Close this dialog and reopen Edit board to review the current settings.";
       editingBoard.stale = true;
       boardApply.disabled = true;
@@ -133,8 +134,18 @@ async function receive(state) {
     boardPanels = p.publication?.components ?? [];
     boardAssets = new Set(p.publication?.artifacts.map(artifact => artifact.path) ?? []);
     boardManifest = p.publication ?? null;
-    for (const id of ["view-publication", "export-publication", "export-board-html"])
+    boardKey = state.boardKey;
+    boardPage = state.boardPage;
+    boardPages = state.boardPages;
+    const pages = byId("board-page-select");
+    pages.replaceChildren(...boardPages.map(page => new Option(page.title, page.id)));
+    pages.value = boardPage;
+    byId("board-empty").hidden = !!p.publication;
+    byId("workspace-board").hidden = !p.publication;
+    for (const id of ["export-publication", "export-board-html"])
       byId(id).disabled = !p.publication;
+    byId("export-board-book").disabled = !boardPages.some(page => page.components);
+    byId("view-publication").disabled = !p.publication && boardPages.length <= 1;
     byId("edit-publication").disabled = !boardPanels.length;
     byId("board-undo").disabled = !state.boardUndo;
     byId("board-redo").disabled = !state.boardRedo;
@@ -333,15 +344,19 @@ byId("import-publication").onclick = async () => {
 };
 const boardFrame = byId("workspace-board");
 let boardEntry, mountedBoard;
-async function viewBoard() {
-  const entry = await window.studio.viewPublication();
-  if (!entry) return;
-  const url = new URL(entry);
-  if (url.protocol !== "http:" || url.hostname !== "127.0.0.1") throw Error("Invalid board origin.");
+function showBoardMode() {
   byId("workspace").dataset.mode = "board";
   byId("view-publication").setAttribute("aria-pressed", "true");
   for (const button of document.querySelectorAll("button[data-mode]"))
     button.setAttribute("aria-pressed", "false");
+}
+async function viewBoard() {
+  if (!boardManifest) { showBoardMode(); return; }
+  const entry = await window.studio.viewPublication();
+  if (!entry) return;
+  const url = new URL(entry);
+  if (url.protocol !== "http:" || url.hostname !== "127.0.0.1") throw Error("Invalid board origin.");
+  showBoardMode();
   if (boardEntry !== url.href) {
     mountedBoard = undefined;
     boardEntry = url.href;
@@ -381,6 +396,12 @@ window.addEventListener("message", event => {
     geometryInputs.x.focus();
   }
 });
+byId("export-board-book").onclick = async () => {
+  try {
+    const file = await window.studio.exportBoardBookHTML();
+    if (file) status("Board pages exported. Open " + file);
+  } catch (error) { diagnostic(error); }
+};
 byId("export-board-html").onclick = async () => {
   try {
     const file = await window.studio.exportBoardHTML();
@@ -398,11 +419,12 @@ for (const direction of ["undo", "redo"]) {
     if (boardHistoryPending) return;
     boardHistoryPending = true;
     try {
-      const expected = token, board = boardManifest ? JSON.stringify(boardManifest.artifacts) : null;
+      const expected = token, board = boardKey;
+      const wasBoard = byId("workspace").dataset.mode === "board";
       await pending;
       const result = await window.studio.boardHistory(direction, expected, board);
       await receive(result.state);
-      if (result.reopen) await viewBoard();
+      if (result.reopen || wasBoard) await viewBoard();
       status(direction === "undo" ? "Board edit undone." : "Board edit redone.");
     } catch (error) { diagnostic(error); }
     finally { boardHistoryPending = false; }
@@ -624,13 +646,62 @@ function openBoardSettings(id) {
   if (mountedBoard) boardFrame.contentWindow.postMessage(
     {type:"studio-panel-focus", id:boardPanel.value}, new URL(mountedBoard).origin);
   editingBoard = {token, manifest: JSON.stringify(boardManifest),
-    artifacts: JSON.stringify(boardManifest.artifacts), stale: false};
+    artifacts: boardKey, stale: false};
   boardApply.disabled = false;
   byId("board-order").open = false;
   boardSettings.showModal();
   void boardPanel.onchange();
   boardPanel.focus();
 }
+const pageDialog = byId("board-page-dialog"), pageForm = byId("board-page-form");
+const pageName = byId("board-page-name"), pageProblem = byId("board-page-problem");
+let pageAction, pageBusy = false;
+function editPage(action) {
+  const index = boardPages.findIndex(page => page.id === boardPage);
+  pageAction = action;
+  pageName.value = action === "add" ? "Board " + (boardPages.length + 1) : boardPages[index].title;
+  byId("board-page-title").textContent = action === "add" ? "Add board page" : "Page settings";
+  byId("board-page-order").hidden = action === "add";
+  pageForm.querySelector('[data-page-action="earlier"]').disabled = index === 0;
+  pageForm.querySelector('[data-page-action="later"]').disabled = index === boardPages.length - 1;
+  pageForm.querySelector('[data-page-action="remove"]').disabled = boardPages.length === 1;
+  pageProblem.textContent = "";
+  pageDialog.showModal();
+  pageName.focus();
+  pageName.select();
+}
+async function changePage(action, value) {
+  if (pageBusy) return;
+  pageBusy = true;
+  pageForm.inert = true;
+  try {
+    const expected = token, key = boardKey;
+    await pending;
+    const state = await window.studio.changeBoardPage(action, value, expected, key);
+    if (state) {
+      pageDialog.close();
+      await receive(state);
+      await viewBoard();
+      if (action === "select") byId("board-page-select").focus();
+      else byId("board-page-settings").focus();
+    }
+  } catch (error) {
+    if (pageDialog.open) pageProblem.textContent = error.message;
+    else diagnostic(error);
+  } finally {
+    pageBusy = false;
+    pageForm.inert = false;
+    byId("board-page-select").value = boardPage;
+  }
+}
+byId("board-new-page").onclick = () => editPage("add");
+byId("board-page-settings").onclick = () => editPage("rename");
+byId("board-page-select").onchange = event => void changePage("select", event.target.value);
+byId("board-page-cancel").onclick = () => pageDialog.close();
+pageDialog.addEventListener("cancel", event => { if (pageBusy) event.preventDefault(); });
+pageForm.onsubmit = event => { event.preventDefault(); void changePage(pageAction, pageName.value); };
+for (const button of pageForm.querySelectorAll("[data-page-action]"))
+  button.onclick = () => void changePage(button.dataset.pageAction);
 byId("edit-publication").onclick = () => openBoardSettings();
 boardCancel.onclick = () => boardSettings.close();
 boardSettings.addEventListener("cancel", event => {
@@ -698,7 +769,7 @@ byId("board-edit-form").onsubmit = async event => {
   }
 };
 const authoring = {
-  workspace: () => ({token, board: boardManifest ? JSON.stringify(boardManifest.artifacts) : null}),
+  workspace: () => ({token, board: boardKey}),
   receive, viewBoard,
   flush: async () => { await flushSource(); await flushVisual(); await flushContext(); },
   announce: status,
