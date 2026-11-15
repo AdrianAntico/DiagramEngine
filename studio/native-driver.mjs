@@ -107,8 +107,15 @@ def records(value):
 def native_targets(model, option=None):
     if KIND == "table":
         info = engine.Inspect(model)
-        return [(name, ["ColumnStyleParams"], {"column": name}, model["types"][name],
-                 info["supplied_columns"].get(name, {})) for name in info["columns"]]
+        result = []
+        for name in info["columns"]:
+            slot = info["supplied_columns"].get(name, {})
+            target = ({"column": name}, model["types"][name])
+            result.append((name, ["ColumnStyleParams"], *target, slot))
+            if constructor("HeaderPathParams")[0]:
+                path = slot.get("header_path") or ([slot["group"]] if slot.get("group") else [])
+                result.append((name, ["HeaderPathParams"], *target, {"level": path}))
+        return result
     if KIND == "text":
         document = engine.Inspect(model)["document"]
         result = [(document["id"], ["TypographyParams"], {}, "document", document["typography"])]
@@ -161,6 +168,8 @@ def owner_views(model):
 
 
 def property_collection(group, field, annotation):
+    if KIND == "table" and group == "HeaderPathParams" and field == "level":
+        return {"kind": "headerPath", "max": 6}
     if KIND == "plot" and field == "padding" and "Sequence[float]" in str(annotation):
         return {"kind": "insets", "lengths": [2, 3, 4]}
     if (KIND == "text" and field == "FontAxisParams" and group in ("TypographyParams", "StyleParams") and
@@ -234,13 +243,23 @@ def content_slot(block):
 
 def content_field(block):
     slot = content_slot(block)
-    if slot is None:
+    base = {"target": block["attrs"]["id"], "path": ["Update", "content"],
+            "choices": [], "hasDefault": False}
+    if slot is not None:
+        record, key = slot
+        return {**base, "identity": block["type"], "current": packet(record, key),
+                "types": ["str"], "multiline": True,
+                "description": "Edit the selected block while keeping its type, style, and identity."}
+    runs = block.get("content", ())
+    if (block["type"] not in ("paragraph", "heading") or not 2 <= len(runs) <= 16 or
+            not all(run.get("type") == "text" and type(run.get("text")) is str for run in runs)):
         return None
-    record, key = slot
-    return {"target": block["attrs"]["id"], "path": ["Update", "content"], "identity": block["type"],
-            "current": packet(record, key), "types": ["str"], "choices": [], "hasDefault": False,
-            "multiline": True,
-            "description": "Edit the selected native block while keeping its type, style and identity."}
+    identity = [{key: value for key, value in run.items() if key != "text"} for run in runs]
+    return {**base, "identity": [block["type"], identity], "types": [],
+            "current": {"present": True, "value": [run["text"] for run in runs]},
+            "collection": {"kind": "textRuns", "labels": [
+                ", ".join(mark["type"] for mark in run.get("marks", ())) for run in runs]},
+            "description": "Edit the words in each span. The marks, order, and block identity stay intact."}
 
 
 def move_field(order, position):
@@ -303,6 +322,12 @@ def finite_number(value):
 def valid_collection(collection, value):
     if collection["kind"] == "insets":
         return len(value) in collection["lengths"] and all(finite_number(item) for item in value)
+    if collection["kind"] == "headerPath":
+        return len(value) <= collection["max"] and all(
+            type(item) is str and 0 < len(item) <= 120 and item.strip() and chr(0) not in item for item in value)
+    if collection["kind"] == "textRuns":
+        return len(value) == len(collection["labels"]) and all(
+            type(item) is str and 0 < len(item) <= 10000 and chr(0) not in item for item in value)
     return (len(value) <= collection["max"] and all(
         type(item) is dict and set(item) == {"tag", "value"} and type(item["tag"]) is str and
         len(item["tag"]) == 4 and item["tag"].isascii() and item["tag"].isalnum() and finite_number(item["value"])
@@ -333,8 +358,12 @@ def set_field(model, change, field, selector, native):
         return updated
     if KIND == "text" and change["path"] == ["Update", "content"]:
         replacement = deepcopy(native)
-        record, key = content_slot(replacement)
-        record[key] = value
+        if type(value) is list:
+            for run, words in zip(replacement["content"], value, strict=True):
+                run["text"] = words
+        else:
+            record, key = content_slot(replacement)
+            record[key] = value
         updated = engine.Update(model, target=change["target"], content=replacement)
         _, _, actual = matching(updated, change)
         if not equal(replacement, actual):
@@ -357,7 +386,10 @@ def set_field(model, change, field, selector, native):
             args["FontAxisParams"] = tuple(engine.FontAxisParams(**item) for item in args["FontAxisParams"])
     for group in reversed(groups[1:]):
         args = {group: constructor(group)[0](**args)}
-    options = {groups[0]: constructor(groups[0])[0](**selector, **args)}
+    if groups[0] == "HeaderPathParams" and not value:
+        options = {"ColumnStyleParams": engine.ColumnStyleParams(**selector, group=None)}
+    else:
+        options = {groups[0]: constructor(groups[0])[0](**selector, **args)}
     if KIND == "plot" and "view" in change:
         options["view"] = change["view"]
     before = engine.Inspect(model)["values_digest"] if KIND == "table" else None

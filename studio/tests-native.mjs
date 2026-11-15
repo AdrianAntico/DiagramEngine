@@ -228,7 +228,9 @@ test("Native text content edits preserve identities, style and exact multiline i
       const {id, inspection, publication} = await apply(null, {mode: "create", kind: "text", title: "Code and equations"}, source(program));
       const path = ["Update", "content"];
       const content = (info, target) => info.fields.find(field => field.target === target && field.path.join(".") === path.join("."));
-      assert.equal(content(inspection, "rich"), undefined);
+      const originalRich = content(inspection, "rich");
+      assert.deepEqual(originalRich.current.value, ["Strong", " ordinary"]);
+      assert.deepEqual(originalRich.collection.labels, ["bold", ""]);
       const edited = await apply(publication, {mode: "edit", id, receipt: inspection.receipt,
         change: {target: "code", path, value: entered}});
       const saved = await inspect(edited.publication, id);
@@ -246,6 +248,20 @@ test("Native text content edits preserve identities, style and exact multiline i
       assert.equal(content(rebuilt.inspection, "math").current.value, "x^2 + 1");
       await assert.rejects(apply(math.publication, rebuild, source(program.replace("first_value = 1", "first_value = 3"))),
         /both source and visual editing changed/);
+      const rich = {target: "rich", path, value: ["Peak demand", " reached its upper interval"]};
+      const changeRich = {mode: "edit", id, receipt: rebuilt.inspection.receipt, change: rich};
+      await assert.rejects(apply(rebuilt.publication, {...changeRich, change: {...rich, value: ["One run"]}}),
+        /Value does not match/);
+      const richEdit = await apply(rebuilt.publication, changeRich);
+      const richSaved = await inspect(richEdit.publication, id);
+      assert.deepEqual(content(richSaved, "rich").current.value, rich.value);
+      assert.deepEqual(content(richSaved, "rich").identity, originalRich.identity);
+      const replay = {mode: "rebuild", id, receipt: richSaved.receipt};
+      await assert.rejects(apply(richEdit.publication, replay, source(changed.replace(" revised", " conflicting"))),
+        /both source and visual editing changed/);
+      const compatible = await apply(richEdit.publication, replay, source(changed + "\n# Compatible source edit"));
+      assert.deepEqual(content(compatible.inspection, "rich").current.value, rich.value);
+      assert.deepEqual(content(compatible.inspection, "rich").identity, originalRich.identity);
     }
   } finally {
     await rm(work, {recursive: true, force: true});
@@ -439,5 +455,34 @@ test("Named font axes and ordered legend insets round trip through installed own
     }
   } finally {
     await rm(work, {recursive: true, force: true});
+  }
+});
+
+
+test("Native grouped column paths round trip and clear without changing the supplied column values", options, async () => {
+  const work = await mkdtemp(join(tmpdir(), "studio-native-column-groups-"));
+  try {
+    const {applyNativeComponent: apply, inspectNativeComponent: inspect} = await nativeHost(work);
+    const target = "x", path = ["HeaderPathParams", "level"];
+    const group = result => result.fields.find(field => field.target === target && field.path.join(".") === path.join("."));
+    for (const language of ["python", "r"]) {
+      const source = program => ({language, bytes: Buffer.from(program)});
+      const program = data[language].table;
+      const first = await apply(null, {mode:"create", kind:"table", title:"Observations"}, source(program));
+      assert.deepEqual(group(first.inspection).current.value, []);
+      const edit = (item, value) => apply(item.publication,
+        {mode:"edit", id: first.id, receipt: item.inspection.receipt, change:{target, path, value}});
+      await assert.rejects(edit(first, [""]), /Value does not match/);
+      const second = await edit(first, ["Capacity", "Observed"]);
+      assert.deepEqual(group(await inspect(second.publication, first.id)).current.value, ["Capacity", "Observed"]);
+      const rebuilt = await apply(second.publication, {mode:"rebuild", id:first.id, receipt: second.inspection.receipt},
+        source(program + "\n# Compatible changes"));
+      assert.deepEqual(group(rebuilt.inspection).current.value, ["Capacity", "Observed"]);
+      const clear = await edit(rebuilt, []);
+      assert.deepEqual(group(clear.inspection).current.value, []);
+      assert.equal(clear.inspection.operations.length, 0);
+    }
+  } finally {
+    await rm(work, {recursive:true, force:true});
   }
 });

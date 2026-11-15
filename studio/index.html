@@ -14,15 +14,28 @@
 <a class="skip-workspace" href="#workspace">Skip to workspace</a>
 <header class="top">
   <div class="brand"><span aria-hidden="true">&#9670;</span><h1>Unified Studio</h1></div>
-  <nav aria-label="Project actions"><button id="import-reference">Import reference</button><button id="new">New</button><button id="open">Open</button><button id="save" class="accent">Save</button><button id="export">Export</button></nav>
-  <label class="recent">Recent <select id="recent"><option value="">Choose a project</option></select></label>
+  <nav aria-label="Project actions" class="file-actions">
+    <button id="project-more" popovertarget="project-menu">File</button>
+    <div id="project-menu" popover aria-label="Project file actions">
+      <button id="new" popovertarget="project-menu" popovertargetaction="hide">New project</button>
+      <button id="import-reference" popovertarget="project-menu" popovertargetaction="hide">Import reference</button>
+      <button id="theme" type="button" aria-pressed="false">Dark appearance</button>
+      <label class="recent">Recent <select id="recent"><option value="">Choose a project</option></select></label>
+    </div>
+    <button id="open">Open</button><button id="save" class="accent">Save</button>
+  </nav>
 </header>
 <div class="project">
-  <div><strong id="title">Untitled project</strong><small id="path">Unsaved project</small></div>
-  <nav aria-label="Editing mode" class="tabs"><button data-mode="visual" aria-pressed="true">Visual</button><button data-mode="code" aria-pressed="false">Code</button><button data-mode="split" aria-pressed="false">Split</button><button data-mode="reference" aria-pressed="false">Compare</button></nav>
+  <div class="project-identity"><strong id="title">Untitled project</strong><small id="path">Unsaved project</small></div>
+  <nav aria-label="Workspace" class="tabs">
+    <button id="view-publication" aria-pressed="false">Board</button>
+    <button data-mode="visual" aria-pressed="true">Diagram</button>
+    <button data-mode="code" aria-pressed="false">Code</button>
+    <button data-mode="split" aria-pressed="false">Split</button>
+    <button data-mode="reference" aria-pressed="false">Compare</button>
+  </nav>
   <div class="workspace-actions">
-    <button id="theme" type="button" aria-pressed="false">Dark appearance</button>
-    <button id="build" class="accent">Build diagram</button>
+    <button id="build">Build diagram</button>
     <button id="project-undo" type="button" aria-label="Undo project edit" disabled>Undo</button>
     <button id="project-redo" type="button" aria-label="Redo project edit" disabled>Redo</button>
     <button id="create-component" popovertarget="component-actions">Add to board</button>
@@ -32,8 +45,8 @@
       <button id="native-author" popovertarget="component-actions" popovertargetaction="hide">Build from source</button>
       <button id="text-author" popovertarget="component-actions" popovertargetaction="hide">Create text</button>
     </div>
-    <button id="view-publication" aria-pressed="false" disabled>View board</button>
-    <button id="edit-publication" disabled>Edit board</button>
+    <button id="edit-publication" disabled>Panel settings</button>
+    <button id="export">Export</button>
     <button id="board-more" popovertarget="board-actions">Board actions</button>
     <div id="board-actions" popover aria-label="Board actions">
       <button id="board-new-page" popovertarget="board-actions" popovertargetaction="hide">Add board page</button>
@@ -77,9 +90,12 @@
       <label class="board-page-chooser">Page <select id="board-page-select"></select></label>
       <button type="button" id="board-page-settings">Page settings</button>
       <button type="button" id="board-align" disabled>Arrange panels</button>
-      <button type="button" id="back-to-diagram">Back to diagram</button>
     </div>
-    <p id="board-empty" hidden>This page is empty. Choose Add to board to create its first component.</p>
+    <section id="board-empty" hidden aria-labelledby="board-empty-title">
+      <h2 id="board-empty-title">Start this board</h2>
+      <p>Bring charts, tables, and notes into one workspace. Each panel stays editable through its native engine.</p>
+      <button id="board-empty-add" type="button" class="accent">Add a panel</button>
+    </section>
     <div id="canvas-placement" hidden>
       <div id="canvas-placement-preview" aria-hidden="true"></div>
       <div id="canvas-guide-x" class="canvas-guide" aria-hidden="true" hidden></div>

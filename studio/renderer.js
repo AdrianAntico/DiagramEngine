@@ -39,6 +39,7 @@ let lastSource = "", lastLanguage = "python", lastContext = "";
 let sourceEnding = "\n", boardPanels = [], activeDiagram, activeRevision;
 let boardAssets = new Set(), boardManifest = null, boardKey = null;
 let boardPage = "main", boardPages = [];
+const layoutPicks = new Set();
 let pending = Promise.resolve();
 let recentRequest = 0;
 const status = text => {
@@ -131,7 +132,11 @@ async function receive(state) {
       editingBoard.stale = true;
       boardApply.disabled = true;
     }
+    if (file !== state.file || boardPage !== state.boardPage) layoutPicks.clear();
     boardPanels = p.publication?.components ?? [];
+    for (const id of layoutPicks)
+      if (!boardPanels.some(panel => panel.id === id)) layoutPicks.delete(id);
+    refreshLayoutPicks();
     boardAssets = new Set(p.publication?.artifacts.map(artifact => artifact.path) ?? []);
     boardManifest = p.publication ?? null;
     boardKey = state.boardKey;
@@ -145,7 +150,6 @@ async function receive(state) {
     for (const id of ["export-publication", "export-board-html"])
       byId(id).disabled = !p.publication;
     byId("export-board-book").disabled = byId("export-board-book-slides").disabled = !boardPages.some(page => page.components);
-    byId("view-publication").disabled = !p.publication && boardPages.length <= 1;
     byId("edit-publication").disabled = !boardPanels.length;
     byId("board-align").disabled = boardPanels.length < 2;
     setHistoryControls(state);
@@ -154,6 +158,7 @@ async function receive(state) {
     dirty = state.dirty;
     byId("title").textContent = p.title;
     byId("path").textContent = file || "Unsaved project";
+    byId("path").title = file || "";
     byId("revision").textContent = p.revision.slice(0, 8);
     showOverrides(p.operations);
     status(dirty ? "Unsaved changes. Recovery available." : "Ready");
@@ -228,13 +233,20 @@ async function projectAction(name, recentPath) {
     projectActionPending = false;
   }
 }
-for (const name of ["new", "open", "save", "export", "build"])
+for (const name of ["new", "open", "save", "build"])
   byId(name).onclick = () => projectAction(name);
+byId("export").onclick = () => {
+  if (byId("workspace").dataset.mode === "board") byId("board-actions").showPopover();
+  else void projectAction("export");
+};
 window.studio.onCommand(projectAction);
 byId("recent").onchange = event => {
   const path = event.target.value;
   event.target.value = "";
-  if (path) void projectAction("openRecent", path);
+  if (path) {
+    byId("project-menu").hidePopover();
+    void projectAction("openRecent", path);
+  }
 };
 byId("import-source").onclick = async () => {
   try {
@@ -343,7 +355,17 @@ byId("import-publication").onclick = async () => {
   } catch (error) { diagnostic(error); }
 };
 const boardFrame = byId("workspace-board");
-let boardEntry, mountedBoard;
+let boardEntry, mountedBoard, panelFocus;
+function postBoard(message) {
+  if (mountedBoard) boardFrame.contentWindow.postMessage(message, new URL(mountedBoard).origin);
+}
+function selectBoardPanel(id, focus) {
+  postBoard({type: "studio-panel-focus", id, focus});
+}
+function refreshLayoutPicks() {
+  byId("board-align").textContent = layoutPicks.size ? "Arrange panels (" + layoutPicks.size + ")" : "Arrange panels";
+  postBoard({type: "studio-layout-picks", ids: [...layoutPicks]});
+}
 function showBoardMode() {
   byId("workspace").dataset.mode = "board";
   byId("view-publication").setAttribute("aria-pressed", "true");
@@ -368,29 +390,55 @@ boardFrame.addEventListener("load", async () => {
   if (!entry || entry === mountedBoard) return;
   try {
     await window.studio.boardMounted(entry);
-    if (boardEntry === entry) mountedBoard = entry;
+    if (boardEntry === entry) {
+      mountedBoard = entry;
+      postBoard({type: "studio-appearance", appearance: document.documentElement.dataset.appearance});
+      refreshLayoutPicks();
+    }
   } catch (error) { diagnostic(error); }
 });
-byId("back-to-diagram").onclick = () => {
+function showDiagram() {
   const visual = document.querySelector('button[data-mode="visual"]');
   visual.click();
   visual.focus();
-};
+}
 byId("view-publication").onclick = () => viewBoard().catch(diagnostic);
+byId("board-empty-add").onclick = () => byId("component-actions").showPopover();
 window.studio.onBoardClosed(entry => {
   if (entry !== boardEntry) return;
   if (canvasDraft && !canvasDraft.pending) closeCanvasPlacement(false);
   boardFrame.removeAttribute("src");
-  mountedBoard = boardEntry = undefined;
-  if (byId("workspace").dataset.mode === "board") byId("back-to-diagram").click();
+  mountedBoard = boardEntry = panelFocus = undefined;
+  if (byId("workspace").dataset.mode === "board") showDiagram();
 });
 window.addEventListener("message", event => {
   if (!mountedBoard || event.source !== boardFrame.contentWindow ||
       event.origin !== new URL(mountedBoard).origin ||
       document.querySelector("dialog[open]") || canvasDraft) return;
-  const {id, type} = event.data ?? {};
-  if (!["studio-select-panel", "studio-open-placement"].includes(type) ||
-      !boardPanels.some(panel => panel.id === id)) return;
+  const {id, type, picked} = event.data ?? {};
+  if (!["studio-select-panel", "studio-edit-panel", "studio-panel-settings", "studio-open-placement", "studio-layout-pick"].includes(type)) return;
+  const panel = boardPanels.find(item => item.id === id);
+  if (!panel) return;
+  if (type === "studio-layout-pick") {
+    if (picked === true) layoutPicks.add(id);
+    else layoutPicks.delete(id);
+    refreshLayoutPicks();
+    return;
+  }
+  selectBoardPanel(id);
+  if (type === "studio-select-panel") return;
+  panelFocus = {id, type};
+  if (type === "studio-edit-panel") {
+    if (boardAssets.has(id + "-native-authoring.json")) {
+      void openNative(id);
+      return;
+    }
+    const open = {plot: openPlot, table: openTable, text: openText}[panel.kind];
+    if (open && boardAssets.has(id + "-authoring.json")) {
+      void open(id);
+      return;
+    }
+  }
   openBoardSettings(id);
   if (type === "studio-open-placement") {
     boardPlacement.open = true;
@@ -489,6 +537,53 @@ function finiteInput(input) {
 function showNativeCollection(spec, value) {
   const controls = byId("native-collection-controls");
   controls.replaceChildren();
+  if (spec.kind === "headerPath") {
+    const list = document.createElement("div"), add = document.createElement("button");
+    const inputs = [];
+    add.type = "button";
+    add.textContent = "Add header level";
+    function render() {
+      list.replaceChildren(...inputs.map((input, index) => {
+        const row = document.createElement("div"), remove = document.createElement("button");
+        row.className = "native-header-level";
+        remove.type = "button";
+        remove.textContent = "Remove";
+        remove.setAttribute("aria-label", "Remove header level " + (index + 1));
+        remove.onclick = () => { inputs.splice(index, 1); render(); (inputs[index] || add).focus(); };
+        row.append(labeledControl(index ? "Level " + (index + 1) : "Outer group", input), remove);
+        return row;
+      }));
+      add.disabled = inputs.length >= spec.max;
+    }
+    const field = text => Object.assign(document.createElement("input"), {value: text, maxLength: 120});
+    inputs.push(...value.map(field));
+    add.onclick = () => {
+      const input = field("");
+      inputs.push(input);
+      render();
+      input.focus();
+    };
+    render();
+    controls.append(list, add);
+    return () => {
+      if (inputs.some(input => !input.value.trim())) throw Error("Enter a name for every header level.");
+      return inputs.map(input => input.value.trim());
+    };
+  }
+  if (spec.kind === "textRuns") {
+    const inputs = spec.labels.map((marks, index) => {
+      const input = document.createElement("textarea");
+      input.rows = 2;
+      input.maxLength = 10000;
+      input.value = value[index];
+      controls.append(labeledControl("Run " + (index + 1) + (marks ? " (" + marks + ")" : ""), input));
+      return input;
+    });
+    return () => {
+      if (inputs.some(input => !input.value)) throw Error("Each styled span needs text.");
+      return inputs.map(input => input.value);
+    };
+  }
   if (spec.kind === "insets") {
     const mode = document.createElement("select"), rows = document.createElement("div");
     rows.className = "native-insets";
@@ -966,7 +1061,11 @@ function closeCanvasPlacement(restoreFocus = true) {
   canvasDraft = null;
   canvasPlacement.hidden = true;
   for (const button of placementButtons) button.disabled = false;
-  if (restoreFocus) byId("edit-publication").focus();
+  if (restoreFocus && panelFocus && mountedBoard) {
+    const {id, type} = panelFocus;
+    panelFocus = undefined;
+    selectBoardPanel(id, type);
+  } else if (restoreFocus) byId("edit-publication").focus();
 }
 
 function drawCanvasPlacement(draft) {
@@ -1157,8 +1256,7 @@ for (const action of ["earlier", "later", "duplicate", "remove"]) {
 function openBoardSettings(id) {
   boardPanel.replaceChildren(...boardPanels.map(panel => new Option(panel.title + " (" + panel.owner + ")", panel.id)));
   if (id !== undefined) boardPanel.value = id;
-  if (mountedBoard) boardFrame.contentWindow.postMessage(
-    {type:"studio-panel-focus", id:boardPanel.value}, new URL(mountedBoard).origin);
+  selectBoardPanel(boardPanel.value);
   editingBoard = {token, manifest: JSON.stringify(boardManifest),
     artifacts: boardKey, stale: false};
   boardApply.disabled = false;
@@ -1183,6 +1281,7 @@ byId("board-align").onclick = () => {
     const label = document.createElement("label"), input = document.createElement("input");
     input.type = "checkbox";
     input.value = id;
+    input.checked = layoutPicks.has(id);
     label.append(input, document.createTextNode(title));
     return label;
   }));
@@ -1207,6 +1306,9 @@ arrangeForm.onsubmit = async event => {
       await receive(result.state);
       await viewBoard();
     }
+    layoutPicks.clear();
+    ids.forEach(id => layoutPicks.add(id));
+    refreshLayoutPicks();
     status(result.unchanged ? "The selected panels already match." : "Panels arranged. Save to keep the layout.");
     byId("board-align").focus();
   } catch (error) {
@@ -1368,6 +1470,7 @@ byId("board-open-table").onclick = () => {
 const theme = byId("theme");
 function appearance(dark) {
   document.documentElement.dataset.appearance = dark ? "dark" : "light";
+  postBoard({type: "studio-appearance", appearance: document.documentElement.dataset.appearance});
   theme.textContent = dark ? "Light appearance" : "Dark appearance";
   theme.setAttribute("aria-pressed", String(dark));
 }
@@ -1393,4 +1496,14 @@ window.studio.onSaved(saved => {
 });
 window.studio.onProject(state => receive(state).catch(diagnostic));
 window.studio.onConflict(diagnostic);
-window.studio.state().then(receive).catch(diagnostic);
+for (const id of ["native-editor", "plot-settings", "table-settings", "text-settings", "board-settings"])
+  byId(id).addEventListener("close", () => {
+    if (!panelFocus || canvasDraft || document.querySelector("dialog[open]")) return;
+    const {id, type} = panelFocus;
+    panelFocus = undefined;
+    selectBoardPanel(id, type);
+  });
+window.studio.state().then(async state => {
+  await receive(state);
+  if (state.openBoard) await viewBoard();
+}).catch(diagnostic);

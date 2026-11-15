@@ -2,6 +2,10 @@
 
 Build technical diagrams in **R or Python**, refine them in the native visual editor, and export readable source or editable PowerPoint. **DiagramEngine Studio** is the standalone Windows workspace for visual authoring, reference reconstruction, and analytical boards.
 
+![Unified Studio showing the Northline Grid Operations dashboard](docs/images/studio-northline-system.png)
+
+[Open the Northline showcase](studio/showcase/README.md) to explore two analytical pages with native PlotEngine charts, a TableEngine ledger, TextEngine notes and equations, and an editable DiagramEngine workflow. Arrange or resize a panel, edit it through its owning engine, and save the complete project.
+
 ![Nested technical architecture rendered by the installed DiagramEngine reader](docs/images/architecture-80-reader.png)
 
 The [bilingual gallery](#current-gallery) includes the source for this architecture and examples of flowcharts, compound layouts, and projected scenes. Shapes, groups, labels, and connectors remain native diagram objects.

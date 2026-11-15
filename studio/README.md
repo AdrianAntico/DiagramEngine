@@ -11,6 +11,27 @@ existing one. The full runtime build bundles R, Python, the analytical owner
 packages, and native PowerPoint support. Visual editing and local Save/Open work
 with the application-only portable build. One desktop process owns each Studio profile. Launching Studio again returns to the open window; use **Open** there to change projects.
 
+## Explore the Northline showcase
+
+![Unified Studio displaying the native Northline operations dashboard](../docs/images/studio-northline-system.png)
+
+**Northline Grid Operations** is a two-page analytical project with nine native panels and an editable workflow diagram. PlotEngine renders the demand and capacity charts, TableEngine provides the grouped dispatch ledger, and TextEngine renders the operating brief, rich commentary, and reserve equation. The Diagram view opens the native DiagramEngine workflow. The data are synthetic and the full project saves its sources and owner archives.
+
+- Open the [showcase and Windows launch instructions](showcase/README.md).
+- Switch to **Zone dispatch** and select a zone to highlight matching observations in both charts and the ledger.
+- Use **Edit** for owner-backed parameters, **Place** for canvas movement and resizing, or the checkboxes to select panels for **Arrange panels**. Undo and Redo apply to project edits.
+
+<details>
+<summary>See linked dispatch, canvas placement, and the native text inspector</summary>
+
+![Zone dispatch page showing linked charts, a grouped table, and a native reserve equation](../docs/images/studio-northline-dispatch.png)
+
+![Direct keyboard and pointer placement in the Unified Studio canvas](../docs/images/studio-northline-placement.png)
+
+![Native TextEngine inspector with independently editable formatted runs](../docs/images/studio-northline-inspector.png)
+
+</details>
+
 ## First project
 
 1. Open Studio and edit the starter flowchart. Use the diagram toolbar and properties to add or group nodes and change connections.
@@ -28,7 +49,7 @@ runtime operations. A partial bundled runtime reports a missing interpreter rath
 
 ## Reconstruct from a reference
 
-Use **Import reference** for raster images and UTF-8 source or technical documents. Open
+Choose **File → Import reference** for raster images and UTF-8 source or technical documents. Open
 **Compare**, add any context, then choose **Prepare agent handoff**. Give the generated
 folder to your existing coding agent. It contains your reference files, request, and
 the current native diagram, plus its starting diagram when there are visual edits to

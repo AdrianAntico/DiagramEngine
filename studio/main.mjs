@@ -329,7 +329,7 @@ app.whenReady().then(async () => {
   window.webContents.session.setPermissionCheckHandler(() => false);
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
   for (const [name, callback] of Object.entries(actions)) request(name, callback);
-  request("state", response);
+  request("state", () => ({...response(), openBoard: process.argv.includes("--studio-board")}));
   request("close", async expected => {
     if (expected !== current.token) throw Error("Project changed before closing. Review the current version first.");
     if (!await confirmLeave()) return false;
@@ -870,9 +870,21 @@ app.whenReady().then(async () => {
       if (board.querySelector(".studio-select-panel")) return;
       const style = document.createElement("style");
       style.textContent = \`
-        .studio-panel-header { display:flex; align-items:center; gap:6px; padding-right:8px; background:#e7eef9; }
-        .studio-panel-header h2 { flex:1; min-width:0; overflow-wrap:anywhere; }
-        .studio-select-panel { flex:none; color:inherit; background:transparent; border:1px solid #8da8bc; border-radius:5px; padding:3px 8px; font:inherit; cursor:pointer; }
+        [data-de-composition] { --studio-panel: #f5f8fb; --studio-ink: #192e41; --studio-border: #c9d6e1; --studio-accent: #127888; }
+        [data-de-composition][data-studio-appearance=dark] { --studio-panel: #1a2b3d; --studio-ink: #e7f2fa;
+          --studio-border: #3c5368; --studio-accent: #67d0d6; }
+        html[data-studio-appearance=dark] { background:#131d29; }
+        [data-de-composition] .de-composition-panel { border-color:var(--studio-border); }
+        [data-de-composition] .studio-panel-header { display:flex; align-items:center; gap:5px;
+          padding-right:7px; background:var(--studio-panel); color:var(--studio-ink); }
+        [data-de-composition] .studio-panel-header h2 { flex:1; min-width:0; color:inherit;
+          background:transparent; overflow-wrap:anywhere; font-weight:650; }
+        .studio-select-panel { flex:none; color:inherit; background:transparent; border:1px solid var(--studio-border);
+          border-radius:6px; padding:3px 7px; font:inherit; font-size:.78rem; cursor:pointer; }
+        .studio-select-panel:hover { border-color:var(--studio-accent); }
+        .studio-layout-pick { flex:none; width:15px; height:15px; margin:0 0 0 9px; accent-color:var(--studio-accent); }
+        [data-component][data-studio-picked] .studio-panel-header { box-shadow:inset 0 2px var(--studio-accent); }
+        [data-de-composition] .de-composition-status { color:var(--studio-ink); }
         .studio-select-panel:focus-visible { outline:2px solid #087f8c; outline-offset:2px; }
         [data-component][data-studio-selected] { outline:2px solid #087f8c; outline-offset:2px; }
         ${authored ? ".de-composition-board:not([data-compact]) .de-reader { max-height:none; }" : ""}
@@ -885,33 +897,51 @@ app.whenReady().then(async () => {
       });
       for (const [index, panel] of [...board.querySelectorAll("[data-component]")].entries()) {
         const heading = panel.querySelector("h2");
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "studio-select-panel";
-        button.textContent = "Edit";
         heading.id = "studio-panel-title-" + index;
-        button.id = "studio-panel-edit-" + index;
-        button.setAttribute("aria-labelledby", button.id + " " + heading.id);
         const header = document.createElement("header");
         header.className = "studio-panel-header";
         heading.replaceWith(header);
-        header.append(heading, button);
-        const place = document.createElement("button");
-        place.type = "button";
-        place.className = "studio-select-panel studio-place-panel";
-        place.textContent = "Place";
-        place.id = "studio-panel-place-" + index;
-        place.setAttribute("aria-labelledby", place.id + " " + heading.id);
-        header.append(place);
-        place.addEventListener("click", () =>
-          parent.postMessage({type:"studio-open-placement", id:panel.dataset.component}, "*"));
-        button.addEventListener("click", () =>
-          parent.postMessage({type:"studio-select-panel", id:panel.dataset.component}, "*"));
+        const pick = document.createElement("input");
+        pick.type = "checkbox";
+        pick.className = "studio-layout-pick";
+        pick.setAttribute("aria-labelledby", heading.id);
+        pick.title = "Include in panel arrangement";
+        pick.setAttribute("aria-description", "Include in panel arrangement");
+        pick.addEventListener("change", () =>
+          parent.postMessage({type:"studio-layout-pick", id:panel.dataset.component, picked:pick.checked}, "*"));
+        header.append(pick, heading);
+        for (const [type, label] of [["studio-edit-panel", "Edit"], ["studio-open-placement", "Place"], ["studio-panel-settings", "Settings"]]) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "studio-select-panel";
+          button.id = type + "-" + index;
+          button.dataset.action = type;
+          button.textContent = label;
+          button.setAttribute("aria-labelledby", button.id + " " + heading.id);
+          button.addEventListener("click", () => parent.postMessage({type, id:panel.dataset.component}, "*"));
+          header.append(button);
+        }
       }
       addEventListener("message", event => {
-        if (event.source !== parent || event.data?.type !== "studio-panel-focus") return;
-        for (const panel of board.querySelectorAll("[data-component]"))
-          panel.toggleAttribute("data-studio-selected", panel.dataset.component === event.data.id);
+        if (event.source !== parent) return;
+        if (event.data?.type === "studio-appearance" && ["light", "dark"].includes(event.data.appearance))
+          document.documentElement.dataset.studioAppearance = board.dataset.studioAppearance = event.data.appearance;
+        if (event.data?.type === "studio-layout-picks" && Array.isArray(event.data.ids)) {
+          const ids = new Set(event.data.ids);
+          for (const panel of board.querySelectorAll("[data-component]")) {
+            const chosen = ids.has(panel.dataset.component);
+            panel.toggleAttribute("data-studio-picked", chosen);
+            panel.querySelector(".studio-layout-pick").checked = chosen;
+          }
+          return;
+        }
+        if (event.data?.type !== "studio-panel-focus") return;
+        for (const panel of board.querySelectorAll("[data-component]")) {
+          const selected = panel.dataset.component === event.data.id;
+          panel.toggleAttribute("data-studio-selected", selected);
+          if (selected && event.data.focus)
+            [...panel.querySelectorAll("button[data-action]")].find(button => button.dataset.action === event.data.focus)?.focus();
+        }
       });
     })()`);
     if (selectionResume.has(snapshot)) {

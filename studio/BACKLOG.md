@@ -173,6 +173,13 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
    - Showcase boards built with PlotEngine, TableEngine, and TextEngine. Capture actual application output and identify the source used for each image. Use progressive examples for people and agents.
    - Document installation, bundled runtimes, supported environments, and limitations. Run the examples with current installed packages, check navigation and images, and publish verified documentation to private main when authenticated Git transport is available.
 
+## Northline showcase and native panel workflow
+
+- Opened the new portable executable with its unchanged entry point and bundled owner engines. The same application source produced the [Northline showcase](showcase/README.md), the captures and the hidden editing witness. Board navigation, direct Edit and Place, grouped panel selection and keyboard focus recovery are available in the main workspace.
+- Extended the native inspector for ordered TableEngine header paths and text changes within existing styled TextEngine runs in installed R and Python. Further authoring of run/mark structure, embedded content and other owner-specific collections remains a separate task.
+- Verified original source and numeric witnesses across movement, resize, rich text editing and Save/Open on the nine-panel project. Baseline-sized placement status remained near 55 ms. Prioritize large-project placement overhead after the measured 202–232 ms on the five-panel page.
+- Desktop assistive technology, clean Windows installation and native Microsoft PowerPoint editing still require suitable acceptance environments. Keep desktop testing subject to the workstation policy.
+
 ## Verified changes
 
 - Studio now has a keyboard skip link and scrollable code and board forms. Headless Chrome with test preload used Tab and Enter to focus the workspace, then reached Apply inside the chart settings form at 740x540, 1024x650, and 1440x940 with no horizontal document overflow. The first browser command had a trailing-semicolon harness error. No screen-reader claim.
