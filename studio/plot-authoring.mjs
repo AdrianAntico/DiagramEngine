@@ -3,7 +3,7 @@ import {basename, join} from "node:path";
 import {tmpdir} from "node:os";
 import {randomUUID} from "node:crypto";
 import {nativePublication, readPublication} from "./analytical.mjs";
-import {applyBoardPreset, moveBoardPanel} from "./board-layout.mjs";
+import {applyBoardPreset, arrangeBoardSelection, moveBoardPanel} from "./board-layout.mjs";
 import {readBoundedFile} from "./read-file.mjs";
 
 // Studio selects the supported authoring workflows. Field availability, types,
@@ -740,6 +740,11 @@ export function layoutBoard(publication, scheme, run) {
       isAuthoredComponent(publication, panel.id, panel.kind) || isSourceAuthored(publication, panel.id, panel.kind)))
     throw Error("Apply page layouts to boards authored in Studio.");
   return finishBoardLayout(publication, applyBoardPreset(publication, scheme), run);
+}
+
+export function alignBoardPanels(publication, action, ids, run) {
+  if (!publication) throw Error("Open a page with panels to arrange.");
+  return finishBoardLayout(publication, arrangeBoardSelection(publication, action, ids), run);
 }
 
 export function arrangeBoardPanel(publication, id, geometry, run) {

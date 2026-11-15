@@ -167,6 +167,8 @@ main[data-mode=reference] #code-pane { display:none; }
 #board-page-name { font:inherit; padding:8px; background:var(--chrome); color:var(--ink);
   border:1px solid var(--border); border-radius:6px; }
 #board-page-order[hidden],#board-page-problem:empty { display:none; }
+#board-align-picks { display:grid; gap:5px; max-height:11rem; overflow:auto; }
+#board-align-picks label { display:flex; align-items:baseline; gap:7px; overflow-wrap:anywhere; }
 
 #native-editor { width:min(620px,calc(100% - 32px)); max-height:calc(100% - 32px); overflow:auto;
   color:var(--ink); background:var(--panel); border:1px solid var(--border); border-radius:12px; }
@@ -183,14 +185,16 @@ main[data-mode=reference] #code-pane { display:none; }
 #canvas-placement { position:fixed; z-index:6; overflow:hidden; background:rgb(11 30 45 / 12%); }
 #canvas-placement-preview { position:absolute; box-sizing:border-box; outline:3px solid #02a4be;
   outline-offset:-3px; background:rgb(2 164 190 / 13%); pointer-events:none; }
-.canvas-placement-tools { position:absolute; top:10px; left:10px; max-width:calc(100% - 20px);
+.canvas-placement-tools { position:absolute; top:10px; right:10px; max-width:min(220px, calc(100% - 20px));
   display:flex; flex-wrap:wrap; gap:6px; padding:8px; color:var(--ink);
   background:var(--panel); border:1px solid var(--border); border-radius:8px; }
 #canvas-move,#canvas-resize { touch-action:none; }
+.canvas-grip { position:absolute; z-index:1; background:var(--panel); border:2px solid #087f8c;
+  border-radius:7px; padding:5px 9px; white-space:nowrap; }
+.canvas-placement-tools,#canvas-placement-hint { z-index:2; }
 #canvas-move { cursor:move; }
 #canvas-resize { cursor:nwse-resize; }
-#canvas-placement-hint { position:absolute; top:58px; left:10px; margin:0; padding:6px 10px;
-  color:var(--ink); background:var(--panel); border-radius:5px; }
+#canvas-placement-hint { margin:0; font-size:12px; color:var(--ink); }
 
 .canvas-guide { position:absolute; pointer-events:none; background:#027385; }
 #canvas-guide-x { top:0; bottom:0; width:2px; }

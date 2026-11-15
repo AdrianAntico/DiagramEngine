@@ -47,7 +47,9 @@ Use a native TableEngine table or TextEngine document for the corresponding pane
 
 ## Place source-authored panels
 
-Wide boards support the same layouts for retained source panels and panels authored in Studio's chart, table, and text forms. Open **Edit board ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ Wide board placement ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ Arrange on canvas** to move or resize the selected panel. Drag the **Move** or **Resize** control, or use the arrow keys. Movement snaps to eight pixels. A pointer drag also shows a guide and aligns the moving edge to a nearby panel. Hold Shift for fine adjustment. Choose **Apply** to commit the placement through the board's existing native update, or press Escape to cancel. Numeric placement remains available on stacked narrow boards. Placement and layout presets preserve retained owner archives and share validation across desktop and CLI. The CLI records an applied layout as a single board Undo step.
+Wide boards support the same layouts for source-authored panels and panels created in Studio. Choose **Place** in a panel header to show move and resize grips on the panel. Drag a grip or use arrow keys. Movement snaps to eight pixels or a nearby panel edge. Hold Shift for fine adjustment. Choose **Apply** to save the placement in the current revision, or press Escape to cancel. Compact boards and precise edits use the numeric placement controls.
+
+Use **Arrange panels** to align selected top-level panels or distribute at least three with equal gaps. Distribution keeps the selection inside its original span and refuses when the panels cannot fit without overlapping. The CLI provides the same operation through `board-align WORKSPACE left|right|top|bottom|horizontal|vertical PANEL_ID PANEL_ID [...]`. An arrangement is one project history step.
 
 ## Local agent workflow
 

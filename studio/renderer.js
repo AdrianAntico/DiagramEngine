@@ -147,6 +147,7 @@ async function receive(state) {
     byId("export-board-book").disabled = byId("export-board-book-slides").disabled = !boardPages.some(page => page.components);
     byId("view-publication").disabled = !p.publication && boardPages.length <= 1;
     byId("edit-publication").disabled = !boardPanels.length;
+    byId("board-align").disabled = boardPanels.length < 2;
     setHistoryControls(state);
     file = state.file;
     token = state.token;
@@ -386,7 +387,7 @@ window.studio.onBoardClosed(entry => {
 window.addEventListener("message", event => {
   if (!mountedBoard || event.source !== boardFrame.contentWindow ||
       event.origin !== new URL(mountedBoard).origin ||
-      document.querySelector("dialog[open]")) return;
+      document.querySelector("dialog[open]") || canvasDraft) return;
   const {id, type} = event.data ?? {};
   if (!["studio-select-panel", "studio-open-placement"].includes(type) ||
       !boardPanels.some(panel => panel.id === id)) return;
@@ -394,6 +395,7 @@ window.addEventListener("message", event => {
   if (type === "studio-open-placement") {
     boardPlacement.open = true;
     geometryInputs.x.focus();
+    void beginCanvasPlacement();
   }
 });
 byId("export-board-book-slides").onclick = async () => {
@@ -832,8 +834,21 @@ function drawCanvasPlacement(draft) {
   const y = bounds.top + (g.y - initial.y) * scale.y;
   Object.assign(placementOutline.style, {left: x + "px", top: y + "px",
     width: g.width * scale.x + "px", height: g.height * scale.y + "px"});
-  byId("canvas-move").setAttribute("aria-label", "Move panel, X " + Math.round(g.x) + ", Y " + Math.round(g.y));
-  byId("canvas-resize").setAttribute("aria-label", "Resize panel, width " + Math.round(g.width) + ", height " + Math.round(g.height));
+  const move = byId("canvas-move"), resize = byId("canvas-resize");
+  const tools = canvasPlacement.querySelector(".canvas-placement-tools");
+  const grip = (button, left, top) => {
+    const width = button.offsetWidth, height = button.offsetHeight;
+    const x = Math.max(2, Math.min(left, canvasPlacement.clientWidth - width - 2));
+    if (x + width > tools.offsetLeft && top < tools.offsetTop + tools.offsetHeight)
+      top = tools.offsetTop + tools.offsetHeight + 6;
+    const y = Math.max(2, Math.min(top, canvasPlacement.clientHeight - height - 2));
+    Object.assign(button.style, {left: x + "px", top: y + "px"});
+  };
+  grip(move, x + 6, y + 6);
+  grip(resize, x + g.width * scale.x - resize.offsetWidth - 6,
+    y + g.height * scale.y - resize.offsetHeight - 6);
+  move.setAttribute("aria-label", "Move panel, X " + Math.round(g.x) + ", Y " + Math.round(g.y));
+  resize.setAttribute("aria-label", "Resize panel, width " + Math.round(g.width) + ", height " + Math.round(g.height));
   for (const [axis, side] of [["x", "left"], ["y", "top"]]) {
     const line = byId("canvas-guide-" + axis);
     line.hidden = draft.guide?.[axis] === undefined;
@@ -886,7 +901,7 @@ function adjustCanvasPlacement(draft, initial, action, dx, dy, fine, pointer = f
   }
 }
 
-byId("board-place-canvas").onclick = async () => {
+async function beginCanvasPlacement() {
   const snapshot = editingBoard;
   const id = boardPanel.value;
   if (!snapshot || snapshot.stale || boardEditPending) return;
@@ -913,7 +928,8 @@ byId("board-place-canvas").onclick = async () => {
     drawCanvasPlacement(canvasDraft);
     byId("canvas-move").focus();
   } catch (error) { boardProblem.textContent = error.message; }
-};
+}
+byId("board-place-canvas").onclick = beginCanvasPlacement;
 
 for (const action of ["move", "resize"]) {
   const handle = byId("canvas-" + action);
@@ -1009,6 +1025,55 @@ function openBoardSettings(id) {
   void boardPanel.onchange();
   boardPanel.focus();
 }
+const arrangeDialog = byId("board-align-dialog"), arrangeForm = byId("board-align-form");
+const arrangePicks = byId("board-align-picks"), arrangeAction = byId("board-align-action");
+const arrangeProblem = byId("board-align-problem"), arrangeApply = byId("board-align-apply");
+let arranging, arrangingBusy = false;
+const chosenPanels = () => [...arrangePicks.querySelectorAll("input:checked")].map(input => input.value);
+function refreshArrangeAction() {
+  const required = ["horizontal", "vertical"].includes(arrangeAction.value) ? 3 : 2;
+  arrangeApply.disabled = chosenPanels().length < required;
+  arrangeProblem.hidden = true;
+}
+byId("board-align").onclick = () => {
+  arranging = {expected: token, key: boardKey};
+  arrangePicks.replaceChildren(...boardPanels.map(({id, title}) => {
+    const label = document.createElement("label"), input = document.createElement("input");
+    input.type = "checkbox";
+    input.value = id;
+    label.append(input, document.createTextNode(title));
+    return label;
+  }));
+  refreshArrangeAction();
+  arrangeDialog.showModal();
+  arrangePicks.querySelector("input")?.focus();
+};
+arrangeForm.onchange = refreshArrangeAction;
+byId("board-align-cancel").onclick = () => arrangeDialog.close();
+arrangeDialog.addEventListener("cancel", event => { if (arrangingBusy) event.preventDefault(); });
+arrangeForm.onsubmit = async event => {
+  event.preventDefault();
+  if (arrangingBusy || arrangeApply.disabled || !arranging) return;
+  arrangingBusy = arrangeForm.inert = true;
+  const ids = chosenPanels(), action = arrangeAction.value;
+  try {
+    await pending;
+    const {expected, key} = arranging;
+    const result = await window.studio.alignBoardPanels(action, ids, expected, key);
+    arrangeDialog.close();
+    if (result.state) {
+      await receive(result.state);
+      await viewBoard();
+    }
+    status(result.unchanged ? "The selected panels already match." : "Panels arranged. Save to keep the layout.");
+    byId("board-align").focus();
+  } catch (error) {
+    arrangeProblem.textContent = error.message;
+    arrangeProblem.hidden = false;
+  } finally {
+    arrangingBusy = arrangeForm.inert = false;
+  }
+};
 const pageDialog = byId("board-page-dialog"), pageForm = byId("board-page-form");
 const pageName = byId("board-page-name"), pageProblem = byId("board-page-problem");
 let pageAction, pageEditSnapshot, pageBusy = false;

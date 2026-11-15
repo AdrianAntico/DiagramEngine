@@ -4,16 +4,16 @@ import {applyRevision, projectHistory, saveWithBoardHistory, activeBoardId, acti
 import {writeHandoff, adoptResult, readText} from "./handoff.mjs";
 import {exportBoardBook, exportPublicationFolder, readPublication} from "./analytical.mjs";
 import {readReference} from "./references.mjs";
-import {arrangeBoardPanel, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, layoutBoard, organizeBoard, readPlotOptions} from "./plot-authoring.mjs";
+import {alignBoardPanels, arrangeBoardPanel, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, layoutBoard, organizeBoard, readPlotOptions} from "./plot-authoring.mjs";
 import {applyNativeComponent, applyNativeTransaction, exportNativeComponent, inspectNativeComponent, isNativeComponent, readComponentSource} from "./native-authoring.mjs";
 import {buildProject, exportPowerPoint, exportBoardPowerPoint, exportBoardBookPowerPoint, runPlotAuthoring} from "./runner.mjs";
 
 async function main() {
   const [command, location, arg, option, extra, ...remaining] = process.argv.slice(2);
   const authorBuild = { "plot-build": buildPlotPublication, "table-build": buildTablePublication };
-  if (!location || !["init", "inspect", "validate", "source", "reference", "context", "publication", "handoff", "adopt", "set-label", "build", "export", "export-board", "export-board-html", "export-board-book", "export-board-book-slides", "plot-data", "plot-build", "plot-inspect", "plot-option", "plot-export", "table-build", "table-inspect", "text-build", "text-inspect", "board-place", "board-page", "board-layout", "board-organize", "board-position", "component-export", "project-history", "native-inspect", "native-apply", "native-preview", "pack", "unpack"].includes(command)) {
+  if (!location || !["init", "inspect", "validate", "source", "reference", "context", "publication", "handoff", "adopt", "set-label", "build", "export", "export-board", "export-board-html", "export-board-book", "export-board-book-slides", "plot-data", "plot-build", "plot-inspect", "plot-option", "plot-export", "table-build", "table-inspect", "text-build", "text-inspect", "board-place", "board-page", "board-layout", "board-align", "board-organize", "board-position", "component-export", "project-history", "native-inspect", "native-apply", "native-preview", "pack", "unpack"].includes(command)) {
     throw Error("Native authoring: native-inspect WORKSPACE ID | native-apply|native-preview WORKSPACE OPERATION_JSON [SOURCE_FILE --trust-source]\n" +
-      "Component commands: table-build|table-inspect|text-build|text-inspect|board-place|board-page|board-layout|board-organize|board-position|component-export WORKSPACE [ARG]\n" +
+      "Component commands: table-build|table-inspect|text-build|text-inspect|board-place|board-page|board-layout|board-align|board-organize|board-position|component-export WORKSPACE [ARG]\n" +
       "Plot commands: plot-data|plot-build|plot-inspect|plot-option|plot-export WORKSPACE [ARG]\n" +
       "Usage: studio init|inspect|project-history|validate|source|reference|context|publication|handoff|adopt|set-label|build|export|export-board|export-board-html|export-board-book|export-board-book-slides|pack|unpack WORKSPACE [ARG]");
   }
@@ -161,6 +161,12 @@ async function main() {
     const next = await organizeBoard(publication, arg, option, runPlotAuthoring);
     await saveProjectEdit(path, value, withPublication(value, next.publication), token);
     if (option === "duplicate") console.log(stringifyData({panel: next.id}, 2));
+  } else if (command === "board-align") {
+    const ids = [option, extra, ...remaining].filter(id => id !== undefined);
+    if (!arg || ids.length < 2)
+      throw Error("Use board-align WORKSPACE left|right|top|bottom|horizontal|vertical PANEL_ID PANEL_ID [...]");
+    const {publication: next} = await alignBoardPanels(publication, arg, ids, runPlotAuthoring);
+    if (next !== publication) await saveProjectEdit(path, value, withPublication(value, next), token);
   } else if (command === "board-layout") {
     if (!arg || option) throw Error("Use board-layout WORKSPACE stack|columns|lead");
     const next = await layoutBoard(publication, arg, runPlotAuthoring);

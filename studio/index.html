@@ -76,6 +76,7 @@
       <h2 id="workspace-board-heading">Analytical board</h2>
       <label class="board-page-chooser">Page <select id="board-page-select"></select></label>
       <button type="button" id="board-page-settings">Page settings</button>
+      <button type="button" id="board-align" disabled>Arrange panels</button>
       <button type="button" id="back-to-diagram">Back to diagram</button>
     </div>
     <p id="board-empty" hidden>This page is empty. Choose Add to board to create its first component.</p>
@@ -83,17 +84,34 @@
       <div id="canvas-placement-preview" aria-hidden="true"></div>
       <div id="canvas-guide-x" class="canvas-guide" aria-hidden="true" hidden></div>
       <div id="canvas-guide-y" class="canvas-guide" aria-hidden="true" hidden></div>
+      <button type="button" id="canvas-move" class="canvas-grip" aria-describedby="canvas-placement-hint">Move</button>
+      <button type="button" id="canvas-resize" class="canvas-grip" aria-describedby="canvas-placement-hint">Resize</button>
       <div class="canvas-placement-tools" role="group" aria-label="Canvas placement">
-        <button type="button" id="canvas-move" aria-describedby="canvas-placement-hint">Move</button>
-        <button type="button" id="canvas-resize" aria-describedby="canvas-placement-hint">Resize</button>
         <button type="button" id="canvas-apply">Apply</button>
         <button type="button" id="canvas-cancel">Cancel</button>
+        <p id="canvas-placement-hint">Drag to align, or use arrow keys. Hold Shift for fine adjustment.</p>
       </div>
-      <p id="canvas-placement-hint">Drag to align to nearby edges, or use arrow keys. Hold Shift for fine adjustment.</p>
     </div>
     <iframe id="workspace-board" title="Analytical board preview" sandbox="allow-scripts allow-same-origin"></iframe>
   </section>
 </main>
+<dialog id="board-align-dialog" aria-labelledby="board-align-heading">
+  <form id="board-align-form">
+    <h2 id="board-align-heading">Arrange panels</h2>
+    <p>Choose panels to align or space evenly on the wide board.</p>
+    <fieldset><legend>Panels</legend><div id="board-align-picks"></div></fieldset>
+    <label>Arrangement <select id="board-align-action">
+      <option value="left">Align left edges</option><option value="right">Align right edges</option>
+      <option value="top">Align top edges</option><option value="bottom">Align bottom edges</option>
+      <option value="horizontal">Space horizontally</option><option value="vertical">Space vertically</option>
+    </select></label>
+    <p id="board-align-problem" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" id="board-align-cancel">Cancel</button>
+      <button type="submit" class="accent" id="board-align-apply" disabled>Apply arrangement</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="board-page-dialog" aria-labelledby="board-page-title">
   <form id="board-page-form">
     <h2 id="board-page-title">Board page</h2>

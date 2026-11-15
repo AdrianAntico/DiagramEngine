@@ -302,6 +302,24 @@ test("Placement and presets update only the native board and its retained reader
       {x: 24, y: 24, width: 438}, {x: 486, y: 24, width: 438},
     ]);
 
+    const layoutBytes = await readFile(model);
+    await assert.rejects(run("board-align", "horizontal", plot.id, note.id), /distribution needs three/);
+    await assert.rejects(run("board-align", "left", plot.id, plot.id), /distinct panels/);
+    assert.deepEqual(await readFile(model), layoutBytes);
+    await run("board-align", "left", plot.id, note.id);
+    const aligned = projectHost.activePublication((await projectHost.load(model)).value);
+    assert.deepEqual(native(aligned).diagram.nodes.map(({NodeParams: {x, y, width}}) => ({x, y, width})), [
+      {x: 24, y: 24, width: 438}, {x: 24, y: 24, width: 438},
+    ]);
+    assert.deepEqual(aligned.manifest.components, current.manifest.components);
+    for (const file of aligned.manifest.artifacts) {
+      if (file.path === entry || file.path === aligned.manifest.native) continue;
+      assert.deepEqual(artifact(aligned, file.path), artifact(original, file.path));
+    }
+    const alignedBytes = await readFile(model);
+    await run("board-align", "left", note.id, plot.id);
+    assert.deepEqual(await readFile(model), alignedBytes);
+
     const legacy = structuredClone(original);
     const mark = legacy.manifest.artifacts.findIndex(file => file.path === entry);
     const bytes = Buffer.from("<title>Reader supplied before the retained template</title>");

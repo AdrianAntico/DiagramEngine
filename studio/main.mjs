@@ -8,7 +8,7 @@ import {readFile, mkdir, rename, unlink} from "node:fs/promises";
 import {applyRevision, projectHistory, projectSnapshot, activeBoardId, activePublication, boardPageIndex, boardPages as projectBoardPages, boardSnapshot, changeBoardPages, withBoardSnapshot, withPublication, project, load, saveWithBoardHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {exportBoardBook, exportPublicationFolder, nativePublication, readPublication, servePublication} from "./analytical.mjs";
-import {arrangeBoardPanel, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, isAuthoredComponent, layoutBoard, organizeBoard, readAuthoredSource, readPlotOptions} from "./plot-authoring.mjs";
+import {alignBoardPanels, arrangeBoardPanel, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, isAuthoredComponent, layoutBoard, organizeBoard, readAuthoredSource, readPlotOptions} from "./plot-authoring.mjs";
 import {readReference} from "./references.mjs";
 import {applyNativeComponent, exportNativeComponent, inspectNativeComponent, isNativeComponent, readComponentSource} from "./native-authoring.mjs";
 import {buildProject, requireBuildSource, exportPowerPoint, exportBoardPowerPoint, exportBoardBookPowerPoint, tablePanelColumns, textPanelParagraph, updateBoardPanel, runPlotAuthoring} from "./runner.mjs";
@@ -240,6 +240,23 @@ function menus() {
     {role: "editMenu"}, {role: "viewMenu"},
   ]));
 }
+async function commitBoardLayout(publication, next) {
+  if (publication === next) return false;
+  await retainBoard(next);
+  analyticalServer?.replaceLayout(next);
+  if (trustedBoards.has(boardIdentity(publication))) trustedBoards.add(boardIdentity(next));
+  const viewer = analyticalView;
+  if (viewer) {
+    try {
+      await synchronizeBoardLayout(viewer, next);
+    } catch {
+      await captureBoardSelection(viewer, publication, next);
+      viewer.close();
+    }
+  }
+  return true;
+}
+
 async function synchronizeBoardLayout(viewer, publication) {
   const {diagram: {nodes, EditorParams}, components} = parseData(nativePublication(publication).toString("utf8"));
   const patch = stringifyData([{nodes, EditorParams}, components.map(({id, node}) => [id, node])]);
@@ -448,17 +465,16 @@ app.whenReady().then(async () => {
     if (expected !== current.token || guardedBoard(current.value) !== expectedBoard)
       throw Error("The project or board changed before applying placement.");
     if (isDeepStrictEqual(geometry, boardPanelGeometry(publication, id))) return {unchanged: true};
-    const next = await arrangeBoardPanel(publication, id, geometry, runPlotAuthoring);
-    await retainBoard(next.publication);
-    analyticalServer?.replaceLayout(next.publication);
-    if (trustedBoards.has(boardIdentity(publication))) trustedBoards.add(boardIdentity(next.publication));
-    const viewer = analyticalView;
-    if (viewer) {
-      try {
-        await synchronizeBoardLayout(viewer, next.publication);
-      } catch { viewer.close(); }
-    }
+    const {publication: next} = await arrangeBoardPanel(publication, id, geometry, runPlotAuthoring);
+    await commitBoardLayout(publication, next);
     return {state: response()};
+  });
+  request("alignBoardPanels", async (action, ids, expected, expectedBoard) => {
+    if (expected !== current.token || expectedBoard !== guardedBoard(current.value))
+      throw Error("The project or board changed before arranging the selected panels.");
+    const publication = activePublication(current.value);
+    const {publication: next} = await alignBoardPanels(publication, action, ids, runPlotAuthoring);
+    return await commitBoardLayout(publication, next) ? {state: response()} : {unchanged: true};
   });
   request("tablePanelColumns", async (id, expected) => {
     if (expected !== current.token) throw Error("Project changed before reading table columns.");
@@ -741,18 +757,7 @@ app.whenReady().then(async () => {
     if (expected !== current.token || key !== guardedBoard(current.value))
       throw Error("The project or page changed.");
     const {publication: next} = await layoutBoard(publication, scheme, runPlotAuthoring);
-    await retainBoard(next);
-    analyticalServer?.replaceLayout(next);
-    if (trustedBoards.has(boardIdentity(publication))) trustedBoards.add(boardIdentity(next));
-    const viewer = analyticalView;
-    if (viewer) {
-      try {
-        await synchronizeBoardLayout(viewer, next);
-      } catch {
-        await captureBoardSelection(viewer, publication, next);
-        viewer.close();
-      }
-    }
+    await commitBoardLayout(publication, next);
     return response();
   });
   request("changeBoardPage", async (action, input, expected, key) => {

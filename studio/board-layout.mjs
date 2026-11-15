@@ -63,6 +63,52 @@ export function moveBoardPanel(publication, panel, geometry) {
   return publishLayout(publication, board, nodes);
 }
 
+export function arrangeBoardSelection(publication, action, ids) {
+  const rules = {
+    left: ["x", "width", 0], right: ["x", "width", 1],
+    top: ["y", "height", 0], bottom: ["y", "height", 1],
+    horizontal: ["x", "width"], vertical: ["y", "height"],
+  };
+  const rule = typeof action === "string" && Object.hasOwn(rules, action) ? rules[action] : null;
+  const distribute = rule?.length === 2;
+  if (!rule || !Array.isArray(ids) || ids.length < (distribute ? 3 : 2) || ids.length > 32 ||
+      ids.some(id => typeof id !== "string") || new Set(ids).size !== ids.length)
+    throw Error("Choose distinct panels. Alignment needs two panels and distribution needs three.");
+  const board = parseData(nativePublication(publication).toString("utf8"));
+  const selected = new Set(ids);
+  const anchors = board.components.filter(panel => selected.has(panel.id)).map(panel => panel.node);
+  const nodes = new Map(board.diagram.nodes.map(node => [node.id, node]));
+  if (anchors.length !== ids.length || new Set(anchors).size !== ids.length ||
+      anchors.some(anchor => !nodes.has(anchor) || nodes.get(anchor).NodeParams.parent !== null))
+    throw Error("Use distinct, top-level panel anchors for this arrangement.");
+  const [axis, size, edge] = rule;
+  const boxes = anchors.map(id => ({id, ...nodes.get(id).NodeParams}));
+  const L = Math.min(...boxes.map(box => box[axis]));
+  const R = Math.max(...boxes.map(box => box[axis] + box[size]));
+  const positions = new Map();
+  if (distribute) {
+    const gap = (R - L - boxes.reduce((sum, box) => sum + box[size], 0)) / (boxes.length - 1);
+    if (gap < 0) throw Error("The selected panels need more room to distribute without overlapping.");
+    boxes.sort((a, b) => a[axis] - b[axis]);
+    let start = L;
+    for (const [index, box] of boxes.entries()) {
+      const position = index === boxes.length - 1 ? R - box[size] : start;
+      positions.set(box.id, position);
+      start = position + box[size] + gap;
+    }
+  } else {
+    for (const box of boxes) positions.set(box.id, edge ? R - box[size] : L);
+  }
+  if (boxes.every(box => box[axis] === positions.get(box.id))) return {publication};
+  return publishLayout(publication, board, board.diagram.nodes.map(node => {
+    if (!positions.has(node.id)) return node;
+    const geometry = {...node.NodeParams, [axis]: positions.get(node.id)};
+    const {x, y, width, height} = geometry;
+    checkGeometry({x, y, width, height});
+    return {...node, NodeParams: geometry};
+  }));
+}
+
 export function applyBoardPreset(publication, scheme) {
   const board = parseData(nativePublication(publication).toString("utf8"));
   const {components} = board;
