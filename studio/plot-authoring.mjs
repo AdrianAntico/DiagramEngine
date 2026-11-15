@@ -409,6 +409,54 @@ def build_table(directory, key, replace_key, replace_data):
             [archive, recipe, source.name, *table_sources(root, key)])
 
 
+def source_chart_slide(chart, key, title):
+    option = pe.PlotOption(chart)
+    datasets = option.get("dataset", [])
+    series = option.get("series", [])
+    if (not isinstance(datasets, list) or len(datasets) != 1 or not isinstance(series, list)
+            or not 1 <= len(series) <= 12 or option.get("baseOption") or option.get("options")):
+        raise ValueError(f"{title}: editable slides require a single native plot and one supplied dataset.")
+    data = datasets[0].get("source")
+    kind = series[0].get("type")
+    if type(data) is not dict or kind not in ("line", "bar"):
+        raise ValueError(f"{title}: only native line and bar charts with column data have automatic editable slides.")
+    result, seen = [], set()
+    x_column = y_column = None
+    for item in series:
+        binding = item.get("encode", {})
+        x, y = binding.get("x"), binding.get("y")
+        name = item.get("name")
+        if (item.get("type") != kind or item.get("stack") or item.get("datasetIndex", 0) != 0
+                or item.get("datasetId", datasets[0].get("id")) != datasets[0].get("id")
+                or item.get("xAxisIndex", 0) != 0 or item.get("yAxisIndex", 0) != 0
+                or type(name) is not str or name in seen or type(x) is not str or type(y) is not str
+                or (x_column is not None and x != x_column) or x not in data or y not in data):
+            raise ValueError(f"{title}: editable slide series need unique names and a common primary categorical axis.")
+        x_column = x
+        y_column = y if y_column is None else y_column
+        seen.add(name)
+        values = data[y]
+        if (type(values) is not list or not all(type(value) in (int, float) and math.isfinite(value) for value in values)):
+            raise ValueError(f"{title}: editable slides require finite supplied series values.")
+        result.append({"name": name, "values": values})
+    axes = option.get("xAxis")
+    axes = [axes] if isinstance(axes, dict) else axes
+    if not isinstance(axes, list) or len(axes) != 1 or axes[0].get("type") != "category":
+        raise ValueError(f"{title}: automatic editable charts require a categorical X axis.")
+    labels = data[x_column]
+    if (type(labels) is not list or not 1 <= len(labels) <= 100
+            or any(type(item) not in (str, int, float) or (type(item) is float and not math.isfinite(item)) for item in labels)
+            or any(len(item["values"]) != len(labels) for item in result)):
+        raise ValueError(f"{title}: editable slides require up to 100 matching supplied category labels.")
+    labels = list(map(str, labels))
+    if len(set(labels)) != len(labels):
+        raise ValueError(f"{title}: duplicate categories need an explicit slide representation.")
+    if len({item["encode"]["y"] for item in series}) > 1:
+        y_column = ""
+    return {"id": key, "kind": kind, "categories": labels, "category_title": x_column,
+            "value_title": y_column, "series": result}
+
+
 def slide_representations(directory):
     import csv
     import tableengine as te
@@ -418,9 +466,13 @@ def slide_representations(directory):
     result = []
     for panel in panels:
         key, kind, title = panel["id"], panel["kind"], panel["title"]
-        settings = json.loads((root / (key + "-authoring.json")).read_text(encoding="utf-8"))
         native = root / (key + ".json")
         if kind == "plot":
+            recipe = root / (key + "-authoring.json")
+            if not recipe.exists():
+                result.append(source_chart_slide(pe.Open(native), key, title))
+                continue
+            settings = json.loads(recipe.read_text(encoding="utf-8"))
             family = settings["family"]
             if family not in ("Lines", "Bars"):
                 raise ValueError(f"{title}: editable PowerPoint supports native bar and line charts.")
@@ -566,6 +618,16 @@ elif sys.argv[1] == "text":
     build_text(sys.argv[2], sys.argv[3], sys.argv[4] == "replace")
 elif sys.argv[1] == "table":
     build_table(sys.argv[2], sys.argv[3], sys.argv[4] == "replace", (Path(sys.argv[2]) / "replace-data").exists())
+elif sys.argv[1] == "native":
+    root = Path(sys.argv[2])
+    key = sys.argv[3]
+    settings = json.loads((root / "settings.json").read_text(encoding="utf-8"))
+    is_r = settings["language"] == "r"
+    plot_r = is_r and settings["kind"] == "plot"
+    files = [key + (".rds" if plot_r else ".json"), key + (".R" if is_r else ".py"), key + "-native-authoring.json"]
+    if plot_r:
+        files += [f.relative_to(root).as_posix() for f in (root / (key + ".html")).rglob("*") if f.is_file()]
+    publish(root, key, sys.argv[4] == "replace", settings["kind"], settings["title"], 440, files)
 elif sys.argv[1] == "slides":
     slide_representations(sys.argv[2])
 elif sys.argv[1] == "arrange":
@@ -581,7 +643,7 @@ elif sys.argv[1] == "option":
 const csvLimit = 2 * 1024 * 1024;
 const authoredKey = /^(plot|text|table)-[a-f0-9]{32}$/;
 
-function fileIn(publication, path) {
+export function fileIn(publication, path) {
   const index = publication?.manifest.artifacts.findIndex(record => record.path === path) ?? -1;
   if (index < 0) throw Error("This chart does not include " + path + ".");
   return Buffer.from(publication.assets[index], "base64");
@@ -719,7 +781,8 @@ export async function organizeBoard(publication, id, action, run) {
     throw Error("Choose a board panel and a supported operation.");
   if (action === "duplicate") return duplicateAuthoredPanel(publication, panels[index], run);
   if (action === "remove") {
-    if (!isAuthoredComponent(publication, id, panels[index].kind))
+    if (!isAuthoredComponent(publication, id, panels[index].kind) &&
+        !publication.manifest.artifacts.some(file => file.path === id + "-native-authoring.json"))
       throw Error("Remove imported components through their original publication.");
     if (panels.length === 1) return {id, publication: null};
   } else if ((action === "earlier" && index === 0) ||
@@ -739,7 +802,7 @@ export function boardPanelGeometry(publication, id) {
   return parent === null ? {x, y, width, height} : null;
 }
 
-async function buildPublication(publication, kind, recipe, run, previous, stage) {
+export async function buildPublication(publication, kind, recipe, run, previous, stage) {
   const work = await mkdtemp(join(tmpdir(), "studio-component-"));
   try {
     const id = previous || kind + "-" + randomUUID().replaceAll("-", "");
@@ -751,10 +814,10 @@ async function buildPublication(publication, kind, recipe, run, previous, stage)
       await writeFile(join(work, "prior.json"), nativePublication(publication));
       const {manifest} = publication;
       const keepComponents = kind === "arrange" || kind === "layout" || (kind === "organize" && recipe !== "remove");
-      const replaced = new Set(keepComponents ? [] : [".csv", ".json", ".html", ".py", ".R", "-authoring.json"].map(suffix => id + suffix));
+      const replaced = new Set(keepComponents ? [] : [".csv", ".json", ".rds", ".html", ".py", ".R", "-authoring.json", "-native-authoring.json"].map(suffix => id + suffix));
       const retained = [];
       for (const [index, {path}] of manifest.artifacts.entries()) {
-        if (path === manifest.entry || path === manifest.native || replaced.has(path)) continue;
+        if (path === manifest.entry || path === manifest.native || replaced.has(path) || (!keepComponents && path.startsWith(id + ".html/"))) continue;
         const parts = path.split("/");
         await mkdir(join(work, ...parts.slice(0, -1)), {recursive: true});
         await writeFile(join(work, ...parts), Buffer.from(publication.assets[index], "base64"));
@@ -822,14 +885,19 @@ export async function exportAuthoredComponent(publication, id, folder, includeSe
 export async function authoredSlideRepresentations(publication, run) {
   if (!publication) throw Error("Create or import an analytical board first.");
   const {components} = publication.manifest;
-  if (!components.every(panel => isAuthoredComponent(publication, panel.id, panel.kind)))
-    throw Error("Imported panels need an explicit slide representation file.");
+  for (const {id, kind, title} of components) {
+    if (isAuthoredComponent(publication, id, kind)) continue;
+    const paths = publication.manifest.artifacts.map(file => file.path);
+    if (!paths.includes(id + "-native-authoring.json") || !paths.includes(id + ".json"))
+      throw Error(title + ": supply an explicit editable slide representation for this owner archive.");
+  }
   const work = await mkdtemp(join(tmpdir(), "studio-slide-data-"));
   try {
     await writeFile(join(work, "panels.json"), JSON.stringify(components));
     for (const {id} of components) {
-      for (const suffix of [".json", "-authoring.json"])
-        await writeFile(join(work, id + suffix), fileIn(publication, id + suffix));
+      await writeFile(join(work, id + ".json"), fileIn(publication, id + ".json"));
+      if (publication.manifest.artifacts.some(file => file.path === id + "-authoring.json"))
+        await writeFile(join(work, id + "-authoring.json"), fileIn(publication, id + "-authoring.json"));
     }
     return await run("slides", work);
   } finally {

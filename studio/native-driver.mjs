@@ -1,0 +1,369 @@
+// Run only a trusted source program, or open a retained owner archive and
+// apply data-only operations through the installed package's public Update.
+export const nativeDriver = String.raw`
+import ast
+import functools
+import importlib
+import inspect
+import json
+import math
+import runpy
+import subprocess
+from secrets import token_hex
+import sys
+import typing
+from pathlib import Path
+
+ENGINE = {"plot": "plotengine", "table": "tableengine", "text": "textengine"}
+MODE, KIND, DIR = sys.argv[1:4]
+R_PLOT = KIND == "plot" and len(sys.argv) == 5
+R_ACK = token_hex(16) if R_PLOT else None
+engine = importlib.import_module(ENGINE[KIND])
+root = Path(DIR)
+archive = root / ("component.rds" if R_PLOT else "component.json")
+ABSENT = {"present": False}
+# These bindings describe native read-back and targeting, not field schemas.
+AXES = {"xAxis": "x", "yAxis": "y", "xAxis3D": "x3D", "yAxis3D": "y3D", "zAxis3D": "z3D",
+        "radiusAxis": "radius", "angleAxis": "angle", "singleAxis": "single", "parallelAxis": "parallel"}
+ROUTING = {"id", "index", "axis", "target", "column", "name", "type", "data", "encode", "datasetId",
+           "datasetIndex", "coordinateSystem", "dimensions", "seriesLayoutBy"}
+COLUMN_TYPES = {"digits": [int], "percent": [bool], "scientific": [bool], "grouping": [bool],
+                "width": [int, str], "align": [str], "header": [str], "fontFamily": [str],
+                "fontSize": [int], "color": [str], "currency": [str]}
+
+
+@functools.lru_cache
+def constructor(name):
+    fn = getattr(engine, name, None)
+    if not callable(fn):
+        return None, {}, {}
+    return fn, inspect.signature(fn).parameters, typing.get_type_hints(fn)
+
+
+def scalar_types(annotation):
+    if isinstance(annotation, str):
+        # Generated PlotEngine signatures carry string annotations. Parse only
+        # primitive unions and Literal entries, without evaluating expressions.
+        def from_node(node):
+            if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+                left, right = from_node(node.left), from_node(node.right)
+                return left[0] + right[0], left[1] + right[1]
+            if isinstance(node, ast.Name):
+                return {"str": [str], "bool": [bool], "int": [int], "float": [float]}.get(node.id, []), []
+            if isinstance(node, ast.Constant) and node.value is None:
+                return [type(None)], []
+            if (isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and
+                    node.value.id == "Literal"):
+                values = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
+                return [], [value.value for value in values if isinstance(value, ast.Constant)]
+            return [], []
+        return from_node(ast.parse(annotation, mode="eval").body)
+    if typing.get_origin(annotation) is typing.Literal:
+        return [], list(typing.get_args(annotation))
+    types, choices = [], []
+    for item in typing.get_args(annotation) or (annotation,):
+        if item in (str, bool, int, float, type(None)):
+            types.append(item)
+        elif typing.get_origin(item) is typing.Literal:
+            choices.extend(typing.get_args(item))
+    return types, choices
+
+
+def run_r(action):
+    R_PROCESS.stdin.write(action + "\n")
+    R_PROCESS.stdin.flush()
+    for line in R_PROCESS.stdout:
+        if line.rstrip() == R_ACK:
+            break
+    else:
+        raise ValueError("The installed R PlotEngine worker exited before completing " + action)
+    failure = root / "r-error.txt"
+    if failure.exists():
+        raise ValueError(failure.read_text(encoding="utf-8", errors="replace").strip())
+    return json.loads((root / "r-snapshot.json").read_text(encoding="utf-8"))
+
+
+def packet(obj, field):
+    return {"present": True, "value": obj[field]} if field in obj else ABSENT
+
+
+def equal(a, b):
+    if type(a) in (int, float) and type(b) in (int, float):
+        return a == b and (a != 0 or math.copysign(1, a) == math.copysign(1, b))
+    if type(a) is not type(b):
+        return False
+    if type(a) is dict:
+        return a.keys() == b.keys() and all(equal(a[k], b[k]) for k in a)
+    if type(a) in (list, tuple):
+        return len(a) == len(b) and all(equal(x, y) for x, y in zip(a, b))
+    return a == b
+
+
+def records(value):
+    return [value] if isinstance(value, dict) else value if isinstance(value, list) else []
+
+
+def native_targets(model):
+    if KIND == "table":
+        info = engine.Inspect(model)
+        return [(name, ["ColumnStyleParams"], {"column": name}, model["types"][name],
+                 info["supplied_columns"].get(name, {})) for name in info["columns"]]
+    if KIND == "text":
+        document = engine.Inspect(model)["document"]
+        result = [(document["id"], ["TypographyParams"], {}, "document", document["typography"])]
+        result.extend((block["attrs"]["id"], ["StyleParams"], {}, block["type"], block["attrs"]["style"])
+                      for block in document["content"]["content"] if isinstance(block.get("attrs", {}).get("style"), dict))
+        return result
+
+    option = model["option"] if R_PLOT else engine.PlotOption(model)
+    if not isinstance(option, dict) or "series" not in option:
+        raise ValueError("This PlotEngine archive does not resolve to a single native option.")
+    result = []
+    titles = records(option.get("title"))
+    if len(titles) == 1:
+        result.append(("title", ["TitleParams"], {}, "title", titles[0]))
+    for role, axis in AXES.items():
+        axes = records(option.get(role))
+        # A positional group of unnamed axes does not establish a stable target.
+        for index, config in enumerate(axes):
+            identity = config.get("id")
+            if identity and sum(item.get("id") == identity for item in axes) == 1:
+                target = role + ":" + identity
+            elif len(axes) == 1:
+                target = role
+                identity = config.get("name")
+            else:
+                continue
+            result.append((target, ["AxisParams"], {"axis": axis, "index": index},
+                           [config.get("type"), identity], config))
+    series = records(option.get("series"))
+    for part in series:
+        identifier = part.get("id") or (part.get("name") if R_PLOT else None)
+        if isinstance(identifier, str) and sum((item.get("id") or (item.get("name") if R_PLOT else None)) == identifier for item in series) == 1:
+            result.append((identifier, ["SeriesParams"], {"target": identifier},
+                           [part.get("type"), part.get("name")], part))
+    return result
+
+
+def schema_for(groups, target, identity, native, depth=0, signatures=None):
+    group = groups[-1]
+    _, signature, hints = constructor(group)
+    for field, param in signature.items():
+        if signatures is not None and field not in signatures.get(group, ()):
+            continue
+        if field in ROUTING or field.lower().endswith("js") or field in {"link", "sublink"}:
+            continue
+        if param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
+            continue
+        current = packet(native, field)
+        # PlotEngine nested Params use the same name as the public constructor.
+        # Read them only when the corresponding native component exists.
+        if KIND == "plot" and field.endswith("Params") and depth < 3:
+            native_key = field[0].lower() + field[1:-6]
+            value = native.get(native_key)
+            if isinstance(value, dict):
+                yield from schema_for([*groups, field], target, identity, value, depth + 1, signatures)
+            continue
+        annotation = hints.get(field, param.annotation)
+        allowed, choices = scalar_types(annotation)
+        if group == "ColumnStyleParams":
+            allowed = COLUMN_TYPES.get(field, [])
+        if not allowed and not choices:
+            continue
+        value = current.get("value")
+        if type(value) not in (str, bool, int, float, type(None)):
+            continue
+        # For PlotEngine require an observed native field or a recognized nested
+        # style group; do not offer family-incompatible fields from union schemas.
+        if KIND == "plot" and not current["present"] and (depth == 0 or group == "TitleParams"):
+            continue
+        default = param.default
+        description = inspect.getdoc(getattr(engine, group)) or ""
+        yield {"target": target, "path": [*groups, field], "identity": identity, "current": current,
+               "types": [t.__name__ for t in allowed], "choices": choices,
+               "default": default if type(default) in (str, bool, int, float, type(None)) else None,
+               "hasDefault": type(default) in (str, bool, int, float, type(None)),
+               "description": description.splitlines()[0] if description else ""}
+
+
+def block_order(model):
+    return [(block["attrs"]["id"], block["type"])
+            for block in engine.Inspect(model)["document"]["content"]["content"]]
+
+
+def move_field(order, position):
+    target, kind = order[position]
+    successor = order[position + 1][0] if position + 1 < len(order) else None
+    return {"target": target, "path": ["Update", "before"], "identity": kind,
+            "current": {"present": True, "value": successor}, "types": [], "choices": [
+                key for key, _ in order if key != target], "hasDefault": False,
+            "description": "Move this block before the named sibling."}
+
+
+def fields(model):
+    result = [record for target, groups, _, identity, value in native_targets(model)
+              for record in schema_for(groups, target, identity, value, signatures=model["signatures"] if R_PLOT else None)]
+    if KIND == "text":
+        order = block_order(model)
+        if len(order) > 1:
+            result += [move_field(order, position) for position in range(len(order))]
+    return result
+
+
+def matching(model, change):
+    if KIND == "text" and change["path"] == ["Update", "before"]:
+        order = block_order(model)
+        for position, (target, _) in enumerate(order):
+            if target == change["target"]:
+                return move_field(order, position), {}, {}
+    else:
+        for target, groups, selector, identity, native in native_targets(model):
+            if target == change["target"] and groups[0] == change["path"][0]:
+                for field in schema_for(groups, target, identity, native, signatures=model["signatures"] if R_PLOT else None):
+                    if field["path"] == change["path"]:
+                        return field, selector, native
+    raise ValueError("The native target or field is missing: " + label(change))
+
+
+def label(change):
+    return str(change["target"]) + " / " + ".".join(change["path"])
+
+
+def valid_value(field, value):
+    name = type(value).__name__
+    return (name in field["types"] or (name == "int" and "float" in field["types"]) or
+            any(equal(value, choice) for choice in field["choices"])) and (
+            name != "int" or abs(value) <= 9007199254740991) and (
+            name != "float" or math.isfinite(value)) and (
+            name != "str" or len(value) <= 10000 and chr(0) not in value)
+
+
+def set_field(model, change, field, selector, native):
+    *groups, property_name = change["path"]
+    value = change["value"]
+    if not valid_value(field, value):
+        raise ValueError("Value does not match the installed constructor for " + label(change))
+    if KIND == "text" and change["path"] == ["Update", "before"]:
+        updated = engine.Update(model, target=change["target"], action="move", before=value)
+        result, _, _ = matching(updated, change)
+        if result["current"]["value"] != value:
+            raise ValueError("TextEngine did not move the block: " + label(change))
+        return updated
+    if R_PLOT:
+        request = {**change, "selector": selector}
+        (root / "edit.json").write_text(json.dumps(request, ensure_ascii=True, allow_nan=False), encoding="utf-8")
+        updated = run_r("edit")
+        result, _, _ = matching(updated, change)
+        if not equal(result["current"], {"present": True, "value": value}):
+            raise ValueError("R PlotEngine did not apply this value: " + label(change))
+        return updated
+    args = {property_name: value}
+    if KIND == "text":
+        # TextEngine replaces the entire addressed Params object.
+        args = {**native, **args}
+        if "FontAxisParams" in args:
+            args["FontAxisParams"] = tuple(engine.FontAxisParams(**item) for item in args["FontAxisParams"])
+    for group in reversed(groups[1:]):
+        args = {group: constructor(group)[0](**args)}
+    options = {groups[0]: constructor(groups[0])[0](**selector, **args)}
+    before = engine.Inspect(model)["values_digest"] if KIND == "table" else None
+    if groups[0] == "StyleParams" and KIND == "text":
+        options["target"] = change["target"]
+    updated = engine.Update(model, **options)
+    result, _, _ = matching(updated, change)
+    if not equal(result["current"], {"present": True, "value": value}):
+        raise ValueError("The owner did not apply this value: " + label(change))
+    if KIND == "table" and engine.Inspect(updated)["values_digest"] != before:
+        raise ValueError("A table presentation update changed the supplied values.")
+    return updated
+
+
+def checked_operation(change):
+    if (type(change) is not dict or type(change.get("target")) is not str or
+            type(change.get("path")) is not list or not 2 <= len(change["path"]) <= 5 or
+            any(type(part) is not str or not part.isidentifier() for part in change["path"]) or
+            "value" not in change or type(change["value"]) not in (str, bool, int, float, type(None))):
+        raise ValueError("Supply an explicit native target, Params field path, and scalar value.")
+
+
+def edit(model, operation, history):
+    checked_operation(operation)
+    change = {key: operation[key] for key in ("target", "path", "value")}
+    field, selector, native = matching(model, change)
+    previous = None if change["path"] == ["Update", "before"] else next(
+        (item for item in history if (item["target"], item["path"]) == (change["target"], change["path"])), None)
+    if previous:
+        history.remove(previous)
+    original = previous["original"] if previous else field["current"]
+    if not equal(field["current"], {"present": True, "value": change["value"]}):
+        model = set_field(model, change, field, selector, native)
+    if not equal(original, {"present": True, "value": change["value"]}):
+        history.append({**change, "original": original, "identity": field["identity"]})
+    if len(history) > 100:
+        raise ValueError("This component already has 100 visual overrides. Rebuild explicitly from source to start a new set.")
+    return model
+
+
+def replay(model, history):
+    for change in history:
+        checked_operation(change)
+        field, selector, native = matching(model, change)
+        if not equal(field["identity"], change["identity"]):
+            raise ValueError("Source rebuild conflict: native target changed: " + label(change))
+        if equal(field["current"], {"present": True, "value": change["value"]}):
+            continue
+        if not equal(field["current"], change["original"]):
+            raise ValueError("Source rebuild conflict: both source and visual editing changed " + label(change))
+        model = set_field(model, change, field, selector, native)
+    return model
+
+
+def main():
+    if R_PLOT:
+        model = run_r("build" if MODE in ("create", "rebuild") else "inspect")
+    elif MODE in ("create", "rebuild"):
+        source = root / "component.py"
+        sys.argv = [str(source)]
+        sys.path.insert(0, str(root))
+        namespace = runpy.run_path(str(source), run_name="__main__")
+        if "component" not in namespace:
+            raise ValueError("Assign the native PlotEngine, TableEngine, or TextEngine result to component.")
+        model = namespace["component"]
+        engine.Save(model, archive)
+    if not R_PLOT:
+        model = engine.Open(archive)
+    if MODE == "inspect":
+        result = {"engine": ENGINE[KIND], "fields": fields(model)}
+    else:
+        options = json.loads((root / "options.json").read_text(encoding="utf-8"))
+        history = options["operations"]
+        model = edit(model, options["operation"], history) if MODE == "edit" else replay(model, history)
+        if R_PLOT:
+            model = run_r("export")
+        else:
+            archive.unlink()
+            engine.Save(model, archive)
+            model = engine.Open(archive)
+            engine.Export(model, root / "component.html")
+        result = {"engine": ENGINE[KIND], "operations": history, "fields": fields(model)}
+    (root / "result.json").write_text(json.dumps(result, ensure_ascii=True, allow_nan=False), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    if R_PLOT:
+        with (root / "r-diagnostics.txt").open("wb") as diagnostics:
+            with subprocess.Popen([sys.argv[4], "--vanilla", str(root / "inspect.R"), str(root), R_ACK],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=diagnostics,
+                                  encoding="utf-8", errors="replace",
+                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as R_PROCESS:
+                try:
+                    main()
+                finally:
+                    R_PROCESS.stdin.close()
+                    try:
+                        R_PROCESS.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        R_PROCESS.kill()
+    else:
+        main()
+`;

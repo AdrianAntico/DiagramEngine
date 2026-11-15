@@ -118,6 +118,10 @@ build returns the stable panel ID. A settings file for a CSV with `month` and
 
 ## Create a table in Table Studio
 
+To retain a handwritten R or Python program, choose **Build from source**. The
+[source authoring guide](NATIVE-AUTHORING.md) covers the native inspector,
+rebuild and conflict handling, and the matching local agent commands.
+
 Choose **Add to board** → **Create table**, import a prepared UTF-8 CSV, and set its title, density,
 theme, and available sorting, filtering, search, and pagination controls. The preview
 uses the native TableEngine grid. Use **Edit board** for column formatting or

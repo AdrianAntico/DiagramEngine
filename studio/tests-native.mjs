@@ -1,0 +1,102 @@
+import {build} from "esbuild";
+import {mkdtemp, rm, readFile} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {fileURLToPath, pathToFileURL} from "node:url";
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {performance} from "node:perf_hooks";
+const data={
+ python:{
+ plot:'import plotengine as p, polars as pl\r\ndata={x:[i*2 for i in range(3)] for x in ("x","y")}\r\ncomponent=p.Lines(pl.DataFrame(data),x="x",y="y",AxisParams=p.AxisParams(axis="x",AxisLabelParams=p.AxisLabelParams(rotate=12)))\r\n',
+ table:'import tableengine as t, polars as pl\r\ncomponent=t.Table(pl.DataFrame({"x":[1.0,-0.0,1.0000000000000002]}))\r\n',
+ text:'import textengine as t\r\nblocks=[t.Heading("Example",id="heading"),t.Paragraph("Contents",id="body"),t.Code("x = 1",id="code"),t.Equation("x^2",id="eq")]\r\ncomponent=t.Text(*blocks,id="document")\r\n'},
+ r:{
+ plot:'data <- data.table::data.table(x=1:3, y=c(-0.0,1.0000000000000002,2))\r\ncomponent <- PlotEngine::Lines(data,x="x",y="y",AxisParams=PlotEngine::AxisParams(axis="x",AxisLabelParams=PlotEngine::AxisLabelParams(rotate=12)))\r\n',
+ table:'data <- data.table::data.table(x=c(1.0,-0.0,1.0000000000000002))\r\ncomponent <- TableEngine::Table(data)\r\n',
+ text:'blocks <- list(TextEngine::Heading("Example",id="heading"),TextEngine::Paragraph("Contents",id="body"),TextEngine::Code("x = 1",id="code"),TextEngine::Equation("x^2",id="eq"))\r\ncomponent <- do.call(TextEngine::Text,c(blocks,list(id="document")))\r\n'}
+};
+const edits={
+ plot:{target:"xAxis",path:["AxisParams","AxisLabelParams","rotate"],value:24},
+ table:{target:"x",path:["ColumnStyleParams","digits"],value:3},
+ text:{target:"document",path:["TypographyParams","font_size"],value:24}
+};
+
+const options = process.env.DIAGRAMENGINE_PYTHON && process.env.DIAGRAMENGINE_RSCRIPT
+  ? {timeout: 120000} : {skip: "Set DIAGRAMENGINE_PYTHON and DIAGRAMENGINE_RSCRIPT to the installed engines."};
+
+test("Retained owner source, validated edits, replay, and refusal in both languages", options, async t => {
+  const work = await mkdtemp(join(tmpdir(), "studio-native-tests-"));
+  try {
+    const bundle = join(work, "test-host.mjs");
+    await build({entryPoints: [fileURLToPath(new URL("./native-authoring.mjs", import.meta.url))],
+      bundle: true, platform: "node", format: "esm", outfile: bundle});
+    const {applyNativeComponent: apply, inspectNativeComponent: inspect, exportNativeComponent} =
+      await import(pathToFileURL(bundle).href);
+    const field = (inspection, edit) => inspection.fields.find(record =>
+      record.target === edit.target && record.path.join(".") === edit.path.join("."));
+    const trusted = (language, program) => ({language, bytes: Buffer.from(program)});
+    let board;
+    for (const language of ["python", "r"]) for (const kind of ["plot", "table", "text"]) {
+      const label = language + "-" + kind;
+      const program = data[language][kind], change = edits[kind];
+      let started = performance.now();
+      const created = await apply(board, {mode: "create", kind, title: label}, trusted(language, program));
+      const {id} = created;
+      board = created.publication;
+      const createdMs = performance.now() - started;
+      const before = await inspect(board, id);
+      assert.equal(before.source, program);
+      const oldCompanions = new Map(board.manifest.artifacts.map((item, index) => [item.path, board.assets[index]]));
+      const edit = {mode: "edit", id, receipt: before.receipt, change};
+      started = performance.now();
+      board = (await apply(board, edit)).publication;
+      const editMs = performance.now() - started;
+      let after = await inspect(board, id);
+      assert.equal(after.operations.length, 1);
+      assert.equal(field(after, change).current.value, change.value);
+      assert.equal(after.source, program);
+      for (const [index, item] of board.manifest.artifacts.entries()) {
+        if (item.path.startsWith(id) || [board.manifest.entry, board.manifest.native].includes(item.path)) continue;
+        assert.equal(board.assets[index], oldCompanions.get(item.path));
+      }
+      await assert.rejects(apply(board, edit), /Stale component receipt/);
+      const rebuild = {mode: "rebuild", id, receipt: after.receipt};
+      if (kind === "plot") {
+        await assert.rejects(apply(board, rebuild, trusted(language, program.replace("rotate=12", "rotate=9"))), /both source and visual editing changed/);
+        const series = after.fields.find(record => record.path.join(".") === "SeriesParams.LineStyleParams.width");
+        assert(series);
+        const style = {target: series.target, path: series.path, value: 5};
+        board = (await apply(board, {...edit, receipt: after.receipt, change: style})).publication;
+        after = await inspect(board, id);
+        assert.equal(field(after, style).current.value, 5);
+        rebuild.receipt = after.receipt;
+      }
+      if (kind === "table")
+        await assert.rejects(apply(board, rebuild, trusted(language, program.replace(/(["])x(["])|x=c/g, (_, a, b) => a ? a + "z" + b : "z=c"))), /target or field is missing/);
+      if (kind === "text") {
+        const move = {target: "eq", path: ["Update", "before"], value: "body"};
+        board = (await apply(board, {...edit, receipt: after.receipt, change: move})).publication;
+        after = await inspect(board, id);
+        assert.equal(field(after, move).current.value, "body");
+        rebuild.receipt = after.receipt;
+      }
+      let changed = program + "\r\n# Retain this edit and every original line ending\r\n";
+      if (kind === "table") changed = changed.replace("1.0000000000000002", "1.0000000000000004");
+      if (kind === "text") changed = changed.replace("Contents", "Updated contents");
+      started = performance.now();
+      board = (await apply(board, rebuild, trusted(language, changed))).publication;
+      const rebuiltMs = performance.now() - started;
+      const result = await inspect(board, id);
+      assert.equal(result.source, changed);
+      assert.equal(result.operations.length, kind === "table" ? 1 : 2);
+      assert.equal(field(result, change).current.value, change.value);
+      const extracted = join(work, label);
+      await exportNativeComponent(board, id, extracted);
+      assert.deepEqual(await readFile(join(extracted, id + (language === "r" ? ".R" : ".py"))), Buffer.from(changed));
+      t.diagnostic(JSON.stringify({label, discovered: result.fields.length, createdMs, editMs, rebuiltMs}));
+    }
+  } finally {
+    await rm(work, {recursive: true, force: true});
+  }
+});

@@ -1,0 +1,80 @@
+# Author an analytical panel from source
+
+In Unified Studio, choose **Add to board → Build from source**, select the engine, and give the panel a title. Choose a trusted UTF-8 .R or .py file that binds the native result to a variable named **component**. The file can use functions, loops and computed configuration. It runs with your local permissions in a temporary working directory. Use absolute paths for any external inputs. Studio retains the exact program bytes and the native owner archive. Export both from the inspector.
+
+From **Edit board → Edit native component**, search by target, exact Params constructor, or property. The inspector shows the owner’s current value, documented type choices where available, and defaults that the constructor declares. Applying a property creates a visual override and updates the addressed native archive. Original source stays available under **Source and visual overrides**.
+
+To continue in code, edit the original file and choose **Rebuild and replay overrides**. Studio refuses when the addressed native target disappears or changes type, or source and visual editing assign different values to the same field. Edit the source and retry, or explicitly select **Rebuild using source only** to discard all overrides for that component. A refusal retains the last trusted panel, project and source. Both source revisions and property edits participate in the bounded in-session board Undo/Redo. Save stores the current archive, source and visual operations.
+
+## Examples
+
+~~~python
+import polars as pl
+import plotengine as pe
+
+def signal(offset):
+    return [offset + i**2 for i in range(6)]
+
+component = pe.Lines(
+    data=pl.DataFrame({"step": list(range(6)), "response": signal(2)}),
+    x="step",
+    y="response",
+    AxisParams=pe.AxisParams(
+        axis="x",
+        AxisLabelParams=pe.AxisLabelParams(rotate=12),
+    ),
+)
+~~~
+
+~~~r
+signal <- function(offset) offset + (0:5)^2
+component <- PlotEngine::Lines(
+  data = data.table::data.table(step = 0:5, response = signal(2)),
+  x = "step",
+  y = "response",
+  AxisParams = PlotEngine::AxisParams(
+    axis = "x",
+    AxisLabelParams = PlotEngine::AxisLabelParams(rotate = 12)
+  )
+)
+~~~
+
+Set the x-axis label rotation to 24 in the inspector. Changing the source offset from 2 to 3 allows the rotation to replay. Changing the original rotation from 12 to 9 produces a conflict.
+
+Use a native TableEngine table or TextEngine document for the corresponding panel type. Give text blocks explicit IDs if you intend to restyle or move them across rebuilds. Use distinct series names for R charts that do not expose explicit series IDs.
+
+## Local agent workflow
+
+The Studio CLI uses the same validated operations. Pass an operation JSON file to **native-apply** or **native-preview**. Pass a source file and **--trust-source** for creation or rebuild. The preview validates against the current native archive and reports the resulting component without saving the project.
+
+~~~text
+studio native-inspect PROJECT COMPONENT_ID
+studio native-preview PROJECT OPERATION_JSON [SOURCE_FILE --trust-source]
+studio native-apply PROJECT OPERATION_JSON [SOURCE_FILE --trust-source]
+studio component-export PROJECT COMPONENT_ID NEW_DIRECTORY
+~~~
+
+Create with **{"mode":"create","kind":"plot","title":"Response"}**. The kinds are **plot**, **table** and **text**. Inspect the resulting component for its current receipt and field paths. Use values of the declared type.
+
+~~~json
+{
+  "mode": "edit",
+  "id": "…",
+  "receipt": "…",
+  "change": {
+    "target": "xAxis",
+    "path": ["AxisParams", "AxisLabelParams", "rotate"],
+    "value": 24
+  }
+}
+~~~
+
+Use **mode: "rebuild"** with the same ID and receipt to replay visual overrides against trusted new source. Set **resolution: "source"** to explicitly discard visual overrides. A stale receipt is refused. The CLI also compares the project file with the version it originally read before committing a change.
+
+## Scope
+
+- PlotEngine editing uses the owner’s single native option. Editable candidates come from typed constructor signatures and native title, axis, and series properties. R uses its installed signatures and actual R **Update()** read-back. Multiple unnamed axes and ambiguous series identities are withheld. Some fields may be rejected by the owner for a particular chart.
+- TableEngine covers column formatting matched by column name and owner type. Data comes from the source program. The edit verifies the exact owner values digest. TableEngine and TextEngine use their shared JSON archives; visual edits call the installed Python owner APIs, including for R-authored source.
+- TextEngine supports document typography, styles of identified top-level blocks, and moving a block before another identified block. The move conflicts if its recorded neighborhood changes. Structured callbacks, arbitrary property collections, new observation bindings, and editing nested text structure remain outside this inspector.
+- The original source, owner-native archive, interactive HTML export and operation record can be extracted together. Automatic editable PowerPoint uses supported native tables, plain text blocks, and single-dataset Python line or bar charts on a categorical axis. R plots, equations, and other unsupported content need an explicit editable representation. HTML retains the owner’s full styling and interactivity; native slides have the existing slide format’s limits.
+- The panel ID and unaffected panels survive a property edit. The edited owner frame refreshes from its verified new export, so transient viewport and selection state within that frame are outside the retained-authoring contract.

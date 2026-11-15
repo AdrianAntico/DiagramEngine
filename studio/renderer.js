@@ -435,6 +435,146 @@ for (const direction of ["undo", "redo"]) {
     finally { boardHistoryPending = false; }
   };
 }
+
+const nativeEditor = byId("native-editor");
+const nativeSearch = byId("native-search"), nativeField = byId("native-field");
+const nativeProblem = byId("native-problem");
+let nativeComponent, nativeSnapshot, nativeFields = [], nativePending = false;
+
+function nativeFieldInput() {
+  const field = (nativeField.value === "" ? undefined : nativeFields[Number(nativeField.value)]);
+  const present = field?.current.present;
+  const types = field?.types.filter(type => type !== "NoneType") ?? [];
+  const value = present ? field.current.value : undefined;
+  const input = field?.choices.length && !types.length ? document.createElement("select") : document.createElement("input");
+  input.id = "native-value";
+  if (input instanceof HTMLSelectElement) {
+    for (const choice of field.choices) input.add(new Option(String(choice), JSON.stringify(choice)));
+    if (present) input.value = JSON.stringify(value);
+    else input.selectedIndex = -1;
+  } else {
+    input.type = field && types.length === 1 && types[0] === "str" && !field.types.includes("NoneType") ? "text" :
+      ["float", "int"].includes(types[0]) && types.length === 1 && !field.types.includes("NoneType") ? "number" : "text";
+    if (input.type === "number") input.step = types[0] === "int" ? "1" : "any";
+    input.dataset.string = String(types.length === 1 && types[0] === "str" && !field.types.includes("NoneType"));
+    input.value = !present ? "" : input.dataset.string === "true" ? value :
+      Object.is(value, -0) ? "-0" : JSON.stringify(value);
+  }
+  input.disabled = !field;
+  byId("native-value").replaceWith(input);
+  byId("native-apply").disabled = !field;
+  byId("native-hint").textContent = field ?
+    [field.types.join(", "), field.choices.length ? "Values: " + field.choices.join(", ") : "",
+      field.hasDefault ? "Default: " + JSON.stringify(field.default) : "",
+      present ? "" : "No supplied value.", field.description].filter(Boolean).join(" · ") :
+    "No matching fields on this component.";
+}
+
+function filterNativeFields() {
+  const query = nativeSearch.value.toLowerCase().trim();
+  const groups = new Map();
+  for (const [index, field] of (nativeComponent?.fields ?? []).entries()) {
+    const name = field.path.slice(1).join(" → ");
+    const group = field.target + " · " + field.path[0];
+    if (!query.split(/\s+/).every(term => (group + " " + name).toLowerCase().includes(term))) continue;
+    if (!groups.has(group)) {
+      const options = document.createElement("optgroup");
+      options.label = group;
+      groups.set(group, options);
+    }
+    groups.get(group).append(new Option(name, String(index)));
+  }
+  nativeFields = nativeComponent?.fields ?? [];
+  nativeField.replaceChildren(...groups.values());
+  nativeFieldInput();
+}
+
+function showNativeComponent(info) {
+  nativeComponent = info;
+  byId("native-heading").textContent = info.title;
+  byId("native-source").value = info.source;
+  byId("native-overrides").textContent = info.operations.length ?
+    info.operations.map(item => item.target + " · " + item.path.join(" → ")).join(", ") : "No visual overrides.";
+  filterNativeFields();
+}
+
+async function openNative(id) {
+  await pending;
+  nativeComponent = null;
+  nativeSnapshot = {token, board: boardKey};
+  nativeProblem.textContent = "";
+  nativeSearch.value = "";
+  byId("native-heading").textContent = id ? "Native component" : "Build native component";
+  byId("native-create-fields").hidden = !!id;
+  byId("native-edit-fields").hidden = true;
+  byId("native-title").value = "";
+  nativeEditor.showModal();
+  if (id) {
+    try {
+      const snapshot = nativeSnapshot;
+      const info = await window.studio.inspectNativeComponent(id, snapshot.token, snapshot.board);
+      if (!nativeEditor.open || nativeSnapshot !== snapshot) return;
+      showNativeComponent(info);
+      byId("native-edit-fields").hidden = false;
+      nativeSearch.focus();
+    } catch (error) { nativeProblem.textContent = error.message; }
+  }
+}
+
+async function changeNative(operation) {
+  if (nativePending) return;
+  nativePending = true;
+  nativeProblem.textContent = "";
+  byId("native-edit-fields").disabled = byId("native-create-fields").disabled = true;
+  nativeEditor.setAttribute("aria-busy", "true");
+  try {
+    const result = await window.studio.applyNativeComponent(operation, nativeSnapshot.token, nativeSnapshot.board);
+    if (!result) return;
+    await receive(result.state);
+    if (result.previewTrusted && !mountedBoard) await viewBoard();
+    nativeSnapshot = {token, board: boardKey};
+    byId("native-create-fields").hidden = true;
+    byId("native-edit-fields").hidden = false;
+    showNativeComponent(result.inspection);
+    if (operation.mode === "create") nativeSearch.focus();
+    status("Native component updated.");
+  } catch (error) { nativeProblem.textContent = error.message; }
+  finally {
+    nativePending = false;
+    byId("native-edit-fields").disabled = byId("native-create-fields").disabled = false;
+    nativeEditor.removeAttribute("aria-busy");
+  }
+}
+
+nativeEditor.addEventListener("cancel", event => { if (nativePending) event.preventDefault(); });
+nativeEditor.querySelector("form").addEventListener("submit", event => { if (nativePending) event.preventDefault(); });
+nativeSearch.oninput = filterNativeFields;
+nativeField.onchange = nativeFieldInput;
+byId("native-author").onclick = () => openNative();
+byId("native-build").onclick = () => {
+  const title = byId("native-title").value.trim();
+  if (title) changeNative({mode: "create", kind: byId("native-kind").value, title});
+  else nativeProblem.textContent = "Enter a panel title.";
+};
+byId("native-apply").onclick = () => {
+  const field = (nativeField.value === "" ? undefined : nativeFields[Number(nativeField.value)]), input = byId("native-value");
+  if (!field) return;
+  try {
+    const value = input.dataset.string === "true" ? input.value : JSON.parse(input.value);
+    changeNative({mode: "edit", id: nativeComponent.id, receipt: nativeComponent.receipt,
+      change: {target: field.target, path: field.path, value}});
+  } catch { nativeProblem.textContent = 'Enter a value of the indicated type. Put quotes around text when multiple types are supported.'; }
+};
+for (const [id, resolution] of [["native-rebuild", "replay"], ["native-replace", "source"]]) {
+  byId(id).onclick = () => changeNative({mode: "rebuild", id: nativeComponent.id, receipt: nativeComponent.receipt, resolution});
+}
+byId("native-export").onclick = async () => {
+  try {
+    const path = await window.studio.exportAuthoredComponent(nativeComponent.id, nativeSnapshot.token, nativeSnapshot.board);
+    if (path) status("Exported native component to " + path);
+  } catch (error) { nativeProblem.textContent = error.message; }
+};
+
 const boardSettings = byId("board-settings"), boardPanel = byId("board-panel");
 const boardTitle = byId("board-panel-title"), boardHeight = byId("board-panel-height");
 const boardProblem = byId("board-problem"), boardApply = byId("board-apply");
@@ -504,12 +644,19 @@ byId("board-component-export").onclick = async () => {
     if (result && editingBoard === snapshot && boardSettings.open) boardSourceStatus.textContent = "Exported to " + result;
   } catch (error) { boardSourceStatus.textContent = error.message; }
 };
+byId("board-open-native").onclick = () => {
+  const id = boardPanel.value;
+  boardSettings.close();
+  return openNative(id);
+};
 boardPanel.onchange = async () => {
   if (editingBoard?.stale) return;
   const request = ++boardPanelRequest;
   const panel = boardPanels.find(item => item.id === boardPanel.value);
   if (!panel) return;
   const authored = boardAssets.has(panel.id + "-authoring.json");
+  const sourceAuthored = boardAssets.has(panel.id + "-native-authoring.json");
+  byId("board-open-native").hidden = !sourceAuthored;
   boardSourceRequest++;
   boardSourceCode.value = boardSourceStatus.textContent = "";
   boardSource.hidden = !authored || !boardAssets.has(panel.id + ".py");
@@ -517,7 +664,8 @@ boardPanel.onchange = async () => {
   const index = boardPanels.indexOf(panel);
   byId("board-earlier").disabled = index <= 0;
   byId("board-later").disabled = index >= boardPanels.length - 1;
-  byId("board-remove").hidden = byId("board-duplicate").hidden = !authored;
+  byId("board-remove").hidden = !authored && !sourceAuthored;
+  byId("board-duplicate").hidden = !authored;
   byId("board-open-plot").hidden = !authored || panel.kind !== "plot";
   byId("board-open-table").hidden = !authored || panel.kind !== "table";
   byId("board-open-text").hidden = !authored || panel.kind !== "text";
@@ -526,10 +674,10 @@ boardPanel.onchange = async () => {
   boardPlace.disabled = true;
   boardTitle.value = panel.title;
   boardHeight.value = panel.height;
-  const hasArchive = boardAssets.has(panel.source?.replace(/\.html$/, ".json"));
+  const hasArchive = !sourceAuthored && boardAssets.has(panel.source?.replace(/\.html$/, ".json"));
   const hasTextArchive = panel.kind === "text" && hasArchive && !authored;
   const hasTableArchive = panel.kind === "table" && hasArchive;
-  const hasRPlot = boardAssets.has(panel.source?.replace(/[.]html$/, ".rds")) &&
+  const hasRPlot = !sourceAuthored && boardAssets.has(panel.source?.replace(/[.]html$/, ".rds")) &&
     boardAssets.has(panel.source + "/manifest.json") && boardAssets.has(panel.source + "/index.html");
   byId("board-chart-fields").hidden = panel.kind !== "plot" || authored || !(hasArchive || hasRPlot);
   for (const field of ["chart-theme", "chart-title", "chart-title-visibility", "chart-grid-top", "x-axis-label", "y-axis-label", "series-color", "legend"]) {

@@ -33,6 +33,13 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - Verify diagnostics and rendered output on a clean Windows environment and through direct assistive technology and Microsoft PowerPoint when an appropriate test machine is available.
 - Full parity, in-workspace authoring for every chart family, independent competitive measurements, and the existing desktop qualification gaps remain open.
 
+## Shared native source authoring
+
+- Studio and the local CLI now use the same transaction for handwritten R/Python PlotEngine, TableEngine, and TextEngine panels. The retained native archive, exact program bytes, field-level visual operations and receipt live in the existing board publication.
+- The searchable inspector uses installed constructor signatures and native state. Verified boundaries include chart axis/series styles, TableEngine column formatting, and TextEngine typography and top-level moves. Inspectable field counts do not represent fully qualified coverage.
+- Follow with richer collection editors, partitioned chart targets, more native TextEngine structural edits, finer conflict resolution, and persistent shared undo. Keep graph/source, board selection and native owner transient state distinct.
+- Under the workstation policy, continue bounded headless checks. Actual screen-reader and desktop Office qualification remain open.
+
 ## Engineering journal
 
 2026-11-14, from `7f50dd3`

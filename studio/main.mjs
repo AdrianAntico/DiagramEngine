@@ -10,6 +10,7 @@ import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs
 import {exportBoardBook, exportPublicationFolder, nativePublication, readPublication, servePublication} from "./analytical.mjs";
 import {arrangeBoardPanel, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, isAuthoredComponent, layoutBoard, organizeBoard, readAuthoredSource, readPlotOptions} from "./plot-authoring.mjs";
 import {readReference} from "./references.mjs";
+import {applyNativeComponent, exportNativeComponent, inspectNativeComponent, isNativeComponent, readComponentSource} from "./native-authoring.mjs";
 import {buildProject, requireBuildSource, exportPowerPoint, exportBoardPowerPoint, exportBoardBookPowerPoint, tablePanelColumns, textPanelParagraph, updateBoardPanel, runPlotAuthoring} from "./runner.mjs";
 
 const directory = dirname(fileURLToPath(import.meta.url));
@@ -390,7 +391,8 @@ app.whenReady().then(async () => {
       throw Error("Choose a board panel, a title, and a height from 100 to 1600.");
     const valid = (value, max) => typeof value === "string" && value.trim() &&
       value.length <= max && !/[\r\n]/.test(value);
-    if (ownerEdit !== null && panel.kind !== "table" && isAuthoredComponent(publication, id, panel.kind))
+    if (ownerEdit !== null && (isNativeComponent(publication, id) ||
+        (panel.kind !== "table" && isAuthoredComponent(publication, id, panel.kind))))
       throw Error("Use the component's authoring editor.");
     if (ownerEdit !== null) {
       if (!ownerEdit || typeof ownerEdit !== "object" || Array.isArray(ownerEdit))
@@ -503,6 +505,33 @@ app.whenReady().then(async () => {
     plotInput = {data, name: info.name, revision: current.value.revision, id: randomUUID()};
     return {...info, input: plotInput.id};
   });
+  request("inspectNativeComponent", (id, expected, board) => {
+    if (expected !== current.token || board !== guardedBoard(current.value))
+      throw Error("The project or board changed before inspection.");
+    return inspectNativeComponent(activePublication(current.value), id);
+  });
+  request("applyNativeComponent", async (operation, expected, board) => {
+    if (expected !== current.token || board !== guardedBoard(current.value))
+      throw Error("The project or board changed. Reopen the component inspector.");
+    const publication = activePublication(current.value);
+    let source;
+    if (operation.mode === "create" || operation.mode === "rebuild") {
+      const selected = await dialog.showOpenDialog(window, {
+        title: "Choose component source", properties: ["openFile"],
+        filters: [{name: "R or Python source", extensions: ["R", "py"]}],
+      });
+      if (selected.canceled) return null;
+      source = await readComponentSource(selected.filePaths[0]);
+      const choice = await dialog.showMessageBox(window, {
+        type: "warning", buttons: ["Cancel", "Run this source"], defaultId: 0, cancelId: 0,
+        message: "Run " + basename(selected.filePaths[0]) + "?",
+        detail: "This program runs with your local permissions. Continue only if you trust its contents. Assign the native result to component.",
+      });
+      if (choice.response !== 1) return null;
+    }
+    const next = await applyNativeComponent(publication, operation, source);
+    return {...await applyAuthoredComponent(next, operation.mode === "create" ? null : operation.id), inspection: next.inspection};
+  });
   request("inspectAuthoredPlot", async (id, expected) => {
     if (expected !== current.token) throw Error("The project changed before inspecting the chart.");
     return inspectAuthoredPlot(activePublication(current.value), id, runPlotAuthoring);
@@ -571,14 +600,16 @@ app.whenReady().then(async () => {
     if (expected !== current.token || expectedBoard !== guardedBoard(current.value))
       throw Error("The project or board changed before exporting the component.");
     const panel = publication?.manifest.components.find(item => item.id === id);
-    if (!panel || !isAuthoredComponent(publication, id, panel.kind))
+    const native = isNativeComponent(publication, id);
+    if (!panel || (!native && !isAuthoredComponent(publication, id, panel.kind)))
       throw Error("Choose a component created in Unified Studio.");
     const selected = await dialog.showOpenDialog(window, {
       title: "Choose where to export the editable " + panel.owner + " component", properties: ["openDirectory"],
     });
     if (selected.canceled) return null;
     const folder = join(selected.filePaths[0], "studio-component-" + randomUUID());
-    await exportAuthoredComponent(publication, id, folder, panel.kind !== "plot");
+    if (native) await exportNativeComponent(publication, id, folder);
+    else await exportAuthoredComponent(publication, id, folder, panel.kind !== "plot");
     return folder;
   });
   async function captureBoardSelection(viewer, publication, next) {
@@ -719,7 +750,7 @@ app.whenReady().then(async () => {
     if (!analyticalView || analyticalServer.entry !== entry) return;
     const viewer = analyticalView;
     const snapshot = activePublication(current.value);
-    const authored = snapshot.manifest.components.every(panel => isAuthoredComponent(snapshot, panel.id, panel.kind));
+    const authored = snapshot.manifest.components.every(panel => isNativeComponent(snapshot, panel.id) || isAuthoredComponent(snapshot, panel.id, panel.kind));
     await viewer.executeJavaScript(`(() => {
       const board = document.querySelector("[data-de-composition]");
       if (!board?.diagramComposition) throw Error("The board reader is unavailable.");

@@ -6,6 +6,8 @@ import {constants, existsSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {nativePublication, readPublication} from "./analytical.mjs";
 import {authoredSlideRepresentations, plotDriver} from "./plot-authoring.mjs";
+import {plotRDriver} from "./native-r-plot.mjs";
+import {nativeDriver} from "./native-driver.mjs";
 import {readBoundedFile} from "./read-file.mjs";
 import {effective, rebuilt, parseData, stringifyData, ViewportConflict} from "./project.mjs";
 
@@ -55,19 +57,88 @@ function runInterpreter(language, args, options, executable = resolveInterpreter
   env.R_LIBS_USER = "NULL";
   if (python) env.DIAGRAMENGINE_PYTHON = python;
   env.PYTHONNOUSERSITE = "1";
-  const isolated = language === "python" ? ["-I", ...args] :
+  const isolated = language === "python" ? (args[0] === "-I" ? args : ["-I", ...args]) :
     args[0] === "--vanilla" ? args : ["--vanilla", ...args];
   return run(executable, isolated, {...options, env});
 }
 
 export async function runPlotAuthoring(...args) {
+  const work = await mkdtemp(join(tmpdir(), "studio-owner-driver-"));
   try {
-    const {stdout} = await runInterpreter("python", ["-c", plotDriver, ...args],
+    const script = join(work, "driver.py");
+    await writeFile(script, plotDriver);
+    const {stdout} = await runInterpreter("python", ["-I", script, ...args],
       {timeout: 45000, windowsHide: true, maxBuffer: 2 * 1024 * 1024});
     return stdout;
   } catch (error) {
     throw Error((error.stderr || error.message).trim().slice(-1800));
+  } finally {
+    await rm(work, {recursive: true, force: true});
   }
+}
+
+const nativeR = String.raw`
+args <- commandArgs(trailingOnly = TRUE)
+env <- new.env()
+source(args[[1]], local = env, encoding = "UTF-8", keep.source = TRUE)
+if (!exists("component", envir = env, inherits = FALSE)) stop("Assign the native result to component.")
+getExportedValue(args[[2]], "Save")(env$component, args[[3]])
+`;
+
+export async function runNativeAuthoring({kind, mode, language, archive, source, options}) {
+  const work = await mkdtemp(join(tmpdir(), "studio-native-"));
+  try {
+    const rPlot = kind === "plot" && language === "r";
+    const archiveName = rPlot ? "component.rds" : "component.json";
+    if (archive) await writeFile(join(work, archiveName), archive);
+    if (rPlot) {
+      await writeFile(join(work, "inspect.R"), plotRDriver);
+      if (source) await writeFile(join(work, "component.R"), source);
+    }
+    const limit = {cwd: work, timeout: 45000, windowsHide: true, maxBuffer: 2 * 1024 * 1024};
+    if (!rPlot && source && language === "r") {
+      const script = join(work, "component.R");
+      const wrapper = join(work, "build.R");
+      await writeFile(script, source);
+      await writeFile(wrapper, nativeR);
+      const engine = {table: "TableEngine", text: "TextEngine"}[kind];
+      if (!engine) throw Error("This engine does not yet support R source authoring.");
+      await runInterpreter("r", ["--vanilla", wrapper, script, engine, join(work, "component.json")], limit);
+    } else if (source && !rPlot) await writeFile(join(work, "component.py"), source);
+    if (options) await writeFile(join(work, "options.json"), stringifyData(options));
+    const driver = join(work, "driver.py");
+    await writeFile(driver, nativeDriver);
+    const steps = ["-I", driver, !rPlot && source && language === "r" ? "replay" : mode, kind, work];
+    if (rPlot) steps.push(resolveInterpreter("r"));
+    await runInterpreter("python", steps, limit);
+    const result = parseData((await readBoundedFile(join(work, "result.json"), 16 * 1024 * 1024, "Native inspection")).toString("utf8"));
+    if (mode === "inspect") return {result};
+    const retained = await readBoundedFile(join(work, archiveName), 48 * 1024 * 1024, "Native archive");
+    const exportPath = join(work, "component.html");
+    const files = rPlot ? await readNativePlotExport(exportPath) :
+      [["", await readBoundedFile(exportPath, 48 * 1024 * 1024, "Native HTML")]];
+    return {result, archive: retained, files};
+  } catch (error) {
+    const output = (error.stderr || error.message).trim().split("\n");
+    const last = output.at(-1).trim();
+    throw Error(last === "Execution halted" ? output.slice(-4, -1).join("\n").trim() || last : last);
+  } finally {
+    await rm(work, {recursive: true, force: true});
+  }
+}
+
+async function readNativePlotExport(directory) {
+  const files = [];
+  let size = 0;
+  for (const entry of await readdir(directory, {recursive: true, withFileTypes: true})) {
+    if (entry.isDirectory()) continue;
+    if (!entry.isFile() || files.length >= 128) throw Error("Unsupported PlotEngine export directory.");
+    const path = join(entry.parentPath, entry.name);
+    const data = await readBoundedFile(path, 48 * 1024 * 1024 - size, "PlotEngine export asset");
+    files.push(["/" + relative(directory, path).split(sep).join("/"), data]);
+    size += data.length;
+  }
+  return files;
 }
 
 export function requireBuildSource(value) {

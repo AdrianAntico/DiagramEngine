@@ -27,6 +27,7 @@
     <div id="component-actions" popover aria-label="Create a board component">
       <button id="plot-author" popovertarget="component-actions" popovertargetaction="hide">Create chart</button>
       <button id="table-author" popovertarget="component-actions" popovertargetaction="hide">Create table</button>
+      <button id="native-author" popovertarget="component-actions" popovertargetaction="hide">Build from source</button>
       <button id="text-author" popovertarget="component-actions" popovertargetaction="hide">Create text</button>
     </div>
     <button id="view-publication" aria-pressed="false" disabled>View board</button>
@@ -180,6 +181,33 @@
     </div>
   </form>
 </dialog>
+<dialog id="native-editor" aria-labelledby="native-heading">
+  <h2 id="native-heading">Native component</h2>
+  <p id="native-problem" role="alert"></p>
+  <fieldset id="native-create-fields">
+    <legend>Build from source</legend>
+    <label>Engine <select id="native-kind"><option value="plot">PlotEngine</option><option value="table">TableEngine</option><option value="text">TextEngine</option></select></label>
+    <label>Panel title <input id="native-title" maxlength="200"></label>
+    <p>Assign the native result to <code>component</code> in an R or Python program.</p>
+    <button id="native-build">Choose and build source</button>
+  </fieldset>
+  <fieldset id="native-edit-fields" hidden>
+    <legend>Retained owner properties</legend>
+    <label>Find a field <input type="search" id="native-search" placeholder="Target, Params, or property"></label>
+    <label>Field <select id="native-field"></select></label>
+    <label>Value <input id="native-value"></label>
+    <p id="native-hint"></p>
+    <button id="native-apply">Apply property</button>
+    <details><summary>Source and visual overrides</summary>
+      <label>Original source preview <textarea id="native-source" readonly rows="6" wrap="off" spellcheck="false"></textarea></label>
+      <p id="native-overrides"></p>
+      <button id="native-export">Export exact source and native archive</button>
+      <button id="native-rebuild">Rebuild and replay overrides</button>
+      <button id="native-replace">Rebuild using source only</button>
+    </details>
+  </fieldset>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
 <dialog id="board-settings" aria-labelledby="board-title">
   <form id="board-edit-form">
     <h2 id="board-title">Analytical board</h2>
@@ -250,6 +278,7 @@
     </details>
     <p id="board-progress" role="status"></p>
     <p id="board-problem" role="alert"></p>
+    <button id="board-open-native" type="button" hidden>Edit native component</button>
     <div class="dialog-actions" id="board-actions-footer"><button type="button" id="board-open-plot" hidden>Edit in Plot Studio</button><button type="button" id="board-open-table" hidden>Edit in Table Studio</button><button type="button" id="board-open-text" hidden>Edit in Text Studio</button><button type="button" id="board-cancel">Cancel</button><button type="submit" id="board-apply" class="accent">Apply panel settings</button></div>
   </form>
 </dialog>
