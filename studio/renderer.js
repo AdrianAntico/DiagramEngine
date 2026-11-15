@@ -34,7 +34,7 @@ document.querySelector(".skip-workspace").addEventListener("click", event => {
   event.preventDefault();
   byId("workspace").focus();
 });
-let applying = false, importingDiagram = false, dirty = false, file = null, token = null;
+let applying = false, importingDiagram = false, file = null, token = null;
 let lastSource = "", lastLanguage = "python", lastContext = "";
 let sourceEnding = "\n", boardPanels = [], activeDiagram, activeRevision;
 let boardAssets = new Set(), boardManifest = null, boardKey = null;
@@ -48,10 +48,27 @@ const status = text => {
 };
 const diagnostic = error => {
   byId("status").textContent = "";
-  byId("workspace-alert").textContent = error.message || String(error);
+  const message = error.message || String(error);
+  byId("workspace-alert").textContent = message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, "");
 };
+const leafName = path => path.split(/[\\/]/).at(-1);
 function showRecent(paths) {
-  byId("recent").replaceChildren(new Option("Choose a project", ""), ...paths.map(path => new Option(path, path)));
+  const labels = paths.map(path => leafName(path));
+  byId("recent").replaceChildren(new Option("Choose a project", ""), ...paths.map((path, index) => {
+    const label = labels[index], parent = leafName(path.replace(/[\\/][^\\/]*$/, ""));
+    const item = new Option(labels.filter(value => value === label).length > 1 ? label + " · " + parent : label, path);
+    item.title = path;
+    return item;
+  }));
+}
+function showSaveState(unsaved) {
+  const badge = byId("project-save-state");
+  const label = unsaved ? "Unsaved changes" : file ? "Saved" : "New project";
+  if (badge.textContent !== label) badge.textContent = label;
+  badge.toggleAttribute("data-unsaved", unsaved);
+  const path = byId("path");
+  path.textContent = file ? leafName(file) : "";
+  path.title = file || "";
 }
 const queue = task => {
   const result = pending.then(task);
@@ -72,7 +89,7 @@ function flushSource() {
     const changed = await window.studio.source(lang, text, expected);
     lastSource = text;
     lastLanguage = lang;
-    if (changed) { dirty = true; status("Source saved to recovery"); }
+    if (changed) { showSaveState(true); status("Source saved to recovery"); }
   });
 }
 function flushVisual() {
@@ -80,7 +97,7 @@ function flushVisual() {
   const raw = nativeJSON(mount.diagramEngine.Save()), expected = token;
   return queue(async () => {
     const changed = await window.studio.visual(raw, expected);
-    if (changed) { dirty = true; status("Visual changes saved to recovery"); }
+    if (changed) { showSaveState(true); status("Visual changes saved to recovery"); }
   });
 }
 function showOverrides(operations) {
@@ -161,13 +178,11 @@ async function receive(state) {
     setHistoryControls(state);
     file = state.file;
     token = state.token;
-    dirty = state.dirty;
+    showSaveState(state.dirty);
     byId("title").textContent = p.title;
-    byId("path").textContent = file || "Unsaved project";
-    byId("path").title = file || "";
     byId("revision").textContent = p.revision.slice(0, 8);
     showOverrides(p.operations);
-    status(dirty ? "Unsaved changes. Recovery available." : "Ready");
+    status(state.dirty ? "Unsaved changes. Recovery available." : "Ready");
   } finally { applying = false; }
   const request = ++recentRequest;
   const recent = await window.studio.recent();
@@ -187,7 +202,7 @@ mount.addEventListener("diagramengine:change", ({detail}) => {
     const expected = token;
     queue(async () => {
       if (await window.studio.viewport(detail.viewport, expected)) {
-        dirty = true;
+        showSaveState(true);
         status("View saved to recovery");
       }
     }).catch(diagnostic);
@@ -197,19 +212,79 @@ language.addEventListener("change", () => {
   editor.dispatch({effects: syntax.reconfigure(highlight(language.value))});
   flushSource().catch(diagnostic);
 });
+const workspacePane = byId("workspace"), divider = byId("workspace-divider");
+const paneWidth = {split: 35, reference: 36};
+function updateDivider(width) {
+  const mode = workspacePane.dataset.mode;
+  if (!(mode in paneWidth)) return;
+  paneWidth[mode] = Math.min(65, Math.max(25, Math.round(width)));
+  workspacePane.style.setProperty("--workspace-left", paneWidth[mode] + "%");
+  divider.setAttribute("aria-controls", mode === "split" ? "code-pane" : "reference-pane");
+  divider.setAttribute("aria-valuenow", String(paneWidth[mode]));
+  divider.setAttribute("aria-valuetext", paneWidth[mode] + " percent requested for the left pane");
+}
+divider.onkeydown = event => {
+  const width = paneWidth[workspacePane.dataset.mode];
+  if (event.key === "ArrowLeft") updateDivider(width - 3);
+  else if (event.key === "ArrowRight") updateDivider(width + 3);
+  else if (event.key === "Home") updateDivider(25);
+  else if (event.key === "End") updateDivider(65);
+  else return;
+  event.preventDefault();
+};
+let dragPointer, dragFrame, dragX;
+divider.onpointerdown = event => {
+  if (event.button !== 0 || dragPointer !== undefined) return;
+  dragPointer = event.pointerId;
+  divider.setPointerCapture(dragPointer);
+  divider.setAttribute("data-dragging", "");
+};
+divider.onpointermove = event => {
+  if (event.pointerId !== dragPointer) return;
+  dragX = event.clientX;
+  if (dragFrame !== undefined) return;
+  dragFrame = requestAnimationFrame(() => {
+    dragFrame = undefined;
+    dividerAt(dragX);
+  });
+};
+function dividerAt(x) {
+  const rect = workspacePane.getBoundingClientRect();
+  if (rect.width) updateDivider(100 * (x - rect.left) / rect.width);
+}
+divider.onpointerup = event => {
+  if (event.pointerId === dragPointer) dividerAt(event.clientX);
+};
+divider.onlostpointercapture = () => {
+  if (dragFrame !== undefined) cancelAnimationFrame(dragFrame);
+  dragFrame = dragPointer = undefined;
+  divider.removeAttribute("data-dragging");
+};
 for (const button of document.querySelectorAll("button[data-mode]")) button.onclick = () => {
-  byId("workspace").dataset.mode = button.dataset.mode;
+  workspacePane.dataset.mode = button.dataset.mode;
+  if (button.dataset.mode in paneWidth) updateDivider(paneWidth[button.dataset.mode]);
   byId("view-publication").setAttribute("aria-pressed", "false");
   for (const item of document.querySelectorAll("button[data-mode]"))
     item.setAttribute("aria-pressed", String(item === button));
 
   if (button.dataset.mode === "split" || button.dataset.mode === "code") editor.requestMeasure();
 };
+document.querySelector(".tabs").addEventListener("keydown", event => {
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  const controls = [...event.currentTarget.querySelectorAll("button")];
+  const index = controls.indexOf(event.target);
+  if (index < 0) return;
+  event.preventDefault();
+  const next = event.key === "Home" ? 0 : event.key === "End" ? controls.length - 1 :
+    (index + (event.key === "ArrowRight" ? 1 : controls.length - 1)) % controls.length;
+  controls[next].focus();
+});
 let projectActionPending = false;
 async function projectAction(name, recentPath) {
-  if (!["new", "open", "close", "save", "saveAs", "export", "build", "openRecent"].includes(name)) return;
+  if (!["new", "open", "close", "save", "saveAs", "export", "build", "openRecent", "importDiagram"].includes(name)) return;
   if (projectActionPending || document.querySelector("dialog[open]")) return;
   projectActionPending = true;
+  byId("workspace-alert").textContent = "";
   const building = name === "build";
   const workspace = byId("workspace");
   const buildButton = byId("build");
@@ -226,6 +301,10 @@ async function projectAction(name, recentPath) {
     const args = name === "close" ? [token] : name === "openRecent" ? [recentPath] : [];
     const done = await window.studio[name](...args);
     if (name === "export" && done) status("Diagram exported.");
+    if (name === "importDiagram" && done) {
+      showDiagram();
+      status("Diagram imported into a new project. Choose Save project to keep it.");
+    }
     if (building) {
       if (done) await receive(done);
       status(done ? "Build complete. Save to keep the new diagram." : "Build cancelled.");
@@ -239,14 +318,22 @@ async function projectAction(name, recentPath) {
     projectActionPending = false;
   }
 }
-for (const name of ["new", "open", "save", "build"])
+for (const name of ["new", "open", "save", "saveAs", "build", "importDiagram"])
   byId(name).onclick = () => projectAction(name);
 byId("export").onclick = () => {
   if (byId("workspace").dataset.mode === "board") {
     byId("board-exports").togglePopover({source: byId("export")});
   } else void projectAction("export");
 };
-window.studio.onCommand(projectAction);
+const shortcuts = byId("shortcuts-dialog");
+const showShortcuts = () => {
+  if (!document.querySelector("dialog[open]") && !projectActionPending) shortcuts.showModal();
+};
+byId("shortcuts").onclick = showShortcuts;
+window.studio.onCommand(name => {
+  if (name === "shortcuts") showShortcuts();
+  else void projectAction(name);
+});
 byId("recent").onchange = event => {
   const path = event.target.value;
   event.target.value = "";
@@ -317,7 +404,7 @@ function flushContext() {
     const changed = await window.studio.referenceContext(value, expected);
     lastContext = value;
     if (changed) {
-      dirty = true;
+      showSaveState(true);
       status("Reference context saved to recovery");
     }
   });
@@ -441,7 +528,9 @@ function showDiagram() {
   visual.focus();
 }
 byId("view-publication").onclick = byId("board-retry").onclick = () => viewBoard().catch(diagnostic);
-byId("board-empty-add").onclick = () => byId("component-actions").showPopover();
+byId("board-empty-chart").onclick = () => openPlot();
+byId("board-empty-table").onclick = () => openTable();
+byId("board-empty-text").onclick = () => openText();
 window.studio.onBoardClosed(entry => {
   if (entry !== boardEntry) return;
   if (canvasDraft && !canvasDraft.pending) closeCanvasPlacement(false);
@@ -763,7 +852,7 @@ function filterNativeFields() {
   const query = nativeSearch.value.toLowerCase().trim().split(/\s+/);
   const previous = nativeField.value === "" ? undefined : nativeFields[Number(nativeField.value)];
   const precedingKey = previous && nativeFieldKey(previous);
-  let restore;
+  let restore, count = 0;
   const groups = new Map();
   for (const [index, field] of (nativeComponent?.fields ?? []).entries()) {
     if (nativeView.value && nativeView.value !== field.view ||
@@ -778,10 +867,17 @@ function filterNativeFields() {
       groups.set(group, options);
     }
     groups.get(group).append(new Option(name, String(index)));
+    count++;
   }
   nativeFields = nativeComponent?.fields ?? [];
   nativeField.replaceChildren(...groups.values());
   if (restore !== undefined) nativeField.value = restore;
+  nativeField.disabled = count === 0;
+  const filtered = Boolean(nativeSearch.value.trim() || nativeView.value || nativeTarget.value);
+  byId("native-clear-filters").hidden = !filtered;
+  byId("native-search-count").textContent = filtered
+    ? count + " of " + nativeFields.length + " properties"
+    : "";
   nativeFieldInput();
 }
 
@@ -812,8 +908,9 @@ async function openNative(id) {
   nativeField.replaceChildren();
   byId("native-heading").textContent = id ? "Native component" : "Build native component";
   byId("native-create-fields").hidden = !!id;
-  byId("native-edit-fields").hidden = true;
+  byId("native-edit-fields").hidden = byId("native-apply").hidden = true;
   byId("native-title").value = "";
+  byId("native-message").textContent = id ? "Loading component properties…" : "";
   nativeEditor.showModal();
   if (id) {
     try {
@@ -821,9 +918,10 @@ async function openNative(id) {
       const info = await window.studio.inspectNativeComponent(id, snapshot.token, snapshot.board);
       if (!nativeEditor.open || nativeSnapshot !== snapshot) return;
       showNativeComponent(info);
-      byId("native-edit-fields").hidden = false;
+      byId("native-edit-fields").hidden = byId("native-apply").hidden = false;
       nativeSearch.focus();
     } catch (error) { nativeProblem.textContent = error.message; }
+    finally { byId("native-message").textContent = ""; }
   }
 }
 
@@ -833,27 +931,41 @@ async function changeNative(operation) {
   nativeProblem.textContent = "";
   byId("native-edit-fields").disabled = byId("native-create-fields").disabled = true;
   nativeEditor.setAttribute("aria-busy", "true");
+  byId("native-apply").disabled = true;
+  byId("native-message").textContent = operation.mode === "edit" ? "Applying change…" : "Building component…";
   try {
     const result = await window.studio.applyNativeComponent(operation, nativeSnapshot.token, nativeSnapshot.board);
-    if (!result) return;
+    if (!result) {
+      byId("native-message").textContent = "";
+      return;
+    }
     await receive(result.state);
     if (result.previewTrusted && !mountedBoard) await viewBoard();
     nativeSnapshot = {token, board: boardKey};
     byId("native-create-fields").hidden = true;
-    byId("native-edit-fields").hidden = false;
+    byId("native-edit-fields").hidden = byId("native-apply").hidden = false;
     showNativeComponent(result.inspection);
     if (operation.mode === "create") nativeSearch.focus();
+    byId("native-message").textContent = "Component updated. Save project to keep the change.";
     status("Native component updated.");
-  } catch (error) { nativeProblem.textContent = error.message; }
-  finally {
+  } catch (error) {
+    byId("native-message").textContent = "";
+    nativeProblem.textContent = error.message;
+  } finally {
     nativePending = false;
     byId("native-edit-fields").disabled = byId("native-create-fields").disabled = false;
     nativeEditor.removeAttribute("aria-busy");
+    byId("native-apply").disabled = nativeField.value === "";
   }
 }
 
 nativeEditor.addEventListener("cancel", event => { if (nativePending) event.preventDefault(); });
 nativeEditor.querySelector("form").addEventListener("submit", event => { if (nativePending) event.preventDefault(); });
+byId("native-clear-filters").onclick = () => {
+  nativeSearch.value = nativeView.value = nativeTarget.value = "";
+  scopeNativeTargets();
+  nativeSearch.focus();
+};
 nativeSearch.oninput = nativeTarget.onchange = filterNativeFields;
 nativeView.onchange = scopeNativeTargets;
 nativeField.onchange = nativeFieldInput;
@@ -869,6 +981,11 @@ byId("native-apply").onclick = () => {
   try {
     const value = collectionValue ? collectionValue() : byId("native-null").checked ? null :
       input.dataset.string === "true" ? input.value : input.type === "number" ? finiteInput(input) : JSON.parse(input.value);
+    if (field.current.present && nativeJSON(value) === nativeJSON(field.current.value)) {
+      nativeProblem.textContent = "";
+      byId("native-message").textContent = "This property already has that value.";
+      return;
+    }
     changeNative({mode: "edit", id: nativeComponent.id, receipt: nativeComponent.receipt,
       change: {target: field.target, path: field.path, value, ...(field.view === undefined ? {} : {view: field.view})}});
   } catch (error) {
@@ -1539,9 +1656,8 @@ window.studio.onSaved(saved => {
   file = saved.file;
   token = saved.token;
   activeRevision = saved.revision;
-  dirty = false;
+  showSaveState(false);
   if (previous !== file) byId("handoff-result").hidden = true;
-  byId("path").textContent = file;
   byId("revision").textContent = saved.revision.slice(0, 8);
   showOverrides(saved.operations);
   recentRequest++;

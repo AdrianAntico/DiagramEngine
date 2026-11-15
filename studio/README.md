@@ -9,7 +9,7 @@ Open **DiagramEngine Studio.exe** with the other files still beside it, or run
 The installer accepts a new destination directory and refuses to overwrite an
 existing one. The full runtime build bundles R, Python, the analytical owner
 packages, and native PowerPoint support. Visual editing and local Save/Open work
-with the application-only portable build. One desktop process owns each Studio profile. Launching Studio again returns to the open window; use **Open** there to change projects.
+with the application-only portable build. One desktop process owns each Studio profile. Launching Studio again returns to the open window; use **Open project** there to change projects.
 
 ## Explore the Northline showcase
 
@@ -35,8 +35,8 @@ with the application-only portable build. One desktop process owns each Studio p
 ## First project
 
 1. Open Studio and edit the starter flowchart. Use the diagram toolbar and properties to add or group nodes and change connections.
-2. Save as `studio.json` in a workspace directory. Use Save As to keep a separate copy. Studio offers to save unsaved edits before switching projects. The canvas Open button imports a diagram into a new unsaved project. Use the top Open button for saved Studio projects.
-3. Switch to **Code** or **Split**. Select R or Python. Use **Open source file**, **Generate from diagram**, or enter source that assigns its result to `diagram`. Opening a source file leaves it inert until you choose **Build diagram**.
+2. Use **Save project** to store the workspace or **File → Save project as** to keep a separate copy. **Open project** opens a saved Studio workspace. **File → Import diagram as new project** starts a separate workspace from native diagram JSON. The project name shows whether your changes have been saved.
+3. Switch to **Code** or **Split**. Select R or Python. In Split or Compare, drag the divider or focus it and use the arrow keys to give either pane more room. Use **Open source file**, **Generate from diagram**, or enter source that assigns its result to `diagram`. Opening a source file leaves it inert until you choose **Build diagram**.
 4. Choose **Build diagram**. The first execution of a given source version in that workspace prompts for approval. The project runs with your operating-system permissions. Treat the source and all its imports as trusted code.
 5. Make another visual edit and save. Open **Visual overrides** to inspect or remove changes. A rebuild applies the same operations to the new source result. Studio reports a conflict when the source and visual editor independently change the same field. When only the canvas view conflicts, choose which view to keep or cancel. The CLI accepts `--viewport=visual` or `--viewport=source` after `--trust-source` for that case.
 
@@ -46,6 +46,8 @@ Use a bundle with DiagramEngine and its slide extra for editable PowerPoint. Ana
 also needs the owner packages. `DIAGRAMENGINE_PYTHON` and `DIAGRAMENGINE_RSCRIPT` explicitly
 choose external interpreters. A visual-only build can use `python` or `Rscript` on PATH for
 runtime operations. A partial bundled runtime reports a missing interpreter rather than switching to a workstation interpreter. See [the acceptance matrix](ACCEPTANCE.md) for verified scope.
+
+Press **F1** or choose **Keyboard shortcuts** for the workspace controls.
 
 ## Reconstruct from a reference
 

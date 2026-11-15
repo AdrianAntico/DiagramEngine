@@ -4,9 +4,12 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 
 ## Next usability passes
 
-- Separate project Open and Save from the Diagram editor’s native-file actions. Make the file type and destination explicit at the point of action.
-- Make first-use panel editing easier. Test whether a new user can distinguish editing content, changing layout, and editing owner settings without a walkthrough.
-- Review the Board and Diagram workflows together at laptop widths, including scroll ownership, keyboard focus, and smaller editor dialogs.
+- Simplify the dense Diagram toolbar around creation, selection and arrangement. Preserve access to advanced tools and make keyboard focus travel predictably between the canvas and inspector.
+- Qualify panel discovery on larger boards. Compare a named panel outline with the current page and canvas selection controls, especially when the target panel is below the fold.
+- Walk through creating a chart, connecting prepared data, and exporting a report from a new project with an unfamiliar user. Check owner-specific dialogs, scroll ownership, and why actions are disabled at laptop widths.
+- Qualify screen-reader navigation, OS dialogs, and clean-machine installation in a suitable environment.
+
+The current Studio review separates workspace files from diagram import and export, exposes save state and keyboard help, adds resizable Split and Compare panes, makes board headers keyboard-selectable, and keeps property actions in view in short windows.
 
 ## Unified Studio priorities
 

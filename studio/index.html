@@ -18,21 +18,30 @@
     <button id="project-more" popovertarget="project-menu">File</button>
     <div id="project-menu" popover aria-label="Project file actions">
       <button id="new" popovertarget="project-menu" popovertargetaction="hide">New project</button>
+      <button id="saveAs" popovertarget="project-menu" popovertargetaction="hide">Save project as…</button>
+      <button id="importDiagram" popovertarget="project-menu" popovertargetaction="hide">Import diagram as new project…</button>
       <button id="import-reference" popovertarget="project-menu" popovertargetaction="hide">Import reference</button>
       <button id="theme" type="button" aria-pressed="false">Dark appearance</button>
       <label class="recent">Recent <select id="recent"><option value="">Choose a project</option></select></label>
     </div>
-    <button id="open">Open</button><button id="save" class="accent">Save</button>
+    <button id="open" title="Open Studio project (Ctrl+O)">Open project</button>
+    <button id="save" class="accent" title="Save Studio project (Ctrl+S)">Save project</button>
+    <button id="shortcuts" type="button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (F1)">?</button>
   </nav>
 </header>
 <div class="project">
-  <div class="project-identity"><strong id="title">Untitled project</strong><small id="path">Unsaved project</small></div>
+  <div class="project-identity">
+    <strong id="title">Untitled project</strong>
+    <div class="project-file-state">
+      <small id="path"></small><small id="project-save-state" title="Save project writes the workspace file" aria-live="polite">New project</small>
+    </div>
+  </div>
   <nav aria-label="Workspace" class="tabs">
     <button id="view-publication" aria-pressed="false">Board</button>
     <button data-mode="visual" aria-pressed="true">Diagram</button>
     <button data-mode="code" aria-pressed="false">Code</button>
     <button data-mode="split" aria-pressed="false">Split</button>
-    <button data-mode="reference" aria-pressed="false">Compare</button>
+    <button data-mode="reference" title="Compare the diagram with a reference file" aria-pressed="false">Compare</button>
   </nav>
   <div class="workspace-actions">
     <button id="build">Build diagram</button>
@@ -83,6 +92,9 @@
       <p>Give this folder to your coding agent. Choose Adopt result when it returns native diagram JSON.</p>
     </div>
   </section>
+  <div id="workspace-divider" role="separator" tabindex="0" aria-orientation="vertical"
+    aria-label="Resize workspace panes" aria-controls="code-pane" aria-valuemin="25" aria-valuemax="65" aria-valuenow="35"
+    title="Drag or use the arrow keys to resize the panes"></div>
   <section id="visual-pane" aria-label="Diagram canvas"><div id="diagram"></div></section>
   <section id="board-pane" aria-labelledby="workspace-board-heading">
     <div class="pane-header">
@@ -102,8 +114,12 @@
     </div>
     <section id="board-empty" hidden aria-labelledby="board-empty-title">
       <h2 id="board-empty-title">Start this board</h2>
-      <p>Bring charts, tables, and notes into one workspace. Each panel stays editable through its native engine.</p>
-      <button id="board-empty-add" type="button" class="accent">Add a panel</button>
+      <p>Choose what to add to this page.</p>
+      <div class="board-empty-actions">
+        <button id="board-empty-chart" type="button" class="accent">Add chart</button>
+        <button id="board-empty-table" type="button">Add table</button>
+        <button id="board-empty-text" type="button">Add text</button>
+      </div>
     </section>
     <div id="canvas-placement" hidden>
       <div id="canvas-placement-preview" aria-hidden="true"></div>
@@ -120,6 +136,19 @@
     <iframe id="workspace-board" title="Analytical board preview" sandbox="allow-scripts allow-same-origin"></iframe>
   </section>
 </main>
+<dialog id="shortcuts-dialog" aria-labelledby="shortcuts-heading">
+  <h2 id="shortcuts-heading">Keyboard shortcuts</h2>
+  <dl>
+    <dt>Open project</dt><dd><kbd>Ctrl</kbd> + <kbd>O</kbd></dd>
+    <dt>Save project</dt><dd><kbd>Ctrl</kbd> + <kbd>S</kbd></dd>
+    <dt>Save project as</dt><dd><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd></dd>
+    <dt>Move among workspace buttons</dt><dd><kbd>←</kbd> <kbd>→</kbd>, then <kbd>Enter</kbd></dd>
+    <dt>Resize Split and Compare panes</dt><dd>Focus the divider, then use <kbd>←</kbd> <kbd>→</kbd></dd>
+    <dt>Move or resize a board panel</dt><dd>Choose Place, then use the arrow keys on Move or Resize. <kbd>Shift</kbd> adjusts one pixel.</dd>
+    <dt>Cancel panel placement</dt><dd><kbd>Esc</kbd></dd>
+  </dl>
+  <form class="dialog-actions" method="dialog"><button autofocus>Close</button></form>
+</dialog>
 <dialog id="board-align-dialog" aria-labelledby="board-align-heading">
   <form id="board-align-form">
     <h2 id="board-align-heading">Arrange panels</h2>
@@ -241,6 +270,7 @@
 <dialog id="native-editor" aria-labelledby="native-heading">
   <h2 id="native-heading">Native component</h2>
   <p id="native-problem" role="alert"></p>
+  <p id="native-message" role="status"></p>
   <fieldset id="native-create-fields">
     <legend>Build from source</legend>
     <label>Engine <select id="native-kind"><option value="plot">PlotEngine</option><option value="table">TableEngine</option><option value="text">TextEngine</option></select></label>
@@ -249,18 +279,18 @@
     <button id="native-build">Choose and build source</button>
   </fieldset>
   <fieldset id="native-edit-fields" hidden>
-    <legend>Retained owner properties</legend>
+    <legend>Component properties</legend>
     <div id="native-scope" hidden>
       <label id="native-view-label" hidden>View <select id="native-view" aria-label="Native view"></select></label>
       <label id="native-target-label" hidden>Target <select id="native-target" aria-label="Native target"></select></label>
     </div>
-    <label>Find a field <input type="search" id="native-search" placeholder="Target, Params, or property"></label>
-    <label>Field <select id="native-field"></select></label>
+    <label>Find a property <input type="search" id="native-search" placeholder="Search by target or property name"></label>
+    <div id="native-search-controls"><p id="native-search-count" role="status"></p><button id="native-clear-filters" type="button" hidden>Clear filters</button></div>
+    <label>Property <select id="native-field"></select></label>
     <label id="native-scalar">Value <input id="native-value"></label>
     <label id="native-null-option" hidden><input type="checkbox" id="native-null"> Use native null</label>
     <fieldset id="native-collection" hidden><legend>Values</legend><div id="native-collection-controls"></div></fieldset>
     <p id="native-hint"></p>
-    <button id="native-apply">Apply property</button>
     <details><summary>Source and visual overrides</summary>
       <label>Original source preview <textarea id="native-source" readonly rows="6" wrap="off" spellcheck="false"></textarea></label>
       <p id="native-overrides"></p>
@@ -273,11 +303,14 @@
       </div>
     </details>
   </fieldset>
-  <form method="dialog"><button>Close</button></form>
+  <div class="native-editor-actions">
+    <button id="native-apply" class="accent" hidden>Apply change</button>
+    <form method="dialog"><button>Close</button></form>
+  </div>
 </dialog>
 <dialog id="board-settings" aria-labelledby="board-title">
   <form id="board-edit-form">
-    <h2 id="board-title">Analytical board</h2>
+    <h2 id="board-title">Panel settings</h2>
     <fieldset id="board-inputs" aria-label="Panel settings">
       <label for="board-panel">Panel</label><select id="board-panel"></select>
       <label>Title <input id="board-panel-title" maxlength="200" required></label>

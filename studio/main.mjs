@@ -131,7 +131,7 @@ async function assign(path, loaded, {restore = false, broadcast = true} = {}) {
   const savedHistory = takeBoardJournal(loaded);
   if (broadcast) {
     resetBoardHistory();
-    if (path !== file) analyticalView?.close();
+    analyticalView?.close();
   }
   retainPublication(loaded);
   if (broadcast) restoreBoardJournal(savedHistory);
@@ -182,7 +182,10 @@ async function confirmLeave() {
   return answer.response === 2;
 }
 async function openPath(target) {
-  const loaded = await load(target);
+  const loaded = await load(target).catch(error => {
+    if (error.message !== "Invalid Studio project") throw error;
+    throw Error("This file could not be opened as a Studio project. For diagram JSON, choose File, then Import diagram as new project.");
+  });
   const sameFile = file && resolve(target).toLowerCase() === resolve(file).toLowerCase();
   if (await confirmLeave()) await assign(target, sameFile ? await load(target) : loaded);
 }
@@ -222,9 +225,27 @@ async function exportDialog() {
   }
   return false;
 }
+async function openNativeDiagram(raw) {
+  const base = parseData(raw);
+  if (base?.format === "DiagramEngineStudio") throw Error("This file is a Studio project. Choose Open project to open it.");
+  const value = replaceDiagram(project(), base);
+  if (!await confirmLeave()) return false;
+  await assign(null, {value: {...value, title: value.base.title}, token: null}, {restore: true});
+  return true;
+}
+async function importDiagram() {
+  const answer = await dialog.showOpenDialog(window, {
+    title: "Import a diagram as a new Studio project",
+    properties: ["openFile"],
+    filters: [{name: "DiagramEngine diagram", extensions: ["json"]}],
+  });
+  if (answer.canceled) return false;
+  return openNativeDiagram(await readText(answer.filePaths[0], 32 * 1024 * 1024));
+}
 const actions = {
   new: async () => { if (await confirmLeave()) await assign(null, {value: project(), token: null}); },
   open: openProject,
+  importDiagram,
   save: () => saveProject(),
   saveAs: () => saveProject(true),
   export: exportDialog,
@@ -235,11 +256,14 @@ function menus() {
     {label: "File", submenu: [
       {label: "New Project", accelerator: "Ctrl+N", click: command("new")},
       {label: "Open Project", accelerator: "Ctrl+O", click: command("open")},
-      {label: "Save", accelerator: "Ctrl+S", click: command("save")},
-      {label: "Save As", accelerator: "Ctrl+Shift+S", click: command("saveAs")},
-      {label: "Export Diagram", click: command("export")},
+      {label: "Save Project", accelerator: "Ctrl+S", click: command("save")},
+      {label: "Save Project As…", accelerator: "Ctrl+Shift+S", click: command("saveAs")},
+      {type: "separator"},
+      {label: "Import Diagram as New Project…", click: command("importDiagram")},
+      {label: "Export Diagram…", click: command("export")},
     ]},
     {role: "editMenu"}, {role: "viewMenu"},
+    {label: "Help", submenu: [{label: "Keyboard shortcuts", accelerator: "F1", click: command("shortcuts")}]},
   ]));
 }
 async function commitBoardLayout(publication, next) {
@@ -871,6 +895,10 @@ app.whenReady().then(async () => {
       const style = document.createElement("style");
       style.textContent = \`
         [data-de-composition] { --studio-panel: #f5f8fb; --studio-ink: #192e41; --studio-border: #c9d6e1; --studio-accent: #127888; }
+        .studio-board-layout-note { display:none; gap:8px; align-items:center; flex-wrap:wrap;
+          color:var(--studio-ink); padding:8px 10px; font-size:.9rem; }
+        [data-de-composition]:has(> .de-composition-board[data-placement=stacked]:not([data-compact])) > .studio-board-layout-note {
+          display:flex; }
         .de-composition-board[data-placement=stacked] [data-de-composition-anchor] { visibility:hidden; }
         .de-composition-board[data-placement=stacked]:not([data-compact]) > .de-composition-panels {
           position:relative; z-index:5; margin-block-start:var(--studio-stacked-offset,0px); }
@@ -880,8 +908,12 @@ app.whenReady().then(async () => {
         [data-de-composition] .de-composition-panel { border-color:var(--studio-border); }
         [data-de-composition] .studio-panel-header { display:flex; align-items:center; gap:5px;
           padding-right:7px; background:var(--studio-panel); color:var(--studio-ink); }
-        [data-de-composition] .studio-panel-header h2 { flex:1; min-width:0; color:inherit;
-          background:transparent; overflow-wrap:anywhere; font-weight:650; }
+        .studio-panel-label { flex:1; min-width:0; position:relative; }
+        [data-de-composition] .studio-panel-header h2 { color:inherit; background:transparent;
+          overflow-wrap:anywhere; font-weight:650; }
+        .studio-panel-title { position:absolute; inset:0; background:none; border:0; cursor:pointer; border-radius:5px; }
+        .studio-panel-label:hover h2 { text-decoration:underline; text-underline-offset:.16em; }
+        .studio-panel-title:focus-visible { outline:2px solid var(--studio-accent); outline-offset:-3px; }
         .studio-select-panel { flex:none; color:inherit; background:transparent; border:1px solid var(--studio-border);
           border-radius:6px; padding:3px 7px; font:inherit; font-size:.78rem; cursor:pointer; }
         .studio-select-panel:hover { border-color:var(--studio-accent); }
@@ -897,6 +929,18 @@ app.whenReady().then(async () => {
       const panelRegion = board.querySelector(".de-composition-panels");
       const reader = canvas?.closest("[data-de-mount]");
       if (reader && panelRegion) {
+        const note = document.createElement("div"), reset = document.createElement("button");
+        note.className = "studio-board-layout-note";
+        reset.type = "button";
+        reset.className = "studio-select-panel";
+        reset.textContent = "Restore board view";
+        reset.addEventListener("click", () => {
+          const home = reader.querySelector('button[aria-label="Home"]');
+          home?.focus({preventScroll:true});
+          home?.click();
+        });
+        note.append("Panels are stacked at this view size.", reset);
+        panelRegion.parentElement.before(note);
         const alignStack = () => {
           const offset = canvas.getBoundingClientRect().top - reader.getBoundingClientRect().bottom;
           const value = Math.min(0, Math.round(offset)) + "px";
@@ -910,7 +954,7 @@ app.whenReady().then(async () => {
       }
       board.addEventListener("click", event => {
         const panel = event.target.closest("[data-component]");
-        if (!panel || !panel.querySelector("h2").contains(event.target)) return;
+        if (!panel || !event.target.closest(".studio-panel-title")) return;
         parent.postMessage({type:"studio-select-panel", id:panel.dataset.component}, "*");
       });
       for (const [index, panel] of [...board.querySelectorAll("[data-component]")].entries()) {
@@ -941,14 +985,29 @@ app.whenReady().then(async () => {
         pick.setAttribute("aria-description", "Include in panel arrangement");
         pick.addEventListener("change", () =>
           parent.postMessage({type:"studio-layout-pick", id:panel.dataset.component, picked:pick.checked}, "*"));
-        header.append(pick, heading);
-        for (const [type, label] of [["studio-edit-panel", "Edit"], ["studio-open-placement", "Place"], ["studio-panel-settings", "Settings"]]) {
+        const title = document.createElement("button");
+        title.type = "button";
+        title.className = "studio-panel-title";
+        title.setAttribute("aria-labelledby", heading.id);
+        title.setAttribute("aria-pressed", "false");
+        title.title = "Select this panel for the toolbar’s Panel settings";
+        const label = document.createElement("div");
+        label.className = "studio-panel-label";
+        label.append(heading, title);
+        header.append(pick, label);
+        for (const [type, label, hint] of [
+          ["studio-edit-panel", "Edit", "Edit the chart, table, or text properties"],
+          ["studio-open-placement", "Place", "Move or resize this panel"],
+          ["studio-panel-settings", "Settings", "Change the panel title, height, and order"],
+        ]) {
           const button = document.createElement("button");
           button.type = "button";
           button.className = "studio-select-panel";
           button.id = type + "-" + index;
           button.dataset.action = type;
           button.textContent = label;
+          button.title = hint;
+          button.setAttribute("aria-description", hint);
           button.setAttribute("aria-labelledby", button.id + " " + heading.id);
           button.addEventListener("click", () => parent.postMessage({type, id:panel.dataset.component}, "*"));
           header.append(button);
@@ -971,6 +1030,7 @@ app.whenReady().then(async () => {
         for (const panel of board.querySelectorAll("[data-component]")) {
           const selected = panel.dataset.component === event.data.id;
           panel.toggleAttribute("data-studio-selected", selected);
+          panel.querySelector(".studio-panel-title").setAttribute("aria-pressed", String(selected));
           if (selected && event.data.focus)
             [...panel.querySelectorAll("button[data-action]")].find(button => button.dataset.action === event.data.focus)?.focus();
         }
@@ -1038,24 +1098,15 @@ app.whenReady().then(async () => {
   });
   request("openDiagram", async (raw, expected) => {
     if (expected !== current.token) throw Error("Project changed before opening the diagram.");
-    // Native canvas imports open as a new unsaved Studio project.
-    let value;
     try {
       if (typeof raw !== "string" || raw.length > 64 * 1024 * 1024) throw Error("Invalid native diagram.");
-      const base = parseData(raw);
-      value = replaceDiagram(project(), base);
+      if (await openNativeDiagram(raw)) return true;
+      emit();
+      return false;
     } catch (error) {
       emit();
       throw error;
     }
-    try {
-      if (!await confirmLeave()) { emit(); return false; }
-    } catch (error) {
-      emit();
-      throw error;
-    }
-    await assign(null, {value: {...value, title: value.base.title}, token: null}, {restore: true});
-    return true;
   });
   request("viewport", async (viewport, expected) => {
     if (expected !== current.token) throw Error("Project changed before the view was applied.");
