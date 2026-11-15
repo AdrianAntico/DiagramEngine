@@ -111,7 +111,7 @@ def families():
         components = [descriptor(key) for key in COMPONENTS if key in args and key not in NESTED_PARAMS
                       and (key not in ("AxisParams", "GridParams") or name not in ("Pie", "Funnel"))]
         if all(key in args for key in required) and "TitleParams" in args:
-            result.append({"name": name, "label": label, "fields": fields, "numeric": numeric, "components": components})
+            result.append({"name": name, "label": label, "fields": fields, "numeric": numeric, "multiY": "y" in required and "y_axis" in args, "components": components})
     return result
 
 
@@ -166,13 +166,25 @@ def call(settings, frame):
         raise ValueError("Supply a chart title and choose a theme.")
     mappings = settings["mappings"]
     required = set(family["fields"]) - {"group"}
-    if (type(mappings) is not dict or not required <= mappings.keys()
-            or not set(mappings) <= set(family["fields"])
-            or any(type(column) is not str or column not in frame.columns for column in mappings.values())):
+    allowed = set(family["fields"]) | ({"y_axis"} if family["multiY"] else set())
+    if type(mappings) is not dict or not required <= mappings.keys() or not mappings.keys() <= allowed:
         raise ValueError("Choose a prepared column for each required field.")
-    for field in family["numeric"]:
-        if not frame.schema[mappings[field]].is_numeric():
-            raise ValueError("Choose a numeric column for " + field + ".")
+    for field, value in mappings.items():
+        if field == "y_axis":
+            continue
+        columns = value if field == "y" and family["multiY"] and type(value) is list else [value]
+        if (not 1 <= len(columns) <= 8 or
+                any(type(column) is not str or column not in frame.columns for column in columns)
+                or len(set(columns)) != len(columns)):
+            raise ValueError("Choose distinct prepared columns for " + field + ".")
+        if field in family["numeric"] and any(not frame.schema[column].is_numeric() for column in columns):
+            raise ValueError("Choose numeric columns for " + field + ".")
+    if "y_axis" in mappings:
+        columns = mappings["y"] if type(mappings["y"]) is list else [mappings["y"]]
+        axes = mappings["y_axis"]
+        if (type(axes) is not list or len(axes) != len(columns)
+                or any(type(axis) is not int or axis not in (0, 1) for axis in axes)):
+            raise ValueError("Assign a primary or secondary axis to each Y column.")
     supplied = settings["components"]
     registry = {item["name"]: item for item in family["components"]}
     if type(supplied) is not dict or not set(supplied) <= registry.keys():
@@ -198,6 +210,8 @@ def python_component(name, value):
 
 
 def r_value(value):
+    if type(value) is list:
+        return "c(" + ", ".join(r_value(item) for item in value) + ")"
     if type(value) is bool:
         return "TRUE" if value else "FALSE"
     return json.dumps(value, ensure_ascii=False)
@@ -415,6 +429,8 @@ def slide_representations(directory):
             frame = pe.Open(native).data()
             mapping = settings["mappings"]
             x, y, group = mapping["x"], mapping["y"], mapping.get("group")
+            if type(y) is list or any(axis != 0 for axis in mapping.get("y_axis", ())):
+                raise ValueError(f"{title}: editable slides currently require one Y column on the primary axis.")
             categories, categories_seen, grouped = [], set(), {}
             columns = list(dict.fromkeys([x, y, *([group] if group else [])]))
             for row in frame.select(columns).iter_rows(named=True):

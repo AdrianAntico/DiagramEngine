@@ -149,3 +149,8 @@ main[data-mode=reference] #code-pane { display:none; }
   color:var(--ink); border:1px solid var(--border); border-radius:6px; font:13px Consolas,monospace; }
 #board-source-status { overflow-wrap:anywhere; }
 #board-source-status:empty { display:none; }
+
+.plot-series { grid-column:1/-1; }
+.plot-series-grid { display:grid; gap:9px; }
+.plot-series-grid > div { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;
+  align-items:end; gap:8px; }

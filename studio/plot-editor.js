@@ -85,6 +85,47 @@ export function attachPlotAuthoring({workspace, receive, viewBoard, flush, annou
     return section;
   }
 
+  function extraSeries(numericColumns, current, axes) {
+    const section = document.createElement("details"), summary = document.createElement("summary");
+    const rows = document.createElement("div"), add = document.createElement("button");
+    section.className = "plot-series";
+    rows.className = "plot-series-grid";
+    summary.textContent = "Additional series and axes";
+    add.type = "button";
+    add.textContent = "Add Y column";
+    const axis = name => {
+      const field = document.createElement("select");
+      field.dataset.plotAxis = "";
+      choices(field, [["0", "Primary"], ["1", "Secondary"]]);
+      return labelled(name, field);
+    };
+    const first = axis("First Y axis");
+    first.querySelector("select").value = String(axes[0] ?? 0);
+    section.append(summary, first, rows, add);
+    function addSeries(value = "", selectedAxis = 0) {
+      const row = document.createElement("div"), field = document.createElement("select");
+      const axisLabel = axis("Y axis"), remove = document.createElement("button");
+      const fieldLabel = labelled("Additional Y field", field);
+      field.dataset.extraY = "";
+      field.required = true;
+      choices(field, [["", "Choose a column"], ...numericColumns.map(column => [column.name, column.name])]);
+      field.value = value;
+      axisLabel.querySelector("select").value = String(selectedAxis);
+      remove.type = "button";
+      remove.textContent = "Remove";
+      remove.setAttribute("aria-label", "Remove this Y column");
+      remove.onclick = () => { row.remove(); add.disabled = false; add.focus(); };
+      row.append(fieldLabel, axisLabel, remove);
+      rows.append(row);
+      add.disabled = rows.children.length >= 7;
+      return field;
+    }
+    add.onclick = () => addSeries().focus();
+    current.forEach((name, i) => addSeries(name, axes[i + 1]));
+    section.open = current.length > 0 || axes.some(Boolean);
+    return section;
+  }
+
   function showFamily(recipe = {}) {
     const chart = data.families.find(item => item.name === family.value);
     mapping.replaceChildren();
@@ -98,10 +139,13 @@ export function attachPlotAuthoring({workspace, receive, viewBoard, flush, annou
       choices(field, [["", optional ? "No grouping" : "Choose a column"], ...data.columns
         .filter(column => !numeric || column.numeric)
         .map(column => [column.name, column.name + " / " + column.type])]);
-      field.value = recipe.mappings?.[role] ?? "";
+      const value = recipe.mappings?.[role];
+      field.value = Array.isArray(value) ? value[0] : value ?? "";
       const label = (role === "x" || role === "y" ? role.toUpperCase() : role[0].toUpperCase() + role.slice(1)) + " field";
       mapping.append(labelled(label, field));
     }
+    if (chart.multiY) mapping.append(extraSeries(data.columns.filter(column => column.numeric),
+      Array.isArray(recipe.mappings?.y) ? recipe.mappings.y.slice(1) : [], recipe.mappings?.y_axis ?? []));
     for (const descriptor of chart.components)
       parameters.append(controls(descriptor, recipe.components?.[descriptor.name] ?? {}));
     at("plot-search").value = "";
@@ -148,7 +192,12 @@ export function attachPlotAuthoring({workspace, receive, viewBoard, flush, annou
   at("plot-import").onclick = () => action(async () => {
     const next = await window.studio.importPlotData(project.token);
     if (next) {
-      const mappings = Object.fromEntries([...mapping.querySelectorAll("select")].filter(el => el.value).map(el => [el.dataset.role, el.value]));
+      const mappings = Object.fromEntries([...mapping.querySelectorAll("select[data-role]")]
+      .filter(el => el.value).map(el => [el.dataset.role, el.value]));
+    const extra = [...mapping.querySelectorAll("[data-extra-y]")].map(field => field.value);
+    const axes = [...mapping.querySelectorAll("[data-plot-axis]")].map(field => Number(field.value));
+    if (extra.length) mappings.y = [mappings.y, ...extra];
+    if (axes.some(Boolean)) mappings.y_axis = axes;
       const current = {family: family.value, title: title.value, theme: theme.value, mappings, components: {}};
       input = next.input;
       showData({...next, recipe: data ? current : null});
@@ -169,7 +218,12 @@ export function attachPlotAuthoring({workspace, receive, viewBoard, flush, annou
   at("plot-form").onsubmit = event => {
     event.preventDefault();
     if (!data || busy) return;
-    const mappings = Object.fromEntries([...mapping.querySelectorAll("select")].filter(el => el.value).map(el => [el.dataset.role, el.value]));
+    const mappings = Object.fromEntries([...mapping.querySelectorAll("select[data-role]")]
+      .filter(el => el.value).map(el => [el.dataset.role, el.value]));
+    const extra = [...mapping.querySelectorAll("[data-extra-y]")].map(field => field.value);
+    const axes = [...mapping.querySelectorAll("[data-plot-axis]")].map(field => Number(field.value));
+    if (extra.length) mappings.y = [mappings.y, ...extra];
+    if (axes.some(Boolean)) mappings.y_axis = axes;
     const components = {};
     for (const control of parameters.querySelectorAll("[data-plot-param]")) {
       if (!control.value) continue;

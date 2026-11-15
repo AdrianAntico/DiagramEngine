@@ -72,7 +72,9 @@ scatter, heatmap, pie, funnel, candlestick, forest, and histogram of supplied bi
 The inspector shows supported typed settings from the installed PlotEngine
 signatures. Use **Grouped display** to arrange group panels in a grid, tabs, or
 sections. The inspector also exposes one Cartesian axis at a time, along with
-the relevant line, fill, or mark settings. Leave an input blank to use the
+the relevant line, fill, or mark settings. For supported Cartesian charts,
+**Additional series and axes** maps separate numeric columns to the primary or
+secondary Y axis. Leave an input blank to use the
 engine or theme default.
 
 **Add chart** builds the editable native chart and opens the existing board reader.
