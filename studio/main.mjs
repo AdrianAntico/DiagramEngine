@@ -552,14 +552,22 @@ app.whenReady().then(async () => {
       });
       if (choice.response !== 1) return {cancelled: true};
     }
-    const {publication: next} = await organizeBoard(publication, id, action, runPlotAuthoring);
+    const {id: target, publication: next} = await organizeBoard(publication, id, action, runPlotAuthoring);
     const viewer = analyticalView;
     await captureBoardSelection(viewer, publication, next);
     await retainBoard(next);
     const trusted = next && trustedBoards.has(expectedBoard);
     if (trusted) trustedBoards.add(boardIdentity(next));
+    if (viewer && (action === "earlier" || action === "later")) {
+      try {
+        const order = JSON.stringify(next.manifest.components.map(panel => panel.id));
+        await viewer.executeJavaScript(
+          `document.querySelector('[data-de-composition]').diagramComposition.Reorder(${order})`);
+        return {state: response(), target};
+      } catch { /* Reopen the saved board on browsers without retained DOM moves. */ }
+    }
     if (viewer) viewer.close();
-    return {state: response(), reopen: !!viewer && !!trusted};
+    return {state: response(), target, reopen: !!viewer && !!trusted};
   });
   request("boardHistory", async (direction, expected, expectedBoard) => {
     const publication = current.value.publication;
@@ -622,9 +630,9 @@ app.whenReady().then(async () => {
       if (board.querySelector(".studio-select-panel")) return;
       const style = document.createElement("style");
       style.textContent = \`
-        .de-composition .de-composition-panel h2 { display:flex; align-items:center; justify-content:space-between; padding-right:72px; gap:8px; }
-        .de-composition-panel { position:relative; }
-        .studio-select-panel { position:absolute; inset:5px 8px auto auto; z-index:1; color:inherit; background:transparent; border:1px solid #8da8bc; border-radius:5px; padding:3px 8px; font:inherit; cursor:pointer; }
+        .studio-panel-header { display:flex; align-items:center; gap:6px; padding-right:8px; background:#e7eef9; }
+        .studio-panel-header h2 { flex:1; min-width:0; overflow-wrap:anywhere; }
+        .studio-select-panel { flex:none; color:inherit; background:transparent; border:1px solid #8da8bc; border-radius:5px; padding:3px 8px; font:inherit; cursor:pointer; }
         .studio-select-panel:focus-visible { outline:2px solid #087f8c; outline-offset:2px; }
         [data-component][data-studio-selected] { outline:2px solid #087f8c; outline-offset:2px; }
         ${authored ? ".de-composition-board:not([data-compact]) .de-reader { max-height:none; }" : ""}
@@ -644,7 +652,19 @@ app.whenReady().then(async () => {
         heading.id = "studio-panel-title-" + index;
         button.id = "studio-panel-edit-" + index;
         button.setAttribute("aria-labelledby", button.id + " " + heading.id);
-        heading.insertAdjacentElement("afterend", button);
+        const header = document.createElement("header");
+        header.className = "studio-panel-header";
+        heading.replaceWith(header);
+        header.append(heading, button);
+        const place = document.createElement("button");
+        place.type = "button";
+        place.className = "studio-select-panel studio-place-panel";
+        place.textContent = "Place";
+        place.id = "studio-panel-place-" + index;
+        place.setAttribute("aria-labelledby", place.id + " " + heading.id);
+        header.append(place);
+        place.addEventListener("click", () =>
+          parent.postMessage({type:"studio-open-placement", id:panel.dataset.component}, "*"));
         button.addEventListener("click", () =>
           parent.postMessage({type:"studio-select-panel", id:panel.dataset.component}, "*"));
       }

@@ -125,9 +125,10 @@ async function main() {
     const next = await arrangeBoardPanel(value.publication, arg, geometry, runPlotAuthoring);
     await save(path, {...value, publication: next.publication}, token);
   } else if (command === "board-organize") {
-    if (!arg || !option || extra) throw Error("Use board-organize WORKSPACE PANEL_ID earlier|later|remove");
+    if (!arg || !option || extra) throw Error("Use board-organize WORKSPACE PANEL_ID earlier|later|duplicate|remove");
     const next = await organizeBoard(value.publication, arg, option, runPlotAuthoring);
     await save(path, {...value, publication: next.publication}, token);
+    if (option === "duplicate") console.log(stringifyData({panel: next.id}, 2));
   } else if (command === "component-export") {
     if (!arg || !option || extra) throw Error("Use component-export WORKSPACE PANEL_ID NEW_DIRECTORY");
     await exportAuthoredComponent(value.publication, arg, resolve(option));

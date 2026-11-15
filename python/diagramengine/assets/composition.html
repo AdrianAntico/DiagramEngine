@@ -287,6 +287,22 @@
       bindings: manifest.bindings.map(binding => ({...binding})),
       options: {...manifest.options, initial_selection: selection},
     }),
+    Reorder(order) {
+      if (stopped || !Array.isArray(order) || order.length !== panels.size ||
+          new Set(order).size !== panels.size || order.some(id => !panels.has(id)))
+        throw Error("Panel order must include every component exactly once.");
+      if (typeof region.moveBefore !== "function")
+        throw Error("This browser cannot reorder mounted panels without reloading.");
+      const next = order.map(id => panels.get(id));
+      let current = region.firstElementChild;
+      for (const panel of next) {
+        if (panel.element === current) current = current.nextElementSibling;
+        else region.moveBefore(panel.element, current);
+      }
+      panels.clear();
+      for (const panel of next) panels.set(panel.spec.id, panel);
+      schedulePlacement();
+    },
     UpdateComponent(id, changes) {
       const panel = panels.get(id);
       if (stopped || !panel || !changes || Object.keys(changes).some(key =>

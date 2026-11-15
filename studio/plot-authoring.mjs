@@ -21,7 +21,19 @@ import polars as pl
 from diagramengine import (ComponentParams, Composition, CompositionParams, Diagram, EditorParams,
                            Node, NodeParams, Open, PreparePublication, Update)
 
-FAMILIES = {"Lines": "Line", "Bars": "Bar", "Areas": "Area", "Points": "Scatter", "Heatmap": "Heatmap"}
+# Required field roles for the prepared-input workflows Studio exposes.
+FAMILIES = {
+    "Lines": ("Line", ("x", "y"), ("y",)),
+    "Bars": ("Bar", ("x", "y"), ("y",)),
+    "Areas": ("Area", ("x", "y"), ("y",)),
+    "Points": ("Scatter", ("x", "y"), ("y",)),
+    "Heatmap": ("Heatmap", ("x", "y", "value"), ("value",)),
+    "Pie": ("Pie", ("label", "value"), ("value",)),
+    "Funnel": ("Funnel", ("label", "value"), ("value",)),
+    "Candles": ("Candlestick", ("x", "open", "close", "low", "high"), ("open", "close", "low", "high")),
+    "Forest": ("Forest", ("label", "estimate", "lower", "upper"), ("estimate", "lower", "upper")),
+    "Histogram": ("Histogram of supplied bins", ("lower", "upper", "count"), ("lower", "upper", "count")),
+}
 COMPONENTS = {
     "TitleParams": ("subtext", "left", "top", "textAlign", "show", "TextStyleParams"),
     "LegendParams": ("show", "orient", "left", "top", "bottom"),
@@ -89,15 +101,16 @@ def descriptor(name):
 
 def families():
     result = []
-    for name, label in FAMILIES.items():
+    for name, (label, required, numeric) in FAMILIES.items():
         fn = getattr(pe, name, None)
         if not callable(fn):
             continue
         args = inspect.signature(fn).parameters
-        fields = [key for key in ("x", "y", "value", "group") if key in args]
-        components = [descriptor(key) for key in COMPONENTS if key in args and key not in NESTED_PARAMS]
-        if {"x", "y"} <= set(fields) and "TitleParams" in args:
-            result.append({"name": name, "label": label, "fields": fields, "components": components})
+        fields = [*required, *(["group"] if "group" in args else [])]
+        components = [descriptor(key) for key in COMPONENTS if key in args and key not in NESTED_PARAMS
+                      and (key not in ("AxisParams", "GridParams") or name not in ("Pie", "Funnel"))]
+        if all(key in args for key in required) and "TitleParams" in args:
+            result.append({"name": name, "label": label, "fields": fields, "numeric": numeric, "components": components})
     return result
 
 
@@ -150,14 +163,14 @@ def call(settings, frame):
             or len(settings["title"]) > 200 or settings["theme"] not in THEMES):
         raise ValueError("Supply a chart title and choose a theme.")
     mappings = settings["mappings"]
-    required = {"x", "y", "value"} if "value" in family["fields"] else {"x", "y"}
-    numeric = "value" if "value" in required else "y"
+    required = set(family["fields"]) - {"group"}
     if (type(mappings) is not dict or not required <= mappings.keys()
             or not set(mappings) <= set(family["fields"])
             or any(type(column) is not str or column not in frame.columns for column in mappings.values())):
         raise ValueError("Choose a prepared column for each required field.")
-    if not frame.schema[mappings[numeric]].is_numeric():
-        raise ValueError("Choose a numeric column for " + numeric + ".")
+    for field in family["numeric"]:
+        if not frame.schema[mappings[field]].is_numeric():
+            raise ValueError("Choose a numeric column for " + field + ".")
     supplied = settings["components"]
     registry = {item["name"]: item for item in family["components"]}
     if type(supplied) is not dict or not set(supplied) <= registry.keys():
@@ -621,11 +634,29 @@ export function arrangeBoardPanel(publication, id, geometry, run) {
   return buildPublication(publication, "arrange", geometry, run, id);
 }
 
+async function duplicateAuthoredPanel(publication, panel, run) {
+  if (!isAuthoredComponent(publication, panel.id, panel.kind))
+    throw Error("Duplicate imported panels in their original owner package.");
+  const recipe = JSON.parse(fileIn(publication, panel.id + "-authoring.json"));
+  const title = panel.title.slice(0, 193) + " (copy)";
+  if (panel.kind === "text") {
+    return buildTextPublication(publication, {...recipe, title, blocks: recipe.blocks.map(({id, ...block}) => block)}, run, null);
+  }
+  const data = fileIn(publication, panel.id + ".csv");
+  if (panel.kind === "plot")
+    return buildPlotPublication(publication, {name: recipe.fileName, data}, {...recipe, title}, run, null);
+  return buildPublication(publication, "table", {...recipe, title}, run, null, async (work, id) => {
+    await writeFile(join(work, id + ".csv"), data);
+    await writeFile(join(work, "prior-table.json"), fileIn(publication, panel.id + ".json"));
+  });
+}
+
 export async function organizeBoard(publication, id, action, run) {
   const panels = publication?.manifest.components ?? [];
   const index = panels.findIndex(panel => panel.id === id);
-  if (index < 0 || !["earlier", "later", "remove"].includes(action))
+  if (index < 0 || !["earlier", "later", "duplicate", "remove"].includes(action))
     throw Error("Choose a board panel and a supported operation.");
+  if (action === "duplicate") return duplicateAuthoredPanel(publication, panels[index], run);
   if (action === "remove") {
     if (!isAuthoredComponent(publication, id, panels[index].kind))
       throw Error("Remove imported components through their original publication.");
@@ -676,7 +707,7 @@ async function buildPublication(publication, kind, recipe, run, previous, stage)
       }));
     }
     await run(kind === "plot" ? "build" : kind, work, id, previous ? "replace" : "append");
-    return {id, publication: await readPublication(join(work, "handoff.json"), work)};
+    return {id, publication: await readPublication(join(work, "handoff.json"), work, publication)};
   } finally {
     await rm(work, {recursive: true, force: true});
   }

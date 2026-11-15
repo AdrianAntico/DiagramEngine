@@ -92,14 +92,14 @@ export function attachPlotAuthoring({workspace, receive, viewBoard, flush, annou
     if (!chart) return;
     for (const role of chart.fields) {
       const field = document.createElement("select"), optional = role === "group";
-      const numeric = role === (chart.fields.includes("value") ? "value" : "y");
+      const numeric = chart.numeric.includes(role);
       field.dataset.role = role;
       field.required = !optional;
       choices(field, [["", optional ? "No grouping" : "Choose a column"], ...data.columns
         .filter(column => !numeric || column.numeric)
         .map(column => [column.name, column.name + " / " + column.type])]);
       field.value = recipe.mappings?.[role] ?? "";
-      const label = {x: "X field", y: "Y field", value: "Value field", group: "Group field"}[role];
+      const label = (role === "x" || role === "y" ? role.toUpperCase() : role[0].toUpperCase() + role.slice(1)) + " field";
       mapping.append(labelled(label, field));
     }
     for (const descriptor of chart.components)

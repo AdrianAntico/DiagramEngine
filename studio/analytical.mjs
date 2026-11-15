@@ -94,15 +94,23 @@ export function nativePublication(value) {
   return Buffer.from(assets[manifest.artifacts.findIndex(item => item.path === manifest.native)], "base64");
 }
 
-export async function readPublication(file, directory = dirname(resolve(file))) {
+export async function readPublication(file, directory = dirname(resolve(file)), retained = null) {
   const manifest = parseReceipt(await readBoundedFile(file, 1024 * 1024, "Publication manifest"));
   const root = await realpath(directory);
   ensure(Array.isArray(manifest?.artifacts) && manifest.artifacts.length <= 256, "Invalid analytical artifact list");
   let remaining = limit;
   const assets = [];
+  const prior = new Map(retained?.manifest.artifacts.map((entry, i) =>
+    [entry.path, {entry, asset: retained.assets[i]}]));
   for (const item of manifest.artifacts) {
     ensure(typeof item?.path === "string" && relativeFile.test(item.path) &&
       Number.isSafeInteger(item.bytes) && item.bytes >= 0 && item.bytes <= remaining, "Invalid analytical artifact");
+    const previous = prior.get(item.path);
+    if (previous?.entry.bytes === item.bytes && previous.entry.sha256 === item.sha256) {
+      assets.push(previous.asset);
+      remaining -= item.bytes;
+      continue;
+    }
     const path = join(root, ...item.path.split("/"));
     ensure(await realpath(path) === path, "Analytical artifacts must be ordinary files inside the publication directory");
     const bytes = await readBoundedFile(path, item.bytes, "Analytical artifact");

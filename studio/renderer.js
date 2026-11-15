@@ -369,10 +369,16 @@ window.studio.onBoardClosed(entry => {
 });
 window.addEventListener("message", event => {
   if (!mountedBoard || event.source !== boardFrame.contentWindow ||
-      event.origin !== new URL(mountedBoard).origin || event.data?.type !== "studio-select-panel" ||
+      event.origin !== new URL(mountedBoard).origin ||
       document.querySelector("dialog[open]")) return;
-  const id = event.data.id;
-  if (boardPanels.some(panel => panel.id === id)) openBoardSettings(id);
+  const {id, type} = event.data ?? {};
+  if (!["studio-select-panel", "studio-open-placement"].includes(type) ||
+      !boardPanels.some(panel => panel.id === id)) return;
+  openBoardSettings(id);
+  if (type === "studio-open-placement") {
+    boardPlacement.open = true;
+    geometryInputs.x.focus();
+  }
 });
 byId("export-publication").onclick = async () => {
   try {
@@ -435,7 +441,7 @@ boardPanel.onchange = async () => {
   const index = boardPanels.indexOf(panel);
   byId("board-earlier").disabled = index <= 0;
   byId("board-later").disabled = index >= boardPanels.length - 1;
-  byId("board-remove").hidden = !authored;
+  byId("board-remove").hidden = byId("board-duplicate").hidden = !authored;
   byId("board-open-plot").hidden = !authored || panel.kind !== "plot";
   byId("board-open-table").hidden = !authored || panel.kind !== "table";
   byId("board-open-text").hidden = !authored || panel.kind !== "text";
@@ -545,7 +551,7 @@ boardPlace.onclick = async () => {
     byId("board-progress").textContent = "";
   }
 };
-for (const action of ["earlier", "later", "remove"]) {
+for (const action of ["earlier", "later", "duplicate", "remove"]) {
   byId("board-" + action).onclick = async () => {
     if (boardEditPending || !editingBoard || editingBoard.stale) return;
     boardEditPending = true;
@@ -562,7 +568,9 @@ for (const action of ["earlier", "later", "remove"]) {
       boardSettings.close();
       await receive(outcome.state);
       if (outcome.reopen) await viewBoard();
-      status(action === "remove" ? "Panel removed. Use Board actions to undo." : "Panel reading order changed.");
+      const message = {remove: "Panel removed. Use Board actions to undo.",
+        duplicate: "Panel duplicated.", earlier: "Panel reading order changed.", later: "Panel reading order changed."};
+      status(message[action]);
     } catch (error) { boardProblem.textContent = error.message; }
     finally {
       boardEditPending = false;
