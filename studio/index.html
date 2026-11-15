@@ -79,13 +79,15 @@
     <p id="board-empty" hidden>This page is empty. Choose Add to board to create its first component.</p>
     <div id="canvas-placement" hidden>
       <div id="canvas-placement-preview" aria-hidden="true"></div>
+      <div id="canvas-guide-x" class="canvas-guide" aria-hidden="true" hidden></div>
+      <div id="canvas-guide-y" class="canvas-guide" aria-hidden="true" hidden></div>
       <div class="canvas-placement-tools" role="group" aria-label="Canvas placement">
         <button type="button" id="canvas-move" aria-describedby="canvas-placement-hint">Move</button>
         <button type="button" id="canvas-resize" aria-describedby="canvas-placement-hint">Resize</button>
         <button type="button" id="canvas-apply">Apply</button>
         <button type="button" id="canvas-cancel">Cancel</button>
       </div>
-      <p id="canvas-placement-hint">Drag or use arrow keys. Hold Shift for fine adjustment.</p>
+      <p id="canvas-placement-hint">Drag to align to nearby edges, or use arrow keys. Hold Shift for fine adjustment.</p>
     </div>
     <iframe id="workspace-board" title="Analytical board preview" sandbox="allow-scripts allow-same-origin"></iframe>
   </section>

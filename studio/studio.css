@@ -191,3 +191,7 @@ main[data-mode=reference] #code-pane { display:none; }
 #canvas-resize { cursor:nwse-resize; }
 #canvas-placement-hint { position:absolute; top:58px; left:10px; margin:0; padding:6px 10px;
   color:var(--ink); background:var(--panel); border-radius:5px; }
+
+.canvas-guide { position:absolute; pointer-events:none; background:#027385; }
+#canvas-guide-x { top:0; bottom:0; width:2px; }
+#canvas-guide-y { left:0; right:0; height:2px; }

@@ -811,11 +811,16 @@ function drawCanvasPlacement(draft) {
   const y = bounds.top + (g.y - initial.y) * scale.y;
   Object.assign(placementOutline.style, {left: x + "px", top: y + "px",
     width: g.width * scale.x + "px", height: g.height * scale.y + "px"});
-  byId("canvas-move").setAttribute("aria-label", "Move panel, X " + g.x + ", Y " + g.y);
-  byId("canvas-resize").setAttribute("aria-label", "Resize panel, width " + g.width + ", height " + g.height);
+  byId("canvas-move").setAttribute("aria-label", "Move panel, X " + Math.round(g.x) + ", Y " + Math.round(g.y));
+  byId("canvas-resize").setAttribute("aria-label", "Resize panel, width " + Math.round(g.width) + ", height " + Math.round(g.height));
+  for (const [axis, side] of [["x", "left"], ["y", "top"]]) {
+    const line = byId("canvas-guide-" + axis);
+    line.hidden = draft.guide?.[axis] === undefined;
+    if (!line.hidden) line.style[side] = draft.guide[axis] + "px";
+  }
 }
 
-function adjustCanvasPlacement(draft, initial, action, dx, dy, fine) {
+function adjustCanvasPlacement(draft, initial, action, dx, dy, fine, pointer = false) {
   const bounded = (value, delta, min, max) => delta === 0 ? value :
     Math.min(max, Math.max(min, fine ? value + Math.round(delta) : Math.round((value + delta) / 8) * 8));
   const next = {...initial};
@@ -825,6 +830,31 @@ function adjustCanvasPlacement(draft, initial, action, dx, dy, fine) {
   } else {
     next.width = bounded(initial.width, dx, 120, 4000);
     next.height = bounded(initial.height, dy, 100, 1600);
+  }
+  draft.guide = {};
+  if (pointer && !fine) {
+    const align = (axis, origin, size, scale, delta, min, max) => {
+      if (!delta) return;
+      const moving = action === "move";
+      const field = moving ? axis : size;
+      const start = origin + (initial[axis] - draft.geometry[axis]) * scale;
+      const end = start + initial[size] * scale;
+      const active = moving ? [start + delta * scale, end + delta * scale] : [end + delta * scale];
+      let nearest = 7;
+      for (const edge of draft.edges[axis]) for (const position of active) {
+        const distance = Math.abs(edge - position);
+        const corrected = initial[field] + delta + (edge - position) / scale;
+        if (distance < nearest && corrected >= min && corrected <= max) {
+          nearest = distance;
+          next[field] = corrected;
+          draft.guide[axis] = edge;
+        }
+      }
+    };
+    align("x", draft.bounds.left, "width", draft.scale.x, dx,
+      action === "move" ? 0 : 120, action === "move" ? 12000 : 4000);
+    align("y", draft.bounds.top, "height", draft.scale.y, dy,
+      action === "move" ? 0 : 100, action === "move" ? 12000 : 1600);
   }
   draft.geometryDraft = next;
   if (!draft.scheduled) {
@@ -846,11 +876,15 @@ byId("board-place-canvas").onclick = async () => {
       boardProblem.textContent = "Canvas placement needs the visible wide board and a top-level panel. Numeric placement is available here.";
       return;
     }
-    const {bounds, geometry} = measured;
+    const {bounds, geometry, peers} = measured;
+    const edges = {
+      x: peers.flatMap(peer => [peer.left, peer.left + peer.width]),
+      y: peers.flatMap(peer => [peer.top, peer.top + peer.height]),
+    };
     const frame = boardFrame.getBoundingClientRect();
     const scale = {x: bounds.width / geometry.width, y: bounds.height / geometry.height};
     if (!Object.values(scale).every(value => Number.isFinite(value) && value > 0)) return;
-    canvasDraft = {id, snapshot, geometry, bounds, scale, geometryDraft: {...geometry}};
+    canvasDraft = {id, snapshot, geometry, bounds, scale, edges, geometryDraft: {...geometry}};
     Object.assign(canvasPlacement.style, {left: frame.left + "px", top: frame.top + "px",
       width: frame.width + "px", height: frame.height + "px"});
     canvasPlacement.hidden = false;
@@ -872,7 +906,7 @@ for (const action of ["move", "resize"]) {
     if (!gesture || gesture.draft !== canvasDraft) return;
     const {draft, origin, x, y} = gesture;
     adjustCanvasPlacement(draft, origin, action,
-      (event.clientX - x) / draft.scale.x, (event.clientY - y) / draft.scale.y, event.shiftKey);
+      (event.clientX - x) / draft.scale.x, (event.clientY - y) / draft.scale.y, event.shiftKey, true);
   };
   handle.onpointerup = handle.onlostpointercapture = () => { gesture = null; };
   handle.onpointercancel = () => {
