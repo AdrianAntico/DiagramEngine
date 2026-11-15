@@ -1,3 +1,4 @@
+import {packBoardHistory, unpackBoardHistory} from "./board-history.mjs";
 import {randomUUID, createHash} from "node:crypto";
 import {writeFile, rename, mkdir, open, unlink} from "node:fs/promises";
 import {basename, dirname, join, resolve} from "node:path";
@@ -120,13 +121,14 @@ export const boardPageIndex = value => boardPages(value).map(({id, title, public
   ({id, title, components: publication?.manifest.components.length ?? 0}));
 
 export function withBoardSnapshot(value, board) {
-  const {boardPages, activeBoard, publication, ...rest} = value;
+  const {boardPages, activeBoard, publication, boardJournal, ...rest} = value;
   return {...rest, ...board};
 }
 
 export function withPublication(value, publication) {
-  if (!value.boardPages) return {...value, publication};
-  return {...value, boardPages: value.boardPages.map(page =>
+  const {boardJournal, ...current} = value;
+  if (!current.boardPages) return {...current, publication};
+  return {...current, boardPages: current.boardPages.map(page =>
     page.id === value.activeBoard ? {...page, publication} : page)};
 }
 
@@ -168,9 +170,9 @@ export function changeBoardPages(value, action, input) {
   return withBoardSnapshot(value, {boardPages: pages, activeBoard: active});
 }
 
-function checkBoard(value) {
+function checkBoard(value, validatePublication = checkPublication) {
   if (!own(value, "boardPages")) {
-    if (value.publication !== null) checkPublication(value.publication);
+    if (value.publication !== null) validatePublication(value.publication);
     return;
   }
   ensure(Array.isArray(value.boardPages) && value.boardPages.length > 0 && value.boardPages.length <= 12,
@@ -182,9 +184,20 @@ function checkBoard(value) {
       typeof page.title === "string" && page.title.trim().length > 0 && page.title.length <= 100 &&
       own(page, "publication"), "Invalid Studio board page.");
     used.add(page.id);
-    if (page.publication !== null) checkPublication(page.publication);
+    if (page.publication !== null) validatePublication(page.publication);
   }
   ensure(used.has(value.activeBoard), "Invalid active board page.");
+}
+
+export function projectBoardHistory(value) {
+  if (!own(value, "boardJournal")) return null;
+  const seen = new WeakSet();
+  return unpackBoardHistory(value.boardJournal, boardSnapshot(value), snapshot => checkBoard(snapshot, publication => {
+    if (!seen.has(publication)) {
+      checkPublication(publication);
+      seen.add(publication);
+    }
+  }));
 }
 
 export function check(value) {
@@ -196,7 +209,8 @@ export function check(value) {
     value = {...value, publication: null};
   const fields = object(value) && own(value, "boardPages")
     ? [...header.filter(k => k !== "publication"), "boardPages", "activeBoard"] : header;
-  ensure(object(value) && Object.keys(value).length === fields.length && fields.every(k => own(value, k)) &&
+  const extras = object(value) && own(value, "boardJournal") ? 1 : 0;
+  ensure(object(value) && Object.keys(value).length === fields.length + extras && fields.every(k => own(value, k)) &&
     value.format === format && value.version === 1 && typeof value.title === "string" &&
     typeof value.revision === "string" && /^[0-9a-f-]{36}$/.test(value.revision) &&
     Array.isArray(value.operations), "Invalid Studio project");
@@ -204,6 +218,7 @@ export function check(value) {
   ensure(value.operations.length <= 100000, "Studio project exceeds limits");
   checkReferences(value.references);
   checkBoard(value);
+  projectBoardHistory(value);
   ensure(typeof value.context === "string" && value.context.length <= 100000, "Invalid reconstruction context");
   applyOperations(value.base, value.operations);
   return value;
@@ -328,6 +343,23 @@ export async function atomicFile(path, raw) {
   } finally {
     await unlink(temporary).catch(error => { if (!missing(error)) throw error; });
   }
+}
+
+export async function saveWithBoardHistory(path, value, expected, entries, cursor) {
+  const boardJournal = packBoardHistory(entries, cursor, boardSnapshot(value));
+  try {
+    return await save(path, boardJournal ? {...value, boardJournal} : value, expected);
+  } catch (error) {
+    if (!boardJournal || error.message !== "Project exceeds the 64 MiB reopen limit.") throw error;
+    return save(path, value, expected);
+  }
+}
+
+export async function saveBoardEdit(path, value, next, expected) {
+  const saved = projectBoardHistory(value);
+  const entries = saved ? saved.entries.slice(0, saved.cursor) : [];
+  entries.push({previous: boardSnapshot(value), next: boardSnapshot(next)});
+  return saveWithBoardHistory(path, next, expected, entries, entries.length);
 }
 
 export async function save(path, value, expected = null) {

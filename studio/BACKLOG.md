@@ -40,7 +40,8 @@ Keep verification bounded and in the background. GUI acceptance and broader benc
 - Rebuilds can drop one explicitly selected visual override while replaying the rest. Wide boards now support pointer placement and keyboard resizing of a panel; Apply commits through the same retained board operation as numeric placement.
 - The local CLI can preview or commit one data-only transaction across distinct source-authored panels. Every component receipt is checked before owner code runs, and the board publishes once after all edits pass.
 - Named PlotEngine partitions now retain targeted overrides when source order changes. Removing a targeted partition refuses replay.
-- Follow with richer collection editors, more PlotEngine target types, more native TextEngine structural edits, multi-component alignment, and persistent shared undo. Keep graph/source, board selection and native owner transient state distinct.
+- Saved projects retain up to four board Undo/Redo steps within an 8 MiB history budget. Owner artifacts are deduplicated by verified hash. Native CLI transactions record one undoable board revision.
+- Follow with richer collection editors, more PlotEngine target types, more native TextEngine structural edits, multi-component alignment, and unified diagram-and-board history. Keep graph/source, board selection and native owner transient state distinct.
 - Under the workstation policy, continue bounded headless checks. Actual screen-reader and desktop Office qualification remain open.
 
 ## Engineering journal

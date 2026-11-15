@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {mkdtemp, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {changeBoardPages, activePublication, activeBoardId, withPublication, project, save, load, effective, makeOperations, rebuilt, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check} from "./dist/project.mjs";
+import {packBoardHistory} from "./board-history.mjs";
+import {boardSnapshot, projectBoardHistory, changeBoardPages, activePublication, activeBoardId, withPublication, project, save, load, effective, makeOperations, rebuilt, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check} from "./dist/project.mjs";
 
 test("Visual changes replay on a fresh source build without replacing source", () => {
   const base = project();
@@ -247,6 +248,28 @@ test("Analytical publication persists verified artifacts and refuses tampered fi
     assert.deepEqual(activePublication(changeBoardPages(reopened, "select", "main")), publication);
     assert.equal(activeBoardId(changeBoardPages(reopened, "remove")), "main");
     assert.deepEqual(reopened.boardPages.map(page => page.title), ["Board 1", "Second page"]);
+    const oldReader = "<title>Earlier board</title>";
+    const alternate = structuredClone(publication);
+    const readerIndex = alternate.manifest.artifacts.findIndex(file => file.path === alternate.manifest.entry);
+    const alternateId = createHash("sha256").update(oldReader).digest("hex");
+    alternate.assets[readerIndex] = Buffer.from(oldReader).toString("base64");
+    alternate.manifest.artifacts[readerIndex].sha256 = alternateId;
+    alternate.manifest.artifacts[readerIndex].bytes = Buffer.byteLength(oldReader);
+    const earlier = boardSnapshot(withPublication(reopened, alternate));
+    const current = boardSnapshot(reopened);
+    const later = boardSnapshot(changeBoardPages(reopened, "rename", "Later page title"));
+    const history = [{previous: earlier, next: current}, {previous: current, next: later}];
+    const boardJournal = packBoardHistory(history, 1, current);
+    assert.deepEqual(Object.keys(boardJournal.assets), [alternateId]);
+    const journalPath = join(folder, "with-board-history.json");
+    await save(journalPath, {...reopened, boardJournal});
+    const saved = (await load(journalPath)).value;
+    assert.deepEqual(projectBoardHistory(saved), {entries: history, cursor: 1});
+    assert.equal(Object.hasOwn(withPublication(saved, alternate), "boardJournal"), false);
+    const damaged = structuredClone(saved);
+    damaged.boardJournal.assets[alternateId] = alternate.assets[readerIndex].replace(/^./, "A");
+    assert.throws(() => check(damaged), /Analytical artifact differs/);
+    assert.throws(() => check({...saved, boardJournal: {...boardJournal, cursor: 2}}), /Saved board history does not match/);
     const bookFolder = join(folder, "book-workspace");
     await save(workspaceFile(bookFolder), changeBoardPages(reopened, "rename", "<second page>"));
     const bookExport = join(folder, "exported-book");

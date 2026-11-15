@@ -5,7 +5,8 @@ import {createHash, randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {watch} from "node:fs";
 import {readFile, mkdir, rename, unlink} from "node:fs/promises";
-import {activeBoardId, activePublication, boardPageIndex, boardPages as projectBoardPages, boardSnapshot, changeBoardPages, withBoardSnapshot, withPublication, project, load, save, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
+import {boardFingerprint} from "./board-history.mjs";
+import {projectBoardHistory, activeBoardId, activePublication, boardPageIndex, boardPages as projectBoardPages, boardSnapshot, changeBoardPages, withBoardSnapshot, withPublication, project, load, saveWithBoardHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {exportBoardBook, exportPublicationFolder, nativePublication, readPublication, servePublication} from "./analytical.mjs";
 import {arrangeBoardPanel, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, isAuthoredComponent, layoutBoard, organizeBoard, readAuthoredSource, readPlotOptions} from "./plot-authoring.mjs";
@@ -104,12 +105,29 @@ function retainPublication(loaded) {
     resetBoardHistory();
   }
 }
+function takeBoardJournal(loaded) {
+  const history = projectBoardHistory(loaded.value);
+  if (history) {
+    const {boardJournal, ...value} = loaded.value;
+    loaded.value = value;
+  }
+  return history;
+}
+
+function restoreBoardJournal(history) {
+  if (!history) return;
+  boardHistory.splice(0, boardHistory.length, ...history.entries);
+  boardCursor = history.cursor;
+}
+
 async function assign(path, loaded, {restore = false, broadcast = true} = {}) {
+  const savedHistory = takeBoardJournal(loaded);
   if (broadcast) {
     resetBoardHistory();
     if (path !== file) analyticalView?.close();
   }
   retainPublication(loaded);
+  if (broadcast) restoreBoardJournal(savedHistory);
   file = path;
   if (plotInput && loaded.value.revision !== current.value.revision) plotInput = undefined;
   current = loaded;
@@ -129,7 +147,9 @@ async function assign(path, loaded, {restore = false, broadcast = true} = {}) {
           if (disk.token === current.token) return;
           if (changed) window.webContents.send("studio:conflict", "This project changed on disk. Your edits are preserved. Save As to keep both versions.");
           else {
+            const savedHistory = takeBoardJournal(disk);
             retainPublication(disk);
+            restoreBoardJournal(savedHistory);
             current = disk;
             emit();
           }
@@ -170,7 +190,8 @@ async function saveProject(forceDialog = false) {
     if (answer.canceled) return false;
     path = answer.filePath;
   }
-  const result = await save(path, current.value, path === file ? current.token : null);
+  const result = await saveWithBoardHistory(path, current.value, path === file ? current.token : null,
+    boardHistory, boardCursor);
   await assign(path, result, {broadcast: false});
   window.webContents.send("studio:saved", {
     file, token: current.token, revision: current.value.revision, recent: await recent(),
@@ -719,7 +740,8 @@ app.whenReady().then(async () => {
       : direction === "redo" ? boardHistory[boardCursor] : null;
     if (!entry) throw Error("No board change is available in that direction.");
     const expectedState = direction === "undo" ? entry.next : entry.previous;
-    if (contentIdentity(boardSnapshot(current.value)) !== contentIdentity(expectedState))
+    const board = boardSnapshot(current.value);
+    if (contentIdentity(board) !== contentIdentity(expectedState) && boardFingerprint(board) !== boardFingerprint(expectedState))
       throw Error("The board no longer matches its edit history.");
     const value = withBoardSnapshot(current.value, direction === "undo" ? entry.previous : entry.next);
     const next = activePublication(value);

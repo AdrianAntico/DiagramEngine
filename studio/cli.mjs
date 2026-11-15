@@ -1,6 +1,6 @@
 import {resolve, dirname} from "node:path";
 import {writeFile} from "node:fs/promises";
-import {activeBoardId, activePublication, boardPageIndex, boardPages, changeBoardPages, withPublication, project, load, save, effective, exportProject, makeOperations, check, parseData, stringifyData, workspaceFile} from "./project.mjs";
+import {activeBoardId, activePublication, boardPageIndex, boardPages, changeBoardPages, withPublication, project, load, save, saveBoardEdit, effective, exportProject, makeOperations, check, parseData, stringifyData, workspaceFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText} from "./handoff.mjs";
 import {exportBoardBook, exportPublicationFolder, readPublication} from "./analytical.mjs";
 import {readReference} from "./references.mjs";
@@ -94,7 +94,7 @@ async function main() {
     if (source && Array.isArray(operation)) throw Error("A batch applies retained data-only edits. Use one operation when building source.");
     const next = Array.isArray(operation) ? await applyNativeTransaction(publication, operation) :
       await applyNativeComponent(publication, operation, source);
-    if (command === "native-apply") await save(path, withPublication(value, next.publication), token);
+    if (command === "native-apply") await saveBoardEdit(path, value, withPublication(value, next.publication), token);
     const preview = command === "native-preview";
     const components = next.publication.manifest.components;
     const result = next.ids ? {ids: next.ids, preview, components: components.filter(item => next.ids.includes(item.id))} :

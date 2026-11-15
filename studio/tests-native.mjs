@@ -143,7 +143,11 @@ test("Retained owner source, validated edits, replay, and refusal in both langua
     assert.deepEqual(preview.ids, [table.id, note.id]);
     assert.deepEqual(await readFile(path), before);
     await transaction("native-apply", [editTable, editNote]);
-    const written = projectHost.activePublication((await projectHost.load(path)).value);
+    const loaded = (await projectHost.load(path)).value;
+    const written = projectHost.activePublication(loaded);
+    const history = projectHost.projectBoardHistory(loaded);
+    assert.equal(history.entries.length, 1);
+    assert.deepEqual(history.entries[0].previous, projectHost.boardSnapshot(projectHost.withPublication(projectHost.project(), board)));
     assert.equal(field(await inspect(written, table.id), editTable.change).current.value, 5);
     assert.equal(field(await inspect(written, note.id), editNote.change).current.value, 26);
     for (const item of board.manifest.artifacts) {
