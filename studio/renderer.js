@@ -132,8 +132,13 @@ async function receive(state) {
       editingBoard.stale = true;
       boardApply.disabled = true;
     }
-    if (file !== state.file || boardPage !== state.boardPage) layoutPicks.clear();
+    if (file !== state.file || boardPage !== state.boardPage) {
+      layoutPicks.clear();
+      activePanel = undefined;
+    }
     boardPanels = p.publication?.components ?? [];
+    if (!boardPanels.some(panel => panel.id === activePanel)) activePanel = undefined;
+    byId("edit-publication").title = boardPanels.find(panel => panel.id === activePanel)?.title ?? "";
     for (const id of layoutPicks)
       if (!boardPanels.some(panel => panel.id === id)) layoutPicks.delete(id);
     refreshLayoutPicks();
@@ -145,8 +150,9 @@ async function receive(state) {
     const pages = byId("board-page-select");
     pages.replaceChildren(...boardPages.map(page => new Option(page.title, page.id)));
     pages.value = boardPage;
+    updatePageControls();
     byId("board-empty").hidden = !!p.publication;
-    byId("workspace-board").hidden = !p.publication;
+    boardFrame.hidden = !p.publication;
     for (const id of ["export-publication", "export-board-html"])
       byId(id).disabled = !p.publication;
     byId("export-board-book").disabled = byId("export-board-book-slides").disabled = !boardPages.some(page => page.components);
@@ -236,8 +242,9 @@ async function projectAction(name, recentPath) {
 for (const name of ["new", "open", "save", "build"])
   byId(name).onclick = () => projectAction(name);
 byId("export").onclick = () => {
-  if (byId("workspace").dataset.mode === "board") byId("board-actions").showPopover();
-  else void projectAction("export");
+  if (byId("workspace").dataset.mode === "board") {
+    byId("board-exports").togglePopover({source: byId("export")});
+  } else void projectAction("export");
 };
 window.studio.onCommand(projectAction);
 byId("recent").onchange = event => {
@@ -355,11 +362,20 @@ byId("import-publication").onclick = async () => {
   } catch (error) { diagnostic(error); }
 };
 const boardFrame = byId("workspace-board");
-let boardEntry, mountedBoard, panelFocus;
+let boardEntry, mountedBoard, panelFocus, openingBoard, activePanel;
+function boardNotice(message = "", retry = false) {
+  byId("board-notice").hidden = !message;
+  byId("board-notice-text").textContent = message;
+  byId("board-retry").hidden = !retry;
+  boardFrame.inert = Boolean(message);
+  boardFrame.hidden = !boardManifest;
+}
 function postBoard(message) {
   if (mountedBoard) boardFrame.contentWindow.postMessage(message, new URL(mountedBoard).origin);
 }
 function selectBoardPanel(id, focus) {
+  activePanel = id;
+  byId("edit-publication").title = boardPanels.find(panel => panel.id === id)?.title ?? "";
   postBoard({type: "studio-panel-focus", id, focus});
 }
 function refreshLayoutPicks() {
@@ -373,17 +389,31 @@ function showBoardMode() {
     button.setAttribute("aria-pressed", "false");
 }
 async function viewBoard() {
-  if (!boardManifest) { showBoardMode(); return; }
-  const entry = await window.studio.viewPublication();
-  if (!entry) return;
-  const url = new URL(entry);
-  if (url.protocol !== "http:" || url.hostname !== "127.0.0.1") throw Error("Invalid board origin.");
   showBoardMode();
-  if (boardEntry !== url.href) {
-    mountedBoard = undefined;
-    boardEntry = url.href;
-    boardFrame.src = boardEntry;
-  }
+  if (!boardManifest) { boardNotice(); return; }
+  if (openingBoard) return openingBoard;
+  if (!mountedBoard) boardNotice("Opening the board preview…");
+  openingBoard = (async () => {
+    try {
+      const entry = await window.studio.viewPublication();
+      if (!entry) {
+        boardNotice("The board preview is closed. Open it when you’re ready to trust its contents.", true);
+        return;
+      }
+      const url = new URL(entry);
+      if (url.protocol !== "http:" || url.hostname !== "127.0.0.1") throw Error("Invalid board origin.");
+      if (boardEntry !== url.href) {
+        mountedBoard = undefined;
+        boardEntry = url.href;
+        boardFrame.src = boardEntry;
+      } else if (mountedBoard) boardNotice();
+    } catch (error) {
+      boardNotice("Studio couldn’t open this board preview.", true);
+      throw error;
+    }
+  })();
+  try { await openingBoard; }
+  finally { openingBoard = undefined; }
 }
 boardFrame.addEventListener("load", async () => {
   const entry = boardEntry;
@@ -392,24 +422,35 @@ boardFrame.addEventListener("load", async () => {
     await window.studio.boardMounted(entry);
     if (boardEntry === entry) {
       mountedBoard = entry;
+      boardNotice();
+      if (activePanel) selectBoardPanel(activePanel);
       postBoard({type: "studio-appearance", appearance: document.documentElement.dataset.appearance});
       refreshLayoutPicks();
     }
-  } catch (error) { diagnostic(error); }
+  } catch (error) {
+    if (boardEntry !== entry) return;
+    boardEntry = undefined;
+    boardFrame.removeAttribute("src");
+    boardNotice("Studio couldn’t load this board preview.", true);
+    diagnostic(error);
+  }
 });
 function showDiagram() {
   const visual = document.querySelector('button[data-mode="visual"]');
   visual.click();
   visual.focus();
 }
-byId("view-publication").onclick = () => viewBoard().catch(diagnostic);
+byId("view-publication").onclick = byId("board-retry").onclick = () => viewBoard().catch(diagnostic);
 byId("board-empty-add").onclick = () => byId("component-actions").showPopover();
 window.studio.onBoardClosed(entry => {
   if (entry !== boardEntry) return;
   if (canvasDraft && !canvasDraft.pending) closeCanvasPlacement(false);
-  boardFrame.removeAttribute("src");
   mountedBoard = boardEntry = panelFocus = undefined;
-  if (byId("workspace").dataset.mode === "board") showDiagram();
+  if (!pageBusy) boardFrame.removeAttribute("src");
+  if (byId("workspace").dataset.mode === "board") {
+    if (pageBusy) boardNotice("Opening the board page…");
+    else showDiagram();
+  }
 });
 window.addEventListener("message", event => {
   if (!mountedBoard || event.source !== boardFrame.contentWindow ||
@@ -470,10 +511,8 @@ byId("export-publication").onclick = async () => {
 };
 let historyPending = false;
 function setHistoryControls({boardUndo, boardRedo}) {
-  for (const prefix of ["project-", "board-"]) {
-    byId(prefix + "undo").disabled = !boardUndo;
-    byId(prefix + "redo").disabled = !boardRedo;
-  }
+  byId("project-undo").disabled = !boardUndo;
+  byId("project-redo").disabled = !boardRedo;
 }
 window.studio.onHistory(setHistoryControls);
 async function restoreHistory(direction) {
@@ -491,8 +530,7 @@ async function restoreHistory(direction) {
   finally { historyPending = false; }
 }
 for (const direction of ["undo", "redo"])
-  for (const prefix of ["project-", "board-"])
-    byId(prefix + direction).onclick = () => restoreHistory(direction);
+  byId("project-" + direction).onclick = () => restoreHistory(direction);
 mount.addEventListener("keydown", event => {
   if (!(event.ctrlKey || event.metaKey) || !["y", "z"].includes(event.key.toLowerCase()) ||
       event.target.closest("input, textarea, select, [contenteditable]")) return;
@@ -1338,9 +1376,22 @@ function editPage(action) {
   pageName.focus();
   pageName.select();
 }
+function updatePageControls() {
+  const index = boardPages.findIndex(page => page.id === boardPage);
+  byId("board-page-prev").disabled = pageBusy || index <= 0;
+  byId("board-page-next").disabled = pageBusy || index < 0 || index >= boardPages.length - 1;
+  byId("board-page-select").disabled = pageBusy || boardPages.length < 2;
+  byId("board-page-position").textContent = index < 0 ? "" : (index + 1) + " of " + boardPages.length;
+}
+function stepPage(direction) {
+  const index = boardPages.findIndex(page => page.id === boardPage);
+  const target = index < 0 ? undefined : boardPages[index + direction];
+  if (target) void changePage("select", target.id);
+}
 async function changePage(action, value) {
   if (pageBusy) return;
   pageBusy = true;
+  updatePageControls();
   pageForm.inert = true;
   try {
     const {expected, key} = pageDialog.open ? pageEditSnapshot : {expected: token, key: boardKey};
@@ -1353,8 +1404,7 @@ async function changePage(action, value) {
       await receive(state);
       await viewBoard();
       if (action === "layout") status("Page layout applied. Save to keep it.");
-      if (action === "select") byId("board-page-select").focus();
-      else byId("board-page-settings").focus();
+      if (action !== "select") byId("board-page-settings").focus();
     }
   } catch (error) {
     if (pageDialog.open) pageProblem.textContent = error.message;
@@ -1363,8 +1413,12 @@ async function changePage(action, value) {
     pageBusy = false;
     pageForm.inert = false;
     byId("board-page-select").value = boardPage;
+    updatePageControls();
+    if (action === "select") byId("board-page-select").focus();
   }
 }
+byId("board-page-prev").onclick = () => stepPage(-1);
+byId("board-page-next").onclick = () => stepPage(1);
 byId("board-new-page").onclick = () => editPage("add");
 byId("board-page-settings").onclick = () => editPage("rename");
 byId("board-page-select").onchange = event => void changePage("select", event.target.value);
@@ -1374,7 +1428,7 @@ pageForm.onsubmit = event => { event.preventDefault(); void changePage(pageActio
 for (const button of pageForm.querySelectorAll("[data-page-action]"))
   button.onclick = () => void changePage(button.dataset.pageAction,
     button.dataset.pageAction === "layout" ? byId("board-layout-choice").value : undefined);
-byId("edit-publication").onclick = () => openBoardSettings();
+byId("edit-publication").onclick = () => openBoardSettings(activePanel);
 boardCancel.onclick = () => boardSettings.close();
 boardSettings.addEventListener("cancel", event => {
   if (boardEditPending) event.preventDefault();

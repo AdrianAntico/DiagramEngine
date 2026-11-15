@@ -40,7 +40,7 @@ Compose a diagram with PlotEngine charts, TableEngine grids, and TextEngine note
 
 ![Analytical reader with a native PlotEngine chart, TableEngine observations, and TextEngine notes](docs/images/studio-analytical-board.png)
 
-Build the board in [R](examples/analytical-board.R) or [Python](examples/analytical-board.py), then run the corresponding [publication example](docs/ANALYTICAL-COMPOSITION.md#publication-and-editable-slides). **Export board slides** creates editable PowerPoint objects from supported Studio-authored panels. Use explicit editable representations to publish imported boards.
+Build the board in [R](examples/analytical-board.R) or [Python](examples/analytical-board.py), then run the corresponding [publication example](docs/ANALYTICAL-COMPOSITION.md#publication-and-editable-slides). **Export → Current page as PowerPoint** creates editable PowerPoint objects from supported Studio-authored panels. Use explicit editable representations to publish imported boards.
 
 [Install or build Studio](studio/README.md#build-the-portable-folder) · [Technical diagramming and Visio import](docs/TECHNICAL-DIAGRAMMING.md#vsdx-import) · [Embedding contract](docs/CONTRACT.md#retained-editing) · [Installed regression suite](docs/TESTING.md) · [Engine limits](#current-limits) · [Engineering qualification](docs/qualification/MATURITY-6.md)
 

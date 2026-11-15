@@ -2,6 +2,12 @@
 
 Keep verification bounded and in the background. GUI acceptance and broader benchmarks require a suitable environment and explicit authorization under the workstation policy.
 
+## Next usability passes
+
+- Separate project Open and Save from the Diagram editor’s native-file actions. Make the file type and destination explicit at the point of action.
+- Make first-use panel editing easier. Test whether a new user can distinguish editing content, changing layout, and editing owner settings without a walkthrough.
+- Review the Board and Diagram workflows together at laptop widths, including scroll ownership, keyboard focus, and smaller editor dialogs.
+
 ## Unified Studio priorities
 
 - Ordinary placement and presets share one native geometry update. A compatible embedded reader keeps all owner archives in place. The matched hidden-browser Apply median fell from 4.10 s to 51 ms, including recovery persistence and mounted DOM updates. Legacy reader markup still uses installed native publication.

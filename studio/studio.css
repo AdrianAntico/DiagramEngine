@@ -45,8 +45,8 @@ footer { justify-content: space-between; padding-block: 7px; background: #f8fbfd
 .top button:not(.accent):hover,.project button:not(.accent):hover,#reference-pane button:hover,#code-pane button:hover,.tabs button[aria-pressed=true] { background:var(--inset); }
 .workspace-actions { display:flex; gap:5px; align-items:center; }
 .project .workspace-actions button, .project .tabs button { padding:5px 9px; }
-body:has(#workspace[data-mode=board]) #build,
-body:not(:has(#workspace[data-mode=board])) #edit-publication { display:none; }
+body:not(:has(#workspace:is([data-mode=code],[data-mode=split]))) #build,
+body:not(:has(#workspace[data-mode=board])) :is(#edit-publication,#board-more) { display:none; }
 #project-menu { margin:0; inset:auto; position:absolute; top:48px; right:18px;
   width:min(250px,calc(100% - 36px)); padding:8px; border:1px solid var(--border); border-radius:10px;
   color:var(--ink); background:var(--panel); box-shadow:0 9px 26px #09152332; }
@@ -173,6 +173,13 @@ main[data-mode=reference] #code-pane { display:none; }
 #board-pane .pane-header { flex-wrap:wrap; }
 .board-page-chooser { display:flex; align-items:center; gap:6px; }
 .board-page-chooser select { max-width:min(32vw,18rem); }
+.board-page-chooser button { min-width:2rem; }
+.board-page-chooser button:disabled { opacity:.45; cursor:default; }
+#board-page-position { color:var(--muted); font-size:.8rem; white-space:nowrap; }
+#board-notice { grid-area:2 / 1; z-index:1; display:grid; place-content:center; justify-items:center;
+  padding:16px; text-align:center; color:var(--muted); background:var(--panel); }
+#workspace-board { grid-area:2 / 1; }
+#board-notice[hidden] { display:none; }
 #board-empty { align-self:center; justify-self:center; max-width:29rem; margin:24px; padding:25px;
   text-align:center; color:var(--ink); }
 #board-empty h2 { margin:0; font-size:1.35rem; }
@@ -180,7 +187,7 @@ main[data-mode=reference] #code-pane { display:none; }
 #board-empty[hidden] { display:none; }
 #board-pane .pane-header { justify-content:flex-start; gap:8px; }
 #board-pane .pane-header :is(select,button) { background:var(--chrome); color:var(--ink); border-color:var(--border); }
-#board-pane .pane-header button:hover { background:var(--inset); }
+#board-pane .pane-header button:enabled:hover { background:var(--inset); }
 #workspace-board-heading { margin-right:auto; }
 #board-page-select { font-weight:600; }
 #workspace[data-mode=board] #board-pane iframe { background:var(--work-bg); }
