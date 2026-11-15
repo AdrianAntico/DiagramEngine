@@ -133,7 +133,8 @@ async function receive(state) {
     boardPanels = p.publication?.components ?? [];
     boardAssets = new Set(p.publication?.artifacts.map(artifact => artifact.path) ?? []);
     boardManifest = p.publication ?? null;
-    byId("view-publication").disabled = byId("export-publication").disabled = !p.publication;
+    for (const id of ["view-publication", "export-publication", "export-board-html"])
+      byId(id).disabled = !p.publication;
     byId("edit-publication").disabled = !boardPanels.length;
     byId("board-undo").disabled = !state.boardUndo;
     byId("board-redo").disabled = !state.boardRedo;
@@ -380,6 +381,12 @@ window.addEventListener("message", event => {
     geometryInputs.x.focus();
   }
 });
+byId("export-board-html").onclick = async () => {
+  try {
+    const file = await window.studio.exportBoardHTML();
+    if (file) status("Board publication exported. Receipt: " + file);
+  } catch (error) { diagnostic(error); }
+};
 byId("export-publication").onclick = async () => {
   try {
     if (await window.studio.exportPublication()) status("Editable analytical slides exported.");

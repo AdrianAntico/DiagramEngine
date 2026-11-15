@@ -7,7 +7,7 @@ import {watch} from "node:fs";
 import {readFile, mkdir, rename, unlink} from "node:fs/promises";
 import {project, load, save, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
-import {nativePublication, readPublication, servePublication} from "./analytical.mjs";
+import {exportPublicationFolder, nativePublication, readPublication, servePublication} from "./analytical.mjs";
 import {arrangeBoardPanel, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, isAuthoredComponent, organizeBoard, readPlotOptions} from "./plot-authoring.mjs";
 import {readReference} from "./references.mjs";
 import {buildProject, requireBuildSource, exportPowerPoint, exportBoardPowerPoint, tablePanelColumns, textPanelParagraph, updateBoardPanel, runPlotAuthoring} from "./runner.mjs";
@@ -426,6 +426,15 @@ app.whenReady().then(async () => {
       }
     }
     return {reopen: false, state};
+  });
+  request("exportBoardHTML", async () => {
+    const publication = current.value.publication;
+    if (!publication) throw Error("Create or import an analytical board first.");
+    const answer = await dialog.showOpenDialog(window, {
+      title: "Choose where to export the analytical board", properties: ["openDirectory"],
+    });
+    if (answer.canceled) return null;
+    return exportPublicationFolder(publication, join(answer.filePaths[0], "studio-board-" + randomUUID()));
   });
   request("exportPublication", async () => {
     const publication = current.value.publication;

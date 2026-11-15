@@ -230,6 +230,13 @@ test("Analytical publication persists verified artifacts and refuses tampered fi
     const cli = fileURLToPath(new URL("./dist/cli.mjs", import.meta.url));
     const inspect = JSON.parse(execFileSync(process.execPath, [cli, "inspect", folder], {encoding: "utf8"}));
     assert.deepEqual(inspect.publication, manifest);
+    const folderExport = join(folder, "exported-board");
+    const args = [cli, "export-board-html", folder, folderExport];
+    const exportReceipt = execFileSync(process.execPath, args, {encoding: "utf8"}).trim();
+    assert.equal(exportReceipt, join(folderExport, "studio-board.json"));
+    assert.deepEqual(await readPublication(exportReceipt), publication);
+    assert.throws(() => execFileSync(process.execPath, args, {stdio: "pipe"}), /EEXIST/);
+    assert.deepEqual(await readPublication(exportReceipt), publication);
     await writeFile(join(folder, "composition-native.json"), "[" + " ".repeat(Buffer.byteLength(native) - 2) + "]");
     await assert.rejects(readPublication(handoff), /artifact differs/);
     served = await servePublication(value.publication);

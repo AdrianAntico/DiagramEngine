@@ -2,7 +2,7 @@ import {resolve, dirname} from "node:path";
 import {writeFile} from "node:fs/promises";
 import {project, load, save, effective, exportProject, makeOperations, check, parseData, stringifyData, workspaceFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText} from "./handoff.mjs";
-import {readPublication} from "./analytical.mjs";
+import {exportPublicationFolder, readPublication} from "./analytical.mjs";
 import {readReference} from "./references.mjs";
 import {arrangeBoardPanel, authoredText, boardPanelGeometry, buildPlotPublication, buildTablePublication, buildTextPublication, exportAuthoredComponent, inspectAuthoredPlot, inspectAuthoredTable, inspectPlotData, organizeBoard, readPlotOptions} from "./plot-authoring.mjs";
 import {buildProject, exportPowerPoint, exportBoardPowerPoint, runPlotAuthoring} from "./runner.mjs";
@@ -10,10 +10,10 @@ import {buildProject, exportPowerPoint, exportBoardPowerPoint, runPlotAuthoring}
 async function main() {
   const [command, location, arg, option, extra, ...remaining] = process.argv.slice(2);
   const authorBuild = { "plot-build": buildPlotPublication, "table-build": buildTablePublication };
-  if (!location || !["init", "inspect", "validate", "source", "reference", "context", "publication", "handoff", "adopt", "set-label", "build", "export", "export-board", "plot-data", "plot-build", "plot-inspect", "plot-option", "plot-export", "table-build", "table-inspect", "text-build", "text-inspect", "board-place", "board-organize", "board-position", "component-export", "pack", "unpack"].includes(command)) {
+  if (!location || !["init", "inspect", "validate", "source", "reference", "context", "publication", "handoff", "adopt", "set-label", "build", "export", "export-board", "export-board-html", "plot-data", "plot-build", "plot-inspect", "plot-option", "plot-export", "table-build", "table-inspect", "text-build", "text-inspect", "board-place", "board-organize", "board-position", "component-export", "pack", "unpack"].includes(command)) {
     throw Error("Component commands: table-build|table-inspect|text-build|text-inspect|board-place|board-organize|board-position|component-export WORKSPACE [ARG]\n" +
       "Plot commands: plot-data|plot-build|plot-inspect|plot-option|plot-export WORKSPACE [ARG]\n" +
-      "Usage: studio init|inspect|validate|source|reference|context|publication|handoff|adopt|set-label|build|export|export-board|pack|unpack WORKSPACE [ARG]");
+      "Usage: studio init|inspect|validate|source|reference|context|publication|handoff|adopt|set-label|build|export|export-board|export-board-html|pack|unpack WORKSPACE [ARG]");
   }
   const path = workspaceFile(location);
   if (command === "init") {
@@ -135,6 +135,9 @@ async function main() {
   } else if (command === "plot-export") {
     if (!arg || !option || extra) throw Error("Use plot-export WORKSPACE PANEL_ID NEW_DIRECTORY");
     await exportAuthoredComponent(value.publication, arg, resolve(option), false);
+  } else if (command === "export-board-html") {
+    if (!arg || option || extra) throw Error("Use export-board-html WORKSPACE NEW_DIRECTORY");
+    console.log(await exportPublicationFolder(value.publication, resolve(arg)));
   } else if (command === "export-board") {
     if (!arg || extra) throw Error("Use export-board WORKSPACE OUTPUT_PPTX [REPRESENTATIONS_JSON]");
     await exportBoardPowerPoint(value.publication, resolve(arg), option ? resolve(option) : null);

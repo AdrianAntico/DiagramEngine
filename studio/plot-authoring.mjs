@@ -16,8 +16,9 @@ import typing
 from dataclasses import asdict
 from pathlib import Path
 
-import plotengine as pe
-import polars as pl
+if sys.argv[1] in ("inspect", "build", "slides", "option"):
+    import plotengine as pe
+
 from diagramengine import (ComponentParams, Composition, CompositionParams, Diagram, EditorParams,
                            Node, NodeParams, Open, PreparePublication, Update)
 
@@ -115,6 +116,7 @@ def families():
 
 
 def dataset(path):
+    import polars as pl
     frame = pl.read_csv(path, infer_schema_length=None, n_rows=50001, encoding="utf8")
     if frame.height == 0 or frame.height > 50000 or not 2 <= frame.width <= 80:
         raise ValueError("Use a prepared CSV with 1 to 50,000 rows and 2 to 80 named columns.")

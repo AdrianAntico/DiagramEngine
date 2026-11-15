@@ -1,7 +1,7 @@
 import {createHash, randomBytes} from "node:crypto";
 import {createServer} from "node:http";
 import {isDeepStrictEqual} from "node:util";
-import {realpath} from "node:fs/promises";
+import {mkdir, realpath, rm, writeFile} from "node:fs/promises";
 import {readBoundedFile} from "./read-file.mjs";
 import {dirname, extname, join, resolve} from "node:path";
 
@@ -119,6 +119,27 @@ export async function readPublication(file, directory = dirname(resolve(file)), 
     remaining -= item.bytes;
   }
   return checkPublication({manifest, assets});
+}
+
+export async function exportPublicationFolder(publication, output) {
+  const {manifest, assets} = checkPublication(publication);
+  const receipt = "studio-board.json";
+  ensure(!manifest.artifacts.some(item => item.path.split("/")[0].toLowerCase() === receipt),
+    "The board contains a reserved export path.");
+  await mkdir(output);
+  try {
+    for (const [index, item] of manifest.artifacts.entries()) {
+      const path = join(output, ...item.path.split("/"));
+      if (dirname(path) !== output) await mkdir(dirname(path), {recursive: true});
+      await writeFile(path, Buffer.from(assets[index], "base64"), {flag: "wx"});
+    }
+    // Write the receipt last so consumers can distinguish a complete publication.
+    await writeFile(join(output, receipt), JSON.stringify(manifest, null, 2) + "\n", {flag: "wx"});
+    return join(output, receipt);
+  } catch (error) {
+    await rm(output, {recursive: true, force: true});
+    throw error;
+  }
 }
 
 export async function servePublication(value, {embedded = false} = {}) {

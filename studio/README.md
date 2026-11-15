@@ -219,6 +219,18 @@ The CLI offers `board-position WORKSPACE PANEL_ID` and
 `board-place WORKSPACE PANEL_ID GEOMETRY_JSON`. Supply `x`, `y`, `width`, and
 `height`. Save after using the visual placement controls.
 
+### Publish an interactive HTML board
+
+Choose **Board actions** → **Export interactive HTML**. Studio writes the exact
+reader, native composition, and owner files into a new folder with a
+`studio-board.json` receipt. Import that receipt back into Studio, or serve
+the complete folder from a trusted HTTP origin and open
+`composition-reader.html`. Owner panels use same-origin iframe access, so the
+HTML needs an HTTP host. Keep the files together.
+
+The corresponding CLI command is
+`studio-cli export-board-html WORKSPACE NEW_DIRECTORY`.
+
 ### Editable PowerPoint from Studio-authored components
 
 Choose **Board actions** → **Export board slides** to publish editable native PowerPoint objects.
