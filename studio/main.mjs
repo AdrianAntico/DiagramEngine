@@ -9,6 +9,7 @@ import {applyRevision, projectHistory, projectSnapshot, project, load, saveWithH
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {readReference} from "./references.mjs";
 import {buildProject, requireBuildSource, exportPowerPoint} from "./runner.mjs";
+import {workspacePreferences} from "./workspace-preferences.mjs";
 
 const directory = dirname(fileURLToPath(import.meta.url));
 let window, file, current, subscription, timer, ready = false, changed = false, closing = false;
@@ -37,6 +38,7 @@ app.on("second-instance", (_event, _arguments, _directory, launch) => {
 });
 const recoveryPath = () => join(app.getPath("userData"), "recovery.json");
 const recentPath = () => join(app.getPath("userData"), "recent.json");
+const layoutPath = () => join(app.getPath("userData"), "workspace.json");
 const recent = async () => {
   const paths = await readFile(recentPath(), "utf8").then(JSON.parse).catch(() => []);
   return Array.isArray(paths) ? paths.filter(path => typeof path === "string" && path).slice(0, 8) : [];
@@ -239,7 +241,7 @@ function request(name, callback) {
 app.whenReady().then(async () => {
   await mkdir(app.getPath("userData"), {recursive: true});
   current = {value: project(), token: null};
-  window = new BrowserWindow({show: !background, width: 1440, height: 940, minWidth: 420, minHeight: 540,
+  window = new BrowserWindow({show: !background, width: 1440, height: 940,
     title: "Diagram Studio", backgroundColor: "#edf3f8",
     webPreferences: {preload: join(directory, "preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false}});
   window.webContents.setWindowOpenHandler(() => ({action: "deny"}));
@@ -251,6 +253,11 @@ app.whenReady().then(async () => {
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
   for (const [name, callback] of Object.entries(actions)) request(name, callback);
   request("state", response);
+  request("workspacePreferences", async () => workspacePreferences(
+    await readFile(layoutPath(), "utf8").then(JSON.parse).catch(() => null)));
+  request("saveWorkspacePreferences", async value => {
+    await atomicFile(layoutPath(), JSON.stringify(workspacePreferences(value)));
+  });
   request("close", async expected => {
     if (expected !== current.token) throw Error("Project changed before closing. Review the current version first.");
     if (!await confirmLeave()) return false;

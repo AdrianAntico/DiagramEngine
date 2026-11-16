@@ -2,7 +2,7 @@
 
 Diagram Studio is the Windows editor for DiagramEngine diagrams. Build with shapes, connectors, groups, ports, labels, and rich diagram content. Use **Diagram** for visual edits, **Code** for R or Python, **Split** to work with both, or **Compare** to place a reference beside the diagram.
 
-[See the narrow Windows layout](../docs/images/diagram-studio-narrow.png).
+[See the Windows acceptance record](ACCEPTANCE.md).
 
 ## Open, edit, and save
 
@@ -15,6 +15,20 @@ The visual editor, save/reopen, and source generation work without R, Python, or
 
 PowerPoint editable objects and fidelity are documented in the [PowerPoint guide](../docs/POWERPOINT.md). For native diagram documents with multiple pages, use the [DiagramEngine library APIs](../docs/API.md) and the document editor. Studio's project shell opens one diagram at a time.
 
+## Arrange the workspace
+
+Diagram uses the available window height. Properties sits beside the canvas
+when there is room and follows it in the same scrollable workspace when narrow.
+The native toolbar wraps. Open **Shape library** for searchable, draggable
+shapes, or use the shape selector next to **Add node**.
+
+Drag the Properties divider or use **Left** and **Right** with the divider
+focused. Split and Compare have separate side-by-side and stacked proportions.
+Use **Up** and **Down** on the divider when the panes stack. **Shift** makes
+larger adjustments. Studio remembers mode, proportions and open sections in
+your user profile. A layout change preserves the mounted editor, diagram
+revision, zoom, pan, selection and unapplied inspector fields.
+
 ## Reconstruct from a reference
 
 Choose **Compare**, add reference images or inert source files, and describe what to preserve. **Prepare agent handoff** writes a local folder with the references, diagram, and guarded request. Use **Adopt result** to open a returned native diagram and optionally attach its R or Python source. Existing unsaved work is preserved when validation or replay fails.
@@ -24,15 +38,17 @@ Choose **Compare**, add reference images or inert source files, and describe wha
 From the repository root on Windows with Node.js and npm available:
 
 ```powershell
-npm --prefix studio ci
-npm --prefix studio run build
-node studio/package-windows.mjs C:/path/to/new/DiagramStudio
+node studio/build-windows.mjs C:/path/to/new/DiagramStudio
 ```
+
+The launcher installs the two locked dependency sets, rebuilds the shared editor
+and Studio, and creates a new portable folder. Launch
+`DiagramEngine Studio.exe` from that folder.
 
 For a Python-only distribution, provide a prepared runtime directory containing `python/python.exe` and an installed DiagramEngine package that matches the editor assets. Include the native Python dependencies for slides. A runtime directory can also include `R/bin/Rscript.exe` and a matching R package for R builds.
 
 ```powershell
-node studio/package-windows.mjs C:/path/to/new/DiagramStudio C:/path/to/runtime --python-only
+node studio/build-windows.mjs C:/path/to/new/DiagramStudio C:/path/to/runtime --python-only
 ```
 
 Omit `--python-only` to include the available bundled languages. For interpreters installed separately, set `DIAGRAMENGINE_PYTHON` or `DIAGRAMENGINE_RSCRIPT` to the full executable path. The optional `install-studio.cmd` copies the portable folder to a new per-user install folder. `studio-cli.cmd` provides project and agent commands.
@@ -41,4 +57,5 @@ Omit `--python-only` to include the available bundled languages. For interpreter
 
 - [Browser host contract](HOST.md)
 - [Desktop and browser acceptance](ACCEPTANCE.md)
+- [Competitive comparison and frozen tasks](DESKTOP-COMPARISON.md)
 - [Unified Studio migration and archival source](migration/README.md)

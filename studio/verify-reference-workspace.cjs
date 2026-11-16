@@ -1,0 +1,74 @@
+const assert = require("node:assert/strict");
+const {join, resolve} = require("node:path");
+const {mkdtemp, readdir, readFile, writeFile} = require("node:fs/promises");
+const {_electron} = require(process.env.DIAGRAMENGINE_PLAYWRIGHT || "playwright");
+
+const [release, evidence, reference, candidate] = process.argv.slice(2);
+if (!candidate) throw Error("Use node studio/verify-reference-workspace.cjs PORTABLE EVIDENCE IMAGE NATIVE_JSON");
+
+(async () => {
+  const folder = await mkdtemp(join(resolve(evidence),"compare-"));
+  const app = await _electron.launch({executablePath:resolve(release,"DiagramEngine Studio.exe"),
+    args:["--studio-background"],cwd:folder,timeout:15000,
+    env:{...process.env,DIAGRAMENGINE_STUDIO_PROFILE:join(folder,"profile")}});
+  const ceiling = setTimeout(()=>app.process().kill(),42000);
+  ceiling.unref();
+  try {
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(6500);
+    await page.waitForFunction(()=>!!document.querySelector("#diagram").diagramEngine);
+    const requested = {reference:resolve(reference),returned:resolve(candidate),folder};
+    await app.evaluate(({BrowserWindow,dialog},files)=>{
+      const window = BrowserWindow.getAllWindows()[0];
+      window.setContentSize(1420, 880);
+      dialog.showOpenDialog = async (_window,options) => ({canceled:false,filePaths:[
+        options.properties.includes("openDirectory")?files.folder:
+          options.title?.includes("reconstructed native")?files.returned:files.reference,
+      ]});
+      dialog.showMessageBox = async () => ({response:1});
+    },requested);
+    const button = name => page.getByRole("button",{name,exact:true});
+    await button("Compare").click();
+    await button("Add files").click();
+    await page.locator("#reference-preview img").waitFor();
+    await page.getByLabel("Context for your coding agent").fill("Preserve nested groups and named port attachments.");
+    await button("Prepare agent handoff").click();
+    await page.getByText("Handoff ready.",{exact:true}).waitFor();
+    const handoff = (await readdir(folder)).find(name=>name.startsWith("diagramengine-handoff-"));
+    assert.ok(handoff);
+    const receipt = join(folder,handoff,"request.json");
+    assert.ok((await readdir(join(folder,handoff))).includes("request.json"));
+    await app.evaluate(({dialog},paths)=>{
+      dialog.showOpenDialog = async (_window,options) => ({canceled:false,filePaths:[
+        options.title?.includes("request.json")?paths.receipt:paths.returned,
+      ]});
+    },{receipt,returned:requested.returned});
+    await button("Adopt result").click();
+    await page.waitForFunction(()=>document.querySelector("#status").textContent.startsWith("Reconstruction adopted") ||
+      document.querySelector("#workspace-alert").textContent);
+    assert.equal(await page.locator("#workspace-alert").textContent(),"");
+    const retained = await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save());
+    const source = JSON.parse(await readFile(requested.returned,"utf8"));
+    assert.deepEqual(retained.nodes,source.nodes);
+    assert.deepEqual(retained.edges,source.edges);
+    assert.equal(retained.metadata.successor,source.metadata.successor);
+    assert.ok(Object.is(retained.metadata.zero,-0));
+    await page.locator("#workspace").evaluate(el=>el.scrollTo(0,0));
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const screenshot = await app.evaluate(async ({BrowserWindow}) => {
+      const window = BrowserWindow.getAllWindows()[0];
+      assertHidden(window);
+      const image = await window.webContents.capturePage(undefined,{stayHidden:true,stayAwake:false});
+      assertHidden(window);
+      return image.toPNG().toString("base64");
+      function assertHidden(window) { if(window.isVisible())throw Error("Electron became visible"); }
+    });
+    await writeFile(join(folder,"reference-and-architecture.png"),Buffer.from(screenshot,"base64"));
+    console.log(JSON.stringify({folder,handoff:true,adopted:true,exactNodes:retained.nodes.length,
+      exactEdges:retained.edges.length,hidden:true},null,2));
+  } finally {
+    clearTimeout(ceiling);
+    await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows())window.destroy()}).catch(()=>{});
+    await app.close().catch(()=>{});
+  }
+})().catch(error=>{console.error(error);process.exitCode=1});

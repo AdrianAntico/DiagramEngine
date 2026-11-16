@@ -1,10 +1,21 @@
 import test from "node:test";
+import {workspacePreferences} from "./workspace-preferences.mjs";
 import assert from "node:assert/strict";
 import {mkdtemp, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {project, save, load, projectHistory, saveProjectEdit, saveWithHistory, applyRevision, effective, makeOperations, rebuilt, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check} from "./dist/project.mjs";
+
+test("Studio layout preferences keep only bounded presentation fields", () => {
+  const stable = workspacePreferences({mode:"reference", splitHeight:62.4, referenceWidth:550,
+    properties:3, sections:{ThemeParams:true, metadata:false, arbitrary:true}, project:"other"});
+  assert.deepEqual(stable, {mode:"reference", splitWidth:35, referenceWidth:95, splitHeight:62,
+    referenceHeight:42, properties:5, sections:{ThemeParams:true, metadata:false}});
+  assert.deepEqual(workspacePreferences(stable), stable);
+  assert.equal(workspacePreferences({mode:"bad", splitWidth:Infinity}).splitWidth,35);
+  assert.equal(workspacePreferences(undefined).mode,"visual");
+});
 
 test("Visual changes replay on a fresh source build without replacing source", () => {
   const base = project();

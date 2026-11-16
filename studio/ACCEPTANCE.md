@@ -1,5 +1,51 @@
 # Diagram Studio acceptance
 
+## Desktop workspace
+
+Starting source `3d0adcdf02298085a85806ec6b4d8393821e6b9d`, tree
+`ad46e760db9668d467b00ac07c1f345a286b1683`.
+
+The Windows portable workspace was exercised in a hidden Electron 45.3.2
+BrowserWindow. The driver used Electron's native content-size API, with
+emulated 1.25 device scale. It captured standard, wide, short, narrow,
+expanded Properties, Code, Split and Compare views. At the standard
+1,362 × 862 CSS pixels the workspace viewport measured 726 pixels high and
+the canvas 400 pixels high after the native toolbar and surrounding controls.
+At 1,742 × 902 the canvas measured 440 pixels high. At 591 × 722 the
+inspector stacked after the canvas. The tested heights also included 422
+pixels. Definite overflow used the workspace scrollbar and the inspector and
+toolbar exposed their content without independent scroll containers.
+
+The native editor instance, authored diagram, revision, viewport, selected
+node and unapplied title stayed equal through window changes. A real pointer
+drag and keyboard input resized the Properties boundary. The outer divider
+resized side-by-side panes and vertically stacked panes. Expanded sections,
+mode and divider preferences were rehydrated from the same profile through a
+renderer reload. Resizing changed no diagram revision.
+
+The matching portable Python runtime was verified against the packaged editor
+asset. The hidden desktop workflows covered native node/edge editing,
+dragging, Undo/Redo, exact JSON save/reopen, source generation, Python rebuild,
+PowerPoint export and the browser embedding seam. Compare imported a reference
+image, wrote a handoff, checked the original receipt, and adopted an exact native
+nested architecture. Sixteen Studio unit tests and the focused installed R
+authoring and retained-state checks passed. Installed R, installed Python and
+the packaged editor matched at the runtime asset boundary. The portable workflow
+emulates file pickers. Screen readers, physical multi-monitor DPI changes,
+visible OS-maximized state, human task timing and a clean Windows machine
+remain separate verification. At narrow widths Studio preserves the authored
+viewport, so the drawing can land outside the visible canvas. **Fit** is the
+explicit way to regain the whole view.
+
+An independent review assessed the tested Windows workspace and portable
+build workflow at **8/10**. The assessment is scoped to that workflow.
+Overall Studio and DiagramEngine readiness and competitive productivity
+remain unscored.
+
+[Competitive matrix and frozen tasks](DESKTOP-COMPARISON.md)
+
+## Standalone baseline and retained workflows
+
 The standalone editor and browser host were exercised with packaged Electron 45.3.2 on Windows. Test windows remained hidden. The harness substituted file pickers and trust confirmation. Canvas interactions, native rendering, file writes, and Python execution ran through the packaged app.
 
 | Coverage | Verification |
@@ -12,12 +58,17 @@ The standalone editor and browser host were exercised with packaged Electron 45.
 ## Reproduce the focused checks
 
 ```powershell
-npm --prefix studio ci
-npm --prefix studio run build
+node studio/build-windows.mjs C:/path/to/new/portable C:/path/to/runtime --python-only
 node --test --test-concurrency=1 studio/tests.mjs
-node studio/package-windows.mjs C:/path/to/new/portable C:/path/to/runtime --python-only
+node studio/verify-workspace.cjs C:/path/to/new/portable C:/path/to/evidence
 node studio/verify-desktop.cjs C:/path/to/new/portable C:/path/to/evidence
 ```
+
+With the matching bundled interpreter, run `studio/verify-task-fixtures.py`
+with a new evidence directory to execute the three programmatic task witnesses.
+`studio/verify-reference-workspace.cjs` verifies the guarded reference
+adoption with the portable folder, an evidence directory, a PNG reference,
+and the generated architecture JSON.
 
 The optional hidden desktop test needs Playwright resolvable from Node. Set `DIAGRAMENGINE_PLAYWRIGHT` to the module directory if it is installed outside this checkout. Put the evidence directory outside the source checkout and create it first. The test uses a separate Studio profile and writes a project, PowerPoint deck, and screenshots.
 

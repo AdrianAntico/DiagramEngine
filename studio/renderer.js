@@ -3,6 +3,7 @@ import {Compartment, EditorState} from "@codemirror/state";
 import {StreamLanguage} from "@codemirror/language";
 import {python} from "@codemirror/lang-python";
 import {r} from "@codemirror/legacy-modes/mode/r";
+import {bindWorkspace} from "./workspace-layout.js";
 
 const byId = id => document.getElementById(id);
 const syntax = new Compartment();
@@ -111,7 +112,7 @@ async function receive(state) {
     const incoming = JSON.parse(state.diagram);
     const sameWorkspace = file === state.file && token === state.token &&
       incoming.id === activeDiagram && p.revision === activeRevision;
-    if (!mount.diagramEngine) DiagramEngineRuntime.mount(mount, state.diagram);
+    if (!mount.diagramEngine) DiagramEngineRuntime.mount(mount, state.diagram, {desktopWorkspace: true});
     else if (sameWorkspace && mount.diagramEngine.Save().id === incoming.id) {
       const {id, format, version, ...patch} = incoming;
       mount.diagramEngine.Update(patch);
@@ -173,62 +174,6 @@ language.addEventListener("change", () => {
   editor.dispatch({effects: syntax.reconfigure(highlight(language.value))});
   flushSource().catch(diagnostic);
 });
-const workspacePane = byId("workspace"), divider = byId("workspace-divider");
-const paneWidth = {split: 35, reference: 36};
-function updateDivider(width) {
-  const mode = workspacePane.dataset.mode;
-  if (!(mode in paneWidth)) return;
-  paneWidth[mode] = Math.min(65, Math.max(25, Math.round(width)));
-  workspacePane.style.setProperty("--workspace-left", paneWidth[mode] + "%");
-  divider.setAttribute("aria-controls", mode === "split" ? "code-pane" : "reference-pane");
-  divider.setAttribute("aria-valuenow", String(paneWidth[mode]));
-  divider.setAttribute("aria-valuetext", paneWidth[mode] + " percent requested for the left pane");
-}
-divider.onkeydown = event => {
-  const width = paneWidth[workspacePane.dataset.mode];
-  if (event.key === "ArrowLeft") updateDivider(width - 3);
-  else if (event.key === "ArrowRight") updateDivider(width + 3);
-  else if (event.key === "Home") updateDivider(25);
-  else if (event.key === "End") updateDivider(65);
-  else return;
-  event.preventDefault();
-};
-let dragPointer, dragFrame, dragX;
-divider.onpointerdown = event => {
-  if (event.button !== 0 || dragPointer !== undefined) return;
-  dragPointer = event.pointerId;
-  divider.setPointerCapture(dragPointer);
-  divider.setAttribute("data-dragging", "");
-};
-divider.onpointermove = event => {
-  if (event.pointerId !== dragPointer) return;
-  dragX = event.clientX;
-  if (dragFrame !== undefined) return;
-  dragFrame = requestAnimationFrame(() => {
-    dragFrame = undefined;
-    dividerAt(dragX);
-  });
-};
-function dividerAt(x) {
-  const rect = workspacePane.getBoundingClientRect();
-  if (rect.width) updateDivider(100 * (x - rect.left) / rect.width);
-}
-divider.onpointerup = event => {
-  if (event.pointerId === dragPointer) dividerAt(event.clientX);
-};
-divider.onlostpointercapture = () => {
-  if (dragFrame !== undefined) cancelAnimationFrame(dragFrame);
-  dragFrame = dragPointer = undefined;
-  divider.removeAttribute("data-dragging");
-};
-for (const button of document.querySelectorAll("button[data-mode]")) button.onclick = () => {
-  workspacePane.dataset.mode = button.dataset.mode;
-  if (button.dataset.mode in paneWidth) updateDivider(paneWidth[button.dataset.mode]);
-  for (const item of document.querySelectorAll("button[data-mode]"))
-    item.setAttribute("aria-pressed", String(item === button));
-
-  if (button.dataset.mode === "split" || button.dataset.mode === "code") editor.requestMeasure();
-};
 document.querySelector(".tabs").addEventListener("keydown", event => {
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
   const controls = [...event.currentTarget.querySelectorAll("button")];
@@ -456,4 +401,8 @@ window.studio.onSaved(saved => {
 });
 window.studio.onProject(state => receive(state).catch(diagnostic));
 window.studio.onConflict(diagnostic);
-window.studio.state().then(receive).catch(diagnostic);
+Promise.all([window.studio.workspacePreferences(), window.studio.state()]).then(([initial, state]) => {
+  bindWorkspace({workspace: byId("workspace"), diagram: mount, buttons: document.querySelectorAll("button[data-mode]"),
+    editor, initial, persist: value => window.studio.saveWorkspacePreferences(value).catch(diagnostic)});
+  return receive(state);
+}).catch(diagnostic);
