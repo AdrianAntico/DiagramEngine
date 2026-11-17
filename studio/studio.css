@@ -200,3 +200,28 @@ main[data-mode=reference] #code-pane { display:none; }
     height: auto; min-height: 4rem; flex: 1 0 4rem;
   }
 }
+
+#diagram .de-authoring-panels { display:flex;flex-wrap:wrap;background:var(--de-node);border-bottom:1px solid var(--de-line); }
+#diagram .de-authoring-panels > details { min-width:0;max-width:100%;border-bottom:0; }
+#diagram .de-authoring-panels > details[open] { flex:1 0 100%; }
+#diagram .de-layer-panel > summary { padding:5px 12px;cursor:pointer; }
+#diagram .de-layer-panel summary small { color:var(--de-muted);margin-left:8px; }
+#diagram .de-layer-workspace { display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;padding:0 12px 10px; }
+#diagram .de-layer-list, #diagram .de-layer-contents ul { list-style:none;padding:0;margin:0 0 6px;max-height:140px;overflow:auto; }
+#diagram .de-layer-list li, #diagram .de-layer-contents li { display:flex;align-items:center;gap:8px;padding:2px; }
+#diagram .de-layer-list li > button, #diagram .de-layer-contents li > button { text-align:left;flex:1;white-space:normal;overflow-wrap:anywhere; }
+#diagram .de-layer-list button[aria-pressed=true] { border:2px solid var(--de-accent); }
+#diagram .de-layer-list label { display:flex;gap:3px;align-items:center;white-space:nowrap; }
+#diagram .de-layer-actions { display:flex;flex-wrap:wrap;gap:5px;margin:4px 0; }
+#diagram .de-layer-actions input { flex:1 1 10ch; }
+#diagram .de-layer-actions button { white-space:normal; }
+#diagram .de-layer-contents { min-width:0; }
+#diagram .de-layer-contents p, #diagram .de-layer-problem { margin:4px 0;color:var(--de-muted); }
+#diagram .de-layer-problem { padding:0 12px 8px; }
+#diagram .de-shape-choice { display:flex;gap:2px;flex:none; }
+#diagram .de-shape-choice .de-shape-favorite { cursor:pointer;font-size:1rem;padding:2px 5px; }
+#diagram .de-shape-favorite[aria-pressed=true] { color:var(--de-accent); }
+#diagram :is([data-de-layer-locked],[data-de-layer-locked] *) { pointer-events:none!important; }
+@media(max-width:660px) {
+ #diagram .de-layer-workspace { grid-template-columns:minmax(0,1fr);gap:9px;max-height:36dvh;overflow:auto; }
+}

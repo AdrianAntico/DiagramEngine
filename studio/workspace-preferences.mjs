@@ -1,6 +1,6 @@
 const modes = ["visual", "code", "split", "reference"];
 const panes = {splitWidth: 35, referenceWidth: 36, splitHeight: 42, referenceHeight: 42, properties: 28};
-const sectionKeys = ["shape-library", "ThemeParams", "LayoutParams", "EditorParams",
+const sectionKeys = ["shape-library", "layers", "ThemeParams", "LayoutParams", "EditorParams",
   "InteractionParams", "ViewportParams", "NodeParams", "NodeStyleParams", "ImageParams",
   "NodeContentParams", "EdgeParams", "EdgeStyleParams", "ports", "metadata"];
 

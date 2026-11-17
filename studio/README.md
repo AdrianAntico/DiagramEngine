@@ -2,7 +2,7 @@
 
 Diagram Studio is the Windows editor for DiagramEngine diagrams. Build with shapes, connectors, groups, ports, labels, and rich diagram content. Use **Diagram** for visual edits, **Code** for R or Python, **Split** to work with both, or **Compare** to place a reference beside the diagram.
 
-[See the Windows acceptance record](ACCEPTANCE.md) and [manual-authoring guide](MANUAL-AUTHORING.md).
+[See the Windows acceptance record](ACCEPTANCE.md) and [manual-authoring guide](MANUAL-AUTHORING.md). See [Layers and shape libraries](ADVANCED-AUTHORING.md) for organizing and editing complex diagrams.
 
 ## Open, edit, and save
 
