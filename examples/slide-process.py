@@ -50,13 +50,16 @@ def slide_process(telemetry=False):
                    EditorParams=EditorParams(minimap=False, grid_visible=False))
 
 
-def grouped_process():
+def grouped_process(authored_handoff=False):
     stages = [
         ("capture", "Receive and normalize", "Receive", "Normalize"),
         ("quality", "Validate input", "Check schema", "Assign status"),
         ("storage", "Persist accepted data", "Partition", "Store"),
         ("delivery", "Publish telemetry", "Index", "Serve"),
     ]
+    if authored_handoff:
+        stages.extend([("alert", "Watch production", "Watch", "Notify"),
+                       ("review", "Review telemetry", "Inspect", "Close")])
     nodes, edges = [], []
     for index, (group, title, start, end) in enumerate(stages):
         x = 80 + index*560
@@ -82,7 +85,11 @@ def grouped_process():
                           EdgeStyleParams=EdgeStyleParams(color="#276080",font_size=14)))
         if index:
             previous = "1" if index == 1 else stages[index-1][0]+"-output"
-            edges.append(Edge(group+"-input",previous,a,"",EdgeParams=EdgeParams(routing="orthogonal"),
+            authored = authored_handoff and index == 1
+            edges.append(Edge(group+"-input",previous,a,"Normalized events" if authored else "",
+                              EdgeParams=EdgeParams(routing="orthogonal",
+                                                    waypoints=[[530,186],[570,186]] if authored else [],
+                                                    label_offset_y=-18 if authored else 0),
                               EdgeStyleParams=EdgeStyleParams(color="#276080",font_size=14)))
     return Diagram(id="slide-grouped", title="Telemetry handoff", nodes=nodes, edges=edges,
                    ThemeParams=ThemeParams(mode="executive",foreground="#254463",accent="#12736f"),
@@ -93,5 +100,8 @@ def grouped_process():
 if __name__ == "__main__":
     destination = Path(sys.argv[1])
     destination.parent.mkdir(parents=True, exist_ok=True)
-    diagram = grouped_process() if "--grouped" in sys.argv[2:] else slide_process(telemetry="--telemetry" in sys.argv[2:])
+    options = sys.argv[2:]
+    diagram = (grouped_process(authored_handoff="--authored-handoff" in options)
+               if "--grouped" in options or "--authored-handoff" in options
+               else slide_process(telemetry="--telemetry" in options))
     Save(diagram, destination)

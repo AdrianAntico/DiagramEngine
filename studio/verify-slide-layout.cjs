@@ -42,6 +42,16 @@ if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layou
    return readFile(path,"utf8");
   };
   const beforeSVG=await exportFile(paths[0]),before=await state();
+  const group=before.document.nodes.find(node=>node.id==="capture"&&node.NodeParams.shape==="group");
+  if(group){
+   const font=await page.locator('[data-de-node=\'"capture"\'] .de-node-label').evaluate(node=>Number.parseFloat(getComputedStyle(node).fontSize));
+   assert.equal(font,group.NodeStyleParams.font_size);
+   const exportedFont=await page.evaluate(svg=>{
+    const document=new DOMParser().parseFromString(svg,"image/svg+xml");
+    return Number([...document.querySelectorAll("[data-node-id]")].find(node=>JSON.parse(node.getAttribute("data-node-id"))==="capture").querySelector("text").getAttribute("font-size"));
+   },beforeSVG);
+   assert.equal(exportedFont,font);
+  }
   const summary=page.getByText("Align & layers",{exact:true});
   if(!await summary.evaluate(node=>node.parentElement.open))await summary.press("Enter");
   const option=button("Preview slide layout"),dialog=page.getByRole("dialog",{name:"Slide layout preview"});
@@ -89,6 +99,7 @@ if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layou
   await waitForInvoker();
   const after=await diagram(),fields=before.document;
   const grouped=fields.nodes.some(node=>node.NodeParams.shape==="group");
+  const authoredHandoff=grouped&&fields.edges.some(edge=>edge.id==="quality-input"&&edge.EdgeParams.waypoints.length>0);
   assert.ok(after.nodes.some((node,i)=>node.NodeParams.x!==fields.nodes[i].NodeParams.x||node.NodeParams.y!==fields.nodes[i].NodeParams.y));
   assert.equal(after.nodes.length,fields.nodes.length);
   assert.equal(after.edges.length,fields.edges.length);
@@ -105,6 +116,17 @@ if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layou
    const route=after.edges.find(edge=>edge.id==="capture-route").EdgeParams;
    assert.deepEqual(route.waypoints,priorRoute.waypoints.map(([x,y])=>[x+(root.x-priorRoot.x),y+(root.y-priorRoot.y)]));
    assert.equal(route.label_offset_y,priorRoute.label_offset_y);
+   if(authoredHandoff){
+    const priorConnector=fields.edges.find(edge=>edge.id==="quality-input");
+    const connector=after.edges.find(edge=>edge.id==="quality-input");
+    const previousNeighbor=fields.nodes.find(node=>node.id==="quality").NodeParams;
+    const neighbor=after.nodes.find(node=>node.id==="quality").NodeParams;
+    const [dx,dy]=[root.x-priorRoot.x,root.y-priorRoot.y];
+    assert.equal(neighbor.x-previousNeighbor.x,dx);
+    assert.equal(neighbor.y-previousNeighbor.y,dy);
+    assert.deepEqual(connector.EdgeParams.waypoints,priorConnector.EdgeParams.waypoints.map(([x,y])=>[x+dx,y+dy]));
+    assert.equal(connector.EdgeParams.label_offset_y,priorConnector.EdgeParams.label_offset_y);
+   }
   }
   const waitX=value=>page.waitForFunction(x=>document.querySelector("#diagram").diagramEngine.Save().nodes[0].NodeParams.x===x,value);
   await button("Undo project edit").press("Enter");
@@ -131,20 +153,20 @@ if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layou
   const native=await exportFile(paths[2]);
   assert.ok(Object.is(JSON.parse(native).nodes.find(node=>node.id===1).metadata.zero,-0));
   const priorToRefusals=await diagram();
-  if(grouped)await page.evaluate(()=>{
+  await page.evaluate(()=>{
    const api=document.querySelector("#diagram").diagramEngine;
-   const edge=api.Save().edges.find(edge=>edge.id==="quality-input");
-   api.Update({kind:"edge",target:edge.id,EdgeParams:{...edge.EdgeParams,waypoints:[[1,2]]}});
+   api.Update({edges:api.Save().edges.map(edge=>edge.EdgeParams.waypoints.length?edge:{
+    ...edge,EdgeParams:{...edge.EdgeParams,waypoints:[[1,2]]}})});
   });
   await option.press("Enter");await dialog.waitFor();
   assert.ok(await apply.isDisabled());
-  assert.match(await dialog.innerText(),grouped?/crosses top-level objects/:/preserves authored routes/);
+  assert.match(await dialog.innerText(),/Authored routes connect all top-level objects/);
   await page.keyboard.press("Escape");
   await dialog.waitFor({state:"hidden"});
+  await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Undo());
   if(grouped){
    await page.evaluate(()=>{
     const api=document.querySelector("#diagram").diagramEngine;
-    api.Undo();
     const doc=api.Save(),sample=doc.nodes.find(node=>node.id===1);
     const [x,y]=doc.edges.find(edge=>edge.id==="capture-route").EdgeParams.waypoints[0];
     const path=()=>api.Routing().find(edge=>edge.id==="capture-route");
@@ -173,7 +195,7 @@ if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layou
   };
   saved=await diagram();
   receipt={folder,before:measure(beforeSVG),after:measure(afterSVG),nodeCount:fields.nodes.length,edgeCount:fields.edges.length,
-   undoRedo:true,cancelExact:true,staleRefused:true,authoredRoutesProtected:true,keyboardModal:true,compoundRoutes:grouped,typedIds:[1,"1"]};
+   undoRedo:true,cancelExact:true,staleRefused:true,authoredRoutesProtected:true,keyboardModal:true,compoundRoutes:grouped,authoredHandoffPreserved:authoredHandoff,typedIds:[1,"1"]};
   assert.ok(receipt.after.smallestLabelPx>=receipt.before.smallestLabelPx*1.08);
 
  }finally{

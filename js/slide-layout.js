@@ -1,4 +1,4 @@
-import {carryMovedGroupRoutes,clone,defaultSides,edgePath,edgePorts,fail,key,positions,routeContext,schema,sectionOwner,separateCaptions,theme,labelMeasure,validate} from './model';
+import {bpmnExternalLabel,clone,defaultSides,edgePath,edgePorts,fail,key,positions,routeContext,schema,sectionOwner,separateCaptions,theme,labelMeasure,translateWaypoints,validate} from './model';
 
 const directions={LR:'RIGHT',RL:'LEFT',TB:'DOWN',BT:'UP'};
 const sides={left:'WEST',right:'EAST',top:'NORTH',bottom:'SOUTH'};
@@ -9,11 +9,10 @@ export async function arrangeForSlide(document,makeSolver){
  if(nodes.length<2||nodes.length>75)
   fail('Slide layout requires 2–75 shapes');
  if(edges.length>150)fail('Slide layout supports up to 150 connections');
+ if(nodes.some(bpmnExternalLabel))fail('Slide layout cannot verify clearance for external BPMN labels. The original was kept.');
  if(!edges.length||edges.some(e=>e.source===e.target||e.EdgeParams.direction!=='directed'||e.EdgeParams.routing!=='orthogonal'))
   fail('Slide layout requires directed orthogonal connections between distinct shapes');
- if(nodes.some(n=>n.NodeParams.shape==='group'))return arrangeSlideGroups(document);
- if(edges.some(authoredRoute))
-  fail('Slide layout preserves authored routes and caption positions. Try it on a copy without manual waypoints or caption offsets.');
+ if(nodes.some(n=>n.NodeParams.shape==='group')||edges.some(authoredRoute))return arrangeSlideBlocks(document);
  const options={
   'elk.algorithm':'layered','elk.direction':directions[p.direction],'elk.edgeRouting':'ORTHOGONAL',
   'elk.layered.wrapping.strategy':'SINGLE_EDGE','elk.aspectRatio':'1.7777778',
@@ -81,19 +80,31 @@ function slideEdgeGeometry(edge,world,context,layout){
  return edgePath(edge,...edgePorts(edge,from,world.get(key(from.id)),to,world.get(key(to.id)),layout),false,context);
 }
 
-function arrangeSlideGroups(document){
+function arrangeSlideBlocks(document){
  const {nodes,edges,LayoutParams:layout}=document;
  const roots=nodes.filter(node=>node.NodeParams.parent===null);
  if(roots.length<2)fail('Slide layout needs at least two top-level objects to arrange without changing their contents');
- const owner=sectionOwner(new Map(nodes.map(node=>[node.id,node])),roots.map(node=>node.id));
+ const rootOwner=sectionOwner(new Map(nodes.map(node=>[node.id,node])),roots.map(node=>node.id));
+ const representatives=new Map(roots.map(node=>[node.id,node.id]));
+ const representative=id=>{
+  while(representatives.get(id)!==id)id=representatives.get(id);
+  return id;
+ };
+ // The endpoints of an authored route must move by the same translation.
+ for(const edge of edges){
+  if(!authoredRoute(edge))continue;
+  const from=representative(rootOwner(edge.source)),to=representative(rootOwner(edge.target));
+  if(from!==to)representatives.set(to,from);
+ }
+ const blocks=roots.filter(node=>representatives.get(node.id)===node.id);
+ if(blocks.length<2)fail('Authored routes connect all top-level objects. Slide layout cannot compact them without changing authored geometry.');
+ const owner=id=>representative(rootOwner(id));
  const external=edges.filter(edge=>owner(edge.source)!==owner(edge.target));
- if(external.some(authoredRoute))
-  fail('Slide layout keeps manual routes inside their group. A connection with manual waypoints or a caption offset crosses top-level objects.');
  const world=positions(document),context=routeContext(document),font=theme(document).font;
  const footprints=new Map(edges.filter(edge=>edge.label).map(edge=>[key(edge.id),
   labelMeasure(edge.label,edge.EdgeStyleParams.font_size,edge.EdgeStyleParams.font_family||font)]));
  const internal=new Map();
- const bounds=new Map(roots.map(node=>[node.id,{left:Infinity,top:Infinity,right:-Infinity,bottom:-Infinity}]));
+ const bounds=new Map(blocks.map(node=>[node.id,{left:Infinity,top:Infinity,right:-Infinity,bottom:-Infinity}]));
  const include=(id,x,y,width=0,height=0)=>{
   const box=bounds.get(id);
   box.left=Math.min(box.left,x);box.top=Math.min(box.top,y);
@@ -118,9 +129,9 @@ function arrangeSlideGroups(document){
  }
  const horizontal=layout.direction==='LR'||layout.direction==='RL';
  const reverse=layout.direction==='RL'||layout.direction==='BT';
- const items=roots.map(node=>{
-  const box=bounds.get(node.id),p=node.NodeParams;
-  return {id:node.id,box,width:box.right-box.left,height:box.bottom-box.top,x:p.x,y:p.y};
+ const items=blocks.map(node=>{
+  const box=bounds.get(node.id);
+  return {id:node.id,width:box.right-box.left,height:box.bottom-box.top,x:box.left,y:box.top};
  }).sort((a,b)=>(reverse?-1:1)*(horizontal?a.x-b.x:a.y-b.y)||(horizontal?a.y-b.y:a.x-b.x));
  const gap=Math.max(48,layout.rank_gap,layout.gap);
  const candidates=[];
@@ -141,22 +152,30 @@ function arrangeSlideGroups(document){
  }
  candidates.sort((a,b)=>b.scale-a.scale);
  for(const {locations,width,height} of candidates.slice(0,3)){
-  const proposed=nodes.map(node=>{
-   if(!locations.has(node.id))return node;
-   const item=bounds.get(node.id),p=node.NodeParams,at=locations.get(node.id);
+  const translations=new Map(blocks.map(node=>{
+   const item=bounds.get(node.id),at=locations.get(node.id);
    const x=layout.direction==='RL'?width-at.x-(item.right-item.left):at.x;
    const y=layout.direction==='BT'?height-at.y-(item.bottom-item.top):at.y;
-   return {...node,NodeParams:{...p,x:x+(p.x-item.left),y:y+(p.y-item.top)}};
+   return [node.id,[x-item.left,y-item.top]];
+  }));
+  const proposed=nodes.map(node=>{
+   const p=node.NodeParams;
+   if(p.parent!==null)return node;
+   const [dx,dy]=translations.get(owner(node.id));
+   return {...node,NodeParams:{...p,x:dx?p.x+dx:p.x,y:dy?p.y+dy:p.y}};
   });
-  const draft=carryMovedGroupRoutes(document,{...document,nodes:proposed},
-   roots.filter(node=>node.NodeParams.shape==='group').map(node=>node.id));
+  const routes=edges.map(edge=>{
+   if(!internal.has(edge.id)||!edge.EdgeParams.waypoints.length)return edge;
+   const [dx,dy]=translations.get(owner(edge.source));
+   return dx||dy?translateWaypoints(edge,dx,dy):edge;
+  });
+  const draft={...document,nodes:proposed,edges:routes};
   const placed=positions(draft),routing=routeContext(draft);
   if(external.some(edge=>slideEdgeGeometry(edge,placed,routing,layout)[3]?.collisions!==0))continue;
   const internalChanged=draft.edges.some(edge=>{
    const before=internal.get(edge.id);
    if(!before)return false;
-   const root=key(owner(edge.source)),old=world.get(root),next=placed.get(root);
-   const dx=next.x-old.x,dy=next.y-old.y;
+   const [dx,dy]=translations.get(owner(edge.source));
    const unchanged=(x,y,a,b)=>Math.abs((x+dx)-a)<=1e-6&&Math.abs((y+dy)-b)<=1e-6;
    const [,x,y,route]=slideEdgeGeometry(edge,placed,routing,layout),prior=before[3];
    return route.collisions!==prior.collisions||route.points.length!==prior.points.length||
