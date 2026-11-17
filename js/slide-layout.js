@@ -1,4 +1,4 @@
-import {clone,defaultSides,edgePath,edgePorts,fail,key,positions,routeContext,schema,separateCaptions,theme,labelMeasure,validate} from './model';
+import {carryMovedGroupRoutes,clone,defaultSides,edgePath,edgePorts,fail,key,positions,routeContext,schema,sectionOwner,separateCaptions,theme,labelMeasure,validate} from './model';
 
 const directions={LR:'RIGHT',RL:'LEFT',TB:'DOWN',BT:'UP'};
 const sides={left:'WEST',right:'EAST',top:'NORTH',bottom:'SOUTH'};
@@ -6,12 +6,13 @@ const wireLimit=schema.params.EdgeParams.waypoints.max_items;
 
 export async function arrangeForSlide(document,makeSolver){
  const {nodes,edges,LayoutParams:p}=document;
- if(nodes.length<2||nodes.length>75||nodes.some(n=>n.NodeParams.parent!==null||n.NodeParams.shape==='group'))
-  fail('Slide layout requires 2–75 ungrouped shapes');
+ if(nodes.length<2||nodes.length>75)
+  fail('Slide layout requires 2–75 shapes');
  if(edges.length>150)fail('Slide layout supports up to 150 connections');
  if(!edges.length||edges.some(e=>e.source===e.target||e.EdgeParams.direction!=='directed'||e.EdgeParams.routing!=='orthogonal'))
   fail('Slide layout requires directed orthogonal connections between distinct shapes');
- if(edges.some(e=>e.EdgeParams.waypoints.length||e.EdgeParams.label_offset_x!==0||e.EdgeParams.label_offset_y!==0))
+ if(nodes.some(n=>n.NodeParams.shape==='group'))return arrangeSlideGroups(document);
+ if(edges.some(authoredRoute))
   fail('Slide layout preserves authored routes and caption positions. Try it on a copy without manual waypoints or caption offsets.');
  const options={
   'elk.algorithm':'layered','elk.direction':directions[p.direction],'elk.edgeRouting':'ORTHOGONAL',
@@ -68,4 +69,105 @@ export async function arrangeForSlide(document,makeSolver){
  const captions=separateCaptions(draft);
  if(captions.remaining)fail('Slide layout could not place every caption clearly');
  return validate(captions.document);
+}
+
+const authoredRoute=edge=>{
+ const p=edge.EdgeParams;
+ return p.waypoints.length||p.label_offset_x!==0||p.label_offset_y!==0;
+};
+
+function slideEdgeGeometry(edge,world,context,layout){
+ const from=context.index.get(key(edge.source)),to=context.index.get(key(edge.target));
+ return edgePath(edge,...edgePorts(edge,from,world.get(key(from.id)),to,world.get(key(to.id)),layout),false,context);
+}
+
+function arrangeSlideGroups(document){
+ const {nodes,edges,LayoutParams:layout}=document;
+ const roots=nodes.filter(node=>node.NodeParams.parent===null);
+ if(roots.length<2)fail('Slide layout needs at least two top-level objects to arrange without changing their contents');
+ const owner=sectionOwner(new Map(nodes.map(node=>[node.id,node])),roots.map(node=>node.id));
+ const external=edges.filter(edge=>owner(edge.source)!==owner(edge.target));
+ if(external.some(authoredRoute))
+  fail('Slide layout keeps manual routes inside their group. A connection with manual waypoints or a caption offset crosses top-level objects.');
+ const world=positions(document),context=routeContext(document),font=theme(document).font;
+ const footprints=new Map(edges.filter(edge=>edge.label).map(edge=>[key(edge.id),
+  labelMeasure(edge.label,edge.EdgeStyleParams.font_size,edge.EdgeStyleParams.font_family||font)]));
+ const internal=new Map();
+ const bounds=new Map(roots.map(node=>[node.id,{left:Infinity,top:Infinity,right:-Infinity,bottom:-Infinity}]));
+ const include=(id,x,y,width=0,height=0)=>{
+  const box=bounds.get(id);
+  box.left=Math.min(box.left,x);box.top=Math.min(box.top,y);
+  box.right=Math.max(box.right,x+width);box.bottom=Math.max(box.bottom,y+height);
+ };
+ for(const node of nodes){
+  const {x,y}=world.get(key(node.id)),{width,height}=node.NodeParams;
+  include(owner(node.id),x,y,width,height);
+ }
+ // Reserve the actual internal route and caption footprint, including authored overhangs.
+ for(const edge of edges){
+  const id=owner(edge.source);
+  if(id!==owner(edge.target))continue;
+  const geometry=slideEdgeGeometry(edge,world,context,layout);
+  const [,x,y,route]=geometry;
+  internal.set(edge.id,geometry);
+  for(const point of route.points)include(id,point.x-12,point.y-12,24,24);
+  if(edge.label){
+   const {width,height}=footprints.get(key(edge.id));
+   include(id,x+edge.EdgeParams.label_offset_x-width/2,y+edge.EdgeParams.label_offset_y-height/2,width,height);
+  }
+ }
+ const horizontal=layout.direction==='LR'||layout.direction==='RL';
+ const reverse=layout.direction==='RL'||layout.direction==='BT';
+ const items=roots.map(node=>{
+  const box=bounds.get(node.id),p=node.NodeParams;
+  return {id:node.id,box,width:box.right-box.left,height:box.bottom-box.top,x:p.x,y:p.y};
+ }).sort((a,b)=>(reverse?-1:1)*(horizontal?a.x-b.x:a.y-b.y)||(horizontal?a.y-b.y:a.x-b.x));
+ const gap=Math.max(48,layout.rank_gap,layout.gap);
+ const candidates=[];
+ // Keep original reading order while comparing different numbers of objects per track.
+ for(let count=1;count<=items.length;count++){
+  const locations=new Map();
+  let main=0,cross=0,track=0,extent=0;
+  items.forEach((item,i)=>{
+   if(i&&i%count===0){main=0;cross+=track+gap;track=0;}
+   locations.set(item.id,horizontal?{x:main,y:cross}:{x:cross,y:main});
+   main+=(horizontal?item.width:item.height)+gap;
+   track=Math.max(track,horizontal?item.height:item.width);
+   extent=Math.max(extent,main-gap);
+  });
+  const [width,height]=horizontal?[extent,cross+track]:[cross+track,extent];
+  if(width>12000||height>12000)continue;
+  candidates.push({locations,width,height,scale:Math.min(1080/width,608/height)});
+ }
+ candidates.sort((a,b)=>b.scale-a.scale);
+ for(const {locations,width,height} of candidates.slice(0,3)){
+  const proposed=nodes.map(node=>{
+   if(!locations.has(node.id))return node;
+   const item=bounds.get(node.id),p=node.NodeParams,at=locations.get(node.id);
+   const x=layout.direction==='RL'?width-at.x-(item.right-item.left):at.x;
+   const y=layout.direction==='BT'?height-at.y-(item.bottom-item.top):at.y;
+   return {...node,NodeParams:{...p,x:x+(p.x-item.left),y:y+(p.y-item.top)}};
+  });
+  const draft=carryMovedGroupRoutes(document,{...document,nodes:proposed},
+   roots.filter(node=>node.NodeParams.shape==='group').map(node=>node.id));
+  const placed=positions(draft),routing=routeContext(draft);
+  if(external.some(edge=>slideEdgeGeometry(edge,placed,routing,layout)[3]?.collisions!==0))continue;
+  const internalChanged=draft.edges.some(edge=>{
+   const before=internal.get(edge.id);
+   if(!before)return false;
+   const root=key(owner(edge.source)),old=world.get(root),next=placed.get(root);
+   const dx=next.x-old.x,dy=next.y-old.y;
+   const unchanged=(x,y,a,b)=>Math.abs((x+dx)-a)<=1e-6&&Math.abs((y+dy)-b)<=1e-6;
+   const [,x,y,route]=slideEdgeGeometry(edge,placed,routing,layout),prior=before[3];
+   return route.collisions!==prior.collisions||route.points.length!==prior.points.length||
+    route.points.some((p,i)=>!unchanged(prior.points[i].x,prior.points[i].y,p.x,p.y))||
+    (edge.label&&!unchanged(before[1],before[2],x,y));
+  });
+  if(internalChanged)continue;
+  const labels=external.filter(edge=>edge.label).map(edge=>edge.id);
+  if(!labels.length)return validate(draft);
+  const captions=separateCaptions(draft,labels,{automatic:true,footprints});
+  if(!captions.remaining)return captions.document;
+ }
+ fail('Slide layout could not preserve internal routes and clear cross-group connections. The original was kept.');
 }

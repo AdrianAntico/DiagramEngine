@@ -87,14 +87,25 @@ if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layou
   await apply.press("Enter");
   await dialog.waitFor({state:"hidden"});
   await waitForInvoker();
-  await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().edges.some(edge=>edge.EdgeParams.waypoints.length>0));
   const after=await diagram(),fields=before.document;
+  const grouped=fields.nodes.some(node=>node.NodeParams.shape==="group");
+  assert.ok(after.nodes.some((node,i)=>node.NodeParams.x!==fields.nodes[i].NodeParams.x||node.NodeParams.y!==fields.nodes[i].NodeParams.y));
   assert.equal(after.nodes.length,fields.nodes.length);
   assert.equal(after.edges.length,fields.edges.length);
   assert.deepEqual(after.nodes.map((node,i)=>({...node,NodeParams:{...node.NodeParams,x:fields.nodes[i].NodeParams.x,y:fields.nodes[i].NodeParams.y}})),fields.nodes);
   assert.deepEqual(after.edges.map((edge,i)=>({...edge,EdgeParams:{...edge.EdgeParams,waypoints:fields.edges[i].EdgeParams.waypoints,
-   label_offset_x:0,label_offset_y:0}})),fields.edges);
-  assert.ok(Object.is(after.nodes[0].metadata.zero,-0));
+   label_offset_x:fields.edges[i].EdgeParams.label_offset_x,label_offset_y:fields.edges[i].EdgeParams.label_offset_y}})),fields.edges);
+  const probe=after.nodes.find(node=>node.id===1);
+  assert.ok(Object.is(probe.metadata.zero,-0));
+  if(grouped){
+   assert.deepEqual(after.nodes.filter(node=>node.NodeParams.parent!==null),fields.nodes.filter(node=>node.NodeParams.parent!==null));
+   const priorRoot=fields.nodes.find(node=>node.id==="capture").NodeParams;
+   const root=after.nodes.find(node=>node.id==="capture").NodeParams;
+   const priorRoute=fields.edges.find(edge=>edge.id==="capture-route").EdgeParams;
+   const route=after.edges.find(edge=>edge.id==="capture-route").EdgeParams;
+   assert.deepEqual(route.waypoints,priorRoute.waypoints.map(([x,y])=>[x+(root.x-priorRoot.x),y+(root.y-priorRoot.y)]));
+   assert.equal(route.label_offset_y,priorRoute.label_offset_y);
+  }
   const waitX=value=>page.waitForFunction(x=>document.querySelector("#diagram").diagramEngine.Save().nodes[0].NodeParams.x===x,value);
   await button("Undo project edit").press("Enter");
   await waitX(fields.nodes[0].NodeParams.x);
@@ -118,12 +129,39 @@ if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layou
    await writeFile(join(folder,name+"-1080.png"),Buffer.from(rendered,"base64"));
   }
   const native=await exportFile(paths[2]);
-  assert.ok(Object.is(JSON.parse(native).nodes[0].metadata.zero,-0));
+  assert.ok(Object.is(JSON.parse(native).nodes.find(node=>node.id===1).metadata.zero,-0));
+  const priorToRefusals=await diagram();
+  if(grouped)await page.evaluate(()=>{
+   const api=document.querySelector("#diagram").diagramEngine;
+   const edge=api.Save().edges.find(edge=>edge.id==="quality-input");
+   api.Update({kind:"edge",target:edge.id,EdgeParams:{...edge.EdgeParams,waypoints:[[1,2]]}});
+  });
   await option.press("Enter");await dialog.waitFor();
   assert.ok(await apply.isDisabled());
-  assert.match(await dialog.innerText(),/preserves authored routes/);
+  assert.match(await dialog.innerText(),grouped?/crosses top-level objects/:/preserves authored routes/);
   await page.keyboard.press("Escape");
   await dialog.waitFor({state:"hidden"});
+  if(grouped){
+   await page.evaluate(()=>{
+    const api=document.querySelector("#diagram").diagramEngine;
+    api.Undo();
+    const doc=api.Save(),sample=doc.nodes.find(node=>node.id===1);
+    const [x,y]=doc.edges.find(edge=>edge.id==="capture-route").EdgeParams.waypoints[0];
+    const path=()=>api.Routing().find(edge=>edge.id==="capture-route");
+    const clear=path();
+    api.Update({nodes:[...doc.nodes,{...sample,id:"external-obstacle",label:"",
+     NodeParams:{...sample.NodeParams,parent:null,x:x-18,y:y-15,width:36,height:30}}]});
+    const blocked=path();
+    if(clear.path===blocked.path&&clear.collisions===blocked.collisions)throw Error("The obstacle must affect an internal route.");
+   });
+   await option.press("Enter");await dialog.waitFor();
+   assert.ok(await apply.isDisabled());
+   assert.match(await dialog.innerText(),/could not preserve internal routes/);
+   await page.keyboard.press("Escape");
+   await dialog.waitFor({state:"hidden"});
+   await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Undo());
+   assert.deepEqual(await diagram(),priorToRefusals);
+  }
   await button("Save project").press("Enter");
   await page.waitForFunction(()=>document.querySelector("#project-save-state").textContent==="Saved");
   assert.deepEqual(errors,[]);
@@ -135,7 +173,7 @@ if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layou
   };
   saved=await diagram();
   receipt={folder,before:measure(beforeSVG),after:measure(afterSVG),nodeCount:fields.nodes.length,edgeCount:fields.edges.length,
-   undoRedo:true,cancelExact:true,staleRefused:true,authoredRoutesProtected:true,keyboardModal:true,typedIds:[1,"1"]};
+   undoRedo:true,cancelExact:true,staleRefused:true,authoredRoutesProtected:true,keyboardModal:true,compoundRoutes:grouped,typedIds:[1,"1"]};
   assert.ok(receipt.after.smallestLabelPx>=receipt.before.smallestLabelPx*1.08);
 
  }finally{

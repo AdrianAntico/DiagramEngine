@@ -50,7 +50,48 @@ def slide_process(telemetry=False):
                    EditorParams=EditorParams(minimap=False, grid_visible=False))
 
 
+def grouped_process():
+    stages = [
+        ("capture", "Receive and normalize", "Receive", "Normalize"),
+        ("quality", "Validate input", "Check schema", "Assign status"),
+        ("storage", "Persist accepted data", "Partition", "Store"),
+        ("delivery", "Publish telemetry", "Index", "Serve"),
+    ]
+    nodes, edges = [], []
+    for index, (group, title, start, end) in enumerate(stages):
+        x = 80 + index*560
+        nodes.append(Node(group, title, NodeParams=NodeParams(x=x, y=65, width=420, height=206, shape="group"),
+                          NodeStyleParams=NodeStyleParams(fill="#e7f3f3", border_color="#467878", font_size=18)))
+        parent = group
+        shift = 0
+        if index == 1:
+            parent, shift = "quality-checks", 10
+            nodes.append(Node(parent, "Checks", NodeParams=NodeParams(parent=group, x=10, y=48, width=400,
+                                                                       height=149, shape="group"),
+                              NodeStyleParams=NodeStyleParams(fill="#f3f8fd", border_color="#6382a5", font_size=16)))
+        a = index+1
+        b = "1" if index == 0 else group+"-output"
+        for id_, label, left in [(a,start,34), (b,end,248)]:
+            nodes.append(Node(id_, label, NodeParams=NodeParams(parent=parent, x=left-shift, y=102-(48 if shift else 0),
+                                                               width=135, height=58, shape="roundrect"),
+                              NodeStyleParams=NodeStyleParams(fill="#ffffff", border_color="#315b77", font_size=16),
+                              metadata={"zero":-0.0,"next":nextafter(1.0,2.0)} if index==0 and id_==1 else {}))
+        edges.append(Edge(group+"-route",a,b,"Raw stream" if index==0 else "",EdgeParams=EdgeParams(routing="orthogonal",
+                          label_offset_y=-25 if index==0 else 0,
+                          waypoints=[[x+191,187],[x+215,187]] if index==0 else []),
+                          EdgeStyleParams=EdgeStyleParams(color="#276080",font_size=14)))
+        if index:
+            previous = "1" if index == 1 else stages[index-1][0]+"-output"
+            edges.append(Edge(group+"-input",previous,a,"",EdgeParams=EdgeParams(routing="orthogonal"),
+                              EdgeStyleParams=EdgeStyleParams(color="#276080",font_size=14)))
+    return Diagram(id="slide-grouped", title="Telemetry handoff", nodes=nodes, edges=edges,
+                   ThemeParams=ThemeParams(mode="executive",foreground="#254463",accent="#12736f"),
+                   LayoutParams=LayoutParams(rank_gap=76,gap=64),
+                   EditorParams=EditorParams(minimap=False,grid_visible=False))
+
+
 if __name__ == "__main__":
     destination = Path(sys.argv[1])
     destination.parent.mkdir(parents=True, exist_ok=True)
-    Save(slide_process(telemetry="--telemetry" in sys.argv[2:]), destination)
+    diagram = grouped_process() if "--grouped" in sys.argv[2:] else slide_process(telemetry="--telemetry" in sys.argv[2:])
+    Save(diagram, destination)
