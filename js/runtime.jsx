@@ -968,9 +968,14 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    const live=routeCache.current;
    const {width,height,minZoom,maxZoom,edges,nodeLookup,transform:from}=flowStore.getState();
    const zoomLimit=keepContext?Math.min(maxZoom,Math.max(1,from[2])):maxZoom;
-   const fit=()=>keepContext
-    ?api.flow.setViewport(getViewportForBounds(bounds,width,height,minZoom,zoomLimit,.15))
-    :api.flow.fitBounds(bounds,{padding:.15});
+   const fit=()=>{
+    // The dock can resize the real surface before React Flow's observer reports it.
+    const surface=edges.length<5000?api._canvas?.querySelector('.react-flow'):null;
+    const fitWidth=surface?.clientWidth||width,fitHeight=surface?.clientHeight||height;
+    return keepContext||fitWidth!==width||fitHeight!==height
+     ?api.flow.setViewport(getViewportForBounds(bounds,fitWidth,fitHeight,minZoom,zoomLimit,.15))
+     :api.flow.fitBounds(bounds,{padding:.15});
+   };
    if(edges.length<5000||!width||!height||!live?.value||
       projectionKey(live.nodes)!==projectionKey(doc.nodes)||projectionKey(live.edges)!==projectionKey(doc.edges))return fit();
    const {x,y,zoom}=getViewportForBounds(bounds,width,height,minZoom,zoomLimit,.15);

@@ -87,6 +87,7 @@ async function workflow(key,task){
    await fill(page.getByRole("searchbox",{name:"Find diagram content"}),query);
    await press(button(shown));
    await press(page.getByRole("tab",{name:"Properties",exact:true}));
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   };
   const addConnectedNamed=async (label,count)=>{
    if(mode==="candidate"){
@@ -164,8 +165,9 @@ async function workflow(key,task){
    await fill(props.getByLabel("Metadata",{exact:true}),'{"offset":-0,"ulp":1.0000000000000002}');
   }
   await press(apply);
+  await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().nodes[0].ports
+   .some(port=>port.id==="record"&&port.value_type==="ApprovedRecord"));
   let d=(await read()).document;
-  assert.ok(d.nodes[0].ports.some(port=>port.id==="record"&&port.value_type==="ApprovedRecord"));
   await find(d.edges[0].id,task.labels[0]+" → "+task.labels[1]);
   await choose(props.getByRole("combobox",{name:"source port",exact:true}),"record");
   await press(apply);
@@ -262,7 +264,18 @@ async function workflow(key,task){
   await press(button("Hide panel"));
   await press(button("Fit"));
   await context.capture("publication");
-  return {elapsedMs,viewOnlyActions:2,svg:mode==="candidate"?"Studio file export":"browser API",nodes:d.nodes.length,edges:d.edges.length};
+  const fitCenter=await page.evaluate(()=>{
+   const surface=document.querySelector("#diagram .react-flow");
+   const bounds=surface.getBoundingClientRect();
+   const nodes=[...surface.querySelectorAll(".react-flow__node")].map(node=>node.getBoundingClientRect());
+   const left=Math.min(...nodes.map(node=>node.left)),right=Math.max(...nodes.map(node=>node.right));
+   return {surfaceWidth:bounds.width,nodes:nodes.length,horizontalCenterError:Math.abs((left+right-bounds.left-bounds.right)/2)};
+  });
+  if(mode==="candidate"){
+   assert.equal(fitCenter.nodes,d.nodes.length);
+   assert.ok(fitCenter.horizontalCenterError<=1,"Fit should center the chain in the expanded canvas");
+  }
+  return {elapsedMs,viewOnlyActions:2,fitCenter,svg:mode==="candidate"?"Studio file export":"browser API",nodes:d.nodes.length,edges:d.edges.length};
  });
  assert.notEqual(first.pid,second.pid);
  const {saved,...authoring}=first;
