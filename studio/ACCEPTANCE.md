@@ -80,4 +80,6 @@ The [current continuation](../docs/qualification/AUTHORING-OFFICE-CONTINUATION.m
 
 A reproduced viewport-settlement refusal is corrected for slide previews and bulk formatting. Nineteen-node grouped layout and typed-identity bulk-edit checks preserve native values, history and fresh-process restoration. Explicit layout plus selected font editing produces 18.52-pixel minimum labels in the three tested 1080 ? 608 figures. PowerPoint 16.0 application edit/SaveAs/reopen checks preserve the asserted native objects and changed attachments in two decks.
 
+The twenty-figure routing continuation removes measured group-heading intersections and automatic shape-collision records, preserves authored pins and exact native values, and checks retained header/font edits against fresh mounts. Two disjoint shared-channel pairs remain. The continuation records the measured additional routing CPU cost and the independently executed source regressions.
+
 Native screen-reader speech/focus, manual Office UI, unfamiliar-user effort and clean-machine qualification remain open under their recorded environment and workstation constraints. Product-Ready 10 remains unqualified.

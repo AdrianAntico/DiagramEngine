@@ -1926,7 +1926,23 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  // continue to follow React Flow; final paths use the committed geometry.
  const gestureSource=gesture.current?.before;
  const routingSource=!reader&&gestureSource&&gestureSource.edges===d.edges&&gestureSource.nodes.length===d.nodes.length?gestureSource:d;
- const routing=useMemo(()=>{if(preparingRoutes)return null;const d=routingSource,prior=routeCache.current,same=prior&&prior.nodes.length===d.nodes.length&&prior.edges.length===d.edges.length&&d.nodes.every((n,i)=>n.id===prior.nodes[i].id&&n.NodeParams===prior.nodes[i].NodeParams&&n.ports===prior.nodes[i].ports)&&d.edges.every((e,i)=>e.id===prior.edges[i].id&&e.source===prior.edges[i].source&&e.target===prior.edges[i].target&&e.EdgeParams===prior.edges[i].EdgeParams);if(same)return prior.value;const value=d.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(d,prior?.value):null;routeCache.current={nodes:d.nodes,edges:d.edges,value};return value;},[preparingRoutes,projectionKey(routingSource.nodes),projectionKey(routingSource.edges)]);
+ const routing=useMemo(()=>{
+  if(preparingRoutes)return null;
+  const document=routingSource,prior=routeCache.current;
+  const same=prior&&prior.font===document.ThemeParams.font_family&&
+   prior.nodes.length===document.nodes.length&&prior.edges.length===document.edges.length&&
+   document.nodes.every((node,i)=>{
+    const old=prior.nodes[i];
+    return node.id===old.id&&node.NodeParams===old.NodeParams&&node.ports===old.ports&&
+     (node.NodeParams.shape!=='group'||node.label===old.label&&
+      ['font_size','font_family','font_weight'].every(k=>node.NodeStyleParams[k]===old.NodeStyleParams[k]));
+   })&&document.edges.every((edge,i)=>edge.id===prior.edges[i].id&&edge.source===prior.edges[i].source&&
+    edge.target===prior.edges[i].target&&edge.EdgeParams===prior.edges[i].EdgeParams);
+  if(same)return prior.value;
+  const value=document.edges.some(edge=>edge.EdgeParams.routing==='orthogonal')?routeContext(document,prior?.value):null;
+  routeCache.current={nodes:document.nodes,edges:document.edges,font:document.ThemeParams.font_family,value};
+  return value;
+ },[preparingRoutes,projectionKey(routingSource.nodes),projectionKey(routingSource.edges),routingSource.ThemeParams.font_family]);
  const edges=useMemo(()=>{const selectedKeys=new Set(selectedEdges.map(key)),result=[];for(let index=0;index<d.edges.length;index++){const e=d.edges[index];if(initialVisible&&(!initialVisible.has(e.source)||!initialVisible.has(e.target)))continue;const k=key(e.id),flags=canvasLayers?.edges.get(k),canEdit=editable&&flags?.editable!==false,depth=e.EdgeParams.z_index+(flags?.rank??0)*4096;
  if(flags?.visible===false)continue;
  const selected=selectedKeys.has(k);if(visibleEndpoints&&!selected&&(hubNodes.has(e.source)||hubNodes.has(e.target))&&(!visibleEndpoints.has(e.source)||!visibleEndpoints.has(e.target)))continue;const source=key(e.source),target=key(e.target);

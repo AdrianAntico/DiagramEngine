@@ -7,7 +7,7 @@ The [migration record](migration/README.md) preserves the original Unified Studi
 | High | Standalone diagram authoring and embedding | See the current [acceptance record](ACCEPTANCE.md). |
 | High | Windows clean-machine qualification | Verify the provided portable builds and optional installer on a clean Windows image. |
 | High | Native accessibility | Narrator is present. Native speech/focus and file-dialog use require a non-disruptive external session under the workstation policy. Hidden keyboard and typed-identity edit guards are verified. |
-| High | Automatic connector readability | Full twenty-figure review found group-heading intersections and shared connector channels. Complete the bounded heading protection and investigate ambiguous channels while preserving authored routes. |
+| Medium | Automatic connector readability | Twenty-figure heading intersections are corrected. Two disjoint shared-channel pairs and longer exterior routes remain bounded readability limits. See the continuation record. Preserve authored pins. |
 | Medium | Native PowerPoint | Hidden PowerPoint 16 edit/save/reopen passes for two decks. Manual UI and routing after arbitrary Office edits remain separate qualification. |
 | Medium | Reference reconstruction | Improve high-fidelity native diagrams and compare complete engineer-to-editor workflows. |
 

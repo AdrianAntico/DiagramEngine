@@ -71,6 +71,42 @@ Office renders were inspected after explicit-site reattachment and the optional 
 - Independent source review found no material defect in the corrected bounded guards. This review used the builder's supplied cases and artifacts.
 - Nine Office-tool ownership tests protect refusal and cleanup. Both tools refuse a pre-existing PowerPoint process and recheck the sole hidden automation PID before quitting. Ambiguous ownership retains the application. These process observations are not operating-system isolation.
 
+## Group headings and automatic connector channels
+
+Independent visual inspection of the complete preserved twenty-figure portfolio identified automatic connectors crossing group headings and ambiguous shared channels. The existing router now treats the measured, visible ancestor heading as an obstacle while allowing a route through the rest of its container. A bounded exterior search handles blocked automatic paths. Deterministic identity-based channel spacing reduces coincident routes. Authored waypoint routes and explicit port attachments retain their existing treatment.
+
+Actual Chrome SVG geometry checks at 1080 by 608 found thirty-four heading intersections on the published predecessor and zero on the successor. The successor has zero automatic shape-collision diagnostic records across all twenty figures. Four authored-route collision records remain preserved in their original manually pinned paths. Every fixture's native values compare exactly, including typed identities and signed zero.
+
+The heading-only intermediate had seventeen disjoint shared-channel pairs. The bounded successor has two, in purchase-approval and research-org. This measure counts collinear overlap exceeding eight native coordinate units between connections with four distinct endpoints. Shared-endpoint trunks are excluded. Finite identity-based spacing does not guarantee distinct channels. Some corrected routes travel farther around the figure perimeter. This is a bounded readability improvement.
+
+<details>
+<summary>Technical architecture before and after automatic heading protection</summary>
+
+![Predecessor routes cross two group headings](../images/authoring-continuation/routing-before.png)
+
+![Successor preserves headings with bounded exterior connection paths](../images/authoring-continuation/routing-after.png)
+
+Both are actual native SVG exports rendered by Chrome at 1080 by 608. The native graph is unchanged. Export fitting includes the longer successor paths.
+
+</details>
+
+Retained editing is checked against fresh native mounts after group label, font size, font family, font weight and theme font changes. The same React Flow instance remains mounted and its visible connection paths match the fresh instance. The source regression also checks ten incremental cache variants, nested parent movement, authored pins, explicit group ports and presentation-cache invalidation.
+
+An independent reviewer executed the new group-heading regression and existing model52 routing suite successfully, recomputed all twenty geometry records and inspected representative final renders. The reviewer found no material defect in this bounded correction. These checks do not establish native speech, human task effort or universal routing quality.
+
+### Bounded routing cost
+
+A serial Node process compared the published e9bcda1 model with the successor using the identical twenty native fixtures. Each sample parses and projects the fixtures and computes all 214 connection paths. Seven alternating warm samples followed one warm-up per implementation.
+
+| Model | Median | Observed p95 and worst |
+| --- | --- | --- |
+| Published predecessor | 51.47 ms | 60.14 ms |
+| Heading and bounded-channel successor | 59.80 ms | 67.70 ms |
+
+The additional search increases this small-workload CPU cost. These measurements exclude browser rendering and human input. They provide no large-graph or interaction-latency conclusion.
+
+The successor repeats the installed twenty-seven Python tests and thirty-one R assertions, three Python compound-layout tests, nine Office-ownership tests, the installed R compound-layout regression, sixteen Studio tests and three connected-shape tests. Hidden packaged Studio repeats the nineteen-node/eleven-edge grouped workflow, source-guard test and all three ordinary create/edit/save/fresh-reopen/publication workflows. Their minimum fitted label remains 18.52 pixels. The grouped overview alone remains 9.19 pixels and needs its existing detail-page workflow for readable publication.
+
 ## Remaining qualification boundaries
 
 Windows Narrator is present. NVDA was not found at the checked standard installation paths. Native screen-reader speech and focus workflows have not been executed. They engage the live desktop/audio, which is deferred under the standing workstation policy.
@@ -88,6 +124,9 @@ node studio/verify-common-workflows.cjs PORTABLE EVIDENCE architecture
 python examples/slide-process.py EVIDENCE/source.json --authored-handoff
 node studio/verify-edit-source.cjs PORTABLE EVIDENCE EVIDENCE/source.json
 node studio/verify-slide-layout.cjs PORTABLE EVIDENCE EVIDENCE/source.json
+node tests/model52.mjs
+node_modules/.bin/esbuild tests/group_headers.mjs --bundle --platform=node --format=esm --outfile=EVIDENCE/group-headers.mjs
+node EVIDENCE/group-headers.mjs tests/fixtures/group-headers.json
 py -3.12 tools/verify_office_editing.py NEW_OFFICE_EVIDENCE FIRST.pptx SECOND.pptx --reroute
 py -3.12 tools/verify_office_reopen.py NEW_OFFICE_EVIDENCE FRESH_OFFICE_EVIDENCE
 ```

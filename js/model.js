@@ -191,7 +191,7 @@ export function rename(d,target,value,kind='node'){const next=clone(d),item=next
 // These scalar configurations affect rendering, but not validated geometry,
  // endpoints, ports or other native records.
 function updateOwnedPresentation(doc,collection,changes){
- let length=wireLengths.get(doc),items;
+ let length=wireLengths.get(doc),items,headerChanged=false;
  for(const [index,values] of changes){
   const prior=doc[collection][index],edited={...prior};
   let changed=false;
@@ -203,6 +203,8 @@ function updateOwnedPresentation(doc,collection,changes){
    const next=detachOwned(value,prior[field]);
    length+=JSON.stringify(next).length-JSON.stringify(prior[field]).length;
    edited[field]=next;changed=true;
+   if(collection==='nodes'&&prior.NodeParams.shape==='group'&&
+    (field==='label'||field==='NodeStyleParams'&&['font_size','font_family','font_weight'].some(k=>next[k]!==prior[field][k])))headerChanged=true;
   }
   if(!changed)continue;
   if(!items)items=doc[collection].slice();
@@ -211,7 +213,7 @@ function updateOwnedPresentation(doc,collection,changes){
  }
  if(!items)return doc;
  if(length>maxWireLength)fail('Native graph size limit');
- projectionKeys.set(items,projectionKey(doc[collection]));
+ if(!headerChanged)projectionKeys.set(items,projectionKey(doc[collection]));
  if(collection==='nodes')nodeOrderKeys.set(items,nodeOrderKey(doc.nodes));
  const next=freezeOwned({...doc,[collection]:items});
  ownedDocuments.add(next);wireLengths.set(next,length);
@@ -793,16 +795,29 @@ function segmentIndex(rects,tiles,vertical){
 }
 
 export function routeContext(d,previous=null){
- const world=positions(d),index=new Map(),rects=[],tiles=[],dirty=[];
+ const world=positions(d),index=new Map(),rects=[],tiles=[],dirty=[],headers=new Map(),font=theme(d).font;
  const lanes=previous?.edges===d.edges?previous.lanes:routingLanes(d.edges);
  let incremental=previous?.edges===d.edges&&previous.rects.length===d.nodes.length;
  for(let i=0;i<d.nodes.length;i++){
   const n=d.nodes[i],id=key(n.id),p=world.get(id),g=n.NodeParams;
   index.set(id,n);
   const next={id,order:i,group:g.shape==='group',x:p.x-8,y:p.y-8,right:p.x+g.width+8,bottom:p.y+g.height+8};
+  let header;
+  if(next.group&&n.label){
+   const style=n.NodeStyleParams,face=style.font_family||font;
+   const signature=JSON.stringify([n.label,g.width,g.height,style.font_size,style.font_weight,face]);
+   const prior=previous?.headers?.get(id);
+   if(prior?.signature===signature&&prior.originX===p.x&&prior.originY===p.y)header=prior;
+   else{
+    const measured=labelMeasure(n.label.toUpperCase(),style.font_size,face,style.font_weight,g.width-24);
+    header={id,signature,originX:p.x,originY:p.y,x:p.x+8,y:p.y+4,
+     right:p.x+Math.min(g.width-4,12+measured.width),bottom:p.y+Math.min(g.height-4,10+measured.height)};
+   }
+   headers.set(id,header);
+  }
   const old=previous?.rects[i];
   if(incremental&&(old.id!==id||old.group!==next.group||previous.index.get(id).NodeParams.parent!==g.parent))incremental=false;
-  if(incremental&&old.x===next.x&&old.y===next.y&&old.right===next.right&&old.bottom===next.bottom){
+  if(incremental&&old.x===next.x&&old.y===next.y&&old.right===next.right&&old.bottom===next.bottom&&previous.headers?.get(id)===header){
    rects.push(old);
    tiles.push(previous.tiles[i]);
    continue;
@@ -875,9 +890,15 @@ export function routeContext(d,previous=null){
  const count=(isVertical,line,low,high)=>isVertical?
   (vertical??=segmentIndex(rects,tiles,true))(line,low,high):
   (horizontal??=segmentIndex(rects,tiles,false))(line,low,high);
- return {index,lanes,rects,tiles,edges:d.edges,buckets,large,query,cache,rectById,count};
+ return {index,lanes,rects,tiles,edges:d.edges,buckets,large,query,cache,rectById,count,headers};
 }
 const directionVector=side=>side==='left'?[-1,0]:side==='right'?[1,0]:side==='top'?[0,-1]:[0,1];
+function routeChannelOffset(id){
+ let hash=2166136261;
+ for(const char of key(id))hash=Math.imul(hash^char.codePointAt(0),16777619);
+ // Stable candidate spacing separates ordinary two-pixel connection strokes.
+ return 4+(hash>>>0)%16*4;
+}
 const segmentHits=(p,q,r)=>p.x===q.x?p.x>r.x&&p.x<r.right&&Math.max(p.y,q.y)>r.y&&Math.min(p.y,q.y)<r.bottom:p.y>r.y&&p.y<r.bottom&&Math.max(p.x,q.x)>r.x&&Math.min(p.x,q.x)<r.right;
 function routeAncestorIds(e,context){
  const ignore=new Set();
@@ -969,18 +990,28 @@ function automaticOrthogonalPath(e,source,target,context,inside,freeLeg=false){
  const sourceId=key(e.source),targetId=key(e.target),ignore=routeAncestorIds(e,context);
  // A clear facing connection needs no channel search (including short port gaps).
  const facing=(a[0]===-b[0]&&a[0]!==0&&source.y===target.y&&(target.x-source.x)*a[0]>0)||(a[1]===-b[1]&&a[1]!==0&&source.x===target.x&&(target.y-source.y)*a[1]>0);
- if(!freeLeg&&!lane&&facing&&!query(Math.min(source.x,target.x),Math.min(source.y,target.y),Math.max(source.x,target.x),Math.max(source.y,target.y)).some(r=>!ignore.has(r.id)&&r.id!==sourceId&&r.id!==targetId&&segmentHits(source,target,r))){const value=[`M ${source.x},${source.y} L ${target.x},${target.y}`,(source.x+target.x)/2,(source.y+target.y)/2,{collisions:0,points:[source,target]}];context.cache.set(e.id,{coordinates:cacheKey,path:value,footprint,global});return value;}
+ if(!freeLeg&&!lane&&facing&&!query(Math.min(source.x,target.x),Math.min(source.y,target.y),Math.max(source.x,target.x),Math.max(source.y,target.y)).some(r=>{
+  const obstacle=ignore.has(r.id)?context.headers.get(r.id):r;
+  return obstacle&&r.id!==sourceId&&r.id!==targetId&&segmentHits(source,target,obstacle);
+ })){const value=[`M ${source.x},${source.y} L ${target.x},${target.y}`,(source.x+target.x)/2,(source.y+target.y)/2,{collisions:0,points:[source,target]}];context.cache.set(e.id,{coordinates:cacheKey,path:value,footprint,global});return value;}
+ const channelOffset=freeLeg||lane?0:routeChannelOffset(e.id);
  const loX=Math.min(S.x,T.x),hiX=Math.max(S.x,T.x),loY=Math.min(S.y,T.y),hiY=Math.max(S.y,T.y),near=[];
  for(const rectangle of query(loX-160,loY-160,hiX+160,hiY+160)){
-  if(!ignore.has(rectangle.id))near.push(rectangle);
+  const obstacle=ignore.has(rectangle.id)?(freeLeg?null:context.headers.get(rectangle.id)):rectangle;
+  if(obstacle)near.push(obstacle);
   if(near.length===64)break;
  }
- const laneSize=Math.abs(lane),baseX=(S.x+T.x)/2+lane,baseY=(S.y+T.y)/2+lane;
+ const laneSize=Math.abs(lane)+channelOffset,baseX=(S.x+T.x)/2+lane+channelOffset,baseY=(S.y+T.y)/2+lane+channelOffset;
+ const endpoints=[context.rectById.get(sourceId),context.rectById.get(targetId)];
+ const escape={left:Math.min(S.x,T.x,...near.map(r=>r.x),...endpoints.map(r=>r.x))-4-laneSize,
+  right:Math.max(S.x,T.x,...near.map(r=>r.right),...endpoints.map(r=>r.right))+4+laneSize,
+  top:Math.min(S.y,T.y,...near.map(r=>r.y),...endpoints.map(r=>r.y))-4-laneSize,
+  bottom:Math.max(S.y,T.y,...near.map(r=>r.bottom),...endpoints.map(r=>r.bottom))+4+laneSize};
  if(inside){
   // All retained channels come from these obstacle sides or the base
   // channels. Prove containment before allocating and ordering candidates.
-  let left=Math.min(source.x,target.x,S.x,T.x,baseX),top=Math.min(source.y,target.y,S.y,T.y,baseY);
-  let right=Math.max(source.x,target.x,S.x,T.x,baseX),bottom=Math.max(source.y,target.y,S.y,T.y,baseY);
+  let left=Math.min(source.x,target.x,S.x,T.x,baseX,escape.left),top=Math.min(source.y,target.y,S.y,T.y,baseY,escape.top);
+  let right=Math.max(source.x,target.x,S.x,T.x,baseX,escape.right),bottom=Math.max(source.y,target.y,S.y,T.y,baseY,escape.bottom);
   for(const r of near){
    left=Math.min(left,r.x-4-laneSize);top=Math.min(top,r.y-4-laneSize);
    right=Math.max(right,r.right+4+laneSize);bottom=Math.max(bottom,r.bottom+4+laneSize);
@@ -992,8 +1023,8 @@ function automaticOrthogonalPath(e,source,target,context,inside,freeLeg=false){
  // coordinates and the endpoint/stub coordinates. An unlabeled route
  // cannot expand a Fit envelope that already contains this whole box.
  if(inside&&inside(
-  Math.min(source.x,target.x,S.x,T.x,...xs),Math.min(source.y,target.y,S.y,T.y,...ys),
-  Math.max(source.x,target.x,S.x,T.x,...xs),Math.max(source.y,target.y,S.y,T.y,...ys)))return null;
+  Math.min(source.x,target.x,S.x,T.x,...xs,escape.left),Math.min(source.y,target.y,S.y,T.y,...ys,escape.top),
+  Math.max(source.x,target.x,S.x,T.x,...xs,escape.right),Math.max(source.y,target.y,S.y,T.y,...ys,escape.bottom)))return null;
  // The same channel segments recur across candidates. Cache exact collision
  // counts, including the endpoint exemption for the first and last segments.
  const segments=new Map();
@@ -1005,7 +1036,11 @@ function automaticOrthogonalPath(e,source,target,context,inside,freeLeg=false){
   track(left,top,right,bottom);
   const vertical=p.x===q.x;
   let count=context.count(vertical,vertical?p.x:p.y,vertical?top:left,vertical?bottom:right);
-  for(const id of ignore)if(segmentHits(p,q,context.rectById.get(id)))count--;
+  for(const id of ignore){
+   if(segmentHits(p,q,context.rectById.get(id)))count--;
+   const header=freeLeg?null:context.headers.get(id);
+   if(header&&segmentHits(p,q,header))count++;
+  }
   if(!freeLeg&&first&&!ignore.has(sourceId)&&segmentHits(p,q,context.rectById.get(sourceId)))count--;
   if(!freeLeg&&last&&!ignore.has(targetId)&&segmentHits(p,q,context.rectById.get(targetId)))count--;
   segments.set(k,count);
@@ -1037,6 +1072,21 @@ function automaticOrthogonalPath(e,source,target,context,inside,freeLeg=false){
  if(!settled)corners:for(const x of xs.slice(0,6))for(const y of ys.slice(0,6)){
   if(consider([S,{x,y:S.y},{x,y},{x:T.x,y},T])||
      consider([S,{x:S.x,y},{x,y},{x,y:T.y},T]))break corners;
+ }
+ if(!freeLeg&&best?.collisions>0){
+  const rows=[escape.top,escape.bottom,...endpoints.flatMap(r=>[r.y-4,r.bottom+4])];
+  for(const x of [escape.left,escape.right])for(const y of rows){
+   consider([S,{x:S.x,y},{x,y},{x,y:T.y},T]);
+   consider([S,{x,y:S.y},{x,y},{x:T.x,y},T]);
+  }
+  for(const x of [escape.left,escape.right])
+   for(const fromY of [endpoints[0].y-4,endpoints[0].bottom+4])
+    for(const toY of [endpoints[1].y-4,endpoints[1].bottom+4])
+     consider([S,{x:S.x,y:fromY},{x,y:fromY},{x,y:toY},{x:T.x,y:toY},T]);
+  for(const y of [escape.top,escape.bottom])
+   for(const fromX of [endpoints[0].x-4,endpoints[0].right+4])
+    for(const toX of [endpoints[1].x-4,endpoints[1].right+4])
+     consider([S,{x:fromX,y:S.y},{x:fromX,y},{x:toX,y},{x:toX,y:T.y},T]);
  }
  if(!best)return nativeEdgePath(e,source,target,false);
  let distance=best.length/2,x=source.x,y=source.y;for(let i=1;i<best.points.length;i++){const p=best.points[i-1],q=best.points[i],n=Math.abs(q.x-p.x)+Math.abs(q.y-p.y);if(distance<=n){const t=n?distance/n:0;x=p.x+(q.x-p.x)*t;y=p.y+(q.y-p.y)*t;break;}distance-=n;}
