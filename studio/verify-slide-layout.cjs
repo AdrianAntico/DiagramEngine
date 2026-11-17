@@ -1,0 +1,157 @@
+const assert=require("node:assert/strict");
+const {join,resolve}=require("node:path");
+const {mkdtemp,readFile,writeFile}=require("node:fs/promises");
+const {_electron}=require(process.env.DIAGRAMENGINE_PLAYWRIGHT||"playwright");
+const [release,evidence,fixture]=process.argv.slice(2);
+if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layout.cjs PORTABLE EVIDENCE FIXTURE");
+
+(async()=>{
+ const folder=await mkdtemp(join(resolve(evidence),"slides-"));
+ const app=await _electron.launch({executablePath:resolve(release,"DiagramEngine Studio.exe"),
+  args:["--studio-background","--force-device-scale-factor=1.25"],cwd:folder,
+  env:{...process.env,DIAGRAMENGINE_STUDIO_PROFILE:join(folder,"profile")},timeout:15000});
+ const guard=setTimeout(()=>app.process().kill(),65000);guard.unref();
+ const project=join(folder,"process.destudio");
+ let saved,receipt;
+ try{
+  const page=await app.firstWindow(),errors=[];
+  page.setDefaultTimeout(6500);page.on("pageerror",error=>errors.push(error.message));
+  const button=name=>page.getByRole("button",{name,exact:true});
+  const state=()=>page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Inspect());
+  const diagram=()=>page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save());
+  const paths=["before.svg","after.svg","after.json"].map(name=>join(folder,name));
+  await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine?.flow);
+  await app.evaluate(({BrowserWindow,dialog},files)=>{
+   BrowserWindow.getAllWindows()[0].setContentSize(1400,900);
+   dialog.showSaveDialog=async()=>({canceled:false,filePath:files.shift()});
+  },[...paths,project]);
+  await page.evaluate(json=>{
+   const {id,format,version,...fields}=JSON.parse(json);
+   document.querySelector("#diagram").diagramEngine.Update(fields);
+  },await readFile(fixture,"utf8"));
+  await button("Fit").press("Enter");
+  const exportFile=async path=>{
+   await page.evaluate(()=>{window.exported=false;
+    const observer=new MutationObserver(()=>{if(document.querySelector("#status").textContent==="Diagram exported."){
+     window.exported=true;observer.disconnect();
+    }});
+    observer.observe(document.querySelector("#status"),{childList:true,characterData:true,subtree:true});
+   });
+   await button("Export diagram").press("Enter");
+   await page.waitForFunction(()=>window.exported);
+   return readFile(path,"utf8");
+  };
+  const beforeSVG=await exportFile(paths[0]),before=await state();
+  const summary=page.getByText("Align & layers",{exact:true});
+  if(!await summary.evaluate(node=>node.parentElement.open))await summary.press("Enter");
+  const option=button("Preview slide layout"),dialog=page.getByRole("dialog",{name:"Slide layout preview"});
+  const capture=async name=>{
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   const data=await app.evaluate(async ({BrowserWindow})=>(await BrowserWindow.getAllWindows()[0].webContents
+    .capturePage(undefined,{stayHidden:true,stayAwake:false})).toPNG().toString("base64"));
+   await writeFile(join(folder,name+".png"),Buffer.from(data,"base64"));
+  };
+  await option.press("Enter");await dialog.waitFor();
+  const previewText=await dialog.innerText();
+  await writeFile(join(folder,"preview.txt"),previewText);
+  await capture("slide-preview");
+  assert.deepEqual((await state()).document,before.document);
+  assert.equal((await state()).revision,before.revision);
+  const apply=dialog.getByRole("button",{name:"Apply slide layout",exact:true});
+  assert.ok(await apply.isEnabled(),previewText);
+  await dialog.getByRole("button",{name:"Keep current layout",exact:true}).press("Enter");
+  await dialog.waitFor({state:"hidden"});
+  assert.deepEqual((await state()).document,before.document);
+  await option.press("Enter");await dialog.waitFor();
+  await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Update({title:"Concurrent edit"}));
+  await dialog.getByRole("alert").waitFor();
+  assert.ok(await apply.isDisabled());
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({state:"hidden"});
+  await page.evaluate(title=>document.querySelector("#diagram").diagramEngine.Update({title}),before.document.title);
+  assert.deepEqual(await diagram(),before.document);
+  await option.press("Enter");
+  await apply.press("Enter");
+  await dialog.waitFor({state:"hidden"});
+  await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().edges.some(edge=>edge.EdgeParams.waypoints.length>0));
+  const after=await diagram(),fields=before.document;
+  assert.equal(after.nodes.length,fields.nodes.length);
+  assert.equal(after.edges.length,fields.edges.length);
+  assert.deepEqual(after.nodes.map((node,i)=>({...node,NodeParams:{...node.NodeParams,x:fields.nodes[i].NodeParams.x,y:fields.nodes[i].NodeParams.y}})),fields.nodes);
+  assert.deepEqual(after.edges.map((edge,i)=>({...edge,EdgeParams:{...edge.EdgeParams,waypoints:fields.edges[i].EdgeParams.waypoints,
+   label_offset_x:0,label_offset_y:0}})),fields.edges);
+  assert.ok(Object.is(after.nodes[0].metadata.zero,-0));
+  const waitX=value=>page.waitForFunction(x=>document.querySelector("#diagram").diagramEngine.Save().nodes[0].NodeParams.x===x,value);
+  await button("Undo project edit").press("Enter");
+  await waitX(fields.nodes[0].NodeParams.x);
+  await button("Redo project edit").press("Enter");
+  await waitX(after.nodes[0].NodeParams.x);
+  const afterSVG=await exportFile(paths[1]);
+  for(const [name,svg]of [["before",beforeSVG],["after",afterSVG]]){
+   const rendered=await page.evaluate(async markup=>{
+    const image=new Image();
+    image.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(markup);
+    await image.decode();
+    const canvas=document.createElement("canvas");
+    canvas.width=1080;canvas.height=608;
+    const scale=Math.min(canvas.width/image.naturalWidth,canvas.height/image.naturalHeight);
+    const width=image.naturalWidth*scale,height=image.naturalHeight*scale;
+    const context=canvas.getContext("2d");
+    context.fillStyle="#fff";context.fillRect(0,0,canvas.width,canvas.height);
+    context.drawImage(image,(canvas.width-width)/2,(canvas.height-height)/2,width,height);
+    return canvas.toDataURL("image/png").split(",")[1];
+   },svg);
+   await writeFile(join(folder,name+"-1080.png"),Buffer.from(rendered,"base64"));
+  }
+  const native=await exportFile(paths[2]);
+  assert.ok(Object.is(JSON.parse(native).nodes[0].metadata.zero,-0));
+  await option.press("Enter");await dialog.waitFor();
+  assert.ok(await apply.isDisabled());
+  assert.match(await dialog.innerText(),/preserves authored routes/);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({state:"hidden"});
+  await button("Save project").press("Enter");
+  await page.waitForFunction(()=>document.querySelector("#project-save-state").textContent==="Saved");
+  assert.deepEqual(errors,[]);
+  assert.ok(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().every(window=>!window.isVisible())));
+  const measure=svg=>{
+   const [, ,w,h]=svg.match(/viewBox="([^"]+)"/)[1].split(/\s+/).map(Number);
+   const sizes=[...svg.matchAll(/<text[^>]*font-size="([\d.]+)"/g)].map(match=>Number(match[1]));
+   return {width:w,height:h,smallestLabelPx:Math.min(...sizes)*Math.min(1080/w,608/h)};
+  };
+  saved=await diagram();
+  receipt={folder,before:measure(beforeSVG),after:measure(afterSVG),nodeCount:fields.nodes.length,edgeCount:fields.edges.length,
+   undoRedo:true,cancelExact:true,staleRefused:true,authoredRoutesProtected:true,typedIds:[1,"1"]};
+  assert.ok(receipt.after.smallestLabelPx>=receipt.before.smallestLabelPx*1.08);
+
+ }finally{
+  clearTimeout(guard);
+  await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows())window.destroy();}).catch(()=>{});
+  await app.close().catch(()=>{});
+ }
+ const fresh=await _electron.launch({executablePath:resolve(release,"DiagramEngine Studio.exe"),
+  args:["--studio-background"],cwd:folder,
+  env:{...process.env,DIAGRAMENGINE_STUDIO_PROFILE:join(folder,"fresh-profile")},timeout:15000});
+ const freshGuard=setTimeout(()=>fresh.process().kill(),25000);freshGuard.unref();
+ try{
+  const page=await fresh.firstWindow();
+  await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine?.flow,null,{timeout:10000});
+  await fresh.evaluate(({dialog},path)=>{
+   dialog.showOpenDialog=async()=>({canceled:false,filePaths:[path]});
+   dialog.showMessageBox=async()=>({response:2});
+  },project);
+  await page.evaluate(()=>window.studio.onProject(()=>{window.slideProjectReopened=true;}));
+  await page.getByRole("button",{name:"Open project",exact:true}).press("Enter");
+  await page.waitForFunction(()=>window.slideProjectReopened,null,{timeout:10000});
+  const thawed=await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save());
+  assert.deepEqual(thawed,saved);
+  assert.ok(await fresh.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().every(window=>!window.isVisible())));
+  receipt.freshProcessReopen=true;
+  await writeFile(join(folder,"receipt.json"),JSON.stringify(receipt,null,2));
+  console.log(JSON.stringify(receipt));
+ }finally{
+  clearTimeout(freshGuard);
+  await fresh.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows())window.destroy();}).catch(()=>{});
+  await fresh.close().catch(()=>{});
+ }
+})().catch(error=>{console.error(error);process.exitCode=1;});

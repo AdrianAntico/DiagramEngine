@@ -11,6 +11,7 @@ import {importVsdx,vsdxLimit,vsdxPageNames} from './vsdx';
 import React,{memo,createContext,useContext,useMemo,useCallback,useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} from 'react';
 
 import {arrangeGraph} from './layout';
+import {arrangeForSlide} from './slide-layout';
 
 import {createRoot} from 'react-dom/client';
 
@@ -816,6 +817,42 @@ const quickStyles=[
  {name:'Outline',fill:null,border_color:null,color:null}
 ];
 
+function slideArtwork(diagram){
+ const markup=desktopPublicationSvg(diagram);
+ const picture=new DOMParser().parseFromString(markup,'image/svg+xml');
+ const [, ,width,height]=picture.documentElement.getAttribute('viewBox').split(/\s+/).map(Number);
+ const scale=Math.min(1080/width,608/height);
+ const labels=[...picture.querySelectorAll('text[font-size]')].filter(text=>text.textContent.trim())
+  .map(text=>Number(text.getAttribute('font-size'))).filter(size=>size>0);
+ return {image:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(markup),
+  width,height,labelPx:labels.length?Math.min(...labels)*scale:null};
+}
+
+function SlidePreview({preview,stale,apply,cancel}){
+ return <AuthoringDialog label="Slide layout preview" className="de-slide-layout-dialog" cancel={cancel}>
+  <header><strong>Slide layout preview</strong></header>
+  <div className="de-authoring-fields">
+   <p>Estimated smallest label when fitted to a 1080 × 608 px frame.</p>
+   <div className="de-slide-layout-comparison">
+    {[['Current',preview.before],['Proposed',preview.after]].filter(([,art])=>art).map(([label,art])=>
+     <figure key={label}>
+      <figcaption>{label} {art.labelPx===null?'· no text':`· ${art.labelPx.toFixed(1)} px`}</figcaption>
+      <img src={art.image} alt={label+' diagram fitted to the slide frame'}/>
+     </figure>
+    )}
+   </div>
+   {preview.problem&&<p role="status">{preview.problem}</p>}
+   {preview.after?.labelPx!==null&&preview.after?.labelPx<16&&
+    <p>Some labels may still be hard to read at this size. Check the exported figure at its intended display size.</p>}
+   {stale&&<p role="alert">The diagram changed. Close the preview and try again.</p>}
+  </div>
+  <footer>
+   <button onClick={cancel}>Keep current layout</button>
+   <button className="de-primary" disabled={!preview.next||stale} onClick={apply}>Apply slide layout</button>
+  </footer>
+ </AuthoringDialog>;
+}
+
 function QuickStyles({theme,kind,apply,cancel}){
  const connection=kind==='edge';
  const lineStyles=[
@@ -1177,7 +1214,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   }catch(e){if(store.snapshot())store.say(e.message);}
  },[api,fitContent,store,desktopWorkspace]);
 
- useEffect(()=>{if(reader){gesture.current=null;setContextMenu(null);setEditing(null);setConnectedDraft(null);setConnecting(null);setPreview(null);setVisioDraft(null);setGuides([]);captionCleanup.current?.();captionClick.current=null;}},[reader]);
+ useEffect(()=>{if(reader){gesture.current=null;setContextMenu(null);setEditing(null);setConnectedDraft(null);setSlidePreview(null);setConnecting(null);setPreview(null);setVisioDraft(null);setGuides([]);captionCleanup.current?.();captionClick.current=null;}},[reader]);
 
  const [canvasSize,setCanvasSize]=useState(null),[inspectorOpen,setInspectorOpen]=useState(desktopWorkspace);
  const [dock,setDock]=useState(()=>desktopRoot?.dataset.studioPanel??'properties');
@@ -1237,6 +1274,22 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
 
  const selectedNodes=state.selection.nodes,selectedEdges=state.selection.edges,editable=!reader&&d.EditorParams.editable;
  const arranging=api._layoutRunning();
+ const [slidePreview,setSlidePreview]=useState(null);
+ const startSlidePreview=()=>run(async()=>{
+  const before=store.get(),revision=store.getRevision(),openVersion=store.snapshot().openVersion;
+  const artwork=slideArtwork(before);
+  let after=null,next=null,problem=null;
+  try{
+   const draft=await api._draftSlideLayout(before);
+   after=slideArtwork(draft);
+   const scale=art=>Math.min(1080/art.width,608/art.height);
+   const gain=scale(after)/scale(artwork);
+   if(gain>=1.08)next=draft;
+   else problem='The existing layout fits this frame about as well. Keep it or adjust the diagram manually.';
+  }catch(error){problem=error.message.replace(/^DIAGRAMENGINE:\s*/,'');}
+  if(store.snapshot()?.mode==='author')setSlidePreview({before:artwork,after,next,problem,revision,openVersion});
+ });
+ const slideIsStale=slidePreview&&(slidePreview.revision!==state.revision||slidePreview.openVersion!==state.openVersion||!editable);
  const nodeProjection=projectionKey(d.nodes),edgeProjection=projectionKey(d.edges);
  const radial=d.LayoutParams.algorithm==='elk-radial';
  const radialGeometry=useMemo(()=>radial?{world:positions(d),nodes:new Map(d.nodes.map(n=>[key(n.id),n]))}:null,[radial,nodeProjection]);
@@ -1959,7 +2012,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
 
  <button {...named("Fit labels",!editable||!d.nodes.length)} onClick={()=>run(()=>store.commit(fitLabels(store.get(),selectedNodes.length?selectedNodes:null),'fit labels'))}>Fit labels</button><button ref={arrangeControl} {...named("Arrange",!editable||arranging)} onClick={()=>run(()=>api.Layout())}>Arrange</button><button {...named("Arrange selection",!editable||arranging||!selectedNodes.length)} onClick={()=>run(()=>api.Layout(selectedNodes))}>Arrange selection</button>{arranging&&<button {...named("Cancel arrangement")} onClick={()=>{if(api.CancelLayout())requestAnimationFrame(()=>arrangeControl.current?.focus());}}>Cancel arrangement</button>}<button {...named("Fit containers",!editable||!d.nodes.some(n=>n.NodeParams.shape==='group'))} onClick={()=>run(()=>store.commit(fitContainers(store.get()),'fit containers'))}>Fit containers</button><button {...named("Separate captions",!editable||!d.edges.some(e=>e.label),{title:"Move conflicting captions only; leaves nodes and endpoints unchanged"})} onClick={()=>run(()=>api.SeparateCaptions(selectedEdges.length?selectedEdges:null))}>Separate captions</button><button {...named("Fit")} onClick={()=>fitContent()}>Fit</button>
 
- <details className="de-tool-details" onToggle={event=>{if(event.currentTarget.open)return;const summary=event.currentTarget.querySelector("summary");if(summary&&document.activeElement!==summary&&!event.currentTarget.contains(document.activeElement))summary.focus();}} onKeyDown={event=>{if(event.target.closest("input,textarea,select"))return;if(event.key===" "&&event.target.tagName==="SUMMARY"){event.preventDefault();event.currentTarget.open=!event.currentTarget.open;return;}if(event.key!=="Escape")return;event.preventDefault();event.stopPropagation();event.currentTarget.open=false;event.currentTarget.querySelector("summary")?.focus();}}><summary>Align & layers</summary><button {...named("Check connector routes")} onClick={()=>run(()=>{const routes=api.Routing(),unresolved=routes.filter(r=>r.collisions!==null&&r.collisions>0);store.say(routes.length+" orthogonal connections; "+unresolved.length+" with unresolved obstacle crossings. Self-loops are not assessed.");})}>Check connector routes</button><button {...named("Arrange around selection",!editable||arranging||!selectedNodes.length,{title:"Keep selected sibling positions; arrange their siblings around them"})} onClick={()=>run(()=>api.Layout(null,selectedNodes))}>Arrange around selection</button>{[['left','Align left'],['right','Align right'],['top','Align top'],['bottom','Align bottom'],['center-x','Center horizontally'],['center-y','Center vertically'],['distribute-x','Distribute horizontally'],['distribute-y','Distribute vertically']].map(([v,label])=><button key={v} {...named(label,!editable||selectedNodes.length<2)} onClick={()=>run(()=>api.Align(selectedNodes,v))}>{label}</button>)}{[['Front',true,'Bring selection to front'],['Back',false,'Send selection to back']].map(([name,front,label])=><button key={name} {...named(label,!editable||(!selectedNodes.length&&!selectedEdges.length))} onClick={()=>shiftLayer(front)}>{name}</button>)}</details>
+ <details className="de-tool-details" onToggle={event=>{if(event.currentTarget.open)return;const summary=event.currentTarget.querySelector("summary");if(summary&&document.activeElement!==summary&&!event.currentTarget.contains(document.activeElement))summary.focus();}} onKeyDown={event=>{if(event.target.closest("input,textarea,select"))return;if(event.key===" "&&event.target.tagName==="SUMMARY"){event.preventDefault();event.currentTarget.open=!event.currentTarget.open;return;}if(event.key!=="Escape")return;event.preventDefault();event.stopPropagation();event.currentTarget.open=false;event.currentTarget.querySelector("summary")?.focus();}}><summary>Align & layers</summary>{desktopWorkspace&&<button {...named("Preview slide layout",!editable||arranging||d.nodes.length<2||d.nodes.length>75)} onClick={startSlidePreview}>Preview slide layout</button>}<button {...named("Check connector routes")} onClick={()=>run(()=>{const routes=api.Routing(),unresolved=routes.filter(r=>r.collisions!==null&&r.collisions>0);store.say(routes.length+" orthogonal connections; "+unresolved.length+" with unresolved obstacle crossings. Self-loops are not assessed.");})}>Check connector routes</button><button {...named("Arrange around selection",!editable||arranging||!selectedNodes.length,{title:"Keep selected sibling positions; arrange their siblings around them"})} onClick={()=>run(()=>api.Layout(null,selectedNodes))}>Arrange around selection</button>{[['left','Align left'],['right','Align right'],['top','Align top'],['bottom','Align bottom'],['center-x','Center horizontally'],['center-y','Center vertically'],['distribute-x','Distribute horizontally'],['distribute-y','Distribute vertically']].map(([v,label])=><button key={v} {...named(label,!editable||selectedNodes.length<2)} onClick={()=>run(()=>api.Align(selectedNodes,v))}>{label}</button>)}{[['Front',true,'Bring selection to front'],['Back',false,'Send selection to back']].map(([name,front,label])=><button key={name} {...named(label,!editable||(!selectedNodes.length&&!selectedEdges.length))} onClick={()=>shiftLayer(front)}>{name}</button>)}</details>
 
  <button {...named("Diagram properties")} onClick={showDiagramProperties}>Diagram properties</button><select aria-label="Export format" value={format} onChange={e=>setFormat(e.target.value)}>{['python','r','json','html','svg','png','mermaid','dot','drawio','bpmn'].map(v=><option key={v}>{v}</option>)}</select><button {...named("Export")} onClick={()=>run(()=>exportFile(format))}>Export</button>{['python','r'].includes(format)&&<><select aria-label="Code mode" value={codeMode} onChange={e=>setCodeMode(e.target.value)}><option value="concise">Concise code</option><option value="complete">Complete code</option></select><button {...named("View code")} onClick={()=>run(()=>exportFile('preview'))}>View code</button></>}
 
@@ -2142,6 +2195,14 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   </button>
  </footer></AuthoringDialog>}
 
+ {!reader&&slidePreview&&<SlidePreview preview={slidePreview} stale={slideIsStale}
+  cancel={()=>setSlidePreview(null)} apply={()=>run(()=>{
+   if(slideIsStale||!slidePreview.next||store.getRevision()!==slidePreview.revision||
+      store.snapshot().openVersion!==slidePreview.openVersion)fail('Refresh the slide layout preview before applying');
+   store.commit(slidePreview.next,'slide layout');
+   setSlidePreview(null);
+   requestAnimationFrame(()=>run(()=>fitContent()));
+  })}/>}
  {!reader&&connectedDraft&&<AuthoringDialog label="Add named connected shape" cancel={closeNamedConnection}
   onKeyDown={event=>{
    if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&!connectedDraftStale&&connectedDraft.label.trim()){
@@ -2254,7 +2315,16 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
   }
  };
 
- const api={MoveSection:(ids,parent,x=null,y=null,expectedRevision=null)=>{
+ const api={_draftSlideLayout:async document=>{
+  editable();
+  const layers=store.snapshot().layers;
+  if(layers&&[...layers.nodes.values(),...layers.edges.values()].some(item=>!item.editable))
+   fail('Show and unlock all layers before applying a slide layout');
+  const pending=arrangeForSlide(document,()=>browserLayoutSolver(layoutJobs));
+  if(layoutJobs.size)store.say(arrangingStatus);
+  try{return await pending;}
+  finally{if(!destroyed&&!layoutJobs.size&&store.snapshot().status===arrangingStatus)store.say('Ready');}
+ },MoveSection:(ids,parent,x=null,y=null,expectedRevision=null)=>{
   editable();
   if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; select the section again');
   let result;
