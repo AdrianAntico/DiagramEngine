@@ -4,6 +4,7 @@ import {StreamLanguage} from "@codemirror/language";
 import {python} from "@codemirror/lang-python";
 import {r} from "@codemirror/legacy-modes/mode/r";
 import {bindWorkspace} from "./workspace-layout.js";
+import {bindCommands} from "./commands.js";
 
 const byId = id => document.getElementById(id);
 const syntax = new Compartment();
@@ -28,6 +29,8 @@ function setSource(text) {
 }
 const language = byId("language");
 const mount = byId("diagram");
+const invalidateCommands = bindCommands(byId("commands-dialog"), byId("commands"), mount,
+  () => projectActionPending || historyPending);
 document.querySelector(".skip-workspace").addEventListener("click", event => {
   event.preventDefault();
   byId("workspace").focus();
@@ -403,7 +406,10 @@ window.studio.onSaved(saved => {
 mount.addEventListener("diagramengine:save-component", ({detail}) => {
   detail.respond(window.studio.saveComponent(detail.raw));
 });
-window.studio.onProject(state => receive(state).catch(diagnostic));
+window.studio.onProject(state => {
+  invalidateCommands();
+  receive(state).catch(diagnostic);
+});
 window.studio.onConflict(diagnostic);
 Promise.all([window.studio.workspacePreferences(), window.studio.state()]).then(([initial, state]) => {
   bindWorkspace({workspace: byId("workspace"), diagram: mount, buttons: document.querySelectorAll("button[data-mode]"),

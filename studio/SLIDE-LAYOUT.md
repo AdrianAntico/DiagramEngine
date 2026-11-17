@@ -17,4 +17,11 @@ node studio/verify-slide-layout.cjs C:/path/to/portable C:/path/to/evidence C:/p
 
 Pass `--telemetry` for the flat pipeline or `--grouped` for the nested telemetry handoff with an authored internal route. Use `--authored-handoff` for a larger fixture whose manual connector joins two groups.
 
-Check exported figures at the intended display size. The proposed layout may still need editorial changes before presentation.
+When the figure is still too dense, use the [overview and detail example](../examples/overview-detail-publication.py). It builds one overview page, one native detail page per declared top-level group, and the unchanged original as the appendix. Each detail moves its group to the page origin and translates any internal waypoints by the same amount. Child geometry, connector identities and caption offsets stay intact. The overview represents a cross-group connection by linking the two groups; its route is separate from the original route. The resulting native document opens in either language and exports as editable widescreen PowerPoint. R uses the existing Python slide bridge for a multi-page deck; set `DIAGRAMENGINE_PYTHON` to the interpreter with the DiagramEngine slides dependencies.
+
+```powershell
+python examples/slide-process.py C:/path/to/evidence/source.json --authored-handoff
+python examples/overview-detail-publication.py C:/path/to/evidence/source.json C:/path/to/evidence/telemetry
+```
+
+Use the example on diagrams with two to eight declared top-level groups and publishable content. It produces JSON, PowerPoint, and an HTML reader. Review the slides at the intended display size before publication.

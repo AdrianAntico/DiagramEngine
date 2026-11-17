@@ -35,7 +35,19 @@ async function session(folder,profile,paths,job) {
   const keyboardOnly=process.env.DIAGRAMENGINE_KEYBOARD_ONLY==="1";
   const directKeys=keyboardOnly&&process.env.DIAGRAMENGINE_DIRECT_KEYS==="1";
   const objectKeys=directKeys&&process.env.DIAGRAMENGINE_OBJECT_KEYS==="1";
-  let tabs=0,workspaceJumps=0,directActions=0;
+  const commandKeys=keyboardOnly&&process.env.DIAGRAMENGINE_COMMAND_KEYS==="1";
+  let tabs=0,workspaceJumps=0,directActions=0,commandRuns=0;
+  const invoke=async name=>{
+   if(!commandKeys){await press(button(name));return;}
+   await page.keyboard.press("Control+Shift+p");
+   const search=page.getByRole("combobox",{name:"Find an available command",exact:true});
+   await search.and(page.locator(":focus")).waitFor();
+   await page.keyboard.type(name);
+   const active=page.getByRole("option",{selected:true});
+   assert.equal(await active.locator("span").textContent(),name);
+   await page.keyboard.press("Enter");
+   commandRuns++;
+  };
   const useShortcut=async(key,target=null)=>{
    await page.keyboard.press(key);
    directActions++;
@@ -114,10 +126,10 @@ async function session(folder,profile,paths,job) {
    dialog.showMessageBox=async()=>({response:0});
   },paths);
   const pid=app.process().pid;
-  const result=await job({page,app,button,canvas,props,read,press,fill,choose,capture,actions,directKeys,objectKeys,useShortcut});
+  const result=await job({page,app,button,canvas,props,read,press,fill,choose,capture,actions,directKeys,objectKeys,useShortcut,invoke,commandKeys});
   assert.deepEqual(errors,[]);
   assert.ok(await hideCheck());
-  return {...result,pid,actions:actions.length,...(keyboardOnly?{keyboardOnly,tabs,workspaceJumps,directActions}:{})};
+  return {...result,pid,actions:actions.length,...(keyboardOnly?{keyboardOnly,tabs,workspaceJumps,directActions,commandRuns}:{})};
  } finally{
   clearTimeout(watchdog);
   await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows())window.destroy();}).catch(()=>{});
@@ -129,7 +141,7 @@ async function workflow(key,task){
  const folder=await mkdtemp(join(resolve(evidence),mode+"-"+key+"-"));
  const project=join(folder,key+".destudio"),native=join(folder,key+".json"),svg=join(folder,key+".svg");
  const first=await session(folder,"author-profile",{project,saves:[project]},async context=>{
-  const {page,button,canvas,props,read,press,fill,choose,directKeys,objectKeys,useShortcut}=context;
+  const {page,button,canvas,props,read,press,fill,choose,directKeys,objectKeys,useShortcut,invoke}=context;
   const waitLabel=text=>page.waitForFunction(value=>document.querySelector("#diagram").diagramEngine.Save().nodes
    .some(node=>node.label===value),text);
   const nameSelected=async label=>{
@@ -192,7 +204,7 @@ async function workflow(key,task){
   await press(button("New blank project"));
   await button("Start from template").waitFor();
   assert.equal((await read()).document.nodes.length,0);
-  await press(button("Add node"));
+  await invoke("Add node");
   await nameSelected(task.labels[0]);
   const chainStart=performance.now(), chainActions=context.actions.length;
   for(let i=1;i<task.labels.length;i++){
@@ -214,16 +226,16 @@ async function workflow(key,task){
    await page.keyboard.press("F6");
    assert.ok(await canvas.evaluate(node=>node.ownerDocument.activeElement===node));
   }
-  await press(button("Fit labels"));
-  await press(button("Arrange"));
+  await invoke("Fit labels");
+  await invoke("Arrange");
   await page.waitForFunction(()=>document.querySelector("#diagram .de-status").textContent.includes("layout"));
-  await press(page.getByText("Align & layers",{exact:true}));
-  await press(button("Align top"));
+  if(!context.commandKeys)await press(page.getByText("Align & layers",{exact:true}));
+  await invoke("Align top");
   assert.ok((await read()).document.nodes.every((node,_,all)=>node.NodeParams.y===all[0].NodeParams.y));
   await press(page.getByText("Align & layers",{exact:true}),"Escape");
-  await press(button("Quick styles"));
+  await invoke("Quick styles");
   await press(page.getByRole("dialog",{name:"Quick styles"}).getByRole("button",{name:task.style,exact:true}));
-  await press(button("Fit"));
+  await invoke("Fit");
 
   await find(task.labels[task.branch[0]]);
   await choose(page.getByLabel("New shape",{exact:true}),"document");
@@ -231,9 +243,9 @@ async function workflow(key,task){
   const branched=(await read()).document;
   assert.equal(branched.edges.at(-1).source,branched.nodes[task.branch[0]].id);
   assert.equal(branched.edges.at(-1).target,branched.nodes.at(-1).id);
-  await press(button("Arrange"));
+  await invoke("Arrange");
   await page.waitForFunction(()=>document.querySelector("#diagram .de-status").textContent.includes("layout"));
-  await press(button("Fit"));
+  await invoke("Fit");
 
   await find(task.labels[0]);
   await press(props.getByText("Ports and connection points",{exact:true}));
@@ -272,15 +284,15 @@ async function workflow(key,task){
 
   await find(task.labels[2],task.labels[2],!objectKeys);
   await nameSelected(task.labels[2]+" / revised");
-  await press(button("Undo project edit"));
+  await invoke("Undo project edit");
   await waitLabel(task.labels[2]);
-  await press(button("Redo project edit"));
+  await invoke("Redo project edit");
   await waitLabel(task.labels[2]+" / revised");
-  await press(button("Diagram properties"));
+  await invoke("Diagram properties");
   await fill(props.getByRole("textbox",{name:"Title",exact:true}),task.title);
   await applyDraft();
-  await press(button("Fit"));
-  await press(button("Save project"));
+  await invoke("Fit");
+  await invoke("Save project");
   await page.waitForFunction(()=>document.querySelector("#project-save-state").textContent==="Saved");
   const elapsedMs=Math.round(performance.now()-started),saved=(await read()).document;
   assert.equal(saved.title,task.title);
@@ -290,21 +302,21 @@ async function workflow(key,task){
  });
 
  const second=await session(folder,"fresh-profile",{project,saves:[native,mode==="candidate"?svg:null]},async context=>{
-  const {page,app,button,props,read,press,fill}=context;
+  const {page,app,button,props,read,press,fill,invoke}=context;
   const started=performance.now();
   await page.evaluate(()=>window.studio.onProject(()=>{window.workflowReopened=true;}));
-  await press(button("Open project"));
+  await invoke("Open project");
   await page.waitForFunction(()=>window.workflowReopened);
   assert.deepEqual((await read()).document,first.saved);
-  await press(button("Diagram properties"));
+  await invoke("Diagram properties");
   const title=task.title+" / publication";
   await fill(props.getByRole("textbox",{name:"Title",exact:true}),title);
   await press(props.getByRole("button",{name:"Apply properties",exact:true}));
-  await press(button("Save project"));
+  await invoke("Save project");
   await page.waitForFunction(()=>document.querySelector("#project-save-state").textContent==="Saved");
   const d=(await read()).document;
   assert.deepEqual(d,{...first.saved,title});
-  await press(button("Export diagram"));
+  await invoke("Export diagram");
   await page.waitForFunction(()=>document.querySelector("#status").textContent==="Diagram exported.");
   assert.deepEqual(JSON.parse(await readFile(native,"utf8")),d);
   await page.evaluate(()=>{window.workflowSecondExport=false;const status=document.getElementById("status");
@@ -312,7 +324,7 @@ async function workflow(key,task){
     window.workflowSecondExport=true;observer.disconnect();
    }}).observe(status,{childList:true,characterData:true,subtree:true});
   });
-  await press(button("Export diagram"));
+  await invoke("Export diagram");
   if(mode==="candidate"){
    await page.waitForFunction(()=>window.workflowSecondExport);
   }else{
@@ -348,7 +360,7 @@ async function workflow(key,task){
   assert.equal(formats.some(list=>list.includes("svg")),mode==="candidate");
   const elapsedMs=Math.round(performance.now()-started);
   await press(button("Hide panel"));
-  await press(button("Fit"));
+  await invoke("Fit");
   await context.capture("publication");
   const fitCenter=await page.evaluate(()=>{
    const surface=document.querySelector("#diagram .react-flow");
@@ -362,7 +374,7 @@ async function workflow(key,task){
    assert.ok(fitCenter.horizontalCenterError<=1,"Fit should center the chain in the expanded canvas");
   }
   if(context.directKeys){
-   await press(button("Diagram properties"));
+   await invoke("Diagram properties");
    const title=props.getByRole("textbox",{name:"Title",exact:true});
    await fill(title,"Unapplied title after opening the same snapshot");
    const observed=await page.evaluate(()=>{

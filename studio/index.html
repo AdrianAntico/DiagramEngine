@@ -25,8 +25,9 @@
       <button id="theme" type="button" aria-pressed="false">Dark appearance</button>
       <label class="recent">Recent <select id="recent"><option value="">Choose a project</option></select></label>
     </div>
-    <button id="open" title="Open Studio project (Ctrl+O)">Open project</button>
-    <button id="save" class="accent" title="Save Studio project (Ctrl+S)">Save project</button>
+    <button id="open" data-studio-command="Project" title="Open Studio project (Ctrl+O)">Open project</button>
+    <button id="save" data-studio-command="Project" class="accent" title="Save Studio project (Ctrl+S)">Save project</button>
+    <button id="commands" type="button" aria-keyshortcuts="Control+Shift+P" title="Find commands (Ctrl+Shift+P)">Commands</button>
     <button id="shortcuts" type="button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (F1)">?</button>
   </nav>
 </header>
@@ -45,9 +46,9 @@
   </nav>
   <div class="workspace-actions">
     <button id="build">Build diagram</button>
-    <button id="project-undo" type="button" aria-label="Undo project edit" disabled>Undo</button>
-    <button id="project-redo" type="button" aria-label="Redo project edit" disabled>Redo</button>
-    <button id="export">Export diagram</button>
+    <button id="project-undo" data-studio-command="Project" type="button" aria-label="Undo project edit" disabled>Undo</button>
+    <button id="project-redo" data-studio-command="Project" type="button" aria-label="Redo project edit" disabled>Redo</button>
+    <button id="export" data-studio-command="Project">Export diagram</button>
   </div>
 </div>
 <main id="workspace" tabindex="-1" aria-label="Diagram workspace" data-mode="visual">
@@ -78,6 +79,14 @@
     title="Drag or use the arrow keys to resize the panes"></div>
   <section id="visual-pane" aria-label="Diagram canvas"><div id="diagram"></div></section>
 </main>
+<dialog id="commands-dialog" aria-labelledby="commands-heading">
+  <h2 id="commands-heading">Commands</h2>
+  <input id="command-search" type="text" role="combobox" aria-label="Find an available command"
+    aria-expanded="true" aria-autocomplete="list" aria-controls="command-results" autocomplete="off" spellcheck="false">
+  <p id="command-status" role="status"></p>
+  <ul id="command-results" role="listbox" aria-label="Available commands"></ul>
+  <form class="dialog-actions" method="dialog"><button>Close</button></form>
+</dialog>
 <dialog id="shortcuts-dialog" aria-labelledby="shortcuts-heading">
   <h2 id="shortcuts-heading">Keyboard shortcuts</h2>
   <dl>
@@ -85,6 +94,7 @@
     <dt>Save project</dt><dd><kbd>Ctrl</kbd> + <kbd>S</kbd></dd>
     <dt>Save project as</dt><dd><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd></dd>
     <dt>Add a named connected shape</dt><dd>Focus the source shape, then press <kbd>Shift</kbd> + <kbd>Enter</kbd></dd>
+    <dt>Find and run a command</dt><dd><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>P</kbd></dd>
     <dt>Find diagram content</dt><dd><kbd>Ctrl</kbd> + <kbd>F</kbd></dd>
     <dt>Edit the selected object's label</dt><dd>Focus the canvas, then press <kbd>F2</kbd></dd>
     <dt>Open selection properties</dt><dd><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>P</kbd></dd>
