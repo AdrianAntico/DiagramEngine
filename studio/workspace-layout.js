@@ -2,6 +2,13 @@ import {workspacePreferences} from "./workspace-preferences.mjs";
 
 export function bindWorkspace({workspace, diagram, buttons, editor, initial, persist}) {
   const settings = workspacePreferences(initial);
+  diagram.dataset.studioPanel = settings.dock ?? "properties";
+  diagram.addEventListener("diagramengine:workspace-panel", event => {
+    const next = workspacePreferences({dock:event.detail}).dock;
+    if (!next || settings.dock === next) return;
+    settings.dock = diagram.dataset.studioPanel = next;
+    persist(settings);
+  });
   const split = workspace.querySelector("#workspace-divider");
   const compact = matchMedia("(max-width: 820px)");
   const restored = new WeakSet();
@@ -45,8 +52,14 @@ export function bindWorkspace({workspace, diagram, buttons, editor, initial, per
     const outer = app ? app.offsetHeight - app.clientHeight : 0;
     const controls = chrome.reduce((total, item) => total + item.getBoundingClientRect().height, 0);
     visual.style.setProperty("--canvas-space", Math.max(0, Math.floor(panelHeight - padding - outer - controls)) + "px");
+    syncDivider();
   }
 
+  function syncDivider() {
+    const divider = diagram.querySelector(".de-properties-divider");
+    if (!divider) return;
+    divider.setAttribute("aria-valuenow", String(settings[settingFor(divider)]));
+  }
   function position() {
     const key = paneKey();
     if (key in settings) {
@@ -56,7 +69,8 @@ export function bindWorkspace({workspace, diagram, buttons, editor, initial, per
       split.setAttribute("aria-valuenow", String(settings[key]));
     }
     visual.style.setProperty("--properties-size", settings.properties + "%");
-    diagram.querySelector(".de-properties-divider")?.setAttribute("aria-valuenow", String(settings.properties));
+    visual.style.setProperty("--dock-height", settings.propertiesHeight + "%");
+    syncDivider();
     scheduleMeasure();
     editor.requestMeasure();
   }
@@ -68,7 +82,7 @@ export function bindWorkspace({workspace, diagram, buttons, editor, initial, per
       const key = section.dataset.workspaceSection;
       if (Object.hasOwn(settings.sections, key)) section.open = settings.sections[key];
     });
-    diagram.querySelector(".de-properties-divider")?.setAttribute("aria-valuenow", String(settings.properties));
+    syncDivider();
   }
   const topology = new MutationObserver(records => {
     if (records.some(record => !record.target.closest?.(".de-canvas"))) {
@@ -76,7 +90,7 @@ export function bindWorkspace({workspace, diagram, buttons, editor, initial, per
       restoreSections();
     }
   });
-  topology.observe(diagram, {subtree: true, childList: true});
+  topology.observe(diagram, {subtree: true, childList: true, attributes:true, attributeFilter:["data-dock"]});
   diagram.addEventListener("toggle", event => {
     const key = event.target.dataset?.workspaceSection;
     if (!key || settings.sections[key] === event.target.open) return;
@@ -96,7 +110,8 @@ export function bindWorkspace({workspace, diagram, buttons, editor, initial, per
 
   const isProperties = element => element.classList.contains("de-properties-divider");
   const isDivider = element => element === split || isProperties(element);
-  const settingFor = element => isProperties(element) ? "properties" : paneKey();
+  const bottom = element => element.parentElement.dataset.dock === "bottom";
+  const settingFor = element => isProperties(element) ? bottom(element) ? "propertiesHeight" : "properties" : paneKey();
   function resize(element, value, save = false) {
     const key = settingFor(element);
     if (!Object.hasOwn(settings, key)) return;
@@ -109,7 +124,7 @@ export function bindWorkspace({workspace, diagram, buttons, editor, initial, per
   workspace.addEventListener("keydown", event => {
     const element = event.target;
     if (!isDivider(element)) return;
-    const horizontal = isProperties(element) || axis() === "x";
+    const horizontal = isProperties(element) ? !bottom(element) : axis() === "x";
     const key = settingFor(element);
     const magnitude = event.shiftKey ? 10 : 2;
     const direction = isProperties(element) ? -1 : 1;
@@ -131,7 +146,8 @@ export function bindWorkspace({workspace, diagram, buttons, editor, initial, per
   function move(event) {
     if (dragging?.pointer !== event.pointerId) return;
     const {element, rect} = dragging;
-    const ratio = isProperties(element) ? (rect.right - event.clientX) / rect.width :
+    const ratio = isProperties(element) ? bottom(element) ? (rect.bottom - event.clientY) / rect.height :
+      (rect.right - event.clientX) / rect.width :
       axis() === "x" ? (event.clientX - rect.left) / rect.width : (event.clientY - rect.top) / rect.height;
     if (Number.isFinite(ratio)) resize(element, ratio * 100);
   }

@@ -122,7 +122,7 @@ if (!release || !evidence) throw Error("Use node studio/verify-manual-authoring.
     const priorCopy = (await snapshot()).revision;
     await button("Copy appearance").press("Enter");
     assert.equal((await snapshot()).revision, priorCopy);
-    await button("Properties").click();
+    await button("Hide panel").click();
     await page.locator(".de-inspector").waitFor({state:"hidden"});
     await select(["1", before.nodes[2].id]);
     await button("Edit selection").press("Enter");

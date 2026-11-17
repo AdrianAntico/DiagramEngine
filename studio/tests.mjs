@@ -9,9 +9,9 @@ import {project, save, load, projectHistory, saveProjectEdit, saveWithHistory, a
 
 test("Studio layout preferences keep only bounded presentation fields", () => {
   const stable = workspacePreferences({mode:"reference", splitHeight:62.4, referenceWidth:550,
-    properties:3, sections:{ThemeParams:true, metadata:false, arbitrary:true}, project:"other"});
+    properties:3, propertiesHeight:39.2, dock:"find", sections:{ThemeParams:true, metadata:false, arbitrary:true}, project:"other"});
   assert.deepEqual(stable, {mode:"reference", splitWidth:35, referenceWidth:95, splitHeight:62,
-    referenceHeight:42, properties:5, sections:{ThemeParams:true, metadata:false}});
+    referenceHeight:42, properties:5, propertiesHeight:39, dock:"find", sections:{ThemeParams:true, metadata:false}});
   assert.deepEqual(workspacePreferences(stable), stable);
   assert.equal(workspacePreferences({mode:"bad", splitWidth:Infinity}).splitWidth,35);
   assert.equal(workspacePreferences(undefined).mode,"visual");

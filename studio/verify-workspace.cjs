@@ -3,7 +3,7 @@ const {join, resolve} = require("node:path");
 const {mkdtemp, readFile, writeFile} = require("node:fs/promises");
 const {_electron} = require(process.env.DIAGRAMENGINE_PLAYWRIGHT || "playwright");
 
-const [release, evidence] = process.argv.slice(2);
+const [release, evidence, scale="1.25"] = process.argv.slice(2);
 if (!release || !evidence) throw Error("Use node studio/verify-workspace.cjs PORTABLE_FOLDER EVIDENCE_FOLDER");
 
 (async () => {
@@ -15,9 +15,9 @@ if (!release || !evidence) throw Error("Use node studio/verify-workspace.cjs POR
   for (const key of ["ELECTRON_RUN_AS_NODE", "DIAGRAMENGINE_PYTHON", "DIAGRAMENGINE_RSCRIPT"]) delete env[key];
   const app = await _electron.launch({
     executablePath: resolve(release, "DiagramEngine Studio.exe"),
-    args: ["--studio-background", "--force-device-scale-factor=1.25"], cwd: folder, env, timeout: 15000,
+    args: ["--studio-background", "--force-device-scale-factor="+scale], cwd: folder, env, timeout: 15000,
   });
-  const watchdog = setTimeout(() => { app.process().kill(); }, 65000);
+  const watchdog = setTimeout(() => { app.process().kill(); }, 105000);
   watchdog.unref();
 
   try {
@@ -49,7 +49,7 @@ if (!release || !evidence) throw Error("Use node studio/verify-workspace.cjs POR
           x:rect.x,y:rect.y,overflow:style.overflowY,client:el.clientHeight};
       };
       return {width:innerWidth,height:innerHeight,dpr:devicePixelRatio,bodyScroll:document.documentElement.scrollWidth,
-        workspace:bounds("#workspace"), canvas:bounds(".de-canvas"), tools:bounds(".de-tools"), inspector:bounds(".de-inspector")};
+        workspace:bounds("#workspace"), canvas:bounds(".de-canvas"), tools:bounds(".de-tools"), inspector:bounds('.de-properties [role=tabpanel]:not([hidden])')};
     });
     const native = () => page.evaluate(() => {
       const editor = document.querySelector("#diagram").diagramEngine;
@@ -74,13 +74,13 @@ if (!release || !evidence) throw Error("Use node studio/verify-workspace.cjs POR
     await title.fill("Unapplied inspector draft");
     const before = await native();
     const standard = await geometry();
-    assert.ok(standard.dpr > 1);
-    assert.ok(standard.canvas.height > 350, JSON.stringify(standard));
-    assert.equal(standard.inspector.overflow,"visible");
+    assert.ok(Math.abs(standard.dpr - Number(scale)) < .01);
+    assert.ok(standard.canvas.height >= 300 && standard.canvas.y+standard.canvas.height<=standard.workspace.y+standard.workspace.client+2,JSON.stringify(standard));
+    assert.equal(standard.inspector.overflow,"auto");
     assert.equal(standard.tools.overflow,"visible");
     await capture("standard");
 
-    const propertyDivider = page.getByRole("separator",{name:"Resize properties panel"});
+    const propertyDivider = page.getByRole("separator",{name:"Resize authoring panel"});
     const original = standard.inspector.width;
     await propertyDivider.press("Shift+ArrowLeft");
     await settle();
@@ -97,17 +97,44 @@ if (!release || !evidence) throw Error("Use node studio/verify-workspace.cjs POR
     await inspector.getByText("Metadata / supplied JSON data",{exact:true}).click();
     await settle();
     const expanded = await geometry();
-    assert.ok(expanded.workspace.scroll > expanded.workspace.client);
-    assert.equal(expanded.inspector.overflow,"visible");
+    assert.ok(expanded.inspector.scroll > expanded.inspector.client);
+    assert.equal(expanded.inspector.overflow,"auto");
+    assert.equal(expanded.canvas.height,standard.canvas.height);
+    assert.equal(expanded.canvas.y,standard.canvas.y);
     await capture("properties-expanded");
 
+    const layersTab=page.getByRole("tab",{name:"Layers",exact:true});
+    await layersTab.click();
+    await layersTab.press("ArrowRight");
+    assert.equal(await page.getByRole("tab",{name:"Shape library",exact:true}).getAttribute("aria-selected"),"true");
+    await page.getByRole("tab",{name:"Properties",exact:true}).click();
     const sizes = [];
-    for (const [label,width,height] of [["wide",1740,900],["short",1080,420],["narrow",590,720]]) {
+    for (const [label,width,height] of [["narrow",620,720],["tablet",768,768],["desktop",1280,800],["wide",1920,1080]]) {
       await size(width,height);
       const result = await geometry();
       assert.ok(result.bodyScroll <= result.width + 1, JSON.stringify(result));
       assert.ok(result.inspector.height > 0 && result.canvas.height > 0,JSON.stringify(result));
-      assert.equal(result.tools.overflow,"visible");
+      const dock=await propertyDivider.getAttribute("aria-orientation");
+      if(label==="narrow"){
+        assert.equal(dock,"horizontal");
+        const dockBefore=result.inspector.height;
+        await propertyDivider.press("Shift+ArrowUp");
+        await settle();
+        assert.ok((await geometry()).inspector.height>dockBefore+12);
+      }
+      const geometryBefore=await geometry();
+      for (const tab of ["Layers","Shape library","Find","Properties"]) {
+        const trigger=page.getByRole("tab",{name:tab,exact:true});
+        await trigger.click();
+        assert.equal(await trigger.getAttribute("aria-selected"),"true");
+        await settle();
+        const now=await geometry();
+        assert.ok(now.canvas.height>=110 && now.canvas.y >= now.workspace.y-1 &&
+          now.canvas.y+now.canvas.height<=now.workspace.y+now.workspace.client+2,JSON.stringify(now));
+        assert.equal(now.canvas.y,geometryBefore.canvas.y);
+        assert.equal(now.canvas.height,geometryBefore.canvas.height);
+        if(label==="narrow" && tab==="Layers") await capture("narrow-layers");
+      }
       assert.equal(await title.inputValue(),"Unapplied inspector draft");
       assert.ok(await inspector.locator('details[data-workspace-section=ThemeParams]').evaluate(el=>el.open));
       const after = await native();
@@ -122,6 +149,18 @@ if (!release || !evidence) throw Error("Use node studio/verify-workspace.cjs POR
       await capture(label);
     }
 
+    await size(620,720);
+    await page.getByRole("tab",{name:"Layers",exact:true}).click();
+    await button("Fit").click();
+    await page.waitForFunction(()=>{
+      const canvas=document.querySelector(".de-canvas").getBoundingClientRect();
+      return [...document.querySelectorAll(".react-flow__node")].some(node=>{
+        const bounds=node.getBoundingClientRect(),x=bounds.x+bounds.width/2,y=bounds.y+bounds.height/2;
+        return x>canvas.left&&x<canvas.right&&y>canvas.top&&y<canvas.bottom;
+      });
+    });
+    await capture("narrow-layers-fitted");
+    await page.getByRole("tab",{name:"Properties",exact:true}).click();
     await button("Split").click();
     const divider = page.getByRole("separator",{name:"Resize workspace panes"});
     assert.equal(await divider.getAttribute("aria-orientation"),"horizontal");
@@ -153,11 +192,12 @@ if (!release || !evidence) throw Error("Use node studio/verify-workspace.cjs POR
     assert.equal(preferences.mode,"reference");
     assert.ok(preferences.sections.ThemeParams && preferences.sections.LayoutParams && preferences.sections.metadata);
     assert.ok(preferences.splitHeight > stackedStart && preferences.splitWidth < 35);
+    assert.ok(preferences.propertiesHeight > 34 && preferences.dock === "properties");
 
     await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].webContents.reload());
     await page.waitForFunction(() => document.querySelector("#workspace").dataset.mode === "reference" &&
       document.querySelector('#diagram details[data-workspace-section=ThemeParams]')?.open);
-    assert.equal(await page.getByRole("separator",{name:"Resize properties panel"}).getAttribute("aria-valuenow"),
+    assert.equal(await page.getByRole("separator",{name:"Resize authoring panel"}).getAttribute("aria-valuenow"),
       String(preferences.properties));
     assert.deepEqual(await page.evaluate(()=>window.studio.workspacePreferences()),preferences);
     await page.locator('.tabs button[data-mode="visual"]').click();
@@ -195,7 +235,7 @@ if (!release || !evidence) throw Error("Use node studio/verify-workspace.cjs POR
     assert.equal(exact.precision,1.0000000000000002);
     assert.ok(Object.is(exact.zero,-0));
     assert.deepEqual(errors,[]);
-    console.log(JSON.stringify({folder, hidden:true, standard, expanded, sizes, preferences,
+    console.log(JSON.stringify({folder, hidden:true, scale, standard, expanded, sizes, preferences,
       nativeSaveReopen:true, exact:true, nodes:saved.nodes.length, edges:saved.edges.length},null,2));
   } finally {
     clearTimeout(watchdog);

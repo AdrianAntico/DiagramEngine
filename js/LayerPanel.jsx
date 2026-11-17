@@ -2,10 +2,10 @@ import React, {useState} from 'react';
 import {baseLayer, layersOf} from './desktop-layers';
 import {key} from './model';
 
-export function LayerPanel({document, view, selected, active, setActive, change, select, focus, editable}) {
+export function LayerPanel({document, view, selected, active, setActive, change, select, focus, editable, open=true}) {
  const layers=layersOf(document), layer=layers.find(item=>item.id===active)??layers[0];
  const [name,setName]=useState(''), [limit,setLimit]=useState(40);
- const [problem,setProblem]=useState(''),[open,setOpen]=useState(false);
+ const [problem,setProblem]=useState('');
  const members=collection=>!open?[]:document[collection].filter(item=>(view?.[collection].get(key(item.id))?.layer??baseLayer)===layer.id);
  const nodes=members('nodes'), edges=members('edges');
  const allowed=(collection,item)=>view?.[collection].get(key(item.id))?.editable!==false;
@@ -17,8 +17,7 @@ export function LayerPanel({document, view, selected, active, setActive, change,
   try {change(action,id,value);setProblem('');return true;}
   catch(error){setProblem(error.message.replace(/^DIAGRAMENGINE:\s*/,''));return false;}
  };
- return <details className="de-layer-panel" data-workspace-section="layers" onToggle={event=>setOpen(event.currentTarget.open)}>
-  <summary>Layers <small>{layers.length} · {layer.name}</small></summary>
+ return <section className="de-layer-panel" aria-label="Layer controls">
   {open&&<div className="de-layer-workspace">
    <div>
     <ol className="de-layer-list" aria-label="Layers front to back">
@@ -66,5 +65,5 @@ export function LayerPanel({document, view, selected, active, setActive, change,
    </div>
   </div>}
   {problem&&<p className="de-layer-problem" role="alert">{problem}</p>}
- </details>;
+ </section>;
 }

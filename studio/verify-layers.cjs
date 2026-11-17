@@ -15,16 +15,19 @@ if (!release || !evidence) throw Error("Use node studio/verify-layers.cjs PORTAB
     executablePath: resolve(release, "DiagramEngine Studio.exe"),
     args: ["--studio-background", "--force-device-scale-factor="+scale], cwd:folder, env, timeout:15000,
   });
-  const watchdog = setTimeout(()=>app.process().kill(),65000);
+  const watchdog = setTimeout(()=>app.process().kill(),140000);
   watchdog.unref();
   try {
     const page=await app.firstWindow();
     page.setDefaultTimeout(6500);
-    const errors=[], milestones=[];
+    const errors=[], milestones=[], timing={};
     page.on("pageerror",error=>errors.push(error.message));
     const button=name=>page.getByRole("button",{name,exact:true});
     const canvas=page.locator("#diagram").getByRole("region",{name:"Diagram canvas"});
-    const panel=page.locator(".de-layer-panel"), summary=panel.locator("summary");
+    const panel=page.locator(".de-layer-panel");
+    const dock=name=>page.getByRole("tab",{name,exact:true});
+    const openLayers=()=>dock("Layers").click();
+    const hideDock=()=>button("Hide panel").click();
     const layerButton=name=>panel.getByRole("button",{name,exact:true});
     const flag=(name,kind)=>panel.getByRole("checkbox",{name:name+" "+kind,exact:true});
     const snapshot=()=>page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Inspect());
@@ -66,10 +69,11 @@ if (!release || !evidence) throw Error("Use node studio/verify-layers.cjs PORTAB
     },{project,exported});
 
     await capture("starting-sample");
+    let phaseStart=performance.now();
     await button("File").click();
     await button("New blank project").press("Enter");
     await button("Start from template").waitFor();
-    await page.locator(".de-shape-library summary").click();
+    await dock("Shape library").click();
     const categories=page.getByLabel("Shape category",{exact:true});
     await categories.selectOption("Flowchart");
     await page.getByRole("button",{name:/^Favorite diamond$/i}).click();
@@ -92,9 +96,30 @@ if (!release || !evidence) throw Error("Use node studio/verify-layers.cjs PORTAB
     await create.getByLabel("Connection label",{exact:true}).fill("Approved");
     await create.getByRole("button",{name:"Create connection",exact:true}).click();
     await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().edges.length===1);
+    await button("Create document").dragTo(canvas,{targetPosition:{x:500,y:240}});
+    await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().nodes.length===3);
+    await button("Quick styles").click();
+    await page.getByRole("dialog",{name:"Quick styles"}).getByRole("button",{name:"Decision"}).click();
+    const process=await current();
+    await select([process.nodes[0].id,process.nodes[1].id]);
+    await page.getByText("Align & layers",{exact:true}).click();
+    await button("Align top").click();
+    await page.getByText("Align & layers",{exact:true}).click();
+    await select([process.nodes[0].id,process.nodes[2].id]);
+    await button("Add connection").click();
+    await create.getByLabel("Connection label",{exact:true}).fill("Needs review");
+    await create.getByLabel("Connection routing",{exact:true}).selectOption("orthogonal");
+    await create.getByRole("button",{name:"Create connection",exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().edges.length===2);
+    const completedProcess=await current();
+    assert.equal(completedProcess.nodes[0].NodeParams.y,completedProcess.nodes[1].NodeParams.y);
+    assert.equal(completedProcess.nodes[2].NodeStyleParams.fill,"#78350f");
+    assert.deepEqual(completedProcess.edges.map(edge=>edge.EdgeParams.routing),["curve","orthogonal"]);
+    timing.processMs=Math.round(performance.now()-phaseStart);
+    await button("Fit").click();
     await capture("blank-process");
-    milestones.push("blank process, favorite, drag insertion, label, connector and recent");
-    await page.locator(".de-shape-library summary").click();
+    milestones.push("blank process, three drags, two branches, Quick Styles and alignment");
+    await dock("Shape library").click();
 
     // Prepare a compact architecture with overlapping objects and exact typed inputs.
     // Layer creation, assignment, edits and persistence below exercise Studio controls.
@@ -117,6 +142,8 @@ if (!release || !evidence) throw Error("Use node studio/verify-layers.cjs PORTAB
       ingress.ports=[term("stream","right","output")];
       cache.ports=[term("cache","right","output")];
       store.ports=[term("accept","left","input")];
+      queue.ports=[{...term("orders","left","input"),offset:.25,value_type:"orders"},
+       {...term("telemetry","left","input"),offset:.75}];
       const params={"direction":"directed","routing":"orthogonal","arrowhead":"triangle","arrow_size":8,
         "source_port":"stream","target_port":"accept","z_index":0,"label_offset_x":0,"label_offset_y":0,"waypoints":[]};
       const style={"color":"#155e75","width":2,"dash":"solid","font_size":12,"font_family":null,
@@ -126,7 +153,8 @@ if (!release || !evidence) throw Error("Use node studio/verify-layers.cjs PORTAB
        metadata:{zero:-0,precise:1.0000000000000002}});
     });
     const fixture=await current();
-    await summary.press("Enter");
+    phaseStart=performance.now();
+    await dock("Layers").press("Enter");
     await addLayer("Services");
     await select(["data","store"]);
     await layerButton("Move selection here").press("Enter");
@@ -143,7 +171,7 @@ if (!release || !evidence) throw Error("Use node studio/verify-layers.cjs PORTAB
     await layerButton("Layer forward").press("Enter");
 
     // Fit with a physical UI action before probing which overlapping object receives pointer input.
-    await summary.click();
+    await hideDock();
     await button("Fit").click();
     const hit=async()=>page.evaluate(()=>{
       const nodes=[...document.querySelectorAll('.react-flow__node')];
@@ -158,14 +186,38 @@ if (!release || !evidence) throw Error("Use node studio/verify-layers.cjs PORTAB
       return bounds&&document.elementFromPoint(bounds.x+bounds.width/2,bounds.y+bounds.height/2)?.closest('.react-flow__node')?.textContent.includes("Cache");
     });
     assert.match(await hit(),/Cache/);
-    await summary.click();
+    const handle=name=>canvas.locator('.react-flow__handle[data-handleid="p-'+name+'"]');
+    const gesture=async(from,to)=>{
+     await from.waitFor();await to.waitFor();
+     const a=await from.boundingBox(),b=await to.boundingBox();
+     await page.mouse.move(a.x+a.width/2,a.y+a.height/2);await page.mouse.down();
+     await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:9});await page.mouse.up();
+    };
+    await gesture(handle("cache"),handle("orders"));
+    await page.locator(".de-status").getByText(/incompatible|must match|compatible visible port|types/i).waitFor();
+    assert.equal((await current()).edges.length,1);
+    await gesture(handle("cache"),handle("telemetry"));
+    await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().edges.length===2);
+    const created=(await current()).edges[1];
+    assert.equal(created.source,"1");
+    assert.equal(created.EdgeParams.target_port,"telemetry");
+    await select([], [created.id]);
+    await gesture(canvas.locator(".react-flow__edge.selected .react-flow__edgeupdater-target"),handle("accept"));
+    await page.waitForFunction(id=>document.querySelector("#diagram").diagramEngine.Save().edges.some(e=>e.id===id&&e.target==="store"),created.id);
+    assert.equal((await current()).edges[1].EdgeParams.target_port,"accept");
+    await undo();
+    await page.waitForFunction(id=>document.querySelector("#diagram").diagramEngine.Save().edges.some(e=>e.id===id&&e.target==="queue"),created.id);
+    await undo();
+    await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().edges.length===1);
+    await select(["1"]);
+    await openLayers();
     await flag("Cache","locked").press("Space");
     assert.deepEqual((await snapshot()).selection.nodes,[]);
-    await summary.click();
+    await hideDock();
     assert.match(await hit(),/Ingress/); // locked overlay remains visible and passes pointer input through
     await page.locator(".react-flow__node").filter({hasText:"Ingress"}).click();
     assert.deepEqual((await snapshot()).selection.nodes,[1]);
-    await summary.click();
+    await openLayers();
 
     await flag("Services","visible").press("Space");
     await page.locator(".react-flow__node").filter({hasText:"Archive"}).waitFor({state:"detached"});
@@ -198,12 +250,15 @@ if (!release || !evidence) throw Error("Use node studio/verify-layers.cjs PORTAB
     await layerButton("Rename").click();
     await awaitState("name","Telemetry links");
     await layerButton("Select layer objects").click();
+    await dock("Properties").click();
     await page.locator(".de-inspector").getByText("Connection properties",{exact:true}).waitFor();
     await button("Edit label").click();
     await page.getByLabel("Direct label",{exact:true}).fill("Telemetry stream");
     await button("Save label").press("Enter");
     await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().edges[0].label==="Telemetry stream");
-    milestones.push("native cross-layer connector, order, lock, visibility, edit, undo and redo");
+    timing.architectureMs=Math.round(performance.now()-phaseStart);
+    milestones.push("native cross-layer create and reconnect, refused incompatible port, order, lock, visibility and undo");
+    await openLayers();
     await capture("layers-wide");
 
     await size(620,720);
@@ -217,6 +272,7 @@ if (!release || !evidence) throw Error("Use node studio/verify-layers.cjs PORTAB
     await awaitState("name","Cache");
     assert.ok((await current()).nodes.find(item=>item.id==="1").metadata.diagramStudioLayer);
     await flag("Cache","visible").uncheck();
+    phaseStart=performance.now();
     await button("Save project").click();
     await page.waitForFunction(()=>document.querySelector("#project-save-state").textContent==="Saved");
     const saved=await current();
@@ -225,10 +281,34 @@ if (!release || !evidence) throw Error("Use node studio/verify-layers.cjs PORTAB
     await page.waitForFunction(()=>window.layersReopened);
     assert.deepEqual(await current(),saved);
     assert.ok(await page.evaluate(()=>window.layerEditor===document.querySelector("#diagram").diagramEngine));
+    timing.saveReopenMs=Math.round(performance.now()-phaseStart);
+    phaseStart=performance.now();
+    await dock("Find").click();
+    await page.getByRole("searchbox",{name:"Find diagram content"}).fill("Telemetry stream");
+    await button("Telemetry stream").click();
+    assert.deepEqual((await snapshot()).selection.edges,["stream-link"]);
+    await dock("Properties").click();
+    const inspector=page.getByRole("complementary",{name:"Diagram inspector"});
+    await inspector.getByLabel("Label",{exact:true}).fill("Telemetry publication");
+    await button("Apply properties").click();
+    await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().edges[0].label==="Telemetry publication");
+    const revised=await current();
+    assert.deepEqual(revised.nodes,saved.nodes);
+    assert.deepEqual(revised.edges[0],{...saved.edges[0],label:"Telemetry publication"});
+    await button("Save project").click();
+    await page.waitForFunction(()=>document.querySelector("#project-save-state").textContent==="Saved");
+    timing.revisionMs=Math.round(performance.now()-phaseStart);
+    const exportedState=await current();
+    phaseStart=performance.now();
     await button("Export diagram").click();
     await page.waitForFunction(()=>document.querySelector("#status").textContent==="Diagram exported.");
     const value=JSON.parse(await readFile(exported,"utf8"));
-    assert.deepEqual(value,saved);
+    assert.deepEqual(value,exportedState);
+    timing.exportMs=Math.round(performance.now()-phaseStart);
+    const svg=await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Export("svg"));
+    assert.match(svg,/Telemetry publication/);
+    assert.match(svg,/Archive/);
+    await writeFile(join(folder,"architecture.svg"),svg,"utf8");
     assert.deepEqual(value.edges[0].EdgeParams,fixture.edges[0].EdgeParams);
     assert.equal(value.edges[0].source,1);
     assert.equal(value.edges[0].target,"store");
@@ -239,7 +319,7 @@ if (!release || !evidence) throw Error("Use node studio/verify-layers.cjs PORTAB
     await button("File").click();
     await button("New from sample").press("Enter");
     await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().metadata.template==="approval");
-    if (!await categories.isVisible()) await page.locator(".de-shape-library summary").click();
+    if (!await categories.isVisible()) await dock("Shape library").click();
     await categories.selectOption("Recommended");
     await button("Create diamond").waitFor();
     assert.equal(await button("Create cloud").count(),0);
@@ -247,13 +327,13 @@ if (!release || !evidence) throw Error("Use node studio/verify-layers.cjs PORTAB
     await button("Create diamond").waitFor();
     await page.reload();
     await page.waitForFunction(()=>document.querySelector("#diagram .de-desktop-workspace"));
-    if (!await categories.isVisible()) await page.locator(".de-shape-library summary").click();
+    if (!await categories.isVisible()) await dock("Shape library").click();
     await categories.selectOption("Favorites");
     await button("Create diamond").waitFor();
     milestones.push("template recommendations and profile favorites after reload");
     assert.deepEqual(errors,[]);
     assert.ok(await hidden());
-    console.log(JSON.stringify({folder,hidden:true,scale,widths:[1380,620],milestones},null,2));
+    console.log(JSON.stringify({folder,hidden:true,scale,widths:[1380,620],timing,milestones},null,2));
   } finally {
     clearTimeout(watchdog);
     await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows())window.destroy();}).catch(()=>{});

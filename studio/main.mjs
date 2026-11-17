@@ -10,6 +10,7 @@ import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs
 import {readReference} from "./references.mjs";
 import {buildProject, requireBuildSource, exportPowerPoint} from "./runner.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
+import {schema,validate} from "../js/model.js";
 
 const directory = dirname(fileURLToPath(import.meta.url));
 let window, file, current, subscription, timer, ready = false, changed = false, closing = false;
@@ -260,6 +261,16 @@ app.whenReady().then(async () => {
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
   for (const [name, callback] of Object.entries(actions)) request(name, callback);
   request("state", response);
+  request("saveComponent", async raw => {
+    if (typeof raw !== "string" || raw.length > schema.limits.native_json_units) throw Error("Invalid component payload.");
+    const diagram = validate(parseData(raw));
+    const filename = diagram.title.replace(/[^\p{L}\p{N}. _()-]/gu, "-").replace(/^[. ]+|[. ]+$/g, "").slice(0, 90) || "component";
+    const target = await dialog.showSaveDialog(window, {title:"Save reusable component", defaultPath:filename + ".diagram.json",
+      filters:[{name:"Native diagram component", extensions:["json"]}]});
+    if (target.canceled || !target.filePath) return false;
+    await atomicFile(target.filePath, stringifyData(diagram,2));
+    return true;
+  });
   request("workspacePreferences", async () => workspacePreferences(
     await readFile(layoutPath(), "utf8").then(JSON.parse).catch(() => null)));
   request("saveWorkspacePreferences", async value => {

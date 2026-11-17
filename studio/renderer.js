@@ -400,6 +400,9 @@ window.studio.onSaved(saved => {
   showRecent(saved.recent);
   status("Ready");
 });
+mount.addEventListener("diagramengine:save-component", ({detail}) => {
+  detail.respond(window.studio.saveComponent(detail.raw));
+});
 window.studio.onProject(state => receive(state).catch(diagnostic));
 window.studio.onConflict(diagnostic);
 Promise.all([window.studio.workspacePreferences(), window.studio.state()]).then(([initial, state]) => {

@@ -18,17 +18,17 @@ PowerPoint editable objects and fidelity are documented in the [PowerPoint guide
 
 ## Arrange the workspace
 
-Diagram uses the available window height. Properties sits beside the canvas
-when there is room and follows it in the same scrollable workspace when narrow.
-The native toolbar wraps. Open **Shape library** for searchable, draggable
-shapes, or use the shape selector next to **Add node**.
+The authoring dock keeps **Layers**, **Shape library**, **Find**, and **Properties**
+beside the canvas in wide windows and below it in narrow ones. Use **Hide panel**
+for more drawing room. Find accepts labels, typed IDs, and layer names. Select
+a result to focus it, then open Properties to edit it.
 
-Drag the Properties divider or use **Left** and **Right** with the divider
-focused. Split and Compare have separate side-by-side and stacked proportions.
-Use **Up** and **Down** on the divider when the panes stack. **Shift** makes
-larger adjustments. Studio remembers mode, proportions and open sections in
-your user profile. A layout change preserves the mounted editor, diagram
-revision, zoom, pan, selection and unapplied inspector fields.
+Drag the dock divider or use **Left** and **Right** with the divider focused.
+Use **Up** and **Down** when the dock is below the canvas. **Shift** makes
+larger adjustments. Studio remembers the active panel, the separate dock
+proportions, Split and Compare sizes, and open Properties sections in your
+profile. Switching dock panels keeps the viewport, selection, and applicable
+Properties draft. See the [professional workspace checks](PROFESSIONAL-WORKSPACE.md).
 
 ## Reconstruct from a reference
 

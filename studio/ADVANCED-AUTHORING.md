@@ -2,7 +2,7 @@
 
 ## Organize the canvas
 
-Open **Layers** to name a layer, show or hide it, lock it, inspect its objects, or change its position in the stack. The list runs front to back. **Base** is the permanent back layer. Deleting a named layer moves its objects to Base. It never deletes diagram content. Use **Undo project edit** to restore the layer and its memberships.
+Select **Layers** in the authoring dock to name a layer, show or hide it, lock it, inspect its objects, or change its position in the stack. The list runs front to back. **Base** is the permanent back layer. Deleting a named layer moves its objects to Base. It never deletes diagram content. Use **Undo project edit** to restore the layer and its memberships.
 
 Choose a visible, unlocked layer before adding shapes or creating connections. To organize existing objects, select them on the canvas, choose the destination layer, and use **Move selection here**. **Select layer objects** selects its editable members and opens the matching Properties view. An object's **Bring to front** and **Send to back** operations work within its layer.
 
@@ -16,7 +16,7 @@ Visibility and order are **Studio authoring-canvas** settings. Native JSON, gene
 
 Open **Shape library** and use the category selector to find flowchart, architecture, process, or technical-drawing shapes. Templates recommend the shapes and typed symbols they actually use. Search searches all shapes. Click a preview to insert at the current view or drag it to a precise position. The star saves a favorite to this Studio profile. **Recently used** retains up to eight successful insertions for this editor session. For complete editable groups with connections, use **Components**.
 
-Layers and the Shape library retain their open or closed state through the existing workspace preferences. The canvas, resizable Properties pane, and split layouts retain their existing behavior. At narrow widths, the expanded Layers panel has its own scroll region. Collapse it to recover more canvas space.
+The authoring dock shares one resizable region across Layers, Shape library, Find, and Properties. It remembers the active tab and separate side and bottom sizes. Use **Hide panel** to give the canvas the full workspace.
 
 ## Native state
 

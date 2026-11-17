@@ -609,28 +609,32 @@ const IncidentConnections=memo(function IncidentConnections({node,edges,nodes,re
  </details>;
 });
 
-const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,reader}){
- const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[page,setPage]=useState(0);
+const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,reader,docked=false,shown=true,layers,selection}){
+ const [expanded,setExpanded]=useState(false),[query,setQuery]=useState(''),[page,setPage]=useState(0);
+ const open=docked?shown:expanded;
+ const names=useMemo(()=>docked&&open?new Map(layersOf(doc).map(layer=>[layer.id,layer.name])):null,[docked,open,doc.metadata]);
+ const location=(kind,id)=>names?.get(layers?.[kind+'s'].get(key(id))?.layer??baseLayer);
  const items=useMemo(()=>open?[...doc.nodes.map(value=>({kind:'node',value})),...doc.edges.map(value=>({kind:'edge',value}))]:[],[open,doc.nodes,doc.edges]);
  const nodes=useMemo(()=>open?new Map(doc.nodes.map(value=>[key(value.id),value])):null,[open,doc.nodes]);
  const matches=useMemo(()=>{
   const text=query.trim().toLowerCase();
-  return text?items.filter(({kind,value})=>(value.label+' '+kind+' '+typeof value.id+' '+String(value.id)).toLowerCase().includes(text)):items;
- },[items,query]);
+  return text?items.filter(({kind,value})=>(value.label+' '+kind+' '+typeof value.id+' '+String(value.id)+' '+(location(kind,value.id)??'')).toLowerCase().includes(text)):items;
+ },[items,query,names,layers]);
  const pages=Math.max(1,Math.ceil(matches.length/50)),current=Math.min(page,pages-1);
  const visible=matches.slice(current*50,(current+1)*50);
- return <details className="de-reader-content" onToggle={event=>{if(event.target===event.currentTarget)setOpen(event.currentTarget.open);}}>
-  <summary>{reader?'Explore diagram content':'Find in diagram'} - {doc.nodes.length} nodes, {doc.edges.length} connections</summary>
-  {open&&<div className="de-explorer-body">
-   <label>Find by label or typed identity<input type="search" aria-label="Find diagram content" placeholder="Label, node, edge, number 1, string 1" value={query} onChange={event=>{setQuery(event.target.value);setPage(0);}}/></label>
+ const content=open&&<div className="de-explorer-body">
+   <label>{docked?"Find by label, typed identity, or layer":"Find by label or typed identity"}<input type="search" aria-label="Find diagram content" placeholder={docked?"Label, typed ID, or layer":"Label, node, edge, number 1, string 1"} value={query} onChange={event=>{setQuery(event.target.value);setPage(0);}}/></label>
    <div className="de-explorer-paging">
     <span aria-live="polite">{matches.length?current*50+1:0}-{Math.min((current+1)*50,matches.length)} of {matches.length} matches</span>
     <button disabled={!current} onClick={()=>setPage(current-1)}>Previous results</button>
     <button disabled={current>=pages-1} onClick={()=>setPage(current+1)}>Next results</button>
    </div>
    <div className="de-reader-list">{visible.map(({kind,value})=><article key={kind+key(value.id)}>
-    <button title="Select and focus this object" onClick={event=>reveal(kind,value.id,event.currentTarget)}>{value.label||String(value.id)}</button>
-    <small>{kind} / {typeof value.id} {String(value.id)}</small>
+    <button title="Select and focus this object"
+     disabled={docked&&layers?.[kind+'s'].get(key(value.id))?.editable===false}
+     aria-current={docked&&selection?.[kind+'s'].includes(value.id)?'true':undefined}
+     onClick={event=>reveal(kind,value.id,event.currentTarget)}>{value.label||String(value.id)}</button>
+    <small>{kind} / {typeof value.id} {String(value.id)}{location(kind,value.id)&&' · '+location(kind,value.id)}</small>
     {kind==='edge'&&<div className="de-explorer-endpoints">{['source','target'].map(role=>{
      const id=value[role],label=nodes.get(key(id)).label,typed=typeof id+' '+String(id);
      const endpoint=role==='source'?'Source':'Target';
@@ -641,7 +645,11 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,reader}){
     {kind==='node'&&<IncidentConnections node={value} edges={doc.edges} nodes={nodes} reveal={reveal}/>}
     <SuppliedProperties value={value} edge={kind==='edge'}/>
    </article>)}</div>
-  </div>}
+  </div>;
+ if(docked)return <section className="de-docked-explorer" aria-label="Find objects">{content}</section>;
+ return <details className="de-reader-content" onToggle={event=>{if(event.target===event.currentTarget)setExpanded(event.currentTarget.open);}}>
+  <summary>{reader?'Explore diagram content':'Find in diagram'} - {doc.nodes.length} nodes, {doc.edges.length} connections</summary>
+  {content}
  </details>;
 });
 
@@ -816,7 +824,8 @@ function ComponentLibrary({editable,insert}){
  </section>;
 }
 
-function App({store,api,scope,desktopWorkspace=false}){const state=useSyncExternalStore(store.subscribe,store.snapshot),d=state.doc,reader=state.mode==='reader',t=theme(d),[active,setActive]=useState({kind:'diagram',key:''}),[shape,setShape]=useState('roundrect'),[preview,setPreview]=useState(null),[visioDraft,setVisioDraft]=useState(null),[format,setFormat]=useState('python'),[codeMode,setCodeMode]=useState('concise'),[editing,setEditing]=useState(null),[connecting,setConnecting]=useState(null),[contextMenu,setContextMenu]=useState(null),[guides,setGuides]=useState([]),[componentName,setComponentName]=useState(""),componentFile=useRef(null),componentPoint=useRef(null),componentDialog=useRef(null),componentTrigger=useRef(null),templateDialog=useRef(null),templateTrigger=useRef(null),templateRevision=useRef(null),gesture=useRef(null),captionCleanup=useRef(null),captionClick=useRef(null),captionFocus=useRef(null),viewportGesture=useRef(null),file=useRef(),arrangeControl=useRef(null),dataCache=useRef(new Map()),nodeCache=useRef(new Map()),edgeCache=useRef(new Map()),edgeList=useRef([]),routeCache=useRef(),portCache=useRef(),reconnecting=useRef(null),themeCache=useRef();if(!themeCache.current||themeCache.current.source!==d.ThemeParams)themeCache.current={source:d.ThemeParams,value:t};const stableTheme=themeCache.current.value;
+const dockTabs=[['layers','Layers'],['shapes','Shape library'],['find','Find'],['properties','Properties']];
+function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const state=useSyncExternalStore(store.subscribe,store.snapshot),d=state.doc,reader=state.mode==='reader',t=theme(d),[active,setActive]=useState({kind:'diagram',key:''}),[shape,setShape]=useState('roundrect'),[preview,setPreview]=useState(null),[visioDraft,setVisioDraft]=useState(null),[format,setFormat]=useState('python'),[codeMode,setCodeMode]=useState('concise'),[editing,setEditing]=useState(null),[connecting,setConnecting]=useState(null),[contextMenu,setContextMenu]=useState(null),[guides,setGuides]=useState([]),[componentName,setComponentName]=useState(""),componentFile=useRef(null),componentPoint=useRef(null),componentDialog=useRef(null),componentTrigger=useRef(null),templateDialog=useRef(null),templateTrigger=useRef(null),templateRevision=useRef(null),gesture=useRef(null),captionCleanup=useRef(null),captionClick=useRef(null),captionFocus=useRef(null),viewportGesture=useRef(null),file=useRef(),arrangeControl=useRef(null),dataCache=useRef(new Map()),nodeCache=useRef(new Map()),edgeCache=useRef(new Map()),edgeList=useRef([]),routeCache=useRef(),portCache=useRef(),reconnecting=useRef(null),themeCache=useRef();if(!themeCache.current||themeCache.current.source!==d.ThemeParams)themeCache.current={source:d.ThemeParams,value:t};const stableTheme=themeCache.current.value;
 
  const [activeLayer,setActiveLayer]=useState(baseLayer),[recentShapes,setRecentShapes]=useState([]);
  useEffect(()=>{setActiveLayer(baseLayer);},[state.openVersion]);
@@ -824,7 +833,7 @@ function App({store,api,scope,desktopWorkspace=false}){const state=useSyncExtern
  const layerSequence=desktopWorkspace?layersOf(d):null;
  const currentLayer=layerSequence?.find(layer=>layer.id===activeLayer)??layerSequence?.[0];
  const insertionLayer=currentLayer?.visible&&!currentLayer?.locked?currentLayer:null;
- const [sample,setSample]=useState(null),[styleDialog,setStyleDialog]=useState(null);
+ const [sample,setSample]=useState(null),[styleDialog,setStyleDialog]=useState(null),[componentSaving,setComponentSaving]=useState(false);
  const run=fn=>{try{const result=fn();if(result?.catch)result.catch(e=>store.say(e.message));}catch(e){store.say(e.message);}};
 
  // Explicit Fit includes manually displaced captions; ordinary updates never relayout.
@@ -1056,19 +1065,40 @@ function App({store,api,scope,desktopWorkspace=false}){const state=useSyncExtern
  useEffect(()=>{if(reader){gesture.current=null;setContextMenu(null);setEditing(null);setConnecting(null);setPreview(null);setVisioDraft(null);setGuides([]);captionCleanup.current?.();captionClick.current=null;}},[reader]);
 
  const [canvasSize,setCanvasSize]=useState(null),[inspectorOpen,setInspectorOpen]=useState(desktopWorkspace);
+ const [dock,setDock]=useState(()=>desktopRoot?.dataset.studioPanel??'properties');
+ const chooseDock=value=>{
+  setDock(value);
+  desktopRoot?.dispatchEvent(new CustomEvent('diagramengine:workspace-panel',{detail:value}));
+ };
  const [showAllConnections,setShowAllConnections]=useState(false);
  const compact=canvasSize!==null&&canvasSize.workspaceWidth<600;
- const inspectorVisible=!reader&&(desktopWorkspace?inspectorOpen:d.EditorParams.inspector&&(!compact||inspectorOpen));
+ const bottomDock=canvasSize!==null&&canvasSize.workspaceWidth<740;
+ const panels=dockTabs.filter(([key])=>key!=='shapes'||d.EditorParams.palette);
+ const shownDock=dock==='shapes'&&!d.EditorParams.palette?'properties':dock;
+ const inspectorVisible=!reader&&(desktopWorkspace?shownDock!=='closed':d.EditorParams.inspector&&(!compact||inspectorOpen));
+ const dockKeyDown=event=>{
+  const keys=panels.map(([key])=>key),index=keys.indexOf(event.target.dataset.dockTab);
+  if(index<0)return;
+  let target;
+  if(event.key==='ArrowRight')target=keys[(index+1)%keys.length];
+  else if(event.key==='ArrowLeft')target=keys[(index+keys.length-1)%keys.length];
+  else if(event.key==='Home')target=keys[0];
+  else if(event.key==='End')target=keys.at(-1);
+  else return;
+  event.preventDefault();event.stopPropagation();chooseDock(target);
+  event.currentTarget.querySelector('[data-dock-tab="'+target+'"]')?.focus();
+ };
  const currentActive=canvasLayers?.[active.kind+'s']?.get(active.key)?.editable===false?{kind:'diagram',key:''}:active;
  const selectLayerObjects=(nodes,edges)=>{
   store.select(nodes,edges);
   const count=nodes.length+edges.length;
   setActive(count>1?{kind:'selection',key:''}:count===1?
    {kind:nodes.length?'node':'edge',key:key(nodes[0]??edges[0])}:{kind:'diagram',key:''});
-  if(count)setInspectorOpen(true);
+  if(count&&!desktopWorkspace)setInspectorOpen(true);
  };
  const showDiagramProperties=()=>{
   setActive({kind:'diagram',key:''});
+  if(desktopWorkspace){chooseDock('properties');return;}
   setInspectorOpen(true);
   const document=store.get();
   if(!document.EditorParams.inspector)
@@ -1258,10 +1288,20 @@ function App({store,api,scope,desktopWorkspace=false}){const state=useSyncExtern
 
  const pasteSelection=async()=>{try{let fragment=null;try{if(navigator.clipboard?.readText){const raw=await navigator.clipboard.readText();if(raw){const value=parseData(raw);if(value.format!=='DiagramEngineClipboard')fail('Clipboard is not a DiagramEngine fragment');fragment=value.document;}}}catch(e){if(e.message?.startsWith('DIAGRAMENGINE:'))throw e;}api.Paste(fragment);setActive({kind:'diagram',key:''});}catch(e){store.say(e.message);}};
 
- const saveComponent=()=>run(()=>{
+ const saveComponent=()=>run(async()=>{
   const fragment=copyFragment(store.get(),selectedNodes,componentName);
   const filename=fragment.title.replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/[. ]+$/,'')||'component';
-  download(filename+'.diagram.json',stringifyData(fragment,2),'application/json');
+  const raw=stringifyData(fragment,2);
+  if(desktopRoot){
+   let pending;
+   desktopRoot.dispatchEvent(new CustomEvent('diagramengine:save-component',{detail:{
+    raw, respond:result=>{pending=result;}
+   }}));
+   if(!pending)fail('The desktop host cannot save this component');
+   setComponentSaving(true);
+   try{if(!await pending)return;}
+   finally{setComponentSaving(false);}
+  }else download(filename+'.diagram.json',raw,'application/json');
   componentDialog.current?.close();
   store.say('Saved component '+fragment.title+' with '+fragment.nodes.length+' nodes');
  });
@@ -1366,6 +1406,13 @@ function App({store,api,scope,desktopWorkspace=false}){const state=useSyncExtern
   });
  };
  const connectionNodes=canvasLayers?d.nodes.filter(n=>canvasLayers.nodes.get(key(n.id))?.editable):d.nodes;
+ const reportConnectionEnd=(final,edgeId=null)=>{
+  if(!desktopWorkspace||final.isValid===true||!final.fromHandle||!final.toHandle)return;
+  const from=final.fromHandle,to=final.toHandle;
+  const [source,target]=from.type==='target'?[to,from]:[from,to];
+  const validation=connectionError({source:source.nodeId,target:target.nodeId,sourceHandle:source.id,targetHandle:target.id},edgeId);
+  store.say(validation||'Drop on a compatible visible port');
+ };
  const beginConnection=()=>{
   if(!connectionNodes.length)return;
   if(desktopWorkspace&&!insertionLayer){store.say('Choose a visible, unlocked layer before adding connections');return;}
@@ -1684,14 +1731,19 @@ function App({store,api,scope,desktopWorkspace=false}){const state=useSyncExtern
  const named=(label,disabled=false,extra)=>({"aria-label":label,"aria-disabled":Boolean(disabled),disabled:Boolean(disabled),...(extra||{})});
  return <div className={"de-app"+(reader?" de-reader":"")+(desktopWorkspace?" de-desktop-workspace":"")} data-mode={state.mode} data-theme={d.ThemeParams.mode} data-canvas-state={canvasReady?"complete":"preparing"} data-route-state={preparingRoutes?"preparing":routingSource!==d?"preview":"settled"} style={{'--de-bg':t.background,'--de-ink':t.foreground,'--de-muted':t.muted,'--de-accent':t.accent,'--de-node':t.node,'--de-line':t.grid,'--de-selection':t.selection,fontFamily:t.font,height:d.EditorParams.height}} onPointerDownCapture={e=>{captionFocus.current=null;if(!e.target.closest('.de-context-menu'))setContextMenu(null);}} onFocusCapture={e=>{if(!e.target.hasAttribute('data-edge-caption'))captionFocus.current=null;}} onKeyDown={e=>{if(e.target.closest('input,textarea,select,[contenteditable]'))return;if(['Enter',' '].includes(e.key)&&e.target.closest('button,a[href],summary'))return;const command=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();if(editable&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))){keyboardContext(e);return;}if(command&&k==='c'&&selectedNodes.length){e.preventDefault();copySelection();}else if(command&&k==='v'&&editable){e.preventDefault();pasteSelection();}else if(command&&k==='x'&&editable&&selectedNodes.length){e.preventDefault();copySelection();run(()=>store.commit(remove(store.get(),selectedNodes),'cut'));}else if(command&&k==='d'&&editable&&selectedNodes.length){e.preventDefault();run(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'));}else if(command&&k==='g'&&editable){e.preventDefault();run(()=>e.shiftKey?store.commit(ungroup(store.get(),selectedNodes),'ungroup'):store.commit(group(store.get(),selectedNodes,uuid('group')),'group'));}else if(command&&k==='a'&&d.InteractionParams.selection){e.preventDefault();store.select(d.nodes.filter(n=>n.NodeParams.parent===null).map(n=>n.id));}else if(command&&k==='z'&&editable){e.preventDefault();run(()=>store.history(e.shiftKey?'redo':'undo'));}else if((e.key==='Delete'||e.key==='Backspace')&&editable){e.preventDefault();run(()=>store.commit(remove(store.get(),selectedNodes,selectedEdges),'delete'));}else if(e.key==='Escape'){store.select();setEditing(null);setConnecting(null);}else if(e.key==='Enter'&&editable){e.preventDefault();if(selectedNodes.length===1)labelEdit('node',selectedNodes[0]);else if(selectedEdges.length===1)labelEdit('edge',selectedEdges[0]);}else if(!command&&k==='f'){e.preventDefault();run(()=>selectedNodes.length||selectedEdges.length?fitContent(selectedNodes,selectedEdges):fitContent());}else if(e.key==='Home'){e.preventDefault();fitContent();}}}>
 
- <header className="de-header"><div><span className="de-eyebrow">{reader?"DIAGRAMENGINE / EXPLORE":"DIAGRAMENGINE / VISUAL AUTHORING"}</span><h2>{d.title}</h2></div><div><button {...named("Focus selection",!selectedNodes.length&&!selectedEdges.length,{title:"Focus selected nodes or connections (F); Home fits the whole diagram"})} onClick={()=>run(()=>fitContent(selectedNodes,selectedEdges))}>Focus selection</button>{<button {...named("Print / PDF")} onClick={()=>run(()=>printPreview(store.get()))}>Print / PDF</button>}{reader?<><button {...named("Fit")} onClick={()=>run(fitContent)}>Fit</button><button {...named("Home")} onClick={()=>run(()=>api.Home())}>Home</button></>:<><button {...named("Undo",!editable||!state.undo)} onClick={()=>run(()=>store.history('undo'))}>Undo</button><button {...named("Redo",!editable||!state.redo)} onClick={()=>run(()=>store.history('redo'))}>Redo</button><button {...named("Properties",false,{"aria-expanded":inspectorVisible,"aria-pressed":inspectorVisible,title:"Show or hide diagram properties"})} onClick={()=>{if(desktopWorkspace){setInspectorOpen(!inspectorVisible);return;}if(compact){if(!store.get().EditorParams.inspector)run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector'));setInspectorOpen(!inspectorVisible);}else run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:!store.get().EditorParams.inspector}},'inspector'));}}>Properties</button><button {...named("Save")} onClick={()=>run(()=>exportFile('json'))}>Save</button><button {...named("Open")} onClick={()=>file.current.click()}>Open</button></>}</div></header>
+ <header className="de-header"><div><span className="de-eyebrow">{reader?"DIAGRAMENGINE / EXPLORE":"DIAGRAMENGINE / VISUAL AUTHORING"}</span><h2>{d.title}</h2></div><div><button {...named("Focus selection",!selectedNodes.length&&!selectedEdges.length,{title:"Focus selected nodes or connections (F); Home fits the whole diagram"})} onClick={()=>run(()=>fitContent(selectedNodes,selectedEdges))}>Focus selection</button>{<button {...named("Print / PDF")} onClick={()=>run(()=>printPreview(store.get()))}>Print / PDF</button>}{reader?<><button {...named("Fit")} onClick={()=>run(fitContent)}>Fit</button><button {...named("Home")} onClick={()=>run(()=>api.Home())}>Home</button></>:<><button {...named("Undo",!editable||!state.undo)} onClick={()=>run(()=>store.history('undo'))}>Undo</button><button {...named("Redo",!editable||!state.redo)} onClick={()=>run(()=>store.history('redo'))}>Redo</button>{!desktopWorkspace&&<button {...named("Properties",false,{"aria-expanded":inspectorVisible,"aria-pressed":inspectorVisible,title:"Show or hide diagram properties"})} onClick={()=>{if(compact){if(!store.get().EditorParams.inspector)run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector'));setInspectorOpen(!inspectorVisible);}else run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:!store.get().EditorParams.inspector}},'inspector'));}}>Properties</button>}<button {...named("Save")} onClick={()=>run(()=>exportFile('json'))}>Save</button><button {...named("Open")} onClick={()=>file.current.click()}>Open</button></>}</div></header>
 
- {desktopWorkspace&&!reader&&<div className="de-authoring-panels">
-  <LayerPanel document={d} view={canvasLayers} selected={state.selection}
-   active={activeLayer} setActive={setActiveLayer} change={store.changeLayer} select={selectLayerObjects} focus={reveal} editable={editable}/>
-  {d.EditorParams.palette&&<details className="de-shape-library" data-workspace-section="shape-library"><summary>Shape library</summary>
-   <ShapePalette editable={editable&&!!insertionLayer} createNode={createNode} desktop template={d.metadata.template} recent={recentShapes}/>
-  </details>}
+ {desktopWorkspace&&!reader&&<div className="de-dock-controls">
+  <div role="tablist" aria-label="Authoring panels" onKeyDown={dockKeyDown}>
+   {panels.map(([key,label])=><button type="button" role="tab" key={key} data-dock-tab={key}
+    id={scope+'-tab-'+key} aria-controls={scope+'-pane-'+key} aria-selected={shownDock===key}
+    tabIndex={shownDock===key||shownDock==='closed'&&key===panels[0][0]?0:-1}
+    onClick={()=>chooseDock(key)}>{label}</button>)}
+  </div>
+  {inspectorVisible&&<button type="button" className="de-close-dock" onClick={event=>{
+   const button=event.currentTarget.parentElement.querySelector('[data-dock-tab="'+panels[0][0]+'"]');
+   chooseDock('closed');button?.focus();
+  }}>Hide panel</button>}
  </div>}
  {!desktopWorkspace&&!reader&&d.EditorParams.palette&&<ShapePalette editable={editable} createNode={createNode}/>}
 
@@ -1700,7 +1752,7 @@ function App({store,api,scope,desktopWorkspace=false}){const state=useSyncExtern
  <button ref={connectionTrigger} {...named("Add connection",!editable||!d.InteractionParams.connectable||connectionNodes.length<1||desktopWorkspace&&!insertionLayer,{title:"Choose source and target, or drag a connection handle"})} onClick={beginConnection}>Add connection</button>
 
  <button {...named("Copy",!selectedNodes.length)} onClick={copySelection}>Copy</button><button {...named("Paste",!editable)} onClick={pasteSelection}>Paste</button>
- <button ref={componentTrigger} {...named("Components")} onClick={()=>componentDialog.current?.showModal()}>Components</button>
+ {(!desktopWorkspace||!d.EditorParams.palette)&&<button ref={componentTrigger} {...named("Components")} onClick={()=>componentDialog.current?.showModal()}>Components</button>}
 
  <button {...named("Duplicate",!editable||!selectedNodes.length)} onClick={()=>run(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'))}>Duplicate</button><button {...named("Group",!editable||!selectedNodes.length)} onClick={()=>run(()=>{const id=uuid('group');store.commit(group(store.get(),selectedNodes,id),'group');store.select([id]);setActive({kind:'node',key:key(id)});})}>Group</button><button {...named("Ungroup",!editable||!selectedNodes.some(id=>d.nodes.find(n=>key(n.id)===key(id))?.NodeParams.shape==='group'))} onClick={()=>run(()=>store.commit(ungroup(store.get(),selectedNodes),'ungroup'))}>Ungroup</button>
 
@@ -1741,7 +1793,7 @@ function App({store,api,scope,desktopWorkspace=false}){const state=useSyncExtern
  </select><button {...named("Move section here",selectedNodes.length!==1||selectedEdges.length!==0||
   !d.nodes.some(n=>n.id===selectedNodes[0]&&n.NodeParams.shape==='group'))} onClick={()=>run(()=>finishSectionTransfer(selectedNodes[0]))}>Move section here</button></>}
  <button {...named("Cancel move")} onClick={()=>{setTransfer(null);api._canvas.focus();}}>Cancel move</button></div>}
- {!reader&&<div className="de-context" aria-label="Selection styling">{selectedNodes.length+selectedEdges.length===0?<span className="de-selection-hint">Select objects to edit together. Shift-click adds to selection.</span>:<><strong>{selectedNodes.length} nodes / {selectedEdges.length} connections</strong>{selectedNodes.length+selectedEdges.length>1&&<button {...named("Edit selection")} onClick={()=>{setActive({kind:'selection',key:''});if(desktopWorkspace)setInspectorOpen(true);else if(!d.EditorParams.inspector)store.commit({...clone(store.get()),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector');}}>Edit selection</button>}<button {...named("Edit label",!editable||(selectedNodes.length+selectedEdges.length!==1))} onClick={()=>labelEdit(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0])}>Edit label</button>{desktopWorkspace&&editable&&styleKind&&<>
+ {!reader&&<div className="de-context" aria-label="Selection styling">{selectedNodes.length+selectedEdges.length===0?<span className="de-selection-hint">Select objects to edit together. Shift-click adds to selection.</span>:<><strong>{selectedNodes.length} nodes / {selectedEdges.length} connections</strong>{selectedNodes.length+selectedEdges.length>1&&<button {...named("Edit selection")} onClick={()=>{setActive({kind:'selection',key:''});if(desktopWorkspace)chooseDock('properties');else if(!d.EditorParams.inspector)store.commit({...clone(store.get()),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector');}}>Edit selection</button>}<button {...named("Edit label",!editable||(selectedNodes.length+selectedEdges.length!==1))} onClick={()=>labelEdit(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0])}>Edit label</button>{desktopWorkspace&&editable&&styleKind&&<>
  {styleKind==='node'&&<button onClick={()=>setStyleDialog({openVersion:state.openVersion,revision:state.revision,ids:styleIds})}>Quick styles</button>}
  <button disabled={styleIds.length!==1} onClick={copyAppearance}>Copy appearance</button>
  <button disabled={!styleSample} onClick={()=>applyAppearance(styleSample.patch,'apply appearance')}>Apply appearance</button>
@@ -1750,7 +1802,7 @@ function App({store,api,scope,desktopWorkspace=false}){const state=useSyncExtern
  onChange={event=>run(()=>api.ReplaceShape(selectedShape.id,event.target.value,store.getRevision()))}>
  {replacementShapes.map(value=><option key={value} value={value}>{elementName(value)}</option>)}</select></label>}{selectedNodes.length===1&&selectedEdges.length===0&&canRemoveStep(selectedNodes[0])&&<><button {...named("Remove step and reconnect")} onClick={()=>run(()=>removeSelectedStep(selectedNodes[0]))}>Remove step and reconnect</button><button {...named("Move to another connection")} onClick={()=>beginTransfer(selectedNodes[0])}>Move to another connection</button><button {...named("Move step earlier")} onClick={()=>run(()=>moveSelectedStep(selectedNodes[0],'earlier'))}>Move step earlier</button><button {...named("Move step later")} onClick={()=>run(()=>moveSelectedStep(selectedNodes[0],'later'))}>Move step later</button></>}{selectedNodes.length===0&&selectedEdges.length===1&&canInsert(selectedEdges[0])&&<><button {...named("Insert step")} onClick={()=>run(()=>insertSelectedStep(selectedEdges[0]))}>Insert step</button><button {...named("Insert step and make room")} onClick={()=>run(()=>insertSelectedStep(selectedEdges[0],true))}>Insert step and make room</button></>}{selectedNodes.length>0&&<><label>Fill <input type="color" aria-label="Selection fill" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.fill||t.node} onChange={e=>quickStyle('fill',e.target.value,'node')}/></label><label>Border <input type="color" aria-label="Selection border" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.border_color||t.accent} onChange={e=>quickStyle('border_color',e.target.value,'node')}/></label></>}{selectedEdges.length>0&&<label>Line <input type="color" aria-label="Selection line" disabled={!editable} value={d.edges.find(n=>key(n.id)===key(selectedEdges[0]))?.EdgeStyleParams.color||t.accent} onChange={e=>quickStyle('color',e.target.value,'edge')}/></label>}</>}</div>}
 
- <div className={'de-workspace' +(!inspectorVisible?' de-no-inspector':'')}><div className="de-canvas" ref={v=>api._canvas=v} role="region" aria-label="Diagram canvas" tabIndex={-1} onDragOver={e=>{if(editable&&e.dataTransfer.types.includes('application/x-diagramengine-shape')){e.preventDefault();e.dataTransfer.dropEffect='copy';}}} onDrop={e=>{const type=e.dataTransfer.getData('application/x-diagramengine-shape');if(type){e.preventDefault();createNode(type,{x:e.clientX,y:e.clientY});}}}>
+ <div className={'de-workspace' +(!inspectorVisible?' de-no-inspector':'')} data-dock={bottomDock?'bottom':'side'}><div className="de-canvas" ref={v=>api._canvas=v} role="region" aria-label="Diagram canvas" tabIndex={-1} onDragOver={e=>{if(editable&&e.dataTransfer.types.includes('application/x-diagramengine-shape')){e.preventDefault();e.dataTransfer.dropEffect='copy';}}} onDrop={e=>{const type=e.dataTransfer.getData('application/x-diagramengine-shape');if(type){e.preventDefault();createNode(type,{x:e.clientX,y:e.clientY});}}}>
 
  {/* Geometry changes refresh visible paths without reinstalling the full
      React Flow edge collection and its connection indexes. */}
@@ -1765,7 +1817,8 @@ function App({store,api,scope,desktopWorkspace=false}){const state=useSyncExtern
  onPaneContextMenu={e=>openContext(e)} onNodeContextMenu={(e,n)=>openContext(e,'node',n.data.node.id)} onEdgeContextMenu={(e,n)=>openContext(e,'edge',n.data.edge.id)}
  onNodeClick={(_,n)=>{if(n.focusable!==false)setActive({kind:'node',key:n.id});}} onNodeDoubleClick={(_,n)=>{if(n.data.editable)labelEdit('node',n.data.node.id);}} onEdgeDoubleClick={(_,e)=>{if(e.data.editable)labelEdit('edge',e.data.edge.id);}} onEdgeClick={(_,e)=>{if(e.focusable!==false)setActive({kind:'edge',key:e.id});}} onPaneClick={()=>setActive({kind:'diagram',key:''})}
 
- isValidConnection={flowEvents.isValidConnection} onConnect={flowEvents.onConnect} onReconnectStart={(_,edge)=>{reconnecting.current=edge.data.edge.id;}} onReconnectEnd={()=>{reconnecting.current=null;}}
+ isValidConnection={flowEvents.isValidConnection} onConnect={flowEvents.onConnect}
+ onConnectEnd={(_,final)=>{if(reconnecting.current===null)reportConnectionEnd(final);}} onReconnectStart={(_,edge)=>{reconnecting.current=edge.data.edge.id;}} onReconnectEnd={(_event,edge,_side,final)=>{reportConnectionEnd(final,edge.data.edge.id);reconnecting.current=null;}}
 
  onReconnect={(old,v)=>run(()=>{const error=connectionError(v,old.data.edge.id);if(error)fail(error);const current=store.get();if(store.snapshot().mode!=='author'||!current.EditorParams.editable||!current.InteractionParams.connectable)fail('Connection editing is disabled');const from=current.nodes.find(n=>key(n.id)===v.source),to=current.nodes.find(n=>key(n.id)===v.target),e=current.edges.find(e=>key(e.id)===old.id);if(!from||!to||!e)fail('Connection changed during editing; select current endpoints');store.commit(update(store.get(),{target:e.id,kind:'edge',source_id:from.id,target_id:to.id,EdgeParams:{...e.EdgeParams,source_port:portName(v.sourceHandle,'source'),target_port:portName(v.targetHandle,'target')}}),'reconnect');})}
 
@@ -1774,10 +1827,23 @@ function App({store,api,scope,desktopWorkspace=false}){const state=useSyncExtern
  {d.EditorParams.grid_visible&&<Background color={t.grid} gap={d.LayoutParams.grid}/>}<Controls showInteractive={false} showFitView={!reader}/>{d.EditorParams.minimap&&!compact&&<MiniMap style={{width:100,height:64}} pannable zoomable nodeColor={t.accent} maskColor={d.ThemeParams.mode==='ink'?'#10212c99':'#f4f7fb99'}/>}
 
  </ReactFlow></RoutingContext.Provider>{guides.map((g,i)=>{const canvas=api._canvas?.getBoundingClientRect(),p=api.flow.flowToScreenPosition({x:g.axis==='x'?g.value:0,y:g.axis==='y'?g.value:0});return <div key={i} className={'de-guide de-guide-'+g.axis} style={g.axis==='x'?{left:p.x-(canvas?.left||0)}:{top:p.y-(canvas?.top||0)}}/>;})}<div className="de-fit-status" ref={fitStatus} role="status"/><div className="de-hint">{!canvasReady?(preparingRoutes?"Preparing full canvas and obstacle routes":"Preparing full canvas"):routingSource!==d?"Obstacle routes settle after the move":reader?"Drag background to pan | Scroll to zoom | Home restores authored view":"Double-click edits labels | Ctrl/Cmd C/V/D | Shift selects | Space/right-drag pans"}</div></div>{desktopWorkspace?<><div className="de-properties-divider" hidden={!inspectorVisible} role="separator" tabIndex={0}
-  aria-label="Resize properties panel" aria-orientation="vertical" aria-controls={scope+'-properties'}
-  aria-valuemin={5} aria-valuemax={95}/><div className="de-properties" id={scope+'-properties'} hidden={!inspectorVisible}>{properties}</div></>:properties}</div>
+  aria-label="Resize authoring panel" aria-orientation={bottomDock?'horizontal':'vertical'} aria-controls={scope+'-properties'}
+  aria-valuemin={5} aria-valuemax={95}/><aside className="de-properties" id={scope+'-properties'} aria-label="Authoring panel" hidden={!inspectorVisible}>
+  <div role="tabpanel" tabIndex={0} aria-labelledby={scope+'-tab-properties'} id={scope+'-pane-properties'} hidden={shownDock!=='properties'}>{properties}</div>
+  <div role="tabpanel" tabIndex={0} aria-labelledby={scope+'-tab-layers'} id={scope+'-pane-layers'} hidden={shownDock!=='layers'}>
+   <LayerPanel document={d} view={canvasLayers} selected={state.selection}
+    active={activeLayer} setActive={setActiveLayer} change={store.changeLayer} select={selectLayerObjects} focus={reveal} editable={editable} open={shownDock==='layers'}/>
+  </div>
+  {d.EditorParams.palette&&<div role="tabpanel" tabIndex={0} aria-labelledby={scope+'-tab-shapes'} id={scope+'-pane-shapes'} hidden={shownDock!=='shapes'}>
+   <ShapePalette editable={editable&&!!insertionLayer} createNode={createNode} desktop template={d.metadata.template} recent={recentShapes}/>
+   <button ref={componentTrigger} {...named("Components")} onClick={()=>componentDialog.current?.showModal()}>Components</button>
+  </div>}
+  <div role="tabpanel" tabIndex={0} aria-labelledby={scope+'-tab-find'} id={scope+'-pane-find'} hidden={shownDock!=='find'}>
+   <DiagramExplorer doc={d} reveal={reveal} reader={reader} docked shown={shownDock==='find'} layers={canvasLayers} selection={state.selection}/>
+  </div>
+ </aside></>:properties}</div>
 
- <DiagramExplorer doc={d} reveal={reveal} reader={reader}/>
+ {!desktopWorkspace&&<DiagramExplorer doc={d} reveal={reveal} reader={reader}/>}
 
  {hubNodes&&<div className="de-context" aria-label="Connection detail"><span>{focusConnections?edges.length+' of '+d.edges.length+' connections shown. Search includes all connections.':d.edges.length+' connections available to the canvas.'}</span><button aria-pressed={showAllConnections} onClick={()=>setShowAllConnections(value=>!value)}>{showAllConnections?'Focus high-degree connections':'Show all connections'}</button></div>}
  <div className="de-status" role="status" aria-live="polite">{state.status}<span>{d.nodes.length} nodes | {d.edges.length} connections | revision {state.revision}</span></div>
@@ -1807,7 +1873,7 @@ function App({store,api,scope,desktopWorkspace=false}){const state=useSyncExtern
    <p>Save selected nodes and their internal connections as a named file, or insert a saved component.</p>
    <label className="de-component-name"><span>Component name</span><input value={componentName}
     maxLength={120} placeholder="e.g. Review and approval" onChange={event=>setComponentName(event.target.value)}/></label>
-   <button disabled={!selectedNodes.length||!componentName.trim()} onClick={saveComponent}>Save selection as component</button>
+   <button disabled={componentSaving||!selectedNodes.length||!componentName.trim()} onClick={saveComponent}>Save selection as component</button>
    <button disabled={!editable} onClick={()=>chooseComponent()}>Insert component or SVG polygon</button>
    <ComponentLibrary editable={editable} insert={section=>run(()=>insertComponentSection(section))}/>
    <output>{state.status}</output>
@@ -2009,7 +2075,7 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
 
  api._openPage=value=>flushSync(()=>store.open(value,true));
  api._setPageTitle=title=>flushSync(()=>store.pageTitle(title));
- root.diagramEngine=api;flushSync(()=>react.render(<ReactFlowProvider><App store={store} api={api} scope={scope} desktopWorkspace={desktopWorkspace}/></ReactFlowProvider>));return api;
+ root.diagramEngine=api;flushSync(()=>react.render(<ReactFlowProvider><App store={store} api={api} scope={scope} desktopWorkspace={desktopWorkspace} desktopRoot={desktopWorkspace?root:null}/></ReactFlowProvider>));return api;
 
 }
 
