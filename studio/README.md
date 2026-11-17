@@ -30,6 +30,9 @@ proportions, Split and Compare sizes, and open Properties sections in your
 profile. Switching dock panels keeps the viewport, selection, and applicable
 Properties draft. See the [professional workspace checks](PROFESSIONAL-WORKSPACE.md).
 
+Select a source and use [Add connected shape](CONNECTED-AUTHORING.md) to place
+and wire a new shape with one undoable edit.
+
 ## Reconstruct from a reference
 
 Choose **Compare**, add reference images or inert source files, and describe what to preserve. **Prepare agent handoff** writes a local folder with the references, diagram, and guarded request. Use **Adopt result** to open a returned native diagram and optionally attach its R or Python source. Existing unsaved work is preserved when validation or replay fails.

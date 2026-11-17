@@ -213,6 +213,8 @@ main[data-mode=reference] #code-pane { display:none; }
 #diagram .de-dock-controls button { padding:4px 8px; }
 #diagram .de-dock-controls [role=tab][aria-selected=true] { background:var(--de-bg);border-color:var(--de-accent);font-weight:650; }
 #diagram .de-close-dock { flex-shrink:0; }
+#diagram .de-connected-actions { display:flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap; }
+#diagram .de-connected-actions select { max-width:12rem; }
 #diagram .de-layer-workspace { display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:10px 12px; }
 #diagram .de-properties .de-palette { flex-wrap:wrap; }
 #diagram .de-properties .de-palette-strip { flex:1 1 100%; }

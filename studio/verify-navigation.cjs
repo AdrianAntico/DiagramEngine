@@ -3,7 +3,10 @@ const {join,resolve}=require("node:path");
 const {mkdtemp,readFile,writeFile}=require("node:fs/promises");
 const {_electron}=require(process.env.DIAGRAMENGINE_PLAYWRIGHT||"playwright");
 
-const [release,evidence,publicationFolder]=process.argv.slice(2);
+const [release,evidence,third,zonesText=third&&/^\d+$/.test(third)?third:"21"]=process.argv.slice(2);
+const publicationFolder=third&&third!==zonesText?third:null;
+const zones=Number(zonesText);
+if(!Number.isInteger(zones)||zones<21||zones>180)throw Error("Choose 21 to 180 fixture zones");
 if(!release||!evidence) throw Error("Use node studio/verify-navigation.cjs PORTABLE_FOLDER EVIDENCE_FOLDER");
 
 (async()=>{
@@ -29,21 +32,38 @@ if(!release||!evidence) throw Error("Use node studio/verify-navigation.cjs PORTA
   const native=()=>page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Inspect());
   await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine?.flow);
   await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1280,800));
-  const count=await page.evaluate(()=>{
+  const beforeHeap=await page.evaluate(()=>performance.memory?.usedJSHeapSize??null);
+  const prepareStart=performance.now();
+  const count=await page.evaluate(zones=>{
    const api=document.querySelector("#diagram").diagramEngine,seed=api.Save(),nodes=[],edges=[];
    const services=["Ingress","Policy","Queue","Registry","Search","Billing","Fulfillment","Audit","Cache","Dispatch","Metrics","Recovery"];
-   for(let zone=1;zone<=21;zone++) for(const [column,service] of services.entries()){
+   const stacked=zones>21;
+   const port=(id,side,direction)=>({id,side,direction,offset:.5,label:id,value_type:"service-event",max_connections:null});
+   const add=(id,source,target)=>{
+    const connection=structuredClone(seed.edges[0]);
+    Object.assign(connection,{id,source,target,label:"",metadata:{}});
+    Object.assign(connection.EdgeParams,{routing:"straight",source_port:stacked?"out":null,target_port:stacked?"in":null});
+    edges.push(connection);
+   };
+   for(let zone=1;zone<=zones;zone++){
+    if(stacked){
+     const group=structuredClone(seed.nodes[0]);
+     Object.assign(group,{id:"region-"+zone,label:"Regional boundary "+zone,metadata:{}});
+     Object.assign(group.NodeParams,{x:0,y:(zone-1)*156,width:2700,height:136,shape:"group"});
+     nodes.push(group);
+    }
+    for(const [column,service] of services.entries()){
     const item=structuredClone(seed.nodes[0]),id=zone*100+column;
     Object.assign(item,{id,label:"Zone "+zone+" "+service,metadata:{
      diagramStudioLayer:column<6?"application":"operations",supplied:-0,precision:1.0000000000000002}});
-    Object.assign(item.NodeParams,{x:column*222,y:(zone-1)*124,width:188,height:78});
-    nodes.push(item);
-    if(column){
-     const connection=structuredClone(seed.edges[0]);
-     Object.assign(connection,{id:"flow-"+id,source:id-1,target:id,label:"",metadata:{}});
-     connection.EdgeParams.routing="straight";
-     edges.push(connection);
+     Object.assign(item.NodeParams,{x:column*222+(stacked?25:0),y:stacked?44:(zone-1)*124,width:188,height:78,
+      parent:stacked?"region-"+zone:null});
+     if(stacked)item.ports=[port("in","left","input"),port("out","right","output")];
+     nodes.push(item);
+     if(column)add("flow-"+id,id-1,id);
+     if(stacked&&column>1)add("monitor-"+id,id-2,id);
     }
+    if(stacked&&zone>1)add("handoff-"+zone,(zone-1)*100+11,zone*100);
    }
    api.Update({title:"Regional service deployment",nodes,edges,metadata:{diagramStudioLayers:[
     {id:"base",name:"Base",visible:true,locked:false},
@@ -51,18 +71,20 @@ if(!release||!evidence) throw Error("Use node studio/verify-navigation.cjs PORTA
     {id:"operations",name:"Operations",visible:true,locked:false}
    ]}});
    return [nodes.length,edges.length];
-  });
-  assert.deepEqual(count,[252,231]);
-  const typedId=2006;
+  },zones);
+  timings.prepareAndApplyMs=Math.round(performance.now()-prepareStart);
+  assert.deepEqual(count,zones>21?[zones*13,zones*22-1]:[zones*12,zones*11]);
+  const targetZone=zones-1,typedId=targetZone*100+6;
+  const targetLabel="Zone "+targetZone+" Fulfillment",revisedLabel="Zone "+targetZone+" Approved fulfillment";
   await measure("open Find",()=>tab("Find").click());
   const search=page.getByRole("searchbox",{name:"Find diagram content"});
   await measure("query to one result",async()=>{
-   await search.fill("Zone 20 Fulfillment");
-   await button("Zone 20 Fulfillment").waitFor();
+   await search.fill(targetLabel);
+   await button(targetLabel).waitFor();
    assert.match(await page.locator(".de-explorer-paging").textContent(),/1 of 1 matches/);
   });
   await measure("focus result on canvas",async()=>{
-   await button("Zone 20 Fulfillment").click();
+   await button(targetLabel).click();
    await page.waitForFunction(id=>{
     const root=document.querySelector("#diagram"),canvas=root.querySelector(".de-canvas");
     const item=root.querySelector('[data-de-node="'+id+'"]');
@@ -80,17 +102,17 @@ if(!release||!evidence) throw Error("Use node studio/verify-navigation.cjs PORTA
   });
   await measure("switch to Properties",()=>tab("Properties").click());
   const inspector=page.getByRole("complementary",{name:"Diagram inspector"});
-  await measure("fill revised label",()=>inspector.getByLabel("Label",{exact:true}).fill("Zone 20 Approved fulfillment"));
+  await measure("fill revised label",()=>inspector.getByLabel("Label",{exact:true}).fill(revisedLabel));
   await measure("commit revised label",async()=>{
    await button("Apply properties").click();
-   await page.waitForFunction(id=>document.querySelector("#diagram").diagramEngine.Save().nodes
-    .find(node=>node.id===id).label==="Zone 20 Approved fulfillment",typedId);
+   await page.waitForFunction(([id,label])=>document.querySelector("#diagram").diagramEngine.Save().nodes
+    .find(node=>node.id===id).label===label,[typedId,revisedLabel]);
   });
   const after=await native();
   assert.deepEqual(after.document.edges,before.document.edges);
   assert.deepEqual(after.document.nodes.filter(node=>node.id!==typedId),before.document.nodes.filter(node=>node.id!==typedId));
   assert.ok(Object.is(after.document.nodes.find(node=>node.id===typedId).metadata.supplied,-0));
-  await page.locator(".de-canvas").getByText("Zone 20 Approved fulfillment",{exact:true}).waitFor();
+  await page.locator(".de-canvas").getByText(revisedLabel,{exact:true}).waitFor();
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   const shot=await app.evaluate(async({BrowserWindow})=>(await BrowserWindow.getAllWindows()[0].webContents
    .capturePage(undefined,{stayHidden:true,stayAwake:false})).toPNG().toString("base64"));
@@ -100,10 +122,21 @@ if(!release||!evidence) throw Error("Use node studio/verify-navigation.cjs PORTA
   assert.deepEqual((await native()).selection.nodes,[]);
   await measure("return to Find",()=>tab("Find").click());
   await measure("find hidden object",async()=>{
-   await search.fill("Zone 20 Approved fulfillment");
-   await button("Zone 20 Approved fulfillment").waitFor();
-   assert.ok(await button("Zone 20 Approved fulfillment").isDisabled());
+   await search.fill(revisedLabel);
+   await button(revisedLabel).waitFor();
+   assert.ok(await button(revisedLabel).isDisabled());
   });
+  const querySamples=[];
+  if(zones>21)for(let step=0;step<12;step++){
+   const label=step%2?"Zone 1 Ingress":revisedLabel;
+   const start=performance.now();
+   await search.fill(label);
+   await button(label).waitFor();
+   querySamples.push(Math.round(performance.now()-start));
+  }
+  const sorted=[...querySamples].sort((a,b)=>a-b);
+  const percentile=fraction=>sorted.length?sorted[Math.ceil(sorted.length*fraction)-1]:null;
+  const afterHeap=await page.evaluate(()=>performance.memory?.usedJSHeapSize??null);
   if(publicationFolder){
    const saved=JSON.parse(await readFile(join(publicationFolder,"architecture.json"),"utf8"));
    await app.evaluate(({dialog},file)=>{
@@ -118,7 +151,8 @@ if(!release||!evidence) throw Error("Use node studio/verify-navigation.cjs PORTA
   }
   assert.deepEqual(errors,[]);
   assert.ok(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().every(window=>!window.isVisible())));
-  console.log(JSON.stringify({folder,nodes:count[0],edges:count[1],actions:actions.length,timings,hidden:true},null,2));
+  console.log(JSON.stringify({folder,nodes:count[0],edges:count[1],actions:actions.length,timings,
+   querySamples,p50:percentile(.50),p95:percentile(.95),beforeHeap,afterHeap,hidden:true},null,2));
  }finally{
   clearTimeout(watchdog);
   await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows())window.destroy();}).catch(()=>{});

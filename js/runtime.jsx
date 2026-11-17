@@ -22,6 +22,7 @@ import {getEdgePosition,getElevatedEdgeZIndex,getNodesInside,isEdgeVisible} from
 import {makeTemplate,templateLabel,templateGroups} from './templates';
 import {baseLayer,layersOf,placeOnLayer} from './desktop-layers';
 import {LayerPanel} from './LayerPanel';
+import {connectedShape,connectionSide} from './connected-shape';
 import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,replacementShapes,resizeNode,stepEndpoints} from './process-edit';
 import {schema,clone,key,fail,defaults,validate,carryMovedGroupRoutes,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,clearBoxPosition,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,edgePorts,radialSides,portPoint,contouredStencil,labelMeasure,contentSections,connectionContext,code,svg,stencilPaths,gradientPaint,fillStops,glowStyle,scaleVector,starterPath} from './model';
 
@@ -839,7 +840,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  // Explicit Fit includes manually displaced captions; ordinary updates never relayout.
  const fitRequest=useRef(0),fitStage=useRef(null),fitStatus=useRef(null),fullFit=useRef(new WeakMap()),flowStore=useStoreApi();
  useEffect(()=>()=>{fitRequest.current++;fitStage.current?.dispose(false);},[]);
- const fitContent=useCallback(async(nodeIds=null,edgeIds=[])=>{
+ const fitContent=useCallback(async(nodeIds=null,edgeIds=[],keepContext=false)=>{
   const request=++fitRequest.current,doc=store.get(),mode=store.snapshot().mode;
   fitStage.current?.dispose();
   const status=fitStatus.current;
@@ -860,10 +861,13 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    if(!current()||!api.flow)return false;
    const live=routeCache.current;
    const {width,height,minZoom,maxZoom,edges,nodeLookup,transform:from}=flowStore.getState();
-   const fit=()=>api.flow.fitBounds(bounds,{padding:.15});
+   const zoomLimit=keepContext?Math.min(maxZoom,Math.max(1,from[2])):maxZoom;
+   const fit=()=>keepContext
+    ?api.flow.setViewport(getViewportForBounds(bounds,width,height,minZoom,zoomLimit,.15))
+    :api.flow.fitBounds(bounds,{padding:.15});
    if(edges.length<5000||!width||!height||!live?.value||
       projectionKey(live.nodes)!==projectionKey(doc.nodes)||projectionKey(live.edges)!==projectionKey(doc.edges))return fit();
-   const {x,y,zoom}=getViewportForBounds(bounds,width,height,minZoom,maxZoom,.15);
+   const {x,y,zoom}=getViewportForBounds(bounds,width,height,minZoom,zoomLimit,.15);
    const transform=[x,y,zoom];
    if(transform.every((value,index)=>value===from[index]))return fit();
    const visible=[];
@@ -1050,7 +1054,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    if(store.snapshot().layers?.[kind+'s'].get(objectKey)?.editable===false)fail('Show and unlock the object layer first');
    api.Select(nodes,edges);
    setActive({kind,key:objectKey});
-   if(!await fitContent(nodes,edges))return;
+   if(!await fitContent(nodes,edges,desktopWorkspace))return;
    await new Promise(requestAnimationFrame);
    // Keep the user's new focus if they moved on while the camera settled.
    if(document.activeElement!==origin)return;
@@ -1060,7 +1064,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    const object=canvas?.querySelector('.react-flow__'+kind+'[data-id="'+CSS.escape(objectKey)+'"]');
    (object?.hasAttribute('tabindex')?object:canvas)?.focus();
   }catch(e){if(store.snapshot())store.say(e.message);}
- },[api,fitContent,store]);
+ },[api,fitContent,store,desktopWorkspace]);
 
  useEffect(()=>{if(reader){gesture.current=null;setContextMenu(null);setEditing(null);setConnecting(null);setPreview(null);setVisioDraft(null);setGuides([]);captionCleanup.current?.();captionClick.current=null;}},[reader]);
 
@@ -1230,6 +1234,22 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
 
  const saveLabel=()=>run(()=>{if(!(store.snapshot().mode==='author'&&store.get().EditorParams.editable))fail('Editor is read-only');if(editing.revision!==store.getRevision())fail('Diagram changed during label editing; cancel and reopen');const patch=editing.field?{target:editing.id,NodeContentParams:{...store.get().nodes.find(n=>key(n.id)===key(editing.id)).NodeContentParams,[editing.field]:editing.label}}:{target:editing.id,kind:editing.kind,label:editing.label};store.commit(update(store.get(),patch),editing.field?'edit compartment':'edit label');closeLabel();});
 
+ const paletteNode=(type,x=0,y=0)=>{
+  const technical=technicalKinds.includes(type);
+  const shape=technical?(['bpmn-start','bpmn-end','bpmn-timer-catch'].includes(type)?'ellipse':['bpmn-gateway','bpmn-parallel-gateway','bpmn-inclusive-gateway'].includes(type)?'diamond':['uml-class','uml-component','erd-entity'].includes(type)?'rectangle':'roundrect'):type;
+  if(!schema.params.NodeParams.shape.choices.includes(shape))fail('Unknown palette element');
+  const node=newNode(uuid('node'),'New '+elementName(type),x,y,shape);
+  if(technical){
+   node.NodeContentParams.kind=type;
+   Object.assign(node.NodeParams,{width:shape==='ellipse'?90:shape==='diamond'?140:220,height:shape==='ellipse'?90:shape==='diamond'?140:120});
+  }
+  return node;
+ };
+ const finishCreation=(node,type)=>{
+  if(desktopWorkspace)setRecentShapes(previous=>[type,...previous.filter(item=>item!==type)].slice(0,8));
+  store.select([node.id]);
+  setActive({kind:'node',key:key(node.id)});
+ };
  const createNode=(type,screen=null)=>run(()=>{
   if(!editable)return;
   if(desktopWorkspace&&!insertionLayer)fail('Choose a visible, unlocked layer before adding shapes');
@@ -1237,20 +1257,13 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   const toFlow=point=>api.flow.screenToFlowPosition(point,{snapToGrid:false});
   const point=screen?api.flow.screenToFlowPosition(screen):toFlow({x:rect.left+rect.width/2,y:rect.top+rect.height/2});
   const next=clone(store.get()),world=positions(next);
-  const technical=technicalKinds.includes(type);
-  const shape=technical?(['bpmn-start','bpmn-end','bpmn-timer-catch'].includes(type)?'ellipse':['bpmn-gateway','bpmn-parallel-gateway','bpmn-inclusive-gateway'].includes(type)?'diamond':['uml-class','uml-component','erd-entity'].includes(type)?'rectangle':'roundrect'):type;
-  if(!schema.params.NodeParams.shape.choices.includes(shape))fail('Unknown palette element');
   const groups=next.nodes.filter(n=>{
    const p=world.get(key(n.id)),g=n.NodeParams;
    return canvasLayers?.nodes.get(key(n.id))?.editable!==false&&g.shape==='group'&&point.x>=p.x&&point.x<=p.x+g.width&&point.y>=p.y&&point.y<=p.y+g.height;
   }).sort((a,b)=>a.NodeParams.width*a.NodeParams.height-b.NodeParams.width*b.NodeParams.height);
   const parent=groups[0],origin=parent?world.get(key(parent.id)):{x:0,y:0};
-  const n=newNode(uuid('node'),'New '+elementName(type),point.x-origin.x-90,point.y-origin.y-45,shape);
+  const n=paletteNode(type,point.x-origin.x-90,point.y-origin.y-45);
   const box=n.NodeParams,layout=next.LayoutParams;
-  if(technical){
-   n.NodeContentParams.kind=type;
-   Object.assign(box,{width:shape==='ellipse'?90:shape==='diamond'?140:220,height:shape==='ellipse'?90:shape==='diamond'?140:120});
-  }
   if(parent)box.parent=parent.id;
   if(!screen){box.x=point.x-origin.x-box.width/2;box.y=point.y-origin.y-box.height/2;}
   if(layout.snap){
@@ -1279,9 +1292,27 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   }
   next.nodes.push(insertionLayer?placeOnLayer(n,insertionLayer.id):n);
   store.commit(next,'create '+type);
-  if(desktopWorkspace)setRecentShapes(previous=>[type,...previous.filter(item=>item!==type)].slice(0,8));
-  store.select([n.id]);
-  setActive({kind:'node',key:key(n.id)});
+  finishCreation(n,type);
+ });
+ const [chosenPort,setChosenPort]=useState(null);
+ const connectedSource=desktopWorkspace&&selectedNodes.length===1&&!selectedEdges.length?
+  d.nodes.find(node=>key(node.id)===key(selectedNodes[0])):null;
+ const outputs=connectedSource?.ports.filter(port=>port.direction!=='input')??[];
+ const output=outputs.length===1?outputs[0]:outputs.find(port=>chosenPort?.source===connectedSource.id&&chosenPort.port===port.id);
+ const canConnectShape=!!(connectedSource&&editable&&insertionLayer&&d.InteractionParams.connectable&&
+  (!connectedSource.ports.length||output));
+ const addConnectedShape=()=>run(()=>{
+  if(!canConnectShape)return;
+  const current=store.get(),selection=store.snapshot().selection;
+  if(selection.nodes.length!==1||selection.nodes[0]!==connectedSource.id||selection.edges.length||
+     current!==d)fail('Selection changed; select the source again');
+  const node=paletteNode(shape),next=connectedShape(current,connectedSource.id,output?.id??null,node,uuid('edge'),insertionLayer.id);
+  store.commit(next,'add connected shape');
+  finishCreation(node,shape);
+  const revision=store.getRevision(),bounds=api._canvas.getBoundingClientRect(),at=positions(next).get(key(node.id));
+  const screen=api.flow.flowToScreenPosition({x:at.x+node.NodeParams.width/2,y:at.y+node.NodeParams.height/2});
+  if(screen.x<bounds.left||screen.x>bounds.right||screen.y<bounds.top||screen.y>bounds.bottom)
+   requestAnimationFrame(()=>{if(store.snapshot()?.revision===revision)run(()=>fitContent([node.id],[],true));});
  });
 
  const copySelection=()=>run(()=>{const value=api.Copy();if(navigator.clipboard?.writeText)navigator.clipboard.writeText(stringifyData({format:'DiagramEngineClipboard',document:value})).catch(()=>store.say('Copied inside editor; system clipboard unavailable'));store.say('Copied '+value.nodes.length+' nodes');});
@@ -1749,6 +1780,16 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
 
  {!reader&&d.EditorParams.toolbar&&<nav className="de-tools" aria-label="Diagram tools">{editable&&!d.nodes.length&&<button type="button" ref={templateTrigger} {...named("Start from template")} onClick={()=>{templateRevision.current=store.getRevision();templateDialog.current?.showModal();}}>Start from template</button>}<select aria-label="New shape" value={shape} onChange={e=>setShape(e.target.value)}><optgroup label="Shapes">{schema.params.NodeParams.shape.choices.map(v=><option key={v} value={v}>{v}</option>)}</optgroup><optgroup label="Technical elements">{technicalKinds.map(v=><option key={v} value={v}>{elementName(v)}</option>)}</optgroup></select><button {...named("Add node",!editable||desktopWorkspace&&!insertionLayer,{className:"de-primary"})} onClick={()=>createNode(shape)}>Add node</button>
 
+ {connectedSource&&<div className="de-connected-actions">
+  {outputs.length>1&&<select aria-label="Connected shape output port" value={output?.id??''}
+   onChange={event=>setChosenPort({source:connectedSource.id,port:event.target.value})}>
+   <option value="">Choose an output port</option>
+   {outputs.map(port=><option key={port.id} value={port.id}>{port.label||port.id}{port.value_type?' · '+port.value_type:''}</option>)}
+  </select>}
+  <button {...named("Add connected shape",!canConnectShape,{title:canConnectShape?
+   'Add '+elementName(shape)+' to the '+connectionSide(d.LayoutParams,output)+' and connect it':
+   'Select an available output and a visible, unlocked layer'})} onClick={addConnectedShape}>Add connected shape</button>
+ </div>}
  <button ref={connectionTrigger} {...named("Add connection",!editable||!d.InteractionParams.connectable||connectionNodes.length<1||desktopWorkspace&&!insertionLayer,{title:"Choose source and target, or drag a connection handle"})} onClick={beginConnection}>Add connection</button>
 
  <button {...named("Copy",!selectedNodes.length)} onClick={copySelection}>Copy</button><button {...named("Paste",!editable)} onClick={pasteSelection}>Paste</button>
