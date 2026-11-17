@@ -518,11 +518,17 @@ function clearEdgeWaypoints(store,edge){
  store.commit(update(store.get(),{target:edge.id,kind:'edge',EdgeParams:{...edge.EdgeParams,waypoints:[]}}),'clear waypoints');
 }
 
-function Inspector({store,active,setActive}){const state=useSyncExternalStore(store.subscribe,store.snapshot),d=state.doc,kind=active.kind,current=kind==='diagram'?d:d[kind+'s'].find(x=>key(x.id)===active.key);const [draft,setDraft]=useState(null),[meta,setMeta]=useState('{}'),[identity,setIdentity]=useState(''),[idType,setIdType]=useState('string'),[base,setBase]=useState(state.revision),[dirty,setDirty]=useState(false);const last=useRef(''),addWaypointButton=useRef(null);
+function Inspector({store,active,setActive,desktopWorkspace=false}){const state=useSyncExternalStore(store.subscribe,store.snapshot),d=state.doc,kind=active.kind,current=kind==='diagram'?d:d[kind+'s'].find(x=>key(x.id)===active.key);const [draft,setDraft]=useState(null),[meta,setMeta]=useState('{}'),[identity,setIdentity]=useState(''),[idType,setIdType]=useState('string'),[base,setBase]=useState({revision:state.revision,openVersion:state.openVersion}),[dirty,setDirty]=useState(false);const last=useRef(''),addWaypointButton=useRef(null),portSection=useRef(null),newPort=useRef(null);
 
- const load=()=>{if(!current)return;setDraft(clone(current));setMeta(stringifyData(current.metadata,2));setIdentity(String(current.id));setIdType(typeof current.id);setBase(state.revision);setDirty(false);};
+ const load=()=>{if(!current)return;setDraft(clone(current));setMeta(stringifyData(current.metadata,2));setIdentity(String(current.id));setIdType(typeof current.id);setBase({revision:state.revision,openVersion:state.openVersion});setDirty(false);};
 
- useEffect(()=>{const token=kind+':'+active.key;if(token!==last.current||!dirty){last.current=token;load();}},[active.key,kind,state.revision,current]);
+ useEffect(()=>{const token=kind+':'+active.key;if(token!==last.current||!dirty){last.current=token;load();}},[active.key,kind,state.revision,state.openVersion,current]);
+
+ useLayoutEffect(()=>{
+  if(newPort.current===null)return;
+  portSection.current?.querySelectorAll('fieldset input[aria-label="id"]')[newPort.current]?.focus();
+  newPort.current=null;
+ },[draft?.ports]);
 
  if(!current||!draft)return <aside className="de-inspector"><p>Select a node, connection or diagram.</p><button onClick={()=>setActive({kind:'diagram',key:''})}>Diagram properties</button></aside>;
 
@@ -553,13 +559,15 @@ function Inspector({store,active,setActive}){const state=useSyncExternalStore(st
  const conditional=from&&['bpmn-gateway','bpmn-inclusive-gateway','bpmn-task'].includes(from.NodeContentParams.kind);
  const defaultable=semanticKind==='bpmn-gateway'||semanticKind==='bpmn-inclusive-gateway'||semanticKind==='bpmn-task';
  const attachmentPending=kind==='edge'&&['source_port','target_port'].some(name=>draft.EdgeParams[name]===undefined);
+ const applyDisabled=attachmentPending||kind!=='diagram'&&!d.EditorParams.editable;
  const changeEndpoint=(role,id)=>{
   const name=role+'_port',port=draft.EdgeParams[name];
   setDraft({...draft,[role]:id,EdgeParams:{...draft.EdgeParams,[name]:port===null?null:undefined}});
   setDirty(true);
  };
  const changesSize=kind==='node' &&(draft.NodeParams.width!==current.NodeParams.width||draft.NodeParams.height!==current.NodeParams.height);
- const apply=(makeRoom=false)=>{try{if(attachmentPending)fail('Choose an attachment for each changed endpoint');if(base!==store.getRevision())fail('Properties changed while editing. Reload before applying.');const document=store.get(),value=clone(draft);let next;
+ const stale=({revision,openVersion})=>base.revision!==revision||base.openVersion!==openVersion;
+ const apply=(makeRoom=false)=>{try{if(attachmentPending)fail('Choose an attachment for each changed endpoint');if(stale(store.snapshot()))fail('Properties changed while editing. Reload before applying.');const document=store.get(),value=clone(draft);let next;
  if(kind==='node'&&typeof value.NodeStyleParams.fill_stops==='string')value.NodeStyleParams.fill_stops=parseData(value.NodeStyleParams.fill_stops);
  if(kind==='node'&&typeof value.NodeParams.vertices==='string')value.NodeParams.vertices=parseData(value.NodeParams.vertices);
  if(kind==='edge'){
@@ -595,13 +603,17 @@ function Inspector({store,active,setActive}){const state=useSyncExternalStore(st
 
  store.commit(next,makeRoom?'resize and make room':'properties');if(kind==='node')store.select([...new Set([...state.selection.nodes.map(id=>key(id)===key(current.id)?newId:id),newId])],state.selection.edges);else if(kind==='edge')store.select(state.selection.nodes,[...new Set([...state.selection.edges.map(id=>key(id)===key(current.id)?newId:id),newId])]);setDirty(false);setActive({kind,key:kind==='diagram'?'':key(newId)});}catch(e){store.say(e.message);}};
 
- return <aside className="de-inspector" aria-label="Diagram inspector"><header><strong>{kind==='diagram'?'Diagram':kind==='node'?'Node':'Connection'} properties</strong><button onClick={()=>setActive({kind:'diagram',key:''})}>Diagram</button></header>
+ return <aside className="de-inspector" aria-label="Diagram inspector" onKeyDown={event=>{
+  if(!desktopWorkspace||event.defaultPrevented||event.nativeEvent.isComposing||
+   event.key!=='Enter'||!(event.ctrlKey||event.metaKey)||event.altKey||event.shiftKey||!dirty||applyDisabled)return;
+  event.preventDefault();event.stopPropagation();apply();
+ }}><header><strong>{kind==='diagram'?'Diagram':kind==='node'?'Node':'Connection'} properties</strong><button onClick={()=>setActive({kind:'diagram',key:''})}>Diagram</button></header>
 
  <label className="de-field"><span>Identity type</span><select aria-label="Identity type" value={idType} onChange={e=>{setIdType(e.target.value);setDirty(true);}}><option value="string">String</option><option value="number">Safe integer</option></select></label>
 
  <label className="de-field"><span>Identity</span><input aria-label="Identity" value={identity} onChange={e=>{setIdentity(e.target.value);setDirty(true);}}/></label>
 
- <label className="de-field"><span>{kind==='diagram'?'Title':'Label'}</span><textarea aria-label={kind==='diagram'?'Title':'Label'} value={draft[kind==='diagram'?'title':'label']} onChange={e=>set(kind==='diagram'?'title':'label',e.target.value)}/></label>
+ <label className="de-field"><span>{kind==='diagram'?'Title':'Label'}</span><textarea data-properties-label aria-label={kind==='diagram'?'Title':'Label'} value={draft[kind==='diagram'?'title':'label']} onChange={e=>set(kind==='diagram'?'title':'label',e.target.value)}/></label>
 
  {kind==='edge'&&<fieldset className="de-param"><legend>Connection endpoints</legend>
   {['source','target'].map(role=>{
@@ -642,7 +654,10 @@ function Inspector({store,active,setActive}){const state=useSyncExternalStore(st
    </table>
   </details>}
  </section>}
- {kind==='node'&&<details className="de-param" data-workspace-section="ports"><summary>Ports and connection points</summary><p>Declare an optional value type and maximum distinct links per named port. Blank maximum is unlimited; zero blocks this port.</p>{draft.ports.map((p,i)=><fieldset key={i}><legend>Port {i+1}</legend>{Object.entries(schema.params.Port).map(([name,s])=><Field key={name} name={name} spec={s} value={p[name]} doc={d} onChange={v=>set('ports',draft.ports.map((x,j)=>i===j?{...x,[name]:v}:x))}/>)}<button onClick={()=>set('ports',draft.ports.filter((_,j)=>j!==i))}>Remove port {i+1}</button></fieldset>)}<button onClick={()=>set('ports',[...draft.ports,{...defaults('Port'),id:'port-'+(draft.ports.length+1)}])}>Add port</button></details>}
+ {kind==='node'&&<details className="de-param" ref={portSection} data-workspace-section="ports"><summary>Ports and connection points</summary><p>Declare an optional value type and maximum distinct links per named port. Blank maximum is unlimited; zero blocks this port.</p>{draft.ports.map((p,i)=><fieldset key={i}><legend>Port {i+1}</legend>{Object.entries(schema.params.Port).map(([name,s])=><Field key={name} name={name} spec={s} value={p[name]} doc={d} onChange={v=>set('ports',draft.ports.map((x,j)=>i===j?{...x,[name]:v}:x))}/>)}<button onClick={()=>set('ports',draft.ports.filter((_,j)=>j!==i))}>Remove port {i+1}</button></fieldset>)}<button onClick={()=>{
+  if(desktopWorkspace)newPort.current=draft.ports.length;
+  set('ports',[...draft.ports,{...defaults('Port'),id:'port-'+(draft.ports.length+1)}]);
+ }}>Add port</button></details>}
 
  {(roles.length>0||gateway||defaultable||conditional||semanticKind==='bpmn-timer-catch')&&<fieldset className="de-param"><legend>BPMN</legend>
   {roles.length>0&&<label>BPMN role<select value={bpmn.type??''} onChange={e=>setBpmn('type',e.target.value)}><option value="">Automatic</option>{roles.map(v=><option key={v}>{v}</option>)}</select></label>}
@@ -653,7 +668,7 @@ function Inspector({store,active,setActive}){const state=useSyncExternalStore(st
  </fieldset>}
  <details className="de-param" data-workspace-section="metadata"><summary>Metadata / supplied JSON data</summary><textarea aria-label="Metadata" value={meta} rows={7} onChange={e=>{setMeta(e.target.value);setDirty(true);}}/></details>
 
- <footer className="de-inspector-actions">{dirty&&base!==state.revision&&<p role="alert">Changed externally; reload properties first.</p>}<button className="de-primary" disabled={attachmentPending||kind!=='diagram'&&!d.EditorParams.editable} onClick={()=>apply()}>Apply properties</button>
+ <footer className="de-inspector-actions">{dirty&&stale(state)&&<p role="alert">Changed externally; reload properties first.</p>}<button className="de-primary" disabled={applyDisabled} aria-keyshortcuts={desktopWorkspace?'Control+Enter Meta+Enter':undefined} onClick={()=>apply()}>Apply properties</button>
  {changesSize&&<button disabled={!d.EditorParams.editable} onClick={()=>apply(true)}>Apply size and make room</button>}
  <button onClick={load}>Reload properties</button></footer>
 
@@ -1273,8 +1288,22 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  },[]);
 
  const focusWorkspace=event=>{
-  if(event.defaultPrevented||!desktopWorkspace||reader||event.key!=='F6'||event.altKey||event.ctrlKey||event.metaKey||event.target.closest('dialog[open],.de-context-menu'))return false;
+  if(event.defaultPrevented||!desktopWorkspace||reader||event.nativeEvent.isComposing||event.target.closest('dialog[open],.de-context-menu'))return false;
   const surface=event.currentTarget;
+  if((event.ctrlKey||event.metaKey)&&!event.shiftKey){
+   const key=event.key.toLowerCase();
+   const panel=key==='f'&&!event.altKey?'find':key==='p'&&event.altKey?'properties':null;
+   if(panel){
+    flushSync(()=>chooseDock(panel));
+    const pane=surface.querySelector('.de-properties [data-workspace-panel="'+panel+'"]:not([hidden])');
+    const field=pane?.querySelector(panel==='find'?'input[type="search"]':'[data-properties-label]');
+    field?.focus();
+    if(pane&&!pane.contains(surface.ownerDocument.activeElement))pane.focus();
+    event.preventDefault();
+    return true;
+   }
+  }
+  if(event.key!=='F6'||event.altKey||event.ctrlKey||event.metaKey)return false;
   const areas=[
    [surface.querySelector('.de-dock-controls'),surface.querySelector('[data-dock-tab][tabindex="0"]')],
    [surface.querySelector('.de-tools'),surface.querySelector('.de-tools button:not(:disabled),.de-tools select:not(:disabled)')],
@@ -1989,7 +2018,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
 
  const properties=desktopWorkspace||inspectorVisible?(selectedNodes.length+selectedEdges.length>1&&active.kind!=='diagram'
    ?<SelectionInspector key={selectedNodes.map(key).join(',')+'|'+selectedEdges.map(key).join(',')} store={store} setActive={setActive}/>
-   :<Inspector key={currentActive.kind+':'+currentActive.key} store={store} active={currentActive.kind==='selection'?{kind:'diagram',key:''}:currentActive} setActive={setActive}/>):null;
+   :<Inspector key={currentActive.kind+':'+currentActive.key} store={store} active={currentActive.kind==='selection'?{kind:'diagram',key:''}:currentActive} setActive={setActive} desktopWorkspace={desktopWorkspace}/>):null;
  const named=(label,disabled=false,extra)=>({"aria-label":label,"aria-disabled":Boolean(disabled),disabled:Boolean(disabled),...(extra||{})});
  return <div className={"de-app"+(reader?" de-reader":"")+(desktopWorkspace?" de-desktop-workspace":"")} data-mode={state.mode} data-theme={d.ThemeParams.mode} data-canvas-state={canvasReady?"complete":"preparing"} data-route-state={preparingRoutes?"preparing":routingSource!==d?"preview":"settled"} style={{'--de-bg':t.background,'--de-ink':t.foreground,'--de-muted':t.muted,'--de-accent':t.accent,'--de-node':t.node,'--de-line':t.grid,'--de-selection':t.selection,fontFamily:t.font,height:d.EditorParams.height}} onPointerDownCapture={e=>{captionFocus.current=null;if(!e.target.closest('.de-context-menu'))setContextMenu(null);}} onFocusCapture={e=>{if(!e.target.hasAttribute('data-edge-caption'))captionFocus.current=null;}} onKeyDown={e=>{if(focusWorkspace(e)||e.target.closest('input,textarea,select,[contenteditable]'))return;if(['Enter',' '].includes(e.key)&&e.target.closest('button,a[href],summary'))return;const command=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();if(editable&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))){keyboardContext(e);return;}if(command&&k==='c'&&selectedNodes.length){e.preventDefault();copySelection();}else if(command&&k==='v'&&editable){e.preventDefault();pasteSelection();}else if(command&&k==='x'&&editable&&selectedNodes.length){e.preventDefault();copySelection();run(()=>store.commit(remove(store.get(),selectedNodes),'cut'));}else if(command&&k==='d'&&editable&&selectedNodes.length){e.preventDefault();run(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'));}else if(command&&k==='g'&&editable){e.preventDefault();run(()=>e.shiftKey?store.commit(ungroup(store.get(),selectedNodes),'ungroup'):store.commit(group(store.get(),selectedNodes,uuid('group')),'group'));}else if(command&&k==='a'&&d.InteractionParams.selection){e.preventDefault();store.select(d.nodes.filter(n=>n.NodeParams.parent===null).map(n=>n.id));}else if(command&&k==='z'&&editable){e.preventDefault();run(()=>store.history(e.shiftKey?'redo':'undo'));}else if((e.key==='Delete'||e.key==='Backspace')&&editable){e.preventDefault();run(()=>store.commit(remove(store.get(),selectedNodes,selectedEdges),'delete'));}else if(e.key==='Escape'){store.select();setEditing(null);setConnecting(null);}else if(e.key==='Enter'&&editable){e.preventDefault();if(selectedNodes.length===1)labelEdit('node',selectedNodes[0]);else if(selectedEdges.length===1)labelEdit('edge',selectedEdges[0]);}else if(!command&&k==='f'){e.preventDefault();run(()=>selectedNodes.length||selectedEdges.length?fitContent(selectedNodes,selectedEdges):fitContent());}else if(e.key==='Home'){e.preventDefault();fitContent();}}}>
 
@@ -2109,7 +2138,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  </ReactFlow></RoutingContext.Provider>{guides.map((g,i)=>{const canvas=api._canvas?.getBoundingClientRect(),p=api.flow.flowToScreenPosition({x:g.axis==='x'?g.value:0,y:g.axis==='y'?g.value:0});return <div key={i} className={'de-guide de-guide-'+g.axis} style={g.axis==='x'?{left:p.x-(canvas?.left||0)}:{top:p.y-(canvas?.top||0)}}/>;})}<div className="de-fit-status" ref={fitStatus} role="status"/><div className="de-hint">{!canvasReady?(preparingRoutes?"Preparing full canvas and obstacle routes":"Preparing full canvas"):routingSource!==d?"Obstacle routes settle after the move":reader?"Drag background to pan | Scroll to zoom | Home restores authored view":desktopWorkspace?"F6 switches workspace areas | Shift+Enter adds a connected shape":"Double-click edits labels | Ctrl/Cmd C/V/D | Shift selects | Space/right-drag pans"}</div></div>{desktopWorkspace?<><div className="de-properties-divider" hidden={!inspectorVisible} role="separator" tabIndex={0}
   aria-label="Resize authoring panel" aria-orientation={bottomDock?'horizontal':'vertical'} aria-controls={scope+'-properties'}
   aria-valuemin={5} aria-valuemax={95}/><aside className="de-properties" id={scope+'-properties'} aria-label="Authoring panel" hidden={!inspectorVisible}>
-  <div role="tabpanel" tabIndex={0} aria-labelledby={scope+'-tab-properties'} id={scope+'-pane-properties'} hidden={shownDock!=='properties'}>{properties}</div>
+  <div role="tabpanel" tabIndex={0} aria-labelledby={scope+'-tab-properties'} data-workspace-panel="properties" id={scope+'-pane-properties'} hidden={shownDock!=='properties'}>{properties}</div>
   <div role="tabpanel" tabIndex={0} aria-labelledby={scope+'-tab-layers'} id={scope+'-pane-layers'} hidden={shownDock!=='layers'}>
    <LayerPanel document={d} view={canvasLayers} selected={state.selection}
     active={activeLayer} setActive={setActiveLayer} change={store.changeLayer} select={selectLayerObjects} focus={reveal} connectionLabel={edge=>connectionDisplayLabel(edge,rules.index)} editable={editable} open={shownDock==='layers'}/>
@@ -2118,7 +2147,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    <ShapePalette editable={editable&&!!insertionLayer} createNode={createNode} desktop template={d.metadata.template} recent={recentShapes}/>
    <button ref={componentTrigger} {...named("Components")} onClick={()=>componentDialog.current?.showModal()}>Components</button>
   </div>}
-  <div role="tabpanel" tabIndex={0} aria-labelledby={scope+'-tab-find'} id={scope+'-pane-find'} hidden={shownDock!=='find'}>
+  <div role="tabpanel" tabIndex={0} aria-labelledby={scope+'-tab-find'} data-workspace-panel="find" id={scope+'-pane-find'} hidden={shownDock!=='find'}>
    <DiagramExplorer doc={d} reveal={reveal} reader={reader} docked shown={shownDock==='find'} layers={canvasLayers} selection={state.selection}/>
   </div>
  </aside></>:properties}</div>

@@ -33,7 +33,13 @@ async function session(folder,profile,paths,job) {
   const props=page.getByRole("complementary",{name:"Diagram inspector"});
   const read=()=>page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Inspect());
   const keyboardOnly=process.env.DIAGRAMENGINE_KEYBOARD_ONLY==="1";
-  let tabs=0,workspaceJumps=0;
+  const directKeys=keyboardOnly&&process.env.DIAGRAMENGINE_DIRECT_KEYS==="1";
+  let tabs=0,workspaceJumps=0,directActions=0;
+  const useShortcut=async(key,target=null)=>{
+   await page.keyboard.press(key);
+   directActions++;
+   if(target)await target.and(page.locator(":focus")).waitFor();
+  };
   const reach=async control=>{
    await control.waitFor();
    const inFocus=()=>control.evaluate(node=>node===node.ownerDocument.activeElement);
@@ -107,10 +113,10 @@ async function session(folder,profile,paths,job) {
    dialog.showMessageBox=async()=>({response:0});
   },paths);
   const pid=app.process().pid;
-  const result=await job({page,app,button,canvas,props,read,press,fill,choose,capture,actions});
+  const result=await job({page,app,button,canvas,props,read,press,fill,choose,capture,actions,directKeys,useShortcut});
   assert.deepEqual(errors,[]);
   assert.ok(await hideCheck());
-  return {...result,pid,actions:actions.length,...(keyboardOnly?{keyboardOnly,tabs,workspaceJumps}:{})};
+  return {...result,pid,actions:actions.length,...(keyboardOnly?{keyboardOnly,tabs,workspaceJumps,directActions}:{})};
  } finally{
   clearTimeout(watchdog);
   await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows())window.destroy();}).catch(()=>{});
@@ -122,7 +128,7 @@ async function workflow(key,task){
  const folder=await mkdtemp(join(resolve(evidence),mode+"-"+key+"-"));
  const project=join(folder,key+".destudio"),native=join(folder,key+".json"),svg=join(folder,key+".svg");
  const first=await session(folder,"author-profile",{project,saves:[project]},async context=>{
-  const {page,button,canvas,props,read,press,fill,choose}=context;
+  const {page,button,canvas,props,read,press,fill,choose,directKeys,useShortcut}=context;
   const waitLabel=text=>page.waitForFunction(value=>document.querySelector("#diagram").diagramEngine.Save().nodes
    .some(node=>node.label===value),text);
   const nameSelected=async label=>{
@@ -133,10 +139,13 @@ async function workflow(key,task){
    await waitLabel(label);
   };
   const find=async (query,shown=query)=>{
-   await press(page.getByRole("tab",{name:"Find",exact:true}));
-   await fill(page.getByRole("searchbox",{name:"Find diagram content"}),query);
+   const search=page.getByRole("searchbox",{name:"Find diagram content"});
+   if(directKeys)await useShortcut("Control+f",search);
+   else await press(page.getByRole("tab",{name:"Find",exact:true}));
+   await fill(search,query);
    await press(button(shown));
-   await press(page.getByRole("tab",{name:"Properties",exact:true}));
+   if(directKeys)await useShortcut("Control+Alt+p",props.getByRole("textbox",{name:"Label",exact:true}));
+   else await press(page.getByRole("tab",{name:"Properties",exact:true}));
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   };
   const addConnectedNamed=async (label,count)=>{
@@ -212,21 +221,24 @@ async function workflow(key,task){
   await press(props.getByText("Ports and connection points",{exact:true}));
   await press(props.getByRole("button",{name:"Add port",exact:true}));
   const port=props.getByRole("group",{name:"Port 1",exact:true});
-  await fill(port.getByRole("textbox",{name:"id",exact:true}),"record");
+  const portIdentity=port.getByRole("textbox",{name:"id",exact:true});
+  if(directKeys)await portIdentity.and(page.locator(":focus")).waitFor();
+  await fill(portIdentity,"record");
   await choose(port.getByRole("combobox",{name:"direction",exact:true}),"output");
   await fill(port.getByRole("textbox",{name:"value_type",exact:true}),"ApprovedRecord");
   const apply=props.getByRole("button",{name:"Apply properties",exact:true});
+  const applyDraft=()=>directKeys?useShortcut("Control+Enter"):press(apply);
   if(key==="science"){
    await press(props.getByText("Metadata / supplied JSON data",{exact:true}));
    await fill(props.getByLabel("Metadata",{exact:true}),'{"offset":-0,"ulp":1.0000000000000002}');
   }
-  await press(apply);
+  await applyDraft();
   await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().nodes[0].ports
    .some(port=>port.id==="record"&&port.value_type==="ApprovedRecord"));
   let d=(await read()).document;
   await find(d.edges[0].id,task.labels[0]+" → "+task.labels[1]);
   await choose(props.getByRole("combobox",{name:"source port",exact:true}),"record");
-  await press(apply);
+  await applyDraft();
   await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().edges[0].EdgeParams.source_port==="record");
   const addWaypoint=props.getByRole("button",{name:"Add waypoint",exact:true});
   await addWaypoint.and(page.locator(":enabled")).waitFor();
@@ -235,7 +247,7 @@ async function workflow(key,task){
   d=(await read()).document;
   const x=d.edges[0].EdgeParams.waypoints[0][0]+0.125;
   await fill(props.getByRole("textbox",{name:"Waypoint 1 X",exact:true}),String(x));
-  await press(apply);
+  await applyDraft();
   const afterRoute=(await read()).document;
   assert.equal(afterRoute.edges[0].EdgeParams.waypoints[0][0],x);
   assert.equal(afterRoute.edges[0].EdgeParams.source_port,"record");
@@ -248,7 +260,7 @@ async function workflow(key,task){
   await waitLabel(task.labels[2]+" / revised");
   await press(button("Diagram properties"));
   await fill(props.getByRole("textbox",{name:"Title",exact:true}),task.title);
-  await press(apply);
+  await applyDraft();
   await press(button("Fit"));
   await press(button("Save project"));
   await page.waitForFunction(()=>document.querySelector("#project-save-state").textContent==="Saved");
@@ -331,7 +343,26 @@ async function workflow(key,task){
    assert.equal(fitCenter.nodes,d.nodes.length);
    assert.ok(fitCenter.horizontalCenterError<=1,"Fit should center the chain in the expanded canvas");
   }
-  return {elapsedMs,viewOnlyActions:2,fitCenter,svg:mode==="candidate"?"Studio file export":"browser API",nodes:d.nodes.length,edges:d.edges.length};
+  if(context.directKeys){
+   await press(button("Diagram properties"));
+   const title=props.getByRole("textbox",{name:"Title",exact:true});
+   await fill(title,"Unapplied title after opening the same snapshot");
+   const observed=await page.evaluate(()=>{
+    const api=document.querySelector("#diagram").diagramEngine;
+    const revision=api.Inspect().revision;
+    return [revision,api.Open(api.Save())];
+   });
+   assert.equal(observed[1].status,"unchanged");
+   assert.equal(observed[1].revision,observed[0]);
+   await props.getByRole("alert").filter({hasText:"reload properties first"}).waitFor();
+   await context.useShortcut("Control+Enter");
+   assert.equal((await read()).revision,observed[0]);
+   assert.equal((await read()).document.title,d.title);
+   await press(props.getByRole("button",{name:"Reload properties",exact:true}));
+   assert.equal(await title.inputValue(),d.title);
+  }
+  return {elapsedMs,viewOnlyActions:2,fitCenter,svg:mode==="candidate"?"Studio file export":"browser API",nodes:d.nodes.length,edges:d.edges.length,
+   ...(context.directKeys?{stagedDraftRefusedAfterReopen:true}:{})};
  });
  assert.notEqual(first.pid,second.pid);
  const {saved,...authoring}=first;

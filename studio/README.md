@@ -31,7 +31,7 @@ profile. Switching dock panels keeps the viewport, selection, and applicable
 Properties draft. See the [professional workspace checks](PROFESSIONAL-WORKSPACE.md).
 
 Select a source and use [Add connected shape](CONNECTED-AUTHORING.md) to place
-and wire a new shape with one undoable edit. Use [Preview slide layout](SLIDE-LAYOUT.md) to compare publication-scale readability before reflowing a wide diagram. In the Diagram workspace, press F6 or Shift+F6 to move between the panel tabs, diagram tools, canvas, and open panel. Tab reaches individual controls, and the arrow keys switch authoring panels. See [Refine connector routes](ROUTE-EDITING.md) for pointer and keyboard waypoint editing.
+and wire a new shape with one undoable edit. Use [Preview slide layout](SLIDE-LAYOUT.md) to compare publication-scale readability before reflowing a wide diagram. In the Diagram workspace, press F6 or Shift+F6 to move between the panel tabs, diagram tools, canvas, and open panel. Tab reaches individual controls, and the arrow keys switch authoring panels. Within the Diagram workspace, Ctrl+F focuses Find, Ctrl+Alt+P opens Properties, and Ctrl+Enter applies staged single-object or diagram properties. Adding a port focuses its identity field. See [Refine connector routes](ROUTE-EDITING.md) for pointer and keyboard waypoint editing.
 
 ## Reconstruct from a reference
 
