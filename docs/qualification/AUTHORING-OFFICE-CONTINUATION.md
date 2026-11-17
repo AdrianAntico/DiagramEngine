@@ -109,7 +109,11 @@ The successor repeats the installed twenty-seven Python tests and thirty-one R a
 
 ## Remaining qualification boundaries
 
-Windows Narrator is present. NVDA was not found at the checked standard installation paths. Native screen-reader speech and focus workflows have not been executed. They engage the live desktop/audio, which is deferred under the standing workstation policy.
+Interactive workstation qualification is explicitly authorized. Windows Narrator is installed and was launched in the current session. Its secondary window returns `Accessibility is limited because the target window has higher Windows integrity than the Computer Use helper.` Its foreground startup dialog remains inaccessible. Native speech and focus workflows remain unqualified. NVDA was absent at the previously checked standard paths.
+
+Installed Diagram Studio and PowerPoint also launch successfully and expose their native Windows accessibility trees. Studio's tree includes diagram nodes, connection captions, ports, inspector fields, project controls and status. Studio command-key input and PowerPoint Open input fail with `failed to activate captured window`. Fresh window bindings and a fresh helper JavaScript session reproduce the activation failure. Native screenshot capture separately times out waiting on the capture channel.
+
+Read-only Windows diagnostics show an active console session on the Default input desktop, visible unminimized target windows and a 2560 by 1440 display. Narrator owns the foreground. An exact-PID cleanup attempt for the Narrator process started by this test receives `Access is denied`. The user was asked to close that inaccessible dialog so ordinary application input can be retested. The activation error's underlying cause remains unproven. These are observed technical restrictions, with no attribution to user policy.
 
 Manual Office interaction, unassisted human task time and effort, unfamiliar-user accessibility, a clean Windows machine, and independently executed semantic editor comparisons remain open. Automated DOM accessibility and hidden COM checks do not establish those results. Product-Ready 10 remains unqualified.
 

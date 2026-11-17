@@ -6,9 +6,9 @@ The [migration record](migration/README.md) preserves the original Unified Studi
 | --- | --- | --- |
 | High | Standalone diagram authoring and embedding | See the current [acceptance record](ACCEPTANCE.md). |
 | High | Windows clean-machine qualification | Verify the provided portable builds and optional installer on a clean Windows image. |
-| High | Native accessibility | Narrator is present. Native speech/focus and file-dialog use require a non-disruptive external session under the workstation policy. Hidden keyboard and typed-identity edit guards are verified. |
+| High | Native accessibility | Interactive testing is authorized. Narrator launches into a higher-integrity window inaccessible to the helper. Retest speech/focus after resolving that technical condition. Native Studio UIA exposure is verified. |
 | Medium | Automatic connector readability | Twenty-figure heading intersections are corrected. Two disjoint shared-channel pairs and longer exterior routes remain bounded readability limits. See the continuation record. Preserve authored pins. |
-| Medium | Native PowerPoint | Hidden PowerPoint 16 edit/save/reopen passes for two decks. Manual UI and routing after arbitrary Office edits remain separate qualification. |
+| Medium | Native PowerPoint | Hidden PowerPoint 16 edit/save/reopen passes for two decks. Native launch/UIA reads pass. Interactive input currently fails window activation; resume manual-edit verification when helper input works. |
 | Medium | Reference reconstruction | Improve high-fidelity native diagrams and compare complete engineer-to-editor workflows. |
 
 ## Current qualification state
