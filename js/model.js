@@ -910,7 +910,7 @@ function manualEdgePath(e,source,target,context){
   const center=axis=>(middle[0][axis]+3*middle[1][axis]+3*middle[2][axis]+middle[3][axis])/8;
   return [start+curves.map(([,a,b,c])=>' C '+[a,b,c].map(xy).join(' ')).join(''),center('x'),center('y'),{points:curves.flat()}];
  }
- let points=anchors,collisions=0;
+ let points=anchors,collisions=0,spanEnds=null;
  if(params.routing==='orthogonal'){
   const stub=(at,pin)=>shift(at,directionVector(at.position),Math.min(16,distance(at,pin)/2));
   const interior=[stub(source,anchors[1]),...anchors.slice(1,-1),stub(target,anchors.at(-2))];
@@ -921,6 +921,7 @@ function manualEdgePath(e,source,target,context){
    return context.query(routeTiles(left,top,right,bottom)).filter(r=>r.id!==endpoint&&!ignore.has(r.id)&&segmentHits(p,q,r)).length;
   };
   points=[source,interior[0]];
+  spanEnds=[];
   collisions=collisionsAt(source,interior[0],key(e.source))+collisionsAt(interior.at(-1),target,key(e.target));
   for(let i=1;i<interior.length;i++){
    const a=interior[i-1],b=interior[i];
@@ -933,6 +934,7 @@ function manualEdgePath(e,source,target,context){
     if(a.x!==b.x&&a.y!==b.y)points.push(elbow);
     points.push(b);collisions+=count;
    }
+   if(i<interior.length-1)spanEnds.push(points.length-1);
   }
   points.push(target);
  }
@@ -942,7 +944,7 @@ function manualEdgePath(e,source,target,context){
   if(length&&remaining<=length){center=shift(a,vector(a,b),remaining/length);break;}
   remaining-=length;
  }
- return [start+points.slice(1).filter((p,i)=>distance(points[i],p)>0).map(p=>' L '+xy(p)).join(''),center.x,center.y,{points,collisions}];
+ return [start+points.slice(1).filter((p,i)=>distance(points[i],p)>0).map(p=>' L '+xy(p)).join(''),center.x,center.y,{points,collisions,spanEnds}];
 }
 export function edgePath(e,source,target,sameNode=false,context=null,inside=null){
  if(e.EdgeParams.waypoints.length)return manualEdgePath(e,source,target,context);

@@ -445,22 +445,33 @@ function addEdgeWaypoint(store,edge,click=null){
  const from=d.nodes.find(n=>key(n.id)===key(edge.source)),to=d.nodes.find(n=>key(n.id)===key(edge.target));
  const [a,b]=edgePorts(edge,from,world.get(key(from.id)),to,world.get(key(to.id)),d.LayoutParams);
  const anchors=[[a.x,a.y],...p.waypoints,[b.x,b.y]];
- let index=0,best=Infinity;
- for(let i=0;i<anchors.length-1;i++){
-  const [x,y]=anchors[i],[u,v]=anchors[i+1],dx=u-x,dy=v-y,length=dx*dx+dy*dy;
-  const t=click&&length?Math.max(0,Math.min(1,((click.x-x)*dx+(click.y-y)*dy)/length)):0;
+ const route=p.routing==='orthogonal'&&key(from.id)!==key(to.id)
+  ?edgePath(edge,a,b,false,routeContext(d))[3]:null;
+ const points=route?.points??anchors.map(([x,y])=>({x,y}));
+ const boundaries=route?.spanEnds??(route?[]:anchors.slice(1,-1).map((_,i)=>i+1));
+ let index=0,span=0,best=Infinity,midpoint=null;
+ for(let i=0;i<points.length-1;i++){
+  while(span<boundaries.length&&i>=boundaries[span])span++;
+  const {x,y}=points[i],{x:u,y:v}=points[i+1],dx=u-x,dy=v-y,length=dx*dx+dy*dy;
+  if(!length)continue;
+  const t=click?Math.max(0,Math.min(1,((click.x-x)*dx+(click.y-y)*dy)/length)):.5;
   const score=click?Math.hypot(click.x-x-t*dx,click.y-y-t*dy):-length;
-  if(score<best){index=i;best=score;}
+  if(score<best){index=span;best=score;midpoint=[x+t*dx,y+t*dy];}
  }
- const [x,y]=anchors[index],[u,v]=anchors[index+1],grid=d.LayoutParams.grid;
- const point=(click?[click.x,click.y]:[(x+u)/2,(y+v)/2]).map(n=>d.LayoutParams.snap?Math.round(n/grid)*grid:n);
+ if(!midpoint)fail('This connection has no distinct segment for a waypoint');
+ const {grid,snap}=d.LayoutParams;
+ const point=(click?[click.x,click.y]:midpoint).map(n=>snap?Math.round(n/grid)*grid:n);
  if(anchors.some(([x,y])=>x===point[0]&&y===point[1]))fail('Waypoint coincides with another anchor at this grid spacing');
  const waypoints=[...p.waypoints.slice(0,index),point,...p.waypoints.slice(index)];
  store.commit(update(d,{target:edge.id,kind:'edge',EdgeParams:{...p,waypoints}}),'add waypoint');
  store.select([],[edge.id]);
 }
 
-function Inspector({store,active,setActive}){const state=useSyncExternalStore(store.subscribe,store.snapshot),d=state.doc,kind=active.kind,current=kind==='diagram'?d:d[kind+'s'].find(x=>key(x.id)===active.key);const [draft,setDraft]=useState(null),[meta,setMeta]=useState('{}'),[identity,setIdentity]=useState(''),[idType,setIdType]=useState('string'),[base,setBase]=useState(state.revision),[dirty,setDirty]=useState(false);const last=useRef('');
+function clearEdgeWaypoints(store,edge){
+ store.commit(update(store.get(),{target:edge.id,kind:'edge',EdgeParams:{...edge.EdgeParams,waypoints:[]}}),'clear waypoints');
+}
+
+function Inspector({store,active,setActive}){const state=useSyncExternalStore(store.subscribe,store.snapshot),d=state.doc,kind=active.kind,current=kind==='diagram'?d:d[kind+'s'].find(x=>key(x.id)===active.key);const [draft,setDraft]=useState(null),[meta,setMeta]=useState('{}'),[identity,setIdentity]=useState(''),[idType,setIdType]=useState('string'),[base,setBase]=useState(state.revision),[dirty,setDirty]=useState(false);const last=useRef(''),addWaypointButton=useRef(null);
 
  const load=()=>{if(!current)return;setDraft(clone(current));setMeta(stringifyData(current.metadata,2));setIdentity(String(current.id));setIdType(typeof current.id);setBase(state.revision);setDirty(false);};
 
@@ -471,6 +482,11 @@ function Inspector({store,active,setActive}){const state=useSyncExternalStore(st
  const addWaypoint=()=>{try{
   if(dirty)fail('Apply or reload pending properties before adding a waypoint');
   addEdgeWaypoint(store,current);
+ }catch(error){store.say(error.message);}};
+ const clearWaypoints=()=>{try{
+  if(dirty)fail('Apply or reload pending properties before clearing waypoints');
+  clearEdgeWaypoints(store,current);
+  addWaypointButton.current?.focus({preventScroll:true});
  }catch(error){store.say(error.message);}};
  const set=(k,v)=>{setDraft({...draft,[k]:v});setDirty(true);};
 
@@ -550,7 +566,8 @@ function Inspector({store,active,setActive}){const state=useSyncExternalStore(st
 
  {kind==='edge'&&d.EditorParams.editable&&<section aria-label="Connector waypoints" className="de-param">
   <p>{current.EdgeParams.waypoints.length} waypoints. Drag a numbered handle or use its arrow keys. Delete removes the focused waypoint.</p>
-  <button type="button" disabled={dirty||current.EdgeParams.waypoints.length>=schema.params.EdgeParams.waypoints.max_items} onClick={addWaypoint}>Add waypoint</button>
+  <button ref={addWaypointButton} type="button" disabled={dirty||current.EdgeParams.waypoints.length>=schema.params.EdgeParams.waypoints.max_items} onClick={addWaypoint}>Add waypoint</button>
+  <button type="button" disabled={dirty||!current.EdgeParams.waypoints.length} onClick={clearWaypoints}>Clear waypoints</button>
  </section>}
  {kind==='node'&&<details className="de-param" data-workspace-section="ports"><summary>Ports and connection points</summary><p>Declare an optional value type and maximum distinct links per named port. Blank maximum is unlimited; zero blocks this port.</p>{draft.ports.map((p,i)=><fieldset key={i}><legend>Port {i+1}</legend>{Object.entries(schema.params.Port).map(([name,s])=><Field key={name} name={name} spec={s} value={p[name]} doc={d} onChange={v=>set('ports',draft.ports.map((x,j)=>i===j?{...x,[name]:v}:x))}/>)}<button onClick={()=>set('ports',draft.ports.filter((_,j)=>j!==i))}>Remove port {i+1}</button></fieldset>)}<button onClick={()=>set('ports',[...draft.ports,{...defaults('Port'),id:'port-'+(draft.ports.length+1)}])}>Add port</button></details>}
 
@@ -727,14 +744,23 @@ const quickStyles=[
  {name:'Outline',fill:null,border_color:null,color:null}
 ];
 
-function QuickStyles({theme,apply,cancel}){
+function QuickStyles({theme,kind,apply,cancel}){
+ const connection=kind==='edge';
+ const lineStyles=[
+  {name:'Theme line',color:null,width:2,dash:'solid'},
+  {name:'Emphasis',color:theme.accent,width:3.5,dash:'solid'},
+  {name:'Secondary',color:theme.muted,width:2,dash:'dashed'},
+  {name:'Reference',color:theme.accent,width:2,dash:'dotted'}
+ ];
+ const styles=connection?lineStyles:quickStyles;
  return <AuthoringDialog label="Quick styles" initialFocus=".de-style-preview" cancel={cancel}>
   <header><strong>Quick styles</strong><button onClick={cancel}>Close</button></header>
   <div className="de-component-actions">
-   <p>Apply a fill, outline and text color to the selected shapes.</p>
-   <div className="de-style-previews">{quickStyles.map(({name,fill,border_color,color})=>
-    <button key={name} className="de-style-preview" onClick={()=>apply({fill,border_color,color})}>
-     <span aria-hidden="true" style={{background:fill??'transparent',borderColor:border_color??theme.accent,color:color??theme.foreground}}>Aa</span>{name}
+   <p>{connection?'Apply line color, weight and pattern to the selected connections.':'Apply a fill, outline and text color to the selected shapes.'}</p>
+   <div className="de-style-previews">{styles.map(({name,...style})=>
+    <button key={name} className="de-style-preview" onClick={()=>apply(style)}>
+     {connection?<span aria-hidden="true" className="de-line-preview"><i style={{borderTop:`${style.width}px ${style.dash} ${style.color??theme.accent}`}}/></span>:
+      <span aria-hidden="true" style={{background:style.fill??'transparent',borderColor:style.border_color??theme.accent,color:style.color??theme.foreground}}>Aa</span>}{name}
     </button>
    )}</div>
   </div>
@@ -1397,7 +1423,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   if(restore)(invoker?.isConnected?invoker:api._canvas)?.focus({preventScroll:true});
   setContextMenu(null);
  };
- const openContext=(event,kind='diagram',id=null)=>{if(!editable)return;event.preventDefault();event.stopPropagation();if(kind==='node'&&!store.snapshot().selection.nodes.some(v=>key(v)===key(id)))store.select([id]);if(kind==='edge'&&!store.snapshot().selection.edges.some(v=>key(v)===key(id)))store.select([],[id]);const target=event.target.closest('.react-flow__node,.react-flow__edge')||api._canvas;setContextMenu({kind,id,x:event.clientX,y:event.clientY,revision:store.getRevision(),focus:target});};
+ const openContext=(event,kind='diagram',id=null,keyboard=false)=>{if(!editable)return;event.preventDefault();event.stopPropagation();if(kind==='node'&&!store.snapshot().selection.nodes.some(v=>key(v)===key(id)))store.select([id]);if(kind==='edge'&&!store.snapshot().selection.edges.some(v=>key(v)===key(id)))store.select([],[id]);const target=event.target.closest('.react-flow__node,.react-flow__edge')||api._canvas;setContextMenu({kind,id,x:event.clientX,y:event.clientY,revision:store.getRevision(),focus:target,keyboard});};
  const keyboardContext=event=>{
   const element=event.target.closest('.react-flow__node,.react-flow__edge');
   const node=element?.classList.contains('react-flow__node')?api.flow?.getNode(element.dataset.id):null;
@@ -1406,7 +1432,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   const id=node?.data.node.id??edge?.data.edge.id??(kind==='node'?selectedNodes[0]:kind==='edge'?selectedEdges[0]:null);
   const target=element||api._canvas,bounds=target.getBoundingClientRect();
   event.preventDefault();
-  openContext({preventDefault:()=>{},stopPropagation:()=>{},clientX:bounds.left+Math.min(bounds.width/2,100),clientY:bounds.top+Math.min(bounds.height/2,100),target},kind,id);
+  openContext({preventDefault:()=>{},stopPropagation:()=>{},clientX:bounds.left+Math.min(bounds.width/2,100),clientY:bounds.top+Math.min(bounds.height/2,100),target},kind,id,true);
  };
  const canInsert=id=>editable&&d.InteractionParams.connectable&&d.edges.some(edge=>
   key(edge.id)===key(id)&&edge.EdgeParams.direction==='directed'&&key(edge.source)!==key(edge.target));
@@ -1525,11 +1551,14 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  {label:'Fit diagram',action:()=>run(()=>fitContent())}
  ]:[{label:'Edit label',action:()=>contextRun(()=>labelEdit(contextMenu.kind,contextMenu.id))},
  ...(contextMenu.kind==='node'?[{label:'Copy selection',action:()=>contextRun(copySelection)},{label:'Duplicate selection',action:()=>contextRun(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'))}]:[]),
- ...(contextMenu.kind==='edge'?[{label:'Add waypoint here',action:()=>contextRun(()=>{
+ ...(contextMenu.kind==='edge'?[{label:contextMenu.keyboard?'Add waypoint':'Add waypoint here',action:()=>contextRun(()=>{
   const edge=store.get().edges.find(e=>key(e.id)===key(contextMenu.id));
-  addEdgeWaypoint(store,edge,api.flow.screenToFlowPosition({x:contextMenu.x,y:contextMenu.y}));
+  addEdgeWaypoint(store,edge,contextMenu.keyboard?null:api.flow.screenToFlowPosition({x:contextMenu.x,y:contextMenu.y}));
   setActive({kind:'edge',key:key(edge.id)});
  })}]:[]),
+ ...(contextMenu.kind==='edge'&&d.edges.some(edge=>key(edge.id)===key(contextMenu.id)&&edge.EdgeParams.waypoints.length)?[
+ {label:'Clear waypoints',action:()=>contextRun(()=>clearEdgeWaypoints(store,
+  store.get().edges.find(edge=>key(edge.id)===key(contextMenu.id))))}]:[]),
  ...(contextMenu.kind==='edge'&&canInsert(contextMenu.id)?[
  {label:'Insert step',action:()=>contextRun(()=>insertSelectedStep(contextMenu.id))},
  ...(transferCurrent&&transfer.kind==='step'?[{label:'Move step here',action:()=>contextRun(()=>finishTransfer(contextMenu.id))}]:[]),
@@ -1554,7 +1583,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  const styleKind=selectedNodes.length&&!selectedEdges.length?'node':selectedEdges.length&&!selectedNodes.length?'edge':null;
  const styleIds=styleKind==='node'?selectedNodes:styleKind==='edge'?selectedEdges:[];
  const styleField=styleKind==='node'?'NodeStyleParams':'EdgeStyleParams';
- const canApplyPreset=styleDialog?.openVersion===state.openVersion&&
+ const canApplyPreset=styleDialog?.openVersion===state.openVersion&&styleDialog.kind===styleKind&&
   styleDialog.revision===state.revision&&equalNative(styleDialog.ids,styleIds);
  const styleSample=sample?.openVersion===state.openVersion&&sample.kind===styleKind?sample:null;
  const copyAppearance=()=>run(()=>{
@@ -1843,7 +1872,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   !d.nodes.some(n=>n.id===selectedNodes[0]&&n.NodeParams.shape==='group'))} onClick={()=>run(()=>finishSectionTransfer(selectedNodes[0]))}>Move section here</button></>}
  <button {...named("Cancel move")} onClick={()=>{setTransfer(null);api._canvas.focus();}}>Cancel move</button></div>}
  {!reader&&<div className="de-context" aria-label="Selection styling">{selectedNodes.length+selectedEdges.length===0?<span className="de-selection-hint">Select objects to edit together. Shift-click adds to selection.</span>:<><strong>{selectedNodes.length} nodes / {selectedEdges.length} connections</strong>{selectedNodes.length+selectedEdges.length>1&&<button {...named("Edit selection")} onClick={()=>{setActive({kind:'selection',key:''});if(desktopWorkspace)chooseDock('properties');else if(!d.EditorParams.inspector)store.commit({...clone(store.get()),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector');}}>Edit selection</button>}<button {...named("Edit label",!editable||(selectedNodes.length+selectedEdges.length!==1))} onClick={()=>labelEdit(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0])}>Edit label</button>{desktopWorkspace&&editable&&styleKind&&<>
- {styleKind==='node'&&<button onClick={()=>setStyleDialog({openVersion:state.openVersion,revision:state.revision,ids:styleIds})}>Quick styles</button>}
+ <button onClick={()=>setStyleDialog({openVersion:state.openVersion,revision:state.revision,kind:styleKind,ids:styleIds})}>Quick styles</button>
  <button disabled={styleIds.length!==1} onClick={copyAppearance}>Copy appearance</button>
  <button disabled={!styleSample} onClick={()=>applyAppearance(styleSample.patch,'apply appearance')}>Apply appearance</button>
  </>}{editable&&selectedNodes.length>0&&!selectedEdges.length&&
@@ -1907,10 +1936,12 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    templateDialog.current?.close();
    api._canvas.focus();
   }}/>}
- {desktopWorkspace&&editable&&styleKind==='node'&&canApplyPreset&&
-  <QuickStyles theme={t} cancel={()=>setStyleDialog(null)} apply={colors=>{
-   applyAppearance({...colors,fill_end:null,fill_middle:null,fill_stops:[],pattern_path:'',
-    fill_opacity:colors.fill===null?0:1,border_style:'solid',border_width:1.5,stroke_end:null},'quick style');
+ {desktopWorkspace&&editable&&canApplyPreset&&
+  <QuickStyles theme={t} kind={styleKind} cancel={()=>setStyleDialog(null)} apply={style=>{
+   const patch=styleKind==='edge'?{...style,stroke_end:null}:{...style,fill_end:null,fill_middle:null,
+    fill_stops:[],pattern_path:'',fill_opacity:style.fill===null?0:1,border_style:'solid',
+    border_width:1.5,stroke_end:null};
+   applyAppearance(patch,'quick style');
    setStyleDialog(null);
   }}/>}
  {!reader&&<dialog ref={componentDialog} className="de-label-overlay de-component-dialog"

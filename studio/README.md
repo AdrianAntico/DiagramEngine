@@ -31,7 +31,7 @@ profile. Switching dock panels keeps the viewport, selection, and applicable
 Properties draft. See the [professional workspace checks](PROFESSIONAL-WORKSPACE.md).
 
 Select a source and use [Add connected shape](CONNECTED-AUTHORING.md) to place
-and wire a new shape with one undoable edit.
+and wire a new shape with one undoable edit. See [Refine connector routes](ROUTE-EDITING.md) for pointer and keyboard waypoint editing.
 
 ## Reconstruct from a reference
 
