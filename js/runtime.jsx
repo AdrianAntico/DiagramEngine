@@ -313,7 +313,10 @@ const DiagramNode=memo(({id,data,selected})=>{const n=useSyncExternalStore(data.
  {sections.length?<div className="de-node-compartments">{sections.map((v,i)=><div key={v.role} data-content-role={v.role} role={v.role!=='header'&&data.editable?'button':undefined} tabIndex={v.role!=='header'&&data.editable?0:undefined} aria-label={v.role!=='header'&&data.editable?'Edit '+v.role+' for '+n.label:undefined} title={v.role!=='header'&&data.editable?'Double-click or press Enter to edit this compartment':undefined} onDoubleClick={event=>{if(v.role!=='header'&&data.editable){event.stopPropagation();data.contentEdit(n.id,v.role);}}} onKeyDown={event=>{if(v.role!=='header'&&data.editable&&['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();data.contentEdit(n.id,v.role);}}} className={'de-content-'+v.role} style={{height:v.height,borderTop:i?s.border_width+'px '+s.border_style+' '+(s.border_color||t.accent):undefined,fontWeight:v.role==='header'?s.font_weight:400}}>{v.lines.join('\n')}</div>)}</div>:<div className={"de-node-label"+(image&&n.label?" de-image-label":"")} style={external?{position:'absolute',left:external.x,top:external.y,width:external.width,maxWidth:'none',maxHeight:'none',padding:0,overflow:'visible'}:bpmnTask?{padding:'4px 6px'}:image&&n.label?{backgroundColor:s.fill||t.node}:s.label_angle&&g.shape!=='group'?{transform:`rotate(${s.label_angle}deg)`}:undefined}>{n.label}</div>}{g.shape==='note'&&<span className="de-note-fold"/>}
 
  {data.radial&&radialHandles.map(p=><Handle key={p.id} type="source" id={p.id} position={sides[p.side]} aria-hidden="true" isConnectable={false} style={radialHandleStyle(g,p)}/>)}
- {ports.map(p=><React.Fragment key={p.id}><Handle type={p.direction==='input'?'target':'source'} id={'p-'+p.id} position={sides[p.side]} title={(p.label||p.id)+(p.value_type?' : '+p.value_type:' (untyped)')+(p.max_connections!==null&&p.max_connections!==undefined?' / max '+p.max_connections+' connections':'')} isConnectable={data.editable&&data.connectable&&p.max_connections!==0} style={{...handlePosition(g,p),background:t.accent,visibility:data.reader?'hidden':undefined}}/><span className={'de-port-label de-port-'+p.side} style={p.side==='left'||p.side==='right'?{top:p.offset*100+'%'}:{left:p.offset*100+'%'}}>{p.label}</span></React.Fragment>)}
+ {ports.map(p=><React.Fragment key={p.id}><Handle type={p.direction==='input'?'target':'source'} id={'p-'+p.id} position={sides[p.side]} title={(p.label||p.id)+(p.value_type?' : '+p.value_type:' (untyped)')+(p.max_connections!==null&&p.max_connections!==undefined?' / max '+p.max_connections+' connections':'')} isConnectable={data.editable&&data.connectable&&p.max_connections!==0} style={{...handlePosition(g,p),background:t.accent,visibility:data.reader?'hidden':undefined}}/>
+  {p.label&&p.label.length<=Math.min(16,Math.floor(g.width/8))&&
+   <span className={'de-port-label de-port-'+p.side} style={p.side==='left'||p.side==='right'?{top:p.offset*100+'%'}:{left:p.offset*100+'%'}}>{p.label}</span>}
+ </React.Fragment>)}
  <div className="de-port-description" id={data.scope+'-node-ports-'+id}>{ports.map(p=><span key={p.id}>{portAccessibleText(p)}</span>)}</div>
 
  </article>;});
@@ -390,11 +393,47 @@ function DiagramEdge(props){
 
 const nodeTypes={diagram:DiagramNode},edgeTypes={diagram:memo(DiagramEdge)};
 
+function portOptionText(port){
+ const identity=port.label&&port.label!==port.id?port.id+' · '+port.label:port.id;
+ return identity+' / '+port.side+(port.value_type?' : '+port.value_type:'')+
+  (port.max_connections!==null?' / max '+port.max_connections:'');
+}
+
+function PortSummary({port,id}){
+ return <p id={id} className="de-port-summary">
+  <strong>{port.label||port.id}</strong>{port.label&&port.label!==port.id&&<> · ID {port.id}</>}
+  {' '}<br/>{port.side} · {port.direction}{port.value_type&&<> · {port.value_type}</>}
+  {port.max_connections!==null&&<> · Maximum {port.max_connections}</>}
+ </p>;
+}
+
+function AttachmentField({label,name,ports,value,onChange}){
+ const descriptionId=React.useId();
+ const port=ports.find(item=>item.id===value);
+ return <div className="de-field de-attachment-field">
+  <label htmlFor={descriptionId+'-select'}>{label}</label>
+  <div>
+   <select id={descriptionId+'-select'} aria-label={name} aria-describedby={port?descriptionId:undefined}
+    value={value===undefined?'@choose':value??''} onChange={event=>onChange(event.target.value||null)}>
+    {value===undefined&&<option value="@choose" disabled>Choose an attachment</option>}
+    <option value="">Node connection (untyped)</option>
+    {ports.map(item=><option key={item.id} value={item.id}>{portOptionText(item)}</option>)}
+   </select>
+   {port&&<PortSummary port={port} id={descriptionId}/>}
+
+  </div>
+ </div>;
+}
+
 function Field({name,spec,value,onChange,doc,element}){const label=name.replaceAll('_',' '),nullable=spec.nullable;let control;
 
- if(['source_port','target_port'].includes(name)&&element){const role=name.split('_')[0],node=doc.nodes.find(n=>key(n.id)===key(element[role])),ports=(node?.ports||[]).filter(p=>p.direction!==(role==='source'?'input':'output'));control=<select aria-label={label} value={value===undefined?'@choose':value??''} onChange={e=>onChange(e.target.value||null)}>{value===undefined&&<option value="@choose" disabled>Choose an attachment</option>}<option value="">Node connection (untyped)</option>{ports.map(p=><option key={p.id} value={p.id}>{p.label||p.id} / {p.side}{p.value_type?' : '+p.value_type:''}</option>)}</select>;}
+ if(['source_port','target_port'].includes(name)&&element){
+  const role=name.split('_')[0],node=doc.nodes.find(n=>key(n.id)===key(element[role]));
+  const ports=(node?.ports||[]).filter(port=>port.direction!==(role==='source'?'input':'output'));
+  return <AttachmentField label={label} name={label} ports={ports} value={value} onChange={onChange}/>;
+ }
 
- else if(spec.type==='id')control=<select aria-label={name} value={value===null?'':key(value)} onChange={e=>onChange(e.target.value===''?null:doc.nodes.find(n=>key(n.id)===e.target.value).id)}><option value="">None</option>{doc.nodes.filter(n=>n.NodeParams.shape==='group').map(n=><option key={key(n.id)} value={key(n.id)}>{n.label||String(n.id)} ({typeof n.id})</option>)}</select>;
+ if(spec.type==='id')control=<select aria-label={name} value={value===null?'':key(value)} onChange={e=>onChange(e.target.value===''?null:doc.nodes.find(n=>key(n.id)===e.target.value).id)}><option value="">None</option>{doc.nodes.filter(n=>n.NodeParams.shape==='group').map(n=><option key={key(n.id)} value={key(n.id)}>{n.label||String(n.id)} ({typeof n.id})</option>)}</select>;
 
  else if(spec.type==='vector')control=<textarea aria-label={label} value={value} onChange={e=>onChange(e.target.value)}/>;
  else if(spec.type==='stops')control=<textarea aria-label="Gradient stops" value={Array.isArray(value)?JSON.stringify(value):value} onChange={e=>onChange(e.target.value)}/>;
@@ -515,6 +554,15 @@ function Inspector({store,active,setActive}){const state=useSyncExternalStore(st
  const apply=(makeRoom=false)=>{try{if(attachmentPending)fail('Choose an attachment for each changed endpoint');if(base!==store.getRevision())fail('Properties changed while editing. Reload before applying.');const document=store.get(),value=clone(draft);let next;
  if(kind==='node'&&typeof value.NodeStyleParams.fill_stops==='string')value.NodeStyleParams.fill_stops=parseData(value.NodeStyleParams.fill_stops);
  if(kind==='node'&&typeof value.NodeParams.vertices==='string')value.NodeParams.vertices=parseData(value.NodeParams.vertices);
+ if(kind==='edge'){
+  value.EdgeParams.waypoints=value.EdgeParams.waypoints.map((point,index)=>point.map((coordinate,axis)=>{
+   if(typeof coordinate==='number')return coordinate;
+   const text=coordinate.trim(),number=Number(text);
+   if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(text)||!Number.isFinite(number))
+    fail('Enter a finite '+(axis?'Y':'X')+' coordinate for waypoint '+(index+1));
+   return number;
+  }));
+ }
  value.metadata=parseData(meta);if(!value.metadata||Array.isArray(value.metadata))fail('Metadata is a JSON object');if(!identity.trim())fail('Identity cannot be empty');const newId=idType==='number'?Number(identity):identity;
 
  if(makeRoom){
@@ -568,6 +616,23 @@ function Inspector({store,active,setActive}){const state=useSyncExternalStore(st
   <p>{current.EdgeParams.waypoints.length} waypoints. Drag a numbered handle or use its arrow keys. Delete removes the focused waypoint.</p>
   <button ref={addWaypointButton} type="button" disabled={dirty||current.EdgeParams.waypoints.length>=schema.params.EdgeParams.waypoints.max_items} onClick={addWaypoint}>Add waypoint</button>
   <button type="button" disabled={dirty||!current.EdgeParams.waypoints.length} onClick={clearWaypoints}>Clear waypoints</button>
+  {!!draft.EdgeParams.waypoints.length&&<details className="de-waypoint-coordinates">
+   <summary>Exact coordinates</summary>
+   <p>Coordinates use diagram units. Apply properties to commit without grid snapping.</p>
+   <table aria-label="Waypoint coordinates">
+    <thead><tr><th scope="col">Waypoint</th><th scope="col">X</th><th scope="col">Y</th></tr></thead>
+    <tbody>{draft.EdgeParams.waypoints.map((point,index)=><tr key={index}>
+     <th scope="row">{index+1}</th>
+     {point.map((value,axis)=><td key={axis}><input inputMode="decimal"
+      aria-label={'Waypoint '+(index+1)+' '+(axis?'Y':'X')} value={Object.is(value,-0)?'-0':value}
+      onChange={event=>{
+       const text=event.target.value;
+       set('EdgeParams',{...draft.EdgeParams,waypoints:draft.EdgeParams.waypoints.map((coordinates,i)=>
+        i===index?coordinates.map((coordinate,j)=>j===axis?text:coordinate):coordinates)});
+      }}/></td>)}
+    </tr>)}</tbody>
+   </table>
+  </details>}
  </section>}
  {kind==='node'&&<details className="de-param" data-workspace-section="ports"><summary>Ports and connection points</summary><p>Declare an optional value type and maximum distinct links per named port. Blank maximum is unlimited; zero blocks this port.</p>{draft.ports.map((p,i)=><fieldset key={i}><legend>Port {i+1}</legend>{Object.entries(schema.params.Port).map(([name,s])=><Field key={name} name={name} spec={s} value={p[name]} doc={d} onChange={v=>set('ports',draft.ports.map((x,j)=>i===j?{...x,[name]:v}:x))}/>)}<button onClick={()=>set('ports',draft.ports.filter((_,j)=>j!==i))}>Remove port {i+1}</button></fieldset>)}<button onClick={()=>set('ports',[...draft.ports,{...defaults('Port'),id:'port-'+(draft.ports.length+1)}])}>Add port</button></details>}
 
@@ -1585,6 +1650,19 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  const styleField=styleKind==='node'?'NodeStyleParams':'EdgeStyleParams';
  const canApplyPreset=styleDialog?.openVersion===state.openVersion&&styleDialog.kind===styleKind&&
   styleDialog.revision===state.revision&&equalNative(styleDialog.ids,styleIds);
+ useLayoutEffect(()=>{
+  if(!styleDialog)return;
+  const dismissIfStale=()=>{
+   const {selection,mode,doc,openVersion,revision}=store.snapshot();
+   const kind=styleDialog.kind,other=kind==='node'?'edges':'nodes';
+   if(mode!=='author'||!doc.EditorParams.editable||openVersion!==styleDialog.openVersion||
+      revision!==styleDialog.revision||selection[other].length||!equalNative(selection[kind+'s'],styleDialog.ids))
+    setStyleDialog(current=>current===styleDialog?null:current);
+  };
+  const unsubscribe=store.subscribe(dismissIfStale);
+  dismissIfStale();
+  return unsubscribe;
+ },[store,styleDialog]);
  const styleSample=sample?.openVersion===state.openVersion&&sample.kind===styleKind?sample:null;
  const copyAppearance=()=>run(()=>{
   const source=store.get()[styleKind+'s'].find(item=>key(item.id)===key(styleIds[0]));
@@ -1821,8 +1899,11 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   {outputs.length>1&&<select aria-label="Connected shape output port" value={output?.id??''}
    onChange={event=>setChosenPort({source:connectedSource.id,port:event.target.value})}>
    <option value="">Choose an output port</option>
-   {outputs.map(port=><option key={port.id} value={port.id}>{port.label||port.id}{port.value_type?' · '+port.value_type:''}</option>)}
+   {outputs.map(port=><option key={port.id} value={port.id}>{portOptionText(port)}</option>)}
   </select>}
+  {output&&<details className="de-connected-port-details"><summary>Output port details</summary>
+   <PortSummary port={output}/>
+  </details>}
   <button {...named("Add connected shape",!canConnectShape,{title:canConnectShape?
    'Add '+elementName(shape)+' to the '+connectionSide(d.LayoutParams,output)+' and connect it':
    'Select an available output and a visible, unlocked layer'})} onClick={addConnectedShape}>Add connected shape</button>
@@ -1998,7 +2079,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  </AuthoringDialog>}
 
  {!reader&&contextMenu&&<ContextActions at={contextMenu} items={contextItems} onClose={closeContext}/>}
- {!reader&&connecting&&<AuthoringDialog label="Create connection" cancel={closeConnection}><header><strong>Create a declared connection</strong></header><div className="de-authoring-fields">{['source','target'].map(role=>{const n=d.nodes.find(n=>key(n.id)===connecting[role]);return <React.Fragment key={role}><label className="de-field de-connection-endpoint"><span>{role==='source'?'Source':'Target'}</span><select ref={role==='target'?connectionTarget:null} autoFocus={role==='source'} aria-label={'Connection '+role} value={connecting[role]} onChange={e=>changeConnection({[role]:e.target.value,[role+'_port']:null})}>{connectionNodes.map(n=><option key={key(n.id)} value={key(n.id)}>{n.label||String(n.id)} / {typeof n.id} {String(n.id)}</option>)}</select></label><label className="de-field"><span>{role==='source'?'Source port':'Target port'}</span><select aria-label={'Connection '+role+' port'} value={connecting[role+'_port']??''} onChange={e=>changeConnection({[role+'_port']:e.target.value||null})}><option value="">Node connection (untyped)</option>{n?.ports.filter(p=>p.direction!==(role==='source'?'input':'output')).map(p=><option key={p.id} value={p.id}>{p.label||p.id}{p.value_type?' : '+p.value_type:''}{p.max_connections!==null?' / max '+p.max_connections:''}</option>)}</select></label></React.Fragment>;})}<label className="de-field"><span>Label</span><input aria-label="Connection label" value={connecting.label} onChange={e=>changeConnection({label:e.target.value})}/></label><label className="de-field"><span>Routing</span><select aria-label="Connection routing" value={connecting.routing} onChange={e=>changeConnection({routing:e.target.value})}>{schema.params.EdgeParams.routing.choices.map(r=><option key={r}>{r}</option>)}</select></label><p>Named port types must match when both are declared. Stage each connection to apply a branch or join as one edit.</p>
+ {!reader&&connecting&&<AuthoringDialog label="Create connection" cancel={closeConnection}><header><strong>Create a declared connection</strong></header><div className="de-authoring-fields">{['source','target'].map(role=>{const n=d.nodes.find(n=>key(n.id)===connecting[role]);return <React.Fragment key={role}><label className="de-field de-connection-endpoint"><span>{role==='source'?'Source':'Target'}</span><select ref={role==='target'?connectionTarget:null} autoFocus={role==='source'} aria-label={'Connection '+role} value={connecting[role]} onChange={e=>changeConnection({[role]:e.target.value,[role+'_port']:null})}>{connectionNodes.map(n=><option key={key(n.id)} value={key(n.id)}>{n.label||String(n.id)} / {typeof n.id} {String(n.id)}</option>)}</select></label><AttachmentField label={role==='source'?'Source port':'Target port'} name={'Connection '+role+' port'} ports={(n?.ports||[]).filter(port=>port.direction!==(role==='source'?'input':'output'))} value={connecting[role+'_port']??null} onChange={value=>changeConnection({[role+'_port']:value})}/></React.Fragment>;})}<label className="de-field"><span>Label</span><input aria-label="Connection label" value={connecting.label} onChange={e=>changeConnection({label:e.target.value})}/></label><label className="de-field"><span>Routing</span><select aria-label="Connection routing" value={connecting.routing} onChange={e=>changeConnection({routing:e.target.value})}>{schema.params.EdgeParams.routing.choices.map(r=><option key={r}>{r}</option>)}</select></label><p>Named port types must match when both are declared. Stage each connection to apply a branch or join as one edit.</p>
   {originalConnections.length>0&&<label className="de-field"><span>{replacementLabel}<br/><small>{originalConnections.map(e=>(e.label?e.label+' / ':'')+typeof e.id+' '+String(e.id)).join(', ')}</small></span><input type="checkbox" aria-label={replacementLabel} checked={connecting.replace} onChange={e=>setConnecting({...connecting,replace:e.target.checked,error:null})}/></label>}
  {stagedConnections.length>0&&<ol aria-label="Staged connections">{stagedConnections.map((edge,index)=>{
   const from=d.nodes.find(n=>key(n.id)===key(edge.source)),to=d.nodes.find(n=>key(n.id)===key(edge.target));
