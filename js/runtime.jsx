@@ -8,7 +8,7 @@ import {projectScene} from './projection';
 import {bpmnExternalLabel,bpmnGatewayMarker,bpmnTaskTextOnly} from './model';
 import {importVsdx,vsdxLimit,vsdxPageNames} from './vsdx';
 
-import React,{memo,createContext,useContext,useMemo,useCallback,useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} from 'react';
+import React,{memo,createContext,useContext,useMemo,useCallback,useEffect,useId,useLayoutEffect,useRef,useState,useSyncExternalStore} from 'react';
 
 import {arrangeGraph} from './layout';
 import {arrangeForSlide} from './slide-layout';
@@ -723,7 +723,7 @@ const IncidentConnections=memo(function IncidentConnections({node,edges,nodes,re
  </details>;
 });
 
-const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,reader,docked=false,shown=true,layers,selection}){
+const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,reader,docked=false,shown=true,layers,selection,focusCanvas}){
  const [expanded,setExpanded]=useState(false),[query,setQuery]=useState(''),[page,setPage]=useState(0);
  const open=docked?shown:expanded;
  const names=useMemo(()=>docked&&open?new Map(layersOf(doc).map(layer=>[layer.id,layer.name])):null,[docked,open,doc.metadata]);
@@ -731,20 +731,44 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,reader,docked=fa
  const items=useMemo(()=>open?[...doc.nodes.map(value=>({kind:'node',value})),...doc.edges.map(value=>({kind:'edge',value}))]:[],[open,doc.nodes,doc.edges]);
  const nodes=useMemo(()=>open?new Map(doc.nodes.map(value=>[key(value.id),value])):null,[open,doc.nodes]);
  const matches=useMemo(()=>{
+  const typed=docked&&query.trimStart().match(/^(?:(node|edge)\s+)?(number|string)\s+(.+)$/is);
+  if(typed){
+   const [,scope,type,raw]=typed;
+   const numeric=type.toLowerCase()==='number';
+   const id=numeric?Number(raw):raw;
+   return numeric&&(!/^[+-]?\d+$/.test(raw.trim())||!Number.isSafeInteger(id))?[]:
+    items.filter(({kind,value})=>(!scope||kind===scope.toLowerCase())&&value.id===id);
+  }
   const text=query.trim().toLowerCase();
   return text?items.filter(({kind,value})=>(value.label+' '+kind+' '+typeof value.id+' '+String(value.id)+' '+(location(kind,value.id)??'')).toLowerCase().includes(text)):items;
- },[items,query,names,layers]);
+ },[docked,items,query,names,layers]);
  const pages=Math.max(1,Math.ceil(matches.length/50)),current=Math.min(page,pages-1);
  const visible=matches.slice(current*50,(current+1)*50);
+ const results=useRef(null),shortcuts=useId();
+ const handleSearch=event=>{
+  if(!docked||event.nativeEvent.isComposing||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+  if(event.key==='Escape'&&focusCanvas){
+   event.preventDefault();event.stopPropagation();focusCanvas();return;
+  }
+  if(event.key!=='ArrowDown'&&(event.key!=='Enter'||!query.trim()||matches.length!==1))return;
+  const first=results.current?.querySelector('button[data-find-result]:not(:disabled)');
+  if(!first)return;
+  event.preventDefault();event.stopPropagation();
+  if(event.key==='Enter'){
+   const {kind,value}=visible[0];
+   reveal(kind,value.id,event.currentTarget);
+  }else first.focus();
+ };
  const content=open&&<div className="de-explorer-body">
-   <label>{docked?"Find by label, typed identity, or layer":"Find by label or typed identity"}<input type="search" aria-label="Find diagram content" placeholder={docked?"Label, typed ID, or layer":"Label, node, edge, number 1, string 1"} value={query} onChange={event=>{setQuery(event.target.value);setPage(0);}}/></label>
+   <label>{docked?"Find by label, typed identity, or layer":"Find by label or typed identity"}<input type="search" aria-label="Find diagram content" aria-describedby={docked?shortcuts:undefined} onKeyDown={handleSearch} placeholder={docked?"Label, typed ID, or layer":"Label, node, edge, number 1, string 1"} value={query} onChange={event=>{setQuery(event.target.value);setPage(0);}}/></label>
+   {docked&&<p className="de-find-keys" id={shortcuts}>↓ first result · Enter selects a single match · Esc returns to the canvas</p>}
    <div className="de-explorer-paging">
     <span aria-live="polite">{matches.length?current*50+1:0}-{Math.min((current+1)*50,matches.length)} of {matches.length} matches</span>
     <button disabled={!current} onClick={()=>setPage(current-1)}>Previous results</button>
     <button disabled={current>=pages-1} onClick={()=>setPage(current+1)}>Next results</button>
    </div>
-   <div className="de-reader-list">{visible.map(({kind,value})=><article key={kind+key(value.id)}>
-    <button title="Select and focus this object"
+   <div ref={results} className="de-reader-list">{visible.map(({kind,value})=><article key={kind+key(value.id)}>
+    <button data-find-result title="Select and focus this object"
      disabled={docked&&layers?.[kind+'s'].get(key(value.id))?.editable===false}
      aria-current={docked&&selection?.[kind+'s'].includes(value.id)?'true':undefined}
      onClick={event=>reveal(kind,value.id,event.currentTarget)}>{kind==='edge'?connectionDisplayLabel(value,nodes):value.label||String(value.id)}</button>
@@ -1437,18 +1461,19 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    if(document.activeElement===document.body)(invoker?.isConnected?invoker:api._canvas)?.focus({preventScroll:true});
   });
  };
- const labelProblem=editing&&editing.revision!==state.revision?'Diagram changed during label editing; cancel and reopen':null;
+ const staleLabel=({revision,openVersion})=>editing&&(editing.revision!==revision||editing.openVersion!==openVersion);
+ const labelProblem=staleLabel(state)?'Diagram changed during label editing; cancel and reopen':null;
  const labelKeyDown=event=>{
   if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){
    event.preventDefault();
-   if(!labelProblem)saveLabel();
+   if(!labelProblem&&!event.nativeEvent.isComposing)saveLabel();
   }
  };
- const labelEdit=(kind,id)=>{const current=store.get()[kind+'s'].find(n=>key(n.id)===key(id));if(current&&(store.snapshot().mode==='author'&&store.get().EditorParams.editable))setEditing({kind,id,label:current.label,revision:store.getRevision(),invoker:labelInvoker(kind,id)});};
+ const labelEdit=(kind,id)=>{const current=store.get()[kind+'s'].find(n=>key(n.id)===key(id));if(current&&(store.snapshot().mode==='author'&&store.get().EditorParams.editable))setEditing({kind,id,label:current.label,revision:store.getRevision(),openVersion:store.snapshot().openVersion,invoker:labelInvoker(kind,id)});};
 
- const contentEdit=(id,field)=>{const current=store.get().nodes.find(n=>key(n.id)===key(id));if(current&&['details','footer'].includes(field)&&store.snapshot().mode==='author'&&store.get().EditorParams.editable)setEditing({kind:'node',id,field,label:current.NodeContentParams[field],revision:store.getRevision(),invoker:labelInvoker('node',id,field)});};
+ const contentEdit=(id,field)=>{const current=store.get().nodes.find(n=>key(n.id)===key(id));if(current&&['details','footer'].includes(field)&&store.snapshot().mode==='author'&&store.get().EditorParams.editable)setEditing({kind:'node',id,field,label:current.NodeContentParams[field],revision:store.getRevision(),openVersion:store.snapshot().openVersion,invoker:labelInvoker('node',id,field)});};
 
- const saveLabel=()=>run(()=>{if(!(store.snapshot().mode==='author'&&store.get().EditorParams.editable))fail('Editor is read-only');if(editing.revision!==store.getRevision())fail('Diagram changed during label editing; cancel and reopen');const patch=editing.field?{target:editing.id,NodeContentParams:{...store.get().nodes.find(n=>key(n.id)===key(editing.id)).NodeContentParams,[editing.field]:editing.label}}:{target:editing.id,kind:editing.kind,label:editing.label};store.commit(update(store.get(),patch),editing.field?'edit compartment':'edit label');closeLabel();});
+ const saveLabel=()=>run(()=>{if(!(store.snapshot().mode==='author'&&store.get().EditorParams.editable))fail('Editor is read-only');if(staleLabel(store.snapshot()))fail('Diagram changed during label editing; cancel and reopen');const patch=editing.field?{target:editing.id,NodeContentParams:{...store.get().nodes.find(n=>key(n.id)===key(editing.id)).NodeContentParams,[editing.field]:editing.label}}:{target:editing.id,kind:editing.kind,label:editing.label};store.commit(update(store.get(),patch),editing.field?'edit compartment':'edit label');closeLabel();});
 
  const paletteNode=(type,x=0,y=0)=>{
   const technical=technicalKinds.includes(type);
@@ -2020,7 +2045,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    ?<SelectionInspector key={selectedNodes.map(key).join(',')+'|'+selectedEdges.map(key).join(',')} store={store} setActive={setActive}/>
    :<Inspector key={currentActive.kind+':'+currentActive.key} store={store} active={currentActive.kind==='selection'?{kind:'diagram',key:''}:currentActive} setActive={setActive} desktopWorkspace={desktopWorkspace}/>):null;
  const named=(label,disabled=false,extra)=>({"aria-label":label,"aria-disabled":Boolean(disabled),disabled:Boolean(disabled),...(extra||{})});
- return <div className={"de-app"+(reader?" de-reader":"")+(desktopWorkspace?" de-desktop-workspace":"")} data-mode={state.mode} data-theme={d.ThemeParams.mode} data-canvas-state={canvasReady?"complete":"preparing"} data-route-state={preparingRoutes?"preparing":routingSource!==d?"preview":"settled"} style={{'--de-bg':t.background,'--de-ink':t.foreground,'--de-muted':t.muted,'--de-accent':t.accent,'--de-node':t.node,'--de-line':t.grid,'--de-selection':t.selection,fontFamily:t.font,height:d.EditorParams.height}} onPointerDownCapture={e=>{captionFocus.current=null;if(!e.target.closest('.de-context-menu'))setContextMenu(null);}} onFocusCapture={e=>{if(!e.target.hasAttribute('data-edge-caption'))captionFocus.current=null;}} onKeyDown={e=>{if(focusWorkspace(e)||e.target.closest('input,textarea,select,[contenteditable]'))return;if(['Enter',' '].includes(e.key)&&e.target.closest('button,a[href],summary'))return;const command=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();if(editable&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))){keyboardContext(e);return;}if(command&&k==='c'&&selectedNodes.length){e.preventDefault();copySelection();}else if(command&&k==='v'&&editable){e.preventDefault();pasteSelection();}else if(command&&k==='x'&&editable&&selectedNodes.length){e.preventDefault();copySelection();run(()=>store.commit(remove(store.get(),selectedNodes),'cut'));}else if(command&&k==='d'&&editable&&selectedNodes.length){e.preventDefault();run(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'));}else if(command&&k==='g'&&editable){e.preventDefault();run(()=>e.shiftKey?store.commit(ungroup(store.get(),selectedNodes),'ungroup'):store.commit(group(store.get(),selectedNodes,uuid('group')),'group'));}else if(command&&k==='a'&&d.InteractionParams.selection){e.preventDefault();store.select(d.nodes.filter(n=>n.NodeParams.parent===null).map(n=>n.id));}else if(command&&k==='z'&&editable){e.preventDefault();run(()=>store.history(e.shiftKey?'redo':'undo'));}else if((e.key==='Delete'||e.key==='Backspace')&&editable){e.preventDefault();run(()=>store.commit(remove(store.get(),selectedNodes,selectedEdges),'delete'));}else if(e.key==='Escape'){store.select();setEditing(null);setConnecting(null);}else if(e.key==='Enter'&&editable){e.preventDefault();if(selectedNodes.length===1)labelEdit('node',selectedNodes[0]);else if(selectedEdges.length===1)labelEdit('edge',selectedEdges[0]);}else if(!command&&k==='f'){e.preventDefault();run(()=>selectedNodes.length||selectedEdges.length?fitContent(selectedNodes,selectedEdges):fitContent());}else if(e.key==='Home'){e.preventDefault();fitContent();}}}>
+ return <div className={"de-app"+(reader?" de-reader":"")+(desktopWorkspace?" de-desktop-workspace":"")} data-mode={state.mode} data-theme={d.ThemeParams.mode} data-canvas-state={canvasReady?"complete":"preparing"} data-route-state={preparingRoutes?"preparing":routingSource!==d?"preview":"settled"} style={{'--de-bg':t.background,'--de-ink':t.foreground,'--de-muted':t.muted,'--de-accent':t.accent,'--de-node':t.node,'--de-line':t.grid,'--de-selection':t.selection,fontFamily:t.font,height:d.EditorParams.height}} onPointerDownCapture={e=>{captionFocus.current=null;if(!e.target.closest('.de-context-menu'))setContextMenu(null);}} onFocusCapture={e=>{if(!e.target.hasAttribute('data-edge-caption'))captionFocus.current=null;}} onKeyDown={e=>{if(focusWorkspace(e)||e.target.closest('input,textarea,select,[contenteditable]'))return;if(['Enter',' '].includes(e.key)&&e.target.closest('button,a[href],summary'))return;const command=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();if(editable&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))){keyboardContext(e);return;}if(desktopWorkspace&&editable&&!e.defaultPrevented&&!e.nativeEvent.isComposing&&api._canvas?.contains(e.target)&&!e.target.closest('dialog[open],.de-context-menu')&&!command&&!e.altKey&&!e.shiftKey&&e.key==='F2'&&selectedNodes.length+selectedEdges.length===1){e.preventDefault();labelEdit(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0]);return;}if(command&&k==='c'&&selectedNodes.length){e.preventDefault();copySelection();}else if(command&&k==='v'&&editable){e.preventDefault();pasteSelection();}else if(command&&k==='x'&&editable&&selectedNodes.length){e.preventDefault();copySelection();run(()=>store.commit(remove(store.get(),selectedNodes),'cut'));}else if(command&&k==='d'&&editable&&selectedNodes.length){e.preventDefault();run(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'));}else if(command&&k==='g'&&editable){e.preventDefault();run(()=>e.shiftKey?store.commit(ungroup(store.get(),selectedNodes),'ungroup'):store.commit(group(store.get(),selectedNodes,uuid('group')),'group'));}else if(command&&k==='a'&&d.InteractionParams.selection){e.preventDefault();store.select(d.nodes.filter(n=>n.NodeParams.parent===null).map(n=>n.id));}else if(command&&k==='z'&&editable){e.preventDefault();run(()=>store.history(e.shiftKey?'redo':'undo'));}else if((e.key==='Delete'||e.key==='Backspace')&&editable){e.preventDefault();run(()=>store.commit(remove(store.get(),selectedNodes,selectedEdges),'delete'));}else if(e.key==='Escape'){store.select();setEditing(null);setConnecting(null);}else if(e.key==='Enter'&&editable){e.preventDefault();if(selectedNodes.length===1)labelEdit('node',selectedNodes[0]);else if(selectedEdges.length===1)labelEdit('edge',selectedEdges[0]);}else if(!command&&k==='f'){e.preventDefault();run(()=>selectedNodes.length||selectedEdges.length?fitContent(selectedNodes,selectedEdges):fitContent());}else if(e.key==='Home'){e.preventDefault();fitContent();}}}>
 
  <header className="de-header"><div><span className="de-eyebrow">{reader?"DIAGRAMENGINE / EXPLORE":"DIAGRAMENGINE / VISUAL AUTHORING"}</span><h2>{d.title}</h2></div><div><button {...named("Focus selection",!selectedNodes.length&&!selectedEdges.length,{title:"Focus selected nodes or connections (F); Home fits the whole diagram"})} onClick={()=>run(()=>fitContent(selectedNodes,selectedEdges))}>Focus selection</button>{<button {...named("Print / PDF")} onClick={()=>run(()=>printPreview(store.get()))}>Print / PDF</button>}{reader?<><button {...named("Fit")} onClick={()=>run(fitContent)}>Fit</button><button {...named("Home")} onClick={()=>run(()=>api.Home())}>Home</button></>:<><button {...named("Undo",!editable||!state.undo)} onClick={()=>run(()=>store.history('undo'))}>Undo</button><button {...named("Redo",!editable||!state.redo)} onClick={()=>run(()=>store.history('redo'))}>Redo</button>{!desktopWorkspace&&<button {...named("Properties",false,{"aria-expanded":inspectorVisible,"aria-pressed":inspectorVisible,title:"Show or hide diagram properties"})} onClick={()=>{if(compact){if(!store.get().EditorParams.inspector)run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector'));setInspectorOpen(!inspectorVisible);}else run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:!store.get().EditorParams.inspector}},'inspector'));}}>Properties</button>}<button {...named("Save")} onClick={()=>run(()=>exportFile('json'))}>Save</button><button {...named("Open")} onClick={()=>file.current.click()}>Open</button></>}</div></header>
 
@@ -2148,7 +2173,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    <button ref={componentTrigger} {...named("Components")} onClick={()=>componentDialog.current?.showModal()}>Components</button>
   </div>}
   <div role="tabpanel" tabIndex={0} aria-labelledby={scope+'-tab-find'} data-workspace-panel="find" id={scope+'-pane-find'} hidden={shownDock!=='find'}>
-   <DiagramExplorer doc={d} reveal={reveal} reader={reader} docked shown={shownDock==='find'} layers={canvasLayers} selection={state.selection}/>
+   <DiagramExplorer doc={d} reveal={reveal} reader={reader} docked shown={shownDock==='find'} layers={canvasLayers} selection={state.selection} focusCanvas={()=>api._canvas?.focus()}/>
   </div>
  </aside></>:properties}</div>
 

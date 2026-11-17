@@ -34,6 +34,7 @@ async function session(folder,profile,paths,job) {
   const read=()=>page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Inspect());
   const keyboardOnly=process.env.DIAGRAMENGINE_KEYBOARD_ONLY==="1";
   const directKeys=keyboardOnly&&process.env.DIAGRAMENGINE_DIRECT_KEYS==="1";
+  const objectKeys=directKeys&&process.env.DIAGRAMENGINE_OBJECT_KEYS==="1";
   let tabs=0,workspaceJumps=0,directActions=0;
   const useShortcut=async(key,target=null)=>{
    await page.keyboard.press(key);
@@ -113,7 +114,7 @@ async function session(folder,profile,paths,job) {
    dialog.showMessageBox=async()=>({response:0});
   },paths);
   const pid=app.process().pid;
-  const result=await job({page,app,button,canvas,props,read,press,fill,choose,capture,actions,directKeys,useShortcut});
+  const result=await job({page,app,button,canvas,props,read,press,fill,choose,capture,actions,directKeys,objectKeys,useShortcut});
   assert.deepEqual(errors,[]);
   assert.ok(await hideCheck());
   return {...result,pid,actions:actions.length,...(keyboardOnly?{keyboardOnly,tabs,workspaceJumps,directActions}:{})};
@@ -128,23 +129,40 @@ async function workflow(key,task){
  const folder=await mkdtemp(join(resolve(evidence),mode+"-"+key+"-"));
  const project=join(folder,key+".destudio"),native=join(folder,key+".json"),svg=join(folder,key+".svg");
  const first=await session(folder,"author-profile",{project,saves:[project]},async context=>{
-  const {page,button,canvas,props,read,press,fill,choose,directKeys,useShortcut}=context;
+  const {page,button,canvas,props,read,press,fill,choose,directKeys,objectKeys,useShortcut}=context;
   const waitLabel=text=>page.waitForFunction(value=>document.querySelector("#diagram").diagramEngine.Save().nodes
    .some(node=>node.label===value),text);
   const nameSelected=async label=>{
-   await press(button("Edit label"));
    const text=page.getByRole("textbox",{name:"Direct label",exact:true});
+   if(objectKeys){
+    if(!await canvas.evaluate(node=>node.contains(node.ownerDocument.activeElement)))await useShortcut("F6",canvas);
+    await useShortcut("F2",text);
+   }
+   else await press(button("Edit label"));
    await fill(text,label);
    await press(text,"Control+Enter");
    await waitLabel(label);
   };
-  const find=async (query,shown=query)=>{
+  const find=async (query,shown=query,showProperties=true)=>{
    const search=page.getByRole("searchbox",{name:"Find diagram content"});
    if(directKeys)await useShortcut("Control+f",search);
    else await press(page.getByRole("tab",{name:"Find",exact:true}));
    await fill(search,query);
-   await press(button(shown));
-   if(directKeys)await useShortcut("Control+Alt+p",props.getByRole("textbox",{name:"Label",exact:true}));
+   const result=button(shown);
+   if(objectKeys){
+    const results=page.getByRole("region",{name:"Find objects"}).locator("button[data-find-result]");
+    if(await results.count()===1)await useShortcut("Enter");
+    else{
+     await useShortcut("ArrowDown",result);
+     await useShortcut("Enter");
+    }
+   }else await press(result);
+   if(!showProperties){
+    if(objectKeys){
+     await useShortcut("Control+f",search);
+     await useShortcut("Escape",canvas);
+    }
+   }else if(directKeys)await useShortcut("Control+Alt+p",props.getByRole("textbox",{name:"Label",exact:true}));
    else await press(page.getByRole("tab",{name:"Properties",exact:true}));
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   };
@@ -252,7 +270,7 @@ async function workflow(key,task){
   assert.equal(afterRoute.edges[0].EdgeParams.waypoints[0][0],x);
   assert.equal(afterRoute.edges[0].EdgeParams.source_port,"record");
 
-  await find(task.labels[2]);
+  await find(task.labels[2],task.labels[2],!objectKeys);
   await nameSelected(task.labels[2]+" / revised");
   await press(button("Undo project edit"));
   await waitLabel(task.labels[2]);
