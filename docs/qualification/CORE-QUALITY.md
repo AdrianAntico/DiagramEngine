@@ -1,0 +1,53 @@
+# Competitive core-quality engineering
+
+Baseline: `ffdab2a3920ef2d89c6dc70bea92f2728d219b40`. This record separates native correctness, actual rendered output and competitive limitations. Product-Ready 10 is not established by these results.
+
+## Actionable caption placement
+
+Studio's **Check connector routes** now includes **Caption placement**. Named findings identify intersections with shapes, group headings and other captions. Select a finding to frame its native connection; **Separate this caption** changes only that caption's offsets through the existing operation. Stale content, reader mode and locked/hidden layers prevent repair. The default separation action also leaves locked or hidden captions untouched; explicitly choosing one refuses.
+
+Review uses measured mounted caption boxes where available, with native text estimates for unmounted captions. It is bounded to 500 captions and 100,000 pair/obstacle checks, with explicit incomplete status. It does not certify absence of text/stroke intersections, arbitrary group containment or publication readability. Temporary findings do not create another document authority.
+
+The explicit separation search first considers nearby obstacle boundaries. For an anchor inside the diagram, it prefers free interior space before moving beyond the scene. It retains the existing bounded fallback. Clear captions stay put. The search is deterministic and local, not a global minimum-displacement optimizer. Nodes, routes, endpoints, styles and supplied values remain exact.
+
+## Rendered and installed checks
+
+The original twenty-figure routing portfolio contains no edge captions; it cannot qualify caption placement. A new [public-Python fixture producer](../../examples/professional-caption-corpus.py) creates seven explicitly illustrative labeled diagrams with distinct business, hub architecture, linear pipeline, scientific split/join, organization, ERD and nested structures. It contains prepared relationships, not inferred analytical findings. Organization, ERD and nested structures are reserved as held-out cases. No placement parameters were tuned against their results.
+
+Actual Chrome operation exercised baseline and candidate versions of all seven cases. The candidate retained every native field except the explicitly changed caption offsets, with the same mounted chart. Following the existing Fit action, all 49 candidate captions were visible. The original nested layout retained two caption/shape intersections after separation at baseline; the candidate retained zero. Other six cases cleared their measured intersections at both versions. The geometry experiment reduced total displacement from 4,635.70 to 2,736.94 diagram units; this is a movement measurement, not a speed or human-quality score.
+
+The maintained whitespace-sensitive caption fixture passed actual Python rendering at 1440 pixels and R rendering at 900 and 390 pixels. Measured overlaps became zero; group containment, exact native values, Undo/Redo and save/reopen passed. Packaged Electron checks additionally verified named findings, targeted repair, project history, lock refusal and a 352-pixel-wide review with no horizontal overflow. An initial test assumed Redo was synchronous; the corrected driver waits for the actual native offset change rather than a timer or paint acknowledgment.
+
+Installed baseline checks passed 27 Python native tests, 31 R assertions, 17 Studio tests and three connected-authoring tests. Focused source cases verify typed numeric/string identities, work bounds, source isolation, signed zero and idempotence. Installed R/Python reconstruction also passed for edited diagrams. Dependencies were reused on Windows/R 4.5.2; this is not fresh-machine qualification.
+
+## Layout comparison and the next improvement
+
+<details>
+<summary>Actual installed caption result: baseline and current nested workflow</summary>
+
+![Baseline nested diagram after caption separation](../images/core-quality/caption-baseline.png)
+
+![Current nested diagram after caption separation](../images/core-quality/caption-current.png)
+
+Unmodified Chrome captures at the same viewport dimensions, following the normal Fit action in each version. Camera scale can differ with the resulting caption envelope. These show the engine authoring interface; the packaged Studio history and review behavior were checked separately.
+
+</details>
+
+The same frozen native inputs and their maintained DOT exports were executed through Dagre, ELK and Graphviz. Each Graphviz result retained the declared shape, group and connection counts. Native layouts retained typed identities, relationships and supplied metadata. Twenty-one actual SVG figures were rendered at a 1080 by 608 frame. Default fonts and visual encodings differ across engines; compare these as actual export workflows, not a controlled typography experiment or an overall ranking.
+
+Seven warm serial CPU samples per case are recorded for each engine. Native layout returns a validated DiagramEngine document, while Graphviz parses DOT and produces Graphviz JSON. Their scopes differ, so the timings do not establish relative user effort or product speed. The bounded [comparison driver](../../tools/compare_professional_layouts.mjs) records the exact runtime version and raw samples.
+
+Rendered nested native layouts were substantially wider and had smaller fitted text than Graphviz in this witness. Graphviz also showed crossings through labels and a group heading. Neither result warrants universal superiority. The immediate native improvement is explicit aspect-aware publication and group reflow, preserving the original and protected routes. See the [engineering ledger](../../studio/QUALITY-LEDGER.md).
+
+## Reproduce
+
+Build and install from the exact source under test, then use new external evidence paths:
+
+```powershell
+python examples/professional-caption-corpus.py EXTERNAL_CORPUS
+node tools/benchmark_caption_quality.mjs EXTERNAL_CORPUS BASELINE_MODEL_MODULE NEW_RESULT_JSON
+node studio/verify-caption-review.cjs PORTABLE EXTERNAL_EVIDENCE CAPTION_FIXTURE_JSON
+node tools/compare_professional_layouts.mjs EXTERNAL_CORPUS NEW_LAYOUT_RESULT_JSON
+```
+
+The layout comparison additionally requires each corpus case's `comparison.dot`, produced through installed `Export(Open(native_file), dot_file)`. Browser drivers and hashes of the installed artifacts, raw logs, screenshots and source identities are retained in the external qualification packet. Human usability, manual Office UI and independent competitive editor qualification remain separate work.

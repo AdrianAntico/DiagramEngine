@@ -14,6 +14,7 @@ import {arrangeGraph} from './layout';
 import {arrangeForSlide} from './slide-layout';
 import {matchesEditSource} from './edit-source';
 import {routeOverlaps} from './route-review';
+import {captionReview} from './caption-review';
 
 import {createRoot} from 'react-dom/client';
 
@@ -729,7 +730,7 @@ const IncidentConnections=memo(function IncidentConnections({node,edges,nodes,re
  </details>;
 });
 
-function RouteProblems({report,state,layers,reveal,restore,recheck,dismiss}){
+function RouteProblems({report,state,layers,reveal,restore,separate,recheck,dismiss}){
  const [page,setPage]=useState(0);
  const stale=!matchesEditSource(report.baseline,state);
  const doc=report.baseline.source;
@@ -741,7 +742,7 @@ function RouteProblems({report,state,layers,reveal,restore,recheck,dismiss}){
   <p role="status">{stale?'The diagram changed. Check routes again.':
    report.problems.length+' of '+report.count+' orthogonal connections '+(report.problems.length===1?'needs':'need')+' route review.'}</p>
   <p>{report.crossings} {report.crossings===1?'connection crosses':'connections cross'} shape obstacles; {report.overlaps.pairs.length} disjoint connection {report.overlaps.pairs.length===1?'pair shares':'pairs share'} straight channels.</p>
-  <p>Review self-loops and caption placement visually.</p>
+  <p>Review self-loops and overall readability visually.</p>
   {!report.overlaps.complete&&<p role="status">The overlap review reached its search limit. Additional shared channels may remain.</p>}
   <div className="de-explorer-paging"><button onClick={recheck}>Check routes again</button><button onClick={dismiss}>Close route review</button></div>
   {report.problems.length>0&&<ol start={current*25+1}>{report.problems.slice(current*25,(current+1)*25).map(problem=>{
@@ -764,6 +765,36 @@ function RouteProblems({report,state,layers,reveal,restore,recheck,dismiss}){
    <button disabled={current===0} onClick={()=>setPage(current-1)}>Previous routes</button>
    <span>{current+1} / {pages}</span>
    <button disabled={current+1===pages} onClick={()=>setPage(current+1)}>Next routes</button>
+  </nav>}
+  <CaptionProblems report={report} state={state} layers={layers} reveal={reveal} separate={separate}/>
+ </section>;
+}
+
+function CaptionProblems({report,state,layers,reveal,separate}){
+ const [page,setPage]=useState(0),review=report.captions;
+ const stale=!matchesEditSource(report.baseline,state);
+ const doc=report.baseline.source;
+ const edges=useMemo(()=>new Map(doc.edges.map(edge=>[key(edge.id),edge])),[doc.edges]);
+ const nodes=useMemo(()=>new Map(doc.nodes.map(node=>[key(node.id),node])),[doc.nodes]);
+ const pages=Math.max(1,Math.ceil(review.problems.length/25)),current=Math.min(page,pages-1);
+ return <section aria-label="Caption placement review">
+  <h4>Caption placement</h4>
+  <p>{review.problems.length} captions intersect shapes, group headings or other captions. {review.assessed} of {review.count} captions assessed.</p>
+  {!review.complete&&<p role="status">Caption review reached its work limit. Additional conflicts may remain.</p>}
+  <p>Uses mounted caption measurements where available. It does not assess line crossings through text or publication readability.</p>
+  <ol start={current*25+1}>{review.problems.slice(current*25,(current+1)*25).map(problem=>{
+   const edge=edges.get(key(problem.id)),available=layers?.edges.get(key(edge.id))?.editable!==false;
+   return <li key={key(edge.id)}>
+    <button data-caption-focus disabled={stale||!available} onClick={event=>reveal('edge',edge.id,event.currentTarget)}>{connectionDisplayLabel(edge,nodes)}</button>
+    {problem.nodes.length>0&&<small>Intersects {problem.nodes.map(id=>nodes.get(key(id)).label||String(id)).join('; ')}</small>}
+    {problem.captions.length>0&&<small>Overlaps {problem.captions.map(id=>connectionDisplayLabel(edges.get(key(id)),nodes)).join('; ')}</small>}
+    {!available&&<small>Show and unlock its layer to inspect this caption.</small>}
+    <button aria-label={'Separate caption for '+connectionDisplayLabel(edge,nodes)} disabled={stale||!available||state.mode!=='author'||!state.doc.EditorParams.editable} onClick={()=>separate(edge.id)}>Separate this caption</button>
+   </li>;
+  })}</ol>
+  {pages>1&&<nav className="de-explorer-paging" aria-label="Caption review pages">
+   <button disabled={!current} onClick={()=>setPage(current-1)}>Previous captions</button><span>{current+1} / {pages}</span>
+   <button disabled={current+1===pages} onClick={()=>setPage(current+1)}>Next captions</button>
   </nav>}
  </section>;
 }
@@ -1303,6 +1334,14 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  const [canvasSize,setCanvasSize]=useState(null),[inspectorOpen,setInspectorOpen]=useState(desktopWorkspace);
  const [dock,setDock]=useState(()=>desktopRoot?.dataset.studioPanel??'properties');
  const [routeReport,setRouteReport]=useState(null);
+ function measuredCaptions(){
+  const footprints=new Map();
+  for(const label of api._canvas?.querySelectorAll('[data-edge-caption]:not([data-de-fit-stage])')??[]){
+   const {offsetWidth:width,offsetHeight:height}=label;
+   if(width&&height)footprints.set(label.dataset.edgeCaption,{width:width+.5,height:height+.5});
+  }
+  return footprints;
+ }
  const chooseDock=value=>{
   setDock(value);
   desktopRoot?.dispatchEvent(new CustomEvent('diagramengine:workspace-panel',{detail:value}));
@@ -1316,7 +1355,8 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
     const id=pair[i],entry=problems.get(key(id))??{id,collisions:0,peers:[]};
     entry.peers.push(pair[1-i]);problems.set(key(id),entry);
    }
-   setRouteReport({baseline:{source:store.get(),openVersion:store.snapshot().openVersion},count:routes.length,crossings:crossings.length,overlaps,problems:[...problems.values()]});
+   const captions=captionReview(store.get(),{footprints:measuredCaptions()});
+   setRouteReport({baseline:{source:store.get(),openVersion:store.snapshot().openVersion},count:routes.length,crossings:crossings.length,overlaps,captions,problems:[...problems.values()]});
    chooseDock('find');
   }
   store.say(routes.length+' orthogonal connections; '+crossings.length+' with unresolved obstacle crossings. Self-loops are not assessed.');
@@ -1328,6 +1368,11 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   const edge=store.get().edges.find(edge=>key(edge.id)===key(id));
   if(!edge||!edge.EdgeParams.waypoints.length)fail('This connection has no authored waypoints');
   api.Update({target:edge.id,kind:'edge',EdgeParams:{...edge.EdgeParams,waypoints:[]}},store.getRevision());
+  checkRoutes();
+ });
+ const separateReviewedCaption=id=>run(()=>{
+  if(!routeReport||!matchesEditSource(routeReport.baseline,store.snapshot()))fail('Check routes again before changing a caption');
+  api.SeparateCaptions([id]);
   checkRoutes();
  });
  const [showAllConnections,setShowAllConnections]=useState(false);
@@ -2043,12 +2088,11 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
 
  api.SeparateCaptions=(ids=null)=>{
   if(!(store.snapshot().mode==='author'&&store.get().EditorParams.editable))fail('Editor is read-only');
-  const footprints=new Map();
-  for(const label of api._canvas?.querySelectorAll('[data-edge-caption]:not([data-de-fit-stage])')??[]){
-   // These CSS box dimensions include borders and are independent of canvas zoom.
-   const {offsetWidth:width,offsetHeight:height}=label;
-   if(width&&height)footprints.set(label.dataset.edgeCaption,{width:width+.5,height:height+.5});
-  }
+  const layers=store.snapshot().layers;
+  if(ids===null)ids=store.get().edges.filter(edge=>edge.label&&layers?.edges.get(key(edge.id))?.editable!==false).map(edge=>edge.id);
+  if(!Array.isArray(ids)||!ids.length)fail('Choose an editable connection caption');
+  if(ids.some(id=>layers?.edges.get(key(id))?.editable===false))fail('Show and unlock every chosen connection layer before separating captions');
+  const footprints=measuredCaptions();
   const result=separateCaptions(store.get(),ids,{footprints});
   const applied=store.commit(result.document,'separate captions');
   store.say('Separated '+result.moved+' captions; '+result.remaining+' unresolved - explicit geometry edit');
@@ -2258,7 +2302,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    <button ref={componentTrigger} {...named("Components")} onClick={()=>componentDialog.current?.showModal()}>Components</button>
   </div>}
   <div role="tabpanel" tabIndex={0} aria-labelledby={scope+'-tab-find'} data-workspace-panel="find" id={scope+'-pane-find'} hidden={shownDock!=='find'}>
-   {routeReport&&<RouteProblems key={routeReport.baseline.openVersion+':'+state.openVersion+':'+routeReport.count} report={routeReport} state={state} layers={canvasLayers} reveal={reveal} restore={restoreRoute} recheck={checkRoutes} dismiss={()=>{setRouteReport(null);requestAnimationFrame(()=>desktopRoot?.querySelector('[data-workspace-panel="find"] input')?.focus());}}/>}
+   {routeReport&&<RouteProblems key={routeReport.baseline.openVersion+':'+state.openVersion+':'+routeReport.count} report={routeReport} state={state} layers={canvasLayers} reveal={reveal} restore={restoreRoute} separate={separateReviewedCaption} recheck={checkRoutes} dismiss={()=>{setRouteReport(null);requestAnimationFrame(()=>desktopRoot?.querySelector('[data-workspace-panel="find"] input')?.focus());}}/>}
    <DiagramExplorer doc={d} reveal={reveal} reader={reader} docked shown={shownDock==='find'} layers={canvasLayers} selection={state.selection} focusCanvas={()=>api._canvas?.focus()}/>
   </div>
  </aside></>:properties}</div>

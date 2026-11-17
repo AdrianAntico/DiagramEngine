@@ -1,5 +1,7 @@
 # Diagram Studio backlog
 
+The active [competitive core-quality ledger](QUALITY-LEDGER.md) records concrete rendered weaknesses, verified improvements and the next engineering work.
+
 The [migration record](migration/README.md) preserves the original Unified Studio backlog and clarifies ownership for the analytical work. This backlog tracks standalone diagram authoring only.
 
 | Priority | Scope | Follow-through |

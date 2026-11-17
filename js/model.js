@@ -594,6 +594,8 @@ export function separateCaptions(d,ids=null,{footprints=null,automatic=false}={}
  const box=(g,x,y)=>({x:x-g.width/2,y:y-g.height/2,width:g.width,height:g.height}),nearby=b=>[...new Set(cells(b).flatMap(k=>buckets.get(k)||[]))],hits=b=>nearby(b).some(o=>b.x<o.x+o.width+gap&&b.x+b.width+gap>o.x&&b.y<o.y+o.height+gap&&b.y+b.height+gap>o.y);
  for(const e of next.edges)if(e.label&&selected&&!selected.has(key(e.id))){const g=geometry(e);add(box(g,g.x+e.EdgeParams.label_offset_x,g.y+e.EdgeParams.label_offset_y));}
  const region=e=>{const ancestors=new Set();let n=index.get(key(e.source));while(n.NodeParams.parent!==null){ancestors.add(key(n.NodeParams.parent));n=index.get(key(n.NodeParams.parent));}n=index.get(key(e.target));while(n.NodeParams.parent!==null){n=index.get(key(n.NodeParams.parent));if(ancestors.has(key(n.id))){const a=world.get(key(n.id)),g=n.NodeParams,ends=[index.get(key(e.source)),index.get(key(e.target))];if(ends.every(v=>{const p=world.get(key(v.id));return p.x>=a.x&&p.x+v.NodeParams.width<=a.x+g.width&&p.y>=a.y&&p.y+v.NodeParams.height<=a.y+g.height;}))return {left:a.x+gap,right:a.x+g.width-gap,top:a.y+next.LayoutParams.header+gap,bottom:a.y+g.height-gap};return null;}}return null;};
+ const scene={left:Infinity,top:Infinity,right:-Infinity,bottom:-Infinity};
+ for(const node of next.nodes){const at=world.get(key(node.id)),p=node.NodeParams;scene.left=Math.min(scene.left,at.x);scene.top=Math.min(scene.top,at.y);scene.right=Math.max(scene.right,at.x+p.width);scene.bottom=Math.max(scene.bottom,at.y+p.height);}
  let moved=0,remaining=0;
  for(const e of next.edges){if(!e.label||(selected&&!selected.has(key(e.id))))continue;const g=geometry(e),x=g.x+e.EdgeParams.label_offset_x,y=g.y+e.EdgeParams.label_offset_y;let chosen=box(g,x,y);const bounds=region(e),fits=b=>!bounds||(b.x>=bounds.left&&b.x+b.width<=bounds.right&&b.y>=bounds.top&&b.y+b.height<=bounds.bottom);
   if(hits(chosen)){
@@ -614,6 +616,24 @@ export function separateCaptions(d,ids=null,{footprints=null,automatic=false}={}
     const at=clearBoxPosition(chosen,nearby({x:left,y:top,width:right-left,height:bottom-top}),{left,top,right,bottom,gap});
     found=at?place(at.x-chosen.x,at.y-chosen.y):false;
    }else{
+    // Try the nearest obstacle boundaries first. Coarse rings can jump a
+    // caption an entire label width when only a few pixels would clear it.
+    const radius=Math.max(200,g.width*2,g.height*3);
+    const obstacles=nearby({x:chosen.x-radius,y:chosen.y-radius,width:g.width+2*radius,height:g.height+2*radius})
+     .sort((a,b)=>Math.hypot(a.x-chosen.x,a.y-chosen.y)-Math.hypot(b.x-chosen.x,b.y-chosen.y)).slice(0,32);
+    const xs=[chosen.x,...obstacles.flatMap(o=>[o.x-g.width-gap,o.x+o.width+gap])];
+    const ys=[chosen.y,...obstacles.flatMap(o=>[o.y-g.height-gap,o.y+o.height+gap])];
+    const candidates=[];
+    for(const cx of new Set(xs))for(const cy of new Set(ys)){
+     const dx=cx-chosen.x,dy=cy-chosen.y;
+     if(Math.abs(dx)<=radius&&Math.abs(dy)<=radius)candidates.push([dx,dy]);
+    }
+    // When the original anchor is inside the scene, prefer available internal
+    // space before sending its caption above or beyond the authored diagram.
+    const interior=!bounds&&x>=scene.left&&x<=scene.right&&y>=scene.top&&y<=scene.bottom;
+    const outside=([dx,dy])=>interior&&(chosen.x+dx<scene.left||chosen.y+dy<scene.top||chosen.x+dx+g.width>scene.right||chosen.y+dy+g.height>scene.bottom)?1:0;
+    candidates.sort((a,b)=>outside(a)-outside(b)||Math.hypot(...a)-Math.hypot(...b)||Math.abs(a[0])-Math.abs(b[0])||a[1]-b[1]||a[0]-b[0]);
+    found=candidates.some(([ox,oy])=>place(ox,oy));
     for(let ring=1;ring<=12&&!found;ring++){
      const dx=ring*sx,dy=ring*sy;
      found=[[0,-dy],[0,dy],[-dx,0],[dx,0],[-dx,-dy],[dx,-dy],[-dx,dy],[dx,dy]].some(([ox,oy])=>place(ox,oy));

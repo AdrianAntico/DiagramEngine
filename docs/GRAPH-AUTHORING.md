@@ -30,6 +30,8 @@ For a flagged connection with authored waypoints, **Use automatic route** remove
 
 **Separate captions** remains explicit and reversible. It uses the same orthogonal route anchor as live/SVG and reads the rendered footprint of mounted captions. It can leave unresolved cases in crowded groups. Use Fit labels, Arrange and Fit containers deliberately. Fit labels can grow previously containing groups while keeping their authored positions. It refuses if that growth would create a new sibling overlap.
 
+Studio's route review also lists named caption intersections. **Separate this caption** targets only its native offsets, preserving other captions and connection fields. Nearby obstacle boundaries are considered before coarse offsets, with a preference for available space inside the existing diagram. Locked/hidden layers refuse targeted repair and remain untouched by default separation. Review is bounded to 500 captions and 100,000 checks; incomplete results are marked. Mounted caption sizes are measured; unmounted sizes are estimated. This does not assess lines crossing text or guarantee publication readability. Use Fit to inspect the complete result. [Evidence and limitations](qualification/CORE-QUALITY.md).
+
 ## Publication
 
 Both languages reconstruct all resulting geometry and caption offsets using the native diagram format. Reader mode retains zoom/pan/typed selection and refuses explicit authoring operations. Native PowerPoint keeps editable shapes, attached connectors, groups and exact source companions. Office routing does not reproduce browser obstacle detours; do not flatten the diagram to imply equivalence. [PowerPoint contract](POWERPOINT.md).
