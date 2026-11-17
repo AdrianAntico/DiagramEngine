@@ -13,6 +13,7 @@ import React,{memo,createContext,useContext,useMemo,useCallback,useEffect,useId,
 import {arrangeGraph} from './layout';
 import {arrangeForSlide} from './slide-layout';
 import {matchesEditSource} from './edit-source';
+import {routeOverlaps} from './route-review';
 
 import {createRoot} from 'react-dom/client';
 
@@ -728,6 +729,45 @@ const IncidentConnections=memo(function IncidentConnections({node,edges,nodes,re
  </details>;
 });
 
+function RouteProblems({report,state,layers,reveal,restore,recheck,dismiss}){
+ const [page,setPage]=useState(0);
+ const stale=!matchesEditSource(report.baseline,state);
+ const doc=report.baseline.source;
+ const nodes=useMemo(()=>new Map(doc.nodes.map(node=>[key(node.id),node])),[doc.nodes]);
+ const edges=useMemo(()=>new Map(doc.edges.map(edge=>[key(edge.id),edge])),[doc.edges]);
+ const pages=Math.max(1,Math.ceil(report.problems.length/25)),current=Math.min(page,pages-1);
+ return <section className="de-route-report" aria-label="Connector route review">
+  <h3>Connector routes</h3>
+  <p role="status">{stale?'The diagram changed. Check routes again.':
+   report.problems.length+' of '+report.count+' orthogonal connections '+(report.problems.length===1?'needs':'need')+' route review.'}</p>
+  <p>{report.crossings} {report.crossings===1?'connection crosses':'connections cross'} shape obstacles; {report.overlaps.pairs.length} disjoint connection {report.overlaps.pairs.length===1?'pair shares':'pairs share'} straight channels.</p>
+  <p>Review self-loops and caption placement visually.</p>
+  {!report.overlaps.complete&&<p role="status">The overlap review reached its search limit. Additional shared channels may remain.</p>}
+  <div className="de-explorer-paging"><button onClick={recheck}>Check routes again</button><button onClick={dismiss}>Close route review</button></div>
+  {report.problems.length>0&&<ol start={current*25+1}>{report.problems.slice(current*25,(current+1)*25).map(problem=>{
+   const edge=edges.get(key(problem.id)),available=layers?.edges.get(key(edge.id))?.editable!==false;
+   return <li key={key(edge.id)}>
+    <button data-route-focus disabled={stale||!available} onClick={event=>reveal('edge',edge.id,event.currentTarget)}>
+     {connectionDisplayLabel(edge,nodes)}
+    </button>
+    <small>{problem.collisions} obstacle {problem.collisions===1?'crossing':'crossings'}{edge.EdgeParams.waypoints.length?' · authored waypoints':''}</small>
+    {problem.peers.length>0&&<small>Shared channel with {problem.peers.map(id=>connectionDisplayLabel(edges.get(key(id)),nodes)).join('; ')}</small>}
+    {!available&&<small>Show and unlock its layer to inspect this connection.</small>}
+    {edge.EdgeParams.waypoints.length>0&&<div className="de-explorer-paging">
+     <button aria-label={'Use automatic route for '+connectionDisplayLabel(edge,nodes)} disabled={stale||!available||state.mode!=='author'||!state.doc.EditorParams.editable}
+      onClick={()=>restore(edge.id)}>Use automatic route</button>
+     <small>Removes authored waypoints. Undo restores them.</small>
+    </div>}
+   </li>;
+  })}</ol>}
+  {pages>1&&<nav className="de-explorer-paging" aria-label="Route review pages">
+   <button disabled={current===0} onClick={()=>setPage(current-1)}>Previous routes</button>
+   <span>{current+1} / {pages}</span>
+   <button disabled={current+1===pages} onClick={()=>setPage(current+1)}>Next routes</button>
+  </nav>}
+ </section>;
+}
+
 const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,reader,docked=false,shown=true,layers,selection,focusCanvas}){
  const [expanded,setExpanded]=useState(false),[query,setQuery]=useState(''),[page,setPage]=useState(0);
  const open=docked?shown:expanded;
@@ -1262,10 +1302,34 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
 
  const [canvasSize,setCanvasSize]=useState(null),[inspectorOpen,setInspectorOpen]=useState(desktopWorkspace);
  const [dock,setDock]=useState(()=>desktopRoot?.dataset.studioPanel??'properties');
+ const [routeReport,setRouteReport]=useState(null);
  const chooseDock=value=>{
   setDock(value);
   desktopRoot?.dispatchEvent(new CustomEvent('diagramengine:workspace-panel',{detail:value}));
  };
+ const checkRoutes=()=>run(()=>{
+  const routes=api.Routing(),crossings=routes.filter(route=>route.collisions!==null&&route.collisions>0);
+  if(desktopWorkspace){
+   const overlaps=routeOverlaps(store.get(),routes);
+   const problems=new Map(crossings.map(route=>[key(route.id),{...route,peers:[]}]));
+   for(const pair of overlaps.pairs)for(let i=0;i<2;i++){
+    const id=pair[i],entry=problems.get(key(id))??{id,collisions:0,peers:[]};
+    entry.peers.push(pair[1-i]);problems.set(key(id),entry);
+   }
+   setRouteReport({baseline:{source:store.get(),openVersion:store.snapshot().openVersion},count:routes.length,crossings:crossings.length,overlaps,problems:[...problems.values()]});
+   chooseDock('find');
+  }
+  store.say(routes.length+' orthogonal connections; '+crossings.length+' with unresolved obstacle crossings. Self-loops are not assessed.');
+ });
+ const restoreRoute=id=>run(()=>{
+  if(!routeReport||!matchesEditSource(routeReport.baseline,store.snapshot()))fail('Check routes again before changing a connection');
+  if(store.snapshot().mode!=='author'||!store.get().EditorParams.editable)fail('Connection editing is disabled');
+  if(store.snapshot().layers?.edges.get(key(id))?.editable===false)fail('Show and unlock the connection layer before editing');
+  const edge=store.get().edges.find(edge=>key(edge.id)===key(id));
+  if(!edge||!edge.EdgeParams.waypoints.length)fail('This connection has no authored waypoints');
+  api.Update({target:edge.id,kind:'edge',EdgeParams:{...edge.EdgeParams,waypoints:[]}},store.getRevision());
+  checkRoutes();
+ });
  const [showAllConnections,setShowAllConnections]=useState(false);
  const compact=canvasSize!==null&&canvasSize.workspaceWidth<600;
  const bottomDock=canvasSize!==null&&canvasSize.workspaceWidth<740;
@@ -2110,7 +2174,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
 
  <button data-studio-command="Diagram" {...named("Fit labels",!editable||!d.nodes.length)} onClick={()=>run(()=>store.commit(fitLabels(store.get(),selectedNodes.length?selectedNodes:null),'fit labels'))}>Fit labels</button><button ref={arrangeControl} data-studio-command="Diagram" {...named("Arrange",!editable||arranging)} onClick={()=>run(()=>api.Layout())}>Arrange</button><button data-studio-command="Diagram" {...named("Arrange selection",!editable||arranging||!selectedNodes.length)} onClick={()=>run(()=>api.Layout(selectedNodes))}>Arrange selection</button>{arranging&&<button {...named("Cancel arrangement")} onClick={()=>{if(api.CancelLayout())requestAnimationFrame(()=>arrangeControl.current?.focus());}}>Cancel arrangement</button>}<button data-studio-command="Diagram" {...named("Fit containers",!editable||!d.nodes.some(n=>n.NodeParams.shape==='group'))} onClick={()=>run(()=>store.commit(fitContainers(store.get()),'fit containers'))}>Fit containers</button><button data-studio-command="Diagram" {...named("Separate captions",!editable||!d.edges.some(e=>e.label),{title:"Move conflicting captions only; leaves nodes and endpoints unchanged"})} onClick={()=>run(()=>api.SeparateCaptions(selectedEdges.length?selectedEdges:null))}>Separate captions</button><button data-studio-command="Diagram" {...named("Fit")} onClick={()=>fitContent()}>Fit</button>
 
- <details className="de-tool-details" onToggle={event=>{if(event.currentTarget.open)return;const summary=event.currentTarget.querySelector("summary");if(summary&&document.activeElement!==summary&&!event.currentTarget.contains(document.activeElement))summary.focus();}} onKeyDown={event=>{if(event.target.closest("input,textarea,select"))return;if(event.key===" "&&event.target.tagName==="SUMMARY"){event.preventDefault();event.currentTarget.open=!event.currentTarget.open;return;}if(event.key!=="Escape")return;event.preventDefault();event.stopPropagation();event.currentTarget.open=false;event.currentTarget.querySelector("summary")?.focus();}}><summary>Align & layers</summary>{desktopWorkspace&&<button ref={slidePreviewControl} data-studio-command="Diagram" {...named("Preview slide layout",!editable||arranging||d.nodes.length<2||d.nodes.length>75)} onClick={startSlidePreview}>Preview slide layout</button>}<button data-studio-command="Diagram" {...named("Check connector routes")} onClick={()=>run(()=>{const routes=api.Routing(),unresolved=routes.filter(r=>r.collisions!==null&&r.collisions>0);store.say(routes.length+" orthogonal connections; "+unresolved.length+" with unresolved obstacle crossings. Self-loops are not assessed.");})}>Check connector routes</button><button {...named("Arrange around selection",!editable||arranging||!selectedNodes.length,{title:"Keep selected sibling positions; arrange their siblings around them"})} onClick={()=>run(()=>api.Layout(null,selectedNodes))}>Arrange around selection</button>{[['left','Align left'],['right','Align right'],['top','Align top'],['bottom','Align bottom'],['center-x','Center horizontally'],['center-y','Center vertically'],['distribute-x','Distribute horizontally'],['distribute-y','Distribute vertically']].map(([v,label])=><button key={v} data-studio-command="Alignment" {...named(label,!editable||selectedNodes.length<2)} onClick={()=>run(()=>api.Align(selectedNodes,v))}>{label}</button>)}{[['Front',true,'Bring selection to front'],['Back',false,'Send selection to back']].map(([name,front,label])=><button key={name} {...named(label,!editable||(!selectedNodes.length&&!selectedEdges.length))} onClick={()=>shiftLayer(front)}>{name}</button>)}</details>
+ <details className="de-tool-details" onToggle={event=>{if(event.currentTarget.open)return;const summary=event.currentTarget.querySelector("summary");if(summary&&document.activeElement!==summary&&!event.currentTarget.contains(document.activeElement))summary.focus();}} onKeyDown={event=>{if(event.target.closest("input,textarea,select"))return;if(event.key===" "&&event.target.tagName==="SUMMARY"){event.preventDefault();event.currentTarget.open=!event.currentTarget.open;return;}if(event.key!=="Escape")return;event.preventDefault();event.stopPropagation();event.currentTarget.open=false;event.currentTarget.querySelector("summary")?.focus();}}><summary>Align & layers</summary>{desktopWorkspace&&<button ref={slidePreviewControl} data-studio-command="Diagram" {...named("Preview slide layout",!editable||arranging||d.nodes.length<2||d.nodes.length>75)} onClick={startSlidePreview}>Preview slide layout</button>}<button data-studio-command="Diagram" {...named("Check connector routes")} onClick={checkRoutes}>Check connector routes</button><button {...named("Arrange around selection",!editable||arranging||!selectedNodes.length,{title:"Keep selected sibling positions; arrange their siblings around them"})} onClick={()=>run(()=>api.Layout(null,selectedNodes))}>Arrange around selection</button>{[['left','Align left'],['right','Align right'],['top','Align top'],['bottom','Align bottom'],['center-x','Center horizontally'],['center-y','Center vertically'],['distribute-x','Distribute horizontally'],['distribute-y','Distribute vertically']].map(([v,label])=><button key={v} data-studio-command="Alignment" {...named(label,!editable||selectedNodes.length<2)} onClick={()=>run(()=>api.Align(selectedNodes,v))}>{label}</button>)}{[['Front',true,'Bring selection to front'],['Back',false,'Send selection to back']].map(([name,front,label])=><button key={name} {...named(label,!editable||(!selectedNodes.length&&!selectedEdges.length))} onClick={()=>shiftLayer(front)}>{name}</button>)}</details>
 
  <button data-studio-command="Diagram" {...named("Diagram properties")} onClick={showDiagramProperties}>Diagram properties</button><select aria-label="Export format" value={format} onChange={e=>setFormat(e.target.value)}>{['python','r','json','html','svg','png','mermaid','dot','drawio','bpmn'].map(v=><option key={v}>{v}</option>)}</select><button {...named("Export")} onClick={()=>run(()=>exportFile(format))}>Export</button>{['python','r'].includes(format)&&<><select aria-label="Code mode" value={codeMode} onChange={e=>setCodeMode(e.target.value)}><option value="concise">Concise code</option><option value="complete">Complete code</option></select><button {...named("View code")} onClick={()=>run(()=>exportFile('preview'))}>View code</button></>}
 
@@ -2194,6 +2258,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    <button ref={componentTrigger} {...named("Components")} onClick={()=>componentDialog.current?.showModal()}>Components</button>
   </div>}
   <div role="tabpanel" tabIndex={0} aria-labelledby={scope+'-tab-find'} data-workspace-panel="find" id={scope+'-pane-find'} hidden={shownDock!=='find'}>
+   {routeReport&&<RouteProblems key={routeReport.baseline.openVersion+':'+state.openVersion+':'+routeReport.count} report={routeReport} state={state} layers={canvasLayers} reveal={reveal} restore={restoreRoute} recheck={checkRoutes} dismiss={()=>{setRouteReport(null);requestAnimationFrame(()=>desktopRoot?.querySelector('[data-workspace-panel="find"] input')?.focus());}}/>}
    <DiagramExplorer doc={d} reveal={reveal} reader={reader} docked shown={shownDock==='find'} layers={canvasLayers} selection={state.selection} focusCanvas={()=>api._canvas?.focus()}/>
   </div>
  </aside></>:properties}</div>

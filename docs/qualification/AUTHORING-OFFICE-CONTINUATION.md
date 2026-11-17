@@ -107,13 +107,36 @@ The additional search increases this small-workload CPU cost. These measurements
 
 The successor repeats the installed twenty-seven Python tests and thirty-one R assertions, three Python compound-layout tests, nine Office-ownership tests, the installed R compound-layout regression, sixteen Studio tests and three connected-shape tests. Hidden packaged Studio repeats the nineteen-node/eleven-edge grouped workflow, source-guard test and all three ordinary create/edit/save/fresh-reopen/publication workflows. Their minimum fitted label remains 18.52 pixels. The grouped overview alone remains 9.19 pixels and needs its existing detail-page workflow for readable publication.
 
+## Core routing and repair continuation
+
+The continuation from 5c76c7b addresses the two remaining coincident-channel pairs. Deterministic endpoint-turn spacing and matching escape margins separate those paths while retaining explicit port positions. The same twenty original figures now have zero measured disjoint shared-channel pairs, zero heading intersections and zero automatic shape-obstacle collision records in actual Chrome SVG geometry. Four original manually pinned collision records remain. Every native source value remains exact. Aggregate path length changes from 92,432 to 93,284 diagram units, approximately 0.9 percent.
+
+Studio's existing route command now presents named results in Find. It checks shape obstacles and exact collinear overlaps, selects/frames the original connection and respects locked/hidden layers. **Use automatic route** explicitly removes authored waypoints from the chosen connection. The packaged workflow verifies isolated changes, project Undo/Redo, native save/reopen, stale refusals, viewport continuity, shared-channel results, pagination and narrow layout. Numeric/string identities and supplied values remain distinct and exact.
+
+<details>
+<summary>Installed desktop authoring renderer with the route review panel</summary>
+
+![Named route findings and explicit automatic-routing action beside the native diagram](../images/authoring-continuation/route-review.png)
+
+Actual Chrome rendering of the installed Python runtime using the public desktopWorkspace mount option and maintained Studio stylesheet. The separate packaged Electron driver verifies the host editing, history and persistence workflow. Native desktop screenshot capture remains technically unavailable.
+
+</details>
+
+The overlap review excludes shared-endpoint channels, self-loops, unsupported curved geometry, perpendicular crossings, near-parallel crowding and caption collisions. It marks incomplete results at 100,000 candidate checks or 200 reported pairs. These are bounded diagnostics. New public constructors or document formats were unnecessary.
+
+Seven alternating warm Node samples of the same twenty fixtures and 214 paths measured median 60.88 ms before and 57.33 ms after, with observed p95/worst 67.22 and 65.23 ms. These small serial CPU samples exclude rendering and human interaction and support no general performance ranking.
+
+Independent source execution covers the original shared-channel fixtures and the overlap review's typed identities, threshold boundaries, source isolation, exclusions and work limit. Review identified an initially missing live layer guard in the repair handler. The final action enforces it alongside source/open-version, mode, read-only and revision checks.
+
+Specialized assistive-technology qualification follows core authoring, publication, performance and API work. Standard keyboard behavior and accessibility semantics remain normal engineering checks. After Narrator closed, native Studio keys opened Commands, created nodes and opened Save As. Screenshot capture still times out, pointer input reports unavailable geometry and the Save As controls were absent from the helper's input cache despite appearing in its accessibility tree. Those helper results establish a partial desktop witness. Packaged background editing and actual Chrome rendering provide the current repeatable product evidence.
+
 ## Remaining qualification boundaries
 
-Interactive workstation qualification is explicitly authorized. Windows Narrator is installed and was launched in the current session. Its secondary window returns `Accessibility is limited because the target window has higher Windows integrity than the Computer Use helper.` Its foreground startup dialog remains inaccessible. Native speech and focus workflows remain unqualified. NVDA was absent at the previously checked standard paths.
+Interactive workstation qualification is explicitly authorized. The earlier native session launched Windows Narrator. Its secondary window returned `Accessibility is limited because the target window has higher Windows integrity than the Computer Use helper.` The user subsequently closed it. Native speech and focus workflows remain unqualified and follow the current core-product priorities. NVDA was absent at the previously checked standard paths.
 
-Installed Diagram Studio and PowerPoint also launch successfully and expose their native Windows accessibility trees. Studio's tree includes diagram nodes, connection captions, ports, inspector fields, project controls and status. Studio command-key input and PowerPoint Open input fail with `failed to activate captured window`. Fresh window bindings and a fresh helper JavaScript session reproduce the activation failure. Native screenshot capture separately times out waiting on the capture channel.
+Installed Diagram Studio and PowerPoint launch and expose their native Windows accessibility trees. Studio's tree includes diagram nodes, connection captions, ports, inspector fields, project controls and status. Before Narrator closed, Studio command-key input and PowerPoint Open input failed with `failed to activate captured window`, including refreshed bindings and a fresh helper JavaScript session. Subsequent Studio keyboard delivery succeeded as recorded above. Native screenshot capture separately times out waiting on the capture channel.
 
-Read-only Windows diagnostics show an active console session on the Default input desktop, visible unminimized target windows and a 2560 by 1440 display. Narrator owns the foreground. An exact-PID cleanup attempt for the Narrator process started by this test receives `Access is denied`. The user was asked to close that inaccessible dialog so ordinary application input can be retested. The activation error's underlying cause remains unproven. These are observed technical restrictions, with no attribution to user policy.
+Read-only Windows diagnostics showed an active console session on the Default input desktop, visible unminimized targets and a 2560 by 1440 display. Narrator then owned the foreground. Cleanup of its exact test-owned process received `Access is denied`; the user closed the dialog. The activation error's underlying cause remains unproven. These are observed technical restrictions, with no attribution to user policy.
 
 Manual Office interaction, unassisted human task time and effort, unfamiliar-user accessibility, a clean Windows machine, and independently executed semantic editor comparisons remain open. Automated DOM accessibility and hidden COM checks do not establish those results. Product-Ready 10 remains unqualified.
 

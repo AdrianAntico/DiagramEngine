@@ -711,6 +711,13 @@ svg.react-flow__connectionline {
 .de-line-preview i{display:block;width:72%}
 .de-authoring-dialog{width:min(460px,calc(100% - 24px));max-height:min(90dvh,620px)}
 .de-find-keys{margin:6px 0;color:var(--de-muted);font-size:11px}
+.de-route-report{padding:10px;border-bottom:1px solid var(--de-line)}
+.de-route-report h3{margin:0 0 8px;font-size:14px}
+.de-route-report p{font-size:12px;overflow-wrap:anywhere}
+.de-route-report ol{padding-left:20px}
+.de-route-report li{margin:8px 0}
+.de-route-report li button{max-width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.de-route-report small{display:block;margin-top:4px;color:var(--de-muted)}
 .de-canvas:focus-visible{outline:2px solid var(--de-selection);outline-offset:-3px}
 .de-slide-layout-dialog{width:min(920px,calc(100% - 24px))}
 .de-slide-layout-comparison{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}

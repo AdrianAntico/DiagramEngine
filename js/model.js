@@ -975,7 +975,11 @@ export function edgePath(e,source,target,sameNode=false,context=null,inside=null
 function automaticOrthogonalPath(e,source,target,context,inside,freeLeg=false){
  const cacheKey=[source.x,source.y,source.position,target.x,target.y,target.position].join('|'),previous=freeLeg?null:context.cache.get(e.id);
  if(previous?.coordinates===cacheKey)return previous.path;
- const a=directionVector(source.position),b=directionVector(target.position),lane=freeLeg?0:context.lanes.get(key(e.id))||0,stub=freeLeg?0:24+Math.abs(lane),S={x:source.x+a[0]*stub,y:source.y+a[1]*stub},T={x:target.x+b[0]*stub,y:target.y+b[1]*stub};
+ const a=directionVector(source.position),b=directionVector(target.position);
+ const lane=freeLeg?0:context.lanes.get(key(e.id))||0;
+ // Offset turns on aligned equipment rows without changing their actual ports.
+ const stub=freeLeg?0:24+Math.abs(lane)+(lane?0:routeChannelOffset(e.id)%8);
+ const S={x:source.x+a[0]*stub,y:source.y+a[1]*stub},T={x:target.x+b[0]*stub,y:target.y+b[1]*stub};
  let footprint=[Infinity,Infinity,-Infinity,-Infinity],global=false;
  const track=(x,y,right,bottom)=>{
   const bounds=routeTiles(x,y,right,bottom);
@@ -1080,12 +1084,12 @@ function automaticOrthogonalPath(e,source,target,context,inside,freeLeg=false){
    consider([S,{x,y:S.y},{x,y},{x:T.x,y},T]);
   }
   for(const x of [escape.left,escape.right])
-   for(const fromY of [endpoints[0].y-4,endpoints[0].bottom+4])
-    for(const toY of [endpoints[1].y-4,endpoints[1].bottom+4])
+   for(const fromY of [endpoints[0].y-4-channelOffset,endpoints[0].bottom+4+channelOffset])
+    for(const toY of [endpoints[1].y-4-channelOffset,endpoints[1].bottom+4+channelOffset])
      consider([S,{x:S.x,y:fromY},{x,y:fromY},{x,y:toY},{x:T.x,y:toY},T]);
   for(const y of [escape.top,escape.bottom])
-   for(const fromX of [endpoints[0].x-4,endpoints[0].right+4])
-    for(const toX of [endpoints[1].x-4,endpoints[1].right+4])
+   for(const fromX of [endpoints[0].x-4-channelOffset,endpoints[0].right+4+channelOffset])
+    for(const toX of [endpoints[1].x-4-channelOffset,endpoints[1].right+4+channelOffset])
      consider([S,{x:fromX,y:S.y},{x:fromX,y},{x:toX,y},{x:toX,y:T.y},T]);
  }
  if(!best)return nativeEdgePath(e,source,target,false);
