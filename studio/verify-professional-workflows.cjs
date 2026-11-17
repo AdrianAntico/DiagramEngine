@@ -32,9 +32,59 @@ async function session(folder,profile,paths,job) {
   const canvas=page.locator("#diagram").getByRole("region",{name:"Diagram canvas"});
   const props=page.getByRole("complementary",{name:"Diagram inspector"});
   const read=()=>page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Inspect());
-  const press=async(control,key="Enter")=>{actions.push(key);await control.press(key);};
-  const fill=async(control,text)=>{actions.push("fill");await control.fill(text);};
-  const choose=async(control,value)=>{actions.push("select");await control.selectOption(value);};
+  const keyboardOnly=process.env.DIAGRAMENGINE_KEYBOARD_ONLY==="1";
+  let tabs=0,workspaceJumps=0;
+  const reach=async control=>{
+   await control.waitFor();
+   const inFocus=()=>control.evaluate(node=>node===node.ownerDocument.activeElement);
+   const isPanelTab=await control.evaluate(node=>node.matches("[data-dock-tab]"));
+   const activeTab=page.getByRole("tablist",{name:"Authoring panels"}).locator("[data-dock-tab][tabindex='0']");
+   const stop=isPanelTab?activeTab:control;
+   const inWorkspaceArea=await stop.evaluate(node=>Boolean(node.closest(".de-dock-controls,.de-tools,.de-canvas,.de-properties")));
+   if(inWorkspaceArea){
+    for(let i=0;i<4;i++){
+     const area=await stop.evaluate(node=>{
+      const match=".de-dock-controls,.de-tools,.de-canvas,.de-properties";
+      const current=node.ownerDocument.activeElement;
+      if(!current?.closest(".de-app")||current.closest("dialog[open]"))return "unavailable";
+      return node.closest(match)===current.closest(match)?"reached":"move";
+     });
+     if(area!=="move")break;
+     await page.keyboard.press("F6");
+     workspaceJumps++;
+    }
+   }
+   for(let i=0;i<180&&tabs<2800;i++){
+    if(await stop.evaluate(node=>node===node.ownerDocument.activeElement))break;
+    await page.keyboard.press("Tab");
+    tabs++;
+   }
+   if(isPanelTab){
+    const count=await page.getByRole("tablist",{name:"Authoring panels"}).getByRole("tab").count();
+    for(let i=0;i<count&&!await inFocus();i++)await page.keyboard.press("ArrowRight");
+   }
+   assert.ok(await inFocus(),"Keyboard could not reach "+await control.evaluate(node=>node.outerHTML.slice(0,300))+" after "+tabs+" Tab operations");
+  };
+  const press=async(control,key="Enter")=>{
+   actions.push(key);
+   if(!keyboardOnly){await control.press(key);return;}
+   await reach(control);await page.keyboard.press(key);
+  };
+  const fill=async(control,text)=>{
+   actions.push("fill");
+   if(!keyboardOnly){await control.fill(text);return;}
+   await reach(control);await page.keyboard.press("Control+a");await page.keyboard.type(text);
+  };
+  const choose=async(control,value)=>{
+   actions.push("select");
+   if(!keyboardOnly){await control.selectOption(value);return;}
+   await reach(control);
+   const index=await control.evaluate((node,value)=>[...node.options].findIndex(option=>option.value===value),value);
+   assert.ok(index>=0,"Select option is missing: "+value);
+   await page.keyboard.press("Home");
+   for(let i=0;i<index;i++)await page.keyboard.press("ArrowDown");
+   assert.equal(await control.inputValue(),value);
+  };
   const hideCheck=()=>app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().every(window=>!window.isVisible()));
   const capture=async name=>{
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -60,7 +110,7 @@ async function session(folder,profile,paths,job) {
   const result=await job({page,app,button,canvas,props,read,press,fill,choose,capture,actions});
   assert.deepEqual(errors,[]);
   assert.ok(await hideCheck());
-  return {...result,pid,actions:actions.length};
+  return {...result,pid,actions:actions.length,...(keyboardOnly?{keyboardOnly,tabs,workspaceJumps}:{})};
  } finally{
   clearTimeout(watchdog);
   await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows())window.destroy();}).catch(()=>{});
@@ -131,6 +181,12 @@ async function workflow(key,task){
   assert.ok(chain.document.edges.every((edge,i)=>edge.source===chain.document.nodes[i].id&&edge.target===chain.document.nodes[i+1].id));
   const namedChainMs=Math.round(performance.now()-chainStart);
   await press(canvas,"Control+a");
+  if(process.env.DIAGRAMENGINE_KEYBOARD_ONLY==="1"){
+   await page.keyboard.press("Shift+F6");
+   assert.ok(await page.evaluate(()=>document.activeElement.closest(".de-tools")));
+   await page.keyboard.press("F6");
+   assert.ok(await canvas.evaluate(node=>node.ownerDocument.activeElement===node));
+  }
   await press(button("Fit labels"));
   await press(button("Arrange"));
   await page.waitForFunction(()=>document.querySelector("#diagram .de-status").textContent.includes("layout"));

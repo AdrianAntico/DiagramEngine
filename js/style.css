@@ -84,6 +84,7 @@
 .de-style-preview .de-line-preview{border-color:var(--de-line);background:var(--de-bg)}
 .de-line-preview i{display:block;width:72%}
 .de-authoring-dialog{width:min(460px,calc(100% - 24px));max-height:min(90dvh,620px)}
+.de-canvas:focus-visible{outline:2px solid var(--de-selection);outline-offset:-3px}
 .de-slide-layout-dialog{width:min(920px,calc(100% - 24px))}
 .de-slide-layout-comparison{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}
 .de-slide-layout-comparison figure{margin:0;border:1px solid var(--de-line);border-radius:8px;overflow:hidden;background:var(--de-bg)}
