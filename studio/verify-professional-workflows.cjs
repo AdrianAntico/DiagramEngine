@@ -1,0 +1,276 @@
+const assert = require("node:assert/strict");
+const {join, resolve} = require("node:path");
+const {mkdtemp, readFile, writeFile} = require("node:fs/promises");
+const {performance} = require("node:perf_hooks");
+const {_electron} = require(process.env.DIAGRAMENGINE_PLAYWRIGHT || "playwright");
+
+const [release,evidence,mode="candidate",only] = process.argv.slice(2);
+if (!release || !evidence || !["baseline","candidate"].includes(mode))
+ throw Error("Use node studio/verify-professional-workflows.cjs PORTABLE EVIDENCE [candidate|baseline] [domain]");
+
+const tasks = {
+ process: {title:"Purchase approval", labels:["Request","Check budget","Review","Approve","Issue order","Receive","Reconcile","Archive"], middle:"diamond",end:"terminator",style:"Complete",branch:[2,"Request correction"]},
+ architecture: {title:"Telemetry architecture", labels:["Collector","Gateway","Queue","Processor","Policy","Index","Query API","Consumers"],middle:"database",end:"cloud",style:"Accent",branch:[3,"Dead-letter queue"]},
+ science: {title:"Measurement provenance", labels:["Instrument","Raw record","Check unit","Review","Trace evidence","Record ID","Attach data","Publish"],middle:"document",end:"roundrect",style:"Outline",branch:[1,"Audit trail"]},
+ presentation: {title:"Implementation plan", labels:["Purpose","Discover","Design","Prototype","Test","Revise","Deliver","Adopt"],middle:"subprocess",end:"terminator",style:"Decision",branch:[4,"Feedback"]},
+};
+if (only && !tasks[only]) throw Error("Unknown workflow "+only);
+
+async function session(folder,profile,paths,job) {
+ const app=await _electron.launch({
+  executablePath:resolve(release,"DiagramEngine Studio.exe"),
+  args:["--studio-background","--force-device-scale-factor=1.25"],cwd:folder,
+  env:{...process.env,DIAGRAMENGINE_STUDIO_PROFILE:join(folder,profile)},timeout:15000,
+ });
+ const watchdog=setTimeout(()=>app.process().kill(),70000);
+ watchdog.unref();
+ try{
+  const page=await app.firstWindow(), errors=[], actions=[];
+  page.setDefaultTimeout(6500);
+  page.on("pageerror",error=>errors.push(error.message));
+  const button=name=>page.getByRole("button",{name,exact:true});
+  const canvas=page.locator("#diagram").getByRole("region",{name:"Diagram canvas"});
+  const props=page.getByRole("complementary",{name:"Diagram inspector"});
+  const read=()=>page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Inspect());
+  const press=async(control,key="Enter")=>{actions.push(key);await control.press(key);};
+  const fill=async(control,text)=>{actions.push("fill");await control.fill(text);};
+  const choose=async(control,value)=>{actions.push("select");await control.selectOption(value);};
+  const hideCheck=()=>app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().every(window=>!window.isVisible()));
+  const capture=async name=>{
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   assert.ok(await hideCheck());
+   const png=await app.evaluate(async ({BrowserWindow})=>(await BrowserWindow.getAllWindows()[0]
+    .webContents.capturePage(undefined,{stayHidden:true,stayAwake:false})).toPNG().toString("base64"));
+   await writeFile(join(folder,name+".png"),Buffer.from(png,"base64"));
+  };
+  await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine?.flow);
+  await app.evaluate(({BrowserWindow,dialog},files)=>{
+   BrowserWindow.getAllWindows()[0].setContentSize(1440,930);
+   const next=[...files.saves];
+   global.workflowSaveFormats=[];
+   dialog.showSaveDialog=async(_window,options)=>{
+    global.workflowSaveFormats.push(options?.filters?.flatMap(item=>item.extensions)??[]);
+    const path=next.shift();
+    return {canceled:!path,filePath:path};
+   };
+   dialog.showOpenDialog=async()=>({canceled:false,filePaths:[files.project]});
+   dialog.showMessageBox=async()=>({response:0});
+  },paths);
+  const pid=app.process().pid;
+  const result=await job({page,app,button,canvas,props,read,press,fill,choose,capture,actions});
+  assert.deepEqual(errors,[]);
+  assert.ok(await hideCheck());
+  return {...result,pid,actions:actions.length};
+ } finally{
+  clearTimeout(watchdog);
+  await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows())window.destroy();}).catch(()=>{});
+  await app.close().catch(()=>{});
+ }
+}
+
+async function workflow(key,task){
+ const folder=await mkdtemp(join(resolve(evidence),mode+"-"+key+"-"));
+ const project=join(folder,key+".destudio"),native=join(folder,key+".json"),svg=join(folder,key+".svg");
+ const first=await session(folder,"author-profile",{project,saves:[project]},async context=>{
+  const {page,button,canvas,props,read,press,fill,choose}=context;
+  const waitLabel=text=>page.waitForFunction(value=>document.querySelector("#diagram").diagramEngine.Save().nodes
+   .some(node=>node.label===value),text);
+  const nameSelected=async label=>{
+   await press(button("Edit label"));
+   const text=page.getByRole("textbox",{name:"Direct label",exact:true});
+   await fill(text,label);
+   await press(text,"Control+Enter");
+   await waitLabel(label);
+  };
+  const find=async (query,shown=query)=>{
+   await press(page.getByRole("tab",{name:"Find",exact:true}));
+   await fill(page.getByRole("searchbox",{name:"Find diagram content"}),query);
+   await press(button(shown));
+   await press(page.getByRole("tab",{name:"Properties",exact:true}));
+  };
+  const addConnectedNamed=async (label,count)=>{
+   if(mode==="candidate"){
+    const id=(await read()).selection.nodes[0];
+    const typedKey="s-"+id.split("").map(character=>character.charCodeAt(0).toString(16).padStart(4,"0")).join("");
+    const current=canvas.locator('.react-flow__node[data-id='+JSON.stringify(typedKey)+']');
+    await press(current,"Shift+Enter");
+    const text=page.getByRole("textbox",{name:"Connected shape label",exact:true});
+    await fill(text,label);
+    await press(text,"Control+Enter");
+    await waitLabel(label);
+    await page.getByRole("dialog",{name:"Add named connected shape"}).waitFor({state:"hidden"});
+    await page.waitForFunction(()=>{
+     const canvas=document.querySelector("#diagram .de-canvas");
+     return canvas===document.activeElement||!!document.activeElement?.closest(".react-flow__node");
+    });
+   }else{
+    await press(button("Add connected shape"));
+    await page.waitForFunction(count=>document.querySelector("#diagram").diagramEngine.Save().nodes.length===count,count);
+    await nameSelected(label);
+   }
+  };
+  const started=performance.now();
+  await press(button("File"));
+  await press(button("New blank project"));
+  await button("Start from template").waitFor();
+  assert.equal((await read()).document.nodes.length,0);
+  await press(button("Add node"));
+  await nameSelected(task.labels[0]);
+  const chainStart=performance.now(), chainActions=context.actions.length;
+  for(let i=1;i<task.labels.length;i++){
+   const shape=page.getByLabel("New shape",{exact:true});
+   if(i===2)await choose(shape,task.middle);
+   if(i===3)await choose(shape,"roundrect");
+   if(i===task.labels.length-1)await choose(shape,task.end);
+   await addConnectedNamed(task.labels[i],i+1);
+  }
+  const chain=await read(), namedChainActions=context.actions.length-chainActions;
+  assert.equal(chain.document.nodes.length,8);
+  assert.equal(chain.document.edges.length,7);
+  assert.ok(chain.document.edges.every((edge,i)=>edge.source===chain.document.nodes[i].id&&edge.target===chain.document.nodes[i+1].id));
+  const namedChainMs=Math.round(performance.now()-chainStart);
+  await press(canvas,"Control+a");
+  await press(button("Fit labels"));
+  await press(button("Arrange"));
+  await page.waitForFunction(()=>document.querySelector("#diagram .de-status").textContent.includes("layout"));
+  await press(page.getByText("Align & layers",{exact:true}));
+  await press(button("Align top"));
+  assert.ok((await read()).document.nodes.every((node,_,all)=>node.NodeParams.y===all[0].NodeParams.y));
+  await press(page.getByText("Align & layers",{exact:true}),"Escape");
+  await press(button("Quick styles"));
+  await press(page.getByRole("dialog",{name:"Quick styles"}).getByRole("button",{name:task.style,exact:true}));
+  await press(button("Fit"));
+
+  await find(task.labels[task.branch[0]]);
+  await choose(page.getByLabel("New shape",{exact:true}),"document");
+  await addConnectedNamed(task.branch[1],9);
+  const branched=(await read()).document;
+  assert.equal(branched.edges.at(-1).source,branched.nodes[task.branch[0]].id);
+  assert.equal(branched.edges.at(-1).target,branched.nodes.at(-1).id);
+  await press(button("Arrange"));
+  await page.waitForFunction(()=>document.querySelector("#diagram .de-status").textContent.includes("layout"));
+  await press(button("Fit"));
+
+  await find(task.labels[0]);
+  await press(props.getByText("Ports and connection points",{exact:true}));
+  await press(props.getByRole("button",{name:"Add port",exact:true}));
+  const port=props.getByRole("group",{name:"Port 1",exact:true});
+  await fill(port.getByRole("textbox",{name:"id",exact:true}),"record");
+  await choose(port.getByRole("combobox",{name:"direction",exact:true}),"output");
+  await fill(port.getByRole("textbox",{name:"value_type",exact:true}),"ApprovedRecord");
+  const apply=props.getByRole("button",{name:"Apply properties",exact:true});
+  if(key==="science"){
+   await press(props.getByText("Metadata / supplied JSON data",{exact:true}));
+   await fill(props.getByLabel("Metadata",{exact:true}),'{"offset":-0,"ulp":1.0000000000000002}');
+  }
+  await press(apply);
+  let d=(await read()).document;
+  assert.ok(d.nodes[0].ports.some(port=>port.id==="record"&&port.value_type==="ApprovedRecord"));
+  await find(d.edges[0].id,task.labels[0]+" → "+task.labels[1]);
+  await choose(props.getByRole("combobox",{name:"source port",exact:true}),"record");
+  await press(apply);
+  await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().edges[0].EdgeParams.source_port==="record");
+  const addWaypoint=props.getByRole("button",{name:"Add waypoint",exact:true});
+  await addWaypoint.and(page.locator(":enabled")).waitFor();
+  await press(addWaypoint);
+  await press(props.getByText("Exact coordinates",{exact:true}));
+  d=(await read()).document;
+  const x=d.edges[0].EdgeParams.waypoints[0][0]+0.125;
+  await fill(props.getByRole("textbox",{name:"Waypoint 1 X",exact:true}),String(x));
+  await press(apply);
+  const afterRoute=(await read()).document;
+  assert.equal(afterRoute.edges[0].EdgeParams.waypoints[0][0],x);
+  assert.equal(afterRoute.edges[0].EdgeParams.source_port,"record");
+
+  await find(task.labels[2]);
+  await nameSelected(task.labels[2]+" / revised");
+  await press(button("Undo project edit"));
+  await waitLabel(task.labels[2]);
+  await press(button("Redo project edit"));
+  await waitLabel(task.labels[2]+" / revised");
+  await press(button("Diagram properties"));
+  await fill(props.getByRole("textbox",{name:"Title",exact:true}),task.title);
+  await press(apply);
+  await press(button("Fit"));
+  await press(button("Save project"));
+  await page.waitForFunction(()=>document.querySelector("#project-save-state").textContent==="Saved");
+  const elapsedMs=Math.round(performance.now()-started),saved=(await read()).document;
+  assert.equal(saved.title,task.title);
+  await context.capture("saved");
+  // The project file retains canonical signed-zero spelling through the native save path.
+  return {saved,elapsedMs,namedChainActions,namedChainMs};
+ });
+
+ const second=await session(folder,"fresh-profile",{project,saves:[native,mode==="candidate"?svg:null]},async context=>{
+  const {page,app,button,props,read,press,fill}=context;
+  const started=performance.now();
+  await page.evaluate(()=>window.studio.onProject(()=>{window.workflowReopened=true;}));
+  await press(button("Open project"));
+  await page.waitForFunction(()=>window.workflowReopened);
+  assert.deepEqual((await read()).document,first.saved);
+  await press(button("Diagram properties"));
+  const title=task.title+" / publication";
+  await fill(props.getByRole("textbox",{name:"Title",exact:true}),title);
+  await press(props.getByRole("button",{name:"Apply properties",exact:true}));
+  await press(button("Save project"));
+  await page.waitForFunction(()=>document.querySelector("#project-save-state").textContent==="Saved");
+  const d=(await read()).document;
+  assert.deepEqual(d,{...first.saved,title});
+  await press(button("Export diagram"));
+  await page.waitForFunction(()=>document.querySelector("#status").textContent==="Diagram exported.");
+  assert.deepEqual(JSON.parse(await readFile(native,"utf8")),d);
+  await page.evaluate(()=>{window.workflowSecondExport=false;const status=document.getElementById("status");
+   new MutationObserver((_,observer)=>{if(status.textContent==="Diagram exported."){
+    window.workflowSecondExport=true;observer.disconnect();
+   }}).observe(status,{childList:true,characterData:true,subtree:true});
+  });
+  await press(button("Export diagram"));
+  if(mode==="candidate"){
+   await page.waitForFunction(()=>window.workflowSecondExport);
+  }else{
+   const browserSvg=await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Export("svg"));
+   await writeFile(svg,browserSvg);
+  }
+  const markup=await readFile(svg,"utf8");
+  if(mode==="candidate"){
+   assert.doesNotMatch(markup,/<metadata[ >]|1\.0000000000000002/);
+   assert.ok(markup.includes("<title>"+title+"</title>"));
+  }
+  assert.match(markup,/^<svg /);
+  assert.equal((markup.match(/data-edge-id=/g)||[]).length,d.edges.length);
+  if(mode==="candidate"&&key==="science"){
+   const publication=await page.evaluate(()=>{
+    const diagram=document.querySelector("#diagram").diagramEngine.Save();
+    const hidden=diagram.nodes.at(-1),hiddenEdge=diagram.edges.at(-1);
+    hidden.metadata={...hidden.metadata,diagramStudioLayer:"restricted"};
+    diagram.metadata={...diagram.metadata,diagramStudioLayers:[
+     {id:"base",name:"Base",visible:true,locked:false},
+     {id:"restricted",name:"Restricted",visible:false,locked:false}
+    ]};
+    const text=DiagramEngineRuntime.desktopPublicationSvg(diagram);
+    const xml=new DOMParser().parseFromString(text,"image/svg+xml");
+    return {hiddenNode:[...xml.querySelectorAll("[data-node-id]")].some(el=>JSON.parse(el.getAttribute("data-node-id"))===hidden.id),
+     hiddenEdge:[...xml.querySelectorAll("[data-edge-id]")].some(el=>JSON.parse(el.getAttribute("data-edge-id"))===hiddenEdge.id),
+     metadata:!!xml.querySelector("metadata"),visibleNodes:xml.querySelectorAll("[data-node-id]").length};
+   });
+   assert.deepEqual(publication,{hiddenNode:false,hiddenEdge:false,metadata:false,visibleNodes:8});
+   await writeFile(join(folder,"visible-subset.json"),JSON.stringify(publication));
+  }
+  const formats=await app.evaluate(()=>global.workflowSaveFormats);
+  assert.equal(formats.some(list=>list.includes("svg")),mode==="candidate");
+  const elapsedMs=Math.round(performance.now()-started);
+  await press(button("Hide panel"));
+  await press(button("Fit"));
+  await context.capture("publication");
+  return {elapsedMs,viewOnlyActions:2,svg:mode==="candidate"?"Studio file export":"browser API",nodes:d.nodes.length,edges:d.edges.length};
+ });
+ assert.notEqual(first.pid,second.pid);
+ const {saved,...authoring}=first;
+ const receipt={folder,key,mode,authoring,reopen:second,manualCorrections:0};
+ await writeFile(join(folder,"receipt.json"),JSON.stringify(receipt,null,2));
+ console.log(JSON.stringify(receipt));
+}
+
+(async()=>{
+ for(const [key,task] of Object.entries(tasks))if(!only||only===key)await workflow(key,task);
+})().catch(error=>{console.error(error);process.exitCode=1;});

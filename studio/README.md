@@ -10,7 +10,7 @@ Diagram Studio is the Windows editor for DiagramEngine diagrams. Build with shap
 2. Choose a shape and select **Add node**. Use **Add connection** to choose endpoints and ports. Double-click a label to edit it or drag nodes to position them. Use **Properties** to edit the selected item, and **Arrange** and **Fit** to manage the canvas.
 3. Select shapes to apply **Quick styles**. Use **Copy appearance** on one shape or connection and **Apply appearance** on matching selections to reuse its styling.
 4. Use **Save project** to retain source, references, visual edits, and recent diagram and source history in a `.destudio` file. Choose **Open project** to resume. To start from native DiagramEngine JSON, use **File → Import diagram as new project**.
-5. Use **Export diagram** for native JSON, R, Python, Mermaid, Graphviz, draw.io, or editable PowerPoint. The latter writes the deck and companion JSON files together and needs Python with DiagramEngine's slides dependencies.
+5. Use **Export diagram** for native JSON, SVG, R, Python, Mermaid, Graphviz, draw.io, or editable PowerPoint. SVG publishes the visible layers without embedding the native document. The latter writes the deck and companion JSON files together and needs Python with DiagramEngine's slides dependencies.
 
 The visual editor, save/reopen, and source generation work without R, Python, or Shiny installed. Running handwritten source needs the corresponding installed DiagramEngine package. **Build diagram** explicitly executes trusted source with your operating-system permissions. Studio can generate source from the current diagram and replay compatible visual overrides after a rebuild. Conflicts leave your prior diagram intact.
 

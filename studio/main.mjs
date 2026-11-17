@@ -4,7 +4,7 @@ import {fileURLToPath} from "node:url";
 import {createHash, randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {watch} from "node:fs";
-import {readFile, mkdir, rename, unlink} from "node:fs/promises";
+import {readFile, writeFile, mkdir, rename, unlink} from "node:fs/promises";
 import {applyRevision, projectHistory, projectSnapshot, project, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {readReference} from "./references.mjs";
@@ -177,15 +177,30 @@ async function saveProject(forceDialog = false) {
   });
   return true;
 }
+async function exportSvg(path) {
+  const expected = effective(current.value);
+  const {rendered,diagram} = await window.webContents.executeJavaScript(`(async () => {
+    await document.fonts.ready;
+    const component = document.getElementById("diagram")?.diagramEngine;
+    if (!component) throw Error("Open a diagram before exporting SVG");
+    const diagram = component.Save();
+    return {diagram,rendered:DiagramEngineRuntime.desktopPublicationSvg(diagram)};
+  })()`);
+  if (!isDeepStrictEqual(diagram,expected)) throw Error("The diagram changed during export. Try again.");
+  if (typeof rendered !== "string" || !rendered.startsWith("<svg ") || rendered.length > 64 * 1024 * 1024)
+    throw Error("Studio could not prepare a valid SVG export.");
+  await writeFile(path, rendered + "\n", {flag: "wx"});
+}
 async function exportDialog() {
   const answer = await dialog.showSaveDialog(window, {defaultPath: "diagram.json",
-    filters: [{name: "Diagram JSON", extensions: ["json"]}, {name: "Python source", extensions: ["py"]},
+    filters: [{name: "Diagram JSON", extensions: ["json"]}, {name: "SVG graphic", extensions: ["svg"]}, {name: "Python source", extensions: ["py"]},
       {name: "R source", extensions: ["r"]}, {name: "Mermaid", extensions: ["mmd"]},
       {name: "Graphviz", extensions: ["dot"]}, {name: "draw.io", extensions: ["drawio"]},
       {name: "Editable PowerPoint", extensions: ["pptx"]}]});
   if (!answer.canceled) {
     const ext = extname(answer.filePath).slice(1).toLowerCase();
     if (ext === "pptx") await exportPowerPoint(current.value, answer.filePath);
+    else if (ext === "svg") await exportSvg(answer.filePath);
     else await exportProject(current.value, answer.filePath, ext === "mmd" ? "mermaid" : ext === "py" ? "python" : ext);
     return true;
   }

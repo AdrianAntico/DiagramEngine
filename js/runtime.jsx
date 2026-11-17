@@ -20,13 +20,20 @@ import {ReactFlow,ReactFlowProvider,Handle,Position,NodeResizer,Background,Contr
 import {getEdgePosition,getElevatedEdgeZIndex,getNodesInside,isEdgeVisible} from '@xyflow/system';
 
 import {makeTemplate,templateLabel,templateGroups} from './templates';
-import {baseLayer,layersOf,placeOnLayer} from './desktop-layers';
+import {baseLayer,layersOf,placeOnLayer,layerView} from './desktop-layers';
 import {LayerPanel} from './LayerPanel';
 import {connectedShape,connectionSide} from './connected-shape';
 import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,replacementShapes,resizeNode,stepEndpoints} from './process-edit';
 import {schema,clone,key,fail,defaults,validate,carryMovedGroupRoutes,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,clearBoxPosition,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,edgePorts,radialSides,portPoint,contouredStencil,labelMeasure,contentSections,connectionContext,code,svg,stencilPaths,gradientPaint,fillStops,glowStyle,scaleVector,starterPath} from './model';
 
 export {validate,parseJSON,code,svg};
+
+export function desktopPublicationSvg(diagram){
+ const layers=layerView(diagram);
+ return svg(layers?{...diagram,
+  nodes:diagram.nodes.filter(node=>layers.nodes.get(key(node.id)).visible),
+  edges:diagram.edges.filter(edge=>layers.edges.get(key(edge.id)).visible)}:diagram,false);
+}
 
 const sides={left:Position.Left,right:Position.Right,top:Position.Top,bottom:Position.Bottom};
 
@@ -1165,7 +1172,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   }catch(e){if(store.snapshot())store.say(e.message);}
  },[api,fitContent,store,desktopWorkspace]);
 
- useEffect(()=>{if(reader){gesture.current=null;setContextMenu(null);setEditing(null);setConnecting(null);setPreview(null);setVisioDraft(null);setGuides([]);captionCleanup.current?.();captionClick.current=null;}},[reader]);
+ useEffect(()=>{if(reader){gesture.current=null;setContextMenu(null);setEditing(null);setConnectedDraft(null);setConnecting(null);setPreview(null);setVisioDraft(null);setGuides([]);captionCleanup.current?.();captionClick.current=null;}},[reader]);
 
  const [canvasSize,setCanvasSize]=useState(null),[inspectorOpen,setInspectorOpen]=useState(desktopWorkspace);
  const [dock,setDock]=useState(()=>desktopRoot?.dataset.studioPanel??'properties');
@@ -1393,21 +1400,48 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   store.commit(next,'create '+type);
   finishCreation(n,type);
  });
- const [chosenPort,setChosenPort]=useState(null);
+ const [chosenPort,setChosenPort]=useState(null),[connectedDraft,setConnectedDraft]=useState(null);
  const connectedSource=desktopWorkspace&&selectedNodes.length===1&&!selectedEdges.length?
   d.nodes.find(node=>key(node.id)===key(selectedNodes[0])):null;
  const outputs=connectedSource?.ports.filter(port=>port.direction!=='input')??[];
  const output=outputs.length===1?outputs[0]:outputs.find(port=>chosenPort?.source===connectedSource.id&&chosenPort.port===port.id);
  const canConnectShape=!!(connectedSource&&editable&&insertionLayer&&d.InteractionParams.connectable&&
   (!connectedSource.ports.length||output));
- const addConnectedShape=()=>run(()=>{
+ const addNamedConnectedShape=()=>{
+  if(!canConnectShape||connectedDraft)return;
+  setConnectedDraft({label:'',source:connectedSource.id,type:shape,port:output?.id??null,
+   layer:insertionLayer.id,revision:store.getRevision(),openVersion:store.snapshot().openVersion,
+   invoker:document.activeElement});
+ };
+ const connectedDraftStale=connectedDraft&&(connectedDraft.source!==connectedSource?.id||
+  connectedDraft.type!==shape||connectedDraft.port!==(output?.id??null)||connectedDraft.layer!==insertionLayer?.id||
+  connectedDraft.revision!==state.revision||connectedDraft.openVersion!==state.openVersion||!canConnectShape);
+ const closeNamedConnection=()=>{
+  const invoker=connectedDraft.invoker;
+  setConnectedDraft(null);
+  requestAnimationFrame(()=>{if(document.activeElement===document.body)(invoker?.isConnected?invoker:api._canvas)?.focus({preventScroll:true});});
+ };
+ const addConnectedShape=(label=null)=>run(()=>{
   if(!canConnectShape)return;
+  if(label!==null&&connectedDraftStale)fail('Diagram or selection changed; reopen Add named connected shape');
   const current=store.get(),selection=store.snapshot().selection;
   if(selection.nodes.length!==1||selection.nodes[0]!==connectedSource.id||selection.edges.length||
      current!==d)fail('Selection changed; select the source again');
-  const node=paletteNode(shape),next=connectedShape(current,connectedSource.id,output?.id??null,node,uuid('edge'),insertionLayer.id);
+  const node=paletteNode(shape);
+  if(label!==null)node.label=label;
+  const next=connectedShape(current,connectedSource.id,output?.id??null,node,uuid('edge'),insertionLayer.id);
   store.commit(next,'add connected shape');
   finishCreation(node,shape);
+  if(label!==null){
+   closeNamedConnection();
+   requestAnimationFrame(()=>{
+    const canvas=api._canvas;
+    if(canvas&&(document.activeElement===document.body||canvas.contains(document.activeElement))){
+     const element=canvas.querySelector('.react-flow__node[data-id="'+CSS.escape(key(node.id))+'"]');
+     (element??canvas).focus({preventScroll:true});
+    }
+   });
+  }
   const revision=store.getRevision(),bounds=api._canvas.getBoundingClientRect(),at=positions(next).get(key(node.id));
   const screen=api.flow.flowToScreenPosition({x:at.x+node.NodeParams.width/2,y:at.y+node.NodeParams.height/2});
   if(screen.x<bounds.left||screen.x>bounds.right||screen.y<bounds.top||screen.y>bounds.bottom)
@@ -1615,7 +1649,8 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  {label:'Insert component here',action:()=>contextRun(()=>chooseComponent(api.flow.screenToFlowPosition({x:contextMenu.x,y:contextMenu.y})))},
  {label:'Fit diagram',action:()=>run(()=>fitContent())}
  ]:[{label:'Edit label',action:()=>contextRun(()=>labelEdit(contextMenu.kind,contextMenu.id))},
- ...(contextMenu.kind==='node'?[{label:'Copy selection',action:()=>contextRun(copySelection)},{label:'Duplicate selection',action:()=>contextRun(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'))}]:[]),
+ ...(contextMenu.kind==='node'?[...(canConnectShape?[{label:'Add named connected shape',action:()=>contextRun(addNamedConnectedShape)}]:[]),
+ {label:'Copy selection',action:()=>contextRun(copySelection)},{label:'Duplicate selection',action:()=>contextRun(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'))}]:[]),
  ...(contextMenu.kind==='edge'?[{label:contextMenu.keyboard?'Add waypoint':'Add waypoint here',action:()=>contextRun(()=>{
   const edge=store.get().edges.find(e=>key(e.id)===key(contextMenu.id));
   addEdgeWaypoint(store,edge,contextMenu.keyboard?null:api.flow.screenToFlowPosition({x:contextMenu.x,y:contextMenu.y}));
@@ -1905,8 +1940,8 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    <PortSummary port={output}/>
   </details>}
   <button {...named("Add connected shape",!canConnectShape,{title:canConnectShape?
-   'Add '+elementName(shape)+' to the '+connectionSide(d.LayoutParams,output)+' and connect it':
-   'Select an available output and a visible, unlocked layer'})} onClick={addConnectedShape}>Add connected shape</button>
+   'Add '+elementName(shape)+' to the '+connectionSide(d.LayoutParams,output)+' and connect it. Shift+Enter on the canvas adds it with a name.':
+   'Select an available output and a visible, unlocked layer'})} onClick={()=>addConnectedShape()}>Add connected shape</button>
  </div>}
  <button ref={connectionTrigger} {...named("Add connection",!editable||!d.InteractionParams.connectable||connectionNodes.length<1||desktopWorkspace&&!insertionLayer,{title:"Choose source and target, or drag a connection handle"})} onClick={beginConnection}>Add connection</button>
 
@@ -1961,7 +1996,12 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  onChange={event=>run(()=>api.ReplaceShape(selectedShape.id,event.target.value,store.getRevision()))}>
  {replacementShapes.map(value=><option key={value} value={value}>{elementName(value)}</option>)}</select></label>}{selectedNodes.length===1&&selectedEdges.length===0&&canRemoveStep(selectedNodes[0])&&<><button {...named("Remove step and reconnect")} onClick={()=>run(()=>removeSelectedStep(selectedNodes[0]))}>Remove step and reconnect</button><button {...named("Move to another connection")} onClick={()=>beginTransfer(selectedNodes[0])}>Move to another connection</button><button {...named("Move step earlier")} onClick={()=>run(()=>moveSelectedStep(selectedNodes[0],'earlier'))}>Move step earlier</button><button {...named("Move step later")} onClick={()=>run(()=>moveSelectedStep(selectedNodes[0],'later'))}>Move step later</button></>}{selectedNodes.length===0&&selectedEdges.length===1&&canInsert(selectedEdges[0])&&<><button {...named("Insert step")} onClick={()=>run(()=>insertSelectedStep(selectedEdges[0]))}>Insert step</button><button {...named("Insert step and make room")} onClick={()=>run(()=>insertSelectedStep(selectedEdges[0],true))}>Insert step and make room</button></>}{selectedNodes.length>0&&<><label>Fill <input type="color" aria-label="Selection fill" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.fill||t.node} onChange={e=>quickStyle('fill',e.target.value,'node')}/></label><label>Border <input type="color" aria-label="Selection border" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.border_color||t.accent} onChange={e=>quickStyle('border_color',e.target.value,'node')}/></label></>}{selectedEdges.length>0&&<label>Line <input type="color" aria-label="Selection line" disabled={!editable} value={d.edges.find(n=>key(n.id)===key(selectedEdges[0]))?.EdgeStyleParams.color||t.accent} onChange={e=>quickStyle('color',e.target.value,'edge')}/></label>}</>}</div>}
 
- <div className={'de-workspace' +(!inspectorVisible?' de-no-inspector':'')} data-dock={bottomDock?'bottom':'side'}><div className="de-canvas" ref={v=>api._canvas=v} role="region" aria-label="Diagram canvas" tabIndex={-1} onDragOver={e=>{if(editable&&e.dataTransfer.types.includes('application/x-diagramengine-shape')){e.preventDefault();e.dataTransfer.dropEffect='copy';}}} onDrop={e=>{const type=e.dataTransfer.getData('application/x-diagramengine-shape');if(type){e.preventDefault();createNode(type,{x:e.clientX,y:e.clientY});}}}>
+ <div className={'de-workspace' +(!inspectorVisible?' de-no-inspector':'')} data-dock={bottomDock?'bottom':'side'}><div className="de-canvas" ref={v=>api._canvas=v} role="region" aria-label="Diagram canvas" tabIndex={-1} onKeyDownCapture={event=>{
+  if(event.key!=='Enter'||!event.shiftKey||event.ctrlKey||event.metaKey||event.altKey||!canConnectShape)return;
+  const target=event.target;
+  if(target!==event.currentTarget&&(!target.classList.contains('react-flow__node')||target.dataset.id!==key(connectedSource.id)))return;
+  event.preventDefault();event.stopPropagation();addNamedConnectedShape();
+ }} onDragOver={e=>{if(editable&&e.dataTransfer.types.includes('application/x-diagramengine-shape')){e.preventDefault();e.dataTransfer.dropEffect='copy';}}} onDrop={e=>{const type=e.dataTransfer.getData('application/x-diagramengine-shape');if(type){e.preventDefault();createNode(type,{x:e.clientX,y:e.clientY});}}}>
 
  {/* Geometry changes refresh visible paths without reinstalling the full
      React Flow edge collection and its connection indexes. */}
@@ -2097,6 +2137,24 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   </button>
  </footer></AuthoringDialog>}
 
+ {!reader&&connectedDraft&&<AuthoringDialog label="Add named connected shape" cancel={closeNamedConnection}
+  onKeyDown={event=>{
+   if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&!connectedDraftStale&&connectedDraft.label.trim()){
+    event.preventDefault();addConnectedShape(connectedDraft.label);
+   }
+  }}>
+  <header><strong>Add named connected shape</strong><span>Ctrl/Cmd + Enter to add</span></header>
+  <div className="de-authoring-fields">
+   <label className="de-field"><span>Shape label</span><textarea aria-label="Connected shape label" autoFocus
+    value={connectedDraft.label} onChange={event=>setConnectedDraft({...connectedDraft,label:event.target.value})}/></label>
+   {connectedDraftStale&&<p role="alert">Diagram or selection changed. Close this dialog and try again.</p>}
+  </div>
+  <footer>
+   <button onClick={closeNamedConnection}>Cancel</button>
+   <button className="de-primary" disabled={connectedDraftStale||!connectedDraft.label.trim()}
+    onClick={()=>addConnectedShape(connectedDraft.label)}>Add shape and connection</button>
+  </footer>
+ </AuthoringDialog>}
  {!reader&&editing&&<AuthoringDialog label={editing.field?'Edit '+editing.field+' compartment':'Edit '+editing.kind+' label'} cancel={closeLabel} onKeyDown={labelKeyDown}><header><strong>{editing.field?'Edit '+editing.field+' compartment':'Edit '+editing.kind+' label'}</strong><span>Ctrl/Cmd + Enter to save</span></header><div className="de-authoring-fields"><textarea aria-label={editing.field?'Direct '+editing.field:'Direct label'} autoFocus value={editing.label} onChange={e=>setEditing({...editing,label:e.target.value})}/>{labelProblem&&<p role="alert">{labelProblem}</p>}</div><footer><button onClick={closeLabel}>{editing.field?'Cancel content':'Cancel label'}</button><button className="de-primary" disabled={!editable||!!labelProblem} onClick={saveLabel}>{editing.field?'Save content':'Save label'}</button></footer></AuthoringDialog>}
 
  {!reader&&preview!==null&&<AuthoringDialog className="de-code-dialog" label="Readable code" initialFocus="textarea" cancel={()=>setPreview(null)}><header><strong>Readable {format==='r'?'R':'Python'} / public constructors</strong><button onClick={()=>setPreview(null)}>Close code</button></header><textarea aria-label="Generated code" readOnly value={preview}/><footer><button onClick={()=>download('diagram.'+(format==='r'?'R':'py'),preview)}>Download code</button><button onClick={()=>run(()=>navigator.clipboard.writeText(preview))}>Copy code</button></footer></AuthoringDialog>}

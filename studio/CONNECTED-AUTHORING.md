@@ -2,6 +2,8 @@
 
 Select one source shape and choose the desired **New shape** in the toolbar. Choose **Add connected shape**. Studio places the new shape in the source's container and connects it in one edit. The new shape is selected. Undo or redo applies to the shape and connector together.
 
+To name the shape before adding it, focus the selected source and press **Shift+Enter**, or choose **Add named connected shape** from its context menu. Type the name, then press **Ctrl/Cmd+Enter**. The named shape and connector are committed together. Cancelling leaves the diagram unchanged.
+
 - For a source without named ports, placement follows the diagram direction in LayoutParams.
 - For a source with a single output, Studio uses that output. If the source has multiple outputs, choose one explicitly. A named output determines the side. The new shape receives an input on the opposite side with the same declared value type.
 - Both new records belong to the active, visible, unlocked layer. Siblings in the same container are considered for clearance, even when hidden. Studio keeps authored positions and the existing group size.
