@@ -107,7 +107,9 @@ export function applyOperations(base, operations, rebuilding = false) {
 }
 
 export function project(title = "Untitled project", template = "simple-flow") {
-  const base = makeTemplate(template === "simple-flow" ? "approval" : template, title, null, "studio-" + randomUUID());
+  const starter = makeTemplate(template === null || template === "simple-flow" ? "approval" : template,
+    title, null, "studio-" + randomUUID());
+  const base = template === null ? {...starter, nodes: [], edges: [], metadata: {}} : starter;
   return check({format, version: 1, revision: randomUUID(), title, language: "python", source: "", base, operations: [], references: [], context: ""});
 }
 

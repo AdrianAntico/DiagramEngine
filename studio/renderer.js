@@ -110,7 +110,7 @@ async function receive(state) {
   applying = true;
   try {
     const incoming = JSON.parse(state.diagram);
-    const sameWorkspace = file === state.file && token === state.token &&
+    const sameWorkspace = !state.opened && file === state.file && token === state.token &&
       incoming.id === activeDiagram && p.revision === activeRevision;
     if (!mount.diagramEngine) DiagramEngineRuntime.mount(mount, state.diagram, {desktopWorkspace: true});
     else if (sameWorkspace && mount.diagramEngine.Save().id === incoming.id) {
@@ -186,7 +186,7 @@ document.querySelector(".tabs").addEventListener("keydown", event => {
 });
 let projectActionPending = false;
 async function projectAction(name, recentPath) {
-  if (!["new", "open", "close", "save", "saveAs", "export", "build", "openRecent", "importDiagram"].includes(name)) return;
+  if (!["new", "newSample", "open", "close", "save", "saveAs", "export", "build", "openRecent", "importDiagram"].includes(name)) return;
   if (projectActionPending || document.querySelector("dialog[open]")) return;
   projectActionPending = true;
   byId("workspace-alert").textContent = "";
@@ -206,6 +206,7 @@ async function projectAction(name, recentPath) {
     const args = name === "close" ? [token] : name === "openRecent" ? [recentPath] : [];
     const done = await window.studio[name](...args);
     if (name === "export" && done) status("Diagram exported.");
+    if ((name === "new" || name === "newSample") && done) showDiagram();
     if (name === "importDiagram" && done) {
       showDiagram();
       status("Diagram imported into a new project. Choose Save project to keep it.");
@@ -223,7 +224,7 @@ async function projectAction(name, recentPath) {
     projectActionPending = false;
   }
 }
-for (const name of ["new", "open", "save", "saveAs", "build", "importDiagram"])
+for (const name of ["new", "newSample", "open", "save", "saveAs", "build", "importDiagram"])
   byId(name).onclick = () => projectAction(name);
 byId("export").onclick = () => projectAction("export");
 const shortcuts = byId("shortcuts-dialog");

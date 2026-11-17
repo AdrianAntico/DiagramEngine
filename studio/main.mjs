@@ -48,7 +48,7 @@ function response() {
   return {file, token: current.token, project: stringifyData(summary),
     diagram: stringifyData(effective(current.value)), dirty: changed, ...historyStatus()};
 }
-function emit() { window.webContents.send("studio:project", response()); }
+function emit(opened = false) { window.webContents.send("studio:project", {...response(), opened}); }
 async function checkpoint(value = current.value) {
   await mkdir(dirname(recoveryPath()), {recursive: true});
   if (changed || value !== current.value)
@@ -134,7 +134,7 @@ async function assign(path, loaded, {restore = false, broadcast = true} = {}) {
     });
   }
   await checkpoint();
-  if (broadcast && !window.webContents.isLoadingMainFrame()) emit();
+  if (broadcast && !window.webContents.isLoadingMainFrame()) emit(true);
 }
 async function confirmLeave() {
   if (!changed) return true;
@@ -207,8 +207,14 @@ async function importDiagram() {
   if (answer.canceled) return false;
   return openNativeDiagram(await readText(answer.filePaths[0], 32 * 1024 * 1024));
 }
+async function newProject(template) {
+  if (!await confirmLeave()) return false;
+  await assign(null, {value: project(undefined, template), token: null});
+  return true;
+}
 const actions = {
-  new: async () => { if (await confirmLeave()) await assign(null, {value: project(), token: null}); },
+  new: () => newProject(null),
+  newSample: () => newProject("approval"),
   open: openProject,
   importDiagram,
   save: () => saveProject(),
@@ -219,7 +225,8 @@ function menus() {
   const command = name => () => window.webContents.send("studio:command", name);
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     {label: "File", submenu: [
-      {label: "New Project", accelerator: "Ctrl+N", click: command("new")},
+      {label: "New Blank Project", accelerator: "Ctrl+N", click: command("new")},
+      {label: "New from Sample", click: command("newSample")},
       {label: "Open Project", accelerator: "Ctrl+O", click: command("open")},
       {label: "Save Project", accelerator: "Ctrl+S", click: command("save")},
       {label: "Save Project As…", accelerator: "Ctrl+Shift+S", click: command("saveAs")},

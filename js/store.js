@@ -1,6 +1,6 @@
 import {clone,parseSnapshot,key,fail,immutableSnapshot,equalNative} from './model';
-export function makeStore(root,initial,initialMode){let doc=typeof initial==='string'?parseSnapshot(initial):immutableSnapshot(initial),revision=0,snapshot,selection={nodes:[],edges:[]},undo=[],redo=[],status='Ready',dead=false,mode=initialMode,viewport=clone(doc.ViewportParams);const listeners=new Set();
- const publish=()=>{snapshot={doc,revision,selection,undo:undo.length,redo:redo.length,status,mode,viewport};for(const fn of listeners)fn();};
+export function makeStore(root,initial,initialMode){let doc=typeof initial==='string'?parseSnapshot(initial):immutableSnapshot(initial),revision=0,openVersion=0,snapshot,selection={nodes:[],edges:[]},undo=[],redo=[],status='Ready',dead=false,mode=initialMode,viewport=clone(doc.ViewportParams);const listeners=new Set();
+ const publish=()=>{snapshot={doc,revision,openVersion,selection,undo:undo.length,redo:redo.length,status,mode,viewport};for(const fn of listeners)fn();};
  const emit=reason=>root.dispatchEvent(new CustomEvent('diagramengine:change',{bubbles:true,detail:{id:doc.id,revision,reason,...(reason==='viewport'?{viewport:clone(doc.ViewportParams)}:{})}}));
  const check=()=>{if(dead)fail('Component was destroyed');};
  const retainSelection=(previous,next)=>{
@@ -27,7 +27,7 @@ export function makeStore(root,initial,initialMode){let doc=typeof initial==='st
   undo=undo.map(withTitle);redo=redo.map(withTitle);
   return commit(withTitle(doc),'rename page',doc,false);
  },
- open:(value,switchPage=false)=>{check();const next=typeof value==='string'?parseSnapshot(value,doc):immutableSnapshot(value,doc);if(!switchPage&&root.hasAttribute('data-de-page')&&key(next.id)!==key(doc.id))fail('Use Open document to replace pages, or open the diagram separately');viewport=clone(next.ViewportParams);undo=[];redo=[];selection={nodes:[],edges:[]};const result=commit(next,'open',doc,false);if(result.status==='unchanged')publish();return result;},
+ open:(value,switchPage=false)=>{check();const next=typeof value==='string'?parseSnapshot(value,doc):immutableSnapshot(value,doc);if(!switchPage&&root.hasAttribute('data-de-page')&&key(next.id)!==key(doc.id))fail('Use Open document to replace pages, or open the diagram separately');openVersion++;viewport=clone(next.ViewportParams);undo=[];redo=[];selection={nodes:[],edges:[]};const result=commit(next,'open',doc,false);if(result.status==='unchanged')publish();return result;},
  destroy:()=>{dead=true;listeners.clear();doc=null;snapshot=null;undo=[];redo=[];selection=null;viewport=null;},inspect:()=>{check();return {revision,document:clone(doc),selection:clone(selection),history:{undo:undo.length,redo:redo.length},mode,viewport:clone(mode==='reader'?viewport:doc.ViewportParams),state:'native retained diagram; change events acknowledge model, not compositor paint'};}};
  publish();return store;
 }

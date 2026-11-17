@@ -675,6 +675,27 @@ function AuthoringDialog({label,cancel,onKeyDown,children,className="",initialFo
  </dialog>;
 }
 
+const quickStyles=[
+ {name:'Accent',fill:'#155e75',border_color:'#22d3ee',color:'#ffffff'},
+ {name:'Decision',fill:'#78350f',border_color:'#fbbf24',color:'#ffffff'},
+ {name:'Complete',fill:'#14532d',border_color:'#4ade80',color:'#ffffff'},
+ {name:'Outline',fill:null,border_color:null,color:null}
+];
+
+function QuickStyles({theme,apply,cancel}){
+ return <AuthoringDialog label="Quick styles" initialFocus=".de-style-preview" cancel={cancel}>
+  <header><strong>Quick styles</strong><button onClick={cancel}>Close</button></header>
+  <div className="de-component-actions">
+   <p>Apply a fill, outline and text color to the selected shapes.</p>
+   <div className="de-style-previews">{quickStyles.map(({name,fill,border_color,color})=>
+    <button key={name} className="de-style-preview" onClick={()=>apply({fill,border_color,color})}>
+     <span aria-hidden="true" style={{background:fill??'transparent',borderColor:border_color??theme.accent,color:color??theme.foreground}}>Aa</span>{name}
+    </button>
+   )}</div>
+  </div>
+ </AuthoringDialog>;
+}
+
 function TemplatePicker({scope,openRevision,apply,close,dialog}){
  const [name,setName]=useState('');
  const [problem,setProblem]=useState('');
@@ -769,6 +790,7 @@ function ComponentLibrary({editable,insert}){
 
 function App({store,api,scope,desktopWorkspace=false}){const state=useSyncExternalStore(store.subscribe,store.snapshot),d=state.doc,reader=state.mode==='reader',t=theme(d),[active,setActive]=useState({kind:'diagram',key:''}),[shape,setShape]=useState('roundrect'),[preview,setPreview]=useState(null),[visioDraft,setVisioDraft]=useState(null),[format,setFormat]=useState('python'),[codeMode,setCodeMode]=useState('concise'),[editing,setEditing]=useState(null),[connecting,setConnecting]=useState(null),[contextMenu,setContextMenu]=useState(null),[guides,setGuides]=useState([]),[componentName,setComponentName]=useState(""),componentFile=useRef(null),componentPoint=useRef(null),componentDialog=useRef(null),componentTrigger=useRef(null),templateDialog=useRef(null),templateTrigger=useRef(null),templateRevision=useRef(null),gesture=useRef(null),captionCleanup=useRef(null),captionClick=useRef(null),captionFocus=useRef(null),viewportGesture=useRef(null),file=useRef(),arrangeControl=useRef(null),dataCache=useRef(new Map()),nodeCache=useRef(new Map()),edgeCache=useRef(new Map()),edgeList=useRef([]),routeCache=useRef(),portCache=useRef(),reconnecting=useRef(null),themeCache=useRef();if(!themeCache.current||themeCache.current.source!==d.ThemeParams)themeCache.current={source:d.ThemeParams,value:t};const stableTheme=themeCache.current.value;
 
+ const [sample,setSample]=useState(null),[styleDialog,setStyleDialog]=useState(null);
  const run=fn=>{try{const result=fn();if(result?.catch)result.catch(e=>store.say(e.message));}catch(e){store.say(e.message);}};
 
  // Explicit Fit includes manually displaced captions; ordinary updates never relayout.
@@ -1393,6 +1415,28 @@ function App({store,api,scope,desktopWorkspace=false}){const state=useSyncExtern
  if(ids.length===1){const target=ids[0],item=document[kind+'s'].find(n=>key(n.id)===key(target));if(!item)fail('Unknown target');store.commit(update(document,{target,kind,[field]:{...item[field],[name]:value}}),'selection style');return;}
  const next=clone(document),selected=new Set(ids.map(key));for(const item of next[kind+'s'])if(selected.has(key(item.id)))item[kind==='node'?'NodeStyleParams':'EdgeStyleParams'][name]=value;store.commit(next,'selection style');});
 
+ const styleKind=selectedNodes.length&&!selectedEdges.length?'node':selectedEdges.length&&!selectedNodes.length?'edge':null;
+ const styleIds=styleKind==='node'?selectedNodes:styleKind==='edge'?selectedEdges:[];
+ const styleField=styleKind==='node'?'NodeStyleParams':'EdgeStyleParams';
+ const canApplyPreset=styleDialog?.openVersion===state.openVersion&&
+  styleDialog.revision===state.revision&&equalNative(styleDialog.ids,styleIds);
+ const styleSample=sample?.openVersion===state.openVersion&&sample.kind===styleKind?sample:null;
+ const copyAppearance=()=>run(()=>{
+  const source=store.get()[styleKind+'s'].find(item=>key(item.id)===key(styleIds[0]));
+  if(!source)return;
+  const patch=clone(source[styleField]);
+  if(styleKind==='node'){
+   // Keep effective shape geometry and authored label orientation on the destination.
+   for(const field of ['radius','mask_path','label_angle'])delete patch[field];
+  }
+  setSample({kind:styleKind,patch,openVersion:store.snapshot().openVersion});
+  store.say(styleKind==='node'?'Shape appearance copied.':'Connection appearance copied.');
+ });
+ const applyAppearance=(patch,reason)=>run(()=>{
+  if(!editable||!styleIds.length)return;
+  store.commit(editSelection(store.get(),styleIds,styleKind,{[styleField]:patch}),reason);
+ });
+
  const shiftLayer=front=>run(()=>{const next=clone(store.get());for(const [kind,ids,field]of [['nodes',selectedNodes,'NodeParams'],['edges',selectedEdges,'EdgeParams']]){const set=new Set(ids.map(key)),chosen=next[kind].filter(n=>set.has(key(n.id))),others=next[kind].filter(n=>!set.has(key(n.id)));if(!chosen.length)continue;const bound=front?Math.max(-1000,...others.map(n=>n[field].z_index)):Math.min(1000,...others.map(n=>n[field].z_index));if(chosen.every(n=>front?n[field].z_index>bound:n[field].z_index<bound))continue;const base=front?bound+1:bound-chosen.length;if(base < -1000||base+chosen.length-1>1000)fail('Layer limit reached; adjust other layers first');chosen.sort((a,b)=>a[field].z_index-b[field].z_index).forEach((n,i)=>n[field].z_index=base+i);}store.commit(next,'layer order');});
 
  const dragGuides=(_,node)=>{if(!d.EditorParams.guides)return;const value=store.get(),world=positions(value),n=value.nodes.find(n=>key(n.id)===node.id);if(!n)return;const at=world.get(key(n.id)),xs=[at.x,at.x+n.NodeParams.width/2,at.x+n.NodeParams.width],ys=[at.y,at.y+n.NodeParams.height/2,at.y+n.NodeParams.height],limit=5/api.flow.getZoom(),found=[];for(const other of value.nodes){if(other===n||other.NodeParams.shape==='group'||selectedNodes.some(id=>key(id)===key(other.id)))continue;const p=world.get(key(other.id));for(const x of [p.x,p.x+other.NodeParams.width/2,p.x+other.NodeParams.width])if(xs.some(v=>Math.abs(v-x)<limit)&&!found.some(v=>v.axis==='x'))found.push({axis:'x',value:x});for(const y of [p.y,p.y+other.NodeParams.height/2,p.y+other.NodeParams.height])if(ys.some(v=>Math.abs(v-y)<limit)&&!found.some(v=>v.axis==='y'))found.push({axis:'y',value:y});if(found.length===2)break;}setGuides(found);};
@@ -1613,7 +1657,11 @@ function App({store,api,scope,desktopWorkspace=false}){const state=useSyncExtern
  </select><button {...named("Move section here",selectedNodes.length!==1||selectedEdges.length!==0||
   !d.nodes.some(n=>n.id===selectedNodes[0]&&n.NodeParams.shape==='group'))} onClick={()=>run(()=>finishSectionTransfer(selectedNodes[0]))}>Move section here</button></>}
  <button {...named("Cancel move")} onClick={()=>{setTransfer(null);api._canvas.focus();}}>Cancel move</button></div>}
- {!reader&&<div className="de-context" aria-label="Selection styling">{selectedNodes.length+selectedEdges.length===0?<span className="de-selection-hint">Select objects to edit together. Shift-click adds to selection.</span>:<><strong>{selectedNodes.length} nodes / {selectedEdges.length} connections</strong>{selectedNodes.length+selectedEdges.length>1&&<button {...named("Edit selection")} onClick={()=>{setActive({kind:'selection',key:''});if(!d.EditorParams.inspector)store.commit({...clone(store.get()),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector');}}>Edit selection</button>}<button {...named("Edit label",!editable||(selectedNodes.length+selectedEdges.length!==1))} onClick={()=>labelEdit(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0])}>Edit label</button>{editable&&selectedNodes.length>0&&!selectedEdges.length&&
+ {!reader&&<div className="de-context" aria-label="Selection styling">{selectedNodes.length+selectedEdges.length===0?<span className="de-selection-hint">Select objects to edit together. Shift-click adds to selection.</span>:<><strong>{selectedNodes.length} nodes / {selectedEdges.length} connections</strong>{selectedNodes.length+selectedEdges.length>1&&<button {...named("Edit selection")} onClick={()=>{setActive({kind:'selection',key:''});if(desktopWorkspace)setInspectorOpen(true);else if(!d.EditorParams.inspector)store.commit({...clone(store.get()),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector');}}>Edit selection</button>}<button {...named("Edit label",!editable||(selectedNodes.length+selectedEdges.length!==1))} onClick={()=>labelEdit(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0])}>Edit label</button>{desktopWorkspace&&editable&&styleKind&&<>
+ {styleKind==='node'&&<button onClick={()=>setStyleDialog({openVersion:state.openVersion,revision:state.revision,ids:styleIds})}>Quick styles</button>}
+ <button disabled={styleIds.length!==1} onClick={copyAppearance}>Copy appearance</button>
+ <button disabled={!styleSample} onClick={()=>applyAppearance(styleSample.patch,'apply appearance')}>Apply appearance</button>
+ </>}{editable&&selectedNodes.length>0&&!selectedEdges.length&&
  <button {...named("Move section to group")} onClick={beginSectionTransfer}>Move section to group</button>}{replaceable&&<label>Change shape <select aria-label="Change shape" value={selectedShape.NodeParams.shape}
  onChange={event=>run(()=>api.ReplaceShape(selectedShape.id,event.target.value,store.getRevision()))}>
  {replacementShapes.map(value=><option key={value} value={value}>{elementName(value)}</option>)}</select></label>}{selectedNodes.length===1&&selectedEdges.length===0&&canRemoveStep(selectedNodes[0])&&<><button {...named("Remove step and reconnect")} onClick={()=>run(()=>removeSelectedStep(selectedNodes[0]))}>Remove step and reconnect</button><button {...named("Move to another connection")} onClick={()=>beginTransfer(selectedNodes[0])}>Move to another connection</button><button {...named("Move step earlier")} onClick={()=>run(()=>moveSelectedStep(selectedNodes[0],'earlier'))}>Move step earlier</button><button {...named("Move step later")} onClick={()=>run(()=>moveSelectedStep(selectedNodes[0],'later'))}>Move step later</button></>}{selectedNodes.length===0&&selectedEdges.length===1&&canInsert(selectedEdges[0])&&<><button {...named("Insert step")} onClick={()=>run(()=>insertSelectedStep(selectedEdges[0]))}>Insert step</button><button {...named("Insert step and make room")} onClick={()=>run(()=>insertSelectedStep(selectedEdges[0],true))}>Insert step and make room</button></>}{selectedNodes.length>0&&<><label>Fill <input type="color" aria-label="Selection fill" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.fill||t.node} onChange={e=>quickStyle('fill',e.target.value,'node')}/></label><label>Border <input type="color" aria-label="Selection border" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.border_color||t.accent} onChange={e=>quickStyle('border_color',e.target.value,'node')}/></label></>}{selectedEdges.length>0&&<label>Line <input type="color" aria-label="Selection line" disabled={!editable} value={d.edges.find(n=>key(n.id)===key(selectedEdges[0]))?.EdgeStyleParams.color||t.accent} onChange={e=>quickStyle('color',e.target.value,'edge')}/></label>}</>}</div>}
@@ -1659,6 +1707,12 @@ function App({store,api,scope,desktopWorkspace=false}){const state=useSyncExtern
    loadTemplate(store,name,revision,{width,height,controlsInset});
    templateDialog.current?.close();
    api._canvas.focus();
+  }}/>}
+ {desktopWorkspace&&editable&&styleKind==='node'&&canApplyPreset&&
+  <QuickStyles theme={t} cancel={()=>setStyleDialog(null)} apply={colors=>{
+   applyAppearance({...colors,fill_end:null,fill_middle:null,fill_stops:[],pattern_path:'',
+    fill_opacity:colors.fill===null?0:1,border_style:'solid',border_width:1.5,stroke_end:null},'quick style');
+   setStyleDialog(null);
   }}/>}
  {!reader&&<dialog ref={componentDialog} className="de-label-overlay de-component-dialog"
   aria-labelledby={scope+'-component-title'} onClose={()=>componentTrigger.current?.focus()}

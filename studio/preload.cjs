@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld("studio", {
   handoff: invoke("handoff"), adopt: invoke("adopt"),
   workspacePreferences: invoke("workspacePreferences"), saveWorkspacePreferences: invoke("saveWorkspacePreferences"),
   state: invoke("state"), recent: invoke("recent"), openRecent: invoke("openRecent"),
-  new: invoke("new"), open: invoke("open"), close: invoke("close"), save: invoke("save"), saveAs: invoke("saveAs"), importDiagram: invoke("importDiagram"),
+  new: invoke("new"), newSample: invoke("newSample"), open: invoke("open"), close: invoke("close"), save: invoke("save"), saveAs: invoke("saveAs"), importDiagram: invoke("importDiagram"),
   export: invoke("export"), build: invoke("build"), source: invoke("source"), importSource: invoke("importSource"),
   openDiagram: invoke("openDiagram"), viewport: invoke("viewport"), visual: invoke("visual"), removeOverride: invoke("removeOverride"), clearOverrides: invoke("clearOverrides"),
   onCommand: on("command"),
