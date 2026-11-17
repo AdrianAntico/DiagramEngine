@@ -59,8 +59,20 @@ if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layou
   assert.equal((await state()).revision,before.revision);
   const apply=dialog.getByRole("button",{name:"Apply slide layout",exact:true});
   assert.ok(await apply.isEnabled(),previewText);
-  await dialog.getByRole("button",{name:"Keep current layout",exact:true}).press("Enter");
+  const keep=dialog.getByRole("button",{name:"Keep current layout",exact:true});
+  const focused=control=>control.evaluate(node=>node.ownerDocument.activeElement===node);
+  assert.ok(await focused(keep),"Preview initially focuses the safe action");
+  await page.keyboard.press("Tab");
+  assert.ok(await focused(apply),"Tab reaches Apply");
+  await page.keyboard.press("Tab");
+  assert.ok(await focused(keep),"Tab stays in the modal");
+  await page.keyboard.press("Shift+Tab");
+  assert.ok(await focused(apply),"Reverse Tab stays in the modal");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Enter");
   await dialog.waitFor({state:"hidden"});
+  const waitForInvoker=()=>page.waitForFunction(()=>document.activeElement?.getAttribute("aria-label")==="Preview slide layout");
+  await waitForInvoker();
   assert.deepEqual((await state()).document,before.document);
   await option.press("Enter");await dialog.waitFor();
   await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Update({title:"Concurrent edit"}));
@@ -68,11 +80,13 @@ if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layou
   assert.ok(await apply.isDisabled());
   await page.keyboard.press("Escape");
   await dialog.waitFor({state:"hidden"});
+  await waitForInvoker();
   await page.evaluate(title=>document.querySelector("#diagram").diagramEngine.Update({title}),before.document.title);
   assert.deepEqual(await diagram(),before.document);
   await option.press("Enter");
   await apply.press("Enter");
   await dialog.waitFor({state:"hidden"});
+  await waitForInvoker();
   await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().edges.some(edge=>edge.EdgeParams.waypoints.length>0));
   const after=await diagram(),fields=before.document;
   assert.equal(after.nodes.length,fields.nodes.length);
@@ -121,7 +135,7 @@ if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layou
   };
   saved=await diagram();
   receipt={folder,before:measure(beforeSVG),after:measure(afterSVG),nodeCount:fields.nodes.length,edgeCount:fields.edges.length,
-   undoRedo:true,cancelExact:true,staleRefused:true,authoredRoutesProtected:true,typedIds:[1,"1"]};
+   undoRedo:true,cancelExact:true,staleRefused:true,authoredRoutesProtected:true,keyboardModal:true,typedIds:[1,"1"]};
   assert.ok(receipt.after.smallestLabelPx>=receipt.before.smallestLabelPx*1.08);
 
  }finally{
