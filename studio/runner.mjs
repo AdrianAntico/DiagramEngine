@@ -4,6 +4,7 @@ import {copyFile, mkdtemp, readFile, writeFile, rm, lstat, link, unlink} from "n
 import {join, basename, dirname} from "node:path";
 import {constants, existsSync} from "node:fs";
 import {tmpdir} from "node:os";
+import {fileURLToPath} from "node:url";
 import {readBoundedFile} from "./read-file.mjs";
 import {effective, rebuilt, parseData, stringifyData, ViewportConflict} from "./project.mjs";
 
@@ -151,14 +152,18 @@ export async function publishPowerPoint(output, companionSuffixes, render) {
   }
 }
 
-export async function exportPowerPoint(value, output, interpreter) {
-  await publishPowerPoint(output, [".diagram.json", ".slides.json"], async (work, staged) => {
+export async function exportPowerPoint(value, output, interpreter, overviewDetails = false) {
+  if (typeof overviewDetails !== "boolean") throw Error("Choose a single diagram or overview/detail publication.");
+  const companions = [".diagram.json", ".slides.json", ...(overviewDetails ? [".html"] : [])];
+  await publishPowerPoint(output, companions, async (work, staged) => {
     const input = join(work, "diagram.json");
     await writeFile(input, stringifyData(effective(value)));
     const code = "from diagramengine import Export; import sys; Export(sys.argv[1], sys.argv[2], format='pptx')";
     try {
-      await runInterpreter("python",
-        ["-c", code, input, staged], {timeout: 60000, windowsHide: true, maxBuffer: 1048576}, interpreter);
+      const arguments_ = overviewDetails ?
+        [fileURLToPath(new URL("./publication-views.py", import.meta.url)), input, staged] :
+        ["-c", code, input, staged];
+      await runInterpreter("python", arguments_, {timeout: 60000, windowsHide: true, maxBuffer: 1048576}, interpreter);
     } catch (error) {
       throw Error("DiagramEngine PowerPoint export failed. " + (error.stderr || error.message).slice(-4000));
     }

@@ -199,7 +199,21 @@ async function exportDialog() {
       {name: "Editable PowerPoint", extensions: ["pptx"]}]});
   if (!answer.canceled) {
     const ext = extname(answer.filePath).slice(1).toLowerCase();
-    if (ext === "pptx") await exportPowerPoint(current.value, answer.filePath);
+    if (ext === "pptx") {
+      const source = effective(current.value);
+      const roots = source.nodes.filter(node => node.NodeParams.parent === null);
+      let overviewDetails = false;
+      if (roots.length >= 2 && roots.length <= 8 && roots.every(node => node.NodeParams.shape === "group")) {
+        const choice = await dialog.showMessageBox(window, {
+          type: "question", buttons: ["Cancel export", "Single diagram", "Overview and group details"],
+          defaultId: 1, cancelId: 0, message: "Choose the grouped publication view",
+          detail: "Overview and group details includes a projected overview, one page per declared top-level group, and the full original diagram. Every declared layer must be visible. The Studio project stays intact. An HTML reader and native companions accompany the editable PowerPoint.",
+        });
+        if (choice.response === 0) return false;
+        overviewDetails = choice.response === 2;
+      }
+      await exportPowerPoint(current.value, answer.filePath, undefined, overviewDetails);
+    }
     else if (ext === "svg") await exportSvg(answer.filePath);
     else await exportProject(current.value, answer.filePath, ext === "mmd" ? "mermaid" : ext === "py" ? "python" : ext);
     return true;

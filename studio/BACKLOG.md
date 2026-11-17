@@ -4,7 +4,7 @@ The [migration record](migration/README.md) preserves the original Unified Studi
 
 | Priority | Scope | Follow-through |
 | --- | --- | --- |
-| High | Professional authoring and publication | Improve complete manual workflows and readability in grouped diagrams. The nineteen-node overview still needs the existing overview/detail workflow at publication dimensions. |
+| High | Professional authoring and publication | Grouped overview/detail publication is now available in Studio. Continue improving readability and manual workflows from actual dense diagrams and complex caption cases. |
 | High | Routing and visual clarity | Current twenty-figure checks have zero measured heading intersections, automatic obstacle collision records and disjoint shared-channel pairs. Continue from actual dense routing and caption friction. Preserve authored pins. |
 | High | R/Python usability | Preserve the discoverable typed APIs and exact reconstruction while closing concrete end-to-end workflow gaps. |
 | Medium | Windows clean-machine qualification | Verify the provided portable builds and optional installer on a clean Windows image when available. |
@@ -20,3 +20,5 @@ The [continuation record](../docs/qualification/AUTHORING-OFFICE-CONTINUATION.md
 ## Closed core workflow improvements
 
 Check connector routes now lists named problems in Find, selects and frames the exact connection, and diagnoses coincident straight channels with bounded work. Authored routes have an explicit automatic-routing action with live stale/read-only/layer checks. Project Undo/Redo and saved reopening preserve the exact chosen change. Locked or hidden objects explain their disabled inspection controls. Product quality remains assessed through professional workflows and rendered output.
+
+Eligible grouped diagrams now export overview/detail PowerPoint and HTML through the maintained view builder. Source projects stay intact, the native document includes the exact original appendix, and companion publication refuses existing files. Root structures outside the two-to-eight-group contract continue through single-diagram export.

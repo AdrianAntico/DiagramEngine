@@ -1,6 +1,8 @@
 
 """Turn a diagram made of top-level groups into an editable overview/detail deck."""
 from pathlib import Path
+import hashlib
+import json
 import sys
 
 from diagramengine import Diagram, DiagramDocument, Edge, EdgeParams, EdgeStyleParams, Export, LayoutParams, Node, NodeParams
@@ -11,13 +13,26 @@ def overview_detail(source):
     diagram = Open(source)
     if diagram["format"] != "DiagramEngine":
         raise ValueError("Supply one native diagram.")
-    if diagram["metadata"].get("diagramStudioLayers"):
-        raise ValueError("Review Studio layer visibility before publishing a diagram.")
+    layers = diagram["metadata"].get("diagramStudioLayers")
+    if layers and any(not isinstance(layer, dict) or layer.get("visible") is not True for layer in layers):
+        raise ValueError("Show every declared Studio layer before overview/detail publication.")
     nodes, edges = diagram["nodes"], diagram["edges"]
     index = {node["id"]: node for node in nodes}
     roots = [node for node in nodes if node["NodeParams"]["parent"] is None]
     if not 2 <= len(roots) <= 8 or any(root["NodeParams"]["shape"] != "group" for root in roots):
         raise ValueError("Use two to eight declared top-level groups.")
+
+    identity = diagram["id"]
+    typed_identity = ["string", identity] if isinstance(identity, str) else ["number", int(identity)]
+    prefix = "pub-" + hashlib.sha256(json.dumps(typed_identity, ensure_ascii=True).encode("utf8")).hexdigest()[:24]
+    used_ids = {identity}
+
+    def view_id(suffix):
+        candidate = prefix + "-" + suffix
+        while candidate in used_ids:
+            candidate = "p" + candidate
+        used_ids.add(candidate)
+        return candidate
 
     owner = {}
     for node in nodes:
@@ -35,7 +50,7 @@ def overview_detail(source):
         positions[root["id"]] = (x, 175*row)
         display.append(Node(root["id"], root["label"],
                             NodeParams=NodeParams(x=x, y=175*row, width=280, height=88, shape="roundrect"),
-                            NodeStyleParams=NodeStyleParams(font_size=23, fill="#eff9fb", border_color="#226078"),
+                            NodeStyleParams=NodeStyleParams(font_size=23),
                             ports=ports, metadata={"source_group": root["id"]}))
 
     links = []
@@ -57,13 +72,13 @@ def overview_detail(source):
                               metadata={"source_connection": edge["id"]}))
 
     theme = {"ThemeParams": ThemeParams(**diagram["ThemeParams"])}
-    overview = Diagram(display, links, id=str(diagram["id"]) + "-overview", title="Overview", **theme)
+    overview = Diagram(display, links, id=view_id("overview"), title="Overview", **theme)
     pages = [overview]
     for idx, root in enumerate(roots, start=1):
         section = {node_id for node_id, group_id in owner.items() if group_id == root["id"]}
         internal = [edge for edge in edges if edge["source"] in section and edge["target"] in section]
         page = Diagram([node for node in nodes if node["id"] in section], internal,
-                       id=str(diagram["id"]) + "-detail-" + str(idx), title=root["label"],
+                       id=view_id("detail-" + str(idx)), title=root["label"],
                        LayoutParams=LayoutParams(**diagram["LayoutParams"]), **theme)
         base = root["NodeParams"]
         page = Update(page, target=root["id"], NodeParams=NodeParams(**{**base, "x": 0, "y": 0}))

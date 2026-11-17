@@ -16,6 +16,12 @@ The visual editor, save/reopen, and source generation work without R, Python, or
 
 PowerPoint editable objects and fidelity are documented in the [PowerPoint guide](../docs/POWERPOINT.md). For native diagram documents with multiple pages, use the [DiagramEngine library APIs](../docs/API.md) and the document editor. Studio's project shell opens one diagram at a time.
 
+## Publish grouped diagrams
+
+For a diagram with two to eight declared top-level groups, choose **Export diagram**, select **Editable PowerPoint**, then choose **Overview and group details**. Studio uses the maintained [overview/detail builder](../examples/overview-detail-publication.py) to produce a projected overview, one detail page per group and the exact original diagram as an appendix. The original Studio project stays intact. The overview inherits source theme colors and the theme font. Detail pages retain authored object styles.
+
+Show every declared layer before this export. Locked visible layers are supported. Keep the `.pptx`, `.diagram.json`, `.slides.json` and `.html` reader together. The native companion is a DiagramEngine document usable through R/Python and the document editor. **Single diagram** keeps the ordinary export available. Choose an unused output basename. Companions publish before the deck; a process crash can leave orphan companions.
+
 ## Arrange the workspace
 
 The authoring dock keeps **Layers**, **Shape library**, **Find**, and **Properties**

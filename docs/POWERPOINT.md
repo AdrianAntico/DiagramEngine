@@ -1,5 +1,9 @@
 # Editable PowerPoint export contract
 
+Studio offers **Overview and group details** when the source has two to eight top-level groups. The derived document contains a projected overview, group detail pages and an exact source appendix. All declared layers must be visible. Its `.diagram.json` companion preserves the entire native document, while `.slides.json` maps the native objects and `.html` provides a reader. The Studio project remains the original diagram. See the [grouped publication workflow](../studio/README.md#publish-grouped-diagrams).
+
+Derived views retain source themes and explicit relationship identities. Their simplified overview and translated detail coordinates are presentation views. The appendix preserves the original coordinates and supplied values. Choose a new basename for the output set. Studio publishes the deck last and refuses existing output paths. Publication spans separate files; a process crash can leave orphan companions.
+
 `Export(document, "diagram.pptx")` in R and Python converts the validated canonical document into one slide of native Office Open XML objects. It does not rasterize the diagram. Python uses standard-library `zipfile`; R requires optional `zip`. Export does not need Office, Node or an online service. All changes remain within DiagramEngine.
 
 | Canonical field | Editable PowerPoint representation |

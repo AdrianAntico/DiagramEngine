@@ -213,6 +213,30 @@ test("PowerPoint publication preserves competing companions and removes an incom
   }
 });
 
+test("Grouped publication requires its reader and preserves a competing HTML artifact", async () => {
+  const {readFile,readdir,writeFile}=await import("node:fs/promises");
+  const {publishPowerPoint}=await import("./dist/runner.mjs");
+  const folder=await mkdtemp(join(tmpdir(),"diagramengine-group-reader-"));
+  const deck=join(folder,"book.pptx"),reader=join(folder,"book.html");
+  const suffixes=[".diagram.json",".slides.json",".html"];
+  const stage=async(work,path)=>{
+    await writeFile(path,"deck");
+    await writeFile(join(work,"export.diagram.json"),"native");
+    await writeFile(join(work,"export.slides.json"),"mapping");
+  };
+  try{
+    await assert.rejects(publishPowerPoint(deck,suffixes,stage),/did not produce book\.html/);
+    assert.deepEqual(await readdir(folder),[]);
+    await assert.rejects(publishPowerPoint(deck,suffixes,async(work,path)=>{
+      await stage(work,path);
+      await writeFile(join(work,"export.html"),"staged reader");
+      await writeFile(reader,"another writer",{flag:"wx"});
+    }),/already exists: book\.html/);
+    assert.deepEqual(await readdir(folder),["book.html"]);
+    assert.equal(await readFile(reader,"utf8"),"another writer");
+  }finally{await rm(folder,{recursive:true,force:true});}
+});
+
 test("Source edits keep admitted native records and reject invalid source", () => {
   const original = project();
   const updated = updateSource(original, "r", "# unchanged bytes\r\n");

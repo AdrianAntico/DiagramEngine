@@ -130,6 +130,33 @@ Independent source execution covers the original shared-channel fixtures and the
 
 Specialized assistive-technology qualification follows core authoring, publication, performance and API work. Standard keyboard behavior and accessibility semantics remain normal engineering checks. After Narrator closed, native Studio keys opened Commands, created nodes and opened Save As. Screenshot capture still times out, pointer input reports unavailable geometry and the Save As controls were absent from the helper's input cache despite appearing in its accessibility tree. Those helper results establish a partial desktop witness. Packaged background editing and actual Chrome rendering provide the current repeatable product evidence.
 
+## Grouped publication through the normal Studio export workflow
+
+The maintained overview/detail builder now ships with Studio. Choosing PowerPoint for an eligible grouped diagram offers Single diagram (the default), Overview and group details, or cancellation. This is an explicit export operation: it neither rearranges nor replaces the authored Studio project. It reuses public Python DiagramEngine operations and the existing DiagramDocument, reader and PowerPoint implementations.
+
+The nineteen-node, eleven-connection telemetry source produced eight-page books in light and Ink presentation: one projected overview, six declared-group details and an exact full-source appendix. Both final packaged runs retained the mounted chart and project, refused existing output names without changing their bytes, and refused hidden layers without publishing files. Visible locked layers are supported. Theme colors and font are inherited in the overview; authored detail and appendix styling remain intact. Maximum-length source identities, typed numeric versus string identities, signed zero and deterministic derived IDs have focused regression coverage.
+
+Installed Python and R Code reconstruction matched both native books. The original appendix and PowerPoint embedded document matched exactly. Every slide contained native editable shapes/groups and connectors attached to existing slide objects, with unique object IDs and no picture substitution in these fixtures. Seventeen host tests and five installed Python publication tests passed. The existing installed engine baseline remains 27 Python and 31 R assertions; this successor changes the host export workflow and maintained builder, not the engine runtime or scientific APIs.
+
+PowerPoint 16.0 opened the final light deck (SHA-256 `6e325477c3e8610f231eb594deddec93cb2c25a9dad5b9f0dbb41e10a1779777`) with no presentation window. COM changed text and formatting, moved a native group, reattached a connector and requested Office rerouting. SaveAs and a separate PowerPoint process retained the edits, connector objects and attachment sites, and exact archival native document. This is actual Office application editing through COM, not an unassisted human UI test or evidence that arbitrary Office changes reconstruct into the embedded source. The final Ink deck's SHA-256 is `a2087f461fd6b14049da4b4a30d4d7be7c77945e0e08783c73f75676531ba244`.
+
+Actual Chrome reader navigation exercised all sixteen pages and retained the editor within each book. At 1080 by 608 fitted publication dimensions, the overview's minimum label measured 17.20 pixels; details measured 22.40 to 25.60 pixels. The exact original remains 4.36 pixels when shrunk to a single frame. The new views make it readable without pretending the original is a publication-ready single slide.
+
+<details>
+<summary>Actual dark overview and light group-detail reader output</summary>
+
+![Ink overview of the supplied telemetry groups](../images/authoring-continuation/publication-overview.png)
+
+![Light group detail with readable editable labels](../images/authoring-continuation/publication-detail.png)
+
+These are unmodified Chrome captures of the actual exported HTML readers. Packaged Electron export and project preservation were checked separately.
+
+</details>
+
+The workflow requires two through eight declared top-level groups, no ungrouped roots and all declared layers visible. It does not infer arbitrary partitions or merge unrelated scientific identities. The standalone Studio project remains a single-diagram project; the derived native book can be edited through R/Python and the document editor, and the deck through PowerPoint. The HTML export is a reader. Export uses no-overwrite publication with the deck linked last and rollback on observed failure. Publication across several files is not crash-atomic: interruption can leave orphan companion files. Choose a new basename and retain the native companions for exact reconstruction.
+
+The packaged Electron checks used the existing installed Python target and reused dependencies. A later test invocation omitted that target from the environment and correctly refused export with `ModuleNotFoundError: No module named 'diagramengine'`; restoring the explicit installed target passed. This is not a fresh-machine or self-contained-runtime qualification. The final driver also checks that the default Single diagram choice still exports the exact native diagram and does not create the additional HTML reader.
+
 ## Remaining qualification boundaries
 
 Interactive workstation qualification is explicitly authorized. The earlier native session launched Windows Narrator. Its secondary window returned `Accessibility is limited because the target window has higher Windows integrity than the Computer Use helper.` The user subsequently closed it. Native speech and focus workflows remain unqualified and follow the current core-product priorities. NVDA was absent at the previously checked standard paths.
@@ -151,6 +178,7 @@ node studio/verify-common-workflows.cjs PORTABLE EVIDENCE architecture
 python examples/slide-process.py EVIDENCE/source.json --authored-handoff
 node studio/verify-edit-source.cjs PORTABLE EVIDENCE EVIDENCE/source.json
 node studio/verify-slide-layout.cjs PORTABLE EVIDENCE EVIDENCE/source.json
+node studio/verify-group-publication.cjs PORTABLE EVIDENCE EVIDENCE/source.json
 node tests/model52.mjs
 node_modules/.bin/esbuild tests/group_headers.mjs --bundle --platform=node --format=esm --outfile=EVIDENCE/group-headers.mjs
 node EVIDENCE/group-headers.mjs tests/fixtures/group-headers.json

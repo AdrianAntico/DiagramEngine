@@ -85,3 +85,15 @@ The twenty-figure routing continuation removes measured group-heading intersecti
 Interactive workstation testing is authorized. Studio and PowerPoint launch and expose Windows accessibility trees. After the user closed Narrator's higher-integrity dialog, Studio keyboard commands resumed. Capture geometry and native Save As input-cache problems remain recorded in the continuation. Specialized screen-reader testing follows core product work. Unfamiliar-user effort, manual Office UI and clean-machine qualification remain open. Product-Ready 10 remains unqualified.
 
 The current core route workflow removes the two measured shared-channel pairs in the twenty-figure portfolio. Find now presents named shape/collinear routing issues and an explicit automatic-routing repair with stale, read-only and layer guards. Packaged checks verify exact edge isolation, project Undo/Redo, save/reopen, pagination, lock behavior and narrow layout. See the continuation for geometry limits and measured CPU costs.
+
+## Grouped publication from Studio
+
+PowerPoint export offers Single diagram or Overview and group details when the diagram has two through eight top-level groups and no ungrouped roots. The latter produces a native multi-page document, editable deck and HTML reader without changing the Studio project. All declared layers must be visible; visible locked layers are supported.
+
+Two actual packaged exports of the nineteen-node telemetry diagram, using light and Ink presentation, produced eight pages each. All sixteen reader pages rendered in Chrome with one retained editor per document. At a 1080 by 608 publication frame the overview's minimum fitted label measured 17.20 pixels and detail pages 22.40 to 25.60 pixels. The exact original appendix remains 4.36 pixels at that size: its purpose is preservation and inspection, not a readable single-slide replacement for the details.
+
+Five installed Python publication cases and seventeen Studio tests passed. Installed R and Python reconstructed both exported books exactly. Structural inspection verified native shapes, groups and attached connectors on every slide, unique slide object IDs and an exact embedded native document. Existing-file and hidden-layer refusals preserved the project and existing output bytes. See the continuation for Office checks, artifact identities and transaction boundaries.
+
+```powershell
+node studio/verify-group-publication.cjs PORTABLE EXTERNAL_EVIDENCE GROUPED_NATIVE_JSON
+```
