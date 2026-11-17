@@ -20,3 +20,15 @@ The pinned fixture files in tests/fixtures preserve the original synthetic input
 | compact-after.json | bcf63321a7d2419c46013fa6bedb899e226cb37ad3af3bb654b3ab005dd3d3dc |
 
 Run the Python unit and integration suite with python -m pytest -q tests -rs from the same installed environment. Set DIAGRAMENGINE_R_LIBRARY and DIAGRAMENGINE_PYTHON to the intended R library and Python executable for the optional cross-host tests.
+
+## Staged edits and native Office
+
+Build the focused source-guard test into an external directory with the existing esbuild dependency, then run the emitted module with Node. The twenty-five assertions cover content, identity, topology, signed zero, live viewport changes and reopening.
+
+```powershell
+node node_modules/esbuild/bin/esbuild tests/edit_source.mjs --bundle --platform=node --format=esm --outfile=EVIDENCE/edit-source.mjs
+node EVIDENCE/edit-source.mjs
+node studio/verify-edit-source.cjs PORTABLE EVIDENCE NATIVE_FIXTURE
+```
+
+The browser verifier uses one hidden Electron window, typed node identities 1 and "1", checked-field editing, Undo/Redo, source conflicts, selection changes and equivalent Open. Use the authored-handoff fixture from `examples/slide-process.py`. The [Office verifier](POWERPOINT.md#hidden-native-office-edit-and-reopen-check) runs the actual installed application without presentation windows and writes copies to a new evidence directory.

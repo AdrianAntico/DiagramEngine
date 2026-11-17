@@ -73,3 +73,11 @@ and the generated architecture JSON.
 The optional hidden desktop test needs Playwright resolvable from Node. Set `DIAGRAMENGINE_PLAYWRIGHT` to the module directory if it is installed outside this checkout. Put the evidence directory outside the source checkout and create it first. The test uses a separate Studio profile and writes a project, PowerPoint deck, and screenshots.
 
 The [installed package instructions](../docs/TESTING.md) describe the broader native suites. The full cross-engine acceptance matrix from the former application is preserved at the commit recorded in the [migration notes](migration/README.md). Native Windows file picker behavior, a clean Windows machine, screen readers, and manual PowerPoint operations were outside this bounded run.
+
+## Authoring and Office continuation
+
+The [current continuation](../docs/qualification/AUTHORING-OFFICE-CONTINUATION.md) records three complete ordinary browser workflows in Diagram Studio, diagrams.net and Excalidraw, plus one official React Flow Playground browser-persistence witness. It distinguishes automated operation from independent human timing and native screen-reader qualification.
+
+A reproduced viewport-settlement refusal is corrected for slide previews and bulk formatting. Nineteen-node grouped layout and typed-identity bulk-edit checks preserve native values, history and fresh-process restoration. Explicit layout plus selected font editing produces 18.52-pixel minimum labels in the three tested 1080 ? 608 figures. PowerPoint 16.0 application edit/SaveAs/reopen checks preserve the asserted native objects and changed attachments in two decks.
+
+Native screen-reader speech/focus, manual Office UI, unfamiliar-user effort and clean-machine qualification remain open under their recorded environment and workstation constraints. Product-Ready 10 remains unqualified.

@@ -52,3 +52,25 @@ py -3.12 tools/verify_enterprise_powerpoint.py path/to/enterprise.pptx path/to/o
 ```
 
 The launcher changes the training title and accuracy label, moves the registry group, reconnects an edge, and changes the governance fill. It captures the slide before editing and after reopening the saved presentation. The receipt verifies stable shape names, connector attachments, and the exact original diagram payload. Projected route strokes and clipped faces export as editable freeforms. PowerPoint can move or edit these objects but does not regenerate DiagramEngine projection, clipping, or lighting when you move an assembly.
+
+## Hidden native Office edit and reopen check
+
+`tools/verify_office_editing.py` exercises the installed Windows PowerPoint application through its native object model. Supply a new evidence directory and DiagramEngine slide-composition decks with groups, text and connectors.
+
+```powershell
+py -3.12 tools/verify_office_editing.py NEW_EVIDENCE FIRST.pptx SECOND.pptx
+```
+
+The verifier opens each presentation with `WithWindow=false`. It edits caption text, typography, fill and position, translates a native group, and reconnects a native connector to a different node. SaveAs and a fresh presentation Open verify all attachments and the asserted edits. The source hash and embedded original DiagramEngine payload are checked separately.
+
+The tested PowerPoint 16.0 session retained these edits on the first slide of two source-specific decks with five and eleven connectors. Office can route a reattached connector through an unrelated label. The archived DiagramEngine payload continues to describe the original native model. Manual Office authoring and reverse reconstruction of Office edits require separate evidence. [Qualification scope](qualification/AUTHORING-OFFICE-CONTINUATION.md)
+
+Add `--reroute` to ask PowerPoint to choose connection sites for the edited connector using its own shortest-path operation. The receipt verifies the resulting site numbers after SaveAs and reopen. Office's operation can cross unrelated shapes. [Microsoft RerouteConnections documentation](https://learn.microsoft.com/en-us/office/vba/api/powerpoint.shape.rerouteconnections)
+
+Run the fresh-process verifier after the editing tool has exited. It refuses to start while another PowerPoint process is running. It reads the existing receipt and original/exported decks, then writes its own receipt and actual Office renders to a new directory.
+
+```powershell
+py -3.12 tools/verify_office_reopen.py OFFICE_EVIDENCE FRESH_OFFICE_EVIDENCE
+```
+
+The tested fresh PowerPoint 16.0 instance preserves the changed text, bold, fill, caption position, group position, connector targets, connection sites and exact archival payload for both decks.

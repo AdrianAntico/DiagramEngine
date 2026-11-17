@@ -85,6 +85,11 @@ if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layou
   await waitForInvoker();
   assert.deepEqual((await state()).document,before.document);
   await option.press("Enter");await dialog.waitFor();
+  await page.evaluate(()=>{
+   const api=document.querySelector("#diagram").diagramEngine,view=api.Save().ViewportParams;
+   api.Update({ViewportParams:{...view,x:view.x+12}});
+  });
+  assert.ok(await apply.isEnabled(),"Viewport-only navigation keeps the layout preview usable");
   await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Update({title:"Concurrent edit"}));
   await dialog.getByRole("alert").waitFor();
   assert.ok(await apply.isDisabled());
@@ -92,7 +97,17 @@ if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layou
   await dialog.waitFor({state:"hidden"});
   await waitForInvoker();
   await page.evaluate(title=>document.querySelector("#diagram").diagramEngine.Update({title}),before.document.title);
+  await page.evaluate(view=>document.querySelector("#diagram").diagramEngine.Update({ViewportParams:view}),before.document.ViewportParams);
   assert.deepEqual(await diagram(),before.document);
+  await option.press("Enter");await dialog.waitFor();
+  await page.evaluate(()=>{
+   const api=document.querySelector("#diagram").diagramEngine;
+   api.Open(api.Save());
+  });
+  await dialog.getByRole("alert").waitFor();
+  assert.ok(await apply.isDisabled(),"Reopening identical content still invalidates the preview");
+  await page.keyboard.press("Escape");await dialog.waitFor({state:"hidden"});
+  await waitForInvoker();
   await option.press("Enter");
   await apply.press("Enter");
   await dialog.waitFor({state:"hidden"});

@@ -12,6 +12,7 @@ import React,{memo,createContext,useContext,useMemo,useCallback,useEffect,useId,
 
 import {arrangeGraph} from './layout';
 import {arrangeForSlide} from './slide-layout';
+import {matchesEditSource} from './edit-source';
 
 import {createRoot} from 'react-dom/client';
 
@@ -465,15 +466,19 @@ function Params({name,value,set,doc,element,excludePorts=false}){return <details
 
 function SelectionInspector({store,setActive}){
 
- const state=useSyncExternalStore(store.subscribe,store.snapshot),d=state.doc,[kind,setKind]=useState(state.selection.nodes.length?'node':'edge'),[patch,setPatch]=useState({}),[base,setBase]=useState(state.revision);
+ const state=useSyncExternalStore(store.subscribe,store.snapshot),d=state.doc,[kind,setKind]=useState(state.selection.nodes.length?'node':'edge'),[patch,setPatch]=useState({}),[base,setBase]=useState(()=>({source:d,openVersion:state.openVersion}));
 
  const ids=state.selection[kind+'s'],items=d[kind+'s'].filter(n=>ids.some(id=>key(n.id)===key(id))),names=kind==='node'?['NodeStyleParams','NodeParams','ImageParams','NodeContentParams']:['EdgeStyleParams','EdgeParams'],count=Object.values(patch).reduce((n,fields)=>n+Object.keys(fields).length,0),first=items[0];
 
- const reset=()=>{setPatch({});setBase(state.revision);},stage=(name,k,value)=>setPatch(p=>({...p,[name]:{...p[name],[k]:value}}));
+ const reset=()=>{setPatch({});setBase({source:d,openVersion:state.openVersion});};
+ const stage=(name,k,value)=>{
+  if(!count)setBase({source:d,openVersion:state.openVersion});
+  setPatch(p=>({...p,[name]:{...p[name],[k]:value}}));
+ };
 
  const unstage=(name,k)=>setPatch(p=>{const next=clone(p);delete next[name]?.[k];if(!Object.keys(next[name]||{}).length)delete next[name];return next;});
 
- const apply=()=>{try{if(base!==store.getRevision())fail('Selection changed externally; reload fields before applying');store.commit(editSelection(store.get(),ids,kind,patch),'edit selection');setPatch({});setBase(store.getRevision());}catch(e){store.say(e.message);}};
+ const apply=()=>{try{if(!matchesEditSource(base,store.snapshot()))fail('Selection changed externally; reload fields before applying');store.commit(editSelection(store.get(),ids,kind,patch),'edit selection');setPatch({});setBase({source:store.get(),openVersion:store.snapshot().openVersion});}catch(e){store.say(e.message);}};
 
  return <aside className="de-inspector" aria-label="Selection inspector"><header><strong>Edit selection</strong><button onClick={()=>setActive({kind:'diagram',key:''})}>Diagram</button></header>
 
@@ -483,7 +488,7 @@ function SelectionInspector({store,setActive}){
 
  {first&&names.map(name=><details key={name} className="de-param" open={name.endsWith('StyleParams')}><summary>{name} - {items.length} selected</summary>{Object.entries(schema.params[name]).filter(([,s])=>s.type!=='points').map(([k,spec])=>{const staged=Object.prototype.hasOwnProperty.call(patch[name]||{},k),mixed=items.some(item=>JSON.stringify(item[name][k])!==JSON.stringify(first[name][k]));return <div className="de-bulk-field" key={k}><label className="de-bulk-toggle"><input type="checkbox" aria-label={'Apply '+name+'.'+k} checked={staged} onChange={e=>e.target.checked?stage(name,k,first[name][k]):unstage(name,k)}/><span>{mixed?'Mixed values - choose to replace':'Apply this field'}</span></label><Field name={k} spec={spec} value={staged?patch[name][k]:first[name][k]} onChange={v=>stage(name,k,v)} doc={d} element={first}/></div>;})}</details>)}
 
- <footer className="de-inspector-actions">{base!==state.revision&&count>0&&<p role="alert">Changed externally; reload fields first.</p>}<button className="de-primary" disabled={!d.EditorParams.editable||!count||!ids.length} onClick={apply}>Apply {count} checked {count===1?'field':'fields'}</button><button onClick={reset}>Reload selection</button></footer></aside>;
+ <footer className="de-inspector-actions">{!matchesEditSource(base,state)&&count>0&&<p role="alert">Changed externally; reload fields first.</p>}<button className="de-primary" disabled={!d.EditorParams.editable||!count||!ids.length} onClick={apply}>Apply {count} checked {count===1?'field':'fields'}</button><button onClick={reset}>Reload selection</button></footer></aside>;
 
 }
 
@@ -1352,7 +1357,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   });
  };
  const startSlidePreview=()=>run(async()=>{
-  const before=store.get(),revision=store.getRevision(),openVersion=store.snapshot().openVersion;
+  const before=store.get(),openVersion=store.snapshot().openVersion;
   const artwork=slideArtwork(before);
   let after=null,next=null,problem=null;
   try{
@@ -1363,9 +1368,9 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    if(gain>=1.08)next=draft;
    else problem='The existing layout fits this frame about as well. Keep it or adjust the diagram manually.';
   }catch(error){problem=error.message.replace(/^DIAGRAMENGINE:\s*/,'');}
-  if(store.snapshot()?.mode==='author')setSlidePreview({before:artwork,after,next,problem,revision,openVersion});
+  if(store.snapshot()?.mode==='author')setSlidePreview({before:artwork,after,next,problem,openVersion,source:before});
  });
- const slideIsStale=slidePreview&&(slidePreview.revision!==state.revision||slidePreview.openVersion!==state.openVersion||!editable);
+ const slideIsStale=slidePreview&&(!matchesEditSource(slidePreview,state)||!editable);
  const nodeProjection=projectionKey(d.nodes),edgeProjection=projectionKey(d.edges);
  const radial=d.LayoutParams.algorithm==='elk-radial';
  const radialGeometry=useMemo(()=>radial?{world:positions(d),nodes:new Map(d.nodes.map(n=>[key(n.id),n]))}:null,[radial,nodeProjection]);
@@ -2274,9 +2279,9 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
 
  {!reader&&slidePreview&&<SlidePreview preview={slidePreview} stale={slideIsStale}
   cancel={closeSlidePreview} apply={()=>run(()=>{
-   if(slideIsStale||!slidePreview.next||store.getRevision()!==slidePreview.revision||
-      store.snapshot().openVersion!==slidePreview.openVersion)fail('Refresh the slide layout preview before applying');
-   store.commit(slidePreview.next,'slide layout');
+   if(slideIsStale||!slidePreview.next||!matchesEditSource(slidePreview,store.snapshot()))
+    fail('Refresh the slide layout preview before applying');
+   store.commit({...slidePreview.next,ViewportParams:store.get().ViewportParams},'slide layout');
    closeSlidePreview();
    requestAnimationFrame(()=>run(()=>fitContent()));
   })}/>}

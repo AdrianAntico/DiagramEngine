@@ -2,7 +2,7 @@
 
 Open **Align & layers** and select **Preview slide layout**. The preview fits the current and proposed SVGs to the same 1080 × 608 pixel frame. The label estimate comes from the smallest nonempty SVG text and the scale needed to fit the frame. It does not measure contrast, projection distance, or the accessibility of the drawing.
 
-Choose **Apply slide layout** to commit positions, editable connector waypoints, and any necessary caption offsets together. **Keep current layout** leaves the native document unchanged. Keyboard focus starts on **Keep current layout**. Tab moves between the actions and Escape closes the preview. Closing the preview returns focus to its toolbar button. Undo restores the original layout. Export, Save, and Open do not request a reflow.
+Choose **Apply slide layout** to commit positions, editable connector waypoints, and any necessary caption offsets together. **Keep current layout** leaves the native document unchanged. Keyboard focus starts on **Keep current layout**. Tab moves between the actions and Escape closes the preview. Closing the preview returns focus to its toolbar button. Undo restores the original layout. Export, Save, and Open do not request a reflow. Viewport movement can finish while the preview is open. Apply remains available when only the camera changes. Editing diagram content or opening a document invalidates the preview.
 
 The preview uses ELK's layered wrapping for ungrouped diagrams. For grouped diagrams, it arranges whole top-level objects in reading order. Nested objects retain their local coordinates and styles. An authored route between top-level objects keeps them together, and its absolute waypoints move by the same amount as the endpoints. A layout is refused if a preserved path would change shape or when all top-level objects must move together.
 
@@ -25,3 +25,17 @@ python examples/overview-detail-publication.py C:/path/to/evidence/source.json C
 ```
 
 Use the example on diagrams with two to eight declared top-level groups and publishable content. It produces JSON, PowerPoint, and an HTML reader. Review the slides at the intended display size before publication.
+
+## Complete an ordinary publication workflow
+
+Create and revise the graph, preview the slide layout, then choose a font size explicitly in **Edit selection**. Select the top-level nodes with Ctrl/Cmd+A while the canvas has focus. Open **Edit selection**, enter **font_size**, and apply the checked field. Other fields retain their authored values. A finishing viewport movement can no longer invalidate this bulk edit. Source changes after staging still require reloading the selection.
+
+The maintained three-domain workflow uses the existing controls to create nine nodes and eight directed connections, revise a label, apply the proposed layout, set the selected font size to twenty, save, reopen in a new process and export JSON/SVG. Its minimum fitted label is 18.52 pixels at 1080 ? 608. Long return paths remain possible.
+
+```powershell
+node studio/verify-common-workflows.cjs PORTABLE EVIDENCE purchase
+node studio/verify-common-workflows.cjs PORTABLE EVIDENCE pipeline
+node studio/verify-common-workflows.cjs PORTABLE EVIDENCE architecture
+```
+
+See the [authoring and Office continuation](../docs/qualification/AUTHORING-OFFICE-CONTINUATION.md) for the comparison scope and remaining qualification boundaries.
