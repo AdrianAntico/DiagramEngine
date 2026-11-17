@@ -2,7 +2,7 @@ import React, {useState} from 'react';
 import {baseLayer, layersOf} from './desktop-layers';
 import {key} from './model';
 
-export function LayerPanel({document, view, selected, active, setActive, change, select, focus, editable, open=true}) {
+export function LayerPanel({document, view, selected, active, setActive, change, select, focus, connectionLabel, editable, open=true}) {
  const layers=layersOf(document), layer=layers.find(item=>item.id===active)??layers[0];
  const [name,setName]=useState(''), [limit,setLimit]=useState(40);
  const [problem,setProblem]=useState('');
@@ -55,7 +55,7 @@ export function LayerPanel({document, view, selected, active, setActive, change,
      {objects.slice(0,limit).map(([collection,item])=><li key={collection+key(item.id)}>
       <button disabled={!allowed(collection,item)||!document.InteractionParams.selection}
        onClick={event=>focus(collection==='nodes'?'node':'edge',item.id,event.currentTarget)}
-       title={typeof item.id+' '+String(item.id)}>{item.label||String(item.id)}</button>
+       title={typeof item.id+' '+String(item.id)}>{collection==='edges'?connectionLabel(item):item.label||String(item.id)}</button>
       <small>{collection==='nodes'?'Shape':'Connection'}</small>
      </li>)}
     </ul>}

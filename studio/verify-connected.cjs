@@ -131,9 +131,18 @@ if(!release||!evidence)throw Error("Use node studio/verify-connected.cjs PORTABL
   await button("Fit").click();
   await rendered("New database").waitFor();
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  const linkLabel="Telemetry producer → New database";
+  const layerObjects=page.getByRole("list",{name:"Layer objects"});
+  const layerConnection=layerObjects.getByRole("button",{name:linkLabel,exact:true});
+  await layerConnection.waitFor();
+  assert.equal(await layerConnection.getAttribute("title"),"string "+edge.id);
   const png=await app.evaluate(async({BrowserWindow})=>(await BrowserWindow.getAllWindows()[0].webContents
    .capturePage(undefined,{stayHidden:true,stayAwake:false})).toPNG().toString("base64"));
   await writeFile(join(folder,"connected-shape.png"),Buffer.from(png,"base64"));
+  await page.getByRole("tab",{name:"Find",exact:true}).click();
+  await page.getByRole("searchbox",{name:"Find diagram content"}).fill(edge.id);
+  await button(linkLabel).press("Enter");
+  await page.waitForFunction(id=>document.querySelector("#diagram").diagramEngine.Inspect().selection.edges[0]===id,edge.id);
   await button("Save project").click();
   await page.waitForFunction(()=>document.querySelector("#project-save-state").textContent==="Saved");
   const saved=(await state()).document;
@@ -145,10 +154,20 @@ if(!release||!evidence)throw Error("Use node studio/verify-connected.cjs PORTABL
   await page.waitForFunction(()=>document.querySelector("#status").textContent==="Diagram exported.");
   assert.deepEqual(JSON.parse(await readFile(native,"utf8")),saved);
   assert.ok(Object.is(saved.nodes[1].metadata.zero,-0));
+  const exported=await page.evaluate(()=>{
+   const markup=document.querySelector("#diagram").diagramEngine.Export("svg");
+   const xml=new DOMParser().parseFromString(markup,"image/svg+xml");
+   return {markup,root:xml.documentElement.localName,parserError:!!xml.querySelector("parsererror"),
+    labels:Array.from(xml.querySelectorAll("text"),node=>node.textContent)};
+  });
+  assert.equal(exported.root,"svg");
+  assert.equal(exported.parserError,false);
+  assert.ok(exported.labels.includes("Telemetry producer")&&exported.labels.includes("New database"));
+  await writeFile(join(folder,"connected.svg"),exported.markup);
   assert.deepEqual(errors,[]);
   assert.ok(await hidden());
   console.log(JSON.stringify({folder,manualActions:5,manualMs,connectedActions:1,connectedMs,
-   typedSource:true,layerAndGroup:true,blockedLane:true,capacityRefused:true,atomicUndoRedo:true,exactReopen:true,hidden:true},null,2));
+   typedSource:true,layerAndGroup:true,blockedLane:true,capacityRefused:true,atomicUndoRedo:true,exactReopen:true,namedConnectionNavigation:true,svg:true,hidden:true},null,2));
  }finally{
   clearTimeout(watchdog);
   await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows())window.destroy();}).catch(()=>{});

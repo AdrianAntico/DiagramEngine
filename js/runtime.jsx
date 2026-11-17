@@ -571,6 +571,14 @@ function Inspector({store,active,setActive}){const state=useSyncExternalStore(st
 
 }
 
+function connectionDisplayLabel(edge,nodes){
+ if(edge.label.trim())return edge.label;
+ const endpoint=id=>nodes.get(key(id))?.label.trim()||String(id);
+ const direction=edge.EdgeParams.direction;
+ const link=direction==='undirected'?' — ':direction==='bidirectional'?' ↔ ':' → ';
+ return endpoint(edge.source)+link+endpoint(edge.target);
+}
+
 const SuppliedProperties=memo(function SuppliedProperties({value,edge=false}){const[open,setOpen]=useState(false);return <details onToggle={e=>setOpen(e.currentTarget.open)}><summary>{edge?'Supplied connection properties':'Supplied properties'}</summary>{open&&<pre>{stringifyData(value,2)}</pre>}</details>;});
 const IncidentConnections=memo(function IncidentConnections({node,edges,nodes,reveal}){
  const [open,setOpen]=useState(false),[page,setPage]=useState(0);
@@ -593,7 +601,7 @@ const IncidentConnections=memo(function IncidentConnections({node,edges,nodes,re
     const peer=nodes.get(key(peerId)),direction=key(peerId)===id?'Self connection':
      edge.EdgeParams.direction==='undirected'?'Undirected':
      edge.EdgeParams.direction==='bidirectional'?'Bidirectional':outgoing?'Outgoing':'Incoming';
-    const connectionLabel=edge.label||String(edge.id),nodeLabel=peer.label||String(peer.id);
+    const connectionLabel=connectionDisplayLabel(edge,nodes),nodeLabel=peer.label||String(peer.id);
     return <li key={key(edge.id)}>
      <small>{direction}</small>
      <div className="de-explorer-endpoints">
@@ -634,7 +642,7 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,reader,docked=fa
     <button title="Select and focus this object"
      disabled={docked&&layers?.[kind+'s'].get(key(value.id))?.editable===false}
      aria-current={docked&&selection?.[kind+'s'].includes(value.id)?'true':undefined}
-     onClick={event=>reveal(kind,value.id,event.currentTarget)}>{value.label||String(value.id)}</button>
+     onClick={event=>reveal(kind,value.id,event.currentTarget)}>{kind==='edge'?connectionDisplayLabel(value,nodes):value.label||String(value.id)}</button>
     <small>{kind} / {typeof value.id} {String(value.id)}{location(kind,value.id)&&' · '+location(kind,value.id)}</small>
     {kind==='edge'&&<div className="de-explorer-endpoints">{['source','target'].map(role=>{
      const id=value[role],label=nodes.get(key(id)).label,typed=typeof id+' '+String(id);
@@ -1873,7 +1881,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   <div role="tabpanel" tabIndex={0} aria-labelledby={scope+'-tab-properties'} id={scope+'-pane-properties'} hidden={shownDock!=='properties'}>{properties}</div>
   <div role="tabpanel" tabIndex={0} aria-labelledby={scope+'-tab-layers'} id={scope+'-pane-layers'} hidden={shownDock!=='layers'}>
    <LayerPanel document={d} view={canvasLayers} selected={state.selection}
-    active={activeLayer} setActive={setActiveLayer} change={store.changeLayer} select={selectLayerObjects} focus={reveal} editable={editable} open={shownDock==='layers'}/>
+    active={activeLayer} setActive={setActiveLayer} change={store.changeLayer} select={selectLayerObjects} focus={reveal} connectionLabel={edge=>connectionDisplayLabel(edge,rules.index)} editable={editable} open={shownDock==='layers'}/>
   </div>
   {d.EditorParams.palette&&<div role="tabpanel" tabIndex={0} aria-labelledby={scope+'-tab-shapes'} id={scope+'-pane-shapes'} hidden={shownDock!=='shapes'}>
    <ShapePalette editable={editable&&!!insertionLayer} createNode={createNode} desktop template={d.metadata.template} recent={recentShapes}/>

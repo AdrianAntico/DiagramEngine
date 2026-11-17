@@ -6,6 +6,7 @@ Select one source shape and choose the desired **New shape** in the toolbar. Cho
 - For a source with a single output, Studio uses that output. If the source has multiple outputs, choose one explicitly. A named output determines the side. The new shape receives an input on the opposite side with the same declared value type.
 - Both new records belong to the active, visible, unlocked layer. Siblings in the same container are considered for clearance, even when hidden. Studio keeps authored positions and the existing group size.
 - When an output is at capacity, the lane has no usable space, or the proposed connector violates the native contract, the edit refuses without adding either record. Choose another output, or resize the group explicitly.
+- Layers and Find label untitled connections by their endpoints. Find still accepts the exact connection ID, which remains visible in the result details.
 - If the new shape's center falls outside the canvas, Studio brings it into view. Find and layer object navigation now limit automatic zoom to the current scale or 1×, whichever is greater, within the document's limits. Fit remains available for the full drawing.
 
 ## Comparable workflows
