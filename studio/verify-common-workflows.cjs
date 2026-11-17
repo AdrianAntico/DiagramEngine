@@ -85,7 +85,7 @@ async function session(folder,profile,project,saves,work){
   const preview=page.getByRole("dialog",{name:"Slide layout preview",exact:true});
   await preview.getByRole("button",{name:"Apply slide layout",exact:true}).waitFor();
   await writeFile(join(folder,"preview.txt"),await preview.innerText());
-  
+
   await page.evaluate(()=>{
    const root=document.querySelector("#diagram"),api=root.diagramEngine,view=api.Save().ViewportParams;
    window.cameraBeforeSlide={...view,x:view.x+12};

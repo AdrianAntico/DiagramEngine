@@ -8,4 +8,3 @@ export function matchesEditSource(baseline,snapshot){
  const {ViewportParams:currentView,...current}=snapshot.doc;
  return equalNative(before,current);
 }
-

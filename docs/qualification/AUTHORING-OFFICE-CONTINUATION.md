@@ -93,4 +93,3 @@ py -3.12 tools/verify_office_reopen.py NEW_OFFICE_EVIDENCE FRESH_OFFICE_EVIDENCE
 ```
 
 The Office tool creates copies in a new directory and uses WithWindow=false. It closes only presentations it opens. Both tools refuse an existing PowerPoint process and retain the application when ownership becomes ambiguous. Keep the original native document and companion files for exact DiagramEngine reconstruction.
-
