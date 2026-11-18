@@ -1051,6 +1051,25 @@ function automaticOrthogonalPath(e,source,target,context,inside,freeLeg=false){
   if(obstacle)near.push(obstacle);
   if(near.length===64)break;
  }
+ // In a tightly packed aisle the usual straight lead can run into a
+ // neighboring shape before the first turn. Place the turn between the
+ // endpoint's padded boundary and the nearest obstruction, if there is room.
+ if(!freeLeg){
+  const fitLead=(port,turn,[dx,dy],id)=>{
+   const endpoint=context.rectById.get(id);
+   const exit=dx>0?endpoint.right-port.x:dx<0?port.x-endpoint.x:dy>0?endpoint.bottom-port.y:port.y-endpoint.y;
+   let available=stub;
+   for(const r of near){
+    if(r.id===id||!segmentHits(port,turn,r))continue;
+    const clearance=dx>0?r.x-port.x:dx<0?port.x-r.right:dy>0?r.y-port.y:port.y-r.bottom;
+    available=Math.min(available,clearance);
+   }
+   if(available===stub||available<Math.max(0,exit))return;
+   const length=(Math.max(0,exit)+available)/2;
+   turn.x=port.x+dx*length;turn.y=port.y+dy*length;
+  };
+  fitLead(source,S,a,sourceId);fitLead(target,T,b,targetId);
+ }
  const laneSize=Math.abs(lane)+channelOffset,baseX=(S.x+T.x)/2+lane+channelOffset,baseY=(S.y+T.y)/2+lane+channelOffset;
  const endpoints=[context.rectById.get(sourceId),context.rectById.get(targetId)];
  const escape={left:Math.min(S.x,T.x,...near.map(r=>r.x),...endpoints.map(r=>r.x))-4-laneSize,
@@ -1138,10 +1157,10 @@ function automaticOrthogonalPath(e,source,target,context,inside,freeLeg=false){
     for(const toX of [endpoints[1].x-4-channelOffset,endpoints[1].right+4+channelOffset])
      consider([S,{x:fromX,y:S.y},{x:fromX,y},{x:toX,y},{x:toX,y:T.y},T]);
  }
- // Keep ordinary short routes and parallel lanes unchanged. When a clear
- // candidate makes a substantial perimeter detour, test the existing bounded
- // channel grid for an editable zigzag corridor before keeping that detour.
- if(!freeLeg&&!lane&&best?.collisions===0&&best.length>directLength*2+160&&
+ // Try the bounded channel grid when the inexpensive candidates still hit
+ // an obstacle or make a substantial perimeter detour. Keep ordinary short
+ // routes and parallel lanes unchanged.
+ if(!freeLeg&&!lane&&best&&(best.collisions>0||best.length>directLength*2+160)&&
     countSegment(source,S,true,false)===0&&countSegment(T,target,false,true)===0){
   const alternate=shortOrthogonalRoute(S,T,[...xs,escape.left,escape.right],[...ys,escape.top,escape.bottom],
    (p,q)=>countSegment(p,q,false,false)===0);

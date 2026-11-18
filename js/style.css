@@ -85,6 +85,8 @@
 .de-line-preview i{display:block;width:72%}
 .de-authoring-dialog{width:min(460px,calc(100% - 24px));max-height:min(90dvh,620px)}
 .de-find-keys{margin:6px 0;color:var(--de-muted);font-size:11px}
+.de-find-result-actions{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px}
+.de-find-result-actions button{max-width:100%;overflow-wrap:anywhere;white-space:normal}
 .de-route-report{padding:10px;border-bottom:1px solid var(--de-line)}
 .de-route-report h3{margin:0 0 8px;font-size:14px}
 .de-route-report p{font-size:12px;overflow-wrap:anywhere}

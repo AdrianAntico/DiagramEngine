@@ -16,6 +16,7 @@ Derived views retain source themes and explicit relationship identities. Their s
 | fill, border, dash, opacity, shadow | Native fill/line/alpha and outer-shadow properties |
 | manual x/y/width/height | 9,525 EMU per diagram pixel (96 dpi), with a 30-pixel canvas margin around nodes and caption text boxes; no automatic relayout |
 | curve, straight, orthogonal | Editable native curved/bent/straight connectors, preserving declared direction and supported arrowhead kind (size mapped to native small/medium/large) |
+| authored orthogonal paths | Two to five alternating horizontal/vertical legs can export as one attached, editable elbow connector. The first and last legs must align with the ports and the endpoints must differ along both axes. Longer, diagonal, and other unrepresentable pinned paths keep their exact waypoints in the native companion. |
 | supplied ports | Side-based native attachment where compatible; arbitrary offsets and visible port glyphs/labels are not reproduced exactly |
 | node/edge identity | Stable typed names (`DE node n:1` versus `DE node s:1`) and a complete object-ID map, including edge-label text boxes |
 | inline PNG/JPEG | Individual native picture objects; pixels stay raster and are stretched to the node bounds |

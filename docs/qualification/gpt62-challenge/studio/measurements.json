@@ -1,0 +1,130 @@
+{
+  "baseline": {
+    "mode": "baseline",
+    "inspectionEditActions": 19,
+    "actions": [
+      "Open Find",
+      "Enter typed query",
+      "Select match",
+      "Open Properties",
+      "Edit label",
+      "Apply properties",
+      "Open Find",
+      "Enter typed query",
+      "Select match",
+      "Open Properties",
+      "Edit label",
+      "Apply properties",
+      "Open Find",
+      "Enter typed query",
+      "Focus matching result",
+      "Select match",
+      "Open Properties",
+      "Edit label",
+      "Apply properties"
+    ],
+    "lookupDelaysMs": [
+      68.31720000000018,
+      43.86290000000008,
+      46.62339999999995
+    ],
+    "actualHiddenElectron": true,
+    "typedIdentitiesPreserved": true,
+    "geometryAndMetadataExact": true,
+    "undoRedo": true,
+    "nightModeIndependent": true,
+    "freshProcessReopen": true,
+    "retainedEditor": true,
+    "svgExport": true
+  },
+  "candidate": {
+    "mode": "candidate",
+    "inspectionEditActions": 16,
+    "actions": [
+      "Open Find",
+      "Enter typed query",
+      "Edit properties from Find",
+      "Edit label",
+      "Apply properties",
+      "Open Find",
+      "Enter typed query",
+      "Edit properties from Find",
+      "Edit label",
+      "Apply properties",
+      "Open Find",
+      "Enter typed query",
+      "Focus matching result",
+      "Edit properties from Find",
+      "Edit label",
+      "Apply properties"
+    ],
+    "lookupDelaysMs": [
+      38.534599999999955,
+      1870.036,
+      31.575399999999718
+    ],
+    "actualHiddenElectron": true,
+    "typedIdentitiesPreserved": true,
+    "geometryAndMetadataExact": true,
+    "undoRedo": true,
+    "nightModeIndependent": true,
+    "freshProcessReopen": true,
+    "retainedEditor": true,
+    "svgExport": true,
+    "ambiguousShortcutRefusal": true
+  },
+  "blankProjectPipeline": {
+    "domain": "pipeline",
+    "labels": [
+      "Collect",
+      "Validate",
+      "Review schema",
+      "Normalize",
+      "Load",
+      "Index",
+      "Query",
+      "Publish",
+      "Quarantine"
+    ],
+    "author": {
+      "authorSaveMs": 5143.4789,
+      "actions": [
+        "File",
+        "New blank project",
+        "command Add node",
+        "label edit",
+        "connected shape",
+        "connected shape",
+        "connected shape",
+        "connected shape",
+        "connected shape",
+        "connected shape",
+        "connected shape",
+        "find Review schema",
+        "connected shape",
+        "find Review schema",
+        "label edit",
+        "command Preview slide layout",
+        "apply slide layout",
+        "command Fit",
+        "select all nodes",
+        "command Edit selection",
+        "font size 20",
+        "apply checked font size",
+        "command Save project"
+      ]
+    },
+    "reopened": {
+      "reopenExportMs": 3364.8647999999994,
+      "exact": true,
+      "smallestLabelPx": 19.676375404530745,
+      "actions": [
+        "command Open project",
+        "command Export diagram",
+        "command Export diagram"
+      ]
+    },
+    "nodes": 9,
+    "edges": 8
+  }
+}

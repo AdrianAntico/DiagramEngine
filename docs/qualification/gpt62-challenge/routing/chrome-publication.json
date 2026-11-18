@@ -1,0 +1,366 @@
+{
+  "before": {
+    "purchase-800": {
+      "crossingPairs": 0,
+      "crossingPoints": 0,
+      "overlapPairs": 0,
+      "labelPx": 17.8343949044586,
+      "viewBox": [
+        -40,
+        -40,
+        628,
+        344
+      ]
+    },
+    "architecture-1080": {
+      "crossingPairs": 3,
+      "crossingPoints": 5,
+      "overlapPairs": 2,
+      "labelPx": 14.731741398114965,
+      "viewBox": [
+        -68,
+        -40,
+        672,
+        577.7999877929688
+      ]
+    },
+    "architecture-800": {
+      "crossingPairs": 3,
+      "crossingPoints": 5,
+      "overlapPairs": 2,
+      "labelPx": 14.731741398114965,
+      "viewBox": [
+        -68,
+        -40,
+        672,
+        577.7999877929688
+      ]
+    },
+    "business-1080": {
+      "crossingPairs": 3,
+      "crossingPoints": 5,
+      "overlapPairs": 2,
+      "labelPx": 14.731741398114965,
+      "viewBox": [
+        -68,
+        -40,
+        672,
+        577.7999877929688
+      ]
+    },
+    "business-800": {
+      "crossingPairs": 3,
+      "crossingPoints": 5,
+      "overlapPairs": 2,
+      "labelPx": 14.731741398114965,
+      "viewBox": [
+        -68,
+        -40,
+        672,
+        577.7999877929688
+      ]
+    },
+    "erd-1080": {
+      "crossingPairs": 3,
+      "crossingPoints": 5,
+      "overlapPairs": 2,
+      "labelPx": 14.731741398114965,
+      "viewBox": [
+        -68,
+        -40,
+        672,
+        577.7999877929688
+      ]
+    },
+    "erd-800": {
+      "crossingPairs": 3,
+      "crossingPoints": 5,
+      "overlapPairs": 2,
+      "labelPx": 14.731741398114965,
+      "viewBox": [
+        -68,
+        -40,
+        672,
+        577.7999877929688
+      ]
+    },
+    "nested-1080": {
+      "crossingPairs": 2,
+      "crossingPoints": 2,
+      "overlapPairs": 0,
+      "labelPx": 11.489127244758595,
+      "viewBox": [
+        -40,
+        -40,
+        1316.02685546875,
+        732.9000244140625
+      ]
+    },
+    "nested-800": {
+      "crossingPairs": 2,
+      "crossingPoints": 2,
+      "overlapPairs": 0,
+      "labelPx": 10.752905839467049,
+      "viewBox": [
+        -40,
+        -40,
+        788,
+        791.5999755859375
+      ]
+    },
+    "organization-1080": {
+      "crossingPairs": 3,
+      "crossingPoints": 5,
+      "overlapPairs": 2,
+      "labelPx": 14.731741398114965,
+      "viewBox": [
+        -219.2890625,
+        -40,
+        823.2890625,
+        577.7999877929688
+      ]
+    },
+    "organization-800": {
+      "crossingPairs": 3,
+      "crossingPoints": 5,
+      "overlapPairs": 2,
+      "labelPx": 13.603970355187368,
+      "viewBox": [
+        -219.2890625,
+        -40,
+        823.2890625,
+        577.7999877929688
+      ]
+    },
+    "pipeline-1080": {
+      "crossingPairs": 4,
+      "crossingPoints": 5,
+      "overlapPairs": 1,
+      "labelPx": 14.378378378378377,
+      "viewBox": [
+        -83.01171875,
+        -64,
+        816.68701171875,
+        592
+      ]
+    },
+    "pipeline-800": {
+      "crossingPairs": 3,
+      "crossingPoints": 3,
+      "overlapPairs": 0,
+      "labelPx": 13.827161042198139,
+      "viewBox": [
+        -170.15869140625,
+        -77.80000305175781,
+        778.15869140625,
+        615.5999755859375
+      ]
+    },
+    "scientific-1080": {
+      "crossingPairs": 3,
+      "crossingPoints": 5,
+      "overlapPairs": 2,
+      "labelPx": 14.731741398114965,
+      "viewBox": [
+        -207.435546875,
+        -40,
+        811.435546875,
+        577.7999877929688
+      ]
+    },
+    "scientific-800": {
+      "crossingPairs": 3,
+      "crossingPoints": 3,
+      "overlapPairs": 0,
+      "labelPx": 13.827161042198139,
+      "viewBox": [
+        -68,
+        -40,
+        676,
+        615.5999755859375
+      ]
+    }
+  },
+  "after": {
+    "purchase-800": {
+      "crossingPairs": 0,
+      "crossingPoints": 0,
+      "overlapPairs": 0,
+      "labelPx": 17.8343949044586,
+      "viewBox": [
+        -40,
+        -40,
+        628,
+        344
+      ]
+    },
+    "architecture-1080": {
+      "crossingPairs": 4,
+      "crossingPoints": 5,
+      "overlapPairs": 1,
+      "labelPx": 14.378378378378377,
+      "viewBox": [
+        -87.53564453125,
+        -64,
+        793.753662109375,
+        592
+      ]
+    },
+    "architecture-800": {
+      "crossingPairs": 3,
+      "crossingPoints": 5,
+      "overlapPairs": 2,
+      "labelPx": 14.731741398114965,
+      "viewBox": [
+        -68,
+        -40,
+        672,
+        577.7999877929688
+      ]
+    },
+    "business-1080": {
+      "crossingPairs": 2,
+      "crossingPoints": 2,
+      "overlapPairs": 0,
+      "labelPx": 14.476190476190476,
+      "viewBox": [
+        -89.46142578125,
+        -64,
+        704.1806640625,
+        588
+      ]
+    },
+    "business-800": {
+      "crossingPairs": 2,
+      "crossingPoints": 2,
+      "overlapPairs": 0,
+      "labelPx": 14.476190476190476,
+      "viewBox": [
+        -89.46142578125,
+        -64,
+        704.1806640625,
+        588
+      ]
+    },
+    "erd-1080": {
+      "crossingPairs": 3,
+      "crossingPoints": 5,
+      "overlapPairs": 2,
+      "labelPx": 14.731741398114965,
+      "viewBox": [
+        -68,
+        -40,
+        672,
+        577.7999877929688
+      ]
+    },
+    "erd-800": {
+      "crossingPairs": 3,
+      "crossingPoints": 5,
+      "overlapPairs": 2,
+      "labelPx": 14.731741398114965,
+      "viewBox": [
+        -68,
+        -40,
+        672,
+        577.7999877929688
+      ]
+    },
+    "nested-1080": {
+      "crossingPairs": 2,
+      "crossingPoints": 2,
+      "overlapPairs": 0,
+      "labelPx": 11.489127244758595,
+      "viewBox": [
+        -40,
+        -40,
+        1316.02685546875,
+        732.9000244140625
+      ]
+    },
+    "nested-800": {
+      "crossingPairs": 2,
+      "crossingPoints": 2,
+      "overlapPairs": 0,
+      "labelPx": 10.752905839467049,
+      "viewBox": [
+        -40,
+        -40,
+        788,
+        791.5999755859375
+      ]
+    },
+    "organization-1080": {
+      "crossingPairs": 4,
+      "crossingPoints": 5,
+      "overlapPairs": 1,
+      "labelPx": 14.378378378378377,
+      "viewBox": [
+        -102.31103515625,
+        -64,
+        827.74365234375,
+        592
+      ]
+    },
+    "organization-800": {
+      "crossingPairs": 2,
+      "crossingPoints": 2,
+      "overlapPairs": 0,
+      "labelPx": 13.536895937094961,
+      "viewBox": [
+        -91.07177734375,
+        -104.80000305175781,
+        671.07177734375,
+        628.7999877929688
+      ]
+    },
+    "pipeline-1080": {
+      "crossingPairs": 4,
+      "crossingPoints": 5,
+      "overlapPairs": 1,
+      "labelPx": 14.378378378378377,
+      "viewBox": [
+        -83.01171875,
+        -64,
+        816.68701171875,
+        592
+      ]
+    },
+    "pipeline-800": {
+      "crossingPairs": 2,
+      "crossingPoints": 2,
+      "overlapPairs": 0,
+      "labelPx": 13.536895937094961,
+      "viewBox": [
+        -45.76953125,
+        -104.80000305175781,
+        625.76953125,
+        628.7999877929688
+      ]
+    },
+    "scientific-1080": {
+      "crossingPairs": 4,
+      "crossingPoints": 5,
+      "overlapPairs": 1,
+      "labelPx": 14.378378378378377,
+      "viewBox": [
+        -111.89013671875,
+        -64,
+        831.173583984375,
+        592
+      ]
+    },
+    "scientific-800": {
+      "crossingPairs": 3,
+      "crossingPoints": 3,
+      "overlapPairs": 0,
+      "labelPx": 13.827161042198139,
+      "viewBox": [
+        -68,
+        -40,
+        676,
+        615.5999755859375
+      ]
+    }
+  }
+}

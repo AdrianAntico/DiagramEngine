@@ -1,0 +1,386 @@
+{
+  "fixtureSha256": "a83efdf0657780ea77fe97a3ea8667db69989dede5e786cab7c61c302202b002",
+  "runnerSha256": {
+    "evaluate_gpt62_challenge.py": "aa6abe43a23cbc48ccf0f3fa6e977cf0995f37a42c04e1c70c651a27e16a8b70",
+    "evaluate_gpt62_challenge_metrics.js": "2be28b542da082c6f1484dee4b1437c88c519c7c2e19032a578833becbcface3",
+    "evaluate_gpt62_challenge_graphviz.mjs": "5369be7c7d8555b6de5bac64fc1afb5fe95bc03c92a5cd8ca17c3e2a138a8737"
+  },
+  "engines": {
+    "baseline": {
+      "runtimeSha256": "1b9e13cca36f67061bcccfe6a0c2ef8aa19325710ca7b6553836604361bdd6e9",
+      "browser": "157.0.8103.79"
+    },
+    "candidate": {
+      "runtimeSha256": "fef28c0d233afc021558e245afffce71a31511de5455cf682d0253682abccb30",
+      "browser": "157.0.8103.79"
+    }
+  },
+  "cases": [
+    {
+      "case": "assay-release",
+      "nativeInputSha256": "453739cf6de0a390d297904f16dcf9111611abf6d89b5ffeb1c83f9b4ab1a7f8",
+      "graphviz": {
+        "graphvizVersion": "16.1.0",
+        "diagnostics": []
+      },
+      "outputs": {
+        "baseline": {
+          "arrange": {
+            "nonincidentCrossingPairs": [],
+            "unrelatedNodeIntrusions": [],
+            "captionOverlaps": [],
+            "captionNodeOverlaps": [],
+            "minimumFittedFontPx": 6.4514598504662,
+            "leafNodes": 7,
+            "paths": 8,
+            "captions": 8
+          },
+          "publication": {
+            "nonincidentCrossingPairs": [],
+            "unrelatedNodeIntrusions": [],
+            "captionOverlaps": [],
+            "captionNodeOverlaps": [],
+            "minimumFittedFontPx": 9.510004428577366,
+            "leafNodes": 7,
+            "paths": 8,
+            "captions": 8
+          },
+          "reconstruction": {
+            "python": true,
+            "r": true
+          },
+          "undoRestoredSource": true
+        },
+        "candidate": {
+          "arrange": {
+            "nonincidentCrossingPairs": [],
+            "unrelatedNodeIntrusions": [],
+            "captionOverlaps": [],
+            "captionNodeOverlaps": [],
+            "minimumFittedFontPx": 6.4514598504662,
+            "leafNodes": 7,
+            "paths": 8,
+            "captions": 8
+          },
+          "publication": {
+            "nonincidentCrossingPairs": [],
+            "unrelatedNodeIntrusions": [],
+            "captionOverlaps": [],
+            "captionNodeOverlaps": [],
+            "minimumFittedFontPx": 9.510004428577366,
+            "leafNodes": 7,
+            "paths": 8,
+            "captions": 8
+          },
+          "reconstruction": {
+            "python": true,
+            "r": true
+          },
+          "undoRestoredSource": true
+        },
+        "graphviz": {
+          "nonincidentCrossingPairs": [],
+          "unrelatedNodeIntrusions": [],
+          "captionOverlaps": [],
+          "captionNodeOverlaps": [
+            [
+              "accepted",
+              "extract"
+            ],
+            [
+              "batch control",
+              "blank"
+            ],
+            [
+              "standards",
+              "cal"
+            ],
+            [
+              "pass",
+              "release"
+            ],
+            [
+              "in range",
+              "release"
+            ],
+            [
+              "exception",
+              "amend"
+            ],
+            [
+              "corrected report",
+              "clinician"
+            ]
+          ],
+          "minimumFittedFontPx": 10.334928229665072,
+          "leafNodes": 7,
+          "paths": 8,
+          "captions": 8
+        }
+      },
+      "captures": {
+        "assay-release-baseline.png": "15b383f6fd48300c639d8ee5e119261a63a87c75962da688334370d468fc3d74",
+        "assay-release-candidate.png": "15b383f6fd48300c639d8ee5e119261a63a87c75962da688334370d468fc3d74",
+        "assay-release-graphviz.png": "d54905c8157ea702f0d15e32c7db843b741cf3e622b2c033655555a6c912d792"
+      },
+      "baselineCandidateIdenticalPixels": true
+    },
+    {
+      "case": "settlement",
+      "nativeInputSha256": "7bcffca993b2d507c46226484599922eff3b77faa01749bbbd6e166aab01494c",
+      "graphviz": {
+        "graphvizVersion": "16.1.0",
+        "diagnostics": []
+      },
+      "outputs": {
+        "baseline": {
+          "arrange": {
+            "nonincidentCrossingPairs": [
+              [
+                "e4",
+                "e5"
+              ],
+              [
+                "e4",
+                "e6"
+              ],
+              [
+                "e5",
+                "e9"
+              ]
+            ],
+            "unrelatedNodeIntrusions": [],
+            "captionOverlaps": [],
+            "captionNodeOverlaps": [],
+            "minimumFittedFontPx": 6.959834361580949,
+            "leafNodes": 8,
+            "paths": 11,
+            "captions": 7
+          },
+          "publication": {
+            "nonincidentCrossingPairs": [
+              [
+                "e4",
+                "e5"
+              ],
+              [
+                "e4",
+                "e9"
+              ],
+              [
+                "e5",
+                "e9"
+              ],
+              [
+                "e6",
+                "e9"
+              ]
+            ],
+            "unrelatedNodeIntrusions": [],
+            "captionOverlaps": [],
+            "captionNodeOverlaps": [],
+            "minimumFittedFontPx": 9.91583779648049,
+            "leafNodes": 8,
+            "paths": 11,
+            "captions": 7
+          },
+          "reconstruction": {
+            "python": true,
+            "r": true
+          },
+          "undoRestoredSource": true
+        },
+        "candidate": {
+          "arrange": {
+            "nonincidentCrossingPairs": [
+              [
+                "e4",
+                "e5"
+              ],
+              [
+                "e4",
+                "e6"
+              ],
+              [
+                "e5",
+                "e9"
+              ]
+            ],
+            "unrelatedNodeIntrusions": [],
+            "captionOverlaps": [],
+            "captionNodeOverlaps": [],
+            "minimumFittedFontPx": 6.959834361580949,
+            "leafNodes": 8,
+            "paths": 11,
+            "captions": 7
+          },
+          "publication": {
+            "nonincidentCrossingPairs": [
+              [
+                "e4",
+                "e5"
+              ],
+              [
+                "e4",
+                "e9"
+              ],
+              [
+                "e5",
+                "e9"
+              ],
+              [
+                "e6",
+                "e9"
+              ]
+            ],
+            "unrelatedNodeIntrusions": [],
+            "captionOverlaps": [],
+            "captionNodeOverlaps": [],
+            "minimumFittedFontPx": 9.91583779648049,
+            "leafNodes": 8,
+            "paths": 11,
+            "captions": 7
+          },
+          "reconstruction": {
+            "python": true,
+            "r": true
+          },
+          "undoRestoredSource": true
+        },
+        "graphviz": {
+          "nonincidentCrossingPairs": [
+            [
+              "e6",
+              "e9"
+            ]
+          ],
+          "unrelatedNodeIntrusions": [],
+          "captionOverlaps": [],
+          "captionNodeOverlaps": [
+            [
+              "terms",
+              "decide"
+            ],
+            [
+              "authorized",
+              "payment"
+            ]
+          ],
+          "minimumFittedFontPx": 12.42569511025887,
+          "leafNodes": 8,
+          "paths": 11,
+          "captions": 7
+        }
+      },
+      "captures": {
+        "settlement-baseline.png": "c9414d760b2bef55adc9d5e95ad003089014ae9ae9aa0cb9ffd2c722ff74038b",
+        "settlement-candidate.png": "c9414d760b2bef55adc9d5e95ad003089014ae9ae9aa0cb9ffd2c722ff74038b",
+        "settlement-graphviz.png": "ec7c5f32fc492d2d02991c18fd01a64ace1745412238d06858a24db9db268684"
+      },
+      "baselineCandidateIdenticalPixels": true
+    },
+    {
+      "case": "fleet-dispatch",
+      "nativeInputSha256": "8b03a842892702e52fdbcebb827bc7ac3532d9f9f5a39677e2f9a4d5d4c090ee",
+      "graphviz": {
+        "graphvizVersion": "16.1.0",
+        "diagnostics": []
+      },
+      "outputs": {
+        "baseline": {
+          "arrange": {
+            "nonincidentCrossingPairs": [],
+            "unrelatedNodeIntrusions": [],
+            "captionOverlaps": [],
+            "captionNodeOverlaps": [],
+            "minimumFittedFontPx": 7.413773454625899,
+            "leafNodes": 10,
+            "paths": 12,
+            "captions": 5
+          },
+          "publication": {
+            "nonincidentCrossingPairs": [
+              [
+                "e0",
+                "e4"
+              ]
+            ],
+            "unrelatedNodeIntrusions": [],
+            "captionOverlaps": [],
+            "captionNodeOverlaps": [],
+            "minimumFittedFontPx": 12.324324324324323,
+            "leafNodes": 10,
+            "paths": 12,
+            "captions": 5
+          },
+          "reconstruction": {
+            "python": true,
+            "r": true
+          },
+          "undoRestoredSource": true
+        },
+        "candidate": {
+          "arrange": {
+            "nonincidentCrossingPairs": [],
+            "unrelatedNodeIntrusions": [],
+            "captionOverlaps": [],
+            "captionNodeOverlaps": [],
+            "minimumFittedFontPx": 7.413773454625899,
+            "leafNodes": 10,
+            "paths": 12,
+            "captions": 5
+          },
+          "publication": {
+            "nonincidentCrossingPairs": [
+              [
+                "e0",
+                "e4"
+              ]
+            ],
+            "unrelatedNodeIntrusions": [],
+            "captionOverlaps": [],
+            "captionNodeOverlaps": [],
+            "minimumFittedFontPx": 12.324324324324323,
+            "leafNodes": 10,
+            "paths": 12,
+            "captions": 5
+          },
+          "reconstruction": {
+            "python": true,
+            "r": true
+          },
+          "undoRestoredSource": true
+        },
+        "graphviz": {
+          "nonincidentCrossingPairs": [],
+          "unrelatedNodeIntrusions": [],
+          "captionOverlaps": [],
+          "captionNodeOverlaps": [
+            [
+              "hazard forecast",
+              "risk"
+            ],
+            [
+              "receipt",
+              "close"
+            ],
+            [
+              "deferred",
+              "close"
+            ]
+          ],
+          "minimumFittedFontPx": 10.468497576736672,
+          "leafNodes": 10,
+          "paths": 12,
+          "captions": 5
+        }
+      },
+      "captures": {
+        "fleet-dispatch-baseline.png": "dc5ec8d8102825df117bc3af33d5e718ea6616d344c735286014443c5b5952d0",
+        "fleet-dispatch-candidate.png": "dc5ec8d8102825df117bc3af33d5e718ea6616d344c735286014443c5b5952d0",
+        "fleet-dispatch-graphviz.png": "b270e3f3d75b2ef755f80f06d81618d3c45720e23925e1a86677242b2a13bc04"
+      },
+      "baselineCandidateIdenticalPixels": true
+    }
+  ]
+}

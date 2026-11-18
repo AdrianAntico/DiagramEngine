@@ -93,7 +93,8 @@ def _corners(element, box):
         dx, dy = lx - cx / 2, ly - cy / 2
         radians = rotation / 60000 * math.pi / 180
         cosine, sine = math.cos(radians), math.sin(radians)
-        px, py = ox + cx / 2 + dx * cosine + dy * sine, oy + cy / 2 - dx * sine + dy * cosine
+        # Office slide coordinates increase downward. Positive rotations go clockwise.
+        px, py = ox + cx / 2 + dx * cosine - dy * sine, oy + cy / 2 + dx * sine + dy * cosine
         bx, by, bw, bh = box
         scale_x = bw / cx if cx else 1
         scale_y = bh / cy if cy else 1

@@ -525,11 +525,19 @@ function clearEdgeWaypoints(store,edge){
  store.commit(update(store.get(),{target:edge.id,kind:'edge',EdgeParams:{...edge.EdgeParams,waypoints:[]}}),'clear waypoints');
 }
 
-function Inspector({store,active,setActive,desktopWorkspace=false}){const state=useSyncExternalStore(store.subscribe,store.snapshot),d=state.doc,kind=active.kind,current=kind==='diagram'?d:d[kind+'s'].find(x=>key(x.id)===active.key);const [draft,setDraft]=useState(null),[meta,setMeta]=useState('{}'),[identity,setIdentity]=useState(''),[idType,setIdType]=useState('string'),[base,setBase]=useState({revision:state.revision,openVersion:state.openVersion}),[dirty,setDirty]=useState(false);const last=useRef(''),addWaypointButton=useRef(null),portSection=useRef(null),newPort=useRef(null);
+function Inspector({store,active,setActive,desktopWorkspace=false,findEditFocus}){const state=useSyncExternalStore(store.subscribe,store.snapshot),d=state.doc,kind=active.kind,current=kind==='diagram'?d:d[kind+'s'].find(x=>key(x.id)===active.key);const [draft,setDraft]=useState(null),[meta,setMeta]=useState('{}'),[identity,setIdentity]=useState(''),[idType,setIdType]=useState('string'),[base,setBase]=useState({revision:state.revision,openVersion:state.openVersion}),[dirty,setDirty]=useState(false);const last=useRef(''),addWaypointButton=useRef(null),portSection=useRef(null),newPort=useRef(null);
+ const labelField=useRef(null);
 
  const load=()=>{if(!current)return;setDraft(clone(current));setMeta(stringifyData(current.metadata,2));setIdentity(String(current.id));setIdType(typeof current.id);setBase({revision:state.revision,openVersion:state.openVersion});setDirty(false);};
 
  useEffect(()=>{const token=kind+':'+active.key;if(token!==last.current||!dirty){last.current=token;load();}},[active.key,kind,state.revision,state.openVersion,current]);
+
+ useLayoutEffect(()=>{
+  const request=findEditFocus?.current;
+  if(!request||request.kind!==kind||request.key!==active.key||!labelField.current)return;
+  findEditFocus.current=null;
+  labelField.current.focus();
+ });
 
  useLayoutEffect(()=>{
   if(newPort.current===null)return;
@@ -620,7 +628,7 @@ function Inspector({store,active,setActive,desktopWorkspace=false}){const state=
 
  <label className="de-field"><span>Identity</span><input aria-label="Identity" value={identity} onChange={e=>{setIdentity(e.target.value);setDirty(true);}}/></label>
 
- <label className="de-field"><span>{kind==='diagram'?'Title':'Label'}</span><textarea data-properties-label aria-label={kind==='diagram'?'Title':'Label'} value={draft[kind==='diagram'?'title':'label']} onChange={e=>set(kind==='diagram'?'title':'label',e.target.value)}/></label>
+ <label className="de-field"><span>{kind==='diagram'?'Title':'Label'}</span><textarea ref={labelField} data-properties-label aria-label={kind==='diagram'?'Title':'Label'} value={draft[kind==='diagram'?'title':'label']} onChange={e=>set(kind==='diagram'?'title':'label',e.target.value)}/></label>
 
  {kind==='edge'&&<fieldset className="de-param"><legend>Connection endpoints</legend>
   {['source','target'].map(role=>{
@@ -803,7 +811,7 @@ function CaptionProblems({report,state,layers,reveal,separate}){
  </section>;
 }
 
-const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,reader,docked=false,shown=true,layers,selection,focusCanvas}){
+const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,editObject,reader,docked=false,shown=true,layers,selection,focusCanvas}){
  const [expanded,setExpanded]=useState(false),[query,setQuery]=useState(''),[page,setPage]=useState(0);
  const open=docked?shown:expanded;
  const names=useMemo(()=>docked&&open?new Map(layersOf(doc).map(layer=>[layer.id,layer.name])):null,[docked,open,doc.metadata]);
@@ -825,7 +833,14 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,reader,docked=fa
  const pages=Math.max(1,Math.ceil(matches.length/50)),current=Math.min(page,pages-1);
  const visible=matches.slice(current*50,(current+1)*50);
  const results=useRef(null),shortcuts=useId();
+ const editShortcut=event=>event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&
+  !event.altKey&&!event.shiftKey&&!event.nativeEvent.isComposing;
  const handleSearch=event=>{
+  if(editObject&&editShortcut(event)&&query.trim()&&matches.length===1){
+   const {kind,value}=matches[0];
+   if(layers?.[kind+'s'].get(key(value.id))?.editable===false)return;
+   event.preventDefault();event.stopPropagation();editObject(kind,value.id);return;
+  }
   if(!docked||event.nativeEvent.isComposing||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
   if(event.key==='Escape'&&focusCanvas){
    event.preventDefault();event.stopPropagation();focusCanvas();return;
@@ -841,17 +856,26 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,reader,docked=fa
  };
  const content=open&&<div className="de-explorer-body">
    <label>{docked?"Find by label, typed identity, or layer":"Find by label or typed identity"}<input type="search" aria-label="Find diagram content" aria-describedby={docked?shortcuts:undefined} onKeyDown={handleSearch} placeholder={docked?"Label, typed ID, or layer":"Label, node, edge, number 1, string 1"} value={query} onChange={event=>{setQuery(event.target.value);setPage(0);}}/></label>
-   {docked&&<p className="de-find-keys" id={shortcuts}>↓ first result · Enter selects a single match · Esc returns to the canvas</p>}
+   {docked&&<p className="de-find-keys" id={shortcuts}>↓ first result · Enter selects a single match{editObject?' · Ctrl/Cmd+Enter edits properties':''} · Esc returns to the canvas</p>}
    <div className="de-explorer-paging">
     <span aria-live="polite">{matches.length?current*50+1:0}-{Math.min((current+1)*50,matches.length)} of {matches.length} matches</span>
     <button disabled={!current} onClick={()=>setPage(current-1)}>Previous results</button>
     <button disabled={current>=pages-1} onClick={()=>setPage(current+1)}>Next results</button>
    </div>
-   <div ref={results} className="de-reader-list">{visible.map(({kind,value})=><article key={kind+key(value.id)}>
-    <button data-find-result title="Select and focus this object"
-     disabled={docked&&layers?.[kind+'s'].get(key(value.id))?.editable===false}
-     aria-current={docked&&selection?.[kind+'s'].includes(value.id)?'true':undefined}
-     onClick={event=>reveal(kind,value.id,event.currentTarget)}>{kind==='edge'?connectionDisplayLabel(value,nodes):value.label||String(value.id)}</button>
+   <div ref={results} className="de-reader-list">{visible.map(({kind,value})=>{
+    const label=kind==='edge'?connectionDisplayLabel(value,nodes):value.label||String(value.id);
+    const unavailable=docked&&layers?.[kind+'s'].get(key(value.id))?.editable===false;
+    return <article key={kind+key(value.id)}>
+    <div className="de-find-result-actions">
+     <button data-find-result title="Select and focus this object"
+      disabled={unavailable}
+      aria-current={docked&&selection?.[kind+'s'].includes(value.id)?'true':undefined}
+      aria-keyshortcuts={editObject?'Control+Enter Meta+Enter':undefined}
+      onKeyDown={event=>{if(editObject&&editShortcut(event)){event.preventDefault();event.stopPropagation();editObject(kind,value.id);}}}
+      onClick={event=>reveal(kind,value.id,event.currentTarget)}>{label}</button>
+     {editObject&&<button disabled={unavailable} aria-label={'Edit properties for '+label}
+      onClick={()=>editObject(kind,value.id)}>Edit properties</button>}
+    </div>
     <small>{kind} / {typeof value.id} {String(value.id)}{location(kind,value.id)&&' · '+location(kind,value.id)}</small>
     {kind==='edge'&&<div className="de-explorer-endpoints">{['source','target'].map(role=>{
      const id=value[role],label=nodes.get(key(id)).label,typed=typeof id+' '+String(id);
@@ -862,7 +886,7 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,reader,docked=fa
     })}</div>}
     {kind==='node'&&<IncidentConnections node={value} edges={doc.edges} nodes={nodes} reveal={reveal}/>}
     <SuppliedProperties value={value} edge={kind==='edge'}/>
-   </article>)}</div>
+   </article>;})}</div>
   </div>;
  if(docked)return <section className="de-docked-explorer" aria-label="Find objects">{content}</section>;
  return <details className="de-reader-content" onToggle={event=>{if(event.target===event.currentTarget)setExpanded(event.currentTarget.open);}}>
@@ -1360,6 +1384,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
 
  const [canvasSize,setCanvasSize]=useState(null),[inspectorOpen,setInspectorOpen]=useState(desktopWorkspace);
  const [dock,setDock]=useState(()=>desktopRoot?.dataset.studioPanel??'properties');
+ const findEditFocus=useRef(null);
  const [routeReport,setRouteReport]=useState(null);
  function measuredCaptions(){
   const footprints=new Map();
@@ -1373,6 +1398,18 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   setDock(value);
   desktopRoot?.dispatchEvent(new CustomEvent('diagramengine:workspace-panel',{detail:value}));
  };
+ const editFoundObject=(kind,id)=>run(()=>{
+  const snapshot=store.snapshot(),objectKey=key(id);
+  if(snapshot.mode!=='author'||!snapshot.doc.EditorParams.editable)fail('Editing requires an editable diagram');
+  if(snapshot.layers?.[kind+'s'].get(objectKey)?.editable===false)fail('Show and unlock the object layer first');
+  if(!snapshot.doc[kind+'s'].some(value=>key(value.id)===objectKey))fail('This object is no longer present');
+  findEditFocus.current={kind,key:objectKey};
+  flushSync(()=>{
+   store.select(kind==='node'?[id]:[],kind==='edge'?[id]:[]);
+   setActive({kind,key:objectKey});
+   chooseDock('properties');
+  });
+ });
  const checkRoutes=()=>run(()=>{
   const routes=api.Routing(),crossings=routes.filter(route=>route.collisions!==null&&route.collisions>0);
   if(desktopWorkspace){
@@ -2214,7 +2251,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
 
  const properties=desktopWorkspace||inspectorVisible?(selectedNodes.length+selectedEdges.length>1&&active.kind!=='diagram'
    ?<SelectionInspector key={selectedNodes.map(key).join(',')+'|'+selectedEdges.map(key).join(',')} store={store} setActive={setActive}/>
-   :<Inspector key={currentActive.kind+':'+currentActive.key} store={store} active={currentActive.kind==='selection'?{kind:'diagram',key:''}:currentActive} setActive={setActive} desktopWorkspace={desktopWorkspace}/>):null;
+   :<Inspector key={currentActive.kind+':'+currentActive.key} store={store} active={currentActive.kind==='selection'?{kind:'diagram',key:''}:currentActive} setActive={setActive} desktopWorkspace={desktopWorkspace} findEditFocus={findEditFocus}/>):null;
  const named=(label,disabled=false,extra)=>({"aria-label":label,"aria-disabled":Boolean(disabled),disabled:Boolean(disabled),...(extra||{})});
  return <div className={"de-app"+(reader?" de-reader":"")+(desktopWorkspace?" de-desktop-workspace":"")} data-mode={state.mode} data-theme={d.ThemeParams.mode} data-canvas-state={canvasReady?"complete":"preparing"} data-route-state={preparingRoutes?"preparing":routingSource!==d?"preview":"settled"} style={{'--de-bg':t.background,'--de-ink':t.foreground,'--de-muted':t.muted,'--de-accent':t.accent,'--de-node':t.node,'--de-line':t.grid,'--de-selection':t.selection,fontFamily:t.font,height:d.EditorParams.height}} onPointerDownCapture={e=>{captionFocus.current=null;if(!e.target.closest('.de-context-menu'))setContextMenu(null);}} onFocusCapture={e=>{if(!e.target.hasAttribute('data-edge-caption'))captionFocus.current=null;}} onKeyDown={e=>{if(focusWorkspace(e)||e.target.closest('input,textarea,select,[contenteditable]'))return;if(['Enter',' '].includes(e.key)&&e.target.closest('button,a[href],summary'))return;const command=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();if(editable&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))){keyboardContext(e);return;}if(desktopWorkspace&&editable&&!e.defaultPrevented&&!e.nativeEvent.isComposing&&api._canvas?.contains(e.target)&&!e.target.closest('dialog[open],.de-context-menu')&&!command&&!e.altKey&&!e.shiftKey&&e.key==='F2'&&selectedNodes.length+selectedEdges.length===1){e.preventDefault();labelEdit(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0]);return;}if(command&&k==='c'&&selectedNodes.length){e.preventDefault();copySelection();}else if(command&&k==='v'&&editable){e.preventDefault();pasteSelection();}else if(command&&k==='x'&&editable&&selectedNodes.length){e.preventDefault();copySelection();run(()=>store.commit(remove(store.get(),selectedNodes),'cut'));}else if(command&&k==='d'&&editable&&selectedNodes.length){e.preventDefault();run(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'));}else if(command&&k==='g'&&editable){e.preventDefault();run(()=>e.shiftKey?store.commit(ungroup(store.get(),selectedNodes),'ungroup'):store.commit(group(store.get(),selectedNodes,uuid('group')),'group'));}else if(command&&k==='a'&&d.InteractionParams.selection){e.preventDefault();store.select(d.nodes.filter(n=>n.NodeParams.parent===null).map(n=>n.id));}else if(command&&k==='z'&&editable){e.preventDefault();run(()=>store.history(e.shiftKey?'redo':'undo'));}else if((e.key==='Delete'||e.key==='Backspace')&&editable){e.preventDefault();run(()=>store.commit(remove(store.get(),selectedNodes,selectedEdges),'delete'));}else if(e.key==='Escape'){store.select();setEditing(null);setConnecting(null);}else if(e.key==='Enter'&&editable){e.preventDefault();if(selectedNodes.length===1)labelEdit('node',selectedNodes[0]);else if(selectedEdges.length===1)labelEdit('edge',selectedEdges[0]);}else if(!command&&k==='f'){e.preventDefault();run(()=>selectedNodes.length||selectedEdges.length?fitContent(selectedNodes,selectedEdges):fitContent());}else if(e.key==='Home'){e.preventDefault();fitContent();}}}>
 
@@ -2345,7 +2382,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   </div>}
   <div role="tabpanel" tabIndex={0} aria-labelledby={scope+'-tab-find'} data-workspace-panel="find" id={scope+'-pane-find'} hidden={shownDock!=='find'}>
    {routeReport&&<RouteProblems key={routeReport.baseline.openVersion+':'+state.openVersion+':'+routeReport.count} report={routeReport} state={state} layers={canvasLayers} reveal={reveal} restore={restoreRoute} separate={separateReviewedCaption} recheck={checkRoutes} dismiss={()=>{setRouteReport(null);requestAnimationFrame(()=>desktopRoot?.querySelector('[data-workspace-panel="find"] input')?.focus());}}/>}
-   <DiagramExplorer doc={d} reveal={reveal} reader={reader} docked shown={shownDock==='find'} layers={canvasLayers} selection={state.selection} focusCanvas={()=>api._canvas?.focus()}/>
+   <DiagramExplorer doc={d} reveal={reveal} editObject={editable?editFoundObject:null} reader={reader} docked shown={shownDock==='find'} layers={canvasLayers} selection={state.selection} focusCanvas={()=>api._canvas?.focus()}/>
   </div>
  </aside></>:properties}</div>
 

@@ -299,7 +299,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
             return None
         a,b=endpoint(e,'source'),endpoint(e,'target')
         axis=1 if a[2] in (0,2) else 0
-        if axis!=(1 if b[2] in (0,2) else 0) or min(abs(a[i]-b[i]) for i in (0,1))<.01:
+        if min(abs(a[i]-b[i]) for i in (0,1))<.01:
             return None
         directions=((0,-1),(-1,0),(0,1),(1,0))
         def stub(at,pin):
@@ -325,7 +325,9 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
                     corners[-1]=p
                     continue
             corners.append(p)
-        if len(corners) not in (4,6):
+        legs = len(corners) - 1
+        target_axis = 1 if b[2] in (0,2) else 0
+        if not 2 <= legs <= 5 or (axis + legs - 1) % 2 != target_axis:
             return None
         for i,(p,q) in enumerate(zip(corners,corners[1:])):
             cross=1-(axis+i)%2
@@ -333,10 +335,10 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
                 return None
         def adj(p,i):
             return (p[i]-a[i])/(b[i]-a[i])*100000
-        if len(corners)==4:
-            preset,values='bentConnector3',[adj(corners[1],axis)]
-        else:
-            preset,values='bentConnector5',[adj(corners[1],axis),adj(corners[2],1-axis),adj(corners[3],axis)]
+        # Office fixes the last elbow from the endpoints. Earlier turns each
+        # have one editable guide, alternating along the two local axes.
+        preset = f'bentConnector{legs}'
+        values = [adj(corners[i+1], (axis+i)%2) for i in range(legs-2)]
         if any(abs(value)>2147483647 for value in values):
             return None
         half=sum(math.dist(p,q) for p,q in zip(corners,corners[1:]))/2
@@ -407,12 +409,10 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         arrow={'triangle':'triangle','arrow':'arrow','circle':'oval','none':'none'}[g['arrowhead']]
         markers='';size='sm' if g['arrow_size']<7 else 'lg' if g['arrow_size']>10 else 'med'
         for part,on in [('headEnd',g['direction']=='bidirectional'),('tailEnd',g['direction']!='undirected')]:markers+='<a:'+part+' type="'+(arrow if on else 'none')+'" w="'+size+'" len="'+size+'"/>'
-        # Preset connectors leave along local +x and arrive the same way. A quarter-turn
-        # maps that axis onto a vertical port. flipH is on when the target is not above
-        # the source, which keeps path start on the source site. The opposite pair mapped
-        # path start onto the target and path end onto the source.
+        # A clockwise quarter turn takes local +x down the slide and local +y
+        # left. Apply flips before rotation so the path starts at its source.
         if i1 in (0,2) and (route or g['routing']!='straight'):
-            transform=_xfrm(x+(dx-dy)/2,y+(dy-dx)/2,dy,dx,' rot="5400000"'+(' flipH="1"' if y2>=y1 else '')+(' flipV="1"' if x2<x1 else ''))
+            transform=_xfrm(x+(dx-dy)/2,y+(dy-dx)/2,dy,dx,' rot="5400000"'+(' flipH="1"' if y2<y1 else '')+(' flipV="1"' if x2>=x1 else ''))
         else:transform=_xfrm(x,y,dx,dy,(' flipH="1"' if x2<x1 else '')+(' flipV="1"' if y2<y1 else ''))
         preset={'straight':'line','orthogonal':'bentConnector3','curve':'curvedConnector3'}[g['routing']];adjust='<a:avLst/>'
         # A backward port faces away from the other shape. Negative adj1/adj3 pull both

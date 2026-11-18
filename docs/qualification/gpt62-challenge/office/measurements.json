@@ -1,0 +1,292 @@
+{
+  "source": {
+    "baselineCommit": "a6a3a18c410a43857933763b4de90a18ffd54295",
+    "baselineTree": "94151d6efadea89315181827b5bd8719fb7aa3ee",
+    "baselinePythonGitObject": "16ef9ec35d80f465c0cd634b33ace56d86652c94",
+    "allBaselineOOXMLPartsReproduced": true,
+    "candidateWriterSha256": {
+      "R/pptx.R": "b87ea98c15d76e7170cd987e099397a070b4ac9c90fd2ddcefd0611454430711",
+      "python/diagramengine/pptx.py": "9c4114f25a0632a307b86694353a487f86074c7e0cd652c8c445bb1e8a273739"
+    },
+    "wheelWriterEqualsInstalledBytes": true,
+    "candidateWriterGitObjects": {
+      "R/pptx.R": "65212b204008da02149620125ce11971ed620df6",
+      "python/diagramengine/pptx.py": "7dfb5586f1071ac27e69aa45af788b61feb9792f"
+    },
+    "installedRFunctionsWithExactBodyAndFormals": [
+      ".de_editable_path",
+      ".de_polygon_geometry",
+      ".de_polygon_site",
+      ".de_pptx",
+      ".de_sector_path"
+    ]
+  },
+  "renders": [
+    {
+      "source": "before.pptx",
+      "routes": {
+        "decision": {
+          "hits": 0,
+          "total": 12,
+          "perSample": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "targetArrowShoulders": [
+            false,
+            false
+          ]
+        },
+        "record": {
+          "hits": 1,
+          "total": 12,
+          "perSample": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            true
+          ],
+          "targetArrowShoulders": [
+            false,
+            false
+          ]
+        }
+      },
+      "nativePairs": {
+        "DE edge s:decision": [
+          "DE node s:change",
+          "DE node s:approve"
+        ],
+        "DE edge s:record": [
+          "DE node s:release",
+          "DE node s:audit"
+        ]
+      },
+      "powerpoint": "16.0",
+      "dimensions": [
+        880,
+        405
+      ],
+      "visibleWindows": 0,
+      "renderSha256": "c041d9eee9047ed4f0341057639a42b806a5e4cef5bde585f03970f67cd09c19"
+    },
+    {
+      "source": "python-elbows-4.pptx",
+      "routes": {
+        "decision": {
+          "hits": 12,
+          "total": 12,
+          "perSample": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "targetArrowShoulders": [
+            true,
+            true
+          ]
+        },
+        "record": {
+          "hits": 12,
+          "total": 12,
+          "perSample": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "targetArrowShoulders": [
+            true,
+            true
+          ]
+        }
+      },
+      "nativePairs": {
+        "DE edge s:decision": [
+          "DE node s:change",
+          "DE node s:approve"
+        ],
+        "DE edge s:record": [
+          "DE node s:release",
+          "DE node s:audit"
+        ]
+      },
+      "powerpoint": "16.0",
+      "dimensions": [
+        880,
+        405
+      ],
+      "visibleWindows": 0,
+      "renderSha256": "5f93ce66936dbf691763b80b53b2b5d18c32ba389b849f0b990c485544eeaf8f"
+    },
+    {
+      "source": "r-elbows-4.pptx",
+      "routes": {
+        "decision": {
+          "hits": 12,
+          "total": 12,
+          "perSample": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "targetArrowShoulders": [
+            true,
+            true
+          ]
+        },
+        "record": {
+          "hits": 12,
+          "total": 12,
+          "perSample": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "targetArrowShoulders": [
+            true,
+            true
+          ]
+        }
+      },
+      "nativePairs": {
+        "DE edge s:decision": [
+          "DE node s:change",
+          "DE node s:approve"
+        ],
+        "DE edge s:record": [
+          "DE node s:release",
+          "DE node s:audit"
+        ]
+      },
+      "powerpoint": "16.0",
+      "dimensions": [
+        880,
+        405
+      ],
+      "visibleWindows": 0,
+      "renderSha256": "5f93ce66936dbf691763b80b53b2b5d18c32ba389b849f0b990c485544eeaf8f"
+    }
+  ],
+  "officeEdits": [
+    {
+      "source": "python-elbows-4.pptx",
+      "sourceSha256": "ec80d373c1e664d24eeb412a491a539a3f7469e5f99ffbf1636cccc2fccf29f1",
+      "officeVersion": "16.0",
+      "editMethod": "PowerPoint COM with Presentations.Open WithWindow=false",
+      "text": "DE node s:audit",
+      "movedGroup": "DE group s:review",
+      "connectors": 2,
+      "textEdited": true,
+      "groupMoved": true,
+      "nativeConnectorReattached": "DE edge s:decision",
+      "reconnectedTarget": "DE node s:release",
+      "connectionSitesPreserved": true,
+      "officeRerouteRequested": false,
+      "reconnectedSites": [
+        4,
+        1
+      ],
+      "freshOpenExactEdits": true,
+      "archivalPayloadPreserved": true,
+      "noPresentationWindows": true
+    },
+    {
+      "source": "r-elbows-4.pptx",
+      "sourceSha256": "f796ccb69443aec02d8caa87fba1baf42bd664ef85f8519912bf2b137daa8468",
+      "officeVersion": "16.0",
+      "editMethod": "PowerPoint COM with Presentations.Open WithWindow=false",
+      "text": "DE node s:audit",
+      "movedGroup": "DE group s:review",
+      "connectors": 2,
+      "textEdited": true,
+      "groupMoved": true,
+      "nativeConnectorReattached": "DE edge s:decision",
+      "reconnectedTarget": "DE node s:release",
+      "connectionSitesPreserved": true,
+      "officeRerouteRequested": false,
+      "reconnectedSites": [
+        4,
+        1
+      ],
+      "freshOpenExactEdits": true,
+      "archivalPayloadPreserved": true,
+      "noPresentationWindows": true
+    }
+  ],
+  "freshProcessReopen": [
+    {
+      "presentation": 1,
+      "sourceSha256": "ec80d373c1e664d24eeb412a491a539a3f7469e5f99ffbf1636cccc2fccf29f1",
+      "nativeEditsSurviveIndependentProcess": true,
+      "allConnectorShapesAndSites": true,
+      "archivalPayloadExact": true
+    },
+    {
+      "presentation": 2,
+      "sourceSha256": "f796ccb69443aec02d8caa87fba1baf42bd664ef85f8519912bf2b137daa8468",
+      "nativeEditsSurviveIndependentProcess": true,
+      "allConnectorShapesAndSites": true,
+      "archivalPayloadExact": true
+    }
+  ],
+  "artifactSha256": {
+    "before.pptx": "c0f5fa08a318fd834f8d4bfc60c54ebc3c43e7fcb8c0451dc8b6560cfae59f19",
+    "after.pptx": "ec80d373c1e664d24eeb412a491a539a3f7469e5f99ffbf1636cccc2fccf29f1",
+    "before.png": "c041d9eee9047ed4f0341057639a42b806a5e4cef5bde585f03970f67cd09c19",
+    "after.png": "5f93ce66936dbf691763b80b53b2b5d18c32ba389b849f0b990c485544eeaf8f"
+  }
+}

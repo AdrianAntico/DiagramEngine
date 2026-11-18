@@ -1,5 +1,6 @@
 import {bpmnExternalLabel,clone,defaultSides,edgePath,edgePorts,fail,fitContainers,fitLabels,key,positions,routeContext,schema,sectionOwner,separateCaptions,theme,labelMeasure,translateWaypoints,validate} from './model';
 import {arrangeGraph} from './layout';
+import {routeCrossings,routeOverlaps} from './route-review';
 
 const directions={LR:'RIGHT',RL:'LEFT',TB:'DOWN',BT:'UP'};
 const sides={left:'WEST',right:'EAST',top:'NORTH',bottom:'SOUTH'};
@@ -103,18 +104,51 @@ function slideEdgeGeometry(edge,world,context,layout){
  return edgePath(edge,...edgePorts(edge,from,world.get(key(from.id)),to,world.get(key(to.id)),layout),false,context);
 }
 
-function frameScale(document,frame){
+function measurePlacement(document,frame){
  const world=positions(document),context=routeContext(document),font=theme(document).font;
- let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+ const routes=[];
+ let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity,smallest=Infinity;
  const include=(x,y,width=0,height=0)=>{left=Math.min(left,x-40);top=Math.min(top,y-40);right=Math.max(right,x+width+40);bottom=Math.max(bottom,y+height+40);};
- for(const node of document.nodes){const at=world.get(key(node.id)),g=node.NodeParams;include(at.x,at.y,g.width,g.height);}
- for(const edge of document.edges){
-  const [,x,y,route]=slideEdgeGeometry(edge,world,context,document.LayoutParams);
-  if(route?.collisions!==0)fail('Reflow could not clear every connector from shapes');
-  for(const point of route.points)include(point.x,point.y);
-  if(edge.label){const size=labelMeasure(edge.label,edge.EdgeStyleParams.font_size,edge.EdgeStyleParams.font_family||font);include(x+edge.EdgeParams.label_offset_x-size.width/2,y+edge.EdgeParams.label_offset_y-size.height/2,size.width,size.height);}
+ for(const node of document.nodes){
+  const at=world.get(key(node.id)),g=node.NodeParams;include(at.x,at.y,g.width,g.height);
+  if(node.label||node.NodeContentParams.kind!=='plain')smallest=Math.min(smallest,node.NodeStyleParams.font_size);
+  if(node.ports.some(port=>port.label))smallest=Math.min(smallest,9);
  }
- return Math.min(frame.width/(right-left),frame.height/(bottom-top));
+ for(const edge of document.edges){
+  const [path,x,y,route]=slideEdgeGeometry(edge,world,context,document.LayoutParams);
+  if(route?.collisions!==0)fail('Reflow could not clear every connector from shapes');
+  routes.push({id:edge.id,path});
+  for(const point of route.points)include(point.x,point.y);
+  if(edge.label){const size=labelMeasure(edge.label,edge.EdgeStyleParams.font_size,edge.EdgeStyleParams.font_family||font);include(x+edge.EdgeParams.label_offset_x-size.width/2,y+edge.EdgeParams.label_offset_y-size.height/2,size.width,size.height);smallest=Math.min(smallest,edge.EdgeStyleParams.font_size);}
+ }
+ return {document,routes,scale:Math.min(frame.width/(right-left),frame.height/(bottom-top)),smallest};
+}
+
+function choosePlacement(candidates){
+ candidates.sort((a,b)=>b.scale-a.scale);
+ const largest=candidates[0],labelPx=largest.scale*largest.smallest;
+ // Review similarly legible proposals only. Protect the full integer pixel
+ // level of the smallest label and allow at most half a fitted pixel or 3%.
+ const scaleFloor=Number.isFinite(labelPx)
+  ?Math.max(largest.scale*.97,Math.max(Math.floor(labelPx),labelPx-.5)/largest.smallest)
+  :largest.scale*.97;
+ if(candidates.length===1||candidates[1].scale<scaleFloor)return largest.document;
+ let best=largest,bestCrossings=Infinity,bestOverlaps=Infinity;
+ for(const candidate of candidates){
+  if(candidate!==largest&&candidate.scale<scaleFloor)break;
+  const crossings=routeCrossings(candidate.document,candidate.routes);
+  const overlaps=routeOverlaps(candidate.document,candidate.routes);
+  if(!crossings.complete||crossings.unassessed||!overlaps.complete||overlaps.unassessed){
+   if(candidate===largest)return largest.document;
+   continue;
+  }
+  const count=crossings.pairs.reduce((total,pair)=>total+pair.points.length,0);
+  if(count<=bestCrossings&&overlaps.pairs.length<=bestOverlaps&&(count<bestCrossings||overlaps.pairs.length<bestOverlaps)){
+   best=candidate;bestCrossings=count;bestOverlaps=overlaps.pairs.length;
+   if(!bestCrossings&&!bestOverlaps)break;
+  }
+ }
+ return best.document;
 }
 
 async function reflowForFrame(document,makeSolver,frame){
@@ -148,7 +182,7 @@ async function reflowForFrame(document,makeSolver,frame){
      const proposal=separated.document,font=theme(proposal).font;
      if(proposal.nodes.some(node=>node.NodeParams.shape==='group'&&labelMeasure(node.label,node.NodeStyleParams.font_size,node.NodeStyleParams.font_family||font,node.NodeStyleParams.font_weight,node.NodeParams.width-28).height-6+8>proposal.LayoutParams.header))
       fail('Reflow needs more group-heading space; increase the header or shorten its label');
-     candidates.push({document:proposal,scale:frameScale(proposal,frame)});
+     candidates.push(measurePlacement(proposal,frame));
     }catch(error){errors.push(error.message);}
    }
   }catch(error){
@@ -156,9 +190,8 @@ async function reflowForFrame(document,makeSolver,frame){
    errors.push(error.message);
   }
  }
- candidates.sort((a,b)=>b.scale-a.scale);
  if(!candidates.length)fail('No clear reflow proposal: '+(errors[0]||'adjust the layout spacing'));
- return candidates[0].document;
+ return choosePlacement(candidates);
 }
 
 function arrangeSlideBlocks(document,frame={width:1080,height:608},separateExternal=true){

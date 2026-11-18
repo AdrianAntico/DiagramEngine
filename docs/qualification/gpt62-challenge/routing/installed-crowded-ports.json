@@ -1,0 +1,68 @@
+[
+  {
+    "version": "baseline",
+    "language": "python",
+    "length": 498.203125,
+    "intrusions": [
+      {
+        "object": "verify",
+        "segment": 1
+      },
+      {
+        "object": "verify",
+        "segment": 2
+      },
+      {
+        "object": "archive",
+        "segment": 4
+      },
+      {
+        "object": "archive",
+        "segment": 5
+      }
+    ],
+    "obstacleCount": 4,
+    "path": "M 123,30.390625 L 151,30.390625 L 151,144.4921875 L 389,144.4921875 L 389,234.59375 L 417,234.59375"
+  },
+  {
+    "version": "baseline",
+    "language": "r",
+    "length": 498.203125,
+    "intrusions": [
+      {
+        "object": "verify",
+        "segment": 1
+      },
+      {
+        "object": "verify",
+        "segment": 2
+      },
+      {
+        "object": "archive",
+        "segment": 4
+      },
+      {
+        "object": "archive",
+        "segment": 5
+      }
+    ],
+    "obstacleCount": 4,
+    "path": "M 123,30.390625 L 151,30.390625 L 151,144.4921875 L 389,144.4921875 L 389,234.59375 L 417,234.59375"
+  },
+  {
+    "version": "candidate",
+    "language": "python",
+    "length": 498.203125,
+    "intrusions": [],
+    "obstacleCount": 0,
+    "path": "M 123,30.390625 L 132,30.390625 L 132,144.4921875 L 408,144.4921875 L 408,234.59375 L 417,234.59375"
+  },
+  {
+    "version": "candidate",
+    "language": "r",
+    "length": 498.203125,
+    "intrusions": [],
+    "obstacleCount": 0,
+    "path": "M 123,30.390625 L 132,30.390625 L 132,144.4921875 L 408,144.4921875 L 408,234.59375 L 417,234.59375"
+  }
+]

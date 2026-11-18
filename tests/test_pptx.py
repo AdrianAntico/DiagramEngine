@@ -109,7 +109,11 @@ class PowerPoint(unittest.TestCase):
    with self.assertRaisesRegex(ValueError,'inline PNG/JPEG'):Export(Diagram([Node('a',NodeParams=NodeParams(shape='image'),ImageParams=ImageParams(src='https://example.com/image.png'))]),Path(t)/'x.pptx')
  def test_extreme_canvas_refused(self):
   with tempfile.TemporaryDirectory() as t:
-   with self.assertRaisesRegex(ValueError,'56 inches'):Export(Diagram([Node('a',NodeParams=NodeParams(x=6000,y=0))]),Path(t)/'x.pptx')
+   distant=Node('a',NodeParams=NodeParams(x=6000,y=0))
+   # Only the occupied span counts toward the native slide-size limit.
+   Export(Diagram([distant]),Path(t)/'translated.pptx')
+   with self.assertRaisesRegex(ValueError,'56 inches'):
+    Export(Diagram([Node('origin', NodeParams=NodeParams(x=0,y=0)), distant]),Path(t)/'x.pptx')
  def test_export_does_not_require_presentation_runtime(self):
   with tempfile.TemporaryDirectory() as t:
    f=Path(t)/'empty.pptx';self.assertEqual(Export(Diagram(id='empty'),f),str(f));self.assertTrue(f.exists())

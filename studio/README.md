@@ -42,6 +42,11 @@ proportions, Split and Compare sizes, and open Properties sections in your
 profile. Switching dock panels keeps the viewport, selection, and applicable
 Properties draft. See the [professional workspace checks](PROFESSIONAL-WORKSPACE.md).
 
+Use **Edit properties** next to a Find result to select that object and focus its
+label without moving the canvas. **Ctrl+Enter** (or **Cmd+Enter**) does the same
+from a focused result or a search with one match. Use ordinary **Enter** when
+you want to select and frame the object on the canvas.
+
 Select a source and use [Add connected shape](CONNECTED-AUTHORING.md) to place
 and wire a new shape with one undoable edit. Use [Preview slide layout](SLIDE-LAYOUT.md) to compare publication-scale readability before reflowing a wide diagram. In the Diagram workspace, press F6 or Shift+F6 to move between the panel tabs, diagram tools, canvas, and open panel. Use **Commands** (Ctrl+Shift+P) to find an available project, diagram, or selection action. Type part of its name, then use the arrow keys and Enter. Tab reaches individual controls, and the arrow keys switch authoring panels. Within the Diagram workspace, Ctrl+F focuses Find. In Find, Down Arrow moves to the first available result, Enter selects a single match, and Escape returns to the canvas. On the canvas, F2 edits the label of the selected node or connector. In Find, use `number 1` or `string 1` for exact typed identities. Prefix with `node` or `edge` to distinguish object kinds. Ctrl+Alt+P opens Properties, and Ctrl+Enter applies staged single-object or diagram properties. Adding a port focuses its identity field. See [Refine connector routes](ROUTE-EDITING.md) for pointer and keyboard waypoint editing.
 

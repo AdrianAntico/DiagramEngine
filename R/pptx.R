@@ -185,7 +185,7 @@
   g <- e$EdgeParams
   if(g$routing=='curve'||!length(g$waypoints))return(NULL)
   a <- endpoint(e,'source');b <- endpoint(e,'target');axis <- if(a[3] %in% c(0,2))2L else 1L
-  if(axis!=(if(b[3] %in% c(0,2))2L else 1L)||min(abs(a[1:2]-b[1:2]))<.01)return(NULL)
+  if(min(abs(a[1:2]-b[1:2]))<.01)return(NULL)
   distance <- function(p,q)sqrt(sum((p-q)^2))
   stub <- function(at,pin){
    direction <- list(c(0,-1),c(-1,0),c(0,1),c(1,0))[[at[3]+1]]
@@ -214,7 +214,9 @@
    corners[[n+1L]] <- p
   }
   n <- length(corners)
-  if(!n %in% c(4L,6L))return(NULL)
+  legs <- n-1L
+  target_axis <- if(b[3] %in% c(0,2))2L else 1L
+  if(legs<2L||legs>5L||(if(legs%%2L)axis else 3L-axis)!=target_axis)return(NULL)
   lengths <- numeric(n-1L)
   for(i in seq_len(n-1L)){
    j <- if(i%%2L)axis else 3L-axis
@@ -222,13 +224,13 @@
    lengths[i] <- distance(corners[[i]],corners[[i+1L]])
   }
   adj <- function(p,i)(p[i]-a[i])/(b[i]-a[i])*100000
-  values <- adj(corners[[2L]],axis)
-  if(n==6L)values <- c(values,adj(corners[[3L]],3L-axis),adj(corners[[4L]],axis))
+  # Office derives the final elbow from the two endpoints.
+  values <- vapply(seq_len(legs-2L),function(i)adj(corners[[i+1L]],if(i%%2L)axis else 3L-axis),numeric(1))
   if(any(abs(values)>2147483647))return(NULL)
   half <- sum(lengths)/2;i <- which(cumsum(lengths)>=half)[1]
   p <- corners[[i]];q <- corners[[i+1L]]
   center <- p+(q-p)*(half-sum(lengths[seq_len(i-1L)]))/lengths[i]
-  list(preset=if(n==4L)'bentConnector3' else 'bentConnector5',values=values,points=corners,center=center)
+  list(preset=paste0('bentConnector',legs),values=values,points=corners,center=center)
  }
  authored <- Filter(function(e)length(e$EdgeParams$waypoints)>0L,d$edges)
  manual <- setNames(lapply(authored,manual_preset),vapply(authored,function(e).de_key(e$id),character(1)))
@@ -271,9 +273,8 @@
   arrow <- c(triangle='triangle',arrow='arrow',circle='oval',none='none')[[g$arrowhead]];size <- if(g$arrow_size<7)'sm' else if(g$arrow_size>10)'lg' else 'med'
   markers <- paste0('<a:headEnd type="',if(g$direction=='bidirectional')arrow else 'none','" w="',size,'" len="',size,'"/><a:tailEnd type="',if(g$direction!='undirected')arrow else 'none','" w="',size,'" len="',size,'"/>')
   extra <- paste0(if(b[1]<a[1])' flipH="1"' else '',if(b[2]<a[2])' flipV="1"' else '')
-  # Presets leave along local +x. rot 90 maps that onto a vertical port, and flipH
-  # stays on when the target is not above the source so the path starts on the source.
-  transform <- if(a[3] %in% c(0,2)&&(!is.null(route)||g$routing!='straight'))xfrm(x+(dx-dy)/2,y+(dy-dx)/2,dy,dx,paste0(' rot="5400000"',if(b[2]>=a[2])' flipH="1"' else '',if(b[1]<a[1])' flipV="1"' else '')) else xfrm(x,y,dx,dy,extra)
+  # Clockwise rotation takes local +x down the slide and local +y left.
+  transform <- if(a[3] %in% c(0,2)&&(!is.null(route)||g$routing!='straight'))xfrm(x+(dx-dy)/2,y+(dy-dx)/2,dy,dx,paste0(' rot="5400000"',if(b[2]<a[2])' flipH="1"' else '',if(b[1]>=a[1])' flipV="1"' else '')) else xfrm(x,y,dx,dy,extra)
   preset <- c(straight='line',orthogonal='bentConnector3',curve='curvedConnector3')[[g$routing]];adjust <- '<a:avLst/>'
   # Backward ports face away from the other shape. Negative adjustments on both ends
   # keep the stroke outside the nodes. Curves need those legs too.
@@ -285,7 +286,7 @@
   }
   if(!is.null(route)){
    preset <- route$preset
-   adjust <- paste0('<a:avLst>',paste0('<a:gd name="adj',seq_along(route$values),'" fmla="val ',sprintf('%.0f',round(route$values)),'"/>',collapse=''),'</a:avLst>')
+   adjust <- if(length(route$values))paste0('<a:avLst>',paste0('<a:gd name="adj',seq_along(route$values),'" fmla="val ',sprintf('%.0f',round(route$values)),'"/>',collapse=''),'</a:avLst>') else '<a:avLst/>'
   }
   props <- paste0(transform,'<a:prstGeom prst="',preset,'">',adjust,'</a:prstGeom><a:ln w="',emu(s$width),'">',stroke(first(s$color,theme$accent),s$stroke_end,s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$dash]],'"/>',markers,'</a:ln>',effects(s))
   result <- paste0('<p:cxnSp>',cnv,'<p:spPr>',props,'</p:spPr></p:cxnSp>')

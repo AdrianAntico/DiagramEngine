@@ -1,0 +1,334 @@
+{
+  "protocol": "Freeze before observing candidate output. Identical leaf identifiers, containment, labels, directed relationships, dimensions, explicit line breaks and native type sizes. Automatic geometry allowed. Three named cases always reported, including refusals. Use 1080x608 contain fit. Report nonincident transverse route intersections, fitted minimum text size, caption overlap and node intrusions separately. External software: offline Graphviz dot orthogonal clustered layout. No timing or editor superiority inferred.",
+  "cases": [
+    {
+      "id": "assay-release",
+      "title": "Release a laboratory assay",
+      "groups": [
+        [
+          "lab",
+          "Reference laboratory",
+          null
+        ],
+        [
+          "qa",
+          "Quality review",
+          "lab"
+        ]
+      ],
+      "nodes": [
+        [
+          "receive",
+          "Receive specimen",
+          "lab"
+        ],
+        [
+          "extract",
+          "Extract sample",
+          "lab"
+        ],
+        [
+          "blank",
+          "Review control blank",
+          "qa"
+        ],
+        [
+          "cal",
+          "Verify calibration",
+          "qa"
+        ],
+        [
+          "release",
+          "Authorize results",
+          "qa"
+        ],
+        [
+          "amend",
+          "Issue amendment",
+          null
+        ],
+        [
+          "clinician",
+          "Notify clinician",
+          null
+        ]
+      ],
+      "edges": [
+        [
+          "receive",
+          "extract",
+          "accepted"
+        ],
+        [
+          "extract",
+          "blank",
+          "batch control"
+        ],
+        [
+          "extract",
+          "cal",
+          "standards"
+        ],
+        [
+          "blank",
+          "release",
+          "pass"
+        ],
+        [
+          "cal",
+          "release",
+          "in range"
+        ],
+        [
+          "release",
+          "clinician",
+          "signed report"
+        ],
+        [
+          "release",
+          "amend",
+          "exception"
+        ],
+        [
+          "amend",
+          "clinician",
+          "corrected report"
+        ]
+      ]
+    },
+    {
+      "id": "settlement",
+      "title": "Settle a disputed shipment",
+      "groups": [
+        [
+          "ops",
+          "Fulfillment",
+          null
+        ],
+        [
+          "risk",
+          "Finance controls",
+          null
+        ]
+      ],
+      "nodes": [
+        [
+          "order",
+          "Record delivery",
+          "ops"
+        ],
+        [
+          "photos",
+          "Check damage photos",
+          "ops"
+        ],
+        [
+          "carrier",
+          "Verify carrier scan",
+          "ops"
+        ],
+        [
+          "evidence",
+          "Compile evidence",
+          "ops"
+        ],
+        [
+          "policy",
+          "Review coverage",
+          "risk"
+        ],
+        [
+          "ledger",
+          "Check prior credits",
+          "risk"
+        ],
+        [
+          "decide",
+          "Decide liability",
+          "risk"
+        ],
+        [
+          "payment",
+          "Issue adjustment",
+          null
+        ]
+      ],
+      "edges": [
+        [
+          "order",
+          "photos",
+          ""
+        ],
+        [
+          "order",
+          "carrier",
+          ""
+        ],
+        [
+          "photos",
+          "evidence",
+          ""
+        ],
+        [
+          "carrier",
+          "evidence",
+          ""
+        ],
+        [
+          "carrier",
+          "policy",
+          "coverage class"
+        ],
+        [
+          "order",
+          "ledger",
+          "original charge"
+        ],
+        [
+          "photos",
+          "decide",
+          "photo record"
+        ],
+        [
+          "policy",
+          "decide",
+          "terms"
+        ],
+        [
+          "ledger",
+          "decide",
+          "balance"
+        ],
+        [
+          "evidence",
+          "payment",
+          "case file"
+        ],
+        [
+          "decide",
+          "payment",
+          "authorized"
+        ]
+      ]
+    },
+    {
+      "id": "fleet-dispatch",
+      "title": "Coordinate fleet dispatch",
+      "groups": [],
+      "nodes": [
+        [
+          "request",
+          "Log service request",
+          null
+        ],
+        [
+          "weather",
+          "Forecast conditions",
+          null
+        ],
+        [
+          "crew",
+          "Confirm crew window",
+          null
+        ],
+        [
+          "spares",
+          "Locate spare parts",
+          null
+        ],
+        [
+          "risk",
+          "Evaluate site risk",
+          null
+        ],
+        [
+          "access",
+          "Confirm site access",
+          null
+        ],
+        [
+          "schedule",
+          "Reserve work window",
+          null
+        ],
+        [
+          "assign",
+          "Dispatch field crew",
+          null
+        ],
+        [
+          "hold",
+          "Queue for reschedule",
+          null
+        ],
+        [
+          "close",
+          "Publish field report",
+          null
+        ]
+      ],
+      "edges": [
+        [
+          "request",
+          "weather",
+          ""
+        ],
+        [
+          "request",
+          "crew",
+          ""
+        ],
+        [
+          "request",
+          "spares",
+          ""
+        ],
+        [
+          "weather",
+          "risk",
+          "hazard forecast"
+        ],
+        [
+          "crew",
+          "access",
+          ""
+        ],
+        [
+          "spares",
+          "schedule",
+          "inventory"
+        ],
+        [
+          "risk",
+          "schedule",
+          ""
+        ],
+        [
+          "access",
+          "schedule",
+          ""
+        ],
+        [
+          "risk",
+          "hold",
+          "unsafe"
+        ],
+        [
+          "schedule",
+          "assign",
+          ""
+        ],
+        [
+          "assign",
+          "close",
+          "receipt"
+        ],
+        [
+          "hold",
+          "close",
+          "deferred"
+        ]
+      ]
+    }
+  ]
+}
