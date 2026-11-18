@@ -110,3 +110,27 @@ Unmodified Chrome captures of the installed native editor with first-party Studi
 </details>
 
 The first corpus driver tried to render SVG inside Node without a browser canvas and failed; rendering was moved to actual Chrome rather than emulated. The first Chrome driver looked for the host-only Commands palette in a native editor embed; it now invokes the real Align & layers action. Both failed logs are retained. An initial R `identical` assertion compared numeric constructor IDs with integer JSON-decoded IDs; zero-tolerance native field comparison plus exact persisted R/Python records verifies the intended numeric identity semantics.
+
+
+## Captions and unrelated connector corridors
+
+A follow-on rendered inspection reproduced connector strokes passing behind captions that were already clear of shapes and other captions. Caption diagnostics and the existing explicit separation action now include conservative native orthogonal-route corridors. A caption's own connection is excluded. Rounded bends retain a conservative corridor; curves and self-loops are not approximated. Review names the unrelated connector so the finding is actionable.
+
+The route scan is bounded to 500 eligible routes and 10,000 segments; caption review retains its 500-caption/100,000-check limits and reports incomplete work. Extremely broad obstacles use a separate candidate list rather than allocating arbitrarily many spatial tiles. These bounds are not a large-graph performance claim. Explicit separation reports when its orthogonal-route scan is incomplete.
+
+Three matched installed Chrome examples retain the same frozen diagrams and camera throughout each edit. Sampled actual SVG centerlines cross 1, 4 and 6 unrelated caption interiors respectively at baseline, both before and after separation. The current action reduces all three to zero while preserving every native field except caption offsets and retaining the mounted React Flow instance. These rendered centerline checks use one-screen-pixel sampling with a one-pixel interior margin; they do not certify all stroke effects, curves or arbitrary scales. Actual packaged Electron additionally verifies named diagnosis, stale refusal, one targeted offset edit, project Undo/Redo and Save/Open. Four edited documents reconstruct through installed R/Python source and exact persisted values, including signed zero, binary64 and typed identities. The installed native suites pass 27 Python tests and 31 R assertions.
+
+The fourteen prior frame proposals contained 114 native caption/route intersections. New proposals from the same seven input diagrams clear those intersections and retain all non-authorized fields. Their layouts can differ, so this model-corpus result is separate from the matched offsets-only Chrome comparison. An initial attempt rejected five proposals when compact packing failed under the stricter corridor checks. Reflow now also considers the existing solver's arrangement, without relaxing any clearance test; all fourteen produce verified proposals. Original failures remain preserved.
+
+<details>
+<summary>Actual matched nested diagram after baseline and current separation</summary>
+
+![Baseline caption separation leaves unrelated connectors through text](../images/core-quality/corridors-before.png)
+
+![Current separation clears unrelated connector corridors](../images/core-quality/corridors-after.png)
+
+Unmodified Chrome captures of installed native authoring with first-party Studio styling, at the same viewport. The action changes caption offsets, preserving authored shape and connector geometry. Remaining edge-edge crossings and overall diagram composition require separate judgment.
+
+</details>
+
+Focused source tests protect own-route exclusion, numeric/string edge identities, individual-caption targeting, idempotence, source isolation and work-limit behavior. The initial browser path lookup assumed JSON-form IDs; it was corrected against the actual typed native DOM keys before collecting any crossing measurements. The first packaged driver used visible button text instead of its descriptive accessible name; the corrected role/name lookup exercises the real control. Failed logs remain retained. Dependencies are reused on Windows/R 4.5.2; independent usability and fresh-machine acceptance remain outstanding.

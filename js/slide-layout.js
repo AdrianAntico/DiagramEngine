@@ -115,14 +115,23 @@ async function reflowForFrame(document,makeSolver,frame){
    const owner=sectionOwner(new Map(draft.nodes.map(node=>[node.id,node])),roots.map(node=>node.id));
    draft={...draft,edges:draft.edges.map(edge=>owner(edge.source)===owner(edge.target)?edge:
     {...edge,EdgeParams:{...edge.EdgeParams,waypoints:[],label_offset_x:0,label_offset_y:0}})};
-   if(roots.length>1)draft=arrangeSlideBlocks(draft,frame);
-   const separated=separateCaptions(draft);
-   if(separated.remaining)fail('Reflow could not clear every caption');
-   draft=separated.document;
-   const font=theme(draft).font;
-   if(draft.nodes.some(node=>node.NodeParams.shape==='group'&&labelMeasure(node.label,node.NodeStyleParams.font_size,node.NodeStyleParams.font_family||font,node.NodeStyleParams.font_weight,node.NodeParams.width-28).height-6+8>draft.LayoutParams.header))
-    fail('Reflow needs more group-heading space; increase the header or shorten its label');
-   candidates.push({document:draft,scale:frameScale(draft,frame)});
+   // Compare the solver's arrangement as well as optional track packing.
+   // A blocked compact track must not discard an otherwise clear layout.
+   const placements=[draft];
+   if(roots.length>1){
+    try{placements.unshift(arrangeSlideBlocks(draft,frame));}
+    catch(error){errors.push(error.message);}
+   }
+   for(const placement of placements){
+    try{
+     const separated=separateCaptions(placement);
+     if(separated.remaining)fail('Reflow could not clear every caption');
+     const proposal=separated.document,font=theme(proposal).font;
+     if(proposal.nodes.some(node=>node.NodeParams.shape==='group'&&labelMeasure(node.label,node.NodeStyleParams.font_size,node.NodeStyleParams.font_family||font,node.NodeStyleParams.font_weight,node.NodeParams.width-28).height-6+8>proposal.LayoutParams.header))
+      fail('Reflow needs more group-heading space; increase the header or shorten its label');
+     candidates.push({document:proposal,scale:frameScale(proposal,frame)});
+    }catch(error){errors.push(error.message);}
+   }
   }catch(error){
    if(/cancelled/i.test(error.message))throw error;
    errors.push(error.message);

@@ -1,4 +1,4 @@
-import {key,positions,theme,edgePath,edgePorts,routeContext,labelMeasure} from './model';
+import {key,positions,theme,edgePath,edgePorts,routeContext,labelMeasure,captionRouteObstacles} from './model';
 
 // The native route anchor and measured CSS footprint are shared with caption separation.
 export function captionGeometry(document,footprints=null,limit=Infinity){
@@ -20,18 +20,19 @@ export function captionGeometry(document,footprints=null,limit=Infinity){
 
 export function captionReview(document,{footprints=null,limit=500,workLimit=100000}={}){
  const {captions,count,world}=captionGeometry(document,footprints,limit);
+ const routes=captions.length?captionRouteObstacles(document,{world}):{boxes:[],assessed:0,count:0,complete:true};
  const obstacles=document.nodes.map(node=>{
   const p=node.NodeParams,at=world.get(key(node.id));
   return {id:node.id,x:at.x,y:at.y,width:p.width,height:p.shape==='group'?Math.min(p.height,document.LayoutParams.header):p.height};
  }).sort((a,b)=>a.x-b.x);
  const issues=new Map(),entry=id=>{
   const token=key(id);
-  if(!issues.has(token))issues.set(token,{id,nodes:[],captions:[]});
+  if(!issues.has(token))issues.set(token,{id,nodes:[],captions:[],connections:[]});
   return issues.get(token);
  };
  const overlap=(a,b)=>a.x<b.x+b.width&&a.x+a.width>b.x&&a.y<b.y+b.height&&a.y+a.height>b.y;
  let checks=0;
- const finish=complete=>({count,assessed:captions.length,complete:complete&&captions.length===count,checks,problems:[...issues.values()]});
+ const finish=complete=>({count,assessed:captions.length,complete:complete&&captions.length===count&&routes.complete,checks,routesAssessed:routes.assessed,routesCount:routes.count,problems:[...issues.values()]});
  for(let i=0;i<captions.length;i++){
   const caption=captions[i];
   for(const obstacle of obstacles){
@@ -45,6 +46,12 @@ export function captionReview(document,{footprints=null,limit=500,workLimit=1000
    if(overlap(caption,other)){
     entry(caption.id).captions.push(other.id);entry(other.id).captions.push(caption.id);
    }
+  }
+  const hit=new Set();
+  for(const obstacle of routes.boxes){
+   if(obstacle.owner===key(caption.id)||hit.has(obstacle.owner))continue;
+   if(++checks>workLimit)return finish(false);
+   if(overlap(caption,obstacle)){entry(caption.id).connections.push(obstacle.id);hit.add(obstacle.owner);}
   }
  }
  return finish(true);

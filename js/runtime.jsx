@@ -779,15 +779,16 @@ function CaptionProblems({report,state,layers,reveal,separate}){
  const pages=Math.max(1,Math.ceil(review.problems.length/25)),current=Math.min(page,pages-1);
  return <section aria-label="Caption placement review">
   <h4>Caption placement</h4>
-  <p>{review.problems.length} captions intersect shapes, group headings or other captions. {review.assessed} of {review.count} captions assessed.</p>
+  <p>{review.problems.length} captions intersect shapes, group headings, other captions or unrelated connector corridors. {review.assessed} of {review.count} captions assessed.</p>
   {!review.complete&&<p role="status">Caption review reached its work limit. Additional conflicts may remain.</p>}
-  <p>Uses mounted caption measurements where available. It does not assess line crossings through text or publication readability.</p>
+  <p>Uses mounted caption measurements where available and conservative orthogonal-route corridors ({review.routesAssessed} of {review.routesCount} routes). Own connectors, curves and self-loops are excluded. Publication readability is not assessed.</p>
   <ol start={current*25+1}>{review.problems.slice(current*25,(current+1)*25).map(problem=>{
    const edge=edges.get(key(problem.id)),available=layers?.edges.get(key(edge.id))?.editable!==false;
    return <li key={key(edge.id)}>
     <button data-caption-focus disabled={stale||!available} onClick={event=>reveal('edge',edge.id,event.currentTarget)}>{connectionDisplayLabel(edge,nodes)}</button>
     {problem.nodes.length>0&&<small>Intersects {problem.nodes.map(id=>nodes.get(key(id)).label||String(id)).join('; ')}</small>}
     {problem.captions.length>0&&<small>Overlaps {problem.captions.map(id=>connectionDisplayLabel(edges.get(key(id)),nodes)).join('; ')}</small>}
+    {problem.connections.length>0&&<small>Crossed by {problem.connections.map(id=>connectionDisplayLabel(edges.get(key(id)),nodes)).join('; ')}</small>}
     {!available&&<small>Show and unlock its layer to inspect this caption.</small>}
     <button aria-label={'Separate caption for '+connectionDisplayLabel(edge,nodes)} disabled={stale||!available||state.mode!=='author'||!state.doc.EditorParams.editable} onClick={()=>separate(edge.id)}>Separate this caption</button>
    </li>;
@@ -2114,8 +2115,8 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   const footprints=measuredCaptions();
   const result=separateCaptions(store.get(),ids,{footprints});
   const applied=store.commit(result.document,'separate captions');
-  store.say('Separated '+result.moved+' captions; '+result.remaining+' unresolved - explicit geometry edit');
-  return{...applied,moved:result.moved,remaining:result.remaining};
+  store.say('Separated '+result.moved+' captions; '+result.remaining+' unresolved - explicit geometry edit'+(result.routeReviewComplete?'':'; orthogonal route review limited, additional conflicts may remain'));
+  return{...applied,moved:result.moved,remaining:result.remaining,routeReviewComplete:result.routeReviewComplete};
  };
 
  const eventHandlers=useRef(null);

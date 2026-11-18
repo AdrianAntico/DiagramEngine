@@ -585,23 +585,48 @@ export function editSelection(d,ids,kind,patch){
  for(const item of next[kind+'s'])if(set.has(key(item.id))){count++;for(const [name,fields]of Object.entries(patch))Object.assign(item[name],clone(fields));}
  if(count!==set.size)fail('Unknown selection identity');return validate(next);
 }
+// Conservative straight segments of native orthogonal routes. Rounded bends
+// retain their corridor; curves/self-loops are intentionally not approximated.
+export function captionRouteObstacles(d,{world=positions(d),index=null,context=null,limit=500,segmentLimit=10000}={}){
+ index??=new Map(d.nodes.map(node=>[key(node.id),node]));
+ const eligible=d.edges.filter(edge=>edge.EdgeParams.routing==='orthogonal'&&!same(edge.source,edge.target));
+ const boxes=[];let assessed=0;
+ if(eligible.length)context??=routeContext(d);
+ for(const edge of eligible.slice(0,limit)){
+  const source=index.get(key(edge.source)),target=index.get(key(edge.target));
+  const route=edgePath(edge,...edgePorts(edge,source,world.get(key(source.id)),target,world.get(key(target.id)),d.LayoutParams),false,context)[3];
+  if(!route?.points)continue;
+  if(boxes.length+route.points.length-1>segmentLimit)break;
+  const pad=Math.max(1,edge.EdgeStyleParams.width/2)+2;
+  for(let i=1;i<route.points.length;i++){
+   const a=route.points[i-1],b=route.points[i];
+   if(a.x!==b.x&&a.y!==b.y)continue;
+   boxes.push({owner:key(edge.id),id:edge.id,x:Math.min(a.x,b.x)-pad,y:Math.min(a.y,b.y)-pad,width:Math.abs(a.x-b.x)+2*pad,height:Math.abs(a.y-b.y)+2*pad});
+  }
+  assessed++;
+ }
+ return {boxes,assessed,count:eligible.length,complete:assessed===eligible.length};
+}
 export function separateCaptions(d,ids=null,{footprints=null,automatic=false}={}){
  if(ids!==null&&(!Array.isArray(ids)||!ids.length||new Set(ids.map(key)).size!==ids.length||ids.some(id=>!d.edges.some(e=>same(e.id,id)))))fail('Choose distinct connection identities');
- const next=clone(d),selected=ids===null?null:new Set(ids.map(key)),world=positions(next),index=new Map(next.nodes.map(n=>[key(n.id),n])),t=theme(next),gap=automatic?4:8,buckets=new Map();
- const cells=b=>{const out=[];for(let x=Math.floor((b.x-8)/128);x<=Math.floor((b.x+b.width+8)/128);x++)for(let y=Math.floor((b.y-8)/128);y<=Math.floor((b.y+b.height+8)/128);y++)out.push(x+':'+y);return out;},add=b=>{for(const k of cells(b)){if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(b);}};
+ const next=clone(d),selected=ids===null?null:new Set(ids.map(key)),world=positions(next),index=new Map(next.nodes.map(n=>[key(n.id),n])),t=theme(next),gap=automatic?4:8,buckets=new Map(),broad=[];
+ const cells=b=>{const out=[],left=Math.floor((b.x-8)/128),right=Math.floor((b.x+b.width+8)/128),top=Math.floor((b.y-8)/128),bottom=Math.floor((b.y+b.height+8)/128);if((right-left+1)*(bottom-top+1)>4096)return null;for(let x=left;x<=right;x++)for(let y=top;y<=bottom;y++)out.push(x+':'+y);return out;},add=b=>{const tiles=cells(b);if(!tiles){broad.push(b);return;}for(const k of tiles){if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(b);}};
  for(const n of next.nodes){const g=n.NodeParams,at=world.get(key(n.id));add({x:at.x,y:at.y,width:g.width,height:g.shape==='group'?Math.min(g.height,next.LayoutParams.header):g.height});}
  const routing=next.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(next):null;const geometry=e=>{const from=index.get(key(e.source)),to=index.get(key(e.target)),[,x,y]=edgePath(e,...edgePorts(e,from,world.get(key(from.id)),to,world.get(key(to.id)),next.LayoutParams),same(from.id,to.id),routing),m=footprints?.get(key(e.id))??(automatic?estimateLabelSize(e.label,e.EdgeStyleParams.font_size):labelMeasure(e.label,e.EdgeStyleParams.font_size,e.EdgeStyleParams.font_family||t.font));return{x,y,...m};};
- const box=(g,x,y)=>({x:x-g.width/2,y:y-g.height/2,width:g.width,height:g.height}),nearby=b=>[...new Set(cells(b).flatMap(k=>buckets.get(k)||[]))],hits=b=>nearby(b).some(o=>b.x<o.x+o.width+gap&&b.x+b.width+gap>o.x&&b.y<o.y+o.height+gap&&b.y+b.height+gap>o.y);
+ const routeObstacles=next.edges.some(e=>e.label&&(!selected||selected.has(key(e.id))))?captionRouteObstacles(next,{world,index,context:routing}):{boxes:[],complete:true};
+ for(const obstacle of routeObstacles.boxes)add(obstacle);
+ const box=(g,x,y)=>({x:x-g.width/2,y:y-g.height/2,width:g.width,height:g.height}),nearby=(b,owner)=>{const tiles=cells(b);return [...new Set([...broad,...(tiles?tiles.flatMap(k=>buckets.get(k)||[]):[...buckets.values()].flat())])].filter(o=>o.owner!==owner);},hits=(b,owner)=>nearby(b,owner).some(o=>b.x<o.x+o.width+gap&&b.x+b.width+gap>o.x&&b.y<o.y+o.height+gap&&b.y+b.height+gap>o.y);
  for(const e of next.edges)if(e.label&&selected&&!selected.has(key(e.id))){const g=geometry(e);add(box(g,g.x+e.EdgeParams.label_offset_x,g.y+e.EdgeParams.label_offset_y));}
  const region=e=>{const ancestors=new Set();let n=index.get(key(e.source));while(n.NodeParams.parent!==null){ancestors.add(key(n.NodeParams.parent));n=index.get(key(n.NodeParams.parent));}n=index.get(key(e.target));while(n.NodeParams.parent!==null){n=index.get(key(n.NodeParams.parent));if(ancestors.has(key(n.id))){const a=world.get(key(n.id)),g=n.NodeParams,ends=[index.get(key(e.source)),index.get(key(e.target))];if(ends.every(v=>{const p=world.get(key(v.id));return p.x>=a.x&&p.x+v.NodeParams.width<=a.x+g.width&&p.y>=a.y&&p.y+v.NodeParams.height<=a.y+g.height;}))return {left:a.x+gap,right:a.x+g.width-gap,top:a.y+next.LayoutParams.header+gap,bottom:a.y+g.height-gap};return null;}}return null;};
  const scene={left:Infinity,top:Infinity,right:-Infinity,bottom:-Infinity};
  for(const node of next.nodes){const at=world.get(key(node.id)),p=node.NodeParams;scene.left=Math.min(scene.left,at.x);scene.top=Math.min(scene.top,at.y);scene.right=Math.max(scene.right,at.x+p.width);scene.bottom=Math.max(scene.bottom,at.y+p.height);}
  let moved=0,remaining=0;
  for(const e of next.edges){if(!e.label||(selected&&!selected.has(key(e.id))))continue;const g=geometry(e),x=g.x+e.EdgeParams.label_offset_x,y=g.y+e.EdgeParams.label_offset_y;let chosen=box(g,x,y);const bounds=region(e),fits=b=>!bounds||(b.x>=bounds.left&&b.x+b.width<=bounds.right&&b.y>=bounds.top&&b.y+b.height<=bounds.bottom);
-  if(hits(chosen)){
+  const owner=key(e.id);
+  if(hits(chosen,owner)){
    const place=(ox,oy)=>{
     const candidate=box(g,x+ox,y+oy);
-    if(!fits(candidate)||hits(candidate))return false;
+    if(!fits(candidate)||hits(candidate,owner))return false;
     e.EdgeParams.label_offset_x+=ox;e.EdgeParams.label_offset_y+=oy;
     chosen=candidate;moved++;
     return true;
@@ -613,13 +638,13 @@ export function separateCaptions(d,ids=null,{footprints=null,automatic=false}={}
     const radius=Math.max(g.width/2,g.height+2*gap);
     const left=Math.max(bounds?.left??-Infinity,chosen.x-radius),top=Math.max(bounds?.top??-Infinity,chosen.y-radius);
     const right=Math.min(bounds?.right??Infinity,chosen.x+g.width+radius),bottom=Math.min(bounds?.bottom??Infinity,chosen.y+g.height+radius);
-    const at=clearBoxPosition(chosen,nearby({x:left,y:top,width:right-left,height:bottom-top}),{left,top,right,bottom,gap});
+    const at=clearBoxPosition(chosen,nearby({x:left,y:top,width:right-left,height:bottom-top},owner),{left,top,right,bottom,gap});
     found=at?place(at.x-chosen.x,at.y-chosen.y):false;
    }else{
     // Try the nearest obstacle boundaries first. Coarse rings can jump a
     // caption an entire label width when only a few pixels would clear it.
     const radius=Math.max(200,g.width*2,g.height*3);
-    const obstacles=nearby({x:chosen.x-radius,y:chosen.y-radius,width:g.width+2*radius,height:g.height+2*radius})
+    const obstacles=nearby({x:chosen.x-radius,y:chosen.y-radius,width:g.width+2*radius,height:g.height+2*radius},owner)
      .sort((a,b)=>Math.hypot(a.x-chosen.x,a.y-chosen.y)-Math.hypot(b.x-chosen.x,b.y-chosen.y)).slice(0,32);
     const xs=[chosen.x,...obstacles.flatMap(o=>[o.x-g.width-gap,o.x+o.width+gap])];
     const ys=[chosen.y,...obstacles.flatMap(o=>[o.y-g.height-gap,o.y+o.height+gap])];
@@ -643,7 +668,7 @@ export function separateCaptions(d,ids=null,{footprints=null,automatic=false}={}
   }
   add(chosen);
  }
- return{document:validate(next),moved,remaining};
+ return{document:validate(next),moved,remaining,routeReviewComplete:routeObstacles.complete};
 }
 export const defaultSides=direction=>({LR:['right','left'],RL:['left','right'],TB:['bottom','top'],BT:['top','bottom']}[direction]);
 export function theme(d){const p=d.ThemeParams,ink=p.mode==='ink',preset=schema.visualThemes[p.mode]||{};return {accent:p.accent||preset.accent||(ink?'#67d9dc':'#087f8c'),background:p.background||preset.background||(ink?'#10212c':'#f4f7fb'),foreground:p.foreground||preset.foreground||(ink?'#e8f1f7':'#203448'),muted:p.muted||preset.muted||(ink?'#a4b8c8':'#526b80'),grid:p.grid_color||preset.grid||(ink?'#294252':'#d6e0ea'),node:p.node_background||preset.node||(ink?'#193441':'#ffffff'),selection:p.selection_color||p.accent||preset.accent||(ink?'#67d9dc':'#087f8c'),font:p.font_family};}
