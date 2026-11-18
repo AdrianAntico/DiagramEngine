@@ -8,13 +8,14 @@ import {readFile, writeFile, mkdir, rename, unlink} from "node:fs/promises";
 import {applyRevision, projectHistory, projectSnapshot, project, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {readReference} from "./references.mjs";
-import {buildProject, requireBuildSource, exportPowerPoint} from "./runner.mjs";
+import {buildProject, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview} from "./runner.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
 import {schema,validate} from "../js/model.js";
 
 const directory = dirname(fileURLToPath(import.meta.url));
 let window, file, current, subscription, timer, ready = false, changed = false, closing = false;
 let serial = Promise.resolve();
+let pendingReconstruction = false, stagedReconstruction;
 function enqueue(action) {
   const next = serial.then(action);
   serial = next.catch(() => {});
@@ -306,10 +307,10 @@ function menus() {
     {label: "Help", submenu: [{label: "Keyboard shortcuts", accelerator: "F1", click: command("shortcuts")}]},
   ]));
 }
-function request(name, callback) {
+function request(name, callback, ordered = true) {
   ipcMain.handle("studio:" + name, async (event, ...args) => {
     if (event.senderFrame !== window.webContents.mainFrame || fileURLToPath(event.senderFrame.url) !== join(directory, "index.html")) throw Error("Untrusted Studio sender");
-    return enqueue(() => callback(...args));
+    return ordered ? enqueue(() => callback(...args)) : callback(...args);
   });
 }
 
@@ -381,6 +382,63 @@ app.whenReady().then(async () => {
     const folder = join(selected.filePaths[0], "diagramengine-handoff-" + new Date().toISOString().replace(/[:.]/g, "-"));
     if (expected !== current.token) throw Error("Project changed while choosing the handoff folder");
     return writeHandoff(current.value, folder, mode);
+  });
+  request("reconstructionModels", reconstructionModels, false);
+  request("reconstructionPreview", async (expected, referenceId, provider, model) => {
+    if (expected !== current.token) throw Error("The project changed before reconstruction.");
+    if (pendingReconstruction) throw Error("A reconstruction is already running.");
+    if (!["raster", "ollama", "proposal"].includes(provider) ||
+        (provider === "ollama" && (typeof model !== "string" || !/^[a-zA-Z0-9_./:-]{1,160}$/.test(model))))
+      throw Error("Choose a reconstruction provider and model.");
+    const snapshot = current.value;
+    const reference = snapshot.references.find(ref => ref.id === referenceId && ref.type.startsWith("image/"));
+    if (!reference) throw Error("Select a PNG, JPEG or WebP reference in Compare.");
+    pendingReconstruction = true;
+    stagedReconstruction = undefined;
+    try {
+      let proposal;
+      if (provider === "proposal") {
+        const choice = await dialog.showOpenDialog(window, {title: "Choose a structured reconstruction proposal",
+          properties: ["openFile"], filters: [{name: "Reconstruction proposal", extensions: ["json"]}]});
+        if (choice.canceled) return null;
+        proposal = choice.filePaths[0];
+      }
+      if (current.value !== snapshot || current.token !== expected) throw Error("The project changed before reconstruction.");
+      const result = await reconstructionPreview({provider, reference, proposal, model: provider === "ollama" ? model : null});
+      if (current.value !== snapshot || current.token !== expected)
+        throw Error("The project changed while reconstructing. Generate a fresh preview.");
+      const variants = {};
+      for (const mode of ["faithful", "redesign"]) {
+        if (!result[mode]) continue;
+        const {base, source} = replaceDiagram({...snapshot, operations: []},
+          result[mode].diagram, result[mode].source, "python");
+        variants[mode] = {base, source};
+      }
+      if (!variants.faithful) throw Error("No valid faithful reconstruction was generated.");
+      const id = randomUUID();
+      stagedReconstruction = {id, expected, snapshot, variants};
+      return {id, faithful: stringifyData(variants.faithful.base),
+        redesign: variants.redesign ? stringifyData(variants.redesign.base) : null,
+        redesignError: result.redesign_error || ""};
+    } finally {
+      pendingReconstruction = false;
+    }
+  }, false);
+  request("applyReconstruction", async (id, mode) => {
+    const stage = stagedReconstruction;
+    if (!stage || stage.id !== id || stage.snapshot !== current.value || stage.expected !== current.token)
+      throw Error("The reconstruction preview is stale. Generate a fresh preview.");
+    const variant = ["faithful", "redesign"].includes(mode) && stage.variants[mode];
+    if (!variant) throw Error("This reconstruction version is unavailable.");
+    const confirmation = await dialog.showMessageBox(window, {type: "question", cancelId: 0, defaultId: 0,
+      buttons: ["Cancel", "Apply reconstruction"], message: "Replace the diagram with this reconstruction?",
+      detail: "This replaces the diagram, source and visual overrides. References are kept. Use Undo to restore the prior project state."});
+    if (confirmation.response !== 1) return false;
+    if (stagedReconstruction !== stage) throw Error("The reconstruction preview changed.");
+    await retainRevision(replaceDiagram({...current.value, operations: []}, variant.base, variant.source, "python"), "build");
+    stagedReconstruction = undefined;
+    emit();
+    return true;
   });
   request("adopt", async expected => {
     if (expected !== current.token) throw Error("Project changed before adoption");

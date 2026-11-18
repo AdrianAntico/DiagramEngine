@@ -1,0 +1,26 @@
+# Image reconstruction and structured operator qualification
+
+## Fresh image through packaged Studio
+
+The [flowchart raster](../../tests/fixtures/reconstruction-flowchart.png) was drawn for this qualification. The interpreter received only the image file. The four expected labels and three directed relationships were checked separately by the driver. Native geometry and connector records came from image interpretation.
+
+- Both variants rendered with all four nodes in frame beside the source image. The faithful variant retained detected positions. The redesign changed geometry while preserving every typed node and edge identity and endpoint pair.
+- Keyboard review selected the exact noted node in the preview. Applying the redesign, Undo, Redo, resolving a note, and saving and reopening the result all passed in packaged Studio. Resolving the note preserved the diagram.
+- The SVG contained the expected labels. Inspection of the exported PowerPoint found four native shapes, three native connectors and six endpoint attachments. This check examined the actual package structure. Interactive PowerPoint editing was outside this run.
+- Seven focused installed Python tests covered recognition, Windows OCR, strict proposal validation, grouping, redesign, and round trips. Separate converter checks rebuilt both generated R programs and compared their native values. The Studio test suite passed 17 tests.
+
+Use the [packaged Studio verification driver](../../studio/verify-image-reconstruction.cjs) with the fixture, a portable Studio build, a separate evidence directory and the installed Python interpreter. The driver launches Studio in the background with a private test profile.
+
+```powershell
+node studio/verify-image-reconstruction.cjs C:/path/to/portable C:/path/to/evidence tests/fixtures/reconstruction-flowchart.png
+```
+
+The local Ollama server was version 0.1.44. Its installed LLaVA 7B model completed a JSON response in about 12.7 seconds on a fresh four-box image. It misread two of four labels, placed all four boxes at the same coordinates and replaced the branch with a third link in a chain. It also supplied an unsupported field. Validation refused the result. The local Ollama route remains available for better models and the proposal-file route works with other interpreters. Photos, sketches and unrestricted diagrams still need qualified interpretation.
+
+## Mounted operator
+
+The [operator driver](../../studio/verify-operator.cjs) exercised eight actions in one mounted preview and apply, including typed label editing, styling, adding a connected component, grouping, moving and arranging. The result listed six changed records. Undo/Redo, native reopen, retained node DOM, SVG export, and unrelated records including signed zero passed. Invalid and stale plans, wrong mounts, read-only editing and protected layers refused.
+
+The local Mistral 7.2B model took about 11.0 seconds for a four-action task. The response substituted an unsupported operation and selected the string identity where an integer was requested. A narrower attempt took about 4.8 seconds and returned the right action and typed identity inside an incomplete provider response without the required action envelope. The resulting requests were refused with zero changes. The mounted workflow is verified with deterministic plans. Successful small-model planning remains open.
+
+The versioned discover, inspect, preview and apply separation follows AnalyticsWorkstation's existing agent-operation conventions. The diagram actions use the DiagramEngine editor store, with host-owned persistence and export.

@@ -1,4 +1,5 @@
 import {makeStore} from './store';
+import {createOperator} from './operator';
 
 import {browserLayoutSolver} from './browser-layout';
 
@@ -2754,6 +2755,11 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
 
  api._openPage=value=>flushSync(()=>store.open(value,true));
  api._setPageTitle=title=>flushSync(()=>store.pageTitle(title));
+ api.Operator=createOperator(store,{engineId:scope,desktopWorkspace,
+  commit:document=>{let result;flushSync(()=>{result=store.commit(document,'operator plan');});return result;},
+  history:direction=>flushSync(()=>store.history(direction)),
+  exportContent:format=>desktopWorkspace&&format==='svg'?desktopPublicationSvg(store.get()):api.Export(format)
+ });
  if(desktopWorkspace)api._resolveReconstructionNote=(kind,id,documentId,note)=>{
   editable();
   const doc=store.get();

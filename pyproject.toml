@@ -10,6 +10,7 @@ requires-python = ">=3.10"
 tables = ["polars>=1"]
 agent = ["mcp>=2.3,<3", "jsonschema>=4.20,<5"]
 slides = ["python-pptx>=1.0.2,<2"]
+reconstruction = ["Pillow>=10", "numpy>=1.24"]
 [tool.setuptools]
 package-dir = {"" = "python"}
 [tool.setuptools.package-data]

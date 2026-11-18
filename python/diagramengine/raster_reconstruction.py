@@ -1,0 +1,299 @@
+"""Optional local interpreter for light, rectangular flowchart screenshots."""
+
+import base64
+import json
+import os
+import subprocess
+from itertools import combinations
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+
+# Windows OCR returns words with pixel bounds. Use the installed profile's OCR
+# languages and never send an image to a remote service.
+_WINDOWS_OCR = r"""
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$null = [Windows.Storage.StorageFile, Windows.Storage, ContentType=WindowsRuntime]
+$null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics.Imaging, ContentType=WindowsRuntime]
+$null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType=WindowsRuntime]
+$null = [Windows.Media.Ocr.OcrResult, Windows.Foundation, ContentType=WindowsRuntime]
+$asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+  $_.Name -eq 'AsTask' -and $_.IsGenericMethodDefinition -and
+  $_.GetGenericArguments().Count -eq 1 -and $_.GetParameters().Count -eq 1
+} | Select-Object -First 1
+function Wait-WinRt($op, $type) {
+  $task = $asTask.MakeGenericMethod($type).Invoke($null, @($op))
+  $task.GetAwaiter().GetResult()
+}
+$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+if ($null -eq $engine) { throw 'No Windows OCR language is installed' }
+$file = Wait-WinRt ([Windows.Storage.StorageFile]::GetFileFromPathAsync($env:DIAGRAMENGINE_OCR_IMAGE)) ([Windows.Storage.StorageFile])
+$stream = Wait-WinRt ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+try {
+  $decoder = Wait-WinRt ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+  $bitmap = Wait-WinRt ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+  try {
+    $result = Wait-WinRt ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+    $i = 0
+    $words = foreach ($line in $result.Lines) {
+      foreach ($word in $line.Words) {
+        $b = $word.BoundingRect
+        @{text=$word.Text; x=$b.X; y=$b.Y; w=$b.Width; h=$b.Height; line=$i}
+      }
+      $i++
+    }
+    ConvertTo-Json -InputObject @($words) -Compress
+  } finally { $bitmap.Dispose() }
+} finally { $stream.Dispose() }
+"""
+
+
+def _read_words(image):
+    if os.name != "nt":
+        return []
+    powershell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / (
+        "System32/WindowsPowerShell/v1.0/powershell.exe"
+    )
+    script = base64.b64encode(_WINDOWS_OCR.encode("utf-16-le")).decode("ascii")
+    try:
+        with TemporaryDirectory(prefix="diagramengine-ocr-") as folder:
+            image_path = Path(folder) / "reference.png"
+            image.save(image_path)
+            result = subprocess.run(
+                [str(powershell), "-NoProfile", "-NonInteractive", "-EncodedCommand", script],
+                env={**os.environ, "DIAGRAMENGINE_OCR_IMAGE": str(image_path)},
+                timeout=15, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                check=True, creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+            return json.loads(result.stdout.decode("utf-8"))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+
+
+def _runs(row, np):
+    changes = np.flatnonzero(np.diff(row, prepend=False, append=False))
+    return zip(changes[::2], changes[1::2])
+
+
+def _contains(outer, inner, inset=3):
+    x, y, right, bottom = outer
+    a, b, c, d = inner
+    return x + inset <= a and y + inset <= b and c + inset <= right and d + inset <= bottom
+
+
+def _rectangles(ink, np):
+    rows = {}
+    for y, row in enumerate(ink):
+        for start, stop in _runs(row, np):
+            if stop - start >= 37:
+                rows.setdefault((int(start), int(stop - 1)), []).append(y)
+    boxes = []
+    trials = 0
+    for (left, right), ys in rows.items():
+        if len(ys) == 1:
+            continue
+        # Merge the adjacent scanlines of a single top or bottom stroke.
+        strips = [[ys[0], ys[0]]]
+        for y in ys[1:]:
+            if y == strips[-1][1] + 1:
+                strips[-1][1] = y
+            else:
+                strips.append([y, y])
+        for (top, inside_top), (inside_bottom, bottom) in combinations(strips, 2):
+            if bottom - top < 30:
+                continue
+            trials += 1
+            if trials > 20000:
+                raise ValueError("Screenshot is too dense for the offline rectangle interpreter")
+            if inside_bottom - inside_top < 26:
+                continue
+            height = inside_bottom - inside_top + 1
+            sides = ink[inside_top:inside_bottom + 1]
+            if (sides[:, left:left + 3].any(axis=1).sum() < 0.96 * height or
+                    sides[:, right - 2:right + 1].any(axis=1).sum() < 0.96 * height):
+                continue
+            interior = ink[inside_top + 1:inside_bottom, left + 3:right - 2]
+            if interior.mean() > 0.30:
+                continue
+            boxes.append((left, top, right, bottom))
+            if len(boxes) > 250:
+                raise ValueError("Screenshot has too many rectangle candidates for offline interpretation")
+    # Some antialiased borders produce overlapping candidate rectangles. Prefer
+    # the exterior stroke of a near-match, while retaining real nested boxes.
+    distinct = []
+    for box in sorted(boxes, key=lambda b: (b[1], b[0], -b[3], -b[2])):
+        if not any(max(abs(a - b) for a, b in zip(box, other)) <= 3 for other in distinct):
+            distinct.append(box)
+    return distinct
+
+
+def _hex(pixels, np):
+    channels = np.median(pixels.reshape(-1, 3), axis=0).astype(int)
+    return "#" + "".join(f"{x:02x}" for x in channels)
+
+
+def _boxes_to_nodes(boxes, rgb, ink, words, np):
+    ids = [f"node-{left}-{top}" for left, top, _, _ in boxes]
+    parents = []
+    for box in boxes:
+        eligible = [i for i, candidate in enumerate(boxes) if _contains(candidate, box)]
+        parents.append(min(eligible, key=lambda i: (boxes[i][2] - boxes[i][0]) *
+                           (boxes[i][3] - boxes[i][1])) if eligible else None)
+    containers = {parent for parent in parents if parent is not None}
+    assigned = [{} for _ in boxes]
+    for word in words:
+        x, y = word["x"] + word["w"] / 2, word["y"] + word["h"] / 2
+        eligible = [i for i, (a, b, c, d) in enumerate(boxes) if a + 2 < x < c - 2 and b + 2 < y < d - 2]
+        if eligible:
+            chosen = min(eligible, key=lambda i: (boxes[i][2] - boxes[i][0]) * (boxes[i][3] - boxes[i][1]))
+            assigned[chosen].setdefault(word["line"], []).append(word)
+    nodes = []
+    for i, (left, top, right, bottom) in enumerate(boxes):
+        region = rgb[top + 3:bottom - 2, left + 3:right - 2]
+        light = region[~ink[top + 3:bottom - 2, left + 3:right - 2]]
+        label = "\n".join(
+            " ".join(word["text"] for word in sorted(line, key=lambda word: word["x"]))
+            for line in assigned[i].values()
+        )
+        box_text = [word for line in assigned[i].values() for word in line]
+        node = {
+            "id": ids[i], "label": label[:500], "x": left, "y": top,
+            "width": right - left, "height": bottom - top,
+            "shape": "group" if i in containers else "rectangle",
+            "fill": _hex(light, np), "border_color": _hex(rgb[top, left:right + 1], np),
+            "uncertainty": "Review the text read by local OCR." if label else
+                           "No text was read inside this outline. Verify whether it has a label.",
+        }
+        if box_text:
+            node["font_size"] = float(round(max(10, min(36, np.median([word["h"] for word in box_text]) / 0.77)), 1))
+            text_ink = []
+            for word in box_text:
+                x, y = max(left + 3, int(word["x"])), max(top + 3, int(word["y"]))
+                stop_x = min(right - 2, int(word["x"] + word["w"]) + 1)
+                stop_y = min(bottom - 2, int(word["y"] + word["h"]) + 1)
+                dark_pixels = rgb[y:stop_y, x:stop_x][ink[y:stop_y, x:stop_x]]
+                if len(dark_pixels):
+                    text_ink.append(dark_pixels)
+            if text_ink:
+                node["text_color"] = _hex(np.concatenate(text_ink), np)
+        if parents[i] is not None:
+            node["parent"] = ids[parents[i]]
+        nodes.append(node)
+    return nodes, containers
+
+
+def _head(mask, row, np):
+    # In this view, the arrowhead points left toward column zero. Both wings
+    # must broaden away from the tip and meet the solid shaft.
+    width = min(mask.shape[1] // 2, 19)
+    if width < 7:
+        return False
+    wings = []
+    for dy in (3, 4, 5, 6):
+        if row < dy or row + dy >= mask.shape[0]:
+            continue
+        upper = mask[row - dy, 1:width]
+        lower = mask[row + dy, 1:width]
+        overlap = np.flatnonzero(np.logical_and(upper, lower))
+        if overlap.size:
+            wings.append((dy, int(overlap[0]) + 1))
+    # Parallel lines and vertical strokes at a crossing have no diagonal
+    # progression away from the endpoint.
+    return any(far_dy - near_dy >= 2 and far_x - near_x >= 2
+               for (near_dy, near_x), (far_dy, far_x) in combinations(wings, 2))
+
+
+def _arrows(orientation, ink, rgb, first, last, np):
+    left, top, right, bottom = first
+    other_left, other_top, _, other_bottom = last
+    start, stop = max(top, other_top) + 3, min(bottom, other_bottom) - 2
+    if other_left - right < 17 or stop - start < 9:
+        return
+    mask = ink[start:stop, right + 1:other_left]
+    # A line must cross the full corridor. Disjoint segments are insufficient
+    # evidence for a connection, even when the endpoint boxes are aligned.
+    shafts = np.zeros(mask.shape[0], dtype=bool)
+    rows = mask[:, mask.shape[1] // 2]
+    shafts[rows] = mask[rows].all(axis=1)
+    for a, b in _runs(shafts, np):
+        if b - a > 5:
+            continue
+        row = int((a + b - 1) // 2)
+        head_start, head_end = _head(mask, row, np), _head(mask[:, ::-1], row, np)
+        if not (head_start or head_end):
+            continue
+        position = start + row
+        sides = ("right", "left") if orientation == "horizontal" else ("bottom", "top")
+        anchors = (
+            {"side": sides[0], "offset": (position - top) / (bottom - top)},
+            {"side": sides[1], "offset": (position - other_top) / (other_bottom - other_top)},
+        )
+        yield head_start and not head_end, {
+            "direction": "bidirectional" if head_start and head_end else "directed",
+            "routing": "straight", "arrowhead": "triangle",
+            "source_anchor": anchors[0], "target_anchor": anchors[1],
+            "color": _hex(rgb[position, right + 2:other_left - 1], np),
+            "width": int(b - a),
+        }
+
+
+def _connections(boxes, nodes, containers, ink, rgb, np):
+    connections = []
+    leaves = [(i, box) for i, box in enumerate(boxes) if i not in containers]
+    for orientation in ("horizontal", "vertical"):
+        vertical = orientation == "vertical"
+        mask, pixels = (ink.T, rgb.transpose(1, 0, 2)) if vertical else (ink, rgb)
+        normalized = sorted((box[1], box[0], box[3], box[2], i) if vertical else (*box, i)
+                            for i, box in leaves)
+        for a, b in combinations(normalized, 2):
+            for reverse, edge in _arrows(orientation, mask, pixels, a[:4], b[:4], np):
+                source, target = (b[4], a[4]) if reverse else (a[4], b[4])
+                if reverse:
+                    edge["source_anchor"], edge["target_anchor"] = edge["target_anchor"], edge["source_anchor"]
+                connections.append({
+                    "id": f"connection-{len(connections) + 1}",
+                    "source": nodes[source]["id"], "target": nodes[target]["id"], **edge,
+                })
+                if len(connections) > 500:
+                    raise ValueError("Screenshot has too many connector candidates for offline interpretation")
+    return connections
+
+
+def interpret_image(path):
+    """Read a light-background PNG, JPEG or WebP into a reconstruction proposal.
+
+    The offline interpreter recognizes axis-aligned rectangle outlines and solid,
+    straight arrows between them. A wholly contained rectangle is placed in
+    its smallest containing rectangle. Windows OCR is used when available.
+    It leaves bent, crossing, dashed and unreadable connectors unassigned.
+    """
+    try:
+        import numpy as np
+        from PIL import Image
+    except ImportError as error:
+        raise RuntimeError("Offline raster interpretation needs Pillow and NumPy") from error
+    with Image.open(path, formats=("PNG", "JPEG", "WEBP")) as image:
+        width, height = image.size
+        if max(width, height) > 4000 or width * height > 4000000:
+            raise ValueError("Use a screenshot of at most 4 million pixels and 4,000 pixels per side")
+        if getattr(image, "n_frames", 1) != 1:
+            raise ValueError("Choose a single-frame screenshot")
+        flattened = Image.new("RGBA", image.size, "white")
+        flattened.alpha_composite(image.convert("RGBA"))
+        flattened = flattened.convert("RGB")
+    rgb = np.asarray(flattened)
+    corners = rgb[[0, 0, -1, -1], [0, -1, 0, -1]]
+    if np.median(corners) < 195:
+        raise ValueError("Offline interpretation needs a light screenshot background")
+    luminance = 0.2126 * rgb[:, :, 0] + 0.7152 * rgb[:, :, 1] + 0.0722 * rgb[:, :, 2]
+    ink = luminance < 155
+    boxes = _rectangles(ink, np)
+    if not boxes:
+        raise ValueError("No supported rectangular outlines were found. Choose another provider for this image")
+    nodes, containers = _boxes_to_nodes(boxes, rgb, ink, _read_words(flattened), np)
+    return {
+        "title": "Reconstructed diagram", "background": _hex(corners, np),
+        "nodes": nodes, "connections": _connections(boxes, nodes, containers, ink, rgb, np),
+    }

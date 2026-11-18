@@ -1,0 +1,136 @@
+"""Structured proposal qualification against the installed DiagramEngine package."""
+from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from diagramengine import Code, Export, Open, Save, Update
+from diagramengine.reconstruction import proposal_schema, reconstruct
+
+
+def reference_proposal():
+    return {
+        "title": "Image-inferred event flow",
+        "background": "#f8fafc",
+        "nodes": [
+            {"id": "perimeter", "label": "Perimeter", "x": 50.25, "y": 36,
+             "width": 310, "height": 330, "shape": "group"},
+            {"id": 1, "label": "Entr\u00e9e \u2192 capture", "x": 73.125, "y": 175,
+             "width": 140, "height": 66, "shape": "rectangle", "parent": "perimeter",
+             "fill": "#123336", "text_color": "#123836", "border_width": 1.25},
+            {"id": "1", "label": "Store observation", "x": 146, "y": 272,
+             "width": 158, "height": 58, "shape": "database", "parent": "perimeter",
+             "uncertainty": "First character partly hidden"},
+            {"id": "read", "label": "Dashboard", "x": 401, "y": 140,
+             "width": 158, "height": 58, "shape": "roundrect"},
+        ],
+        "connections": [
+            {"id": "write", "source": 1, "target": "1", "label": "confirmed", "direction": "directed",
+             "arrowhead": "arrow", "routing": "orthogonal", "waypoints": [[143.125, 251], [179.18, 251]],
+             "source_anchor": {"side": "bottom", "offset": 0.5},
+             "target_anchor": {"side": "top", "offset": 0.21}},
+            {"id": "feedback", "source": "1", "target": "read", "direction": "undirected",
+             "uncertainty": "End of line partly hidden but seems to touch Dashboard"},
+        ],
+    }
+
+
+class ReconstructionTests(unittest.TestCase):
+    def test_faithful_preserves_authored_values_and_roundtrips(self):
+        original = reference_proposal()
+        proposal = deepcopy(original)
+        diagram = reconstruct(proposal)
+        self.assertEqual(proposal, original)
+        self.assertEqual(diagram, reconstruct(proposal))
+        self.assertEqual(diagram["ThemeParams"]["background"], "#f8fafc")
+        container, source, store, _ = diagram["nodes"]
+        self.assertEqual(container["NodeParams"]["shape"], "group")
+        self.assertEqual(source["NodeParams"]["parent"], "perimeter")
+        self.assertEqual(source["NodeParams"]["x"], 22.875)
+        self.assertEqual(source["NodeParams"]["y"], 139)
+        self.assertEqual(source["NodeStyleParams"]["border_width"], 1.25)
+        self.assertEqual(store["metadata"]["reconstructionUncertainty"], original["nodes"][2]["uncertainty"])
+        self.assertEqual(source["label"], original["nodes"][1]["label"])
+        self.assertEqual(source["ImageParams"]["src"], "")
+        write, feedback = diagram["edges"]
+        self.assertEqual([write["source"], write["target"]], [1, "1"])
+        self.assertEqual(write["EdgeParams"]["arrowhead"], "arrow")
+        self.assertEqual(write["EdgeParams"]["waypoints"], original["connections"][0]["waypoints"])
+        self.assertEqual(write["EdgeParams"]["source_port"], source["ports"][0]["id"])
+        self.assertEqual(source["ports"][0]["side"], "bottom")
+        self.assertEqual(source["ports"][0]["offset"], 0.5)
+        self.assertEqual(write["EdgeParams"]["target_port"], store["ports"][0]["id"])
+        self.assertEqual(store["ports"][0]["offset"], 0.21)
+        self.assertEqual(feedback["EdgeParams"]["arrowhead"], "none")
+        self.assertEqual(feedback["metadata"]["reconstructionUncertainty"], original["connections"][1]["uncertainty"])
+        update = Update(diagram, target=1, label="Retitle capture")
+        self.assertEqual(update["nodes"][1]["label"], "Retitle capture")
+        self.assertEqual(update["nodes"][2], diagram["nodes"][2])
+        self.assertEqual(update["edges"], diagram["edges"])
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "diagram.json"
+            Save(update, path)
+            self.assertEqual(Open(path), update)
+            Export(update, Path(temp) / "diagram.html", "html")
+        scope = {}
+        exec(Code(update), scope)
+        self.assertEqual(scope["diagram"], update)
+
+    def test_redesign_preserves_topology_and_detaches_geometry(self):
+        proposal = reference_proposal()
+        faithful = reconstruct(proposal)
+        redesign = reconstruct(proposal, "redesign")
+        self.assertNotEqual(redesign["id"], faithful["id"])
+        identity_and_labels = lambda diagram: [(node["id"], node["label"], node["NodeParams"]["parent"])
+                                               for node in diagram["nodes"]]
+        self.assertEqual(identity_and_labels(redesign), identity_and_labels(faithful))
+        topology = lambda diagram: [(edge["id"], edge["source"], edge["target"], edge["label"],
+                                     edge["EdgeParams"]["direction"], edge["EdgeParams"]["source_port"],
+                                     edge["EdgeParams"]["target_port"], edge["metadata"]) for edge in diagram["edges"]]
+        self.assertEqual(topology(redesign), topology(faithful))
+        self.assertNotEqual(redesign["nodes"][1]["NodeParams"], faithful["nodes"][1]["NodeParams"])
+        self.assertEqual(redesign["nodes"][1]["NodeStyleParams"]["color"], "#ffffff")
+        self.assertEqual(redesign["edges"][0]["EdgeParams"]["routing"], "orthogonal")
+        self.assertEqual(redesign["edges"][0]["EdgeParams"]["waypoints"], [])
+        self.assertEqual(redesign["metadata"]["reconstruction"]["proposal_sha256"],
+                         faithful["metadata"]["reconstruction"]["proposal_sha256"])
+        proposal["connections"].pop()
+        self.assertEqual(reconstruct(proposal, "redesign")["nodes"], redesign["nodes"])
+
+    def test_refuses_unsupported_inferred_values(self):
+        original = reference_proposal()
+        for collection, index, replacement, explanation in [
+            ("nodes", 0, {"shape": "image"}, "unsupported text"),
+            ("nodes", 1, {"id": True}, "safe integer"),
+            ("nodes", 1, {"id": 2**53}, "safe integer"),
+            ("nodes", 1, {"id": 1.2}, "safe integer"),
+            ("nodes", 0, {"style": "<svg/onload=1>"}, "unknown fields"),
+            ("nodes", 0, {"fill": "url(javascript:1)"}, "unsupported text"),
+            ("nodes", 0, {"x": float("nan")}, "finite number"),
+            ("nodes", 0, {"width": True}, "expected number"),
+            ("nodes", 0, {"label": "\x00"}, "portable Unicode"),
+            ("nodes", 0, {"uncertainty": "   "}, "cannot be blank"),
+            ("nodes", 0, {"uncertainty": chr(0x1F4AC) * 301}, "Studio review limit"),
+            ("nodes", 0, {"parent": "perimeter"}, "Container cycle"),
+            ("connections", 0, {"waypoints": [[100, 200, 300]]}, "array length"),
+            ("connections", 0, {"target": "missing"}, "both endpoints"),
+            ("connections", 0, {"id": "feedback"}, "Duplicate edge"),
+            ("connections", 1, {"arrowhead": "arrow"}, "undirected"),
+            ("connections", 0, {"source_anchor": {"side": "bottom", "offset": -1}}, "finite number"),
+        ]:
+            with self.subTest(replacement=replacement):
+                proposal = deepcopy(original)
+                proposal[collection][index].update(replacement)
+                with self.assertRaisesRegex(ValueError, explanation):
+                    reconstruct(proposal)
+        with self.assertRaisesRegex(ValueError, "faithful or redesign"):
+            reconstruct(original, "anything")
+
+    def test_provider_schema_is_detached(self):
+        schema = proposal_schema()
+        schema["properties"]["nodes"]["items"]["required"].clear()
+        self.assertIn("id", proposal_schema()["properties"]["nodes"]["items"]["required"])
+
+
+if __name__ == "__main__":
+    unittest.main()

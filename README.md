@@ -20,7 +20,7 @@ Studio can publish grouped diagrams as an editable PowerPoint overview, group de
 
 ### Reconstruct a reference
 
-Import an image or supporting document, write down what the reconstruction should preserve, and prepare a handoff for your coding agent. Adopt the returned native diagram and optional source, edit it, save the Studio project, then export R, Python, or editable PowerPoint. The handoff includes a receipt so Studio can detect when the project changed before adoption.
+For clean boxed flowcharts, **Compare → Reconstruct from image** reads boxes, visible arrows, and labels locally. Preview faithful geometry and a redesigned layout, review uncertain objects, and apply one version as an undoable edit. Studio also accepts a validated proposal from an image interpreter or a receipt-checked native reconstruction from your coding agent. [Reconstruction workflow and supported inputs](studio/README.md#reconstruct-from-a-reference)
 
 ![Supplied ChatGPT architecture image beside its editable native DiagramEngine reconstruction](docs/images/chatgpt-to-native-80.png)
 

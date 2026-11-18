@@ -70,6 +70,16 @@ and wire a new shape with one undoable edit. Use [Preview slide layout](SLIDE-LA
 
 ## Reconstruct from a reference
 
+For a clean flowchart, choose **Compare → Add files**, select the image, and open **Reconstruct from image**. Choose **Offline flowchart reader**, then **Generate preview**. The reader detects light-background rectangular boxes, visible nesting and straight horizontal or vertical connections with clear arrowheads. Windows OCR reads labels when the system has an OCR language installed. Check the proposed labels and arrows against the image.
+
+Switch between **Faithful Reconstruction** and **Professional Redesign** above the preview. Faithful preserves the detected geometry. Redesign uses DiagramEngine layout on the same typed objects and relationships. Select an entry in **Review uncertain objects** to frame it. Choose **Apply preview** to replace the diagram and source in one undoable edit. It keeps the reference files with the project. Use the regular editor to correct objects, save a project, or export SVG and editable PowerPoint.
+
+The offline reader needs an installed DiagramEngine Python environment with the `reconstruction` extra. Set `DIAGRAMENGINE_PYTHON` to that environment's Python executable if Studio does not already use it. On other systems or when Windows OCR is unavailable, labels are blank and flagged for review. The reader's verified scope excludes photos, sketches, dark diagrams, curved or dashed routes, and unrestricted shapes.
+
+**Local Ollama vision** explicitly sends the selected image to the Ollama installation at `127.0.0.1:11434` when you choose **Generate preview**. Choose an installed vision model. The geometry and topology still require review. **Import structured proposal** accepts the same data-only contract from any interpreter and validates it locally. See the [reconstruction contract and CLI](../docs/IMAGE-RECONSTRUCTION.md).
+
+### Hand off to a coding agent
+
 Choose **Compare**, add reference images or inert source files, and describe what to preserve. **Prepare agent handoff** writes a local folder with the references, diagram, and guarded request. Use **Adopt result** to open a returned native diagram and optionally attach its R or Python source. Existing unsaved work is preserved when validation or replay fails.
 
 Choose **Faithful Reconstruction** to ask for the source image's visible layout and styling. Choose **Professional Redesign** to give the agent room to improve the composition while preserving documented objects and relationships. The requested mode is recorded in `request.json`. A returned node or connection can carry a plain-text note in `metadata.reconstructionUncertainty`. Open **Review uncertain objects** and choose an item to focus it for editing. Use **Previous notes** and **Next notes** to review longer lists. Notes travel with the native objects through save and reopen.

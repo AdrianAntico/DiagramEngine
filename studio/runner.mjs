@@ -42,7 +42,7 @@ function resolveInterpreter(language) {
 
 function runInterpreter(language, args, options, executable = resolveInterpreter(language)) {
   if (executable !== bundledInterpreter(language)) return run(executable, args, options);
-  const env = {...process.env};
+  const env = {...process.env, ...options.env};
   const python = bundledInterpreter("python");
   // Use the bundled catalogs instead of user or site libraries and profiles.
   for (const name of Object.keys(env)) {
@@ -59,6 +59,43 @@ function runInterpreter(language, args, options, executable = resolveInterpreter
 
 export function requireBuildSource(value) {
   if (!value.source.trim()) throw Error("Write source and assign the result to diagram before building.");
+}
+
+async function runVision(args, options) {
+  try {
+    return await runInterpreter("python", ["-m", "diagramengine.vision", ...args],
+      {maxBuffer: 1024 * 1024, windowsHide: true, ...options});
+  } catch (error) {
+    throw Error(error.code === "ENOENT"
+      ? "Install a Python environment with this version of DiagramEngine or set DIAGRAMENGINE_PYTHON."
+      : (error.stderr || error.message).slice(-2400));
+  }
+}
+
+export async function reconstructionModels() {
+  return parseData((await runVision(["models"], {timeout: 8000})).stdout);
+}
+
+export async function reconstructionPreview({provider, reference, proposal, model}) {
+  const work = await mkdtemp(join(tmpdir(), "diagramengine-reconstruct-"));
+  try {
+    const input = join(work, "input" + (proposal ? ".json" : "." + reference.name.split(".").at(-1).toLowerCase()));
+    const output = join(work, "preview.json");
+    const bytes = proposal
+      ? await readBoundedFile(proposal, 1024 * 1024, "Reconstruction proposal")
+      : Buffer.from(reference.content, "base64");
+    await writeFile(input, bytes, {flag: "wx"});
+    const runningElectron = Boolean(process.versions.electron);
+    const args = ["preview", input, output, "--provider", provider];
+    if (model) args.push("--model=" + model);
+    if (runningElectron) args.push("--node", process.execPath);
+    await runVision(args, {timeout: 130000, cwd: work,
+      ...(runningElectron && {env: {...process.env, ELECTRON_RUN_AS_NODE: "1"}})});
+    const result = await readBoundedFile(output, 8 * 1024 * 1024, "Reconstruction preview");
+    return parseData(new TextDecoder("utf-8", {fatal: true}).decode(result));
+  } finally {
+    await rm(work, {recursive: true, force: true});
+  }
 }
 
 export async function buildProject(value, directory, interpreter, chooseViewport) {

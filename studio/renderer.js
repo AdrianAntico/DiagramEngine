@@ -53,6 +53,7 @@ document.querySelector(".skip-workspace").addEventListener("click", event => {
 let applying = false, importingDiagram = false, file = null, token = null;
 let lastSource = "", lastLanguage = "python", lastContext = "";
 let sourceEnding = "\n", activeDiagram, activeRevision;
+let reconstructionDraft, reconstructionBusy = false;
 let pending = Promise.resolve(), recentRequest = 0;
 const status = text => {
   byId("workspace-alert").textContent = "";
@@ -150,11 +151,15 @@ async function receive(state) {
       language.value = lastLanguage = p.language;
     }
     const contextDraft = sameWorkspace && context.value !== lastContext ? context.value : p.context;
+    if (!sameWorkspace && reconstructionDraft) discardReconstruction(false);
     if (file !== state.file || incoming.id !== activeDiagram) byId("handoff-result").hidden = true;
     activeDiagram = incoming.id;
     activeRevision = p.revision;
     setReferences(p.references, contextDraft);
-    if (byId("reconstruction-review").open) showReconstructionNotes(incoming);
+    if (byId("reconstruction-review").open) {
+      const preview = previewDiagram.diagramEngine;
+      showReconstructionNotes(preview ? preview.Save() : incoming, preview);
+    }
     lastContext = p.context;
     setHistoryControls(state);
     file = state.file;
@@ -307,6 +312,7 @@ function showReference() {
   }
   preview.replaceChildren(content);
   byId("remove-reference").disabled = !ref;
+  updateReconstructionControls();
 }
 function setReferences(items, description) {
   const selected = referenceList.value;
@@ -317,7 +323,10 @@ function setReferences(items, description) {
   showReference();
   updateHandoffAvailability();
 }
-referenceList.onchange = showReference;
+referenceList.onchange = () => {
+  if (reconstructionDraft) discardReconstruction();
+  showReference();
+};
 function flushContext() {
   const value = context.value, expected = token;
   return queue(async () => {
@@ -364,13 +373,126 @@ for (const task of ["handoff", "adopt"]) byId(task).onclick = async () => {
     } else if (result) status("Reconstruction adopted. Save to update the workspace.");
   } catch (error) { diagnostic(error); }
 };
+const reconstructionMode = byId("reconstruction-mode");
+const reconstructionProvider = byId("reconstruction-provider");
+const reconstructionModel = byId("reconstruction-model");
+const previewPanel = byId("reconstruction-preview-panel");
+const previewDiagram = byId("reconstruction-preview-diagram");
+const review = byId("reconstruction-review");
+const providerHelp = {
+  raster: "Reads clean boxed flowcharts on this computer. Check all recognized labels and connectors.",
+  ollama: "Sends the selected image to Ollama on this computer. Choose an installed vision model.",
+  proposal: "Open a structured JSON proposal from another interpreter. Studio validates the proposal locally.",
+};
+function updateReconstructionControls() {
+  const compatible = references.some(ref => ref.id === referenceList.value && ref.type.startsWith("image/"));
+  byId("generate-reconstruction").disabled = reconstructionBusy || !compatible ||
+    (reconstructionProvider.value === "ollama" && !reconstructionModel.value);
+}
+function discardReconstruction(refresh = true) {
+  reconstructionDraft = undefined;
+  previewDiagram.diagramEngine?.Destroy();
+  previewPanel.hidden = true;
+  byId("reconstruction-review-actions").hidden = true;
+  if (refresh && review.open && mount.diagramEngine) showReconstructionNotes(mount.diagramEngine.Save());
+}
+async function showReconstructionPreview() {
+  const mode = reconstructionMode.value;
+  const raw = reconstructionDraft?.[mode];
+  previewDiagram.diagramEngine?.Destroy();
+  byId("apply-reconstruction").disabled = !raw;
+  if (!raw) {
+    previewPanel.hidden = true;
+    if (review.open) showReconstructionNotes(mount.diagramEngine.Save());
+    diagnostic(Error(reconstructionDraft.redesignError || "Professional Redesign is unavailable for this proposal."));
+    return;
+  }
+  previewPanel.hidden = false;
+  byId("reconstruction-preview-title").textContent = reconstructionMode.selectedOptions[0].textContent + " preview";
+  const preview = DiagramEngineRuntime.mount(previewDiagram, raw, {mode: "reader"});
+  if (review.open) showReconstructionNotes(preview.Save(), preview);
+  // The hidden author canvas and new reader use different measured viewports.
+  // Let the reader observe its own dimensions before asking the native Fit.
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  if (previewDiagram.diagramEngine !== preview) return;
+  const fitted = await preview.Fit();
+  if (!fitted) {
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    if (previewDiagram.diagramEngine === preview) await preview.Fit();
+  }
+  if (previewDiagram.diagramEngine === preview) status("Preview ready. Review both versions or apply the one you want.");
+}
+reconstructionProvider.onchange = () => {
+  byId("reconstruction-models").hidden = reconstructionProvider.value !== "ollama";
+  byId("reconstruction-provider-help").textContent = providerHelp[reconstructionProvider.value];
+  updateReconstructionControls();
+};
+reconstructionModel.onchange = updateReconstructionControls;
+reconstructionMode.addEventListener("change", () => {
+  if (reconstructionDraft) showReconstructionPreview().catch(diagnostic);
+});
+byId("reconstruction-list-models").onclick = async () => {
+  const button = byId("reconstruction-list-models");
+  button.disabled = true;
+  try {
+    const models = await window.studio.reconstructionModels();
+    reconstructionModel.replaceChildren(new Option("Choose a vision model", ""),
+      ...models.map(name => new Option(name, name)));
+    reconstructionModel.disabled = !models.length;
+    status(models.length ? "Choose an installed vision model." : "No local Ollama models were found.");
+  } catch (error) { diagnostic(error); }
+  finally { button.disabled = false; updateReconstructionControls(); }
+};
+byId("generate-reconstruction").onclick = async () => {
+  if (reconstructionBusy) return;
+  const referenceId = referenceList.value, provider = reconstructionProvider.value, model = reconstructionModel.value;
+  reconstructionBusy = true;
+  updateReconstructionControls();
+  try {
+    await flushSource();
+    await flushVisual();
+    await flushContext();
+    discardReconstruction();
+    status("Interpreting the selected reference…");
+    const result = await window.studio.reconstructionPreview(token, referenceId, provider, model);
+    if (!result) { status("Reconstruction canceled."); return; }
+    if (referenceList.value !== referenceId) throw Error("The selected reference changed. Generate a fresh preview.");
+    reconstructionDraft = result;
+    byId("reconstruction-review-actions").hidden = false;
+    await showReconstructionPreview();
+  } catch (error) { diagnostic(error); }
+  finally { reconstructionBusy = false; updateReconstructionControls(); }
+};
+byId("discard-reconstruction").onclick = () => { discardReconstruction(); status("Preview discarded."); };
+byId("apply-reconstruction").onclick = async () => {
+  if (!reconstructionDraft || reconstructionBusy) return;
+  const {id} = reconstructionDraft, mode = reconstructionMode.value;
+  reconstructionBusy = true;
+  byId("apply-reconstruction").disabled = true;
+  updateReconstructionControls();
+  try {
+    await flushSource();
+    await flushVisual();
+    await flushContext();
+    if (await window.studio.applyReconstruction(id, mode)) {
+      discardReconstruction();
+      status("Reconstruction applied. Save the project to keep it.");
+    }
+  } catch (error) { diagnostic(error); }
+  finally {
+    reconstructionBusy = false;
+    byId("apply-reconstruction").disabled = !reconstructionDraft?.[reconstructionMode.value];
+    updateReconstructionControls();
+  }
+};
 const reconstructionNotesPerPage = 25;
 let reconstructionReviewId, reconstructionNotesPage = 0;
-function showReconstructionNotes(diagram) {
+function showReconstructionNotes(diagram, preview = null) {
   const list = byId("reconstruction-notes");
   list.replaceChildren();
-  if (reconstructionReviewId !== diagram.id) {
-    reconstructionReviewId = diagram.id;
+  const reviewId = preview || diagram.id;
+  if (reconstructionReviewId !== reviewId) {
+    reconstructionReviewId = reviewId;
     reconstructionNotesPage = 0;
   }
   const notes = [];
@@ -399,13 +521,13 @@ function showReconstructionNotes(diagram) {
     text.textContent = note;
     open.onclick = async () => {
       try {
-        const api = mount.diagramEngine;
+        const api = preview || mount.diagramEngine;
         if (api.Save().id !== diagram.id) throw Error("Open the current reconstruction review again.");
         const node = kind === "nodes";
         api.Select(node ? [object.id] : [], node ? [] : [object.id]);
         if (!api.Inspect().selection[kind].includes(object.id))
           throw Error("Show and unlock this object's layer to focus it.");
-        showDiagram();
+        if (!preview) showDiagram();
         await api.Fit(node ? [object.id] : [], node ? [] : [object.id]);
       } catch (error) { diagnostic(error); }
     };
@@ -419,7 +541,8 @@ function showReconstructionNotes(diagram) {
         byId("reconstruction-review").querySelector("summary").focus();
       } catch (error) { diagnostic(error); }
     };
-    item.append(open, text, resolve);
+    item.append(open, text);
+    if (!preview) item.append(resolve);
     list.append(item);
   }
   if (!notes.length) {
@@ -431,12 +554,16 @@ function showReconstructionNotes(diagram) {
 for (const [id, delta] of [["reconstruction-notes-previous", -1], ["reconstruction-notes-next", 1]]) {
   byId(id).addEventListener("click", event => {
     reconstructionNotesPage += delta;
-    showReconstructionNotes(mount.diagramEngine.Save());
+    refreshReconstructionNotes();
     if (event.currentTarget.disabled) byId("reconstruction-notes-range").focus();
   });
 }
-byId("reconstruction-review").addEventListener("toggle", event => {
-  if (event.currentTarget.open && mount.diagramEngine) showReconstructionNotes(mount.diagramEngine.Save());
+function refreshReconstructionNotes() {
+  const preview = previewDiagram.diagramEngine;
+  if (preview || mount.diagramEngine) showReconstructionNotes((preview || mount.diagramEngine).Save(), preview);
+}
+review.addEventListener("toggle", event => {
+  if (event.currentTarget.open) refreshReconstructionNotes();
 });
 function showDiagram() {
   const visual = document.querySelector('button[data-mode="visual"]');

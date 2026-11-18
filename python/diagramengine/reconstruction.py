@@ -1,0 +1,252 @@
+"""Convert bounded visual proposals into native DiagramEngine records."""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import re
+from copy import deepcopy
+
+from . import Diagram, Node, Edge, Arrange, Open
+from .params import EdgeParams, EdgeStyleParams, LayoutParams, NodeParams, NodeStyleParams, Port, ThemeParams
+
+
+def _object(properties, required=()):
+    return {"type": "object", "properties": properties, "required": list(required), "additionalProperties": False}
+
+
+def _array(items, maximum, minimum=0):
+    return {"type": "array", "items": items, "minItems": minimum, "maxItems": maximum}
+
+
+def _number(minimum, maximum):
+    return {"type": "number", "minimum": minimum, "maximum": maximum}
+
+
+def _text(maximum, minimum=0):
+    return {"type": "string", "minLength": minimum, "maxLength": maximum}
+
+
+def _choices(*values):
+    return {"type": "string", "enum": list(values)}
+
+
+_IDENTITY = {"anyOf": [
+    {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"},
+    {"type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991},
+]}
+_COORDINATE = _number(-1_000_000, 1_000_000)
+_COLOR = {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"}
+_NOTE = {**_text(600, 1), "description": "A nonblank note of at most 600 UTF-16 code units."}
+_ANCHOR = _object({"side": _choices("left", "right", "top", "bottom"), "offset": _number(0, 1)},
+                  ("side", "offset"))
+_NODE = _object({
+    "id": _IDENTITY, "label": _text(2000), "x": _COORDINATE, "y": _COORDINATE,
+    "width": _number(36, 4000), "height": _number(30, 4000),
+    "shape": _choices("rectangle", "roundrect", "ellipse", "diamond", "document", "database",
+                      "terminator", "input-output", "subprocess", "internal-storage",
+                      "preparation", "off-page", "cloud", "manual-input", "manual-operation",
+                      "note", "group"),
+    "parent": {"anyOf": [*_IDENTITY["anyOf"], {"type": "null"}]},
+    "fill": _COLOR, "text_color": _COLOR, "border_color": _COLOR, "font_size": _number(6, 100),
+    "border_width": _number(0, 20), "uncertainty": _NOTE,
+}, ("id", "label", "x", "y", "width", "height"))
+_CONNECTION = _object({
+    "id": _IDENTITY, "source": _IDENTITY, "target": _IDENTITY, "label": _text(2000),
+    "direction": _choices("directed", "undirected", "bidirectional"),
+    "routing": _choices("curve", "straight", "orthogonal"),
+    "arrowhead": _choices("triangle", "arrow", "circle", "none"), "color": _COLOR,
+    "width": _number(0.5, 15), "waypoints": _array(_array(_COORDINATE, 2, 2), 64),
+    "source_anchor": _ANCHOR, "target_anchor": _ANCHOR, "uncertainty": _NOTE,
+}, ("id", "source", "target", "direction"))
+_PROPOSAL = _object({
+    "title": _text(240, 1), "background": _COLOR,
+    "nodes": _array(_NODE, 500, 1), "connections": _array(_CONNECTION, 1000),
+}, ("title", "nodes", "connections"))
+
+
+def proposal_schema() -> dict:
+    """Return the provider-facing JSON Schema for structured visual interpretation."""
+    return deepcopy(_PROPOSAL)
+
+
+_TYPES = {
+    "object": (dict,), "array": (list,), "string": (str,), "number": (float, int),
+    "integer": (int, float), "null": (type(None),),
+}
+
+
+def _refuse(path, problem):
+    raise ValueError(f"DIAGRAMENGINE: reconstruction {path}: {problem}")
+
+
+def _check(value, schema, path):
+    """Check the keywords used by proposal_schema without a provider dependency."""
+    if "anyOf" in schema:
+        for alternative in schema["anyOf"]:
+            try:
+                _check(value, alternative, path)
+                return
+            except ValueError:
+                pass
+        _refuse(path, "expected a safe integer or portable string identity, or null where allowed")
+
+    kind = schema["type"]
+    if type(value) not in _TYPES[kind]:
+        _refuse(path, f"expected {kind}")
+    if kind == "object":
+        if set(value) - schema["properties"].keys():
+            _refuse(path, "unknown fields")
+        if set(schema["required"]) - value.keys():
+            _refuse(path, "missing required fields")
+        for key, item in value.items():
+            _check(item, schema["properties"][key], f"{path}.{key}")
+    elif kind == "array":
+        if not schema["minItems"] <= len(value) <= schema["maxItems"]:
+            _refuse(path, "array length outside supported bounds")
+        for index, item in enumerate(value):
+            _check(item, schema["items"], f"{path}[{index}]")
+    elif kind == "string":
+        if not schema.get("minLength", 0) <= len(value) <= schema.get("maxLength", 2000):
+            _refuse(path, "text length outside supported bounds")
+        if not value.strip() and schema.get("minLength", 0):
+            _refuse(path, "text cannot be blank")
+        if "\x00" in value or any(0xD800 <= ord(char) <= 0xDFFF for char in value):
+            _refuse(path, "text must be portable Unicode")
+        if schema is _NOTE and len(value.encode("utf-16-le")) > 1200:
+            _refuse(path, "note must fit the Studio review limit of 600 UTF-16 code units")
+        if ("enum" in schema and value not in schema["enum"] or
+                "pattern" in schema and not re.fullmatch(schema["pattern"], value)):
+            _refuse(path, "unsupported text value")
+    elif kind in ("number", "integer"):
+        if not schema["minimum"] <= value <= schema["maximum"]:
+            _refuse(path, "expected a finite number inside supported bounds")
+        if kind == "integer" and value != int(value):
+            _refuse(path, "expected a whole number")
+
+
+def _luminance(hex_color):
+    channels = [int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return sum(c * coefficient for c, coefficient in zip(linear, (0.2126, 0.7152, 0.0722)))
+
+
+def _metadata(record):
+    note = record.get("uncertainty")
+    return {"reconstructionUncertainty": note} if note else {}
+
+
+def _port(node_ports, anchor):
+    if anchor is None:
+        return None
+    key = (anchor["side"], anchor["offset"])
+    if key not in node_ports:
+        node_ports[key] = Port(f"reference-port-{len(node_ports) + 1}", side=key[0], offset=key[1])
+    return node_ports[key].id
+
+
+def _converted_edges(records, ports, redesign):
+    edges = []
+    for index, item in enumerate(records):
+        source, target = item["source"], item["target"]
+        if source not in ports or target not in ports:
+            _refuse(f"connections[{index}]", "both endpoints must identify supplied nodes")
+        direction = item["direction"]
+        arrowhead = item.get("arrowhead", "none" if direction == "undirected" else "triangle")
+        if direction == "undirected" and arrowhead != "none":
+            _refuse(f"connections[{index}].arrowhead", "an undirected connection cannot have an arrowhead")
+        edges.append(Edge(
+            item["id"], source, target, item.get("label", ""),
+            EdgeParams=EdgeParams(
+                direction=direction, arrowhead=arrowhead,
+                routing="orthogonal" if redesign else item.get("routing", "straight"),
+                waypoints=() if redesign else item.get("waypoints", ()),
+                source_port=_port(ports[source], item.get("source_anchor")),
+                target_port=_port(ports[target], item.get("target_anchor")),
+            ),
+            EdgeStyleParams=EdgeStyleParams(color=item.get("color"), width=item.get("width", 2)),
+            metadata=_metadata(item),
+        ))
+    return edges
+
+
+def _converted_nodes(records, positions, ports, redesign):
+    nodes = []
+    for index, item in enumerate(records):
+        parent = item.get("parent")
+        if parent is not None and parent not in positions:
+            _refuse(f"nodes[{index}].parent", "must identify a supplied group")
+        ox, oy = positions.get(parent, (0, 0))
+        width, height = item["width"], item["height"]
+        shape = item.get("shape", "roundrect")
+        label = item["label"]
+        font_size = item.get("font_size", 14)
+        fill, color = item.get("fill"), item.get("text_color")
+        if redesign:
+            font_size = max(15, font_size)
+            if shape != "group":
+                # Give multiline captions room to wrap, including narrow decision shapes.
+                longest = max(len(line) for line in label.split("\n"))
+                extent = min(4000, 32 + longest * font_size * (0.92 if shape == "diamond" else 0.62))
+                width = max(width, min(460, extent))
+                lines = sum(max(1, math.ceil((font_size * 0.62 * len(line)) / max(1, width - 32)))
+                            for line in label.split("\n"))
+                height = max(height, min(4000, 24 + lines * font_size * 1.4))
+            if fill is not None:
+                background = _luminance(fill)
+                if color is not None:
+                    foreground = _luminance(color)
+                    contrast = (max(background, foreground) + 0.05) / (min(background, foreground) + 0.05)
+                else:
+                    contrast = 0
+                if contrast < 4.5:
+                    color = "#000000" if background >= 0.179 else "#ffffff"
+        nodes.append(Node(
+            item["id"], label,
+            NodeParams=NodeParams(x=item["x"] - ox, y=item["y"] - oy, width=width, height=height,
+                                  shape=shape, parent=parent),
+            NodeStyleParams=NodeStyleParams(fill=fill, color=color, border_color=item.get("border_color"),
+                                            font_size=font_size, border_width=item.get("border_width", 1.5),
+                                            shadow=False),
+            ports=ports[item["id"]].values(), metadata=_metadata(item),
+        ))
+    return nodes
+
+
+def reconstruct(proposal: dict, mode: str = "faithful", *, node: str = "node") -> dict:
+    """Create editable native shapes and attached connectors from a visual proposal.
+
+    Proposal positions and connector waypoints use absolute image coordinates.
+    Redesign uses the native ELK layout solver and drops pictured waypoints.
+    Interpretation notes persist in both modes. Neither mode asserts inferred
+    semantics beyond the supplied visual relationship.
+    """
+    if mode not in ("faithful", "redesign"):
+        _refuse("mode", "expected faithful or redesign")
+    _check(proposal, _PROPOSAL, "proposal")
+    redesign = mode == "redesign"
+    records = proposal["nodes"]
+    positions = {item["id"]: (item["x"], item["y"]) for item in records}
+    ports = {identity: {} for identity in positions}
+    edges = _converted_edges(proposal["connections"], ports, redesign)
+    nodes = _converted_nodes(records, positions, ports, redesign)
+    background = proposal.get("background")
+    theme = "ink" if background is not None and _luminance(background) < 0.18 else "paper"
+    if redesign and theme == "paper":
+        theme = "executive"
+    layout = LayoutParams(algorithm="elk-layered", direction="LR", gap=48, rank_gap=90, snap=False)
+    proposal_hash = hashlib.sha256(json.dumps(proposal, sort_keys=True, ensure_ascii=True,
+                                             separators=(",", ":")).encode("ascii")).hexdigest()
+    result = Diagram(
+        nodes, edges, title=proposal["title"], id=f"reference-{mode}-{proposal_hash[:32]}",
+        ThemeParams=ThemeParams(mode=theme, background=None if redesign else background),
+        LayoutParams=layout, metadata={"reconstruction": {"mode": mode, "proposal_sha256": proposal_hash}},
+    )
+    if not redesign:
+        return result
+
+    # A visual guess must not set the rank of confirmed nodes in the redesigned layout.
+    arranged = Arrange({**result, "edges": [edge for edge in edges if not edge["metadata"]]},
+                       node=node, timeout=20)
+    arranged_edges = {edge["id"]: edge for edge in arranged["edges"]}
+    return Open({**arranged, "edges": [arranged_edges.get(edge["id"], edge) for edge in result["edges"]]})

@@ -1,0 +1,232 @@
+import {arrange, clone, connectionContext, editSelection, equalNative, fail, group,
+ immutableSnapshot, key, newEdge, newNode, schema, stringifyData, update} from './model';
+import {assertLayerEdit, layerView} from './desktop-layers';
+import {moveSection} from './process-edit';
+
+const version='1.0.0', maxActions=20, maxIds=50, maxFind=100, maxRequest=65536;
+const targetKinds=['node','edge'];
+const baseShapes=['rectangle','roundrect','ellipse','diamond','document','database','note'];
+const layoutAlgorithms=schema.params.LayoutParams.algorithm.choices.filter(value=>!value.startsWith('elk-'));
+const operations={
+ discover:{execution_class:'read',required:[],optional:[],purpose:'List operations and action fields'},
+ inspect:{execution_class:'read',required:[],optional:['kind','ids'],purpose:'Read document summary or explicitly named typed records'},
+ find:{execution_class:'read',required:['query'],optional:['kind','limit'],purpose:'Find labels, IDs or connection endpoints'},
+ inspect_selection:{execution_class:'read',required:[],optional:[],purpose:'Read current editor selection'},
+ preview:{execution_class:'review',required:['expected','actions'],optional:[],purpose:'Validate and stage one native edit; show per-object changes'},
+ apply:{execution_class:'edit',required:['expected','preview_id'],optional:[],purpose:'Apply this exact staged preview as one undoable edit'},
+ undo:{execution_class:'edit',required:['expected'],optional:[],purpose:'Undo through the existing editor history'},
+ redo:{execution_class:'edit',required:['expected'],optional:[],purpose:'Redo through the existing editor history'},
+ save:{execution_class:'read',required:[],optional:[],purpose:'Return exact native JSON for the host to persist'},
+ export:{execution_class:'read',required:['format'],optional:[],purpose:'Return the requested native export content'}
+};
+const actions={
+ add_node:{required:['id','label','x','y'],optional:['shape','width','height','parent']},
+ add_connection:{required:['id','source','target'],optional:['label','source_port','target_port','routing','direction']},
+ set_label:{required:['kind','id','label'],optional:[]},
+ set_style:{required:['kind','ids','style'],optional:[]},
+ move_section:{required:['ids','parent','x','y'],optional:[]},
+ group:{required:['ids','id','label'],optional:[]},
+ arrange:{required:['ids'],optional:['fixed']}
+};
+
+function checkFields(input,required,optional) {
+ if(!input||typeof input!=='object'||Array.isArray(input)||
+    required.some(name=>!Object.hasOwn(input,name)))fail('Missing required operator fields: '+required.join(', '));
+ const unexpected=Object.keys(input).find(name=>!required.includes(name)&&!optional.includes(name));
+ if(unexpected!==undefined)fail('Unsupported operator field: '+unexpected);
+}
+function identity(value) {
+ if(!Number.isSafeInteger(value)&&!(typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/.test(value)))
+  fail('Use a typed ASCII identity or safe integer');
+ return value;
+}
+function typedIds(value,empty=false) {
+ if(!Array.isArray(value)||value.length>maxIds||(!empty&&!value.length))
+  fail('Supply '+(empty?'at most ':'1 to ')+maxIds+' typed identities');
+ const ids=value.map(identity);
+ if(new Set(ids.map(key)).size!==ids.length)fail('Typed identities must be distinct');
+ return ids;
+}
+function kindOf(value) {
+ if(!targetKinds.includes(value))fail('Kind must be node or edge');
+ return value;
+}
+function labelText(value) {
+ if(typeof value!=='string')fail('Label must be text');
+ return value;
+}
+function objectIndex(items){return new Map(items.map(item=>[key(item.id),item]));}
+
+function edit(doc,action,desktopWorkspace) {
+ const name=action?.action_type;
+ if(!Object.hasOwn(actions,name))fail('Unknown operator action');
+ const spec=actions[name];
+ checkFields(action,['action_type',...spec.required],spec.optional);
+ if(name==='add_node') {
+  const {id,label,x,y,shape='roundrect',width,height,parent=null}=action;
+  if(!Number.isFinite(x)||!Number.isFinite(y))fail('Supply both finite node coordinates');
+  if(!baseShapes.includes(shape))fail('Choose a built-in operator shape');
+  const node=newNode(identity(id),labelText(label),x,y,shape);
+  if(width!==undefined)node.NodeParams.width=width;
+  if(height!==undefined)node.NodeParams.height=height;
+  if(parent!==null) {
+   identity(parent);
+   if(desktopWorkspace&&layerView(doc)?.nodes.get(key(parent))?.editable===false)
+    fail('Show and unlock the destination layer before editing');
+   node.NodeParams.parent=parent;
+  }
+  return immutableSnapshot({...doc,nodes:[...doc.nodes,node]},doc);
+ }
+ if(name==='add_connection') {
+  if(!doc.InteractionParams.connectable)fail('Connection editing is disabled');
+  const {id,source,target,label='',source_port=null,target_port=null,routing,direction}=action;
+  identity(source);identity(target);
+  if(desktopWorkspace) {
+   const layers=layerView(doc);
+   if([source,target].some(id=>layers?.nodes.get(key(id))?.editable===false))
+    fail('Show and unlock both endpoint layers before connecting');
+  }
+  const error=connectionContext(doc).error(source,target,source_port,target_port);
+  if(error)fail(error);
+  const edge=newEdge(identity(id),source,target,source_port,target_port);
+  edge.label=labelText(label);
+  if(routing!==undefined)edge.EdgeParams.routing=routing;
+  if(direction!==undefined)edge.EdgeParams.direction=direction;
+  return immutableSnapshot({...doc,edges:[...doc.edges,edge]},doc);
+ }
+ if(name==='set_label')return update(doc,{kind:kindOf(action.kind),target:identity(action.id),label:labelText(action.label)});
+ if(name==='set_style') {
+  const kind=kindOf(action.kind),param=kind==='node'?'NodeStyleParams':'EdgeStyleParams';
+  checkFields(action.style,[],Object.keys(schema.params[param]));
+  return editSelection(doc,typedIds(action.ids),kind,{[param]:action.style});
+ }
+ const ids=typedIds(action.ids);
+ if(name==='group')return group(doc,ids,identity(action.id),labelText(action.label));
+ if(name==='move_section') {
+  if(!Number.isFinite(action.x)||!Number.isFinite(action.y))fail('Supply both finite section coordinates');
+  if(action.parent!==null&&desktopWorkspace&&layerView(doc)?.nodes.get(key(identity(action.parent)))?.editable===false)
+   fail('Show and unlock the destination layer before editing');
+  return moveSection(doc,ids,action.parent===null?null:identity(action.parent),action.x,action.y);
+ }
+ if(!layoutAlgorithms.includes(doc.LayoutParams.algorithm))fail('This selection uses a background layout algorithm; use the editor Arrange command');
+ return arrange(doc,ids,Object.hasOwn(action,'fixed')?typedIds(action.fixed,true):[]);
+}
+
+function changesBetween(before,after) {
+ const changes=[];
+ for(const kind of targetKinds) {
+  const prior=objectIndex(before[kind+'s']);
+  for(const next of after[kind+'s']) {
+   const previous=prior.get(key(next.id));
+   if(!previous)changes.push({kind,id:next.id,change:'added',after:next});
+   else if(!equalNative(previous,next)) {
+    const fields=Object.keys(next).filter(name=>!equalNative(previous[name],next[name]));
+    const changed=item=>Object.fromEntries(fields.map(name=>[name,item[name]]));
+    changes.push({kind,id:next.id,change:'updated',before:changed(previous),after:changed(next)});
+   }
+  }
+ }
+ return clone(changes);
+}
+
+function brief(kind,item,nodes) {
+ const result={kind,id:item.id,label:item.label};
+ if(kind==='node')return {...result,shape:item.NodeParams.shape,parent:item.NodeParams.parent};
+ return {...result,source:item.source,target:item.target,
+  source_label:nodes.get(key(item.source)).label,target_label:nodes.get(key(item.target)).label};
+}
+
+// One ephemeral preview per mount. The native store owns document revision,
+// history, access, and events, including the commit of every accepted plan.
+export function createOperator(store,{engineId,desktopWorkspace,commit,history,exportContent}) {
+ let staged=null,serial=0;
+ const context=()=>({engineId,documentId:store.get().id,revision:store.getRevision(),
+  openVersion:store.snapshot().openVersion});
+ const response=(status,result)=>({schema_version:version,status,context:context(),result});
+ const current=expected=>{
+  checkFields(expected,['engineId','documentId','revision','openVersion'],[]);
+  const now=context();
+  if(Object.keys(now).some(field=>!Object.is(now[field],expected[field])))fail('Stale operator revision; inspect before editing');
+  if(store.snapshot().mode!=='author'||!store.get().EditorParams.editable)fail('Editing requires author mode and editable document');
+  if(!store.isStable())fail('Finish the current canvas interaction first');
+ };
+ return request=>{
+  if(stringifyData(request).length>maxRequest)fail('Operator request exceeds 65,536 JSON text code units');
+  const operation=request?.operation;
+  if(!Object.hasOwn(operations,operation))fail('Unknown operator operation');
+  const spec=operations[operation];
+  checkFields(request,['operation',...spec.required],spec.optional);
+  const doc=store.get(),state=store.snapshot();
+  if(operation==='discover')return response('ok',clone({operations,actions,limits:{maxActions,maxIds,maxFind,maxRequest},
+   types:{kinds:targetKinds,identity:'ASCII identifier string or safe integer; preserve type',shapes:baseShapes,
+    layoutAlgorithms,routing:schema.params.EdgeParams.routing.choices,direction:schema.params.EdgeParams.direction.choices,
+    style:{node:schema.params.NodeStyleParams,edge:schema.params.EdgeStyleParams},
+    exportFormats:['svg','python','r']}}));
+  if(operation==='inspect') {
+   if(!Object.hasOwn(request,'ids')&&!Object.hasOwn(request,'kind'))return response('ok',{title:doc.title,mode:state.mode,
+    editable:doc.EditorParams.editable,counts:{nodes:doc.nodes.length,edges:doc.edges.length},
+    layout:doc.LayoutParams.algorithm,history:{undo:state.undo,redo:state.redo}});
+   const kind=kindOf(request.kind),index=objectIndex(doc[kind+'s']);
+   const records=typedIds(request.ids).map(id=>{
+    const value=index.get(key(id));
+    if(!value)fail('Unknown '+kind+' identity: '+JSON.stringify(id));
+    return value;
+   });
+   return response('ok',clone({kind,records}));
+  }
+  if(operation==='find'||operation==='inspect_selection') {
+   const selected=operation==='inspect_selection',nodes=objectIndex(doc.nodes);
+   if(!selected&&(typeof request.query!=='string'||!request.query.trim()||request.query.length>160))
+    fail('Supply search text from 1 to 160 characters');
+   const limit=Object.hasOwn(request,'limit')?request.limit:maxFind;
+   if(!Number.isInteger(limit)||limit<1||limit>maxFind)fail('Find limit must be between 1 and '+maxFind);
+   const kinds=Object.hasOwn(request,'kind')?[kindOf(request.kind)]:targetKinds;
+   const query=request.query?.trim().toLowerCase(),matches=[];
+   let total=0;
+   for(const kind of kinds) {
+    const selection=new Set(state.selection[kind+'s'].map(key));
+    for(const item of doc[kind+'s']) {
+     if(selected&&!selection.has(key(item.id)))continue;
+     const result=brief(kind,item,nodes);
+     if(!selected&&![result.id,result.label,result.source,result.target,result.source_label,result.target_label]
+         .some(value=>String(value??'').toLowerCase().includes(query)))continue;
+     total++;
+     if(matches.length<limit)matches.push(result);
+    }
+   }
+   return response('ok',{total,matches});
+  }
+  if(operation==='save')return response('ok',{format:'json',content:stringifyData(doc)});
+  if(operation==='export') {
+   if(!['svg','python','r'].includes(request.format))fail('Operator export supports svg, python or r');
+   return response('ok',{format:request.format,content:exportContent(request.format)});
+  }
+  current(request.expected);
+  if(operation==='undo'||operation==='redo') {
+   staged=null;
+   const changed=store.getRevision();
+   history(operation);
+   return response(store.getRevision()===changed?'unchanged':'model_applied',null);
+  }
+  if(operation==='preview') {
+   if(!Array.isArray(request.actions)||!request.actions.length||request.actions.length>maxActions)
+    fail('Supply 1 to '+maxActions+' operator actions');
+   let next=doc;
+   for(const [i,action] of request.actions.entries()) {
+    try {
+     const updated=immutableSnapshot(edit(next,action,desktopWorkspace),next);
+     if(desktopWorkspace)assertLayerEdit(next,updated);
+     next=updated;
+    } catch(error) {fail('Action '+(i+1)+': '+String(error.message).replace(/^DIAGRAMENGINE: /,''));}
+   }
+   const changes=changesBetween(doc,next);
+   staged={id:'preview-'+(++serial),before:doc,next,openVersion:state.openVersion,revision:state.revision};
+   return response('previewed',{preview_id:staged.id,changes});
+  }
+  if(!staged||staged.id!==request.preview_id||staged.before!==doc||staged.revision!==state.revision||
+     staged.openVersion!==state.openVersion)fail('Missing or stale operator preview; review the changes again');
+  const result=commit(staged.next);
+  staged=null;
+  return response(result.status,null);
+ };
+}

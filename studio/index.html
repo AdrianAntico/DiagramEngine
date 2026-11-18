@@ -73,6 +73,26 @@
       <button id="handoff" class="accent" disabled>Prepare agent handoff</button>
       <button id="adopt">Adopt result</button>
     </div>
+    <details id="reconstruction-tools" class="context-label">
+      <summary>Reconstruct from image</summary>
+      <div class="reference-controls">
+        <label>Interpretation <select id="reconstruction-provider">
+          <option value="raster">Offline flowchart reader</option>
+          <option value="ollama">Local Ollama vision</option>
+          <option value="proposal">Import structured proposal</option>
+        </select></label>
+        <div id="reconstruction-models" class="reference-controls" hidden>
+          <button id="reconstruction-list-models">List local models</button>
+          <label>Model <select id="reconstruction-model" disabled></select></label>
+        </div>
+        <button id="generate-reconstruction" class="accent" disabled>Generate preview</button>
+      </div>
+      <p id="reconstruction-provider-help">Reads clean boxed flowcharts on this computer.</p>
+      <div id="reconstruction-review-actions" class="reference-controls" hidden>
+        <button id="apply-reconstruction" class="accent">Apply preview</button>
+        <button id="discard-reconstruction">Discard preview</button>
+      </div>
+    </details>
     <details id="reconstruction-review" class="context-label">
       <summary>Review uncertain objects</summary>
       <div id="reconstruction-note-pages" class="reference-controls" hidden>
@@ -91,7 +111,13 @@
   <div id="workspace-divider" role="separator" tabindex="0" aria-orientation="vertical"
     aria-label="Resize workspace panes" aria-controls="code-pane" aria-valuemin="5" aria-valuemax="95" aria-valuenow="35"
     title="Drag or use the arrow keys to resize the panes"></div>
-  <section id="visual-pane" aria-label="Diagram canvas"><div id="diagram"></div></section>
+  <section id="visual-pane" aria-label="Diagram canvas">
+    <div id="diagram"></div>
+    <div id="reconstruction-preview-panel" hidden>
+      <div class="pane-header"><h2 id="reconstruction-preview-title"></h2></div>
+      <div id="reconstruction-preview-diagram"></div>
+    </div>
+  </section>
 </main>
 <dialog id="commands-dialog" aria-labelledby="commands-heading">
   <h2 id="commands-heading">Commands</h2>

@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld("studio", {
   appearance: invoke("appearance"),
   references: invoke("references"), referenceContext: invoke("referenceContext"), removeReference: invoke("removeReference"),
   handoff: invoke("handoff"), adopt: invoke("adopt"),
+  reconstructionModels: invoke("reconstructionModels"), reconstructionPreview: invoke("reconstructionPreview"),
+  applyReconstruction: invoke("applyReconstruction"),
   workspacePreferences: invoke("workspacePreferences"), saveWorkspacePreferences: invoke("saveWorkspacePreferences"),
   state: invoke("state"), recent: invoke("recent"), openRecent: invoke("openRecent"),
   new: invoke("new"), newSample: invoke("newSample"), open: invoke("open"), close: invoke("close"), save: invoke("save"), saveAs: invoke("saveAs"), importDiagram: invoke("importDiagram"),
