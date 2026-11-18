@@ -1,6 +1,7 @@
 import schema from '../schema.json';
 import dagre from '@dagrejs/dagre';
 import {getBezierPath,getSmoothStepPath,getStraightPath,Position} from '@xyflow/react';
+import {shortOrthogonalRoute} from './orthogonal-search';
 export {schema};
 export const clone=x=>structuredClone(x);
 const asciiHex=Array.from({length:128},(_,i)=>i.toString(16).padStart(4,'0'));
@@ -1136,6 +1137,15 @@ function automaticOrthogonalPath(e,source,target,context,inside,freeLeg=false){
    for(const fromX of [endpoints[0].x-4-channelOffset,endpoints[0].right+4+channelOffset])
     for(const toX of [endpoints[1].x-4-channelOffset,endpoints[1].right+4+channelOffset])
      consider([S,{x:fromX,y:S.y},{x:fromX,y},{x:toX,y},{x:toX,y:T.y},T]);
+ }
+ // Keep ordinary short routes and parallel lanes unchanged. When a clear
+ // candidate makes a substantial perimeter detour, test the existing bounded
+ // channel grid for an editable zigzag corridor before keeping that detour.
+ if(!freeLeg&&!lane&&best?.collisions===0&&best.length>directLength*2+160&&
+    countSegment(source,S,true,false)===0&&countSegment(T,target,false,true)===0){
+  const alternate=shortOrthogonalRoute(S,T,[...xs,escape.left,escape.right],[...ys,escape.top,escape.bottom],
+   (p,q)=>countSegment(p,q,false,false)===0);
+  if(alternate&&alternate.length<=schema.params.EdgeParams.waypoints.max_items)consider(alternate);
  }
  if(!best)return nativeEdgePath(e,source,target,false);
  let distance=best.length/2,x=source.x,y=source.y;for(let i=1;i<best.points.length;i++){const p=best.points[i-1],q=best.points[i],n=Math.abs(q.x-p.x)+Math.abs(q.y-p.y);if(distance<=n){const t=n?distance/n:0;x=p.x+(q.x-p.x)*t;y=p.y+(q.y-p.y)*t;break;}distance-=n;}

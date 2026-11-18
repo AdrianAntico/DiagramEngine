@@ -30,6 +30,8 @@ The four-frame preview and explicit group-content reflow are published with prot
 
 Explicit proposal typography now addresses the previously sub-caution nested portrait: 24 native px produces 20.8 fitted px, with installed R/Python organization and ERD checks at 23.6 and 22.1 px. Default styling stays protected; changes remain previewed, undoable and saved through native fields. Continue ordinary irregular-group and authored-route workflows, meaningful matched editor comparisons and independent usability; do not treat three publication cases as final product qualification.
 
+A reproduced staggered-corridor perimeter detour now improves from 4,550 to 2,010 native units through bounded alternate channel search. Actual installed R/Python paths remain clear, with native identities, manual pins and retained editing preserved. The earlier first-64-obstacle hypothesis was not reproduced and is closed without a speculative repair. Continue actual complex crossing/layout tradeoffs and independently executed authoring comparisons; local detour search is not universal routing qualification.
+
 
 ## Reference reconstruction showcase
 

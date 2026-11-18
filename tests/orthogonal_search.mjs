@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {shortOrthogonalRoute} from '../js/orthogonal-search.js';
+const start={x:0,y:0},end={x:100,y:100};let checks=0;
+const clear=(a,b)=>{checks++;return a.x===b.x||a.y===b.y;};
+const route=shortOrthogonalRoute(start,end,[0,100],[0,100],clear);
+assert.deepEqual(route[0],start);assert.deepEqual(route.at(-1),end);
+assert.ok(route.every((p,i)=>!i||p.x===route[i-1].x||p.y===route[i-1].y));
+assert.deepEqual(shortOrthogonalRoute(start,end,[0,100],[0,100],clear),route);
+assert.equal(shortOrthogonalRoute(start,end,[],[],()=>false),null);
+assert.equal(shortOrthogonalRoute(start,end,[],[],clear,{workLimit:0}),null);
+assert.equal(shortOrthogonalRoute(start,end,Array.from({length:21},(_,i)=>i),[],clear),null);
+assert.equal(shortOrthogonalRoute(start,end,[Infinity],[],clear),null);
+let bounded=0;
+shortOrthogonalRoute(start,end,Array.from({length:18},(_,i)=>i*5),Array.from({length:18},(_,i)=>i*5),()=>{bounded++;return true;},{workLimit:10});
+assert.ok(bounded<=40,'At most four segment checks per expanded state');
+assert.deepEqual(start,{x:0,y:0});assert.deepEqual(end,{x:100,y:100});
+console.log(JSON.stringify({deterministic:true,sourceIsolated:true,orthogonal:true,blockedRefusal:true,workBound:true,gridBound:true}));
