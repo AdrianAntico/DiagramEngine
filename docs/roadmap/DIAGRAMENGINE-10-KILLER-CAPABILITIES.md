@@ -1,0 +1,157 @@
+# DiagramEngine's ten capability roadmap
+
+This roadmap and its [machine-readable companion](killer-capabilities.json) track supported workflows and their verification. Scores are engineering assessments of the named capability. An independent reviewer has yet to certify any 10/10.
+
+## Scorecard
+
+| ID | Capability | Score | Status | Complete |
+| --- | --- | ---: | --- | :---: |
+| K01 | Image → editable diagram | 5/10 | Functional | ☐ |
+| K02 | Natural-language authoring | 3/10 | Functional | ☐ |
+| K03 | Automatic professional redesign | 6/10 | Functional | ☐ |
+| K04 | Diagram ↔ code and structured models | 5/10 | Functional | ☐ |
+| K05 | Semantic diagram intelligence | 4/10 | Functional | ☐ |
+| K06 | Professional publication | 7/10 | Advanced | ☐ |
+| K07 | Interactive and executable diagrams | 1/10 | Foundation | ☐ |
+| K08 | Continuous source synchronization | 3/10 | Functional | ☐ |
+| K09 | Visual version control | 4/10 | Functional | ☐ |
+| K10 | Design-system transformation | 5/10 | Functional | ☐ |
+
+**Status progression** · Not Started → Foundation → Functional → Advanced → Product-Ready → Complete
+
+**Score rubric** · 0 absent, 1–2 foundation or prototype, 3–4 limited working functionality, 5–6 common workflows with limitations, 7 strong with gaps, 8 product-ready in scope, 9 exceptional, 10 independently evidenced best-in-class capability.
+
+**Engineering order** · K01 → K02 → K03 → K05 → K04 → K06 → K10 → K09 → K08 → K07
+
+The initial source and evidence audit is anchored at `c97191b623f2df34a399ab084e8ef01fbcd19677`. A row's verification commit identifies the source behind its evidence. Historical evidence is cited where the underlying workflow was previously exercised.
+
+## K01 · Image → editable diagram
+
+Reconstruct a visual reference as native, editable shapes and connections.
+
+- **Workflow** Import a reference in Compare, prepare a local agent request, adopt native JSON, review uncertain objects, then edit and publish.
+- **Evidence** Reference-based agent handoff and guarded adoption work. The Enterprise AI witness has 1,075 editable objects and 38 connections. Faithful and redesign briefs give the agent different objectives. The packaged Studio check selected Professional Redesign, adopted the native candidate, focused the noted node, and saved and reopened it with all native objects preserved.
+- **Missing** Automatic visual inference, difficult-photo and sketch coverage, and a reviewed multi-reference reconstruction corpus.
+- **Dependencies** Native diagram model, Studio project receipts, and an optional external reconstruction agent.
+- **Acceptance** Reproduce several unseen images in both modes, preserve confirmed topology, expose unresolved interpretations, and verify native editing, reconstruction, reopening and publication.
+- **Next** Validate node and connection review on fresh visual references and add in-context resolution of uncertainty notes.
+- **Verified source** `fed2aed4ce42a2c1fb7fa6eecc6a7ea053577468`
+- **Tests and demonstrations** [verify-reference-workspace.cjs](../../studio/verify-reference-workspace.cjs) · [enterprise-ai-platform.py](../../examples/enterprise-ai-platform.py) · [ACCEPTANCE.md](../../studio/ACCEPTANCE.md)
+
+## K02 · Natural-language authoring
+
+Turn a user brief into reviewable diagram creation and edits.
+
+- **Workflow** Describe a diagram or reconstruction in a local handoff, then review and adopt the structured result.
+- **Evidence** The context-only CLI handoff, editable result adoption and guarded replay are working. Intent interpretation currently belongs to an external agent.
+- **Missing** Targeted command plans, ambiguous-object handling and a Studio diff before applying a plan.
+- **Dependencies** K01 review and receipts, typed identities, K09 comparison and native edit transactions.
+- **Acceptance** Create a diagram and apply several scoped conversational edits, preview the changes, refuse ambiguous edits and undo an accepted plan without altering unrelated records.
+- **Next** Define and verify a data-only plan for one targeted edit against a specific project revision.
+- **Verified source** `c97191b623f2df34a399ab084e8ef01fbcd19677`
+- **Tests and demonstrations** [tests.mjs](../../studio/tests.mjs) · [handoff.mjs](../../studio/handoff.mjs) · [HOST.md](../../studio/HOST.md)
+
+## K03 · Automatic professional redesign
+
+Improve composition while preserving supplied relationships.
+
+- **Workflow** Preview several viewing frames, opt into content reflow and apply or cancel the proposal.
+- **Evidence** The single-canvas proposal searches alternate attachment sides and checks per-caption gaps, crossings and fitted size. The architecture witness improved from 27.7 px to 7.2 px worst caption gap at 1080 × 608.
+- **Missing** Broader dense graph coverage, purpose-specific objectives, stronger typography and improved placement for detached captions.
+- **Dependencies** Native arrangement, ELK/Dagre, route and caption review, Studio history.
+- **Acceptance** Show repeated visual improvement across unrelated dense graphs while retaining topology and existing ports, with cancellation, Undo/Redo and exact native reconstruction.
+- **Next** Test alternative connected layouts on the business case with a 159.2 px detached caption and held-out graph structures.
+- **Verified source** `c97191b623f2df34a399ab084e8ef01fbcd19677`
+- **Tests and demonstrations** [SLIDE-LAYOUT.md](../../studio/SLIDE-LAYOUT.md) · [QUALITY-LEDGER.md](../../studio/QUALITY-LEDGER.md) · [slide_frames.mjs](../../tests/slide_frames.mjs)
+
+## K04 · Diagram ↔ code and structured models
+
+Create editable diagrams from structured sources and return supported structured changes.
+
+- **Workflow** Generate R or Python, rebuild the native diagram, or import and export supported interchange formats.
+- **Evidence** Executable R/Python reconstruction is qualified. Mermaid, DOT, draw.io and the BPMN subset support bounded interchange and exact native companions.
+- **Missing** Reviewed reverse patches into external schemas and independent source-specific bidirectional acceptance.
+- **Dependencies** Native Save/Open and Code, K05 semantics, source adapters and stable identities.
+- **Acceptance** On each declared adapter, round-trip authored examples, preserve identities and values, and refuse ambiguous or unsupported reverse transformations.
+- **Next** Specify a literal structured model subset and demonstrate a safe reverse edit against it.
+- **Verified source** `c97191b623f2df34a399ab084e8ef01fbcd19677`
+- **Tests and demonstrations** [TECHNICAL-DIAGRAMMING.md](../../docs/TECHNICAL-DIAGRAMMING.md) · [interchange6.mjs](../../tests/interchange6.mjs) · [precision8.mjs](../../tests/precision8.mjs)
+
+## K05 · Semantic diagram intelligence
+
+Explain and validate meaning that the author declares.
+
+- **Workflow** Declare typed port attachments and model-specific BPMN elements, then inspect and validate.
+- **Evidence** Native validation covers typed port compatibility and capacity. The BPMN subset validates declared shapes and directed connectivity constraints.
+- **Missing** Opt-in domain relationship declarations and reusable dependency, reachability and cycle analysis.
+- **Dependencies** Typed node/edge identities, typed ports and public validation.
+- **Acceptance** Explain invalid supplied relationships and unreachable components for supported models while a generic diagram retains ordinary semantics.
+- **Next** Add read-only reachability and cycle checks over one explicitly declared graph semantics contract.
+- **Verified source** `c97191b623f2df34a399ab084e8ef01fbcd19677`
+- **Tests and demonstrations** [BPMN.md](../../docs/BPMN.md) · [TECHNICAL-DIAGRAMMING.md](../../docs/TECHNICAL-DIAGRAMMING.md) · [test_bpmn.py](../../tests/test_bpmn.py)
+
+## K06 · Professional publication
+
+Publish the same editable source as presentations, readers and figures.
+
+- **Workflow** Export SVG and native PowerPoint, or publish overview/detail pages and navigate the HTML reader.
+- **Evidence** Grouped and connected publications retain the exact original appendix. Native Office reconnect, reposition and fresh reopening were exercised. Reader navigation fits detail pages.
+- **Missing** Further detail context and section quality, broad Office geometry fidelity, and consistent figure quality across dense graphs.
+- **Dependencies** K03 composition, native SVG/HTML/Office writers, R/Python companions.
+- **Acceptance** Produce readable, editable matched outputs from varied graphs with explicit limitations and exact original appendices.
+- **Next** Add cross-section relationship context and validate the most consequential Office geometry gaps.
+- **Verified source** `c97191b623f2df34a399ab084e8ef01fbcd19677`
+- **Tests and demonstrations** [POWERPOINT.md](../../docs/POWERPOINT.md) · [test_overview_publication.py](../../tests/test_overview_publication.py) · [verify_overview_reader.py](../../tools/verify_overview_reader.py)
+
+## K07 · Interactive and executable diagrams
+
+Explore model behavior using explicitly defined execution semantics.
+
+- **Workflow** Navigate declared relationships in the reader and inspect typed structure.
+- **Evidence** The reader and structural validation provide a foundation for exploration. Workflow execution is outside the current shipped scope.
+- **Missing** Data-only simulation, deterministic event traces, execution refusal rules and interactive scenarios.
+- **Dependencies** K05 model semantics and a safe, isolated execution boundary.
+- **Acceptance** Execute a closed, data-only model with reproducible steps, refuse undeclared actions, and preserve the original diagram.
+- **Next** Define a small non-executable trace representation before building an interpreter.
+- **Verified source** `c97191b623f2df34a399ab084e8ef01fbcd19677`
+- **Tests and demonstrations** [CONTRACT.md](../../docs/CONTRACT.md) · [TECHNICAL-DIAGRAMMING.md](../../docs/TECHNICAL-DIAGRAMMING.md) · [browser_reader52.js](../../tests/browser_reader52.js)
+
+## K08 · Continuous source synchronization
+
+Update a diagram from an external source while retaining reviewed local edits.
+
+- **Workflow** Explicitly rebuild trusted local source and replay compatible authored overrides.
+- **Evidence** Studio reconciles reviewed source rebuilds against native visual overrides and detects conflicts. External sources are not watched.
+- **Missing** Optional connectors, provenance and source revision tracking, and reviewable update proposals.
+- **Dependencies** K04 adapters and K09 conflict-aware change review.
+- **Acceptance** Detect a source change, preview its effect, retain independent layout and styling, and refuse stale or conflicting updates without rewriting the project.
+- **Next** Model a source revision receipt for one local structured adapter.
+- **Verified source** `c97191b623f2df34a399ab084e8ef01fbcd19677`
+- **Tests and demonstrations** [README.md](../../studio/README.md) · [project.mjs](../../studio/project.mjs) · [tests.mjs](../../studio/tests.mjs)
+
+## K09 · Visual version control
+
+Review diagram-aware changes and reconcile compatible edits.
+
+- **Workflow** Inspect visual overrides, restore chronological project history, and reconcile a source rebuild.
+- **Evidence** Studio retains project history, typed visual operations and conflicting-override refusal. The supported history is project-local.
+- **Missing** Structured two-document comparison, visual change explanation and reviewed Git merge workflows.
+- **Dependencies** Native identities, project history and validation.
+- **Acceptance** Review added, removed, changed and moved records across projects, merge compatible edits, and preserve explicit conflicts for the user.
+- **Next** Use native operations to show added and removed objects in a two-revision comparison.
+- **Verified source** `c97191b623f2df34a399ab084e8ef01fbcd19677`
+- **Tests and demonstrations** [project.mjs](../../studio/project.mjs) · [tests.mjs](../../studio/tests.mjs) · [README.md](../../studio/README.md)
+
+## K10 · Design-system transformation
+
+Restyle an existing diagram while preserving data and topology.
+
+- **Workflow** Choose a document theme and reuse shape or connector appearance through Studio, independently of editor night mode.
+- **Evidence** Typed document themes and appearance reuse are working. They share native undoable style transactions.
+- **Missing** Reusable organization-wide systems spanning typography, geometry, palettes, hierarchy and preview.
+- **Dependencies** ThemeParams, native styles, K03 layout and retained Edit selection.
+- **Acceptance** Preview and apply multiple visual systems to the same graph, preserve scientific data and authored design exceptions, and undo through the usual Studio workflow.
+- **Next** Compose theme and compatible type-specific style changes into one previewable transaction.
+- **Verified source** `c97191b623f2df34a399ab084e8ef01fbcd19677`
+- **Tests and demonstrations** [API.md](../../docs/API.md) · [MANUAL-AUTHORING.md](../../studio/MANUAL-AUTHORING.md) · [README.md](../../studio/README.md)
+
