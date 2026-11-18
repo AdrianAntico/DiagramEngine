@@ -4,6 +4,8 @@ Open **Align & layers** and select **Preview slide layout**. The preview fits th
 
 Choose **Apply slide layout** to commit positions, editable connector waypoints, and any necessary caption offsets together. **Keep current layout** leaves the native document unchanged. Keyboard focus starts on **Keep current layout**. Tab moves between the actions and Escape closes the preview. Closing the preview returns focus to its toolbar button. Undo restores the original layout. Export, Save, and Open do not request a reflow. Viewport movement can finish while the preview is open. Apply remains available when only the camera changes. Editing diagram content or opening a document invalidates the preview.
 
+![Actual installed publication preview with explicitly enlarged typography](../docs/images/publication-typography-80.png)
+
 ### Enlarge text in the proposal
 
 After explicitly enabling **Reflow contents and rebuild routes**, choose **Proposal text sizes** to preserve authored sizes or raise smaller node and connection-caption fonts to 20, 24, 28 or 32 native pixels. Larger fonts are never reduced. The proposal reuses native label fitting, reserves group-heading space and lays out the resulting geometry. Label strings, supplied data, identities, ports and unrelated styles remain intact. Disabling reflow resets the text-size option to **Keep authored text sizes**.

@@ -73,5 +73,14 @@
       }
     },
     "styleComparison": "Installed stylesheet differs from canonical only by CRLF/LF; runtime exact. See external QUIET-PORTS-BINDINGS.json."
+  },
+  {
+    "path": "docs/images/publication-typography-80.png",
+    "sha256": "27a556c7de7f578bdc6b9bc2084f757f8635bc0f3c712ba57e2d0a2219d4ab4f",
+    "sourceCommit": "c09f3b222c9611eef2a96b8c7e9dfb9c4eca9b0d",
+    "capture": "Headless Chrome; installed Python public desktop host preview",
+    "fixture": "tests/fixtures/publication-nested.json",
+    "wheelSha256": "090500d993dc4a2d0c557a00a16aabd409d97544a1825691b47637d910e11722",
+    "driver": "tools/capture_publication_typography.js"
   }
 ]

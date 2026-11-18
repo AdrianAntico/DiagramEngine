@@ -124,3 +124,7 @@ The trusted Studio bridge now validates a dark/light appearance request and appl
 ### Quiet default anchors
 
 `quiet_ports_fixture.py` prepares an installed-package witness; `quiet_ports_fixture.R` renders the same prepared native input through installed R. `browser_quiet_ports.js` checks passive visibility, authored ports, hover, keyboard focus, selection, actual drag creation, visible routed geometry, typed endpoints, Undo/Redo and Save/Open with a retained instance. Signed zero and supplied binary64 metadata stay exact. Default anchors use opacity rather than removing measurable geometry.
+
+### Explicit publication typography
+
+The separately enabled text-size proposal uses existing native label fitting and style fields. Installed Python/R browser checks cover nested groups, organization and ERD compartments with exact non-authorized fields, retained editors, actual Apply, Undo/Redo and native reopen. Final nested portrait output measures 20.8 fitted px at a 24 native px minimum, versus 14.1 px with layout-only reflow. Hidden Studio additionally verifies protected defaults, reset-to-authored sizes, stale refusal, project save/reopen and a 420-by-650 dialog with accessible footer. Thirty-two installed Python tests, 31 R native assertions and 17 Studio tests pass; dependencies are reused. See [the evidence and limitations](../docs/qualification/CORE-QUALITY.md). Native PowerPoint structure is checked for the new proposal; no new Office application or manual editing claim is made.
