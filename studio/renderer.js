@@ -154,6 +154,7 @@ async function receive(state) {
     activeDiagram = incoming.id;
     activeRevision = p.revision;
     setReferences(p.references, contextDraft);
+    if (byId("reconstruction-review").open) showReconstructionNotes(incoming);
     lastContext = p.context;
     setHistoryControls(state);
     file = state.file;
@@ -350,7 +351,9 @@ for (const task of ["handoff", "adopt"]) byId(task).onclick = async () => {
     await flushSource();
     await flushVisual();
     await flushContext();
-    const result = await window.studio[task](token);
+    const result = task === "handoff"
+      ? await window.studio.handoff(token, byId("reconstruction-mode").value)
+      : await window.studio.adopt(token);
     if (task === "handoff" && result) {
       const location = byId("handoff-location");
       location.value = result;
@@ -361,6 +364,44 @@ for (const task of ["handoff", "adopt"]) byId(task).onclick = async () => {
     } else if (result) status("Reconstruction adopted. Save to update the workspace.");
   } catch (error) { diagnostic(error); }
 };
+function showReconstructionNotes(diagram) {
+  const list = byId("reconstruction-notes");
+  list.replaceChildren();
+  let truncated = false;
+  for (const kind of ["nodes", "edges"]) {
+    for (const object of diagram[kind]) {
+      const note = object.metadata?.reconstructionUncertainty;
+      if (typeof note !== "string" || !note.trim() || note.length > 600) continue;
+      if (list.children.length === 100) { truncated = true; break; }
+      const item = document.createElement("li"), text = document.createElement("p");
+      const open = document.createElement("button");
+      const type = kind === "nodes" ? "Node" : "Connection";
+      open.textContent = type + ": " + (object.label || String(object.id));
+      open.title = type + " ID: " + JSON.stringify(object.id);
+      text.textContent = note;
+      open.onclick = async () => {
+        try {
+          const api = mount.diagramEngine;
+          if (api.Save().id !== diagram.id) throw Error("Open the current reconstruction review again.");
+          const node = kind === "nodes";
+          api.Select(node ? [object.id] : [], node ? [] : [object.id]);
+          showDiagram();
+          await api.Fit(node ? [object.id] : [], node ? [] : [object.id]);
+        } catch (error) { diagnostic(error); }
+      };
+      item.append(open, text);
+      list.append(item);
+    }
+  }
+  if (!list.children.length || truncated) {
+    const item = document.createElement("li");
+    item.textContent = truncated ? "Showing the first 100 notes." : "No uncertainty notes in the current diagram.";
+    list.append(item);
+  }
+}
+byId("reconstruction-review").addEventListener("toggle", event => {
+  if (event.currentTarget.open && mount.diagramEngine) showReconstructionNotes(mount.diagramEngine.Save());
+});
 function showDiagram() {
   const visual = document.querySelector('button[data-mode="visual"]');
   visual.click();

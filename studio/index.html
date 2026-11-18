@@ -66,9 +66,17 @@
     <textarea id="reference-context" aria-describedby="reference-next" rows="4" maxlength="100000" placeholder="What should the reconstruction preserve? What remains uncertain?"></textarea>
     <p id="reference-next" class="context-label">Add a reference or describe the diagram. Then prepare a folder for your coding agent.</p>
     <div class="reference-controls">
+      <label>Reconstruction mode <select id="reconstruction-mode">
+        <option value="faithful">Faithful Reconstruction</option>
+        <option value="redesign">Professional Redesign</option>
+      </select></label>
       <button id="handoff" class="accent" disabled>Prepare agent handoff</button>
       <button id="adopt">Adopt result</button>
     </div>
+    <details id="reconstruction-review" class="context-label">
+      <summary>Review uncertain objects</summary>
+      <ul id="reconstruction-notes"></ul>
+    </details>
     <div id="handoff-result" class="context-label" hidden>
       <label for="handoff-location">Handoff folder</label>
       <input id="handoff-location" type="text" readonly>

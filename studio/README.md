@@ -72,6 +72,8 @@ and wire a new shape with one undoable edit. Use [Preview slide layout](SLIDE-LA
 
 Choose **Compare**, add reference images or inert source files, and describe what to preserve. **Prepare agent handoff** writes a local folder with the references, diagram, and guarded request. Use **Adopt result** to open a returned native diagram and optionally attach its R or Python source. Existing unsaved work is preserved when validation or replay fails.
 
+Choose **Faithful Reconstruction** to ask for the source image's visible layout and styling. Choose **Professional Redesign** to give the agent room to improve the composition while preserving documented objects and relationships. The requested mode is recorded in `request.json`. A returned node or connection can carry a plain-text note in `metadata.reconstructionUncertainty`. Open **Review uncertain objects** and choose an item to focus it for editing. Notes travel with the native objects through save and reopen.
+
 ![Supplied image and actual editable native reconstruction](../docs/images/chatgpt-to-native-80.png)
 
 This controlled Chrome comparison uses the [maintained Enterprise AI example](../examples/enterprise-ai-platform.py): 1,075 native objects and 38 connections. An actual label edit and Undo preserve all native fields except the intentional viewport adjustment. Studio's reference import, guarded handoff, adoption and project save were checked separately. This is agent-assisted authoring, not automatic image inference; the displayed KPI values are illustrative.

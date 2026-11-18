@@ -372,14 +372,15 @@ app.whenReady().then(async () => {
     emit();
     return imported.length;
   });
-  request("handoff", async expected => {
+  request("handoff", async (expected, mode) => {
     if (expected !== current.token) throw Error("Project changed before preparing the handoff");
     const selected = await dialog.showOpenDialog(window, {
       title: "Choose where to create the reconstruction handoff", properties: ["openDirectory"],
     });
     if (selected.canceled) return null;
     const folder = join(selected.filePaths[0], "diagramengine-handoff-" + new Date().toISOString().replace(/[:.]/g, "-"));
-    return writeHandoff(current.value, folder);
+    if (expected !== current.token) throw Error("Project changed while choosing the handoff folder");
+    return writeHandoff(current.value, folder, mode);
   });
   request("adopt", async expected => {
     if (expected !== current.token) throw Error("Project changed before adoption");

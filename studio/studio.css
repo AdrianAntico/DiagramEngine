@@ -253,3 +253,5 @@ main[data-mode=reference] #code-pane { display:none; }
 #command-results li { display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:6px 8px; border-radius:4px; cursor:pointer; }
 #command-results li[aria-selected=true] { background:var(--inset); outline:1px solid var(--muted); }
 #command-results small { color:var(--muted); }
+#reconstruction-notes button{max-width:100%;white-space:normal;text-align:left;overflow-wrap:anywhere}
+#reconstruction-notes p{overflow-wrap:anywhere}

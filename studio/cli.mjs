@@ -53,8 +53,9 @@ async function main() {
     const context = await readText(resolve(arg), 400000);
     await save(path, {...value, context}, token);
   } else if (command === "handoff") {
-    if (!arg) throw Error("Provide a new handoff directory");
-    await writeHandoff(value, resolve(arg));
+    if (!arg || (option && !option.startsWith("--mode=")) || extra)
+      throw Error("Use handoff WORKSPACE NEW_DIRECTORY [--mode=faithful|redesign]");
+    await writeHandoff(value, resolve(arg), option?.slice("--mode=".length));
   } else if (command === "adopt") {
     if (!arg) throw Error("Provide native diagram JSON");
     const args = [option, extra, ...remaining].filter(item => item !== undefined);

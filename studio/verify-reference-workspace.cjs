@@ -32,12 +32,15 @@ if (!candidate) throw Error("Use node studio/verify-reference-workspace.cjs PORT
     await button("Add files").click();
     await page.locator("#reference-preview img").waitFor();
     await page.getByLabel("Context for your coding agent").fill("Preserve nested groups and named port attachments.");
+    const review = process.env.DIAGRAMENGINE_VERIFY_RECONSTRUCTION_REVIEW === "1";
+    if (review) await page.getByLabel("Reconstruction mode").selectOption("redesign");
     await button("Prepare agent handoff").click();
     await page.getByText("Handoff ready.",{exact:true}).waitFor();
     const handoff = (await readdir(folder)).find(name=>name.startsWith("diagramengine-handoff-"));
     assert.ok(handoff);
     const receipt = join(folder,handoff,"request.json");
     assert.ok((await readdir(join(folder,handoff))).includes("request.json"));
+    assert.equal(JSON.parse(await readFile(receipt,"utf8")).mode,review ? "redesign" : "faithful");
     await app.evaluate(({dialog},paths)=>{
       dialog.showOpenDialog = async (_window,options) => ({canceled:false,filePaths:[
         options.title?.includes("request.json")?paths.receipt:paths.returned,
@@ -53,7 +56,32 @@ if (!candidate) throw Error("Use node studio/verify-reference-workspace.cjs PORT
     assert.deepEqual(retained.edges,source.edges);
     assert.equal(retained.metadata.successor,source.metadata.successor);
     assert.ok(Object.is(retained.metadata.zero,-0));
-    await page.locator("#workspace").evaluate(el=>el.scrollTo(0,0));
+    if (review) {
+      const item = source.nodes.find(node=>node.metadata?.reconstructionUncertainty);
+      await page.getByText("Review uncertain objects",{exact:true}).press("Enter");
+      await page.locator("#reconstruction-notes").getByText(item.metadata.reconstructionUncertainty,{exact:true}).waitFor();
+      await button("Node: "+item.label).press("Enter");
+      assert.equal(await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Inspect().selection.nodes[0]),item.id);
+      const focused=await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save());
+      assert.deepEqual(focused.nodes,source.nodes);
+      assert.deepEqual(focused.edges,source.edges);
+      await button("Compare").click();
+      const project = join(folder,"review.destudio");
+      await app.evaluate(({dialog},file)=>{
+        dialog.showSaveDialog=async()=>({canceled:false,filePath:file});
+        dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});
+      },project);
+      await button("Save project").click();
+      await page.waitForFunction(()=>document.querySelector("#project-save-state").textContent==="Saved");
+      await page.evaluate(()=>window.studio.onProject(()=>{window.reconstructionReopened=true;}));
+      await button("Open project").click();
+      await page.waitForFunction(()=>window.reconstructionReopened);
+      const reopened=await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save());
+      assert.deepEqual(reopened.nodes,source.nodes);
+      assert.deepEqual(reopened.edges,source.edges);
+    }
+    if (review) await page.locator("#reconstruction-notes").scrollIntoViewIfNeeded();
+    else await page.locator("#workspace").evaluate(el=>el.scrollTo(0,0));
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const screenshot = await app.evaluate(async ({BrowserWindow}) => {
       const window = BrowserWindow.getAllWindows()[0];
@@ -64,7 +92,7 @@ if (!candidate) throw Error("Use node studio/verify-reference-workspace.cjs PORT
       function assertHidden(window) { if(window.isVisible())throw Error("Electron became visible"); }
     });
     await writeFile(join(folder,"reference-and-architecture.png"),Buffer.from(screenshot,"base64"));
-    console.log(JSON.stringify({folder,handoff:true,adopted:true,exactNodes:retained.nodes.length,
+    console.log(JSON.stringify({folder,handoff:true,adopted:true,uncertaintyReview:review,exactNodes:retained.nodes.length,
       exactEdges:retained.edges.length,hidden:true},null,2));
   } finally {
     clearTimeout(ceiling);

@@ -127,14 +127,19 @@ test("CLI handoff and adoption preserve source intent", async () => {
     const briefOnly = JSON.parse(await readFile(join(contextOnly, "request.json"), "utf8"));
     assert.deepEqual(briefOnly.references, []);
     assert.equal(briefOnly.context, brief);
+    assert.equal(briefOnly.mode, "faithful");
+    await assert.rejects(cli("handoff", workspace, join(folder, "invalid"), "--mode=guess"),
+      /Choose faithful or redesign/);
     await cli("reference", workspace, context);
     const handoff = join(folder, "handoff");
-    await cli("handoff", workspace, handoff);
+    await cli("handoff", workspace, handoff, "--mode=redesign");
     const request = JSON.parse(await readFile(join(handoff, "request.json"), "utf8"));
     assert.deepEqual(request.references, ["1-request.md"]);
     assert.equal(request.context, brief);
     assert.equal(request.current, "current.diagram.json");
     assert.equal(request.base, undefined);
+    assert.equal(request.mode, "redesign");
+    assert.match(await readFile(join(handoff, "AGENTS.md"), "utf8"), /without inventing connectivity/);
     await assert.rejects(cli("handoff", workspace, handoff), /Choose a new handoff folder/);
     assert.deepEqual(JSON.parse(await readFile(join(handoff, "request.json"), "utf8")), request);
     const source = join(folder, "authored.py");
@@ -162,6 +167,8 @@ test("CLI handoff and adoption preserve source intent", async () => {
     const replayReceipt = "--handoff=" + join(replayHandoff, "request.json");
     const replacement = join(folder, "replacement.json");
     const candidate = structuredClone(beforeReplay.value.base);
+    candidate.nodes.find(node => node.id === "request").metadata.reconstructionUncertainty =
+      "Confirm the source of the incoming request.";
     candidate.title = "Reconstructed diagram";
     candidate.nodes.find(node => node.id === "request").label = "Conflicting reconstruction";
     await writeFile(replacement, JSON.stringify(candidate));
@@ -180,6 +187,8 @@ test("CLI handoff and adoption preserve source intent", async () => {
     const replayed = (await load(workspaceFile(workspace))).value;
     assert.equal(effective(replayed).title, candidate.title);
     assert.equal(effective(replayed).nodes.find(node => node.id === "request").label, "Preserve visual edit");
+    assert.equal(effective(replayed).nodes.find(node => node.id === "request").metadata.reconstructionUncertainty,
+      "Confirm the source of the incoming request.");
     assert.equal(replayed.source, saved.value.source);
     assert.deepEqual(replayed.references, saved.value.references);
   } finally {
