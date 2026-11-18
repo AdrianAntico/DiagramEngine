@@ -58,9 +58,12 @@ if (!candidate) throw Error("Use node studio/verify-reference-workspace.cjs PORT
     assert.ok(Object.is(retained.metadata.zero,-0));
     if (review) {
       const item = source.nodes.find(node=>node.metadata?.reconstructionUncertainty);
+      const nodeLabel = item.label || String(item.id);
+      const reviewedEdge = source.edges.find(edge=>edge.metadata?.reconstructionUncertainty);
+      const noteCount = [...source.nodes,...source.edges].filter(object=>object.metadata?.reconstructionUncertainty).length;
       await page.getByText("Review uncertain objects",{exact:true}).press("Enter");
-      await page.locator("#reconstruction-notes").getByText(item.metadata.reconstructionUncertainty,{exact:true}).waitFor();
-      await button("Node: "+item.label).press("Enter");
+      const nodeRow = page.locator("#reconstruction-notes li").filter({hasText:item.metadata.reconstructionUncertainty});
+      await nodeRow.getByRole("button",{name:"Node: "+nodeLabel,exact:true}).press("Enter");
       assert.equal(await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Inspect().selection.nodes[0]),item.id);
       const focused=await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save());
       assert.deepEqual(focused.nodes,source.nodes);
@@ -79,16 +82,41 @@ if (!candidate) throw Error("Use node studio/verify-reference-workspace.cjs PORT
       const reopened=await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save());
       assert.deepEqual(reopened.nodes,source.nodes);
       assert.deepEqual(reopened.edges,source.edges);
-      await page.getByRole("button",{name:"Resolve note for "+item.label,exact:true}).press("Enter");
-      await page.locator("#reconstruction-notes").getByText("No uncertainty notes in the current diagram.").waitFor();
+      await nodeRow.getByRole("button",{name:"Resolve note for "+nodeLabel,exact:true}).press("Enter");
+      await nodeRow.waitFor({state:"detached"});
       const resolved=await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save());
       const expected=structuredClone(source.nodes);
       delete expected.find(node=>node.id===item.id).metadata.reconstructionUncertainty;
       assert.deepEqual(resolved.nodes,expected);
       assert.deepEqual(resolved.edges,source.edges);
       await button("Undo project edit").click();
-      await page.locator("#reconstruction-notes").getByText(item.metadata.reconstructionUncertainty,{exact:true}).waitFor();
+      await nodeRow.waitFor();
       assert.deepEqual((await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save())).nodes,source.nodes);
+      if (reviewedEdge) {
+        assert.ok(noteCount > 100);
+        let pages = 0;
+        while (await button("Next notes").isEnabled()) {
+          await button("Next notes").press("Enter");
+          assert.ok(++pages <= Math.floor((noteCount - 1) / 25));
+        }
+        const label = reviewedEdge.label || String(reviewedEdge.id);
+        const row = page.locator("#reconstruction-notes li")
+          .filter({hasText:reviewedEdge.metadata.reconstructionUncertainty});
+        await row.getByRole("button",{name:"Connection: "+label,exact:true}).press("Enter");
+        const capture = ()=>page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save());
+        assert.deepEqual(await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Inspect().selection.edges),[reviewedEdge.id]);
+        await button("Compare").click();
+        await row.getByRole("button",{name:"Resolve note for "+label,exact:true}).press("Enter");
+        await row.waitFor({state:"detached"});
+        const expectedEdges = structuredClone(source.edges);
+        delete expectedEdges.find(edge=>edge.id===reviewedEdge.id).metadata.reconstructionUncertainty;
+        const resolvedEdge = await capture();
+        assert.deepEqual(resolvedEdge.nodes,source.nodes);
+        assert.deepEqual(resolvedEdge.edges,expectedEdges);
+        await button("Undo project edit").click();
+        await row.waitFor();
+        assert.deepEqual((await capture()).edges,source.edges);
+      }
     }
     if (review) await page.locator("#reconstruction-notes").scrollIntoViewIfNeeded();
     else await page.locator("#workspace").evaluate(el=>el.scrollTo(0,0));

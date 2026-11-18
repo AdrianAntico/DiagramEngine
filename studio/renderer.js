@@ -364,53 +364,76 @@ for (const task of ["handoff", "adopt"]) byId(task).onclick = async () => {
     } else if (result) status("Reconstruction adopted. Save to update the workspace.");
   } catch (error) { diagnostic(error); }
 };
+const reconstructionNotesPerPage = 25;
+let reconstructionReviewId, reconstructionNotesPage = 0;
 function showReconstructionNotes(diagram) {
   const list = byId("reconstruction-notes");
   list.replaceChildren();
-  let truncated = false;
+  if (reconstructionReviewId !== diagram.id) {
+    reconstructionReviewId = diagram.id;
+    reconstructionNotesPage = 0;
+  }
+  const notes = [];
   for (const kind of ["nodes", "edges"]) {
     for (const object of diagram[kind]) {
       const note = object.metadata?.reconstructionUncertainty;
       if (typeof note !== "string" || !note.trim() || note.length > 600) continue;
-      if (list.children.length === 100) { truncated = true; break; }
-      const item = document.createElement("li"), text = document.createElement("p");
-      const open = document.createElement("button"), resolve = document.createElement("button");
-      const type = kind === "nodes" ? "Node" : "Connection";
-      const label = object.label || String(object.id);
-      open.textContent = type + ": " + label;
-      open.title = type + " ID: " + JSON.stringify(object.id);
-      text.textContent = note;
-      open.onclick = async () => {
-        try {
-          const api = mount.diagramEngine;
-          if (api.Save().id !== diagram.id) throw Error("Open the current reconstruction review again.");
-          const node = kind === "nodes";
-          api.Select(node ? [object.id] : [], node ? [] : [object.id]);
-          if (!api.Inspect().selection[kind].includes(object.id))
-            throw Error("Show and unlock this object's layer to focus it.");
-          showDiagram();
-          await api.Fit(node ? [object.id] : [], node ? [] : [object.id]);
-        } catch (error) { diagnostic(error); }
-      };
-      resolve.textContent = "Resolve note";
-      resolve.setAttribute("aria-label", "Resolve note for " + label);
-      resolve.onclick = () => {
-        try {
-          const api = mount.diagramEngine;
-          api._resolveReconstructionNote(kind === "nodes" ? "node" : "edge", object.id, diagram.id, note);
-          showReconstructionNotes(api.Save());
-          byId("reconstruction-review").querySelector("summary").focus();
-        } catch (error) { diagnostic(error); }
-      };
-      item.append(open, text, resolve);
-      list.append(item);
+      notes.push({kind, object, note});
     }
   }
-  if (!list.children.length || truncated) {
-    const item = document.createElement("li");
-    item.textContent = truncated ? "Showing the first 100 notes." : "No uncertainty notes in the current diagram.";
+  const lastPage = Math.max(0, Math.ceil(notes.length / reconstructionNotesPerPage) - 1);
+  reconstructionNotesPage = Math.min(reconstructionNotesPage, lastPage);
+  const start = reconstructionNotesPage * reconstructionNotesPerPage;
+  const end = Math.min(start + reconstructionNotesPerPage, notes.length);
+  byId("reconstruction-note-pages").hidden = lastPage === 0;
+  byId("reconstruction-notes-range").textContent = lastPage ? `Notes ${start + 1}–${end} of ${notes.length}` : "";
+  byId("reconstruction-notes-previous").disabled = reconstructionNotesPage === 0;
+  byId("reconstruction-notes-next").disabled = reconstructionNotesPage === lastPage;
+  for (const {kind, object, note} of notes.slice(start, end)) {
+    const item = document.createElement("li"), text = document.createElement("p");
+    const open = document.createElement("button"), resolve = document.createElement("button");
+    const type = kind === "nodes" ? "Node" : "Connection";
+    const label = object.label || String(object.id);
+    open.textContent = type + ": " + label;
+    open.title = type + " ID: " + JSON.stringify(object.id);
+    text.textContent = note;
+    open.onclick = async () => {
+      try {
+        const api = mount.diagramEngine;
+        if (api.Save().id !== diagram.id) throw Error("Open the current reconstruction review again.");
+        const node = kind === "nodes";
+        api.Select(node ? [object.id] : [], node ? [] : [object.id]);
+        if (!api.Inspect().selection[kind].includes(object.id))
+          throw Error("Show and unlock this object's layer to focus it.");
+        showDiagram();
+        await api.Fit(node ? [object.id] : [], node ? [] : [object.id]);
+      } catch (error) { diagnostic(error); }
+    };
+    resolve.textContent = "Resolve note";
+    resolve.setAttribute("aria-label", "Resolve note for " + label);
+    resolve.onclick = () => {
+      try {
+        const api = mount.diagramEngine;
+        api._resolveReconstructionNote(kind === "nodes" ? "node" : "edge", object.id, diagram.id, note);
+        showReconstructionNotes(api.Save());
+        byId("reconstruction-review").querySelector("summary").focus();
+      } catch (error) { diagnostic(error); }
+    };
+    item.append(open, text, resolve);
     list.append(item);
   }
+  if (!notes.length) {
+    const item = document.createElement("li");
+    item.textContent = "No uncertainty notes in the current diagram.";
+    list.append(item);
+  }
+}
+for (const [id, delta] of [["reconstruction-notes-previous", -1], ["reconstruction-notes-next", 1]]) {
+  byId(id).addEventListener("click", event => {
+    reconstructionNotesPage += delta;
+    showReconstructionNotes(mount.diagramEngine.Save());
+    if (event.currentTarget.disabled) byId("reconstruction-notes-range").focus();
+  });
 }
 byId("reconstruction-review").addEventListener("toggle", event => {
   if (event.currentTarget.open && mount.diagramEngine) showReconstructionNotes(mount.diagramEngine.Save());

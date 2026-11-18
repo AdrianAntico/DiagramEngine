@@ -72,7 +72,7 @@ and wire a new shape with one undoable edit. Use [Preview slide layout](SLIDE-LA
 
 Choose **Compare**, add reference images or inert source files, and describe what to preserve. **Prepare agent handoff** writes a local folder with the references, diagram, and guarded request. Use **Adopt result** to open a returned native diagram and optionally attach its R or Python source. Existing unsaved work is preserved when validation or replay fails.
 
-Choose **Faithful Reconstruction** to ask for the source image's visible layout and styling. Choose **Professional Redesign** to give the agent room to improve the composition while preserving documented objects and relationships. The requested mode is recorded in `request.json`. A returned node or connection can carry a plain-text note in `metadata.reconstructionUncertainty`. Open **Review uncertain objects** and choose an item to focus it for editing. Notes travel with the native objects through save and reopen.
+Choose **Faithful Reconstruction** to ask for the source image's visible layout and styling. Choose **Professional Redesign** to give the agent room to improve the composition while preserving documented objects and relationships. The requested mode is recorded in `request.json`. A returned node or connection can carry a plain-text note in `metadata.reconstructionUncertainty`. Open **Review uncertain objects** and choose an item to focus it for editing. Use **Previous notes** and **Next notes** to review longer lists. Notes travel with the native objects through save and reopen.
 
 After checking an interpretation, use **Resolve note** to remove that note and keep the object and its other metadata. Use **Undo** to restore it.
 
