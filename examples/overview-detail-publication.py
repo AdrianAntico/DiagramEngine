@@ -179,7 +179,14 @@ def overview_detail(source):
                           metadata=metadata))
 
     theme = {"ThemeParams": ThemeParams(**diagram["ThemeParams"])}
-    overview = Diagram(display, links, id=view_id("overview"), title="Overview", **theme)
+    overview_id = view_id("overview")
+    detail_ids = [view_id(f"detail-{i}") for i in range(1, len(sections) + 1)]
+    overview = Diagram(display, links, id=overview_id, title="Overview", metadata={
+        "publicationDetails": [
+            {"node": section_id, "page": page_id}
+            for (section_id, _), page_id in zip(sections, detail_ids)
+        ],
+    }, **theme)
     pages = [overview]
     for idx, (section_id, title) in enumerate(sections, start=1):
         section = {node_id for node_id, group_id in owner.items() if group_id == section_id}
@@ -212,7 +219,7 @@ def overview_detail(source):
                 points = [translated(x, y) for x, y in params["waypoints"]]
                 edge = {**edge, "EdgeParams": {**params, "waypoints": points}}
             detail_edges.append(edge)
-        pages.append(Diagram(detail_nodes, detail_edges, id=view_id(f"detail-{idx}"), title=title,
+        pages.append(Diagram(detail_nodes, detail_edges, id=detail_ids[idx-1], title=title,
                              LayoutParams=LayoutParams(**diagram["LayoutParams"]), **theme))
     return DiagramDocument([*pages, diagram], title=diagram["title"])
 

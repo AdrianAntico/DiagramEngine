@@ -2776,6 +2776,21 @@ export function mountDocument(root,payload,{mode='author'}={}){
  if(!(root instanceof HTMLElement)||root.childNodes.length||!['author','reader'].includes(mode))
   fail('Document mount requires an empty HTMLElement and author or reader mode');
  let book=read(payload),index=0,editor,opening=0,destroyed=false;
+ const sections=new Map();
+ if(mode==='reader'){
+  const overview=book.pages[0],links=overview.metadata.publicationDetails;
+  if(Array.isArray(links)&&links.length<=8){
+   const byNode=new Map(overview.nodes.map(node=>[node.id,node]));
+   const byPage=new Map(book.pages.slice(1,-1).map((page,i)=>[page.id,i+1]));
+   for(const link of links){
+    if(!byNode.has(link?.node)||!byPage.has(link?.page)||sections.has(link.node)){
+     sections.clear();
+     break;
+    }
+    sections.set(link.node,byPage.get(link.page));
+   }
+  }
+ }
  const make=(tag,text)=>{const node=root.ownerDocument.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
  const bar=make('nav'),heading=make('strong'),field=make('label','Page '),pages=make('select'),status=make('span'),canvas=make('div');
  canvas.setAttribute('data-de-page','');
@@ -2792,10 +2807,18 @@ export function mountDocument(root,payload,{mode='author'}={}){
    fail('This page identity is already used. Change it in Diagram properties before leaving the page.');
   book.pages[index]=page;
  };
+ let detailPage=null;
+ const detailIndices=new Set(sections.values());
  const refresh=()=>{
   heading.textContent=book.title;
   pages.replaceChildren(...book.pages.map((page,i)=>make('option',(i+1)+'. '+page.title)));
   pages.selectedIndex=index;
+  if(sections.size){
+   detailPage=null;
+   controls.get('Open selected section').hidden=index!==0;
+   controls.get('Open selected section').disabled=true;
+   controls.get('Back to overview').hidden=!detailIndices.has(index);
+  }
   if(mode==='author'){
    controls.get('Move page earlier').disabled=index===0;
    controls.get('Move page later').disabled=index===book.pages.length-1;
@@ -2853,6 +2876,22 @@ export function mountDocument(root,payload,{mode='author'}={}){
   bar.append(el);
  };
  pages.addEventListener('change',()=>run(()=>{const destination=pages.selectedIndex;capture();openPage(destination);}));
+ if(sections.size){
+  const navigate=destination=>{
+   capture();openPage(destination);
+   pages.focus();
+   status.textContent='Opened '+book.pages[index].title;
+   editor.Fit().catch(error=>{if(!destroyed&&index===destination)status.textContent=error.message;});
+  };
+  button('Open selected section',()=>{if(detailPage!==null)navigate(detailPage);});
+  button('Back to overview',()=>navigate(0));
+  canvas.addEventListener('diagramengine:selection',event=>{
+   if(index!==0||event.target!==canvas||event.detail.id!==book.pages[0].id)return;
+   const {nodes,edges}=event.detail;
+   detailPage=nodes.length===1&&!edges.length?sections.get(nodes[0])??null:null;
+   controls.get('Open selected section').disabled=detailPage===null;
+  });
+ }
  if(mode==='author'){
   button('Add page',()=>{
    capture();

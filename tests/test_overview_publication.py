@@ -26,6 +26,11 @@ def test_publication_keeps_exact_original_and_reconstructs(tmp_path):
     book = builder()(source)
     assert len(book["pages"]) == 5
     assert book["pages"][-1] == source
+    overview, *details, _ = book["pages"]
+    assert overview["metadata"]["publicationDetails"] == [
+        {"node": node["id"], "page": detail["id"]}
+        for node, detail in zip(overview["nodes"], details)
+    ]
     nodes = book["pages"][-1]["nodes"]
     assert any(node["id"] == 1 for node in nodes)
     assert any(node["id"] == "1" for node in nodes)
@@ -127,6 +132,10 @@ def test_connected_sections_keep_every_original_relationship(tmp_path):
     book = builder()(source)
     overview, *sections, original = book["pages"]
     assert original == source and builder()(source) == book
+    assert overview["metadata"]["publicationDetails"] == [
+        {"node": node["id"], "page": detail["id"]}
+        for node, detail in zip(overview["nodes"], sections)
+    ]
     assert 2 <= len(sections) <= 8
     assert all(3 <= len(page["nodes"]) <= 8 for page in sections)
     memberships = {node["id"]: i for i, page in enumerate(sections) for node in page["nodes"]}

@@ -30,6 +30,8 @@ For an ungrouped diagram with two to eight independent workflows, choose **Overv
 
 For one connected ungrouped diagram with 9–75 shapes and at most 300 connections, choose **Overview and section details**. The export splits the diagram using authored positions, estimated slide fit, and the number of connections that cross each proposed split. The overview shows the count and direction of connections between sections. The detail pages contain the shapes and internal connections for each section. The original appendix carries the complete graph, including every individual connection that crosses sections. Review the result at your intended display size.
 
+In the exported HTML reader, select an overview shape and choose **Open selected section**. Use **Back to overview** from a detail page. These actions fit the destination to the reader canvas and leave the document unchanged. The Page menu still reaches every page, including the original appendix.
+
 Show every declared layer before this export. Locked visible layers are supported. Keep the `.pptx`, `.diagram.json`, `.slides.json` and `.html` reader together. The native companion is a DiagramEngine document usable through R/Python and the document editor. **Single diagram** keeps the ordinary export available. Choose an unused output basename. Companions publish before the deck; a process crash can leave orphan companions.
 
 ## Arrange the workspace
