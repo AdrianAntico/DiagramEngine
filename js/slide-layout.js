@@ -19,6 +19,9 @@ export async function arrangeForSlide(document,makeSolver,{width=1080,height=608
  if(!edges.length||edges.some(e=>e.source===e.target||e.EdgeParams.routing!=='orthogonal'))
   fail('Slide layout requires orthogonal connections between distinct shapes');
  if(reflow)return reflowForFrame(minimumFontSize?publicationTypography(document,minimumFontSize):document,makeSolver,frame);
+ // Pack independent sections intact before considering any route changes.
+ const intact=arrangeSlideBlocks(document,frame,true,true);
+ if(intact)return intact;
  if(nodes.some(n=>n.NodeParams.shape==='group')||edges.some(authoredRoute))return arrangeSlideBlocks(document,frame);
  const options={
   'elk.algorithm':'layered','elk.direction':directions[p.direction],'elk.edgeRouting':'ORTHOGONAL',
@@ -209,24 +212,30 @@ async function reflowForFrame(document,makeSolver,frame){
  return best.document;
 }
 
-function arrangeSlideBlocks(document,frame={width:1080,height:608},separateExternal=true){
+function arrangeSlideBlocks(document,frame={width:1080,height:608},separateExternal=true,keepConnected=false){
  const {nodes,edges,LayoutParams:layout}=document;
  const roots=nodes.filter(node=>node.NodeParams.parent===null);
- if(roots.length<2)fail('Slide layout needs at least two top-level objects to arrange without changing their contents');
+ if(roots.length<2){
+  if(keepConnected)return null;
+  fail('Slide layout needs at least two top-level objects to arrange without changing their contents');
+ }
  const rootOwner=sectionOwner(new Map(nodes.map(node=>[node.id,node])),roots.map(node=>node.id));
  const representatives=new Map(roots.map(node=>[node.id,node.id]));
  const representative=id=>{
   while(representatives.get(id)!==id)id=representatives.get(id);
   return id;
  };
- // The endpoints of an authored route must move by the same translation.
+ // Endpoints move together for protected sections or a route authored by the user.
  for(const edge of edges){
-  if(!authoredRoute(edge))continue;
+  if(!keepConnected&&!authoredRoute(edge))continue;
   const from=representative(rootOwner(edge.source)),to=representative(rootOwner(edge.target));
   if(from!==to)representatives.set(to,from);
  }
  const blocks=roots.filter(node=>representatives.get(node.id)===node.id);
- if(blocks.length<2)fail('Authored routes connect all top-level objects. Slide layout cannot compact them without changing authored geometry.');
+ if(blocks.length<2){
+  if(keepConnected)return null;
+  fail('Authored routes connect all top-level objects. Slide layout cannot compact them without changing authored geometry.');
+ }
  const owner=id=>representative(rootOwner(id));
  const external=edges.filter(edge=>owner(edge.source)!==owner(edge.target));
  const world=positions(document),context=routeContext(document),font=theme(document).font;
@@ -263,6 +272,10 @@ function arrangeSlideBlocks(document,frame={width:1080,height:608},separateExter
   return {id:node.id,width:box.right-box.left,height:box.bottom-box.top,x:box.left,y:box.top};
  }).sort((a,b)=>(reverse?-1:1)*(horizontal?a.x-b.x:a.y-b.y)||(horizontal?a.y-b.y:a.x-b.x));
  const gap=Math.max(48,layout.rank_gap,layout.gap);
+ const currentWidth=Math.max(...items.map(item=>item.x+item.width))-Math.min(...items.map(item=>item.x));
+ const currentHeight=Math.max(...items.map(item=>item.y+item.height))-Math.min(...items.map(item=>item.y));
+ const fittedScale=(width,height)=>Math.min(frame.width/(width+80),frame.height/(height+80));
+ const minimumScale=keepConnected?fittedScale(currentWidth,currentHeight)*1.08:0;
  const candidates=[];
  // Keep original reading order while comparing different numbers of objects per track.
  for(let count=1;count<=items.length;count++){
@@ -277,7 +290,8 @@ function arrangeSlideBlocks(document,frame={width:1080,height:608},separateExter
   });
   const [width,height]=horizontal?[extent,cross+track]:[cross+track,extent];
   if(width>12000||height>12000)continue;
-  candidates.push({locations,width,height,scale:Math.min(frame.width/width,frame.height/height)});
+  const scale=keepConnected?fittedScale(width,height):Math.min(frame.width/width,frame.height/height);
+  if(scale>=minimumScale)candidates.push({locations,width,height,scale});
  }
  candidates.sort((a,b)=>b.scale-a.scale);
  for(const {locations,width,height} of candidates.slice(0,3)){
@@ -317,5 +331,6 @@ function arrangeSlideBlocks(document,frame={width:1080,height:608},separateExter
   const captions=separateCaptions(draft,labels,{automatic:true,footprints});
   if(!captions.remaining)return captions.document;
  }
+ if(keepConnected)return null;
  fail('Slide layout could not preserve internal routes and clear cross-group connections. The original was kept.');
 }

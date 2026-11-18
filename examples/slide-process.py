@@ -97,11 +97,30 @@ def grouped_process(authored_handoff=False):
                    EditorParams=EditorParams(minimap=False,grid_visible=False))
 
 
+def independent_processes():
+    nodes = [
+        Node(1, "Purchase request", NodeParams=NodeParams(x=80, y=100),
+             metadata={"zero": -0.0, "ulp": 1.0000000000000002}),
+        Node("review", "Review approval", NodeParams=NodeParams(x=480, y=170)),
+        Node("1", "Scheduled inventory", NodeParams=NodeParams(x=4200, y=130)),
+        Node("archive", "Archive snapshot", NodeParams=NodeParams(x=4600, y=200)),
+    ]
+    edges = [
+        Edge("approve", 1, "review", "Review",
+             EdgeParams=EdgeParams(routing="orthogonal", waypoints=[[360, 145], [360, 215]])),
+        Edge("retain", "1", "archive", "Retain", EdgeParams=EdgeParams(routing="orthogonal")),
+    ]
+    return Diagram(nodes, edges, id="publication-independent", title="Independent operating procedures")
+
+
 if __name__ == "__main__":
     destination = Path(sys.argv[1])
     destination.parent.mkdir(parents=True, exist_ok=True)
     options = sys.argv[2:]
-    diagram = (grouped_process(authored_handoff="--authored-handoff" in options)
-               if "--grouped" in options or "--authored-handoff" in options
-               else slide_process(telemetry="--telemetry" in options))
+    if "--independent" in options:
+        diagram = independent_processes()
+    elif "--grouped" in options or "--authored-handoff" in options:
+        diagram = grouped_process(authored_handoff="--authored-handoff" in options)
+    else:
+        diagram = slide_process(telemetry="--telemetry" in options)
     Save(diagram, destination)

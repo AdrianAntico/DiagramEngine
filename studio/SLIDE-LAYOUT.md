@@ -12,7 +12,7 @@ After explicitly enabling **Reflow contents and rebuild routes**, choose **Propo
 
 The requested size is a native font size, not a guarantee of that many pixels when a figure is fitted to a slide. Read the actual fitted estimate and inspect the preview. Named port-label typography retains its existing rendering. A fixed container that cannot safely fit larger labels may refuse; resize it explicitly or use overview/detail pages. Nothing is applied until **Apply slide layout**, and Undo restores the original typography and geometry together. Ordinary exports never enlarge text.
 
-The preview uses ELK's layered wrapping for ungrouped diagrams. For grouped diagrams, it arranges whole top-level objects in reading order. Nested objects retain their local coordinates and styles. An authored route between top-level objects keeps them together, and its absolute waypoints move by the same amount as the endpoints. A layout is refused if a preserved path would change shape or when all top-level objects must move together.
+The protected preview first tries packing independent sections without changing internal geometry or caption offsets. Connections keep their endpoints in the same section, including ungrouped shapes, and absolute waypoints move with their section. A protected packing must improve the fitted scale and keep the same rendered internal paths. Otherwise, the preview uses ELK's layered wrapping for ungrouped diagrams or arranges whole top-level objects for grouped diagrams. Nested objects retain their local coordinates and styles. An authored route between top-level objects keeps them together. The grouped layout is refused if a preserved path would change shape or when all top-level objects must move together.
 
 The preview supports 2–75 shapes and up to 150 directed orthogonal connectors. External BPMN labels are outside the checked routing footprint, so their diagrams are kept as authored. Group headings use their configured font sizes in the editor and SVG. All layers must be visible and unlocked. Automatic routes between groups are checked against shapes, and their captions can move to avoid overlaps. The Apply action requires at least 8% fitted-scale improvement. Long wrap connectors and connector–connector crossings remain possible.
 
@@ -25,6 +25,8 @@ node studio/verify-slide-layout.cjs C:/path/to/portable C:/path/to/evidence C:/p
 
 Pass `--telemetry` for the flat pipeline or `--grouped` for the nested telemetry handoff with an authored internal route. Use `--authored-handoff` for a larger fixture whose manual connector joins two groups.
 
+Use `--independent` and set `DIAGRAMENGINE_SLIDE_INDEPENDENT=1` for the protected packing case. Its two workflows keep their internal geometry, with a fitted minimum label size of 15.2 px versus 2.7 px in the original 1080 × 608 preview.
+
 When the figure is still too dense, use the [overview and detail example](../examples/overview-detail-publication.py). It builds one overview page, one native detail page per declared top-level group, and the unchanged original as the appendix. Each detail moves its group to the page origin and translates any internal waypoints by the same amount. Child geometry, connector identities and caption offsets stay intact. The overview represents a cross-group connection by linking the two groups; its route is separate from the original route. The resulting native document opens in either language and exports as editable widescreen PowerPoint. R uses the existing Python slide bridge for a multi-page deck; set `DIAGRAMENGINE_PYTHON` to the interpreter with the DiagramEngine slides dependencies.
 
 ```powershell
@@ -32,7 +34,7 @@ python examples/slide-process.py C:/path/to/evidence/source.json --authored-hand
 python examples/overview-detail-publication.py C:/path/to/evidence/source.json C:/path/to/evidence/telemetry
 ```
 
-Use the example on diagrams with two to eight declared top-level groups and publishable content. It produces JSON, PowerPoint, and an HTML reader. Review the slides at the intended display size before publication.
+Use the example on diagrams with two to eight declared top-level groups or two to eight independent ungrouped workflows. It produces JSON, PowerPoint, and an HTML reader. Review the slides at the intended display size before publication.
 
 ## Complete an ordinary publication workflow
 

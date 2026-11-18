@@ -79,3 +79,24 @@ assert.equal(m.separateCaptions(large).remaining,0);
 for(const minimumFontSize of [NaN,Infinity,-1,5,101,'24'])await assert.rejects(()=>m.arrangeForSlide(nested,m.solver,{reflow:true,minimumFontSize}),/font size/);
 await assert.rejects(()=>m.arrangeForSlide(nested,m.solver,{minimumFontSize:24}),/requires explicit content reflow/);
 console.log(JSON.stringify({explicitTypography:true,neverShrink:true,otherStylesExact:true,nativeMetadataExact:true,defaultStillProtected:true}));
+
+const independent=structuredClone(source);
+independent.edges.splice(2,1);
+for(const node of independent.nodes.slice(3))node.NodeParams.x+=4000;
+const independentBefore=structuredClone(independent);
+const packed=await m.arrangeForSlide(independent,()=>{throw Error('Packing must retain routes rather than invoke a solver');});
+assert.deepEqual(independent,independentBefore);
+const delta=packed.nodes.map(({NodeParams:p},i)=>[p.x-independent.nodes[i].NodeParams.x,p.y-independent.nodes[i].NodeParams.y]);
+assert.deepEqual(delta.slice(0,3),Array.from({length:3},()=>delta[0]));
+assert.deepEqual(delta.slice(3),Array.from({length:3},()=>delta[3]));
+assert.notDeepEqual(delta[0],delta[3]);
+const reconstructed=structuredClone(packed);
+reconstructed.nodes.forEach((node,i)=>{node.NodeParams=independent.nodes[i].NodeParams;});
+reconstructed.edges.forEach((edge,i)=>{
+ const original=independent.edges[i];
+ const [dx,dy]=delta[independent.nodes.findIndex(node=>node.id===edge.source)];
+ assert.deepEqual(edge.EdgeParams.waypoints,original.EdgeParams.waypoints.map(([x,y])=>[x+dx,y+dy]));
+ edge.EdgeParams.waypoints=original.EdgeParams.waypoints;
+});
+assert.deepEqual(reconstructed,independent);
+console.log(JSON.stringify({independentWorkflows:true,rigidTranslations:true,pinsAndCaptionsPreserved:true}));

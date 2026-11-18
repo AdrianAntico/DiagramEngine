@@ -6,6 +6,7 @@ const [release,evidence,fixture,captureOption]=process.argv.slice(2);
 if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layout.cjs PORTABLE EVIDENCE FIXTURE");
 if(process.argv.length>6||(captureOption!==undefined&&captureOption!=='--no-capture'))throw Error('Optional fourth argument is --no-capture');
 const captures=captureOption!=='--no-capture';
+const independent=process.env.DIAGRAMENGINE_SLIDE_INDEPENDENT==='1';
 
 (async()=>{
  const folder=await mkdtemp(join(resolve(evidence),"slides-"));
@@ -128,6 +129,17 @@ const captures=captureOption!=='--no-capture';
   assert.deepEqual(after.nodes.map((node,i)=>({...node,NodeParams:{...node.NodeParams,x:fields.nodes[i].NodeParams.x,y:fields.nodes[i].NodeParams.y}})),fields.nodes);
   assert.deepEqual(after.edges.map((edge,i)=>({...edge,EdgeParams:{...edge.EdgeParams,waypoints:fields.edges[i].EdgeParams.waypoints,
    label_offset_x:fields.edges[i].EdgeParams.label_offset_x,label_offset_y:fields.edges[i].EdgeParams.label_offset_y}})),fields.edges);
+  if(independent){
+   const translations=new Map(after.nodes.map((node,i)=>[node.id,[
+    node.NodeParams.x-fields.nodes[i].NodeParams.x,node.NodeParams.y-fields.nodes[i].NodeParams.y,
+   ]]));
+   for(const [i,edge] of after.edges.entries()){
+    const [dx,dy]=translations.get(edge.source);
+    assert.deepEqual([dx,dy],translations.get(edge.target));
+    assert.deepEqual(edge.EdgeParams.waypoints,fields.edges[i].EdgeParams.waypoints.map(([x,y])=>[x+dx,y+dy]));
+    for(const name of ["label_offset_x","label_offset_y"])assert.equal(edge.EdgeParams[name],fields.edges[i].EdgeParams[name]);
+   }
+  }
   const probe=after.nodes.find(node=>node.id===1);
   assert.ok(Object.is(probe.metadata.zero,-0));
   if(grouped){
@@ -175,6 +187,7 @@ const captures=captureOption!=='--no-capture';
   const native=await exportFile(paths[2]);
   assert.ok(Object.is(JSON.parse(native).nodes.find(node=>node.id===1).metadata.zero,-0));
   const priorToRefusals=await diagram();
+  if(!independent){
   await page.evaluate(()=>{
    const api=document.querySelector("#diagram").diagramEngine;
    api.Update({edges:api.Save().edges.map(edge=>edge.EdgeParams.waypoints.length?edge:{
@@ -186,6 +199,7 @@ const captures=captureOption!=='--no-capture';
   await page.keyboard.press("Escape");
   await dialog.waitFor({state:"hidden"});
   await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Undo());
+  }
   if(grouped){
    await page.evaluate(()=>{
     const api=document.querySelector("#diagram").diagramEngine;
@@ -217,7 +231,7 @@ const captures=captureOption!=='--no-capture';
   };
   saved=await diagram();
   receipt={folder,before:measure(beforeSVG),after:measure(afterSVG),nodeCount:fields.nodes.length,edgeCount:fields.edges.length,
-   undoRedo:true,cancelExact:true,staleRefused:true,authoredRoutesProtected:true,keyboardModal:true,desktopCaptures:captures,compoundRoutes:grouped,authoredHandoffPreserved:authoredHandoff,typedIds:[1,"1"]};
+   undoRedo:true,cancelExact:true,staleRefused:true,authoredRoutesProtected:true,keyboardModal:true,desktopCaptures:captures,compoundRoutes:grouped,authoredHandoffPreserved:authoredHandoff,independentSectionsPreserved:independent,typedIds:[1,"1"]};
   assert.ok(receipt.after.smallestLabelPx>=receipt.before.smallestLabelPx*1.08);
 
  }finally{
