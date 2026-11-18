@@ -14,11 +14,11 @@ from office_process import close_powerpoint, start_powerpoint
 from verify_office_editing import indexed, attachments, connection_sites, payload
 
 
-def read_strokes(slide, deck, image):
+def read_strokes(slide, deck, image, contour_x):
     w,h = (round(value*4/3) for value in (deck.PageSetup.SlideWidth,deck.PageSetup.SlideHeight))
     slide.Export(str(image),"PNG",w,h)
     hub = indexed(slide)["DE node s:controller"]
-    end_x = round((hub.Left+hub.Width)*4/3)
+    end_x = round((hub.Left+contour_x*hub.Width)*4/3)
     with Image.open(image) as raw:
         im = raw.convert("RGB")
         observed = []
@@ -33,11 +33,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out",type=Path)
     parser.add_argument("decks",type=Path,nargs="+")
+    parser.add_argument("--polygon", action="store_true", help="Use the controller fixture's sloped polygon.")
     args = parser.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True,exist_ok=False)
     app,pid = start_powerpoint(win32com.client)
     results = []
+    contour_x = .85 if args.polygon else 1
     try:
         for i,file in enumerate(args.decks):
             file = file.resolve(strict=True)
@@ -52,7 +54,7 @@ def main():
                 links,sites = attachments(items),connection_sites(items)
                 row = {"source":file.name,"officeVersion":app.Version,"visibleWindows":deck.Windows.Count,
                        "connectionSiteCount":hub.ConnectionSiteCount,"connectionSites":sites,
-                       "beforeEditing":read_strokes(slide,deck,out/f"{i}-before.png")}
+                       "beforeEditing":read_strokes(slide,deck,out/f"{i}-before.png",contour_x)}
                 # Edit the native object, then explicitly reconnect each output
                 # to its saved site (PowerPoint's own connection-site behavior).
                 # Keep the full resized object inside the existing slide margin.
@@ -74,7 +76,7 @@ def main():
                 items = indexed(slide)
                 assert items["DE node s:controller"].TextFrame.TextRange.Text=="Controller revised"
                 assert attachments(items)==links and connection_sites(items)==sites
-                row["afterReopen"] = read_strokes(slide,reopened,out/f"{i}-reopened.png")
+                row["afterReopen"] = read_strokes(slide,reopened,out/f"{i}-reopened.png",contour_x)
             finally:
                 reopened.Close()
             assert payload(edited)==original

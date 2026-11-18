@@ -104,20 +104,20 @@ def _text(label,size,font,color,bold=False,group=False,opacity=1,highlight=None,
     backing='' if highlight is None else '<a:highlight>'+_color(highlight,opacity)+'</a:highlight>'
     runs=''.join('<a:p><a:pPr algn="'+('l' if group else 'ctr')+'"/><a:r><a:rPr lang="en-US" sz="'+str(round(size*75))+'" b="'+str(int(bold))+'">'+_fill(color,opacity)+backing+'<a:latin typeface='+quoteattr(_font(font))+'/><a:ea typeface='+quoteattr(_font(font))+'/><a:cs typeface='+quoteattr(_font(font))+'/></a:rPr><a:t xml:space="preserve">'+escape(line)+'</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>' for line in label.split('\n'))
     return '<p:txBody><a:bodyPr'+(f' rot="{round(angle*60000)}"' if angle else '')+' wrap="square" lIns="76200" rIns="76200" tIns="38100" bIns="38100" anchor="'+('t' if group else 'ctr')+'"><a:normAutofit/></a:bodyPr><a:lstStyle/>'+runs+'</p:txBody>'
-def _polygon_site(vertices, side):
+def _polygon_site(vertices, side, offset=.5):
     horizontal = side in ('left','right')
     low = side in ('left','top')
     cross, along = (0,1) if horizontal else (1,0)
     intersections = []
     for a,b in zip(vertices,vertices[1:]+vertices[:1]):
         u,v = a[along],b[along]
-        if min(u,v) <= .5 <= max(u,v):
+        if min(u,v) <= offset <= max(u,v):
             if u == v:
                 intersections.extend((a[cross],b[cross]))
             else:
-                intersections.append(a[cross]+(b[cross]-a[cross])*(.5-u)/(v-u))
+                intersections.append(a[cross]+(b[cross]-a[cross])*(offset-u)/(v-u))
     point = (min if low else max)(intersections) if intersections else (0 if low else 1)
-    return (point,.5) if horizontal else (.5,point)
+    return (point,offset) if horizontal else (offset,point)
 
 
 def _sector_path(g):
@@ -173,7 +173,7 @@ def _polygon_geometry(vertices, sector=None, path=None, ports=()):
         anchors.append((side,x,y))
     for port in ports:
         side,offset = port['side'],port['offset']
-        x,y = {'top':(offset,0),'left':(0,offset),'bottom':(offset,1),'right':(1,offset)}[side]
+        x,y = _polygon_site(vertices,side,offset)
         anchors.append((side,x,y))
     for side,x,y in anchors:
         angle = angles[side]
@@ -262,10 +262,9 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
     preset=_SCHEMA['visualThemes'].get(t['mode'],{})
     theme={'accent':t['accent'] or preset.get('accent') or ('#67d9dc' if ink else '#087f8c'),'background':t['background'] or preset.get('background') or ('#10212c' if ink else '#f4f7fb'),'foreground':t['foreground'] or preset.get('foreground') or ('#e8f1f7' if ink else '#203448'),'node':t.get('node_background') or preset.get('node') or ('#193441' if ink else '#ffffff'),'font':t['font_family']}
     nodes={_key(n['id']):n for n in d['nodes']};world={}
-    # Native rectangle presets offer four midpoint sites. Add authored sites to
-    # the same editable geometry only for rectangles that actually need them.
-    port_rects = {key:[p for p in n['ports'] if p['offset']!=.5] for key,n in nodes.items()
-                  if n['NodeParams']['shape']=='rectangle' and n['ports']}
+    # Keep the four default midpoint sites and append custom sites in port order.
+    custom_ports = {key:[p for p in n['ports'] if p['offset']!=.5] for key,n in nodes.items()
+                    if n['NodeParams']['shape'] in ('rectangle','polygon') and n['ports']}
     def position(n):
         k=_key(n['id'])
         if k not in world:
@@ -281,9 +280,9 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         g=n['NodeParams'];s=dict(n['NodeStyleParams']);s['border_width']*=3 if n['NodeContentParams']['kind']=='bpmn-end' else 1;name=nm('node',n['id'])
         geom={'roundrect':'roundRect','rectangle':'rect','ellipse':'ellipse','diamond':'diamond','document':'flowChartDocument','database':'can','terminator':'flowChartTerminator','input-output':'flowChartInputOutput','subprocess':'flowChartPredefinedProcess','internal-storage':'flowChartInternalStorage','preparation':'flowChartPreparation','off-page':'flowChartOffpageConnector','cloud':'cloud','manual-input':'flowChartManualInput','manual-operation':'flowChartManualOperation','note':'foldedCorner','group':'rect','image':'rect','polygon':'rect','sector':'rect','path':'rect'}[g['shape']]
         adjust='<a:avLst><a:gd name="adj" fmla="val '+str(round(min(.5,s['radius']/min(g['width'],g['height']))*100000))+'"/></a:avLst>' if g['shape']=='roundrect' else '<a:avLst/>'
-        geometry=_polygon_geometry(g['vertices']) if g['shape']=='polygon' else _polygon_geometry([],g) if g['shape']=='sector' else _polygon_geometry([],path=g['path']) if g['shape']=='path' else '<a:prstGeom prst="'+geom+'">'+adjust+'</a:prstGeom>'
-        ports = port_rects.get(_key(n['id']))
-        if ports:
+        ports = custom_ports.get(_key(n['id']),())
+        geometry=_polygon_geometry(g['vertices'],ports=ports) if g['shape']=='polygon' else _polygon_geometry([],g) if g['shape']=='sector' else _polygon_geometry([],path=g['path']) if g['shape']=='path' else '<a:prstGeom prst="'+geom+'">'+adjust+'</a:prstGeom>'
+        if g['shape']=='rectangle' and ports:
             geometry = _polygon_geometry([(0,0),(1,0),(1,1),(0,1)],ports=ports)
         border='<a:ln><a:noFill/></a:ln>' if s['border_width']==0 else '<a:ln w="'+_emu(s['border_width'])+'">'+_stroke(s['border_color'] or theme['accent'],s['stroke_end'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['border_style']]+'"/></a:ln>'
         props=_xfrm(x,y,g['width'],g['height'])+geometry+_node_fill(s,theme['node'])+border
@@ -343,7 +342,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         if g['shape'] in ('sector','path'):
             site=idx
         elif g['shape']=='polygon':
-            u,v=_polygon_site(g['vertices'],side);dx=u*g['width'];dy=v*g['height'];site=idx
+            u,v=_polygon_site(g['vertices'],side,offset);dx=u*g['width'];dy=v*g['height'];site=idx
         elif g['shape']=='input-output':
             site={'top':1,'left':2,'bottom':4,'right':5}[side]
             dx={'top':.5,'left':.1,'bottom':.5,'right':.9}[side]*g['width']
@@ -355,8 +354,8 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
             site=idx
             if g['shape']=='manual-input' and side=='top':dy=.1*g['height']
             if g['shape']=='manual-operation':dx={'top':.5,'left':.1,'bottom':.5,'right':.9}[side]*g['width']
-        if g['shape']=='rectangle' and p is not None and offset!=.5:
-            site = 4 + port_rects[_key(n['id'])].index(port)
+        if g['shape'] in ('rectangle','polygon') and p is not None and offset!=.5:
+            site = 4 + custom_ports[_key(n['id'])].index(port)
         return x+dx,y+dy,idx,site
     def manual_preset(e):
         params=e['EdgeParams']

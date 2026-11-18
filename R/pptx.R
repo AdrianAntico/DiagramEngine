@@ -47,17 +47,17 @@
  list(box=c(x,y,width,height),crop=if(nzchar(attrs))paste0('<a:srcRect',attrs,'/>') else "")
 }
 
-.de_polygon_site <- function(vertices,side){
+.de_polygon_site <- function(vertices,side,offset=.5){
  horizontal <- side %in% c('left','right'); low <- side %in% c('left','top')
  cross <- if(horizontal)1L else 2L; along <- 3L-cross
  hits <- numeric()
  for(i in seq_along(vertices)){
   a <- unlist(vertices[[i]]); b <- unlist(vertices[[if(i==length(vertices))1L else i+1L]])
   u <- a[along]; v <- b[along]
-  if(min(u,v)<=.5&&max(u,v)>=.5)hits <- c(hits,if(u==v)c(a[cross],b[cross]) else a[cross]+(b[cross]-a[cross])*(.5-u)/(v-u))
+  if(min(u,v)<=offset&&max(u,v)>=offset)hits <- c(hits,if(u==v)c(a[cross],b[cross]) else a[cross]+(b[cross]-a[cross])*(offset-u)/(v-u))
  }
  point <- if(length(hits)){if(low)min(hits) else max(hits)}else if(low)0 else 1
- if(horizontal)c(point,.5) else c(.5,point)
+ if(horizontal)c(point,offset) else c(offset,point)
 }
 .de_sector_path <- function(g){
  start <- g$sector_start; sweep <- g$sector_sweep; inner <- g$sector_inner
@@ -99,8 +99,7 @@
  positions <- if(is.null(sector)&&is.null(path))lapply(names(angles),function(side).de_polygon_site(vertices,side)) else list(c(.5,0),c(0,.5),c(.5,1),c(1,.5))
  if(length(ports)){
   sides <- vapply(ports,function(p)p$side,character(1))
-  positions <- c(positions,lapply(ports,function(p)switch(p$side,top=c(p$offset,0),
-      left=c(0,p$offset),bottom=c(p$offset,1),right=c(1,p$offset))))
+  positions <- c(positions,lapply(ports,function(p).de_polygon_site(vertices,p$side,p$offset)))
   angles <- c(angles,angles[sides])
  }
  indices <- seq_along(positions)-1L
@@ -168,13 +167,13 @@
  }
  t <- d$ThemeParams;ink <- t$mode=='ink';preset <- .de_schema()$visualThemes[[t$mode]];theme <- list(accent=first(t$accent,first(preset$accent,if(ink)'#67d9dc' else '#087f8c')),background=first(t$background,first(preset$background,if(ink)'#10212c' else '#f4f7fb')),foreground=first(t$foreground,first(preset$foreground,if(ink)'#e8f1f7' else '#203448')),node=first(t$node_background,first(preset$node,if(ink)'#193441' else '#ffffff')),font=t$font_family)
  nodes <- new.env(hash=TRUE,parent=emptyenv());world <- new.env(hash=TRUE,parent=emptyenv());ids <- new.env(hash=TRUE,parent=emptyenv());media <- list();mapping <- list();counter <- length(d$nodes)+2L
- port_rects <- new.env(hash=TRUE,parent=emptyenv())
+ custom_ports <- new.env(hash=TRUE,parent=emptyenv())
  for(i in seq_along(d$nodes)){
   n <- d$nodes[[i]];k <- .de_key(n$id);nodes[[k]] <- n;ids[[k]] <- i+1L
-  if(n$NodeParams$shape=="rectangle"&&length(n$ports)){
+  if(n$NodeParams$shape %in% c("rectangle","polygon")&&length(n$ports)){
    ports <- Filter(function(p)p$offset!=.5,n$ports)
    names(ports) <- vapply(ports,function(p)p$id,character(1))
-   port_rects[[k]] <- ports
+   custom_ports[[k]] <- ports
   }
  }
  position <- function(n){k <- .de_key(n$id);if(is.null(world[[k]])){g <- n$NodeParams;p <- if(is.null(g$parent))c(0,0) else position(nodes[[.de_key(g$parent)]]);world[[k]] <- c(g$x,g$y)+p};world[[k]]}
@@ -190,9 +189,9 @@
   g <- n$NodeParams;s <- n$NodeStyleParams;if(n$NodeContentParams$kind=="bpmn-end")s$border_width <- s$border_width*3
   geom <- c(roundrect='roundRect',rectangle='rect',ellipse='ellipse',diamond='diamond',document='flowChartDocument',database='can','terminator'='flowChartTerminator','input-output'='flowChartInputOutput','subprocess'='flowChartPredefinedProcess','internal-storage'='flowChartInternalStorage','preparation'='flowChartPreparation','off-page'='flowChartOffpageConnector',cloud='cloud','manual-input'='flowChartManualInput','manual-operation'='flowChartManualOperation',note='foldedCorner',group='rect',image='rect',polygon='rect',sector='rect',path='rect')[[g$shape]]
   adjust <- if(g$shape=='roundrect')paste0('<a:avLst><a:gd name="adj" fmla="val ',sprintf('%.0f',round(min(.5,s$radius/min(g$width,g$height))*100000)),'"/></a:avLst>') else '<a:avLst/>'
-  geometry <- if(g$shape=='polygon').de_polygon_geometry(g$vertices) else if(g$shape=='sector').de_polygon_geometry(list(),g) else if(g$shape=='path').de_polygon_geometry(list(),path=g$path) else paste0('<a:prstGeom prst="',geom,'">',adjust,'</a:prstGeom>')
-  ports <- port_rects[[.de_key(n$id)]]
-  if(length(ports))geometry <- .de_polygon_geometry(list(c(0,0),c(1,0),c(1,1),c(0,1)),ports=ports)
+  ports <- custom_ports[[.de_key(n$id)]]
+  geometry <- if(g$shape=='polygon').de_polygon_geometry(g$vertices,ports=ports) else if(g$shape=='sector').de_polygon_geometry(list(),g) else if(g$shape=='path').de_polygon_geometry(list(),path=g$path) else paste0('<a:prstGeom prst="',geom,'">',adjust,'</a:prstGeom>')
+  if(g$shape=='rectangle'&&length(ports))geometry <- .de_polygon_geometry(list(c(0,0),c(1,0),c(1,1),c(0,1)),ports=ports)
   border <- if(s$border_width==0)'<a:ln><a:noFill/></a:ln>' else paste0('<a:ln w="',emu(s$border_width),'">',stroke(first(s$border_color,theme$accent),s$stroke_end,s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$border_style]],'"/></a:ln>')
   props <- paste0(xfrm(x,y,g$width,g$height),geometry,node_fill(s,theme$node),border)
   props <- paste0(props,effects(s,s$shadow))
@@ -235,7 +234,7 @@
   delta <- switch(side,top=c(g$width*offset,0,0),right=c(g$width,g$height*offset,3),bottom=c(g$width*offset,g$height,2),left=c(0,g$height*offset,1))
   site <- delta[3]
   if(g$shape=='polygon'){
-   delta[1:2] <- .de_polygon_site(g$vertices,side)*c(g$width,g$height)
+   delta[1:2] <- .de_polygon_site(g$vertices,side,offset)*c(g$width,g$height)
   }else if(g$shape=='input-output'){
    site <- c(top=1,left=2,bottom=4,right=5)[[side]]
    delta[1] <- c(top=.5,left=.1,bottom=.5,right=.9)[[side]]*g$width
@@ -245,7 +244,7 @@
    delta[2] <- c(top=1235/21600,left=.5,bottom=21577/21600,right=.5)[[side]]*g$height
   }else if(g$shape=='manual-input'&&side=='top')delta[2] <- .1*g$height
   else if(g$shape=='manual-operation')delta[1] <- c(top=.5,left=.1,bottom=.5,right=.9)[[side]]*g$width
-  if(g$shape=="rectangle"&&!is.null(p)&&offset!=.5)site <- 3L+match(p,names(port_rects[[.de_key(n$id)]]))
+  if(g$shape %in% c("rectangle","polygon")&&!is.null(p)&&offset!=.5)site <- 3L+match(p,names(custom_ports[[.de_key(n$id)]]))
   c(xy+delta[1:2],delta[3],site)}
  manual_preset <- function(e){
   g <- e$EdgeParams
