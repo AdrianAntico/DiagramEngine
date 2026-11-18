@@ -119,7 +119,7 @@ async function reflowForFrame(document,makeSolver,frame){
    // A blocked compact track must not discard an otherwise clear layout.
    const placements=[draft];
    if(roots.length>1){
-    try{placements.unshift(arrangeSlideBlocks(draft,frame));}
+    try{placements.unshift(arrangeSlideBlocks(draft,frame,false));}
     catch(error){errors.push(error.message);}
    }
    for(const placement of placements){
@@ -142,7 +142,7 @@ async function reflowForFrame(document,makeSolver,frame){
  return candidates[0].document;
 }
 
-function arrangeSlideBlocks(document,frame={width:1080,height:608}){
+function arrangeSlideBlocks(document,frame={width:1080,height:608},separateExternal=true){
  const {nodes,edges,LayoutParams:layout}=document;
  const roots=nodes.filter(node=>node.NodeParams.parent===null);
  if(roots.length<2)fail('Slide layout needs at least two top-level objects to arrange without changing their contents');
@@ -246,7 +246,7 @@ function arrangeSlideBlocks(document,frame={width:1080,height:608}){
   });
   if(internalChanged)continue;
   const labels=external.filter(edge=>edge.label).map(edge=>edge.id);
-  if(!labels.length)return validate(draft);
+  if(!labels.length||!separateExternal)return validate(draft);
   const captions=separateCaptions(draft,labels,{automatic:true,footprints});
   if(!captions.remaining)return captions.document;
  }

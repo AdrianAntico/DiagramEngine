@@ -13,7 +13,7 @@ import React,{memo,createContext,useContext,useMemo,useCallback,useEffect,useId,
 import {arrangeGraph} from './layout';
 import {arrangeForSlide} from './slide-layout';
 import {matchesEditSource} from './edit-source';
-import {routeOverlaps} from './route-review';
+import {routeOverlaps,routeCrossings} from './route-review';
 import {captionReview} from './caption-review';
 
 import {createRoot} from 'react-dom/client';
@@ -742,8 +742,10 @@ function RouteProblems({report,state,layers,reveal,restore,separate,recheck,dism
   <p role="status">{stale?'The diagram changed. Check routes again.':
    report.problems.length+' of '+report.count+' orthogonal connections '+(report.problems.length===1?'needs':'need')+' route review.'}</p>
   <p>{report.crossings} {report.crossings===1?'connection crosses':'connections cross'} shape obstacles; {report.overlaps.pairs.length} disjoint connection {report.overlaps.pairs.length===1?'pair shares':'pairs share'} straight channels.</p>
-  <p>Review self-loops and overall readability visually.</p>
+  <p>{report.intersections.pairs.length} unrelated connection pairs intersect. Crossings may be intentional; they do not create connections.</p>
+  <p>Review curves, self-loops, shared-endpoint relationships and overall readability visually.</p>
   {!report.overlaps.complete&&<p role="status">The overlap review reached its search limit. Additional shared channels may remain.</p>}
+  {!report.intersections.complete&&<p role="status">The crossing review reached its search limit. Additional intersections may remain.</p>}
   <div className="de-explorer-paging"><button onClick={recheck}>Check routes again</button><button onClick={dismiss}>Close route review</button></div>
   {report.problems.length>0&&<ol start={current*25+1}>{report.problems.slice(current*25,(current+1)*25).map(problem=>{
    const edge=edges.get(key(problem.id)),available=layers?.edges.get(key(edge.id))?.editable!==false;
@@ -753,6 +755,7 @@ function RouteProblems({report,state,layers,reveal,restore,separate,recheck,dism
     </button>
     <small>{problem.collisions} obstacle {problem.collisions===1?'crossing':'crossings'}{edge.EdgeParams.waypoints.length?' · authored waypoints':''}</small>
     {problem.peers.length>0&&<small>Shared channel with {problem.peers.map(id=>connectionDisplayLabel(edges.get(key(id)),nodes)).join('; ')}</small>}
+    {problem.crossed.length>0&&<small>Intersects {problem.crossed.map(id=>connectionDisplayLabel(edges.get(key(id)),nodes)).join('; ')}</small>}
     {!available&&<small>Show and unlock its layer to inspect this connection.</small>}
     {edge.EdgeParams.waypoints.length>0&&<div className="de-explorer-paging">
      <button aria-label={'Use automatic route for '+connectionDisplayLabel(edge,nodes)} disabled={stale||!available||state.mode!=='author'||!state.doc.EditorParams.editable}
@@ -941,8 +944,14 @@ function slideArtwork(diagram,frame=viewingFrames.wide){
  const scale=Math.min(frame.width/width,frame.height/height);
  const labels=[...picture.querySelectorAll('text[font-size]')].filter(text=>text.textContent.trim())
   .map(text=>Number(text.getAttribute('font-size'))).filter(size=>size>0);
+ const nativeEdges=new Map(diagram.edges.map(edge=>[key(edge.id),edge]));
+ const routes=[...picture.querySelectorAll('[data-edge-id]')].flatMap(path=>{
+  const id=JSON.parse(path.getAttribute('data-edge-id')),edge=nativeEdges.get(key(id));
+  return edge?.EdgeParams.routing==='orthogonal'?[{id,path:path.getAttribute('d'),selfLoop:key(edge.source)===key(edge.target)}]:[];
+ });
+ const crossings=routeCrossings(diagram,routes);
  return {image:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(markup),
-  width,height,labelPx:labels.length?Math.min(...labels)*scale:null};
+  width,height,labelPx:labels.length?Math.min(...labels)*scale:null,crossings};
 }
 
 function SlidePreview({preview,stale,apply,cancel,configure}){
@@ -960,12 +969,14 @@ function SlidePreview({preview,stale,apply,cancel,configure}){
    <div className="de-slide-layout-comparison">
     {[['Current',preview.before],['Proposed',preview.after]].filter(([,art])=>art).map(([label,art])=>
      <figure key={label}>
-      <figcaption>{label} {art.labelPx===null?'· no text':`· ${art.labelPx.toFixed(1)} px`}</figcaption>
+      <figcaption>{label} {art.labelPx===null?'· no text':`· ${art.labelPx.toFixed(1)} px`} · {art.crossings.pairs.length} crossing pairs{art.crossings.complete?'':' (partial)'}</figcaption>
       <img src={art.image} style={{aspectRatio:frame.width+'/'+frame.height,maxWidth:`min(100%,${48*frame.width/frame.height}dvh)`,marginInline:'auto'}} alt={label+' diagram fitted to '+frame.label}/>
      </figure>
     )}
    </div>
    {preview.problem&&<p role="status">{preview.problem}</p>}
+   <p>Crossing counts compare unrelated orthogonal routes; shared endpoints, curves and self-loops are excluded. Crossings may be intentional.</p>
+   {preview.after&&preview.after.crossings.pairs.length>preview.before.crossings.pairs.length&&<p role="status">The proposal has more connector crossings. Review clarity before applying.</p>}
    {preview.after?.labelPx!==null&&preview.after?.labelPx<16&&
     <p>Some labels may still be hard to read at this size. Check the exported figure at its intended display size.</p>}
    {stale&&<p role="alert">The diagram changed. Close the preview and try again.</p>}
@@ -1358,14 +1369,18 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  const checkRoutes=()=>run(()=>{
   const routes=api.Routing(),crossings=routes.filter(route=>route.collisions!==null&&route.collisions>0);
   if(desktopWorkspace){
-   const overlaps=routeOverlaps(store.get(),routes);
-   const problems=new Map(crossings.map(route=>[key(route.id),{...route,peers:[]}]));
+   const overlaps=routeOverlaps(store.get(),routes),intersections=routeCrossings(store.get(),routes);
+   const problems=new Map(crossings.map(route=>[key(route.id),{...route,peers:[],crossed:[]}]));
    for(const pair of overlaps.pairs)for(let i=0;i<2;i++){
-    const id=pair[i],entry=problems.get(key(id))??{id,collisions:0,peers:[]};
+    const id=pair[i],entry=problems.get(key(id))??{id,collisions:0,peers:[],crossed:[]};
     entry.peers.push(pair[1-i]);problems.set(key(id),entry);
    }
+   for(const pair of intersections.pairs)for(let i=0;i<2;i++){
+    const id=pair.ids[i],entry=problems.get(key(id))??{id,collisions:0,peers:[],crossed:[]};
+    entry.crossed.push(pair.ids[1-i]);problems.set(key(id),entry);
+   }
    const captions=captionReview(store.get(),{footprints:measuredCaptions()});
-   setRouteReport({baseline:{source:store.get(),openVersion:store.snapshot().openVersion},count:routes.length,crossings:crossings.length,overlaps,captions,problems:[...problems.values()]});
+   setRouteReport({baseline:{source:store.get(),openVersion:store.snapshot().openVersion},count:routes.length,crossings:crossings.length,overlaps,intersections,captions,problems:[...problems.values()]});
    chooseDock('find');
   }
   store.say(routes.length+' orthogonal connections; '+crossings.length+' with unresolved obstacle crossings. Self-loops are not assessed.');

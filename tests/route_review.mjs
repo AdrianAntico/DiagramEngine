@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {routeOverlaps} from '../js/route-review';
+import {routeOverlaps,routeCrossings} from '../js/route-review';
 const edges=[{id:1,source:1,target:'1'},{id:'1',source:2,target:'2'}];
 const routes=[{id:1,path:'M 0,0 L 100,0',selfLoop:false},{id:'1',path:'M 20,0 L 120,0',selfLoop:false}];
 const before=structuredClone({edges,routes});
@@ -16,3 +16,14 @@ const crowdedRoutes=crowded.map(edge=>({id:edge.id,path:'M 0,0 L 100,0',selfLoop
 const bounded=routeOverlaps({edges:crowded},crowdedRoutes);
 assert.equal(bounded.complete,false);assert.deepEqual(bounded.pairs,[]);
 console.log('Typed identities, exact overlap boundaries, shared endpoints, curved exclusions, source isolation and crowded-channel bounds passed');
+const crossing=[routes[0],{...routes[1],path:'M 50,-10 L 50,0 L 50,10'}];
+const intersection=routeCrossings({edges},crossing);
+assert.deepEqual(intersection.pairs,[{ids:[1,'1'],points:[{x:50,y:0}]}]);
+assert.deepEqual(routeCrossings({edges},[...crossing].reverse()).pairs,intersection.pairs);
+assert.equal(routeCrossings({edges:[edges[0],{...edges[1],source:1}]},crossing).pairs.length,0);
+assert.equal(routeCrossings({edges},routes).pairs.length,0,'Collinear routes belong in shared-channel review');
+assert.equal(routeCrossings({edges},[{...crossing[0],selfLoop:true},crossing[1]]).unassessed,1);
+assert.equal(routeCrossings({edges},[{...crossing[0],path:'M 0,0 L 100,10'},crossing[1]]).unassessed,1);
+for(const options of [{routeLimit:0},{segmentLimit:0},{workLimit:0},{pairLimit:0}])assert.equal(routeCrossings({edges},crossing,options).complete,false);
+assert.deepEqual({edges,routes},before);
+console.log('Unrelated crossings, shared-endpoint exclusions, typed pairs, duplicate bend points and bounded partial reporting passed');

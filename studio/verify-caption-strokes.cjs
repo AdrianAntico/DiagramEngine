@@ -11,7 +11,7 @@ if(!release||!evidence||!fixture)throw Error('Use PORTABLE EXTERNAL_EVIDENCE NAT
  try{
   const page=await app.firstWindow();page.setDefaultTimeout(12000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.waitForFunction(()=>document.querySelector('#diagram')?.diagramEngine?.flow);
-  await app.evaluate(({BrowserWindow,dialog})=>{BrowserWindow.getAllWindows()[0].setContentSize(1300,900);dialog.showMessageBox=async()=>({response:2});});
+  await app.evaluate(({BrowserWindow,dialog})=>{if(BrowserWindow.getAllWindows().some(w=>w.isVisible()))throw Error('Background verification opened a visible window');BrowserWindow.getAllWindows()[0].setContentSize(1300,900);dialog.showMessageBox=async()=>({response:2});});
   const original=JSON.parse(await readFile(fixture,'utf8'));
   await page.evaluate(doc=>{const {id,format,version,...fields}=doc,a=document.querySelector('#diagram').diagramEngine;a.Update(fields);window.strokeFlow=a.flow;},original);
   const save=()=>page.evaluate(()=>document.querySelector('#diagram').diagramEngine.Save());
@@ -21,6 +21,11 @@ if(!release||!evidence||!fixture)throw Error('Use PORTABLE EXTERNAL_EVIDENCE NAT
   await inspect();const review=page.getByRole('region',{name:'Caption placement review'});await review.waitFor();
   assert.match(await review.innerText(),/Crossed by Independent source/);
   assert.deepEqual(await save(),before);
+  const routes=page.getByRole('region',{name:'Connector route review'});
+  assert.match(await routes.innerText(),/1 unrelated connection pairs intersect/);
+  assert.equal(await routes.locator('[data-route-focus]').count(),2);
+  const focus=routes.locator('[data-route-focus]').first();await focus.focus();await focus.press('Enter');
+  assert.deepEqual(strip(await save()),strip(before));
   const separate=review.getByRole('button',{name:/^Separate caption for Supplied payload/});
   await page.evaluate(()=>document.querySelector('#diagram').diagramEngine.Update({title:'Concurrent caption edit'}));
   assert.ok(await separate.isDisabled());
@@ -45,7 +50,8 @@ if(!release||!evidence||!fixture)throw Error('Use PORTABLE EXTERNAL_EVIDENCE NAT
   const source=await page.evaluate(()=>{const a=document.querySelector('#diagram').diagramEngine;return {python:a.Code('python'),r:a.Code('r'),svg:a.Export('svg')};});
   for(const [name,value]of Object.entries(source))await writeFile(join(folder,'corridor.'+({python:'py',r:'R',svg:'svg'}[name])),value);
   assert.deepEqual(errors,[]);
-  const receipt={folder,namedUnrelatedRoute:true,readOnlyDiagnosis:true,staleRefusal:true,targetedOffsetsOnly:true,retainedFlow:true,undoRedo:true,saveReopen:true,generatedSource:true,errors};
+  assert.ok(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().every(w=>!w.isVisible())),'Background verification must stay hidden');
+  const receipt={folder,namedUnrelatedRoute:true,unrelatedCrossingReview:true,keyboardRouteFocus:true,readOnlyDiagnosis:true,staleRefusal:true,targetedOffsetsOnly:true,retainedFlow:true,undoRedo:true,saveReopen:true,generatedSource:true,errors};
   await writeFile(join(folder,'receipt.json'),JSON.stringify(receipt,null,2));console.log(JSON.stringify(receipt));
  }finally{try{await app.close();}finally{clearTimeout(guard);}}
 })().catch(e=>{console.error(e);process.exitCode=1;});

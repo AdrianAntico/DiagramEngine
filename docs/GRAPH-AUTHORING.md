@@ -54,3 +54,6 @@ This bounded operation supports 2?75 shapes and up to 150 orthogonal connections
 
 
 Caption placement review also names unrelated orthogonal connectors that cross caption corridors. **Separate this caption** changes only that caption's offsets; **Separate captions** handles all editable captions. Own connectors are excluded, and authored routes stay intact. Curves and self-loops are outside this bounded corridor check. The review reports incomplete work rather than promising a globally collision-free diagram. Undo restores the prior caption placement.
+
+
+**Check connector routes** names unrelated orthogonal connection intersections separately from obstacle collisions and shared channels. Focus either named connection to inspect it. Crossings may be intentional and never create an inferred junction. Shared-endpoint relationships, curves and self-loops need visual inspection. Bounded scans report incomplete work. The slide preview also compares crossing-pair counts and warns when a proposal introduces more intersections; review that tradeoff alongside fitted text size before Apply.

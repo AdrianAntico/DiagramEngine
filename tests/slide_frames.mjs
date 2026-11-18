@@ -1,5 +1,5 @@
 import {build} from 'esbuild';
-import {writeFile} from 'node:fs/promises';
+import {writeFile,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {pathToFileURL} from 'node:url';
@@ -21,7 +21,7 @@ for(const frame of [{width:1080,height:608},{width:794,height:1123},{width:800,h
  const draft=await m.arrangeForSlide(source,m.solver,{...frame,reflow:true});
  assert.deepEqual(source,original);
  const restored=structuredClone(draft);
- restored.LayoutParams=structuredClone(source.LayoutParams);
+ for(const field of ['algorithm','direction','fit_groups'])restored.LayoutParams[field]=source.LayoutParams[field];
  restored.nodes.forEach((node,i)=>{for(const field of ['x','y','width','height'])node.NodeParams[field]=source.nodes[i].NodeParams[field];});
  restored.edges.forEach((edge,i)=>{for(const field of ['waypoints','label_offset_x','label_offset_y'])edge.EdgeParams[field]=structuredClone(source.edges[i].EdgeParams[field]);});
  assert.deepEqual(restored,source);
@@ -36,3 +36,20 @@ for(const options of [{width:0},{height:Infinity},{reflow:'yes'}])await assert.r
 await assert.rejects(()=>m.arrangeForSlide(source,()=>({layout:async()=>{throw Error('DIAGRAMENGINE: Compound layout was cancelled');},dispose(){}}),{reflow:true}),/cancelled/);
 assert.deepEqual(source,original);
 console.log(JSON.stringify({frames:4,reflowExplicit:true,typedIds:true,metadataExact:true,sourceUnchanged:true,onlyAuthorizedGeometry:true,differentArrangements:true,mixedDirections:true,cancellation:true,invalidFramesRefuse:true}));
+
+// Preserve the compact nested proposal while the final pass clears corridors.
+const nested=m.parseData(await readFile('tests/fixtures/publication-nested.json','utf8'));
+const nestedBefore=structuredClone(nested),proposal=await m.arrangeForSlide(nested,m.solver,{width:794,height:1123,reflow:true});
+const world=m.positions(proposal),context=m.routeContext(proposal);let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+const include=(x,y,w=0,h=0)=>{left=Math.min(left,x-40);top=Math.min(top,y-40);right=Math.max(right,x+w+40);bottom=Math.max(bottom,y+h+40);};
+for(const node of proposal.nodes){const at=world.get(m.key(node.id));include(at.x,at.y,node.NodeParams.width,node.NodeParams.height);}
+for(const edge of proposal.edges){
+ const a=context.index.get(m.key(edge.source)),b=context.index.get(m.key(edge.target));
+ const [,x,y,route]=m.edgePath(edge,...m.edgePorts(edge,a,world.get(m.key(a.id)),b,world.get(m.key(b.id)),proposal.LayoutParams),false,context);
+ assert.equal(route.collisions,0);for(const point of route.points)include(point.x,point.y);
+ if(edge.label){const size=m.labelMeasure(edge.label,edge.EdgeStyleParams.font_size);include(x+edge.EdgeParams.label_offset_x-size.width/2,y+edge.EdgeParams.label_offset_y-size.height/2,size.width,size.height);}
+}
+const fitted=14*Math.min(794/(right-left),1123/(bottom-top));
+// Node has approximate font metrics. The packaged driver checks actual fitted text against its optional minimum.
+assert.deepEqual(nested,nestedBefore);assert.equal(m.separateCaptions(proposal).remaining,0);
+console.log(JSON.stringify({nodeApproximateFittedPx:fitted,sourceExact:true,clearRoutes:true}));

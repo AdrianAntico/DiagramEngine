@@ -22,7 +22,7 @@ for(const entry of await readdir(input,{withFileTypes:true})){
   catch(e){error=e.message;}
   assert.deepEqual(source,original,'Proposal must not alter its source');
   if(draft){
-   const restored=structuredClone(draft);restored.LayoutParams=structuredClone(source.LayoutParams);
+   const restored=structuredClone(draft);for(const key of ['algorithm','direction','fit_groups'])restored.LayoutParams[key]=source.LayoutParams[key];
    restored.nodes.forEach((node,i)=>{for(const key of ['x','y','width','height'])node.NodeParams[key]=source.nodes[i].NodeParams[key];});
    restored.edges.forEach((edge,i)=>{for(const key of ['waypoints','label_offset_x','label_offset_y'])edge.EdgeParams[key]=structuredClone(source.edges[i].EdgeParams[key]);});
    assert.deepEqual(restored,source,'Only explicitly authorized layout geometry may differ');

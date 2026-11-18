@@ -2,7 +2,9 @@ const assert=require('node:assert/strict');
 const {join,resolve}=require('node:path');
 const {mkdtemp,readFile,writeFile}=require('node:fs/promises');
 const {_electron}=require(process.env.DIAGRAMENGINE_PLAYWRIGHT||'playwright');
-const [release,evidence,fixture]=process.argv.slice(2);
+const [release,evidence,fixture,minimumLabel]=process.argv.slice(2);
+const minimumLabelPx=Number(minimumLabel??0);
+if(!Number.isFinite(minimumLabelPx)||minimumLabelPx<0)throw Error('Minimum label must be a nonnegative pixel size');
 if(!release||!evidence||!fixture)throw Error('Use PORTABLE EXTERNAL_EVIDENCE NATIVE_GROUPED_DIAGRAM');
 (async()=>{
  const folder=await mkdtemp(join(resolve(evidence),'publication-frames-'));
@@ -13,7 +15,7 @@ if(!release||!evidence||!fixture)throw Error('Use PORTABLE EXTERNAL_EVIDENCE NAT
   const page=await app.firstWindow();page.setDefaultTimeout(12000);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.waitForFunction(()=>document.querySelector('#diagram')?.diagramEngine?.flow);
-  await app.evaluate(({BrowserWindow,dialog})=>{BrowserWindow.getAllWindows()[0].setContentSize(1300,900);dialog.showMessageBox=async(_window,options)=>({response:options.message==='Choose the grouped publication view'?1:2});});
+  await app.evaluate(({BrowserWindow,dialog})=>{if(BrowserWindow.getAllWindows().some(w=>w.isVisible()))throw Error('Background verification opened a visible window');BrowserWindow.getAllWindows()[0].setContentSize(1300,900);dialog.showMessageBox=async(_window,options)=>({response:options.message==='Choose the grouped publication view'?1:2});});
   const supplied=JSON.parse(await readFile(fixture,'utf8'));
   await page.evaluate(d=>{const {id,format,version,...fields}=d,api=document.querySelector('#diagram').diagramEngine;api.Update(fields);window.frameFlow=api.flow;},supplied);
   const save=()=>page.evaluate(()=>document.querySelector('#diagram').diagramEngine.Save());
@@ -34,7 +36,7 @@ if(!release||!evidence||!fixture)throw Error('Use PORTABLE EXTERNAL_EVIDENCE NAT
   assert.deepEqual(await save(),before);
   const text=await modal.innerText(),labels=await modal.locator('figcaption').allTextContents();
   const sizes=labels.map(label=>Number(label.match(/([\d.]+) px/)[1]));
-  assert.equal(sizes.length,2,text);assert.ok(sizes[1]>=sizes[0]*1.08,text);
+  assert.equal(sizes.length,2,text);assert.ok(sizes[1]>=sizes[0]*1.08,text);assert.ok(sizes[1]>=minimumLabelPx,text);
   const artwork=await modal.evaluate(dialog=>{
    const fields=dialog.querySelector('.de-authoring-fields').getBoundingClientRect();
    return [...dialog.querySelectorAll('img')].map(img=>{
@@ -51,7 +53,7 @@ if(!release||!evidence||!fixture)throw Error('Use PORTABLE EXTERNAL_EVIDENCE NAT
   await apply.click();await modal.waitFor({state:'hidden'});
   await page.waitForFunction(()=>document.querySelector('[data-canvas-state=complete][data-route-state=settled]'));
   const after=await save(),restored=structuredClone(after);
-  restored.LayoutParams=structuredClone(before.LayoutParams);
+  for(const key of ['algorithm','direction','fit_groups'])restored.LayoutParams[key]=before.LayoutParams[key];
   restored.nodes.forEach((n,i)=>{for(const k of ['x','y','width','height'])n.NodeParams[k]=before.nodes[i].NodeParams[k];});
   restored.edges.forEach((e,i)=>{for(const k of ['waypoints','label_offset_x','label_offset_y'])e.EdgeParams[k]=structuredClone(before.edges[i].EdgeParams[k]);});
   assert.deepEqual(withoutView(restored),withoutView(before));
@@ -78,6 +80,7 @@ if(!release||!evidence||!fixture)throw Error('Use PORTABLE EXTERNAL_EVIDENCE NAT
   assert.ok(narrow.width<=420&&narrow.overflow<=1&&narrow.footerBottom<=narrow.viewport,JSON.stringify(narrow));
   await modal.getByRole('button',{name:'Keep current layout',exact:true}).click();await modal.waitFor({state:'hidden'});
   assert.deepEqual(withoutView(await save()),withoutView(saved));assert.deepEqual(errors,[]);
+  assert.ok(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().every(w=>!w.isVisible())),'Background verification must stay hidden');
   const receipt={folder,sourceUnchangedUntilApply:true,explicitReflow:true,currentLabelPx:sizes[0],proposedLabelPx:sizes[1],completeDesktopArtwork:artwork,authorizedGeometryOnly:true,staleRefusal:true,retainedFlow:true,projectUndoRedo:true,saveReopen:true,sourceGenerated:true,narrow,errors};
   await writeFile(join(folder,'receipt.json'),JSON.stringify(receipt,null,2));console.log(JSON.stringify(receipt));
  }finally{try{await app.close();}finally{clearTimeout(guard);}}

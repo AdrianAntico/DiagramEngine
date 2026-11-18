@@ -27,3 +27,8 @@ Eligible grouped diagrams now export overview/detail PowerPoint and HTML through
 
 
 The four-frame preview and explicit group-content reflow are published with protected defaults, cancellation, retained identity and saved native reconstruction. Caption review and targeted separation now address unrelated orthogonal-route corridors. Continue edge-edge crossings, perimeter routing and complete professional workflows; these improvements do not establish Product-Ready 10. See the [current core-quality evidence](../docs/qualification/CORE-QUALITY.md).
+
+
+## Reference reconstruction showcase
+
+Add an authentic Compare-mode screenshot showing the user-supplied ChatGPT architecture image beside its native editable reconstruction. Use the maintained enterprise example and actual Studio handoff/adoption, and distinguish agent-assisted reconstruction from automatic image conversion. The controlled project has been saved with 1,075 native objects and 38 connections. Hidden capture timed out; the screenshot remains deferred while the owner is using the workstation. Continue background engineering without visible launches or desktop control. Preserve the controlled project and image hashes in the external evidence packet.
