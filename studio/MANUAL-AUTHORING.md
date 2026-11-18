@@ -24,6 +24,8 @@ Sources for the workflows above. [Gadwin feature list](https://www.gadwin.com/ds
 
 To edit shapes inside a group together, right-click its container or focus the container and press **Shift+F10**. Choose **Edit group contents**. Properties opens with the editable shapes inside nested groups and the editable connections between those shapes selected. Container shapes, connections to outside shapes, and hidden or locked items are excluded. Choose **Selected nodes** or **Selected connections**, then apply only the fields you want to change.
 
+Use **Filter fields** to find a property by name. For example, enter `font size` for node typography or `EdgeStyleParams width` for connection stroke width. Filtering only changes what the inspector shows. Checked edits remain staged and the Apply button counts all of them.
+
 The checks use the packaged Electron executable, confirm that the window stays hidden, and capture a template preview, desktop and narrow preset dialogs, and an edited pipeline. The test substitutes temporary paths for the system file picker. It uses real toolbar and keyboard interactions for the authoring workflow and a native API call to prepare the typed-ID and typed-port fixture. The test preserves the distinction between numeric `1` and string `"1"`, an adjacent binary64 value, and signed zero. It also compares every nonstyle node and edge record before and after formatting.
 
 - Packaged test: `node studio/verify-manual-authoring.cjs PORTABLE_FOLDER EVIDENCE_FOLDER`

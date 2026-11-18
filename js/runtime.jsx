@@ -469,8 +469,20 @@ function Params({name,value,set,doc,element,excludePorts=false}){return <details
 function SelectionInspector({store,setActive}){
 
  const state=useSyncExternalStore(store.subscribe,store.snapshot),d=state.doc,[kind,setKind]=useState(state.selection.nodes.length?'node':'edge'),[patch,setPatch]=useState({}),[base,setBase]=useState(()=>({source:d,openVersion:state.openVersion}));
-
- const ids=state.selection[kind+'s'],items=d[kind+'s'].filter(n=>ids.some(id=>key(n.id)===key(id))),names=kind==='node'?['NodeStyleParams','NodeParams','ImageParams','NodeContentParams']:['EdgeStyleParams','EdgeParams'],count=Object.values(patch).reduce((n,fields)=>n+Object.keys(fields).length,0),first=items[0];
+ const [filter,setFilter]=useState('');
+ const collection=d[kind+'s'],ids=state.selection[kind+'s'];
+ const items=useMemo(()=>{
+  const chosen=new Set(ids.map(key));
+  return collection.filter(item=>chosen.has(key(item.id)));
+ },[collection,ids]);
+ const names=kind==='node'?['NodeStyleParams','NodeParams','ImageParams','NodeContentParams']:['EdgeStyleParams','EdgeParams'];
+ const count=Object.values(patch).reduce((n,fields)=>n+Object.keys(fields).length,0),first=items[0];
+ const search=filter.trim().toLowerCase().split(/[\s_.-]+/).filter(Boolean);
+ const groups=names.map(name=>[name,Object.entries(schema.params[name]).filter(([field,spec])=>{
+  if(spec.type==='points')return false;
+  const label=(name+' '+field.replaceAll('_',' ')).toLowerCase();
+  return search.every(token=>label.includes(token));
+ })]).filter(([,fields])=>fields.length);
 
  const reset=()=>{setPatch({});setBase({source:d,openVersion:state.openVersion});};
  const stage=(name,k,value)=>{
@@ -486,9 +498,19 @@ function SelectionInspector({store,setActive}){
 
  <p>{state.selection.nodes.length} nodes / {state.selection.edges.length} connections. Only checked fields change; other values and geometry stay as authored.</p>
 
- <label className="de-field"><span>Apply to</span><select aria-label="Selection kind" value={kind} onChange={e=>{setKind(e.target.value);reset();}}><option value="node" disabled={!state.selection.nodes.length}>Selected nodes</option><option value="edge" disabled={!state.selection.edges.length}>Selected connections</option></select></label>
+ <label className="de-field"><span>Apply to</span><select aria-label="Selection kind" value={kind} onChange={e=>{setKind(e.target.value);setFilter('');reset();}}><option value="node" disabled={!state.selection.nodes.length}>Selected nodes</option><option value="edge" disabled={!state.selection.edges.length}>Selected connections</option></select></label>
 
- {first&&names.map(name=><details key={name} className="de-param" open={name.endsWith('StyleParams')}><summary>{name} - {items.length} selected</summary>{Object.entries(schema.params[name]).filter(([,s])=>s.type!=='points').map(([k,spec])=>{const staged=Object.prototype.hasOwnProperty.call(patch[name]||{},k),mixed=items.some(item=>JSON.stringify(item[name][k])!==JSON.stringify(first[name][k]));return <div className="de-bulk-field" key={k}><label className="de-bulk-toggle"><input type="checkbox" aria-label={'Apply '+name+'.'+k} checked={staged} onChange={e=>e.target.checked?stage(name,k,first[name][k]):unstage(name,k)}/><span>{mixed?'Mixed values - choose to replace':'Apply this field'}</span></label><Field name={k} spec={spec} value={staged?patch[name][k]:first[name][k]} onChange={v=>stage(name,k,v)} doc={d} element={first}/></div>;})}</details>)}
+ <label className="de-field"><span>Filter fields</span><input type="search" value={filter} onChange={e=>setFilter(e.target.value)}/></label>
+ {search.length>0&&!groups.length&&<p role="status">No matching fields. Checked edits stay staged.</p>}
+ {first&&groups.map(([name,fields])=><details key={name} className="de-param" open={search.length>0||name.endsWith('StyleParams')}><summary>{name} - {items.length} selected</summary>{fields.map(([field,spec])=>{
+  const value=first[name][field],staged=Object.hasOwn(patch[name]||{},field);
+  const mixed=items.some(item=>!equalNative(item[name][field],value));
+  return <div className="de-bulk-field" key={field}>
+   <label className="de-bulk-toggle"><input type="checkbox" aria-label={'Apply '+name+'.'+field} checked={staged} onChange={e=>e.target.checked?stage(name,field,value):unstage(name,field)}/>
+    <span>{mixed?'Mixed values - choose to replace':'Apply this field'}</span></label>
+   <Field name={field} spec={spec} value={staged?patch[name][field]:value} onChange={v=>stage(name,field,v)} doc={d} element={first}/>
+  </div>;
+ })}</details>)}
 
  <footer className="de-inspector-actions">{!matchesEditSource(base,state)&&count>0&&<p role="alert">Changed externally; reload fields first.</p>}<button className="de-primary" disabled={!d.EditorParams.editable||!count||!ids.length} onClick={apply}>Apply {count} checked {count===1?'field':'fields'}</button><button onClick={reset}>Reload selection</button></footer></aside>;
 

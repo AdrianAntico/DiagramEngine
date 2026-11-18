@@ -50,12 +50,23 @@ try{
  assert.ok(expected.length);
  assert.deepEqual(chosen.selection.edges,expected);
  assert.deepEqual(chosen.document,before.document);assert.equal(chosen.revision,before.revision);
+ const filter=inspector.getByRole("searchbox",{name:"Filter fields"});
+ await filter.fill("font size");
  await inspector.getByRole("spinbutton",{name:"font_size",exact:true}).fill("22");
+ assert.equal(await inspector.getByRole("spinbutton").count(),1);
+ await filter.fill("not a property");
+ await inspector.getByRole("status").getByText("No matching fields. Checked edits stay staged.").waitFor();
+ assert.equal(await inspector.getByRole("spinbutton").count(),0);
+ assert.deepEqual((await state()).document,before.document);
+ await filter.fill("font_size");
+ assert.equal(await inspector.getByRole("spinbutton",{name:"font_size",exact:true}).inputValue(),"22");
  await inspector.getByRole("button",{name:"Apply 1 checked field",exact:true}).click();
  const afterNodes=structuredClone(before.document);
  for(const id of [0,1])afterNodes.nodes.find(node=>node.id===id).NodeStyleParams.font_size=22;
  assert.deepEqual((await state()).document,afterNodes);
  await kind.selectOption("edge");
+ assert.equal(await filter.inputValue(),"");
+ await filter.fill("edgestyleparams width");
  await inspector.getByRole("spinbutton",{name:"width",exact:true}).fill("4");
  await inspector.getByRole("button",{name:"Apply 1 checked field",exact:true}).click();
  const afterEdges=structuredClone(afterNodes);
@@ -82,7 +93,7 @@ try{
  await page.getByRole("button",{name:"Open project",exact:true}).click();
  await page.waitForFunction(expected=>JSON.stringify(document.querySelector("#diagram").diagramEngine.Save())===JSON.stringify(expected),saved);
  assert.deepEqual(await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save()),saved);
- const receipt={folder,keyboardContext:true,focusInspector:true,selectedNodes:[0,1],onlyInternalEditableConnections:true,lockedSiblingUnchanged:true,undoRedo:true,freshProcessReopen:true,instanceRetained:true,otherNativeFieldsExact:true};
+ const receipt={folder,keyboardContext:true,focusInspector:true,fieldFilter:true,filterRetainsStagedEdits:true,selectedNodes:[0,1],onlyInternalEditableConnections:true,lockedSiblingUnchanged:true,undoRedo:true,freshProcessReopen:true,instanceRetained:true,otherNativeFieldsExact:true};
  await writeFile(join(folder,"receipt.json"),JSON.stringify(receipt,null,2));
  console.log(JSON.stringify(receipt));
 }finally{await fresh.stop();}
