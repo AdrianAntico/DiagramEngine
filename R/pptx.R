@@ -1,4 +1,52 @@
 # Native DrawingML export: the same canonical document and shared OPC template as Python.
+.de_picture_size <- function(data, kind) {
+ n <- length(data)
+ uint <- function(pos,size)sum(as.integer(data[pos+seq_len(size)-1L])*256^rev(seq_len(size)-1L))
+ if(kind=="png") {
+  signature <- as.raw(c(137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82))
+  if(n>=33L&&identical(data[1:16],signature)) {
+   size <- c(uint(17L,4L),uint(21L,4L))
+   if(all(size>0&size<2^31))return(size)
+  }
+ } else if(n>=2L&&identical(data[1:2],as.raw(c(255,216)))) {
+  pos <- 3L
+  frames <- c(192:195,197:199,201:203,205:207)
+  while(pos<=n&&data[pos]==as.raw(255)) {
+   while(pos<=n&&data[pos]==as.raw(255))pos <- pos+1L
+   if(pos>n)break
+   marker <- as.integer(data[pos]);pos <- pos+1L
+   if(marker %in% c(0,217,218))break
+   if(marker==1L||marker %in% 208:215)next
+   if(pos+1L>n)break
+   length_field <- uint(pos,2L)
+   if(length_field<2L||pos+length_field-1L>n)break
+   if(marker %in% frames) {
+    if(length_field>=8L) {
+     size <- c(uint(pos+5L,2L),uint(pos+3L,2L))
+     if(all(size>0))return(size)
+    }
+    break
+   }
+   pos <- pos+length_field
+  }
+ }
+ .de_fail("PowerPoint image needs readable PNG/JPEG pixel dimensions")
+}
+
+.de_picture_placement <- function(data, kind, fit, x, y, width, height) {
+ size <- .de_picture_size(data,kind)
+ target <- c(width,height)
+ if(fit=="contain") {
+  displayed <- size*min(target/size)
+  return(list(box=c(c(x,y)+(target-displayed)/2,displayed),crop=""))
+ }
+ crop <- round((1-target/(size*max(target/size)))*50000)
+ if(any(crop>=50000)).de_fail("PowerPoint image crop exceeds native percentage precision")
+ attrs <- paste0(if(crop[1])sprintf(' l="%.0f" r="%.0f"',crop[1],crop[1]) else "",
+                 if(crop[2])sprintf(' t="%.0f" b="%.0f"',crop[2],crop[2]) else "")
+ list(box=c(x,y,width,height),crop=if(nzchar(attrs))paste0('<a:srcRect',attrs,'/>') else "")
+}
+
 .de_polygon_site <- function(vertices,side){
  horizontal <- side %in% c('left','right'); low <- side %in% c('left','top')
  cross <- if(horizontal)1L else 2L; along <- 3L-cross
@@ -151,7 +199,8 @@
    result <- sub(txt,"",result,fixed=TRUE)
    if(!grepl('^data:image/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$',src)).de_fail('PowerPoint images require inline PNG/JPEG; external/other formats are not fetched or silently dropped')
    ext <- if(startsWith(src,'data:image/png'))'png' else 'jpeg';rid <- paste0('rIdImage',length(media)+1L);filename <- paste0('image',length(media)+1L,'.',ext);media[[rid]] <<- list(name=filename,data=jsonlite::base64_dec(sub('^[^,]+,','',src)))
-   result <- paste0(result,'<p:pic><p:nvPicPr><p:cNvPr id="',nextid(),'" name="',esc(paste0('DE image ',.de_key(n$id))),'" descr="',esc(n$ImageParams$alt),'"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="',rid,'"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>',xfrm(x,y,g$width,g$height),'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>')
+   picture <- .de_picture_placement(media[[rid]]$data,ext,n$ImageParams$fit,x,y,g$width,g$height)
+   result <- paste0(result,'<p:pic><p:nvPicPr><p:cNvPr id="',nextid(),'" name="',esc(paste0('DE image ',.de_key(n$id))),'" descr="',esc(n$ImageParams$alt),'"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="',rid,'"/>',picture$crop,'<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>',do.call(xfrm,as.list(picture$box)),'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>')
    result <- paste0(result,'<p:sp>',nv('sp',nextid(),paste0('DE image label ',.de_key(n$id))),'<p:spPr>',xfrm(x,y,g$width,g$height),'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>',txt,'</p:sp>')
   };result
  }
@@ -321,7 +370,7 @@
  body <- contents();header <- '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';a <- 'http://schemas.openxmlformats.org/drawingml/2006/main';p <- 'http://schemas.openxmlformats.org/presentationml/2006/main';r <- 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
  parts[['ppt/slides/slide1.xml']] <- paste0(header,'<p:sld xmlns:a="',a,'" xmlns:r="',r,'" xmlns:p="',p,'"><p:cSld name="',esc(d$title),'"><p:bg><p:bgPr>',fill(theme$background),'<a:effectLst/></p:bgPr></p:bg><p:spTree>',nv('grpSp',1,''),'<p:grpSpPr/>',body,'</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>')
  parts[['ppt/presentation.xml']] <- paste0(header,'<p:presentation xmlns:a="',a,'" xmlns:r="',r,'" xmlns:p="',p,'"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst><p:sldSz cx="',emu(w),'" cy="',emu(h),'" type="custom"/><p:notesSz cx="6858000" cy="9144000"/><p:custDataLst><p:custData r:id="rId3"/></p:custDataLst></p:presentation>')
- payload <- list(document=d,objects=mapping,units='diagram pixels at 96dpi; 9525 EMU/pixel',limitations='PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; waypoints in representable orthogonal routes use editable presets; other pins stay in the companion; custom ports use nearest native side; images stretched to bounds')
+ payload <- list(document=d,objects=mapping,units='diagram pixels at 96dpi; 9525 EMU/pixel',limitations='PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; waypoints in representable orthogonal routes use editable presets; other pins stay in the companion; custom ports use nearest native side')
  parts[['customXml/item1.xml']] <- paste0(header,'<diagramengine xmlns="https://diagramengine.local/pptx/v1">',esc(.de_json(payload)),'</diagramengine>')
  overrides <- c('/ppt/presentation.xml','/ppt/slideMasters/slideMaster1.xml','/ppt/slideLayouts/slideLayout1.xml','/ppt/slides/slide1.xml','/ppt/theme/theme1.xml');types <- paste0('application/vnd.openxmlformats-officedocument.presentationml.',c('presentation','slideMaster','slideLayout','slide','theme'),'+xml');types[1] <- 'application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml';types[5] <- 'application/vnd.openxmlformats-officedocument.theme+xml'
  overrides <- c(overrides,'/customXml/itemProps1.xml');types <- c(types,'application/vnd.openxmlformats-officedocument.customXmlProperties+xml')

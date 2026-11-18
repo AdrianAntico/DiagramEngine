@@ -1,0 +1,129 @@
+{
+  "baseline": "857e9ef978c5e4c12bec3465780d04751cde7e11",
+  "candidateWriterGitBlobs": {
+    "R/pptx.R": "001a2832e22bc08cab3a6347bd8014a2db0883b1",
+    "python/diagramengine/pptx.py": "7e390448394e5c8d57d615bdb6ea28cea3698066",
+    "python/diagramengine/slides.py": "57c067f42a4afd190e2f5e282e5e26e01857d436"
+  },
+  "sourceVerification": {
+    "exactWheelAndInstalledPythonWriters": true,
+    "rSourceBodiesAndFormals": 7,
+    "finalRAndPythonInstallsReproducedAllRenderedOOXMLParts": true
+  },
+  "nativePowerPoint": [
+    {
+      "source": "before.pptx",
+      "discPixels": [
+        [
+          30,
+          58
+        ],
+        [
+          30,
+          58
+        ],
+        [
+          58,
+          29
+        ],
+        [
+          58,
+          29
+        ]
+      ],
+      "nativePictures": 4,
+      "powerpoint": "16.0",
+      "backingSizePoints": [
+        90.0,
+        90.0
+      ],
+      "connectorSites": {
+        "DE edge s:calibration": [
+          4,
+          2
+        ]
+      },
+      "windowCount": 0
+    },
+    {
+      "source": "python-fit.pptx",
+      "discPixels": [
+        [
+          30,
+          30
+        ],
+        [
+          58,
+          58
+        ],
+        [
+          30,
+          29
+        ],
+        [
+          58,
+          58
+        ]
+      ],
+      "nativePictures": 4,
+      "powerpoint": "16.0",
+      "backingSizePoints": [
+        90.0,
+        90.0
+      ],
+      "connectorSites": {
+        "DE edge s:calibration": [
+          4,
+          2
+        ]
+      },
+      "windowCount": 0,
+      "nativeCropEditSurvivedCloseReopen": true,
+      "mediaBytesSourceDocumentAndAttachmentsPreserved": true
+    },
+    {
+      "source": "r-fit.pptx",
+      "discPixels": [
+        [
+          30,
+          30
+        ],
+        [
+          58,
+          58
+        ],
+        [
+          30,
+          29
+        ],
+        [
+          58,
+          58
+        ]
+      ],
+      "nativePictures": 4,
+      "powerpoint": "16.0",
+      "backingSizePoints": [
+        90.0,
+        90.0
+      ],
+      "connectorSites": {
+        "DE edge s:calibration": [
+          4,
+          2
+        ]
+      },
+      "windowCount": 0,
+      "nativeCropEditSurvivedCloseReopen": true,
+      "mediaBytesSourceDocumentAndAttachmentsPreserved": true
+    }
+  ],
+  "identicalOfficeRasterFromRAndPython": true,
+  "hashes": {
+    "before.pptx": "b79ebcd290b7ec6ccd50a6c1da019ebd6239bce88fa1407b885b1699c2811f9a",
+    "after.pptx": "c0fca6bfadbef16267d84967df9d90de7bf3dc28af79611779c1cb4e631aa048",
+    "before.png": "f7fcff4fbe246a65c05f95540ad4247971e0238a0deb1f77e0206707a1076c00",
+    "after.png": "14da1ee2e092252f98d828d7577fb1635d846034f6c9f3ac7ecad46394a5233f"
+  },
+  "baselineWriterGitBlob": "7dfb5586f1071ac27e69aa45af788b61feb9792f"
+}

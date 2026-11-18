@@ -10,6 +10,53 @@ R='http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 HEADER='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
 def _key(x):return ('s:' if isinstance(x,str) else 'n:')+(x if isinstance(x,str) else str(int(x)))
 def _emu(x):return str(round(x*9525))
+
+def _picture_size(data, kind):
+    """Read stored pixel dimensions without decoding an untrusted raster."""
+    if kind == 'png':
+        if data.startswith(b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR') and len(data) >= 33:
+            w,h = int.from_bytes(data[16:20], 'big'), int.from_bytes(data[20:24], 'big')
+            if 0 < w < 2**31 and 0 < h < 2**31:
+                return w,h
+    elif data.startswith(b'\xff\xd8'):
+        pos = 2
+        while pos < len(data) and data[pos] == 255:
+            while pos < len(data) and data[pos] == 255:
+                pos += 1
+            if pos >= len(data):
+                break
+            marker = data[pos]
+            pos += 1
+            if marker in (0, 0xd9, 0xda):
+                break
+            if marker == 1 or 0xd0 <= marker <= 0xd7:
+                continue
+            length = int.from_bytes(data[pos:pos+2], 'big')
+            if length < 2 or pos+length > len(data):
+                break
+            if marker in (0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf):
+                if length >= 8:
+                    h,w = int.from_bytes(data[pos+3:pos+5], 'big'), int.from_bytes(data[pos+5:pos+7], 'big')
+                    if w and h:
+                        return w,h
+                break
+            pos += length
+    raise ValueError('DIAGRAMENGINE: PowerPoint image needs readable PNG/JPEG pixel dimensions')
+
+def _picture_placement(data, kind, fit, x, y, width, height):
+    iw,ih = _picture_size(data, kind)
+    if fit == 'contain':
+        scale = min(width/iw, height/ih)
+        w,h = iw*scale, ih*scale
+        return (x+(width-w)/2, y+(height-h)/2, w,h), ''
+    scale = max(width/iw, height/ih)
+    crop_x = round((1-width/(iw*scale))*50000)
+    crop_y = round((1-height/(ih*scale))*50000)
+    attrs = (f' l="{crop_x}" r="{crop_x}"' if crop_x else '') + (f' t="{crop_y}" b="{crop_y}"' if crop_y else '')
+    if max(crop_x,crop_y) >= 50000:
+        raise ValueError('DIAGRAMENGINE: PowerPoint image crop exceeds native percentage precision')
+    return (x,y,width,height), f'<a:srcRect{attrs}/>' if attrs else ''
+
 def _color(c,opacity=1):
     return '<a:srgbClr val="'+c.lstrip('#').upper()+'"><a:alpha val="'+str(round(opacity*100000))+'"/></a:srgbClr>'
 def _node_fill(style, fallback):
@@ -247,8 +294,8 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
             match=re.fullmatch(r'data:image/(png|jpeg);base64,([A-Za-z0-9+/]+=*)',src)
             if not match:raise ValueError('DIAGRAMENGINE: PowerPoint images require inline PNG/JPEG; external/other formats are not fetched or silently dropped')
             data=base64.b64decode(match[2],validate=True);rid='rIdImage'+str(len(media)+1);name='image'+str(len(media)+1)+('.png' if match[1]=='png' else '.jpeg');media[rid]=(name,data)
-            # Shape background remains editable. Picture placement follows the node bounds.
-            picid=nextid();result+='<p:pic><p:nvPicPr><p:cNvPr id="'+str(picid)+'" name='+quoteattr(nm('image',n['id']))+' descr='+quoteattr(n['ImageParams']['alt'])+'/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="'+rid+'"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>'+_xfrm(x,y,g['width'],g['height'])+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>'
+            box,crop = _picture_placement(data,match[1],n['ImageParams']['fit'],x,y,g['width'],g['height'])
+            picid=nextid();result+='<p:pic><p:nvPicPr><p:cNvPr id="'+str(picid)+'" name='+quoteattr(nm('image',n['id']))+' descr='+quoteattr(n['ImageParams']['alt'])+'/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="'+rid+'"/>'+crop+'<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>'+_xfrm(*box)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>'
             labelid=nextid()
             result+='<p:sp>'+_nv('sp',labelid,nm('image-label',n['id']))+'<p:spPr>'+_xfrm(x,y,g['width'],g['height'])+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+text+'</p:sp>'
         return result
@@ -470,7 +517,7 @@ def export_pptx(d,path):
     rootnv=_nv('grpSp',1,'')+'<p:grpSpPr/>'
     parts['ppt/slides/slide1.xml']=HEADER+f'<p:sld xmlns:a="{A}" xmlns:r="{R}" xmlns:p="{P}"><p:cSld name='+quoteattr(d['title'])+'><p:bg><p:bgPr>'+_fill(theme['background'])+'<a:effectLst/></p:bgPr></p:bg><p:spTree>'+rootnv+body+'</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>'
     parts['ppt/presentation.xml']=HEADER+f'<p:presentation xmlns:a="{A}" xmlns:r="{R}" xmlns:p="{P}"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst><p:sldSz cx="'+_emu(w)+'" cy="'+_emu(h)+'" type="custom"/><p:notesSz cx="6858000" cy="9144000"/><p:custDataLst><p:custData r:id="rId3"/></p:custDataLst></p:presentation>'
-    payload={'document':d,'objects':mapping,'units':'diagram pixels at 96dpi; 9525 EMU/pixel','limitations':'PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; waypoints in representable orthogonal routes use editable presets; other pins stay in the companion; custom ports use nearest native side; images stretched to bounds'}
+    payload={'document':d,'objects':mapping,'units':'diagram pixels at 96dpi; 9525 EMU/pixel','limitations':'PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; waypoints in representable orthogonal routes use editable presets; other pins stay in the companion; custom ports use nearest native side'}
     parts['customXml/item1.xml']=HEADER+'<diagramengine xmlns="https://diagramengine.local/pptx/v1">'+escape(_json(payload))+'</diagramengine>'
     overrides=['/ppt/presentation.xml','/ppt/slideMasters/slideMaster1.xml','/ppt/slideLayouts/slideLayout1.xml','/ppt/slides/slide1.xml','/ppt/theme/theme1.xml']
     types=['presentation','slideMaster','slideLayout','slide','theme'];content=['application/vnd.openxmlformats-officedocument.presentationml.'+v+'+xml' for v in types];content[0]='application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml';content[-1]='application/vnd.openxmlformats-officedocument.theme+xml'

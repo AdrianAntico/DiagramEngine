@@ -22,4 +22,6 @@ The same workflow also verifies Up and Down navigation between results and Escap
 
 Explicit slide reflow can now bring displaced captions closer to a clear span of their own connection. The [Chrome comparison](../docs/qualification/publication-caption-association/README.md) records one large improvement, a remaining detached caption, and unchanged control cases. The packaged nested portrait check retains 20.8 fitted px with explicit typography and verifies stale refusal, Apply, Undo/Redo and save/reopen.
 
-Prioritize generalized composition improvements and additional native Office route cases. Preserve ordinary search behavior, authored geometry and project history.
+Editable PowerPoint now applies centered contain and cover to inline PNG/JPEG node pictures using native placement and crop. [Actual Office evidence](../docs/qualification/editable-picture-fit/README.md) covers the two image orientations, editable crop and alternative text, connector attachment to the full-size backing shape, and close/reopen. Orientation and pixel-aspect metadata remain outside the verified contract.
+
+Prioritize generalized composition improvements for tightly packed return paths and additional native Office route cases. Preserve ordinary search behavior, authored geometry and project history.

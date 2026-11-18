@@ -166,13 +166,12 @@ def _not_represented(document, options, mapping):
         'editor chrome',
         'tooltips and port glyphs',
         'SlideExportParams.values (ignored; DiagramEngine has no chart or table values)',
-        'image fit other than stretch to the node bounds',
         'custom port offsets (native connection sites use the declared side)',
     ]
     if options.caption:
         items.append('caption (diagrams have no caption separate from the title)')
     if any(item.get('waypointGeometry') == 'companion-only' for item in mapping):
-        items.append('manual waypoints that are not a 4- or 6-segment orthogonal preset (kept in the native companion)')
+        items.append('manual waypoints outside the supported two- to five-leg orthogonal presets (kept in the native companion)')
     return items
 
 
@@ -435,7 +434,7 @@ def _payload_xml(document, mapping, scale, frame, contract='slides/1'):
         'document': document,
         'objects': mapping,
         'units': 'diagram pixels at 96dpi; 9525 EMU/pixel',
-        'limitations': 'PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; waypoints in representable orthogonal routes use editable presets; other pins stay in the companion; custom ports use nearest native side; images stretched to bounds',
+        'limitations': 'PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; waypoints in representable orthogonal routes use editable presets; other pins stay in the companion; custom ports use nearest native side',
         'contract': contract,
         'scale': scale,
         'frame': frame,
