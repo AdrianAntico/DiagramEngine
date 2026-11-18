@@ -28,6 +28,8 @@ Eligible grouped diagrams now export overview/detail PowerPoint and HTML through
 
 The four-frame preview and explicit group-content reflow are published with protected defaults, cancellation, retained identity and saved native reconstruction. Caption review and targeted separation now address unrelated orthogonal-route corridors. Continue edge-edge crossings, perimeter routing and complete professional workflows; these improvements do not establish Product-Ready 10. See the [current core-quality evidence](../docs/qualification/CORE-QUALITY.md).
 
+Explicit proposal typography now addresses the previously sub-caution nested portrait: 24 native px produces 20.8 fitted px, with installed R/Python organization and ERD checks at 23.6 and 22.1 px. Default styling stays protected; changes remain previewed, undoable and saved through native fields. Continue ordinary irregular-group and authored-route workflows, meaningful matched editor comparisons and independent usability; do not treat three publication cases as final product qualification.
+
 
 ## Reference reconstruction showcase
 

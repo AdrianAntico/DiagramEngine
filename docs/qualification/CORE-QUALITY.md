@@ -160,3 +160,21 @@ This removes incidental editor controls from passive viewing; it does not hide a
 ## Reproduce the reference showcase
 
 Use an installed package to execute `examples/enterprise-ai-platform.py` into a new external output directory. Run `tools/build_reference_showcase.py` with the supplied `docs/visual-references/enterprise-ai-reference.png`, the produced native JSON and a new external comparison directory. Serve that directory on loopback, open `comparison.html` in headless Chrome, run `tools/capture_reference_showcase.js` through Playwright CLI and capture a full-page screenshot at its 2200-pixel viewport. The driver exercises the real label dialog, visible edited/restored DOM text, Undo, native exactness and settled native routes. The resulting image is an unmodified browser capture; it is not an inferred reconstruction or an independently accepted visual-fidelity score.
+
+## Explicit publication typography
+
+The existing slide preview now offers a separate, opt-in minimum native font size after content reflow is enabled. It raises smaller node/caption fonts, fits native labels and reserves group headings before layout. Other styles, ports, typed identities and supplied values remain intact. Protected default layout and ordinary exports retain authored typography. The option uses existing native style fields, not another publication document model or public configuration family.
+
+Actual installed R and Python assets, mounted through the public desktop host interface in headless Chrome, give these portrait-frame measurements:
+
+| Prepared workflow | Original fitted minimum | Layout-only reflow | Explicit 24 px typography |
+| --- | ---: | ---: | ---: |
+| Nested groups | 7.8 px | 14.1 px | 20.8 px |
+| Organization (held-out corpus) | 11.4 px | 16.6 px | 23.6 px |
+| ERD compartments (held-out corpus) | 11.4 px | 16.7 px | 22.1 px |
+
+Both languages agree in all six runs. Actual Apply, Undo/Redo, native reopening and retained React Flow instances pass, with exact comparison of every field outside authorized geometry, fonts and heading spacing. Hidden packaged Studio also verifies stale refusal, reset-to-protected typography, project history, save/reopen and a 420-by-650 dialog with accessible footer and no horizontal overflow. The generated R/Python programs reconstruct identical binary64 native values, including signed zero and the supplied ULP witness. Each exported PowerPoint contains seven native connectors with both attachments and editable text; this continuation used structural inspection, without launching Office or claiming a new manual Office test.
+
+`tests/slide_frames.mjs` covers explicit authorization, no font shrinking, invalid values, native isolation and unchanged default behavior. `tests/browser_publication_typography.js` exercises installed language fixtures. `studio/verify-publication-frames.cjs` accepts an optional final minimum-font argument; `tools/capture_publication_typography.js` prepares the actual nested preview for a headless screenshot.
+
+Limitations: native font sizes differ from fitted publication sizes; port-label typography remains unchanged. Label-fitting or geometry bounds can refuse complex containers. Crossing counts remain diagnostic, and readable text is not a universal collision or composition-quality guarantee. These measurements are implementation evidence, not independent competitive superiority or Product-Ready certification.

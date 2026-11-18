@@ -53,3 +53,29 @@ const fitted=14*Math.min(794/(right-left),1123/(bottom-top));
 // Node has approximate font metrics. The packaged driver checks actual fitted text against its optional minimum.
 assert.deepEqual(nested,nestedBefore);assert.equal(m.separateCaptions(proposal).remaining,0);
 console.log(JSON.stringify({nodeApproximateFittedPx:fitted,sourceExact:true,clearRoutes:true}));
+
+// Typography changes are separately explicit, reuse native fields, and never shrink.
+const typography=structuredClone(nested);
+typography.metadata={...typography.metadata,zero:-0,ulp:1.0000000000000002};
+typography.nodes[3].NodeStyleParams.font_size=30;
+const typographyBefore=structuredClone(typography);
+const large=await m.arrangeForSlide(typography,m.solver,{width:794,height:1123,reflow:true,minimumFontSize:24});
+const restore=structuredClone(large);
+for(const field of ['algorithm','direction','fit_groups','header'])restore.LayoutParams[field]=typography.LayoutParams[field];
+restore.nodes.forEach((node,i)=>{
+ for(const field of ['x','y','width','height'])node.NodeParams[field]=typography.nodes[i].NodeParams[field];
+ assert.ok(node.NodeStyleParams.font_size>=typography.nodes[i].NodeStyleParams.font_size);
+ if(node.label)assert.ok(node.NodeStyleParams.font_size>=24);
+ node.NodeStyleParams.font_size=typography.nodes[i].NodeStyleParams.font_size;
+});
+restore.edges.forEach((edge,i)=>{
+ for(const field of ['waypoints','label_offset_x','label_offset_y'])edge.EdgeParams[field]=structuredClone(typography.edges[i].EdgeParams[field]);
+ if(edge.label)assert.ok(edge.EdgeStyleParams.font_size>=24);
+ edge.EdgeStyleParams.font_size=typography.edges[i].EdgeStyleParams.font_size;
+});
+assert.deepEqual(restore,typographyBefore);assert.deepEqual(typography,typographyBefore);
+assert.ok(Object.is(large.metadata.zero,-0));assert.equal(large.metadata.ulp,1.0000000000000002);
+assert.equal(m.separateCaptions(large).remaining,0);
+for(const minimumFontSize of [NaN,Infinity,-1,5,101,'24'])await assert.rejects(()=>m.arrangeForSlide(nested,m.solver,{reflow:true,minimumFontSize}),/font size/);
+await assert.rejects(()=>m.arrangeForSlide(nested,m.solver,{minimumFontSize:24}),/requires explicit content reflow/);
+console.log(JSON.stringify({explicitTypography:true,neverShrink:true,otherStylesExact:true,nativeMetadataExact:true,defaultStillProtected:true}));

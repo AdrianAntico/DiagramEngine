@@ -1,12 +1,14 @@
-import {bpmnExternalLabel,clone,defaultSides,edgePath,edgePorts,fail,fitContainers,key,positions,routeContext,schema,sectionOwner,separateCaptions,theme,labelMeasure,translateWaypoints,validate} from './model';
+import {bpmnExternalLabel,clone,defaultSides,edgePath,edgePorts,fail,fitContainers,fitLabels,key,positions,routeContext,schema,sectionOwner,separateCaptions,theme,labelMeasure,translateWaypoints,validate} from './model';
 import {arrangeGraph} from './layout';
 
 const directions={LR:'RIGHT',RL:'LEFT',TB:'DOWN',BT:'UP'};
 const sides={left:'WEST',right:'EAST',top:'NORTH',bottom:'SOUTH'};
 const wireLimit=schema.params.EdgeParams.waypoints.max_items;
 
-export async function arrangeForSlide(document,makeSolver,{width=1080,height=608,reflow=false}={}){
+export async function arrangeForSlide(document,makeSolver,{width=1080,height=608,reflow=false,minimumFontSize=0}={}){
  if(!Number.isFinite(width)||!Number.isFinite(height)||width<160||height<160||width>4000||height>4000||typeof reflow!=='boolean')fail('Choose a viewing frame between 160 and 4000 pixels');
+ if(!Number.isFinite(minimumFontSize)||minimumFontSize!==0&&(minimumFontSize<6||minimumFontSize>100))fail('Choose a minimum native font size from 6 to 100, or 0 to preserve authored sizes');
+ if(minimumFontSize&&!reflow)fail('Text enlargement requires explicit content reflow');
  const frame={width,height};
  const {nodes,edges,LayoutParams:p}=document;
  if(nodes.length<2||nodes.length>75)
@@ -15,7 +17,7 @@ export async function arrangeForSlide(document,makeSolver,{width=1080,height=608
  if(nodes.some(bpmnExternalLabel))fail('Slide layout cannot verify clearance for external BPMN labels. The original was kept.');
  if(!edges.length||edges.some(e=>e.source===e.target||e.EdgeParams.routing!=='orthogonal'))
   fail('Slide layout requires orthogonal connections between distinct shapes');
- if(reflow)return reflowForFrame(document,makeSolver,frame);
+ if(reflow)return reflowForFrame(minimumFontSize?publicationTypography(document,minimumFontSize):document,makeSolver,frame);
  if(nodes.some(n=>n.NodeParams.shape==='group')||edges.some(authoredRoute))return arrangeSlideBlocks(document,frame);
  const options={
   'elk.algorithm':'layered','elk.direction':directions[p.direction],'elk.edgeRouting':'ORTHOGONAL',
@@ -72,6 +74,23 @@ export async function arrangeForSlide(document,makeSolver,{width=1080,height=608
  const captions=separateCaptions(draft);
  if(captions.remaining)fail('Slide layout could not place every caption clearly');
  return validate(captions.document);
+}
+
+function publicationTypography(document,minimum){
+ // An explicit preview option, never part of ordinary export or protected layout.
+ const draft=clone(document),font=theme(draft).font;
+ for(const node of draft.nodes)if(node.label||node.NodeContentParams.kind!=='plain')
+  node.NodeStyleParams.font_size=Math.max(node.NodeStyleParams.font_size,minimum);
+ for(const edge of draft.edges)if(edge.label)
+  edge.EdgeStyleParams.font_size=Math.max(edge.EdgeStyleParams.font_size,minimum);
+ for(const node of draft.nodes)if(node.NodeParams.shape==='group'&&node.label){
+  const style=node.NodeStyleParams;
+  const size=labelMeasure(node.label,style.font_size,style.font_family||font,style.font_weight,node.NodeParams.width-28);
+  draft.LayoutParams.header=Math.max(draft.LayoutParams.header,Math.ceil(size.height-6+8));
+ }
+ // Reuse native content measurement and existing bounded refusal behavior.
+ // Complex fixed containers may need manual resizing before typography reflow.
+ return fitLabels(draft);
 }
 
 const authoredRoute=edge=>{

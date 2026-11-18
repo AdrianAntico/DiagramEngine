@@ -959,11 +959,18 @@ function SlidePreview({preview,stale,apply,cancel,configure}){
  return <AuthoringDialog label="Slide layout preview" className="de-slide-layout-dialog" cancel={cancel} initialFocus="[data-slide-keep]">
   <header><strong>Slide layout preview</strong></header>
   <div className="de-authoring-fields" aria-busy={preview.busy}>
-   <label>Target viewing frame <select aria-label="Target viewing frame" value={preview.frameKey} onChange={event=>configure(event.target.value,preview.reflow)}>
+   <div className="de-slide-layout-options">
+   <label>Target viewing frame <select aria-label="Target viewing frame" value={preview.frameKey} onChange={event=>configure(event.target.value,preview.reflow,preview.minimumFontSize)}>
     {Object.entries(viewingFrames).map(([id,value])=><option key={id} value={id}>{value.label} · {value.width} × {value.height}</option>)}
    </select></label>
-   <label><input type="checkbox" checked={preview.reflow} onChange={event=>configure(preview.frameKey,event.target.checked)}/>Reflow contents and rebuild routes</label>
-   <p>{preview.reflow?'The proposal may move shapes, resize groups, change flow direction and replace authored routes/caption positions. Labels, styles, ports and relationships stay intact.':'Internal group geometry and authored routes stay protected. Enable reflow only if you want them rearranged in the proposal.'}</p>
+   <label><input type="checkbox" checked={preview.reflow} onChange={event=>configure(preview.frameKey,event.target.checked,event.target.checked?preview.minimumFontSize:0)}/>Reflow contents and rebuild routes</label>
+   <label>Proposal text sizes <select aria-label="Proposal text sizes" disabled={!preview.reflow} value={preview.minimumFontSize} onChange={event=>configure(preview.frameKey,true,Number(event.target.value))}>
+    <option value="0">Keep authored text sizes</option>
+    {[20,24,28,32].map(size=><option key={size} value={size}>At least {size} native px</option>)}
+   </select></label>
+   </div>
+   {preview.minimumFontSize>0&&<p>The proposal explicitly enlarges smaller node and caption fonts, fits their labels and reserves group-heading space. Other styles and supplied data stay intact. Native font size is not the final fitted publication size; named port labels keep their authored rendering.</p>}
+   <p>{preview.reflow?'The proposal may move shapes, resize groups, change flow direction and replace authored routes/caption positions. Label text, ports and relationships stay intact. Text sizes stay authored unless you explicitly change Proposal text sizes.':'Internal group geometry and authored routes stay protected. Enable reflow only if you want them rearranged in the proposal.'}</p>
    <p>Estimated smallest label when fitted to {frame.width} × {frame.height} px. Export canvases remain content-sized.</p>
    {preview.busy&&<p role="status">Preparing the proposed layout…</p>}
    <div className="de-slide-layout-comparison">
@@ -1492,19 +1499,19 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    if(control&&!control.disabled)control.focus({preventScroll:true});
   });
  };
- const startSlidePreview=(frameKey='wide',reflow=false)=>run(async()=>{
+ const startSlidePreview=(frameKey='wide',reflow=false,minimumFontSize=0)=>run(async()=>{
   if(!Object.hasOwn(viewingFrames,frameKey))fail('Choose a target viewing frame');
   const frame=viewingFrames[frameKey],request=++slideRequests.current;
   api.CancelLayout?.();
   const before=store.get(),openVersion=store.snapshot().openVersion;
   const artwork=slideArtwork(before,frame);
-  setSlidePreview({before:artwork,after:null,next:null,problem:null,openVersion,source:before,frameKey,reflow,busy:true});
+  setSlidePreview({before:artwork,after:null,next:null,problem:null,openVersion,source:before,frameKey,reflow,minimumFontSize,busy:true});
   let after=null,next=null,problem=null;
   try{
-   const draft=await api._draftSlideLayout(before,{width:frame.width,height:frame.height,reflow});
+   const draft=await api._draftSlideLayout(before,{width:frame.width,height:frame.height,reflow,minimumFontSize});
    after=slideArtwork(draft,frame);
    const scale=art=>Math.min(frame.width/art.width,frame.height/art.height);
-   const gain=scale(after)/scale(artwork);
+   const gain=minimumFontSize&&artwork.labelPx&&after.labelPx?after.labelPx/artwork.labelPx:scale(after)/scale(artwork);
    if(equalNative(draft,before))problem='This arrangement already matches the proposal. Keep the current layout.';
    else if(reflow){
     next=draft;
@@ -1512,7 +1519,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    }else if(gain>=1.08)next=draft;
    else problem='The existing layout fits this frame about as well. Keep it or adjust the diagram manually.';
   }catch(error){problem=error.message.replace(/^DIAGRAMENGINE:\s*/,'');}
-  if(request===slideRequests.current&&store.snapshot()?.mode==='author')setSlidePreview({before:artwork,after,next,problem,openVersion,source:before,frameKey,reflow,busy:false});
+  if(request===slideRequests.current&&store.snapshot()?.mode==='author')setSlidePreview({before:artwork,after,next,problem,openVersion,source:before,frameKey,reflow,minimumFontSize,busy:false});
  });
  const slideIsStale=slidePreview&&(!matchesEditSource(slidePreview,state)||!editable);
  const nodeProjection=projectionKey(d.nodes),edgeProjection=projectionKey(d.edges);
