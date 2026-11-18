@@ -201,13 +201,14 @@ async function exportDialog() {
     const ext = extname(answer.filePath).slice(1).toLowerCase();
     if (ext === "pptx") {
       const source = effective(current.value);
-      const roots = source.nodes.filter(node => node.NodeParams.parent === null);
+      const section = publicationSection(source);
       let overviewDetails = false;
-      if (roots.length >= 2 && roots.length <= 8 && roots.every(node => node.NodeParams.shape === "group")) {
+      if (section) {
+        const grouped = section === "group";
         const choice = await dialog.showMessageBox(window, {
-          type: "question", buttons: ["Cancel export", "Single diagram", "Overview and group details"],
-          defaultId: 1, cancelId: 0, message: "Choose the grouped publication view",
-          detail: "Overview and group details includes a projected overview, one page per declared top-level group, and the full original diagram. Every declared layer must be visible. The Studio project stays intact. An HTML reader and native companions accompany the editable PowerPoint.",
+          type: "question", buttons: ["Cancel export", "Single diagram", `Overview and ${section} details`],
+          defaultId: 1, cancelId: 0, message: grouped ? "Choose the grouped publication view" : "Choose the workflow publication view",
+          detail: `Includes an overview, one page per ${grouped ? "declared top-level group" : "independent workflow"}, and the full original diagram. Every declared layer must be visible. The Studio project stays intact. An HTML reader and native companions accompany the editable PowerPoint.`,
         });
         if (choice.response === 0) return false;
         overviewDetails = choice.response === 2;
@@ -219,6 +220,37 @@ async function exportDialog() {
     return true;
   }
   return false;
+}
+
+// Menu eligibility only. The native publication builder owns the resulting pages.
+function publicationSection({nodes, edges}) {
+  const roots = nodes.filter(node => node.NodeParams.parent === null);
+  if (roots.every(node => node.NodeParams.shape === "group")) {
+    return roots.length >= 2 && roots.length <= 8 ? "group" : null;
+  }
+  if (roots.length !== nodes.length || roots.some(node => node.NodeParams.shape === "group")) return null;
+
+  const neighbors = new Map(nodes.map(({id}) => [id, []]));
+  for (const {source, target} of edges) {
+    neighbors.get(source).push(target);
+    neighbors.get(target).push(source);
+  }
+  const seen = new Set();
+  let components = 0;
+  for (const {id} of nodes) {
+    if (seen.has(id)) continue;
+    if (++components > 8) return null;
+    const pending = [id];
+    seen.add(id);
+    for (const member of pending) {
+      for (const peer of neighbors.get(member)) {
+        if (seen.has(peer)) continue;
+        seen.add(peer);
+        pending.push(peer);
+      }
+    }
+  }
+  return components >= 2 ? "workflow" : null;
 }
 async function openNativeDiagram(raw) {
   const base = parseData(raw);

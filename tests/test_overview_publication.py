@@ -5,7 +5,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
-from diagramengine import Code, Diagram, Export, Node, NodeParams, Open, ThemeParams, Update
+from diagramengine import Code, Diagram, Edge, EdgeParams, Export, Node, NodeParams, Open, Save, ThemeParams, Update
 
 
 def builder():
@@ -56,6 +56,39 @@ def test_publication_requires_declared_group_structure():
                    Diagram([Node(str(i), str(i), NodeParams=NodeParams(shape="group")) for i in range(9)])]:
         with pytest.raises(ValueError, match="two to eight declared"):
             builder()(source)
+
+
+def test_publication_separates_only_explicitly_independent_workflows(tmp_path):
+    source = Diagram([
+        Node(1, "Purchase request\nRequired fields", NodeParams=NodeParams(x=-1750, y=100),
+             metadata={"signedZero": -0.0, "rate": math.nextafter(1.0, 2.0)}),
+        Node("approve", "Review approval", NodeParams=NodeParams(x=-1380, y=100)),
+        Node("1", "Scheduled inventory", NodeParams=NodeParams(x=1500, y=120)),
+        Node("archive", "Archive snapshot", NodeParams=NodeParams(x=1870, y=120)),
+    ], [
+        Edge(1, 1, "approve", "Review", EdgeParams=EdgeParams(waypoints=[[-1500, 140]])),
+        Edge("1", "archive", "1", "Retain", EdgeParams=EdgeParams(waypoints=[[1750, 160]])),
+    ], id="flat-publication", title="Independent operating procedures")
+    path = tmp_path / "source.json"
+    Save(source, path)
+    book = builder()(path)
+    overview, purchase, inventory, original = book["pages"]
+    assert original == Open(path) == source
+    assert [node["label"] for node in overview["nodes"]] == ["Purchase request", "Scheduled inventory"]
+    assert overview["edges"] == []
+    assert [node["id"] for node in purchase["nodes"]] == [1, "approve"]
+    assert [node["id"] for node in inventory["nodes"]] == ["1", "archive"]
+    assert purchase["edges"][0]["EdgeParams"]["waypoints"] == [[250, 40]]
+    assert inventory["edges"][0]["EdgeParams"]["waypoints"] == [[250, 40]]
+    assert [inventory["edges"][0][key] for key in ("id", "source", "target")] == ["1", "archive", "1"]
+    assert [node["NodeParams"]["x"] for node in purchase["nodes"]] == [0, 370]
+    assert math.copysign(1, purchase["nodes"][0]["metadata"]["signedZero"]) == -1
+    assert purchase["nodes"][0]["metadata"]["rate"].hex() == "0x1.0000000000001p+0"
+    environment = {}
+    exec(Code(book), environment)
+    assert environment["diagram"] == book
+    Export(book, tmp_path / "workflows.pptx")
+    assert Open(tmp_path / "workflows.diagram.json") == book
 
 
 def test_overview_inherits_dark_and_custom_theme_colors():

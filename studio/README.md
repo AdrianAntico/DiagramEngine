@@ -26,6 +26,8 @@ PowerPoint editable objects and fidelity are documented in the [PowerPoint guide
 
 For a diagram with two to eight declared top-level groups, choose **Export diagram**, select **Editable PowerPoint**, then choose **Overview and group details**. Studio uses the maintained [overview/detail builder](../examples/overview-detail-publication.py) to produce a projected overview, one detail page per group and the exact original diagram as an appendix. The original Studio project stays intact. The overview inherits source theme colors and the theme font. Detail pages retain authored object styles.
 
+For an ungrouped diagram with two to eight independent workflows, choose **Overview and workflow details** in the same dialog. Each workflow includes shapes joined by connections in either direction. An isolated shape counts as its own workflow. Detail pages keep authored spacing, connections, and route waypoints together. The overview uses the first shape label in each workflow.
+
 Show every declared layer before this export. Locked visible layers are supported. Keep the `.pptx`, `.diagram.json`, `.slides.json` and `.html` reader together. The native companion is a DiagramEngine document usable through R/Python and the document editor. **Single diagram** keeps the ordinary export available. Choose an unused output basename. Companions publish before the deck; a process crash can leave orphan companions.
 
 ## Arrange the workspace
