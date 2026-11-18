@@ -11,3 +11,11 @@ Current priority is professional diagram quality, layout, authoring and publicat
 | Qualification | Installed packages, actual Chrome and packaged Electron checks; actual PowerPoint editing evidence retained in the continuation. | New-user workflow evaluation, broader competitive editor tasks and clean-machine acceptance remain distinct from these automated checks. |
 
 Use the [caption and layout evidence record](../docs/qualification/CORE-QUALITY.md) and existing [backlog](BACKLOG.md). A verified intermediate publication is not completion of the product mandate.
+
+## Product engineering continuation
+
+The [integrated challenge](../docs/qualification/gpt62-challenge/README.md) covers crowded port exits, explicit reflow, editable PowerPoint elbows and direct Find-to-Properties in Studio. The frozen held-out layout cases retained their baseline results.
+
+Find now supports endpoint-name searches under the explicit `edge` prefix. The hidden Windows Studio workflow searches an uncaptained connection by its newly edited endpoint name, changes its label, uses Undo/Redo, saves, reopens in a fresh process and exports SVG with exact authored geometry and typed identities. Replay with `DIAGRAMENGINE_FIND_BY_ENDPOINT=1` and `studio/verify-find-edit.cjs`. General authoring timing and broader competitive qualification remain open.
+
+Prioritize generalized composition improvements and additional native Office route cases. Preserve ordinary search behavior, authored geometry and project history.

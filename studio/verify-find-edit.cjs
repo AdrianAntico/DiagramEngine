@@ -61,10 +61,11 @@ async function settle(page) {
   const folder = await mkdtemp(join(resolve(evidence), mode + "-"));
   const project = join(folder, "revised.destudio"), output = join(folder, "revised.svg");
   const original = JSON.parse(await readFile(fixture, "utf8"));
+  const byEndpoint = process.env.DIAGRAMENGINE_FIND_BY_ENDPOINT === "1";
   const edits = [
     {query:"node number 1", field:"nodes", id:1, label:"Approved source"},
     {query:"node string 1", field:"nodes", id:"1", label:"Qualified target"},
-    {query:"edge string transfer", field:"edges", id:"transfer", label:"Qualified transfer"},
+    {query:byEndpoint?"edge Approved source":"edge string transfer", field:"edges", id:"transfer", label:"Qualified transfer"},
   ];
   const first = await session(folder, "author", resolve(fixture), [project], async page => {
     await button(page, "File").click();
@@ -92,6 +93,10 @@ async function settle(page) {
     for (const [index, edit] of edits.entries()) {
       await canvas.press("Control+f");
       await search.fill(edit.query);
+      if(byEndpoint&&index===2){
+        assert.equal(await page.locator("button[data-find-result]").count(),1);
+        assert.match(await page.locator("button[data-find-result]").innerText(),/Approved source.*Qualified target/);
+      }
       actions.push("Open Find", "Enter typed query");
       const start = performance.now();
       const state = await inspect(page);
@@ -162,7 +167,7 @@ async function settle(page) {
     mode, folder, inspectionEditActions:first.actions.length, actions:first.actions,
     lookupDelaysMs:first.lookupDelays, actualHiddenElectron:true, typedIdentitiesPreserved:true,
     geometryAndMetadataExact:true, undoRedo:true, nightModeIndependent:true, freshProcessReopen:true,
-    retainedEditor:true, svgExport:true, ambiguousShortcutRefusal:mode === "candidate",
+    retainedEditor:true, svgExport:true, ambiguousShortcutRefusal:mode === "candidate", byEndpoint,
   };
   await writeFile(join(folder, "receipt.json"), JSON.stringify(receipt,null,2));
   console.log(JSON.stringify(receipt));

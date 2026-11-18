@@ -691,12 +691,15 @@ function Inspector({store,active,setActive,desktopWorkspace=false,findEditFocus}
 
 }
 
-function connectionDisplayLabel(edge,nodes){
- if(edge.label.trim())return edge.label;
+function connectionEndpointLabel(edge,nodes){
  const endpoint=id=>nodes.get(key(id))?.label.trim()||String(id);
  const direction=edge.EdgeParams.direction;
  const link=direction==='undirected'?' — ':direction==='bidirectional'?' ↔ ':' → ';
  return endpoint(edge.source)+link+endpoint(edge.target);
+}
+
+function connectionDisplayLabel(edge,nodes){
+ return edge.label.trim()?edge.label:connectionEndpointLabel(edge,nodes);
 }
 
 const SuppliedProperties=memo(function SuppliedProperties({value,edge=false}){const[open,setOpen]=useState(false);return <details onToggle={e=>setOpen(e.currentTarget.open)}><summary>{edge?'Supplied connection properties':'Supplied properties'}</summary>{open&&<pre>{stringifyData(value,2)}</pre>}</details>;});
@@ -828,8 +831,12 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,editObject,reade
     items.filter(({kind,value})=>(!scope||kind===scope.toLowerCase())&&value.id===id);
   }
   const text=query.trim().toLowerCase();
+  const endpointQuery=docked?text.match(/^edge\s+(.+)$/s)?.[1]:null;
+  if(endpointQuery)return items.filter(({kind,value})=>kind==='edge'&&
+   [value.label,String(value.id),connectionEndpointLabel(value,nodes),location(kind,value.id)??'']
+    .some(field=>field.toLowerCase().includes(endpointQuery)));
   return text?items.filter(({kind,value})=>(value.label+' '+kind+' '+typeof value.id+' '+String(value.id)+' '+(location(kind,value.id)??'')).toLowerCase().includes(text)):items;
- },[docked,items,query,names,layers]);
+ },[docked,items,query,names,layers,nodes]);
  const pages=Math.max(1,Math.ceil(matches.length/50)),current=Math.min(page,pages-1);
  const visible=matches.slice(current*50,(current+1)*50);
  const results=useRef(null),shortcuts=useId();
@@ -856,7 +863,7 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,editObject,reade
  };
  const content=open&&<div className="de-explorer-body">
    <label>{docked?"Find by label, typed identity, or layer":"Find by label or typed identity"}<input type="search" aria-label="Find diagram content" aria-describedby={docked?shortcuts:undefined} onKeyDown={handleSearch} placeholder={docked?"Label, typed ID, or layer":"Label, node, edge, number 1, string 1"} value={query} onChange={event=>{setQuery(event.target.value);setPage(0);}}/></label>
-   {docked&&<p className="de-find-keys" id={shortcuts}>↓ first result · Enter selects a single match{editObject?' · Ctrl/Cmd+Enter edits properties':''} · Esc returns to the canvas</p>}
+   {docked&&<p className="de-find-keys" id={shortcuts}>Prefix with “edge” to find connections by endpoint. ↓ first result · Enter selects a single match{editObject?' · Ctrl/Cmd+Enter edits properties':''} · Esc returns to the canvas</p>}
    <div className="de-explorer-paging">
     <span aria-live="polite">{matches.length?current*50+1:0}-{Math.min((current+1)*50,matches.length)} of {matches.length} matches</span>
     <button disabled={!current} onClick={()=>setPage(current-1)}>Previous results</button>
