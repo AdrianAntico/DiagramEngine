@@ -1,21 +1,25 @@
-import {bpmnExternalLabel,clone,defaultSides,edgePath,edgePorts,fail,key,positions,routeContext,schema,sectionOwner,separateCaptions,theme,labelMeasure,translateWaypoints,validate} from './model';
+import {bpmnExternalLabel,clone,defaultSides,edgePath,edgePorts,fail,fitContainers,key,positions,routeContext,schema,sectionOwner,separateCaptions,theme,labelMeasure,translateWaypoints,validate} from './model';
+import {arrangeGraph} from './layout';
 
 const directions={LR:'RIGHT',RL:'LEFT',TB:'DOWN',BT:'UP'};
 const sides={left:'WEST',right:'EAST',top:'NORTH',bottom:'SOUTH'};
 const wireLimit=schema.params.EdgeParams.waypoints.max_items;
 
-export async function arrangeForSlide(document,makeSolver){
+export async function arrangeForSlide(document,makeSolver,{width=1080,height=608,reflow=false}={}){
+ if(!Number.isFinite(width)||!Number.isFinite(height)||width<160||height<160||width>4000||height>4000||typeof reflow!=='boolean')fail('Choose a viewing frame between 160 and 4000 pixels');
+ const frame={width,height};
  const {nodes,edges,LayoutParams:p}=document;
  if(nodes.length<2||nodes.length>75)
   fail('Slide layout requires 2–75 shapes');
  if(edges.length>150)fail('Slide layout supports up to 150 connections');
  if(nodes.some(bpmnExternalLabel))fail('Slide layout cannot verify clearance for external BPMN labels. The original was kept.');
- if(!edges.length||edges.some(e=>e.source===e.target||e.EdgeParams.direction!=='directed'||e.EdgeParams.routing!=='orthogonal'))
-  fail('Slide layout requires directed orthogonal connections between distinct shapes');
- if(nodes.some(n=>n.NodeParams.shape==='group')||edges.some(authoredRoute))return arrangeSlideBlocks(document);
+ if(!edges.length||edges.some(e=>e.source===e.target||e.EdgeParams.routing!=='orthogonal'))
+  fail('Slide layout requires orthogonal connections between distinct shapes');
+ if(reflow)return reflowForFrame(document,makeSolver,frame);
+ if(nodes.some(n=>n.NodeParams.shape==='group')||edges.some(authoredRoute))return arrangeSlideBlocks(document,frame);
  const options={
   'elk.algorithm':'layered','elk.direction':directions[p.direction],'elk.edgeRouting':'ORTHOGONAL',
-  'elk.layered.wrapping.strategy':'SINGLE_EDGE','elk.aspectRatio':'1.7777778',
+  'elk.layered.wrapping.strategy':'SINGLE_EDGE','elk.aspectRatio':String(width/height),
   'elk.spacing.nodeNode':String(p.gap),'elk.layered.spacing.nodeNodeBetweenLayers':String(p.rank_gap),
   'elk.randomSeed':'1','elk.layered.considerModelOrder.strategy':'NODES_AND_EDGES',
   'elk.layered.spacing.edgeNodeBetweenLayers':'24','elk.spacing.edgeNode':'24',
@@ -80,7 +84,56 @@ function slideEdgeGeometry(edge,world,context,layout){
  return edgePath(edge,...edgePorts(edge,from,world.get(key(from.id)),to,world.get(key(to.id)),layout),false,context);
 }
 
-function arrangeSlideBlocks(document){
+function frameScale(document,frame){
+ const world=positions(document),context=routeContext(document),font=theme(document).font;
+ let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+ const include=(x,y,width=0,height=0)=>{left=Math.min(left,x-40);top=Math.min(top,y-40);right=Math.max(right,x+width+40);bottom=Math.max(bottom,y+height+40);};
+ for(const node of document.nodes){const at=world.get(key(node.id)),g=node.NodeParams;include(at.x,at.y,g.width,g.height);}
+ for(const edge of document.edges){
+  const [,x,y,route]=slideEdgeGeometry(edge,world,context,document.LayoutParams);
+  if(route?.collisions!==0)fail('Reflow could not clear every connector from shapes');
+  for(const point of route.points)include(point.x,point.y);
+  if(edge.label){const size=labelMeasure(edge.label,edge.EdgeStyleParams.font_size,edge.EdgeStyleParams.font_family||font);include(x+edge.EdgeParams.label_offset_x-size.width/2,y+edge.EdgeParams.label_offset_y-size.height/2,size.width,size.height);}
+ }
+ return Math.min(frame.width/(right-left),frame.height/(bottom-top));
+}
+
+async function reflowForFrame(document,makeSolver,frame){
+ // Reflow is separately authorized by the preview checkbox. It deliberately
+ // replaces placement and pins in the proposal; the actual source stays intact.
+ const base=clone(document);
+ for(const edge of base.edges)Object.assign(edge.EdgeParams,{waypoints:[],label_offset_x:0,label_offset_y:0});
+ const vertical=base.LayoutParams.direction==='TB'||base.LayoutParams.direction==='BT';
+ const reverse=base.LayoutParams.direction==='RL'||base.LayoutParams.direction==='BT';
+ const alternate=vertical?(reverse?'RL':'LR'):(reverse?'BT':'TB');
+ const candidates=[],errors=[];
+ for(const algorithm of ['dagre','elk-layered'])for(const direction of [base.LayoutParams.direction,alternate]){
+  try{
+   const input={...base,LayoutParams:{...base.LayoutParams,algorithm,direction,fit_groups:true}};
+   let draft=fitContainers(await arrangeGraph(input,null,[],makeSolver));
+   const roots=draft.nodes.filter(node=>node.NodeParams.parent===null);
+   const owner=sectionOwner(new Map(draft.nodes.map(node=>[node.id,node])),roots.map(node=>node.id));
+   draft={...draft,edges:draft.edges.map(edge=>owner(edge.source)===owner(edge.target)?edge:
+    {...edge,EdgeParams:{...edge.EdgeParams,waypoints:[],label_offset_x:0,label_offset_y:0}})};
+   if(roots.length>1)draft=arrangeSlideBlocks(draft,frame);
+   const separated=separateCaptions(draft);
+   if(separated.remaining)fail('Reflow could not clear every caption');
+   draft=separated.document;
+   const font=theme(draft).font;
+   if(draft.nodes.some(node=>node.NodeParams.shape==='group'&&labelMeasure(node.label,node.NodeStyleParams.font_size,node.NodeStyleParams.font_family||font,node.NodeStyleParams.font_weight,node.NodeParams.width-28).height-6+8>draft.LayoutParams.header))
+    fail('Reflow needs more group-heading space; increase the header or shorten its label');
+   candidates.push({document:draft,scale:frameScale(draft,frame)});
+  }catch(error){
+   if(/cancelled/i.test(error.message))throw error;
+   errors.push(error.message);
+  }
+ }
+ candidates.sort((a,b)=>b.scale-a.scale);
+ if(!candidates.length)fail('No clear reflow proposal: '+(errors[0]||'adjust the layout spacing'));
+ return candidates[0].document;
+}
+
+function arrangeSlideBlocks(document,frame={width:1080,height:608}){
  const {nodes,edges,LayoutParams:layout}=document;
  const roots=nodes.filter(node=>node.NodeParams.parent===null);
  if(roots.length<2)fail('Slide layout needs at least two top-level objects to arrange without changing their contents');
@@ -148,7 +201,7 @@ function arrangeSlideBlocks(document){
   });
   const [width,height]=horizontal?[extent,cross+track]:[cross+track,extent];
   if(width>12000||height>12000)continue;
-  candidates.push({locations,width,height,scale:Math.min(1080/width,608/height)});
+  candidates.push({locations,width,height,scale:Math.min(frame.width/width,frame.height/height)});
  }
  candidates.sort((a,b)=>b.scale-a.scale);
  for(const {locations,width,height} of candidates.slice(0,3)){

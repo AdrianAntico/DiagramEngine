@@ -97,3 +97,10 @@ Five installed Python publication cases and seventeen Studio tests passed. Insta
 ```powershell
 node studio/verify-group-publication.cjs PORTABLE EXTERNAL_EVIDENCE GROUPED_NATIVE_JSON
 ```
+
+
+### Viewing frames and explicit reflow continuation
+
+The existing protected-layout acceptance remains valid. `verify-publication-frames.cjs` adds actual packaged checks for keyboard activation of the unchecked-by-default reflow option, portrait/square selection, exact non-geometry preservation, stale refusal, same React Flow instance, project Undo/Redo, Save/Open, source export and a 420 ? 650 dialog with no horizontal overflow. `tests/slide_frames.mjs` covers four viewing frames, typed/mixed-direction edges, cancellation and invalid options. `tools/verify_publication_frames.mjs` records bounded model-corpus evidence separately from browser rendering.
+
+Nested portrait estimates improve 7.8 ? 14.1 px; pipeline 6.2 ? 17.9 px. The former is still below the 16 px caution. Installed R/Python execute the generated geometry and preserve native values through Save/Open and PowerPoint export. This is not independent human or competitive-editor acceptance. See [the evidence record](../docs/qualification/CORE-QUALITY.md).

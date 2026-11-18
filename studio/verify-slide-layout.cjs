@@ -2,8 +2,10 @@ const assert=require("node:assert/strict");
 const {join,resolve}=require("node:path");
 const {mkdtemp,readFile,writeFile}=require("node:fs/promises");
 const {_electron}=require(process.env.DIAGRAMENGINE_PLAYWRIGHT||"playwright");
-const [release,evidence,fixture]=process.argv.slice(2);
+const [release,evidence,fixture,captureOption]=process.argv.slice(2);
 if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layout.cjs PORTABLE EVIDENCE FIXTURE");
+if(process.argv.length>6||(captureOption!==undefined&&captureOption!=='--no-capture'))throw Error('Optional fourth argument is --no-capture');
+const captures=captureOption!=='--no-capture';
 
 (async()=>{
  const folder=await mkdtemp(join(resolve(evidence),"slides-"));
@@ -55,13 +57,18 @@ if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layou
   const summary=page.getByText("Align & layers",{exact:true});
   if(!await summary.evaluate(node=>node.parentElement.open))await summary.press("Enter");
   const option=button("Preview slide layout"),dialog=page.getByRole("dialog",{name:"Slide layout preview"});
+  const ready=async()=>{
+   await dialog.waitFor();
+   await page.waitForFunction(()=>document.querySelector('.de-slide-layout-dialog .de-authoring-fields')?.getAttribute('aria-busy')==='false');
+  };
   const capture=async name=>{
+   if(!captures)return;
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    const data=await app.evaluate(async ({BrowserWindow})=>(await BrowserWindow.getAllWindows()[0].webContents
     .capturePage(undefined,{stayHidden:true,stayAwake:false})).toPNG().toString("base64"));
    await writeFile(join(folder,name+".png"),Buffer.from(data,"base64"));
   };
-  await option.press("Enter");await dialog.waitFor();
+  await option.press("Enter");await ready();
   const previewText=await dialog.innerText();
   await writeFile(join(folder,"preview.txt"),previewText);
   await capture("slide-preview");
@@ -75,7 +82,7 @@ if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layou
   await page.keyboard.press("Tab");
   assert.ok(await focused(apply),"Tab reaches Apply");
   await page.keyboard.press("Tab");
-  assert.ok(await focused(keep),"Tab stays in the modal");
+  assert.ok(await focused(dialog.getByRole('combobox',{name:'Target viewing frame'})),"Tab wraps to the first modal control");
   await page.keyboard.press("Shift+Tab");
   assert.ok(await focused(apply),"Reverse Tab stays in the modal");
   await page.keyboard.press("Shift+Tab");
@@ -84,7 +91,7 @@ if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layou
   const waitForInvoker=()=>page.waitForFunction(()=>document.activeElement?.getAttribute("aria-label")==="Preview slide layout");
   await waitForInvoker();
   assert.deepEqual((await state()).document,before.document);
-  await option.press("Enter");await dialog.waitFor();
+  await option.press("Enter");await ready();
   await page.evaluate(()=>{
    const api=document.querySelector("#diagram").diagramEngine,view=api.Save().ViewportParams;
    api.Update({ViewportParams:{...view,x:view.x+12}});
@@ -99,7 +106,7 @@ if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layou
   await page.evaluate(title=>document.querySelector("#diagram").diagramEngine.Update({title}),before.document.title);
   await page.evaluate(view=>document.querySelector("#diagram").diagramEngine.Update({ViewportParams:view}),before.document.ViewportParams);
   assert.deepEqual(await diagram(),before.document);
-  await option.press("Enter");await dialog.waitFor();
+  await option.press("Enter");await ready();
   await page.evaluate(()=>{
    const api=document.querySelector("#diagram").diagramEngine;
    api.Open(api.Save());
@@ -173,7 +180,7 @@ if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layou
    api.Update({edges:api.Save().edges.map(edge=>edge.EdgeParams.waypoints.length?edge:{
     ...edge,EdgeParams:{...edge.EdgeParams,waypoints:[[1,2]]}})});
   });
-  await option.press("Enter");await dialog.waitFor();
+  await option.press("Enter");await ready();
   assert.ok(await apply.isDisabled());
   assert.match(await dialog.innerText(),/Authored routes connect all top-level objects/);
   await page.keyboard.press("Escape");
@@ -191,7 +198,7 @@ if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layou
     const blocked=path();
     if(clear.path===blocked.path&&clear.collisions===blocked.collisions)throw Error("The obstacle must affect an internal route.");
    });
-   await option.press("Enter");await dialog.waitFor();
+   await option.press("Enter");await ready();
    assert.ok(await apply.isDisabled());
    assert.match(await dialog.innerText(),/could not preserve internal routes/);
    await page.keyboard.press("Escape");
@@ -210,7 +217,7 @@ if(!release||!evidence||!fixture)throw Error("Use node studio/verify-slide-layou
   };
   saved=await diagram();
   receipt={folder,before:measure(beforeSVG),after:measure(afterSVG),nodeCount:fields.nodes.length,edgeCount:fields.edges.length,
-   undoRedo:true,cancelExact:true,staleRefused:true,authoredRoutesProtected:true,keyboardModal:true,compoundRoutes:grouped,authoredHandoffPreserved:authoredHandoff,typedIds:[1,"1"]};
+   undoRedo:true,cancelExact:true,staleRefused:true,authoredRoutesProtected:true,keyboardModal:true,desktopCaptures:captures,compoundRoutes:grouped,authoredHandoffPreserved:authoredHandoff,typedIds:[1,"1"]};
   assert.ok(receipt.after.smallestLabelPx>=receipt.before.smallestLabelPx*1.08);
 
  }finally{

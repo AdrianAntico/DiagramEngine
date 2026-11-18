@@ -932,27 +932,35 @@ const quickStyles=[
  {name:'Outline',fill:null,border_color:null,color:null}
 ];
 
-function slideArtwork(diagram){
+const viewingFrames={wide:{label:'Landscape 16:9',width:1080,height:608},standard:{label:'Standard 4:3',width:960,height:720},square:{label:'Square',width:800,height:800},portrait:{label:'Portrait page',width:794,height:1123}};
+function slideArtwork(diagram,frame=viewingFrames.wide){
  const markup=desktopPublicationSvg(diagram);
  const picture=new DOMParser().parseFromString(markup,'image/svg+xml');
  const [, ,width,height]=picture.documentElement.getAttribute('viewBox').split(/\s+/).map(Number);
- const scale=Math.min(1080/width,608/height);
+ const scale=Math.min(frame.width/width,frame.height/height);
  const labels=[...picture.querySelectorAll('text[font-size]')].filter(text=>text.textContent.trim())
   .map(text=>Number(text.getAttribute('font-size'))).filter(size=>size>0);
  return {image:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(markup),
   width,height,labelPx:labels.length?Math.min(...labels)*scale:null};
 }
 
-function SlidePreview({preview,stale,apply,cancel}){
- return <AuthoringDialog label="Slide layout preview" className="de-slide-layout-dialog" cancel={cancel}>
+function SlidePreview({preview,stale,apply,cancel,configure}){
+ const frame=viewingFrames[preview.frameKey];
+ return <AuthoringDialog label="Slide layout preview" className="de-slide-layout-dialog" cancel={cancel} initialFocus="[data-slide-keep]">
   <header><strong>Slide layout preview</strong></header>
-  <div className="de-authoring-fields">
-   <p>Estimated smallest label when fitted to a 1080 × 608 px frame.</p>
+  <div className="de-authoring-fields" aria-busy={preview.busy}>
+   <label>Target viewing frame <select aria-label="Target viewing frame" value={preview.frameKey} onChange={event=>configure(event.target.value,preview.reflow)}>
+    {Object.entries(viewingFrames).map(([id,value])=><option key={id} value={id}>{value.label} · {value.width} × {value.height}</option>)}
+   </select></label>
+   <label><input type="checkbox" checked={preview.reflow} onChange={event=>configure(preview.frameKey,event.target.checked)}/>Reflow contents and rebuild routes</label>
+   <p>{preview.reflow?'The proposal may move shapes, resize groups, change flow direction and replace authored routes/caption positions. Labels, styles, ports and relationships stay intact.':'Internal group geometry and authored routes stay protected. Enable reflow only if you want them rearranged in the proposal.'}</p>
+   <p>Estimated smallest label when fitted to {frame.width} × {frame.height} px. Export canvases remain content-sized.</p>
+   {preview.busy&&<p role="status">Preparing the proposed layout…</p>}
    <div className="de-slide-layout-comparison">
     {[['Current',preview.before],['Proposed',preview.after]].filter(([,art])=>art).map(([label,art])=>
      <figure key={label}>
       <figcaption>{label} {art.labelPx===null?'· no text':`· ${art.labelPx.toFixed(1)} px`}</figcaption>
-      <img src={art.image} alt={label+' diagram fitted to the slide frame'}/>
+      <img src={art.image} style={{aspectRatio:frame.width+'/'+frame.height,maxWidth:`min(100%,${48*frame.width/frame.height}dvh)`,marginInline:'auto'}} alt={label+' diagram fitted to '+frame.label}/>
      </figure>
     )}
    </div>
@@ -962,8 +970,8 @@ function SlidePreview({preview,stale,apply,cancel}){
    {stale&&<p role="alert">The diagram changed. Close the preview and try again.</p>}
   </div>
   <footer>
-   <button onClick={cancel}>Keep current layout</button>
-   <button className="de-primary" disabled={!preview.next||stale} onClick={apply}>Apply slide layout</button>
+   <button data-slide-keep onClick={cancel}>Keep current layout</button>
+   <button className="de-primary" disabled={preview.busy||!preview.next||stale} onClick={apply}>Apply slide layout</button>
   </footer>
  </AuthoringDialog>;
 }
@@ -1329,7 +1337,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   }catch(e){if(store.snapshot())store.say(e.message);}
  },[api,fitContent,store,desktopWorkspace]);
 
- useEffect(()=>{if(reader){gesture.current=null;setContextMenu(null);setEditing(null);setConnectedDraft(null);setSlidePreview(null);setConnecting(null);setPreview(null);setVisioDraft(null);setGuides([]);captionCleanup.current?.();captionClick.current=null;}},[reader]);
+ useEffect(()=>{if(reader){gesture.current=null;setContextMenu(null);setEditing(null);setConnectedDraft(null);setSlidePreview(null);setConnecting(null);setPreview(null);setVisioDraft(null);setGuides([]);slideRequests.current++;captionCleanup.current?.();captionClick.current=null;}},[reader]);
 
  const [canvasSize,setCanvasSize]=useState(null),[inspectorOpen,setInspectorOpen]=useState(desktopWorkspace);
  const [dock,setDock]=useState(()=>desktopRoot?.dataset.studioPanel??'properties');
@@ -1458,26 +1466,37 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  const arranging=api._layoutRunning();
  const [slidePreview,setSlidePreview]=useState(null);
  const slidePreviewControl=useRef(null);
+ const slideRequests=useRef(0);
  const closeSlidePreview=()=>{
+  slideRequests.current++;
+  api.CancelLayout?.();
   setSlidePreview(null);
   requestAnimationFrame(()=>{
    const control=slidePreviewControl.current;
    if(control&&!control.disabled)control.focus({preventScroll:true});
   });
  };
- const startSlidePreview=()=>run(async()=>{
+ const startSlidePreview=(frameKey='wide',reflow=false)=>run(async()=>{
+  if(!Object.hasOwn(viewingFrames,frameKey))fail('Choose a target viewing frame');
+  const frame=viewingFrames[frameKey],request=++slideRequests.current;
+  api.CancelLayout?.();
   const before=store.get(),openVersion=store.snapshot().openVersion;
-  const artwork=slideArtwork(before);
+  const artwork=slideArtwork(before,frame);
+  setSlidePreview({before:artwork,after:null,next:null,problem:null,openVersion,source:before,frameKey,reflow,busy:true});
   let after=null,next=null,problem=null;
   try{
-   const draft=await api._draftSlideLayout(before);
-   after=slideArtwork(draft);
-   const scale=art=>Math.min(1080/art.width,608/art.height);
+   const draft=await api._draftSlideLayout(before,{width:frame.width,height:frame.height,reflow});
+   after=slideArtwork(draft,frame);
+   const scale=art=>Math.min(frame.width/art.width,frame.height/art.height);
    const gain=scale(after)/scale(artwork);
-   if(gain>=1.08)next=draft;
+   if(equalNative(draft,before))problem='This arrangement already matches the proposal. Keep the current layout.';
+   else if(reflow){
+    next=draft;
+    if(gain<1.08)problem=gain<1?'This proposal has smaller fitted text. Review the diagram or choose another frame before applying.':'Fitted text size is similar. Review routing and hierarchy before applying.';
+   }else if(gain>=1.08)next=draft;
    else problem='The existing layout fits this frame about as well. Keep it or adjust the diagram manually.';
   }catch(error){problem=error.message.replace(/^DIAGRAMENGINE:\s*/,'');}
-  if(store.snapshot()?.mode==='author')setSlidePreview({before:artwork,after,next,problem,openVersion,source:before});
+  if(request===slideRequests.current&&store.snapshot()?.mode==='author')setSlidePreview({before:artwork,after,next,problem,openVersion,source:before,frameKey,reflow,busy:false});
  });
  const slideIsStale=slidePreview&&(!matchesEditSource(slidePreview,state)||!editable);
  const nodeProjection=projectionKey(d.nodes),edgeProjection=projectionKey(d.edges);
@@ -2218,7 +2237,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
 
  <button data-studio-command="Diagram" {...named("Fit labels",!editable||!d.nodes.length)} onClick={()=>run(()=>store.commit(fitLabels(store.get(),selectedNodes.length?selectedNodes:null),'fit labels'))}>Fit labels</button><button ref={arrangeControl} data-studio-command="Diagram" {...named("Arrange",!editable||arranging)} onClick={()=>run(()=>api.Layout())}>Arrange</button><button data-studio-command="Diagram" {...named("Arrange selection",!editable||arranging||!selectedNodes.length)} onClick={()=>run(()=>api.Layout(selectedNodes))}>Arrange selection</button>{arranging&&<button {...named("Cancel arrangement")} onClick={()=>{if(api.CancelLayout())requestAnimationFrame(()=>arrangeControl.current?.focus());}}>Cancel arrangement</button>}<button data-studio-command="Diagram" {...named("Fit containers",!editable||!d.nodes.some(n=>n.NodeParams.shape==='group'))} onClick={()=>run(()=>store.commit(fitContainers(store.get()),'fit containers'))}>Fit containers</button><button data-studio-command="Diagram" {...named("Separate captions",!editable||!d.edges.some(e=>e.label),{title:"Move conflicting captions only; leaves nodes and endpoints unchanged"})} onClick={()=>run(()=>api.SeparateCaptions(selectedEdges.length?selectedEdges:null))}>Separate captions</button><button data-studio-command="Diagram" {...named("Fit")} onClick={()=>fitContent()}>Fit</button>
 
- <details className="de-tool-details" onToggle={event=>{if(event.currentTarget.open)return;const summary=event.currentTarget.querySelector("summary");if(summary&&document.activeElement!==summary&&!event.currentTarget.contains(document.activeElement))summary.focus();}} onKeyDown={event=>{if(event.target.closest("input,textarea,select"))return;if(event.key===" "&&event.target.tagName==="SUMMARY"){event.preventDefault();event.currentTarget.open=!event.currentTarget.open;return;}if(event.key!=="Escape")return;event.preventDefault();event.stopPropagation();event.currentTarget.open=false;event.currentTarget.querySelector("summary")?.focus();}}><summary>Align & layers</summary>{desktopWorkspace&&<button ref={slidePreviewControl} data-studio-command="Diagram" {...named("Preview slide layout",!editable||arranging||d.nodes.length<2||d.nodes.length>75)} onClick={startSlidePreview}>Preview slide layout</button>}<button data-studio-command="Diagram" {...named("Check connector routes")} onClick={checkRoutes}>Check connector routes</button><button {...named("Arrange around selection",!editable||arranging||!selectedNodes.length,{title:"Keep selected sibling positions; arrange their siblings around them"})} onClick={()=>run(()=>api.Layout(null,selectedNodes))}>Arrange around selection</button>{[['left','Align left'],['right','Align right'],['top','Align top'],['bottom','Align bottom'],['center-x','Center horizontally'],['center-y','Center vertically'],['distribute-x','Distribute horizontally'],['distribute-y','Distribute vertically']].map(([v,label])=><button key={v} data-studio-command="Alignment" {...named(label,!editable||selectedNodes.length<2)} onClick={()=>run(()=>api.Align(selectedNodes,v))}>{label}</button>)}{[['Front',true,'Bring selection to front'],['Back',false,'Send selection to back']].map(([name,front,label])=><button key={name} {...named(label,!editable||(!selectedNodes.length&&!selectedEdges.length))} onClick={()=>shiftLayer(front)}>{name}</button>)}</details>
+ <details className="de-tool-details" onToggle={event=>{if(event.currentTarget.open)return;const summary=event.currentTarget.querySelector("summary");if(summary&&document.activeElement!==summary&&!event.currentTarget.contains(document.activeElement))summary.focus();}} onKeyDown={event=>{if(event.target.closest("input,textarea,select"))return;if(event.key===" "&&event.target.tagName==="SUMMARY"){event.preventDefault();event.currentTarget.open=!event.currentTarget.open;return;}if(event.key!=="Escape")return;event.preventDefault();event.stopPropagation();event.currentTarget.open=false;event.currentTarget.querySelector("summary")?.focus();}}><summary>Align & layers</summary>{desktopWorkspace&&<button ref={slidePreviewControl} data-studio-command="Diagram" {...named("Preview slide layout",!editable||arranging||d.nodes.length<2||d.nodes.length>75)} onClick={()=>startSlidePreview()}>Preview slide layout</button>}<button data-studio-command="Diagram" {...named("Check connector routes")} onClick={checkRoutes}>Check connector routes</button><button {...named("Arrange around selection",!editable||arranging||!selectedNodes.length,{title:"Keep selected sibling positions; arrange their siblings around them"})} onClick={()=>run(()=>api.Layout(null,selectedNodes))}>Arrange around selection</button>{[['left','Align left'],['right','Align right'],['top','Align top'],['bottom','Align bottom'],['center-x','Center horizontally'],['center-y','Center vertically'],['distribute-x','Distribute horizontally'],['distribute-y','Distribute vertically']].map(([v,label])=><button key={v} data-studio-command="Alignment" {...named(label,!editable||selectedNodes.length<2)} onClick={()=>run(()=>api.Align(selectedNodes,v))}>{label}</button>)}{[['Front',true,'Bring selection to front'],['Back',false,'Send selection to back']].map(([name,front,label])=><button key={name} {...named(label,!editable||(!selectedNodes.length&&!selectedEdges.length))} onClick={()=>shiftLayer(front)}>{name}</button>)}</details>
 
  <button data-studio-command="Diagram" {...named("Diagram properties")} onClick={showDiagramProperties}>Diagram properties</button><select aria-label="Export format" value={format} onChange={e=>setFormat(e.target.value)}>{['python','r','json','html','svg','png','mermaid','dot','drawio','bpmn'].map(v=><option key={v}>{v}</option>)}</select><button {...named("Export")} onClick={()=>run(()=>exportFile(format))}>Export</button>{['python','r'].includes(format)&&<><select aria-label="Code mode" value={codeMode} onChange={e=>setCodeMode(e.target.value)}><option value="concise">Concise code</option><option value="complete">Complete code</option></select><button {...named("View code")} onClick={()=>run(()=>exportFile('preview'))}>View code</button></>}
 
@@ -2402,7 +2421,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   </button>
  </footer></AuthoringDialog>}
 
- {!reader&&slidePreview&&<SlidePreview preview={slidePreview} stale={slideIsStale}
+ {!reader&&slidePreview&&<SlidePreview preview={slidePreview} stale={slideIsStale} configure={startSlidePreview}
   cancel={closeSlidePreview} apply={()=>run(()=>{
    if(slideIsStale||!slidePreview.next||!matchesEditSource(slidePreview,store.snapshot()))
     fail('Refresh the slide layout preview before applying');
@@ -2522,12 +2541,12 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
   }
  };
 
- const api={_draftSlideLayout:async document=>{
+ const api={_draftSlideLayout:async (document,options)=>{
   editable();
   const layers=store.snapshot().layers;
   if(layers&&[...layers.nodes.values(),...layers.edges.values()].some(item=>!item.editable))
    fail('Show and unlock all layers before applying a slide layout');
-  const pending=arrangeForSlide(document,()=>browserLayoutSolver(layoutJobs));
+  const pending=arrangeForSlide(document,()=>browserLayoutSolver(layoutJobs),options);
   if(layoutJobs.size)store.say(arrangingStatus);
   try{return await pending;}
   finally{if(!destroyed&&!layoutJobs.size&&store.snapshot().status===arrangingStatus)store.say('Ready');}

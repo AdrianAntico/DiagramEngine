@@ -93,7 +93,7 @@
 .de-route-report li button{max-width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere}
 .de-route-report small{display:block;margin-top:4px;color:var(--de-muted)}
 .de-canvas:focus-visible{outline:2px solid var(--de-selection);outline-offset:-3px}
-.de-slide-layout-dialog{width:min(920px,calc(100% - 24px))}
+.de-slide-layout-dialog{width:min(920px,calc(100% - 24px));max-height:94dvh}
 .de-slide-layout-comparison{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}
 .de-slide-layout-comparison figure{margin:0;border:1px solid var(--de-line);border-radius:8px;overflow:hidden;background:var(--de-bg)}
 .de-slide-layout-comparison figcaption{padding:8px 12px;font-weight:600;background:var(--de-node)}

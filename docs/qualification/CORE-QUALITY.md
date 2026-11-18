@@ -51,7 +51,7 @@ PowerPoint 16.0 edited the translated grouped Python and R decks through hidden 
 
 The Office verifier initially assumed the newer slides object-name prefix. It now also uses native Export's object mapping to identify actual non-container nodes. Product objects were not renamed to satisfy the verifier. An initial tiny fixture used dimensions below schema minima; it was corrected to the supported 36 by 30 values without relaxing validation. A separate R AddToSlide parity run needed the existing explicit `DIAGRAMENGINE_PYTHON` bridge setting. Ordinary native R Export still requires no Python. Original failure logs remain preserved.
 
-## Layout comparison and the next improvement
+## Layout comparison and explicit publication reflow
 
 <details>
 <summary>Actual installed caption result: baseline and current nested workflow</summary>
@@ -84,3 +84,29 @@ node tools/compare_professional_layouts.mjs EXTERNAL_CORPUS NEW_LAYOUT_RESULT_JS
 ```
 
 The layout comparison additionally requires each corpus case's `comparison.dot`, produced through installed `Export(Open(native_file), dot_file)`. Browser drivers and hashes of the installed artifacts, raw logs, screenshots and source identities are retained in the external qualification packet. Human usability, manual Office UI and independent competitive editor qualification remain separate work.
+
+
+## Explicit viewing frames and group-content reflow
+
+The existing slide preview now offers landscape 16:9, standard 4:3, square and portrait viewing frames. These are display-size estimates, not a second export page-size authority: SVG and native PowerPoint continue to frame occupied content. The default proposal protects internal group geometry and authored routes. **Reflow contents and rebuild routes** is a separate, unchecked-by-default authorization to move shapes, resize containers, change flow direction, replace waypoints and reposition captions in the proposal. Nothing changes until Apply.
+
+Reflow uses the existing Dagre/ELK layout and caption operations, then compares clear candidates for the requested frame. It preserves labels, ports, styles, semantic edge direction, typed identities and metadata. It refuses when it cannot verify shape clearance or caption placement. It does not certify crossing-free routing or globally optimal layout. The operation supports 2?75 shapes and up to 150 orthogonal connections between distinct shapes; self-loops, curved routes and external BPMN labels remain outside this bounded preview. Hidden/locked layers must first be shown and unlocked.
+
+Four-frame source tests pass, including mixed undirected/bidirectional relationships, cancellation, invalid-frame refusal and exact source isolation. Fourteen native-model proposals across seven distinct professional scenarios preserve every field outside explicitly authorized layout geometry. These are model checks, not fourteen browser workflows or stable performance estimates.
+
+Actual packaged Electron checks on nested and ungrouped process diagrams verify keyboard activation, read-only preview, concurrent-edit refusal, retained React Flow identity, project Undo/Redo, Save/Open and generated source. Portrait fitted-label estimates improve from 7.8 to 14.1 px in the nested case, and 6.2 to 17.9 px in the pipeline. Nested output remains below the 16 px caution threshold. The nineteen-node protected-route workflow also passes without opting into reflow. At 420 by 650 the dialog has no horizontal overflow and its action footer remains accessible; preview artwork scales to the available viewport rather than disappearing under the footer.
+
+Generated R/Python programs execute against installed packages and reproduce the saved native fields, including signed zero and the binary64 witness. Native R/Python Save/Open and editable PowerPoint export succeed. R's numeric versus integer storage differs for integral constructor literals; comparison uses the native numeric identity contract and exact serialized values, not R storage-mode identity. No numerical tolerance is applied to scientific witnesses. The automatic proposal policy is an editor operation; generated R/Python source reproduces its explicit resulting geometry.
+
+<details>
+<summary>Actual portrait preview and applied nested layout</summary>
+
+![Actual native editor showing an explicit portrait reflow proposal](../images/core-quality/portrait-preview.png)
+
+![Applied nested layout through the native authoring interface](../images/core-quality/portrait-applied.png)
+
+Unmodified Chrome captures of the installed native editor with first-party Studio styling. The packaged Electron host's project persistence and history were exercised separately. These images are not native desktop screen captures or independent usability acceptance.
+
+</details>
+
+The first corpus driver tried to render SVG inside Node without a browser canvas and failed; rendering was moved to actual Chrome rather than emulated. The first Chrome driver looked for the host-only Commands palette in a native editor embed; it now invokes the real Align & layers action. Both failed logs are retained. An initial R `identical` assertion compared numeric constructor IDs with integer JSON-decoded IDs; zero-tolerance native field comparison plus exact persisted R/Python records verifies the intended numeric identity semantics.
