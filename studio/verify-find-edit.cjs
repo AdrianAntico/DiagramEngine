@@ -63,7 +63,12 @@ async function settle(page) {
   const original = JSON.parse(await readFile(fixture, "utf8"));
   const byEndpoint = process.env.DIAGRAMENGINE_FIND_BY_ENDPOINT === "1";
   const navigateMatches = process.env.DIAGRAMENGINE_FIND_NAVIGATION === "1";
-  const edits = [
+  const nestedScope = process.env.DIAGRAMENGINE_FIND_NESTED === "1";
+  const edits = nestedScope ? [
+    {query:"node number 0", field:"nodes", id:0, label:"Approved intake"},
+    {query:"node number 1", field:"nodes", id:1, label:"Qualified validation"},
+    {query:"edge Approved intake", field:"edges", id:"relationship-0", label:"Qualified transfer"},
+  ] : [
     {query:"node number 1", field:"nodes", id:1, label:"Approved source"},
     {query:"node string 1", field:"nodes", id:"1", label:"Qualified target"},
     {query:byEndpoint?"edge Approved source":"edge string transfer", field:"edges", id:"transfer", label:"Qualified transfer"},
@@ -103,19 +108,39 @@ async function settle(page) {
         assert.deepEqual((await inspect(page)).selection,before.selection);
       }
     }
+    if (nestedScope) {
+      const results=page.locator("button[data-find-result]");
+      await canvas.press("Control+f");
+      await search.fill("Preparation");
+      await button(page, "Find inside Preparation").press("Enter");
+      await page.getByText("Within Preparation",{exact:true}).waitFor();
+      await search.fill("edge Queued task");
+      assert.equal(await results.count(),0);
+      await search.fill("Validation boundary");
+      await button(page, "Find inside Validation boundary").press("Enter");
+      await page.getByText("Within Validation boundary",{exact:true}).waitFor();
+      await search.fill("node number 2");
+      assert.equal(await results.count(),0);
+      await button(page,"Search parent group").press("Enter");
+      await search.fill("node number 2");
+      assert.equal(await results.count(),1);
+      await search.fill("Validation boundary");
+      await button(page, "Find inside Validation boundary").press("Enter");
+      assert.deepEqual(await inspect(page),before);
+    }
     for (const [index, edit] of edits.entries()) {
       await canvas.press("Control+f");
       await search.fill(edit.query);
-      if(byEndpoint&&index===2){
+      if((byEndpoint||nestedScope)&&index===2){
         assert.equal(await page.locator("button[data-find-result]").count(),1);
-        assert.match(await page.locator("button[data-find-result]").innerText(),/Approved source.*Qualified target/);
+        assert.match(await page.locator("button[data-find-result]").innerText(),nestedScope?/Prepared payload/:/Approved source.*Qualified target/);
       }
       actions.push("Open Find", "Enter typed query");
       const start = performance.now();
       const state = await inspect(page);
       if (mode === "candidate") {
         if (index === 0) await search.press("Control+Enter");
-        else if (index === 1) await page.getByRole("button", {name:/Edit properties for Target/}).click();
+        else if (index === 1) await button(page, nestedScope?"Edit properties for Validate":"Edit properties for Target").click();
         else {
           await search.press("ArrowDown");
           actions.push("Focus matching result");
@@ -180,7 +205,7 @@ async function settle(page) {
     mode, folder, inspectionEditActions:first.actions.length, actions:first.actions,
     lookupDelaysMs:first.lookupDelays, actualHiddenElectron:true, typedIdentitiesPreserved:true,
     geometryAndMetadataExact:true, undoRedo:true, nightModeIndependent:true, freshProcessReopen:true,
-    retainedEditor:true, svgExport:true, ambiguousShortcutRefusal:mode === "candidate", byEndpoint, navigateMatches,
+    retainedEditor:true, svgExport:true, ambiguousShortcutRefusal:mode === "candidate", byEndpoint, navigateMatches, nestedScope,
   };
   await writeFile(join(folder, "receipt.json"), JSON.stringify(receipt,null,2));
   console.log(JSON.stringify(receipt));

@@ -816,11 +816,33 @@ function CaptionProblems({report,state,layers,reveal,separate}){
 
 const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,editObject,reader,docked=false,shown=true,layers,selection,focusCanvas}){
  const [expanded,setExpanded]=useState(false),[query,setQuery]=useState(''),[page,setPage]=useState(0);
+ const [groupKey,setGroupKey]=useState(null);
  const open=docked?shown:expanded;
  const names=useMemo(()=>docked&&open?new Map(layersOf(doc).map(layer=>[layer.id,layer.name])):null,[docked,open,doc.metadata]);
  const location=(kind,id)=>names?.get(layers?.[kind+'s'].get(key(id))?.layer??baseLayer);
- const items=useMemo(()=>open?[...doc.nodes.map(value=>({kind:'node',value})),...doc.edges.map(value=>({kind:'edge',value}))]:[],[open,doc.nodes,doc.edges]);
  const nodes=useMemo(()=>open?new Map(doc.nodes.map(value=>[key(value.id),value])):null,[open,doc.nodes]);
+ const group=groupKey===null?null:nodes?.get(groupKey);
+ const scope=group?.NodeParams.shape==='group'&&layers?.nodes.get(groupKey)?.editable!==false?group:null;
+ const items=useMemo(()=>{
+  if(!open)return [];
+  if(!scope)return [...doc.nodes.map(value=>({kind:'node',value})),...doc.edges.map(value=>({kind:'edge',value}))];
+
+  const children=new Map();
+  for(const node of doc.nodes){
+   if(node.NodeParams.parent===null)continue;
+   const parent=key(node.NodeParams.parent);
+   if(!children.has(parent))children.set(parent,[]);
+   children.get(parent).push(key(node.id));
+  }
+  const members=new Set(),pending=[...(children.get(key(scope.id))??[])];
+  for(let i=0;i<pending.length;i++){
+   const id=pending[i];
+   members.add(id);
+   for(const child of children.get(id)??[])pending.push(child);
+  }
+  return [...doc.nodes.filter(node=>members.has(key(node.id))).map(value=>({kind:'node',value})),
+   ...doc.edges.filter(edge=>members.has(key(edge.source))&&members.has(key(edge.target))).map(value=>({kind:'edge',value}))];
+ },[open,scope,doc.nodes,doc.edges]);
  const matches=useMemo(()=>{
   const typed=docked&&query.trimStart().match(/^(?:(node|edge)\s+)?(number|string)\s+(.+)$/is);
   if(typed){
@@ -840,6 +862,12 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,editObject,reade
  const pages=Math.max(1,Math.ceil(matches.length/50)),current=Math.min(page,pages-1);
  const visible=matches.slice(current*50,(current+1)*50);
  const results=useRef(null),search=useRef(null),shortcuts=useId();
+ const changeScope=id=>{
+  setGroupKey(id===null?null:key(id));
+  setPage(0);
+  setQuery('');
+  search.current?.focus();
+ };
  const editShortcut=event=>event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&
   !event.altKey&&!event.shiftKey&&!event.nativeEvent.isComposing;
  const handleSearch=event=>{
@@ -879,6 +907,11 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,editObject,reade
  };
  const content=open&&<div className="de-explorer-body">
    <label>{docked?"Find by label, typed identity, or layer":"Find by label or typed identity"}<input ref={search} type="search" aria-label="Find diagram content" aria-describedby={docked?shortcuts:undefined} onKeyDown={handleSearch} placeholder={docked?"Label, typed ID, or layer":"Label, node, edge, number 1, string 1"} value={query} onChange={event=>{setQuery(event.target.value);setPage(0);}}/></label>
+   {scope&&<div className="de-explorer-paging">
+    <span role="status">Within {scope.label||String(scope.id)}</span>
+    {scope.NodeParams.parent!==null&&<button onClick={()=>changeScope(scope.NodeParams.parent)}>Search parent group</button>}
+    <button onClick={()=>changeScope(null)}>Search whole diagram</button>
+   </div>}
    {docked&&<p className="de-find-keys" id={shortcuts}>Prefix with “edge” to find connections by endpoint. ↑/↓ moves between matches · Enter selects{editObject?' · Ctrl/Cmd+Enter edits properties':''} · Esc backs out</p>}
    <div className="de-explorer-paging">
     <span aria-live="polite">{matches.length?current*50+1:0}-{Math.min((current+1)*50,matches.length)} of {matches.length} matches</span>
@@ -898,6 +931,8 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,editObject,reade
       onClick={event=>reveal(kind,value.id,event.currentTarget)}>{label}</button>
      {editObject&&<button disabled={unavailable} aria-label={'Edit properties for '+label}
       onClick={()=>editObject(kind,value.id)}>Edit properties</button>}
+     {docked&&kind==='node'&&value.NodeParams.shape==='group'&&<button disabled={unavailable}
+      aria-label={'Find inside '+label} onClick={()=>changeScope(value.id)}>Find inside</button>}
     </div>
     <small>{kind} / {typeof value.id} {String(value.id)}{location(kind,value.id)&&' · '+location(kind,value.id)}</small>
     {kind==='edge'&&<div className="de-explorer-endpoints">{['source','target'].map(role=>{
@@ -2405,7 +2440,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   </div>}
   <div role="tabpanel" tabIndex={0} aria-labelledby={scope+'-tab-find'} data-workspace-panel="find" id={scope+'-pane-find'} hidden={shownDock!=='find'}>
    {routeReport&&<RouteProblems key={routeReport.baseline.openVersion+':'+state.openVersion+':'+routeReport.count} report={routeReport} state={state} layers={canvasLayers} reveal={reveal} restore={restoreRoute} separate={separateReviewedCaption} recheck={checkRoutes} dismiss={()=>{setRouteReport(null);requestAnimationFrame(()=>desktopRoot?.querySelector('[data-workspace-panel="find"] input')?.focus());}}/>}
-   <DiagramExplorer doc={d} reveal={reveal} editObject={editable?editFoundObject:null} reader={reader} docked shown={shownDock==='find'} layers={canvasLayers} selection={state.selection} focusCanvas={()=>api._canvas?.focus()}/>
+   <DiagramExplorer key={state.openVersion} doc={d} reveal={reveal} editObject={editable?editFoundObject:null} reader={reader} docked shown={shownDock==='find'} layers={canvasLayers} selection={state.selection} focusCanvas={()=>api._canvas?.focus()}/>
   </div>
  </aside></>:properties}</div>
 
