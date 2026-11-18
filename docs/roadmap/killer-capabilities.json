@@ -23,7 +23,7 @@
       "complete": false,
       "purpose": "Reconstruct a visual reference as native, editable shapes and connections.",
       "workflows": "Import a reference in Compare, prepare a local agent request, adopt native JSON, review uncertain objects, then edit and publish.",
-      "evidence": "Reference-based agent handoff and guarded adoption work. The Enterprise AI witness has 1,075 editable objects and 38 connections. Faithful and redesign briefs give the agent different objectives. The packaged Studio check selected Professional Redesign, adopted the native candidate, focused the noted node, and saved and reopened it with all native objects preserved.",
+      "evidence": "Reference-based agent handoff and guarded adoption work. The Enterprise AI witness has 1,075 editable objects and 38 connections. Faithful and redesign briefs give the agent different objectives. The packaged Studio check selected Professional Redesign, adopted the native candidate, focused the noted node, and saved and reopened it with all native objects preserved. Resolve removed only the review note and Undo restored the exact native records in the same packaged workflow.",
       "missing": "Automatic visual inference, difficult-photo and sketch coverage, and a reviewed multi-reference reconstruction corpus.",
       "dependencies": "Native diagram model, Studio project receipts, and an optional external reconstruction agent.",
       "acceptance": "Reproduce several unseen images in both modes, preserve confirmed topology, expose unresolved interpretations, and verify native editing, reconstruction, reopening and publication.",
@@ -32,8 +32,8 @@
         "examples/enterprise-ai-platform.py",
         "studio/ACCEPTANCE.md"
       ],
-      "next": "Validate node and connection review on fresh visual references and add in-context resolution of uncertainty notes.",
-      "last_verified_commit": "fed2aed4ce42a2c1fb7fa6eecc6a7ea053577468"
+      "next": "Qualify node and connection review on fresh screenshots, whiteboard photographs, and sketches in both reconstruction modes.",
+      "last_verified_commit": "9a18b3aaf97b386e519629d8cebb1479cbcfdc84"
     },
     {
       "id": "K02",
