@@ -1,4 +1,4 @@
-# DiagramEngine's ten capability roadmap
+# DiagramEngine capability roadmap
 
 This roadmap and its [machine-readable companion](killer-capabilities.json) track supported workflows and their verification. Scores are engineering assessments of the named capability. An independent reviewer has yet to certify any 10/10.
 
@@ -16,12 +16,13 @@ This roadmap and its [machine-readable companion](killer-capabilities.json) trac
 | K08 | Continuous source synchronization | 3/10 | Functional | ☐ |
 | K09 | Visual version control | 4/10 | Functional | ☐ |
 | K10 | Design-system transformation | 5/10 | Functional | ☐ |
+| K11 | Local AI Studio operator | 4/10 | Functional | ☐ |
 
 **Status progression** · Not Started → Foundation → Functional → Advanced → Product-Ready → Complete
 
 **Score rubric** · 0 absent, 1–2 foundation or prototype, 3–4 limited working functionality, 5–6 common workflows with limitations, 7 strong with gaps, 8 product-ready in scope, 9 exceptional, 10 independently evidenced best-in-class capability.
 
-**Engineering order** · K01 → K02 → K03 → K05 → K04 → K06 → K10 → K09 → K08 → K07
+**Engineering order** · K01 → K11 → K02 → K03 → K05 → K04 → K06 → K10 → K09 → K08 → K07
 
 The initial source and evidence audit is anchored at `c97191b623f2df34a399ab084e8ef01fbcd19677`. A row's verification commit identifies the source behind its evidence. Historical evidence is cited where the underlying workflow was previously exercised.
 
@@ -29,14 +30,14 @@ The initial source and evidence audit is anchored at `c97191b623f2df34a399ab084e
 
 Reconstruct a visual reference as native, editable shapes and connections.
 
-- **Workflow** Import a reference in Compare, prepare a local agent request, adopt native JSON, review uncertain objects, then edit and publish.
-- **Evidence** Reference-based agent handoff and guarded adoption work. The Enterprise AI witness has 1,075 editable objects and 38 connections. Faithful and redesign briefs give the agent different objectives. The packaged Studio check selected Professional Redesign, adopted the native candidate, focused the noted node, and saved and reopened it with all native objects preserved. Resolve removed only the review note and Undo restored the exact native records in the same packaged workflow. A 104-note packaged check used keyboard paging to select a connection after 103 node notes, resolved its note, and restored the original connection through Undo.
-- **Missing** Automatic visual inference, difficult-photo and sketch coverage, and a reviewed multi-reference reconstruction corpus.
-- **Dependencies** Native diagram model, Studio project receipts, and an optional external reconstruction agent.
+- **Workflow** Select a reference in Compare, interpret locally or import a proposal, preview faithful and redesigned native diagrams, review uncertain objects, then apply, edit, save and publish. The guarded coding-agent handoff remains available.
+- **Evidence** Reference-based agent handoff and guarded adoption work. The Enterprise AI witness has 1,075 editable objects and 38 connections. Faithful and redesign briefs give the agent different objectives. The packaged Studio check selected Professional Redesign, adopted the native candidate, focused the noted node, and saved and reopened it with all native objects preserved. Resolve removed only the review note and Undo restored the exact native records in the same packaged workflow. A 104-note packaged check used keyboard paging to select a connection after 103 node notes, resolved its note, and restored the original connection through Undo. A separate fresh four-box screenshot produced four exact labels and all three directed relationships through the offline reader. Both modes rendered in packaged Studio. Apply, note review, Undo/Redo, exact reopening, SVG and three attached native PowerPoint connectors passed. The LLaVA interpretation of a different fresh image was refused.
+- **Missing** Qualified photo, sketch, unrestricted shape and complex architecture inference. The installed LLaVA model misread label text and geometry and changed the topology.
+- **Dependencies** Native DiagramEngine validation and layout, Studio project revisions, and a chosen interpreter. Offline raster recognition uses optional Pillow and NumPy. Windows OCR supplies editable labels where available.
 - **Acceptance** Reproduce several unseen images in both modes, preserve confirmed topology, expose unresolved interpretations, and verify native editing, reconstruction, reopening and publication.
-- **Next** Qualify node and connection review on fresh screenshots, whiteboard photographs, and sketches in both reconstruction modes.
-- **Verified source** `96e3555bcf570c84a7b2fcba06ae50a694d953b4`
-- **Tests and demonstrations** [verify-reference-workspace.cjs](../../studio/verify-reference-workspace.cjs) · [enterprise-ai-platform.py](../../examples/enterprise-ai-platform.py) · [ACCEPTANCE.md](../../studio/ACCEPTANCE.md)
+- **Next** Qualify genuinely unseen photo and sketch references with a stronger available interpreter. Improve redesigned routing when an inferred port no longer faces its peer after reflow.
+- **Verified source** `f54dc2c716926efaca22e632d61a2e37b8241203`
+- **Tests and demonstrations** [verify-reference-workspace.cjs](../../studio/verify-reference-workspace.cjs) · [enterprise-ai-platform.py](../../examples/enterprise-ai-platform.py) · [ACCEPTANCE.md](../../studio/ACCEPTANCE.md) · [verify-image-reconstruction.cjs](../../studio/verify-image-reconstruction.cjs) · [IMAGE-AND-OPERATOR.md](../../docs/qualification/IMAGE-AND-OPERATOR.md)
 
 ## K02 · Natural-language authoring
 
@@ -155,3 +156,15 @@ Restyle an existing diagram while preserving data and topology.
 - **Verified source** `c97191b623f2df34a399ab084e8ef01fbcd19677`
 - **Tests and demonstrations** [API.md](../../docs/API.md) · [MANUAL-AUTHORING.md](../../studio/MANUAL-AUTHORING.md) · [README.md](../../studio/README.md)
 
+## K11 · Local AI Studio operator
+
+Let local and frontier models propose scoped native edits through a compact, validated operation interface.
+
+- **Workflow** Discover actions, inspect or find typed records, preview a scoped plan, review its changes, apply once and undo or redo through native history. The trusted host persists the document and exports files.
+- **Evidence** The mounted operator reuses the editor store and follows the versioned discovery and plan/application separation audited in AnalyticsWorkstation. A deterministic eight-action plan changed six exact records in one transaction, preserved unrelated values and DOM, and passed undo, redo, reopen and SVG. Eleven invalid, stale or protected cases refused. Two actual Mistral responses were refused without edits.
+- **Missing** Reliable model-produced plans, an ordinary standalone Studio plan-review surface, and model-driven save/reopen across diverse tasks.
+- **Dependencies** DiagramEngine native edit/store operations, an optional trusted model host, and host-managed persistence. No AnalyticsWorkstation runtime dependency.
+- **Acceptance** A real local model completes representative typed tasks with no unintended edits. Users can inspect, approve, apply, undo, save, reopen and export. Stale and ambiguous requests refuse.
+- **Next** Make structured plans reviewable in standalone Studio. Constrain small-model outputs against the discovered operation and action contract.
+- **Verified source** `f54dc2c716926efaca22e632d61a2e37b8241203`
+- **Tests and demonstrations** [OPERATOR.md](../../docs/OPERATOR.md) · [verify-operator.cjs](../../studio/verify-operator.cjs) · [IMAGE-AND-OPERATOR.md](../../docs/qualification/IMAGE-AND-OPERATOR.md)
