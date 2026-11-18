@@ -132,14 +132,14 @@ function choosePlacement(candidates){
  const scaleFloor=Number.isFinite(labelPx)
   ?Math.max(largest.scale*.97,Math.max(Math.floor(labelPx),labelPx-.5)/largest.smallest)
   :largest.scale*.97;
- if(candidates.length===1||candidates[1].scale<scaleFloor)return largest.document;
+ if(candidates.length===1||candidates[1].scale<scaleFloor)return largest;
  let best=largest,bestCrossings=Infinity,bestOverlaps=Infinity;
  for(const candidate of candidates){
   if(candidate!==largest&&candidate.scale<scaleFloor)break;
   const crossings=routeCrossings(candidate.document,candidate.routes);
   const overlaps=routeOverlaps(candidate.document,candidate.routes);
   if(!crossings.complete||crossings.unassessed||!overlaps.complete||overlaps.unassessed){
-   if(candidate===largest)return largest.document;
+   if(candidate===largest)return largest;
    continue;
   }
   const count=crossings.pairs.reduce((total,pair)=>total+pair.points.length,0);
@@ -148,7 +148,7 @@ function choosePlacement(candidates){
    if(!bestCrossings&&!bestOverlaps)break;
   }
  }
- return best.document;
+ return best;
 }
 
 async function reflowForFrame(document,makeSolver,frame){
@@ -191,7 +191,13 @@ async function reflowForFrame(document,makeSolver,frame){
   }
  }
  if(!candidates.length)fail('No clear reflow proposal: '+(errors[0]||'adjust the layout spacing'));
- return choosePlacement(candidates);
+ const selected=choosePlacement(candidates);
+ if(!selected.document.edges.some(e=>e.label&&(e.EdgeParams.label_offset_x||e.EdgeParams.label_offset_y)))return selected.document;
+ // Caption association is a secondary objective. Keep the clear, larger
+ // proposal whenever moving a label would cost fitted readability.
+ const attached=separateCaptions(selected.document,null,{attachToRoute:true});
+ if(attached.moved&&!attached.remaining&&measurePlacement(attached.document,frame).scale>=selected.scale)return attached.document;
+ return selected.document;
 }
 
 function arrangeSlideBlocks(document,frame={width:1080,height:608},separateExternal=true){

@@ -18,4 +18,8 @@ The [integrated challenge](../docs/qualification/gpt62-challenge/README.md) cove
 
 Find now supports endpoint-name searches under the explicit `edge` prefix. The hidden Windows Studio workflow searches an uncaptained connection by its newly edited endpoint name, changes its label, uses Undo/Redo, saves, reopens in a fresh process and exports SVG with exact authored geometry and typed identities. Replay with `DIAGRAMENGINE_FIND_BY_ENDPOINT=1` and `studio/verify-find-edit.cjs`. General authoring timing and broader competitive qualification remain open.
 
+The same workflow also verifies Up and Down navigation between results and Escape back to search. Replay with `DIAGRAMENGINE_FIND_NAVIGATION=1`. This navigation leaves selection and document history intact.
+
+Explicit slide reflow can now bring displaced captions closer to a clear span of their own connection. The [Chrome comparison](../docs/qualification/publication-caption-association/README.md) records one large improvement, a remaining detached caption, and unchanged control cases. The packaged nested portrait check retains 20.8 fitted px with explicit typography and verifies stale refusal, Apply, Undo/Redo and save/reopen.
+
 Prioritize generalized composition improvements and additional native Office route cases. Preserve ordinary search behavior, authored geometry and project history.

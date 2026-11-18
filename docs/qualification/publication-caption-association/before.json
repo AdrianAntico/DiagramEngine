@@ -1,0 +1,198 @@
+{
+  "pipeline": {
+    "crossingPairs": 2,
+    "crossingPoints": 2,
+    "overlapPairs": 0,
+    "labelPx": 13.536895937094961,
+    "viewBox": [
+      -45.76953125,
+      -104.80000305175781,
+      625.76953125,
+      628.7999877929688
+    ],
+    "captions": [
+      {
+        "id": "\"relationship-0\"",
+        "label": "Supplied batch",
+        "gapPx": 104.96774032482388
+      },
+      {
+        "id": "\"relationship-1\"",
+        "label": "Schema report",
+        "gapPx": 0
+      },
+      {
+        "id": "\"relationship-2\"",
+        "label": "Accepted rows",
+        "gapPx": 0
+      },
+      {
+        "id": "\"relationship-3\"",
+        "label": "Prepared output",
+        "gapPx": 0
+      },
+      {
+        "id": "\"relationship-4\"",
+        "label": "Dataset reference",
+        "gapPx": 0
+      },
+      {
+        "id": "\"relationship-5\"",
+        "label": "Refused input",
+        "gapPx": 0
+      },
+      {
+        "id": "\"relationship-6\"",
+        "label": "Lineage reference",
+        "gapPx": 130.8233588627227
+      }
+    ]
+  },
+  "nested": {
+    "crossingPairs": 2,
+    "crossingPoints": 2,
+    "overlapPairs": 0,
+    "labelPx": 10.752905839467049,
+    "viewBox": [
+      -40,
+      -40,
+      788,
+      791.5999755859375
+    ],
+    "captions": [
+      {
+        "id": "\"relationship-0\"",
+        "label": "Prepared payload",
+        "gapPx": 0
+      },
+      {
+        "id": "\"relationship-1\"",
+        "label": "Accepted input",
+        "gapPx": 0
+      },
+      {
+        "id": "\"relationship-2\"",
+        "label": "Queued task",
+        "gapPx": 0
+      },
+      {
+        "id": "\"relationship-3\"",
+        "label": "Prepared result",
+        "gapPx": 0
+      },
+      {
+        "id": "\"relationship-4\"",
+        "label": "Observed event",
+        "gapPx": 0
+      },
+      {
+        "id": "\"relationship-5\"",
+        "label": "Retry request",
+        "gapPx": 0
+      },
+      {
+        "id": "\"relationship-6\"",
+        "label": "Trace identity",
+        "gapPx": 0
+      }
+    ]
+  },
+  "architecture": {
+    "crossingPairs": 3,
+    "crossingPoints": 5,
+    "overlapPairs": 2,
+    "labelPx": 14.731741398114965,
+    "viewBox": [
+      -68,
+      -40,
+      672,
+      577.7999877929688
+    ],
+    "captions": [
+      {
+        "id": "\"relationship-0\"",
+        "label": "Declared request",
+        "gapPx": 11.574939669947472
+      },
+      {
+        "id": "\"relationship-1\"",
+        "label": "Verified identity",
+        "gapPx": 61.03150007790485
+      },
+      {
+        "id": "\"relationship-2\"",
+        "label": "Prepared job",
+        "gapPx": 162.97970989229438
+      },
+      {
+        "id": "\"relationship-3\"",
+        "label": "Stored event",
+        "gapPx": 15.784012654918437
+      },
+      {
+        "id": "\"relationship-4\"",
+        "label": "Audit event",
+        "gapPx": 81.02458170371328
+      },
+      {
+        "id": "\"relationship-5\"",
+        "label": "Retry response",
+        "gapPx": 0
+      },
+      {
+        "id": "\"relationship-6\"",
+        "label": "Monitoring record",
+        "gapPx": 0
+      }
+    ]
+  },
+  "business": {
+    "crossingPairs": 2,
+    "crossingPoints": 2,
+    "overlapPairs": 0,
+    "labelPx": 14.476190476190476,
+    "viewBox": [
+      -89.46142578125,
+      -64,
+      704.1806640625,
+      588
+    ],
+    "captions": [
+      {
+        "id": "\"relationship-0\"",
+        "label": "Prepared request",
+        "gapPx": 112.2512140049401
+      },
+      {
+        "id": "\"relationship-1\"",
+        "label": "Policy outcome",
+        "gapPx": 0
+      },
+      {
+        "id": "\"relationship-2\"",
+        "label": "Supplied budget",
+        "gapPx": 159.23809523809524
+      },
+      {
+        "id": "\"relationship-3\"",
+        "label": "Approval record",
+        "gapPx": 0
+      },
+      {
+        "id": "\"relationship-4\"",
+        "label": "Order reference",
+        "gapPx": 0
+      },
+      {
+        "id": "\"relationship-5\"",
+        "label": "Correction request",
+        "gapPx": 11.374149659863946
+      },
+      {
+        "id": "\"relationship-6\"",
+        "label": "Audit record",
+        "gapPx": 0
+      }
+    ]
+  }
+}

@@ -839,7 +839,7 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,editObject,reade
  },[docked,items,query,names,layers,nodes]);
  const pages=Math.max(1,Math.ceil(matches.length/50)),current=Math.min(page,pages-1);
  const visible=matches.slice(current*50,(current+1)*50);
- const results=useRef(null),shortcuts=useId();
+ const results=useRef(null),search=useRef(null),shortcuts=useId();
  const editShortcut=event=>event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&
   !event.altKey&&!event.shiftKey&&!event.nativeEvent.isComposing;
  const handleSearch=event=>{
@@ -861,9 +861,25 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,editObject,reade
    reveal(kind,value.id,event.currentTarget);
   }else first.focus();
  };
+ const handleFindResult=(event,kind,id)=>{
+  if(editObject&&editShortcut(event)){
+   event.preventDefault();event.stopPropagation();editObject(kind,id);return;
+  }
+  if(!docked||event.nativeEvent.isComposing||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+  if(event.key==='Escape'){
+   event.preventDefault();event.stopPropagation();search.current?.focus();return;
+  }
+  if(event.key!=='ArrowDown'&&event.key!=='ArrowUp')return;
+  const buttons=[...results.current.querySelectorAll('button[data-find-result]:not(:disabled)')];
+  const index=buttons.indexOf(event.currentTarget);
+  if(index===-1)return;
+  event.preventDefault();event.stopPropagation();
+  const next=event.key==='ArrowUp'?index-1:index+1;
+  (next<0?search.current:buttons[next])?.focus();
+ };
  const content=open&&<div className="de-explorer-body">
-   <label>{docked?"Find by label, typed identity, or layer":"Find by label or typed identity"}<input type="search" aria-label="Find diagram content" aria-describedby={docked?shortcuts:undefined} onKeyDown={handleSearch} placeholder={docked?"Label, typed ID, or layer":"Label, node, edge, number 1, string 1"} value={query} onChange={event=>{setQuery(event.target.value);setPage(0);}}/></label>
-   {docked&&<p className="de-find-keys" id={shortcuts}>Prefix with “edge” to find connections by endpoint. ↓ first result · Enter selects a single match{editObject?' · Ctrl/Cmd+Enter edits properties':''} · Esc returns to the canvas</p>}
+   <label>{docked?"Find by label, typed identity, or layer":"Find by label or typed identity"}<input ref={search} type="search" aria-label="Find diagram content" aria-describedby={docked?shortcuts:undefined} onKeyDown={handleSearch} placeholder={docked?"Label, typed ID, or layer":"Label, node, edge, number 1, string 1"} value={query} onChange={event=>{setQuery(event.target.value);setPage(0);}}/></label>
+   {docked&&<p className="de-find-keys" id={shortcuts}>Prefix with “edge” to find connections by endpoint. ↑/↓ moves between matches · Enter selects{editObject?' · Ctrl/Cmd+Enter edits properties':''} · Esc backs out</p>}
    <div className="de-explorer-paging">
     <span aria-live="polite">{matches.length?current*50+1:0}-{Math.min((current+1)*50,matches.length)} of {matches.length} matches</span>
     <button disabled={!current} onClick={()=>setPage(current-1)}>Previous results</button>
@@ -878,7 +894,7 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,editObject,reade
       disabled={unavailable}
       aria-current={docked&&selection?.[kind+'s'].includes(value.id)?'true':undefined}
       aria-keyshortcuts={editObject?'Control+Enter Meta+Enter':undefined}
-      onKeyDown={event=>{if(editObject&&editShortcut(event)){event.preventDefault();event.stopPropagation();editObject(kind,value.id);}}}
+      onKeyDown={event=>handleFindResult(event,kind,value.id)}
       onClick={event=>reveal(kind,value.id,event.currentTarget)}>{label}</button>
      {editObject&&<button disabled={unavailable} aria-label={'Edit properties for '+label}
       onClick={()=>editObject(kind,value.id)}>Edit properties</button>}

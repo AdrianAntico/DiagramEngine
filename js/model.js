@@ -608,23 +608,40 @@ export function captionRouteObstacles(d,{world=positions(d),index=null,context=n
  }
  return {boxes,assessed,count:eligible.length,complete:assessed===eligible.length};
 }
-export function separateCaptions(d,ids=null,{footprints=null,automatic=false}={}){
+// Shortest separation between a caption rectangle and its own orthogonal wire.
+function routeCaptionGap(box,points){
+ let gap=Infinity;
+ for(let i=1;i<points.length;i++){
+  const a=points[i-1],b=points[i];
+  const dx=Math.max(0,Math.min(a.x,b.x)-box.x-box.width,box.x-Math.max(a.x,b.x));
+  const dy=Math.max(0,Math.min(a.y,b.y)-box.y-box.height,box.y-Math.max(a.y,b.y));
+  gap=Math.min(gap,Math.hypot(dx,dy));
+  if(gap===0)break;
+ }
+ return gap;
+}
+
+export function separateCaptions(d,ids=null,{footprints=null,automatic=false,attachToRoute=false}={}){
  if(ids!==null&&(!Array.isArray(ids)||!ids.length||new Set(ids.map(key)).size!==ids.length||ids.some(id=>!d.edges.some(e=>same(e.id,id)))))fail('Choose distinct connection identities');
  const next=clone(d),selected=ids===null?null:new Set(ids.map(key)),world=positions(next),index=new Map(next.nodes.map(n=>[key(n.id),n])),t=theme(next),gap=automatic?4:8,buckets=new Map(),broad=[];
  const cells=b=>{const out=[],left=Math.floor((b.x-8)/128),right=Math.floor((b.x+b.width+8)/128),top=Math.floor((b.y-8)/128),bottom=Math.floor((b.y+b.height+8)/128);if((right-left+1)*(bottom-top+1)>4096)return null;for(let x=left;x<=right;x++)for(let y=top;y<=bottom;y++)out.push(x+':'+y);return out;},add=b=>{const tiles=cells(b);if(!tiles){broad.push(b);return;}for(const k of tiles){if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(b);}};
  for(const n of next.nodes){const g=n.NodeParams,at=world.get(key(n.id));add({x:at.x,y:at.y,width:g.width,height:g.shape==='group'?Math.min(g.height,next.LayoutParams.header):g.height});}
- const routing=next.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(next):null;const geometry=e=>{const from=index.get(key(e.source)),to=index.get(key(e.target)),[,x,y]=edgePath(e,...edgePorts(e,from,world.get(key(from.id)),to,world.get(key(to.id)),next.LayoutParams),same(from.id,to.id),routing),m=footprints?.get(key(e.id))??(automatic?estimateLabelSize(e.label,e.EdgeStyleParams.font_size):labelMeasure(e.label,e.EdgeStyleParams.font_size,e.EdgeStyleParams.font_family||t.font));return{x,y,...m};};
+ const routing=next.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(next):null;const geometry=e=>{const from=index.get(key(e.source)),to=index.get(key(e.target)),[,x,y,route]=edgePath(e,...edgePorts(e,from,world.get(key(from.id)),to,world.get(key(to.id)),next.LayoutParams),same(from.id,to.id),routing),m=footprints?.get(key(e.id))??(automatic?estimateLabelSize(e.label,e.EdgeStyleParams.font_size):labelMeasure(e.label,e.EdgeStyleParams.font_size,e.EdgeStyleParams.font_family||t.font));return{x,y,...m,points:route?.points};};
  const routeObstacles=next.edges.some(e=>e.label&&(!selected||selected.has(key(e.id))))?captionRouteObstacles(next,{world,index,context:routing}):{boxes:[],complete:true};
  for(const obstacle of routeObstacles.boxes)add(obstacle);
  const box=(g,x,y)=>({x:x-g.width/2,y:y-g.height/2,width:g.width,height:g.height}),nearby=(b,owner)=>{const tiles=cells(b);return [...new Set([...broad,...(tiles?tiles.flatMap(k=>buckets.get(k)||[]):[...buckets.values()].flat())])].filter(o=>o.owner!==owner);},hits=(b,owner)=>nearby(b,owner).some(o=>b.x<o.x+o.width+gap&&b.x+b.width+gap>o.x&&b.y<o.y+o.height+gap&&b.y+b.height+gap>o.y);
- for(const e of next.edges)if(e.label&&selected&&!selected.has(key(e.id))){const g=geometry(e);add(box(g,g.x+e.EdgeParams.label_offset_x,g.y+e.EdgeParams.label_offset_y));}
+ for(const e of next.edges)if(e.label&&(attachToRoute||selected&&!selected.has(key(e.id)))){
+  const g=geometry(e);add({...box(g,g.x+e.EdgeParams.label_offset_x,g.y+e.EdgeParams.label_offset_y),owner:key(e.id)});
+ }
  const region=e=>{const ancestors=new Set();let n=index.get(key(e.source));while(n.NodeParams.parent!==null){ancestors.add(key(n.NodeParams.parent));n=index.get(key(n.NodeParams.parent));}n=index.get(key(e.target));while(n.NodeParams.parent!==null){n=index.get(key(n.NodeParams.parent));if(ancestors.has(key(n.id))){const a=world.get(key(n.id)),g=n.NodeParams,ends=[index.get(key(e.source)),index.get(key(e.target))];if(ends.every(v=>{const p=world.get(key(v.id));return p.x>=a.x&&p.x+v.NodeParams.width<=a.x+g.width&&p.y>=a.y&&p.y+v.NodeParams.height<=a.y+g.height;}))return {left:a.x+gap,right:a.x+g.width-gap,top:a.y+next.LayoutParams.header+gap,bottom:a.y+g.height-gap};return null;}}return null;};
  const scene={left:Infinity,top:Infinity,right:-Infinity,bottom:-Infinity};
  for(const node of next.nodes){const at=world.get(key(node.id)),p=node.NodeParams;scene.left=Math.min(scene.left,at.x);scene.top=Math.min(scene.top,at.y);scene.right=Math.max(scene.right,at.x+p.width);scene.bottom=Math.max(scene.bottom,at.y+p.height);}
  let moved=0,remaining=0;
  for(const e of next.edges){if(!e.label||(selected&&!selected.has(key(e.id))))continue;const g=geometry(e),x=g.x+e.EdgeParams.label_offset_x,y=g.y+e.EdgeParams.label_offset_y;let chosen=box(g,x,y);const bounds=region(e),fits=b=>!bounds||(b.x>=bounds.left&&b.x+b.width<=bounds.right&&b.y>=bounds.top&&b.y+b.height<=bounds.bottom);
   const owner=key(e.id);
-  if(hits(chosen,owner)){
+  const oldGap=attachToRoute&&routeObstacles.complete&&g.points&&e.EdgeParams.routing==='orthogonal'?routeCaptionGap(chosen,g.points):0;
+  const detached=oldGap>g.height/2;
+  if(detached||hits(chosen,owner)){
    const place=(ox,oy)=>{
     const candidate=box(g,x+ox,y+oy);
     if(!fits(candidate)||hits(candidate,owner))return false;
@@ -649,6 +666,7 @@ export function separateCaptions(d,ids=null,{footprints=null,automatic=false}={}
      .sort((a,b)=>Math.hypot(a.x-chosen.x,a.y-chosen.y)-Math.hypot(b.x-chosen.x,b.y-chosen.y)).slice(0,32);
     const xs=[chosen.x,...obstacles.flatMap(o=>[o.x-g.width-gap,o.x+o.width+gap])];
     const ys=[chosen.y,...obstacles.flatMap(o=>[o.y-g.height-gap,o.y+o.height+gap])];
+    if(detached){xs.push(g.x-g.width/2);ys.push(g.y-g.height/2);}
     const candidates=[];
     for(const cx of new Set(xs))for(const cy of new Set(ys)){
      const dx=cx-chosen.x,dy=cy-chosen.y;
@@ -658,14 +676,26 @@ export function separateCaptions(d,ids=null,{footprints=null,automatic=false}={}
     // space before sending its caption above or beyond the authored diagram.
     const interior=!bounds&&x>=scene.left&&x<=scene.right&&y>=scene.top&&y<=scene.bottom;
     const outside=([dx,dy])=>interior&&(chosen.x+dx<scene.left||chosen.y+dy<scene.top||chosen.x+dx+g.width>scene.right||chosen.y+dy+g.height>scene.bottom)?1:0;
-    candidates.sort((a,b)=>outside(a)-outside(b)||Math.hypot(...a)-Math.hypot(...b)||Math.abs(a[0])-Math.abs(b[0])||a[1]-b[1]||a[0]-b[0]);
-    found=candidates.some(([ox,oy])=>place(ox,oy));
-    for(let ring=1;ring<=12&&!found;ring++){
+    if(detached){
+     const ranked=[];
+     for(const [dx,dy] of candidates){
+      const b=box(g,x+dx,y+dy);
+      if(!fits(b))continue;
+      const distance=routeCaptionGap(b,g.points);
+      if(distance<oldGap-4)ranked.push({dx,dy,distance,move:Math.hypot(dx,dy)});
+     }
+     ranked.sort((a,b)=>a.distance-b.distance||a.move-b.move);
+     found=ranked.some(({dx,dy})=>place(dx,dy));
+    }else{
+     candidates.sort((a,b)=>outside(a)-outside(b)||Math.hypot(...a)-Math.hypot(...b)||Math.abs(a[0])-Math.abs(b[0])||a[1]-b[1]||a[0]-b[0]);
+     found=candidates.some(([ox,oy])=>place(ox,oy));
+    }
+    for(let ring=1;ring<=12&&!found&&!detached;ring++){
      const dx=ring*sx,dy=ring*sy;
      found=[[0,-dy],[0,dy],[-dx,0],[dx,0],[-dx,-dy],[dx,-dy],[-dx,dy],[dx,dy]].some(([ox,oy])=>place(ox,oy));
     }
    }
-   if(!found)remaining++;
+   if(!found&&(!detached||hits(chosen,owner)))remaining++;
   }
   add(chosen);
  }
