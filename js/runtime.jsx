@@ -28,7 +28,7 @@ import {baseLayer,layersOf,placeOnLayer,layerView} from './desktop-layers';
 import {LayerPanel} from './LayerPanel';
 import {connectedShape,connectionSide} from './connected-shape';
 import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,replacementShapes,resizeNode,stepEndpoints} from './process-edit';
-import {schema,clone,key,fail,defaults,validate,carryMovedGroupRoutes,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,clearBoxPosition,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,edgePorts,radialSides,portPoint,contouredStencil,labelMeasure,contentSections,connectionContext,code,svg,stencilPaths,gradientPaint,fillStops,glowStyle,scaleVector,starterPath} from './model';
+import {schema,clone,key,fail,defaults,validate,carryMovedGroupRoutes,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,clearBoxPosition,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,sectionOwner,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,edgePorts,radialSides,portPoint,contouredStencil,labelMeasure,contentSections,connectionContext,code,svg,stencilPaths,gradientPaint,fillStops,glowStyle,scaleVector,starterPath} from './model';
 
 export {validate,parseJSON,code,svg};
 
@@ -2029,12 +2029,31 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  };
  const moveSelectedStep=(id,direction)=>api.ReorderStep(id,direction,store.getRevision());
  const contextRun=fn=>run(()=>{if(!editable||contextMenu.revision!==store.getRevision())fail('Diagram changed; reopen context menu');return fn();});
+ const editGroupContents=id=>{
+  const {doc,layers}=store.snapshot();
+  const index=new Map(doc.nodes.map(node=>[node.id,node]));
+  const owner=sectionOwner(index,[id]);
+  const members=doc.nodes.filter(node=>node.NodeParams.shape!=='group'&&owner(node.id)===id&&layers?.nodes.get(key(node.id))?.editable!==false);
+  if(!members.length)fail('This group has no editable shapes');
+  const ids=new Set(members.map(node=>node.id));
+  const links=doc.edges.filter(edge=>ids.has(edge.source)&&ids.has(edge.target)&&layers?.edges.get(key(edge.id))?.editable!==false);
+  if(members.length===1&&!links.length)return editFoundObject('node',members[0].id);
+  flushSync(()=>{
+   store.select([...ids],links.map(edge=>edge.id));
+   setActive({kind:'selection',key:''});
+   chooseDock('properties');
+  });
+  api._canvas.closest('.de-app')?.querySelector('[aria-label="Selection kind"]')?.focus();
+ };
+ const contextGroup=desktopWorkspace&&d.InteractionParams.selection&&contextMenu?.kind==='node'&&
+  d.nodes.some(node=>node.id===contextMenu.id&&node.NodeParams.shape==='group');
  const contextItems=contextMenu?(contextMenu.kind==='diagram'?[
  {label:'Add '+elementName(shape),action:()=>contextRun(()=>createNode(shape,{x:contextMenu.x,y:contextMenu.y}))},
  {label:'Paste copied nodes',disabled:!api._clipboard,action:()=>contextRun(()=>api.Paste(null,api.flow.screenToFlowPosition({x:contextMenu.x,y:contextMenu.y})))},
  {label:'Insert component here',action:()=>contextRun(()=>chooseComponent(api.flow.screenToFlowPosition({x:contextMenu.x,y:contextMenu.y})))},
  {label:'Fit diagram',action:()=>run(()=>fitContent())}
  ]:[{label:'Edit label',action:()=>contextRun(()=>labelEdit(contextMenu.kind,contextMenu.id))},
+ ...(contextGroup?[{label:'Edit group contents',action:()=>contextRun(()=>editGroupContents(contextMenu.id))}]:[]),
  ...(contextMenu.kind==='node'?[...(canConnectShape?[{label:'Add named connected shape',action:()=>contextRun(addNamedConnectedShape)}]:[]),
  {label:'Copy selection',action:()=>contextRun(copySelection)},{label:'Duplicate selection',action:()=>contextRun(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'))}]:[]),
  ...(contextMenu.kind==='edge'?[{label:contextMenu.keyboard?'Add waypoint':'Add waypoint here',action:()=>contextRun(()=>{
