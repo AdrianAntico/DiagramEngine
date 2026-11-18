@@ -1,0 +1,132 @@
+{
+  "baseline": "731992d0f4aef8beddad8f147f791ce678d80a15",
+  "candidateWriterGitBlobs": {
+    "R/pptx.R": "d114ed95c6ca4e242ff43d1119c29e79362a5328",
+    "python/diagramengine/pptx.py": "c2bfc8f366ba5987115f0cbf70904f024a1b6912",
+    "python/diagramengine/slides.py": "377839a0f82c4bf0e49b4cf2d5c6191184513c03"
+  },
+  "sourceVerification": {
+    "exactWheelAndInstalledPythonWriters": true,
+    "installedRSourceBodiesAndFormals": 7
+  },
+  "office": [
+    {
+      "source": "before.pptx",
+      "officeVersion": "16.0",
+      "visibleWindows": 0,
+      "connectionSiteCount": 4,
+      "connectionSites": {
+        "DE edge s:control": [
+          4,
+          2
+        ],
+        "DE edge s:status": [
+          4,
+          2
+        ]
+      },
+      "beforeEditing": {
+        "sourceY": [
+          70,
+          190
+        ],
+        "paintedY": [
+          70,
+          190
+        ]
+      },
+      "afterReopen": {
+        "sourceY": [
+          81,
+          211
+        ],
+        "paintedY": [
+          143,
+          146.5
+        ]
+      },
+      "nativeAttachmentAndOriginalArchiveSurvive": true
+    },
+    {
+      "source": "python-ports.pptx",
+      "officeVersion": "16.0",
+      "visibleWindows": 0,
+      "connectionSiteCount": 7,
+      "connectionSites": {
+        "DE edge s:control": [
+          5,
+          2
+        ],
+        "DE edge s:status": [
+          6,
+          2
+        ]
+      },
+      "beforeEditing": {
+        "sourceY": [
+          70,
+          190
+        ],
+        "paintedY": [
+          70,
+          190
+        ]
+      },
+      "afterReopen": {
+        "sourceY": [
+          81,
+          211
+        ],
+        "paintedY": [
+          81,
+          210
+        ]
+      },
+      "nativeAttachmentAndOriginalArchiveSurvive": true
+    },
+    {
+      "source": "r-ports.pptx",
+      "officeVersion": "16.0",
+      "visibleWindows": 0,
+      "connectionSiteCount": 7,
+      "connectionSites": {
+        "DE edge s:control": [
+          5,
+          2
+        ],
+        "DE edge s:status": [
+          6,
+          2
+        ]
+      },
+      "beforeEditing": {
+        "sourceY": [
+          70,
+          190
+        ],
+        "paintedY": [
+          70,
+          190
+        ]
+      },
+      "afterReopen": {
+        "sourceY": [
+          81,
+          211
+        ],
+        "paintedY": [
+          81,
+          210
+        ]
+      },
+      "nativeAttachmentAndOriginalArchiveSurvive": true
+    }
+  ],
+  "identicalReopenedOfficeRasterFromRAndPython": true,
+  "hashes": {
+    "before.pptx": "d54190ef80004d38c2763cb49467a2cb866a9775d6314dc55d29f2c268ada48a",
+    "after.pptx": "cc93775089056e89b37f12cbe4a7a48122123b24a044bd441ea3f97b3d798fdb",
+    "before-edit-reopen.png": "9e3b859bf36b5114219d68a3ce66cb21c53f947508ac6fee4dce414d421f6794",
+    "after-edit-reopen.png": "a08c8d1bb79282084ccbfed080a52ae20ffb726587154982c933afce9c876429"
+  }
+}

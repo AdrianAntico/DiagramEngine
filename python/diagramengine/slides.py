@@ -166,7 +166,7 @@ def _not_represented(document, options, mapping):
         'editor chrome',
         'tooltips and port glyphs',
         'SlideExportParams.values (ignored; DiagramEngine has no chart or table values)',
-        'custom port offsets (native connection sites use the declared side)',
+        'off-center ports on preset shapes other than rectangles may use midpoint sites',
     ]
     if options.caption:
         items.append('caption (diagrams have no caption separate from the title)')
@@ -434,7 +434,7 @@ def _payload_xml(document, mapping, scale, frame, contract='slides/1'):
         'document': document,
         'objects': mapping,
         'units': 'diagram pixels at 96dpi; 9525 EMU/pixel',
-        'limitations': 'PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; waypoints in representable orthogonal routes use editable presets; other pins stay in the companion; custom ports use nearest native side',
+        'limitations': 'PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; waypoints in representable orthogonal routes use editable presets; other pins stay in the companion; non-rectangle port offsets may use native midpoint sites',
         'contract': contract,
         'scale': scale,
         'frame': frame,

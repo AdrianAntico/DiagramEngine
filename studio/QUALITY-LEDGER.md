@@ -27,3 +27,5 @@ Editable PowerPoint now applies centered contain and cover to inline PNG/JPEG no
 Prioritize generalized composition improvements for tightly packed return paths and additional native Office route cases. Preserve ordinary search behavior, authored geometry and project history.
 
 The group-scoped Find workflow was exercised in packaged Studio on the nested publication fixture. Keyboard navigation entered two group levels, excluded outside nodes and boundary connections, moved to the parent and back, then edited two shapes and a connector. The original geometry and supplied values matched through Undo/Redo, fresh-process project reopening and SVG export. Replay `studio/verify-find-edit.cjs PORTABLE EVIDENCE tests/fixtures/publication-nested.json candidate` with `DIAGRAMENGINE_FIND_NESTED=1`.
+
+Rectangles with named off-center ports now carry separate native connection sites into editable PowerPoint. After a native resize, reconnect and fresh reopen, the two tested outputs retained their authored positions within one pixel in both R and Python. [Editable decks and reproduction](../docs/qualification/native-rectangle-ports/README.md)
