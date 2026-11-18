@@ -147,3 +147,12 @@ Integrated qualification found a material regression after corridor-aware separa
 A first source-only threshold assumed Node's approximate font metrics matched the installed browser and failed at 10.36 px. That exact test version is retained. Source tests now protect native isolation and route clearance, while the packaged test checks actual preview typography. The native fixture is maintained in [tests/fixtures/publication-nested.json](../../tests/fixtures/publication-nested.json); no prepared observations were replaced. Tests additionally preserve caller spacing, snap and grid settings while authorizing only algorithm, direction and group-fit layout changes.
 
 The reference-reconstruction showcase requested by the owner is tracked separately. Studio imported the user-supplied architecture image, prepared a guarded handoff, adopted the maintained 1,075-object/38-connection native example and saved the complete comparison project. The hidden screenshot channel timed out. The screenshot remains pending while desktop interaction is deferred; no mockup or automatic image-conversion claim is substituted.
+
+
+## Quiet implicit connection anchors
+
+The actual reference reconstruction exposed control clutter across a dense editable scene: default anchors painted over many unselected equipment faces. Implicit anchors now reveal on hover, selection, keyboard focus or active connection dragging. Authored named ports keep their existing visibility. Only opacity changes; boxes remain measurable and no port, node, connection or persisted field is removed.
+
+Installed Python and R pages pass actual Chrome interaction checks using numeric 1 and string "1" as distinct endpoints. A real pointer drag creates a connector with the declared default attachments, and the rendered SVG stroke endpoints remain within the normal arrow/handle margin (about 2.83 screen pixels in the witness). Undo/Redo, native Save/Open, retained React Flow identity, exact source fields, signed zero and binary64 pass. Pixel-space attachment checks do not relax native-value comparisons. Prototype source-built assets and final installed qualification are recorded separately.
+
+This removes incidental editor controls from passive viewing; it does not hide authored port labels or certify every pointer target's size or accessibility. No renderer replacement, model/schema change or public parameter was introduced.

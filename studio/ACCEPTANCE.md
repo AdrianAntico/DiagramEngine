@@ -119,3 +119,8 @@ The appearance toggle is now visible in the top bar and discoverable through Com
 
 
 The trusted Studio bridge now validates a dark/light appearance request and applies Electron's process-local native theme and window background. It does not modify Windows settings or project state. Hidden application tests confirm the native theme becomes dark, invalid values refuse, and the saved project/revision remains unchanged. Native title-bar pixels remain dependent on Windows and were not captured in this background run.
+
+
+### Quiet default anchors
+
+`quiet_ports_fixture.py` prepares an installed-package witness; `quiet_ports_fixture.R` renders the same prepared native input through installed R. `browser_quiet_ports.js` checks passive visibility, authored ports, hover, keyboard focus, selection, actual drag creation, visible routed geometry, typed endpoints, Undo/Redo and Save/Open with a retained instance. Signed zero and supplied binary64 metadata stay exact. Default anchors use opacity rather than removing measurable geometry.

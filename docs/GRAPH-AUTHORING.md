@@ -57,3 +57,6 @@ Caption placement review also names unrelated orthogonal connectors that cross c
 
 
 **Check connector routes** names unrelated orthogonal connection intersections separately from obstacle collisions and shared channels. Focus either named connection to inspect it. Crossings may be intentional and never create an inferred junction. Shared-endpoint relationships, curves and self-loops need visual inspection. Bounded scans report incomplete work. The slide preview also compares crossing-pair counts and warns when a proposal introduces more intersections; review that tradeoff alongside fitted text size before Apply.
+
+
+Default connection anchors appear when their shape is hovered, selected or keyboard-focused, and while a connection is being dragged. Authored named ports remain visible. Quiet default anchors retain their layout boxes and identities, so routed connections and hit testing use the same geometry. Reader mode keeps its existing non-editing presentation.

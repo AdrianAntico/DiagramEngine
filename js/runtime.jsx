@@ -221,8 +221,8 @@ function recordReader(store,collection,index,original){
 
 function nodePorts(node, direction) {
  const [source,target]=defaultSides(direction);
- return [{id:'__target',side:target,offset:0.5,label:'',direction:'input'},
-  {id:'__source',side:source,offset:0.5,label:'',direction:'output'},...node.ports];
+ return [{id:'__target',side:target,offset:0.5,label:'',direction:'input',implicit:true},
+  {id:'__source',side:source,offset:0.5,label:'',direction:'output',implicit:true},...node.ports];
 }
 function portAccessibleText(port){
  return (port.direction==='input'?'Input':port.direction==='output'?'Output':'Bidirectional')+' port '+(port.label||port.id)+(port.value_type?' : '+port.value_type:' (untyped)');
@@ -324,7 +324,7 @@ const DiagramNode=memo(({id,data,selected})=>{const n=useSyncExternalStore(data.
  {sections.length?<div className="de-node-compartments">{sections.map((v,i)=><div key={v.role} data-content-role={v.role} role={v.role!=='header'&&data.editable?'button':undefined} tabIndex={v.role!=='header'&&data.editable?0:undefined} aria-label={v.role!=='header'&&data.editable?'Edit '+v.role+' for '+n.label:undefined} title={v.role!=='header'&&data.editable?'Double-click or press Enter to edit this compartment':undefined} onDoubleClick={event=>{if(v.role!=='header'&&data.editable){event.stopPropagation();data.contentEdit(n.id,v.role);}}} onKeyDown={event=>{if(v.role!=='header'&&data.editable&&['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();data.contentEdit(n.id,v.role);}}} className={'de-content-'+v.role} style={{height:v.height,borderTop:i?s.border_width+'px '+s.border_style+' '+(s.border_color||t.accent):undefined,fontWeight:v.role==='header'?s.font_weight:400}}>{v.lines.join('\n')}</div>)}</div>:<div className={"de-node-label"+(image&&n.label?" de-image-label":"")} style={external?{position:'absolute',left:external.x,top:external.y,width:external.width,maxWidth:'none',maxHeight:'none',padding:0,overflow:'visible'}:bpmnTask?{padding:'4px 6px'}:image&&n.label?{backgroundColor:s.fill||t.node}:s.label_angle&&g.shape!=='group'?{transform:`rotate(${s.label_angle}deg)`}:undefined}>{n.label}</div>}{g.shape==='note'&&<span className="de-note-fold"/>}
 
  {data.radial&&radialHandles.map(p=><Handle key={p.id} type="source" id={p.id} position={sides[p.side]} aria-hidden="true" isConnectable={false} style={radialHandleStyle(g,p)}/>)}
- {ports.map(p=><React.Fragment key={p.id}><Handle type={p.direction==='input'?'target':'source'} id={'p-'+p.id} position={sides[p.side]} title={(p.label||p.id)+(p.value_type?' : '+p.value_type:' (untyped)')+(p.max_connections!==null&&p.max_connections!==undefined?' / max '+p.max_connections+' connections':'')} isConnectable={data.editable&&data.connectable&&p.max_connections!==0} style={{...handlePosition(g,p),background:t.accent,visibility:data.reader?'hidden':undefined}}/>
+ {ports.map(p=><React.Fragment key={p.id}><Handle type={p.direction==='input'?'target':'source'} id={'p-'+p.id} data-de-implicit-port={p.implicit?'':undefined} position={sides[p.side]} title={(p.label||p.id)+(p.value_type?' : '+p.value_type:' (untyped)')+(p.max_connections!==null&&p.max_connections!==undefined?' / max '+p.max_connections+' connections':'')} isConnectable={data.editable&&data.connectable&&p.max_connections!==0} style={{...handlePosition(g,p),background:t.accent,visibility:data.reader?'hidden':undefined}}/>
   {p.label&&p.label.length<=Math.min(16,Math.floor(g.width/8))&&
    <span className={'de-port-label de-port-'+p.side} style={p.side==='left'||p.side==='right'?{top:p.offset*100+'%'}:{left:p.offset*100+'%'}}>{p.label}</span>}
  </React.Fragment>)}

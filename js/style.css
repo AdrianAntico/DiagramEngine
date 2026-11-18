@@ -121,3 +121,8 @@
 .de-document-toolbar button:disabled{opacity:.5}
 .de-document-toolbar [role=status]{flex-basis:100%;color:#813417}
 .de-document-toolbar [role=status]:empty{display:none}
+
+/* Quiet default anchors retain their boxes so routes and drag targets stay exact. */
+.de-app .react-flow__node [data-de-implicit-port]{opacity:0}
+.de-app .react-flow__node:is(:hover,:focus-within,.selected) [data-de-implicit-port],
+.de-app .react-flow:has(.react-flow__handle.connectingfrom) [data-de-implicit-port]{opacity:1}
