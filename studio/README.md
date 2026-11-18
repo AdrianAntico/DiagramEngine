@@ -49,6 +49,10 @@ and wire a new shape with one undoable edit. Use [Preview slide layout](SLIDE-LA
 
 Choose **Compare**, add reference images or inert source files, and describe what to preserve. **Prepare agent handoff** writes a local folder with the references, diagram, and guarded request. Use **Adopt result** to open a returned native diagram and optionally attach its R or Python source. Existing unsaved work is preserved when validation or replay fails.
 
+![Supplied image and actual editable native reconstruction](../docs/images/chatgpt-to-native-80.png)
+
+This controlled Chrome comparison uses the [maintained Enterprise AI example](../examples/enterprise-ai-platform.py): 1,075 native objects and 38 connections. An actual label edit and Undo preserve all native fields except the intentional viewport adjustment. Studio's reference import, guarded handoff, adoption and project save were checked separately. This is agent-assisted authoring, not automatic image inference; the displayed KPI values are illustrative.
+
 ## Build the portable folder
 
 From the repository root on Windows with Node.js and npm available:

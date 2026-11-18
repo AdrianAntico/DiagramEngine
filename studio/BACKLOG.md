@@ -31,7 +31,7 @@ The four-frame preview and explicit group-content reflow are published with prot
 
 ## Reference reconstruction showcase
 
-Add an authentic Compare-mode screenshot showing the user-supplied ChatGPT architecture image beside its native editable reconstruction. Use the maintained enterprise example and actual Studio handoff/adoption, and distinguish agent-assisted reconstruction from automatic image conversion. The controlled project has been saved with 1,075 native objects and 38 connections. Hidden capture timed out; the screenshot remains deferred while the owner is using the workstation. Continue background engineering without visible launches or desktop control. Preserve the controlled project and image hashes in the external evidence packet.
+The README now shows an authentic headless browser comparison of the supplied ChatGPT architecture and its native reconstruction. The maintained 1,075-object/38-connection example passes actual label editing, Undo and native-value preservation; Studio handoff/adoption and saved project were checked separately. A native Electron Compare screenshot remains deferred after the hidden capture timeout. Continue background engineering without visible launches or desktop control; do not imply automatic image inference.
 
 
 Night mode is visible in the top bar, covers CodeMirror and authoring controls, and persists independently of diagram/project state. Background verification covers clean revisions, fresh-process preference and narrow layouts. Continue core diagram quality; do not launch or control visible apps while the owner is watching television.

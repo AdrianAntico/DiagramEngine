@@ -54,5 +54,24 @@
     "sourceCommit": "04c016798807a1683ca23730a4e4556176632450",
     "capture": "Microsoft PowerPoint",
     "fixture": "scientific-80.py"
+  },
+  {
+    "path": "docs/images/chatgpt-to-native-80.png",
+    "sha256": "05cee7c1ab22c575c4c78ac1da56e28322aa16ab45a01f77f2a2389bd4225bc8",
+    "sourceCommit": "1e6b540d413659bfdf7a2927d3b8e4d8bf406492",
+    "capture": "Headless Chrome; controlled reference/public native authoring comparison, not Electron",
+    "fixture": "examples/enterprise-ai-platform.py",
+    "source": {
+      "packageVersion": "8.0.0",
+      "referenceSha256": "99018ad889c127815f4acbbd7ec1c0cdd1b1e520b90c481ea7be73ba8197c4e4",
+      "nativeSha256": "c75b57dc06adcafecaea73eb0240ead5a1d1ac526ca70250be08ea6bdba566ac",
+      "nodes": 1075,
+      "edges": 38,
+      "assets": {
+        "runtime.js": "0c6f8bbf69aaf93958d73cf997fc55ec7fe06cf1378dde1efa40ccfb2e9e878d",
+        "style.css": "cfef6f66ce92805fada98cfa5bccc23236b4b86308cc543c732786fd93c79131"
+      }
+    },
+    "styleComparison": "Installed stylesheet differs from canonical only by CRLF/LF; runtime exact. See external QUIET-PORTS-BINDINGS.json."
   }
 ]

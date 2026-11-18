@@ -20,9 +20,18 @@ Studio can publish grouped diagrams as an editable PowerPoint overview, group de
 
 Import an image or supporting document, write down what the reconstruction should preserve, and prepare a handoff for your coding agent. Adopt the returned native diagram and optional source, edit it, save the Studio project, then export R, Python, or editable PowerPoint. The handoff includes a receipt so Studio can detect when the project changed before adoption.
 
+![Supplied ChatGPT architecture image beside its editable native DiagramEngine reconstruction](docs/images/chatgpt-to-native-80.png)
+
+The left image is the supplied visual target; the right is the real installed DiagramEngine authoring canvas in a controlled headless Chrome comparison. The maintained [Python reconstruction](examples/enterprise-ai-platform.py) produces [1,075 editable objects and 38 attached connections](examples/enterprise-ai-platform.json). An actual label edit and Undo were verified in this canvas. The reference's KPI values are illustrative. This is an **agent-assisted reconstruction**, not automatic image recognition or a one-click image converter.
+
+<details>
+<summary>Smaller reconstruction with installed R/Python rebuild verification</summary>
+
 ![Editable event-ingestion reconstruction in the DiagramEngine reader](docs/images/studio-reconstructed-architecture.png)
 
 This controlled reconstruction uses native nodes, a group, and attached connectors. The diagram shown was edited and rebuilt from installed R and Python. See the [Studio reconstruction workflow](studio/README.md#reconstruct-from-a-reference) for the steps and the [acceptance matrix](studio/ACCEPTANCE.md) for the scope of verification.
+
+</details>
 
 ### Embed the diagram editor
 
