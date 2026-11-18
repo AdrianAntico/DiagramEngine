@@ -30,12 +30,12 @@ The initial source and evidence audit is anchored at `c97191b623f2df34a399ab084e
 Reconstruct a visual reference as native, editable shapes and connections.
 
 - **Workflow** Import a reference in Compare, prepare a local agent request, adopt native JSON, review uncertain objects, then edit and publish.
-- **Evidence** Reference-based agent handoff and guarded adoption work. The Enterprise AI witness has 1,075 editable objects and 38 connections. Faithful and redesign briefs give the agent different objectives. The packaged Studio check selected Professional Redesign, adopted the native candidate, focused the noted node, and saved and reopened it with all native objects preserved. Resolve removed only the review note and Undo restored the exact native records in the same packaged workflow.
+- **Evidence** Reference-based agent handoff and guarded adoption work. The Enterprise AI witness has 1,075 editable objects and 38 connections. Faithful and redesign briefs give the agent different objectives. The packaged Studio check selected Professional Redesign, adopted the native candidate, focused the noted node, and saved and reopened it with all native objects preserved. Resolve removed only the review note and Undo restored the exact native records in the same packaged workflow. A 104-note packaged check used keyboard paging to select a connection after 103 node notes, resolved its note, and restored the original connection through Undo.
 - **Missing** Automatic visual inference, difficult-photo and sketch coverage, and a reviewed multi-reference reconstruction corpus.
 - **Dependencies** Native diagram model, Studio project receipts, and an optional external reconstruction agent.
 - **Acceptance** Reproduce several unseen images in both modes, preserve confirmed topology, expose unresolved interpretations, and verify native editing, reconstruction, reopening and publication.
 - **Next** Qualify node and connection review on fresh screenshots, whiteboard photographs, and sketches in both reconstruction modes.
-- **Verified source** `9a18b3aaf97b386e519629d8cebb1479cbcfdc84`
+- **Verified source** `96e3555bcf570c84a7b2fcba06ae50a694d953b4`
 - **Tests and demonstrations** [verify-reference-workspace.cjs](../../studio/verify-reference-workspace.cjs) · [enterprise-ai-platform.py](../../examples/enterprise-ai-platform.py) · [ACCEPTANCE.md](../../studio/ACCEPTANCE.md)
 
 ## K02 · Natural-language authoring
