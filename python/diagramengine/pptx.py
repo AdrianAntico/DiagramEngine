@@ -379,10 +379,17 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
             detours[_key(e['id'])]=(abs(coordinate-a[0]),(coordinate,(a[1]+b[1])/2))
     extra=route_bounds+[v[1] for v in detours.values()]
 
-    minx=min([0]+[xy[0] for xy in world.values()]+[c[0] for c in captions.values()]+[v[0] for v in extra])-30
-    miny=min([0]+[xy[1] for xy in world.values()]+[c[1] for c in captions.values()]+[v[1] for v in extra])-30
-    w=max([300]+[world[k][0]+n['NodeParams']['width'] for k,n in nodes.items()]+[c[0]+c[2] for c in captions.values()]+[v[0] for v in extra])-minx+30
-    h=max([180]+[world[k][1]+n['NodeParams']['height'] for k,n in nodes.items()]+[c[1]+c[3] for c in captions.values()]+[v[1] for v in extra])-miny+30
+    # World translation does not enlarge a publication. Keep the native world
+    # coordinates in the companion and normalize only the slide placement.
+    lefts=[xy[0] for xy in world.values()]+[c[0] for c in captions.values()]+[v[0] for v in extra]
+    tops=[xy[1] for xy in world.values()]+[c[1] for c in captions.values()]+[v[1] for v in extra]
+    rights=[world[k][0]+n['NodeParams']['width'] for k,n in nodes.items()]+[c[0]+c[2] for c in captions.values()]+[v[0] for v in extra]
+    bottoms=[world[k][1]+n['NodeParams']['height'] for k,n in nodes.items()]+[c[1]+c[3] for c in captions.values()]+[v[1] for v in extra]
+    minx=min(lefts,default=0)-30
+    miny=min(tops,default=0)-30
+    # One inch is the minimum size accepted by native PowerPoint slide APIs.
+    w=max(96,max(rights,default=300)-minx+30)
+    h=max(96,max(bottoms,default=180)-miny+30)
     span=max(w,h) if scale==1 else max(w,h)*scale
     if enforce_limit and span>5376:raise ValueError('DIAGRAMENGINE: PowerPoint canvas exceeds 56 inches including captions; reduce manual coordinates/dimensions or caption offsets')
     if stop_before_shapes:

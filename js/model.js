@@ -1196,17 +1196,38 @@ export function strokeDefinition(id,first,last,x1,y1,x2,y2){
  if(x1===x2&&y1===y2)x2+=1;
  return `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><stop offset="0" stop-color="${first}"/><stop offset="1" stop-color="${last}"/></linearGradient>`;
 }
-export function svg(d,includeMetadata=true){validate(d);const routing=d.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(d):null;const scope='de-svg-'+crypto.randomUUID(),world=positions(d),nodeIndex=new Map(d.nodes.map((n,i)=>[key(n.id),{n,i}])),edgeIndex=new Map(d.edges.map((e,i)=>[key(e.id),i])),t=theme(d),xs=d.nodes.map(n=>world.get(key(n.id)).x),ys=d.nodes.map(n=>world.get(key(n.id)).y),initialMinX=Math.min(0,...xs)-40,initialMinY=Math.min(0,...ys)-40,initialMaxX=Math.max(400,...d.nodes.map(n=>world.get(key(n.id)).x+n.NodeParams.width))+130,initialMaxY=Math.max(300,...d.nodes.map(n=>world.get(key(n.id)).y+n.NodeParams.height))+40;
+const svgEffectMargin=s=>Math.max(40,(s.border_width??s.width??0)/2+4,
+ (s.shadow_color?Math.max(Math.abs(s.shadow_x),Math.abs(s.shadow_y))+2*s.shadow_radius:0)+
+ (s.halo_color?2*s.halo_radius:0)+(s.glow_color?2*s.glow_radius:0));
+export function svg(d,includeMetadata=true){validate(d);const routing=d.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(d):null;const scope='de-svg-'+crypto.randomUUID(),world=positions(d),nodeIndex=new Map(d.nodes.map((n,i)=>[key(n.id),{n,i}])),edgeIndex=new Map(d.edges.map((e,i)=>[key(e.id),i])),t=theme(d),xs=d.nodes.map(n=>world.get(key(n.id)).x),ys=d.nodes.map(n=>world.get(key(n.id)).y),initialMinX=(xs.length?Math.min(...xs):0)-40,initialMinY=(ys.length?Math.min(...ys):0)-40,initialMaxX=(xs.length?Math.max(...d.nodes.map(n=>world.get(key(n.id)).x+n.NodeParams.width)):400)+40,initialMaxY=(ys.length?Math.max(...d.nodes.map(n=>world.get(key(n.id)).y+n.NodeParams.height)):300)+40;
  let minX=initialMinX,minY=initialMinY,maxX=initialMaxX,maxY=initialMaxY;
  const objects=[...d.edges.map(edge=>({edge,z:edge.EdgeParams.z_index})),...d.nodes.map(node=>({node,z:node.NodeParams.z_index+(node.NodeParams.shape==='group'?-100:0)}))].sort((a,b)=>a.z-b.z),defs=['<filter id="'+scope+'-shadow" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-opacity="0.08"/></filter>'],body=[];
  for(const item of objects){if(item.edge){const e=item.edge,p=e.EdgeParams,s=e.EdgeStyleParams,from=nodeIndex.get(key(e.source)).n,to=nodeIndex.get(key(e.target)).n,[a,b]=edgePorts(e,from,world.get(key(from.id)),to,world.get(key(to.id)),d.LayoutParams),[path,x,y,route]=edgePath(e,a,b,same(from.id,to.id),routing),color=s.color||t.accent,marker=scope+'-arrow-'+edgeIndex.get(key(e.id)),font=s.font_family||t.font,stroke=marker+'-stroke';
  if(s.stroke_end)defs.push(strokeDefinition(stroke,color,s.stroke_end,a.x,a.y,b.x,b.y));
- for(const point of route?.points||[]){minX=Math.min(minX,point.x-40);minY=Math.min(minY,point.y-40);maxX=Math.max(maxX,point.x+40);maxY=Math.max(maxY,point.y+40);}
+ // Engine paths use absolute M/L/Q/C coordinates. Their control-point hull
+ // also bounds curves and self-loops, which have no orthogonal route record.
+ const coordinates=route?.points?null:(path.match(/[-+]?(?:\d*\.?\d+)(?:[eE][-+]?\d+)?/g)||[]).map(Number);
+ const footprint=route?.points??Array.from({length:coordinates.length/2},(_,i)=>({x:coordinates[i*2],y:coordinates[i*2+1]}));
+ const margin=Math.max(svgEffectMargin(s),p.arrow_size+4);
+ for(const point of footprint){minX=Math.min(minX,point.x-margin);minY=Math.min(minY,point.y-margin);maxX=Math.max(maxX,point.x+margin);maxY=Math.max(maxY,point.y+margin);}
  defs.push(`<marker id="${marker}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="${p.arrow_size}" markerHeight="${p.arrow_size}" orient="auto-start-reverse">${p.arrowhead==='circle'?`<circle cx="5" cy="5" r="4" fill="${color}"/>`:`<path d="M 0 0 L 10 5 L 0 10${p.arrowhead==='arrow'?'':' Z'}" fill="${p.arrowhead==='arrow'?'none':color}" stroke="${color}"/>`}</marker>`);
  body.push(`<path ${glowStyle(s)?`style="filter:${glowStyle(s)}"`:''} data-edge-id="${escape(JSON.stringify(e.id))}" d="${path}" fill="none" stroke="${s.stroke_end?`url(#${stroke})`:color}" stroke-width="${s.width}" opacity="${s.opacity}" stroke-dasharray="${s.dash==='dashed'?'7 5':s.dash==='dotted'?'2 4':''}" ${p.direction!=='undirected'&&p.arrowhead!=='none'?`marker-end="url(#${marker})"`:''} ${p.direction==='bidirectional'&&p.arrowhead!=='none'?`marker-start="url(#${marker})"`:''}/>`);
  if(e.label){const lx=x+p.label_offset_x,ly=y+p.label_offset_y;const lines=wrapped(e.label,220,s.font_size,font,400),w=Math.min(240,Math.max(...lines.map(line=>{const c=document.createElement('canvas').getContext('2d');c.font=`${s.font_size}px ${font}`;return c.measureText(line).width;}))+14),h=lines.length*s.font_size*1.4+6;minX=Math.min(minX,lx-w/2-40);minY=Math.min(minY,ly-h/2-40);maxX=Math.max(maxX,lx+w/2+40);maxY=Math.max(maxY,ly+h/2+40);body.push(`<g opacity="${s.opacity}"><rect x="${lx-w/2}" y="${ly-h/2}" width="${w}" height="${h}" rx="5" fill="${t.node}" stroke="${t.grid}"/><text text-anchor="middle" font-size="${s.font_size}" fill="${color}" font-family="${escape(font)}">${lines.map((line,i)=>`<tspan x="${lx}" y="${ly-h/2+3+s.font_size+i*s.font_size*1.4}">${escape(line)}</tspan>`).join('')}</text></g>`);}
  }else{const n=item.node,g=n.NodeParams,s=n.NodeContentParams.kind==='bpmn-end'?{...n.NodeStyleParams,border_width:n.NodeStyleParams.border_width*3}:n.NodeStyleParams,p=world.get(key(n.id)),isGroup=g.shape==='group',font=s.font_family||t.font,size=s.font_size,paint=scope+'-paint-'+nodeIndex.get(key(n.id)).i,glow=glowStyle(s),gradient=gradientPaint(s),attrs=`fill="${gradient?`url(#${paint})`:s.fill||t.node}" fill-opacity="${gradient?1:s.fill_opacity}" stroke="${s.stroke_end?`url(#${paint}-stroke)`:s.border_color||t.accent}" stroke-width="${s.border_width}" stroke-dasharray="${s.border_style==='dashed'?'7 5':s.border_style==='dotted'?'2 4':''}"${isGroup?' opacity="0.55"':''}${glow?` style="filter:${glow}"`:s.shadow?` filter="url(#${scope}-shadow)"`:''}`;
  if(gradient){const {tag,attrs}=gradient;defs.push(`<${tag} id="${paint}" ${Object.entries(attrs).map(([k,v])=>k+'="'+v+'"').join(' ')}>${fillStops(s,t.node).map(([offset,color,alpha])=>`<stop offset="${offset}" stop-color="${color}" stop-opacity="${alpha}"/>`).join('')}</${tag}>`);}
+ const margin=svgEffectMargin(s);
+ minX=Math.min(minX,p.x-margin);minY=Math.min(minY,p.y-margin);
+ maxX=Math.max(maxX,p.x+g.width+margin);maxY=Math.max(maxY,p.y+g.height+margin);
+ if(n.ports.some(port=>port.label)){
+  const measure=document.createElement('canvas').getContext('2d');measure.font=`9px ${font}`;
+  for(const q of n.ports){
+   if(!q.label)continue;
+   const a=port(n,p,q.id,'source'),width=measure.measureText(q.label).width;
+   const left=q.side==='right'?a.x-7-width:a.x+7;
+   minX=Math.min(minX,left-40);maxX=Math.max(maxX,left+width+40);
+   minY=Math.min(minY,a.y-54);maxY=Math.max(maxY,a.y+40);
+  }
+ }
  const stencil=stencilPaths(g,s.border_width/2),clipId=paint+'-clip';
  defs.push(surfaceDefinitions(s,g,paint,t));
  if(g.clip_path)defs.push(`<clipPath id="${clipId}"><path d="${scaleVector(g.clip_path,g.width,g.height)}"/></clipPath>`);

@@ -20,6 +20,37 @@ The maintained whitespace-sensitive caption fixture passed actual Python renderi
 
 Installed baseline checks passed 27 Python native tests, 31 R assertions, 17 Studio tests and three connected-authoring tests. Focused source cases verify typed numeric/string identities, work bounds, source isolation, signed zero and idempotence. Installed R/Python reconstruction also passed for edited diagrams. Dependencies were reused on Windows/R 4.5.2; this is not fresh-machine qualification.
 
+## Translation-independent native publications
+
+SVG and both native PowerPoint writers previously included world coordinate zero in their canvas bounds. Moving an identical diagram across the canvas produced unnecessary empty space; PowerPoint could refuse an ordinary translated diagram as exceeding 56 inches. The correction changes framing, not native coordinates, routes, identities, scientific values or editor state.
+
+SVG includes actual node extents, conservative curve/control-point and self-loop bounds, port-label measurements and effect margins. These bounds protect strokes, arrowheads and lighting; they are not a mathematically minimum crop. R and Python PowerPoint use occupied extents with a one-inch native slide minimum. Genuinely excessive extents still refuse.
+
+| SVG witness | Baseline canvas | Corrected canvas |
+| --- | --- | --- |
+| Base diagram | 1150 by 1041.4 | 776 by 851.4 |
+| Same diagram translated by +10000, -4000 | 11150 by 4096 | 776 by 851.4 |
+| Port-label witness | One label outside the viewBox | Full label inside the viewBox |
+
+Actual installed Python/R browser exports preserve exact embedded source and caller state. All six current witnesses have measured paths and nonempty text inside the viewBox. Floating subtraction changes the translated frame height by about 1e-13 diagram units; the presentation-frame check allows 1e-8 units. Native scientific values require exact comparisons, including signed zero, with no such tolerance.
+
+<details>
+<summary>Actual SVG framing before and after at the same publication dimensions</summary>
+
+![Baseline shifted diagram with unnecessary origin space](../images/core-quality/svg-offset-before.png)
+
+![Corrected shifted diagram with curves, authored trace and effects](../images/core-quality/svg-offset-after.png)
+
+Unmodified Chrome captures of actual native SVG exports in the same 1080 by 608 frame. Deliberately strong effects and existing caption positions are retained. This is a framing regression witness, not a polished flagship or a collision-free layout claim.
+
+</details>
+
+Five installed Python origin tests pass; four valid cases failed against the parent writer and its genuine-extent refusal already passed. Three existing slide connector geometry/parity cases also pass. Installed R exports at positive and negative offsets retain the same dimensions and exact native companions. Translated nested Python diagrams have byte-identical slide graphics XML. Structural checks verify unique object IDs and both attachments of every connector. The smallest supported node dimensions also produce an accepted one-inch slide.
+
+PowerPoint 16.0 edited the translated grouped Python and R decks through hidden COM sessions. Text/formatting changes, group movement, a different connector target and Office rerouting survived SaveAs and a separate application process. Connector shapes/sites and archival payloads remained exact. This proves native application editability, not unassisted human UI usability or reconstruction of arbitrary Office edits into archived source.
+
+The Office verifier initially assumed the newer slides object-name prefix. It now also uses native Export's object mapping to identify actual non-container nodes. Product objects were not renamed to satisfy the verifier. An initial tiny fixture used dimensions below schema minima; it was corrected to the supported 36 by 30 values without relaxing validation. A separate R AddToSlide parity run needed the existing explicit `DIAGRAMENGINE_PYTHON` bridge setting. Ordinary native R Export still requires no Python. Original failure logs remain preserved.
+
 ## Layout comparison and the next improvement
 
 <details>
@@ -34,6 +65,8 @@ Unmodified Chrome captures at the same viewport dimensions, following the normal
 </details>
 
 The same frozen native inputs and their maintained DOT exports were executed through Dagre, ELK and Graphviz. Each Graphviz result retained the declared shape, group and connection counts. Native layouts retained typed identities, relationships and supplied metadata. Twenty-one actual SVG figures were rendered at a 1080 by 608 frame. Default fonts and visual encodings differ across engines; compare these as actual export workflows, not a controlled typography experiment or an overall ranking.
+
+That layout comparison was recorded at the caption checkpoint before the framing correction. Its raw images and engine samples remain source-specific historical evidence.
 
 Seven warm serial CPU samples per case are recorded for each engine. Native layout returns a validated DiagramEngine document, while Graphviz parses DOT and produces Graphviz JSON. Their scopes differ, so the timings do not establish relative user effort or product speed. The bounded [comparison driver](../../tools/compare_professional_layouts.mjs) records the exact runtime version and raw samples.
 

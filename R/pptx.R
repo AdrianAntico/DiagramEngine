@@ -251,10 +251,15 @@
   else if(vertical&&abs(b[1]-a[1])<1){coordinate <- if(b[1]>=a[1])min(vapply(ns,function(n)position(n)[1],numeric(1)))-30 else max(vapply(ns,function(n)position(n)[1]+n$NodeParams$width,numeric(1)))+30;detours[[.de_key(e$id)]] <- abs(coordinate-a[1]);extra[[length(extra)+1L]] <- c(coordinate,(a[2]+b[2])/2)}
  }
 
- minx <- min(c(0,vapply(d$nodes,function(n)position(n)[1],numeric(1)),vapply(captions,function(c)c[1],numeric(1)),vapply(extra,function(v)v[1],numeric(1))))-30
- miny <- min(c(0,vapply(d$nodes,function(n)position(n)[2],numeric(1)),vapply(captions,function(c)c[2],numeric(1)),vapply(extra,function(v)v[2],numeric(1))))-30
- w <- max(c(300,vapply(d$nodes,function(n)position(n)[1]+n$NodeParams$width,numeric(1)),vapply(captions,function(c)c[1]+c[3],numeric(1)),vapply(extra,function(v)v[1],numeric(1))))-minx+30
- h <- max(c(180,vapply(d$nodes,function(n)position(n)[2]+n$NodeParams$height,numeric(1)),vapply(captions,function(c)c[2]+c[4],numeric(1)),vapply(extra,function(v)v[2],numeric(1))))-miny+30
+ # Slide placement follows occupied content, independently of the world origin.
+ lefts <- c(vapply(d$nodes,function(n)position(n)[1],numeric(1)),vapply(captions,function(c)c[1],numeric(1)),vapply(extra,function(v)v[1],numeric(1)))
+ tops <- c(vapply(d$nodes,function(n)position(n)[2],numeric(1)),vapply(captions,function(c)c[2],numeric(1)),vapply(extra,function(v)v[2],numeric(1)))
+ rights <- c(vapply(d$nodes,function(n)position(n)[1]+n$NodeParams$width,numeric(1)),vapply(captions,function(c)c[1]+c[3],numeric(1)),vapply(extra,function(v)v[1],numeric(1)))
+ bottoms <- c(vapply(d$nodes,function(n)position(n)[2]+n$NodeParams$height,numeric(1)),vapply(captions,function(c)c[2]+c[4],numeric(1)),vapply(extra,function(v)v[2],numeric(1)))
+ minx <- (if(length(lefts))min(lefts) else 0)-30
+ miny <- (if(length(tops))min(tops) else 0)-30
+ w <- max(96,(if(length(rights))max(rights) else 300)-minx+30)
+ h <- max(96,(if(length(bottoms))max(bottoms) else 180)-miny+30)
  if(max(w,h)>5376).de_fail('PowerPoint canvas exceeds 56 inches including captions; reduce manual coordinates/dimensions or caption offsets')
  edge <- function(e,origin){
   g <- e$EdgeParams;s <- e$EdgeStyleParams;a <- endpoint(e,'source');b <- endpoint(e,'target');id <- nextid();mapping[[length(mapping)+1L]] <<- list(kind='edge',id=e$id,object=id)

@@ -41,6 +41,20 @@ def payload(path):
         names=[name for name in p.namelist() if name.startswith("customXml/") and name.endswith(".xml")]
         return {name:E.fromstring(p.read(name)).text for name in names if E.fromstring(p.read(name)).tag.endswith("diagramengine")}
 
+def native_node_objects(archives):
+    """Identify real non-container nodes in the native Export object mapping."""
+    result=set()
+    for text in archives.values():
+        value=json.loads(text)
+        document=value.get("document",{})
+        if document.get("format")!="DiagramEngine":
+            continue
+        ids={node["id"] for node in document["nodes"] if node["NodeParams"]["shape"]!="group"}
+        result.update(item["object"] for item in value.get("objects",[])
+                      if item.get("kind")=="node" and isinstance(item.get("object"),int)
+                      and isinstance(item.get("id"),(str,int,float)) and item["id"] in ids)
+    return result
+
 def run(app,source,out,reroute=False):
     out.mkdir()
     original=sha256(source.read_bytes()).hexdigest()
@@ -73,7 +87,10 @@ def run(app,source,out,reroute=False):
         assert connection_sites(indexed(slide))==original_sites
         edge_name=next(iter(pairs))
         edge=items[edge_name]
-        alternate=next(shape for shape in items.values() if ":node:" in shape.Name and shape.Name not in pairs[edge_name])
+        native_ids=native_node_objects(before_payload)
+        alternate=next(shape for shape in items.values() if
+                       (":node:" in shape.Name or (shape.Name.startswith("DE node ") and shape.Id in native_ids))
+                       and shape.Name not in pairs[edge_name])
         # Change the endpoint through the actual native connector API.
         edge.ConnectorFormat.EndDisconnect()
         edge.ConnectorFormat.EndConnect(alternate,1)

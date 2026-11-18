@@ -1,5 +1,7 @@
 # Editable PowerPoint export contract
 
+Publication framing follows occupied content rather than the diagram's distance from coordinate zero. R/Python slide placement is normalized while native companion coordinates stay exact. Small diagrams retain the native one-inch slide minimum, and the 56-inch extent limit remains enforced. [Translation, precision and actual Office evidence](qualification/CORE-QUALITY.md#translation-independent-native-publications).
+
 Studio offers **Overview and group details** when the source has two to eight top-level groups. The derived document contains a projected overview, group detail pages and an exact source appendix. All declared layers must be visible. Its `.diagram.json` companion preserves the entire native document, while `.slides.json` maps the native objects and `.html` provides a reader. The Studio project remains the original diagram. See the [grouped publication workflow](../studio/README.md#publish-grouped-diagrams).
 
 Derived views retain source themes and explicit relationship identities. Their simplified overview and translated detail coordinates are presentation views. The appendix preserves the original coordinates and supplied values. Choose a new basename for the output set. Studio publishes the deck last and refuses existing output paths. Publication spans separate files; a process crash can leave orphan companions.
