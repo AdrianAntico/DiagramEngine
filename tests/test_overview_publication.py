@@ -115,3 +115,34 @@ def test_derived_ids_fit_valid_maximum_source_ids_and_keep_numeric_identity():
         ids.append(builder()(source)["pages"][0]["id"])
     assert ids[0] == ids[1]
     assert ids[0] != ids[2]
+
+
+def test_connected_sections_keep_every_original_relationship(tmp_path):
+    nodes = [Node(i if i != 2 else "1", f"Step {i}",
+                  NodeParams=NodeParams(x=360 * i, y=100 * (i % 2))) for i in range(10)]
+    ids = [node["id"] for node in nodes]
+    edges = [Edge(i, ids[i], ids[i + 1], f"Step link {i}") for i in range(9)]
+    edges.extend([Edge("feedback", ids[-1], 0, "Feedback"), Edge("fast-path", "1", 8, "Fast path")])
+    source = Diagram(nodes, edges, id="connected-publication")
+    book = builder()(source)
+    overview, *sections, original = book["pages"]
+    assert original == source and builder()(source) == book
+    assert 2 <= len(sections) <= 8
+    assert all(3 <= len(page["nodes"]) <= 8 for page in sections)
+    memberships = {node["id"]: i for i, page in enumerate(sections) for node in page["nodes"]}
+    assert set(memberships) == set(ids)
+    boundary = {edge["id"] for edge in source["edges"]
+                if memberships[edge["source"]] != memberships[edge["target"]]}
+    assert len(overview["edges"]) == 1
+    assert overview["edges"][0]["EdgeParams"]["direction"] == "bidirectional"
+    assert set(overview["edges"][0]["metadata"]["source_connections"]) == boundary
+    assert {edge["id"] for page in sections for edge in page["edges"]} == (
+        {edge["id"] for edge in source["edges"]} - boundary
+    )
+    for page in sections:
+        dx = {source["nodes"][ids.index(node["id"])]["NodeParams"]["x"] - node["NodeParams"]["x"]
+              for node in page["nodes"]}
+        assert len(dx) == 1
+    path = tmp_path / "connected.pptx"
+    Export(book, path)
+    assert Open(path.with_suffix(".diagram.json")) == book

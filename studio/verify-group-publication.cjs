@@ -4,7 +4,7 @@ const {mkdtemp,readFile,writeFile,stat}=require('node:fs/promises');
 const {createHash}=require('node:crypto');
 const {pathToFileURL}=require('node:url');
 const {_electron}=require(process.env.DIAGRAMENGINE_PLAYWRIGHT||'playwright');
-const [release,evidence,fixture,workflowCount]=process.argv.slice(2);
+const [release,evidence,fixture,workflowCount,kind="workflow"]=process.argv.slice(2);
 if(!release||!evidence||!fixture)throw Error('Use PORTABLE EVIDENCE tests/fixtures/shared-channels.json');
 (async()=>{
  const folder=await mkdtemp(join(resolve(evidence),'group-publication-'));
@@ -24,7 +24,7 @@ if(!release||!evidence||!fixture)throw Error('Use PORTABLE EVIDENCE tests/fixtur
   const save=()=>page.evaluate(()=>document.querySelector('#diagram').diagramEngine.Save());
   const before=await save(),output=join(folder,'overview.pptx'),blocked=join(folder,'hidden.pptx');
   const pages=(workflowCount?Number(workflowCount):before.nodes.filter(node=>node.NodeParams.parent===null).length)+2;
-  const choiceMessage=workflowCount?'Choose the workflow publication view':'Choose the grouped publication view';
+  const choiceMessage=workflowCount?`Choose the ${kind} publication view`:'Choose the grouped publication view';
   const {stringifyData}=await import(pathToFileURL(resolve(release,'resources/app/dist/project.mjs')).href);
   const nativeSource=stringifyData(await page.evaluate(()=>document.querySelector('#diagram').diagramEngine.Export('json')));
   await app.evaluate(({dialog},paths)=>{

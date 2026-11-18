@@ -34,7 +34,7 @@ python examples/slide-process.py C:/path/to/evidence/source.json --authored-hand
 python examples/overview-detail-publication.py C:/path/to/evidence/source.json C:/path/to/evidence/telemetry
 ```
 
-Use the example on diagrams with two to eight declared top-level groups or two to eight independent ungrouped workflows. It produces JSON, PowerPoint, and an HTML reader. Review the slides at the intended display size before publication.
+Use the example on diagrams with two to eight declared top-level groups, two to eight independent ungrouped workflows, or one connected ungrouped diagram with 9–75 shapes and up to 300 connections. Connected sections are chosen with a deterministic spatial split that favors better fitted size and fewer cut relationships. The overview bundles links between sections and carries the individual source edge IDs in native metadata. The detail pages preserve section-relative positions and authored waypoints. The original appendix contains every connection and all source data. It produces JSON, PowerPoint, and an HTML reader. Review the slides at the intended display size before publication.
 
 ## Complete an ordinary publication workflow
 

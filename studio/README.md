@@ -28,6 +28,8 @@ For a diagram with two to eight declared top-level groups, choose **Export diagr
 
 For an ungrouped diagram with two to eight independent workflows, choose **Overview and workflow details** in the same dialog. Each workflow includes shapes joined by connections in either direction. An isolated shape counts as its own workflow. Detail pages keep authored spacing, connections, and route waypoints together. The overview uses the first shape label in each workflow.
 
+For one connected ungrouped diagram with 9–75 shapes and at most 300 connections, choose **Overview and section details**. The export splits the diagram using authored positions, estimated slide fit, and the number of connections that cross each proposed split. The overview shows the count and direction of connections between sections. The detail pages contain the shapes and internal connections for each section. The original appendix carries the complete graph, including every individual connection that crosses sections. Review the result at your intended display size.
+
 Show every declared layer before this export. Locked visible layers are supported. Keep the `.pptx`, `.diagram.json`, `.slides.json` and `.html` reader together. The native companion is a DiagramEngine document usable through R/Python and the document editor. **Single diagram** keeps the ordinary export available. Choose an unused output basename. Companions publish before the deck; a process crash can leave orphan companions.
 
 ## Arrange the workspace

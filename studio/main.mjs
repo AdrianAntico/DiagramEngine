@@ -204,11 +204,16 @@ async function exportDialog() {
       const section = publicationSection(source);
       let overviewDetails = false;
       if (section) {
-        const grouped = section === "group";
+        const views = {
+          group: ["grouped", "declared top-level group"],
+          workflow: ["workflow", "independent workflow"],
+          section: ["connected", "inferred section"],
+        };
+        const [kind, detail] = views[section];
         const choice = await dialog.showMessageBox(window, {
           type: "question", buttons: ["Cancel export", "Single diagram", `Overview and ${section} details`],
-          defaultId: 1, cancelId: 0, message: grouped ? "Choose the grouped publication view" : "Choose the workflow publication view",
-          detail: `Includes an overview, one page per ${grouped ? "declared top-level group" : "independent workflow"}, and the full original diagram. Every declared layer must be visible. The Studio project stays intact. An HTML reader and native companions accompany the editable PowerPoint.`,
+          defaultId: 1, cancelId: 0, message: `Choose the ${kind} publication view`,
+          detail: `Includes an overview, one page per ${detail}, and the full original diagram. Every declared layer must be visible. The Studio project stays intact. An HTML reader and native companions accompany the editable PowerPoint.`,
         });
         if (choice.response === 0) return false;
         overviewDetails = choice.response === 2;
@@ -250,7 +255,8 @@ function publicationSection({nodes, edges}) {
       }
     }
   }
-  return components >= 2 ? "workflow" : null;
+  if (components >= 2) return "workflow";
+  return nodes.length >= 9 && nodes.length <= 75 && edges.length <= 300 ? "section" : null;
 }
 async function openNativeDiagram(raw) {
   const base = parseData(raw);

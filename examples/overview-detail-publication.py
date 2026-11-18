@@ -1,5 +1,5 @@
 
-"""Publish top-level groups or independent workflows as editable detail pages."""
+"""Publish groups, independent workflows or connected sections as editable detail pages."""
 from pathlib import Path
 import hashlib
 import json
@@ -33,6 +33,71 @@ def independent_workflows(nodes, edges):
     return components
 
 
+def connected_sections(nodes, edges):
+    """Split by authored position, favoring readable frames with fewer cut connections."""
+    geometry = {node["id"]: node["NodeParams"] for node in nodes}
+
+    def framing(ids):
+        boxes = [geometry[identity] for identity in ids]
+        width = max(p["x"] + p["width"] for p in boxes) - min(p["x"] for p in boxes)
+        height = max(p["y"] + p["height"] for p in boxes) - min(p["y"] for p in boxes)
+        return max((width + 80) / 1080, (height + 80) / 608)
+
+    sections = [[node["id"] for node in nodes]]
+    while len(sections) < 8:
+        largest = max(range(len(sections)), key=lambda i: len(sections[i]))
+        members = sections[largest]
+        if len(members) <= 8:
+            break
+        included = set(members)
+        links = [(edge["source"], edge["target"]) for edge in edges
+                 if edge["source"] in included and edge["target"] in included]
+        candidates = []
+        for axis, other in (("x", "y"), ("y", "x")):
+            ordered = sorted(members, key=lambda identity: (geometry[identity][axis], geometry[identity][other]))
+            for cut in range(len(members) // 3, 2 * len(members) // 3 + 1):
+                first, second = ordered[:cut], ordered[cut:]
+                part = set(first)
+                severed = sum((start in part) != (end in part) for start, end in links)
+                a, b = framing(first), framing(second)
+                cost = max(a, b) * (1 + severed / max(1, len(links)))
+                candidates.append(((cost, severed, a + b, abs(len(first) - len(second))), first, second))
+        _, first, second = min(candidates, key=lambda choice: choice[0])
+        sections[largest:largest + 1] = [first, second]
+    return sections
+
+
+def overview_links(edges, owner, positions, summarize):
+    pairs = {}
+    for edge in edges:
+        start, end = owner[edge["source"]], owner[edge["target"]]
+        if start == end:
+            continue
+        direction = edge["EdgeParams"]["direction"]
+        if not summarize:
+            pairs[edge["id"]] = (start, end, [(edge, direction)])
+            continue
+        if positions[start] > positions[end]:
+            start, end = end, start
+            direction = "reverse" if direction == "directed" else direction
+        if (start, end) not in pairs:
+            pairs[start, end] = (start, end, [])
+        pairs[start, end][2].append((edge, direction))
+
+    for start, end, records in pairs.values():
+        representative, direction = records[0]
+        label, metadata = representative["label"], {"source_connection": representative["id"]}
+        if summarize:
+            directions = {flow for _, flow in records} - {"undirected"}
+            direction = ("bidirectional" if "bidirectional" in directions or len(directions) == 2
+                         else next(iter(directions), "undirected"))
+            label = f"{len(records)} {'link' if len(records) == 1 else 'links'}"
+            metadata = {"source_connections": [edge["id"] for edge, _ in records]}
+        if direction == "reverse":
+            start, end, direction = end, start, "directed"
+        yield representative["id"], start, end, direction, label, metadata
+
+
 def overview_detail(source):
     diagram = Open(source)
     if diagram["format"] != "DiagramEngine":
@@ -45,6 +110,8 @@ def overview_detail(source):
     roots = [node for node in nodes if node["NodeParams"]["parent"] is None]
     grouped = all(root["NodeParams"]["shape"] == "group" for root in roots)
     flat = len(roots) == len(nodes) and all(root["NodeParams"]["shape"] != "group" for root in roots)
+    connected = False
+    refusal = "Use two to eight declared top-level groups or independent ungrouped workflows, or a connected ungrouped diagram with 9–75 nodes and up to 300 connections."
     if grouped and 2 <= len(roots) <= 8:
         owner = {}
         for node in nodes:
@@ -55,16 +122,20 @@ def overview_detail(source):
         sections = [(root["id"], root["label"]) for root in roots]
     elif flat:
         components = independent_workflows(nodes, edges)
+        connected = len(components) == 1 and 9 <= len(nodes) <= 75 and len(edges) <= 300
+        if connected:
+            components = connected_sections(nodes, edges)
         if not 2 <= len(components) <= 8:
-            raise ValueError("Use two to eight declared top-level groups or independent ungrouped workflows.")
+            raise ValueError(refusal)
         owner, sections = {}, []
         for i, members in enumerate(components, 1):
             representative = members[0]
             lines = index[representative]["label"].strip().splitlines()
-            sections.append((representative, lines[0][:60] if lines else f"Workflow {i}"))
+            title = lines[0][:60] if lines else f"Workflow {i}"
+            sections.append((representative, f"Section {i} · {title}" if connected else title))
             owner.update((identity, representative) for identity in members)
     else:
-        raise ValueError("Use two to eight declared top-level groups or independent ungrouped workflows.")
+        raise ValueError(refusal)
 
     identity = diagram["id"]
     typed_identity = ["string", identity] if isinstance(identity, str) else ["number", int(identity)]
@@ -83,7 +154,7 @@ def overview_detail(source):
     for i, (section_id, title) in enumerate(sections):
         # Alternating row direction keeps a sequential workflow visually connected.
         row, column = divmod(i, 3)
-        x = 340*(column if row % 2 == 0 else 2-column)
+        x = (400 if connected else 340)*(column if row % 2 == 0 else 2-column)
         positions[section_id] = (x, 175*row)
         display.append(Node(section_id, title,
                             NodeParams=NodeParams(x=x, y=175*row, width=280, height=88, shape="roundrect"),
@@ -91,22 +162,21 @@ def overview_detail(source):
                             ports=ports, metadata={"source_group" if grouped else "source_node": section_id}))
 
     links = []
-    for edge in edges:
-        start, end = owner[edge["source"]], owner[edge["target"]]
-        if start != end:
-            a, b = positions[start], positions[end]
-            if a[1] == b[1]:
-                source, target = ("right", "left") if a[0] < b[0] else ("left", "right")
-                caption_x, caption_y = 0, -68
-            else:
-                source, target = ("bottom", "top") if a[1] < b[1] else ("top", "bottom")
-                caption_x, caption_y = 100, 0
-            links.append(Edge(edge["id"], start, end, edge["label"],
-                              EdgeParams=EdgeParams(routing="orthogonal", direction=edge["EdgeParams"]["direction"],
-                                                    source_port=source, target_port=target,
-                                                    label_offset_x=caption_x, label_offset_y=caption_y),
-                              EdgeStyleParams=EdgeStyleParams(font_size=18, width=2),
-                              metadata={"source_connection": edge["id"]}))
+    for edge_id, start, end, direction, label, metadata in overview_links(edges, owner, positions, connected):
+        a, b = positions[start], positions[end]
+        if a[1] == b[1]:
+            source_port, target_port = ("right", "left") if a[0] < b[0] else ("left", "right")
+            caption_x, caption_y = 0, -68
+        else:
+            source_port, target_port = ("bottom", "top") if a[1] < b[1] else ("top", "bottom")
+            caption_x, caption_y = 100, 0
+        links.append(Edge(edge_id, start, end, label,
+                          EdgeParams=EdgeParams(routing="orthogonal", direction=direction,
+                                                source_port=source_port, target_port=target_port,
+                                                label_offset_x=0 if connected else caption_x,
+                                                label_offset_y=0 if connected else caption_y),
+                          EdgeStyleParams=EdgeStyleParams(font_size=18, width=2),
+                          metadata=metadata))
 
     theme = {"ThemeParams": ThemeParams(**diagram["ThemeParams"])}
     overview = Diagram(display, links, id=view_id("overview"), title="Overview", **theme)

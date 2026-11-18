@@ -237,6 +237,17 @@ Inspect(document, target=None, kind='node')
 
 Without a target, Inspect returns the diagram id, lists of typed node and edge IDs, and the complete native document under document. Use Open to obtain just that document. After a native JSON round trip, R may store an integral numeric value as an integer instead of a double. Typed numeric IDs remain distinct from string IDs. Inspect with a target and kind returns the matching native record.
 
+The native document uses JSON value types across R, Python, and the browser.
+
+| Field | Round-trip contract |
+| --- | --- |
+| Diagram, node, edge, and parent identities | String IDs and safe integral numeric IDs are separate namespaces. Numeric IDs must be within ±9,007,199,254,740,991. Integer and double storage of the same number identifies the same item in R. Numeric `-0` and `0` also identify the same item. |
+| Coordinates, waypoints, offsets, and numeric metadata | Finite binary64 values retain their precision, including signed zero. Native R storage can vary between integer and double for integral values. Use text for exact decimal quantities or exact integers outside the safe range. |
+| Ports | Port names and value-type declarations are strings. Source and target port references remain attached to their owning typed node identities. |
+| Optional values | Use `NULL` in R or `None` in Python for a supported JSON null. Constructor defaults fill omitted fields. Use explicit text for a domain-specific missing-value marker. |
+
+Generated R code may represent an integral JSON number using a double because unadorned R numeric literals are doubles. For bit-level comparisons of numeric quantities, compare their binary64 values after conversion to double. For editable PowerPoint, the native companion is the authoritative diagram. Office slide coordinates and drawing units have their own precision and can change during manual edits.
+
 ## Save
 
 ```python
