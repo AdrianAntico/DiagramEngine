@@ -109,3 +109,10 @@ Nested portrait estimates improve 7.8 ? 14.1 px; pipeline 6.2 ? 17.9 px. The for
 ### Unrelated crossings and rendered compactness
 
 Route review distinguishes unrelated orthogonal intersections from shared channels and shape collisions. `verify-caption-strokes.cjs` verifies the named crossing, keyboard focus, read-only state, targeted caption repair, stale refusal and project history. `tests/route_review.mjs` checks typed IDs, duplicate bend-point deduplication, shared-endpoint exclusions and each work limit. Both packaged drivers assert that every owned window remains hidden. The optional final argument to `verify-publication-frames.cjs` specifies the minimum rendered proposal label size; the maintained nested fixture uses 13 px and currently measures 14.1 px. Node font estimates are not treated as rendered acceptance.
+
+
+### Discoverable night mode
+
+The appearance toggle is now visible in the top bar and discoverable through Commands. Startup resolves its existing local preference before CSS, with an operating-system default for a first launch. CodeMirror uses its native dark-theme compartment and explicit readable token colors; the former light editor override is removed. Inspector, toolbar and dialog surfaces use the workspace preference while artwork and exports retain native styling.
+
+`verify-night-mode.cjs` exercises keyboard toggling, command discovery, unchanged source/native document, clean project/revision preservation, save/open across a fresh process, early initialization, hover colors and a 420 ? 650 viewport without horizontal overflow. Six measured text/surface pairs exceed 4.5:1; this is focused contrast evidence, not comprehensive accessibility certification. Every owned test window stays hidden. Existing Studio tests pass 17/17. Earlier driver assumptions about unscoped option counts and automatic reopening were corrected against actual behavior; original failures remain preserved.

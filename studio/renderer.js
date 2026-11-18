@@ -1,6 +1,6 @@
 import {basicSetup, EditorView} from "codemirror";
 import {Compartment, EditorState} from "@codemirror/state";
-import {StreamLanguage} from "@codemirror/language";
+import {StreamLanguage, defaultHighlightStyle, HighlightStyle, syntaxHighlighting} from "@codemirror/language";
 import {python} from "@codemirror/lang-python";
 import {r} from "@codemirror/legacy-modes/mode/r";
 import {bindWorkspace} from "./workspace-layout.js";
@@ -8,11 +8,26 @@ import {bindCommands} from "./commands.js";
 
 const byId = id => document.getElementById(id);
 const syntax = new Compartment();
+const appearanceStyle = new Compartment();
+let nightMode = document.documentElement.dataset.appearance === "dark";
+const nightColors = {"#404740":"#a7c2d9", "#708":"#d5a8ff", "#219":"#b4baff", "#164":"#96dbb6", "#a11":"#ffbc9d", "#e40":"#ffca8a", "#00f":"#91c9ff", "#30a":"#c4afff", "#085":"#85ddc7", "#167":"#8cd9e4", "#256":"#9fcde3", "#00c":"#a8c5ff", "#940":"#e4cd92", "#f00":"#ffa3a3"};
+const nightEditor = [EditorView.theme({
+  "&": {backgroundColor:"#101b2b",color:"#e2ecf5"},
+  ".cm-content": {caretColor:"#67dfd9"}, ".cm-cursor": {borderLeftColor:"#67dfd9"},
+  ".cm-gutters": {backgroundColor:"#152233",color:"#9fb2c8",borderColor:"#36495e"},
+  ".cm-activeLine, .cm-activeLineGutter": {backgroundColor:"#24374d"},
+  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": {backgroundColor:"#345271"},
+  ".cm-selectionMatch": {backgroundColor:"#29435c"},
+  ".cm-panels, .cm-tooltip": {backgroundColor:"#182637",color:"#e2ecf5",borderColor:"#36495e"},
+  ".cm-textfield": {backgroundColor:"#111b28",color:"#e2ecf5"},
+  ".cm-button": {backgroundImage:"none",backgroundColor:"#24374d",color:"#e2ecf5"},
+}, {dark:true}), syntaxHighlighting(HighlightStyle.define(defaultHighlightStyle.specs.map(spec=>
+  spec.color ? {...spec,color:nightColors[spec.color]||"#e2ecf5"} : spec)))];
 const highlight = name => name === "r" ? StreamLanguage.define(r) : python();
 const sourceState = (doc, lang) => EditorState.create({
   doc,
   extensions: [
-    basicSetup, syntax.of(highlight(lang)), EditorView.lineWrapping,
+    basicSetup, syntax.of(highlight(lang)), appearanceStyle.of(nightMode ? nightEditor : []), EditorView.lineWrapping,
     EditorView.contentAttributes.of({"aria-label": "Diagram source", spellcheck: "false"}),
     EditorView.updateListener.of(update => {
       if (update.docChanged && !applying) {
@@ -380,11 +395,13 @@ mount.addEventListener("keydown", event => {
 }, true);
 const theme = byId("theme");
 function appearance(dark) {
+  nightMode = dark;
   document.documentElement.dataset.appearance = dark ? "dark" : "light";
-  theme.textContent = dark ? "Light appearance" : "Dark appearance";
+  theme.title = (dark ? "Switch to day mode" : "Switch to night mode") + "; diagram styling and exports stay unchanged";
   theme.setAttribute("aria-pressed", String(dark));
+  editor.dispatch({effects:appearanceStyle.reconfigure(dark ? nightEditor : [])});
 }
-appearance(localStorage.getItem("studio-appearance") === "dark");
+appearance(nightMode);
 theme.onclick = () => {
   const dark = theme.getAttribute("aria-pressed") !== "true";
   appearance(dark);

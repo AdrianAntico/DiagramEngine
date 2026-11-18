@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Diagram Studio</title>
+<script src="appearance-init.js"></script>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="studio.css">
 <script defer src="runtime.js"></script>
@@ -22,11 +23,11 @@
       <button id="saveAs" popovertarget="project-menu" popovertargetaction="hide">Save project as…</button>
       <button id="importDiagram" popovertarget="project-menu" popovertargetaction="hide">Import diagram as new project…</button>
       <button id="import-reference" popovertarget="project-menu" popovertargetaction="hide">Import reference</button>
-      <button id="theme" type="button" aria-pressed="false">Dark appearance</button>
       <label class="recent">Recent <select id="recent"><option value="">Choose a project</option></select></label>
     </div>
     <button id="open" data-studio-command="Project" title="Open Studio project (Ctrl+O)">Open project</button>
     <button id="save" data-studio-command="Project" class="accent" title="Save Studio project (Ctrl+S)">Save project</button>
+    <button id="theme" data-studio-command="Appearance" type="button" aria-pressed="false" title="Toggle workspace night mode; diagram styling is preserved">Night mode</button>
     <button id="commands" type="button" aria-keyshortcuts="Control+Shift+P" title="Find commands (Ctrl+Shift+P)">Commands</button>
     <button id="shortcuts" type="button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (F1)">?</button>
   </nav>

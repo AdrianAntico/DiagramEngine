@@ -58,6 +58,8 @@ footer { justify-content: space-between; padding-block: 7px; background: #f8fbfd
 .top button:not(.accent),.project button:not(.accent),#reference-pane button,#code-pane button,.top select,.project select,#reference-pane select,#code-pane select { background:var(--panel); color:var(--ink); border-color:var(--border); }
 .top button:not(.accent):hover,.project button:not(.accent):hover,#reference-pane button:hover,#code-pane button:hover,.tabs button[aria-pressed=true] { background:var(--inset); }
 .workspace-actions { display:flex; gap:5px; align-items:center; }
+.file-actions { flex-wrap:wrap; justify-content:flex-end; }
+#theme[aria-pressed=true] { background:var(--inset); border-color:#54c6cd; }
 .project .workspace-actions button, .project .tabs button { padding:5px 9px; }
 body:not(:has(#workspace:is([data-mode=code],[data-mode=split]))) #build { display:none; }
 #project-menu { margin:6px 0 0; inset:auto; position-area:bottom span-right;
@@ -93,7 +95,11 @@ main[data-mode=reference] #code-pane { display:none; }
 #source .cm-editor { flex:1; min-width:0; }
 #code-pane .pane-header { flex-wrap:wrap; }
 #source .cm-gutters { background:var(--chrome); color:var(--ink); border-color:var(--border); }
-[data-appearance=dark] #source .cm-editor { background:#edf3f8; color:#102c43; }
+:root[data-appearance=dark] #diagram :is(.de-header,.de-tools,.de-hint,.de-context,.de-status,.de-properties,.de-dock-controls,.de-context-menu,.de-authoring-dialog,.de-explorer) {
+ --de-bg:var(--work-bg); --de-node:var(--panel); --de-ink:var(--ink); --de-muted:var(--muted); --de-line:var(--border); --de-accent:#54c6cd; --de-selection:#54c6cd;
+ color:var(--ink); background:var(--panel); border-color:var(--border);
+}
+:root[data-appearance=dark] #diagram :is(.de-header,.de-tools,.de-context,.de-properties,.de-authoring-dialog) .de-primary { color:#102c43; }
 @media(max-width:1000px) {
  .top,.project { flex-wrap:wrap; gap:8px; padding:8px 12px; }
  .recent select { max-width:min(40vw, 260px); }

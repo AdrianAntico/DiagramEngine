@@ -4,6 +4,12 @@ Diagram Studio is the Windows editor for DiagramEngine diagrams. Build with shap
 
 [See the Windows acceptance record](ACCEPTANCE.md) and [manual-authoring guide](MANUAL-AUTHORING.md). See [Layers and shape libraries](ADVANCED-AUTHORING.md) for organizing and editing complex diagrams.
 
+## Night mode
+
+Use **Night mode** in the top bar, or find it through **Commands**. It darkens workspace controls, the code editor, inspector and dialogs. The choice is remembered on this computer; a first launch uses the operating system's color preference. The setting is applied before page styles load.
+
+This is an editing-interface preference. It does not change diagram colors, source, project revisions or exports. Use the diagram's existing ThemeParams controls when you want to restyle the artwork itself. Older builds kept this switch under File as Dark appearance.
+
 ## Open, edit, and save
 
 1. Launch `DiagramEngine Studio.exe` from its portable folder. Start editing the sample diagram, or choose **File → New blank project**. An empty canvas offers **Start from template**. Use **File → New from sample** to return to an editable example.
