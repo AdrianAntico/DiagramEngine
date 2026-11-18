@@ -79,6 +79,16 @@ if (!candidate) throw Error("Use node studio/verify-reference-workspace.cjs PORT
       const reopened=await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save());
       assert.deepEqual(reopened.nodes,source.nodes);
       assert.deepEqual(reopened.edges,source.edges);
+      await page.getByRole("button",{name:"Resolve note for "+item.label,exact:true}).press("Enter");
+      await page.locator("#reconstruction-notes").getByText("No uncertainty notes in the current diagram.").waitFor();
+      const resolved=await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save());
+      const expected=structuredClone(source.nodes);
+      delete expected.find(node=>node.id===item.id).metadata.reconstructionUncertainty;
+      assert.deepEqual(resolved.nodes,expected);
+      assert.deepEqual(resolved.edges,source.edges);
+      await button("Undo project edit").click();
+      await page.locator("#reconstruction-notes").getByText(item.metadata.reconstructionUncertainty,{exact:true}).waitFor();
+      assert.deepEqual((await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save())).nodes,source.nodes);
     }
     if (review) await page.locator("#reconstruction-notes").scrollIntoViewIfNeeded();
     else await page.locator("#workspace").evaluate(el=>el.scrollTo(0,0));
@@ -92,7 +102,7 @@ if (!candidate) throw Error("Use node studio/verify-reference-workspace.cjs PORT
       function assertHidden(window) { if(window.isVisible())throw Error("Electron became visible"); }
     });
     await writeFile(join(folder,"reference-and-architecture.png"),Buffer.from(screenshot,"base64"));
-    console.log(JSON.stringify({folder,handoff:true,adopted:true,uncertaintyReview:review,exactNodes:retained.nodes.length,
+    console.log(JSON.stringify({folder,handoff:true,adopted:true,uncertaintyReview:review,resolveUndo:review,exactNodes:retained.nodes.length,
       exactEdges:retained.edges.length,hidden:true},null,2));
   } finally {
     clearTimeout(ceiling);

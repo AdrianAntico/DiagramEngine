@@ -374,9 +374,10 @@ function showReconstructionNotes(diagram) {
       if (typeof note !== "string" || !note.trim() || note.length > 600) continue;
       if (list.children.length === 100) { truncated = true; break; }
       const item = document.createElement("li"), text = document.createElement("p");
-      const open = document.createElement("button");
+      const open = document.createElement("button"), resolve = document.createElement("button");
       const type = kind === "nodes" ? "Node" : "Connection";
-      open.textContent = type + ": " + (object.label || String(object.id));
+      const label = object.label || String(object.id);
+      open.textContent = type + ": " + label;
       open.title = type + " ID: " + JSON.stringify(object.id);
       text.textContent = note;
       open.onclick = async () => {
@@ -385,11 +386,23 @@ function showReconstructionNotes(diagram) {
           if (api.Save().id !== diagram.id) throw Error("Open the current reconstruction review again.");
           const node = kind === "nodes";
           api.Select(node ? [object.id] : [], node ? [] : [object.id]);
+          if (!api.Inspect().selection[kind].includes(object.id))
+            throw Error("Show and unlock this object's layer to focus it.");
           showDiagram();
           await api.Fit(node ? [object.id] : [], node ? [] : [object.id]);
         } catch (error) { diagnostic(error); }
       };
-      item.append(open, text);
+      resolve.textContent = "Resolve note";
+      resolve.setAttribute("aria-label", "Resolve note for " + label);
+      resolve.onclick = () => {
+        try {
+          const api = mount.diagramEngine;
+          api._resolveReconstructionNote(kind === "nodes" ? "node" : "edge", object.id, diagram.id, note);
+          showReconstructionNotes(api.Save());
+          byId("reconstruction-review").querySelector("summary").focus();
+        } catch (error) { diagnostic(error); }
+      };
+      item.append(open, text, resolve);
       list.append(item);
     }
   }

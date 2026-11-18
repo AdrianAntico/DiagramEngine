@@ -2754,6 +2754,17 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
 
  api._openPage=value=>flushSync(()=>store.open(value,true));
  api._setPageTitle=title=>flushSync(()=>store.pageTitle(title));
+ if(desktopWorkspace)api._resolveReconstructionNote=(kind,id,documentId,note)=>{
+  editable();
+  const doc=store.get();
+  const collection=kind==='node'?doc.nodes:kind==='edge'?doc.edges:[];
+  const object=collection.find(item=>item.id===id);
+  if(doc.id!==documentId||typeof note!=='string'||!note.trim()||object?.metadata.reconstructionUncertainty!==note)
+   fail('This reconstruction note changed. Reopen the review and try again.');
+  const metadata={...object.metadata};
+  delete metadata.reconstructionUncertainty;
+  flushSync(()=>store.commit(update(doc,{target:id,kind,metadata}),'resolve reconstruction note'));
+ };
  root.diagramEngine=api;flushSync(()=>react.render(<ReactFlowProvider><App store={store} api={api} scope={scope} desktopWorkspace={desktopWorkspace} desktopRoot={desktopWorkspace?root:null}/></ReactFlowProvider>));return api;
 
 }
