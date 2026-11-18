@@ -609,7 +609,7 @@ export function captionRouteObstacles(d,{world=positions(d),index=null,context=n
  return {boxes,assessed,count:eligible.length,complete:assessed===eligible.length};
 }
 // Shortest separation between a caption rectangle and its own orthogonal wire.
-function routeCaptionGap(box,points){
+export function routeCaptionGap(box,points){
  let gap=Infinity;
  for(let i=1;i<points.length;i++){
   const a=points[i-1],b=points[i];

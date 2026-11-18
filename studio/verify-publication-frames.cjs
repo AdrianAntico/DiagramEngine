@@ -5,6 +5,8 @@ const {_electron}=require(process.env.DIAGRAMENGINE_PLAYWRIGHT||'playwright');
 const [release,evidence,fixture,minimumLabel,proposalFontSize]=process.argv.slice(2);
 const minimumLabelPx=Number(minimumLabel??0);
 const minimumFontSize=Number(proposalFontSize??0);
+const targetFrame=process.env.DIAGRAMENGINE_REFLOW_LANDSCAPE==='1'?'wide':'portrait';
+const frameLabel=targetFrame==='wide'?'Landscape 16:9':'Portrait page';
 if(![0,20,24,28,32].includes(minimumFontSize))throw Error('Choose a supported proposal font size');
 if(!Number.isFinite(minimumLabelPx)||minimumLabelPx<0)throw Error('Minimum label must be a nonnegative pixel size');
 if(!release||!evidence||!fixture)throw Error('Use PORTABLE EXTERNAL_EVIDENCE NATIVE_GROUPED_DIAGRAM');
@@ -36,17 +38,19 @@ if(!release||!evidence||!fixture)throw Error('Use PORTABLE EXTERNAL_EVIDENCE NAT
   const typography=modal.getByRole('combobox',{name:'Proposal text sizes',exact:true});
   assert.ok(await typography.isDisabled());assert.equal(await typography.inputValue(),'0');
   assert.equal(await reflow.isChecked(),false);assert.deepEqual(await save(),before);
-  await modal.getByRole('combobox',{name:'Target viewing frame',exact:true}).selectOption('portrait');await ready('Portrait page');
-  await reflow.focus();await reflow.press('Space');assert.equal(await reflow.isChecked(),true);await ready('Portrait page');
-  if(minimumFontSize){await typography.selectOption(String(minimumFontSize));await ready('Portrait page');}
+  await modal.getByRole('combobox',{name:'Target viewing frame',exact:true}).selectOption(targetFrame);await ready(frameLabel);
+  await reflow.focus();await reflow.press('Space');assert.equal(await reflow.isChecked(),true);await ready(frameLabel);
+  if(minimumFontSize){await typography.selectOption(String(minimumFontSize));await ready(frameLabel);}
   assert.deepEqual(await save(),before);
   const text=await modal.innerText(),labels=await modal.locator('figcaption').allTextContents();
   const sizes=labels.map(label=>Number(label.match(/([\d.]+) px/)[1]));
-  assert.equal(sizes.length,2,text);assert.ok(sizes[1]>=sizes[0]*1.08,text);assert.ok(sizes[1]>=minimumLabelPx,text);
+  assert.equal(sizes.length,2,text);
+  if(targetFrame==='portrait')assert.ok(sizes[1]>=sizes[0]*1.08,text);
+  assert.ok(sizes[1]>=minimumLabelPx,text);
   if(minimumFontSize){
-   await reflow.uncheck();await ready('Portrait page');
+   await reflow.uncheck();await ready(frameLabel);
    assert.equal(await typography.inputValue(),'0');assert.ok(await typography.isDisabled());assert.deepEqual(await save(),before);
-   await reflow.check();await ready('Portrait page');await typography.selectOption(String(minimumFontSize));await ready('Portrait page');
+   await reflow.check();await ready(frameLabel);await typography.selectOption(String(minimumFontSize));await ready(frameLabel);
   }
   const artwork=await modal.evaluate(dialog=>{
    const fields=dialog.querySelector('.de-authoring-fields').getBoundingClientRect();
@@ -60,16 +64,29 @@ if(!release||!evidence||!fixture)throw Error('Use PORTABLE EXTERNAL_EVIDENCE NAT
   await modal.getByRole('alert').waitFor();assert.ok(await apply.isDisabled());
   await page.evaluate(title=>document.querySelector('#diagram').diagramEngine.Update({title}),before.title);
   await modal.getByRole('combobox',{name:'Target viewing frame',exact:true}).selectOption('square');await ready('Square');
-  await modal.getByRole('combobox',{name:'Target viewing frame',exact:true}).selectOption('portrait');await ready('Portrait page');
+  await modal.getByRole('combobox',{name:'Target viewing frame',exact:true}).selectOption(targetFrame);await ready(frameLabel);
   await apply.click();await modal.waitFor({state:'hidden'});
   await page.waitForFunction(()=>document.querySelector('[data-canvas-state=complete][data-route-state=settled]'));
   const after=await save(),restored=structuredClone(after);
+  const addedPorts=new Map();
   for(const key of ['algorithm','direction','fit_groups',...(minimumFontSize?['header']:[])])restored.LayoutParams[key]=before.LayoutParams[key];
   restored.nodes.forEach((n,i)=>{
+   const original=before.nodes[i].ports;
+   assert.deepEqual(n.ports.slice(0,original.length),original);
+   addedPorts.set(n.id,new Set(n.ports.slice(original.length).map(port=>port.id)));
+   n.ports=original;
    for(const k of ['x','y','width','height'])n.NodeParams[k]=before.nodes[i].NodeParams[k];
    if(minimumFontSize){assert.ok(n.NodeStyleParams.font_size>=before.nodes[i].NodeStyleParams.font_size);if(n.label)assert.ok(n.NodeStyleParams.font_size>=minimumFontSize);n.NodeStyleParams.font_size=before.nodes[i].NodeStyleParams.font_size;}
   });
   restored.edges.forEach((e,i)=>{
+   for(const role of ['source','target']){
+    const field=role+'_port',prior=before.edges[i].EdgeParams[field],next=e.EdgeParams[field];
+    if(next!==prior){
+     assert.equal(prior,null);
+     assert.ok(addedPorts.get(e[role])?.has(next));
+     e.EdgeParams[field]=prior;
+    }
+   }
    for(const k of ['waypoints','label_offset_x','label_offset_y'])e.EdgeParams[k]=structuredClone(before.edges[i].EdgeParams[k]);
    if(minimumFontSize){if(e.label)assert.ok(e.EdgeStyleParams.font_size>=minimumFontSize);e.EdgeStyleParams.font_size=before.edges[i].EdgeStyleParams.font_size;}
   });
@@ -98,7 +115,12 @@ if(!release||!evidence||!fixture)throw Error('Use PORTABLE EXTERNAL_EVIDENCE NAT
   await modal.getByRole('button',{name:'Keep current layout',exact:true}).click();await modal.waitFor({state:'hidden'});
   assert.deepEqual(withoutView(await save()),withoutView(saved));assert.deepEqual(errors,[]);
   assert.ok(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().every(w=>!w.isVisible())),'Background verification must stay hidden');
-  const receipt={folder,sourceUnchangedUntilApply:true,explicitReflow:true,minimumFontSize,currentLabelPx:sizes[0],proposedLabelPx:sizes[1],completeDesktopArtwork:artwork,authorizedGeometryAndTypographyOnly:true,staleRefusal:true,retainedFlow:true,projectUndoRedo:true,saveReopen:true,sourceGenerated:true,narrow,errors};
+  const automaticAttachments=[...addedPorts.values()].reduce((sum,ids)=>sum+ids.size,0);
+  if(process.env.DIAGRAMENGINE_REQUIRE_REFLOW_PORTS==='1')assert.ok(automaticAttachments>0);
+  const receipt={folder,sourceUnchangedUntilApply:true,explicitReflow:true,minimumFontSize,currentLabelPx:sizes[0],proposedLabelPx:sizes[1],completeDesktopArtwork:artwork,authorizedGeometryAndTypographyOnly:true,automaticAttachments,staleRefusal:true,retainedFlow:true,projectUndoRedo:true,saveReopen:true,sourceGenerated:true,narrow,errors};
   await writeFile(join(folder,'receipt.json'),JSON.stringify(receipt,null,2));console.log(JSON.stringify(receipt));
- }finally{try{await app.close();}finally{clearTimeout(guard);}}
+ }finally{
+  await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows())window.destroy();}).catch(()=>{});
+  try{await app.close();}finally{clearTimeout(guard);}
+ }
 })().catch(e=>{console.error(e);process.exitCode=1;});

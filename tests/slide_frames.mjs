@@ -16,11 +16,42 @@ const source={format:'DiagramEngine',version:6,id:'frame-case',title:'Prepared p
  ...Object.fromEntries(['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams'].map(name=>[name,m.defaults(name)]))};
 source.edges[0].EdgeParams.waypoints=[[220,600],[400,600]];
 source.edges[0].EdgeParams.label_offset_y=35;
+source.nodes[2].ports=[{...m.defaults('Port'),id:'authored',side:'right',direction:'output',offset:.23,value_type:'records'}];
+source.edges[2].EdgeParams.source_port='authored';
+function restoreAttachments(result,baseline){
+ const ports=new Map();
+ result.nodes.forEach((node,i)=>{
+  const authored=baseline.nodes[i].ports;
+  assert.deepEqual(node.ports.slice(0,authored.length),authored);
+  for(const p of node.ports.slice(authored.length)){
+   assert.match(p.id,/^reflow-(left|right|top|bottom)(-\d+)?$/);
+   assert.deepEqual(p,{...m.defaults('Port'),id:p.id,side:p.side});
+   ports.set(m.key(node.id)+'/'+p.id,false);
+  }
+  node.ports=authored;
+ });
+ result.edges.forEach((edge,i)=>{
+  for(const role of ['source','target']){
+   const field=role+'_port',original=baseline.edges[i].EdgeParams[field],value=edge.EdgeParams[field];
+   if(value!==original){
+    assert.equal(original,null);
+    const id=m.key(edge[role])+'/'+value;
+    assert.ok(ports.has(id));
+    ports.set(id,true);
+    edge.EdgeParams[field]=original;
+   }
+  }
+ });
+ assert.ok([...ports.values()].every(Boolean));
+ return ports.size;
+}
 m.validate(source);const original=structuredClone(source),proposals=[];
+let automaticAttachments=0;
 for(const frame of [{width:1080,height:608},{width:794,height:1123},{width:800,height:800},{width:960,height:720}]){
  const draft=await m.arrangeForSlide(source,m.solver,{...frame,reflow:true});
  assert.deepEqual(source,original);
  const restored=structuredClone(draft);
+ automaticAttachments+=restoreAttachments(restored,source);
  for(const field of ['algorithm','direction','fit_groups'])restored.LayoutParams[field]=source.LayoutParams[field];
  restored.nodes.forEach((node,i)=>{for(const field of ['x','y','width','height'])node.NodeParams[field]=source.nodes[i].NodeParams[field];});
  restored.edges.forEach((edge,i)=>{for(const field of ['waypoints','label_offset_x','label_offset_y'])edge.EdgeParams[field]=structuredClone(source.edges[i].EdgeParams[field]);});
@@ -28,6 +59,9 @@ for(const frame of [{width:1080,height:608},{width:794,height:1123},{width:800,h
  assert.ok(Object.is(draft.metadata.zero,-0));
  proposals.push(draft);
 }
+assert.ok(automaticAttachments>0);
+assert.equal(proposals[0].edges[0].EdgeParams.source_port,null);
+assert.equal(proposals[0].edges[0].EdgeParams.target_port,null);
 assert.notDeepEqual(proposals[0].nodes,proposals[1].nodes,'Different target frames must be able to produce different arrangements');
 const mixed=structuredClone(source);mixed.edges[0].EdgeParams.direction='undirected';mixed.edges[1].EdgeParams.direction='bidirectional';
 const mixedDraft=await m.arrangeForSlide(mixed,m.solver,{reflow:true});
@@ -61,6 +95,7 @@ typography.nodes[3].NodeStyleParams.font_size=30;
 const typographyBefore=structuredClone(typography);
 const large=await m.arrangeForSlide(typography,m.solver,{width:794,height:1123,reflow:true,minimumFontSize:24});
 const restore=structuredClone(large);
+restoreAttachments(restore,typography);
 for(const field of ['algorithm','direction','fit_groups','header'])restore.LayoutParams[field]=typography.LayoutParams[field];
 restore.nodes.forEach((node,i)=>{
  for(const field of ['x','y','width','height'])node.NodeParams[field]=typography.nodes[i].NodeParams[field];

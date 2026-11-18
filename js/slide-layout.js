@@ -1,4 +1,4 @@
-import {bpmnExternalLabel,clone,defaultSides,edgePath,edgePorts,fail,fitContainers,fitLabels,key,positions,routeContext,schema,sectionOwner,separateCaptions,theme,labelMeasure,translateWaypoints,validate} from './model';
+import {bpmnExternalLabel,clone,defaultSides,defaults,edgePath,edgePorts,fail,fitContainers,fitLabels,key,positions,routeCaptionGap,routeContext,schema,sectionOwner,separateCaptions,theme,labelMeasure,translateWaypoints,validate} from './model';
 import {arrangeGraph} from './layout';
 import {routeCrossings,routeOverlaps} from './route-review';
 
@@ -109,7 +109,7 @@ function slideEdgeGeometry(edge,world,context,layout){
 
 function measurePlacement(document,frame){
  const world=positions(document),context=routeContext(document),font=theme(document).font;
- const routes=[];
+ const routes=[],gaps=[];
  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity,smallest=Infinity;
  const include=(x,y,width=0,height=0)=>{left=Math.min(left,x-40);top=Math.min(top,y-40);right=Math.max(right,x+width+40);bottom=Math.max(bottom,y+height+40);};
  for(const node of document.nodes){
@@ -122,9 +122,47 @@ function measurePlacement(document,frame){
   if(route?.collisions!==0)fail('Reflow could not clear every connector from shapes');
   routes.push({id:edge.id,path});
   for(const point of route.points)include(point.x,point.y);
-  if(edge.label){const size=labelMeasure(edge.label,edge.EdgeStyleParams.font_size,edge.EdgeStyleParams.font_family||font);include(x+edge.EdgeParams.label_offset_x-size.width/2,y+edge.EdgeParams.label_offset_y-size.height/2,size.width,size.height);smallest=Math.min(smallest,edge.EdgeStyleParams.font_size);}
+  if(edge.label){
+   const {width,height}=labelMeasure(edge.label,edge.EdgeStyleParams.font_size,edge.EdgeStyleParams.font_family||font);
+   const left=x+edge.EdgeParams.label_offset_x-width/2,top=y+edge.EdgeParams.label_offset_y-height/2;
+   include(left,top,width,height);
+   gaps.push(routeCaptionGap({x:left,y:top,width,height},route.points));
+   smallest=Math.min(smallest,edge.EdgeStyleParams.font_size);
+  }
  }
- return {document,routes,scale:Math.min(frame.width/(right-left),frame.height/(bottom-top)),smallest,left,top,right,bottom};
+ return {document,routes,gaps,scale:Math.min(frame.width/(right-left),frame.height/(bottom-top)),smallest,left,top,right,bottom};
+}
+
+const opposingSides=[['left','right'],['right','left'],['top','bottom'],['bottom','top']];
+function withAttachmentSides(document,edgeId,pair){
+ const draft=clone(document);
+ const edge=draft.edges.find(edge=>edge.id===edgeId);
+ const ordinary=defaultSides(draft.LayoutParams.direction);
+ let changed=false;
+ for(const [i,role] of ['source','target'].entries()){
+  const field=role+'_port',side=pair[i];
+  if(edge.EdgeParams[field]!==null||ordinary[i]===side)continue;
+  const node=draft.nodes.find(node=>node.id===edge[role]);
+  const id='reflow-'+side,used=new Set(node.ports.map(port=>port.id));
+  let name=id,suffix=1;
+  while(used.has(name))name=id+'-'+suffix++;
+  node.ports.push({...defaults('Port'),id:name,side});
+  edge.EdgeParams[field]=name;
+  changed=true;
+ }
+ if(changed){edge.EdgeParams.label_offset_x=0;edge.EdgeParams.label_offset_y=0;}
+ return changed?draft:null;
+}
+
+function visualScore(p){
+ const cross=routeCrossings(p.document,p.routes),overlap=routeOverlaps(p.document,p.routes);
+ if(!cross.complete||cross.unassessed||!overlap.complete||overlap.unassessed)return null;
+ return {
+  crossing:cross.pairs.reduce((n,p)=>n+p.points.length,0),
+  overlap:overlap.pairs.length,
+  detached:p.gaps.filter(g=>g*p.scale>16).length,
+  worst:Math.max(0,...p.gaps)*p.scale,
+ };
 }
 
 function choosePlacement(candidates){
@@ -194,8 +232,44 @@ async function reflowForFrame(document,makeSolver,frame){
   }
  }
  if(!candidates.length)fail('No clear reflow proposal: '+(errors[0]||'adjust the layout spacing'));
- const selected=choosePlacement(candidates);
- if(!selected.document.edges.some(e=>e.label&&(e.EdgeParams.label_offset_x||e.EdgeParams.label_offset_y)))return selected.document;
+ let selected=refineCaptions(choosePlacement(candidates),frame),current=visualScore(selected);
+ function consider(candidate){
+  const px=selected.smallest*selected.scale;
+  if(candidate.scale<selected.scale*.97||candidate.smallest*candidate.scale<Math.floor(px))return;
+  const improved=refineCaptions(candidate,frame),next=visualScore(improved);
+  if(!next||improved.gaps.some((gap,i)=>gap*improved.scale>Math.max(8,selected.gaps[i]*selected.scale+1))||
+     next.crossing>current.crossing||next.overlap>current.overlap||
+     next.detached>current.detached||next.worst>current.worst+1)return;
+  if(next.crossing<current.crossing||next.overlap<current.overlap||
+     next.detached<current.detached||next.worst<current.worst-2){
+   selected=improved;current=next;
+  }
+ }
+ if(current){
+  const pinned=new Set(document.edges.filter(authoredRoute).map(edge=>key(edge.id)));
+  const captions=selected.document.edges.filter(edge=>edge.label);
+  const trouble=captions.map((edge,i)=>({edge,gap:selected.gaps[i]}))
+   .filter(({edge})=>!pinned.has(key(edge.id))&&(edge.EdgeParams.source_port===null||edge.EdgeParams.target_port===null))
+   .sort((a,b)=>b.gap-a.gap).filter(({gap})=>gap*selected.scale>5).slice(0,3);
+  for(const {edge} of trouble){
+   const source=selected.document;
+   for(const pair of opposingSides){
+    const draft=withAttachmentSides(source,edge.id,pair);
+    if(!draft)continue;
+    try{
+     const placed=separateCaptions(draft);
+     if(!placed.remaining)consider(measurePlacement(placed.document,frame));
+    }catch(error){
+     if(!error.message.startsWith('DIAGRAMENGINE:'))throw error;
+    }
+   }
+  }
+ }
+ return selected.document;
+}
+
+function refineCaptions(selected,frame){
+ if(!selected.document.edges.some(e=>e.label&&(e.EdgeParams.label_offset_x||e.EdgeParams.label_offset_y)))return selected;
  // Caption association is a secondary objective. Keep the clear, larger
  // proposal whenever moving a label would cost fitted readability.
  const attached=separateCaptions(selected.document,null,{attachToRoute:true});
@@ -208,8 +282,11 @@ async function reflowForFrame(document,makeSolver,frame){
  const width=frame.width/best.scale,height=frame.height/best.scale;
  const routeFrame={left:best.right-width+40,right:best.left+width-40,top:best.bottom-height+40,bottom:best.top+height-40};
  const joint=separateCaptions(best.document,null,{routeFrame});
- if(joint.moved&&measurePlacement(joint.document,frame).scale>=best.scale)return joint.document;
- return best.document;
+ if(joint.moved){
+  const proposed=measurePlacement(joint.document,frame);
+  if(proposed.scale>=best.scale)return proposed;
+ }
+ return best;
 }
 
 function arrangeSlideBlocks(document,frame={width:1080,height:608},separateExternal=true,keepConnected=false){

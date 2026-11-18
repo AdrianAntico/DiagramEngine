@@ -1074,7 +1074,7 @@ function SlidePreview({preview,stale,apply,cancel,configure}){
    </select></label>
    </div>
    {preview.minimumFontSize>0&&<p>The proposal explicitly enlarges smaller node and caption fonts, fits their labels and reserves group-heading space. Other styles and supplied data stay intact. Native font size is not the final fitted publication size; named port labels keep their authored rendering.</p>}
-   <p>{preview.reflow?'The proposal may move shapes, resize groups, change flow direction and replace authored routes/caption positions. Label text, ports and relationships stay intact. Text sizes stay authored unless you explicitly change Proposal text sizes.':'Internal group geometry and authored routes stay protected. Enable reflow only if you want them rearranged in the proposal.'}</p>
+   <p>{preview.reflow?'The proposal may move shapes, resize groups, rebuild routes and move captions. It may add ports for connections that use automatic attachments. Existing named ports, label text and relationships stay intact. Text sizes stay authored unless you explicitly change Proposal text sizes.':'Internal group geometry and authored routes stay protected. Enable reflow only if you want them rearranged in the proposal.'}</p>
    <p>Estimated smallest label when fitted to {frame.width} × {frame.height} px. Export canvases remain content-sized.</p>
    {preview.busy&&<p role="status">Preparing the proposed layout…</p>}
    <div className="de-slide-layout-comparison">
