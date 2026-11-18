@@ -4,7 +4,10 @@
 
 The [flowchart raster](../../tests/fixtures/reconstruction-flowchart.png) was drawn for this qualification. The interpreter received only the image file. The four expected labels and three directed relationships were checked separately by the driver. Native geometry and connector records came from image interpretation.
 
+![Reference image beside the native redesigned diagram in packaged Studio](../images/studio-image-reconstruction.png)
+
 - Both variants rendered with all four nodes in frame beside the source image. The faithful variant retained detected positions. The redesign changed geometry while preserving every typed node and edge identity and endpoint pair.
+- Keeping the image's bottom-to-top branch ports after horizontal reflow made the arrow approach from under the neighboring box. The redesigned branch now leaves and enters the facing sides of its own endpoints. The native route reported zero obstacle intersections for that branch. Faithful kept its original attachment sides and offsets.
 - Keyboard review selected the exact noted node in the preview. Applying the redesign, Undo, Redo, resolving a note, and saving and reopening the result all passed in packaged Studio. Resolving the note preserved the diagram.
 - The SVG contained the expected labels. Inspection of the exported PowerPoint found four native shapes, three native connectors and six endpoint attachments. This check examined the actual package structure. Interactive PowerPoint editing was outside this run.
 - Seven focused installed Python tests covered recognition, Windows OCR, strict proposal validation, grouping, redesign, and round trips. Separate converter checks rebuilt both generated R programs and compared their native values. The Studio test suite passed 17 tests.

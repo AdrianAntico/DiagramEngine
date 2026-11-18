@@ -213,6 +213,48 @@ def _converted_nodes(records, positions, ports, redesign):
     return nodes
 
 
+def _redesign_anchors(document):
+    """Face separated sibling endpoints after explicit reflow of inferred ports."""
+    nodes = {node["id"]: node for node in document["nodes"]}
+    by_port = {node["id"]: {port["id"]: port for port in node["ports"]} for node in document["nodes"]}
+
+    def facing(source, target):
+        if source["parent"] != target["parent"]:
+            return None
+        sx, sy, sw, sh = (source[field] for field in ("x", "y", "width", "height"))
+        tx, ty, tw, th = (target[field] for field in ("x", "y", "width", "height"))
+        gap, first, second = max(
+            (tx - sx - sw, "right", "left"), (sx - tx - tw, "left", "right"),
+            (ty - sy - sh, "bottom", "top"), (sy - ty - th, "top", "bottom"),
+            key=lambda candidate: candidate[0],
+        )
+        return (first, second) if gap > 0 else None
+
+    used = {identity: set() for identity in nodes}
+    for edge in document["edges"]:
+        source, target = edge["source"], edge["target"]
+        sides = facing(nodes[source]["NodeParams"], nodes[target]["NodeParams"]) if source != target else None
+        for index, role in enumerate(("source", "target")):
+            endpoint = edge[role]
+            key = role + "_port"
+            params = edge["EdgeParams"]
+            prior = by_port[endpoint].get(params[key])
+            # A preview must not suggest a correction to a relationship already flagged for review.
+            if not edge["metadata"] and sides and prior and prior["side"] != sides[index]:
+                side = sides[index]
+                existing = next((port["id"] for port in by_port[endpoint].values()
+                                 if port["side"] == side and port["offset"] == prior["offset"]), None)
+                port_id = existing or f"reflow-{side}-{prior['id']}"
+                if port_id not in by_port[endpoint]:
+                    by_port[endpoint][port_id] = vars(Port(port_id, side=side, offset=prior["offset"]))
+                params[key] = port_id
+            if params[key] is not None:
+                used[endpoint].add(params[key])
+    for identity, node in nodes.items():
+        node["ports"] = [port for port_id, port in by_port[identity].items() if port_id in used[identity]]
+    return document
+
+
 def reconstruct(proposal: dict, mode: str = "faithful", *, node: str = "node") -> dict:
     """Create editable native shapes and attached connectors from a visual proposal.
 
@@ -249,4 +291,5 @@ def reconstruct(proposal: dict, mode: str = "faithful", *, node: str = "node") -
     arranged = Arrange({**result, "edges": [edge for edge in edges if not edge["metadata"]]},
                        node=node, timeout=20)
     arranged_edges = {edge["id"]: edge for edge in arranged["edges"]}
-    return Open({**arranged, "edges": [arranged_edges.get(edge["id"], edge) for edge in result["edges"]]})
+    arranged["edges"] = [arranged_edges.get(edge["id"], edge) for edge in result["edges"]]
+    return Open(_redesign_anchors(arranged))

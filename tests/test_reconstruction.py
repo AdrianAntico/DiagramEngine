@@ -85,13 +85,20 @@ class ReconstructionTests(unittest.TestCase):
                                                for node in diagram["nodes"]]
         self.assertEqual(identity_and_labels(redesign), identity_and_labels(faithful))
         topology = lambda diagram: [(edge["id"], edge["source"], edge["target"], edge["label"],
-                                     edge["EdgeParams"]["direction"], edge["EdgeParams"]["source_port"],
-                                     edge["EdgeParams"]["target_port"], edge["metadata"]) for edge in diagram["edges"]]
+                                     edge["EdgeParams"]["direction"], edge["EdgeParams"]["arrowhead"],
+                                     edge["metadata"]) for edge in diagram["edges"]]
         self.assertEqual(topology(redesign), topology(faithful))
         self.assertNotEqual(redesign["nodes"][1]["NodeParams"], faithful["nodes"][1]["NodeParams"])
         self.assertEqual(redesign["nodes"][1]["NodeStyleParams"]["color"], "#ffffff")
         self.assertEqual(redesign["edges"][0]["EdgeParams"]["routing"], "orthogonal")
         self.assertEqual(redesign["edges"][0]["EdgeParams"]["waypoints"], [])
+        self.assertEqual(faithful["nodes"][1]["ports"][0]["side"], "bottom")
+        self.assertEqual(faithful["nodes"][2]["ports"][0]["side"], "top")
+        for role, node_index, side in [("source", 1, "right"), ("target", 2, "left")]:
+            port_id = redesign["edges"][0]["EdgeParams"][role + "_port"]
+            port = next(port for port in redesign["nodes"][node_index]["ports"] if port["id"] == port_id)
+            self.assertEqual(port["side"], side)
+            self.assertEqual(port["offset"], faithful["nodes"][node_index]["ports"][0]["offset"])
         self.assertEqual(redesign["metadata"]["reconstruction"]["proposal_sha256"],
                          faithful["metadata"]["reconstruction"]["proposal_sha256"])
         proposal["connections"].pop()

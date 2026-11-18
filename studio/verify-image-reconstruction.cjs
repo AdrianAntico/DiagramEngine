@@ -77,6 +77,17 @@ if (!reference) throw Error("Use node studio/verify-image-reconstruction.cjs POR
     assert.deepEqual(redesign.edges.map(edge => [edge.id, edge.source, edge.target]),
       faithful.edges.map(edge => [edge.id, edge.source, edge.target]));
     assert.notDeepEqual(redesign.nodes.map(node => node.NodeParams), faithful.nodes.map(node => node.NodeParams));
+    const attachmentSide = (diagram, edge, role) => {
+      const port = edge.EdgeParams[role + "_port"];
+      return diagram.nodes.find(node => node.id === edge[role]).ports.find(item => item.id === port).side;
+    };
+    assert.equal(attachmentSide(faithful, faithful.edges[2], "source"), "bottom");
+    assert.equal(attachmentSide(faithful, faithful.edges[2], "target"), "top");
+    assert.equal(attachmentSide(redesign, redesign.edges[2], "source"), "right");
+    assert.equal(attachmentSide(redesign, redesign.edges[2], "target"), "left");
+    const routes = await page.$eval(reader, element => element.diagramEngine.Routing());
+    const branch = routes.find(route => route.id === redesign.edges[2].id);
+    assert.equal(branch.collisions, 0);
     await capture("redesign-preview");
     await page.getByText("Review uncertain objects", {exact: true}).click();
     await button("Node: Collect requests").press("Enter");
