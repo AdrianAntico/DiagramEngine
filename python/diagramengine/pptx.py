@@ -415,6 +415,54 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         return None
 
     manual={_key(e['id']):manual_preset(e) for e in d['edges'] if e['EdgeParams']['waypoints']}
+    obstacle_routes={}
+    if len(nodes)<=75 and len(d['edges'])<=150:
+        bodies={key:(world[key],n['NodeParams']) for key,n in nodes.items() if n['NodeParams']['shape']!='group'}
+        for e in d['edges']:
+            if e['EdgeParams']['routing']!='orthogonal' or e['EdgeParams']['waypoints']:
+                continue
+            a,b=endpoint(e,'source'),endpoint(e,'target')
+            axis=1 if a[2] in (0,2) else 0
+            cross=1-axis
+            start,end=a[axis],b[axis]
+            lower,upper=sorted((start,end))
+            if a[cross]!=b[cross] or upper-lower<16:
+                continue
+            expected=(2,0) if axis else (3,1)
+            if (a[2],b[2])!=(expected if start<end else expected[::-1]):
+                continue
+            pad=max(8,e['EdgeStyleParams']['width']/2+4)
+            boxes=[]
+            excluded={_key(e['source']),_key(e['target'])}
+            for key,(xy,g) in bodies.items():
+                size=(g['width'],g['height'])
+                x0,x1=xy[axis]-pad,xy[axis]+size[axis]+pad
+                if key not in excluded and x0<upper and x1>lower:
+                    boxes.append((x0,x1,xy[cross]-pad,xy[cross]+size[cross]+pad))
+            middle=a[cross]
+            blockers=[box for box in boxes if box[2]<=middle<=box[3]]
+            if not blockers:
+                continue
+            left=lower+min(16,(min(box[0] for box in blockers)-lower)/2)
+            right=upper-min(16,(upper-max(box[1] for box in blockers))/2)
+            if left-lower<4 or upper-right<4:
+                continue
+            corridors=sorted({edge+delta for _,_,top,bottom in boxes for edge,delta in ((top,-.5),(bottom,.5))},
+                             key=lambda value:(abs(value-middle),value))
+            for at in corridors:
+                adjustment=(at-middle)/.25*100000
+                if abs(adjustment)>2147483647:
+                    continue
+                lo,hi=sorted((middle,at))
+                if any((x0<left<x1 or x0<right<x1) and y0<hi and y1>lo or
+                       x0<right and x1>left and y0<at<y1 for x0,x1,y0,y1 in boxes):
+                    continue
+                first,last=(left,right) if start<end else (right,left)
+                center=((start+end)/2,at) if not axis else (at,(start+end)/2)
+                obstacle_routes[_key(e['id'])]=([(first-start)/(end-start)*100000,
+                                                adjustment,
+                                                (last-start)/(end-start)*100000],center)
+                break
     # Use the same Office caption rectangle for both canvas bounds and objects.
     # Conservative wrapping reserves readable height; Office retains editable text.
     def caption(e):
@@ -423,7 +471,8 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         lines=sum(max(1,math.ceil(len(line)*size/(width-16))) for line in e['label'].split('\n'))
         height=max(30,lines*size*1.4+8)
         route=manual.get(_key(e['id']))
-        x,y=route[3] if route else ((a[0]+b[0])/2,(a[1]+b[1])/2)
+        clear=obstacle_routes.get(_key(e['id']))
+        x,y=route[3] if route else clear[1] if clear else ((a[0]+b[0])/2,(a[1]+b[1])/2)
         return (x+g['label_offset_x']-width/2,y+g['label_offset_y']-height/2,width,height)
     captions={_key(e['id']):caption(e) for e in d['edges'] if e['label']}
     detours={};route_bounds=[]
@@ -443,7 +492,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         elif vertical and abs(b[0]-a[0])<1:
             coordinate=min(position(n)[0] for n in ns)-30 if b[0]>=a[0] else max(position(n)[0]+n['NodeParams']['width'] for n in ns)+30
             detours[_key(e['id'])]=(abs(coordinate-a[0]),(coordinate,(a[1]+b[1])/2))
-    extra=route_bounds+[v[1] for v in detours.values()]
+    extra=route_bounds+[v[1] for v in detours.values()]+[v[1] for v in obstacle_routes.values()]
 
     # World translation does not enlarge a publication. Keep the native world
     # coordinates in the companion and normalize only the slide placement.
@@ -464,9 +513,10 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         g=e['EdgeParams'];s=e['EdgeStyleParams'];x1,y1,i1,site1=endpoint(e,'source');x2,y2,i2,site2=endpoint(e,'target');id=nextid();mapping.append({'kind':'edge','id':e['id'],'object':id})
         x=min(x1,x2)-origin[0];y=min(y1,y2)-origin[1];dx=max(abs(x2-x1),.01);dy=max(abs(y2-y1),.01)
         route=manual.get(_key(e['id']))
+        clear=obstacle_routes.get(_key(e['id']))
         if _key(e['id']) in manual:
             mapping[-1]['waypointGeometry']='native-orthogonal' if route else 'companion-only'
-        if _key(e['id']) in detours:
+        if _key(e['id']) in detours or clear:
             if i1 in (0,2):dx=max(dx,.25)
             else:dy=max(dy,.25)
         nv='<p:nvCxnSpPr><p:cNvPr id="'+str(id)+'" name='+quoteattr(nm('edge',e['id']))+'/><p:cNvCxnSpPr><a:stCxn id="'+str(ids[_key(e['source'])])+'" idx="'+str(site1)+'"/><a:endCxn id="'+str(ids[_key(e['target'])])+'" idx="'+str(site2)+'"/></p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr>'
@@ -492,6 +542,9 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         if route:
             preset,values,_,_=route
             adjust='<a:avLst>'+''.join(f'<a:gd name="adj{i}" fmla="val {round(value)}"/>' for i,value in enumerate(values,1))+'</a:avLst>'
+        elif clear:
+            preset='bentConnector5'
+            adjust='<a:avLst>'+''.join(f'<a:gd name="adj{i}" fmla="val {round(value)}"/>' for i,value in enumerate(clear[0],1))+'</a:avLst>'
         props=transform+'<a:prstGeom prst="'+preset+'">'+adjust+'</a:prstGeom><a:ln w="'+_emu(s['width'])+'">'+_stroke(s['color'] or theme['accent'],s['stroke_end'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['dash']]+'"/>'+markers+'</a:ln>'+_effects(s)
         result='<p:cxnSp>'+nv+'<p:spPr>'+props+'</p:spPr></p:cxnSp>'
         if e['label']:

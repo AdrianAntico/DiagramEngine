@@ -47,6 +47,8 @@ Manually displaced captions now participate in slide bounds in both languages. C
 
 Backward orthogonal connections with opposite horizontal or vertical ports use native five-segment connectors, including same-level endpoints. Detours clear the actual endpoint rectangles and remain included in slide bounds. Attachments, editable geometry and the exact canonical companion remain intact. The zero-cross-axis native export frame is at least0.25px to bound adjustment values. Arbitrary unrelated-node avoidance, custom routing shapes and exact browser/Office path identity are not promised.
 
+For documents of up to 75 shapes and 150 connections, the exporter also checks unpinned orthogonal connections whose forward-facing ports share a row or column. If another shape blocks that axis, it tries a clear five-segment corridor and writes it as one native attached connector. The caption follows the detour and retains its supplied offsets. When neither side has a clear route, the usual native preset remains available. Office can recalculate routes after endpoint edits.
+
 `AddToSlide` is a separate writer. It keeps this export's DrawingML for each shape, then places connectors and edge labels on the slide rather than inside the component group. That layout is contract `slides/1.1` and is described in [Slides](SLIDES.md). `Export(format="pptx")` does not use it.
 
 

@@ -299,13 +299,57 @@
  }
  authored <- Filter(function(e)length(e$EdgeParams$waypoints)>0L,d$edges)
  manual <- setNames(lapply(authored,manual_preset),vapply(authored,function(e).de_key(e$id),character(1)))
+ obstacle_routes <- new.env(hash=TRUE,parent=emptyenv())
+ if(length(d$nodes)<=75L&&length(d$edges)<=150L){
+  bodies <- Filter(function(n)n$NodeParams$shape!="group",d$nodes)
+  body_ids <- vapply(bodies,function(n).de_key(n$id),character(1))
+  for(e in d$edges){
+   if(e$EdgeParams$routing!="orthogonal"||length(e$EdgeParams$waypoints))next
+   a <- endpoint(e,"source");b <- endpoint(e,"target")
+   axis <- if(a[3] %in% c(0,2))2L else 1L;cross <- 3L-axis
+   start <- a[axis];end <- b[axis];lower <- min(start,end);upper <- max(start,end)
+   if(a[cross]!=b[cross]||upper-lower<16)next
+   expected <- if(axis==2L)c(2,0) else c(3,1)
+   if(start>end)expected <- rev(expected)
+   if(any(c(a[3],b[3])!=expected))next
+   pad <- max(8,e$EdgeStyleParams$width/2+4)
+   other <- !body_ids %in% c(.de_key(e$source),.de_key(e$target))
+   boxes <- t(vapply(bodies[other],function(n){
+    xy <- position(n);size <- c(n$NodeParams$width,n$NodeParams$height)
+    c(xy[axis]-pad,xy[axis]+size[axis]+pad,xy[cross]-pad,xy[cross]+size[cross]+pad)
+   },numeric(4)))
+   boxes <- boxes[boxes[,1]<upper&boxes[,2]>lower,,drop=FALSE]
+   middle <- a[cross]
+   blockers <- boxes[boxes[,3]<=middle&boxes[,4]>=middle,,drop=FALSE]
+   if(!nrow(blockers))next
+   left <- lower+min(16,(min(blockers[,1])-lower)/2)
+   right <- upper-min(16,(upper-max(blockers[,2]))/2)
+   if(left-lower<4||upper-right<4)next
+   corridors <- unique(c(boxes[,3]-.5,boxes[,4]+.5))
+   for(at in corridors[order(abs(corridors-middle),corridors)]){
+    adjustment <- (at-middle)/.25*100000
+    if(abs(adjustment)>2147483647)next
+    lo <- min(middle,at);hi <- max(middle,at)
+    if(any(((boxes[,1]<left&boxes[,2]>left)|(boxes[,1]<right&boxes[,2]>right))&boxes[,3]<hi&boxes[,4]>lo |
+           boxes[,1]<right&boxes[,2]>left&boxes[,3]<at&boxes[,4]>at))next
+    bends <- if(start<end)c(left,right) else c(right,left)
+    center <- if(axis==1L)c((start+end)/2,at) else c(at,(start+end)/2)
+    values <- (bends-start)/(end-start)*100000
+    obstacle_routes[[.de_key(e$id)]] <- list(values=c(values[1],adjustment,values[2]),center=center)
+    break
+   }
+  }
+ }
  # Canvas bounds and exported caption objects share the same native rectangle.
  caption <- function(e){a <- endpoint(e,'source');b <- endpoint(e,'target');g <- e$EdgeParams;size <- e$EdgeStyleParams$font_size;width <- max(200,size*2+16)
   lines <- strsplit(paste0(e$label,'\n'),'\n',fixed=TRUE)[[1]];height <- max(30,sum(pmax(1,ceiling(nchar(lines,type='chars')*size/(width-16))))*size*1.4+8)
-  route <- manual[[.de_key(e$id)]];xy <- if(is.null(route))(a[1:2]+b[1:2])/2 else route$center
+  route <- manual[[.de_key(e$id)]]
+  clear <- obstacle_routes[[.de_key(e$id)]]
+  xy <- if(!is.null(route))route$center else if(!is.null(clear))clear$center else (a[1:2]+b[1:2])/2
   c(xy[1]+g$label_offset_x-width/2,xy[2]+g$label_offset_y-height/2,width,height)}
  captions <- lapply(Filter(function(e)nzchar(e$label),d$edges),caption)
- detours <- new.env(hash=TRUE,parent=emptyenv());extra <- list()
+ detours <- new.env(hash=TRUE,parent=emptyenv())
+ extra <- lapply(as.list(obstacle_routes),function(route)route$center)
  for(e in d$edges){
   route <- manual[[.de_key(e$id)]]
   if(!is.null(route)){extra <- c(extra,route$points);next}
@@ -331,9 +375,10 @@
  edge <- function(e,origin){
   g <- e$EdgeParams;s <- e$EdgeStyleParams;a <- endpoint(e,'source');b <- endpoint(e,'target');id <- nextid();mapping[[length(mapping)+1L]] <<- list(kind='edge',id=e$id,object=id)
   route <- manual[[.de_key(e$id)]]
+  clear <- obstacle_routes[[.de_key(e$id)]]
   if(length(g$waypoints))mapping[[length(mapping)]]$waypointGeometry <<- if(is.null(route))'companion-only' else 'native-orthogonal'
   x <- min(a[1],b[1])-origin[1];y <- min(a[2],b[2])-origin[2];dx <- max(abs(b[1]-a[1]),.01);dy <- max(abs(b[2]-a[2]),.01)
-  if(!is.null(detours[[.de_key(e$id)]])){if(a[3] %in% c(0,2))dx <- max(dx,.25) else dy <- max(dy,.25)}
+  if(!is.null(detours[[.de_key(e$id)]])||!is.null(clear)){if(a[3] %in% c(0,2))dx <- max(dx,.25) else dy <- max(dy,.25)}
   cnv <- paste0('<p:nvCxnSpPr><p:cNvPr id="',id,'" name="',esc(paste0('DE edge ',.de_key(e$id))),'"/><p:cNvCxnSpPr><a:stCxn id="',ids[[.de_key(e$source)]],'" idx="',a[4],'"/><a:endCxn id="',ids[[.de_key(e$target)]],'" idx="',b[4],'"/></p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr>')
   arrow <- c(triangle='triangle',arrow='arrow',circle='oval',none='none')[[g$arrowhead]];size <- if(g$arrow_size<7)'sm' else if(g$arrow_size>10)'lg' else 'med'
   markers <- paste0('<a:headEnd type="',if(g$direction=='bidirectional')arrow else 'none','" w="',size,'" len="',size,'"/><a:tailEnd type="',if(g$direction!='undirected')arrow else 'none','" w="',size,'" len="',size,'"/>')
@@ -352,6 +397,9 @@
   if(!is.null(route)){
    preset <- route$preset
    adjust <- if(length(route$values))paste0('<a:avLst>',paste0('<a:gd name="adj',seq_along(route$values),'" fmla="val ',sprintf('%.0f',round(route$values)),'"/>',collapse=''),'</a:avLst>') else '<a:avLst/>'
+  }else if(!is.null(clear)){
+   preset <- 'bentConnector5'
+   adjust <- paste0('<a:avLst>',paste0('<a:gd name="adj',seq_along(clear$values),'" fmla="val ',sprintf('%.0f',round(clear$values)),'"/>',collapse=''),'</a:avLst>')
   }
   props <- paste0(transform,'<a:prstGeom prst="',preset,'">',adjust,'</a:prstGeom><a:ln w="',emu(s$width),'">',stroke(first(s$color,theme$accent),s$stroke_end,s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$dash]],'"/>',markers,'</a:ln>',effects(s))
   result <- paste0('<p:cxnSp>',cnv,'<p:spPr>',props,'</p:spPr></p:cxnSp>')

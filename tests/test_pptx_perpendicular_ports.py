@@ -32,7 +32,43 @@ def review_diagram():
     ], id="perpendicular-review")
 
 
+def blocked_corridors():
+    def block(identity, x, y, ports=()):
+        return Node(identity, identity, NodeParams=NodeParams(x=x, y=y, width=100, height=60), ports=ports)
+
+    return Diagram([
+        block("Input", 0, 100), block("Forecast", 200, 100), block("Output", 400, 100),
+        block("Start", 600, 0, [Port("out", side="bottom")]), block("Review", 600, 120),
+        block("Finish", 600, 240, [Port("in", side="top")]),
+    ], [
+        Edge("flow", "Input", "Output", "Supply",
+             EdgeParams=EdgeParams(routing="orthogonal"),
+             EdgeStyleParams=EdgeStyleParams(color="#D12765", width=4)),
+        Edge("control", "Start", "Finish",
+             EdgeParams=EdgeParams(routing="orthogonal", source_port="out", target_port="in"),
+             EdgeStyleParams=EdgeStyleParams(color="#126AB0", width=4)),
+    ], id="blocked-corridors")
+
+
 class PerpendicularPorts(unittest.TestCase):
+    def test_automatic_collisions_use_editable_elbows(self):
+        doc = blocked_corridors()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "corridors.pptx"
+            Export(doc, path)
+            with ZipFile(path) as archive:
+                slide = ET.fromstring(archive.read("ppt/slides/slide1.xml"))
+                payload = json.loads(ET.fromstring(archive.read("customXml/item1.xml")).text)
+            self.assertEqual(payload["document"], doc)
+            items = slide.findall(".//{*}cxnSp")
+            self.assertEqual([e.find(".//{*}prstGeom").get("prst") for e in items], ["bentConnector5"] * 2)
+            for edge, sites, guides in zip(items, [(3, 1), (2, 0)],
+                                           [(5333, -15400000, 94667), (8889, -23400000, 91111)]):
+                self.assertEqual(tuple(int(edge.find(".//{*}" + tag).get("idx"))
+                                       for tag in ("stCxn", "endCxn")), sites)
+                self.assertEqual(tuple(int(guide.get("fmla").split()[1])
+                                       for guide in edge.findall(".//{*}gd")), guides)
+
     def test_native_waypoints_and_connections(self):
         doc = review_diagram()
         # Include the single-corner route (which has no adjustable intermediate guides).
