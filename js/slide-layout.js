@@ -121,7 +121,7 @@ function measurePlacement(document,frame){
   for(const point of route.points)include(point.x,point.y);
   if(edge.label){const size=labelMeasure(edge.label,edge.EdgeStyleParams.font_size,edge.EdgeStyleParams.font_family||font);include(x+edge.EdgeParams.label_offset_x-size.width/2,y+edge.EdgeParams.label_offset_y-size.height/2,size.width,size.height);smallest=Math.min(smallest,edge.EdgeStyleParams.font_size);}
  }
- return {document,routes,scale:Math.min(frame.width/(right-left),frame.height/(bottom-top)),smallest};
+ return {document,routes,scale:Math.min(frame.width/(right-left),frame.height/(bottom-top)),smallest,left,top,right,bottom};
 }
 
 function choosePlacement(candidates){
@@ -196,8 +196,17 @@ async function reflowForFrame(document,makeSolver,frame){
  // Caption association is a secondary objective. Keep the clear, larger
  // proposal whenever moving a label would cost fitted readability.
  const attached=separateCaptions(selected.document,null,{attachToRoute:true});
- if(attached.moved&&!attached.remaining&&measurePlacement(attached.document,frame).scale>=selected.scale)return attached.document;
- return selected.document;
+ let best=selected;
+ if(attached.moved&&!attached.remaining){
+  const measured=measurePlacement(attached.document,frame);
+  if(measured.scale>=selected.scale)best=measured;
+ }
+ // Allocate spare space on the unconstrained axis of this viewing frame.
+ const width=frame.width/best.scale,height=frame.height/best.scale;
+ const routeFrame={left:best.right-width+40,right:best.left+width-40,top:best.bottom-height+40,bottom:best.top+height-40};
+ const joint=separateCaptions(best.document,null,{routeFrame});
+ if(joint.moved&&measurePlacement(joint.document,frame).scale>=best.scale)return joint.document;
+ return best.document;
 }
 
 function arrangeSlideBlocks(document,frame={width:1080,height:608},separateExternal=true){

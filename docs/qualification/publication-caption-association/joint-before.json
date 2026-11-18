@@ -1,0 +1,51 @@
+{
+  "architecture": {
+    "crossingPairs": 3,
+    "crossingPoints": 5,
+    "overlapPairs": 2,
+    "labelPx": 14.731741398114965,
+    "viewBox": [
+      -68,
+      -40,
+      672,
+      577.7999877929688
+    ],
+    "captions": [
+      {
+        "id": "\"relationship-0\"",
+        "label": "Declared request",
+        "gapPx": 11.574939669947472
+      },
+      {
+        "id": "\"relationship-1\"",
+        "label": "Verified identity",
+        "gapPx": 61.03150007790485
+      },
+      {
+        "id": "\"relationship-2\"",
+        "label": "Prepared job",
+        "gapPx": 162.97970989229438
+      },
+      {
+        "id": "\"relationship-3\"",
+        "label": "Stored event",
+        "gapPx": 15.784012654918437
+      },
+      {
+        "id": "\"relationship-4\"",
+        "label": "Audit event",
+        "gapPx": 81.02458170371328
+      },
+      {
+        "id": "\"relationship-5\"",
+        "label": "Retry response",
+        "gapPx": 0
+      },
+      {
+        "id": "\"relationship-6\"",
+        "label": "Monitoring record",
+        "gapPx": 0
+      }
+    ]
+  }
+}

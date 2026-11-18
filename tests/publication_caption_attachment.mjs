@@ -26,3 +26,24 @@ assert.deepEqual(result.document.nodes,d.nodes);assert.deepEqual(result.document
 assert.deepEqual(d,original);assert.ok(Object.is(result.document.metadata.zero,-0));
 assert.equal(m.separateCaptions(result.document,null,{attachToRoute:true}).moved,0);
 console.log('Detached label returned to connector; clear authored default, unaffected label, identities and numeric metadata preserved');
+
+// The short line has just one clear horizontal slot. The label on a longer
+// parallel wire already occupies it, but can slide along that wire.
+const packed=m.clone(original);
+const locations=[[0,0],[260,0],[-380,30],[640,30]];
+packed.nodes.forEach((node,i)=>Object.assign(node.NodeParams,{x:locations[i][0],y:locations[i][1],width:120,height:36}));
+const footprints=new Map(packed.edges.map(e=>[m.key(e.id),{width:112,height:28}]));
+const frame={left:-250,right:650,top:0,bottom:220};
+assert.deepEqual(m.captionReview(packed,{footprints}).problems,[]);
+const pinnedNeighbor=m.separateCaptions(packed,[1],{footprints,routeFrame:frame});
+assert.deepEqual(pinnedNeighbor.document,packed,'The short wire has no clear slot while its neighbor is pinned');
+const joint=m.separateCaptions(packed,null,{footprints,routeFrame:frame});
+assert.equal(joint.moved,2);
+assert.equal(joint.document.edges[0].EdgeParams.label_offset_y,0);
+assert.equal(joint.document.edges[1].EdgeParams.label_offset_y,0);
+assert.notEqual(joint.document.edges[1].EdgeParams.label_offset_x,0,'Make room by sliding the already attached neighbor');
+assert.deepEqual(m.captionReview(joint.document,{footprints}).problems,[]);
+assert.deepEqual(joint.document.nodes,packed.nodes);
+assert.deepEqual(joint.document.edges.map(e=>[e.id,e.source,e.target,e.EdgeParams.waypoints]),packed.edges.map(e=>[e.id,e.source,e.target,e.EdgeParams.waypoints]));
+assert.ok(Object.is(joint.document.metadata.zero,-0));assert.equal(packed.edges[0].EdgeParams.label_offset_y,130);
+console.log('Two competing labels clear both wires simultaneously with identical routes and signed zero');

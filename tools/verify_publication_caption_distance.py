@@ -10,6 +10,7 @@ parser=argparse.ArgumentParser()
 parser.add_argument('worktree',type=Path)
 parser.add_argument('corpus',type=Path)
 parser.add_argument('output',type=Path)
+parser.add_argument('--case',choices=['pipeline','nested','architecture','business'],action='append')
 args=parser.parse_args()
 args.output.mkdir(parents=True,exist_ok=True)
 metrics="""()=>{
@@ -33,13 +34,13 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as p:
     page=browser.new_page(viewport={'width':800,'height':608})
     html=Path(temp)/'index.html';html.write_text('<body style="margin:0"><div id="view" style="display:inline-flex"></div></body>',encoding='utf8')
     page.goto(html.as_uri());page.add_script_tag(path=bundle)
-    for name in ['pipeline','nested','architecture','business']:
+    for name in args.case or ['pipeline','nested','architecture','business']:
         source=(args.corpus/name/'diagram.json').read_text('utf-8-sig')
         output=page.evaluate(render,dict(source=source,reflow=True,width=800,height=608))
         caps=page.evaluate(metrics)
         res[name]={**output,'captions':caps}
         print(name,len(caps),round(sum(c['gapPx'] for c in caps),1),round(max(c['gapPx'] for c in caps),1))
-        if name=='pipeline':
-            page.locator('#view').screenshot(path=args.output/'pipeline.png')
+        if name in ('pipeline','architecture'):
+            page.locator('#view').screenshot(path=args.output/(name+'.png'))
     browser.close()
 (args.output/'measurements.json').write_text(json.dumps(res,indent=2),encoding='utf8')

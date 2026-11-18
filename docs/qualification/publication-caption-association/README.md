@@ -1,5 +1,7 @@
 # Keeping a publication caption near its connector
 
+For later work on captions competing for the same clear space, see [coordinated caption placement](joint.md).
+
 The prepared pipeline exposed a caption that looked detached from its relationship. In an 800 × 608 publication preview, the nearest edge of the **Supplied batch** label was 104.97 screen pixels from its own connector. Explicit reflow now checks available positions around clear captions and brings that gap to 11.35 px. The operation keeps a proposed change only when the estimated fitted scale is preserved or improved.
 
 | Baseline | Revised explicit reflow |
