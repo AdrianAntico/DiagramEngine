@@ -24,7 +24,7 @@
       "complete": false,
       "purpose": "Reconstruct a visual reference as native, editable shapes and connections.",
       "workflows": "Select a reference in Compare, interpret locally or import a proposal, preview faithful and redesigned native diagrams, review uncertain objects, then apply, edit, save and publish. The guarded coding-agent handoff remains available.",
-      "evidence": "Reference-based agent handoff and guarded adoption work. The Enterprise AI witness has 1,075 editable objects and 38 connections. Faithful and redesign briefs give the agent different objectives. The packaged Studio check selected Professional Redesign, adopted the native candidate, focused the noted node, and saved and reopened it with all native objects preserved. Resolve removed only the review note and Undo restored the exact native records in the same packaged workflow. A 104-note packaged check used keyboard paging to select a connection after 103 node notes, resolved its note, and restored the original connection through Undo. A separate fresh four-box screenshot produced four exact labels and all three directed relationships through the offline reader. Both modes rendered in packaged Studio. Apply, note review, Undo/Redo, exact reopening, SVG and three attached native PowerPoint connectors passed. The LLaVA interpretation of a different fresh image was refused.",
+      "evidence": "Reference-based agent handoff and guarded adoption work. The Enterprise AI witness has 1,075 editable objects and 38 connections. Faithful and redesign briefs give the agent different objectives. The packaged Studio check selected Professional Redesign, adopted the native candidate, focused the noted node, and saved and reopened it with all native objects preserved. Resolve removed only the review note and Undo restored the exact native records in the same packaged workflow. A 104-note packaged check used keyboard paging to select a connection after 103 node notes, resolved its note, and restored the original connection through Undo. A separate fresh four-box screenshot produced four exact labels and all three directed relationships through the offline reader. Both modes rendered in packaged Studio. Apply, note review, Undo/Redo, exact reopening, SVG and three attached native PowerPoint connectors passed. The LLaVA interpretation of a different fresh image was refused. Redesign reattached the displaced flowchart branch to its facing sides. The resulting native route cleared the adjacent node, and PowerPoint retained all six connector attachments.",
       "missing": "Qualified photo, sketch, unrestricted shape and complex architecture inference. The installed LLaVA model misread label text and geometry and changed the topology.",
       "dependencies": "Native DiagramEngine validation and layout, Studio project revisions, and a chosen interpreter. Offline raster recognition uses optional Pillow and NumPy. Windows OCR supplies editable labels where available.",
       "acceptance": "Reproduce several unseen images in both modes, preserve confirmed topology, expose unresolved interpretations, and verify native editing, reconstruction, reopening and publication.",
@@ -35,8 +35,8 @@
         "studio/verify-image-reconstruction.cjs",
         "docs/qualification/IMAGE-AND-OPERATOR.md"
       ],
-      "next": "Qualify genuinely unseen photo and sketch references with a stronger available interpreter. Improve redesigned routing when an inferred port no longer faces its peer after reflow.",
-      "last_verified_commit": "f54dc2c716926efaca22e632d61a2e37b8241203"
+      "next": "Qualify genuinely unseen photo and sketch references with a stronger available interpreter. Extend faithful recognition and redesign checks to more layouts with complex routed connectors.",
+      "last_verified_commit": "bbd6bdb4cb462f2581f6da4331a45e21cc8154a1"
     },
     {
       "id": "K02",
