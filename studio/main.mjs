@@ -1,4 +1,4 @@
-import {app, BrowserWindow, dialog, ipcMain, Menu} from "electron";
+import {app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme} from "electron";
 import {join, basename, dirname, extname, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {createHash, randomUUID} from "node:crypto";
@@ -289,6 +289,12 @@ app.whenReady().then(async () => {
   window.webContents.session.setPermissionCheckHandler(() => false);
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
   for (const [name, callback] of Object.entries(actions)) request(name, callback);
+  request("appearance", value => {
+    if (value !== "dark" && value !== "light") throw Error("Choose dark or light workspace appearance");
+    nativeTheme.themeSource = value;
+    window.setBackgroundColor(value === "dark" ? "#111b28" : "#edf3f8");
+    return nativeTheme.themeSource;
+  });
   request("state", response);
   request("saveComponent", async raw => {
     if (typeof raw !== "string" || raw.length > schema.limits.native_json_units) throw Error("Invalid component payload.");

@@ -400,6 +400,7 @@ function appearance(dark) {
   theme.title = (dark ? "Switch to day mode" : "Switch to night mode") + "; diagram styling and exports stay unchanged";
   theme.setAttribute("aria-pressed", String(dark));
   editor.dispatch({effects:appearanceStyle.reconfigure(dark ? nightEditor : [])});
+  window.studio.appearance(dark ? "dark" : "light").catch(diagnostic);
 }
 appearance(nightMode);
 theme.onclick = () => {

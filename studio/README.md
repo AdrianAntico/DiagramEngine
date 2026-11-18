@@ -6,7 +6,7 @@ Diagram Studio is the Windows editor for DiagramEngine diagrams. Build with shap
 
 ## Night mode
 
-Use **Night mode** in the top bar, or find it through **Commands**. It darkens workspace controls, the code editor, inspector and dialogs. The choice is remembered on this computer; a first launch uses the operating system's color preference. The setting is applied before page styles load.
+Use **Night mode** in the top bar, or find it through **Commands**. It darkens workspace controls, the code editor, inspector and dialogs, and requests matching native application appearance from Electron. The choice is remembered on this computer; a first launch uses the operating system's color preference. The setting is applied before page styles load.
 
 This is an editing-interface preference. It does not change diagram colors, source, project revisions or exports. Use the diagram's existing ThemeParams controls when you want to restyle the artwork itself. Older builds kept this switch under File as Dark appearance.
 

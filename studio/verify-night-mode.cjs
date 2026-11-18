@@ -23,9 +23,14 @@ if(!release||!evidence)throw Error('Use PORTABLE EXTERNAL_EVIDENCE');
   const hostBefore=await page.evaluate(()=>window.studio.state());assert.equal(hostBefore.dirty,false);
   const before=await page.evaluate(()=>({native:document.querySelector('#diagram').diagramEngine.Code('python'),source:document.querySelector('.cm-content').textContent}));
   await night.focus();await night.press('Space');await page.waitForFunction(()=>document.documentElement.dataset.appearance==='dark');
+  const nativeAppearance=await app.evaluate(({nativeTheme})=>new Promise(resolve=>{
+   if(nativeTheme.themeSource==='dark')resolve('dark');else nativeTheme.once('updated',()=>resolve(nativeTheme.themeSource));
+  }));assert.equal(nativeAppearance,'dark');
   assert.equal(await night.getAttribute('aria-pressed'),'true');
   assert.deepEqual(await page.evaluate(()=>({native:document.querySelector('#diagram').diagramEngine.Code('python'),source:document.querySelector('.cm-content').textContent})),before);
   const hostAfter=await page.evaluate(()=>window.studio.state());assert.equal(hostAfter.dirty,false);assert.equal(hostAfter.token,hostBefore.token);assert.equal(hostAfter.project,hostBefore.project);
+  const refusal=await page.evaluate(async()=>{try{await window.studio.appearance('unrecognized');return null;}catch(e){return e.message;}});assert.match(refusal,/dark or light/);
+  assert.equal(await app.evaluate(({nativeTheme})=>nativeTheme.themeSource),'dark');
   const colors=await page.evaluate(()=>{
    const lum=rgb=>{const v=rgb.match(/[\d.]+/g).slice(0,3).map(x=>{x=Number(x)/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;});return .2126*v[0]+.7152*v[1]+.0722*v[2];};
    const selectors=['.project','#code-pane','.cm-editor','.cm-gutters','#diagram .de-header','#diagram .de-properties'];
@@ -46,7 +51,7 @@ if(!release||!evidence)throw Error('Use PORTABLE EXTERNAL_EVIDENCE');
   await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(420,650));
   const narrow=await page.evaluate(()=>{const b=document.querySelector('#theme').getBoundingClientRect();return {overflow:document.documentElement.scrollWidth-innerWidth,buttonVisible:b.left>=0&&b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight};});
   assert.ok(narrow.overflow<=1&&narrow.buttonVisible,JSON.stringify(narrow));
-  const receipt={folder,topBar:true,keyboardToggle:true,commandDiscovery:true,sourceAndNativeUnchanged:true,projectRevisionUnchanged:true,projectStaysClean:true,persistedAcrossProcess:true,earlyInitialization:true,colors,hover,narrow,allWindowsHidden:await hidden()};
+  const receipt={folder,topBar:true,keyboardToggle:true,commandDiscovery:true,nativeAppearance,invalidAppearanceRefused:true,sourceAndNativeUnchanged:true,projectRevisionUnchanged:true,projectStaysClean:true,persistedAcrossProcess:true,earlyInitialization:true,colors,hover,narrow,allWindowsHidden:await hidden()};
   await writeFile(join(folder,'receipt.json'),JSON.stringify(receipt,null,2));console.log(JSON.stringify(receipt));
  }finally{try{await app.close();}finally{clearTimeout(guard);}}
 })().catch(e=>{console.error(e);process.exitCode=1;});
