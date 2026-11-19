@@ -21,8 +21,18 @@ async def verify(original, faithful_file, redesign_file, output):
     assert sha256(raster).hexdigest() == SOURCE_SHA
     faithful, redesign = Open(faithful_file), Open(redesign_file)
     assert len(faithful["edges"]) == 1 and faithful["edges"][0]["id"] == "observed-login-import"
+    edge = faithful["edges"][0]
+    assert (edge["source"], edge["target"], edge["EdgeParams"]["direction"]) == (
+        "node-126-351", "node-283-354", "directed")
+    assert edge["metadata"]["reference_sha256"] == SOURCE_SHA
     assert redesign["edges"] == faithful["edges"]
     assert {n["id"]: n["label"] for n in faithful["nodes"]} == {n["id"]: n["label"] for n in redesign["nodes"]}
+    redesigned_nodes = {n["id"]: n for n in redesign["nodes"]}
+    for node in faithful["nodes"]:
+        edited = redesigned_nodes[node["id"]]
+        assert edited["ports"] == node["ports"] and node["label"]
+        for field in ("shape", "vertices"):
+            assert edited["NodeParams"][field] == node["NodeParams"][field]
 
     output.mkdir()
     (output / "sketch.jpg").write_bytes(raster)
@@ -51,7 +61,7 @@ async def verify(original, faithful_file, redesign_file, output):
         assert not report["sameTopology"]
         assert report["candidates"][1]["topologySha256"] == report["candidates"][2]["topologySha256"]
         selected = report["candidates"][2]["text"]
-        assert selected["clipped"] == selected["small"] == 0
+        assert selected["labels"] == 7 and selected["clipped"] == selected["small"] == 0
         image, = (part for part in compared.content if part.type == "image")
         sheet = (output / "review" / "comparison.png").read_bytes()
         assert b64decode(image.data, validate=True) == sheet

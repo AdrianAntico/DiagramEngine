@@ -36,7 +36,7 @@ The intake requires SQLite 3.37 or newer. It supports a 64 MiB file, 2,048 catal
 
 ## Verified public catalog
 
-The installed MCP client matched all 11 tables, 64 column records, and 11 foreign-key members in the published Chinook SQLite 1.4.5 snapshot. Its five-table dependency view reached a minimum fitted label size of 20.04 CSS px at 1,600 by 900 with zero clipped or undersized labels and zero observed connector crossings. The visible fan out from `Track` still uses a shared corridor. The render's contrast estimator does not assess technical compartments. [Chinook release](https://github.com/lerocha/chinook-database/releases/tag/v1.4.5)
+The installed MCP client matched all 11 tables, 64 column records, and 11 foreign-key members in the published Chinook SQLite 1.4.5 snapshot. Its five-table dependency view reached a minimum fitted label size of 20.04 CSS px at 1,600 by 900 with zero clipped or undersized labels and zero observed connector crossings. The visible fan out from `Track` still uses a shared corridor. The original render's contrast estimate left technical compartments unassessed. [Chinook release](https://github.com/lerocha/chinook-database/releases/tag/v1.4.5)
 
 ![Installed Chromium render of the editable five-table Chinook catalog view](qualification/agent-first/chinook-sqlite-schema.png)
 

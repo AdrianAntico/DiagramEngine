@@ -266,3 +266,24 @@ def test_review_can_include_original_raster_with_exact_source_binding(tmp_path):
     with image.open(tmp_path / "review" / "comparison.png") as panel:
         assert panel.getpixel((280, 150)) == (33, 134, 155)
     assert sha256(original.read_bytes()).hexdigest() == digest
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_technical_compartments_have_individual_solid_fill_contrast_findings(tmp_path):
+    original = de.Diagram([
+        de.Node(1, "Tracks", NodeParams=de.NodeParams(shape="rectangle", x=10, y=15, width=250, height=150),
+                NodeStyleParams=de.NodeStyleParams(fill="#ffffff", color="#ffffff", shadow=False),
+                NodeContentParams=de.NodeContentParams(kind="erd-entity", details="TrackId\nAlbumId")),
+    ], id="table-contrast")
+    repaired = de.Update(original, 1, NodeStyleParams=de.NodeStyleParams(
+        fill="#ffffff", color="#17374a", shadow=False))
+    results = de.ComparePreviews({"Before": original, "Reviewed": repaired}, tmp_path / "compare",
+                                 width=720, height=440, channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    first, second = results["candidates"]
+    assert first["text"]["contrastAssessed"] == second["text"]["contrastAssessed"] == 2
+    assert first["text"]["lowContrast"] == 2 and second["text"]["lowContrast"] == 0
+    assert {(finding["id"], finding["role"], finding["contrastRatio"]) for finding in first["findings"]} == {
+        (1, "header", 1), (1, "details", 1),
+    }
+    assert second["findings"] == []

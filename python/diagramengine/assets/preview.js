@@ -84,12 +84,22 @@ async (minimum) => {
   }
   return null;
  };
+ const meets = (a, b) => a.left <= b.right && a.right >= b.left && a.top <= b.bottom && a.bottom >= b.top;
  const solidContrast = (owner, text, style, textBox, matrix) => {
-  // One backing and one direct label. Unlabelled port circles can remain
-  // outside the glyph bounds. Other layers may change the backing.
+  // One direct backing. The known native compartment group can contain
+  // flat text and dividers, each of which must clear the tested glyph box.
   const rect = owner.firstElementChild;
-  if (rect?.localName !== 'rect' || rect.nextElementSibling !== text ||
-      !plainPaint(getComputedStyle(owner)) || !plainPaint(style)) return null;
+  if (rect?.localName !== 'rect' || !plainPaint(getComputedStyle(owner)) || !plainPaint(style)) return null;
+  let layer = text, section = null;
+  if (rect.nextElementSibling !== text) {
+   const placeholder = rect.nextElementSibling;
+   section = text.parentElement;
+   if (!owner.hasAttribute('data-node-id') || !text.hasAttribute('data-content-role') ||
+       placeholder?.localName !== 'text' || placeholder.textContent.trim() ||
+       placeholder.nextElementSibling !== section || section.localName !== 'g' || !clipRect(section) ||
+       !plainPaint(getComputedStyle(section))) return null;
+   layer = section;
+  }
   const backing = getComputedStyle(rect);
   if (!plainPaint(backing) || backing.clipPath !== 'none') return null;
   const foreground = luminance(style.fill), background = luminance(backing.fill);
@@ -105,15 +115,29 @@ async (minimum) => {
   const rx = Math.max(stroke, corners.rx), ry = Math.max(stroke, corners.ry);
   if (!(glyphs.left >= box.x + rx && glyphs.right <= box.x + box.width - rx) &&
       !(glyphs.top >= box.y + ry && glyphs.bottom <= box.y + box.height - ry)) return null;
-  if (text.nextElementSibling && !owner.hasAttribute('data-node-id')) return null;
-  for (let marking = text.nextElementSibling; marking; marking = marking.nextElementSibling) {
+  if (section) {
+   for (const sibling of section.children) {
+    if (sibling === text) continue;
+    if (sibling.localName !== 'line' && !(sibling.localName === 'text' &&
+        sibling.hasAttribute('data-content-role'))) return null;
+    const paint = getComputedStyle(sibling);
+    if (!plainPaint(paint)) return null;
+    const siblingBox = sibling.getBBox();
+    const stroke = paint.stroke === 'none' ? 0 : parseFloat(paint.strokeWidth) / 2;
+    const area = bounds({x:siblingBox.x-stroke,y:siblingBox.y-stroke,
+     width:siblingBox.width+2*stroke,height:siblingBox.height+2*stroke},
+    intoBacking.multiply(sibling.getScreenCTM()));
+    if (meets(area, glyphs)) return null;
+   }
+  }
+  if (layer.nextElementSibling && !owner.hasAttribute('data-node-id')) return null;
+  for (let marking = layer.nextElementSibling; marking; marking = marking.nextElementSibling) {
    if (marking.localName === 'text' && !marking.textContent.trim()) continue;
    if (marking.localName !== 'circle') return null;
    const paint = getComputedStyle(marking);
    if (!plainPaint(paint) || paint.stroke !== 'none') return null;
    const area = bounds(marking.getBBox(), intoBacking.multiply(marking.getScreenCTM()));
-   if (area.left <= glyphs.right && area.right >= glyphs.left &&
-       area.top <= glyphs.bottom && area.bottom >= glyphs.top) return null;
+   if (meets(area, glyphs)) return null;
   }
   return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
  };
