@@ -7,7 +7,7 @@ from importlib.resources import files
 import json
 from pathlib import Path
 
-from . import Open, Render, ReviewRoutes, _fail
+from . import Open, Render, ReviewRoutes, _fail, _key
 
 
 _PREVIEW_URL = "https://diagramengine.invalid/preview"
@@ -189,6 +189,15 @@ def _routes(value):
     }
 
 
+def _topology_hash(value):
+    # Port placement and style can vary while the declared drawing stays whole.
+    nodes = sorted(((n["id"], n["NodeParams"]["parent"]) for n in value["nodes"]),
+                   key=lambda record: _key(record[0]))
+    edges = sorted(((e["id"], e["source"], e["target"], e["EdgeParams"]["direction"]) for e in value["edges"]),
+                   key=lambda record: _key(record[0]))
+    return sha256(_json_bytes([nodes, edges])).hexdigest()
+
+
 def _contact_sheet(browser, names, pngs, frame, timeout_ms):
     tile_width = 620
     tile_height = round(tile_width * frame["height"] / frame["width"])
@@ -262,6 +271,7 @@ def ComparePreviews(candidates: dict[str, dict], output, *, width: int = 1440, h
                 inline_findings = report["findings"][:24]
                 entries.append({
                     "name": name, "id": report["id"], "nativeSha256": report["nativeSha256"],
+                    "topologySha256": _topology_hash(value),
                     "nodes": len(value["nodes"]),
                     "text": report["text"], "scale": report["scale"],
                     "findings": inline_findings,
@@ -276,6 +286,7 @@ def ComparePreviews(candidates: dict[str, dict], output, *, width: int = 1440, h
             report = {
                 "format": "DiagramEnginePreviewComparison", "version": 1, "browser": browser.version,
                 "frame": frame, "minimumLabelPx": minimum_label_size, "candidates": entries,
+                "sameTopology": len({entry["topologySha256"] for entry in entries}) == 1,
                 "artifacts": {"png": {"path": "comparison.png", "sha256": sha256(sheet).hexdigest()}},
             }
         _write_artifacts(destination, {"comparison.png": sheet, "comparison.json": _json_bytes(report)}, rollback)

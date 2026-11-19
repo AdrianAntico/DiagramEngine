@@ -197,6 +197,7 @@ def test_mcp_compares_real_renders_and_keeps_each_native_candidate(tmp_path):
         assert image == (root / "comparison.png").read_bytes()
         assert sha256(image).hexdigest() == receipt["artifacts"]["png"]["sha256"]
         assert receipt["frame"] == {"width": 520, "height": 300}
+        assert receipt["sameTopology"]
         before, after = receipt["candidates"]
         assert [before["name"], after["name"]] == ["Current", "Fitted labels"]
         assert before["text"]["clipped"] == 1 and after["text"]["clipped"] == after["text"]["small"] == 0
@@ -204,6 +205,7 @@ def test_mcp_compares_real_renders_and_keeps_each_native_candidate(tmp_path):
         assert after["findings"] == [] and before["findingsOmitted"] == after["findingsOmitted"] == 0
         assert before["routes"]["coverage"]["total"] == after["routes"]["coverage"]["total"] == 1
         assert before["nativeSha256"] != after["nativeSha256"]
+        assert before["topologySha256"] == after["topologySha256"]
         for entry, document in zip((before, after), (initial, revised), strict=True):
             artifacts = entry["artifacts"]
             pixels = (root / artifacts["png"]["path"]).read_bytes()

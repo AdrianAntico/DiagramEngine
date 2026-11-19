@@ -79,6 +79,7 @@ async def verify(source, published, output):
         assert b64decode(inline.data, validate=True) == png
         assert sha256(png).hexdigest() == report["artifacts"]["png"]["sha256"]
         assert [entry["name"] for entry in report["candidates"]] == list(candidates)
+        assert report["sameTopology"]
         for index, document in enumerate(candidates.values(), 1):
             await call("diagram_save", document=document, path=f"candidate-{index}.diagram.json")
     receipt = {
