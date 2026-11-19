@@ -45,7 +45,7 @@ def _match_regions(nodes, observations, proposal, finding):
     matched = []
     identity_counts = Counter(_identity(node.get("id")) for node in nodes if isinstance(node, dict))
     reference = observations.get("rectification", observations["reference"])
-    labels = {node["id"]: node["label"] for node in proposal["nodes"]}
+    observed_nodes = {node["id"]: node for node in proposal["nodes"]}
     for index, node in enumerate(nodes):
         path = f"/nodes/{index}"
         box = _candidate_bounds(node)
@@ -65,19 +65,22 @@ def _match_regions(nodes, observations, proposal, finding):
         if identity is None or identity_counts[identity] != 1:
             finding(path, "invalid_or_duplicate_identity", hits)
             continue
-        matched.append((path, identity, hits[0], node.get("label")))
+        matched.append((path, identity, hits[0], node))
     region_counts = Counter(region for _, _, region, _ in matched)
     identities = {}
-    for path, identity, region, label in matched:
+    for path, identity, region, candidate in matched:
         if region_counts[region] != 1:
             finding(path, "region_claimed_multiple_times", [region])
             continue
         identities[identity] = region
         finding(path, "region_match", [region])
-        if labels[region] and labels[region] != label:
+        observed = observed_nodes[region]
+        if observed["label"] and observed["label"] != candidate.get("label"):
             finding(path + "/label", "label_differs_from_local_ocr", [region])
+        if observed["shape"] == "ellipse" and candidate.get("shape", "rectangle") != "ellipse":
+            finding(path + "/shape", "shape_differs_from_observed_oval", [region])
     mapped = set(identities.values())
-    for region in labels:
+    for region in observed_nodes:
         if region not in mapped:
             finding(None, "observed_region_unmatched", [region])
     return identities
@@ -130,7 +133,7 @@ def _compare_relationships(connections, observations, proposal, identities, find
 def review_image(image_bytes, candidate, *, rectification=None):
     """Retain candidate and observations separately and prepare a raster-grounded proposal.
 
-    Matching evaluates rectangular footprints and supported visible relationships.
+    Matching evaluates bounding footprints, observed ovals, and supported visible relationships.
     An absent observation leaves the candidate claim unresolved. Neither a match
     nor an OCR result is a general certificate of diagram correctness.
     """
