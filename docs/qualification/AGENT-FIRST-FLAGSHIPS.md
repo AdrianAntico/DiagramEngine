@@ -55,3 +55,17 @@ The MCP response supplied the actual PNG. The verifier matched the received imag
 A separate installed render exposed two invisible 1:1 labels that passed both the size and clipping checks. Two targeted style edits made the labels visible and cleared both findings without moving their objects. The gradient backing stayed explicitly unassessed. [Contrast scope](../AGENT-VISUAL-REVIEW.md#create-and-inspect-a-preview)
 
 Integrated source `f3ca4f2902932cc6f6196a491e062b05bf61dfa9`, tree `100470922fe21b5ab3cf74c2f42f87af5ca44db0`, passed 15 focused installed Python tests and the installed R routing and caption checks. The installed CLI produced the same native proposal as MCP. Use `python tools/verify_agent_source_refinement.py SOURCE_VIEW_DIRECTORY NEW_EVIDENCE_DIRECTORY` to reproduce the focused MCP and actual Chromium proof.
+
+## Start from a published OpenAPI contract
+
+The installed MCP workflow opened the pinned GitHub OpenAPI 3.0.3 description, selected its list, get and create issue operations, and verified 50 original reference occurrences at their exact JSON pointers. The full graph retained 31 native objects and 47 declared relationships. The published view kept the three successful response links, the common issue schema and six explicitly selected property contracts. It includes the source's literal HTTP status and operation summary on the drawing. No API requests ran. [Pinned GitHub description](https://github.com/github/rest-api-description/blob/c9c95fe34ced05fe076001f5c55704742bc8e7f8/descriptions/api.github.com/api.github.com.json)
+
+The first actual render placed two response captions across another connector. At the same 1,600 by 900 frame, separate native channel and caption proposals reduced shared fan pairs from nine to one and measured caption conflicts from two to zero. The selected view retained all nine directed relationships. The workflow delivered native JSON, an HTML reader, SVG, selectable vector PDF, and nine attached PowerPoint connectors. [First render](agent-first/github-issues-before.png) · [Reviewed contract](agent-first/github-issues-reviewed.png)
+
+The intake distinguishes OpenAPI 3.0 and 3.1 schema positions. Unknown components, external references and unsupported reference scopes remain traceable evidence. Parameters, callback flows, endpoint execution and non-JSON source documents are outside the adapter's scope. [Intake boundaries](../DEPENDENCIES.md#from-an-openapi-contract-to-an-editable-diagram)
+
+The final Chrome preview inspected 13 labels. The smallest measured 22.28 px. All 13 solid label and caption backings were assessed, with zero clipping, small-text or low-contrast findings. Native connector counts and both attachment references matched across the installed R and Python exports. Generated R and Python reconstructed the exact native graph. The installed CLI and MCP imported the same source graph.
+
+Integrated source `08e84dcf61880e61bc801249be2e57c657ce97e3`, tree `81d775ea617907214da9d3ec3327f5579f66e877`, passed eight focused installed Python tests and the source-to-publication MCP workflow. The installed R build came from `eacf4bf0f4d5b403ea45d36dea471d2f37668f00` with identical R package source and assets.
+
+Run `python tools/verify_agent_openapi_workflow.py PINNED_OPENAPI_JSON NEW_EVIDENCE_DIRECTORY` with DiagramEngine's agent and preview extras, pypdf, Node, and installed Chrome. The driver verifies the exact public source digest before processing it. It runs without manual diagram edits.
