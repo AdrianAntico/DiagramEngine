@@ -24,7 +24,7 @@ def manufacturing_release():
         }[kind]
         metadata = None
         if kind in ("start","end","inclusive-gateway"):
-            left, top = (-44, -18) if identity in ("instrument","measured") else ((width-112)/2, -24)
+            left, top = (-44, -18) if identity in ("instrument","measured") else ((width-112)//2, -24)
             origin = {"x":x+22,"y":y+28}
             metadata = {"bpmn":{"label":{"origin":origin,
                         "bounds":{"x":origin["x"]+left,"y":origin["y"]+top,"width":112,"height":22}}}}

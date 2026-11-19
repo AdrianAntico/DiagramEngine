@@ -24,8 +24,8 @@
       "complete": false,
       "purpose": "Reconstruct a visual reference as native, editable shapes and connections.",
       "workflows": "Select a reference in Compare, interpret locally or import a proposal, preview faithful and redesigned native diagrams, review uncertain objects, then apply, edit, save and publish. The guarded coding-agent handoff remains available.",
-      "evidence": "Reference-based agent handoff and guarded adoption work. The Enterprise AI witness has 1,075 editable objects and 38 connections. Faithful and redesign briefs give the agent different objectives. The packaged Studio check selected Professional Redesign, adopted the native candidate, focused the noted node, and saved and reopened it with all native objects preserved. Resolve removed only the review note and Undo restored the exact native records in the same packaged workflow. A 104-note packaged check used keyboard paging to select a connection after 103 node notes, resolved its note, and restored the original connection through Undo. A separate fresh four-box screenshot produced four exact labels and all three directed relationships through the offline reader. Both modes rendered in packaged Studio. Apply, note review, Undo/Redo, exact reopening, SVG and three attached native PowerPoint connectors passed. The LLaVA interpretation of a different fresh image was refused. Redesign reattached the displaced flowchart branch to its facing sides. The resulting native route cleared the adjacent node, and PowerPoint retained all six connector attachments. Image evidence review now preserves the original candidate, explains unsupported endpoint and region claims, and recovers a separate native document from local observations. The held-out controlled raster recovered two correct directed edges and withheld the unsupported headless line. The same skewed JPEG that refused on direct reading yielded four exact regions and two directed links from four caller-supplied corners. The optional owner sealed five unresolved stroke interpretations with no numeric beliefs. Packaged Studio then passed reconstruction, redesign, a confirmed natural-language edit to the recovered graph, exact reopening, and structural inspection of attached native PowerPoint connectors on the separate labeled raster fixture. Packaged Studio now suggests a source-bound board outline and asks for separate frame confirmation and native Apply. The controlled board recovered four regions and two directed links with declared working dimensions. Its encoded source and native provenance survived save/reopen. A low-contrast photograph and the Enterprise AI image both abstained. Identical Chrome raster input recovered six of six regions including a low-contrast group and all three routed connections. The baseline recovered five regions and zero connections. Native edits, Undo, exact R/Python reopening and PowerPoint attachments passed.",
-      "missing": "Complex overlapping strokes, rounded outlines, unconstrained photos and sketches, and held-out coverage across independent visual sources.",
+      "evidence": "Reference-based agent handoff and guarded adoption work. The Enterprise AI witness has 1,075 editable objects and 38 connections. Faithful and redesign briefs give the agent different objectives. The packaged Studio check selected Professional Redesign, adopted the native candidate, focused the noted node, and saved and reopened it with all native objects preserved. Resolve removed only the review note and Undo restored the exact native records in the same packaged workflow. A 104-note packaged check used keyboard paging to select a connection after 103 node notes, resolved its note, and restored the original connection through Undo. A separate fresh four-box screenshot produced four exact labels and all three directed relationships through the offline reader. Both modes rendered in packaged Studio. Apply, note review, Undo/Redo, exact reopening, SVG and three attached native PowerPoint connectors passed. The LLaVA interpretation of a different fresh image was refused. Redesign reattached the displaced flowchart branch to its facing sides. The resulting native route cleared the adjacent node, and PowerPoint retained all six connector attachments. Image evidence review now preserves the original candidate, explains unsupported endpoint and region claims, and recovers a separate native document from local observations. The held-out controlled raster recovered two correct directed edges and withheld the unsupported headless line. The same skewed JPEG that refused on direct reading yielded four exact regions and two directed links from four caller-supplied corners. The optional owner sealed five unresolved stroke interpretations with no numeric beliefs. Packaged Studio then passed reconstruction, redesign, a confirmed natural-language edit to the recovered graph, exact reopening, and structural inspection of attached native PowerPoint connectors on the separate labeled raster fixture. Packaged Studio now suggests a source-bound board outline and asks for separate frame confirmation and native Apply. The controlled board recovered four regions and two directed links with declared working dimensions. Its encoded source and native provenance survived save/reopen. A low-contrast photograph and the Enterprise AI image both abstained. Identical Chrome raster input recovered six of six regions including a low-contrast group and all three routed connections. The baseline recovered five regions and zero connections. Native edits, Undo, exact R/Python reopening and PowerPoint attachments passed. Installed Chrome recovered both connectors and all four labels on each of two matched colored crossings, including an external Graphviz raster. The baseline recovered zero correct connectors in both. Withholding ambiguous monochrome and marked junctions preserved uncertainty. Native edits and reopening and two attached PowerPoint connectors passed.",
+      "missing": "Same-color and complex multiway crossings, low-contrast photographs, freehand sketches and broader independent validation.",
       "dependencies": "Native DiagramEngine validation and layout, Studio project revisions, and a chosen interpreter. Offline raster recognition uses optional Pillow and NumPy. Windows OCR supplies editable labels where available.",
       "acceptance": "Reproduce several unseen images in both modes, preserve confirmed topology, expose unresolved interpretations, and verify native editing, reconstruction, reopening and publication.",
       "references": [
@@ -36,10 +36,11 @@
         "docs/qualification/IMAGE-AND-OPERATOR.md",
         "docs/qualification/IMAGE-EVIDENCE-REVIEW.md",
         "docs/qualification/RECTIFIED-IMAGE-EVIDENCE.md",
-        "docs/qualification/COMPETITIVE-GAPS.md"
+        "docs/qualification/COMPETITIVE-GAPS.md",
+        "docs/qualification/PRODUCT-READY-DEVELOPMENT.md"
       ],
       "next": "Qualify additional unseen professional references and make review of unbound strokes practical before extending the admitted geometry.",
-      "last_verified_commit": "7878bfa32564a8971cbefb17fa5ee4ea2100ba2b"
+      "last_verified_commit": "703af361de2195f982c9d66da70351b94d4a439b"
     },
     {
       "id": "K02",
@@ -73,8 +74,8 @@
       "complete": false,
       "purpose": "Improve composition while preserving supplied relationships.",
       "workflows": "Automatic multi-scale composition with declared-group and graph-aware partitioning, indexed original objects and exact appendices.",
-      "evidence": "The 255-node, 419-relationship book retained every source relationship. The crowding pass cut unrelated crossings from 242 to 141 and shared-route pairs from 411 to 367. On the densest reviewed page, crossings fell from 82 to 13 and the smallest fitted label grew from 16.33 to 18.24 px. Shared-endpoint packing reduced the operations publication from 24 to 23 pages while raising its smallest fitted relationship label from 18.80 to 19.44 px.",
-      "missing": "Dense route separation and page economy on larger held-out architectures. The current dense book still has 53 pages.",
+      "evidence": "The 255-node, 419-relationship book retained every source relationship. The crowding pass cut unrelated crossings from 242 to 141 and shared-route pairs from 411 to 367. On the densest reviewed page, crossings fell from 82 to 13 and the smallest fitted label grew from 16.33 to 18.24 px. Shared-endpoint packing reduced the operations publication from 24 to 23 pages while raising its smallest fitted relationship label from 18.80 to 19.44 px. A bounded typography reflow met the requested 16 px native planning threshold on all ten under-target views across six books. On the same Chrome A4 sheet, the dense desktop-host minimum improved from 6.65 to 11.45 CSS px with the same page plan and authored relationship index.",
+      "missing": "Dense route separation, page economy and actual print legibility on larger held-out architectures. Some narrow cards wrap filenames.",
       "dependencies": "Native arrangement, ELK/Dagre, route and caption review, Studio history.",
       "acceptance": "Show repeated visual improvement across unrelated dense graphs while retaining topology and existing ports, with cancellation, Undo/Redo and exact native reconstruction.",
       "references": [
@@ -85,10 +86,11 @@
         "docs/qualification/MODULE-DEPENDENCY-WITNESS.md",
         "docs/qualification/MULTISCALE-PUBLICATION.md",
         "docs/qualification/CORE-ENGINEERING.md",
-        "docs/qualification/COMPETITIVE-GAPS.md"
+        "docs/qualification/COMPETITIVE-GAPS.md",
+        "docs/qualification/PRODUCT-READY-DEVELOPMENT.md"
       ],
       "next": "Improve readability and page economy on structurally distinct dense sources with at least the current label and routing quality.",
-      "last_verified_commit": "7878bfa32564a8971cbefb17fa5ee4ea2100ba2b"
+      "last_verified_commit": "703af361de2195f982c9d66da70351b94d4a439b"
     },
     {
       "id": "K04",
@@ -148,8 +150,8 @@
       "complete": false,
       "purpose": "Publish the same editable source as presentations, readers and figures.",
       "workflows": "Publish linked editable PowerPoint, vector PDF, interactive HTML and SVG from the same native book.",
-      "evidence": "Six installed production and prepared books exported with selectable PDF text, internal destinations and native attached PowerPoint connectors. The cutover presentation also preserves 12 native PowerPoint connectors with both endpoint references and editable labels. The 23-page operations book passed installed Chrome vector PDF and SVG rendering with native attached Office objects and exact reader reopen.",
-      "missing": "More complex Office path fidelity and browser print-engine coverage.",
+      "evidence": "Six installed production and prepared books exported with selectable PDF text, internal destinations and native attached PowerPoint connectors. The cutover presentation also preserves 12 native PowerPoint connectors with both endpoint references and editable labels. The 23-page operations book passed installed Chrome vector PDF and SVG rendering with native attached Office objects and exact reader reopen. PowerPoint 16 rendered imported BPMN captions at their authored offsets as editable text and retained all 11 endpoint attachments after native edits and reopening in both host exports. The 59-page technical witness retained 426 PDF destinations and 856 attached deck connectors through structural inspection.",
+      "missing": "Manual Office workflow review, complex authored path fidelity and browser print-engine coverage.",
       "dependencies": "K03 composition, native SVG/HTML/Office writers, R/Python companions.",
       "acceptance": "Produce readable, editable matched outputs from varied graphs with explicit limitations and exact original appendices.",
       "references": [
@@ -161,10 +163,11 @@
         "docs/qualification/MIXED-PAGE-PDF.md",
         "docs/qualification/MULTISCALE-PUBLICATION.md",
         "docs/qualification/CORE-ENGINEERING.md",
-        "docs/qualification/COMPETITIVE-GAPS.md"
+        "docs/qualification/COMPETITIVE-GAPS.md",
+        "docs/qualification/PRODUCT-READY-DEVELOPMENT.md"
       ],
       "next": "Close held-out complex Office editing and publication review with an independent operator.",
-      "last_verified_commit": "7878bfa32564a8971cbefb17fa5ee4ea2100ba2b"
+      "last_verified_commit": "703af361de2195f982c9d66da70351b94d4a439b"
     },
     {
       "id": "K07",
@@ -174,7 +177,7 @@
       "complete": false,
       "purpose": "Explore model behavior using explicitly defined execution semantics.",
       "workflows": "Inspect dependency plans or use the browser Trace workflow to supply exact choices and durations, inspect the ordered event list and download a replay receipt.",
-      "evidence": "R, Python and the browser reader replayed the same infrastructure cutover for two branches. Parallel arrivals, a timer and explicit choices matched while the native document stayed exact. Installed browser readers and authors now stage choices, show selectable native timeline entries and download exact trace receipts. A controlled cutover repeated both outcomes, including focus and a 390 px author view. Nested inclusive pairs wait only for selected arrivals, preserve separate concurrent visits, and reproduce all three manufacturing release scenarios in R, Python and Chrome.",
+      "evidence": "R, Python and the browser reader replayed the same infrastructure cutover for two branches. Parallel arrivals, a timer and explicit choices matched while the native document stayed exact. Installed browser readers and authors now stage choices, show selectable native timeline entries and download exact trace receipts. A controlled cutover repeated both outcomes, including focus and a 390 px author view. Nested inclusive pairs wait only for selected arrivals, preserve separate concurrent visits, and reproduce all three manufacturing release scenarios in R, Python and Chrome. A 64-level bound on nested inclusive pairs now refuses excess depth consistently regardless of authored node order.",
       "missing": "Unstructured inclusive synchronization, broader process semantics and independently executed scenario qualification.",
       "dependencies": "K05 model semantics and a safe, isolated execution boundary.",
       "acceptance": "Execute a closed, data-only model with reproducible steps, refuse undeclared actions, and preserve the original diagram.",
@@ -189,7 +192,7 @@
         "docs/qualification/PRODUCT-READY-DEVELOPMENT.md"
       ],
       "next": "Compare repeatable held-out scenarios and make complex waits and branch changes easier to review.",
-      "last_verified_commit": "523ba2cc344e64ca5fa2695ca488ac220bfc4b7f"
+      "last_verified_commit": "703af361de2195f982c9d66da70351b94d4a439b"
     },
     {
       "id": "K08",
@@ -248,8 +251,8 @@
       "complete": false,
       "purpose": "Restyle an existing diagram while preserving data and topology.",
       "workflows": "Apply consistent decisions to charts of the same graph, including section and reference roles.",
-      "evidence": "Two installed visual systems generated all three professional books while preserving each source appendix and native relationships. The bilingual coastal observation uses two typographic hierarchies and spacing profiles with nested groups, caller style exceptions, untouched routing and an exact source appendix. Installed stdio clients can apply the same native role styles, typed exceptions, typography and spacing used by R and Python.",
-      "missing": "Direct visual profile application, diverse template qualification and independent editorial and technical design review.",
+      "evidence": "Two installed visual systems generated all three professional books while preserving each source appendix and native relationships. The bilingual coastal observation uses two typographic hierarchies and spacing profiles with nested groups, caller style exceptions, untouched routing and an exact source appendix. Installed stdio clients can apply the same native role styles, typed exceptions, typography and spacing used by R and Python. Studio now previews four native design profiles side by side. Hidden Electron verified protected layers and selection, revision-guarded apply, Undo/Redo and isolated Save/Open. Four R and Python profile transformations retained native geometry and exact values.",
+      "missing": "More diverse templates, current-frame fitting of larger typography and independent editorial and technical design review.",
       "dependencies": "ThemeParams, native styles, K03 layout and retained Edit selection.",
       "acceptance": "Preview and apply multiple visual systems to the same graph, preserve scientific data and authored design exceptions, and undo through the usual Studio workflow.",
       "references": [
@@ -261,10 +264,11 @@
         "examples/design-system.R",
         "docs/qualification/MULTISCALE-PUBLICATION.md",
         "docs/qualification/CORE-ENGINEERING.md",
-        "docs/qualification/COMPETITIVE-GAPS.md"
+        "docs/qualification/COMPETITIVE-GAPS.md",
+        "docs/qualification/PRODUCT-READY-DEVELOPMENT.md"
       ],
       "next": "Test the same designs on authored exceptions and constrained frames while preserving explicit label fitting and arrangement.",
-      "last_verified_commit": "7878bfa32564a8971cbefb17fa5ee4ea2100ba2b"
+      "last_verified_commit": "703af361de2195f982c9d66da70351b94d4a439b"
     },
     {
       "id": "K11",
