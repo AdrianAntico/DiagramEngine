@@ -95,14 +95,14 @@ Explain and validate meaning that the author declares.
 
 Publish the same editable source as presentations, readers and figures.
 
-- **Workflow** Export editable slides, SVG and interactive HTML. Expand declared nested groups into overview and detail pages with an exact appendix.
-- **Evidence** Grouped and connected publications retain the exact original appendix. Native Office reconnect, reposition and fresh reopening were exercised. Reader navigation fits detail pages. Five flowchart stencils now preserve distinct off-center named connector sites. Actual PowerPoint edited, reconnected and reopened matched R and Python decks. The production dependency publication delivered five editable pages with exact attachments and archive.
-- **Missing** Broader native Office route and type fidelity for complex scenes, independent presentation review, and professional PDF qualification.
+- **Workflow** Export editable slides and SVG, publish native HTML overview and detail pages, or print each native sheet to a mixed-orientation PDF.
+- **Evidence** Grouped and connected publications retain the exact original appendix. Native Office reconnect, reposition and fresh reopening were exercised. Reader navigation fits detail pages. Five flowchart stencils now preserve distinct off-center named connector sites. Actual PowerPoint edited, reconnected and reopened matched R and Python decks. The production dependency publication delivered five editable pages with exact attachments and archive. Installed R and Python readers produced matching Chrome PDFs. Matching each sheet made the tall detail example's selected label 50 percent larger, with selectable text and native vector geometry.
+- **Missing** Broader native Office route and type fidelity for complex scenes, independent presentation review, and named-page PDF checks across other browser engines.
 - **Dependencies** K03 composition, native SVG/HTML/Office writers, R/Python companions.
 - **Acceptance** Produce readable, editable matched outputs from varied graphs with explicit limitations and exact original appendices.
-- **Next** Qualify representative PDF and larger Office compositions with visual route and typography checks.
-- **Verified source** `0f054f38c635829e17dd9fef7f2e7554b72fd787`
-- **Tests and demonstrations** [POWERPOINT.md](../../docs/POWERPOINT.md) · [test_overview_publication.py](../../tests/test_overview_publication.py) · [verify_overview_reader.py](../../tools/verify_overview_reader.py) · [NATIVE-COMPOSITION.md](../../docs/qualification/NATIVE-COMPOSITION.md) · [NATIVE-STENCIL-PORTS.md](../../docs/qualification/NATIVE-STENCIL-PORTS.md)
+- **Next** Qualify extended Office route and type fidelity and richer multi-page PDF compositions.
+- **Verified source** `95f26fba559d9e01ac8ceb148608cb82f9f96be7`
+- **Tests and demonstrations** [POWERPOINT.md](../../docs/POWERPOINT.md) · [test_overview_publication.py](../../tests/test_overview_publication.py) · [verify_overview_reader.py](../../tools/verify_overview_reader.py) · [NATIVE-COMPOSITION.md](../../docs/qualification/NATIVE-COMPOSITION.md) · [NATIVE-STENCIL-PORTS.md](../../docs/qualification/NATIVE-STENCIL-PORTS.md) [Mixed PDF](../qualification/MIXED-PAGE-PDF.md)
 
 ## K07 · Interactive and executable diagrams
 
