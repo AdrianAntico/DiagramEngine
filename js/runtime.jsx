@@ -2,6 +2,7 @@ import {makeStore} from './store';
 import {createOperator} from './operator';
 import {publicationPanel,publicationReader} from './publication-reader';
 import {publicationReview} from './publication-review';
+import {editNodePorts,portConnectionCounts,renamePort} from './port-edit';
 
 import {browserLayoutSolver} from './browser-layout';
 import {printPublicationNavigation} from './print-publication';
@@ -567,10 +568,11 @@ function clearEdgeWaypoints(store,edge){
  store.commit(update(store.get(),{target:edge.id,kind:'edge',EdgeParams:{...edge.EdgeParams,waypoints:[]}}),'clear waypoints');
 }
 
-function Inspector({store,active,setActive,desktopWorkspace=false,findEditFocus}){const state=useSyncExternalStore(store.subscribe,store.snapshot),d=state.doc,kind=active.kind,current=kind==='diagram'?d:d[kind+'s'].find(x=>key(x.id)===active.key);const [draft,setDraft]=useState(null),[meta,setMeta]=useState('{}'),[identity,setIdentity]=useState(''),[idType,setIdType]=useState('string'),[base,setBase]=useState({revision:state.revision,openVersion:state.openVersion}),[dirty,setDirty]=useState(false);const last=useRef(''),addWaypointButton=useRef(null),portSection=useRef(null),newPort=useRef(null);
+function Inspector({store,active,setActive,desktopWorkspace=false,findEditFocus}){const state=useSyncExternalStore(store.subscribe,store.snapshot),d=state.doc,kind=active.kind,current=kind==='diagram'?d:d[kind+'s'].find(x=>key(x.id)===active.key);const [draft,setDraft]=useState(null),[meta,setMeta]=useState('{}'),[identity,setIdentity]=useState(''),[idType,setIdType]=useState('string'),[base,setBase]=useState({revision:state.revision,openVersion:state.openVersion}),[dirty,setDirty]=useState(false);const last=useRef(''),addWaypointButton=useRef(null),portSection=useRef(null),newPort=useRef(null),portOrigins=useRef([]);
  const labelField=useRef(null);
+ const attachedPorts=useMemo(()=>kind==='node'&&current?portConnectionCounts(d,current.id):new Map(),[kind,current?.id,d.edges]);
 
- const load=()=>{if(!current)return;setDraft(clone(current));setMeta(stringifyData(current.metadata,2));setIdentity(String(current.id));setIdType(typeof current.id);setBase({revision:state.revision,openVersion:state.openVersion});setDirty(false);};
+ const load=()=>{if(!current)return;portOrigins.current=current.ports?.map(port=>port.id)||[];setDraft(clone(current));setMeta(stringifyData(current.metadata,2));setIdentity(String(current.id));setIdType(typeof current.id);setBase({revision:state.revision,openVersion:state.openVersion});setDirty(false);};
 
  useEffect(()=>{const token=kind+':'+active.key;if(token!==last.current||!dirty){last.current=token;load();}},[active.key,kind,state.revision,state.openVersion,current]);
 
@@ -638,6 +640,8 @@ function Inspector({store,active,setActive,desktopWorkspace=false,findEditFocus}
  }
  value.metadata=parseData(meta);if(!value.metadata||Array.isArray(value.metadata))fail('Metadata is a JSON object');if(!identity.trim())fail('Identity cannot be empty');const newId=idType==='number'?Number(identity):identity;
 
+ const portsEdited=kind==='node'&&(!equalNative(value.ports,current.ports)||
+  !equalNative(portOrigins.current,current.ports.map(port=>port.id)));
  if(makeRoom){
   const {width,height}=value.NodeParams;
   if(!changesSize||key(newId)!==key(current.id)||
@@ -645,7 +649,11 @@ function Inspector({store,active,setActive,desktopWorkspace=false,findEditFocus}
    fail('Make room changes width and height in place. Apply other geometry separately.');
   next=resizeNode(document,current.id,width,height,true);
   const fields=Object.entries(value).filter(([name,v])=>name!=='id'&&name!=='NodeParams'&&!equalNative(v,current[name]));
-  if(fields.length)next=update(next,{target:current.id,kind:'node',...Object.fromEntries(fields)});
+  if(portsEdited)next=editNodePorts(next,next.nodes.find(node=>node.id===current.id),value,portOrigins.current);
+  else if(fields.length)next=update(next,{target:current.id,kind:'node',...Object.fromEntries(fields)});
+ }else if(portsEdited){
+  next=editNodePorts(document,current,value,portOrigins.current);
+  if(key(newId)!==key(current.id))next=rename(next,current.id,newId,'node');
  }else if(kind==='diagram'){value.id=newId;next=value;}
  else if(key(newId)===key(current.id)){
   const fields=Object.entries(value).filter(([name,v])=>name!=='id'&&!equalNative(v,current[name]));
@@ -711,10 +719,30 @@ function Inspector({store,active,setActive,desktopWorkspace=false,findEditFocus}
    </table>
   </details>}
  </section>}
- {kind==='node'&&<details className="de-param" ref={portSection} data-workspace-section="ports"><summary>Ports and connection points</summary><p>Declare an optional value type and maximum distinct links per named port. Blank maximum is unlimited; zero blocks this port.</p>{draft.ports.map((p,i)=><fieldset key={i}><legend>Port {i+1}</legend>{Object.entries(schema.params.Port).map(([name,s])=><Field key={name} name={name} spec={s} value={p[name]} doc={d} onChange={v=>set('ports',draft.ports.map((x,j)=>i===j?{...x,[name]:v}:x))}/>)}<button onClick={()=>set('ports',draft.ports.filter((_,j)=>j!==i))}>Remove port {i+1}</button></fieldset>)}<button onClick={()=>{
-  if(desktopWorkspace)newPort.current=draft.ports.length;
-  set('ports',[...draft.ports,{...defaults('Port'),id:'port-'+(draft.ports.length+1)}]);
- }}>Add port</button></details>}
+ {kind==='node'&&<details className="de-param" ref={portSection} data-workspace-section="ports">
+  <summary>Ports and connection points</summary>
+  <p>Declare an optional value type and maximum distinct links per named port. Blank maximum is unlimited; zero blocks this port.</p>
+  {draft.ports.map((port,i)=>{
+   const count=attachedPorts.get(portOrigins.current[i])||0;
+   return <fieldset key={i}><legend>Port {i+1}</legend>
+    {count>0&&<p>{count===1?'1 connection':count+' connections'} attached. Changing the ID keeps these connections attached. Reconnect or remove them before deleting this port.</p>}
+    {Object.entries(schema.params.Port).map(([name,spec])=><Field key={name} name={name} spec={spec} value={port[name]} doc={d}
+     onChange={value=>set('ports',draft.ports.map((item,j)=>i===j?{...item,[name]:value}:item))}/>)}
+    <button type="button" disabled={count>0} onClick={()=>{
+     portOrigins.current=portOrigins.current.filter((_,j)=>i!==j);
+     set('ports',draft.ports.filter((_,j)=>i!==j));
+    }}>Remove port {i+1}</button>
+   </fieldset>;
+  })}
+  <button type="button" onClick={()=>{
+   if(desktopWorkspace)newPort.current=draft.ports.length;
+   const ids=new Set(draft.ports.map(port=>port.id));
+   let index=1;
+   while(ids.has('port-'+index))index++;
+   portOrigins.current=[...portOrigins.current,null];
+   set('ports',[...draft.ports,{...defaults('Port'),id:'port-'+index}]);
+  }}>Add port</button>
+ </details>}
 
  {(roles.length>0||gateway||defaultable||conditional||semanticKind==='bpmn-timer-catch')&&<fieldset className="de-param"><legend>BPMN</legend>
   {roles.length>0&&<label>BPMN role<select value={bpmn.type??''} onChange={e=>setBpmn('type',e.target.value)}><option value="">Automatic</option>{roles.map(v=><option key={v}>{v}</option>)}</select></label>}
@@ -2770,7 +2798,13 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
   flushSync(()=>{result=store.commit(insertStep(store.get(),connection,step,nextId,inputPort,outputPort,makeRoom),
    makeRoom?'insert step and make room':'insert step');});
   return result;
- },Mode:value=>{let result;flushSync(()=>{result=store.mode(value);});return result;},engineId:scope,flow:null,ValidateBpmn:()=>validateBpmn(store.get()),TraceBpmn:({start=null,decisions=[],task_times=[],max_events=2000}={})=>traceBpmn(store.get(),start,decisions,task_times,max_events),Inspect:()=>({...store.inspect(),engineId:scope}),Routing:()=>{const d=store.get(),c=routeContext(d),w=positions(d);return d.edges.filter(e=>e.EdgeParams.routing==='orthogonal').map(e=>{const from=c.index.get(key(e.source)),to=c.index.get(key(e.target)),r=edgePath(e,...edgePorts(e,from,w.get(key(from.id)),to,w.get(key(to.id)),d.LayoutParams),key(from.id)===key(to.id),c);return{id:e.id,collisions:r[3]?.collisions??null,path:r[0],selfLoop:key(from.id)===key(to.id)};});},ProjectScene:(parts,projection,expectedRevision=null,routes=null)=>{editable();if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');let result;flushSync(()=>{result=store.commit(projectScene({parts,camera:projection,document:store.get(),routes}),'project scene');});return result;},Update:(patch,expectedRevision=null)=>{if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');let result;flushSync(()=>{result=store.commit(update(store.get(),patch),'update',store.get(),true,false);});return result;},Rename:(target,value,kind='node')=>{editable();let result;flushSync(()=>{result=store.commit(rename(store.get(),target,value,kind),'rename');});return result;},Import:async(text,format,preserve=true,page=null)=>{editable();if(typeof preserve!=='boolean')fail('preserve must be boolean');if(page!==null&&format!=='vsdx')fail('page applies only to VSDX import');const revision=store.getRevision(),next=format==='vsdx'?importVsdx(text,page):await importInterchange(text,format,preserve);editable();if(destroyed||store.getRevision()!==revision)fail('Stale import result; inspect and retry');let result;flushSync(()=>{result=store.open(next);});return result;},Open:value=>{let result;flushSync(()=>{result=store.open(value);});return result;},Select:(nodes=[],edges=[])=>{for(const id of nodes)if(!store.get().nodes.some(n=>key(n.id)===key(id)))fail('Unknown selected node');for(const id of edges)if(!store.get().edges.some(n=>key(n.id)===key(id)))fail('Unknown selected edge');flushSync(()=>store.select(nodes,edges));},_layoutRunning:()=>layoutJobs.size>0,CancelLayout:cancelLayout,Layout:(ids=null,fixed=[])=>{editable();if(layoutJobs.size)fail('A compound layout is already running for this diagram');if(!store.get().LayoutParams.algorithm.startsWith('elk-'))return store.commit(arrange(store.get(),ids,fixed),'layout');return layout(ids,fixed);},FitLabels:(ids=null)=>{editable();return store.commit(fitLabels(store.get(),ids),'fit labels');},FitContainers:(ids=null)=>{editable();return store.commit(fitContainers(store.get(),ids),'fit containers');},Copy:(ids=store.snapshot().selection.nodes)=>{const fragment=copyFragment(store.get(),ids);api._clipboard=clone(fragment);return fragment;},Paste:(fragment=null,point=null)=>{editable();const value=fragment||api._clipboard;if(!value)fail('Copy nodes before pasting');const pasted=pasteFragment(store.get(),value,point);const result=store.commit(pasted.document,'paste');store.select(pasted.ids);return result;},Group:(ids,id,label)=>{editable();return store.commit(group(store.get(),ids,id,label),'group');},Ungroup:ids=>{editable();return store.commit(ungroup(store.get(),ids),'ungroup');},Align:(ids,mode)=>{editable();return store.commit(align(store.get(),ids,mode),'align');},Undo:()=>{editable();return store.history('undo');},Redo:()=>{editable();return store.history('redo');},Save:()=>clone(store.get()),Code:(language='python',mode='concise')=>code(store.get(),language,mode),Destroy:()=>{if(destroyed)return;for(const job of [...layoutJobs])job.dispose();const state={id:store.get().id,revision:store.getRevision()};react.unmount();store.destroy();retireHandle(api);root.replaceChildren();delete root.diagramEngine;for(const a of [...root.attributes])root.removeAttribute(a.name);for(const [k,v]of attrs)root.setAttribute(k,v);destroyed=true;root.dispatchEvent(new CustomEvent('diagramengine:destroy',{detail:state,bubbles:true}));}};
+ },Mode:value=>{let result;flushSync(()=>{result=store.mode(value);});return result;},engineId:scope,flow:null,ValidateBpmn:()=>validateBpmn(store.get()),TraceBpmn:({start=null,decisions=[],task_times=[],max_events=2000}={})=>traceBpmn(store.get(),start,decisions,task_times,max_events),Inspect:()=>({...store.inspect(),engineId:scope}),Routing:()=>{const d=store.get(),c=routeContext(d),w=positions(d);return d.edges.filter(e=>e.EdgeParams.routing==='orthogonal').map(e=>{const from=c.index.get(key(e.source)),to=c.index.get(key(e.target)),r=edgePath(e,...edgePorts(e,from,w.get(key(from.id)),to,w.get(key(to.id)),d.LayoutParams),key(from.id)===key(to.id),c);return{id:e.id,collisions:r[3]?.collisions??null,path:r[0],selfLoop:key(from.id)===key(to.id)};});},ProjectScene:(parts,projection,expectedRevision=null,routes=null)=>{editable();if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');let result;flushSync(()=>{result=store.commit(projectScene({parts,camera:projection,document:store.get(),routes}),'project scene');});return result;},Update:(patch,expectedRevision=null)=>{if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');let result;flushSync(()=>{result=store.commit(update(store.get(),patch),'update',store.get(),true,false);});return result;},RenamePort:(node,from,to,expectedRevision=null)=>{
+  editable();
+  if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');
+  let result;
+  flushSync(()=>{result=store.commit(renamePort(store.get(),node,from,to),'rename port');});
+  return result;
+ },Rename:(target,value,kind='node')=>{editable();let result;flushSync(()=>{result=store.commit(rename(store.get(),target,value,kind),'rename');});return result;},Import:async(text,format,preserve=true,page=null)=>{editable();if(typeof preserve!=='boolean')fail('preserve must be boolean');if(page!==null&&format!=='vsdx')fail('page applies only to VSDX import');const revision=store.getRevision(),next=format==='vsdx'?importVsdx(text,page):await importInterchange(text,format,preserve);editable();if(destroyed||store.getRevision()!==revision)fail('Stale import result; inspect and retry');let result;flushSync(()=>{result=store.open(next);});return result;},Open:value=>{let result;flushSync(()=>{result=store.open(value);});return result;},Select:(nodes=[],edges=[])=>{for(const id of nodes)if(!store.get().nodes.some(n=>key(n.id)===key(id)))fail('Unknown selected node');for(const id of edges)if(!store.get().edges.some(n=>key(n.id)===key(id)))fail('Unknown selected edge');flushSync(()=>store.select(nodes,edges));},_layoutRunning:()=>layoutJobs.size>0,CancelLayout:cancelLayout,Layout:(ids=null,fixed=[])=>{editable();if(layoutJobs.size)fail('A compound layout is already running for this diagram');if(!store.get().LayoutParams.algorithm.startsWith('elk-'))return store.commit(arrange(store.get(),ids,fixed),'layout');return layout(ids,fixed);},FitLabels:(ids=null)=>{editable();return store.commit(fitLabels(store.get(),ids),'fit labels');},FitContainers:(ids=null)=>{editable();return store.commit(fitContainers(store.get(),ids),'fit containers');},Copy:(ids=store.snapshot().selection.nodes)=>{const fragment=copyFragment(store.get(),ids);api._clipboard=clone(fragment);return fragment;},Paste:(fragment=null,point=null)=>{editable();const value=fragment||api._clipboard;if(!value)fail('Copy nodes before pasting');const pasted=pasteFragment(store.get(),value,point);const result=store.commit(pasted.document,'paste');store.select(pasted.ids);return result;},Group:(ids,id,label)=>{editable();return store.commit(group(store.get(),ids,id,label),'group');},Ungroup:ids=>{editable();return store.commit(ungroup(store.get(),ids),'ungroup');},Align:(ids,mode)=>{editable();return store.commit(align(store.get(),ids,mode),'align');},Undo:()=>{editable();return store.history('undo');},Redo:()=>{editable();return store.history('redo');},Save:()=>clone(store.get()),Code:(language='python',mode='concise')=>code(store.get(),language,mode),Destroy:()=>{if(destroyed)return;for(const job of [...layoutJobs])job.dispose();const state={id:store.get().id,revision:store.getRevision()};react.unmount();store.destroy();retireHandle(api);root.replaceChildren();delete root.diagramEngine;for(const a of [...root.attributes])root.removeAttribute(a.name);for(const [k,v]of attrs)root.setAttribute(k,v);destroyed=true;root.dispatchEvent(new CustomEvent('diagramengine:destroy',{detail:state,bubbles:true}));}};
 
  api._openPage=value=>flushSync(()=>store.open(value,true));
  api._setPageTitle=title=>flushSync(()=>store.pageTitle(title));

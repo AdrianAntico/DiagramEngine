@@ -269,6 +269,14 @@ Update(document, target=None, kind='node', label=None, title=None, source_id=Non
 Rename(document, target, new_id, kind='node')
 ```
 
+## RenamePort
+
+```python
+RenamePort(document, node_id, port_id: 'str', new_id: 'str', *, node: 'str' = 'node', timeout: 'float' = 60)
+```
+
+Edit a named port ID on one typed node and update its matching connection endpoints atomically. Port constraints, connector identities and authored geometry are preserved. See [keyboard connection editing](GRAPH-AUTHORING.md#edit-connections-from-the-keyboard).
+
 ## Inspect
 
 ```python
