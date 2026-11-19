@@ -339,6 +339,21 @@ def server(workspace):
         """Open a saved native document from a relative workspace path."""
         return native_call(de.Open,workspace_path(root,path))
 
+    def preview_response(report, destination, include_png):
+        content=[TextContent(type='text',text=json.dumps(report,ensure_ascii=False,allow_nan=False))]
+        if include_png:
+            limit=2*1024*1024
+            artifact=report['artifacts']['png']
+            with (destination/artifact['path']).open('rb') as preview:
+                image=preview.read(limit+1)
+            if len(image)>limit:
+                content.append(TextContent(type='text',text=f"Open the saved {artifact['path']} in the workspace. It exceeds the 2 MiB response limit."))
+            elif sha256(image).hexdigest()!=artifact['sha256']:
+                raise ToolError('DIAGRAMENGINE: Saved preview changed before it could be returned')
+            else:
+                content.append(ImageContent(type='image',mime_type='image/png',data=b64encode(image).decode('ascii')))
+        return CallToolResult(content=content,structured_content=report)
+
     @m.tool(structured_output=True)
     async def diagram_render_preview(document: dict, output: str, width: StrictInt=1440, height: StrictInt=900,
                                      minimum_label_size: StrictFloat|StrictInt=12,
@@ -349,18 +364,20 @@ def server(workspace):
         destination=native_call(workspace_path,root,output)
         report=await to_thread(native_call,de.RenderPreview,document,destination,width=width,height=height,
                                minimum_label_size=minimum_label_size,channel=channel,pdf=pdf)
-        content=[TextContent(type='text',text=json.dumps(report,ensure_ascii=False,allow_nan=False))]
-        if include_png:
-            limit=2*1024*1024
-            with (destination/'preview.png').open('rb') as preview:
-                image=preview.read(limit+1)
-            if len(image)>limit:
-                content.append(TextContent(type='text',text='Open the saved preview.png in the workspace. It exceeds the 2 MiB response limit.'))
-            elif sha256(image).hexdigest()!=report['artifacts']['png']['sha256']:
-                raise ToolError('DIAGRAMENGINE: Saved preview changed before it could be returned')
-            else:
-                content.append(ImageContent(type='image',mime_type='image/png',data=b64encode(image).decode('ascii')))
-        return CallToolResult(content=content,structured_content=report)
+        return preview_response(report,destination,include_png)
+
+    @m.tool(structured_output=True)
+    async def diagram_compare_previews(candidates: Annotated[dict[StrictStr,dict],Field(min_length=2,max_length=4)],
+                                        output: str, width: StrictInt=1440, height: StrictInt=900,
+                                        minimum_label_size: StrictFloat|StrictInt=12,
+                                        channel: Literal['chrome','msedge']|None=None,
+                                        include_png: StrictBool=False
+                                        )->Annotated[CallToolResult, dict[str,Any]]:
+        """Compare actual equal-frame renders of named native candidates. Return their contact sheet on request."""
+        destination=native_call(workspace_path,root,output)
+        report=await to_thread(native_call,de.ComparePreviews,candidates,destination,width=width,height=height,
+                               minimum_label_size=minimum_label_size,channel=channel)
+        return preview_response(report,destination,include_png)
 
     @m.tool(structured_output=True)
     def diagram_validate_bpmn(document: dict)->dict[str,Any]:

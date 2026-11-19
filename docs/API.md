@@ -362,6 +362,10 @@ Assets()
 
 `RenderPreview(document, output, *, width=1440, height=900, minimum_label_size=12, channel=None, pdf=False, timeout=30)` opens the installed SVG renderer in a background Chromium context and writes fitted PNG, intrinsic SVG, optional vector PDF, and a typed visual receipt. It accepts a new directory and one native document page. Use the CLI or MCP with native R documents. [Preview settings and measurements](AGENT-VISUAL-REVIEW.md)
 
+## ComparePreviews
+
+Python `ComparePreviews(candidates, output, *, width=1440, height=900, minimum_label_size=12, channel=None, timeout=30)` uses one headless browser to fit two to four named native layouts at a common frame. It preserves every render, reports text and route evidence, and provides a labelled contact sheet. [Agent comparison workflow](AGENT-VISUAL-REVIEW.md#compare-candidate-designs)
+
 ## Export
 
 ```python

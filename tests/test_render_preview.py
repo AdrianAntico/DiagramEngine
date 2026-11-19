@@ -42,6 +42,22 @@ def test_preview_refuses_before_starting_a_browser(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
+def test_comparison_refuses_invalid_candidates_before_writing(tmp_path):
+    document = prepared()
+    destination = tmp_path / "unwritten"
+    with pytest.raises(ValueError, match="two to four"):
+        de.ComparePreviews({"solo": document}, destination)
+    with pytest.raises(ValueError, match="printable"):
+        de.ComparePreviews({"before": document, "after\n": document}, destination)
+    with pytest.raises(ValueError, match="candidate pixels"):
+        de.ComparePreviews({str(index): document for index in range(3)}, destination,
+                           width=2400, height=2400)
+    external = de.Update(document, "1", ImageParams=de.ImageParams(src="https://invalid.example/asset.png"))
+    with pytest.raises(ValueError, match="embedded images"):
+        de.ComparePreviews({"before": document, "after": external}, destination)
+    assert not destination.exists()
+
+
 @pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
                     reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
 def test_report_guides_typed_native_refinement(tmp_path):
@@ -147,5 +163,54 @@ def test_mcp_returns_the_rendered_image_with_its_receipt(tmp_path):
             assert pixels == (tmp_path / "preview/preview.png").read_bytes()
             assert sha256(pixels).hexdigest() == result.structured_content["artifacts"]["png"]["sha256"]
             assert result.structured_content == json.loads((tmp_path / "preview/review.json").read_bytes())
+
+    asyncio.run(verify())
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not find_spec("mcp") or
+                    not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"), reason="preview and MCP verification dependencies")
+def test_mcp_compares_real_renders_and_keeps_each_native_candidate(tmp_path):
+    from mcp import Client, StdioServerParameters
+
+    initial = prepared()
+    revised = de.FitLabels(initial, [1])
+    revised = de.Update(revised, "1", NodeStyleParams=de.NodeStyleParams(font_size=14))
+    revised = de.Update(revised, "link", kind="edge", EdgeStyleParams=de.EdgeStyleParams(font_size=14))
+
+    async def verify():
+        settings = StdioServerParameters(command=sys.executable,
+            args=["-m", "diagramengine", "--workspace", str(tmp_path), "mcp"], env=dict(os.environ))
+        async with Client(settings) as client:
+            tool = next(tool for tool in (await client.list_tools()).tools if tool.name == "diagram_compare_previews")
+            assert tool.input_schema["properties"]["candidates"]["minProperties"] == 2
+            result = await client.call_tool("diagram_compare_previews", {
+                "candidates": {"Current": initial, "Fitted labels": revised}, "output": "compare",
+                "width": 520, "height": 300, "include_png": True,
+                "channel": os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"],
+            })
+            assert not result.is_error, result.content
+        root = tmp_path / "compare"
+        receipt = result.structured_content
+        assert receipt == json.loads((root / "comparison.json").read_bytes())
+        picture, = (block for block in result.content if block.type == "image")
+        image = b64decode(picture.data, validate=True)
+        assert image == (root / "comparison.png").read_bytes()
+        assert sha256(image).hexdigest() == receipt["artifacts"]["png"]["sha256"]
+        assert receipt["frame"] == {"width": 520, "height": 300}
+        before, after = receipt["candidates"]
+        assert [before["name"], after["name"]] == ["Current", "Fitted labels"]
+        assert before["text"]["clipped"] == 1 and after["text"]["clipped"] == after["text"]["small"] == 0
+        assert before["routes"]["coverage"]["total"] == after["routes"]["coverage"]["total"] == 1
+        assert before["nativeSha256"] != after["nativeSha256"]
+        for entry, document in zip((before, after), (initial, revised), strict=True):
+            artifacts = entry["artifacts"]
+            pixels = (root / artifacts["png"]["path"]).read_bytes()
+            assert struct.unpack(">II", pixels[16:24]) == (520, 300)
+            assert sha256(pixels).hexdigest() == artifacts["png"]["sha256"]
+            metadata = ElementTree.parse(root / artifacts["svg"]["path"]).getroot().find(
+                "{http://www.w3.org/2000/svg}metadata")
+            snapshot = de.Open(json.loads(metadata.text))
+            assert snapshot == document
+            assert math.copysign(1, snapshot["nodes"][0]["metadata"]["zero"]) == -1
 
     asyncio.run(verify())

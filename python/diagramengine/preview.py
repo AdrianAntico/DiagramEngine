@@ -1,25 +1,19 @@
 """Render the installed SVG in an isolated headless browser for visual review."""
 
+from contextlib import ExitStack, contextmanager
 from hashlib import sha256
+from html import escape
 from importlib.resources import files
 import json
 from pathlib import Path
 
-from . import Open, Render, _fail
+from . import Open, Render, ReviewRoutes, _fail
 
 
 _PREVIEW_URL = "https://diagramengine.invalid/preview"
 
 
-def RenderPreview(document, output, *, width: int = 1440, height: int = 900,
-                  minimum_label_size: float = 12, channel: str | None = None,
-                  pdf: bool = False, timeout: float = 30):
-    """Write an SVG, a fitted Chromium screenshot and a typed visual review.
-
-    The path must name a new directory. Preview accepts one native page,
-    including embedded raster artwork. It leaves the supplied page unchanged.
-    Request pdf to publish the same SVG in a single vector PDF page.
-    """
+def _destination(output, width, height, minimum_label_size, channel, timeout):
     if (type(width) is not int or type(height) is not int or
             not 160 <= width <= 2400 or not 160 <= height <= 2400):
         _fail("Preview width and height must be whole pixels between 160 and 2400")
@@ -28,8 +22,6 @@ def RenderPreview(document, output, *, width: int = 1440, height: int = 900,
         _fail("Minimum label size must be between 4 and 40 pixels")
     if channel not in (None, "chrome", "msedge"):
         _fail("Preview channel must be chrome, msedge or None for installed Playwright Chromium")
-    if type(pdf) is not bool:
-        _fail("Preview pdf must be boolean")
     if type(timeout) not in (int, float) or not 0 < timeout <= 120:
         _fail("Preview timeout must be positive and at most 120 seconds")
     try:
@@ -38,7 +30,10 @@ def RenderPreview(document, output, *, width: int = 1440, height: int = 900,
         _fail("Preview output must be a directory path")
     if destination.exists() or destination.is_symlink() or not destination.parent.is_dir():
         _fail("Preview needs a new output directory under an existing parent")
+    return destination
 
+
+def _document(document):
     value = Open(document)
     if value["format"] != "DiagramEngine":
         _fail("Preview one native diagram page at a time")
@@ -50,51 +45,73 @@ def RenderPreview(document, output, *, width: int = 1440, height: int = 900,
     native = json.dumps(value, sort_keys=True, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
     if len(native) > 24 * 1024 * 1024:
         _fail("Preview native data exceeds 24 MiB. Preview an individual section.")
+    return value, native.encode("ascii")
 
+
+@contextmanager
+def _browser(channel, timeout_ms):
     try:
         from playwright.sync_api import Error, sync_playwright
     except ImportError:
         _fail("Install diagramengine[preview] and Playwright Chromium, or use an installed Chrome or Edge channel")
 
-    policy = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-              "img-src data:; worker-src blob:; connect-src 'none'; base-uri 'none'")
-    content = ("<!doctype html><html lang=en><meta charset=utf-8>"
-               f'<meta http-equiv="Content-Security-Policy" content="{policy}">'
-               "<title>DiagramEngine preview</title><body>"
-               + str(Render(value, mode="reader")) + "</body></html>")
-    measure = files(__package__).joinpath("assets/preview.js").read_text(encoding="utf-8")
     try:
         with sync_playwright() as driver:
-            browser = driver.chromium.launch(channel=channel, headless=True, timeout=timeout * 1000)
+            browser = driver.chromium.launch(channel=channel, headless=True, timeout=timeout_ms)
             try:
-                context = browser.new_context(viewport={"width": width, "height": height},
-                                              device_scale_factor=1, service_workers="block")
-                context.set_default_timeout(timeout * 1000)
-                context.route("**/*", lambda route: route.fulfill(status=200, content_type="text/html; charset=utf-8",
-                                                                 body=content)
-                              if route.request.is_navigation_request() and route.request.url == _PREVIEW_URL
-                              else route.abort())
-                page = context.new_page()
-                page.goto(_PREVIEW_URL, wait_until="load")
-                page.wait_for_function("Boolean(document.querySelector('[data-de-mount]')?.diagramEngine)")
-                rendered = page.evaluate(measure, minimum_label_size)
-                png = page.screenshot(animations="disabled")
-                paper = None
-                if pdf:
-                    page.emulate_media(media="screen")
-                    paper = page.pdf(width=f"{width}px", height=f"{height}px", print_background=True)
-                renderer = browser.version
+                yield browser
             finally:
                 browser.close()
     except Error as error:
         message = next((line.strip() for line in str(error).splitlines() if line.strip()), "")
         _fail("Headless preview failed: " + message[:500])
 
+
+@contextmanager
+def _page(browser, frame, timeout_ms, content, images=None):
+    context = browser.new_context(viewport=frame, device_scale_factor=1, service_workers="block")
+    context.set_default_timeout(timeout_ms)
+
+    def serve(route):
+        url = route.request.url
+        if route.request.is_navigation_request() and url == _PREVIEW_URL:
+            route.fulfill(content_type="text/html; charset=utf-8", body=content)
+        elif images and url in images and route.request.resource_type == "image":
+            route.fulfill(content_type="image/png", body=images[url])
+        else:
+            route.abort()
+
+    try:
+        context.route("**/*", serve)
+        page = context.new_page()
+        page.goto(_PREVIEW_URL, wait_until="load")
+        yield page
+    finally:
+        context.close()
+
+
+def _render(browser, value, native, frame, minimum_label_size, measure, timeout_ms, pdf=False):
+    content = (
+        "<!doctype html><html lang=en><meta charset=utf-8>"
+        """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; """
+        """script-src 'unsafe-inline'; style-src 'unsafe-inline'; """
+        """img-src data:; worker-src blob:; connect-src 'none'; base-uri 'none'">"""
+        "<title>DiagramEngine preview</title><body>"
+        + str(Render(value, mode="reader")) + "</body></html>"
+    )
+    with _page(browser, frame, timeout_ms, content) as page:
+        page.wait_for_function("Boolean(document.querySelector('[data-de-mount]')?.diagramEngine)")
+        rendered = page.evaluate(measure, minimum_label_size)
+        png = page.screenshot(animations="disabled")
+        paper = None
+        if pdf:
+            page.emulate_media(media="screen")
+            paper = page.pdf(width=f"{frame['width']}px", height=f"{frame['height']}px", print_background=True)
     svg = rendered.pop("svg").encode("utf-8")
     report = {
         "format": "DiagramEnginePreview", "version": 1, "id": value["id"],
-        "nativeSha256": sha256(native.encode("ascii")).hexdigest(),
-        "browser": renderer, "frame": {"width": width, "height": height},
+        "nativeSha256": sha256(native).hexdigest(),
+        "browser": browser.version, "frame": frame,
         "minimumLabelPx": minimum_label_size, **rendered,
         "artifacts": {
             "svg": {"path": "diagram.svg", "sha256": sha256(svg).hexdigest()},
@@ -109,21 +126,154 @@ def RenderPreview(document, output, *, width: int = 1440, height: int = 900,
     if paper is not None:
         artifacts["diagram.pdf"] = paper
         report["artifacts"]["pdf"] = {"path": "diagram.pdf", "sha256": sha256(paper).hexdigest()}
-    artifacts["review.json"] = (json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2) + "\n").encode("utf-8")
+    artifacts["review.json"] = _json_bytes(report)
+    return report, artifacts
+
+
+def _json_bytes(value):
+    return (json.dumps(value, ensure_ascii=False, allow_nan=False, indent=2) + "\n").encode("utf-8")
+
+
+def _mkdir(destination, rollback):
     try:
         destination.mkdir()
     except FileExistsError:
         _fail("Preview output already exists")
-    written = []
-    try:
-        for name, data in artifacts.items():
-            path = destination / name
-            with path.open("xb") as output_file:
-                written.append(path)
-                output_file.write(data)
-    except OSError:
-        for path in written:
-            path.unlink()
-        destination.rmdir()
-        raise
+    rollback.callback(destination.rmdir)
+
+
+def _write_artifacts(destination, artifacts, rollback):
+    for name, data in artifacts.items():
+        path = destination / name
+        with path.open("xb") as output_file:
+            rollback.callback(path.unlink)
+            output_file.write(data)
+
+
+def RenderPreview(document, output, *, width: int = 1440, height: int = 900,
+                  minimum_label_size: float = 12, channel: str | None = None,
+                  pdf: bool = False, timeout: float = 30):
+    """Write an SVG, fitted Chromium PNG and typed review for one native page.
+
+    Output must be a new directory. Request pdf to print the same SVG as a
+    single page. The native diagram remains unchanged.
+    """
+    destination = _destination(output, width, height, minimum_label_size, channel, timeout)
+    if type(pdf) is not bool:
+        _fail("Preview pdf must be boolean")
+    value, native = _document(document)
+    frame = {"width": width, "height": height}
+    measure = files(__package__).joinpath("assets/preview.js").read_text(encoding="utf-8")
+    with _browser(channel, timeout * 1000) as browser:
+        report, artifacts = _render(browser, value, native, frame, minimum_label_size, measure, timeout * 1000, pdf)
+    with ExitStack() as rollback:
+        _mkdir(destination, rollback)
+        _write_artifacts(destination, artifacts, rollback)
+        rollback.pop_all()
+    return report
+
+
+def _routes(value):
+    routes = ReviewRoutes(value)
+    crossings = routes["intersections"]
+    overlaps = routes["overlaps"]
+    return {
+        "coverage": routes["coverage"],
+        "crossingPairs": len(crossings["pairs"]),
+        "crossingSearchComplete": crossings["complete"],
+        "unrelatedSharedPairs": len(overlaps["pairs"]),
+        "sharedSearchComplete": overlaps["complete"],
+        "obstacleContacts": sum(route["collisions"] or 0 for route in routes["routes"]),
+        "estimatedCaptionConflicts": len(routes["captions"]["problems"]),
+        "captionSearchComplete": routes["captions"]["complete"],
+    }
+
+
+def _contact_sheet(browser, names, pngs, frame, timeout_ms):
+    tile_width = 620
+    tile_height = round(tile_width * frame["height"] / frame["width"])
+    # A very tall publication still fits the same tile as its other candidates.
+    if tile_height > 520:
+        tile_width = max(1, round(520 * frame["width"] / frame["height"]))
+        tile_height = 520
+    cards = [
+        f'<figure><figcaption>{escape(name)}</figcaption>'
+        f'<img src="/{index}.png" alt="{escape(name)}"></figure>'
+        for index, name in enumerate(names, 1)
+    ]
+    content = (
+        "<!doctype html><html lang=en><meta charset=utf-8>"
+        """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; """
+        """img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'">"""
+        "<title>Native diagram candidates</title><style>"
+        "*{box-sizing:border-box}body{margin:0;padding:16px;background:#e8edf0;font:15px system-ui;color:#173041}"
+        "main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}"
+        "figure{margin:0;border:1px solid #bac9d0;border-radius:8px;overflow:hidden;background:#fff}"
+        "figcaption{height:40px;padding:10px 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+        f"img{{display:block;width:{tile_width}px;height:{tile_height}px;object-fit:contain;margin:auto}}"
+        "</style><main>" + "".join(cards) + "</main></html>"
+    )
+    size = {"width": max(620, 2 * (tile_width + 2) + 44), "height": 160}
+    images = {_PREVIEW_URL.rsplit("/", 1)[0] + f"/{index}.png": png
+              for index, png in enumerate(pngs, 1)}
+    with _page(browser, size, timeout_ms, content, images) as page:
+        page.evaluate("Promise.all([...document.images].map(image => image.decode()))")
+        return page.screenshot(animations="disabled", full_page=True)
+
+
+def ComparePreviews(candidates: dict[str, dict], output, *, width: int = 1440, height: int = 900,
+                    minimum_label_size: float = 12, channel: str | None = None, timeout: float = 30):
+    """Render two to four named native candidates and write comparable evidence.
+
+    Each candidate uses the same frame, with an independent aspect-preserving
+    fit. The receipt includes typed text and native route observations. The
+    contact sheet arranges the actual PNGs without selecting a winner.
+    """
+    destination = _destination(output, width, height, minimum_label_size, channel, timeout)
+    if not isinstance(candidates, dict) or not 2 <= len(candidates) <= 4:
+        _fail("Compare two to four named native candidates")
+    if any(type(name) is not str or not 1 <= len(name) <= 64 or not name.isprintable()
+           or name != name.strip() for name in candidates):
+        _fail("Candidate names need 1 to 64 printable characters without surrounding whitespace")
+    if width * height * len(candidates) > 12_000_000:
+        _fail("Comparison exceeds 12 million candidate pixels. Use a smaller frame or fewer candidates.")
+    prepared = []
+    native_size = 0
+    for name, document in candidates.items():
+        value, native = _document(document)
+        native_size += len(native)
+        if native_size > 32 * 1024 * 1024:
+            _fail("Comparison native data exceeds 32 MiB")
+        prepared.append((name, value, native))
+    frame = {"width": width, "height": height}
+    measure = files(__package__).joinpath("assets/preview.js").read_text(encoding="utf-8")
+    entries = []
+    pngs = []
+    with ExitStack() as rollback:
+        _mkdir(destination, rollback)
+        with _browser(channel, timeout * 1000) as browser:
+            for index, (name, value, native) in enumerate(prepared, 1):
+                folder = f"candidate-{index}"
+                report, artifacts = _render(browser, value, native, frame, minimum_label_size,
+                                            measure, timeout * 1000)
+                _mkdir(destination / folder, rollback)
+                _write_artifacts(destination / folder, artifacts, rollback)
+                pngs.append(artifacts["preview.png"])
+                entries.append({
+                    "name": name, "id": report["id"], "nativeSha256": report["nativeSha256"],
+                    "text": report["text"], "scale": report["scale"],
+                    "occupiedFrameRatio": report["occupiedFrameRatio"], "routes": _routes(value),
+                    "artifacts": {
+                        key: {**artifact, "path": f"{folder}/{artifact['path']}"}
+                        for key, artifact in report["artifacts"].items()
+                    },
+                })
+            sheet = _contact_sheet(browser, candidates, pngs, frame, timeout * 1000)
+            report = {
+                "format": "DiagramEnginePreviewComparison", "version": 1, "browser": browser.version,
+                "frame": frame, "minimumLabelPx": minimum_label_size, "candidates": entries,
+                "artifacts": {"png": {"path": "comparison.png", "sha256": sha256(sheet).hexdigest()}},
+            }
+        _write_artifacts(destination, {"comparison.png": sheet, "comparison.json": _json_bytes(report)}, rollback)
+        rollback.pop_all()
     return report

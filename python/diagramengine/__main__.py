@@ -1,7 +1,7 @@
 """Explicit workspace CLI and optional official MCP stdio adapter."""
 import argparse,json,sys
 from pathlib import Path
-from . import (Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPreview,FitLabels,
+from . import (Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPreview,ComparePreviews,FitLabels,
                ImportOpenAPI,ImportPythonSource,ReconstructRaster,ReviewRoutes,SeparateCaptions,SeparateChannels,DependencyView)
 from .agent import workspace_path
 
@@ -23,6 +23,12 @@ def main():
     preview.add_argument('--minimum-label-size',type=float,default=12)
     preview.add_argument('--channel',choices=['chrome','msedge'])
     preview.add_argument('--pdf',action='store_true',help='Also publish a vector PDF page at the chosen frame')
+    compare=commands.add_parser('compare-previews',help='Compare two to four named native diagram renders')
+    compare.add_argument('output',help='New workspace directory')
+    compare.add_argument('--candidate',nargs=2,action='append',required=True,metavar=('NAME','FILE'))
+    compare.add_argument('--width',type=int,default=1440);compare.add_argument('--height',type=int,default=900)
+    compare.add_argument('--minimum-label-size',type=float,default=12)
+    compare.add_argument('--channel',choices=['chrome','msedge'])
     fit=commands.add_parser('fit-labels',help='Fit native label geometry and save a detached proposal')
     fit.add_argument('input');fit.add_argument('output')
     fit.add_argument('--ids',type=json.loads,help='JSON array of typed identities; omit to fit all labels')
@@ -60,6 +66,14 @@ def main():
         if args.command=='mcp':
             from .agent import server
             server(args.workspace).run(transport='stdio');return
+        if args.command=='compare-previews':
+            names=dict(args.candidate)
+            if len(names)!=len(args.candidate):
+                raise ValueError('DIAGRAMENGINE: Candidate names must be distinct')
+            values={name: Open(workspace_path(args.workspace,path)) for name,path in names.items()}
+            result=ComparePreviews(values,workspace_path(args.workspace,args.output),width=args.width,height=args.height,
+                                   minimum_label_size=args.minimum_label_size,channel=args.channel)
+            print(json.dumps(result,ensure_ascii=True,allow_nan=False));return
         source=workspace_path(args.workspace,args.input,allow_root=args.command=='import-python-source')
         if args.command=='import':
             value=Import(source,args.format,page=args.page);Export(value,workspace_path(args.workspace,args.output),'json');result={'imported':True,'output':args.output}

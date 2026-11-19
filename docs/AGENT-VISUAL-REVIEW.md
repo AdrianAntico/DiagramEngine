@@ -40,6 +40,22 @@ python -m diagramengine --workspace . preview fitted.diagram.json fitted-review 
 
 MCP uses `diagram_render_preview`, `diagram_fit_labels`, and `diagram_arrange_for_frame`. Preview returns the receipt and writes the PNG and SVG under the workspace. Set `include_png=true` to receive the actual PNG in an MCP image block. Images up to 2 MiB are returned inline. Larger images stay available as workspace artifacts. Inspect the image and publish the reviewed native value as editable PowerPoint, native JSON, readable source, or an HTML reader using the existing export APIs.
 
+## Compare candidate designs
+
+Give two to four named native values to `ComparePreviews()` or `diagram_compare_previews`. A single headless browser renders each candidate in its own isolated context at the same requested frame. Each independently fitted PNG and SVG stays available at full size. The labelled contact sheet shows the actual rendered candidates together, and the comparison receipt links exact source hashes, fitted text findings, native route observations, and artifact paths. Request `include_png=true` over MCP to receive the contact sheet directly.
+
+```python
+from diagramengine import Arrange, ComparePreviews, LayoutParams, Open
+
+base = Open("architecture.diagram.json")
+across = Arrange(base, LayoutParams=LayoutParams(algorithm="elk-layered", direction="LR"))
+down = Arrange(base, LayoutParams=LayoutParams(algorithm="elk-layered", direction="TB"))
+report = ComparePreviews({"Across": across, "Down": down}, "layout-review",
+                         width=1600, height=900, minimum_label_size=16, channel="chrome")
+```
+
+The CLI accepts `compare-previews OUTPUT --candidate NAME FILE --candidate NAME FILE` inside the explicit workspace. The output directory is new. The batch bounds total native input to 32 MiB and rendered input to 12 million pixels. Review both the renders and fit measurements, including route coverage. Candidate scopes may differ, so crossing totals are comparable only where the retained relationships and assessment coverage support that comparison. The operation never rearranges, selects, or saves a candidate as the adopted diagram.
+
 ## Begin from source evidence
 
 Use `ImportPythonSource()` or `diagram_import_python_source` to create a native graph from statically declared Python imports. The CLI command is `import-python-source SOURCE_ROOT OUTPUT`. Preserve unlinked declarations alongside the graph and review their evidence before describing runtime behavior. [Static source scope](DEPENDENCIES.md#from-a-python-source-tree-to-an-editable-dependency-diagram)
