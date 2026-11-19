@@ -79,6 +79,8 @@ function supported(model) {
   if(['bpmn-start','bpmn-task'].includes(kind)&&(outgoing.length!==1||
      model.edges.get(outgoing[0]).metadata.bpmn?.condition!==undefined))
    problem('Use one unconditional flow or an explicit downstream gateway at '+node.id);
+  if(chooseKinds.has(kind)&&outgoing.length===1&&model.edges.get(outgoing[0]).metadata.bpmn?.condition!==undefined)
+   problem('Use an unconditional merge exit or an explicit downstream decision at '+node.id);
   if(kind==='bpmn-timer-catch')timers.set(node.id,timerMilliseconds(node));
  }
  return timers;

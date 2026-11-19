@@ -5,7 +5,7 @@ import runpy
 import pytest
 
 from diagramengine import (BpmnDecision, BpmnParams, BpmnTaskTime, Diagram, Edge, Node,
-                           NodeContentParams, TraceBpmn, Update, Export, Import, Open, Save)
+                           NodeContentParams, TraceBpmn, Update, Export, Import, Open, Save, ValidateBpmn)
 
 
 example = runpy.run_path(str(Path(__file__).resolve().parents[1]/"examples/infrastructure-cutover.py"))
@@ -51,6 +51,28 @@ def test_trace_requires_explicit_decision_even_for_default():
         TraceBpmn(graph,task_times=(BpmnTaskTime("window",1),))
     with pytest.raises(ValueError,match="whole-millisecond precision"):
         TraceBpmn(Update(graph,"window",BpmnParams=BpmnParams(duration="PT0.0001S")),**options("apply-route"))
+
+
+
+@pytest.mark.parametrize("kind", ["bpmn-gateway", "bpmn-inclusive-gateway"])
+def test_conditioned_merge_remains_valid_for_exchange_and_refuses_trace(kind, tmp_path):
+    graph = example["infrastructure_cutover"]()
+    for identity in ("split", "join"):
+        graph = Update(graph, identity, NodeContentParams=NodeContentParams(kind=kind))
+    timings = options("apply-route")["task_times"]
+    choices = [BpmnDecision("split", ["split-observe"]), BpmnDecision("decision", ["apply-route"])]
+    assert TraceBpmn(graph, decisions=choices, task_times=timings)["status"] == "completed"
+    guarded = Update(graph, "join-decision", kind="edge",
+                     BpmnParams=BpmnParams(condition="change_window_approved"))
+    before = json.dumps(guarded)
+    assert ValidateBpmn(guarded)["valid"]
+    exchange = tmp_path / "guarded.bpmn"
+    Export(guarded, exchange)
+    assert "change_window_approved" in exchange.read_text(encoding="utf-8")
+    for document in (guarded, Import(exchange)):
+        with pytest.raises(ValueError, match="unconditional merge exit or an explicit downstream decision at join"):
+            TraceBpmn(document, decisions=choices, task_times=timings)
+    assert json.dumps(guarded) == before
 
 
 def bpm_node(id,kind):

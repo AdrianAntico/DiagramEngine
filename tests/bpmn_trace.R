@@ -22,6 +22,18 @@ if (length(args) == 0L) {
   stopifnot(traces[[1]]$status == "completed", traces[[1]]$elapsed_ms == 10000L,
             traces[[2]]$status == "completed", traces[[2]]$elapsed_ms == 9500L,
             TraceBpmn(document, task_times = timings)$status == "decision_required")
+  for (kind in c("bpmn-gateway", "bpmn-inclusive-gateway")) {
+    merged <- Update(document, "split", NodeContentParams = NodeContentParams(kind = kind))
+    merged <- Update(merged, "join", NodeContentParams = NodeContentParams(kind = kind))
+    choices <- list(BpmnDecision("split", "split-observe"), BpmnDecision("decision", "apply-route"))
+    stopifnot(TraceBpmn(merged, decisions = choices)$status == "completed")
+    guarded <- Update(merged, "join-decision", kind = "edge",
+                      BpmnParams = BpmnParams(condition = "change_window_approved"))
+    refusal <- tryCatch(TraceBpmn(guarded, decisions = choices), error = conditionMessage)
+    stopifnot(ValidateBpmn(guarded)$valid,
+              is.character(refusal),
+              grepl("unconditional merge exit or an explicit downstream decision at join", refusal, fixed = TRUE))
+  }
   native <- file.path(args[[2]], "cutover-r.diagram.json")
   jsonlite::write_json(traces, file.path(args[[2]], "scenarios-r.json"),
                        auto_unbox = TRUE, null = "null", digits = NA)
