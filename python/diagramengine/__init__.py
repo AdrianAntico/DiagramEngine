@@ -742,6 +742,20 @@ def Arrange(document, ids=None, fixed=(), LayoutParams=None, node="node", timeou
         record['NodeParams']['x'],record['NodeParams']['y']=point
     return _validate(d)
 
+def ArrangeForFrame(document, width: float = 1080, height: float = 608, *,
+                    reflow: bool = False, minimum_font_size: float = 0,
+                    node: str = "node", timeout: float = 60):
+    """Propose a detached native composition for a viewing frame.
+
+    Protected packing keeps the layout within authored sections. Set reflow
+    explicitly to allow moving their contents and rebuilding eligible routes.
+    Use minimum_font_size with reflow to enlarge existing labels. Frame size
+    guides the proposal and leaves the dimensions of subsequent exports to Export.
+    """
+    frame = {"width": width, "height": height, "reflow": reflow, "minimumFontSize": minimum_font_size}
+    return Open(_kernel({"operation": "arrangeForFrame", "document": Open(document), "frame": frame}, node, timeout))
+
+
 def InsertStep(document, connection, step, next_id, input_port=None, output_port=None, node="node", timeout=60, *, make_room=False):
     """Insert a Node into a directed connection as one edit (Node.js 18+).
 
@@ -857,10 +871,10 @@ def Discover(operation=None):
     if 'AddToSlide' not in globals():
         from .slides import AddToSlide
         globals()['AddToSlide'] = AddToSlide
-    names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','ComponentParams','SelectionBinding','CompositionParams','Composition','UpdateComponent','PreparePublication','ChartSeries','ChartSlideParams','TableSlideParams','TextSlideParams','ExportCompositionSlides','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn']
+    names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','ComponentParams','SelectionBinding','CompositionParams','Composition','UpdateComponent','PreparePublication','ChartSeries','ChartSlideParams','TableSlideParams','TextSlideParams','ExportCompositionSlides','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','ArrangeForFrame','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn']
     if operation is not None and operation not in names:_fail('Unknown public operation')
     return {n:str(inspect.signature(globals()[n])) for n in names if operation is None or n==operation}
-__all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','ComponentParams','SelectionBinding','CompositionParams','Composition','UpdateComponent','PreparePublication','ChartSeries','ChartSlideParams','TableSlideParams','TextSlideParams','ExportCompositionSlides','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','Discover']
+__all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','ComponentParams','SelectionBinding','CompositionParams','Composition','UpdateComponent','PreparePublication','ChartSeries','ChartSlideParams','TableSlideParams','TextSlideParams','ExportCompositionSlides','Update','Rename','Inspect','Save','Open','Code','Render','Assets','Export','Align','Arrange','ArrangeForFrame','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','Discover']
 
 # Semantic kinds add explicit, bounded structural meaning; no workflow execution.
 def _semantic_node(n):

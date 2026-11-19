@@ -6,6 +6,7 @@ import {isometricBlock,radialInstrument,signalBundle} from './composition';
 import {projectScene} from './projection';
 import {makeTemplate} from './templates';
 import {arrangeGraph} from './layout';
+import {arrangeForSlide} from './slide-layout';
 import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,resizeNode} from './process-edit';
 import {importInterchange,exportInterchange} from './interchange';
 import {importVsdx,vsdxLimit} from './vsdx';
@@ -19,6 +20,7 @@ try{const request=parseData(readFileSync(0,'utf8'));let value;
   const result=await arrangeGraph(radial?request.document:validate(request.document),request.ids??null,request.fixed??[],()=>new ELK());
   value=request.geometry_only===true?result.nodes.map(({NodeParams:{x,y}})=>[x,y]):result;
  }
+ else if(request.operation==='arrangeForFrame')value=await arrangeForSlide(validate(request.document),()=>new ELK(),request.frame);
  else if(request.operation==='align')value=align(validate(request.document),request.ids,request.mode);
  else if(request.operation==='insertStep')value=insertStep(request.document,request.connection,request.step,request.next_id,request.input_port,request.output_port,request.make_room);
  else if(request.operation==='resizeNode')value=resizeNode(request.document,request.node_id,request.width,request.height,request.make_room,request.fixed);

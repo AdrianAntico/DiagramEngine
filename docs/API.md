@@ -292,6 +292,29 @@ Host formats: JSON, HTML, editable PowerPoint (`pptx`), readable R/Python, Merma
 
 Alignment checks each moved child's existing group and its header space. A move that would take a previously contained child outside its group refuses as a whole. Rigidly moved groups carry their internal waypoints while external waypoint coordinates remain authored. Select a group or its descendants separately. The mounted method is `Align(ids, mode)`, and MCP exposes `diagram_align`.
 
+## ArrangeForFrame
+
+```python
+ArrangeForFrame(document, width=1080, height=608, *, reflow=False,
+                minimum_font_size=0, node="node", timeout=60)
+```
+
+R uses the same named arguments. The operation returns a detached native
+diagram arranged for the viewing frame. Default packing protects the internal
+layout of authored sections and moves connected protected sections together.
+Set `reflow` explicitly to let the solver resize shapes for their labels,
+move group contents, and rebuild eligible routes. `minimum_font_size` sets
+a native font floor from 6 to 100 pixels during reflow. Zero retains authored
+text sizes. Frame width and height range from 160 to 4,000 pixels and guide
+layout selection. Export dimensions are controlled by the export API.
+
+The operation supports 2 to 75 shapes and up to 150 orthogonal connections
+between distinct nodes. Independent panels can be packed without connections.
+External BPMN labels remain outside the measured scope. The installed host
+uses Node.js and estimated text metrics. Studio's preview uses browser font
+metrics. Preview the result in the intended format before publishing.
+[Native layout and persistence](CONTRACT.md#retained-editing)
+
 ## Arrange
 
 ```python

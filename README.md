@@ -474,7 +474,7 @@ Runnable complete examples: [Python architecture](examples/architecture.py), [R 
 |---|---|
 | Author | Diagram, Node, Edge, Port |
 | Configure | NodeContentParams, NodeParams, NodeStyleParams, EdgeParams, EdgeStyleParams, ImageParams, ThemeParams, LayoutParams, EditorParams, InteractionParams, ViewportParams |
-| Inspect/edit | Inspect, Update, Rename, Arrange, Discover |
+| Inspect/edit | Inspect, Update, Rename, Arrange, ArrangeForFrame, Discover |
 | Persist/interchange | Save, Open, Import, Code, Export |
 | Display/embed | Render, Assets |
 

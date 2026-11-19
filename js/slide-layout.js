@@ -16,9 +16,9 @@ export async function arrangeForSlide(document,makeSolver,{width=1080,height=608
   fail('Slide layout requires 2–75 shapes');
  if(edges.length>150)fail('Slide layout supports up to 150 connections');
  if(nodes.some(bpmnExternalLabel))fail('Slide layout cannot verify clearance for external BPMN labels. The original was kept.');
- if(!edges.length||edges.some(e=>e.source===e.target||e.EdgeParams.routing!=='orthogonal'))
+ if(edges.some(e=>e.source===e.target||e.EdgeParams.routing!=='orthogonal'))
   fail('Slide layout requires orthogonal connections between distinct shapes');
- if(reflow)return reflowForFrame(minimumFontSize?publicationTypography(document,minimumFontSize):document,makeSolver,frame);
+ if(reflow)return reflowForFrame(publicationTypography(document,minimumFontSize),makeSolver,frame);
  // Pack independent sections intact before considering any route changes.
  const intact=arrangeSlideBlocks(document,frame,true,true);
  if(intact)return intact;
@@ -92,9 +92,9 @@ function publicationTypography(document,minimum){
   const size=labelMeasure(node.label,style.font_size,style.font_family||font,style.font_weight,node.NodeParams.width-28);
   draft.LayoutParams.header=Math.max(draft.LayoutParams.header,Math.ceil(size.height-6+8));
  }
- // Reuse native content measurement and existing bounded refusal behavior.
- // Complex fixed containers may need manual resizing before typography reflow.
- return fitLabels(draft);
+ // Calculate intrinsic shape sizes before arrangement. The subsequent solver
+ // allocates container space and moves neighboring groups together.
+ return fitLabels(draft,null,{expandContainers:false});
 }
 
 const authoredRoute=edge=>{

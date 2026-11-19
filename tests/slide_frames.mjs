@@ -115,6 +115,37 @@ for(const minimumFontSize of [NaN,Infinity,-1,5,101,'24'])await assert.rejects((
 await assert.rejects(()=>m.arrangeForSlide(nested,m.solver,{minimumFontSize:24}),/requires explicit content reflow/);
 console.log(JSON.stringify({explicitTypography:true,neverShrink:true,otherStylesExact:true,nativeMetadataExact:true,defaultStillProtected:true}));
 
+// A complete reflow can resize labels and move their neighboring groups.
+const nodes=[
+ ["north","Ingest",0,0,{shape:"group",width:220,height:118}],
+ ["south","Review",0,134,{shape:"group",width:220,height:118}],
+ [1,"Monitoring payload verification and retention",24,55,{parent:"north",width:124,height:38}],
+ ["1","Review",24,55,{parent:"south",width:124,height:38}],
+].map(([id,label,x,y,geometry])=>{
+ const node=m.newNode(id,label,x,y);
+ Object.assign(node.NodeParams,geometry);
+ return node;
+});
+const transition=m.newEdge("transition",1,"1");
+transition.EdgeParams.routing="orthogonal";
+const clustered=m.validate({...m.clone(nested),nodes,edges:[transition]});
+const clusteredBefore=structuredClone(clustered);
+const inflated=m.clone(clustered);
+inflated.nodes[2].NodeStyleParams.font_size=26;
+assert.throws(()=>m.fitLabels(inflated),/Fit labels would overlap/);
+const typographyReflow=await m.arrangeForSlide(clustered,m.solver,{reflow:true,minimumFontSize:26});
+assert.deepEqual(clustered,clusteredBefore);
+assert.deepEqual(typographyReflow.edges.map(({id,source,target})=>[id,source,target]),[["transition",1,"1"]]);
+assert.ok(typographyReflow.nodes[2].NodeParams.height>clustered.nodes[2].NodeParams.height);
+assert.ok(typographyReflow.nodes[2].NodeParams.y+typographyReflow.nodes[2].NodeParams.height<
+          typographyReflow.nodes[0].NodeParams.height);
+
+const panels=m.validate({...m.clone(source),edges:[]});
+const arrangedPanels=await m.arrangeForSlide(panels,()=>{throw Error("Independent panels can be packed directly");},
+  {width:800,height:800});
+assert.ok(arrangedPanels.nodes.some((n,i)=>n.NodeParams.y!==panels.nodes[i].NodeParams.y));
+assert.deepEqual(arrangedPanels.edges,[]);
+
 const independent=structuredClone(source);
 independent.edges.splice(2,1);
 for(const node of independent.nodes.slice(3))node.NodeParams.x+=4000;

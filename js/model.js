@@ -300,7 +300,7 @@ export function labelMeasure(text,size,font,weight=400,width=220){
  if(typeof document==='undefined')return estimateLabelSize(text,size,width);
  const lines=wrapped(text,width,size,font,weight),ctx=document.createElement('canvas').getContext('2d');ctx.font=`${weight} ${size}px ${font}`;return {width:Math.min(width,Math.max(0,...lines.map(line=>ctx.measureText(line).width)))+14,height:lines.length*size*1.4+6};
 }
-export function fitLabels(d,ids=null){
+export function fitLabels(d,ids=null,{expandContainers=true}={}){
  d=validate(d);
  const next=clone(d),initial=ids===null?next.nodes:chosenNodes(next,ids),set=new Set(initial.map(n=>key(n.id))),t=theme(next);
  const index=new Map(next.nodes.map(n=>[key(n.id),n])),prior=new Map(d.nodes.map(n=>[key(n.id),n.NodeParams]));
@@ -326,7 +326,7 @@ export function fitLabels(d,ids=null){
   g.height=Math.max(g.height,Math.ceil(sections.length?sections.reduce((sum,v)=>sum+v.height,0):(m.height-6+24)*(g.shape==='diamond'?1.45:1)));
   if(['bpmn-start','bpmn-end','bpmn-timer-catch'].includes(n.NodeContentParams.kind))g.width=g.height=Math.max(g.width,g.height);
   const before=prior.get(key(n.id));
-  if(g.width===before.width&&g.height===before.height)continue;
+  if(!expandContainers||g.width===before.width&&g.height===before.height)continue;
   // Grow only ancestors that previously contained this child. Keep every local position.
   let child=n;
   while(child.NodeParams.parent!==null){
