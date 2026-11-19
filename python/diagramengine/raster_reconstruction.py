@@ -328,7 +328,7 @@ def _sketch_outline(region, ink, left, top, density, np):
     # A long capsule can explain most of the sampled side envelopes while
     # supplying no corner evidence. Require every intersection to approach
     # the actual closed interior within a small rounded-corner tolerance.
-    radius = max(5, .12 * min(width, height))
+    radius = max(5, .14 * min(width, height))
     for x, y in inner:
         l, r = max(0, math.floor(x - radius)), min(width, math.ceil(x + radius + 1))
         t, b = max(0, math.floor(y - radius)), min(height, math.ceil(y + radius + 1))
