@@ -66,6 +66,18 @@ The intake distinguishes OpenAPI 3.0 and 3.1 schema positions. Unknown component
 
 The final Chrome preview inspected 13 labels. The smallest measured 22.28 px. All 13 solid label and caption backings were assessed, with zero clipping, small-text or low-contrast findings. Native connector counts and both attachment references matched across the installed R and Python exports. Generated R and Python reconstructed the exact native graph. The installed CLI and MCP imported the same source graph.
 
+In a separate mounted authoring test, a direct label edit on the issue schema retained the same React Flow instance, nine relationships and every source record. Undo restored the entire initial document. A fresh browser mount reopened the edited native document exactly.
+
 Integrated source `08e84dcf61880e61bc801249be2e57c657ce97e3`, tree `81d775ea617907214da9d3ec3327f5579f66e877`, passed eight focused installed Python tests and the source-to-publication MCP workflow. The installed R build came from `eacf4bf0f4d5b403ea45d36dea471d2f37668f00` with identical R package source and assets.
 
 Run `python tools/verify_agent_openapi_workflow.py PINNED_OPENAPI_JSON NEW_EVIDENCE_DIRECTORY` with DiagramEngine's agent and preview extras, pypdf, Node, and installed Chrome. The driver verifies the exact public source digest before processing it. It runs without manual diagram edits.
+
+## Show inline payloads on a held-out OpenAPI 3.1 contract
+
+An independent agent checked the official Hugging Face Endpoints Catalog without using the GitHub witness. It recovered all 24 local reference occurrences and four directed connections. The catalog-listing operation appeared isolated because it declares its response inline. The two deployment requests also use inline schemas. [Hugging Face API reference](https://huggingface.co/docs/inference-endpoints/en/api_reference)
+
+Opting into inline payloads recovered 17 additional native schemas and expanded the graph to 22 objects and 21 relationships. The scripted client selected the three successful responses and both request bodies for its publication view. It checked every inline schema pointer and all 24 component references against the exact public JSON. The focused view retained 10 objects and nine edges. It had one crossing pair after the native route proposal cleared the one shared fan corridor. In the actual Chrome render, all 10 labels cleared size, clipping and solid-fill contrast checks. The minimum fitted size was 22.91 px. [Reviewed Catalog contract](agent-first/endpoint-catalog-inline.png)
+
+The view reopened exactly, including the distinct request and response identities. Its generated R and Python reconstructed the same native diagram, the installed CLI matched the MCP graph, and the Office file retained all nine attached connector objects. The references-only GitHub graph stayed unchanged at the native model boundary. No inference service or deployment operation was called.
+
+Use the local public OpenAPI JSON with `import-openapi INPUT OUTPUT --include-inline --operation listCatalogItems --operation deployCatalogModel --operation deployCatalogRecipe`. The audited fixture was 47,025 bytes with SHA-256 `88390e27757e9fd1339c5d0d658ca71eaf2fc0355378748a44850268b811524a`. Integrated runtime `24add8e5ba393fe47bcfcff1416a177f8a5ea17c`, tree `4f949ee87b1a7f9b0cdaa3e0362748e73bf19b76`, passed four focused installed Python tests. The R runtime was identical to the preceding witness.
