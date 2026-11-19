@@ -41,6 +41,10 @@ Use the [browser host contract](studio/HOST.md) to open, edit, validate, and sav
 
 [Install or build Studio](studio/README.md#build-the-portable-folder) · [Technical diagramming and Visio import](docs/TECHNICAL-DIAGRAMMING.md#vsdx-import) · [Embedding contract](docs/CONTRACT.md#retained-editing) · [Installed regression suite](docs/TESTING.md) · [Engine limits](#current-limits) · [Engineering qualification](docs/qualification/MATURITY-6.md)
 
+## Publish systems at multiple levels
+
+Use `ComposePublication()` in R or Python for navigable overviews, subsystem views, and exact relationship tracing. The same editable document publishes to PowerPoint, interactive HTML, vector PDF, and SVG. [Multi-scale workflow](docs/MULTISCALE-PUBLICATION.md) | [Three measured publications](docs/qualification/MULTISCALE-PUBLICATION.md)
+
 ## Reuse a visual design system
 
 Apply a coordinated theme, typography, gradients, group styles and connector treatment to existing diagrams with `DesignParams()` and `Restyle()`. Protect explicit design exceptions by typed identity. The [bilingual design-system example](docs/DESIGN-SYSTEMS.md) publishes the same editable graph in two visual systems.

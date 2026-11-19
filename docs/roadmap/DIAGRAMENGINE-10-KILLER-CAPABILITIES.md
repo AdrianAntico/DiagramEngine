@@ -56,14 +56,14 @@ Turn a user brief into reviewable diagram creation and edits.
 
 Improve composition while preserving supplied relationships.
 
-- **Workflow** Use ArrangeForFrame in R or Python, or preview and approve frame reflow in Studio. Publish a multi-panel overview and detail set for dense declared sections.
-- **Evidence** The single-canvas proposal searches alternate attachment sides and checks per-caption gaps, crossings and fitted size. The architecture witness improved from 27.7 px to 7.2 px worst caption gap at 1080 × 608. A pinned 38-module production dependency graph passed installed bilingual frame reflow, with 84 exact source relationships. Smallest fitted text was 7.37 px versus 5.84 px on plain ELK, with more crossings. The nested overview fitted 21.60 px.
-- **Missing** A single readable frame for dense directed graphs, reduced crossings without losing fitted label size, and broader independent real-world layout evidence.
+- **Workflow** Automatic multi-scale composition with declared-group and graph-aware partitioning, indexed original objects and exact appendices.
+- **Evidence** The installed 255-node architecture book reduced the selected detail from 637 to 47 rendered crossings and raised its smallest fitted label from 4.82 to 16.33 px. All 419 source relationships were preserved.
+- **Missing** Very dense channel separation, more held-out architectures and evidence beyond 255 source nodes.
 - **Dependencies** Native arrangement, ELK/Dagre, route and caption review, Studio history.
 - **Acceptance** Show repeated visual improvement across unrelated dense graphs while retaining topology and existing ports, with cancellation, Undo/Redo and exact native reconstruction.
 - **Next** Improve dense connector ordering and shared channels on the pinned production graph and a separate held-out topology.
-- **Verified source** `0f054f38c635829e17dd9fef7f2e7554b72fd787`
-- **Tests and demonstrations** [SLIDE-LAYOUT.md](../../studio/SLIDE-LAYOUT.md) · [QUALITY-LEDGER.md](../../studio/QUALITY-LEDGER.md) · [slide_frames.mjs](../../tests/slide_frames.mjs) · [NATIVE-COMPOSITION.md](../../docs/qualification/NATIVE-COMPOSITION.md) · [MODULE-DEPENDENCY-WITNESS.md](../../docs/qualification/MODULE-DEPENDENCY-WITNESS.md)
+- **Verified source** `6967d682aef2bb6702e5e6e6b671b27b81e87ab1`
+- **Tests and demonstrations** [SLIDE-LAYOUT.md](../../studio/SLIDE-LAYOUT.md) · [QUALITY-LEDGER.md](../../studio/QUALITY-LEDGER.md) · [slide_frames.mjs](../../tests/slide_frames.mjs) · [NATIVE-COMPOSITION.md](../../docs/qualification/NATIVE-COMPOSITION.md) · [MODULE-DEPENDENCY-WITNESS.md](../../docs/qualification/MODULE-DEPENDENCY-WITNESS.md) [Multi-scale qualification](../qualification/MULTISCALE-PUBLICATION.md)
 
 ## K04 · Diagram ↔ code and structured models
 
@@ -82,27 +82,27 @@ Create editable diagrams from structured sources and return supported structured
 
 Explain and validate meaning that the author declares.
 
-- **Workflow** Declare typed port attachments or explicitly select directed dependency relationships for read-only prerequisite and impact analysis.
-- **Evidence** Native ports and the bounded BPMN subset validate declared structure. Installed R and Python agreed on reachability, shortest-hop evidence and a 38-node plan over 84 exact production imports. Cycle tests retain typed edge identities and withhold the plan.
-- **Missing** Additional opt-in domain constraints and a Studio workflow for reviewing reachability and cycles.
+- **Workflow** Select declared directed connections and inspect prerequisite, impact, orphan and cross-group evidence.
+- **Evidence** Optional structure review reports exact critical reachability edges with a bounded completeness receipt.
+- **Missing** Domain-specific interpretation and user-facing structural review over additional declared semantics.
 - **Dependencies** Typed node/edge identities, typed ports and public validation.
 - **Acceptance** Explain invalid supplied relationships and unreachable components for supported models while a generic diagram retains ordinary semantics.
 - **Next** Present the declared dependency evidence on native diagrams and qualify a second professional dependency model.
-- **Verified source** `3503d8613ae95d4baed4294ca3a2bd2a1e935904`
-- **Tests and demonstrations** [BPMN.md](../../docs/BPMN.md) · [TECHNICAL-DIAGRAMMING.md](../../docs/TECHNICAL-DIAGRAMMING.md) · [test_bpmn.py](../../tests/test_bpmn.py) · [DEPENDENCIES.md](../../docs/DEPENDENCIES.md) · [test_dependencies.py](../../tests/test_dependencies.py)
+- **Verified source** `6967d682aef2bb6702e5e6e6b671b27b81e87ab1`
+- **Tests and demonstrations** [BPMN.md](../../docs/BPMN.md) · [TECHNICAL-DIAGRAMMING.md](../../docs/TECHNICAL-DIAGRAMMING.md) · [test_bpmn.py](../../tests/test_bpmn.py) · [DEPENDENCIES.md](../../docs/DEPENDENCIES.md) · [test_dependencies.py](../../tests/test_dependencies.py) [Multi-scale qualification](../qualification/MULTISCALE-PUBLICATION.md)
 
 ## K06 · Professional publication
 
 Publish the same editable source as presentations, readers and figures.
 
-- **Workflow** Export editable slides and SVG, publish native HTML overview and detail pages, or print each native sheet to a mixed-orientation PDF.
-- **Evidence** Grouped and connected publications retain the exact original appendix. Native Office reconnect, reposition and fresh reopening were exercised. Reader navigation fits detail pages. Five flowchart stencils now preserve distinct off-center named connector sites. Actual PowerPoint edited, reconnected and reopened matched R and Python decks. The production dependency publication delivered five editable pages with exact attachments and archive. Installed R and Python readers produced matching Chrome PDFs. Matching each sheet made the tall detail example's selected label 50 percent larger, with selectable text and native vector geometry.
-- **Missing** Broader native Office route and type fidelity for complex scenes, independent presentation review, and named-page PDF checks across other browser engines.
+- **Workflow** Publish linked editable PowerPoint, vector PDF, interactive HTML and SVG from the same native book.
+- **Evidence** Six installed production and prepared books exported with selectable PDF text, internal destinations and native attached PowerPoint connectors.
+- **Missing** More complex Office path fidelity and browser print-engine coverage.
 - **Dependencies** K03 composition, native SVG/HTML/Office writers, R/Python companions.
 - **Acceptance** Produce readable, editable matched outputs from varied graphs with explicit limitations and exact original appendices.
 - **Next** Qualify extended Office route and type fidelity and richer multi-page PDF compositions.
-- **Verified source** `95f26fba559d9e01ac8ceb148608cb82f9f96be7`
-- **Tests and demonstrations** [POWERPOINT.md](../../docs/POWERPOINT.md) · [test_overview_publication.py](../../tests/test_overview_publication.py) · [verify_overview_reader.py](../../tools/verify_overview_reader.py) · [NATIVE-COMPOSITION.md](../../docs/qualification/NATIVE-COMPOSITION.md) · [NATIVE-STENCIL-PORTS.md](../../docs/qualification/NATIVE-STENCIL-PORTS.md) [Mixed PDF](../qualification/MIXED-PAGE-PDF.md)
+- **Verified source** `6967d682aef2bb6702e5e6e6b671b27b81e87ab1`
+- **Tests and demonstrations** [POWERPOINT.md](../../docs/POWERPOINT.md) · [test_overview_publication.py](../../tests/test_overview_publication.py) · [verify_overview_reader.py](../../tools/verify_overview_reader.py) · [NATIVE-COMPOSITION.md](../../docs/qualification/NATIVE-COMPOSITION.md) · [NATIVE-STENCIL-PORTS.md](../../docs/qualification/NATIVE-STENCIL-PORTS.md) [Mixed PDF](../qualification/MIXED-PAGE-PDF.md) [Multi-scale qualification](../qualification/MULTISCALE-PUBLICATION.md)
 
 ## K07 · Interactive and executable diagrams
 
@@ -121,40 +121,40 @@ Explore model behavior using explicitly defined execution semantics.
 
 Update a diagram from an external source while retaining reviewed local edits.
 
-- **Workflow** Replay reviewed native edits over an explicitly supplied source revision from a common saved base.
-- **Evidence** A real source revision added one import to the 38-module diagram. Both installed languages retained 85 connectors plus reviewed placement and styling. Studio refuses replay of visual edits on a different diagram identity and retains its canvas-view decision.
-- **Missing** Automatic source notifications, persisted provenance contracts for other adapters and integration with external source writers.
+- **Workflow** Preview a prepared native source revision, reconcile compatible edits, and reuse unaffected view layouts.
+- **Evidence** Refresh reports source and reviewed changes and refuses unresolved overlap. The original remains editable and exact.
+- **Missing** File watching or supplier adapters and independently qualified source-specific visual review.
 - **Dependencies** K04 adapters and K09 conflict-aware change review.
 - **Acceptance** Detect a source change, preview its effect, retain independent layout and styling, and refuse stale or conflicting updates without rewriting the project.
 - **Next** Attach an explicit revision receipt to one supported structured source adapter.
-- **Verified source** `3503d8613ae95d4baed4294ca3a2bd2a1e935904`
-- **Tests and demonstrations** [README.md](../../studio/README.md) · [project.mjs](../../studio/project.mjs) · [tests.mjs](../../studio/tests.mjs) · [REVISION-REVIEW.md](../../docs/REVISION-REVIEW.md) · [verify_reviewed_dependencies.py](../../tools/verify_reviewed_dependencies.py)
+- **Verified source** `6967d682aef2bb6702e5e6e6b671b27b81e87ab1`
+- **Tests and demonstrations** [README.md](../../studio/README.md) · [project.mjs](../../studio/project.mjs) · [tests.mjs](../../studio/tests.mjs) · [REVISION-REVIEW.md](../../docs/REVISION-REVIEW.md) · [verify_reviewed_dependencies.py](../../tools/verify_reviewed_dependencies.py) [Multi-scale qualification](../qualification/MULTISCALE-PUBLICATION.md)
 
 ## K09 · Visual version control
 
 Review diagram-aware changes and reconcile compatible edits.
 
-- **Workflow** Compare two native diagrams by typed element identity, or reconcile reviewed edits with an incoming revision.
-- **Evidence** Additions, removals, field values and order are inspectable in R and Python. Competing same-field edits and coupled connector endpoints or reparenting refuse; invalid combinations never return a partial result.
-- **Missing** A Studio side-by-side revision view, conflict resolution interface and independently exercised Git review workflows.
+- **Workflow** Compare and reconcile typed revision changes, then preview the changed publication pages.
+- **Evidence** Reconciliation receipts identify changed and removed page IDs and precise conflicts. Unchanged layouts and compatible visual edits carry forward.
+- **Missing** A side-by-side Studio review for source and derived view changes.
 - **Dependencies** Native identities, project history and validation.
 - **Acceptance** Review added, removed, changed and moved records across projects, merge compatible edits, and preserve explicit conflicts for the user.
 - **Next** Show two saved revisions and their exact typed differences in the Studio review surface.
-- **Verified source** `3503d8613ae95d4baed4294ca3a2bd2a1e935904`
-- **Tests and demonstrations** [project.mjs](../../studio/project.mjs) · [tests.mjs](../../studio/tests.mjs) · [README.md](../../studio/README.md) · [REVISION-REVIEW.md](../../docs/REVISION-REVIEW.md) · [test_revision_review.py](../../tests/test_revision_review.py)
+- **Verified source** `6967d682aef2bb6702e5e6e6b671b27b81e87ab1`
+- **Tests and demonstrations** [project.mjs](../../studio/project.mjs) · [tests.mjs](../../studio/tests.mjs) · [README.md](../../studio/README.md) · [REVISION-REVIEW.md](../../docs/REVISION-REVIEW.md) · [test_revision_review.py](../../tests/test_revision_review.py) [Multi-scale qualification](../qualification/MULTISCALE-PUBLICATION.md)
 
 ## K10 · Design-system transformation
 
 Restyle an existing diagram while preserving data and topology.
 
-- **Workflow** Build one DesignParams theme and role-style system. Preview or save Restyle results, and apply reviewed complete native arrays with the existing revision guard.
-- **Evidence** Typed document themes and appearance reuse are working. They share native undoable style transactions. Installed R and Python produced two visual systems over the same coastal graph, with typed exceptions and unchanged geometry, ports, metadata and relationships. Browser Apply, Undo/Redo and stale refusal passed. Editable decks retained native gradients and attached connectors.
-- **Missing** Broader study of expressive design systems, responsive restyling in demanding models, and a dedicated first-party preview workflow for reusable styles.
+- **Workflow** Apply consistent decisions to charts of the same graph, including section and reference roles.
+- **Evidence** Two installed visual systems generated all three professional books while preserving each source appendix and native relationships.
+- **Missing** Broader typography and role treatment in independent domain examples.
 - **Dependencies** ThemeParams, native styles, K03 layout and retained Edit selection.
 - **Acceptance** Preview and apply multiple visual systems to the same graph, preserve scientific data and authored design exceptions, and undo through the usual Studio workflow.
 - **Next** Exercise the same reusable systems across independently composed scientific and technical examples, including readable responsive publications.
-- **Verified source** `0f054f38c635829e17dd9fef7f2e7554b72fd787`
-- **Tests and demonstrations** [API.md](../../docs/API.md) · [MANUAL-AUTHORING.md](../../studio/MANUAL-AUTHORING.md) · [README.md](../../studio/README.md) · [DESIGN-SYSTEMS.md](../../docs/DESIGN-SYSTEMS.md) · [design-system.py](../../examples/design-system.py) · [design-system.R](../../examples/design-system.R)
+- **Verified source** `6967d682aef2bb6702e5e6e6b671b27b81e87ab1`
+- **Tests and demonstrations** [API.md](../../docs/API.md) · [MANUAL-AUTHORING.md](../../studio/MANUAL-AUTHORING.md) · [README.md](../../studio/README.md) · [DESIGN-SYSTEMS.md](../../docs/DESIGN-SYSTEMS.md) · [design-system.py](../../examples/design-system.py) · [design-system.R](../../examples/design-system.R) [Multi-scale qualification](../qualification/MULTISCALE-PUBLICATION.md)
 
 ## K11 · Local AI Studio operator
 

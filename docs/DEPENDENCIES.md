@@ -33,6 +33,8 @@ The default `prerequisite_end = "source"` treats the source of each declared edg
 - `plan` gives one deterministic prerequisite-first order for the required nodes. Source node and connector order break ties. A cycle in the required closure withholds the entire plan. `cycles` contains the members and one closed, edge-identified witness per cyclic component, including self-loops. Specify the whole declared graph to inspect cycles outside an individual target's dependencies.
 - Numeric `1` and string `"1"` are separate identities. R callers use `list(1L, "1")` to preserve mixed kinds. Duplicate IDs, unknown IDs and extra selected edge directions produce a diagnostic. Choose a native page explicitly for a multi-page document.
 
+`structure = True` in Python or `structure = TRUE` in R adds original non-group orphan IDs, cross-subsystem relationships among authored top-level groups, and critical reachability edges. An edge is critical when removing it would eliminate every directed path from its prerequisite to its dependent. The review reports how many selected relationships it checked and flags partial results when its work bound is reached. Unadmitted edges supply no alternate path.
+
 The result is a read-only structural plan. It performs no steps and does not interpret code, labels, conditions, durations, probabilities, or metadata. For a supported BPMN structural check, use [BPMN validation](BPMN.md).
 
 [The production dependency witness](qualification/MODULE-DEPENDENCY-WITNESS.md) provides a larger source-derived example. Pass its exact import edge IDs with `prerequisite_end = "target"` to inspect transitive prerequisites and downstream import impact.

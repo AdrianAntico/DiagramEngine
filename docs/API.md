@@ -220,13 +220,33 @@ Diagram(nodes=(), edges=(), id=None, title='Untitled diagram', ThemeParams=None,
 ## DesignParams
 
 ```python
-DesignParams(theme: diagramengine.params.ThemeParams | None = None, node_style: diagramengine.params.NodeStyleParams | None = None, group_style: diagramengine.params.NodeStyleParams | None = None, note_style: diagramengine.params.NodeStyleParams | None = None, technical_style: diagramengine.params.NodeStyleParams | None = None, edge_style: diagramengine.params.EdgeStyleParams | None = None) -> None
+DesignParams(theme: diagramengine.params.ThemeParams | None = None, node_style: diagramengine.params.NodeStyleParams | None = None, group_style: diagramengine.params.NodeStyleParams | None = None, note_style: diagramengine.params.NodeStyleParams | None = None, technical_style: diagramengine.params.NodeStyleParams | None = None, edge_style: diagramengine.params.EdgeStyleParams | None = None, section_style: diagramengine.params.NodeStyleParams | None = None, reference_style: diagramengine.params.NodeStyleParams | None = None) -> None -> None
 ```
+
+## PublicationParams
+
+```python
+PublicationParams(width: int = 1440, height: int = 900, minimum_label: int = 16, max_pages: int = 160) -> None
+```
+
+## ComposePublication
+
+```python
+ComposePublication(document, PublicationParams: diagramengine.multiscale.PublicationParams = PublicationParams(width=1440, height=900, minimum_label=16, max_pages=160), *, node: str = 'node', timeout: float = 120)
+```
+
+## RefreshPublication
+
+```python
+RefreshPublication(previous, incoming, *, reviewed=None, PublicationParams: diagramengine.multiscale.PublicationParams | None = None, node: str = 'node', timeout: float = 120)
+```
+
+Find the document format, publishing controls, and source refresh results in [multi-scale publication](MULTISCALE-PUBLICATION.md).
 
 ## Restyle
 
 ```python
-Restyle(document, design: diagramengine.design.DesignParams, *, preserve_nodes=(), preserve_edges=())
+Restyle(document, design: diagramengine.design.DesignParams, *, preserve_nodes=(), preserve_edges=(), preserve_original=True)
 ```
 
 Use DesignParams with existing named theme and role-style constructors. Restyle preserves native geometry, topology, labels, ports and metadata. See [design systems](DESIGN-SYSTEMS.md).
@@ -422,7 +442,7 @@ Import(path, format=None, preserve=True, node='node', timeout=60, page=None)
 ## AnalyzeDependencies
 
 ```python
-AnalyzeDependencies(document, edges, targets=None, *, prerequisite_end='source', node='node', timeout=60)
+AnalyzeDependencies(document, edges, targets=None, *, prerequisite_end='source', node='node', timeout=60, structure=False)
 ```
 
 Analyze explicitly selected relationships as dependencies and get required nodes, typed reachability witnesses, cycle witnesses and a prerequisite-first plan. See [dependency analysis](DEPENDENCIES.md).

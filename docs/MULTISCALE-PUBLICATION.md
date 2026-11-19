@@ -1,0 +1,41 @@
+# Publish a technical system at multiple levels
+
+`ComposePublication()` turns a native diagram into an editable document with a linked overview, subsystem and component views, relationship sheets, and the unchanged original graph. Use the same native book for the interactive reader, editable PowerPoint, vector PDF, and SVG.
+
+```python
+from diagramengine import ComposePublication, Export, Open, PublicationParams, Save
+
+source = Open("system.diagram.json")
+book = ComposePublication(source, PublicationParams(width=1440, height=900))
+Save(book, "system-publication.diagram.json")
+Export(book, "system-publication.html", mode="reader")
+Export(book, "system-publication.pptx")
+```
+
+```r
+library(DiagramEngine)
+
+source <- Open("system.diagram.json")
+book <- ComposePublication(source, PublicationParams(width = 1440L, height = 900L))
+Save(book, "system-publication.diagram.json")
+Export(book, "system-publication.html", mode = "reader")
+Export(book, "system-publication.pptx")
+```
+
+Open the HTML reader to select an overview card, follow its link and return to the parent. Search the publication for an original label or typed ID. Selecting a component exposes its declared relationships, including the original source, target and named ports. **Original graph** opens the editable source appendix. **Print document** produces a linked vector PDF in browsers that honor named print pages and internal destinations. **Download page SVG** exports the displayed page. The published geometry is editable in the native document and PowerPoint.
+
+## How composition works
+
+Authored groups determine the primary boundaries. When a view has too much projected shape and connector load, the planner compares spatial and connectivity orders and picks a cut based on estimated label space and the relationships that would cross it. View layout compares grid and ranked candidates using fitted text, connector crossings and obstacles, and page usage. Caption assistance applies when it can retain fitted text. The visual model uses the supplied relationship directions. It draws no inferred precedence or causality.
+
+Each original component has a native typed view location. Each original relationship has one native editable home in the derived document. A relationship page may show the same endpoint as its component view. Roll-up connectors are generated summaries with exact original relationship IDs behind them. The original appendix preserves all native values, groups, author positions and routes. Derived pages can reposition shapes and route connectors. `minimum_label` is a planning target, and the exact appendix can remain dense. Use the label and route evidence to decide when further division is useful.
+
+Apply named `DesignParams` with `Restyle` before composing a distinct presentation, or restyle the generated book. In a published book `section_style` and `reference_style` distinguish visual navigation roles. The default `preserve_original` keeps the original appendix exact.
+
+## Refresh and review a source change
+
+Call `RefreshPublication(previous, incoming, reviewed=reviewed)` after importing a new native source revision. The saved appendix provides the common base. `reviewed` is optional and contains compatible author edits to that original. The result includes `sourceChanges`, `reviewedChanges`, `changedPages`, and `removedPages`. Review the proposal before saving. Competing changes return a structured conflict and no publication. Unchanged projected views reuse their prior layout and compatible view-level visual edits. A changed view can be laid out again. Previous and incoming documents stay untouched.
+
+Structural analysis remains opt-in. Pass `structure=True` in Python or `structure=TRUE` in R to `AnalyzeDependencies` to inspect explicitly declared edges for isolated components, cross-group links and critical reachability edges. These findings describe the declared graph and carry no causal interpretation. [Dependency contract](DEPENDENCIES.md)
+
+Use the [three reproducible source examples](qualification/MULTISCALE-INPUTS.md) to build architecture, computation and operational publications. The [qualification driver](../tools/verify_multiscale_publication.py) renders the installed reader, native deck, PDF and per-page SVG files.

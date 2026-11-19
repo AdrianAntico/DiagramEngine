@@ -1,0 +1,50 @@
+library(DiagramEngine)
+
+group <- function(id,name,parent=NULL) {
+  Node(id,name,NodeParams(shape="group",width=360,height=300,parent=parent))
+}
+draft <- Diagram(list(group("alpha","Collection"), group("beta","Review"),
+  Node(1L,"Read supplied value",NodeParams(parent="alpha"),metadata=list(exact=-0.0)),
+  Node("1","Review supplied value",NodeParams(parent="beta")),
+  Node("next","Retain verified result",NodeParams(parent="beta"))),
+  list(Edge(1L,1L,"1",label="Supplied value"),Edge("1","1","next")),
+  id="pipeline",title="Scientific pipeline")
+book <- ComposePublication(draft)
+index <- book$pages[[1L]]$metadata$publicationIndex
+stopifnot(length(index$nodes)==5L,length(index$edges)==2L,
+          length(CompareRevisions(book$pages[[length(book$pages)]],draft))==0L)
+saved <- tempfile(fileext=".json")
+Save(book,saved)
+stopifnot(is.infinite(1/Inspect(Open(saved)$pages[[length(book$pages)]],1L)$metadata$exact),
+          1/Inspect(Open(saved)$pages[[length(book$pages)]],1L)$metadata$exact<0)
+updated <- Update(draft,"next",label="Retain validated result")
+plan <- RefreshPublication(book,updated)
+stopifnot(plan$status=="ready",length(plan$publication$pages[[1L]]$metadata$publicationIndex$reusedPages)>0L)
+overlap <- RefreshPublication(book,updated,reviewed=Update(draft,"next",label="Reviewed instruction"))
+stopifnot(overlap$status=="conflict",is.null(overlap$publication))
+style <- DesignParams(theme=ThemeParams(mode="ink"),
+                      section_style=NodeStyleParams(fill="#283F66",font_size=18))
+styled <- Restyle(book,style)
+stopifnot(styled$pages[[1L]]$ThemeParams$mode=="ink",
+  length(CompareRevisions(styled$pages[[length(styled$pages)]],draft))==0L)
+structure <- AnalyzeDependencies(draft,list(1L,"1"),structure=TRUE)$structure
+stopifnot(length(structure$cross_subsystem)==1L,identical(structure$critical_edges,list(1L,"1")),
+          isTRUE(structure$critical_review$complete))
+stopifnot(all(c("PublicationParams","ComposePublication","RefreshPublication") %in% names(Discover())))
+cat("R multi-scale composition, exact appendix, refresh, visual roles and declared analysis passed\n")
+
+args <- commandArgs(trailingOnly=TRUE)
+if(length(args)) {
+  stopifnot(length(args)==2L,dir.create(args[[2L]]))
+  for(case in c("enterprise","computation","operations")) {
+    source <- Open(file.path(args[[1L]],case,"executive.diagram.json"))
+    start <- proc.time()[[3L]]
+    result <- ComposePublication(source)
+    elapsed <- proc.time()[[3L]]-start
+    Save(result,file.path(args[[2L]],paste0(case,".diagram.json")))
+    if(case=="computation")Export(result,file.path(args[[2L]],"computation.html"),mode="reader")
+    stopifnot(length(result$pages[[1L]]$metadata$publicationIndex$edges)==length(source$edges),
+              length(CompareRevisions(tail(result$pages,1)[[1L]],source))==0L)
+    cat(case,length(result$pages),"pages",elapsed,"seconds\n")
+  }
+}
