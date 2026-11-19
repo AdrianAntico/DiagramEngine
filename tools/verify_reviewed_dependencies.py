@@ -63,7 +63,7 @@ def check_typed_id_removal():
 
 
 def verify_source_annotations(repo, output, build):
-    """Carry a review across two actual changes to the production dependency graph."""
+    """Carry reviewed annotations and sibling order through two real source updates."""
     output.mkdir()
     commits = BASE_SOURCE, INCOMING_SOURCE, FOLLOWUP_SOURCE
     sources = [build(repo, commit) for commit in commits]
@@ -71,9 +71,16 @@ def verify_source_annotations(repo, output, build):
     assert counts == [(41, 84), (41, 85), (54, 117)]
     assert len({get_record(doc, "nodes", KERNEL)["metadata"]["git_blob"] for doc in sources}) == len(commits)
     review = {"scope": "Review the native operation boundary", "base_commit": commits[0]}
+
+    def review_group_order(doc):
+        assert [node["id"] for node in doc["nodes"][1:3]] == ["dir:js", "dir:studio"]
+        doc["nodes"][1:3] = doc["nodes"][1:3][::-1]
+        return doc
+
     agreed = Update(sources[0], metadata=sources[0]["metadata"] | {"architecture_review": review})
     kernel = get_record(agreed, "nodes", KERNEL)
     agreed = Update(agreed, KERNEL, metadata=kernel["metadata"] | {"verified_values": PRECISION})
+    agreed = review_group_order(agreed)
     receipts = []
     for step, (base, incoming) in enumerate(zip(sources, sources[1:]), 1):
         paths = {}
@@ -86,7 +93,8 @@ def verify_source_annotations(repo, output, build):
         actual = reply["document"]
         expected = Update(incoming, metadata=incoming["metadata"] | {"architecture_review": review})
         source_kernel = get_record(incoming, "nodes", KERNEL)
-        expected = Update(expected, KERNEL, metadata=source_kernel["metadata"] | {"verified_values": PRECISION})
+        expected = review_group_order(Update(expected, KERNEL,
+                                             metadata=source_kernel["metadata"] | {"verified_values": PRECISION}))
         assert CompareRevisions(actual, expected) == []
         assert actual["edges"] == incoming["edges"]
         assert {name: sha256(path.read_bytes()).hexdigest() for name, path in paths.items()} == originals
@@ -104,6 +112,7 @@ def verify_source_annotations(repo, output, build):
             "input_sha256": originals,
             "accepted_sha256": sha256(saved.read_bytes()).hexdigest(),
             "review_changes_preserved": len(reply["changes"]),
+            "reviewed_groups": [node["id"] for node in agreed["nodes"][1:3]],
         })
     latest = sources[-1]
     competing = Update(latest, metadata=latest["metadata"] | {"architecture_review": {"scope": "Competing review"}})

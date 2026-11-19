@@ -73,10 +73,10 @@ function replayMetadata(operation, incoming, label) {
 }
 
 function reconcileOrder(before, canvas, source) {
-  if (canvas.length !== before.length || source.length !== before.length) return null;
   const rank = new Map(before.map((id, i) => [key(id), i]));
-  if (![canvas, source].every(order => new Set(order.map(key)).size === rank.size &&
-    order.every(id => rank.has(key(id))))) return null;
+  const sameMembers = order => order.length === before.length &&
+    new Set(order.map(key)).size === rank.size && order.every(id => rank.has(key(id)));
+  if (!sameMembers(canvas)) return null;
 
   // A closed span contains exactly the base members of that span. Changes
   // within two disjoint closed spans cannot cross each other's boundaries.
@@ -92,9 +92,30 @@ function reconcileOrder(before, canvas, source) {
     return result;
   }
 
-  const incoming = spans(source), result = [...source];
+  const reviewedSpans = spans(canvas), result = [...source];
+  if (!sameMembers(source)) {
+    const positions = new Map(source.map((id, i) => [key(id), i]));
+    function locate(order, start, end) {
+      const first = positions.get(key(order[start]));
+      if (first === undefined) return null;
+      for (let i = start + 1; i <= end; i++) {
+        if (positions.get(key(order[i])) !== first + i - start) return null;
+      }
+      return first;
+    }
+    for (const [start, end] of reviewedSpans) {
+      // A source insertion inside the span or a lost member requires a choice.
+      if (locate(canvas, start, end) !== null) continue;
+      const first = locate(before, start, end);
+      if (first === null) return null;
+      for (let i = start; i <= end; i++) result[first + i - start] = source[positions.get(key(canvas[i]))];
+    }
+    return result;
+  }
+
+  const incoming = spans(source);
   let next = 0;
-  for (const [start, end] of spans(canvas)) {
+  for (const [start, end] of reviewedSpans) {
     while (next < incoming.length && incoming[next][1] < start) next++;
     if (next < incoming.length && incoming[next][0] <= end) {
       if (!equal(canvas.slice(start, end + 1), source.slice(start, end + 1))) return null;
