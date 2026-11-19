@@ -120,6 +120,23 @@
   if(!is.null(path)).de_editable_path(path) else if(is.null(sector))paste0('<a:moveTo>',points[1],'</a:moveTo>',paste0('<a:lnTo>',points[-1],'</a:lnTo>',collapse=''),'<a:close/>') else .de_sector_path(sector),
   '</a:path></a:pathLst></a:custGeom>')
 }
+.de_bpmn_label_frame <- function(node) {
+ if(!nzchar(node$label)||!node$NodeContentParams$kind %in% c("bpmn-start","bpmn-end","bpmn-timer-catch",
+    "bpmn-gateway","bpmn-parallel-gateway","bpmn-inclusive-gateway"))return(NULL)
+ bpmn <- node$metadata$bpmn
+ if(!is.list(bpmn)||!is.list(bpmn$label))return(NULL)
+ bounds <- bpmn$label$bounds;origin <- bpmn$label$origin
+ if(!is.list(bounds)||!is.list(origin))return(NULL)
+ values <- c(lapply(c("x","y","width","height"),function(key)bounds[[key]]),
+             lapply(c("x","y"),function(key)origin[[key]]))
+ if(!all(vapply(values,function(x)is.numeric(x)&&length(x)==1L&&is.finite(x),logical(1))))return(NULL)
+ box <- unlist(values,use.names=FALSE)
+ if(any(box[3:4]<=0))return(NULL)
+ box[1:2] <- box[1:2]-box[5:6]
+ if(any(!is.finite(box[1:2]))).de_fail("BPMN label offsets exceed native coordinate range")
+ box[1:4]
+}
+
 .de_pptx <- function(d,path) {
  if(!requireNamespace("zip",quietly=TRUE)).de_fail("Install the optional zip package for PowerPoint export")
  labels <- c(d$title,vapply(d$nodes,function(n)n$label,character(1)),vapply(d$nodes,function(n)n$ImageParams$alt,character(1)),unlist(lapply(d$nodes,function(n)unlist(n$NodeContentParams[c("details","footer","stereotype")]))),vapply(d$edges,function(e)e$label,character(1)))
@@ -131,11 +148,12 @@
  fill <- function(c,opacity=1)paste0('<a:solidFill>',color(c,opacity),'</a:solidFill>')
  first <- function(a,b)if(is.null(a))b else a
  font <- function(x)gsub("^['\"]|['\"]$","",trimws(strsplit(x,',',fixed=TRUE)[[1]][1]))
- text <- function(label,size,f,c,bold=FALSE,group=FALSE,opacity=1,highlight=NULL,angle=0) {
+ text <- function(label,size,f,c,bold=FALSE,group=FALSE,opacity=1,highlight=NULL,angle=0,padding=TRUE) {
   backing <- if(is.null(highlight))'' else paste0('<a:highlight>',color(highlight,opacity),'</a:highlight>')
   lines <- strsplit(paste0(label,'\n'),"\n",fixed=TRUE)[[1]];if(!length(lines))lines <- ""
   runs <- paste0('<a:p><a:pPr algn="',if(group)'l' else 'ctr','"/><a:r><a:rPr lang="en-US" sz="',round(size*75),'" b="',as.integer(bold),'">',fill(c,opacity),backing,'<a:latin typeface="',esc(font(f)),'"/><a:ea typeface="',esc(font(f)),'"/><a:cs typeface="',esc(font(f)),'"/></a:rPr><a:t xml:space="preserve">',esc(lines),'</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>',collapse='')
-  paste0('<p:txBody><a:bodyPr',if(angle!=0)sprintf(' rot="%.0f"',round(angle*60000)),' wrap="square" lIns="76200" rIns="76200" tIns="38100" bIns="38100" anchor="',if(group)'t' else 'ctr','"><a:normAutofit/></a:bodyPr><a:lstStyle/>',runs,'</p:txBody>')
+  inset <- if(padding)' lIns="76200" rIns="76200" tIns="38100" bIns="38100"' else ' lIns="0" rIns="0" tIns="0" bIns="0"'
+  paste0('<p:txBody><a:bodyPr',if(angle!=0)sprintf(' rot="%.0f"',round(angle*60000)),' wrap="square"',inset,' anchor="',if(group||!padding)'t' else 'ctr','"><a:normAutofit/></a:bodyPr><a:lstStyle/>',runs,'</p:txBody>')
  }
  nv <- function(tag,id,name,descr=''){sub <- if(tag=='cxnSp')'Cxn' else if(tag=='grpSp')'Grp' else '';paste0('<p:nv',sub,'SpPr><p:cNvPr id="',id,'" name="',esc(name),'" descr="',esc(descr),'"/><p:cNv',sub,'SpPr/><p:nvPr/></p:nv',sub,'SpPr>')}
  xfrm <- function(x,y,w,h,extra='')paste0('<a:xfrm',extra,'><a:off x="',emu(x),'" y="',emu(y),'"/><a:ext cx="',emu(w),'" cy="',emu(h),'"/></a:xfrm>')
@@ -187,6 +205,7 @@
  }
  position <- function(n){k <- .de_key(n$id);if(is.null(world[[k]])){g <- n$NodeParams;p <- if(is.null(g$parent))c(0,0) else position(nodes[[.de_key(g$parent)]]);world[[k]] <- c(g$x,g$y)+p};world[[k]]}
  for(n in d$nodes)position(n)
+ bpmn_labels <- setNames(lapply(d$nodes,.de_bpmn_label_frame),vapply(d$nodes,function(n).de_key(n$id),character(1)))
  nextid <- function(){id <- counter;counter <<- counter+1L;id}
  sections <- function(n){
   c <- n$NodeContentParams;size <- n$NodeStyleParams$font_size
@@ -208,9 +227,19 @@
   src <- n$ImageParams$src
   backing <- if(nzchar(src)&&g$shape=='image')first(s$fill,theme$node) else NULL
   marker <- switch(n$NodeContentParams$kind, 'bpmn-parallel-gateway'='+', 'bpmn-inclusive-gateway'='\u25cb', 'bpmn-timer-catch'='\u25f7', '')
-  label <- if(nzchar(marker))paste0(marker,if(nzchar(n$label))paste0('\n',n$label) else '') else n$label
+  external <- bpmn_labels[[.de_key(n$id)]]
+  label <- if(!is.null(external))marker else if(nzchar(marker))paste0(marker,if(nzchar(n$label))paste0('\n',n$label) else '') else n$label
   txt <- text(label,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),s$font_weight>=600,group,s$opacity,highlight=backing,angle=if(group||nzchar(src))0 else s$label_angle)
   result <- paste0('<p:sp>',nv('sp',id,paste0('DE node ',.de_key(n$id)),.de_json(n$id)),'<p:spPr>',props,'</p:spPr>',txt,'</p:sp>')
+  if(!is.null(external)){
+   labelid <- nextid()
+   mapping[[length(mapping)+1L]] <<- list(kind='node-label',id=n$id,object=labelid)
+   result <- paste0(result,'<p:sp>',nv('sp',labelid,paste0('DE BPMN label ',.de_key(n$id))),'<p:spPr>',
+    xfrm(x+external[1],y+external[2],external[3],external[4]),
+    '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>',
+    text(n$label,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),
+      s$font_weight>=600,opacity=s$opacity,padding=FALSE),'</p:sp>')
+  }
   parts <- sections(n)
   if(length(parts)){
    if(sum(vapply(parts,`[[`,numeric(1),"height"))>g$height+.01).de_fail("Technical compartments exceed node height; enlarge node or use browser Fit labels before PowerPoint export")
@@ -360,7 +389,12 @@
   clear <- obstacle_routes[[.de_key(e$id)]]
   xy <- if(!is.null(route))route$center else if(!is.null(clear))clear$center else (a[1:2]+b[1:2])/2
   c(xy[1]+g$label_offset_x-width/2,xy[2]+g$label_offset_y-height/2,width,height)}
- captions <- lapply(Filter(function(e)nzchar(e$label),d$edges),caption)
+ captions <- c(lapply(Filter(function(e)nzchar(e$label),d$edges),caption),
+  lapply(names(Filter(Negate(is.null),bpmn_labels)),function(k) {
+    rect <- bpmn_labels[[k]]
+    rect[1:2] <- rect[1:2]+world[[k]]
+    rect
+  }))
  detours <- new.env(hash=TRUE,parent=emptyenv())
  extra <- lapply(as.list(obstacle_routes),function(route)route$center)
  for(e in d$edges){

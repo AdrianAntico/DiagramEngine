@@ -101,10 +101,36 @@ def _stroke(first,last,opacity):
 
 def _fill(c,opacity=1):return '<a:solidFill>'+_color(c,opacity)+'</a:solidFill>'
 def _font(value):return (value or 'Arial').split(',')[0].strip().strip("'\"")
-def _text(label,size,font,color,bold=False,group=False,opacity=1,highlight=None,angle=0):
+def _text(label,size,font,color,bold=False,group=False,opacity=1,highlight=None,angle=0,padding=True):
     backing='' if highlight is None else '<a:highlight>'+_color(highlight,opacity)+'</a:highlight>'
     runs=''.join('<a:p><a:pPr algn="'+('l' if group else 'ctr')+'"/><a:r><a:rPr lang="en-US" sz="'+str(round(size*75))+'" b="'+str(int(bold))+'">'+_fill(color,opacity)+backing+'<a:latin typeface='+quoteattr(_font(font))+'/><a:ea typeface='+quoteattr(_font(font))+'/><a:cs typeface='+quoteattr(_font(font))+'/></a:rPr><a:t xml:space="preserve">'+escape(line)+'</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>' for line in label.split('\n'))
-    return '<p:txBody><a:bodyPr'+(f' rot="{round(angle*60000)}"' if angle else '')+' wrap="square" lIns="76200" rIns="76200" tIns="38100" bIns="38100" anchor="'+('t' if group else 'ctr')+'"><a:normAutofit/></a:bodyPr><a:lstStyle/>'+runs+'</p:txBody>'
+    inset='lIns="76200" rIns="76200" tIns="38100" bIns="38100"' if padding else 'lIns="0" rIns="0" tIns="0" bIns="0"'
+    return '<p:txBody><a:bodyPr'+(f' rot="{round(angle*60000)}"' if angle else '')+' wrap="square" '+inset+' anchor="'+('t' if group or not padding else 'ctr')+'"><a:normAutofit/></a:bodyPr><a:lstStyle/>'+runs+'</p:txBody>'
+
+
+def _bpmn_label_frame(node):
+    """Recover the authored BPMN label rectangle relative to the current node."""
+    if not node["label"] or node["NodeContentParams"]["kind"] not in (
+        "bpmn-start","bpmn-end","bpmn-timer-catch","bpmn-gateway",
+        "bpmn-parallel-gateway","bpmn-inclusive-gateway",
+    ):
+        return None
+    bpmn=node["metadata"].get("bpmn")
+    label=bpmn.get("label") if isinstance(bpmn,dict) else None
+    if not isinstance(label,dict):
+        return None
+    bounds,origin=label.get("bounds"),label.get("origin")
+    if not isinstance(bounds,dict) or not isinstance(origin,dict):
+        return None
+    values=tuple(bounds.get(key) for key in ("x","y","width","height"))+(origin.get("x"),origin.get("y"))
+    if not all(type(value) in (int,float) and math.isfinite(value) for value in values):
+        return None
+    x,y,width,height,ox,oy=values
+    if width<=0 or height<=0:
+        return None
+    if not math.isfinite(x-ox) or not math.isfinite(y-oy):
+        raise ValueError("DIAGRAMENGINE: BPMN label offsets exceed native coordinate range")
+    return x-ox,y-oy,width,height
 @lru_cache(maxsize=1)
 def _stencil_vertices():
     return json.loads(Path(__file__).with_name("assets").joinpath("pptx/stencils.json").read_text(encoding="utf-8"))
@@ -244,18 +270,18 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         return str(round(x*9525 if scale==1 else x*scale*9525))
     def _xfrm(x,y,w,h,extra=''):
         return '<a:xfrm'+extra+'><a:off x="'+_emu(x)+'" y="'+_emu(y)+'"/><a:ext cx="'+_emu(w)+'" cy="'+_emu(h)+'"/></a:xfrm>'
-    def _text(label,size,font,color,bold=False,group=False,opacity=1,highlight=None,angle=0):
-        if scale==1:return base_text(label,size,font,color,bold,group,opacity,highlight=highlight,angle=angle)
+    def _text(label,size,font,color,bold=False,group=False,opacity=1,highlight=None,angle=0,padding=True):
+        if scale==1:return base_text(label,size,font,color,bold,group,opacity,highlight=highlight,angle=angle,padding=padding)
         shown=size*scale
         if round(shown*75)<100:
             shown=100/75
             while round(shown*75)<100:shown+=1e-6
-        return base_text(label,shown,font,color,bold,group,opacity,highlight=highlight,angle=angle)
+        return base_text(label,shown,font,color,bold,group,opacity,highlight=highlight,angle=angle,padding=padding)
     def nm(kind,ident=None,role=None):
         if naming=='legacy':
             if kind=='content':return 'DE '+role+' '+_key(ident)
             if kind=='divider':return 'DE compartment divider'
-            return {'node':'DE node ','group':'DE group ','edge':'DE edge ','edge-label':'DE edge label ','image':'DE image ','image-label':'DE image label '}[kind]+_key(ident)
+            return {'node':'DE node ','group':'DE group ','edge':'DE edge ','edge-label':'DE edge label ','image':'DE image ','image-label':'DE image label ','node-label':'DE BPMN label '}[kind]+_key(ident)
         cid=d['id'] if component_id is None else component_id
         base='DiagramEngine:'+str(cid)+':'
         if kind=='content':return base+'node-content:'+role+':'+_key(ident)
@@ -280,6 +306,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
             world[k]=(g['x']+p[0],g['y']+p[1])
         return world[k]
     for n in d['nodes']:position(n)
+    bpmn_labels={k:frame for k,n in nodes.items() if (frame:=_bpmn_label_frame(n)) is not None}
     ids={k:i+id_base+1 for i,k in enumerate(nodes)};counter=len(ids)+id_base+1;mapping=[];media={}
     def nextid():
         nonlocal counter
@@ -299,12 +326,18 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         props+=_effects(s,s['shadow'])
         src=n['ImageParams']['src']
         backing=(s['fill'] or theme['node']) if src and g['shape']=='image' else None
-        label=n['label']
+        external=bpmn_labels.get(_key(n['id']))
+        label='' if external else n['label']
         marker={'bpmn-parallel-gateway':'+','bpmn-inclusive-gateway':'\u25cb','bpmn-timer-catch':'\u25f7'}.get(n['NodeContentParams']['kind'])
         if marker:
             label=marker+('\n'+label if label else '')
         text=_text(label,s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600,group,s['opacity'],highlight=backing,angle=0 if group or src else s['label_angle'])
         result='<p:sp>'+_nv('sp',id,name,json.dumps(n['id'],ensure_ascii=True))+'<p:spPr>'+props+'</p:spPr>'+text+'</p:sp>'
+        if external:
+            lx,ly,lw,lh=external
+            labelid=nextid()
+            mapping.append({'kind':'node-label','id':n['id'],'object':labelid})
+            result+='<p:sp>'+_nv('sp',labelid,nm('node-label',n['id']))+'<p:spPr>'+_xfrm(x+lx,y+ly,lw,lh)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(n['label'],s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600,opacity=s['opacity'],padding=False)+'</p:sp>'
         sections=_sections(n)
         if sections:
             if sum(v[3] for v in sections)>g['height']+.01:raise ValueError('DIAGRAMENGINE: Technical compartments exceed node height; enlarge node or use browser Fit labels before PowerPoint export')
@@ -508,10 +541,11 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
 
     # World translation does not enlarge a publication. Keep the native world
     # coordinates in the companion and normalize only the slide placement.
-    lefts=[xy[0] for xy in world.values()]+[c[0] for c in captions.values()]+[v[0] for v in extra]
-    tops=[xy[1] for xy in world.values()]+[c[1] for c in captions.values()]+[v[1] for v in extra]
-    rights=[world[k][0]+n['NodeParams']['width'] for k,n in nodes.items()]+[c[0]+c[2] for c in captions.values()]+[v[0] for v in extra]
-    bottoms=[world[k][1]+n['NodeParams']['height'] for k,n in nodes.items()]+[c[1]+c[3] for c in captions.values()]+[v[1] for v in extra]
+    labels=list(captions.values())+[(world[k][0]+x,world[k][1]+y,w,h) for k,(x,y,w,h) in bpmn_labels.items()]
+    lefts=[xy[0] for xy in world.values()]+[c[0] for c in labels]+[v[0] for v in extra]
+    tops=[xy[1] for xy in world.values()]+[c[1] for c in labels]+[v[1] for v in extra]
+    rights=[world[k][0]+n['NodeParams']['width'] for k,n in nodes.items()]+[c[0]+c[2] for c in labels]+[v[0] for v in extra]
+    bottoms=[world[k][1]+n['NodeParams']['height'] for k,n in nodes.items()]+[c[1]+c[3] for c in labels]+[v[1] for v in extra]
     minx=min(lefts,default=0)-30
     miny=min(tops,default=0)-30
     # One inch is the minimum size accepted by native PowerPoint slide APIs.

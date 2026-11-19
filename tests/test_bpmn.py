@@ -67,6 +67,34 @@ def test_bpmn_refusals(tmp_path):
     with pytest.raises(ValueError, match='Invalid default flow'):
         ValidateBpmn(bad)
 
+
+def test_powerpoint_declared_event_label_is_a_separate_editable_shape(tmp_path):
+    from zipfile import ZipFile
+    from diagramengine import NodeParams
+
+    original = Template("parallel-review")
+    split = next(node for node in original["nodes"] if node["id"] == "split")
+    geometry = split["NodeParams"]
+    doc = Update(original, "split", label="Parallel reviews",
+                 NodeParams=NodeParams(**{**geometry, "x":geometry["x"]+24}),
+                 metadata={"bpmn":{"label":{"origin":{"x":400,"y":250},
+                     "bounds":{"x":366,"y":215,"width":136,"height":26}}}})
+    output = tmp_path/"process.pptx"
+    Export(doc, output)
+    with ZipFile(output) as deck:
+        sheet = ET.fromstring(deck.read("ppt/slides/slide1.xml"))
+    shapes = {node.find("./{*}nvSpPr/{*}cNvPr").get("name"):node for node in sheet.findall(".//{*}sp")}
+    diamond = shapes["DE node s:split"]
+    label = shapes["DE BPMN label s:split"]
+    assert [node.text for node in diamond.findall(".//{*}t")] == ["+"]
+    assert [node.text for node in label.findall(".//{*}t")] == ["Parallel reviews"]
+    sh = diamond.find("./{*}spPr/{*}xfrm/{*}off")
+    tx = label.find("./{*}spPr/{*}xfrm/{*}off")
+    assert (int(tx.get("x"))-int(sh.get("x")),int(tx.get("y"))-int(sh.get("y"))) == (-34*9525,-35*9525)
+    ext = label.find("./{*}spPr/{*}xfrm/{*}ext")
+    assert (int(ext.get("cx")),int(ext.get("cy"))) == (136*9525,26*9525)
+    assert len(sheet.findall(".//{*}cxnSp")) == len(doc["edges"])
+
 def test_parallel_split_and_join_keep_distinct_gateway_roles(tmp_path):
     from zipfile import ZipFile
 

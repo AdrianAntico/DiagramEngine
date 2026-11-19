@@ -97,6 +97,7 @@ def _kind_from_name(name, fallback):
     ordered = (
         (':edge-label:', 'text'), ('DE edge label ', 'text'),
         (':image-label:', 'text'), ('DE image label ', 'text'),
+        (':node-label:', 'text'), ('DE BPMN label ', 'text'),
         (':node-content:', 'text'),
         (':edge:', 'connector'), ('DE edge ', 'connector'),
         (':image:', 'picture'), ('DE image ', 'picture'),
@@ -765,7 +766,7 @@ def _link_document_slides(presentation, pages, themes, manifests, frame, navigat
             prefix = f'DiagramEngine:{pages[i]["id"]}:'
             for identity, destination in links[i].items():
                 rid = slide.part.relate_to(presentation.slides[destination].part, RT.SLIDE)
-                for kind in ('node', 'image', 'image-label', 'node-content:header',
+                for kind in ('node', 'image', 'image-label', 'node-label', 'node-content:header',
                              'node-content:details', 'node-content:footer'):
                     record = records.get(f'{prefix}{kind}:{identity}')
                     if record is not None:
