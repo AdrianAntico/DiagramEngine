@@ -21,3 +21,22 @@ python tools/verify_independent_flowcharts.py EVIDENCE lamp.png consensus.png --
 ```
 
 Reference credits. [LampFlowchart.png by Ilkant](https://commons.wikimedia.org/wiki/File:LampFlowchart.png) · [Consensus flow chart by Yourcelf](https://commons.wikimedia.org/wiki/File:Consensus_flow_chart.svg) · [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
+
+## Recover closed boxes in a hand-drawn sketch
+
+Giulia Forsythe's 2012 Online Instructor flowchart is a hand-lettered, crowded reference with leaning boxes, arrows, side notes and painted figures. The installed `4f76d58` baseline refused the 960 × 720 Wikimedia raster because it found no supported outlines. The four-side fit recovered seven distinct closed boxes with editable native vertices. The two independent envelope overlaps ranged from 0.934 to 0.969. Open and irregular outlines were withheld. The fitted shapes do not participate in automatic attachment detection. [Original sketch and CC0 dedication](https://commons.wikimedia.org/wiki/File:Flowchart_(7542187548).jpg)
+
+Windows OCR missed or misread the seven labels. The agent transcribed the visible text and added one independently inspected arrow from **Log in / Build your course** to **Import your old course**. The original image hash and raw OCR observations remain available for review. The other drawn arrows and associations were left unresolved.
+
+The first 1,460 × 900 Chrome render of the corrected labels in their source geometry had six clipped labels. A separate native redesign enlarged and arranged the existing shapes, using their original normalized vertices and ports. The second actual render had zero clipped labels and a minimum fitted size of 18.84 px. The agent edited the **Publish** label in Chrome and verified exact Undo on the same diagram and React Flow instance. Generated R and Python rebuilt the same native file. PowerPoint inspection found seven editable polygon geometries and one connector with both attachments. The measured contrast check does not assess these polygon backings.
+
+Run the qualified intake on the [Wikimedia 960-pixel raster](https://thumb.wikimedia.org/wikipedia/commons/thumb/2/26/Flowchart_%287542187548%29.jpg/960px-Flowchart_%287542187548%29.jpg). The verified SHA-256 is `4a7b96f0c0bcd4df4945e86dee757c60ebc36705762ad7b68f5381c82372429b`.
+
+```python
+from diagramengine import ReconstructRaster, Save
+
+review = ReconstructRaster("instructors.jpg")
+Save(review["document"], "instructor-outlines.diagram.json")
+for region in review["observations"]["regions"]:
+    print(region["id"], region.get("outline_fit"))
+```
