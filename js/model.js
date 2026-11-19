@@ -898,15 +898,16 @@ export function radialSides(e,source,a,target,b){
 }
 export function edgePorts(e,source,a,target,b,layout){
  const sides=layout.algorithm==='elk-radial'?radialSides(e,source,a,target,b):null;
- return [port(source,a,e.EdgeParams.source_port,'source',layout.direction,sides?.[0]),
-  port(target,b,e.EdgeParams.target_port,'target',layout.direction,sides?.[1])];
+ const start=port(source,a,e.EdgeParams.source_port,'source',layout.direction,sides?.[0]);
+ if(same(source.id,target.id))start.owner={...a,width:source.NodeParams.width,height:source.NodeParams.height};
+ return [start,port(target,b,e.EdgeParams.target_port,'target',layout.direction,sides?.[1])];
 }
 export function port(n,world,name,role,direction='LR',side){
  const p=name===null?{side:side??defaultSides(direction)[role==='source'?0:1],offset:.5}:n.ports.find(p=>p.id===name);
  const a=portPoint(n.NodeParams,p.side,p.offset);
  return {x:world.x+a.x,y:world.y+a.y,position:pos[p.side]};
 }
-function nativeEdgePath(e,source,target,sameNode=false){if(sameNode){const x=source.x,y=source.y;return [`M ${x},${y} C ${x+90},${y-110} ${target.x+90},${target.y+110} ${target.x},${target.y}`,x+90,(y+target.y)/2];}const args={sourceX:source.x,sourceY:source.y,targetX:target.x,targetY:target.y,sourcePosition:source.position,targetPosition:target.position};return (e.EdgeParams.routing==='straight'?getStraightPath:e.EdgeParams.routing==='orthogonal'?getSmoothStepPath:getBezierPath)(args);}
+function nativeEdgePath(e,source,target){const args={sourceX:source.x,sourceY:source.y,targetX:target.x,targetY:target.y,sourcePosition:source.position,targetPosition:target.position};return (e.EdgeParams.routing==='straight'?getStraightPath:e.EdgeParams.routing==='orthogonal'?getSmoothStepPath:getBezierPath)(args);}
 const literal=(x,lang)=>{if(x===null)return lang==='r'?'NULL':'None';if(typeof x==='boolean')return lang==='r'?(x?'TRUE':'FALSE'):(x?'True':'False');if(typeof x==='string')return lang==='r'?JSON.stringify(x).replace(/[^\x00-\x7f]/gu,c=>{const p=c.codePointAt(0);return String.fromCharCode(92)+(p<=65535?'u'+p.toString(16).padStart(4,'0'):'U'+p.toString(16).padStart(8,'0'));}):JSON.stringify(x);if(typeof x==='number')return nativeNumber(x);if(Array.isArray(x))return (lang==='r'?'list(':'[')+x.map(v=>literal(v,lang)).join(', ')+(lang==='r'?')':']');if(lang==='r'&&!Object.keys(x).length)return 'structure(list(), names=character())';return (lang==='r'?'list(':'{')+Object.entries(x).map(([k,v])=>JSON.stringify(k)+(lang==='r'?' = ':': ')+literal(v,lang)).join(', ')+(lang==='r'?')':'}');};
 // Derived presentation geometry only: no routing state is persisted in the document.
 const routeTiles=(x,y,right,bottom)=>[Math.floor(x/160),Math.floor(y/160),Math.floor(right/160),Math.floor(bottom/160)];
@@ -1072,6 +1073,78 @@ export function routeContext(d,previous=null){
  return {index,lanes,rects,tiles,edges:d.edges,buckets,large,query,cache,rectById,count,headers};
 }
 const directionVector=side=>side==='left'?[-1,0]:side==='right'?[1,0]:side==='top'?[0,-1]:[0,1];
+const loopSides=['top','right','bottom','left'];
+function selfLoopPath(e,source,target){
+ const {x,y,width,height}=source.owner;
+ const start=loopSides.indexOf(source.position),end=loopSides.indexOf(target.position);
+ const padding=Math.max(28,e.EdgeParams.arrow_size+10,e.EdgeStyleParams.width+8);
+ const clearance=loopSides.map(()=>padding);
+ const limit=[y,x+width,y+height,x];
+ const sign=[-1,1,1,-1];
+ const rail=side=>limit[side]+sign[side]*clearance[side];
+ const onRail=(side,point,at=rail(side))=>side%2?{x:at,y:point.y}:{x:point.x,y:at};
+ const corner=(side,next)=>onRail(side,onRail(next,{x:0,y:0}));
+ const length=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
+ const total=points=>points.slice(1).reduce((sum,point,i)=>sum+length(points[i],point),0);
+ const across=step=>{
+  const points=[onRail(start,source)],sides=[start];
+  for(let side=start;side!==end;){
+   const next=(side+step+4)%4;
+   points.push(corner(side,next));
+   sides.push(next);
+   side=next;
+  }
+  return {points:[...points,onRail(end,target)],sides};
+ };
+ const sameSide=()=>{
+  const first=onRail(start,source),last=onRail(end,target);
+  if(length(first,last)>=padding)return {points:[first,last],sides:[start]};
+  // Separate the shoulders when nearby ports would make a tiny or
+  // zero-area loop. Coincident ports share only the short endpoint stem.
+  const axis=start%2?'y':'x',order=first[axis]<=last[axis]?1:-1;
+  const stub=limit[start]+sign[start]*12;
+  const lead=onRail(start,source,stub),tail=onRail(end,target,stub);
+  const outerA={...first,[axis]:first[axis]-order*padding};
+  const outerB={...last,[axis]:last[axis]+order*padding};
+  return {points:[lead,onRail(start,outerA,stub),outerA,outerB,onRail(end,outerB,stub),tail],
+   sides:[null,null,start,null,null]};
+ };
+ let walk;
+ if(start===end)walk=sameSide;
+ else {
+  const clockwise=across(1),counter=across(-1);
+  const step=total(clockwise.points)<=total(counter.points)?1:-1;
+  walk=()=>across(step);
+ }
+ const first=walk();
+ let captionSegment=0;
+ for(let i=1;i<first.sides.length;i++){
+  if(first.sides[i]!==null&&(first.sides[captionSegment]===null||
+    length(first.points[i],first.points[i+1])>length(first.points[captionSegment],first.points[captionSegment+1])))captionSegment=i;
+ }
+ if(e.label){
+  const side=first.sides[captionSegment],size=e.EdgeStyleParams.font_size;
+  const lines=wrapMeasured(e.label,220,text=>estimatedCompartmentWidth(text,size,400));
+  const half=side%2?Math.min(120,Math.max(...lines.map(line=>estimatedCompartmentWidth(line,size,400)))/2+8):
+   (lines.length*size*1.4+8)/2;
+  clearance[side]=Math.max(padding,half+12);
+ }
+ const {points:outside}=walk();
+ const a=outside[captionSegment],b=outside[captionSegment+1];
+ const points=[source,...outside,target].map(({x,y})=>({x,y}));
+ const xy=p=>p.x+','+p.y;
+ let path='M '+xy(points[0]);
+ for(let i=1;i<points.length-1;i++){
+  const p=points[i],before=points[i-1],after=points[i+1];
+  const radius=e.EdgeParams.routing==='curve'?Math.min(12,length(before,p)/2,length(after,p)/2):0;
+  if(radius){
+   const toward=q=>({x:p.x+Math.sign(q.x-p.x)*radius,y:p.y+Math.sign(q.y-p.y)*radius});
+   path+=' L '+xy(toward(before))+' Q '+xy(p)+' '+xy(toward(after));
+  }else if(length(before,p))path+=' L '+xy(p);
+ }
+ path+=' L '+xy(points.at(-1));
+ return [path,(a.x+b.x)/2,(a.y+b.y)/2,{points}];
+}
 function routeChannelOffset(id){
  let hash=2166136261;
  for(const char of key(id))hash=Math.imul(hash^char.codePointAt(0),16777619);
@@ -1148,7 +1221,8 @@ function manualEdgePath(e,source,target,context){
 }
 export function edgePath(e,source,target,sameNode=false,context=null,inside=null){
  if(e.EdgeParams.waypoints.length)return manualEdgePath(e,source,target,context);
- if(!context||sameNode||e.EdgeParams.routing!=='orthogonal')return nativeEdgePath(e,source,target,sameNode);
+ if(sameNode&&source.owner)return selfLoopPath(e,source,target);
+ if(!context||sameNode||e.EdgeParams.routing!=='orthogonal')return nativeEdgePath(e,source,target);
  return automaticOrthogonalPath(e,source,target,context,inside);
 }
 function automaticOrthogonalPath(e,source,target,context,inside,freeLeg=false){
@@ -1299,7 +1373,7 @@ function automaticOrthogonalPath(e,source,target,context,inside,freeLeg=false){
    (p,q)=>countSegment(p,q,false,false)===0);
   if(alternate&&alternate.length<=schema.params.EdgeParams.waypoints.max_items)consider(alternate);
  }
- if(!best)return nativeEdgePath(e,source,target,false);
+ if(!best)return nativeEdgePath(e,source,target);
  let distance=best.length/2,x=source.x,y=source.y;for(let i=1;i<best.points.length;i++){const p=best.points[i-1],q=best.points[i],n=Math.abs(q.x-p.x)+Math.abs(q.y-p.y);if(distance<=n){const t=n?distance/n:0;x=p.x+(q.x-p.x)*t;y=p.y+(q.y-p.y)*t;break;}distance-=n;}
  const value=[best.points.map((p,i)=>(i?'L ':'M ')+p.x+','+p.y).join(' '),x,y,{collisions:best.collisions,points:best.points}];if(!freeLeg)context.cache.set(e.id,{coordinates:cacheKey,path:value,footprint,global});return value;
 }

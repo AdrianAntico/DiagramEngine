@@ -1,4 +1,4 @@
-import {clone,key,fail,validate,arrange,positions,port,edgePath,routeContext,labelMeasure,theme,confineLayoutSelection,carryMovedGroupRoutes,immutableSnapshot,moveOwnedNodes} from './model';
+import {clone,key,fail,validate,arrange,positions,edgePorts,edgePath,routeContext,labelMeasure,theme,confineLayoutSelection,carryMovedGroupRoutes,immutableSnapshot,moveOwnedNodes} from './model';
 
 async function arrangeRadial(source,index,chosen,parent,fixedNodes,solverFactory){
  const p=source.LayoutParams, selected=source.nodes.filter(n=>!chosen||chosen.has(key(n.id)))
@@ -108,6 +108,6 @@ export async function arrangeGraph(document,ids=null,fixed=[],solverFactory=null
    selected.filter(n=>n.NodeParams.shape==='group').map(n=>n.id)));
  }
  const world=positions(next),routing=next.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(next):null,edgeIndex=new Map(next.edges.map(e=>[key(e.id),e]));
- function labels(container){const origin=origins.get(container.id)||{x:0,y:0};for(const r of container.edges||[]){const e=edgeIndex.get(r.id),label=r.labels?.[0],labelOrigin=origins.get(r.container)||origin;if(!e||!label||!Number.isFinite(label.x)||!Number.isFinite(label.y))continue;const from=index.get(key(e.source)),to=index.get(key(e.target)),[,x,y]=edgePath(e,port(from,world.get(key(from.id)),e.EdgeParams.source_port,'source',p.direction),port(to,world.get(key(to.id)),e.EdgeParams.target_port,'target',p.direction),key(from.id)===key(to.id),routing);e.EdgeParams.label_offset_x=labelOrigin.x+label.x+label.width/2+dx-x;e.EdgeParams.label_offset_y=labelOrigin.y+label.y+label.height/2+dy-y;}for(const child of container.children||[])labels(child);}labels(laid);
+ function labels(container){const origin=origins.get(container.id)||{x:0,y:0};for(const r of container.edges||[]){const e=edgeIndex.get(r.id),label=r.labels?.[0],labelOrigin=origins.get(r.container)||origin;if(!e||!label||!Number.isFinite(label.x)||!Number.isFinite(label.y))continue;const from=index.get(key(e.source)),to=index.get(key(e.target)),[,x,y]=edgePath(e,...edgePorts(e,from,world.get(key(from.id)),to,world.get(key(to.id)),p),key(from.id)===key(to.id),routing);e.EdgeParams.label_offset_x=labelOrigin.x+label.x+label.width/2+dx-x;e.EdgeParams.label_offset_y=labelOrigin.y+label.y+label.height/2+dy-y;}for(const child of container.children||[])labels(child);}labels(laid);
  return validate(next);
 }
