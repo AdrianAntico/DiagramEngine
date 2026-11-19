@@ -34,6 +34,29 @@ For a flagged connection with authored waypoints, **Use automatic route** remove
 
 Studio's route review also lists named caption intersections. **Separate this caption** targets only its native offsets, preserving other captions and connection fields. Nearby obstacle boundaries are considered before coarse offsets, with a preference for available space inside the existing diagram. Locked/hidden layers refuse targeted repair and remain untouched by default separation. Review is bounded to 500 captions and 100,000 checks; incomplete results are marked. Mounted caption sizes are measured; unmounted sizes are estimated. This does not assess lines crossing text or guarantee publication readability. Use Fit to inspect the complete result. [Evidence and limitations](qualification/CORE-QUALITY.md).
 
+### Review and refine from R or Python
+
+Use `ReviewRoutes(document)` before publication. `routes` contains canonical orthogonal path strings and obstacle collision counts. `coverage.complete` identifies whether all orthogonal paths fit the route prefix bound of 2,000. `coverage.unassessed` counts non-orthogonal edges, self-loops and unprocessed routes. The intersection and collinear overlap reports also have separate work bounds and completeness fields. Intersections record typed edge identities and world-space points. An intersection does not declare a connection between wires. The review covers the entire authored document, including hidden layers.
+
+`captions.problems` identifies typed node, caption and connector peers for each reported caption. The host uses estimated text sizes and marks the result with `footprints = "estimated"`. Studio can use actual mounted text footprints. Check rendered output at the final viewport before publishing.
+
+Pass one or more caption IDs to `SeparateCaptions(document, ids=...)`. The result contains a detached `document`, the `moved` and `remaining` counts, and `routeReviewComplete`. It changes only selected caption offsets and retains typed IDs, endpoint attachments, waypoints, styles and metadata. When IDs are omitted, the operation selects all eligible captions. Read-only, explicitly chosen protected layers, unknown IDs, and requests above 500 captions refuse. Save the proposal explicitly after reviewing it.
+
+```python
+from diagramengine import Open, ReviewRoutes, Save, SeparateCaptions
+
+original = Open("prepared.diagram.json")
+before = ReviewRoutes(original)
+targets = [issue["id"] for issue in before["captions"]["problems"]]
+if targets:
+    proposal = SeparateCaptions(original, targets)
+    after = ReviewRoutes(proposal["document"])
+    if after["captions"]["complete"] and not after["captions"]["problems"]:
+        Save(proposal["document"], "reviewed.diagram.json")
+```
+
+In R, use `ReviewRoutes(original)` and `SeparateCaptions(original, ids = list(1L, "1"))` for distinct numeric and character identities.
+
 ## Publication
 
 Both languages reconstruct all resulting geometry and caption offsets using the native diagram format. Reader mode retains zoom/pan/typed selection and refuses explicit authoring operations. Native PowerPoint keeps editable shapes, attached connectors, groups and exact source companions. Office routing does not reproduce browser obstacle detours; do not flatten the diagram to imply equivalence. [PowerPoint contract](POWERPOINT.md).

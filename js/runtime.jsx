@@ -20,7 +20,7 @@ import React,{memo,createContext,useContext,useMemo,useCallback,useEffect,useId,
 import {arrangeGraph} from './layout';
 import {arrangeForSlide} from './slide-layout';
 import {matchesEditSource} from './edit-source';
-import {routeOverlaps,routeCrossings} from './route-review';
+import {canonicalRoutes,routeOverlaps,routeCrossings} from './route-review';
 import {captionReview} from './caption-review';
 
 import {createRoot} from 'react-dom/client';
@@ -2815,7 +2815,7 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
   flushSync(()=>{result=store.commit(insertStep(store.get(),connection,step,nextId,inputPort,outputPort,makeRoom),
    makeRoom?'insert step and make room':'insert step');});
   return result;
- },Mode:value=>{let result;flushSync(()=>{result=store.mode(value);});return result;},engineId:scope,flow:null,ValidateBpmn:()=>validateBpmn(store.get()),TraceBpmn:({start=null,decisions=[],task_times=[],max_events=2000}={})=>traceBpmn(store.get(),start,decisions,task_times,max_events),Inspect:()=>({...store.inspect(),engineId:scope}),Routing:()=>{const d=store.get(),c=routeContext(d),w=positions(d);return d.edges.filter(e=>e.EdgeParams.routing==='orthogonal').map(e=>{const from=c.index.get(key(e.source)),to=c.index.get(key(e.target)),r=edgePath(e,...edgePorts(e,from,w.get(key(from.id)),to,w.get(key(to.id)),d.LayoutParams),key(from.id)===key(to.id),c);return{id:e.id,collisions:r[3]?.collisions??null,path:r[0],selfLoop:key(from.id)===key(to.id)};});},ProjectScene:(parts,projection,expectedRevision=null,routes=null)=>{editable();if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');let result;flushSync(()=>{result=store.commit(projectScene({parts,camera:projection,document:store.get(),routes}),'project scene');});return result;},Update:(patch,expectedRevision=null)=>{if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');let result;flushSync(()=>{result=store.commit(update(store.get(),patch),'update',store.get(),true,false);});return result;},RenamePort:(node,from,to,expectedRevision=null)=>{
+ },Mode:value=>{let result;flushSync(()=>{result=store.mode(value);});return result;},engineId:scope,flow:null,ValidateBpmn:()=>validateBpmn(store.get()),TraceBpmn:({start=null,decisions=[],task_times=[],max_events=2000}={})=>traceBpmn(store.get(),start,decisions,task_times,max_events),Inspect:()=>({...store.inspect(),engineId:scope}),Routing:()=>canonicalRoutes(store.get()),ProjectScene:(parts,projection,expectedRevision=null,routes=null)=>{editable();if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');let result;flushSync(()=>{result=store.commit(projectScene({parts,camera:projection,document:store.get(),routes}),'project scene');});return result;},Update:(patch,expectedRevision=null)=>{if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');let result;flushSync(()=>{result=store.commit(update(store.get(),patch),'update',store.get(),true,false);});return result;},RenamePort:(node,from,to,expectedRevision=null)=>{
   editable();
   if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');
   let result;

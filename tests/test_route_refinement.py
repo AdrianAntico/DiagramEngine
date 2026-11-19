@@ -1,0 +1,82 @@
+"""Detached native routing and caption workflows against the installed package."""
+
+from copy import deepcopy
+from math import copysign
+
+import pytest
+
+from diagramengine import (
+    Diagram, Discover, Edge, EdgeParams, EdgeStyleParams, EditorParams, Node,
+    NodeParams, Open, Port, ReviewRoutes, Save, SeparateCaptions, Update,
+)
+
+
+def prepared_diagram():
+    positions = [(0, 200), (600, 200), (300, 0), (300, 480)]
+    nodes = [
+        Node(identity, label, NodeParams=NodeParams(x=x, y=y, width=120, height=80),
+             ports=[Port(port, side=side, direction=direction)])
+        for identity, label, (x, y), port, side, direction in zip(
+            (1, "1", "top", "bottom"), ("Prepare", "Verify", "Observe", "Record"), positions,
+            ("send", "receive", "down", "up"), ("right", "left", "bottom", "top"),
+            ("output", "input", "output", "input"),
+        )
+    ]
+    edges = [
+        Edge(1, 1, "1", "Prepared sample payload",
+             EdgeParams=EdgeParams(routing="orthogonal", source_port="send", target_port="receive"),
+             metadata={"signed": -0.0, "ulp": 1.0000000000000002}),
+        Edge("1", "top", "bottom", EdgeStyleParams=EdgeStyleParams(width=8),
+             EdgeParams=EdgeParams(routing="orthogonal", source_port="down", target_port="up")),
+    ]
+    return Diagram(nodes, edges, id="route-refinement", metadata={"author": ["review", 1, "1"]})
+
+
+def test_native_review_then_repair_preserves_unrelated_records(tmp_path):
+    original = prepared_diagram()
+    untouched = deepcopy(original)
+    baseline = ReviewRoutes(original)
+    assert [route["id"] for route in baseline["routes"]] == [1, "1"]
+    assert baseline["coverage"] == {"total": 2, "orthogonal": 2, "reviewed": 2,
+                                    "unassessed": 0, "complete": True}
+    assert baseline["captions"]["footprints"] == "estimated"
+    assert baseline["captions"]["problems"] == [
+        {"id": 1, "nodes": [], "captions": [], "connections": ["1"]},
+    ]
+    assert baseline["intersections"]["pairs"] == [{"ids": [1, "1"], "points": [{"x": 360, "y": 240}]}]
+    result = SeparateCaptions(original, ids=[1])
+    assert (result["moved"], result["remaining"], result["routeReviewComplete"]) == (1, 0, True)
+    after = ReviewRoutes(result["document"])
+    assert not after["captions"]["problems"]
+    assert after["intersections"] == baseline["intersections"]
+    assert after["routes"] == baseline["routes"]
+    restored = deepcopy(result["document"])
+    for field in ("label_offset_x", "label_offset_y"):
+        restored["edges"][0]["EdgeParams"][field] = untouched["edges"][0]["EdgeParams"][field]
+    assert restored == original == untouched
+    assert copysign(1, restored["edges"][0]["metadata"]["signed"]) == -1
+    assert restored["edges"][0]["metadata"]["ulp"] == 1.0000000000000002
+    path = tmp_path / "reviewed.diagram.json"
+    Save(result["document"], path)
+    assert Open(path) == result["document"]
+    assert SeparateCaptions(path, ids=(1,))["moved"] == 0
+    assert {"ReviewRoutes", "SeparateCaptions"} <= Discover().keys()
+
+
+def test_unassessed_routes_and_protected_captions_refuse():
+    original = prepared_diagram()
+    unassessed = Update(original, target="1", kind="edge",
+                        EdgeParams=EdgeParams(source_port="down", target_port="up"))
+    assert ReviewRoutes(unassessed)["coverage"] == {"total": 2, "orthogonal": 1, "reviewed": 1,
+                                                    "unassessed": 1, "complete": True}
+    protected = Update(original, metadata={"diagramStudioLayers": [
+        {"id": "base", "name": "Base", "visible": True, "locked": True},
+    ]})
+    assert ReviewRoutes(protected)["captions"]["problems"]
+    with pytest.raises(ValueError, match="Show and unlock"):
+        SeparateCaptions(protected, [1])
+    with pytest.raises(ValueError, match="read-only"):
+        SeparateCaptions(Update(original, EditorParams=EditorParams(editable=False)), [1])
+    for ids in ([], [1, 1], ["missing"], ["1"], [[1]], True):
+        with pytest.raises(ValueError, match="distinct known connection captions"):
+            SeparateCaptions(original, ids)
