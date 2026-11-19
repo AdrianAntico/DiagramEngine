@@ -4,7 +4,7 @@ import {writeFile, rename, mkdir, open, unlink} from "node:fs/promises";
 import {basename, dirname, join, resolve} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
 import {parseData, stringifyData, validate, code, record} from "../js/model.js";
-import {applyOperations, change, compareRevisions, makeOperations, replayOperations, ensure, equal, object, own} from "../js/revisions.js";
+import {applyOperations, change, compareRevisions, makeOperations, replayOperations, edgeRelationship, ensure, equal, object, own} from "../js/revisions.js";
 import {makeTemplate} from "../js/templates.js";
 import {exportInterchange} from "../js/interchange.js";
 
@@ -124,14 +124,23 @@ export class ViewportConflict extends Error {
   }
 }
 
+function connectorOperations({operation: {kind, id, paths, after}, incoming}) {
+  return paths.flatMap((path, index) => equal(incoming[index], after[index]) ? [] :
+    [{kind, id, path, before: incoming[index], after: after[index]}]);
+}
+
 export function rebuilt(value, base, viewport = null, decisions = []) {
   const visual = value.operations.filter(op => !viewportOperation(op)).flatMap(operation => {
     const decision = decisions.find(({operation: conflict}) => equal(conflict, operation) ||
       (conflict.paths && conflict.kind === operation.kind && conflict.id === operation.id &&
         conflict.paths.some(path => equal(path, operation.path))));
     if (!decision) return [operation];
-    return decision.choice === "source" ? [] : [{...operation, before: decision.incoming}];
+    return decision.choice === "source" || decision.operation.paths ? [] :
+      [{...operation, before: decision.incoming}];
   });
+  for (const decision of decisions) {
+    if (decision.choice === "visual" && decision.operation.paths) visual.push(...connectorOperations(decision));
+  }
   if (visual.length && base?.id !== value.base.id)
     throw Error("Replay requires the same diagram ID. Review a different diagram in a separate workspace.");
   const prior = validate(value.base), reviewed = effective(value);
@@ -151,12 +160,45 @@ export function rebuilt(value, base, viewport = null, decisions = []) {
 
 function canKeepCanvas(operation, present) {
   if (!present || !operation.path?.length || operation.paths) return false;
-  if (operation.kind === "edges" && (["source", "target"].includes(operation.path[0]) ||
-      (operation.path[0] === "EdgeParams" && ["source_port", "target_port", "direction"].includes(operation.path[1]))))
-    return false;
   if (operation.kind === "nodes" && operation.path[0] === "NodeParams" &&
       ["parent", "x", "y"].includes(operation.path[1])) return false;
   return true;
+}
+
+function connectorConflict(conflict, value, base, decisions, viewport) {
+  const {operation, present} = conflict;
+  if (operation.kind !== "edges" || (!operation.paths &&
+      !edgeRelationship.some(path => equal(path, operation.path)))) return;
+  if (!operation.paths) {
+    const read = diagram => {
+      const edge = diagram.edges.find(edge => edge.id === operation.id);
+      return edge ? edgeRelationship.map(path => path.reduce((record, field) => record[field], edge)) : null;
+    };
+    conflict.operation = {kind: "edges", id: operation.id, paths: edgeRelationship,
+      before: read(validate(value.base)), after: read(effective(value))};
+    conflict.incoming = present ? read(validate(base)) : null;
+    if (present) conflict.message = "Competing connector endpoints or direction at " + stringifyData(operation.id);
+  }
+  if (!present || !conflict.incoming || !conflict.operation.after) {
+    conflict.keepCanvas = false;
+    return;
+  }
+  const choice = {...conflict, choice: "visual"};
+  try {
+    try {
+      rebuilt(value, base, viewport, [...decisions, choice]);
+    } catch (error) {
+      // Other conflicts still need decisions. Validate this attachment on the
+      // incoming document, then replay with every decision before proposing Apply.
+      if (!error.operation && !(error instanceof ViewportConflict)) throw error;
+      applyOperations(base, connectorOperations(choice));
+    }
+    conflict.keepCanvas = true;
+  } catch (error) {
+    if (!error.message.startsWith("DIAGRAMENGINE: ")) throw error;
+    conflict.keepCanvas = false;
+    conflict.message += ". Canvas attachment unavailable: " + error.message.slice("DIAGRAMENGINE: ".length);
+  }
 }
 
 export function reviewBuild(value, base, decisions = [], viewport = null, detailed = true) {
@@ -171,9 +213,10 @@ export function reviewBuild(value, base, decisions = [], viewport = null, detail
       present: true, incoming: base.ViewportParams,
     }};
     if (!error.operation) throw error;
-    return {proposal: null, conflict: {message: error.message, type: "edit",
-      operation: error.operation, incoming: error.current, present: error.present,
-      keepCanvas: canKeepCanvas(error.operation, error.present)}};
+    const conflict = {message: error.message, type: "edit", operation: error.operation,
+      incoming: error.current, present: error.present, keepCanvas: canKeepCanvas(error.operation, error.present)};
+    connectorConflict(conflict, value, base, decisions, viewport);
+    return {proposal: null, conflict};
   }
   if (!detailed) return {proposal, conflict: null};
   const diagram = effective(proposal);

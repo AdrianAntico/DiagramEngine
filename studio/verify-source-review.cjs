@@ -4,9 +4,10 @@ const {mkdtemp, writeFile} = require("node:fs/promises");
 const {pathToFileURL} = require("node:url");
 const {_electron} = require(process.env.DIAGRAMENGINE_PLAYWRIGHT || "playwright");
 
-const [executable, evidence, language = "python"] = process.argv.slice(2);
-if (!evidence || !["python", "r"].includes(language))
-  throw Error("Use node studio/verify-source-review.cjs ELECTRON EVIDENCE_DIRECTORY [python|r]");
+const [executable, evidence, language = "python", reviewCase = "field"] = process.argv.slice(2);
+if (!evidence || !["python", "r"].includes(language) || !["field", "connector"].includes(reviewCase))
+  throw Error("Use node studio/verify-source-review.cjs ELECTRON EVIDENCE_DIRECTORY [python|r] [field|connector]");
+const connector = reviewCase === "connector";
 
 (async () => {
   const {project, updateVisual, effective, load, save, stringifyData} =
@@ -25,6 +26,10 @@ if (!evidence || !["python", "r"].includes(language))
   }
   Object.assign(target, {id: 1, label: "Request release", metadata: {within: -0, precision: 1.0000000000000002}});
   Object.assign(other, {id: "1", label: "Verify checksum"});
+  const edge = base.edges[0];
+  const reviewedSource = base.nodes[2].id;
+  const incomingSource = base.nodes[3].id;
+  const incomingTarget = 1;
   await writeFile(native, stringifyData(base));
   initial.language = language;
   initial.source = (language === "r" ? [
@@ -38,7 +43,13 @@ if (!evidence || !["python", "r"].includes(language))
     'diagram = Update(diagram, 1, label="Promote pinned tag")',
     'diagram = Update(diagram, "1", label="Verify signed checksum")',
   ]).join("\n");
+  if (connector) {
+    const assign = language === "r" ? "<-" : "=";
+    initial.source += '\ndiagram ' + assign + ' Update(diagram, ' + JSON.stringify(edge.id) +
+      ', kind="edge", source_id=' + JSON.stringify(incomingSource) + ', target_id=' + incomingTarget + ')';
+  }
   const reviewed = structuredClone(base);
+  if (connector) reviewed.edges[0].source = reviewedSource;
   reviewed.nodes[0].label = "Review release evidence";
   reviewed.nodes[1].NodeStyleParams.fill = "#D8F0F0";
   await save(path, updateVisual(initial, reviewed));
@@ -93,6 +104,21 @@ if (!evidence || !["python", "r"].includes(language))
     const preferSource = language === "r";
     const choice = preferSource ? "Use new source for this change" : "Keep this canvas change";
     await review.getByRole("button", {name: choice}).press("Enter");
+    if (connector) {
+      await review.getByText("Connection " + JSON.stringify(edge.id) + " / source, target, " +
+        "EdgeParams.source_port, EdgeParams.target_port, EdgeParams.direction", {exact: true}).waitFor();
+      assert.ok(await review.getByRole("button", {name: "Apply build as one edit"}).isDisabled());
+      const relationship = (source, target) =>
+        JSON.stringify([source, target, edge.EdgeParams.source_port, edge.EdgeParams.target_port, edge.EdgeParams.direction]);
+      await review.getByText(relationship(reviewedSource, edge.target), {exact: true}).waitFor();
+      await review.getByText(relationship(incomingSource, incomingTarget), {exact: true}).waitFor();
+      assert.deepEqual(await read(), baseline);
+      await capture("connector-conflict.png");
+      await review.getByRole("button", {name: "Keep this canvas change"}).press("Enter");
+      assert.ok(await review.getByRole("button", {name: "Apply build as one edit"}).isEnabled());
+      const proposed = await page.$eval("#source-review-next", root => root.diagramEngine.Save());
+      assert.deepEqual(proposed.edges, reviewed.edges);
+    }
     await review.getByRole("button", {name: "Fit both previews"}).press("Enter");
     await review.getByRole("button", {name: "Locate Node \"1\" / label", exact: true}).press("Enter");
     assert.deepEqual(await page.$eval("#source-review-next", root => root.diagramEngine.Inspect().selection.nodes), ["1"]);
@@ -141,7 +167,9 @@ if (!evidence || !["python", "r"].includes(language))
     await review.getByRole("button", {name: "Cancel review"}).press("Enter");
     assert.deepEqual(errors, []);
     assert.ok(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows().every(w => !w.isVisible())));
-    const receipt = {typed: [1, "1"], exactNativeValues: true, buildLanguage: language, choice,
+    const receipt = {typed: [1, "1"], exactNativeValues: true, buildLanguage: language, choice, reviewCase,
+      ...(connector && {wholeConnectionRetained: true, sourceEndpoints: [incomingSource, incomingTarget],
+        canvasEndpoints: [reviewedSource, edge.target]}),
       compatibleEditsRetained: true, undoRedoSaveOpen: true, staleReviewRefused: true, hiddenWindow: true};
     await writeFile(join(folder, "receipt.json"), JSON.stringify(receipt, null, 2) + "\n");
     console.log(JSON.stringify({folder, ...receipt}));
