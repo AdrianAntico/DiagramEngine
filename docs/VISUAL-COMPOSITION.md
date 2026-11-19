@@ -51,6 +51,8 @@ Use `clip_path` to cut the visible shape surface to a second path. Text and port
 
 Use `NodeStyleParams(fill_kind="radial", fill_stops=...)` for a centered gradient. Each stop is a position, hex color, and opacity. Supply 2–12 strictly increasing stops with endpoints at 0 and 1. Explicit stops override the legacy two- and three-color gradient fields. Browser, SVG, and PDF use the same stop positions. PowerPoint uses its native path-gradient interpolation and retains the original values in the companion.
 
+MCP accepts the same native stop rows as JSON arrays. For example, pass `"fill_stops": [[0, "#08192F", 1], [0.4, "#327DF0", 0.7], [1, "#9EF5EA", 0.3]]` to `diagram_node`, `diagram_update`, or a `diagram_restyle` role style. Use `[]` to return to the ordinary fill fields. Polygon vertices and connector waypoints are arrays of coordinate pairs. Normalized vector paths remain strings in the existing path grammar.
+
 ```python
 from diagramengine import Diagram, Node, NodeParams, NodeStyleParams
 
