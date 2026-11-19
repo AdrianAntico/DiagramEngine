@@ -252,7 +252,7 @@
    result <- sub(txt,"",result,fixed=TRUE)
    for(v in parts){contentid <- nextid();mapping[[length(mapping)+1L]] <<- list(kind='node-content',id=n$id,role=v$role,object=contentid)
     result <- paste0(result,'<p:sp>',nv('sp',contentid,paste0('DE ',v$role,' ',.de_key(n$id))),'<p:spPr>',xfrm(x,y+v$y,g$width,v$height),'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>',text(v$text,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),if(v$role=='header')s$font_weight>=600 else FALSE,v$role!='header',s$opacity),'</p:sp>')
-    if(v$y>0)result <- paste0(result,'<p:sp>',nv('sp',nextid(),'DE compartment divider'),'<p:spPr>',xfrm(x,y+v$y,g$width,0),'<a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="',emu(s$border_width),'">',fill(first(s$border_color,theme$accent),s$opacity),'</a:ln></p:spPr></p:sp>')
+    if(v$y>0)result <- paste0(result,'<p:sp>',nv('sp',nextid(),paste0('DE compartment divider ',v$role,' ',.de_key(n$id))),'<p:spPr>',xfrm(x,y+v$y,g$width,0),'<a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="',emu(s$border_width),'">',fill(first(s$border_color,theme$accent),s$opacity),'</a:ln></p:spPr></p:sp>')
    }
   }
   if(nzchar(src)&&g$shape=="image"){

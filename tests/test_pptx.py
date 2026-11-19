@@ -5,6 +5,30 @@ import xml.etree.ElementTree as E
 from diagramengine import *
 
 class PowerPoint(unittest.TestCase):
+ def test_compartment_dividers_have_distinct_typed_names(self):
+  from diagramengine.pptx import drawing
+  card=NodeContentParams(kind='service',details='Review record',footer='Signed')
+  document=Diagram([Node(1,'Request',NodeParams=NodeParams(x=0,y=0,width=210,height=160),NodeContentParams=card),
+                    Node('1','Review',NodeParams=NodeParams(x=240,y=0,width=210,height=160),NodeContentParams=card)])
+  ns={'p':'http://schemas.openxmlformats.org/presentationml/2006/main'}
+  with tempfile.TemporaryDirectory() as folder:
+   path=Path(folder)/'compartments.pptx'
+   Export(document,path)
+   with ZipFile(path) as archive:
+    slide=E.fromstring(archive.read('ppt/slides/slide1.xml'))
+   names=[shape.get('name') for shape in slide.findall('.//p:cNvPr',ns)]
+   dividers={name for name in names if name.startswith('DE compartment divider ')}
+   self.assertEqual(dividers,{f'DE compartment divider {role} {identity}'
+                              for role in ('details','footer') for identity in ('n:1','s:1')})
+   self.assertEqual(len(names),len(set(names)))
+  fragment=drawing(document,naming='contract',component_id='request')['body']
+  slide=E.fromstring(f'<p:spTree xmlns:p="{ns["p"]}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">{fragment}</p:spTree>')
+  names=[shape.get('name') for shape in slide.findall('.//p:cNvPr',ns)]
+  self.assertEqual({name for name in names if ':divider:' in name},
+                   {f'DiagramEngine:request:divider:{role}:{identity}'
+                    for role in ('details','footer') for identity in ('n:1','s:1')})
+  self.assertEqual(len(names),len(set(names)))
+
  def test_borderless_node_has_explicit_no_line(self):
   d=Diagram([Node('plain', NodeStyleParams=NodeStyleParams(border_width=0)),
              Node('framed', NodeStyleParams=NodeStyleParams(border_width=2))])

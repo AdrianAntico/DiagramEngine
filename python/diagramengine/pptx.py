@@ -282,12 +282,12 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
     def nm(kind,ident=None,role=None):
         if naming=='legacy':
             if kind=='content':return 'DE '+role+' '+_key(ident)
-            if kind=='divider':return 'DE compartment divider'
+            if kind=='divider':return 'DE compartment divider '+role+' '+_key(ident)
             return {'node':'DE node ','group':'DE group ','edge':'DE edge ','edge-label':'DE edge label ','image':'DE image ','image-label':'DE image label ','node-label':'DE BPMN label '}[kind]+_key(ident)
         cid=d['id'] if component_id is None else component_id
         base='DiagramEngine:'+str(cid)+':'
         if kind=='content':return base+'node-content:'+role+':'+_key(ident)
-        if kind=='divider':return base+'divider:'+_key(ident)
+        if kind=='divider':return base+'divider:'+role+':'+_key(ident)
         return base+kind+':'+_key(ident)
     if any(re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f]',v) for v in [d['title'],*[n['label'] for n in d['nodes']],*[n['ImageParams']['alt'] for n in d['nodes']],*[n['NodeContentParams'][k] for n in d['nodes'] for k in ('details','footer','stereotype')],*[e['label'] for e in d['edges']]]):
         raise ValueError('DIAGRAMENGINE: PowerPoint labels must contain XML-compatible text')
@@ -348,7 +348,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
                 contentid=nextid();mapping.append({'kind':'node-content','id':n['id'],'role':role,'object':contentid})
                 result+='<p:sp>'+_nv('sp',contentid,nm('content',n['id'],role))+'<p:spPr>'+_xfrm(x,y+top,g['width'],height)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(body,s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600 if role=='header' else False,role!='header',s['opacity'])+'</p:sp>'
                 if top:
-                    result+='<p:sp>'+_nv('sp',nextid(),nm('divider',n['id']))+'<p:spPr>'+_xfrm(x,y+top,g['width'],0)+'<a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'</a:ln></p:spPr></p:sp>'
+                    result+='<p:sp>'+_nv('sp',nextid(),nm('divider',n['id'],role))+'<p:spPr>'+_xfrm(x,y+top,g['width'],0)+'<a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'</a:ln></p:spPr></p:sp>'
         if src and g['shape']=='image':
             result=result.replace(text,'',1)
             match=re.fullmatch(r'data:image/(png|jpeg);base64,([A-Za-z0-9+/]+=*)',src)
