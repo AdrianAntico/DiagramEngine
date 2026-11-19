@@ -17,20 +17,24 @@ CASES = [
         {"Alarm raised": "ellipse", "Open case": "rectangle", "Assess signals": "rectangle",
          "Page primary": "rectangle", "Case assigned": "ellipse", "Record audit": "rectangle",
          "Audit retained": "ellipse"},
-        {("Page primary", "Case assigned", "right", "left"),
+        {("Alarm raised", "Open case", "right", "left"),
+         ("Open case", "Assess signals", "right", "left"),
+         ("Assess signals", "Page primary", "right", "left"),
+         ("Page primary", "Case assigned", "right", "left"),
          ("Assess signals", "Record audit", "bottom", "top")},
-        {"#d9efe7", "#f0e9d8"},
+        {"#d9efe7", "#f0e9d8"}, 3,
     ),
     (
         {"Intake complete": "ellipse", "Check record": "rectangle", "Ready to publish": "ellipse"},
-        set(),
-        {"#e6edf5"},
+        {("Intake complete", "Check record", "bottom", "top"),
+         ("Check record", "Ready to publish", "bottom", "top")},
+        {"#e6edf5"}, 2,
     ),
 ]
 
 
 def verify(page, source, output, expectation):
-    expected_shapes, expected_links, expected_fills = expectation
+    expected_shapes, expected_links, expected_fills, expected_tip_contacts = expectation
     output.mkdir()
     if source.suffix.lower() == ".svg":
         page.goto(source.as_uri())
@@ -53,6 +57,12 @@ def verify(page, source, output, expectation):
                 assert anchor["offset"] == 0.5
         links.add((source, target, anchors[0]["side"], anchors[1]["side"]))
     assert len(proposal["connections"]) == len(expected_links) and links == expected_links, links
+    tip_contacts = [stroke["tip_contact"] for stroke in observations["strokes"] if "tip_contact" in stroke]
+    assert len(tip_contacts) == expected_tip_contacts
+    assert all(contact["end"] == "end" and contact["pixels"] == 1 for contact in tip_contacts)
+    assert sum("antialiased contact" in edge.get("uncertainty", "") for edge in proposal["connections"]) == len(tip_contacts)
+    headless = [s for s in observations["strokes"] if s["proposal_connection"] is None]
+    assert len(headless) == (1 if expected_tip_contacts == 3 else 0)
 
     diagram = reconstruct(proposal, "faithful")
     preview = output / "native.json"
@@ -104,6 +114,7 @@ def verify(page, source, output, expectation):
     (output / "receipt.json").write_text(json.dumps({
         "evidence": observations, "shapes": shapes, "links": sorted(links), "browser": browser,
         "nativePptxOvals": len(ovals), "nativePptxAttachments": len(joints), "nativePythonReplay": True,
+        "observedTipContacts": len(tip_contacts), "withheldHeadless": len(headless),
     }, indent=2), encoding="utf-8")
 
 
