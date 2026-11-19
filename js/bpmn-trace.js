@@ -6,18 +6,23 @@ const has=(record,fields)=>record&&typeof record==='object'&&!Array.isArray(reco
  Object.keys(record).length===fields.length&&fields.every(field=>Object.hasOwn(record,field));
 const chooseKinds=new Set(['bpmn-gateway','bpmn-inclusive-gateway']);
 const isInclusive=node=>node.NodeContentParams.kind==='bpmn-inclusive-gateway';
+const structuredKinds=new Map([
+ ['bpmn-inclusive-gateway','Inclusive'],['bpmn-parallel-gateway','Parallel'],
+]);
 const nestedLimit=64;
 
 // Read each incoming leg backward. A matched pair has exactly one input at
-// the split and exactly one output at the join. Between them each leg is a
-// single-token path, with already-matched nested pairs treated as one step.
-function inclusivePairs(model) {
+// the split and exactly one output at the join. A complete nested pair acts
+// as one step on a leg, whichever structured gateway kind it uses.
+function structuredPairs(model) {
  const byJoin=new Map(),bySplit=new Map(),reading=new Set();
+ const nestingError=()=>problem('Structured gateway pairs support up to '+nestedLimit+' nested levels');
  function pair(join) {
   if(byJoin.has(join))return byJoin.get(join);
-  const unsupported=()=>problem('Inclusive join '+join+' needs one split with distinct branches that all reach the join');
+  const kind=model.nodes.get(join).NodeContentParams.kind;
+  const unsupported=()=>problem(structuredKinds.get(kind)+' join '+join+' needs one split with distinct branches that all reach the join');
   if(reading.has(join))unsupported();
-  if(reading.size===nestedLimit)problem('Inclusive pairs support up to '+nestedLimit+' nested levels');
+  if(reading.size===nestedLimit)nestingError();
   reading.add(join);
   let split,depth=1;
   const arrivals=new Map(),visited=new Set();
@@ -27,18 +32,18 @@ function inclusivePairs(model) {
     if(visited.has(flow))unsupported();
     visited.add(flow);
     const upstream=model.edges.get(flow).source;
-    const legs=model.counts.get(upstream),inclusive=isInclusive(model.nodes.get(upstream));
-    if(inclusive&&legs.incoming.length===1&&legs.outgoing.length>1) {
+    const legs=model.counts.get(upstream),upstreamKind=model.nodes.get(upstream).NodeContentParams.kind;
+    if(upstreamKind===kind&&legs.incoming.length===1&&legs.outgoing.length>1) {
      if(split!==undefined&&split!==upstream)unsupported();
      split=upstream;
      arrivals.set(flow,incoming);
      break;
     }
     if(legs.outgoing.length!==1)unsupported();
-    if(inclusive&&legs.incoming.length>1){
+    if(structuredKinds.has(upstreamKind)&&legs.incoming.length>1){
      const nested=pair(upstream);
      depth=Math.max(depth,nested.depth+1);
-     if(depth>nestedLimit)problem('Inclusive pairs support up to '+nestedLimit+' nested levels');
+     if(depth>nestedLimit)nestingError();
      flow=model.counts.get(nested.split).incoming[0];
     }else if(legs.incoming.length===1)flow=legs.incoming[0];
     else unsupported();
@@ -52,7 +57,7 @@ function inclusivePairs(model) {
   return result;
  }
  for(const [id,node] of model.nodes)if(isInclusive(node)&&model.counts.get(id).incoming.length>1)pair(id);
- return bySplit;
+ return {byJoin,bySplit};
 }
 
 function timerMilliseconds(node) {
@@ -74,8 +79,6 @@ function supported(model) {
   const {incoming,outgoing}=model.counts.get(node.id);
   if(isInclusive(node)&&incoming.length>1&&outgoing.length!==1)
    problem('Use distinct inclusive split and join objects at '+node.id);
-  if(kind==='bpmn-parallel-gateway'&&incoming.length>1&&outgoing.length>1)
-   problem('Use distinct parallel split and join objects at '+node.id);
   if(['bpmn-start','bpmn-task'].includes(kind)&&(outgoing.length!==1||
      model.edges.get(outgoing[0]).metadata.bpmn?.condition!==undefined))
    problem('Use one unconditional flow or an explicit downstream gateway at '+node.id);
@@ -154,16 +157,30 @@ export function traceBpmn(document,start,decisions,timings,maxEvents) {
  if(!Number.isSafeInteger(maxEvents)||maxEvents<1||maxEvents>20000)
   problem('max_events must be between 1 and 20000');
  const model=bpmnModel(document),timers=supported(model);
- const pairs=inclusivePairs(model);
+ const {byJoin,bySplit}=structuredPairs(model);
  const {choices,durations}=indexScenario(model,decisions,timings);
  if(start===null&&model.starts.length===1)start=model.starts[0];
  if(!model.starts.includes(start))problem('Choose one declared start event');
- const queue=schedule(),trace=[],visits=new Map(),joins=new Map(),inclusive=new Set(),ends=[];
+ const queue=schedule(),trace=[],visits=new Map(),joins=new Map(),scopes=new Set(),ends=[];
  let status='completed',decision=null,time=0;
  queue.add({node:start,flow:null,at:0,phase:'arrival'});
  function release(flows,at,activation) {
   if(queue.count+flows.length>20000) {status='limit_reached';return;}
   for(const flow of flows)queue.add({node:model.edges.get(flow).target,flow,at,phase:'arrival',activation});
+ }
+ function visit(node) {
+  const occurrence=(visits.get(node)||0)+1;
+  visits.set(node,occurrence);
+  return occurrence;
+ }
+ function fork(node,flows,activation,occurrence) {
+  const match=bySplit.get(node);
+  if(match){
+   const expecting=new Set(flows.map(id=>match.arrivals.get(id)));
+   activation={match,occurrence:occurrence??visit(node),expecting,arrived:new Set(),parent:activation};
+   scopes.add(activation);
+  }
+  release(flows,time,activation);
  }
  function record(node,flow,phase,next=[]) {
   trace.push({sequence:trace.length+1,time_ms:time,node,flow,phase,next_flows:next});
@@ -178,6 +195,7 @@ export function traceBpmn(document,start,decisions,timings,maxEvents) {
   if(trace.length===maxEvents){status='limit_reached';break;}
   const event=queue.take(),{node,flow,phase,activation}=event;
   const kind=model.nodes.get(node).NodeContentParams.kind,{incoming,outgoing}=model.counts.get(node);
+  const matchedJoin=byJoin.get(node);
   time=event.at;
   if(phase==='completion'){
    record(node,flow,kind==='bpmn-timer-catch'?'timer_fired':'task_completed',outgoing);
@@ -189,8 +207,7 @@ export function traceBpmn(document,start,decisions,timings,maxEvents) {
    record(node,flow,'end');
    ends.push({node,time_ms:time});
   }else if(chooseKinds.has(kind)&&outgoing.length>1) {
-   const occurrence=(visits.get(node)||0)+1;
-   visits.set(node,occurrence);
+   const occurrence=visit(node);
    const selected=choices.get(node)?.get(occurrence);
    if(!selected){
     status='decision_required';
@@ -198,23 +215,18 @@ export function traceBpmn(document,start,decisions,timings,maxEvents) {
     record(node,flow,'decision_required');
    }else{
     record(node,flow,'decision',selected);
-    const match=pairs.get(node);
-    if(match){
-     const expecting=new Set(selected.map(id=>match.arrivals.get(id)));
-     const state={match,occurrence,expecting,arrived:new Set(),parent:activation};
-     inclusive.add(state);
-     release(selected,time,state);
-    }else release(selected,time,activation);
+    fork(node,selected,activation,occurrence);
    }
-  }else if(kind==='bpmn-inclusive-gateway'&&incoming.length>1) {
-   if(activation?.match.join!==node||!activation.expecting.has(flow)||activation.arrived.has(flow))
-    problem('Unexpected arrival at inclusive join '+node);
+  }else if(matchedJoin) {
+   if(activation?.match!==matchedJoin||!activation.expecting.has(flow)||activation.arrived.has(flow))
+    problem('Unexpected arrival at '+structuredKinds.get(kind).toLowerCase()+' join '+node);
+   const phase=kind==='bpmn-parallel-gateway'?'parallel':'inclusive';
    activation.arrived.add(flow);
    if(activation.arrived.size===activation.expecting.size){
-    inclusive.delete(activation);
-    record(node,flow,'inclusive_join',outgoing);
+    scopes.delete(activation);
+    record(node,flow,phase+'_join',outgoing);
     release(outgoing,time,activation.parent);
-   }else record(node,flow,'inclusive_wait');
+   }else record(node,flow,phase+'_wait');
   }else if(kind==='bpmn-parallel-gateway'&&incoming.length>1) {
    const arrived=joins.get(node)??new Map();
    arrived.set(flow,(arrived.get(flow)||0)+1);
@@ -224,8 +236,11 @@ export function traceBpmn(document,start,decisions,timings,maxEvents) {
     record(node,flow,'parallel_join',outgoing);
     release(outgoing,time,activation);
    }else record(node,flow,'parallel_wait');
+  }else if(kind==='bpmn-parallel-gateway'){
+   record(node,flow,'parallel_split',outgoing);
+   fork(node,outgoing,activation);
   }else{
-   record(node,flow,kind==='bpmn-start'?'start':kind==='bpmn-parallel-gateway'?'parallel_split':'merge',outgoing);
+   record(node,flow,kind==='bpmn-start'?'start':'merge',outgoing);
    release(outgoing,time,activation);
   }
  }
@@ -233,7 +248,7 @@ export function traceBpmn(document,start,decisions,timings,maxEvents) {
   const incoming=model.counts.get(node).incoming;
   return incoming.some(flow=>tokens.get(flow)>0)?[{node,flows:incoming.map(flow=>({flow,tokens:tokens.get(flow)||0}))}]:[];
  });
- for(const {match,occurrence,expecting,arrived} of inclusive)if(arrived.size)waiting.push({
+ for(const {match,occurrence,expecting,arrived} of scopes)if(arrived.size)waiting.push({
   node:match.join,occurrence,flows:model.counts.get(match.join).incoming
    .filter(flow=>expecting.has(flow)).map(flow=>({flow,tokens:arrived.has(flow)?1:0})),
  });
