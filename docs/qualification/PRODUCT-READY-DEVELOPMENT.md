@@ -78,3 +78,27 @@ The infrastructure cutover remains structurally valid and exchangeable after add
 [Reader refusing a guarded merge trace](product-ready-development/guarded-merge.png)
 
 The combined source is `faa4ac625fb0e47682c7bc8197988dda6d9ede5c`, tree `20a5bada3ae9414e2bbcf9bfbdbbff8f6e024077`. Its installed R and Python kernels are byte-identical. Python passed 37 tests and two subtests. The two installed R workflows passed. The official stdio client discovered 35 tools, made 16 successful calls including conflict results, and verified five deliberate refusals. R and Python preserved native typed identities, signed zero, and the supplied adjacent binary64 value through repeated source refresh.
+
+## Recover captions that interrupt a connector
+
+The same Chrome PNG of an authored, centered caption plate went from two shapes and zero connections to a native `Request ? Review` edge with the editable ?Requires review? caption. The recovery requires visibly matched shaft fragments, two supported box attachments, an arrowhead, a bounded plate and recognized text. An explicit note calls for review. The short-plate regression has a valid visual gap and two horizontal rules with no observable sides. The intermediate implementation incorrectly proposed a connector for it. The published candidate withholds it.
+
+Chrome retained the native canvas while editing the caption and undoing the change. R and Python reconstructed and reopened the same route and caption records. Open XML inspection confirms both endpoint attachments. The verified recovery covers one centered, single-line caption on a horizontal connector with light-background evidence.
+
+[Original raster](product-ready-development/caption-reference.png) ? [Editable Chrome result](product-ready-development/caption-editable.png)
+
+## Inspect declared dependencies in Studio
+
+Choose directed connectors and open **Commands ? Analyze dependencies**. Select the arrow direction and an optional typed target. The dialog shows prerequisite paths, downstream impact, a prerequisite-first order and closed cycle witnesses. Locate opens a read-only native preview. Project history, selection, native geometry and supplied values remain exact.
+
+The source-derived import graph has 38 modules and 84 declared relationships. For `runner.mjs`, the installed workflow displayed ten prerequisites, two downstream impacts and an order of eleven nodes. Hidden Electron verified the 1280 px and 620 px layouts, typed numeric and string connector Locate, isolated targets, refusal of undirected connectors and invalidation when the selection changes. Locate uses Studio's bounded preview. The analysis also works when the preview is too large.
+
+[Studio dependency paths](product-ready-development/studio-dependencies.png)
+
+## Use intermediate typography sizes in dense views
+
+On the same Chrome A4 portrait page at a requested 23 px planning target, trying intermediate font sizes increased the smallest actual rendered label from 9.23 to 11.82 CSS px. The estimated native size rose from 12.93 to 16.55 px. The architecture retained 59 pages, its typed relationship index, 17 crossings, 22 shared route pairs and zero shape collisions on that view. Dense A4 content can still fall below 16 CSS px, and some filenames wrap across adjacent lines.
+
+[23 px target before](product-ready-development/larger-target-before.png) ? [23 px target after](product-ready-development/larger-target-after.png)
+
+The final installed source is `5eceb5fe1ddddb03db3cbb6ce96714809782d46c`, tree `52a13c8a26200da5238bda8e070d5f6800849d00`. The combined Python check passed 38 tests and 12 subtests. Three focused R checks passed with the same kernel bytes. Fresh R replay passed against the final reconstructed sample. The 26 Studio tests passed, and hidden Electron exercised the final installed Python host. An independent source review reproduced a short-plate false positive and an external Python environment refusal before the fixes. Installed verification confirmed both corrections.
