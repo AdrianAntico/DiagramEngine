@@ -18,10 +18,16 @@ from .raster_routes import _components, caption_routes, outline_distances, ortho
 _FRAME_SCHEMA = "diagramengine_rectification_candidate_v1"
 
 
+class _SketchOutline(NamedTuple):
+    points: tuple
+    overlap: tuple
+
+
 class _Contour(NamedTuple):
     shape: str
     radius: int | None = None
     half_cap: float | None = None
+    sketch: _SketchOutline | None = None
 
 
 _RECTANGLE = _Contour("rectangle")
@@ -256,6 +262,101 @@ def _enclosed_outline(region, density, np):
     return None, None
 
 
+def _polygon_clearance(x, y, points, np):
+    distance = float("inf")
+    for (ax, ay), (bx, by) in zip(points, (*points[1:], points[0])):
+        dx, dy = bx - ax, by - ay
+        normal = (dx * (y - ay) - dy * (x - ax)) / math.hypot(dx, dy)
+        distance = np.minimum(distance, normal)
+    return distance
+
+
+def _sketch_sides(region, ink, left, top, np):
+    height, width = region.shape
+    y = np.arange(height)
+    low = region.argmax(axis=1)
+    high = width - 1 - region[:, ::-1].argmax(axis=1)
+    middle = (y >= .20 * height) & (y < .80 * height)
+    sides = []
+    for envelope, direction in ((low, -1), (high, 1)):
+        samples = envelope[middle]
+        slope, intercept = np.polyfit(y[middle], samples, 1)
+        predicted = slope * y[middle] + intercept
+        error = abs(samples - predicted)
+        if abs(slope) > .28 or np.quantile(error, .9) > max(2.5, .04 * width):
+            return None
+        # Measure pen width from the visible rail outwards. An intersecting
+        # shaft can hide a few samples but cannot set the fitted stroke.
+        pixels = samples[:, None] + left + direction * np.arange(1, 10)
+        bounded = (pixels >= 0) & (pixels < ink.shape[1])
+        paint = ink[top + y[middle, None], pixels.clip(0, ink.shape[1] - 1)]
+        clear = bounded & ~paint
+        first = clear.argmax(axis=1)
+        visible = clear.any(axis=1) & (first > 0)
+        if visible.mean() < .75:
+            return None
+        sides.append((float(slope), float(intercept), float(np.median(first[visible]))))
+    return sides
+
+
+def _sketch_outline(region, ink, left, top, density, np):
+    # Start with a genuine closed interior. Four stable, nearly perpendicular
+    # sides must explain its horizontal and vertical envelopes independently.
+    height, width = region.shape
+    if density < .62 or max(width / height, height / width) > 5:
+        return None
+    vertical = _sketch_sides(region, ink, left, top, np)
+    horizontal = _sketch_sides(region.T, ink.T, top, left, np)
+    if vertical is None or horizontal is None:
+        return None
+    if any(abs(a + b) > .33 for a, _, _ in vertical for b, _, _ in horizontal):
+        return None
+
+    def corners(outer):
+        points = []
+        for vx, hy in ((0, 0), (1, 0), (1, 1), (0, 1)):
+            a, b, tx = vertical[vx]
+            c, d, ty = horizontal[hy]
+            if outer:
+                b += (2 * vx - 1) * tx
+                d += (2 * hy - 1) * ty
+            x = (a * d + b) / (1 - a * c)
+            points.append((x, c * x + d))
+        return tuple(points)
+
+    inner = corners(False)
+    # A long capsule can explain most of the sampled side envelopes while
+    # supplying no corner evidence. Require every intersection to approach
+    # the actual closed interior within a small rounded-corner tolerance.
+    radius = max(5, .12 * min(width, height))
+    for x, y in inner:
+        l, r = max(0, math.floor(x - radius)), min(width, math.ceil(x + radius + 1))
+        t, b = max(0, math.floor(y - radius)), min(height, math.ceil(y + radius + 1))
+        rows, columns = np.nonzero(region[t:b, l:r])
+        if not ((columns + l - x) ** 2 + (rows + t - y) ** 2 <= radius ** 2).any():
+            return None
+    ys, xs = np.ogrid[:height, :width]
+    predicted = _polygon_clearance(xs, ys, inner, np) >= 0
+    overlap = []
+    for field, fit in ((region, predicted), (region.T, predicted.T)):
+        position = np.arange(field.shape[1])[None, :]
+        low = field.argmax(axis=1)[:, None]
+        high = field.shape[1] - 1 - field[:, ::-1].argmax(axis=1)[:, None]
+        observed = (position >= low) & (position <= high) & field.any(axis=1)[:, None]
+        overlap.append(float(np.count_nonzero(observed & fit) / np.count_nonzero(observed | fit)))
+    if min(overlap) < .88:
+        return None
+    outer = tuple((x + left, y + top) for x, y in corners(True))
+    # The observed field defines the coordinate frame even when a nearly
+    # straight fit misses a single hand-drawn corner by a few pixels.
+    box = (math.floor(min(x for x, _ in outer)), math.floor(min(y for _, y in outer)),
+           math.ceil(max(x for x, _ in outer)), math.ceil(max(y for _, y in outer)))
+    if (box[0] < 0 or box[1] < 0 or box[2] >= ink.shape[1] or box[3] >= ink.shape[0] or
+            box[2] - box[0] < 36 or box[3] - box[1] < 30):
+        return None
+    return box, _SketchOutline(outer, tuple(overlap))
+
+
 def _enclosed_outlines(ink, boxes, np):
     candidates = {}
     budget = 2 * ink.size
@@ -283,6 +384,13 @@ def _enclosed_outlines(ink, boxes, np):
         for y, begin, end in component:
             region[y - top, begin - left:end - left] = True
         shape, radius = _enclosed_outline(region, density, np)
+        if shape is None and (sketch := _sketch_outline(region, ink, left, top, density, np)) is not None:
+            outline, measured = sketch
+            if not any(_overlap(box, outline) and not _contains(box, outline) for box in boxes):
+                candidates[outline] = _Contour("polygon", sketch=measured)
+                if len(candidates) + len(boxes) > 250:
+                    raise ValueError("Screenshot has too many outline candidates for offline interpretation")
+            continue
         if shape is None or (shape in ("ellipse", "diamond") and max(width / height, height / width) > 5):
             continue
         xs = _outline_extents(region, ink, left, top, shape, np)
@@ -432,12 +540,14 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, outli
         for i, (a, b, c, d) in enumerate(boxes):
             if not (a + 2 < x < c - 2 and b + 2 < y < d - 2):
                 continue
-            shape, _, half_cap = outlines.get(i, _RECTANGLE)
+            model = outlines.get(i, _RECTANGLE)
+            shape, half_cap = model.shape, model.half_cap
             dx, dy = abs((2 * x - a - c) / (c - a)), abs((2 * y - b - d) / (d - b))
             if ((shape == "ellipse" and dx ** 2 + dy ** 2 > 0.93) or
                     (shape == "diamond" and dx + dy > 0.93) or
                     (half_cap is not None and
-                     _capsule_distance((x - a) / (c - a), (y - b) / (d - b), half_cap, np) > .93)):
+                     _capsule_distance((x - a) / (c - a), (y - b) / (d - b), half_cap, np) > .93) or
+                    (model.sketch is not None and _polygon_clearance(x, y, model.sketch.points, np) < 1)):
                 continue
             eligible.append(i)
         chosen = min(eligible, key=lambda i: (boxes[i][2] - boxes[i][0]) * (boxes[i][3] - boxes[i][1])) if eligible else None
@@ -452,8 +562,16 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, outli
             })
     nodes = []
     for i, (left, top, right, bottom) in enumerate(boxes):
-        shape, radius, half_cap = outlines.get(i, _RECTANGLE)
-        if shape in ("ellipse", "diamond"):
+        model = outlines.get(i, _RECTANGLE)
+        shape, radius, half_cap = model.shape, model.radius, model.half_cap
+        if model.sketch is not None:
+            region = rgb[top:bottom + 1, left:right + 1]
+            mask = ink[top:bottom + 1, left:right + 1]
+            y, x = np.ogrid[top:bottom + 1, left:right + 1]
+            clearance = _polygon_clearance(x, y, model.sketch.points, np)
+            light = region[~mask & (clearance > 3)]
+            border = region[mask & (abs(clearance) < 4)]
+        elif shape in ("ellipse", "diamond"):
             region = rgb[top:bottom + 1, left:right + 1]
             mask = ink[top:bottom + 1, left:right + 1]
             distances = outline_distances(region.shape[:2], shape, np)
@@ -489,6 +607,10 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, outli
         if half_cap is not None:
             node["vertices"] = _capsule_vertices(half_cap)
             node["uncertainty"] += " The measured capsule uses a sampled editable outline."
+        if model.sketch is not None:
+            node["vertices"] = [[round((x - left) / (right - left), 8),
+                                 round((y - top) / (bottom - top), 8)] for x, y in model.sketch.points]
+            node["uncertainty"] += " Four sides approximate this closed drawn outline. Review ports and arrows separately."
         if i in solid:
             node["border_width"] = 0
         if box_text:
@@ -819,6 +941,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                  *, outlines=None, inverted=False):
     radial = {i: model.shape for i, model in (outlines or {}).items() if model.shape in ("ellipse", "diamond")}
     cardinal = set(radial) | {i for i, model in (outlines or {}).items() if model.half_cap is not None}
+    sketches = {i for i, model in (outlines or {}).items() if model.sketch is not None}
     connections = []
     branches = []
     recorded = set()
@@ -888,7 +1011,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
         if len(connections) > 500:
             raise ValueError("Screenshot has too many connector candidates for offline interpretation")
 
-    leaves = [(i, box) for i, box in enumerate(boxes) if i not in containers]
+    leaves = [(i, box) for i, box in enumerate(boxes) if i not in containers and i not in sketches]
     free = outside_shapes(ink, boxes, containers, np, cardinal=radial)
     for orientation in ("horizontal", "vertical"):
         vertical = orientation == "vertical"
@@ -918,7 +1041,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
         return _hex(pixels, np, inverted)
 
     # The bent and captioned route readers use flat side contacts.
-    excluded = containers.union(cardinal)
+    excluded = containers | cardinal | sketches
     for indices, anchors, heads, stroke_color, width, path, crossing in orthogonal_routes(
             boxes, excluded, free, rgb, np, runs, head, color):
         axis = "orthogonal" if len(path) > 2 else "horizontal" if path[0][1] == path[1][1] else "vertical"
@@ -1155,7 +1278,10 @@ def _read_raster(source, observations=None, rectification=None):
             "fill_color": node["fill"],
             **({"shape": node["shape"]} if node["shape"] in ("ellipse", "diamond", "roundrect", "polygon") else {}),
             **({"vertices": node["vertices"]} if "vertices" in node else {}),
-        } for node in nodes]
+            **({"outline_fit": {"method": "closed-quadrilateral",
+                                "envelope_overlap": [round(value, 4) for value in outlines[i].sketch.overlap]}}
+               if i in outlines and outlines[i].sketch is not None else {}),
+        } for i, node in enumerate(nodes)]
     return {
         "title": "Reconstructed diagram", "background": _hex(corners, np),
         "nodes": nodes, "connections": _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np,

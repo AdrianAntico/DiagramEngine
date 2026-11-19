@@ -71,6 +71,48 @@ class RasterClosedFlowchart(TestCase):
                 self.assertFalse(proposal["connections"])
                 self.assertFalse(any(mark.get("hollow_head") for mark in observations["strokes"]))
 
+    def test_drawn_quadrilaterals_require_closed_boundaries_and_keep_attachments_unresolved(self):
+        from PIL import Image, ImageDraw
+
+        image = Image.new("RGB", (430, 275), "#f8fafc")
+        pen = ImageDraw.Draw(image)
+        pen.polygon(((43, 53), (163, 42), (170, 111), (48, 121)),
+                    fill="#e1eff6", outline=INK, width=3)
+        pen.polygon(((252, 48), (367, 56), (361, 132), (248, 123)),
+                    fill="#e1eff6", outline=INK, width=3)
+        pen.line((166, 84, 250, 84), fill=INK, width=3)
+        pen.polygon(((235, 76), (250, 84), (235, 91)), fill=INK)
+        # The gap connects the interior of this near-rectangle to the field.
+        pen.line(((38, 184), (142, 175), (151, 240), (45, 245), (39, 196)), fill=INK, width=3)
+        # A genuinely closed concave outline cannot pass the four-side fit.
+        pen.polygon(((245, 177), (365, 175), (365, 202), (295, 203), (295, 246), (245, 246)),
+                    outline=INK, width=3)
+        stream = BytesIO()
+        image.save(stream, format="PNG")
+        words = [{"text": "Reviewed", "x": 78, "y": 68, "w": 54, "h": 14, "line": 0},
+                 {"text": "Outside", "x": 45, "y": 45, "w": 10, "h": 4, "line": 1}]
+        with patch("diagramengine.raster_reconstruction._read_words", return_value=words):
+            observations, proposal = observe_image(stream.getvalue())
+        self.assertEqual(len(proposal["nodes"]), 2)
+        first, second = proposal["nodes"]
+        self.assertEqual(first["label"], "Reviewed")
+        self.assertEqual(second["shape"], "polygon")
+        self.assertEqual(first["fill"], "#e1eff6")
+        self.assertEqual(first["border_color"], INK)
+        self.assertFalse(proposal["connections"])
+        self.assertFalse(observations["strokes"])
+        self.assertIsNone(observations["text"][1]["region"])
+        vertices = first["vertices"]
+        self.assertEqual(len(vertices), 4)
+        self.assertLess(vertices[1][1], vertices[0][1])
+        self.assertLess(vertices[2][1], vertices[3][1])
+        for region in observations["regions"]:
+            self.assertEqual(region["outline_fit"]["method"], "closed-quadrilateral")
+            self.assertGreater(min(region["outline_fit"]["envelope_overlap"]), .89)
+        native = reconstruct(proposal)
+        self.assertEqual(native["nodes"][0]["NodeParams"]["vertices"], vertices)
+        self.assertFalse(native["nodes"][0]["ports"])
+
     def test_filled_profiles_keep_staggered_decisions_separate(self):
         from PIL import Image, ImageDraw
 
