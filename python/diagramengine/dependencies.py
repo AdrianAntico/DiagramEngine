@@ -22,3 +22,18 @@ def AnalyzeDependencies(document, edges, targets=None, *, prerequisite_end="sour
         "prerequisite_end": prerequisite_end,
         "structure": structure,
     }, node, timeout)
+
+
+def DependencyView(document, edges, targets, *, id: str | int, title: str | None = None,
+                   direction: str = "prerequisites", prerequisite_end: str = "source",
+                   node: str = "node", timeout: float = 60):
+    """Make an editable, evidence-scoped view of a supplied dependency graph."""
+    if not isinstance(edges, (list, tuple)) or not isinstance(targets, (list, tuple)):
+        _fail("Dependency view needs explicit edge and target identity sequences")
+    result = _kernel({
+        "operation": "dependencyView", "document": Open(document), "edges": list(edges),
+        "targets": list(targets), "id": id, "title": title, "direction": direction,
+        "prerequisite_end": prerequisite_end,
+    }, node, timeout)
+    result["document"] = Open(result["document"])
+    return result

@@ -40,6 +40,8 @@ MCP uses `diagram_render_preview`, `diagram_fit_labels`, and `diagram_arrange_fo
 
 Use `ImportPythonSource()` or `diagram_import_python_source` to create a native graph from statically declared Python imports. The CLI command is `import-python-source SOURCE_ROOT OUTPUT`. Preserve unlinked declarations alongside the graph and review their evidence before describing runtime behavior. [Static source scope](DEPENDENCIES.md#from-a-python-source-tree-to-an-editable-dependency-diagram)
 
+When the whole graph obscures the question, use `DependencyView()` or `diagram_dependency_view` to select the prerequisites or consumers of an exact module. The result retains its original links and required group frames. Render the whole source and focused view separately and keep both native files. [Scope and examples](DEPENDENCIES.md#derive-an-editable-view-around-a-module)
+
 Use `ReconstructRaster(path, mode="faithful")` or `diagram_reconstruct_raster` to turn a supported local raster into native shapes and return the observed evidence separately. The CLI `reconstruct-raster INPUT OUTPUT --mode redesign` saves the native diagram and returns the source observations on standard output. A headless stroke can remain an observation without creating a connection. [Raster scope](IMAGE-RECONSTRUCTION.md)
 
 Use `ReviewRoutes()` or `diagram_review_routes` for native connector geometry and estimated caption conflicts. `SeparateCaptions()` and `diagram_separate_captions` propose explicit connector-caption offsets without replacing their routes. Both operations are available directly in R and Python and through the CLI. Review the rendered result after applying a proposal. [Route review scope](GRAPH-AUTHORING.md#review-and-refine-from-r-or-python)

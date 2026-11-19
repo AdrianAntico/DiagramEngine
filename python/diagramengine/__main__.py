@@ -2,7 +2,7 @@
 import argparse,json,sys
 from pathlib import Path
 from . import (Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPreview,FitLabels,
-               ImportPythonSource,ReconstructRaster,ReviewRoutes,SeparateCaptions)
+               ImportPythonSource,ReconstructRaster,ReviewRoutes,SeparateCaptions,DependencyView)
 from .agent import workspace_path
 
 def main():
@@ -38,6 +38,13 @@ def main():
     raster=commands.add_parser('reconstruct-raster',help='Save a native diagram from a prepared local raster')
     raster.add_argument('input');raster.add_argument('output')
     raster.add_argument('--mode',choices=['faithful','redesign'],default='faithful')
+    view=commands.add_parser('dependency-view',help='Save an editable scope derived from declared dependency links')
+    view.add_argument('input');view.add_argument('output');view.add_argument('--id',required=True)
+    view.add_argument('--edges',required=True,type=json.loads,help='JSON array of declared edge identities')
+    view.add_argument('--targets',required=True,type=json.loads,help='JSON array of chosen target identities')
+    view.add_argument('--direction',choices=['prerequisites','dependents','both'],default='prerequisites')
+    view.add_argument('--prerequisite-end',choices=['source','target'],default='source')
+    view.add_argument('--title')
     args=p.parse_args()
     try:
         if args.command=='mcp':
@@ -69,6 +76,11 @@ def main():
                 result=ReviewRoutes(d)
             elif args.command=='separate-captions':
                 result=SeparateCaptions(d,args.ids)
+                Export(result.pop('document'),workspace_path(args.workspace,args.output),'json')
+                result['output']=args.output
+            elif args.command=='dependency-view':
+                result=DependencyView(d,args.edges,args.targets,id=args.id,title=args.title,direction=args.direction,
+                                      prerequisite_end=args.prerequisite_end)
                 Export(result.pop('document'),workspace_path(args.workspace,args.output),'json')
                 result['output']=args.output
             elif args.command=='arrange':
