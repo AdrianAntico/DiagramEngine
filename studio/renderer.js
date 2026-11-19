@@ -4,6 +4,7 @@ import {StreamLanguage, defaultHighlightStyle, HighlightStyle, syntaxHighlightin
 import {python} from "@codemirror/lang-python";
 import {r} from "@codemirror/legacy-modes/mode/r";
 import {bindSourceReview} from "./source-review.js";
+import {bindDesignReview} from "./design-review.js";
 import {bindWorkspace} from "./workspace-layout.js";
 import {bindCommands} from "./commands.js";
 import {editingContext, proposeEdits, previewExactRequest, verifyPreviewIntent} from "./operator-assist.mjs";
@@ -216,6 +217,15 @@ document.querySelector(".tabs").addEventListener("keydown", event => {
 });
 let projectActionPending = false;
 const sourceReview = bindSourceReview({nativeJSON, receive, status, diagnostic});
+const designReview = bindDesignReview({mount, receive, status, diagnostic, prepare: async () => {
+  await flushSource();
+  await flushVisual();
+  await flushContext();
+  return token;
+}});
+byId("visual-design").onclick = () => {
+  if (!projectActionPending && !historyPending && !document.querySelector("dialog[open]")) designReview();
+};
 async function projectAction(name, recentPath) {
   if (!["new", "newSample", "open", "close", "save", "saveAs", "export", "build", "review-build", "openRecent", "importDiagram"].includes(name)) return;
   if (projectActionPending || document.querySelector("dialog[open]")) return;

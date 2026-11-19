@@ -94,6 +94,48 @@ export const operatorProposal = payload => operatorTool("diagramengine.operator_
 export const operatorCheckIntent = payload => operatorTool("diagramengine.operator_intent", payload);
 export const operatorSelectStrategy = payload => operatorTool("diagramengine.operator_intent", payload, ["--select-strategy"]);
 
+const designDriver = String.raw`import json
+import sys
+from diagramengine import (
+    DesignParams, DesignSpacingParams, EdgeStyleParams, NodeStyleParams,
+    Restyle, Save, ThemeParams, TypographyParams,
+)
+
+with open(sys.argv[2], encoding="utf-8") as request_file:
+    request = json.load(request_file)
+constructors = {
+    "theme": ThemeParams, "node_style": NodeStyleParams, "group_style": NodeStyleParams,
+    "note_style": NodeStyleParams, "technical_style": NodeStyleParams, "edge_style": EdgeStyleParams,
+    "typography": TypographyParams, "spacing": DesignSpacingParams,
+}
+design = DesignParams(**{key: constructors[key](**value) for key, value in request["design"].items()})
+styled = Restyle(sys.argv[1], design,
+                 preserve_nodes=request["nodes"], preserve_edges=request["edges"])
+Save(styled, sys.argv[3])
+`;
+
+export async function restyleDiagram(document, request) {
+  const work = await mkdtemp(join(tmpdir(), "diagramengine-design-"));
+  try {
+    const source = join(work, "diagram.json"), settings = join(work, "design.json");
+    const output = join(work, "styled.json");
+    await writeFile(source, stringifyData(document), {flag: "wx"});
+    await writeFile(settings, stringifyData(request), {flag: "wx"});
+    try {
+      await runInterpreter("python", ["-c", designDriver, source, settings, output],
+        {cwd: work, timeout: 60000, maxBuffer: 1048576, windowsHide: true});
+    } catch (error) {
+      throw Error(error.code === "ENOENT"
+        ? "Visual design needs a Python environment with DiagramEngine installed. Set DIAGRAMENGINE_PYTHON to its interpreter."
+        : (error.stderr || error.message).slice(-2400));
+    }
+    const bytes = await readBoundedFile(output, 64 * 1024 * 1024, "Design proposal");
+    return parseData(new TextDecoder("utf-8", {fatal: true}).decode(bytes));
+  } finally {
+    await rm(work, {recursive: true, force: true});
+  }
+}
+
 export async function reconstructionPreview({provider, reference, proposal, model, frame, frameSize}) {
   const work = await mkdtemp(join(tmpdir(), "diagramengine-reconstruct-"));
   try {

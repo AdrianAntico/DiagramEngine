@@ -4,6 +4,7 @@ const on = name => callback => ipcRenderer.on("studio:" + name, (_event, value) 
 contextBridge.exposeInMainWorld("studio", {
   projectHistory: invoke("projectHistory"), onHistory: on("history"),
   appearance: invoke("appearance"),
+  previewDesign: invoke("previewDesign"), designReview: invoke("designReview"),
   references: invoke("references"), referenceContext: invoke("referenceContext"), removeReference: invoke("removeReference"),
   handoff: invoke("handoff"), adopt: invoke("adopt"),
   reconstructionModels: invoke("reconstructionModels"), reconstructionPreview: invoke("reconstructionPreview"),

@@ -8,7 +8,7 @@ Diagram Studio is the Windows editor for DiagramEngine diagrams. Build with shap
 
 Use **Night mode** in the top bar, or find it through **Commands**. It darkens workspace controls, the code editor, inspector and dialogs, and requests matching native application appearance from Electron. The choice is remembered on this computer; a first launch uses the operating system's color preference. The setting is applied before page styles load.
 
-This is an editing-interface preference. It does not change diagram colors, source, project revisions or exports. Use the diagram's existing ThemeParams controls when you want to restyle the artwork itself. Older builds kept this switch under File as Dark appearance.
+Night mode is an editing-interface preference. To restyle the diagram itself, use **Visual design** or edit its ThemeParams. Older builds kept the Night mode switch under File as Dark appearance.
 
 ## Open, edit, and save
 
@@ -19,6 +19,14 @@ This is an editing-interface preference. It does not change diagram colors, sour
 5. Use **Export diagram** for native JSON, SVG, R, Python, Mermaid, Graphviz, draw.io, or editable PowerPoint. SVG publishes the visible layers without embedding the native document. The latter writes the deck and companion JSON files together and needs Python with DiagramEngine's slides dependencies.
 
 The visual editor, save/reopen, and source generation work without R, Python, or Shiny installed. Running handwritten source needs the corresponding installed DiagramEngine package. **Build diagram** explicitly executes trusted source with your operating-system permissions. Studio can generate source from the current diagram and replay compatible visual overrides after a rebuild. Conflicts leave your prior diagram intact.
+
+### Apply a visual design
+
+Choose **Visual design** beside the project history controls or find it in **Commands**. Pick a profile, optionally tune the body size and heading scale, then choose **Preview design**. The side-by-side comparison uses two native readers. Use **Keep current colors and effects** for a typography-only pass, or **Use profile spacing for future layouts** to stage the preset's spacing. Spacing takes effect when you explicitly arrange the diagram. Caption and note sizes follow the native typographic scale.
+
+Select objects before opening the dialog to preserve their existing style records. Studio also protects records in locked or hidden layers. Protected objects may inherit colors from a changed diagram theme. Hidden layers stay out of the comparison. **Apply design** keeps the geometry, ports, relationships, and supplied data, and adds one undoable project edit. Choose **Fit labels** on the canvas if an enlarged technical label needs more room before export. Choose **Save project** to persist the design.
+
+The visual comparison displays up to 350 visible nodes, 700 visible connections and 4 MiB of native JSON per view. Larger diagrams show a summary and can still be restyled within the normal Studio project limits. The design uses the installed DiagramEngine Python package. R and Python users can apply the same native style records through [DesignParams and Restyle](../docs/DESIGN-SYSTEMS.md).
 
 ### Review a source build
 
