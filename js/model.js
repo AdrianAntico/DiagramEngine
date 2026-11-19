@@ -1475,7 +1475,7 @@ function rectangularPolygonLabel(n,font){
 
  const points=g.vertices.map(([x,y])=>[x*g.width,y*g.height]);
  const sides=points.map((a,i)=>[a,points[(i+1)%4]]);
- const x=g.width/2,y=g.height/2,inset=Math.max(2,s.border_width/2+1);
+ const x=g.width/2,y=g.height/2,inset=s.border_width/2+1;
  const crossings=sides.filter(([[,a],[,b]])=>(a<y)!==(b<y))
   .map(([[ax,ay],[bx,by]])=>ax+(bx-ax)*(y-ay)/(by-ay));
  const width=2*Math.min(x-Math.min(...crossings),Math.max(...crossings)-x)-2*inset;
@@ -1485,15 +1485,17 @@ function rectangularPolygonLabel(n,font){
   width:estimatedCompartmentWidth(text,size,s.font_weight),fontBoundingBoxAscent:.8*size,fontBoundingBoxDescent:.2*size,
  };
  const fits=(line,base)=>{
+  if(!line)return true;
   const metrics=measure(line);
   const left=x-Math.max(metrics.width/2,(metrics.actualBoundingBoxLeft??0)+metrics.width/2);
   const right=x+Math.max(metrics.width/2,(metrics.actualBoundingBoxRight??metrics.width)-metrics.width/2);
-  const top=base-metrics.fontBoundingBoxAscent,bottom=base+metrics.fontBoundingBoxDescent;
+  const top=base-(metrics.actualBoundingBoxAscent??metrics.fontBoundingBoxAscent);
+  const bottom=base+(metrics.actualBoundingBoxDescent??metrics.fontBoundingBoxDescent);
   return [[left,top],[left,bottom],[right,top],[right,bottom]].every(([px,py])=>
    sides.every(([[ax,ay],[bx,by]])=>orientation*((bx-ax)*(py-ay)-(by-ay)*(px-ax))>=
     Math.hypot(bx-ax,by-ay)*inset));
  };
- for(const candidate of [width,width*.9,width*.8]){
+ for(const candidate of [g.width-2*inset,width,width*.9,width*.8]){
   if(candidate<=nodeLabelWidth(g))break;
   const lines=wrapMeasured(n.label,candidate,text=>measure(text).width);
   const start=y-(lines.length-1)*size*.7+size*.35;
