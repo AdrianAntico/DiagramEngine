@@ -221,3 +221,39 @@ export function analyzeDependencies(document, edgeIds, targets, prerequisiteEnd,
   ...(structure?{structure:structuralDetails(graph,ids,edges,incoming,outgoing)}:{}),
  };
 }
+
+export function dependencyView(document, edgeIds, targets, id, title, direction, prerequisiteEnd) {
+ if (!['prerequisites','dependents','both'].includes(direction))
+  fail('Dependency view direction must be prerequisites, dependents or both');
+ if (!Array.isArray(targets) || !targets.length) fail('Choose explicit dependency view targets');
+ if (typeof id !== 'string' && typeof id !== 'number') fail('Choose a distinct view identity');
+ if (key(id) === key(document?.id)) fail('Choose a distinct view identity');
+ const analysis = analyzeDependencies(document, edgeIds, targets, prerequisiteEnd);
+ const roots = analysis.targets.map(key);
+ const relevant = new Set(roots);
+ if (direction !== 'dependents') for (const node of analysis.required) relevant.add(key(node));
+ if (direction !== 'prerequisites') for (const path of analysis.impact_paths) relevant.add(key(path.node));
+ const selected = new Set(analysis.declared_edges.map(key));
+ const edges = document.edges.filter(edge => selected.has(key(edge.id)) &&
+  relevant.has(key(edge.source)) && relevant.has(key(edge.target)));
+ // Keep authored frames needed to interpret retained relative coordinates.
+ const index = new Map(document.nodes.map(node => [key(node.id), node]));
+ const included = new Set(relevant);
+ for (const identity of relevant) {
+  let parent = index.get(identity).NodeParams.parent;
+  while (parent !== null && !included.has(key(parent))) {
+   included.add(key(parent));
+   parent = index.get(key(parent)).NodeParams.parent;
+  }
+ }
+ const nodes = document.nodes.filter(node => included.has(key(node.id)));
+ return {
+  document: validate({...document, id, title: title ?? document.title, nodes, edges}),
+  scope: {
+   source_id: document.id, direction, prerequisite_end: prerequisiteEnd, targets: analysis.targets,
+   nodes: nodes.filter(node => relevant.has(key(node.id))).map(node => node.id),
+   containing_groups: nodes.filter(node => !relevant.has(key(node.id))).map(node => node.id),
+   edges: edges.map(edge => edge.id)
+  }
+ };
+}

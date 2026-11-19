@@ -149,6 +149,15 @@ def server(workspace):
                            prerequisite_end=prerequisite_end, structure=structure)
 
     @m.tool(structured_output=True)
+    def diagram_dependency_view(document: dict, edges: list[str|StrictInt], targets: list[str|StrictInt],
+                                id: str|StrictInt, title: str|None=None,
+                                direction: Literal['prerequisites','dependents','both']='prerequisites',
+                                prerequisite_end: Literal['source','target']='source')->dict[str,Any]:
+        """Create a detached editable native view of selected targets and declared relationships, with an exact scope receipt."""
+        return native_call(de.DependencyView,document,edges,targets,id=id,title=title,
+                           direction=direction,prerequisite_end=prerequisite_end)
+
+    @m.tool(structured_output=True)
     def diagram_compare_revisions(before: dict, after: dict)->dict[str,Any]:
         """Compare detached native revisions by typed identity, including exact field changes and record order."""
         return {'changes': native_call(de.CompareRevisions, before, after)}

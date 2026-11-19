@@ -59,3 +59,18 @@ Each local arrow points from the importing file to the declared module. Multiple
 `from package import member` connects to the selected file for `package`, when present. A selected `package.member` file appears as a candidate in evidence, since the member could also be an attribute. Relative imports resolve within the supplied root. Imports with no selected module, compiler directives and same-file declarations remain in the node's `unlinked_imports`. Dynamic imports, module search paths, runtime registration, call graphs and data flow are outside this model. A declaration in a conditional or function still describes source text and its scope. It does not establish invocation or reachability.
 
 The Python adapter reads up to 512 files, 1 MB per file, 24 MB in total and 8,000 literal import names. Automatic discovery visits at most 2,048 directories. Invalid syntax, duplicate module definitions and oversized inputs refuse before returning a diagram. It uses no package import, code execution or environment inspection. Native Save/Open, editing, publication, dependency analysis and revision review work from the resulting document in both R and Python.
+
+## Derive an editable view around a module
+
+`DependencyView(document, edges, targets, id=..., direction="prerequisites", prerequisite_end="source")` makes a detached native document with a distinct identity and a scope receipt. Use `prerequisite_end="target"` for Python imports. Select `dependents` to see consumers, or `both` to include prerequisite and dependent closures.
+
+The view keeps every selected link between retained dependency nodes in source order. It includes their ancestor groups so relative geometry remains valid. A group pulled in as context does not pull in other siblings or their links. Selected edge identities, authored ports, positions, data, and metadata are preserved. The scope distinguishes dependency nodes from context groups. Call Arrange explicitly when a focused view needs a different layout. Save it alongside the complete source diagram using its separate identity.
+
+```python
+focus = DependencyView(source, edges, ["py-module:package:validators.py"],
+                       id="validator-prerequisites", prerequisite_end="target")
+focused = Arrange(focus["document"])
+Save(focused, "validator-prerequisites.json")
+```
+
+R supports the same selection. MCP exposes `diagram_dependency_view`. The CLI requires explicit JSON arrays for `--edges` and `--targets`.
