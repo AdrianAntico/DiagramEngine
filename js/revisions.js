@@ -53,6 +53,25 @@ class RevisionConflict extends Error {
   }
 }
 
+function replayMetadata(operation, incoming, label) {
+  const {before, after} = operation;
+  const absent = Symbol("absent metadata key");
+  const value = (values, name) => own(values, name) ? values[name] : absent;
+  const entries = [];
+  // Keep the saved override whole. Independent keys can still be replayed safely.
+  for (const name of new Set([...Object.keys(incoming), ...Object.keys(after)])) {
+    const original = value(before, name), reviewed = value(after, name), current = value(incoming, name);
+    const changed = !equal(original, reviewed);
+    if (changed && !equal(original, current) && !equal(reviewed, current)) {
+      throw new RevisionConflict("Visual override conflicts with source at " + label +
+        " metadata key " + JSON.stringify(name), operation, incoming);
+    }
+    const merged = changed ? reviewed : current;
+    if (merged !== absent) entries.push([name, merged]);
+  }
+  return Object.fromEntries(entries);
+}
+
 function reconcileOrder(before, canvas, source) {
   if (canvas.length !== before.length || source.length !== before.length) return null;
   const rank = new Map(before.map((id, i) => [key(id), i]));
@@ -136,9 +155,16 @@ function applyDraft(base, operations, rebuilding) {
     if (!object(target) || !own(target, field))
       throw new RevisionConflict("Missing visual override field " + label, op, null, false);
     if (rebuilding && equal(target[field], op.after)) continue;
-    if (!equal(target[field], op.before))
-      throw new RevisionConflict("Visual override conflicts with source at " + label + "." + op.path.join("."), op, target[field]);
-    target[field] = structuredClone(op.after);
+    if (equal(target[field], op.before)) {
+      target[field] = structuredClone(op.after);
+      continue;
+    }
+    if (rebuilding && op.path.length === 1 && field === "metadata" &&
+        object(op.before) && object(op.after) && object(target[field])) {
+      target[field] = structuredClone(replayMetadata(op, target[field], label));
+      continue;
+    }
+    throw new RevisionConflict("Visual override conflicts with source at " + label + "." + op.path.join("."), op, target[field]);
   }
   for (const kind of ["nodes", "edges"]) result[kind] = [...records[kind].values()];
   return result;

@@ -14,6 +14,7 @@ from diagramengine import Code, CompareRevisions, Diagram, Node, NodeParams, Nod
 
 BASE_SOURCE = "71ff4c364f2b14d5c9763f18fbfb285e4e4d3593"
 INCOMING_SOURCE = "0f054f38c635829e17dd9fef7f2e7554b72fd787"
+FOLLOWUP_SOURCE = "8d0442966e54602e4c4b4efc5ff08887d952f398"
 KERNEL = "module:js:kernel.js"
 NATIVE_IMPORT = "import:js:kernel.js:js:slide-layout.js"
 PRECISION = {"zero": -0.0, "sample": math.nextafter(1.0, 2.0), "references": [1, "1"]}
@@ -61,14 +62,76 @@ def check_typed_id_removal():
     assert type(parsed["document"]["nodes"][0]["id"]) is int
 
 
+def verify_source_annotations(repo, output, build):
+    """Carry a review across two actual changes to the production dependency graph."""
+    output.mkdir()
+    commits = BASE_SOURCE, INCOMING_SOURCE, FOLLOWUP_SOURCE
+    sources = [build(repo, commit) for commit in commits]
+    counts = [(len(doc["nodes"]), len(doc["edges"])) for doc in sources]
+    assert counts == [(41, 84), (41, 85), (54, 117)]
+    assert len({get_record(doc, "nodes", KERNEL)["metadata"]["git_blob"] for doc in sources}) == len(commits)
+    review = {"scope": "Review the native operation boundary", "base_commit": commits[0]}
+    agreed = Update(sources[0], metadata=sources[0]["metadata"] | {"architecture_review": review})
+    kernel = get_record(agreed, "nodes", KERNEL)
+    agreed = Update(agreed, KERNEL, metadata=kernel["metadata"] | {"verified_values": PRECISION})
+    receipts = []
+    for step, (base, incoming) in enumerate(zip(sources, sources[1:]), 1):
+        paths = {}
+        for name, value in (("base", base), ("reviewed", agreed), ("incoming", incoming)):
+            paths[name] = output / f"refresh-{step}-{name}.diagram.json"
+            Save(value, paths[name])
+        originals = {name: sha256(path.read_bytes()).hexdigest() for name, path in paths.items()}
+        reply = ReconcileRevisions(paths["base"], paths["reviewed"], paths["incoming"])
+        assert reply["status"] == "ready", reply["conflict"]
+        actual = reply["document"]
+        expected = Update(incoming, metadata=incoming["metadata"] | {"architecture_review": review})
+        source_kernel = get_record(incoming, "nodes", KERNEL)
+        expected = Update(expected, KERNEL, metadata=source_kernel["metadata"] | {"verified_values": PRECISION})
+        assert CompareRevisions(actual, expected) == []
+        assert actual["edges"] == incoming["edges"]
+        assert {name: sha256(path.read_bytes()).hexdigest() for name, path in paths.items()} == originals
+        saved = output / f"refresh-{step}-accepted.diagram.json"
+        Save(actual, saved)
+        agreed = Open(saved)
+        precision = get_record(agreed, "nodes", KERNEL)["metadata"]["verified_values"]
+        assert math.copysign(1.0, precision["zero"]) == -1.0
+        assert precision["sample"].hex() == PRECISION["sample"].hex()
+        assert type(precision["references"][0]) is int and precision["references"][1] == "1"
+        receipts.append({
+            "source_commit": incoming["metadata"]["source_commit"],
+            "source_tree": incoming["metadata"]["source_tree"],
+            "nodes": len(agreed["nodes"]), "links": len(agreed["edges"]),
+            "input_sha256": originals,
+            "accepted_sha256": sha256(saved.read_bytes()).hexdigest(),
+            "review_changes_preserved": len(reply["changes"]),
+        })
+    latest = sources[-1]
+    competing = Update(latest, metadata=latest["metadata"] | {"architecture_review": {"scope": "Competing review"}})
+    refused = ReconcileRevisions(sources[-2], Open(output / "refresh-1-accepted.diagram.json"), competing)
+    assert refused["status"] == "conflict" and refused["document"] is None and refused["changes"] == []
+    assert 'metadata key "architecture_review"' in refused["conflict"]["message"]
+    rebuilt = {}
+    exec(Code(agreed), rebuilt)
+    assert CompareRevisions(agreed, rebuilt["diagram"]) == []
+    summary = json.dumps({"source_versions": commits, "refreshes": receipts, "refusal": refused["conflict"]},
+                         indent=2) + "\n"
+    (output / "results.json").write_text(summary, encoding="utf-8")
+    print(summary, end="")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("evidence", type=Path, help="New output directory outside the source checkout")
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1],
-                        help="DiagramEngine checkout containing both pinned commits")
+                        help="DiagramEngine checkout containing the pinned source commits")
+    parser.add_argument("--source-annotations", action="store_true",
+                        help="Replay review metadata across three production source revisions")
     args = parser.parse_args()
     builder = Path(__file__).resolve().parents[1] / "examples" / "production-module-dependencies.py"
     build = runpy.run_path(str(builder))["build_dependency_diagram"]
+    if args.source_annotations:
+        verify_source_annotations(args.repo, args.evidence, build)
+        return
 
     base = build(args.repo, BASE_SOURCE)
     incoming = build(args.repo, INCOMING_SOURCE)
