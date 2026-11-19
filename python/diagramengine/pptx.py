@@ -1,4 +1,5 @@
 """Native editable DrawingML export; no Office installation or Python dependency."""
+from functools import lru_cache
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 import json, math, base64, re
@@ -104,6 +105,11 @@ def _text(label,size,font,color,bold=False,group=False,opacity=1,highlight=None,
     backing='' if highlight is None else '<a:highlight>'+_color(highlight,opacity)+'</a:highlight>'
     runs=''.join('<a:p><a:pPr algn="'+('l' if group else 'ctr')+'"/><a:r><a:rPr lang="en-US" sz="'+str(round(size*75))+'" b="'+str(int(bold))+'">'+_fill(color,opacity)+backing+'<a:latin typeface='+quoteattr(_font(font))+'/><a:ea typeface='+quoteattr(_font(font))+'/><a:cs typeface='+quoteattr(_font(font))+'/></a:rPr><a:t xml:space="preserve">'+escape(line)+'</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>' for line in label.split('\n'))
     return '<p:txBody><a:bodyPr'+(f' rot="{round(angle*60000)}"' if angle else '')+' wrap="square" lIns="76200" rIns="76200" tIns="38100" bIns="38100" anchor="'+('t' if group else 'ctr')+'"><a:normAutofit/></a:bodyPr><a:lstStyle/>'+runs+'</p:txBody>'
+@lru_cache(maxsize=1)
+def _stencil_vertices():
+    return json.loads(Path(__file__).with_name("assets").joinpath("pptx/stencils.json").read_text(encoding="utf-8"))
+
+
 def _polygon_site(vertices, side, offset=.5):
     horizontal = side in ('left','right')
     low = side in ('left','top')
@@ -262,9 +268,11 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
     preset=_SCHEMA['visualThemes'].get(t['mode'],{})
     theme={'accent':t['accent'] or preset.get('accent') or ('#67d9dc' if ink else '#087f8c'),'background':t['background'] or preset.get('background') or ('#10212c' if ink else '#f4f7fb'),'foreground':t['foreground'] or preset.get('foreground') or ('#e8f1f7' if ink else '#203448'),'node':t.get('node_background') or preset.get('node') or ('#193441' if ink else '#ffffff'),'font':t['font_family']}
     nodes={_key(n['id']):n for n in d['nodes']};world={}
-    # Keep the four default midpoint sites and append custom sites in port order.
+    stencils = _stencil_vertices()
+    custom_shapes = {"rectangle", "polygon", *stencils}
+    # Keep the four cardinals and append fractional sites in declared port order.
     custom_ports = {key:[p for p in n['ports'] if p['offset']!=.5] for key,n in nodes.items()
-                    if n['NodeParams']['shape'] in ('rectangle','polygon') and n['ports']}
+                    if n['NodeParams']['shape'] in custom_shapes and n['ports']}
     def position(n):
         k=_key(n['id'])
         if k not in world:
@@ -282,8 +290,10 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         adjust='<a:avLst><a:gd name="adj" fmla="val '+str(round(min(.5,s['radius']/min(g['width'],g['height']))*100000))+'"/></a:avLst>' if g['shape']=='roundrect' else '<a:avLst/>'
         ports = custom_ports.get(_key(n['id']),())
         geometry=_polygon_geometry(g['vertices'],ports=ports) if g['shape']=='polygon' else _polygon_geometry([],g) if g['shape']=='sector' else _polygon_geometry([],path=g['path']) if g['shape']=='path' else '<a:prstGeom prst="'+geom+'">'+adjust+'</a:prstGeom>'
-        if g['shape']=='rectangle' and ports:
-            geometry = _polygon_geometry([(0,0),(1,0),(1,1),(0,1)],ports=ports)
+        if ports and g['shape'] in stencils:
+            geometry = _polygon_geometry(stencils[g['shape']], ports=ports)
+        elif ports and g['shape']=='rectangle':
+            geometry = _polygon_geometry([(0,0),(1,0),(1,1),(0,1)], ports=ports)
         border='<a:ln><a:noFill/></a:ln>' if s['border_width']==0 else '<a:ln w="'+_emu(s['border_width'])+'">'+_stroke(s['border_color'] or theme['accent'],s['stroke_end'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['border_style']]+'"/></a:ln>'
         props=_xfrm(x,y,g['width'],g['height'])+geometry+_node_fill(s,theme['node'])+border
         props+=_effects(s,s['shadow'])
@@ -334,15 +344,17 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
                 side=('right' if dx>0 else 'left') if horizontal>=vertical else ('bottom' if dy>0 else 'top')
         if p is not None:
             port=next(v for v in n['ports'] if v['id']==p);side=port['side'];offset=port['offset']
-        # The flowchart presets use fixed attachment sites. Keep the authored
-        # fractional port in the native companion and use the actual Office site.
-        if g['shape'] in ('path','sector','terminator','input-output','subprocess','internal-storage','preparation','off-page','cloud','manual-input','manual-operation'):
+        ports = custom_ports.get(_key(n['id']), ())
+        stencil = stencils.get(g['shape']) if ports else None
+        # A preserved preset offers only its fixed sites.
+        if stencil is None and g['shape'] in ('path','sector','terminator','input-output','subprocess','internal-storage','preparation','off-page','cloud','manual-input','manual-operation'):
             offset=.5
         dx,dy,idx={'top':(g['width']*offset,0,0),'right':(g['width'],g['height']*offset,3),'bottom':(g['width']*offset,g['height'],2),'left':(0,g['height']*offset,1)}[side]
         if g['shape'] in ('sector','path'):
             site=idx
-        elif g['shape']=='polygon':
-            u,v=_polygon_site(g['vertices'],side,offset);dx=u*g['width'];dy=v*g['height'];site=idx
+        elif g['shape']=='polygon' or stencil is not None:
+            vertices = g['vertices'] if stencil is None else stencil
+            u,v=_polygon_site(vertices,side,offset);dx=u*g['width'];dy=v*g['height'];site=idx
         elif g['shape']=='input-output':
             site={'top':1,'left':2,'bottom':4,'right':5}[side]
             dx={'top':.5,'left':.1,'bottom':.5,'right':.9}[side]*g['width']
@@ -354,8 +366,8 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
             site=idx
             if g['shape']=='manual-input' and side=='top':dy=.1*g['height']
             if g['shape']=='manual-operation':dx={'top':.5,'left':.1,'bottom':.5,'right':.9}[side]*g['width']
-        if g['shape'] in ('rectangle','polygon') and p is not None and offset!=.5:
-            site = 4 + custom_ports[_key(n['id'])].index(port)
+        if ports and p is not None and offset!=.5:
+            site = 4 + ports.index(port)
         return x+dx,y+dy,idx,site
     def manual_preset(e):
         params=e['EdgeParams']
@@ -587,7 +599,7 @@ def export_pptx(d,path):
     rootnv=_nv('grpSp',1,'')+'<p:grpSpPr/>'
     parts['ppt/slides/slide1.xml']=HEADER+f'<p:sld xmlns:a="{A}" xmlns:r="{R}" xmlns:p="{P}"><p:cSld name='+quoteattr(d['title'])+'><p:bg><p:bgPr>'+_fill(theme['background'])+'<a:effectLst/></p:bgPr></p:bg><p:spTree>'+rootnv+body+'</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>'
     parts['ppt/presentation.xml']=HEADER+f'<p:presentation xmlns:a="{A}" xmlns:r="{R}" xmlns:p="{P}"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst><p:sldSz cx="'+_emu(w)+'" cy="'+_emu(h)+'" type="custom"/><p:notesSz cx="6858000" cy="9144000"/><p:custDataLst><p:custData r:id="rId3"/></p:custDataLst></p:presentation>'
-    payload={'document':d,'objects':mapping,'units':'diagram pixels at 96dpi; 9525 EMU/pixel','limitations':'PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; waypoints in representable orthogonal routes use editable presets; other pins stay in the companion; non-rectangle port offsets may use native midpoint sites'}
+    payload={'document':d,'objects':mapping,'units':'diagram pixels at 96dpi; 9525 EMU/pixel','limitations':'PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; waypoints in representable orthogonal routes use editable presets; other pins stay in the companion; unsupported shape port offsets may use native midpoint sites'}
     parts['customXml/item1.xml']=HEADER+'<diagramengine xmlns="https://diagramengine.local/pptx/v1">'+escape(_json(payload))+'</diagramengine>'
     overrides=['/ppt/presentation.xml','/ppt/slideMasters/slideMaster1.xml','/ppt/slideLayouts/slideLayout1.xml','/ppt/slides/slide1.xml','/ppt/theme/theme1.xml']
     types=['presentation','slideMaster','slideLayout','slide','theme'];content=['application/vnd.openxmlformats-officedocument.presentationml.'+v+'+xml' for v in types];content[0]='application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml';content[-1]='application/vnd.openxmlformats-officedocument.theme+xml'

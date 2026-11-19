@@ -17,7 +17,7 @@ Derived views retain source themes and explicit relationship identities. Their s
 | manual x/y/width/height | 9,525 EMU per diagram pixel (96 dpi), with a 30-pixel canvas margin around nodes and caption text boxes; no automatic relayout |
 | curve, straight, orthogonal | Editable native curved/bent/straight connectors, preserving declared direction and supported arrowhead kind (size mapped to native small/medium/large) |
 | authored orthogonal paths | Two to five alternating horizontal/vertical legs can export as one attached, editable elbow connector. The first and last legs must align with the ports and the endpoints must differ along both axes. Longer, diagonal, and other unrepresentable pinned paths keep their exact waypoints in the native companion. |
-| supplied ports | Rectangles and custom polygons expose authored off-center ports as native connection sites. Other shapes use their supported native sites. Port glyphs and labels remain in the original document. |
+| supplied ports | [Rectangles, polygons and five flowchart stencils](#flowchart-stencil-connection-sites) expose authored off-center ports as native connection sites. Other shapes use their supported native sites. Port glyphs and labels remain in the original document. |
 | node/edge identity | Stable typed names (`DE node n:1` versus `DE node s:1`) and a complete object-ID map, including edge-label text boxes |
 | inline PNG/JPEG | Editable pictures with the original raster bytes. Contain centers the full image with its aspect ratio. Cover centers an editable crop at the node bounds. Attached connectors use the full-sized backing shape in either mode. |
 | scientific/numeric metadata | Exact original canonical document embedded in `customXml/item1.xml` with the shape mapping |
@@ -26,7 +26,7 @@ Use [the Python example](../examples/powerpoint.py) or [the equivalent R example
 
 ## Fidelity and editing boundaries
 
-Every exported node, text box, group and connector remains individually editable. The exporter does not create SmartArt or a second graph model. Native endpoint references connect shapes across container boundaries. Actual Office opening/saving retained both nested groups and attached connectors. Default ports use native shape connection sites. Rectangle and polygon off-center sites move and resize with the editable shape. Polygon sites follow the outermost contour along the requested side at the authored offset. If that scan line misses the polygon, the site falls back to the corresponding box boundary, matching the browser. DrawingML positions are quantized to 1/100,000 of the shape dimensions. Other shape geometries may snap custom offsets to native midpoint sites during Office edits. Native connector routing can cross authored shapes; it is an approximation of browser routing, not collision avoidance. Edge labels are separate editable text boxes and do not automatically follow moved connectors.
+Every exported node, text box, group and connector remains individually editable. The exporter does not create SmartArt or a second graph model. Native endpoint references connect shapes across container boundaries. Actual Office opening/saving retained both nested groups and attached connectors. Default ports use native shape connection sites. Supported off-center sites move and resize with the editable shape. Polygon sites follow the outermost contour along the requested side at the authored offset. If that scan line misses the polygon, the site falls back to the corresponding box boundary, matching the browser. DrawingML positions are quantized to 1/100,000 of the shape dimensions. Other shape geometries may snap custom offsets to native midpoint sites during Office edits. Native connector routing can cross authored shapes; it is an approximation of browser routing, not collision avoidance. Edge labels are separate editable text boxes and do not automatically follow moved connectors.
 
 Multiline labels are plain editable text. HTML, mixed rich-text runs and automatic browser text wrapping are not imported. Office font availability, normal/bold mapping, corner radii, shadows and glyph metrics can differ. Existing diagram values, manual bounds and supplied metadata are not changed to accommodate those differences. Unsupported external/GIF/WebP images, invalid XML control text and canvases exceeding 56 inches refuse explicitly. Picture fitting uses the stored pixel dimensions. Orientation and pixel-aspect metadata, including camera EXIF rotation, are outside the verified fit contract.
 
@@ -38,6 +38,14 @@ The custom XML stores the **original source**, not a bidirectional PowerPoint sy
 
 [Current test, browser and performance evidence](qualification/POWERPOINT-PERFORMANCE.md). These checks establish native editability and bounded fidelity, not exact browser/Office pixel equivalence or lossless import of manual PowerPoint edits.
 
+
+## Flowchart stencil connection sites
+
+Input / output, preparation, off-page reference, manual input, and manual operation shapes export authored fractional ports as distinct native connection sites. The sites follow the polygon silhouette at the requested offset. Each shape uses editable DrawingML geometry and retains its text, fill and borders. A shape with midpoint ports uses its standard Office preset. Rectangles and user-defined polygons use the same site machinery.
+
+In the matched Preparation witness, two declared outputs shared one Office attachment with the previous exporter. The new R and Python decks rendered their connector strokes at the independently specified rows, 55 and 131 px. A native resize and text edit followed by SaveAs and reopen retained both attachments and the exact archived DiagramEngine payload.
+
+[Installed qualification and reproduction](qualification/NATIVE-STENCIL-PORTS.md)
 
 ## 4.0 caption regression
 

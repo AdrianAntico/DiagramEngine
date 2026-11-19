@@ -47,6 +47,13 @@
  list(box=c(x,y,width,height),crop=if(nzchar(attrs))paste0('<a:srcRect',attrs,'/>') else "")
 }
 
+.de_pptx_stencils <- local({
+ catalog <- NULL
+ function(){
+  if(is.null(catalog))catalog <<- jsonlite::fromJSON(system.file("pptx/stencils.json",package="DiagramEngine",mustWork=TRUE),simplifyVector=FALSE)
+  catalog
+ }
+})
 .de_polygon_site <- function(vertices,side,offset=.5){
  horizontal <- side %in% c('left','right'); low <- side %in% c('left','top')
  cross <- if(horizontal)1L else 2L; along <- 3L-cross
@@ -167,10 +174,12 @@
  }
  t <- d$ThemeParams;ink <- t$mode=='ink';preset <- .de_schema()$visualThemes[[t$mode]];theme <- list(accent=first(t$accent,first(preset$accent,if(ink)'#67d9dc' else '#087f8c')),background=first(t$background,first(preset$background,if(ink)'#10212c' else '#f4f7fb')),foreground=first(t$foreground,first(preset$foreground,if(ink)'#e8f1f7' else '#203448')),node=first(t$node_background,first(preset$node,if(ink)'#193441' else '#ffffff')),font=t$font_family)
  nodes <- new.env(hash=TRUE,parent=emptyenv());world <- new.env(hash=TRUE,parent=emptyenv());ids <- new.env(hash=TRUE,parent=emptyenv());media <- list();mapping <- list();counter <- length(d$nodes)+2L
+ stencils <- .de_pptx_stencils()
+ custom_shapes <- c("rectangle","polygon",names(stencils))
  custom_ports <- new.env(hash=TRUE,parent=emptyenv())
  for(i in seq_along(d$nodes)){
   n <- d$nodes[[i]];k <- .de_key(n$id);nodes[[k]] <- n;ids[[k]] <- i+1L
-  if(n$NodeParams$shape %in% c("rectangle","polygon")&&length(n$ports)){
+  if(n$NodeParams$shape %in% custom_shapes&&length(n$ports)){
    ports <- Filter(function(p)p$offset!=.5,n$ports)
    names(ports) <- vapply(ports,function(p)p$id,character(1))
    custom_ports[[k]] <- ports
@@ -191,7 +200,8 @@
   adjust <- if(g$shape=='roundrect')paste0('<a:avLst><a:gd name="adj" fmla="val ',sprintf('%.0f',round(min(.5,s$radius/min(g$width,g$height))*100000)),'"/></a:avLst>') else '<a:avLst/>'
   ports <- custom_ports[[.de_key(n$id)]]
   geometry <- if(g$shape=='polygon').de_polygon_geometry(g$vertices,ports=ports) else if(g$shape=='sector').de_polygon_geometry(list(),g) else if(g$shape=='path').de_polygon_geometry(list(),path=g$path) else paste0('<a:prstGeom prst="',geom,'">',adjust,'</a:prstGeom>')
-  if(g$shape=='rectangle'&&length(ports))geometry <- .de_polygon_geometry(list(c(0,0),c(1,0),c(1,1),c(0,1)),ports=ports)
+  if(length(ports)&&g$shape %in% names(stencils))geometry <- .de_polygon_geometry(stencils[[g$shape]],ports=ports)
+  else if(length(ports)&&g$shape=='rectangle')geometry <- .de_polygon_geometry(list(c(0,0),c(1,0),c(1,1),c(0,1)),ports=ports)
   border <- if(s$border_width==0)'<a:ln><a:noFill/></a:ln>' else paste0('<a:ln w="',emu(s$border_width),'">',stroke(first(s$border_color,theme$accent),s$stroke_end,s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$border_style]],'"/></a:ln>')
   props <- paste0(xfrm(x,y,g$width,g$height),geometry,node_fill(s,theme$node),border)
   props <- paste0(props,effects(s,s$shadow))
@@ -230,11 +240,14 @@
    if(max(horizontal,vertical)>0)side <- if(horizontal>=vertical){if(dx>0)'right' else 'left'}else{if(dy>0)'bottom' else 'top'}
   }
   if(!is.null(p)){port <- Filter(function(v)v$id==p,n$ports)[[1]];side <- port$side;offset <- port$offset}
-  if(g$shape %in% c('path','sector','terminator','input-output','subprocess','internal-storage','preparation','off-page','cloud','manual-input','manual-operation'))offset <- .5
+  ports <- custom_ports[[.de_key(n$id)]]
+  stencil <- if(length(ports))stencils[[g$shape]] else NULL
+  if(is.null(stencil)&&g$shape %in% c('path','sector','terminator','input-output','subprocess','internal-storage','preparation','off-page','cloud','manual-input','manual-operation'))offset <- .5
   delta <- switch(side,top=c(g$width*offset,0,0),right=c(g$width,g$height*offset,3),bottom=c(g$width*offset,g$height,2),left=c(0,g$height*offset,1))
   site <- delta[3]
-  if(g$shape=='polygon'){
-   delta[1:2] <- .de_polygon_site(g$vertices,side,offset)*c(g$width,g$height)
+  if(g$shape=='polygon'||!is.null(stencil)){
+   vertices <- if(is.null(stencil))g$vertices else stencil
+   delta[1:2] <- .de_polygon_site(vertices,side,offset)*c(g$width,g$height)
   }else if(g$shape=='input-output'){
    site <- c(top=1,left=2,bottom=4,right=5)[[side]]
    delta[1] <- c(top=.5,left=.1,bottom=.5,right=.9)[[side]]*g$width
@@ -244,7 +257,7 @@
    delta[2] <- c(top=1235/21600,left=.5,bottom=21577/21600,right=.5)[[side]]*g$height
   }else if(g$shape=='manual-input'&&side=='top')delta[2] <- .1*g$height
   else if(g$shape=='manual-operation')delta[1] <- c(top=.5,left=.1,bottom=.5,right=.9)[[side]]*g$width
-  if(g$shape %in% c("rectangle","polygon")&&!is.null(p)&&offset!=.5)site <- 3L+match(p,names(custom_ports[[.de_key(n$id)]]))
+  if(length(ports)&&!is.null(p)&&offset!=.5)site <- 3L+match(p,names(ports))
   c(xy+delta[1:2],delta[3],site)}
  manual_preset <- function(e){
   g <- e$EdgeParams
@@ -434,7 +447,7 @@
  body <- contents();header <- '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';a <- 'http://schemas.openxmlformats.org/drawingml/2006/main';p <- 'http://schemas.openxmlformats.org/presentationml/2006/main';r <- 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
  parts[['ppt/slides/slide1.xml']] <- paste0(header,'<p:sld xmlns:a="',a,'" xmlns:r="',r,'" xmlns:p="',p,'"><p:cSld name="',esc(d$title),'"><p:bg><p:bgPr>',fill(theme$background),'<a:effectLst/></p:bgPr></p:bg><p:spTree>',nv('grpSp',1,''),'<p:grpSpPr/>',body,'</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>')
  parts[['ppt/presentation.xml']] <- paste0(header,'<p:presentation xmlns:a="',a,'" xmlns:r="',r,'" xmlns:p="',p,'"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst><p:sldSz cx="',emu(w),'" cy="',emu(h),'" type="custom"/><p:notesSz cx="6858000" cy="9144000"/><p:custDataLst><p:custData r:id="rId3"/></p:custDataLst></p:presentation>')
- payload <- list(document=d,objects=mapping,units='diagram pixels at 96dpi; 9525 EMU/pixel',limitations='PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; waypoints in representable orthogonal routes use editable presets; other pins stay in the companion; non-rectangle port offsets may use native midpoint sites')
+ payload <- list(document=d,objects=mapping,units='diagram pixels at 96dpi; 9525 EMU/pixel',limitations='PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; waypoints in representable orthogonal routes use editable presets; other pins stay in the companion; unsupported shape port offsets may use native midpoint sites')
  parts[['customXml/item1.xml']] <- paste0(header,'<diagramengine xmlns="https://diagramengine.local/pptx/v1">',esc(.de_json(payload)),'</diagramengine>')
  overrides <- c('/ppt/presentation.xml','/ppt/slideMasters/slideMaster1.xml','/ppt/slideLayouts/slideLayout1.xml','/ppt/slides/slide1.xml','/ppt/theme/theme1.xml');types <- paste0('application/vnd.openxmlformats-officedocument.presentationml.',c('presentation','slideMaster','slideLayout','slide','theme'),'+xml');types[1] <- 'application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml';types[5] <- 'application/vnd.openxmlformats-officedocument.theme+xml'
  overrides <- c(overrides,'/customXml/itemProps1.xml');types <- c(types,'application/vnd.openxmlformats-officedocument.customXmlProperties+xml')
