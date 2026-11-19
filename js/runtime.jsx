@@ -66,34 +66,43 @@ function printPreview(diagram){
    picture.setAttribute('aria-label',page.title);
    return picture;
   });
-  const view=pictures[0].getAttribute('viewBox').split(' ').map(Number);
+  const orientations=pictures.map(picture=>{
+   const [,,width,height]=picture.getAttribute('viewBox').split(' ').map(Number);
+   return width>=height?'Landscape':'Portrait';
+  });
   const paper=element('select'),orientation=element('select'),button=element('button','Print / Save as PDF');
-  for(const [control,label,choices] of [[paper,'Paper size',['A4','Letter']],[orientation,'Orientation',['Landscape','Portrait']]]){
+  const matchPages='Match each page';
+  const choices=diagrams.length===1?['Landscape','Portrait']:[matchPages,'Landscape','Portrait'];
+  for(const [control,label,options] of [[paper,'Paper size',['A4','Letter']],[orientation,'Orientation',choices]]){
    const field=element('label',label+' ');
-   for(const choice of choices)control.append(element('option',choice));
+   for(const choice of options)control.append(element('option',choice));
    field.append(control);
    toolbar.append(field);
   }
-  orientation.value=view[2]>=view[3]?'Landscape':'Portrait';
+  orientation.value=diagrams.length===1?orientations[0]:matchPages;
   function layout(){
-   const landscape=orientation.value==='Landscape';
    const [short,long]=paper.value==='A4'?[210,297]:[215.9,279.4];
-   const width=(landscape?long:short)-24,height=(landscape?short:long)-25;
+   const paperRules=[['landscape',long-24,short-25],['portrait',short-24,long-25]].map(([direction,width,height])=>`
+    @page diagram-${direction} { size: ${paper.value} ${direction}; margin: 12mm; }
+    main.${direction} { page: diagram-${direction}; --sheet-width: ${width}mm; --sheet-height: ${height}mm; --sheet-ratio: ${width} / ${height}; }
+   `).join('');
+   for(const [i,page] of sheets.entries())
+    page.className=(orientation.value===matchPages?orientations[i]:orientation.value).toLowerCase();
    style.textContent=`
-    @page { size: ${paper.value} ${orientation.value.toLowerCase()}; margin: 12mm; }
+    ${paperRules}
     * { box-sizing: border-box; }
     body { margin: 0; font: 15px system-ui, sans-serif; color: #17253a; background: #edf1f6; }
     header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 20px; background: white; }
     button, select { padding: 7px 10px; font: inherit; }
     main { display: grid; grid-template-rows: auto minmax(0,1fr); gap: 4mm;
-           width: min(calc(100% - 24px),${width}mm); aspect-ratio: ${width} / ${height};
+           width: min(calc(100% - 24px),var(--sheet-width)); aspect-ratio: var(--sheet-ratio);
            padding: 8mm; margin: 12px auto; background: white; }
     h1 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
     svg { display: block; width: 100%; height: 100%; min-height: 0; print-color-adjust: exact; }
     @media print {
      body { background: white; }
      header { display: none; }
-     main { width: ${width}mm; height: ${height}mm; margin: 0; padding: 0; break-after: page; }
+     main { width: var(--sheet-width); height: var(--sheet-height); margin: 0; padding: 0; break-after: page; }
      main:last-child { break-after: auto; }
     }`;
   }
