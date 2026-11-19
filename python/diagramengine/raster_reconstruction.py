@@ -1,4 +1,4 @@
-"""Optional local interpreter for light, rectangular flowchart screenshots."""
+"""Optional local interpreter for rectangular flowchart screenshots."""
 
 import base64
 import json
@@ -157,12 +157,15 @@ def _faint_enclosures(boxes, luminance, np):
     return sorted(boxes + enclosures, key=lambda box: (box[1], box[0], -box[3], -box[2]))
 
 
-def _hex(pixels, np):
-    channels = np.median(pixels.reshape(-1, 3), axis=0).astype(int)
+def _hex(pixels, np, inverted=False):
+    channels = np.median(pixels.reshape(-1, 3), axis=0)
+    if inverted:
+        channels = 255 - channels
+    channels = channels.astype(int)
     return "#" + "".join(f"{x:02x}" for x in channels)
 
 
-def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None):
+def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, inverted=False):
     ids = [f"node-{left}-{top}" for left, top, _, _ in boxes]
     parents = []
     for box in boxes:
@@ -195,7 +198,8 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None):
             "id": ids[i], "label": label[:500], "x": left, "y": top,
             "width": right - left, "height": bottom - top,
             "shape": "group" if i in containers else "rectangle",
-            "fill": _hex(light, np), "border_color": _hex(rgb[top, left:right + 1], np),
+            "fill": _hex(light, np, inverted),
+            "border_color": _hex(rgb[top, left:right + 1], np, inverted),
             "uncertainty": "Review the text read by local OCR." if label else
                            "No text was read inside this outline. Verify whether it has a label.",
         }
@@ -206,11 +210,11 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None):
                 x, y = max(left + 3, int(word["x"])), max(top + 3, int(word["y"]))
                 stop_x = min(right - 2, int(word["x"] + word["w"]) + 1)
                 stop_y = min(bottom - 2, int(word["y"] + word["h"]) + 1)
-                dark_pixels = rgb[y:stop_y, x:stop_x][ink[y:stop_y, x:stop_x]]
-                if len(dark_pixels):
-                    text_ink.append(dark_pixels)
+                ink_pixels = rgb[y:stop_y, x:stop_x][ink[y:stop_y, x:stop_x]]
+                if len(ink_pixels):
+                    text_ink.append(ink_pixels)
             if text_ink:
-                node["text_color"] = _hex(np.concatenate(text_ink), np)
+                node["text_color"] = _hex(np.concatenate(text_ink), np, inverted)
         if parents[i] is not None:
             node["parent"] = ids[parents[i]]
         nodes.append(node)
@@ -238,7 +242,34 @@ def _head(mask, row, np):
                for (near_dy, near_x), (far_dy, far_x) in combinations(wings, 2))
 
 
-def _strokes(orientation, ink, free, rgb, first, last, np, include_headless):
+def _tapered_head_end(mask, row, shaft_width, np):
+    # A large triangle may fill the crossing probe near an endpoint. Only
+    # exempt a centered taper that widens from the tip to one base and then
+    # returns to the ordinary shaft within this bounded pixel neighborhood.
+    radius = 14
+    length = min(36, mask.shape[1] // 3)
+    if length < 23 or not radius <= row < mask.shape[0] - radius:
+        return 0
+    head = mask[row - radius:row + radius + 1, :length]
+    upper = np.argmax(~head[:radius + 1][::-1], axis=0) - 1
+    lower = np.argmax(~head[radius:], axis=0) - 1
+    if (upper < 0).any() or (lower < 0).any():
+        return 0
+    widths = upper + lower + 1
+    broad = list(_runs(widths > shaft_width + 2, np))
+    if len(broad) != 1:
+        return 0
+    start, stop = broad[0]
+    if not 0 < start < 20 < stop <= length - 3:
+        return 0
+    if ((np.abs(upper[:stop] - lower[:stop]) > 2).any()
+            or (np.diff(upper[:stop]) < -1).any() or (np.diff(lower[:stop]) < -1).any()
+            or (head[:, :stop].sum(axis=0) != widths[:stop]).any()):
+        return 0
+    return int(stop)
+
+
+def _strokes(orientation, ink, free, rgb, first, last, np, include_headless, inverted):
     left, top, right, bottom = first
     other_left, other_top, _, other_bottom = last
     start, stop = max(top, other_top) + 3, min(bottom, other_bottom) - 2
@@ -259,24 +290,39 @@ def _strokes(orientation, ink, free, rgb, first, last, np, include_headless):
         position = start + row
         across = (free[position - 7:position + 8, right + 21:other_left - 20]
                   if 7 <= row < mask.shape[0] - 7 else None)
-        if across is not None and across.all(axis=0).any():
-            continue
         head_start, head_end = _head(mask, row, np), _head(mask[:, ::-1], row, np)
         if not (head_start or head_end or include_headless):
             continue
+        head_lengths = None
+        shaft_width = int(b - a)
+        if across is not None and (crossings := np.flatnonzero(across.all(axis=0))).size:
+            # The center column gives the actual shaft width when the
+            # arrow tip narrows to one or two antialiased edge-contact pixels.
+            shaft_width = next(int(last - first) for first, last in _runs(mask[:, mask.shape[1] // 2], np)
+                               if first <= row < last)
+            if shaft_width > 5:
+                continue
+            start_head = _tapered_head_end(mask, row, shaft_width, np) if head_start else 0
+            end_head = _tapered_head_end(mask[:, ::-1], row, shaft_width, np) if head_end else 0
+            columns = 20 + crossings
+            if ((columns >= start_head) & (columns < mask.shape[1] - end_head)).any():
+                continue
+            head_lengths = [start_head or None, end_head or None]
         sides = ("right", "left") if orientation == "horizontal" else ("bottom", "top")
         anchors = (
             {"side": sides[0], "offset": (position - top) / (bottom - top)},
             {"side": sides[1], "offset": (position - other_top) / (other_bottom - other_top)},
         )
-        yield anchors, (head_start, head_end), _hex(rgb[position, right + 2:other_left - 1], np), int(b - a)
+        color = _hex(rgb[position, right + 2:other_left - 1], np, inverted)
+        yield anchors, (head_start, head_end), color, shaft_width, head_lengths
 
 
-def _connections(boxes, nodes, containers, ink, rgb, words, np, stroke_observations=None):
+def _connections(boxes, nodes, containers, ink, rgb, words, np, stroke_observations=None, *, inverted=False):
     connections = []
     recorded = set()
 
-    def record(axis, layers, anchors, heads, color, width, path=None, crossing=None, caption=None):
+    def record(axis, layers, anchors, heads, color, width, path=None, crossing=None, caption=None,
+               head_lengths=None):
         first, second = (nodes[i]["id"] for i in layers)
         key = frozenset((node_id, anchor["side"], anchor["offset"])
                         for node_id, anchor in zip((first, second), anchors))
@@ -298,6 +344,8 @@ def _connections(boxes, nodes, containers, ink, rgb, words, np, stroke_observati
                 stroke["color_crossing"] = list(crossing)
             if caption is not None:
                 stroke["caption"] = caption
+            if head_lengths is not None:
+                stroke["arrowhead_lengths"] = head_lengths
             stroke_observations.append(stroke)
         if connection_id is None:
             return
@@ -333,9 +381,11 @@ def _connections(boxes, nodes, containers, ink, rgb, words, np, stroke_observati
         normalized = sorted((box[1], box[0], box[3], box[2], i) if vertical else (*box, i)
                             for i, box in leaves)
         for a, b in combinations(normalized, 2):
-            for anchors, heads, color, width in _strokes(orientation, mask, free.T if vertical else free, pixels,
-                                                         a[:4], b[:4], np, stroke_observations is not None):
-                record(orientation, (a[4], b[4]), anchors, heads, color, width)
+            for anchors, heads, stroke_color, width, head_lengths in _strokes(
+                    orientation, mask, free.T if vertical else free, pixels,
+                    a[:4], b[:4], np, stroke_observations is not None, inverted):
+                record(orientation, (a[4], b[4]), anchors, heads, stroke_color, width,
+                       head_lengths=head_lengths)
     def runs(row):
         return _runs(row, np)
 
@@ -343,7 +393,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, np, stroke_observati
         return _head(mask, row, np)
 
     def color(pixels):
-        return _hex(pixels, np)
+        return _hex(pixels, np, inverted)
 
     for indices, anchors, heads, stroke_color, width, path, crossing in orthogonal_routes(
             boxes, containers, free, rgb, np, runs, head, color):
@@ -515,6 +565,19 @@ def confirmed_rectification(image_bytes, report):
     return report["candidate"]
 
 
+def _dark_field(luminance, np):
+    # Admit only a single, consistently dark perimeter with enough bright ink
+    # inside it. A dark corner by itself could belong to a photo or a crop.
+    margin = max(2, min(16, min(luminance.shape) // 40))
+    sides = (luminance[:margin], luminance[-margin:],
+             luminance[:, :margin], luminance[:, -margin:])
+    ranges = [np.percentile(side, (10, 90)) for side in sides]
+    if max(high for _, high in ranges) > 65 or (
+            max(high for _, high in ranges) - min(low for low, _ in ranges) > 30):
+        return False
+    return np.count_nonzero(luminance >= 110) >= 100
+
+
 def _read_raster(source, observations=None, rectification=None):
     np, Image = _raster_dependencies()
     flattened, format_name = _decode_raster(source, Image)
@@ -531,9 +594,19 @@ def _read_raster(source, observations=None, rectification=None):
             }
     rgb = np.asarray(flattened)
     corners = rgb[[0, 0, -1, -1], [0, -1, 0, -1]]
-    if np.median(corners) < 195:
-        raise ValueError("Offline interpretation needs a light screenshot background")
     luminance = 0.2126 * rgb[:, :, 0] + 0.7152 * rgb[:, :, 1] + 0.0722 * rgb[:, :, 2]
+    inverted = np.median(corners) < 195
+    if inverted:
+        if not _dark_field(luminance, np):
+            raise ValueError("Offline interpretation needs a light screenshot background or a consistent dark field")
+        # The same evidence tests run in one polarity. The reflection changes
+        # neither locations nor distances between colors. Reported RGB stays
+        # in the original palette, and source/rectified hashes stay original.
+        rgb = 255 - rgb
+        luminance = 255 - luminance
+        flattened = Image.fromarray(rgb)
+        if observations is not None:
+            observations["analysis"] = {"polarity": "light_on_dark", "transform": "rgb_inversion"}
     ink = luminance < 155
     boxes = _faint_enclosures(_rectangles(ink, np), luminance, np)
     if not boxes:
@@ -542,7 +615,8 @@ def _read_raster(source, observations=None, rectification=None):
     if observations is not None and len(words) > 5000:
         raise ValueError("Screenshot has too many text observations for evidence review")
     nodes, containers = _boxes_to_nodes(boxes, rgb, ink, words, np,
-                                        observations["text"] if observations is not None else None)
+                                        observations["text"] if observations is not None else None,
+                                        inverted=inverted)
     if observations is not None:
         observations["regions"] = [{
             "id": node["id"], "bounds": [node[k] for k in ("x", "y", "width", "height")],
@@ -552,12 +626,13 @@ def _read_raster(source, observations=None, rectification=None):
     return {
         "title": "Reconstructed diagram", "background": _hex(corners, np),
         "nodes": nodes, "connections": _connections(boxes, nodes, containers, ink, rgb, words, np,
-                                                    observations["strokes"] if observations is not None else None),
+                                                    observations["strokes"] if observations is not None else None,
+                                                    inverted=inverted),
     }
 
 
 def interpret_image(path, *, rectification=None):
-    """Read a light raster into a proposal with rectangles, OCR and observed arrow routes."""
+    """Read a bounded raster into a proposal with rectangles, OCR and observed arrow routes."""
     return _read_raster(path, rectification=rectification)
 
 

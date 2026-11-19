@@ -1,0 +1,20 @@
+digraph ReleaseObservability {
+  graph [layout=neato, splines=ortho, inputscale=72, overlap=true, bgcolor="#101722", pad=.40, dpi=96]
+  node [shape=box, style=filled, fillcolor="#1b2b40", color="#88b2cf", fontcolor="#f1f6fb",
+        fontname="Arial", fontsize=21, penwidth=2.4, fixedsize=true, width=2.4, height=.84]
+  Intake [label="Event intake", pos="125,353!"]
+  Queue [label="Delivery queue", pos="415,353!"]
+  Catalog [label="Schema catalog", pos="705,353!"]
+  Registry [label="Release registry", pos="995,353!"]
+  Audit [label="Audit ledger", pos="415,120!"]
+  Review [label="Review desk", pos="705,120!"]
+  Retention [label="Retention vault", pos="995,120!"]
+  edge [penwidth=2.4, arrowsize=1.15, color="#5ee4da"]
+  Intake -> Queue
+  Queue -> Catalog
+  Catalog -> Registry
+  Queue -> Audit [color="#ffca80"]
+  Audit -> Review
+  Review -> Retention
+  Registry -> Retention [arrowhead=none, color="#ffca80"]
+}
