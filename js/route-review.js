@@ -68,6 +68,15 @@ function straightSpans(points) {
  return bends;
 }
 
+export function routeLengths(routes) {
+ return routes.map(route=>{
+  const points=orthogonalPoints(route);
+  if(!points)return null;
+  return points.slice(1).reduce((length,point,i)=>
+   length+Math.abs(point.x-points[i].x)+Math.abs(point.y-points[i].y),0);
+ });
+}
+
 // Read-only review of exact collinear geometry. Bound crowded-channel work.
 export function routeOverlaps(document,routes,{fans=false}={}){
  const lead=24;

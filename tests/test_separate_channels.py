@@ -90,6 +90,37 @@ def test_channel_scope_refuses_unsupported_and_protected_edits():
     assert document == before
 
 
+def test_local_side_search_shortens_reciprocal_returns():
+    # The return edges compete for the same aisles as forward connections.
+    positions = [(0, 0), (530, 0), (260, 40), (790, 60), (260, 130), (530, 115)]
+    nodes = [
+        Node(label.upper(), label, NodeParams=NodeParams(
+            x=x, y=y, width=196, height=86 if label in "df" else 55,
+        ))
+        for label, (x, y) in zip("abcdef", positions)
+    ]
+    pairs = ["ab", "ac", "ad", "ae", "af", "bd", "cd", "da", "ea", "ed", "ef", "fa", "fd", "fe"]
+    edges = [
+        Edge(pair, pair[0].upper(), pair[1].upper(), EdgeParams=EdgeParams(routing="orthogonal"))
+        for pair in pairs
+    ]
+    original = Diagram(nodes, edges, id="reciprocal-routes")
+    proposal = SeparateChannels(original, pairs)
+    before, after = proposal["before"], proposal["after"]
+
+    assert proposal["status"] == "improved"
+    assert before["sharedPairs"] == 8 and after["sharedPairs"] == 1
+    assert after["crossingPairs"] <= 3 and after["obstacleContacts"] == 0
+    assert after["wireLength"] < before["wireLength"] * 0.8
+    assert proposal["document"]["metadata"] == original["metadata"]
+    assert [node["NodeParams"] for node in proposal["document"]["nodes"]] == [
+        node["NodeParams"] for node in original["nodes"]
+    ]
+    assert [(edge["id"], edge["source"], edge["target"]) for edge in proposal["document"]["edges"]] == [
+        (edge["id"], edge["source"], edge["target"]) for edge in original["edges"]
+    ]
+
+
 def test_channel_proposal_through_actual_mcp_stdio(tmp_path):
     pytest.importorskip("mcp")
     from mcp import Client, StdioServerParameters
