@@ -98,6 +98,28 @@ def overview_links(edges, owner, positions, summarize):
         yield representative["id"], start, end, direction, label, metadata
 
 
+def directed_section_order(sections, edges, owner):
+    """Place supplied directions forward where the section graph permits."""
+    pending = {identity: set() for identity, _ in sections}
+    for edge in edges:
+        start, end = owner[edge["source"]], owner[edge["target"]]
+        direction = edge["EdgeParams"]["direction"]
+        if start != end and direction in ("directed", "bidirectional"):
+            pending[end].add(start)
+            if direction == "bidirectional":
+                pending[start].add(end)
+    ordered = []
+    while pending:
+        ready = next((entry for entry in sections if entry[0] in pending and not pending[entry[0]]), None)
+        if ready is None:
+            return sections
+        ordered.append(ready)
+        del pending[ready[0]]
+        for dependencies in pending.values():
+            dependencies.discard(ready[0])
+    return ordered
+
+
 def overview_detail(source):
     diagram = Open(source)
     if diagram["format"] != "DiagramEngine":
@@ -147,6 +169,9 @@ def overview_detail(source):
     else:
         raise ValueError(refusal)
 
+    if wrapper is not None:
+        sections = directed_section_order(sections, edges, owner)
+
     identity = diagram["id"]
     typed_identity = ["string", identity] if isinstance(identity, str) else ["number", int(identity)]
     prefix = "pub-" + hashlib.sha256(json.dumps(typed_identity, ensure_ascii=True).encode("utf8")).hexdigest()[:24]
@@ -164,7 +189,8 @@ def overview_detail(source):
     for i, (section_id, title) in enumerate(sections):
         # Alternating row direction keeps a sequential workflow visually connected.
         row, column = divmod(i, 3)
-        x = (400 if connected else 340)*(column if row % 2 == 0 else 2-column)
+        step = 420 if wrapper is not None else 400 if connected else 340
+        x = step * (column if row % 2 == 0 else 2-column)
         positions[section_id] = (x, 175*row)
         display.append(Node(section_id, title,
                             NodeParams=NodeParams(x=x, y=175*row, width=280, height=88, shape="roundrect"),

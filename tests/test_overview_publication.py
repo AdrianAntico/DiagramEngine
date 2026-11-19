@@ -187,6 +187,12 @@ def test_nested_group_publication_keeps_original_links_and_world_waypoints():
     assert shared_book[0]["nodes"][-1]["metadata"] == {"source_node": "contract"}
     assert shared_book[-2]["nodes"][0]["NodeParams"]["parent"] is None
     assert shared_book[0]["edges"][-1]["metadata"]["source_connections"] == ["uses"]
+    # Without the return link, the input-output-schema order follows native directions.
+    directed = {**shared, "nodes": [shared["nodes"][0], shared["nodes"][2], shared["nodes"][1], *shared["nodes"][3:]],
+                "edges": [edge for edge in shared["edges"] if edge["id"] != "1"]}
+    ordered = builder()(directed)["pages"][0]
+    assert [node["id"] for node in ordered["nodes"]] == [1, "1", "contract"]
+    assert [edge["EdgeParams"]["direction"] for edge in ordered["edges"]] == ["directed", "directed"]
     invalid = Update(source, edges=[Edge("attached-outer", "extract", "outer")])
     with pytest.raises(ValueError, match="no attached links"):
         builder()(invalid)

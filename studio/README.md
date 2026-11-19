@@ -24,7 +24,7 @@ PowerPoint editable objects and fidelity are documented in the [PowerPoint guide
 
 ## Publish grouped diagrams
 
-For a diagram with two to eight declared top-level groups, choose **Export diagram**, select **Editable PowerPoint**, then choose **Overview and group details**. Studio uses the maintained [overview/detail builder](../examples/overview-detail-publication.py) to produce a projected overview, one detail page per group and the exact original diagram as an appendix. The original Studio project stays intact. The overview inherits source theme colors and the theme font. Detail pages retain authored object styles.
+For a diagram with two to eight declared top-level groups, or distinct sections inside one unconnected outer group, choose **Export diagram**, select **Editable PowerPoint**, then choose **Overview and group details**. Studio uses the maintained [overview/detail builder](../examples/overview-detail-publication.py) to produce a projected overview, one detail page per group and the exact original diagram as an appendix. The original Studio project stays intact. The overview inherits source theme colors and the theme font. Detail pages retain authored object styles.
 
 For an ungrouped diagram with two to eight independent workflows, choose **Overview and workflow details** in the same dialog. Each workflow includes shapes joined by connections in either direction. An isolated shape counts as its own workflow. Detail pages keep authored spacing, connections, and route waypoints together. The overview uses the first shape label in each workflow.
 

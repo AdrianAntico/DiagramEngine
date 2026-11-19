@@ -21,5 +21,5 @@ Restyle(document, design, preserve_nodes = list(), preserve_edges = list())
 \item{preserve_nodes, preserve_edges}{Distinct existing identities whose stored style records are protected. Use a list for mixed string and numeric identities. Protection is page-local.}
 }
 \description{Apply named theme and role-style records in one detached native result.}
-\details{A supplied role replaces that role's complete style record. Omitted roles keep their existing records and may inherit a changed theme. Preserving an identity keeps its stored style record, including values inherited from the theme. Geometry, labels, typed connectivity, semantic content and supplied metadata are preserved. Apply a system to a whole multi-page document, or restyle individual pages for page-local protection.}
+\details{A supplied role replaces that role's complete style record. Omitted roles keep their existing records and may inherit a changed theme. Preserving an identity keeps its stored style record, whose inherited presentation follows the applied theme. Geometry, labels, typed connectivity, semantic content and supplied metadata are preserved. Apply a system to a whole multi-page document, or restyle individual pages for page-local protection.}
 \value{A design configuration or detached editable native diagram or document.}
