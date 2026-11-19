@@ -7,14 +7,33 @@ function orthogonalPoints(route){
  return route.path.replace(tokens,'').trim()||points.length<2||points.some((p,i)=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||i&&p.x!==points[i-1].x&&p.y!==points[i-1].y)?null:points;
 }
 
+
+function straightSpans(points) {
+ const bends=[];
+ for(const point of points) {
+  const last=bends.at(-1),previous=bends.at(-2);
+  if(last?.x===point.x&&last.y===point.y)continue;
+  const inline=previous&&(
+   previous.x===last.x&&last.x===point.x&&(last.y-previous.y)*(point.y-last.y)>=0||
+   previous.y===last.y&&last.y===point.y&&(last.x-previous.x)*(point.x-last.x)>=0
+  );
+  if(inline)bends[bends.length-1]=point;
+  else bends.push(point);
+ }
+ return bends;
+}
+
 // Read-only review of exact collinear geometry. Bound crowded-channel work.
-export function routeOverlaps(document,routes){
+export function routeOverlaps(document,routes,{fans=false}={}){
+ const lead=24;
  const edges=new Map(document.edges.map(edge=>[key(edge.id),edge]));
  const lines=new Map(),pairs=new Map();
- let checks=0,unassessed=0;
+ let checks=0,unassessed=0,ink=0;
+ const report=complete=>({pairs:[...pairs.values()],complete,unassessed,...(fans?{ink}:{})});
  for(const route of routes){
-  const points=orthogonalPoints(route);
-  if(!points){unassessed++;continue;}
+  const geometry=orthogonalPoints(route);
+  if(!geometry){unassessed++;continue;}
+  const points=fans?straightSpans(geometry):geometry;
   const edge=edges.get(key(route.id));
   if(!edge)continue;
   for(let i=1;i<points.length;i++){
@@ -24,7 +43,10 @@ export function routeOverlaps(document,routes){
    if(high-low<=8)continue;
    const line=(vertical?'x:':'y:')+(vertical?a.x:a.y);
    if(!lines.has(line))lines.set(line,[]);
-   lines.get(line).push({edge,low,high});
+   const contacts=fans?[]:null;
+   if(fans&&i===1)contacts.push({id:key(edge.source),at:vertical?a.y:a.x});
+   if(fans&&i===points.length-1)contacts.push({id:key(edge.target),at:vertical?b.y:b.x});
+   lines.get(line).push({edge,low,high,contacts});
   }
  }
  for(const intervals of lines.values()){
@@ -33,18 +55,32 @@ export function routeOverlaps(document,routes){
   for(const next of intervals){
    active=active.filter(item=>item.high-next.low>8);
    for(const prior of active){
-    if(++checks>100000)return {pairs:[...pairs.values()],complete:false,unassessed};
+    if(++checks>100000)return report(false);
     const a=prior.edge,b=next.edge;
-    if(new Set([a.source,a.target,b.source,b.target].map(key)).size<4)continue;
-    if(Math.min(prior.high,next.high)-next.low<=8)continue;
+    if(a===b||!fans&&new Set([a.source,a.target,b.source,b.target].map(key)).size<4)continue;
+    const high=Math.min(prior.high,next.high),low=next.low;
+    let overlap=high-low;
+    if(fans){
+     // Branches can share the short lead immediately adjacent to the exact
+     // same attachment point. Beyond it, repeated ink hides separate wires.
+     let left=low,right=high;
+     for(const first of prior.contacts)for(const second of next.contacts) {
+      if(first.id!==second.id||first.at!==second.at)continue;
+      if(first.at===low)left=Math.max(left,low+lead);
+      if(first.at===high)right=Math.min(right,high-lead);
+     }
+     overlap=right-left;
+    }
+    if(overlap<=8)continue;
+    if(fans)ink+=overlap;
     const ids=[a.id,b.id].sort((a,b)=>key(a).localeCompare(key(b)));
     pairs.set(JSON.stringify(ids),ids);
-    if(pairs.size>=200)return {pairs:[...pairs.values()],complete:false,unassessed};
+    if(pairs.size>=200)return report(false);
    }
    active.push(next);
   }
  }
- return {pairs:[...pairs.values()],complete:true,unassessed};
+ return report(true);
 }
 
 // Crossings are review findings, not invented junctions or semantic errors.

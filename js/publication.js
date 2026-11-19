@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {arrange, clone, defaults, edgePath, edgePorts, equalNative, fail, fitLabels, key, labelMeasure, newEdge, newNode,
- positions, routeContext, separateCaptions, stringifyData, theme, validate} from './model';
+ positions, routeCaptionGap, routeContext, separateCaptions, stringifyData, theme, validate} from './model';
 import {routeCrossings, routeOverlaps} from './route-review';
 import {compareRevisions, reconcileRevisions} from './revisions';
 
@@ -42,21 +42,8 @@ function ownerIndex(entries) {
  return owners;
 }
 
-// Partition the presentation, using authored positions and the supplied connection
-// graph as alternative orders. The cuts trade off label/shape footprint and links
-// severed by the new boundary. This does not assign domain meanings to arrows.
-function splitEntries(entries, edges, owners, frame) {
- const size=entries.length;
- const adjacency=entries.map(()=>new Map());
- const pairs=[];
- for (const edge of edges) {
-  const a=owners.get(key(edge.source)),b=owners.get(key(edge.target));
-  if (a===undefined || b===undefined || a===b) continue;
-  adjacency[a].set(b,(adjacency[a].get(b)||0)+1);
-  adjacency[b].set(a,(adjacency[b].get(a)||0)+1);
-  pairs.push([a,b]);
- }
- const ids=entries.map((_,i)=>i);
+function traverseNeighbors(adjacency) {
+ const ids=adjacency.map((_,i)=>i);
  const seen=new Set(), traversal=[];
  const strength=i=>[...adjacency[i].values()].reduce((sum,n)=>sum+n,0);
  const strengths=ids.map(strength);
@@ -73,6 +60,24 @@ function splitEntries(entries, edges, owners, frame) {
   }
   traversal.push(...queue);
  }
+ return traversal;
+}
+
+// Partition the presentation, using authored positions and the supplied connection
+// graph as alternative orders. The cuts trade off label/shape footprint and links
+// severed by the new boundary. This does not assign domain meanings to arrows.
+function splitEntries(entries, edges, owners, frame) {
+ const size=entries.length;
+ const adjacency=entries.map(()=>new Map());
+ const pairs=[];
+ for (const edge of edges) {
+  const a=owners.get(key(edge.source)),b=owners.get(key(edge.target));
+  if (a===undefined || b===undefined || a===b) continue;
+  adjacency[a].set(b,(adjacency[a].get(b)||0)+1);
+  adjacency[b].set(a,(adjacency[b].get(a)||0)+1);
+  pairs.push([a,b]);
+ }
+ const ids=entries.map((_,i)=>i),traversal=traverseNeighbors(adjacency);
  const coords=(a,b,first,second)=>entries[a][first]-entries[b][first]||entries[a][second]-entries[b][second]||a-b;
  const orders=[
   traversal,
@@ -136,7 +141,7 @@ function publicationEdge(original,frame) {
 
 function measure(page, frame) {
  const byId=new Map(page.nodes.map(node=>[key(node.id),node]));
- const world=positions(page),context=routeContext(page),font=theme(page).font,routes=[];
+ const world=positions(page),context=routeContext(page),font=theme(page).font,routes=[],captionGaps=[];
  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity,smallest=Infinity,collisions=0;
  const include=(x,y,w=0,h=0)=>{
   left=Math.min(left,x);
@@ -157,7 +162,9 @@ function measure(page, frame) {
   if (edge.label) {
    const style=edge.EdgeStyleParams,params=edge.EdgeParams;
    const label=labelMeasure(edge.label,style.font_size,style.font_family||font);
-   include(x+params.label_offset_x-label.width/2,y+params.label_offset_y-label.height/2,label.width,label.height);
+   const box={x:x+params.label_offset_x-label.width/2,y:y+params.label_offset_y-label.height/2,...label};
+   include(box.x,box.y,box.width,box.height);
+   if(route?.points)captionGaps.push(routeCaptionGap(box,route.points));
    smallest=Math.min(smallest,style.font_size);
   }
   routes.push({id:edge.id,path,selfLoop:loop});
@@ -165,7 +172,7 @@ function measure(page, frame) {
  const width=right-left+padding,height=bottom-top+padding;
  const scale=Math.min(frame.width/width,frame.height/height);
  const crossings=routeCrossings(page,routes,{workLimit:150000,pairLimit:400});
- const overlaps=routeOverlaps(page,routes);
+ const overlaps=routeOverlaps(page,routes),crowd=routeOverlaps(page,routes,{fans:true});
  const count=crossings.pairs.reduce((sum,pair)=>sum+pair.points.length,0);
  const fit=Number.isFinite(smallest)?scale*smallest:null;
  const coverage=Math.min(1,width*height*scale**2/(frame.width*frame.height));
@@ -173,8 +180,35 @@ function measure(page, frame) {
   + .7*(count+.5*overlaps.pairs.length)/Math.max(1,page.edges.length)
   + 2*collisions/Math.max(1,page.edges.length)
   + .17*(1-coverage)+.08/(scale||1);
- return {fit,coverage,collisions,crossings:count,
-  incomplete:!crossings.complete||!overlaps.complete||crossings.unassessed>0||overlaps.unassessed>0,score};
+ const detached=captionGaps.filter(distance=>distance*scale>12).length;
+ const captionGap=Math.max(0,...captionGaps)*scale;
+ const readability=score+.004*crowd.ink*scale/Math.max(1,page.edges.length)+
+  .3*detached/Math.max(1,captionGaps.length)+.0015*captionGap;
+ return {fit,coverage,collisions,crossings:count,sharedPairs:crowd.pairs.length,
+  sharedInk:crowd.ink*scale,detachedCaptions:detached,maxCaptionGap:captionGap,
+  incomplete:!crossings.complete||!crowd.complete||crossings.unassessed>0||crowd.unassessed>0,score,readability};
+}
+
+function connectedOrder(page) {
+ const indices=new Map(page.nodes.map((node,i)=>[key(node.id),i]));
+ const adjacency=page.nodes.map(()=>new Map());
+ for(const edge of page.edges) {
+  const a=indices.get(key(edge.source)),b=indices.get(key(edge.target));
+  if(a===b)continue;
+  adjacency[a].set(b,(adjacency[a].get(b)||0)+1);
+  adjacency[b].set(a,(adjacency[b].get(a)||0)+1);
+ }
+ return traverseNeighbors(adjacency).map(i=>page.nodes[i]);
+}
+
+function serpentine(nodes,columns) {
+ const order=[];
+ for(let i=0;i<nodes.length;i+=columns) {
+  const row=nodes.slice(i,i+columns);
+  if(i/columns%2)row.reverse();
+  order.push(...row);
+ }
+ return order;
 }
 
 function arrangePage(draft,frame) {
@@ -188,21 +222,36 @@ function arrangePage(draft,frame) {
  if (n>1 && draft.edges.length && n<=32 && draft.edges.length<=64) {
   options.push({algorithm:'dagre',direction:'LR'},{algorithm:'dagre',direction:'TB'});
  }
- let best;
- for (const option of options) {
-  const page=arrange({...initial,LayoutParams:{...initial.LayoutParams,...option}});
-  const metrics=measure(page,frame);
-  if (!best||metrics.score<best.metrics.score) best={page,metrics};
+ const rank=new Map(draft.nodes.map((node,i)=>[key(node.id),i]));
+ const propose=(option,nodes=initial.nodes)=>{
+  const page=arrange({...initial,nodes,LayoutParams:{...initial.LayoutParams,...option}});
+  // A visual grid order does not change the book's canonical record order.
+  page.nodes.sort((a,b)=>rank.get(key(a.id))-rank.get(key(b.id)));
+  return {page,metrics:measure(page,frame)};
+ };
+ const candidates=options.map(option=>propose(option));
+ const prior=candidates.reduce((best,next)=>next.metrics.score<best.metrics.score?next:best);
+ if(n>=4&&draft.edges.length>=3){
+  const ordered=connectedOrder(initial);
+  candidates.push(propose({algorithm:'grid',columns,direction:'TB'}));
+  for(const direction of ['LR','TB'])
+   candidates.push(propose({algorithm:'grid',columns,direction},ordered));
+  if(columns>1)candidates.push(propose({algorithm:'grid',columns,direction:'LR'},serpentine(ordered,columns)));
  }
- if(best.page.edges.some(edge=>edge.label)) {
-  const captions=separateCaptions(best.page,null,{attachToRoute:true});
-  if(captions.moved) {
-   const metrics=measure(captions.document,frame);
-   if(metrics.fit>=Math.min(frame.minimum_label,best.metrics.fit*.97))
-    best={page:captions.document,metrics:{...metrics,captionConflicts:captions.remaining}};
-  }
- }
- return best;
+ // Keep the original proposal's shape clearance and crossing count, and
+ // never trade a sub-target fitted caption for a smaller one.
+ const permitted=({metrics})=>metrics.collisions<=prior.metrics.collisions&&
+  metrics.crossings<=prior.metrics.crossings&&
+  (!metrics.incomplete||prior.metrics.incomplete)&&
+  (metrics.fit??Infinity)>=Math.min(frame.minimum_label,prior.metrics.fit??Infinity);
+ const best=candidates.filter(permitted).reduce((before,next)=>
+  next.metrics.readability<before.metrics.readability?next:before,prior);
+ if(!best.page.edges.some(edge=>edge.label))return best;
+ const captions=separateCaptions(best.page,null,{attachToRoute:true});
+ if(!captions.moved)return best;
+ const metrics=measure(captions.document,frame);
+ return permitted({metrics})&&metrics.detachedCaptions<=best.metrics.detachedCaptions?
+  {page:captions.document,metrics:{...metrics,captionConflicts:captions.remaining}}:best;
 }
 
 function relationshipBatches(edges,nodes,frame) {
@@ -407,7 +456,8 @@ export function composePublication(document, frame, previous=null) {
   let result,metrics;
   if (geometry) {
    result=old;
-   metrics=old.metadata.publicationAppearance===appearance(old)?old.metadata.publicationMetrics:null;
+   const priorMetrics=old.metadata.publicationMetrics;
+   metrics=Number.isFinite(priorMetrics?.sharedInk)&&old.metadata.publicationAppearance===appearance(old)?priorMetrics:null;
    metrics??=measure(old,frame);
    if(equalNative(old.metadata.publication,metadata.publication)) reused.push(plan.id);
   } else {
