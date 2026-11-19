@@ -1,5 +1,6 @@
 import {makeStore} from './store';
 import {createOperator} from './operator';
+import {publicationPanel,publicationReader} from './publication-reader';
 
 import {browserLayoutSolver} from './browser-layout';
 
@@ -2802,8 +2803,9 @@ export function mountDocument(root,payload,{mode='author'}={}){
  if(!(root instanceof HTMLElement)||root.childNodes.length||!['author','reader'].includes(mode))
   fail('Document mount requires an empty HTMLElement and author or reader mode');
  let book=read(payload),index=0,editor,opening=0,destroyed=false;
+ const publication=mode==='reader'?publicationReader(book.pages):null;
  const sections=new Map();
- if(mode==='reader'){
+ if(mode==='reader'&&!publication){
   const overview=book.pages[0],links=overview.metadata.publicationDetails;
   if(Array.isArray(links)&&links.length<=8){
    const byNode=new Map(overview.nodes.map(node=>[node.id,node]));
@@ -2833,7 +2835,9 @@ export function mountDocument(root,payload,{mode='author'}={}){
    fail('This page identity is already used. Change it in Diagram properties before leaving the page.');
   book.pages[index]=page;
  };
- let detailPage=null;
+ let detailPage=null,sectionLink=null,returnTo=0,navigation=0;
+ const publicationUi=publication?publicationPanel(publication,book.pages,make,
+  (destination,selection)=>run(()=>navigatePublication(destination,selection))):null;
  const detailIndices=new Set(sections.values());
  const refresh=()=>{
   heading.textContent=book.title;
@@ -2844,6 +2848,18 @@ export function mountDocument(root,payload,{mode='author'}={}){
    controls.get('Open selected section').hidden=index!==0;
    controls.get('Open selected section').disabled=true;
    controls.get('Back to overview').hidden=!detailIndices.has(index);
+  }
+  if(publication){
+   sectionLink=null;
+   const open=controls.get('Open selected section');
+   open.hidden=!publication.views.get(index)?.links.size;
+   open.disabled=true;
+   const back=controls.get('Back to parent');
+   back.hidden=index===0;
+   back.textContent=index===publication.source?'Back to previous view':'Back to parent';
+   controls.get('Open original graph').hidden=index===publication.source;
+   publicationUi.describePath(index,returnTo);
+   publicationUi.inspect();
   }
   if(mode==='author'){
    controls.get('Move page earlier').disabled=index===0;
@@ -2893,7 +2909,10 @@ export function mountDocument(root,payload,{mode='author'}={}){
   };
   transact('Reorder page',()=>swap(delta),()=>swap(-delta));
  };
- const run=fn=>{try{status.textContent='';fn();}catch(error){status.textContent=error.message;pages.selectedIndex=index;}};
+ const run=fn=>{
+  status.classList.remove('de-publication-announcement');
+  try{status.textContent='';fn();}catch(error){status.textContent=error.message;pages.selectedIndex=index;}
+ };
  const button=(label,action)=>{
   const el=make('button',label);
   el.type='button';
@@ -2901,7 +2920,43 @@ export function mountDocument(root,payload,{mode='author'}={}){
   controls.set(label,el);
   bar.append(el);
  };
- pages.addEventListener('change',()=>run(()=>{const destination=pages.selectedIndex;capture();openPage(destination);}));
+ function navigatePublication(destination,selection=null){
+  const request=++navigation;
+  capture();
+  if(destination===publication.source&&index!==destination)returnTo=index;
+  openPage(destination);
+  publicationUi.closeFinder();
+  const nodes=selection?.kind==='node'?[selection.id]:[],edges=selection?.kind==='edge'?[selection.id]:[];
+  if(selection){editor.Select(nodes,edges);publicationUi.inspect(nodes,edges,true);}
+  else editor.Select();
+  pages.focus();
+  status.classList.add('de-publication-announcement');
+  status.textContent='Opened '+book.pages[index].title;
+  editor.Fit(selection?nodes:null,edges).catch(error=>{
+   if(destroyed||request!==navigation)return;
+   status.classList.remove('de-publication-announcement');
+   status.textContent=error.message;
+  });
+ }
+ pages.addEventListener('change',()=>run(()=>{
+  const destination=pages.selectedIndex;
+  if(publication)navigatePublication(destination);
+  else{capture();openPage(destination);}
+ }));
+ if(publication){
+  button('Open selected section',()=>{
+   if(sectionLink)navigatePublication(sectionLink.page,sectionLink.target===undefined?null:{kind:'node',id:sectionLink.target});
+  });
+  button('Back to parent',()=>navigatePublication(index===publication.source?returnTo:publication.views.get(index).parent));
+  button('Open original graph',()=>navigatePublication(publication.source));
+  canvas.addEventListener('diagramengine:selection',event=>{
+   if(event.target!==canvas||key(event.detail.id)!==key(book.pages[index].id))return;
+   const {nodes,edges}=event.detail;
+   sectionLink=nodes.length===1&&!edges.length?publication.views.get(index)?.links.get(key(nodes[0])):null;
+   controls.get('Open selected section').disabled=!sectionLink;
+   publicationUi.inspect(nodes,edges);
+  });
+ }
  if(sections.size){
   const navigate=destination=>{
    capture();openPage(destination);
@@ -3018,8 +3073,10 @@ export function mountDocument(root,payload,{mode='author'}={}){
  button('Save document',()=>download('diagram-document.json',stringifyData(save(),2),'application/json'));
  button('Print document',()=>{capture();printPreview(book);});
  bar.append(status);
- root.append(bar,canvas);
+ root.append(bar);
+ if(publicationUi)root.append(publicationUi.panel);
+ root.append(canvas);
  try{editor=mount(canvas,book.pages[0],{mode});refresh();}
  catch(error){root.replaceChildren();throw error;}
- return {Save:save,Destroy:()=>{if(destroyed)return;destroyed=true;editor.Destroy();bar.remove();canvas.remove();}};
+ return {Save:save,Destroy:()=>{if(destroyed)return;destroyed=true;editor.Destroy();bar.remove();publicationUi?.panel.remove();canvas.remove();}};
 }
