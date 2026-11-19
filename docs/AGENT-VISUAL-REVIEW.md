@@ -46,6 +46,8 @@ MCP uses `diagram_render_preview`, `diagram_fit_labels`, and `diagram_arrange_fo
 
 Give two to four named native values to `ComparePreviews()` or `diagram_compare_previews`. A single headless browser renders each candidate in its own isolated context at the same requested frame. Each independently fitted PNG and SVG stays available at full size. The labelled contact sheet shows the actual rendered candidates together, and the comparison receipt links exact source hashes, fitted text findings, native route observations, and artifact paths. Request `include_png=true` over MCP to receive the contact sheet directly.
 
+Use `FitContainers(document, ids)` or `diagram_fit_containers` to apply Studio's detached group-fit operation before comparing. It fits authored children and preserves their world positions. Review the routes when choosing group padding for publication. [Installed four-candidate workflow](qualification/AUTONOMOUS-VISUAL-ENGINEERING.md)
+
 ```python
 from diagramengine import Arrange, ComparePreviews, LayoutParams, Open
 
