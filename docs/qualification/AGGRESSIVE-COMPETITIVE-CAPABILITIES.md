@@ -31,3 +31,25 @@ A declared inclusive commissioning choice can select a leg containing a parallel
 The current [competitor evidence matrix](COMPETITIVE-GAPS.md) separates documented capabilities from tested workflows. Lucid places AI image reconstruction in standard import. Miro documents editable sketch digitization, Whimsical supports agent-assisted hand-drawn import, and Eraser supports converting images to editable diagrams. Figma documents editable generation from prompt or Mermaid. The direct executed external input in this increment was a Graphviz 16.1.0 rendering. The Studio and host tests establish behavior on the supplied witnesses. Matched commercial end-to-end tasks remain open. [Lucid import](https://community.lucid.co/product-questions-3/ai-image-import-is-now-consolidated-into-standard-file-import-14320) ? [Miro digitization](https://help.miro.com/hc/en-us/articles/28782102127890-Miro-AI-with-Diagrams-and-mindmaps) ? [Whimsical import](https://whimsical.com/learn/imports-exports/importing) ? [Eraser image import](https://docs.eraser.io/image-import) ? [FigJam connectors](https://help.figma.com/hc/en-us/articles/1500004414542-Create-diagrams-and-flows-with-connectors-in-FigJam)
 
 The integrated installed source `c77edcafaa2df6e032ec04c4ef40a6ac277ee877` and tree `e3f8216c6b10afe185e46c541ffc08fbc4a32d11` passed 59 Python tests and 33 subtests, three installed R workflows, 26 Studio tests, and the hidden Electron reconstruction workflow. The paired R and Python assets match the verified Git bytes. The permanent scorecard retains its evidence thresholds.
+
+## Recover a board after automatic framing declines
+
+On a controlled perspective JPEG with EXIF orientation 6, automatic framing declined because the light field reached the image margin. Hidden Electron verified keyboard coordinate entry and pointer mapping in encoded source pixels, including refusal of an out-of-image click in the letterbox. Four corners produced the exact CLI draft with four labels and two directed attachments. An additional headless stroke stayed unresolved. Invalid convex order, excessive working bounds, and stale project revisions refused. The accepted draft and original bytes survived a fresh Studio process. An unchanged suggested outline retained its automatic sizing provenance.
+
+[Manual board framing](aggressive-competitive-capabilities/manual-board-frame.png) · [Reproduce the Studio test](STUDIO-MANUAL-BOARD-FRAME.md)
+
+## Preserve technical cards and typed ports in visual proposals
+
+Faithful and Redesign convert explicitly supplied technical compartments, polygon vertices and named ports into editable native records. Port names use the native grammar. A positional observation that coincides with a declared socket must name that socket. Reflow preserves declared direction, capacity and value type, and retains an inferred port's existing side if its new position would overlap a declared socket.
+
+On the same compact service card, the earlier redesign clipped the footer by 169.2 CSS px. The candidate fitted the card before layout and left 13.2 CSS px below its footer at the same Chrome viewport. Native card height changed from 45 to 321. Faithful retained the supplied height of 30. Both variants preserved the typed IDs and named attachments through generated R/Python, native reopening and Chrome editing and Undo. Open XML inspection found two connectors with both endpoint references in both variants.
+
+[Earlier compact redesign](aggressive-competitive-capabilities/technical-card-before.png) · [Fitted compact redesign](aggressive-competitive-capabilities/technical-card-after.png) · [Technical proposal fixture](../../tests/fixtures/structured-technical-proposal.json)
+
+## Compare completed commissioning scenarios
+
+Pinning a baseline keeps both completed traces available while changing choices or durations in the same viewer session. The installed browser measured the supplied 5,000 to 7,500 ms scenario change and a 9,500 ms edited run. The comparison preserved exact visit-level input differences and exported both replay receipts together. The browser verified keyboard operation, retained selection, and readable fitting at 390 px. A source edit invalidates the pinned baseline. Installed R matched the three Python commissioning traces.
+
+[Commissioning comparison](aggressive-competitive-capabilities/commissioning-comparison.png) · [Browser verifier](../../tools/verify_scenario_comparison.py)
+
+The second combined functional source is `52885973cd2d6594ea9fb30b67266709fcd1e97c` and tree `56cba1107879c2d298b49549b721163edb6431bc`. A wheel and R package installed from its immutable archive passed 46 affected Python tests and 35 subtests, two generated R reconstruction modes, the R commissioning replay, 26 Studio tests, and the browser and hidden Electron workflows above. The installed R and Python runtime, stylesheet, kernel, and schema matched Git bytes. Live PowerPoint verification found duplicate names on compartment divider shapes during setup. The already exported connectors and native document are still available for the follow-up Office check.
