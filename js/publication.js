@@ -119,7 +119,7 @@ function viewCard(id, title, count, font, role='section') {
  return node;
 }
 
-function projectedNode(original,frame) {
+function projectedNode(original,frame,design) {
  const node=clone(original);
  Object.assign(node.NodeParams,{x:0,y:0,parent:null});
  if (node.NodeParams.shape==='group') {
@@ -128,7 +128,29 @@ function projectedNode(original,frame) {
   node.metadata={...node.metadata,publicationRole:'section'};
  }
  if (node.label) node.NodeStyleParams.font_size=Math.max(node.NodeStyleParams.font_size,frame.minimum_label+2);
- return node;
+ const shape=node.NodeParams,font=node.NodeStyleParams.font_size;
+ const contentHeight=width=>Math.ceil(contentSections({...node,NodeParams:{...shape,width}},design)
+  .reduce((sum,section)=>sum+section.height,0));
+ const current=contentHeight(shape.width);
+ let height=Math.max(shape.height,current);
+ if(current>shape.height) {
+  // A small increase in card width can save several lines at publication
+  // type size. Score the fitted footprint before assigning cards to pages.
+  const limit=Math.floor(Math.min(frame.width*.5,shape.width+font*16));
+  let best=frameLoad([{width:shape.width,height,font}],0,frame);
+  const width=shape.width;
+  for (const candidate of [...new Set([width+4*font,width+8*font,width+12*font,limit])]) {
+   if(candidate<=width||candidate>limit) continue;
+   const candidateHeight=Math.max(shape.height,contentHeight(candidate));
+   const load=frameLoad([{width:candidate,height:candidateHeight,font}],0,frame);
+   if(load<best) {
+    best=load;
+    shape.width=candidate;
+    height=candidateHeight;
+   }
+  }
+ }
+ return {node,height};
 }
 
 function publicationEdge(original,frame) {
@@ -411,11 +433,10 @@ export function composePublication(document, frame, previous=null) {
  const nodes=new Map(),children=new Map();
  for (const item of source.nodes) {
   const identity=key(item.id), parent=item.NodeParams.parent===null?null:key(item.NodeParams.parent);
-  const node=projectedNode(item,frame);
+  const {node,height}=projectedNode(item,frame,design);
   const at=sourceWorld.get(identity);
-  const requiredHeight=contentSections(node,design).reduce((sum,section)=>sum+section.height,0);
   const entry={node,title:namedNode(item),...at,members:[identity],...node.NodeParams,
-   height:Math.max(node.NodeParams.height,Math.ceil(requiredHeight)),font:node.NodeStyleParams.font_size};
+   height,font:node.NodeStyleParams.font_size};
   // Keep source positions for spatial partition candidates. Nodes on the
   // generated page start from local zero before serving a new layout.
   Object.assign(entry,at);
