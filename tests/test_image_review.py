@@ -103,6 +103,30 @@ class ImageReview(unittest.TestCase):
         self.assertIn(("/nodes/2", "bounds_outside_image"), codes)
         self.assertIn(("/connections/0", "endpoint_evidence_unresolved"), codes)
 
+    def test_detected_oval_reports_the_wrong_candidate_shape(self):
+        from PIL import Image, ImageDraw
+
+        image = Image.new("RGB", (410, 180), "#f8fafc")
+        pen = ImageDraw.Draw(image)
+        pen.ellipse((29, 42, 185, 122), fill="#daefe7", outline="#274356", width=3)
+        pen.rectangle((246, 42, 370, 122), fill="#e0edf4", outline="#274356", width=3)
+        image.save(self.raster)
+        candidate = {"title":"Review outlines", "nodes":[
+            {"id":"oval", "label":"", "x":29, "y":42, "width":156, "height":80},
+            {"id":"box", "label":"", "x":246, "y":42, "width":124, "height":80},
+        ], "connections":[]}
+        before = deepcopy(candidate)
+        report = review_image(self.raster.read_bytes(), candidate)
+        differences = [finding for finding in report["findings"]
+                       if finding["code"] == "shape_differs_from_observed_oval"]
+        self.assertEqual([finding["path"] for finding in differences], ["/nodes/0/shape"])
+        self.assertEqual(report["grounded_proposal"]["nodes"][0]["shape"], "ellipse")
+        self.assertEqual(report["candidate"], before)
+        self.assertEqual(candidate, before)
+        candidate["nodes"][0]["shape"] = "ellipse"
+        report = review_image(self.raster.read_bytes(), candidate)
+        self.assertNotIn("shape_differs_from_observed_oval", [item["code"] for item in report["findings"]])
+
     def test_cli_outputs_separate_grounded_previews_and_preserves_input(self):
         proposal = self.folder / "candidate.json"
         original = json.dumps(self.candidate, indent=2).encode()
