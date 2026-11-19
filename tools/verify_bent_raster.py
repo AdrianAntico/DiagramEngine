@@ -87,8 +87,8 @@ def verify(destination):
         Export(diagram, restored)
         page.goto(restored.resolve().as_uri())
         page.wait_for_function("document.querySelector('[data-de-mount]')?.diagramEngine?.flow")
-        page.wait_for_function("document.querySelectorAll('.react-flow__edge-path').length === 3")
         page.get_by_role("button", name="Fit", exact=True).click()
+        page.wait_for_function("document.querySelectorAll('.react-flow__edge-path').length === 3")
         page.screenshot(path=destination / "editable-reconstruction.png", animations="disabled")
         edit = page.evaluate("""() => {
             const api = document.querySelector('[data-de-mount]').diagramEngine;
