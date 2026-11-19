@@ -2,8 +2,9 @@
 // The predicate evaluator lives in ReasoningIntelligence.
 const nativeId = "[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}";
 const number = "-?\\d+(?:\\.\\d+)?";
+const shapeChoice = "node|rectangle|roundrect|ellipse|diamond|document|database|note";
 const addWithConnection = new RegExp(
-  `^Add an? (node|rectangle|roundrect|ellipse|diamond|document|database|note) labeled (.+?) with ID (${nativeId}) ` +
+  `^Add an? (${shapeChoice}) labeled (.+?) with ID (${nativeId}) ` +
   `(?:inside (.+?)(?: at local x=(${number}), y=(${number}))?|at root x=(${number}), y=(${number}))\\.\\s*Connect (.+?) to (.+?) with an? (directed|undirected|bidirectional) ` +
   `connection ID (${nativeId})\\.(?:\\s*(Keep everything else as it is\\.))?$`, "i",
 );
@@ -22,6 +23,8 @@ function uniqueLabel(records, label, group = false) {
 
 const quotedLabel = '"([^"\\r\\n]+)"';
 const explicitEdits = [
+  ["create",new RegExp(`^Add an? (${shapeChoice}) labeled ${quotedLabel} with ID (${nativeId}) ` +
+    `(?:at root x=(${number}), y=(${number})|inside ${quotedLabel} at local x=(${number}), y=(${number}))`, "i")],
   ["rename",new RegExp(`^Rename ${quotedLabel} to ${quotedLabel}`, "i")],
   ["fill",new RegExp(`^Set the fill of ${quotedLabel} to (#[0-9a-f]{6})`, "i")],
   ["connect",new RegExp(`^Connect ${quotedLabel} to ${quotedLabel} with an? (directed|undirected|bidirectional) connection ID (${nativeId}?)(?=\\.(?:\\s|$)|$)`, "i")],
@@ -43,9 +46,24 @@ function explicitGoal(request,records) {
   if (!clauses.length) return null;
   const actions = [], requirements = [], preconditions = [];
   const nodes = new Set(), edges = new Set();
-  for (const [kind,first,second,direction,id] of clauses) {
-    const node = uniqueLabel(records,first);
-    const add = (predicate,args,expect)=>requirements.push({id:`fact-${requirements.length+1}`,predicate,args,expect});
+  const known = [...records];
+  const add = (predicate,args,expect)=>requirements.push({id:`fact-${requirements.length+1}`,predicate,args,expect});
+  for (const [kind,...fields] of clauses) {
+    if (kind === "create") {
+      const [shapeName,label,id,rootX,rootY,group,localX,localY] = fields;
+      const shape = shapeName.toLowerCase() === "node" ? "roundrect" : shapeName.toLowerCase();
+      const parent = group === undefined ? null : uniqueLabel(known,group,true);
+      const x = Number(rootX ?? localX), y = Number(rootY ?? localY);
+      actions.push({action_type:"add_node",id,label,shape,x,y,...(parent!==null&&{parent})});
+      preconditions.push({id:`new-${preconditions.length+1}-absent`,predicate:"node.exists",args:[id],expect:false});
+      for (const [field,value] of [["exists",true],["label",label],["shape",shape],["parent",parent],["x",x],["y",y]])
+        add("node."+field,[id],value);
+      nodes.add(id);
+      known.push({kind:"node",id,label,shape});
+      continue;
+    }
+    const [first,second,direction,id] = fields;
+    const node = uniqueLabel(known,first);
     if (kind === "rename") {
       actions.push({action_type:"set_label",kind:"node",id:node,label:second});
       add("node.label",[node],second);
@@ -55,7 +73,7 @@ function explicitGoal(request,records) {
       add("node.style",[node,"fill"],second);
       nodes.add(node);
     } else {
-      const target = uniqueLabel(records,second);
+      const target = uniqueLabel(known,second);
       actions.push({action_type:"add_connection",id,source:node,target,direction:direction.toLowerCase()});
       preconditions.push({id:`edge-${preconditions.length+1}-absent`,predicate:"edge.exists",args:[id],expect:false});
       add("edge.exists",[id],true);
@@ -71,8 +89,11 @@ function explicitGoal(request,records) {
 }
 
 export function extractDiagramGoal(request, records) {
-  const match = request.trim().match(addWithConnection);
-  if (!match) return explicitGoal(request.trim(),records);
+  const text = request.trim();
+  const exact = explicitGoal(text,records);
+  if (exact || /labeled "/i.test(text)) return exact;
+  const match = text.match(addWithConnection);
+  if (!match) return null;
   const [,shape,label,node,group,localX,localY,rootX,rootY,from,to,direction,edge,keep] = match;
   const parent = group === undefined ? null : uniqueLabel(records,group.trim(),true);
   const x = localX ?? rootX, y = localY ?? rootY;

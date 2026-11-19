@@ -14,6 +14,12 @@ With the relevant nodes selected, combine exact statements in one request. Quote
 
 The preview verifies the final labels, fills, typed endpoints, direction, and changed-record scope. It asks for clarification if an exact selected label has multiple matches. An unsupported clause leaves the entire request for interpretation and review.
 
+Create a small workflow by declaring each new shape before referring to it. No existing selection is needed when every component is new and uses root coordinates.
+
+> Add a rectangle labeled "Collect" with ID collect at root x=40, y=320. Add a roundrect labeled "Review" with ID review at root x=250, y=320. Connect "Collect" to "Review" with a directed connection ID collect-review.
+
+For a selected group, replace the root placement with `inside "Review lane" at local x=40, y=40`. Preview verifies the new IDs, exact coordinates, parent, and connection. A reference to a label before its declaration asks for clarification.
+
 ### Check an explicit placement and connection goal
 
 With ReasoningIntelligence 0.3.0 available to Studio's Python interpreter, select the intended group and existing endpoint. The following request compiles into typed native requirements:

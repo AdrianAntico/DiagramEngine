@@ -177,6 +177,10 @@ class ImageRectification(unittest.TestCase):
         self.assertEqual(len(previews["faithful"]["diagram"]["edges"]), 2)
         self.assertEqual(len(previews["redesign"]["diagram"]["edges"]), 2)
         self.assertEqual(report["observations"]["reference"]["sha256"], sha256(self.data).hexdigest())
+        for variant in previews.values():
+            provenance = variant["diagram"]["metadata"]["reconstruction"]
+            self.assertEqual(provenance["reference"], report["observations"]["reference"])
+            self.assertEqual(provenance["rectification"], report["observations"]["rectification"])
         episode = report["epistemic"]
         if episode["status"] == "reviewed":
             self.assertEqual(len(episode["episodes"]), 1)

@@ -456,9 +456,11 @@ async function prepareOperatorRequest() {
   operatorPending = operatorReview.disabled = true;
   refreshOperatorPropose();
   try {
-    const api = mount.diagramEngine, intake = editingContext(api);
+    const api = mount.diagramEngine, intake = editingContext(api,{allowEmpty:true});
     const intention = extractDiagramGoal(request,intake.context.records);
     decision = intention?.actions ? {strategy:"deterministic",reason:"complete_typed_actions"} :
+      !intake.context.records.length ? {strategy:"clarify",reason:"missing_selection",
+        clarification:"Select the existing objects this request may use, or specify exact new root nodes."} :
       model ? await window.studio.operatorSelectStrategy({model,advanced,require_reasoning:!!intention}) :
         {strategy:"clarify",reason:"local_model_missing",clarification:"Choose an installed local model in Local model settings to interpret this request."};
     if (!stillRequested()) return;

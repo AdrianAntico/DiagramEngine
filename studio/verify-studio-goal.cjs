@@ -132,6 +132,43 @@ const scenario = exact ? {
       const observed = await receipt();
       assert.equal(observed.observed,"exact");
       await writeFile(join(folder,"execution-receipt.json"),JSON.stringify({preview:previewReceipt,apply:observed},null,2));
+      await select([]);
+      const workflow = 'Add a rectangle labeled "Collect" with ID collect at root x=40, y=320. ' +
+        'Add a roundrect labeled "Review" with ID review at root x=250, y=320. ' +
+        'Connect "Collect" to "Review" with a directed connection ID collect-review.';
+      await requestField.fill(workflow);
+      await button("Preview request").click();
+      await page.waitForFunction(()=>!document.querySelector("#operator-receipt").hidden);
+      const workspaceReceipt = await receipt();
+      assert.deepEqual([workspaceReceipt.strategy,workspaceReceipt.selected_records,workspaceReceipt.model_calls,
+        workspaceReceipt.goal],["deterministic",0,0,"satisfied"],await page.locator("#operator-status").textContent());
+      assert.deepEqual(await inspected(),combinedResult);
+      await button("Apply edits").click();
+      await page.getByText("Verified the declared requirements after Apply.",{exact:true}).waitFor();
+      const workflowResult = await inspected();
+      const names = new Set(["collect","review"]);
+      assert.deepEqual(workflowResult.nodes.filter(item=>names.has(item.id)).map(item=>
+        [item.id,item.label,item.NodeParams.parent,item.NodeParams.x,item.NodeParams.y]),
+        [["collect","Collect",null,40,320],["review","Review",null,250,320]]);
+      const route=workflowResult.edges.find(item=>item.id==="collect-review");
+      assert.deepEqual([route.source,route.target,route.EdgeParams.direction],["collect","review","directed"]);
+      assert.deepEqual(workflowResult.nodes.filter(item=>!names.has(item.id)),combinedResult.nodes);
+      assert.deepEqual(workflowResult.edges.filter(item=>item.id!==route.id),combinedResult.edges);
+      await button("Undo project edit").click();
+      await page.waitForFunction(()=>!document.querySelector("#diagram").diagramEngine.Save().nodes.some(node=>node.id==="collect"));
+      assert.deepEqual(await inspected(),combinedResult);
+      await button("Redo project edit").click();
+      await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().nodes.some(node=>node.id==="collect"));
+      assert.deepEqual(await inspected(),workflowResult);
+      await button("Save project").click();
+      await page.getByText("Saved",{exact:true}).waitFor();
+      await page.evaluate(()=>{window.goalReopened=false;});
+      await button("Open project").click();
+      await page.waitForFunction(()=>window.goalReopened);
+      assert.deepEqual(await inspected(),workflowResult);
+      await writeFile(join(folder,"new-workflow.json"),JSON.stringify({
+        request:workflow,receipt:workspaceReceipt,nativeReopenExact:true,
+      },null,2));
     }
     const screenshot = await app.evaluate(async ({BrowserWindow})=>{
       const window = BrowserWindow.getAllWindows()[0];

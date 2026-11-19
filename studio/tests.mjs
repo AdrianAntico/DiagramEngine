@@ -26,6 +26,18 @@ test("Explicit requests preserve typed targets and leave unsupported clauses for
     error => error.referenceStatus === "ambiguous");
 });
 
+test("A fully specified new workflow binds each connector to earlier typed declarations", () => {
+  const first = 'Add a rectangle labeled "Collect" with ID collect at root x=40, y=320.';
+  const second = 'Add a roundrect labeled "Review" with ID review at root x=250, y=320.';
+  const link = 'Connect "Collect" to "Review" with a directed connection ID collect-review.';
+  const compiled=extractDiagramGoal([first,second,link].join(" "),[]);
+  assert.deepEqual(compiled.actions.map(item=>item.id),["collect","review","collect-review"]);
+  assert.deepEqual(compiled.actions.at(-1),{
+    action_type:"add_connection",id:"collect-review",source:"collect",target:"review",direction:"directed",
+  });
+  assert.throws(()=>extractDiagramGoal([first,link,second].join(" "),[]),error=>error.referenceStatus==="missing");
+});
+
 test("Studio layout preferences keep only bounded presentation fields", () => {
   const stable = workspacePreferences({mode:"reference", splitHeight:62.4, referenceWidth:550,
     properties:3, propertiesHeight:39.2, dock:"find", sections:{ThemeParams:true, metadata:false, arbitrary:true}, project:"other"});

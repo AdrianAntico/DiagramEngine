@@ -2,13 +2,13 @@
 // Only the Operator owns staging, and only the caller can approve Apply.
 import {mapActionReferences, planReceipt} from "./operator-goals.mjs";
 
-export function editingContext(api) {
+export function editingContext(api,{allowEmpty=false}={}) {
   const {context: expected, result: contract} = api.Operator({operation: "discover"});
   const selection = api.Operator({operation: "inspect_selection"}).result;
   if (selection.total > 16) throw Error("Select up to 16 nodes and connections for local assistance.");
   const scope = {nodes: [], edges: []};
   for (const item of selection.matches) scope[item.kind + "s"].push(item.id);
-  if (!selection.total) {
+  if (!selection.total && !allowEmpty) {
     const error = Error("Select the nodes or connections this request may use.");
     error.referenceStatus = "missing";
     throw error;
