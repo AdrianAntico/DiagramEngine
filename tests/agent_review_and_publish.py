@@ -96,11 +96,16 @@ async def verify(workspace):
             ("diagram_restyle", {"document":original,"design":{"spacing":{"between":18}}}),
             ("diagram_trace_bpmn", {"document":process,"decisions":[{"gateway":"decision","flows":["missing"]}]}),
             ("diagram_compose_publication", {"document":original,"frame":{"max_pages":1}}),
+            ("diagram_export_publication_review", {
+                "previous": book, "proposal": {**proposal, "publication": "../external.diagram.json"},
+                "path": "invalid-review.html",
+            }),
         ]:
             refusal=await client.call_tool(name,value)
             assert refusal.is_error and "DIAGRAMENGINE:" in refusal.content[0].text
             count+=1
         assert all((workspace/name).is_file() for name in ("reviewed.html", "reviewed.pptx", "source-review.html"))
+        assert not (workspace/"invalid-review.html").exists()
     return {"native_calls":calls,"expected_refusals":count,"tools":len(catalog),"exact":True}
 
 

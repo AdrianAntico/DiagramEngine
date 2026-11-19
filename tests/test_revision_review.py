@@ -99,6 +99,14 @@ class RevisionReview(unittest.TestCase):
         self.assertEqual(adopted["status"], "ready")
         self.assertEqual(adopted["changes"], [])
 
+        single_port = Update(base, "device-b", ports=[ports[0]])
+        local = Update(single_port, "link", kind="edge", EdgeParams=EdgeParams(source_port="backup"))
+        source = Update(single_port, "link", kind="edge", source_id="device-b")
+        conflict = ReconcileRevisions(single_port, local, source)
+        self.assertIsNone(conflict["document"])
+        self.assertEqual(conflict["conflict"]["reason"], "overlapping_edit")
+        self.assertIn(["EdgeParams", "source_port"], conflict["conflict"]["operation"]["paths"])
+
     def test_separates_local_position_from_reparenting(self):
         base = Diagram(id="group-layout", nodes=[
             Node("group-a", NodeParams=NodeParams(x=0, y=0, shape="group")),

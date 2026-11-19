@@ -144,6 +144,29 @@ test("Source review retains the authored connection as a unit when endpoint edit
     {...incoming.edges[0], label: "Reviewed caption"});
 });
 
+test("Source review surfaces incompatible combined port and endpoint edits before validation", () => {
+  const initial = project();
+  const port = id => ({id,side:"right",offset:.5,label:"",direction:"output",value_type:"",max_connections:null});
+  initial.base.nodes[0].ports = [port("p"),port("q")];
+  initial.base.nodes[2].ports = [port("p")];
+  initial.base.edges[0].EdgeParams.source_port = "p";
+  const canvas = structuredClone(initial.base);
+  canvas.edges[0].EdgeParams.source_port = "q";
+  canvas.edges[0].label = "Retained caption";
+  const local = updateVisual(initial, canvas);
+  const incoming = structuredClone(initial.base);
+  incoming.edges[0].source = incoming.nodes[2].id;
+
+  const review = reviewBuild(local, incoming);
+  assert.equal(review.proposal, null);
+  assert.equal(review.conflict.keepCanvas, false);
+  assert.ok(review.conflict.operation.paths.some(path => path.join(".") === "EdgeParams.source_port"));
+  const {decisions} = chooseBuildConflict(review.conflict, "source", [], null);
+  assert.deepEqual(reviewBuild(local, incoming, decisions).diagram.edges[0],
+    {...incoming.edges[0], label: "Retained caption"});
+  assert.deepEqual(effective(local), canvas);
+});
+
 test("Rebuild reconciles compatible canvas views and requires a choice for competing views", () => {
   const value = project();
   const edited = structuredClone(value.base);
@@ -163,6 +186,25 @@ test("Rebuild reconciles compatible canvas views and requires a choice for compe
   assert.equal(reset.nodes[0].label, "Reviewed");
   incoming.nodes[0].label = "Conflicting source edit";
   assert.throws(() => rebuilt(withVisual, incoming, "visual"), /conflicts with source.*label/);
+});
+
+test("Source review offers a valid incoming view when the retained canvas zoom exceeds new bounds", () => {
+  const initial = project();
+  const canvas = structuredClone(initial.base);
+  canvas.ViewportParams.zoom = 2;
+  canvas.nodes[0].label = "Reviewed annotation";
+  const local = updateVisual(initial, canvas);
+  const incoming = structuredClone(initial.base);
+  incoming.InteractionParams.max_zoom = 1.5;
+  const review = reviewBuild(local, incoming);
+  assert.equal(review.conflict.type, "viewport");
+  assert.equal(review.conflict.keepCanvas, false);
+  assert.throws(() => chooseBuildConflict(review.conflict, "visual", [], null), /choice is unavailable/);
+  const {decisions, viewport} = chooseBuildConflict(review.conflict, "source", [], null);
+  const revised = reviewBuild(local, incoming, decisions, viewport);
+  assert.deepEqual(revised.diagram.ViewportParams, incoming.ViewportParams);
+  assert.equal(revised.diagram.InteractionParams.max_zoom, 1.5);
+  assert.equal(revised.diagram.nodes[0].label, "Reviewed annotation");
 });
 
 test("Rebuilt source may already contain an exact visual reorder", () => {

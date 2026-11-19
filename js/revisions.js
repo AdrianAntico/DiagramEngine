@@ -53,7 +53,7 @@ class RevisionConflict extends Error {
   }
 }
 
-export function applyOperations(base, operations, rebuilding = false) {
+function applyDraft(base, operations, rebuilding) {
   const result = structuredClone(validate(base));
   if (!operations.length) return result;
   const originalOrder = {nodes: result.nodes.map(x => x.id), edges: result.edges.map(x => x.id)};
@@ -106,7 +106,11 @@ export function applyOperations(base, operations, rebuilding = false) {
     target[field] = structuredClone(op.after);
   }
   for (const kind of ["nodes", "edges"]) result[kind] = [...records[kind].values()];
-  return validate(result);
+  return result;
+}
+
+export function applyOperations(base, operations) {
+  return validate(applyDraft(base, operations, false));
 }
 
 const edgeRelationship = [
@@ -115,7 +119,7 @@ const edgeRelationship = [
 const nodeFrame = [["NodeParams", "parent"], ["NodeParams", "x"], ["NodeParams", "y"]];
 
 export function replayOperations(base, reviewed, incoming, operations) {
-  const result = applyOperations(incoming, operations, true);
+  const result = applyDraft(incoming, operations, true);
   for (const [kind, paths] of [["edges", edgeRelationship], ["nodes", nodeFrame]]) {
     const ids = new Set(operations.filter(op => op.kind === kind &&
       paths.some(path => equal(path, op.path))).map(op => key(op.id)));
@@ -136,7 +140,7 @@ export function replayOperations(base, reviewed, incoming, operations) {
         {kind, id: typedId, paths, before, after}, current);
     }
   }
-  return result;
+  return validate(result);
 }
 
 export function compareRevisions(before, after) {

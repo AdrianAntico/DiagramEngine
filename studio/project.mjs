@@ -117,8 +117,10 @@ export function effective(value) {
 }
 
 export class ViewportConflict extends Error {
-  constructor() {
-    super("The source and the visual editor both set the canvas view. Choose which view to keep.");
+  constructor(keepCanvas = true) {
+    super(keepCanvas ? "The source and the visual editor both set the canvas view. Choose which view to keep."
+      : "The canvas zoom is outside the proposed interaction range. Use the new source view to keep reviewing.");
+    this.keepCanvas = keepCanvas;
   }
 }
 
@@ -136,10 +138,13 @@ export function rebuilt(value, base, viewport = null, decisions = []) {
   const document = replayOperations(prior, reviewed, validate(base), visual);
   const before = prior.ViewportParams;
   const view = reviewed.ViewportParams;
+  const {min_zoom: minimum, max_zoom: maximum} = document.InteractionParams;
+  const canvasFits = view.zoom >= minimum && view.zoom <= maximum;
   if (viewport === "visual" || (!viewport && equal(document.ViewportParams, before))) {
+    if (!canvasFits) throw new ViewportConflict(false);
     document.ViewportParams = view;
   } else if (!viewport && !equal(view, before) && !equal(document.ViewportParams, view)) {
-    throw new ViewportConflict();
+    throw new ViewportConflict(canvasFits);
   }
   return check({...value, base, operations: makeOperations(base, document)});
 }
@@ -160,7 +165,7 @@ export function reviewBuild(value, base, decisions = [], viewport = null, detail
     proposal = rebuilt(value, base, viewport, decisions);
   } catch (error) {
     if (error instanceof ViewportConflict) return {proposal: null, conflict: {
-      message: error.message, type: "viewport", keepCanvas: true,
+      message: error.message, type: "viewport", keepCanvas: error.keepCanvas,
       operation: {kind: "document", path: ["ViewportParams"], before: value.base.ViewportParams,
         after: effective(value).ViewportParams},
       present: true, incoming: base.ViewportParams,

@@ -81,6 +81,12 @@ def server(workspace):
         **{role: models[name] | None for role, name in design_roles.items()},
         'typography': TypographyInput | None, 'spacing': SpacingInput | None,
     })
+    PublicationReviewInput = create_model('PublicationReviewInput',
+        __config__=ConfigDict(extra='forbid', strict=True),
+        status=(Literal['ready','conflict'], ...), publication=(dict|None, ...),
+        sourceChanges=(list[dict], ...), reviewedChanges=(list[dict], ...),
+        changedPages=(list[StrictStr|StrictInt], ...), removedPages=(list[StrictStr|StrictInt], ...),
+        conflict=(dict|None, ...))
     m=MCPServer('DiagramEngine',version=version('diagramengine'),instructions='Create typed nodes and edges, then a native diagram. Inspect before updating. All edits return native values; save explicitly. Arrange is explicit. No workflow execution or inferred scientific relationships. File paths are relative to the configured workspace.')
 
     @m.tool(structured_output=True)
@@ -174,9 +180,11 @@ def server(workspace):
                            PublicationParams=params('PublicationParams', frame))
 
     @m.tool(structured_output=True)
-    def diagram_export_publication_review(previous: dict, proposal: dict, path: str)->dict[str,Any]:
+    def diagram_export_publication_review(previous: dict, proposal: PublicationReviewInput, path: str)->dict[str,Any]:
         """Export a standalone reader showing an explicit publication refresh proposal or its unresolved conflict."""
-        native_call(de.ExportPublicationReview, previous, proposal, workspace_path(root, path))
+        if (proposal.status == 'ready') != (proposal.publication is not None):
+            raise ToolError('DIAGRAMENGINE: A ready review requires a detached native publication value')
+        native_call(de.ExportPublicationReview, previous, proposal.model_dump(), workspace_path(root, path))
         return {'path':path,'exported':True}
 
     @m.tool(structured_output=True)
