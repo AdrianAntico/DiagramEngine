@@ -15,7 +15,8 @@ WORDS = [
 ]
 
 
-def fixture(*, plate=True, right_color="#154f73", right_y=72, arrow=True, through_crossing=False):
+def fixture(*, plate=True, right_color="#154f73", right_y=72, arrow=True,
+            through_crossing=False, caption_rules=False):
     from PIL import Image, ImageDraw
 
     background = "#f4f7fb"
@@ -31,6 +32,9 @@ def fixture(*, plate=True, right_color="#154f73", right_y=72, arrow=True, throug
         draw.rounded_rectangle((345, 56, 488, 88), radius=6, fill="#ffffff", outline="#dfe7ef")
     if through_crossing:
         draw.line((270, 52, 270, 91), fill="#154f73", width=3)
+    if caption_rules:
+        for y in (69, 75):
+            draw.line((352, y, 482, y), fill="#ffffff")
     draw.text((352, 65), "Requires review", fill="#152d40")
     output = BytesIO()
     image.save(output, format="PNG")
@@ -61,13 +65,11 @@ class RasterCaptionRoutes(unittest.TestCase):
         self.assertEqual(reconstruct(proposal)["edges"][0]["label"], edge["label"])
 
     def test_short_caption_requires_a_visible_plate_interior(self):
-        import numpy as np
-        from diagramengine.raster_routes import _caption_plate
-
-        image = np.full((100, 120, 3), 240, dtype=np.uint8)
-        image[40, 35:80] = 255
-        image[46, 35:80] = 255
-        self.assertIsNone(_caption_plate(image, 25, 90, (35, 41, 80, 46), np))
+        short_words = [{**word, "y": 70, "h": 5} for word in WORDS]
+        observed, proposal = self.observe(words=short_words, plate=False, caption_rules=True)
+        self.assertEqual(len(proposal["nodes"]), 2)
+        self.assertEqual(proposal["connections"], [])
+        self.assertFalse(any("caption" in stroke for stroke in observed["strokes"]))
 
     def test_abstains_without_matching_stroke_or_independent_caption_evidence(self):
         for options in ({"plate": False}, {"right_color": "#aa452b"}, {"right_y": 74},
