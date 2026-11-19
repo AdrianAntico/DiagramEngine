@@ -4,7 +4,10 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import pytest
-from diagramengine import Export, Import, Open, Save, Template, Update, ValidateBpmn
+from diagramengine import (
+    Diagram, Edge, EdgeParams, Export, Import, Node, NodeContentParams, NodeParams, Open,
+    Port, Save, Template, Update, ValidateBpmn,
+)
 
 
 NS = {
@@ -66,6 +69,39 @@ def test_bpmn_refusals(tmp_path):
     bad = Update(Template('purchase-approval'), 'decision', metadata={'bpmn': {'defaultFlow': 'flow-2'}})
     with pytest.raises(ValueError, match='Invalid default flow'):
         ValidateBpmn(bad)
+
+
+@pytest.mark.parametrize("routing", ["straight", "orthogonal"])
+def test_exported_task_self_loop_keeps_exterior_waypoints(tmp_path, routing):
+    def event(identity, x):
+        return Node(identity, NodeParams=NodeParams(shape="ellipse", x=x, y=325, width=40, height=40),
+                    NodeContentParams=NodeContentParams(kind=f"bpmn-{identity}"))
+
+    task = Node("verify", "Verify signed record",
+                NodeParams=NodeParams(x=400, y=300, width=180, height=90),
+                NodeContentParams=NodeContentParams(kind="bpmn-task"),
+                ports=[Port("retry", side="top"), Port("again", side="left")])
+    retry = Edge("repeat", "verify", "verify", "Repeat verification",
+                 EdgeParams=EdgeParams(source_port="retry", target_port="again", routing=routing))
+    straight = EdgeParams(routing="straight")
+    diagram = Diagram([event("start", 120), task, event("end", 800)],
+                      [retry, Edge("begin", "start", "verify", EdgeParams=straight),
+                       Edge("finish", "verify", "end", EdgeParams=straight)],
+                      id="verification")
+    path = tmp_path / "repeat.bpmn"
+    Export(diagram, path)
+    tree = ET.parse(path)
+    flow = tree.find(".//bpmn:sequenceFlow[@id='repeat']", NS)
+    assert (flow.get("id"), flow.get("sourceRef"), flow.get("targetRef")) == ("repeat", "verify", "verify")
+    points = [tuple(float(point.get(axis)) for axis in ("x", "y"))
+              for point in tree.findall(".//bpmndi:BPMNEdge[@bpmnElement='repeat']/di:waypoint", NS)]
+    assert len(points) >= 5
+    assert (points[0], points[-1]) == ((490, 300), (400, 345))
+    assert points[1][0] == 490 and points[1][1] < 300
+    assert points[-2][0] < 400 and points[-2][1] == 345
+    assert all(x < 400 or y < 300 for x, y in points[1:-1])
+    assert Import(path)["edges"][0]["EdgeParams"]["waypoints"] == [list(point) for point in points[1:-1]]
+    assert diagram["edges"][0]["EdgeParams"]["waypoints"] == []
 
 
 @pytest.mark.parametrize("height", [26,0])
