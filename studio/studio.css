@@ -87,6 +87,13 @@ main[data-mode=reference] #code-pane { display:none; }
 .reference-controls { padding:12px 14px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
 .reference-controls[hidden] { display:none; }
 #reconstruction-models { padding:0; }
+#operator-panel { padding:12px 14px; border-bottom:1px solid var(--border); }
+#operator-panel label { display:block; margin-top:10px; }
+#operator-plan { display:block; width:100%; margin:4px 0 8px; font-family:ui-monospace,monospace; }
+#operator-status:empty { display:none; }
+#operator-preview { padding-left:20px; }
+#operator-preview li { margin:8px 0; overflow-wrap:anywhere; }
+#operator-preview code { display:block; white-space:pre-wrap; }
 #workspace[data-mode="reference"] #visual-pane:has(#reconstruction-preview-panel:not([hidden])) #diagram,
 #workspace:not([data-mode="reference"]) #reconstruction-preview-panel { display:none; }
 #reconstruction-preview-diagram .de-canvas { min-height: 360px; }

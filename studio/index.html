@@ -55,6 +55,17 @@
 <main id="workspace" tabindex="-1" aria-label="Diagram workspace" data-mode="visual">
   <section id="code-pane" aria-label="Source editor">
     <div class="pane-header"><label>Language <select id="language"><option value="python">Python</option><option value="r">R</option></select></label><button id="import-source">Open source file</button><button id="generate">Generate from diagram</button></div>
+    <details id="operator-panel">
+      <summary>Review operator plan</summary>
+      <p>Copy the current editing context. Paste a JSON action or array of actions to review and apply.</p>
+      <button id="operator-copy" type="button">Copy editing context</button>
+      <label for="operator-plan">Plan actions (JSON)</label>
+      <textarea id="operator-plan" rows="5" maxlength="65536" spellcheck="false"></textarea>
+      <button id="operator-review" type="button">Preview edits</button>
+      <button id="operator-apply" type="button" disabled>Apply edits</button>
+      <p id="operator-status" role="status"></p>
+      <ul id="operator-preview" aria-label="Proposed changes" hidden></ul>
+    </details>
     <div id="source"></div>
     <details><summary id="overrides">Visual overrides</summary><p>These operations run after the handwritten source builds.</p><pre id="operations"></pre><label>Override <select id="override-list"></select></label> <button id="remove-override">Remove selected override</button> <button id="clear">Discard all overrides</button></details>
   </section>

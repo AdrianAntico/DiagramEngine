@@ -90,6 +90,10 @@ After checking an interpretation, use **Resolve note** to remove that note and k
 
 This controlled Chrome comparison uses the [maintained Enterprise AI example](../examples/enterprise-ai-platform.py): 1,075 native objects and 38 connections. An actual label edit and Undo preserve all native fields except the intentional viewport adjustment. Studio's reference import, guarded handoff, adoption and project save were checked separately. This is agent-assisted authoring, not automatic image inference; the displayed KPI values are illustrative.
 
+## Review a structured edit plan
+
+In **Code** or **Split**, expand **Review operator plan**. Copy the current editing context for a local tool or write a plan using the [operator contract](../docs/OPERATOR.md). Paste a JSON action or array, then choose **Preview edits**. Review the changed records before choosing **Apply edits**. Studio applies a valid preview in one undoable edit. If the diagram changes, copy a fresh editing context and review the plan again.
+
 ## Build the portable folder
 
 From the repository root on Windows with Node.js and npm available:

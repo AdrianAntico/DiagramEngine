@@ -384,6 +384,12 @@ app.whenReady().then(async () => {
     return writeHandoff(current.value, folder, mode);
   });
   request("reconstructionModels", reconstructionModels, false);
+  request("parseOperatorActions", value => {
+    if (typeof value !== "string" || value.length > 65536) throw Error("Use at most 65,536 JSON text code units.");
+    const payload = parseData(value);
+    if (!payload || typeof payload !== "object") throw Error("Paste a JSON action or array of actions.");
+    return Array.isArray(payload) ? payload : [payload];
+  }, false);
   request("reconstructionPreview", async (expected, referenceId, provider, model) => {
     if (expected !== current.token) throw Error("The project changed before reconstruction.");
     if (pendingReconstruction) throw Error("A reconstruction is already running.");

@@ -340,6 +340,91 @@ function flushContext() {
   });
 }
 context.addEventListener("change", () => flushContext().catch(diagnostic));
+const operatorPanel = byId("operator-panel");
+const operatorText = byId("operator-plan");
+const operatorPreview = byId("operator-preview");
+const operatorApply = byId("operator-apply");
+const operatorReview = byId("operator-review");
+const operatorStatus = byId("operator-status");
+let operatorContext, operatorDraft, operatorPending = false;
+function clearOperatorPreview(message = "") {
+  operatorDraft = undefined;
+  operatorApply.disabled = true;
+  operatorPreview.hidden = true;
+  operatorPreview.replaceChildren();
+  operatorStatus.textContent = message;
+}
+function operatorMessage(error) {
+  return (error.message || String(error)).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, "");
+}
+operatorPanel.addEventListener("toggle", () => {
+  operatorContext = operatorPanel.open ? mount.diagramEngine?.Operator({operation: "inspect"}).context : undefined;
+  clearOperatorPreview();
+});
+operatorText.addEventListener("input", () => clearOperatorPreview());
+byId("operator-copy").onclick = async () => {
+  try {
+    const api = mount.diagramEngine;
+    const {result: contract, context} = api.Operator({operation: "discover"});
+    const {result: selected} = api.Operator({operation: "inspect_selection"});
+    const {result: document} = api.Operator({operation: "inspect"});
+    const hasSelection = selected.matches.length > 0;
+    const brief = {
+      instructions: "Return a JSON action object or an array of actions using the listed fields. Keep identity types exactly. If a target is ambiguous, ask for clarification.",
+      document, selected: selected.matches,
+      actions: contract.actions,
+      types: {...contract.types, style: hasSelection
+        ? Object.fromEntries([...new Set(selected.matches.map(record => record.kind))].map(kind => [kind, contract.types.style[kind]]))
+        : contract.types.style},
+    };
+    await navigator.clipboard.writeText(JSON.stringify(brief, null, 2));
+    operatorContext = context;
+    clearOperatorPreview("Editing context copied. Paste the proposed actions to preview them.");
+  } catch (error) { clearOperatorPreview(operatorMessage(error)); }
+};
+operatorReview.onclick = async () => {
+  if (operatorPending) return;
+  operatorPending = operatorReview.disabled = true;
+  clearOperatorPreview();
+  const expected = operatorContext, text = operatorText.value;
+  try {
+    if (!expected) throw Error("Open a diagram and copy its editing context.");
+    const actions = await window.studio.parseOperatorActions(text);
+    if (!operatorPanel.open || operatorContext !== expected || operatorText.value !== text) return;
+    const {context, result} = mount.diagramEngine.Operator({operation: "preview", expected, actions});
+    for (const change of result.changes) {
+      const row = document.createElement("li");
+      row.textContent = [change.change, change.kind, JSON.stringify(change.id)].join(" ");
+      for (const field of ["before", "after"]) {
+        if (!Object.hasOwn(change, field)) continue;
+        const code = document.createElement("code");
+        code.textContent = field + " " + nativeJSON(change[field]);
+        row.append(code);
+      }
+      operatorPreview.append(row);
+    }
+    if (!result.changes.length) { operatorStatus.textContent = "This plan makes no changes."; return; }
+    operatorPreview.hidden = false;
+    operatorDraft = {expected: context, preview_id: result.preview_id};
+    operatorApply.disabled = false;
+    const count = result.changes.length;
+    operatorStatus.textContent = `Review ${count} changed ${count === 1 ? "record" : "records"} before applying.`;
+  } catch (error) { operatorStatus.textContent = operatorMessage(error); }
+  finally { operatorPending = operatorReview.disabled = false; }
+};
+operatorApply.onclick = async () => {
+  if (!operatorDraft || operatorPending) return;
+  const draft = operatorDraft;
+  operatorPending = operatorReview.disabled = true;
+  operatorApply.disabled = true;
+  try {
+    const {context} = mount.diagramEngine.Operator({operation: "apply", ...draft});
+    operatorContext = context;
+    await pending;
+    clearOperatorPreview("Edits applied. Use project Undo to restore the prior diagram.");
+  } catch (error) { clearOperatorPreview(operatorMessage(error)); }
+  finally { operatorPending = operatorReview.disabled = false; }
+};
 byId("remove-reference").onclick = () => {
   const id = referenceList.value, expected = token;
   queue(() => window.studio.removeReference(id, expected)).catch(diagnostic);

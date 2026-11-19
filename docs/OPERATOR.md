@@ -2,6 +2,8 @@
 
 DiagramEngine exposes `component.Operator(request)` on the same mounted component that provides `Inspect`, `Update` and `Save`. A trusted local host can present these operations to an external model as structured tools. The model proposes JSON. The host inspects and applies the resulting native edit.
 
+In standalone Studio, select the relevant objects, open **Code** or **Split**, and expand **Review operator plan**. **Copy editing context** copies the selected typed identities and action contract to the local clipboard. Paste a single JSON action or an ordered array of actions. Studio binds the preview to the opened or copied revision, so the model does not need to generate a revision envelope. Review the before and after fields and choose **Apply edits**. Undo, Redo, save and export use the existing Studio commands. A native edit or reopening invalidates a previously opened plan. Close and reopen the panel or copy a fresh editing context to start again.
+
 ```javascript
 const component = document.querySelector("#diagram").diagramEngine;
 const discovery = component.Operator({operation: "discover"});
