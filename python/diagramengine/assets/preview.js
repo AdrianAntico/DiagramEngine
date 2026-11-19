@@ -36,15 +36,52 @@ async (minimum) => {
   const rect = clip?.children.length === 1 ? clip.firstElementChild : null;
   return rect?.localName === 'rect' ? rect.getBBox() : null;
  };
+ const luminance = fill => {
+  const color = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(fill);
+  if (!color) return null;
+  const linear = color.slice(1).map(channel => {
+   const value = Number(channel) / 255;
+   return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+ };
+ const plainPaint = style => style.opacity === '1' && style.fillOpacity === '1' &&
+  style.filter === 'none' && style.maskImage === 'none' && style.mixBlendMode === 'normal';
+ const solidContrast = (owner, text, style, textBox, matrix) => {
+  // One backing and one direct label only. Decorative layers, image labels,
+  // group translucency, technical compartments and external labels can have
+  // a different backing, even when a solid base shape is present.
+  const rect = owner.firstElementChild;
+  if (owner.children.length !== 2 || rect?.localName !== 'rect' || owner.lastElementChild !== text ||
+      !plainPaint(getComputedStyle(owner)) || !plainPaint(style)) return null;
+  const backing = getComputedStyle(rect);
+  if (!plainPaint(backing) || backing.clipPath !== 'none') return null;
+  const foreground = luminance(style.fill), background = luminance(backing.fill);
+  if (foreground === null || background === null) return null;
+
+  const glyphs = bounds(textBox, rect.getScreenCTM().inverse().multiply(matrix));
+  const box = rect.getBBox(), stroke = backing.stroke === 'none' ? 0 : parseFloat(backing.strokeWidth) / 2;
+  if (glyphs.left < box.x + stroke || glyphs.top < box.y + stroke ||
+      glyphs.right > box.x + box.width - stroke || glyphs.bottom > box.y + box.height - stroke) return null;
+  // The center strips exclude the rounded corners and the inset stroke.
+  const rx = Math.max(stroke, Math.min(box.width / 2, rect.rx.baseVal.value));
+  const ry = Math.max(stroke, Math.min(box.height / 2, rect.hasAttribute('ry') ? rect.ry.baseVal.value : rect.rx.baseVal.value));
+  if (!(glyphs.left >= box.x + rx && glyphs.right <= box.x + box.width - rx) &&
+      !(glyphs.top >= box.y + ry && glyphs.bottom <= box.y + box.height - ry)) return null;
+  return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+ };
  const findings = [];
- let labels = 0, clipped = 0, small = 0, unassessedClips = 0, issueCount = 0, smallest = Infinity;
+ const minimumContrast = 4.5;
+ let labels = 0, clipped = 0, small = 0, unassessedClips = 0, contrastAssessed = 0,
+  lowContrast = 0, issueCount = 0, smallest = Infinity;
  for (const text of svg.querySelectorAll('text')) {
   const owner = text.closest('[data-node-id], [data-edge-label-id]');
   const label = (text.children.length ? [...text.children].map(line => line.textContent).join(' ') :
    text.textContent).trim().replace(/\s+/g, ' ');
   if (!owner || !label || text.closest('[opacity="0"]')) continue;
   const matrix = text.getScreenCTM();
-  const sizePx = parseFloat(getComputedStyle(text).fontSize) * Math.hypot(matrix.c, matrix.d);
+  const style = getComputedStyle(text);
+  const sizePx = parseFloat(style.fontSize) * Math.hypot(matrix.c, matrix.d);
   const textBox = text.getBBox();
   const textBounds = bounds(textBox, matrix);
   const issues = [];
@@ -64,6 +101,11 @@ async (minimum) => {
   if (clippedHere) {clipped++; issues.push('clipped-text');}
   if (sizePx < minimum) {small++; issues.push('small-text');}
   if (clipUnknown) unassessedClips++;
+  const contrast = solidContrast(owner, text, style, textBox, matrix);
+  if (contrast !== null) {
+   contrastAssessed++;
+   if (contrast < minimumContrast) {lowContrast++; issues.push('low-contrast-text');}
+  }
   smallest = Math.min(smallest, sizePx);
   labels++;
   if (!issues.length || ++issueCount > 512) continue;
@@ -72,6 +114,7 @@ async (minimum) => {
   const role = kind === 'edge' ? 'caption' : text.getAttribute('data-content-role') ??
    (owner.querySelector(':scope > text') === text ? 'label' : 'port-label');
   findings.push({kind, id, role, text: label.slice(0, 180), sizePx: round(sizePx), issues,
+   ...(contrast === null ? {} : {contrastRatio: round(contrast)}),
    bounds: Object.fromEntries(Object.entries(textBounds).map(([key, value]) => [key, round(value)]))});
  }
  const artwork = [...svg.children].filter(child =>
@@ -87,6 +130,7 @@ async (minimum) => {
   viewBox: {x: view.x, y: view.y, width: view.width, height: view.height},
   occupiedFrameRatio: artwork.length ? round(Math.max(0, Math.min(1,
    (extrema.right - extrema.left) * (extrema.bottom - extrema.top) / (innerWidth * innerHeight)))) : 0,
-  text: {labels, clipped, small, smallestPx: labels ? round(smallest) : null, unassessedClips},
+  text: {labels, clipped, small, smallestPx: labels ? round(smallest) : null, unassessedClips,
+   minimumContrast, contrastAssessed, contrastUnassessed: labels - contrastAssessed, lowContrast},
   findings, findingsOmitted: issueCount - findings.length};
 }

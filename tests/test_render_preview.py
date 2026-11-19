@@ -83,6 +83,45 @@ def test_report_guides_typed_native_refinement(tmp_path):
     assert before == json.loads((tmp_path / "before/review.json").read_bytes())
 
 
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_solid_text_contrast_findings_clear_after_native_style_edits(tmp_path):
+    solid = de.NodeStyleParams(fill="#ffffff", color="#ffffff", shadow=False)
+    gradient = de.NodeStyleParams(fill_stops=[[0, "#ffffff", 1], [1, "#eeeeee", 1]],
+                                  color="#ffffff", shadow=False)
+    original = de.Diagram(
+        [de.Node(1, "Solid backing", de.NodeParams(x=20, y=50, width=184, height=74), solid),
+         de.Node("1", "Gradient backing", de.NodeParams(x=425, y=50, width=184, height=74), gradient)],
+        [de.Edge("wire", 1, "1", "Caption plate", EdgeStyleParams=de.EdgeStyleParams(color="#ffffff"))],
+        ThemeParams=de.ThemeParams(node_background="#ffffff"),
+    )
+    browser = {"width": 720, "height": 300, "minimum_label_size": 4,
+               "channel": os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"]}
+    before = de.RenderPreview(original, tmp_path / "before", **browser)
+    assert before["text"]["minimumContrast"] == 4.5
+    assert before["text"]["contrastAssessed"] == 2
+    assert before["text"]["contrastUnassessed"] == 1
+    assert before["text"]["lowContrast"] == 2
+    assert {(item["kind"], item["id"], item["contrastRatio"], tuple(item["issues"]))
+            for item in before["findings"]} == {
+        ("node", 1, 1, ("low-contrast-text",)),
+        ("edge", "wire", 1, ("low-contrast-text",)),
+    }
+    styled = de.Update(original, 1, NodeStyleParams=de.NodeStyleParams(
+        fill="#ffffff", color="#17374a", shadow=False,
+    ))
+    styled = de.Update(styled, "wire", kind="edge", EdgeStyleParams=de.EdgeStyleParams(color="#385872"))
+    after = de.RenderPreview(styled, tmp_path / "after", **browser)
+    assert after["text"]["contrastAssessed"] == 2
+    assert after["text"]["contrastUnassessed"] == 1
+    assert after["text"]["lowContrast"] == 0
+    assert not after["findings"]
+    assert styled["nodes"][1] == original["nodes"][1]
+    assert styled["nodes"][0]["NodeParams"] == original["nodes"][0]["NodeParams"]
+    assert (styled["edges"][0]["source"], styled["edges"][0]["target"]) == (1, "1")
+    assert original["nodes"][0]["NodeStyleParams"]["color"] == "#ffffff"
+
+
 @pytest.mark.skipif(not find_spec("playwright") or not find_spec("mcp") or
                     not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"), reason="preview and MCP verification dependencies")
 def test_mcp_returns_the_rendered_image_with_its_receipt(tmp_path):

@@ -22,6 +22,8 @@ Set `pdf=True` or add `--pdf` on the CLI to publish a single PDF page from the s
 
 The receipt records observed browser text sizes, possible clipping against rectangular clip paths, and the fraction of the frame occupied by the drawing's bounding rectangle. The fitted label threshold is supplied by the caller. Findings use the original typed identity, so `1` and `"1"` remain distinct. The report bounds the finding list and includes the count omitted. Glyph boxes estimate clipping. The receipt does not measure individual visible pixels, general masks, connector crossings, or aesthetic quality.
 
+The preview also flags `low-contrast-text` below a 4.5:1 foreground-to-backing ratio for a direct label or caption fully inside one opaque, solid rectangular fill. The receipt distinguishes assessed from unassessed labels. Gradients, transparency, masks, filters, technical compartments, port labels, outside labels and ambiguous backings remain unassessed. This is a rendered fill-color estimate. It does not assess occlusion by other shapes, raster contrast, or overall accessibility.
+
 The preview runs headless in a fresh Chromium context and accepts one validated native diagram, with at most 2,500 shapes, 5,000 connectors, and 24 MiB of serialized native data. Embed raster artwork before previewing. The browser page's content policy and routed requests keep the supplied document local. Choose an individual page from a multi-page document.
 
 ## Refine and check again
