@@ -294,6 +294,62 @@ def _enclosed_outlines(ink, boxes, np):
                        and not _contains(outline, other) and not _contains(other, outline) for other in candidates)}
 
 
+def _solid_contours(rgb, luminance, existing, np):
+    # Reuse the measured diamond and oval profiles for flat fills without a
+    # dark outline. A coarse palette only nominates visible color fields.
+    sample = rgb[::3, ::3].astype(np.int16)
+    corners = rgb[[0, 0, -1, -1], [0, -1, 0, -1]]
+    background = np.median(corners, axis=0)
+    if np.ptp(corners.astype(np.int16), axis=0).max() > 20:
+        return {}
+    distinct = (np.ptp(sample, axis=2) >= 16) & (np.max(abs(sample - background), axis=2) >= 24)
+    colors = sample[distinct & (luminance[::3, ::3] >= 155)] // 8
+    if not len(colors):
+        return {}
+    counts = np.bincount(colors[:, 0] * 1024 + colors[:, 1] * 32 + colors[:, 2])
+    palette = sorted(np.flatnonzero(counts >= 80), key=lambda code: (-counts[code], code))[:3]
+    result = {}
+    budget = rgb.shape[0] * rgb.shape[1]
+    for code in palette:
+        levels = (code // 1024, code // 32 % 32, code % 32)
+        mask = luminance >= 155
+        for channel, level in zip(rgb.transpose(2, 0, 1), levels):
+            mask &= (channel >= int(level) * 8 - 6) & (channel <= int(level) * 8 + 13)
+        for component in _components(_runs(row, np) for row in mask):
+            top, bottom = component[0][0], component[-1][0]
+            left = min(begin for _, begin, _ in component)
+            right = max(end for _, _, end in component) - 1
+            width, height = right - left + 1, bottom - top + 1
+            if width < 37 or height < 31 or max(width / height, height / width) > 5:
+                continue
+            if min(left, top) < 2 or right >= rgb.shape[1] - 2 or bottom >= rgb.shape[0] - 2:
+                continue
+            box = (left, top, right, bottom)
+            if any(_overlap(box, other) and not _contains(other, box, inset=6) for other in existing):
+                continue
+            # Independent filled components can have intersecting bounding
+            # boxes, for example adjacent diamonds at staggered heights.
+            if any(max(abs(a - b) for a, b in zip(box, other)) <= 4 for other in result):
+                continue
+            area = sum(end - begin for _, begin, end in component)
+            density = area / (width * height)
+            if not 0.39 <= density <= 0.81:
+                continue
+            budget -= width * height
+            if budget < 0:
+                return result
+            region = np.zeros((height, width), dtype=bool)
+            for y, begin, end in component:
+                region[y - top, begin - left:end - left] = True
+            for shape, lower, upper in (("diamond", .39, .52), ("ellipse", .62, .81)):
+                if lower <= density <= upper and _radial_profile(region, shape, np) and _radial_profile(region.T, shape, np):
+                    result[box] = shape, None
+                    break
+            if len(existing) + len(result) > 250:
+                raise ValueError("Screenshot has too many outline candidates for offline interpretation")
+    return result
+
+
 def _hex(pixels, np, inverted=False):
     channels = np.median(pixels.reshape(-1, 3), axis=0)
     if inverted:
@@ -302,8 +358,9 @@ def _hex(pixels, np, inverted=False):
     return "#" + "".join(f"{x:02x}" for x in channels)
 
 
-def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, outlines=None, inverted=False):
+def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, outlines=None, solid=None, inverted=False):
     outlines = outlines or {}
+    solid = solid or set()
     ids = [f"node-{left}-{top}" for left, top, _, _ in boxes]
     parents = []
     for box in boxes:
@@ -359,12 +416,14 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, outli
             "width": right - left, "height": bottom - top,
             "shape": "group" if i in containers else shape,
             "fill": _hex(light, np, inverted),
-            "border_color": _hex(border, np, inverted),
+            "border_color": _hex(light if i in solid else border, np, inverted),
             "uncertainty": "Review the text read by local OCR." if label else
                            "No text was read inside this outline. Verify whether it has a label.",
         }
         if radius is not None and i not in containers:
             node["radius"] = radius
+        if i in solid:
+            node["border_width"] = 0
         if box_text:
             size = min(36, np.median([word["h"] for word in box_text]) / 0.77)
             if i in outlines and shape != "ellipse" and i not in containers:
@@ -1008,6 +1067,8 @@ def _read_raster(source, observations=None, rectification=None):
     ink = luminance < 155
     boxes = _faint_enclosures(_rectangles(ink, np), luminance, np)
     detected = _enclosed_outlines(ink, boxes, np)
+    solid = _solid_contours(rgb, luminance, (*boxes, *detected), np)
+    detected.update(solid)
     boxes = sorted((*boxes, *detected), key=lambda box: (box[1], box[0], -box[3], -box[2]))
     outlines = {i: detected[box] for i, box in enumerate(boxes) if box in detected}
     if not boxes:
@@ -1017,7 +1078,8 @@ def _read_raster(source, observations=None, rectification=None):
         raise ValueError("Screenshot has too many text observations for evidence review")
     nodes, containers, unassigned = _boxes_to_nodes(boxes, rgb, ink, words, np,
                                                    observations["text"] if observations is not None else None,
-                                                   outlines=outlines, inverted=inverted)
+                                                   outlines=outlines, solid={i for i, box in enumerate(boxes) if box in solid},
+                                                   inverted=inverted)
     if observations is not None:
         observations["regions"] = [{
             "id": node["id"], "bounds": [node[k] for k in ("x", "y", "width", "height")],
