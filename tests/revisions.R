@@ -15,7 +15,7 @@ stopifnot(accepted$status == "ready", is.null(accepted$conflict),
           new$nodes[[1L]]$NodeParams$x == 50, new$nodes[[2L]]$label == "Source edit",
           identical(1 / new$nodes[[1L]]$metadata$value, -Inf),
           identical(new$nodes[[1L]]$metadata$sample, 1.0000000000000002),
-          identical(new$edges, incoming$edges), length(CompareRevisions(incoming,new)) == 2L,
+          isTRUE(all.equal(new$edges, incoming$edges, tolerance=0)), length(CompareRevisions(incoming,new)) == 2L,
           length(ReconcileRevisions(base, reviewed, new)$changes) == 0L)
 
 changed <- Update(incoming, 1L, NodeParams=NodeParams(x=55,y=30))

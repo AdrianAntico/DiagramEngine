@@ -69,27 +69,27 @@ Improve composition while preserving supplied relationships.
 
 Create editable diagrams from structured sources and return supported structured changes.
 
-- **Workflow** Generate R or Python, rebuild the native diagram, or import and export supported interchange formats.
-- **Evidence** Executable R/Python reconstruction is qualified. Mermaid, DOT, draw.io and the BPMN subset support bounded interchange and exact native companions.
-- **Missing** Reviewed reverse patches into external schemas and independent source-specific bidirectional acceptance.
+- **Workflow** Generate R or Python or exchange supported structured interchange, then compare or reconcile saved native revisions.
+- **Evidence** Executable R/Python reconstruction and bounded Mermaid, DOT, draw.io and BPMN interchange are qualified. The reconciled production dependency diagram reconstructed exactly from generated R and Python, preserving 85 native connections and the supplied metadata.
+- **Missing** Schema-specific reverse patches into external authoring formats and independent source-specific acceptance.
 - **Dependencies** Native Save/Open and Code, K05 semantics, source adapters and stable identities.
 - **Acceptance** On each declared adapter, round-trip authored examples, preserve identities and values, and refuse ambiguous or unsupported reverse transformations.
-- **Next** Specify a literal structured model subset and demonstrate a safe reverse edit against it.
-- **Verified source** `c97191b623f2df34a399ab084e8ef01fbcd19677`
-- **Tests and demonstrations** [TECHNICAL-DIAGRAMMING.md](../../docs/TECHNICAL-DIAGRAMMING.md) · [interchange6.mjs](../../tests/interchange6.mjs) · [precision8.mjs](../../tests/precision8.mjs)
+- **Next** Select a literal external schema with stable record identities and verify one reviewable reverse edit.
+- **Verified source** `3503d8613ae95d4baed4294ca3a2bd2a1e935904`
+- **Tests and demonstrations** [TECHNICAL-DIAGRAMMING.md](../../docs/TECHNICAL-DIAGRAMMING.md) · [interchange6.mjs](../../tests/interchange6.mjs) · [precision8.mjs](../../tests/precision8.mjs) · [REVISION-REVIEW.md](../../docs/REVISION-REVIEW.md) · [NATIVE-REVISION-REVIEW.md](../../docs/qualification/NATIVE-REVISION-REVIEW.md)
 
 ## K05 · Semantic diagram intelligence
 
 Explain and validate meaning that the author declares.
 
-- **Workflow** Declare typed port attachments and model-specific BPMN elements, then inspect and validate.
-- **Evidence** Native validation covers typed port compatibility and capacity. The BPMN subset validates declared shapes and directed connectivity constraints.
-- **Missing** Opt-in domain relationship declarations and reusable dependency, reachability and cycle analysis.
+- **Workflow** Declare typed port attachments or explicitly select directed dependency relationships for read-only prerequisite and impact analysis.
+- **Evidence** Native ports and the bounded BPMN subset validate declared structure. Installed R and Python agreed on reachability, shortest-hop evidence and a 38-node plan over 84 exact production imports. Cycle tests retain typed edge identities and withhold the plan.
+- **Missing** Additional opt-in domain constraints and a Studio workflow for reviewing reachability and cycles.
 - **Dependencies** Typed node/edge identities, typed ports and public validation.
 - **Acceptance** Explain invalid supplied relationships and unreachable components for supported models while a generic diagram retains ordinary semantics.
-- **Next** Add read-only reachability and cycle checks over one explicitly declared graph semantics contract.
-- **Verified source** `c97191b623f2df34a399ab084e8ef01fbcd19677`
-- **Tests and demonstrations** [BPMN.md](../../docs/BPMN.md) · [TECHNICAL-DIAGRAMMING.md](../../docs/TECHNICAL-DIAGRAMMING.md) · [test_bpmn.py](../../tests/test_bpmn.py)
+- **Next** Present the declared dependency evidence on native diagrams and qualify a second professional dependency model.
+- **Verified source** `3503d8613ae95d4baed4294ca3a2bd2a1e935904`
+- **Tests and demonstrations** [BPMN.md](../../docs/BPMN.md) · [TECHNICAL-DIAGRAMMING.md](../../docs/TECHNICAL-DIAGRAMMING.md) · [test_bpmn.py](../../tests/test_bpmn.py) · [DEPENDENCIES.md](../../docs/DEPENDENCIES.md) · [test_dependencies.py](../../tests/test_dependencies.py)
 
 ## K06 · Professional publication
 
@@ -108,40 +108,40 @@ Publish the same editable source as presentations, readers and figures.
 
 Explore model behavior using explicitly defined execution semantics.
 
-- **Workflow** Navigate declared relationships in the reader and inspect typed structure.
-- **Evidence** The reader and structural validation provide a foundation for exploration. Workflow execution is outside the current shipped scope.
-- **Missing** Data-only simulation, deterministic event traces, execution refusal rules and interactive scenarios.
+- **Workflow** Choose explicit dependency edges to inspect a deterministic prerequisite-first plan and the exact edges that support it.
+- **Evidence** Installed R and Python produce matching typed plans and withhold them for cyclic prerequisites. The production witness ordered 38 reviewed source modules.
+- **Missing** A closed data-only execution model, deterministic event traces and scenario controls.
 - **Dependencies** K05 model semantics and a safe, isolated execution boundary.
 - **Acceptance** Execute a closed, data-only model with reproducible steps, refuse undeclared actions, and preserve the original diagram.
-- **Next** Define a small non-executable trace representation before building an interpreter.
-- **Verified source** `c97191b623f2df34a399ab084e8ef01fbcd19677`
-- **Tests and demonstrations** [CONTRACT.md](../../docs/CONTRACT.md) · [TECHNICAL-DIAGRAMMING.md](../../docs/TECHNICAL-DIAGRAMMING.md) · [browser_reader52.js](../../tests/browser_reader52.js)
+- **Next** Specify a bounded scenario format for a single declared workflow family before adding a simulator.
+- **Verified source** `3503d8613ae95d4baed4294ca3a2bd2a1e935904`
+- **Tests and demonstrations** [CONTRACT.md](../../docs/CONTRACT.md) · [TECHNICAL-DIAGRAMMING.md](../../docs/TECHNICAL-DIAGRAMMING.md) · [browser_reader52.js](../../tests/browser_reader52.js) · [DEPENDENCIES.md](../../docs/DEPENDENCIES.md) · [NATIVE-REVISION-REVIEW.md](../../docs/qualification/NATIVE-REVISION-REVIEW.md)
 
 ## K08 · Continuous source synchronization
 
 Update a diagram from an external source while retaining reviewed local edits.
 
-- **Workflow** Explicitly rebuild trusted local source and replay compatible authored overrides.
-- **Evidence** Studio reconciles reviewed source rebuilds against native visual overrides and detects conflicts. External sources are not watched.
-- **Missing** Optional connectors, provenance and source revision tracking, and reviewable update proposals.
+- **Workflow** Replay reviewed native edits over an explicitly supplied source revision from a common saved base.
+- **Evidence** A real source revision added one import to the 38-module diagram. Both installed languages retained 85 connectors plus reviewed placement and styling. Studio refuses replay of visual edits on a different diagram identity and retains its canvas-view decision.
+- **Missing** Automatic source notifications, persisted provenance contracts for other adapters and integration with external source writers.
 - **Dependencies** K04 adapters and K09 conflict-aware change review.
 - **Acceptance** Detect a source change, preview its effect, retain independent layout and styling, and refuse stale or conflicting updates without rewriting the project.
-- **Next** Model a source revision receipt for one local structured adapter.
-- **Verified source** `c97191b623f2df34a399ab084e8ef01fbcd19677`
-- **Tests and demonstrations** [README.md](../../studio/README.md) · [project.mjs](../../studio/project.mjs) · [tests.mjs](../../studio/tests.mjs)
+- **Next** Attach an explicit revision receipt to one supported structured source adapter.
+- **Verified source** `3503d8613ae95d4baed4294ca3a2bd2a1e935904`
+- **Tests and demonstrations** [README.md](../../studio/README.md) · [project.mjs](../../studio/project.mjs) · [tests.mjs](../../studio/tests.mjs) · [REVISION-REVIEW.md](../../docs/REVISION-REVIEW.md) · [verify_reviewed_dependencies.py](../../tools/verify_reviewed_dependencies.py)
 
 ## K09 · Visual version control
 
 Review diagram-aware changes and reconcile compatible edits.
 
-- **Workflow** Inspect visual overrides, restore chronological project history, and reconcile a source rebuild.
-- **Evidence** Studio retains project history, typed visual operations and conflicting-override refusal. The supported history is project-local.
-- **Missing** Structured two-document comparison, visual change explanation and reviewed Git merge workflows.
+- **Workflow** Compare two native diagrams by typed element identity, or reconcile reviewed edits with an incoming revision.
+- **Evidence** Additions, removals, field values and order are inspectable in R and Python. Competing same-field edits and coupled connector endpoints or reparenting refuse; invalid combinations never return a partial result.
+- **Missing** A Studio side-by-side revision view, conflict resolution interface and independently exercised Git review workflows.
 - **Dependencies** Native identities, project history and validation.
 - **Acceptance** Review added, removed, changed and moved records across projects, merge compatible edits, and preserve explicit conflicts for the user.
-- **Next** Use native operations to show added and removed objects in a two-revision comparison.
-- **Verified source** `c97191b623f2df34a399ab084e8ef01fbcd19677`
-- **Tests and demonstrations** [project.mjs](../../studio/project.mjs) · [tests.mjs](../../studio/tests.mjs) · [README.md](../../studio/README.md)
+- **Next** Show two saved revisions and their exact typed differences in the Studio review surface.
+- **Verified source** `3503d8613ae95d4baed4294ca3a2bd2a1e935904`
+- **Tests and demonstrations** [project.mjs](../../studio/project.mjs) · [tests.mjs](../../studio/tests.mjs) · [README.md](../../studio/README.md) · [REVISION-REVIEW.md](../../docs/REVISION-REVIEW.md) · [test_revision_review.py](../../tests/test_revision_review.py)
 
 ## K10 · Design-system transformation
 
