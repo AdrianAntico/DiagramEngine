@@ -7,7 +7,7 @@ import math
 import re
 from copy import deepcopy
 
-from . import Diagram, Node, Edge, Arrange, Open
+from . import Diagram, Node, Edge, Open, _kernel, _PORT_ID_PATTERN
 from .params import (
     EdgeParams, EdgeStyleParams, LayoutParams, NodeContentParams, NodeParams, NodeStyleParams, Port, ThemeParams,
 )
@@ -42,7 +42,7 @@ _COLOR = {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"}
 _NOTE = {**_text(600, 1), "description": "A nonblank note of at most 600 UTF-16 code units."}
 _SIDE = _choices("left", "right", "top", "bottom")
 _ANCHOR = _object({"side": _SIDE, "offset": _number(0, 1)}, ("side", "offset"))
-_PORT_NAME = {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"}
+_PORT_NAME = {"type": "string", "pattern": f"^{_PORT_ID_PATTERN}$"}
 _NAMED_PORT = _object({
     "id": _PORT_NAME, "side": _SIDE, "offset": _number(0, 1),
     "label": _text(160), "direction": _choices("input", "output", "both"),
@@ -162,6 +162,8 @@ def _port(node_ports, inferred, name, anchor, path):
         return None
     key = (anchor["side"], anchor["offset"])
     if key not in inferred:
+        if any((port.side, port.offset) == key for port in node_ports.values()):
+            _refuse(path, "a declared port occupies this anchor; identify it by name")
         ordinal = len(inferred) + 1
         while f"reference-port-{ordinal}" in node_ports:
             ordinal += 1
@@ -278,13 +280,19 @@ def _redesign_anchors(document, declared):
                     and prior["side"] != sides[index]):
                 side = sides[index]
                 available = by_port[endpoint]
+                if any(port["side"] == side and port["offset"] == prior["offset"]
+                       for port_id, port in available.items() if port_id in declared[endpoint]):
+                    used[endpoint].add(prior["id"])
+                    continue
                 port_id = next((port["id"] for port in available.values()
                                 if port["id"] not in declared[endpoint]
                                 and port["side"] == side and port["offset"] == prior["offset"]), None)
                 if port_id is None:
-                    port_id = f"reflow-{side}-{prior['id']}"
+                    base_id = f"reflow-{side}-{prior['id']}"
+                    port_id, ordinal = base_id, 2
                     while port_id in available:
-                        port_id += "-next"
+                        port_id = f"{base_id}-{ordinal}"
+                        ordinal += 1
                     available[port_id] = vars(Port(port_id, side=side, offset=prior["offset"]))
                 params[key] = port_id
             if params[key] is not None:
@@ -334,8 +342,11 @@ def reconstruct(proposal: dict, mode: str = "faithful", *, node: str = "node") -
         return result
 
     # A visual guess must not set the rank of confirmed nodes in the redesigned layout.
-    arranged = Arrange({**result, "edges": [edge for edge in edges if not edge["metadata"]]},
-                       node=node, timeout=20)
+    arranged = _kernel({
+        "operation": "arrange",
+        "document": {**result, "edges": [edge for edge in edges if not edge["metadata"]]},
+        "fit_labels": [item["id"] for item in records if item.get("content")],
+    }, node=node, timeout=20)
     arranged_edges = {edge["id"]: edge for edge in arranged["edges"]}
     arranged["edges"] = [arranged_edges.get(edge["id"], edge) for edge in result["edges"]]
     return Open(_redesign_anchors(arranged, declared))

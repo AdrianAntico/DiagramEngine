@@ -14,6 +14,8 @@ _PARAMS=tuple(_SCHEMA['params'])
 _LIMIT=9007199254740991
 _GRAPH_LIMITS=_SCHEMA['limits']
 
+_PORT_ID_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}"
+
 def _fail(message):raise ValueError('DIAGRAMENGINE: '+message)
 def _key(x):return ('s',x) if isinstance(x,str) else ('n',x)
 def _id(x):
@@ -90,7 +92,7 @@ def _scalar(v,s):
     if v is None and s.get('nullable'):return
     t=s['type'];ok=False
     if t=='id':_id(v);return
-    if t in ('string','port'):ok=isinstance(v,str) and (t!='port' or bool(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}',v)))
+    if t in ('string','port'):ok=isinstance(v,str) and (t!='port' or bool(re.fullmatch(_PORT_ID_PATTERN,v)))
     elif t=='boolean':ok=type(v) is bool
     elif t in ('number','integer'):ok=type(v) in (int,float) and s.get('min',-_LIMIT)<=v<=s.get('max',_LIMIT) and math.isfinite(v) and (t!='integer' or int(v)==v)
     elif t=='vector':ok=_vector(v)
