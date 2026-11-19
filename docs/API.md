@@ -217,6 +217,20 @@ Edge(id, source, target, label='', EdgeParams=None, EdgeStyleParams=None, metada
 Diagram(nodes=(), edges=(), id=None, title='Untitled diagram', ThemeParams=None, LayoutParams=None, EditorParams=None, InteractionParams=None, ViewportParams=None, metadata=None)
 ```
 
+## DesignParams
+
+```python
+DesignParams(theme: diagramengine.params.ThemeParams | None = None, node_style: diagramengine.params.NodeStyleParams | None = None, group_style: diagramengine.params.NodeStyleParams | None = None, note_style: diagramengine.params.NodeStyleParams | None = None, technical_style: diagramengine.params.NodeStyleParams | None = None, edge_style: diagramengine.params.EdgeStyleParams | None = None) -> None
+```
+
+## Restyle
+
+```python
+Restyle(document, design: diagramengine.design.DesignParams, *, preserve_nodes=(), preserve_edges=())
+```
+
+Use DesignParams with existing named theme and role-style constructors. Restyle preserves native geometry, topology, labels, ports and metadata. See [design systems](DESIGN-SYSTEMS.md).
+
 ## Update
 
 ```python
