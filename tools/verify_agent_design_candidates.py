@@ -47,6 +47,9 @@ async def verify(source, published, output):
         starting_group = next(node for node in routed["nodes"] if node["id"] == group)["NodeParams"]
         fitted_group = node_by_id[group]["NodeParams"]
         assert fitted_group["width"] < starting_group["width"]
+        # Keep the route that passes below the child bounds inside the frame.
+        compact = (await call("diagram_update", document=compact, target=group,
+                              NodeParams={**fitted_group, "height": fitted_group["height"] + 24})).structured_content
         assert world(prior) == world(baseline) == world(routed) == world(compact)
         assert compact["edges"] == routed["edges"]
         ink = (await call("diagram_restyle", document=compact, design={
@@ -80,7 +83,7 @@ async def verify(source, published, output):
             await call("diagram_save", document=document, path=f"candidate-{index}.diagram.json")
     receipt = {
         "fit": {"before": {field: starting_group[field] for field in ("width", "height")},
-                "after": {field: fitted_group[field] for field in ("width", "height")}},
+                "after": {field: fitted_group[field] for field in ("width", "height")}, "routeMargin": 24},
         "routeProposal": {key: proposal[key] for key in ("before", "after")},
         "comparison": report, "edgesPreserved": len(ids), "childWorldPositionsPreserved": True,
     }
