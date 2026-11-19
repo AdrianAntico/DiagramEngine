@@ -6,11 +6,11 @@ The local reader recovered six editable shapes, all six labels and all five dire
 
 ## Review a real source refresh
 
-Independent annotation keys now survive a source refresh through the native replay engine. Two actual module dependency updates changed the graph from 41 modules and 84 directed links to 41 and 85, then 54 and 117. The review retained authored annotations and exact source provenance. It refused a competing change to the same key and identified that key. R and Python replay retained distinct typed identities, signed zero and the next binary64 value above one. [Native revision review](../REVISION-REVIEW.md)
+Independent annotation keys now survive a source refresh through the native replay engine. Two actual module dependency updates changed the graph from 41 modules and 84 directed links to 41 and 85, then 54 and 117. The review retained authored annotations and exact source provenance. It refused a competing change to the same key and identified that key. R and Python replay retained distinct typed identities, signed zero and the next binary64 value above one. Reviewed order within a closed span also survives membership changes elsewhere. Split spans, missing members and competing orders still refuse. [Native revision review](../REVISION-REVIEW.md)
 
 ## Fit more of a technical publication on each page
 
-The official SPDX 2.3 schema supplies both publication fixtures. A wider technical card can now place more text on each line before pagination. The first-level book went from 28 to 15 sheets in matched A4 Chrome print. The minimum measured CSS text increased from 8.18 to 13.30 px. The nested book went from 49 to 26 sheets, with minimum text increasing from 8.18 to 11.80 px. All four outputs had zero clipped rows on the measured cards. The exact appendices and native relationship homes were retained. The smaller labels remain below the 16 px caution threshold. [Measured SPDX publication](PUBLICATION-DENSITY.md)
+The official SPDX 2.3 schema supplies both publication fixtures. A wider technical card can now place more text on each line before pagination. The first-level book went from 28 to 19 sheets in matched A4 Chrome print. The minimum measured CSS text increased from 8.18 to 13.30 px. The nested book went from 49 to 31 sheets, with minimum text increasing from 8.18 to 11.80 px. All measured outputs had zero clipped rows. The intermediate Chrome-only fitting used 15 and 26 sheets. Reserving space for Office wrapping trades four and five sheets for editable Office layouts on derived pages. The exact appendices and native relationship homes were retained. The smaller labels remain below the 16 px caution threshold. [Measured SPDX publication](PUBLICATION-DENSITY.md)
 
 ## Hand off and replay a declared scenario
 
@@ -29,8 +29,16 @@ DiagramEngine and a local bpmn-js 18.31.0 Modeler opened the same BPMN transport
 
 The timings are single headless browser samples on the same workstation. The Modeler uses a minimal local host with a direct BPMN download control. DiagramEngine uses its multi-format export control. Reopen used each host's available import entry point. These results establish the matched edit and interchange workflow. Broader performance and manual workflow comparisons require repeated tasks. [bpmn-js Modeler walkthrough](https://bpmn.io/toolkit/bpmn-js/walkthrough/)
 
+The matched render exposed six default DiagramEngine captions inside event and gateway symbols. Both installed exports now render the captions beside those symbols, restore the two default exclusive crosses, and retain authored BPMN label positions and explicit marker suppression. The six unrelated port records remain exact. PowerPoint 16 opened both exports through its native object model, edited a caption, moved a group, reattached a connector, saved and reopened. Both presentations retained all 11 attached connectors and their original embedded native document. The export is editable in PowerPoint. Changes made there are separate from the embedded exact diagram.
+
+[Earlier imported labels](remaining-professional-workflows/bpmn-labels-before.png) ? [Corrected labels](remaining-professional-workflows/bpmn-labels-after.png) ? [Native PowerPoint reopen](remaining-professional-workflows/bpmn-office-reopened.png)
+
+The installed R and Python writers each produced four representative SPDX detail and relationship slides. PowerPoint 16 edited two selected decks and preserved the tested relationship's attachments. The full book still refuses at its exact authored appendix. Its first document card has 380 px available and needs 616 px under the current Office text bounds.
+
 ## Integrated verification
 
 The first integrated source was `d122f227d5bc1ea676c7fd3489ee57fc0e0c83b0`, tree `cada2105c30ad8ca44db407bada69579bda81516`. An exact Git archive built a Python wheel, an R 4.5.2 installation and the Studio distribution. The affected installed Python suite passed 80 tests and 60 subtests. Studio passed all 28 tests. Headless Chrome repeated the independent flowcharts and the desktop and phone scenario workflows. Installed R matched both transport traces and native revision-review reconstruction.
 
 [Replayed scenario in Chrome](remaining-professional-workflows/replayed-comparison.png) ? [SPDX publication print layout](remaining-professional-workflows/spdx-print.png)
+
+The second integrated source was `f049dd5d6d00d955af03fbeb60542f7b1943837d`, tree `b8070b8fc84349df1134992d7f01a6854e125f17`. The installed affected Python suite passed 48 tests and seven subtests. Installed R revision review, matched R and Python browser rendering, six installed browser and kernel asset bindings, and both Office editing checks passed.
