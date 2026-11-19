@@ -89,3 +89,19 @@ def test_contract_fails_closed_on_ambiguous_selection_or_non_json(tmp_path):
     }}), encoding="utf-8")
     with pytest.raises(ValueError, match="more than one declaration"):
         ImportOpenAPI(source, ["lookup"])
+
+
+@pytest.mark.parametrize(("version", "edge_count"), [("3.0.3", 0), ("3.1.0", 1)])
+def test_intake_uses_schema_positions_for_the_openapi_version(tmp_path, version, edge_count):
+    fixture = {"openapi": version, "paths": {"/records": {"get": {
+        "operationId": "records",
+        "responses": {"200": {"content": {"application/json": {
+            "schema": {"prefixItems": [{"$ref": "#/components/schemas/Entry"}]},
+        }}}},
+    }}}, "components": {"schemas": {"Entry": {"type": "string"}},
+                         "responses": {"Ignored": {"description": "Extension payload"}}}}
+    fixture["paths"]["x-metadata"] = {"get": {"operationId": "records"}}
+    fixture["paths"]["/records"]["get"]["responses"]["x-example"] = {"$ref": "#/components/responses/Ignored"}
+    source = tmp_path / "records.json"
+    source.write_text(json.dumps(fixture), encoding="utf-8")
+    assert len(ImportOpenAPI(source, ["records"])["edges"]) == edge_count

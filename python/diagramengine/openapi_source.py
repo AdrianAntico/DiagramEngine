@@ -13,13 +13,12 @@ from .params import EdgeParams, EdgeStyleParams, LayoutParams, NodeParams, NodeS
 
 _MAX_BYTES = 24 * 1024 * 1024
 _METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
+_RESPONSE_CODE = re.compile(r"(?:default|[1-5](?:[0-9]{2}|XX))")
 _COMPONENTS = {"schema": "schemas", "request": "requestBodies", "response": "responses"}
-_SCHEMA_ITEMS = (
-    "additionalItems", "additionalProperties", "contains", "contentSchema", "else", "if",
-    "items", "not", "propertyNames", "then", "unevaluatedItems", "unevaluatedProperties",
-)
-_SCHEMA_ARRAYS = ("allOf", "anyOf", "oneOf", "prefixItems")
-_SCHEMA_MAPS = ("dependentSchemas", "patternProperties", "properties")
+_SCHEMA_ITEMS = ("additionalProperties", "items", "not")
+_SCHEMA_ARRAYS = ("allOf", "anyOf", "oneOf")
+_EXTRA_ITEMS = ("contains", "contentSchema", "else", "if", "propertyNames", "then",
+                "unevaluatedItems", "unevaluatedProperties")
 _DIALECTS = {"https://spec.openapis.org/oas/3.1/dialect/base", "https://json-schema.org/draft/2020-12/schema"}
 
 
@@ -73,25 +72,32 @@ def _schema_refs(value, path, reference_siblings, based_here=True):
     """Visit schema positions, with examples and annotations outside this traversal."""
     if not isinstance(value, dict):
         return
-    if "$schema" in value and (type(value["$schema"]) is not str or value["$schema"] not in _DIALECTS):
-        yield (*path, "$schema"), value["$schema"], "schema", "unsupported_schema_dialect"
-        return
-    based_here = based_here and "$id" not in value
-    for field in ("$ref", "$dynamicRef", "$recursiveRef"):
+    references = ("$ref",)
+    items, arrays, maps = _SCHEMA_ITEMS, _SCHEMA_ARRAYS, ("properties",)
+    if reference_siblings:
+        if "$schema" in value and (type(value["$schema"]) is not str or value["$schema"] not in _DIALECTS):
+            yield (*path, "$schema"), value["$schema"], "schema", "unsupported_schema_dialect"
+            return
+        based_here = based_here and "$id" not in value
+        references += ("$dynamicRef", "$recursiveRef")
+        items += _EXTRA_ITEMS
+        arrays += ("prefixItems",)
+        maps += ("dependentSchemas", "patternProperties")
+    for field in references:
         if field in value:
             reason = ("dynamic_or_recursive_reference" if field != "$ref" else
                       None if based_here else "schema_resource_scope")
             yield (*path, field), value[field], "schema", reason
     if "$ref" in value and not reference_siblings:
         return
-    for field in _SCHEMA_ITEMS:
+    for field in items:
         yield from _schema_refs(value.get(field), (*path, field), reference_siblings, based_here)
-    for field in _SCHEMA_ARRAYS:
-        items = value.get(field)
-        if isinstance(items, list):
-            for index, item in enumerate(items):
+    for field in arrays:
+        alternatives = value.get(field)
+        if isinstance(alternatives, list):
+            for index, item in enumerate(alternatives):
                 yield from _schema_refs(item, (*path, field, index), reference_siblings, based_here)
-    for field in _SCHEMA_MAPS:
+    for field in maps:
         for key, item in _mapping(value.get(field)).items():
             yield from _schema_refs(item, (*path, field, key), reference_siblings, based_here)
 
@@ -110,7 +116,8 @@ def _body_refs(value, path, kind, reference_siblings):
 def _operation_refs(value, path, reference_siblings):
     yield from _body_refs(value.get("requestBody"), (*path, "requestBody"), "request", reference_siblings)
     for code, response in _mapping(value.get("responses")).items():
-        yield from _body_refs(response, (*path, "responses", code), "response", reference_siblings)
+        if _RESPONSE_CODE.fullmatch(code):
+            yield from _body_refs(response, (*path, "responses", code), "response", reference_siblings)
 
 
 def ImportOpenAPI(
@@ -144,12 +151,14 @@ def ImportOpenAPI(
         _fail("OpenAPI intake supports JSON versions 3.0 and 3.1")
     reference_siblings = version.startswith("3.1.")
     dialect = root.get("jsonSchemaDialect")
-    if dialect is not None and (type(dialect) is not str or dialect not in _DIALECTS):
+    if reference_siblings and dialect is not None and (type(dialect) is not str or dialect not in _DIALECTS):
         _fail("Use the standard OpenAPI or JSON Schema 2020-12 dialect for contract intake")
 
     remaining = set(operations)
     selected = {}
     for uri, path_item in _mapping(root.get("paths")).items():
+        if not uri.startswith("/"):
+            continue
         for method in _METHODS:
             operation = _mapping(_mapping(path_item).get(method))
             key = operation.get("operationId")
