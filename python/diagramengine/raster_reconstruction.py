@@ -11,6 +11,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 
+_FRAME_SCHEMA = "diagramengine_rectification_candidate_v1"
+
+
 # Windows OCR returns words with pixel bounds. Use the installed profile's OCR
 # languages and never send an image to a remote service.
 _WINDOWS_OCR = r"""
@@ -312,23 +315,137 @@ def _rectify(image, spec, np, Image):
                            coefficients.tolist(), resample=Image.Resampling.BICUBIC)
 
 
-def _read_raster(source, observations=None, rectification=None):
+def _raster_dependencies():
     try:
         import numpy as np
         from PIL import Image
     except ImportError as error:
         raise RuntimeError("Offline raster interpretation needs Pillow and NumPy") from error
+    return np, Image
+
+
+def _decode_raster(source, Image):
     with Image.open(source, formats=("PNG", "JPEG", "WEBP")) as image:
         width, height = image.size
         if max(width, height) > 4000 or width * height > 4000000:
             raise ValueError("Use a screenshot of at most 4 million pixels and 4,000 pixels per side")
         if getattr(image, "n_frames", 1) != 1:
             raise ValueError("Choose a single-frame screenshot")
-        if observations is not None:
-            observations["reference"].update(width=width, height=height, format=image.format)
         flattened = Image.new("RGBA", image.size, "white")
         flattened.alpha_composite(image.convert("RGBA"))
-        flattened = flattened.convert("RGB")
+        return flattened.convert("RGB"), image.format
+
+
+def _image_digest(image_bytes):
+    if not isinstance(image_bytes, bytes) or not 0 < len(image_bytes) <= 8 * 1024 * 1024:
+        raise ValueError("Use a nonempty raster of at most 8 MiB")
+    return sha256(image_bytes).hexdigest()
+
+
+def _frame_candidate(image, np, Image):
+    # A small, fixed working sample bounds every geometric comparison.
+    from PIL import ImageDraw, ImageFilter
+
+    sample = image.convert("L")
+    sample.thumbnail((480, 480), Image.Resampling.LANCZOS)
+    gray = np.asarray(sample)
+    height, width = gray.shape
+    if min(height, width) < 40:
+        return None, "image_too_narrow_for_frame"
+    margin = max(2, min(width, height) // 40)
+    border = np.concatenate((gray[:margin].ravel(), gray[-margin:].ravel(),
+                             gray[:, :margin].ravel(), gray[:, -margin:].ravel()))
+    outside = float(np.percentile(border, 90))
+    inside = float(np.percentile(gray, 85))
+    if inside < 205 or inside - outside < 50:
+        return None, "no_contrasting_light_field"
+    light = gray >= max(195, (inside + outside) / 2)
+    y, x = np.nonzero(light)
+    if (not 0.18 <= len(x) / light.size <= 0.82 or x.min() < margin or
+            y.min() < margin or x.max() >= width - margin or y.max() >= height - margin):
+        return None, "light_field_not_enclosed"
+
+    # Use diagonal support points, then require an upright convex four-sided
+    # boundary with a light interior and dark exterior along all four sides.
+    indices = (np.argmin(x + y), np.argmax(x - y), np.argmax(x + y), np.argmin(x - y))
+    vertices = np.asarray([(x[i], y[i]) for i in indices], dtype=float)
+    vectors = np.roll(vertices, -1, axis=0) - vertices
+    lengths = np.linalg.norm(vectors, axis=1)
+    next_vectors = np.roll(vectors, -1, axis=0)
+    cross = vectors[:, 0] * next_vectors[:, 1] - vectors[:, 1] * next_vectors[:, 0]
+    forward = np.array([vectors[0, 0], vectors[1, 1], -vectors[2, 0], -vectors[3, 1]])
+    if (min(lengths) < 35 or (forward < 0.68 * lengths).any() or
+            (cross <= 0.35 * lengths * np.roll(lengths, -1)).any()):
+        return None, "light_field_not_a_supported_quadrilateral"
+
+    area = abs(np.sum(vertices[:, 0] * vectors[:, 1] - vertices[:, 1] * vectors[:, 0])) / 2
+    if not 0.78 <= len(x) / area <= 1.05:
+        return None, "light_field_does_not_fill_frame"
+
+    fractions = np.linspace(0.12, 0.88, 17)
+    offset = max(3, 0.025 * min(lengths))
+    for point, vector, length in zip(vertices, vectors, lengths):
+        along = point + fractions[:, None] * vector
+        normal = np.array([-vector[1], vector[0]]) * offset / length
+        samples = np.rint(np.stack((along + normal, along - normal))).astype(int)
+        if ((samples < 0).any() or (samples[:, :, 0] >= width).any() or (samples[:, :, 1] >= height).any()):
+            return None, "inconsistent_frame_boundary"
+        inward, outward = light[samples[:, :, 1], samples[:, :, 0]]
+        if np.count_nonzero(inward & ~outward) < 15:
+            return None, "inconsistent_frame_boundary"
+
+    # Bridge thin ink in the sampling grid before checking whether a single
+    # region owns the observed light pixels. Wide gaps remain separate.
+    mask = Image.fromarray(light.astype(np.uint8)).filter(ImageFilter.MaxFilter(5))
+    near_center = np.argmin((x - vertices[:, 0].mean()) ** 2 + (y - vertices[:, 1].mean()) ** 2)
+    ImageDraw.floodfill(mask, (int(x[near_center]), int(y[near_center])), 2)
+    if np.count_nonzero(light & (np.asarray(mask) == 2)) < 0.96 * len(x):
+        return None, "multiple_light_regions"
+
+    scale = np.array([image.width / width, image.height / height])
+    corners = ((vertices + 0.5) * scale).round(3).tolist()
+    physical_lengths = np.linalg.norm(vectors * scale, axis=1)
+    working_width = (physical_lengths[0] + physical_lengths[2]) / 2
+    working_height = (physical_lengths[1] + physical_lengths[3]) / 2
+    factor = min(1, 4000 / max(working_width, working_height), (4000000 / (working_width * working_height)) ** 0.5)
+    size = (int(working_width * factor), int(working_height * factor))
+    if min(size) < 40:
+        return None, "frame_too_narrow_to_rectify"
+    return {"corners": corners, "width": size[0], "height": size[1]}, "single_light_quadrilateral"
+
+
+def suggest_rectification(image_bytes):
+    """Suggest one reviewable board frame, or abstain, without rectifying the source."""
+    digest = _image_digest(image_bytes)
+    np, Image = _raster_dependencies()
+    image, format_name = _decode_raster(BytesIO(image_bytes), Image)
+    candidate, reason = _frame_candidate(image, np, Image)
+    return {
+        "schema": _FRAME_SCHEMA,
+        "reference": {"sha256": digest, "width": image.width, "height": image.height, "format": format_name},
+        "status": "proposed" if candidate is not None else "abstained",
+        "reason": reason,
+        "candidate": candidate,
+    }
+
+
+def confirmed_rectification(image_bytes, report):
+    """Use a caller-reviewed proposal only for the exact image originally assessed."""
+    if not isinstance(report, dict) or report.get("schema") != _FRAME_SCHEMA:
+        raise ValueError("Choose a versioned board-frame proposal")
+    if report.get("status") != "proposed" or not isinstance(report.get("candidate"), dict):
+        raise ValueError("This report has no proposed frame to confirm. Supply reviewed corners instead.")
+    reference = report.get("reference")
+    if not isinstance(reference, dict) or reference.get("sha256") != _image_digest(image_bytes):
+        raise ValueError("The frame proposal belongs to a different source image")
+    return report["candidate"]
+
+
+def _read_raster(source, observations=None, rectification=None):
+    np, Image = _raster_dependencies()
+    flattened, format_name = _decode_raster(source, Image)
+    if observations is not None:
+        observations["reference"].update(width=flattened.width, height=flattened.height, format=format_name)
     if rectification is not None:
         flattened = _rectify(flattened, rectification, np, Image)
         if observations is not None:
@@ -372,10 +489,8 @@ def interpret_image(path, *, rectification=None):
 
 def observe_image(image_bytes, *, rectification=None):
     """Return the bounded raster observations and their independent native proposal."""
-    if not isinstance(image_bytes, bytes) or not 0 < len(image_bytes) <= 8 * 1024 * 1024:
-        raise ValueError("Use a nonempty raster of at most 8 MiB")
     observations = {
-        "reference": {"sha256": sha256(image_bytes).hexdigest()},
+        "reference": {"sha256": _image_digest(image_bytes)},
         "regions": [], "text": [], "strokes": [],
     }
     proposal = _read_raster(BytesIO(image_bytes), observations, rectification)

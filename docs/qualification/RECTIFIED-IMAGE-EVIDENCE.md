@@ -39,3 +39,28 @@ those image families.
 Reproduce using the [rectification tests](../../tests/test_image_rectification.py),
 [owner projection tests](../../tests/test_image_epistemic.py), and
 [image review guide](../IMAGE-RECONSTRUCTION.md#rectify-a-skewed-board).
+
+## Frame suggestions and explicit confirmation
+
+The optional `vision frame` step proposes corners for a single, fully
+visible light quadrilateral. It checks contrast, closure, orientation,
+coverage and the transition across each side at a bounded sample size.
+It uses the original source pixels for its output and makes no statistical
+confidence claim. Explicit confirmation is a separate command, and the
+same report cannot be applied to altered encoded source bytes.
+
+| Witness | Frame result | Diagram evidence |
+| --- | --- | --- |
+| Three further controlled JPEG tilts | Proposed all three, each corner within 5 source pixels on both axes | Geometry witnesses only |
+| Clipped frame, adjoining bright regions and triangle | Abstained on all three | No frame to apply |
+| Controlled four-box JPEG with suggested corners and guessed 652 ? 303 working size | Proposed within 3 source pixels on each axis | Two boxes and one directed relationship in the tested reader |
+| Same four-box JPEG with the same corners and declared 660 ? 315 working size | Explicitly confirmed with working-size adjustment | Four boxes and both directed relationships in Faithful and Redesign. The headless stroke stayed withheld. |
+| Real photograph of a tilted sheet by Nislive | Abstained on insufficient contrast | The sheet is blank. This witness assesses the frame detector. |
+| Supplied Enterprise AI Platform raster | Abstained on insufficient contrast | The reference stays available through the authored reconstruction workflow. |
+
+This is a qualified local CLI workflow. The frame suggestion cannot establish
+correct OCR or topology. The controlled JPEG demonstrates why caller-chosen
+working dimensions and review are useful. The physical sheet witness keeps
+low-contrast photography open. An attempted public-domain whiteboard
+download returned HTTP 429, so no whiteboard photo reconstruction was run.
+[Photographed sheet, pinned original](https://github.com/Nislive/document-scanner/blob/87b939c25efcb18efb6fa2ebb06046a85cce2c96/input-1.jpeg)
