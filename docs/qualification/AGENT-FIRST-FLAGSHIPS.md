@@ -43,3 +43,15 @@ A second, explicitly modified source snapshot added one literal import in the va
 A separate installed CLI run imported the same 12 source files, derived the two-module dependent view of the CLI, recovered seven shapes from the independent raster, and printed an R-authored native file. The installed stdio array test verified gradient stops, polygon vertices and waypoints through declared numeric bounds, exact save/reopen and eight expected refusals, with no earlier serialization warning.
 
 Integrated source `207b22c228ebbfeb4f84dd1fb49264635969b8e8`, tree `a17024fcbe745549606273d1f789e5894cf19ca2`, passed ten focused installed Python tests, the R dependency-view and numeric preservation checks, the source-to-editable-view MCP workflow, and the CLI checks. Run `python tools/verify_agent_source_views.py INITIAL_WORKFLOW_DIRECTORY NEW_EVIDENCE_DIRECTORY` with the initial verifier's exact output, the preview extra, and pypdf for PDF inspection.
+
+## Separate crowded connector channels and preserve the new attachment points
+
+The agent revisited the exact six-module diagram at the same 1,600 by 900 frame. Guarded channel separation reduced crossing pairs from two to one, crossing points from three to one and shared fan pairs from 14 to five. Unrelated overlap pairs went from one to zero, and obstacle contacts stayed at zero. Source metadata, diagram identities, node positions, labels and existing ports stayed intact. The actual headless render shows individually distinguishable attachment points. A tight arrowhead cluster at `exceptions.py` remains.
+
+[Before separation](agent-first/validator-prerequisites.png) · [After separation](agent-first/validator-refined.png)
+
+The MCP response supplied the actual PNG. The verifier matched the received image bytes to the saved file and its digest. The selected diagram reopened with all 14 native connections. The PowerPoint slide contained 14 native connector objects with both attachments, including 18 fractional attachment references on editable native rounded rectangles. Installed R and Python produced matching geometry for a separate typed port witness. Office verification was structural. The separately printed one-page PDF retained selectable text without raster images in this case.
+
+A separate installed render exposed two invisible 1:1 labels that passed both the size and clipping checks. Two targeted style edits made the labels visible and cleared both findings without moving their objects. The gradient backing stayed explicitly unassessed. [Contrast scope](../AGENT-VISUAL-REVIEW.md#create-and-inspect-a-preview)
+
+Integrated source `f3ca4f2902932cc6f6196a491e062b05bf61dfa9`, tree `100470922fe21b5ab3cf74c2f42f87af5ca44db0`, passed 15 focused installed Python tests and the installed R routing and caption checks. The installed CLI produced the same native proposal as MCP. Use `python tools/verify_agent_source_refinement.py SOURCE_VIEW_DIRECTORY NEW_EVIDENCE_DIRECTORY` to reproduce the focused MCP and actual Chromium proof.
