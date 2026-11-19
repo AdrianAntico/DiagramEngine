@@ -200,6 +200,8 @@ def test_mcp_compares_real_renders_and_keeps_each_native_candidate(tmp_path):
         before, after = receipt["candidates"]
         assert [before["name"], after["name"]] == ["Current", "Fitted labels"]
         assert before["text"]["clipped"] == 1 and after["text"]["clipped"] == after["text"]["small"] == 0
+        assert any(item["id"] == 1 and "clipped-text" in item["issues"] for item in before["findings"])
+        assert after["findings"] == [] and before["findingsOmitted"] == after["findingsOmitted"] == 0
         assert before["routes"]["coverage"]["total"] == after["routes"]["coverage"]["total"] == 1
         assert before["nativeSha256"] != after["nativeSha256"]
         for entry, document in zip((before, after), (initial, revised), strict=True):

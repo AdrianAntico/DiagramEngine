@@ -56,7 +56,7 @@ report = ComparePreviews({"Across": across, "Down": down}, "layout-review",
                          width=1600, height=900, minimum_label_size=16, channel="chrome")
 ```
 
-The CLI accepts `compare-previews OUTPUT --candidate NAME FILE --candidate NAME FILE` inside the explicit workspace. The output directory is new. The batch bounds total native input to 32 MiB and rendered input to 12 million pixels. Review both the renders and fit measurements, including route coverage. Candidate scopes may differ, so crossing totals are comparable only where the retained relationships and assessment coverage support that comparison. The operation never rearranges, selects, or saves a candidate as the adopted diagram.
+The CLI accepts `compare-previews OUTPUT --candidate NAME FILE --candidate NAME FILE` inside the explicit workspace. The output directory is new. The batch bounds total native input to 32 MiB and rendered input to 12 million pixels. Each candidate includes up to 24 typed findings in the comparison receipt. The individual review file holds the full preview report. Review both the renders and fit measurements, including route coverage. Candidate scopes may differ, so crossing totals are comparable only where the retained relationships and assessment coverage support that comparison. Adopting a candidate is a separate native save.
 
 ## Begin from source evidence
 

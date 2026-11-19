@@ -259,9 +259,13 @@ def ComparePreviews(candidates: dict[str, dict], output, *, width: int = 1440, h
                 _mkdir(destination / folder, rollback)
                 _write_artifacts(destination / folder, artifacts, rollback)
                 pngs.append(artifacts["preview.png"])
+                inline_findings = report["findings"][:24]
                 entries.append({
                     "name": name, "id": report["id"], "nativeSha256": report["nativeSha256"],
+                    "nodes": len(value["nodes"]),
                     "text": report["text"], "scale": report["scale"],
+                    "findings": inline_findings,
+                    "findingsOmitted": report["findingsOmitted"] + len(report["findings"]) - len(inline_findings),
                     "occupiedFrameRatio": report["occupiedFrameRatio"], "routes": _routes(value),
                     "artifacts": {
                         key: {**artifact, "path": f"{folder}/{artifact['path']}"}
