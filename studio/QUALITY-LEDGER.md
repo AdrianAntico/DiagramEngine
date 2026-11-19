@@ -62,3 +62,7 @@ The saved architecture reflow also exported through installed R and Python to na
 ## Adaptive editing
 
 The packaged Studio uses one preview to stage native exact requests, route explicitly configured local interpretation, or ask which selected record is intended. The matched installed Chrome comparison measured two exact edits and one correct clarification with zero model calls. Fixed Mistral produced one exact edit and made five calls. The current editor records actual observed checks and uses one selected provider. Measured multi-provider adaptation outside controlled batch evidence remains open. [Adaptive qualification](../docs/qualification/ADAPTIVE-STUDIO.md)
+
+The adaptive editor also stages multiple explicitly specified new root nodes and their connections in one native transaction. The isolated connector-direction repair asks for a single literal value and verifies the complete result. Installed Chrome tests cover exact verification and refusal of overbroad or multigoal repairs. [Adaptive Studio qualification](../docs/qualification/ADAPTIVE-STUDIO.md)
+
+Compare now offers verified board-frame suggestions with explicit frame confirmation on the selected image. The original encoded JPEG, working geometry, and native reconstruction retain exact provenance. The controlled tilted board passed packaged save/reopen. Photograph, sketch, and unrestricted diagram recognition remain open. [Board-frame evidence](../docs/qualification/RECTIFIED-IMAGE-EVIDENCE.md)
