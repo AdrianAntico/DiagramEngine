@@ -2,6 +2,7 @@
 
 import base64
 import json
+import math
 import os
 import subprocess
 from itertools import combinations
@@ -9,11 +10,21 @@ from io import BytesIO
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import NamedTuple
 
 from .raster_routes import _components, caption_routes, outline_distances, orthogonal_routes, outside_shapes
 
 
 _FRAME_SCHEMA = "diagramengine_rectification_candidate_v1"
+
+
+class _Contour(NamedTuple):
+    shape: str
+    radius: int | None = None
+    half_cap: float | None = None
+
+
+_RECTANGLE = _Contour("rectangle")
 
 
 # Windows OCR returns words with pixel bounds. Use the installed profile's OCR
@@ -286,7 +297,7 @@ def _enclosed_outlines(ink, boxes, np):
         if radius is not None:
             radius = min(200, radius + round(np.median([left - xs[0], top - ys[0],
                                                        xs[1] - right, ys[1] - bottom])))
-        candidates[outline] = shape, radius
+        candidates[outline] = _Contour(shape, radius)
         if len(candidates) + len(boxes) > 250:
             raise ValueError("Screenshot has too many outline candidates for offline interpretation")
     return {outline: model for outline, model in candidates.items()
@@ -294,9 +305,49 @@ def _enclosed_outlines(ink, boxes, np):
                        and not _contains(outline, other) and not _contains(other, outline) for other in candidates)}
 
 
+def _capsule_half_cap(region, np):
+    # Fit one symmetric cap against both horizontal envelopes, then verify
+    # the independent vertical envelopes against the same ellipse and rails.
+    height, width = region.shape
+    y = (2 * np.arange(height) + 1 - height) / height
+    ramp = 1 - np.sqrt(1 - y ** 2)
+    measured = np.column_stack((region.argmax(axis=1), region[:, ::-1].argmax(axis=1)))
+    sample = (np.abs(y) > .2) & (np.abs(y) < .93)
+    half_cap = float(np.dot(measured[sample].mean(axis=1), ramp[sample]) /
+                     np.dot(ramp[sample], ramp[sample]))
+    if not .35 * height <= half_cap <= .9 * height:
+        return None
+    row_error = np.abs(measured - ramp[:, None] * half_cap)[np.abs(y) < .93]
+    x = np.abs(2 * np.arange(width) + 1 - width) / width
+    offset = np.maximum(0, (x * width / 2 - (width / 2 - half_cap)) / half_cap)
+    expected = height / 2 * (1 - np.sqrt(np.maximum(0, 1 - offset ** 2)))
+    measured = np.column_stack((region.argmax(axis=0), region[::-1].argmax(axis=0)))
+    column_error = np.abs(measured - expected[:, None])[x < .95]
+    if all((error <= 2.5).mean() >= .96 and error.max() <= 4
+           for error in (row_error, column_error)):
+        return half_cap / width
+    return None
+
+
+def _capsule_distance(x, y, half_cap, np):
+    cap_offset = np.maximum(0, np.abs(x - .5) - (.5 - half_cap)) / half_cap
+    return cap_offset ** 2 + (2 * y - 1) ** 2
+
+
+def _capsule_vertices(half_cap):
+    # Two straight rails and two sampled elliptical caps, in the existing
+    # native polygon coordinate system. Coordinates lie in the outline box.
+    vertices = []
+    for center, start in ((1 - half_cap, -.5), (half_cap, .5)):
+        for step in range(25):
+            angle = math.pi * (start + step / 24)
+            vertices.append([center + half_cap * math.cos(angle), .5 + .5 * math.sin(angle)])
+    return vertices
+
+
 def _solid_contours(rgb, luminance, existing, np):
-    # Reuse the measured diamond and oval profiles for flat fills without a
-    # dark outline. A coarse palette only nominates visible color fields.
+    # Require measured geometry for flat fills without a dark outline.
+    # A coarse palette only nominates visible color fields.
     sample = rgb[::3, ::3].astype(np.int16)
     corners = rgb[[0, 0, -1, -1], [0, -1, 0, -1]]
     background = np.median(corners, axis=0)
@@ -333,7 +384,8 @@ def _solid_contours(rgb, luminance, existing, np):
                 continue
             area = sum(end - begin for _, begin, end in component)
             density = area / (width * height)
-            if not 0.39 <= density <= 0.81:
+            possible_capsule = width >= 2.25 * height and density >= .76
+            if not .39 <= density <= .81 and not possible_capsule:
                 continue
             budget -= width * height
             if budget < 0:
@@ -343,8 +395,11 @@ def _solid_contours(rgb, luminance, existing, np):
                 region[y - top, begin - left:end - left] = True
             for shape, lower, upper in (("diamond", .39, .52), ("ellipse", .62, .81)):
                 if lower <= density <= upper and _radial_profile(region, shape, np) and _radial_profile(region.T, shape, np):
-                    result[box] = shape, None
+                    result[box] = _Contour(shape)
                     break
+            else:
+                if possible_capsule and (half_cap := _capsule_half_cap(region, np)) is not None:
+                    result[box] = _Contour("polygon", half_cap=half_cap)
             if len(existing) + len(result) > 250:
                 raise ValueError("Screenshot has too many outline candidates for offline interpretation")
     return result
@@ -365,7 +420,7 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, outli
     parents = []
     for box in boxes:
         eligible = [i for i, candidate in enumerate(boxes)
-                    if outlines.get(i, ("rectangle", None))[0] in ("roundrect", "rectangle")
+                    if outlines.get(i, _RECTANGLE).shape in ("roundrect", "rectangle")
                     and _contains(candidate, box)]
         parents.append(min(eligible, key=lambda i: (boxes[i][2] - boxes[i][0]) *
                            (boxes[i][3] - boxes[i][1])) if eligible else None)
@@ -377,10 +432,12 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, outli
         for i, (a, b, c, d) in enumerate(boxes):
             if not (a + 2 < x < c - 2 and b + 2 < y < d - 2):
                 continue
-            shape = outlines.get(i, ("rectangle", None))[0]
+            shape, _, half_cap = outlines.get(i, _RECTANGLE)
             dx, dy = abs((2 * x - a - c) / (c - a)), abs((2 * y - b - d) / (d - b))
             if ((shape == "ellipse" and dx ** 2 + dy ** 2 > 0.93) or
-                    (shape == "diamond" and dx + dy > 0.93)):
+                    (shape == "diamond" and dx + dy > 0.93) or
+                    (half_cap is not None and
+                     _capsule_distance((x - a) / (c - a), (y - b) / (d - b), half_cap, np) > .93)):
                 continue
             eligible.append(i)
         chosen = min(eligible, key=lambda i: (boxes[i][2] - boxes[i][0]) * (boxes[i][3] - boxes[i][1])) if eligible else None
@@ -395,13 +452,20 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, outli
             })
     nodes = []
     for i, (left, top, right, bottom) in enumerate(boxes):
-        shape, radius = outlines.get(i, ("rectangle", None))
+        shape, radius, half_cap = outlines.get(i, _RECTANGLE)
         if shape in ("ellipse", "diamond"):
             region = rgb[top:bottom + 1, left:right + 1]
             mask = ink[top:bottom + 1, left:right + 1]
             distances = outline_distances(region.shape[:2], shape, np)
             light = region[~mask & (distances < 0.78)]
             border = region[mask & (distances >= 0.84) & (distances <= 1.08)]
+        elif half_cap is not None:
+            region = rgb[top:bottom + 1, left:right + 1]
+            mask = ink[top:bottom + 1, left:right + 1]
+            y, x = np.ogrid[:region.shape[0], :region.shape[1]]
+            inside = _capsule_distance(x / (right - left), y / (bottom - top), half_cap, np)
+            light = region[~mask & (inside < .78)]
+            border = light
         else:
             region = rgb[top + 3:bottom - 2, left + 3:right - 2]
             light = region[~ink[top + 3:bottom - 2, left + 3:right - 2]]
@@ -422,6 +486,9 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, outli
         }
         if radius is not None and i not in containers:
             node["radius"] = radius
+        if half_cap is not None:
+            node["vertices"] = _capsule_vertices(half_cap)
+            node["uncertainty"] += " The measured capsule uses a sampled editable outline."
         if i in solid:
             node["border_width"] = 0
         if box_text:
@@ -430,7 +497,7 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, outli
                 # Keep the measured outline. Reserve the native label's padding
                 # and the smaller label area inside a decision diamond.
                 lines = label.split("\n")
-                width = node["width"] * (0.7 if shape == "diamond" else 1) - 24
+                width = node["width"] * (0.7 if shape in ("diamond", "polygon") else 1) - 24
                 size = min(size, width / (0.62 * max(1, max(map(len, lines)))),
                            (node["height"] - 24) / (1.4 * len(lines)))
             node["font_size"] = float(round(max(10, size), 1))
@@ -750,7 +817,8 @@ def _annotate_branches(branches, unassigned):
 
 def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stroke_observations=None,
                  *, outlines=None, inverted=False):
-    cardinal = {i: model[0] for i, model in (outlines or {}).items() if model[0] in ("ellipse", "diamond")}
+    radial = {i: model.shape for i, model in (outlines or {}).items() if model.shape in ("ellipse", "diamond")}
+    cardinal = set(radial) | {i for i, model in (outlines or {}).items() if model.half_cap is not None}
     connections = []
     branches = []
     recorded = set()
@@ -821,7 +889,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
             raise ValueError("Screenshot has too many connector candidates for offline interpretation")
 
     leaves = [(i, box) for i, box in enumerate(boxes) if i not in containers]
-    free = outside_shapes(ink, boxes, containers, np, cardinal=cardinal)
+    free = outside_shapes(ink, boxes, containers, np, cardinal=radial)
     for orientation in ("horizontal", "vertical"):
         vertical = orientation == "vertical"
         mask, pixels = (ink.T, rgb.transpose(1, 0, 2)) if vertical else (ink, rgb)
@@ -1084,7 +1152,9 @@ def _read_raster(source, observations=None, rectification=None):
         observations["regions"] = [{
             "id": node["id"], "bounds": [node[k] for k in ("x", "y", "width", "height")],
             "containing_region": node.get("parent"), "stroke_color": node["border_color"],
-            "fill_color": node["fill"], **({"shape": node["shape"]} if node["shape"] in ("ellipse", "diamond", "roundrect") else {}),
+            "fill_color": node["fill"],
+            **({"shape": node["shape"]} if node["shape"] in ("ellipse", "diamond", "roundrect", "polygon") else {}),
+            **({"vertices": node["vertices"]} if "vertices" in node else {}),
         } for node in nodes]
     return {
         "title": "Reconstructed diagram", "background": _hex(corners, np),

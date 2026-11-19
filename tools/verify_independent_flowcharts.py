@@ -37,7 +37,7 @@ def normalize(value):
     return " ".join(value.split())
 
 
-def verify_artifacts(page, diagram, prefix, relationships, diamonds=2):
+def verify_artifacts(page, diagram, prefix, relationships, diamonds=2, capsules=0):
     doc = prefix.with_suffix(".json")
     Save(diagram, doc)
     assert Open(doc) == diagram
@@ -74,6 +74,32 @@ def verify_artifacts(page, diagram, prefix, relationships, diamonds=2):
             JSON.stringify(api.Save()) === JSON.stringify(before);
     }""")
     assert edited
+    if capsules:
+        first = next(node for node in diagram["nodes"] if node["NodeParams"]["shape"] == "polygon")
+        original_label = first["label"]
+        replacement = "Start" if original_label == "Sta rt" else "Reviewed start"
+        canvas = page.locator(".react-flow")
+        # Use the actual editor before comparing the full native revision.
+        page.evaluate("""() => {
+            const api = document.querySelector('[data-de-mount]').diagramEngine;
+            window.capsuleWitness = {before:api.Save(),flow:api.flow};
+        }""")
+        canvas.get_by_text(original_label, exact=True).dblclick()
+        dialog = page.get_by_role("dialog", name="Edit node label")
+        dialog.get_by_role("textbox", name="Direct label").fill(replacement)
+        dialog.get_by_role("button", name="Save label", exact=True).click()
+        assert canvas.get_by_text(replacement, exact=True).is_visible()
+        assert page.evaluate("""({id,label}) => {
+            const api = document.querySelector('[data-de-mount]').diagramEngine;
+            const expected = structuredClone(window.capsuleWitness.before);
+            expected.nodes.find(n => n.id === id).label = label;
+            return api.flow === window.capsuleWitness.flow && JSON.stringify(api.Save()) === JSON.stringify(expected);
+        }""", {"id": first["id"], "label": replacement})
+        page.screenshot(path=prefix.with_name(prefix.name + "-capsule-edit.png"), animations="disabled")
+        page.get_by_role("button", name="Undo", exact=True).click()
+        assert canvas.get_by_text(original_label, exact=True).is_visible()
+        assert page.evaluate("""() => JSON.stringify(document.querySelector('[data-de-mount]').diagramEngine.Save())
+            === JSON.stringify(window.capsuleWitness.before)""")
     slide = prefix.with_suffix(".pptx")
     Export(diagram, slide)
     namespaces = {"p": "http://schemas.openxmlformats.org/presentationml/2006/main",
@@ -87,6 +113,9 @@ def verify_artifacts(page, diagram, prefix, relationships, diamonds=2):
             for side in ("a:stCxn", "a:endCxn")) for joint in connectors
     )
     assert len(xml.findall(".//p:sp/p:spPr/a:prstGeom[@prst='diamond']", namespaces)) == diamonds
+    if capsules:
+        custom = xml.findall(".//p:sp/p:spPr/a:custGeom/a:pathLst/a:path", namespaces)
+        assert sum(len(path.findall("a:lnTo", namespaces)) == 49 for path in custom) == capsules
 
 
 def verify(page, path, output, expected_digest, expected_labels, expected_links):
@@ -126,21 +155,37 @@ def verify_content_decision(page, path, output):
     digest = "21222feab5dfa686fe1b538c9f3f2827079d1056158dfeec66b14a23ab97670e"
     assert sha256(data).hexdigest() == digest
     observations, proposal = observe_image(data)
+    capsules = [node for node in proposal["nodes"] if node["shape"] == "polygon"]
+    assert len(capsules) == 2
+    first_label = normalize(capsules[0]["label"])
+    assert first_label in {"Start", "Sta rt"}
     shapes = Counter((node["shape"], normalize(node["label"])) for node in proposal["nodes"])
     assert shapes == {
+        ("polygon", first_label): 1,
         ("diamond", "Is the content relevant, due and the best available?"): 1,
         ("diamond", "Is the content offensive?"): 2,
         ("rectangle", "Remove the content"): 1,
         ("rectangle", "Keep the content"): 1,
+        ("polygon", "End"): 1,
     }, shapes
     assert all(node["fill"] == "#cfe7e5" and node["border_width"] == 0
                for node in proposal["nodes"] if node["shape"] == "diamond")
+    observed = {record["id"]: record for record in observations["regions"]}
+    for capsule in capsules:
+        assert capsule["fill"] == "#cfe7e5" and capsule["border_width"] == 0
+        assert len(capsule["vertices"]) == 50
+        assert observed[capsule["id"]]["vertices"] == capsule["vertices"]
+    assert capsules[0]["vertices"] != capsules[1]["vertices"]
     assert not proposal["connections"]
     for variant in ("faithful", "redesign"):
-        verify_artifacts(page, reconstruct(proposal, variant), output / variant, 0, diamonds=3)
+        verify_artifacts(page, reconstruct(proposal, variant), output / variant, 0, diamonds=3, capsules=2)
     (output / "receipt.json").write_text(json.dumps({
         "reference": observations["reference"], "detectedShapes": len(proposal["nodes"]),
+        "exactLabels": 6 + (first_label == "Start"),
         "editableDecisions": 3, "sameLabelDistinctDecisions": 2, "detectedConnections": 0,
+        "editableCapsules": [{key: node[key] for key in ("id", "label", "x", "y", "width", "height", "vertices")}
+                             for node in capsules],
+        "unresolvedStrokes": [stroke for stroke in observations["strokes"] if stroke["proposal_connection"] is None],
         "browserRetainedEditAndUndo": True, "exactNativeReconstruction": True,
     }, indent=2), encoding="utf-8")
 
