@@ -10,9 +10,11 @@ The [bilingual gallery](#current-gallery) includes the source for this architect
 
 ## Work in Studio
 
-Track the ten strategic capabilities, current evidence and next engineering priorities in the [capability roadmap](docs/roadmap/DIAGRAMENGINE-10-KILLER-CAPABILITIES.md).
+Track the eleven strategic capabilities, current evidence and next engineering priorities in the [capability roadmap](docs/roadmap/DIAGRAMENGINE-10-KILLER-CAPABILITIES.md).
 
 Use **Diagram** to arrange and edit the diagram, **Code** to work with R or Python, and **Split** to see both. **Night mode** in the top bar darkens the editing interface and code without restyling the diagram. Studio saves the project, references, source, and visual edits together. Rebuilds replay compatible visual edits against the new source result. If the source and canvas change the same property differently, Studio reports the conflict.
+
+Use **Review build** to inspect the current and proposed diagrams side by side before adopting a new source revision. Review competing field values, locate the affected shape or connector, and choose the source or compatible canvas value. Applying the proposal records one undoable project change. [Source review in Studio](studio/README.md)
 
 Studio can publish grouped diagrams as an editable PowerPoint overview, group detail pages and an exact original appendix, accompanied by a native document and HTML reader. See [grouped publication](studio/README.md#publish-grouped-diagrams).
 
