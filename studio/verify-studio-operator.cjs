@@ -3,8 +3,10 @@ const {mkdtemp, readFile, writeFile} = require("node:fs/promises");
 const {join, resolve} = require("node:path");
 const {_electron} = require(process.env.DIAGRAMENGINE_PLAYWRIGHT || "playwright");
 
-const [release, evidence, modelReceipt] = process.argv.slice(2);
-if (!evidence) throw Error("Use node studio/verify-studio-operator.cjs PORTABLE EVIDENCE [LOCAL_MODEL_RECEIPT]");
+const [release, evidence, provider] = process.argv.slice(2);
+const guidedModel = provider?.startsWith("--model=") ? provider.slice(8) : null;
+const modelReceipt = guidedModel ? null : provider;
+if (!evidence) throw Error("Use node studio/verify-studio-operator.cjs PORTABLE EVIDENCE [LOCAL_MODEL_RECEIPT | --model=NAME]");
 
 (async () => {
   const folder = await mkdtemp(join(resolve(evidence), "studio-operator-"));
@@ -12,7 +14,7 @@ if (!evidence) throw Error("Use node studio/verify-studio-operator.cjs PORTABLE 
   const app = await _electron.launch({executablePath: resolve(release, "DiagramEngine Studio.exe"),
     args: ["--studio-background"], cwd: folder, timeout: 15000,
     env: {...process.env, DIAGRAMENGINE_STUDIO_PROFILE: join(folder, "profile")}});
-  const ceiling = setTimeout(() => app.process().kill(), 55000);
+  const ceiling = setTimeout(() => app.process().kill(), guidedModel ? 185000 : 55000);
   ceiling.unref();
   try {
     const page = await app.firstWindow();
@@ -49,7 +51,7 @@ if (!evidence) throw Error("Use node studio/verify-studio-operator.cjs PORTABLE 
     const waitLabel = label => page.waitForFunction(({id,label}) =>
       document.querySelector("#diagram").diagramEngine.Save().nodes.find(item => item.id === id)?.label === label,
     {id: node.id, label});
-    const proposedLabel = modelReceipt ? "Record incoming request" : "Validated operator edit";
+    const proposedLabel = modelReceipt ? "Record incoming request" : guidedModel ? "Capture request" : "Validated operator edit";
     const proposed = {action_type:"set_label", kind:"node", id:node.id, label:proposedLabel};
     let plan = JSON.stringify([proposed], null, 2);
     if (modelReceipt) {
@@ -61,19 +63,26 @@ if (!evidence) throw Error("Use node studio/verify-studio-operator.cjs PORTABLE 
     }
     const expected = structuredClone(baseline);
     expected.nodes.find(item => item.id === node.id).label = proposedLabel;
+    const second = guidedModel ? baseline.nodes.find(item => item.label === "Review request") : null;
+    if (guidedModel) {
+      assert.equal(node.label, "Submit request");
+      assert.ok(second);
+      expected.nodes.find(item => item.id === second.id).label = "Validate request";
+    }
     await button("Code").click();
     await review.click();
     // Inspect the exact payload without disturbing the workstation clipboard.
-    await page.evaluate(id => {
-      document.querySelector("#diagram").diagramEngine.Select([id]);
+    const selected = second ? [node.id, second.id] : [node.id];
+    await page.evaluate(ids => {
+      document.querySelector("#diagram").diagramEngine.Select(ids);
       Object.defineProperty(navigator, "clipboard", {configurable: true, value: {
         writeText: async payload => { window.operatorClipboard = payload; },
       }});
-    }, node.id);
+    }, selected);
     await button("Copy editing context").click();
     await status(/Editing context copied/);
     const brief = JSON.parse(await page.evaluate(() => window.operatorClipboard));
-    assert.deepEqual(brief.selected.map(record => record.id), [node.id]);
+    assert.deepEqual(brief.selected.map(record => record.id), selected);
     assert.deepEqual(brief.actions.set_label.required, ["kind", "id", "label"]);
     await actions.fill("{");
     await preview.click();
@@ -86,8 +95,24 @@ if (!evidence) throw Error("Use node studio/verify-studio-operator.cjs PORTABLE 
     assert.deepEqual(await read(), baseline);
     assert.equal(await apply.isEnabled(), false);
 
-    await actions.fill(plan);
-    await preview.click();
+    if (guidedModel) {
+      await page.getByText("Propose edits with local Ollama", {exact:true}).click();
+      await button("List local operator models").click();
+      await page.getByLabel("Operator model", {exact:true}).selectOption(guidedModel);
+      await page.getByLabel("Describe the edits", {exact:true}).fill(
+        "Rename Submit request to Capture request and Review request to Validate request. Change only those two labels.");
+      await button("Propose edits").click();
+      await page.waitForFunction(() => {
+        const attempts = document.querySelector("#operator-attempts-panel");
+        return !attempts.hidden || /failed|cannot|choose an installed/i.test(document.querySelector("#operator-status").textContent);
+      }, null, {timeout:160000});
+      const attempts = await page.locator("#operator-attempts pre").allTextContents();
+      await writeFile(join(folder,"studio-guided-attempts.json"),JSON.stringify(attempts.map(JSON.parse),null,2));
+      assert.equal(await apply.isEnabled(), true, await page.locator("#operator-status").textContent());
+    } else {
+      await actions.fill(plan);
+      await preview.click();
+    }
     await page.waitForFunction(({before,after}) => {
       const preview = document.querySelector("#operator-preview");
       return !preview.hidden && !document.querySelector("#operator-apply").disabled &&
@@ -141,7 +166,7 @@ if (!evidence) throw Error("Use node studio/verify-studio-operator.cjs PORTABLE 
     assert.equal(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isVisible()), false);
     console.log(JSON.stringify({folder, diagramId: baseline.id, typedNodeId:node.id, preview:true,
       exactApply:true, sourceRetained:true, undoRedo:true, saveReopen:true, staleRefusal:true,
-      invalidJsonRefusal:true, duplicateKeysRefusal:true, modelResponse:Boolean(modelReceipt), hidden:true}, null, 2));
+      invalidJsonRefusal:true, duplicateKeysRefusal:true, modelResponse:Boolean(modelReceipt), guidedModel, hidden:true}, null, 2));
   } finally {
     clearTimeout(ceiling);
     await app.evaluate(({BrowserWindow}) => {

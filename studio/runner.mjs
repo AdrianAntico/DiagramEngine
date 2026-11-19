@@ -61,9 +61,9 @@ export function requireBuildSource(value) {
   if (!value.source.trim()) throw Error("Write source and assign the result to diagram before building.");
 }
 
-async function runVision(args, options) {
+async function runDiagramTool(module, args, options) {
   try {
-    return await runInterpreter("python", ["-m", "diagramengine.vision", ...args],
+    return await runInterpreter("python", ["-m", module, ...args],
       {maxBuffer: 1024 * 1024, windowsHide: true, ...options});
   } catch (error) {
     throw Error(error.code === "ENOENT"
@@ -73,7 +73,22 @@ async function runVision(args, options) {
 }
 
 export async function reconstructionModels() {
-  return parseData((await runVision(["models"], {timeout: 8000})).stdout);
+  return parseData((await runDiagramTool("diagramengine.vision", ["models"], {timeout: 8000})).stdout);
+}
+
+export async function operatorProposal(payload) {
+  const data = stringifyData(payload);
+  if (Buffer.byteLength(data) > 256 * 1024) throw Error("The local operator context exceeds 256 KiB.");
+  const work = await mkdtemp(join(tmpdir(), "diagramengine-operator-"));
+  try {
+    const input = join(work, "request.json"), output = join(work, "proposal.json");
+    await writeFile(input, data, {flag: "wx"});
+    await runDiagramTool("diagramengine.operator_inference", [input, output], {timeout: 85000, cwd: work});
+    const result = await readBoundedFile(output, 1024 * 1024, "Local operator response");
+    return parseData(new TextDecoder("utf-8", {fatal: true}).decode(result));
+  } finally {
+    await rm(work, {recursive: true, force: true});
+  }
 }
 
 export async function reconstructionPreview({provider, reference, proposal, model}) {
@@ -89,7 +104,7 @@ export async function reconstructionPreview({provider, reference, proposal, mode
     const args = ["preview", input, output, "--provider", provider];
     if (model) args.push("--model=" + model);
     if (runningElectron) args.push("--node", process.execPath);
-    await runVision(args, {timeout: 130000, cwd: work,
+    await runDiagramTool("diagramengine.vision", args, {timeout: 130000, cwd: work,
       ...(runningElectron && {env: {...process.env, ELECTRON_RUN_AS_NODE: "1"}})});
     const result = await readBoundedFile(output, 8 * 1024 * 1024, "Reconstruction preview");
     return parseData(new TextDecoder("utf-8", {fatal: true}).decode(result));

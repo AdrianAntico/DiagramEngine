@@ -94,6 +94,8 @@ This controlled Chrome comparison uses the [maintained Enterprise AI example](..
 
 In **Code** or **Split**, expand **Review operator plan**. Copy the current editing context for a local tool or write a plan using the [operator contract](../docs/OPERATOR.md). Paste a JSON action or array, then choose **Preview edits**. Review the changed records before choosing **Apply edits**. Studio applies a valid preview in one undoable edit. If the diagram changes, copy a fresh editing context and review the plan again.
 
+To write the request in ordinary language, select the objects and their relevant endpoints or groups, then expand **Propose edits with local Ollama**. Choose a model and request a preview. The model receives the request and selected records through Ollama on this computer. Studio checks the proposal, may request one correction, and waits for **Apply edits**. Optional installed CommunicationIntelligence and ReasoningIntelligence supply guidance and dependency receipts. The editor and native checks work without them. [Integration and exact dependency evidence](../docs/architecture/INTELLIGENCE-INTEGRATION.md)
+
 ## Build the portable folder
 
 From the repository root on Windows with Node.js and npm available:

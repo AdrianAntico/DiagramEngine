@@ -5,6 +5,7 @@ import {python} from "@codemirror/lang-python";
 import {r} from "@codemirror/legacy-modes/mode/r";
 import {bindWorkspace} from "./workspace-layout.js";
 import {bindCommands} from "./commands.js";
+import {editingContext, proposeEdits} from "./operator-assist.mjs";
 
 const byId = id => document.getElementById(id);
 const syntax = new Compartment();
@@ -346,6 +347,9 @@ const operatorPreview = byId("operator-preview");
 const operatorApply = byId("operator-apply");
 const operatorReview = byId("operator-review");
 const operatorStatus = byId("operator-status");
+const operatorRequest = byId("operator-request");
+const operatorModel = byId("operator-model");
+const operatorPropose = byId("operator-propose");
 let operatorContext, operatorDraft, operatorPending = false;
 function clearOperatorPreview(message = "") {
   operatorDraft = undefined;
@@ -362,6 +366,75 @@ operatorPanel.addEventListener("toggle", () => {
   clearOperatorPreview();
 });
 operatorText.addEventListener("input", () => clearOperatorPreview());
+function showOperatorPreview({context, result}) {
+  for (const change of result.changes) {
+    const row = document.createElement("li");
+    row.textContent = [change.change, change.kind, JSON.stringify(change.id)].join(" ");
+    for (const field of ["before", "after"]) {
+      if (!Object.hasOwn(change, field)) continue;
+      const code = document.createElement("code");
+      code.textContent = field + " " + nativeJSON(change[field]);
+      row.append(code);
+    }
+    operatorPreview.append(row);
+  }
+  const count = result.changes.length;
+  if (!count) { operatorStatus.textContent = "This plan makes no changes."; return; }
+  operatorPreview.hidden = false;
+  operatorDraft = {expected: context, preview_id: result.preview_id};
+  operatorApply.disabled = false;
+  operatorStatus.textContent = `Review ${count} changed ${count === 1 ? "record" : "records"} before applying.`;
+}
+
+function refreshOperatorPropose() {
+  operatorPropose.disabled = operatorPending || !operatorModel.value || !operatorRequest.value.trim();
+}
+operatorRequest.addEventListener("input", refreshOperatorPropose);
+operatorModel.addEventListener("change", refreshOperatorPropose);
+byId("operator-models").onclick = async () => {
+  const button = byId("operator-models");
+  button.disabled = true;
+  try {
+    const models = await window.studio.reconstructionModels();
+    operatorModel.replaceChildren(new Option("Choose a local model", ""), ...models.map(model => new Option(model, model)));
+    operatorModel.disabled = !models.length;
+    operatorStatus.textContent = models.length ? "Choose an installed local model." : "No installed local models were found.";
+  } catch (error) { operatorStatus.textContent = operatorMessage(error); }
+  finally { button.disabled = false; refreshOperatorPropose(); }
+};
+operatorPropose.onclick = async () => {
+  if (operatorPending) return;
+  const request = operatorRequest.value, model = operatorModel.value;
+  const attempts = byId("operator-attempts");
+  const attemptsPanel = byId("operator-attempts-panel");
+  attempts.replaceChildren();
+  attemptsPanel.hidden = true;
+  clearOperatorPreview();
+  operatorPending = operatorReview.disabled = true;
+  refreshOperatorPropose();
+  try {
+    const api = mount.diagramEngine, intake = editingContext(api);
+    const result = await proposeEdits(api, intake, {request, model,
+      propose: payload => window.studio.operatorPropose(payload),
+      onAttempt: attempt => { operatorStatus.textContent = attempt === 1
+        ? "Proposing edits locally…" : "Checking one corrected proposal…"; }});
+    if (!operatorPanel.open || request !== operatorRequest.value || model !== operatorModel.value) return;
+    for (const {response, feedback} of result.attempts) {
+      const row = document.createElement("li"), data = document.createElement("pre");
+      const {raw, communication, reasoning, metrics} = response;
+      data.textContent = JSON.stringify({reply: raw.slice(0, 8000), communication, reasoning, metrics, feedback}, null, 2);
+      row.append(data);
+      attempts.append(row);
+    }
+    attemptsPanel.hidden = false;
+    if (result.status === "previewed") {
+      operatorContext = intake.expected;
+      operatorText.value = JSON.stringify(result.actions, null, 2);
+      showOperatorPreview(result.preview);
+    } else operatorStatus.textContent = result.question || result.feedback.message;
+  } catch (error) { operatorStatus.textContent = operatorMessage(error); }
+  finally { operatorPending = operatorReview.disabled = false; refreshOperatorPropose(); }
+};
 byId("operator-copy").onclick = async () => {
   try {
     const api = mount.diagramEngine;
@@ -385,37 +458,22 @@ byId("operator-copy").onclick = async () => {
 operatorReview.onclick = async () => {
   if (operatorPending) return;
   operatorPending = operatorReview.disabled = true;
+  refreshOperatorPropose();
   clearOperatorPreview();
   const expected = operatorContext, text = operatorText.value;
   try {
     if (!expected) throw Error("Open a diagram and copy its editing context.");
     const actions = await window.studio.parseOperatorActions(text);
     if (!operatorPanel.open || operatorContext !== expected || operatorText.value !== text) return;
-    const {context, result} = mount.diagramEngine.Operator({operation: "preview", expected, actions});
-    for (const change of result.changes) {
-      const row = document.createElement("li");
-      row.textContent = [change.change, change.kind, JSON.stringify(change.id)].join(" ");
-      for (const field of ["before", "after"]) {
-        if (!Object.hasOwn(change, field)) continue;
-        const code = document.createElement("code");
-        code.textContent = field + " " + nativeJSON(change[field]);
-        row.append(code);
-      }
-      operatorPreview.append(row);
-    }
-    if (!result.changes.length) { operatorStatus.textContent = "This plan makes no changes."; return; }
-    operatorPreview.hidden = false;
-    operatorDraft = {expected: context, preview_id: result.preview_id};
-    operatorApply.disabled = false;
-    const count = result.changes.length;
-    operatorStatus.textContent = `Review ${count} changed ${count === 1 ? "record" : "records"} before applying.`;
+    showOperatorPreview(mount.diagramEngine.Operator({operation: "preview", expected, actions}));
   } catch (error) { operatorStatus.textContent = operatorMessage(error); }
-  finally { operatorPending = operatorReview.disabled = false; }
+  finally { operatorPending = operatorReview.disabled = false; refreshOperatorPropose(); }
 };
 operatorApply.onclick = async () => {
   if (!operatorDraft || operatorPending) return;
   const draft = operatorDraft;
   operatorPending = operatorReview.disabled = true;
+  refreshOperatorPropose();
   operatorApply.disabled = true;
   try {
     const {context} = mount.diagramEngine.Operator({operation: "apply", ...draft});
@@ -423,7 +481,7 @@ operatorApply.onclick = async () => {
     await pending;
     clearOperatorPreview("Edits applied. Use project Undo to restore the prior diagram.");
   } catch (error) { clearOperatorPreview(operatorMessage(error)); }
-  finally { operatorPending = operatorReview.disabled = false; }
+  finally { operatorPending = operatorReview.disabled = false; refreshOperatorPropose(); }
 };
 byId("remove-reference").onclick = () => {
   const id = referenceList.value, expected = token;

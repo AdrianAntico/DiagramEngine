@@ -65,6 +65,19 @@
       <button id="operator-apply" type="button" disabled>Apply edits</button>
       <p id="operator-status" role="status"></p>
       <ul id="operator-preview" aria-label="Proposed changes" hidden></ul>
+      <details id="operator-local">
+        <summary>Propose edits with local Ollama</summary>
+        <p>Select the objects the model may use. Studio sends those records and your request to Ollama on this computer. It may ask once for a corrected plan.</p>
+        <button id="operator-models" type="button">List local operator models</button>
+        <label>Operator model <select id="operator-model" disabled></select></label>
+        <label for="operator-request">Describe the edits</label>
+        <textarea id="operator-request" rows="3" maxlength="2000"></textarea>
+        <button id="operator-propose" type="button" disabled>Propose edits</button>
+        <details id="operator-attempts-panel" hidden>
+          <summary>Inspect model attempts</summary>
+          <ol id="operator-attempts"></ol>
+        </details>
+      </details>
     </details>
     <div id="source"></div>
     <details><summary id="overrides">Visual overrides</summary><p>These operations run after the handwritten source builds.</p><pre id="operations"></pre><label>Override <select id="override-list"></select></label> <button id="remove-override">Remove selected override</button> <button id="clear">Discard all overrides</button></details>

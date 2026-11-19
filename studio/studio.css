@@ -90,6 +90,9 @@ main[data-mode=reference] #code-pane { display:none; }
 #operator-panel { padding:12px 14px; border-bottom:1px solid var(--border); }
 #operator-panel label { display:block; margin-top:10px; }
 #operator-plan { display:block; width:100%; margin:4px 0 8px; font-family:ui-monospace,monospace; }
+#operator-local { margin-top:12px; }
+#operator-request { display:block; width:100%; margin:4px 0 8px; }
+#operator-attempts pre { white-space:pre-wrap; overflow-wrap:anywhere; }
 #operator-status:empty { display:none; }
 #operator-preview { padding-left:20px; }
 #operator-preview li { margin:8px 0; overflow-wrap:anywhere; }

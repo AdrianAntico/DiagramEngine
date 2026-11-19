@@ -12,7 +12,7 @@ const operations={
  inspect:{execution_class:'read',required:[],optional:['kind','ids'],purpose:'Read document summary or explicitly named typed records'},
  find:{execution_class:'read',required:['query'],optional:['kind','limit'],purpose:'Find labels, IDs or connection endpoints'},
  inspect_selection:{execution_class:'read',required:[],optional:[],purpose:'Read current editor selection'},
- preview:{execution_class:'review',required:['expected','actions'],optional:[],purpose:'Validate and stage one native edit; show per-object changes'},
+ preview:{execution_class:'review',required:['expected','actions'],optional:['scope'],purpose:'Validate and stage one native edit; show per-object changes'},
  apply:{execution_class:'edit',required:['expected','preview_id'],optional:[],purpose:'Apply this exact staged preview as one undoable edit'},
  undo:{execution_class:'edit',required:['expected'],optional:[],purpose:'Undo through the existing editor history'},
  redo:{execution_class:'edit',required:['expected'],optional:[],purpose:'Redo through the existing editor history'},
@@ -56,6 +56,43 @@ function labelText(value) {
  return value;
 }
 function objectIndex(items){return new Map(items.map(item=>[key(item.id),item]));}
+
+function refusePlan(code, message, details={}) {
+ const error=new Error('DIAGRAMENGINE: '+message);
+ error.operator={code,...details};
+ throw error;
+}
+
+function checkScope(scope, changes, before) {
+ checkFields(scope,['nodes','edges'],[]);
+ const selected={
+  node: new Set(typedIds(scope.nodes,true).map(key)),
+  edge: new Set(typedIds(scope.edges,true).map(key)),
+ };
+ const known={node: objectIndex(before.nodes),edge: objectIndex(before.edges)};
+ for(const kind of targetKinds) for(const id of scope[kind+'s']) {
+  if(!known[kind].has(key(id)))refusePlan('unknown_scope','Unknown scoped '+kind+' '+JSON.stringify(id));
+ }
+ for(const change of changes) {
+  const identity=key(change.id),kind=change.kind;
+  if(change.change==='added')selected[kind].add(identity);
+  else if(!selected[kind].has(identity))refusePlan('out_of_scope','The plan modifies an unselected '+kind+' '+JSON.stringify(change.id),{kind,id:change.id});
+ }
+ for(const change of changes) {
+  if(change.kind==='edge'&&change.change==='added') {
+   for(const role of ['source','target']) {
+    const id=change.after[role];
+    if(!selected.node.has(key(id)))refusePlan('out_of_scope','The connection uses an unselected '+role+' '+JSON.stringify(id),{kind:'node',id,role});
+   }
+  }
+  if(change.kind==='node'&&Object.hasOwn(change.after,'NodeParams')) {
+   const parent=change.after.NodeParams.parent;
+   const prior=change.before?.NodeParams?.parent??null;
+   if(parent!==null&&parent!==prior&&!selected.node.has(key(parent)))
+    refusePlan('out_of_scope','The plan places an object in an unselected group '+JSON.stringify(parent),{kind:'node',id:parent,role:'parent'});
+  }
+ }
+}
 
 function edit(doc,action,desktopWorkspace) {
  const name=action?.action_type;
@@ -146,7 +183,7 @@ export function createOperator(store,{engineId,desktopWorkspace,commit,history,e
  const current=expected=>{
   checkFields(expected,['engineId','documentId','revision','openVersion'],[]);
   const now=context();
-  if(Object.keys(now).some(field=>!Object.is(now[field],expected[field])))fail('Stale operator revision; inspect before editing');
+  if(Object.keys(now).some(field=>!Object.is(now[field],expected[field])))refusePlan('stale_revision','Stale operator revision; inspect before editing');
   if(store.snapshot().mode!=='author'||!store.get().EditorParams.editable)fail('Editing requires author mode and editable document');
   if(!store.isStable())fail('Finish the current canvas interaction first');
  };
@@ -209,17 +246,24 @@ export function createOperator(store,{engineId,desktopWorkspace,commit,history,e
    return response(store.getRevision()===changed?'unchanged':'model_applied',null);
   }
   if(operation==='preview') {
+   staged=null;
    if(!Array.isArray(request.actions)||!request.actions.length||request.actions.length>maxActions)
     fail('Supply 1 to '+maxActions+' operator actions');
    let next=doc;
    for(const [i,action] of request.actions.entries()) {
+    if(!Object.hasOwn(actions,action?.action_type))
+     refusePlan('unknown_action','Action '+(i+1)+': Unknown operator action',{action_index:i,allowed_actions:Object.keys(actions)});
     try {
      const updated=immutableSnapshot(edit(next,action,desktopWorkspace),next);
      if(desktopWorkspace)assertLayerEdit(next,updated);
      next=updated;
-    } catch(error) {fail('Action '+(i+1)+': '+String(error.message).replace(/^DIAGRAMENGINE: /,''));}
+    } catch(error) {
+     refusePlan('invalid_action','Action '+(i+1)+': '+String(error.message).replace(/^DIAGRAMENGINE: /,''),
+      {action_index:i,action_type:action.action_type,fields:actions[action.action_type],identity:'Preserve string versus integer identity.'});
+    }
    }
    const changes=changesBetween(doc,next);
+   if(Object.hasOwn(request,'scope'))checkScope(request.scope,changes,doc);
    staged={id:'preview-'+(++serial),before:doc,next,openVersion:state.openVersion,revision:state.revision};
    return response('previewed',{preview_id:staged.id,changes});
   }

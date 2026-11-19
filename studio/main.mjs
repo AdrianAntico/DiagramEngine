@@ -8,14 +8,14 @@ import {readFile, writeFile, mkdir, rename, unlink} from "node:fs/promises";
 import {applyRevision, projectHistory, projectSnapshot, project, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {readReference} from "./references.mjs";
-import {buildProject, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview} from "./runner.mjs";
+import {buildProject, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, operatorProposal} from "./runner.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
 import {schema,validate} from "../js/model.js";
 
 const directory = dirname(fileURLToPath(import.meta.url));
 let window, file, current, subscription, timer, ready = false, changed = false, closing = false;
 let serial = Promise.resolve();
-let pendingReconstruction = false, stagedReconstruction;
+let pendingReconstruction = false, pendingOperator = false, stagedReconstruction;
 function enqueue(action) {
   const next = serial.then(action);
   serial = next.catch(() => {});
@@ -390,9 +390,18 @@ app.whenReady().then(async () => {
     if (!payload || typeof payload !== "object") throw Error("Paste a JSON action or array of actions.");
     return Array.isArray(payload) ? payload : [payload];
   }, false);
+  request("operatorPropose", async payload => {
+    if (pendingOperator || pendingReconstruction) throw Error("A local interpretation is already running.");
+    pendingOperator = true;
+    try {
+      return await operatorProposal(payload);
+    } finally {
+      pendingOperator = false;
+    }
+  }, false);
   request("reconstructionPreview", async (expected, referenceId, provider, model) => {
     if (expected !== current.token) throw Error("The project changed before reconstruction.");
-    if (pendingReconstruction) throw Error("A reconstruction is already running.");
+    if (pendingReconstruction || pendingOperator) throw Error("A local interpretation is already running.");
     if (!["raster", "ollama", "proposal"].includes(provider) ||
         (provider === "ollama" && (typeof model !== "string" || !/^[a-zA-Z0-9_./:-]{1,160}$/.test(model))))
       throw Error("Choose a reconstruction provider and model.");

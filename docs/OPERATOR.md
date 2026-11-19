@@ -4,6 +4,8 @@ DiagramEngine exposes `component.Operator(request)` on the same mounted componen
 
 In standalone Studio, select the relevant objects, open **Code** or **Split**, and expand **Review operator plan**. **Copy editing context** copies the selected typed identities and action contract to the local clipboard. Paste a single JSON action or an ordered array of actions. Studio binds the preview to the opened or copied revision, so the model does not need to generate a revision envelope. Review the before and after fields and choose **Apply edits**. Undo, Redo, save and export use the existing Studio commands. A native edit or reopening invalidates a previously opened plan. Close and reopen the panel or copy a fresh editing context to start again.
 
+**Propose edits with local Ollama** uses the active selection and an explicit natural-language request. Select up to 16 nodes or connections, including any existing groups or endpoints the task needs. Choose an installed model and request a preview. Studio uses temporary handles for selected records and resolves them to native typed IDs before validating. A refused plan may trigger one corrected proposal. Stale revisions require a fresh selection and request. The attempt receipt shows model output and any available owner guidance or diagnostics. Apply is still separate. See the [integration contract](architecture/INTELLIGENCE-INTEGRATION.md).
+
 ```javascript
 const component = document.querySelector("#diagram").diagramEngine;
 const discovery = component.Operator({operation: "discover"});
@@ -25,7 +27,7 @@ component.Operator({operation: "apply", expected: context, preview_id: result.pr
 | `inspect` | Document summary, or exact native records with `kind` and `ids`. |
 | `find` | Query by label, identity or connection endpoint. Returns typed results and total count. |
 | `inspect_selection` | Typed summaries and count for current editor selection. |
-| `preview` | Validate one batch against `expected` and return an ID and native before/after fields for every affected object. |
+| `preview` | Validate one batch against `expected` and return an ID and native before/after fields for every affected object. `scope: {nodes, edges}` optionally restricts existing edits and referenced endpoints or destination groups to those typed IDs. |
 | `apply` | Commit the exact current preview as a single edit with `expected` and `preview_id`. |
 | `undo`, `redo` | Use the current mounted editor history with `expected`. |
 | `save` | Return exact native JSON text for the host. |
