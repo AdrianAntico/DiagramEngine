@@ -1,4 +1,4 @@
-"""Optional local interpreter for rectangular flowchart screenshots."""
+"""Optional local interpreter for flowcharts with closed basic outlines."""
 
 import base64
 import json
@@ -10,7 +10,7 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .raster_routes import caption_routes, orthogonal_routes, outside_shapes
+from .raster_routes import _components, caption_routes, ellipse_distances, orthogonal_routes, outside_shapes
 
 
 _FRAME_SCHEMA = "diagramengine_rectification_candidate_v1"
@@ -157,6 +157,87 @@ def _faint_enclosures(boxes, luminance, np):
     return sorted(boxes + enclosures, key=lambda box: (box[1], box[0], -box[3], -box[2]))
 
 
+def _overlap(first, second):
+    a, b, c, d = first
+    x, y, right, bottom = second
+    return max(a, x) <= min(c, right) and max(b, y) <= min(d, bottom)
+
+
+def _ellipse_profile(region, np):
+    # Test both envelopes. Matching area or one section alone also admits
+    # capsules, rounded rectangles and shapes with a missing quadrant.
+    height, width = region.shape
+    cross = (2 * np.arange(height) + 1 - height) / height
+    sample = np.abs(cross) <= 0.87
+    half_span = width / 2 * np.sqrt(1 - cross[sample] ** 2)
+    middle = (width - 1) / 2
+    edges = np.column_stack((region.argmax(axis=1), width - 1 - region[:, ::-1].argmax(axis=1)))
+    error = np.abs(edges[sample] - np.column_stack((middle - half_span, middle + half_span)))
+    return (error <= 2.5).mean() >= 0.96 and error.max() <= 4
+
+
+def _ellipse_extents(region, ink, left, top, np):
+    # Estimate the outer cardinal positions from nearby outline strips.
+    # Ignore strokes longer than the outline could be at these sections,
+    # such as a shaft meeting a cardinal point.
+    center = (region.shape[0] - 1) / 2
+    rows = np.flatnonzero(abs(np.arange(region.shape[0]) - center) <= max(2, 0.08 * region.shape[0]))
+    candidates = [[], []]
+    probes = np.arange(1, 13)
+    for y in rows:
+        inside = np.flatnonzero(region[y]) + left
+        if len(inside) == 0:
+            continue
+        for values, x, sign in zip(candidates, (inside[0], inside[-1]), (-1, 1)):
+            indices = x + sign * probes
+            indices = indices[(indices >= 0) & (indices < ink.shape[1])]
+            first_clear = np.flatnonzero(~ink[top + y, indices])
+            if len(first_clear) and first_clear[0] > 0:
+                values.append(x + sign * first_clear[0])
+    return [min(candidates[0]), max(candidates[1])] if min(map(len, candidates)) >= 2 else None
+
+
+def _ellipses(ink, boxes, np):
+    candidates = []
+    budget = 2 * ink.size
+    # Even when arrows meet the outside border, the enclosed field stays
+    # a separate connected component. Open outlines share the background.
+    for component in _components(_runs(~row, np) for row in ink):
+        top, bottom = component[0][0], component[-1][0]
+        left = min(begin for _, begin, _ in component)
+        right = max(end for _, _, end in component) - 1
+        width, height = right - left + 1, bottom - top + 1
+        if min(left, top) < 2 or right >= ink.shape[1] - 2 or bottom >= ink.shape[0] - 2:
+            continue
+        if min(width, height) < 28 or max(width / height, height / width) > 5:
+            continue
+        if any(_overlap(box, (left, top, right, bottom)) and
+               not _contains(box, (left, top, right, bottom), inset=6) for box in boxes):
+            continue
+        if not 0.55 <= sum(end - begin for _, begin, end in component) / (width * height) <= 0.82:
+            continue
+        budget -= width * height
+        if budget < 0:
+            break
+        region = np.zeros((height, width), dtype=bool)
+        for y, begin, end in component:
+            region[y - top, begin - left:end - left] = True
+        if not _ellipse_profile(region, np) or not _ellipse_profile(region.T, np):
+            continue
+        xs = _ellipse_extents(region, ink, left, top, np)
+        ys = _ellipse_extents(region.T, ink.T, top, left, np)
+        if xs is None or ys is None:
+            continue
+        ellipse = tuple(map(int, (xs[0], ys[0], xs[1], ys[1])))
+        if any(_overlap(box, ellipse) and not _contains(box, ellipse) for box in boxes):
+            continue
+        candidates.append(ellipse)
+        if len(candidates) + len(boxes) > 250:
+            raise ValueError("Screenshot has too many outline candidates for offline interpretation")
+    return [ellipse for i, ellipse in enumerate(candidates)
+            if not any(i != j and _overlap(ellipse, other) for j, other in enumerate(candidates))]
+
+
 def _hex(pixels, np, inverted=False):
     channels = np.median(pixels.reshape(-1, 3), axis=0)
     if inverted:
@@ -165,7 +246,7 @@ def _hex(pixels, np, inverted=False):
     return "#" + "".join(f"{x:02x}" for x in channels)
 
 
-def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, inverted=False):
+def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, ellipses=(), inverted=False):
     ids = [f"node-{left}-{top}" for left, top, _, _ in boxes]
     parents = []
     for box in boxes:
@@ -176,7 +257,9 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, inver
     assigned = [{} for _ in boxes]
     for word in words:
         x, y = word["x"] + word["w"] / 2, word["y"] + word["h"] / 2
-        eligible = [i for i, (a, b, c, d) in enumerate(boxes) if a + 2 < x < c - 2 and b + 2 < y < d - 2]
+        eligible = [i for i, (a, b, c, d) in enumerate(boxes) if a + 2 < x < c - 2 and b + 2 < y < d - 2
+                    and (i not in ellipses or ((2 * x - a - c) / (c - a)) ** 2 +
+                         ((2 * y - b - d) / (d - b)) ** 2 <= 0.93)]
         chosen = min(eligible, key=lambda i: (boxes[i][2] - boxes[i][0]) * (boxes[i][3] - boxes[i][1])) if eligible else None
         if chosen is not None:
             assigned[chosen].setdefault(word["line"], []).append(word)
@@ -187,8 +270,16 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, inver
             })
     nodes = []
     for i, (left, top, right, bottom) in enumerate(boxes):
-        region = rgb[top + 3:bottom - 2, left + 3:right - 2]
-        light = region[~ink[top + 3:bottom - 2, left + 3:right - 2]]
+        if i in ellipses:
+            region = rgb[top:bottom + 1, left:right + 1]
+            mask = ink[top:bottom + 1, left:right + 1]
+            distances = ellipse_distances(region.shape[:2], np)
+            light = region[~mask & (distances < 0.78)]
+            border = region[mask & (distances >= 0.84) & (distances <= 1.08)]
+        else:
+            region = rgb[top + 3:bottom - 2, left + 3:right - 2]
+            light = region[~ink[top + 3:bottom - 2, left + 3:right - 2]]
+            border = rgb[top, left:right + 1]
         label = "\n".join(
             " ".join(word["text"] for word in sorted(line, key=lambda word: word["x"]))
             for line in assigned[i].values()
@@ -197,9 +288,9 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, inver
         node = {
             "id": ids[i], "label": label[:500], "x": left, "y": top,
             "width": right - left, "height": bottom - top,
-            "shape": "group" if i in containers else "rectangle",
+            "shape": "ellipse" if i in ellipses else "group" if i in containers else "rectangle",
             "fill": _hex(light, np, inverted),
-            "border_color": _hex(rgb[top, left:right + 1], np, inverted),
+            "border_color": _hex(border, np, inverted),
             "uncertainty": "Review the text read by local OCR." if label else
                            "No text was read inside this outline. Verify whether it has a label.",
         }
@@ -269,7 +360,7 @@ def _tapered_head_end(mask, row, shaft_width, np):
     return int(stop)
 
 
-def _strokes(orientation, ink, free, rgb, first, last, np, include_headless, inverted):
+def _strokes(orientation, ink, free, rgb, first, last, np, include_headless, inverted, centered):
     left, top, right, bottom = first
     other_left, other_top, _, other_bottom = last
     start, stop = max(top, other_top) + 3, min(bottom, other_bottom) - 2
@@ -288,6 +379,10 @@ def _strokes(orientation, ink, free, rgb, first, last, np, include_headless, inv
         # A perpendicular line through the corridor needs explicit separation
         # evidence. A full-width binary shaft alone can conceal a crossing.
         position = start + row
+        # Only cardinal attachments are supported on curved boundaries.
+        if ((centered[0] and abs(2 * position - top - bottom) > 3) or
+                (centered[1] and abs(2 * position - other_top - other_bottom) > 3)):
+            continue
         across = (free[position - 7:position + 8, right + 21:other_left - 20]
                   if 7 <= row < mask.shape[0] - 7 else None)
         head_start, head_end = _head(mask, row, np), _head(mask[:, ::-1], row, np)
@@ -310,14 +405,14 @@ def _strokes(orientation, ink, free, rgb, first, last, np, include_headless, inv
             head_lengths = [start_head or None, end_head or None]
         sides = ("right", "left") if orientation == "horizontal" else ("bottom", "top")
         anchors = (
-            {"side": sides[0], "offset": (position - top) / (bottom - top)},
-            {"side": sides[1], "offset": (position - other_top) / (other_bottom - other_top)},
+            {"side": sides[0], "offset": 0.5 if centered[0] else (position - top) / (bottom - top)},
+            {"side": sides[1], "offset": 0.5 if centered[1] else (position - other_top) / (other_bottom - other_top)},
         )
         color = _hex(rgb[position, right + 2:other_left - 1], np, inverted)
         yield anchors, (head_start, head_end), color, shaft_width, head_lengths
 
 
-def _connections(boxes, nodes, containers, ink, rgb, words, np, stroke_observations=None, *, inverted=False):
+def _connections(boxes, nodes, containers, ink, rgb, words, np, stroke_observations=None, *, ellipses=(), inverted=False):
     connections = []
     recorded = set()
 
@@ -374,7 +469,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, np, stroke_observati
             raise ValueError("Screenshot has too many connector candidates for offline interpretation")
 
     leaves = [(i, box) for i, box in enumerate(boxes) if i not in containers]
-    free = outside_shapes(ink, boxes, containers, np)
+    free = outside_shapes(ink, boxes, containers, np, ellipses=ellipses)
     for orientation in ("horizontal", "vertical"):
         vertical = orientation == "vertical"
         mask, pixels = (ink.T, rgb.transpose(1, 0, 2)) if vertical else (ink, rgb)
@@ -383,7 +478,8 @@ def _connections(boxes, nodes, containers, ink, rgb, words, np, stroke_observati
         for a, b in combinations(normalized, 2):
             for anchors, heads, stroke_color, width, head_lengths in _strokes(
                     orientation, mask, free.T if vertical else free, pixels,
-                    a[:4], b[:4], np, stroke_observations is not None, inverted):
+                    a[:4], b[:4], np, stroke_observations is not None, inverted,
+                    (a[4] in ellipses, b[4] in ellipses)):
                 record(orientation, (a[4], b[4]), anchors, heads, stroke_color, width,
                        head_lengths=head_lengths)
     def runs(row):
@@ -395,11 +491,13 @@ def _connections(boxes, nodes, containers, ink, rgb, words, np, stroke_observati
     def color(pixels):
         return _hex(pixels, np, inverted)
 
+    # The bent and captioned route readers use flat side contacts.
+    excluded = containers.union(ellipses)
     for indices, anchors, heads, stroke_color, width, path, crossing in orthogonal_routes(
-            boxes, containers, free, rgb, np, runs, head, color):
+            boxes, excluded, free, rgb, np, runs, head, color):
         axis = "orthogonal" if len(path) > 2 else "horizontal" if path[0][1] == path[1][1] else "vertical"
         record(axis, indices, anchors, heads, stroke_color, width, path, crossing)
-    for route, caption in caption_routes(words, boxes, containers, free, rgb, np, runs, head, color):
+    for route, caption in caption_routes(words, boxes, excluded, free, rgb, np, runs, head, color):
         record("horizontal", route.layers, route.anchors, route.heads, route.color, route.width,
                route.path, caption=caption)
     return connections
@@ -609,30 +707,33 @@ def _read_raster(source, observations=None, rectification=None):
             observations["analysis"] = {"polarity": "light_on_dark", "transform": "rgb_inversion"}
     ink = luminance < 155
     boxes = _faint_enclosures(_rectangles(ink, np), luminance, np)
+    curved = set(_ellipses(ink, boxes, np))
+    boxes = sorted((*boxes, *curved), key=lambda box: (box[1], box[0], -box[3], -box[2]))
+    ellipses = {i for i, box in enumerate(boxes) if box in curved}
     if not boxes:
-        raise ValueError("No supported rectangular outlines were found. Choose another provider for this image")
+        raise ValueError("No supported rectangular or elliptical outlines were found. Choose another provider for this image")
     words = _read_words(flattened)
     if observations is not None and len(words) > 5000:
         raise ValueError("Screenshot has too many text observations for evidence review")
     nodes, containers = _boxes_to_nodes(boxes, rgb, ink, words, np,
                                         observations["text"] if observations is not None else None,
-                                        inverted=inverted)
+                                        ellipses=ellipses, inverted=inverted)
     if observations is not None:
         observations["regions"] = [{
             "id": node["id"], "bounds": [node[k] for k in ("x", "y", "width", "height")],
             "containing_region": node.get("parent"), "stroke_color": node["border_color"],
-            "fill_color": node["fill"],
+            "fill_color": node["fill"], **({"shape": "ellipse"} if node["shape"] == "ellipse" else {}),
         } for node in nodes]
     return {
         "title": "Reconstructed diagram", "background": _hex(corners, np),
         "nodes": nodes, "connections": _connections(boxes, nodes, containers, ink, rgb, words, np,
                                                     observations["strokes"] if observations is not None else None,
-                                                    inverted=inverted),
+                                                    ellipses=ellipses, inverted=inverted),
     }
 
 
 def interpret_image(path, *, rectification=None):
-    """Read a bounded raster into a proposal with rectangles, OCR and observed arrow routes."""
+    """Read a bounded raster into a proposal with closed outlines, OCR and observed arrow routes."""
     return _read_raster(path, rectification=rectification)
 
 

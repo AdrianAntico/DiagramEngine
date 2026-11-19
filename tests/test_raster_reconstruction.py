@@ -92,7 +92,7 @@ class RasterReconstruction(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "blank.png"
             Image.new("RGB", (180, 160), "white").save(path)
-            with self.assertRaisesRegex(ValueError, "No supported rectangular outlines"):
+            with self.assertRaisesRegex(ValueError, "No supported rectangular or elliptical outlines"):
                 interpret_image(path)
             Image.new("RGB", (180, 160), "black").save(path)
             with self.assertRaisesRegex(ValueError, "light screenshot background"):

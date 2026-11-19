@@ -1,0 +1,19 @@
+digraph IncidentTriage {
+  graph [layout=neato, splines=ortho, inputscale=72, overlap=true, bgcolor="#f4f7fa", pad=.34, dpi=96]
+  node [shape=box, style=filled, fillcolor="#e0edf4", color="#25445f", fontcolor="#173247",
+        fontname="Arial", fontsize=22, penwidth=2.5, fixedsize=true, width=2.25, height=.82]
+  Alarm [label="Alarm raised", shape=ellipse, fillcolor="#d9efe7", pos="120,335!"]
+  Open [label="Open case", pos="355,335!"]
+  Assess [label="Assess signals", pos="590,335!"]
+  Page [label="Page primary", pos="825,335!"]
+  Assigned [label="Case assigned", shape=ellipse, fillcolor="#d9efe7", pos="1060,335!"]
+  Audit [label="Record audit", pos="590,140!"]
+  Log [label="Audit retained", shape=ellipse, fillcolor="#f0e9d8", pos="825,140!"]
+  edge [color="#245674", penwidth=2.6, arrowsize=1.08]
+  Alarm -> Open
+  Open -> Assess
+  Assess -> Page
+  Page -> Assigned
+  Assess -> Audit
+  Audit -> Log [arrowhead=none]
+}
