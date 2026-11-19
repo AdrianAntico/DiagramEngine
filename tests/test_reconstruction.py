@@ -1,5 +1,6 @@
 """Structured proposal qualification against the installed DiagramEngine package."""
 from copy import deepcopy
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -33,6 +34,11 @@ def reference_proposal():
              "uncertainty": "End of line partly hidden but seems to touch Dashboard"},
         ],
     }
+
+
+def technical_proposal():
+    path = Path(__file__).parent / "fixtures" / "structured-technical-proposal.json"
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 class ReconstructionTests(unittest.TestCase):
@@ -132,6 +138,61 @@ class ReconstructionTests(unittest.TestCase):
                     reconstruct(proposal)
         with self.assertRaisesRegex(ValueError, "faithful or redesign"):
             reconstruct(original, "anything")
+
+    def test_technical_content_named_ports_and_explicit_polygon(self):
+        proposal = technical_proposal()
+        for mode in ("faithful", "redesign"):
+            with self.subTest(mode=mode):
+                result = reconstruct(proposal, mode)
+                group, verifier, registry, review = result["nodes"]
+                self.assertEqual([verifier["id"], registry["id"]], [1, "1"])
+                self.assertEqual(verifier["NodeContentParams"]["details"], proposal["nodes"][1]["content"]["details"])
+                self.assertEqual(registry["NodeContentParams"]["kind"], "erd-entity")
+                self.assertEqual(review["NodeParams"]["vertices"], proposal["nodes"][3]["vertices"])
+                named = {port["id"]: port for port in verifier["ports"]}
+                self.assertEqual(named["signed"]["value_type"], "attestation-v1")
+                self.assertEqual(named["signed"]["side"], "right")
+                self.assertEqual(named["signed"]["max_connections"], 1)
+                self.assertEqual(named["reference-port-1"]["max_connections"], 0)
+                self.assertEqual(named["reference-port-1"]["offset"], 0.125)
+                commit, follow = result["edges"]
+                self.assertEqual([commit["EdgeParams"]["source_port"], commit["EdgeParams"]["target_port"]],
+                                 ["signed", "evidence"])
+                self.assertNotEqual(follow["EdgeParams"]["source_port"], "reference-port-1")
+                scope = {}
+                exec(Code(result), scope)
+                self.assertEqual(scope["diagram"], result)
+
+    def test_technical_visual_proposal_refuses_mismatched_constraints(self):
+        for problem, match in [
+            ("two attachments", "named port or a positional anchor"),
+            ("unknown port", "declared port on this endpoint"),
+            ("capacity", "Port capacity exceeded"),
+            ("type", "Declared port value types must match"),
+            ("wrong direction", "incompatible endpoint port"),
+            ("polygon", "normalized vertices"),
+            ("group body", "regular diagram node"),
+        ]:
+            with self.subTest(problem=problem):
+                proposal = technical_proposal()
+                source_port = proposal["nodes"][1]["ports"][0]
+                edge = proposal["connections"][0]
+                if problem == "two attachments":
+                    edge["source_anchor"] = {"side": "right", "offset": 0.6}
+                elif problem == "unknown port":
+                    edge["source_port"] = "absent"
+                elif problem == "capacity":
+                    source_port["max_connections"] = 0
+                elif problem == "type":
+                    source_port["value_type"] = "different-v1"
+                elif problem == "wrong direction":
+                    source_port["direction"] = "input"
+                elif problem == "polygon":
+                    del proposal["nodes"][3]["vertices"]
+                elif problem == "group body":
+                    proposal["nodes"][0]["content"] = {"kind": "service", "details": "Invalid compartment"}
+                with self.assertRaisesRegex(ValueError, match):
+                    reconstruct(proposal)
 
     def test_provider_schema_is_detached(self):
         schema = proposal_schema()

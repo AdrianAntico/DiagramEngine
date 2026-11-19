@@ -8,7 +8,9 @@ import re
 from copy import deepcopy
 
 from . import Diagram, Node, Edge, Arrange, Open
-from .params import EdgeParams, EdgeStyleParams, LayoutParams, NodeParams, NodeStyleParams, Port, ThemeParams
+from .params import (
+    EdgeParams, EdgeStyleParams, LayoutParams, NodeContentParams, NodeParams, NodeStyleParams, Port, ThemeParams,
+)
 
 
 def _object(properties, required=()):
@@ -38,15 +40,27 @@ _IDENTITY = {"anyOf": [
 _COORDINATE = _number(-1_000_000, 1_000_000)
 _COLOR = {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"}
 _NOTE = {**_text(600, 1), "description": "A nonblank note of at most 600 UTF-16 code units."}
-_ANCHOR = _object({"side": _choices("left", "right", "top", "bottom"), "offset": _number(0, 1)},
-                  ("side", "offset"))
+_SIDE = _choices("left", "right", "top", "bottom")
+_ANCHOR = _object({"side": _SIDE, "offset": _number(0, 1)}, ("side", "offset"))
+_PORT_NAME = {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"}
+_NAMED_PORT = _object({
+    "id": _PORT_NAME, "side": _SIDE, "offset": _number(0, 1),
+    "label": _text(160), "direction": _choices("input", "output", "both"),
+    "value_type": _text(160), "max_connections": {"type": "integer", "minimum": 0, "maximum": 10000},
+}, ("id", "side", "offset"))
+_CONTENT = _object({
+    "kind": _choices("uml-class", "uml-component", "erd-entity", "service"),
+    "details": _text(2000), "footer": _text(1000), "stereotype": _text(160),
+}, ("kind",))
 _NODE = _object({
     "id": _IDENTITY, "label": _text(2000), "x": _COORDINATE, "y": _COORDINATE,
     "width": _number(36, 4000), "height": _number(30, 4000),
     "shape": _choices("rectangle", "roundrect", "ellipse", "diamond", "document", "database",
                       "terminator", "input-output", "subprocess", "internal-storage",
                       "preparation", "off-page", "cloud", "manual-input", "manual-operation",
-                      "note", "group"),
+                      "note", "group", "polygon"),
+    "vertices": _array(_array(_number(0, 1), 2, 2), 64, 3),
+    "content": _CONTENT, "ports": _array(_NAMED_PORT, 64),
     "parent": {"anyOf": [*_IDENTITY["anyOf"], {"type": "null"}]},
     "fill": _COLOR, "text_color": _COLOR, "border_color": _COLOR, "font_size": _number(6, 100),
     "border_width": _number(0, 20), "uncertainty": _NOTE,
@@ -57,7 +71,8 @@ _CONNECTION = _object({
     "routing": _choices("curve", "straight", "orthogonal"),
     "arrowhead": _choices("triangle", "arrow", "circle", "none"), "color": _COLOR,
     "width": _number(0.5, 15), "waypoints": _array(_array(_COORDINATE, 2, 2), 64),
-    "source_anchor": _ANCHOR, "target_anchor": _ANCHOR, "uncertainty": _NOTE,
+    "source_anchor": _ANCHOR, "target_anchor": _ANCHOR,
+    "source_port": _PORT_NAME, "target_port": _PORT_NAME, "uncertainty": _NOTE,
 }, ("id", "source", "target", "direction"))
 _PROPOSAL = _object({
     "title": _text(240, 1), "background": _COLOR,
@@ -136,16 +151,28 @@ def _metadata(record):
     return {"reconstructionUncertainty": note} if note else {}
 
 
-def _port(node_ports, anchor):
+def _port(node_ports, inferred, name, anchor, path):
+    if name is not None:
+        if anchor is not None:
+            _refuse(path, "supply a named port or a positional anchor for this endpoint")
+        if name not in node_ports:
+            _refuse(path, "must identify a declared port on this endpoint")
+        return name
     if anchor is None:
         return None
     key = (anchor["side"], anchor["offset"])
-    if key not in node_ports:
-        node_ports[key] = Port(f"reference-port-{len(node_ports) + 1}", side=key[0], offset=key[1])
-    return node_ports[key].id
+    if key not in inferred:
+        ordinal = len(inferred) + 1
+        while f"reference-port-{ordinal}" in node_ports:
+            ordinal += 1
+        port_id = f"reference-port-{ordinal}"
+        node_ports[port_id] = Port(port_id, side=key[0], offset=key[1])
+        inferred[key] = port_id
+    return inferred[key]
 
 
 def _converted_edges(records, ports, redesign):
+    inferred = {identity: {} for identity in ports}
     edges = []
     for index, item in enumerate(records):
         source, target = item["source"], item["target"]
@@ -161,8 +188,10 @@ def _converted_edges(records, ports, redesign):
                 direction=direction, arrowhead=arrowhead,
                 routing="orthogonal" if redesign else item.get("routing", "straight"),
                 waypoints=() if redesign else item.get("waypoints", ()),
-                source_port=_port(ports[source], item.get("source_anchor")),
-                target_port=_port(ports[target], item.get("target_anchor")),
+                source_port=_port(ports[source], inferred[source], item.get("source_port"),
+                                  item.get("source_anchor"), f"connections[{index}].source_port"),
+                target_port=_port(ports[target], inferred[target], item.get("target_port"),
+                                  item.get("target_anchor"), f"connections[{index}].target_port"),
             ),
             EdgeStyleParams=EdgeStyleParams(color=item.get("color"), width=item.get("width", 2)),
             metadata=_metadata(item),
@@ -179,6 +208,10 @@ def _converted_nodes(records, positions, ports, redesign):
         ox, oy = positions.get(parent, (0, 0))
         width, height = item["width"], item["height"]
         shape = item.get("shape", "roundrect")
+        if (shape == "polygon") != ("vertices" in item):
+            _refuse(f"nodes[{index}].vertices", "supply normalized vertices for polygon nodes only")
+        if "content" in item and shape in ("group", "note"):
+            _refuse(f"nodes[{index}].content", "technical content requires a regular diagram node")
         label = item["label"]
         font_size = item.get("font_size", 14)
         fill, color = item.get("fill"), item.get("text_color")
@@ -204,7 +237,8 @@ def _converted_nodes(records, positions, ports, redesign):
         nodes.append(Node(
             item["id"], label,
             NodeParams=NodeParams(x=item["x"] - ox, y=item["y"] - oy, width=width, height=height,
-                                  shape=shape, parent=parent),
+                                  shape=shape, parent=parent, vertices=item.get("vertices", ())),
+            NodeContentParams=NodeContentParams(**item["content"]) if "content" in item else None,
             NodeStyleParams=NodeStyleParams(fill=fill, color=color, border_color=item.get("border_color"),
                                             font_size=font_size, border_width=item.get("border_width", 1.5),
                                             shadow=False),
@@ -213,7 +247,7 @@ def _converted_nodes(records, positions, ports, redesign):
     return nodes
 
 
-def _redesign_anchors(document):
+def _redesign_anchors(document, declared):
     """Face separated sibling endpoints after explicit reflow of inferred ports."""
     nodes = {node["id"]: node for node in document["nodes"]}
     by_port = {node["id"]: {port["id"]: port for port in node["ports"]} for node in document["nodes"]}
@@ -230,7 +264,7 @@ def _redesign_anchors(document):
         )
         return (first, second) if gap > 0 else None
 
-    used = {identity: set() for identity in nodes}
+    used = {identity: set(ports) for identity, ports in declared.items()}
     for edge in document["edges"]:
         source, target = edge["source"], edge["target"]
         sides = facing(nodes[source]["NodeParams"], nodes[target]["NodeParams"]) if source != target else None
@@ -240,13 +274,18 @@ def _redesign_anchors(document):
             params = edge["EdgeParams"]
             prior = by_port[endpoint].get(params[key])
             # A preview must not suggest a correction to a relationship already flagged for review.
-            if not edge["metadata"] and sides and prior and prior["side"] != sides[index]:
+            if (not edge["metadata"] and sides and prior and prior["id"] not in declared[endpoint]
+                    and prior["side"] != sides[index]):
                 side = sides[index]
-                existing = next((port["id"] for port in by_port[endpoint].values()
-                                 if port["side"] == side and port["offset"] == prior["offset"]), None)
-                port_id = existing or f"reflow-{side}-{prior['id']}"
-                if port_id not in by_port[endpoint]:
-                    by_port[endpoint][port_id] = vars(Port(port_id, side=side, offset=prior["offset"]))
+                available = by_port[endpoint]
+                port_id = next((port["id"] for port in available.values()
+                                if port["id"] not in declared[endpoint]
+                                and port["side"] == side and port["offset"] == prior["offset"]), None)
+                if port_id is None:
+                    port_id = f"reflow-{side}-{prior['id']}"
+                    while port_id in available:
+                        port_id += "-next"
+                    available[port_id] = vars(Port(port_id, side=side, offset=prior["offset"]))
                 params[key] = port_id
             if params[key] is not None:
                 used[endpoint].add(params[key])
@@ -269,7 +308,14 @@ def reconstruct(proposal: dict, mode: str = "faithful", *, node: str = "node") -
     redesign = mode == "redesign"
     records = proposal["nodes"]
     positions = {item["id"]: (item["x"], item["y"]) for item in records}
-    ports = {identity: {} for identity in positions}
+    ports = {}
+    for index, item in enumerate(records):
+        definitions = item.get("ports", ())
+        named = {port["id"]: Port(**port) for port in definitions}
+        if len(named) != len(definitions):
+            _refuse(f"nodes[{index}].ports", "duplicate port identity")
+        ports[item["id"]] = named
+    declared = {identity: set(named) for identity, named in ports.items()}
     edges = _converted_edges(proposal["connections"], ports, redesign)
     nodes = _converted_nodes(records, positions, ports, redesign)
     background = proposal.get("background")
@@ -292,4 +338,4 @@ def reconstruct(proposal: dict, mode: str = "faithful", *, node: str = "node") -
                        node=node, timeout=20)
     arranged_edges = {edge["id"]: edge for edge in arranged["edges"]}
     arranged["edges"] = [arranged_edges.get(edge["id"], edge) for edge in result["edges"]]
-    return Open(_redesign_anchors(arranged))
+    return Open(_redesign_anchors(arranged, declared))

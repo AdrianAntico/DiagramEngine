@@ -1,0 +1,137 @@
+{
+  "title": "Trusted release evidence",
+  "background": "#f1f6fb",
+  "nodes": [
+    {
+      "id": "distribution",
+      "label": "Distribution evidence",
+      "shape": "group",
+      "x": 22,
+      "y": 26,
+      "width": 920,
+      "height": 446
+    },
+    {
+      "id": 1,
+      "label": "Attestation verifier",
+      "x": 51.125,
+      "y": 106,
+      "width": 255,
+      "height": 210,
+      "shape": "roundrect",
+      "parent": "distribution",
+      "content": {
+        "kind": "service",
+        "stereotype": "Release service",
+        "details": "Verify artifact digest\nValidate signer identity",
+        "footer": "Output: signed attestation"
+      },
+      "ports": [
+        {
+          "id": "signed",
+          "side": "right",
+          "offset": 0.375,
+          "direction": "output",
+          "value_type": "attestation-v1",
+          "max_connections": 1,
+          "label": "Signed attestation"
+        },
+        {
+          "id": "reference-port-1",
+          "side": "bottom",
+          "offset": 0.125,
+          "label": "Reserved diagnostics",
+          "direction": "output",
+          "max_connections": 0
+        }
+      ]
+    },
+    {
+      "id": "1",
+      "label": "Release registry",
+      "x": 557,
+      "y": 106,
+      "width": 265,
+      "height": 210,
+      "shape": "roundrect",
+      "parent": "distribution",
+      "content": {
+        "kind": "erd-entity",
+        "stereotype": "Evidence record",
+        "details": "PK release_id\nSigner fingerprint",
+        "footer": "Input: signed attestation"
+      },
+      "ports": [
+        {
+          "id": "evidence",
+          "side": "left",
+          "offset": 0.375,
+          "direction": "input",
+          "value_type": "attestation-v1",
+          "max_connections": 1,
+          "label": "Accepted evidence"
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "label": "Review queue",
+      "x": 352,
+      "y": 347,
+      "width": 145,
+      "height": 76,
+      "shape": "polygon",
+      "vertices": [
+        [
+          0.1,
+          0
+        ],
+        [
+          0.91,
+          0
+        ],
+        [
+          1,
+          0.75
+        ],
+        [
+          0.5,
+          1
+        ],
+        [
+          0,
+          0.75
+        ]
+      ],
+      "parent": "distribution"
+    }
+  ],
+  "connections": [
+    {
+      "id": "commit",
+      "source": 1,
+      "target": "1",
+      "source_port": "signed",
+      "target_port": "evidence",
+      "label": "Verified attestation",
+      "direction": "directed",
+      "routing": "orthogonal"
+    },
+    {
+      "id": "follow",
+      "source": 1,
+      "target": "review",
+      "label": "Review status",
+      "direction": "directed",
+      "routing": "orthogonal",
+      "source_anchor": {
+        "side": "bottom",
+        "offset": 0.8
+      },
+      "target_anchor": {
+        "side": "left",
+        "offset": 0.5
+      }
+    }
+  ]
+}
