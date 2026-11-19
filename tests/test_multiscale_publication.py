@@ -318,3 +318,45 @@ def test_publication_fits_typed_card_bodies_and_retains_original_geometry():
                 assert found[0]["EdgeParams"][role] == edge["EdgeParams"][role]
         assert original == baseline
         assert book["pages"][-1] == baseline
+
+
+def test_publication_widens_the_wrapped_projection_and_preserves_typed_routes():
+    fields = [
+        "observationIdentifier", "observationRevision", "sourceCalibrationIdentifier",
+        "externalCalibrationRecord", "measurementBounds", "measurementUncertaintyMethod",
+        "reconciliationEvidenceReference", "approvedObservationSeries", "requiredReviewDisposition",
+        "releaseValidationClassification", "comparisonSpecification", "referenceIntervalSource",
+    ]
+    record = de.Node(
+        1, "Measurement record", de.NodeParams(x=24, y=24, width=230, height=140),
+        ports=[de.Port("report", side="right", direction="output")],
+        NodeContentParams=de.NodeContentParams(
+            kind="erd-entity", details="\n".join(f"{field} · string" for field in fields),
+        ),
+        metadata={"exact": 1.0000000000000002, "zero": -0.0},
+    )
+    review = de.Node(
+        "1", "Review", de.NodeParams(x=374, y=52, width=180, height=72),
+        ports=[de.Port("record", side="left", direction="input")],
+    )
+    edge = de.Edge(
+        1, 1, "1",
+        EdgeParams=de.EdgeParams(
+            routing="orthogonal", source_port="report", target_port="record",
+            waypoints=[(313.125, 94), (313.125, 88)],
+        ),
+    )
+    source = de.Diagram([record, review], [edge], id="measured-card")
+    before = json.dumps(source, ensure_ascii=False)
+    book = de.ComposePublication(source, de.PublicationParams(width=1320, height=980, minimum_label=22))
+    index = book["pages"][0]["metadata"]["publicationIndex"]
+    home = next(item["page"] for item in index["nodes"] if item["id"] == 1)
+    projected = next(node for page in book["pages"] if page["id"] == home
+                     for node in page["nodes"] if node["id"] == 1)
+    assert projected["NodeParams"]["width"] > record["NodeParams"]["width"]
+    assert projected["NodeContentParams"] == record["NodeContentParams"]
+    assert json.dumps(book["pages"][-1], ensure_ascii=False) == before
+    assert json.dumps(source, ensure_ascii=False) == before
+    [derived] = [e for page in book["pages"][:-1] for e in page["edges"] if e["id"] == 1]
+    assert (derived["source"], derived["target"]) == (1, "1")
+    assert (derived["EdgeParams"]["source_port"], derived["EdgeParams"]["target_port"]) == ("report", "record")
