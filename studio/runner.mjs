@@ -1,4 +1,5 @@
 import {execFile} from "node:child_process";
+import {createHash} from "node:crypto";
 import {promisify} from "node:util";
 import {copyFile, mkdtemp, readFile, writeFile, rm, lstat, link, unlink} from "node:fs/promises";
 import {join, basename, dirname} from "node:path";
@@ -168,7 +169,7 @@ export async function analyzeDiagramDependencies(document, request) {
   } finally { await rm(work, {recursive: true, force: true}); }
 }
 
-export async function reconstructionPreview({provider, reference, proposal, model, frame, frameSize, rectification}) {
+export async function reconstructionPreview({provider, reference, proposal, model, frame, frameSize, rectification, checkReference}) {
   const work = await mkdtemp(join(tmpdir(), "diagramengine-reconstruct-"));
   try {
     const input = join(work, "input" + (proposal ? ".json" : "." + reference.name.split(".").at(-1).toLowerCase()));
@@ -179,6 +180,14 @@ export async function reconstructionPreview({provider, reference, proposal, mode
     await writeFile(input, bytes, {flag: "wx"});
     const runningElectron = Boolean(process.versions.electron);
     const args = provider === "frame" ? ["frame",input,output] : ["preview", input, output, "--provider", provider];
+    let referenceHash;
+    if (checkReference) {
+      const raster = Buffer.from(reference.content, "base64");
+      const referencePath = join(work, "reference" + reference.name.slice(reference.name.lastIndexOf(".")));
+      referenceHash = createHash("sha256").update(raster).digest("hex");
+      await writeFile(referencePath, raster, {flag: "wx"});
+      args.push("--review-image", referencePath);
+    }
     if (model) args.push("--model=" + model);
     if (runningElectron && provider !== "frame") args.push("--node", process.execPath);
     if (frame) {
@@ -193,8 +202,12 @@ export async function reconstructionPreview({provider, reference, proposal, mode
     }
     await runDiagramTool("diagramengine.vision", args, {timeout: 130000, cwd: work,
       ...(runningElectron && {env: {...process.env, ELECTRON_RUN_AS_NODE: "1"}})});
-    const result = await readBoundedFile(output, 8 * 1024 * 1024, "Reconstruction preview");
-    return parseData(new TextDecoder("utf-8", {fatal: true}).decode(result));
+    const result = parseData(new TextDecoder("utf-8", {fatal: true}).decode(
+      await readBoundedFile(output, 8 * 1024 * 1024, "Reconstruction preview")));
+    if (checkReference && result.reference_check?.sha256 !== referenceHash)
+      result.reference_check = {status: "abstained", sha256: referenceHash,
+        detail: "The reference check did not return evidence for the selected image."};
+    return result;
   } finally {
     await rm(work, {recursive: true, force: true});
   }
