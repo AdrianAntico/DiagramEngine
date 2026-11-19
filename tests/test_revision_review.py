@@ -82,6 +82,31 @@ class RevisionReview(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Document identity"):
             ReconcileRevisions(self.base, reviewed, Diagram(id="another-source"))
 
+    def test_merges_disjoint_node_and_connection_order_changes_by_typed_id(self):
+        ids = [1, "1", "b", "c", "d", "e"]
+        base = Diagram(id="release-layers", nodes=[Node(i, str(i)) for i in ids],
+                       edges=[Edge(i, 1, "e") for i in ids])
+        canvas = Open(base)
+        incoming = Update(base, "c", label="New source label")
+        canvas["nodes"][:2] = canvas["nodes"][:2][::-1]
+        canvas["edges"][2:4] = canvas["edges"][2:4][::-1]
+        incoming["nodes"][4:] = incoming["nodes"][4:][::-1]
+        incoming["edges"][:2] = incoming["edges"][:2][::-1]
+        result = ReconcileRevisions(base, canvas, incoming)
+        self.assertEqual(result["status"], "ready")
+        merged = result["document"]
+        self.assertEqual([item["id"] for item in merged["nodes"]], ["1", 1, "b", "c", "e", "d"])
+        self.assertEqual([item["id"] for item in merged["edges"]], ["1", 1, "c", "b", "d", "e"])
+        self.assertEqual(next(n["label"] for n in merged["nodes"] if n["id"]=="c"), "New source label")
+        self.assertEqual(ReconcileRevisions(base, canvas, merged)["changes"], [])
+
+        overlap = Open(base)
+        overlap["nodes"][:3] = overlap["nodes"][:3][::-1]
+        refused = ReconcileRevisions(base, canvas, overlap)
+        self.assertEqual(refused["status"], "conflict")
+        self.assertEqual(refused["conflict"]["operation"]["kind"], "order")
+        self.assertIsNone(refused["document"])
+
     def test_does_not_create_an_unreviewed_connector_relationship(self):
         ports = [Port("primary", direction="output"), Port("backup", direction="output")]
         base = Diagram(id="sources", nodes=[Node("device-a", ports=ports),

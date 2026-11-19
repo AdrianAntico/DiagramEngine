@@ -91,3 +91,68 @@ def test_inclusive_split_and_multiple_starts_remain_explicit():
         TraceBpmn(graph)
     report=TraceBpmn(graph,start="start",decisions=(BpmnDecision("choice",("select-right","select-left")),))
     assert [row["node"] for row in report["ends"]]==["left","right"]
+
+
+def test_inclusive_join_waits_only_for_selected_paths_and_preserves_nested_scope(tmp_path):
+    path = Path(__file__).resolve().parents[1]/"examples"/"manufacturing-release.py"
+    manufacturing = runpy.run_path(str(path))
+    diagram = manufacturing["manufacturing_release"]()
+    scenario = manufacturing["scenario"]
+    cases = [
+        (scenario("batch-check"), [("ready", "inclusive_join", 6000)], 7000),
+        (scenario("sensor-check", sensors=("thermal-check", "vibration-check")),
+         [("measured", "inclusive_wait", 2000), ("measured", "inclusive_join", 4500),
+          ("ready", "inclusive_join", 4500)], 5500),
+        (scenario("batch-check", "sensor-check", sensors=("thermal-check",)),
+         [("measured", "inclusive_join", 2000), ("ready", "inclusive_wait", 2000),
+          ("ready", "inclusive_join", 6000)], 7000),
+    ]
+    baseline = Open(diagram)
+    foreign = tmp_path/"release.bpmn"
+    Export(diagram, foreign)
+    exchanged = Import(foreign)
+    for settings, expected, end in cases:
+        report = TraceBpmn(diagram, **settings)
+        assert report["status"] == "completed" and report["waiting"] == []
+        assert report["ends"] == [{"node":"end", "time_ms":end}]
+        assert [(row["node"],row["phase"],row["time_ms"]) for row in report["trace"]
+                if row["phase"].startswith("inclusive_")] == expected
+        assert TraceBpmn(exchanged, **settings) == report
+    assert diagram == baseline
+
+
+def test_structured_inclusive_join_refuses_independent_or_exiting_legs():
+    nodes = [bpm_node(ident, kind) for ident,kind in [
+        ("start","bpmn-start"), ("split","bpmn-inclusive-gateway"), ("left","bpmn-task"),
+        ("right","bpmn-task"), ("join","bpmn-inclusive-gateway"), ("end","bpmn-end"),
+        ("escape","bpmn-end"), ("external","bpmn-start"),
+    ]]
+    diagram = Diagram(nodes, [Edge("begin","start","split"), Edge("left-choice","split","left"),
+        Edge("right-choice","split","right"), Edge("left-done","left","join"),
+        Edge("right-done","right","join"), Edge("close","join","end"),
+        Edge("skip","split","escape"), Edge("unrelated","external","join")])
+    with pytest.raises(ValueError, match="Inclusive join join needs one split"):
+        TraceBpmn(diagram, start="start", decisions=(BpmnDecision("split", ("left-choice",)),))
+
+
+def test_inclusive_join_keeps_concurrent_visits_separate():
+    model = Diagram([bpm_node(ident,kind) for ident,kind in [
+        ("start","bpmn-start"), ("fan","bpmn-parallel-gateway"), ("late","bpmn-task"),
+        ("fold","bpmn-gateway"), ("split","bpmn-inclusive-gateway"), ("slow","bpmn-task"),
+        ("fast","bpmn-task"), ("join","bpmn-inclusive-gateway"), ("end","bpmn-end"),
+    ]], [Edge(ident,source,target) for ident,source,target in [
+        ("start-fan","start","fan"), ("first","fan","fold"), ("second","fan","late"),
+        ("late-fold","late","fold"), ("long","split","slow"), ("short","split","fast"),
+        ("scope","fold","split"), ("fast-done","fast","join"), ("slow-done","slow","join"),
+        ("close","join","end"),
+    ]])
+    timings = [BpmnTaskTime("late", 5), BpmnTaskTime("slow", 30)]
+    first = BpmnDecision("split", ("long","short"))
+    partial = TraceBpmn(model, decisions=[first], task_times=timings)
+    assert partial["status"]=="decision_required" and partial["decision"]["occurrence"]==2
+    assert partial["waiting"]==[{"node":"join","occurrence":1,"flows":[
+        {"flow":"fast-done","tokens":1},{"flow":"slow-done","tokens":0}]}]
+    second = BpmnDecision("split", ("short",), 2)
+    report = TraceBpmn(model, decisions=[first,second], task_times=timings)
+    assert [event["time_ms"] for event in report["ends"]]==[5,30]
+    assert report["waiting"]==[]

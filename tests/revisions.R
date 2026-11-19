@@ -25,6 +25,15 @@ stopifnot(refused$status == "conflict", is.null(refused$document),
           refused$conflict$incoming == 55, base$nodes[[1L]]$NodeParams$x == 20,
           all(c("CompareRevisions","ReconcileRevisions") %in% names(Discover())))
 
+layers <- Diagram(id="layers", nodes=list(Node(1L), Node("1"), Node("third"), Node("fourth")))
+reviewed <- layers
+reviewed$nodes <- layers$nodes[c(2,1,3,4)]
+incoming <- layers
+incoming$nodes <- layers$nodes[c(1,2,4,3)]
+merged <- ReconcileRevisions(layers, reviewed, incoming)
+stopifnot(merged$status == "ready",
+          identical(lapply(merged$document$nodes, function(node) node$id), list("1", 1L, "fourth", "third")))
+
 paths <- commandArgs(trailingOnly=TRUE)
 if (length(paths)) {
   stopifnot(length(paths) == 1L)

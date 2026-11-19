@@ -53,6 +53,39 @@ class RevisionConflict extends Error {
   }
 }
 
+function reconcileOrder(before, canvas, source) {
+  if (canvas.length !== before.length || source.length !== before.length) return null;
+  const rank = new Map(before.map((id, i) => [key(id), i]));
+  if (![canvas, source].every(order => new Set(order.map(key)).size === rank.size &&
+    order.every(id => rank.has(key(id))))) return null;
+
+  // A closed span contains exactly the base members of that span. Changes
+  // within two disjoint closed spans cannot cross each other's boundaries.
+  function spans(order) {
+    const result = [];
+    let start = 0, end = 0;
+    for (const [i, id] of order.entries()) {
+      end = Math.max(end, rank.get(key(id)));
+      if (i !== end) continue;
+      if (start !== end) result.push([start, end]);
+      start = i + 1;
+    }
+    return result;
+  }
+
+  const incoming = spans(source), result = [...source];
+  let next = 0;
+  for (const [start, end] of spans(canvas)) {
+    while (next < incoming.length && incoming[next][1] < start) next++;
+    if (next < incoming.length && incoming[next][0] <= end) {
+      if (!equal(canvas.slice(start, end + 1), source.slice(start, end + 1))) return null;
+      continue;
+    }
+    for (let i = start; i <= end; i++) result[i] = canvas[i];
+  }
+  return result;
+}
+
 function applyDraft(base, operations, rebuilding) {
   const result = structuredClone(validate(base));
   if (!operations.length) return result;
@@ -65,10 +98,12 @@ function applyDraft(base, operations, rebuilding) {
       ensure(["nodes", "edges"].includes(op.field) && Array.isArray(op.after), "Invalid visual order");
       const current = [...records[op.field].values()].map(item => item.id);
       if (rebuilding && equal(current, op.after)) continue;
-      if (!equal(originalOrder[op.field], op.before))
-        throw new RevisionConflict("Visual order conflicts with source", op, originalOrder[op.field]);
-      ensure(op.after.length === records[op.field].size, "Invalid visual order");
-      const ids = op.after.map(key);
+      const original = originalOrder[op.field];
+      const order = equal(original, op.before) ? op.after :
+        (rebuilding && equal(original, current) ? reconcileOrder(op.before, op.after, original) : null);
+      if (order === null) throw new RevisionConflict("Visual order conflicts with source", op, original);
+      ensure(order.length === records[op.field].size, "Invalid visual order");
+      const ids = order.map(key);
       ensure(new Set(ids).size === ids.length && ids.every(id => records[op.field].has(id)), "Invalid visual order");
       records[op.field] = new Map(ids.map(id => [id, records[op.field].get(id)]));
       continue;

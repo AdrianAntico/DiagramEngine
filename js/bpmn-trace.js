@@ -5,6 +5,50 @@ const problem=message=>fail('BPMN trace: '+message);
 const has=(record,fields)=>record&&typeof record==='object'&&!Array.isArray(record)&&
  Object.keys(record).length===fields.length&&fields.every(field=>Object.hasOwn(record,field));
 const chooseKinds=new Set(['bpmn-gateway','bpmn-inclusive-gateway']);
+const isInclusive=node=>node.NodeContentParams.kind==='bpmn-inclusive-gateway';
+
+// Read each incoming leg backward. A matched pair has exactly one input at
+// the split and exactly one output at the join. Between them each leg is a
+// single-token path, with already-matched nested pairs treated as one step.
+function inclusivePairs(model) {
+ const byJoin=new Map(),bySplit=new Map(),reading=new Set();
+ function pair(join) {
+  if(byJoin.has(join))return byJoin.get(join);
+  const unsupported=()=>problem('Inclusive join '+join+' needs one split with distinct branches that all reach the join');
+  if(reading.has(join)||reading.size===64)unsupported();
+  reading.add(join);
+  let split;
+  const arrivals=new Map(),visited=new Set();
+  for(const incoming of model.counts.get(join).incoming) {
+   let flow=incoming;
+   for(;;) {
+    if(visited.has(flow))unsupported();
+    visited.add(flow);
+    const upstream=model.edges.get(flow).source;
+    const legs=model.counts.get(upstream),inclusive=isInclusive(model.nodes.get(upstream));
+    if(inclusive&&legs.incoming.length===1&&legs.outgoing.length>1) {
+     if(split!==undefined&&split!==upstream)unsupported();
+     split=upstream;
+     arrivals.set(flow,incoming);
+     break;
+    }
+    if(legs.outgoing.length!==1)unsupported();
+    if(inclusive&&legs.incoming.length>1){
+     flow=model.counts.get(pair(upstream).split).incoming[0];
+    }else if(legs.incoming.length===1)flow=legs.incoming[0];
+    else unsupported();
+   }
+  }
+  if(arrivals.size!==model.counts.get(split).outgoing.length||bySplit.has(split))unsupported();
+  const result={split,join,arrivals};
+  bySplit.set(split,result);
+  byJoin.set(join,result);
+  reading.delete(join);
+  return result;
+ }
+ for(const [id,node] of model.nodes)if(isInclusive(node)&&model.counts.get(id).incoming.length>1)pair(id);
+ return bySplit;
+}
 
 function timerMilliseconds(node) {
  const duration=node.metadata.bpmn.timerDuration;
@@ -23,8 +67,8 @@ function supported(model) {
  for(const node of model.nodes.values()) {
   const kind=node.NodeContentParams.kind;
   const {incoming,outgoing}=model.counts.get(node.id);
-  if(kind==='bpmn-inclusive-gateway'&&incoming.length>1)
-   problem('Inclusive joins are outside the trace scope at '+node.id);
+  if(isInclusive(node)&&incoming.length>1&&outgoing.length!==1)
+   problem('Use distinct inclusive split and join objects at '+node.id);
   if(kind==='bpmn-parallel-gateway'&&incoming.length>1&&outgoing.length>1)
    problem('Use distinct parallel split and join objects at '+node.id);
   if(['bpmn-start','bpmn-task'].includes(kind)&&(outgoing.length!==1||
@@ -95,7 +139,7 @@ function schedule() {
    }
    return first;
   },
-  pending(){return [...values].sort((a,b)=>a.at-b.at||a.order-b.order).map(({order,...value})=>value);},
+  pending(){return [...values].sort((a,b)=>a.at-b.at||a.order-b.order).map(({order,activation,...value})=>value);},
  };
 }
 
@@ -103,36 +147,37 @@ export function traceBpmn(document,start,decisions,timings,maxEvents) {
  if(!Number.isSafeInteger(maxEvents)||maxEvents<1||maxEvents>20000)
   problem('max_events must be between 1 and 20000');
  const model=bpmnModel(document),timers=supported(model);
+ const pairs=inclusivePairs(model);
  const {choices,durations}=indexScenario(model,decisions,timings);
  if(start===null&&model.starts.length===1)start=model.starts[0];
  if(!model.starts.includes(start))problem('Choose one declared start event');
- const queue=schedule(),trace=[],visits=new Map(),joins=new Map(),ends=[];
+ const queue=schedule(),trace=[],visits=new Map(),joins=new Map(),inclusive=new Set(),ends=[];
  let status='completed',decision=null,time=0;
  queue.add({node:start,flow:null,at:0,phase:'arrival'});
- function release(flows,at) {
+ function release(flows,at,activation) {
   if(queue.count+flows.length>20000) {status='limit_reached';return;}
-  for(const flow of flows)queue.add({node:model.edges.get(flow).target,flow,at,phase:'arrival'});
+  for(const flow of flows)queue.add({node:model.edges.get(flow).target,flow,at,phase:'arrival',activation});
  }
  function record(node,flow,phase,next=[]) {
   trace.push({sequence:trace.length+1,time_ms:time,node,flow,phase,next_flows:next});
  }
- function dwell(node,flow,duration) {
+ function dwell(node,flow,duration,activation) {
   const at=time+duration;
   if(!Number.isSafeInteger(at))problem('Combined duration exceeds the exact trace clock');
   if(queue.count>=20000){status='limit_reached';return;}
-  queue.add({node,flow,at,phase:'completion'});
+  queue.add({node,flow,at,phase:'completion',activation});
  }
  while(queue.count&&status==='completed') {
   if(trace.length===maxEvents){status='limit_reached';break;}
-  const event=queue.take(),{node,flow,phase}=event;
+  const event=queue.take(),{node,flow,phase,activation}=event;
   const kind=model.nodes.get(node).NodeContentParams.kind,{incoming,outgoing}=model.counts.get(node);
   time=event.at;
   if(phase==='completion'){
    record(node,flow,kind==='bpmn-timer-catch'?'timer_fired':'task_completed',outgoing);
-   release(outgoing,time);
+   release(outgoing,time,activation);
   }else if(kind==='bpmn-task'||kind==='bpmn-timer-catch'){
    record(node,flow,kind==='bpmn-timer-catch'?'timer_started':'task_started');
-   dwell(node,flow,timers.get(node)??durations.get(node)??0);
+   dwell(node,flow,timers.get(node)??durations.get(node)??0,activation);
   }else if(kind==='bpmn-end'){
    record(node,flow,'end');
    ends.push({node,time_ms:time});
@@ -146,8 +191,23 @@ export function traceBpmn(document,start,decisions,timings,maxEvents) {
     record(node,flow,'decision_required');
    }else{
     record(node,flow,'decision',selected);
-    release(selected,time);
+    const match=pairs.get(node);
+    if(match){
+     const expecting=new Set(selected.map(id=>match.arrivals.get(id)));
+     const state={match,occurrence,expecting,arrived:new Set(),parent:activation};
+     inclusive.add(state);
+     release(selected,time,state);
+    }else release(selected,time,activation);
    }
+  }else if(kind==='bpmn-inclusive-gateway'&&incoming.length>1) {
+   if(activation?.match.join!==node||!activation.expecting.has(flow)||activation.arrived.has(flow))
+    problem('Unexpected arrival at inclusive join '+node);
+   activation.arrived.add(flow);
+   if(activation.arrived.size===activation.expecting.size){
+    inclusive.delete(activation);
+    record(node,flow,'inclusive_join',outgoing);
+    release(outgoing,time,activation.parent);
+   }else record(node,flow,'inclusive_wait');
   }else if(kind==='bpmn-parallel-gateway'&&incoming.length>1) {
    const arrived=joins.get(node)??new Map();
    arrived.set(flow,(arrived.get(flow)||0)+1);
@@ -155,16 +215,20 @@ export function traceBpmn(document,start,decisions,timings,maxEvents) {
    if(incoming.every(id=>arrived.get(id)>0)){
     for(const id of incoming)arrived.set(id,arrived.get(id)-1);
     record(node,flow,'parallel_join',outgoing);
-    release(outgoing,time);
+    release(outgoing,time,activation);
    }else record(node,flow,'parallel_wait');
   }else{
    record(node,flow,kind==='bpmn-start'?'start':kind==='bpmn-parallel-gateway'?'parallel_split':'merge',outgoing);
-   release(outgoing,time);
+   release(outgoing,time,activation);
   }
  }
  const waiting=[...joins].flatMap(([node,tokens])=>{
   const incoming=model.counts.get(node).incoming;
   return incoming.some(flow=>tokens.get(flow)>0)?[{node,flows:incoming.map(flow=>({flow,tokens:tokens.get(flow)||0}))}]:[];
+ });
+ for(const {match,occurrence,expecting,arrived} of inclusive)if(arrived.size)waiting.push({
+  node:match.join,occurrence,flows:model.counts.get(match.join).incoming
+   .filter(flow=>expecting.has(flow)).map(flow=>({flow,tokens:arrived.has(flow)?1:0})),
  });
  if(status==='completed'&&waiting.length)status='deadlock';
  return {status,start,elapsed_ms:time,trace,ends,decision,waiting,pending:queue.pending(),

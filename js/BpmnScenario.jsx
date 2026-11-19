@@ -11,6 +11,7 @@ const eventLabels={
  start:'Start',end:'End',task_started:'Task started',task_completed:'Task finished',
  timer_started:'Timer started',timer_fired:'Timer elapsed',parallel_split:'Parallel split',
  parallel_wait:'Waiting at parallel join',parallel_join:'Parallel join',merge:'Merge',
+ inclusive_wait:'Waiting at inclusive join',inclusive_join:'Inclusive join',
  decision:'Branch chosen',decision_required:'Branch choice needed',
 };
 const pageSize=25;
@@ -147,8 +148,8 @@ function Scenario({source,current,Dialog,trace,selectNode,canSelectNode,download
      </fieldset>}
      {result.waiting.length>0&&<details open={result.status==='deadlock'}>
       <summary>Waiting joins ({result.waiting.length})</summary>
-      <ul>{result.waiting.map(item=><li key={item.node}>
-       {nodeName(nodesById.get(item.node))} · {item.flows.map(({flow,tokens})=>
+      <ul>{result.waiting.map(item=><li key={item.node+':'+(item.occurrence??0)}>
+       {nodeName(nodesById.get(item.node))}{item.occurrence>1?' · visit '+item.occurrence:''} · {item.flows.map(({flow,tokens})=>
         flowName(edgesById.get(flow))+': '+(tokens?tokens+' waiting':'awaited')).join(', ')}
       </li>)}</ul>
      </details>}
