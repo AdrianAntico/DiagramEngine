@@ -3,6 +3,24 @@
 from importlib import import_module
 
 
+def structured_tool_guidance(declared_goals, correction_scope):
+    receipt = {"owner": "CommunicationIntelligence", "status": "unavailable"}
+    try:
+        owner = import_module("communicationintelligence")
+        tool_brief = owner.tool_brief
+    except (ImportError, AttributeError):
+        return {"directives": [], "receipt": receipt}
+    receipt["version"] = getattr(owner, "__version__", None)
+    try:
+        brief = tool_brief(declared_goals=declared_goals, correction_scope=correction_scope)
+        receipt.update(schema=brief["schema"], status=brief["status"], basis=brief["basis"])
+        directives = [line for line in brief["instructions"] if isinstance(line, str) and len(line) <= 300][:2]
+        return {"directives": directives, "receipt": receipt}
+    except (KeyError, TypeError, ValueError, OSError) as error:
+        receipt.update(status="error", error_type=type(error).__name__)
+        return {"directives": [], "receipt": receipt}
+
+
 def communication_guidance(request):
     """Return optional brief constraints and their owner receipt."""
     receipt = {"owner": "CommunicationIntelligence", "status": "not_applicable"}

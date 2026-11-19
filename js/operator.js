@@ -12,7 +12,7 @@ const operations={
  inspect:{execution_class:'read',required:[],optional:['kind','ids'],purpose:'Read document summary or explicitly named typed records'},
  find:{execution_class:'read',required:['query'],optional:['kind','limit'],purpose:'Find labels, IDs or connection endpoints'},
  inspect_selection:{execution_class:'read',required:[],optional:[],purpose:'Read current editor selection'},
- preview:{execution_class:'review',required:['expected','actions'],optional:['scope'],purpose:'Validate and stage one native edit; show per-object changes'},
+ preview:{execution_class:'review',required:['expected','actions'],optional:['scope','checks'],purpose:'Validate and stage one native edit; show per-object changes and optional inspected facts'},
  apply:{execution_class:'edit',required:['expected','preview_id'],optional:[],purpose:'Apply this exact staged preview as one undoable edit'},
  undo:{execution_class:'edit',required:['expected'],optional:[],purpose:'Undo through the existing editor history'},
  redo:{execution_class:'edit',required:['expected'],optional:[],purpose:'Redo through the existing editor history'},
@@ -166,6 +166,42 @@ function changesBetween(before,after) {
  return clone(changes);
 }
 
+const goalFields = {
+ node:{label:node=>node.label,parent:node=>node.NodeParams.parent,shape:node=>node.NodeParams.shape,
+  x:node=>node.NodeParams.x,y:node=>node.NodeParams.y,width:node=>node.NodeParams.width,height:node=>node.NodeParams.height},
+ edge:{label:edge=>edge.label,source:edge=>edge.source,target:edge=>edge.target,
+  direction:edge=>edge.EdgeParams.direction,routing:edge=>edge.EdgeParams.routing},
+};
+
+function inspectFacts(checks,document,changes,source) {
+ if(!Array.isArray(checks)||checks.length>24)fail('Supply at most 24 goal checks');
+ const tables={node:objectIndex(document.nodes),edge:objectIndex(document.edges)};
+ const evidence=[];
+ for(const check of checks) {
+  checkFields(check,['id','predicate','args','expect'],[]);
+  if(typeof check.predicate!=='string'||!Array.isArray(check.args))fail('Use a named diagram predicate and argument array');
+  let value;
+  if(check.predicate==='document.changed_only') {
+   if(check.args.length!==2)fail('changed_only needs allowed node and edge IDs');
+   const allowed={node:new Set(typedIds(check.args[0],true).map(key)),edge:new Set(typedIds(check.args[1],true).map(key))};
+   value=changes.every(change=>allowed[change.kind].has(key(change.id)));
+  } else {
+   const [kind,field,...extra]=check.predicate.split('.');
+   if(extra.length||!targetKinds.includes(kind))fail('Unsupported diagram predicate');
+   const [id,styleField]=check.args;
+   const config=kind==='node'?'NodeStyleParams':'EdgeStyleParams';
+   const style=field==='style';
+   if(check.args.length!==(style?2:1)||(style&&!Object.hasOwn(schema.params[config],styleField))||
+      (!style&&field!=='exists'&&!Object.hasOwn(goalFields[kind],field)))fail('Unsupported diagram predicate or arguments');
+   const item=tables[kind].get(key(identity(id)));
+   if(field==='exists')value=Boolean(item);
+   else if(item)value=style?item[config][styleField]:goalFields[kind][field](item);
+  }
+  if(value!==undefined)evidence.push({predicate:check.predicate,args:check.args,value,source,kind:'inspection'});
+ }
+ return clone({schema:'rsn_state_v1',evidence});
+}
+
 function brief(kind,item,nodes) {
  const result={kind,id:item.id,label:item.label};
  if(kind==='node')return {...result,shape:item.NodeParams.shape,parent:item.NodeParams.parent};
@@ -264,13 +300,22 @@ export function createOperator(store,{engineId,desktopWorkspace,commit,history,e
    }
    const changes=changesBetween(doc,next);
    if(Object.hasOwn(request,'scope'))checkScope(request.scope,changes,doc);
-   staged={id:'preview-'+(++serial),before:doc,next,openVersion:state.openVersion,revision:state.revision};
-   return response('previewed',{preview_id:staged.id,changes});
+   const checks=Object.hasOwn(request,'checks')?clone(request.checks):null;
+   const facts=checks===null?null:inspectFacts(checks,next,changes,'native-preview:'+state.revision);
+   const initial=checks===null?null:inspectFacts(checks,doc,[],'native-before:'+state.revision);
+   staged={id:'preview-'+(++serial),before:doc,next,checks,openVersion:state.openVersion,revision:state.revision};
+   return response('previewed',{preview_id:staged.id,changes,...(facts&&{facts,initial})});
   }
   if(!staged||staged.id!==request.preview_id||staged.before!==doc||staged.revision!==state.revision||
      staged.openVersion!==state.openVersion)fail('Missing or stale operator preview; review the changes again');
-  const result=commit(staged.next);
+  const {next,before,checks}=staged;
+  const result=commit(next);
   staged=null;
+  if(checks!==null) {
+   const actual=store.get();
+   const facts=inspectFacts(checks,actual,changesBetween(before,actual),'native-applied:'+store.getRevision());
+   return response(result.status,{facts});
+  }
   return response(result.status,null);
  };
 }

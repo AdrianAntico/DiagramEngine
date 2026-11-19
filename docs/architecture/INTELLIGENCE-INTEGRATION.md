@@ -30,7 +30,21 @@ The standalone provider uses the configured local Ollama installation and suppor
 
 Visual observation data can be exported with source hash, image bounds and detector provenance. An image-specific review can compare a candidate region, label, or edge to a detected box, OCR observation or stroke and retain unresolved items. The owner candidate remains inspectable beside a grounded proposal. Reconstruction translates proposals into the existing native shape, port and edge representation. Professional Redesign uses native layout and routing after topology is retained.
 
-A future optional Epistemic adapter should record each observed region, text or stroke with its image revision and represent competing endpoint candidates as unresolved hypotheses. The installed Python owner accepts source-bound evidence. Its current hypothesis constructor rejects a null prior even for unresolved or deferred hypotheses, and omitting the prior supplies 0.5. Studio keeps those alternatives unquantified in its visual report. An owner extension would need explicit unquantified alternatives and a seal/restore test before automatic episode projection. Adjudication still needs separately observed corrections and declared scope. A missing detector result alone does not settle a candidate relationship. Compare visual approaches only with purpose-specific measured evidence and supported reference types.
+An optional Epistemic adapter records a headless stroke with its image revision and retains several unresolved interpretations. The current owner accepts explicit null priors for unresolved and deferred alternatives. A sealed episode round-trips with the original image hash and declared correction. Adjudication still needs independently observed outcomes and declared scope. A missing detector result leaves the candidate relationship unresolved. Compare visual approaches only with purpose-specific measured evidence and supported reference types.
+
+## Plan-to-intent qualification
+
+| Optional owner | Verified private canonical commit | Tree | Consumed contract |
+| --- | --- | --- | --- |
+| ReasoningIntelligence `master` | `b03a9a53e9a5510b6eb3ad81e01a3cf44496813c` | `30442e69a801185b892ee0039ff48680c9577ea3` | Python 0.2.0 `evaluate_goal_plan` evaluates declared typed goals, ordered dependencies, entry preconditions, final postconditions, and inspected state. A separate batch-routing fixture reproduced structurally valid but semantically incorrect placement. |
+| CommunicationIntelligence `main` | `607cd46ba6c61780f1b59ce951e67a9e5f2ee892` | `e68c8ad2b7a8740d19f9f1ae48f66e9b312b6f15` | `tool_brief` / `ci_tool_brief` return at most one canonical cue for unresolved references, multiple declared goals, or a known correction. Resolved single-step calls stay silent. |
+| EpistemicIntelligence `main` | `a10e652c38ffa3c2cdda37877ae7fcfb6218e7eb` | `ca508b79b38d36a7de702a7056b4058b54eb6c9c` | R/Python explicit unquantified alternatives, with null prior and posterior, only for unresolved or deferred hypotheses. Existing numeric defaults are retained. |
+
+For a supported add-inside-and-connect request, Studio derives typed requirements from explicitly named objects. The native preview reads predicted parent, label, geometry and exact edge endpoints. The reasoner also receives initial facts for the required new IDs and the native change footprint when requested. A model assertion cannot supply inspection evidence. A missing or duplicate selected name asks for a clearer selection. Unsupported wording remains available as a native preview for human review.
+
+Apply exposes separately inspected post-application state to the same evaluator. A missing parent can trigger one narrowly scoped model reply for that field. The complete plan is rechecked before Apply. Editing the resulting action JSON within the same goal session preserves the checks. Start a fresh editing context for ordinary unscoped manual plans.
+
+Compact communication cues reduced plan validity in the two-case local comparison. Studio leaves them out of the compiled recipe and retains optional cues for other correction workflows. The [separate profile results](../qualification/PLAN-TO-INTENT.md) distinguish schema validity, semantic correctness, attempts and cost.
 
 ## Acceptance
 

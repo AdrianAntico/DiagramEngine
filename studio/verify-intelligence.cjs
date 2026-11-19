@@ -8,7 +8,7 @@ const {build} = require("esbuild");
 const {chromium} = require(process.env.DIAGRAMENGINE_PLAYWRIGHT || "playwright");
 
 const [destination, model, mode] = process.argv.slice(2);
-if (!destination) throw Error("Use node studio/verify-intelligence.cjs EVIDENCE [INSTALLED_OLLAMA_MODEL [--guided-only | --repair-branch | --held-out-group]]");
+if (!destination) throw Error("Use node studio/verify-intelligence.cjs EVIDENCE [MODEL [--guided-only | --repair-branch | --held-out-group | --goal-controls | --goal-contract | --compact-goal]]");
 const reference = resolve(__dirname, "../tests/fixtures/alignment.json");
 const studio = resolve(__dirname, "dist");
 const cases = [
@@ -45,12 +45,30 @@ const heldOutGroup = {
     {action_type:"set_style",kind:"node",ids:["observation-group"],style:{fill:"#e8f3ff"}},
   ],
 };
+const freshGoal = {
+  name:"new-component-in-group",split:"held-out",nodes:["right","read-right"],
+  request:"Add a rectangle labeled Review index with ID review-index inside Review lane at local x=160, y=65. Connect Read review to Review index with a directed connection ID read-to-index. Keep everything else as it is.",
+  actions:[
+    {action_type:"add_node",id:"review-index",label:"Review index",shape:"rectangle",x:160,y:65,parent:"right"},
+    {action_type:"add_connection",id:"read-to-index",source:"read-right",target:"review-index",direction:"directed"},
+  ],
+};
+const compactHeldOut = {
+  name:"quarantine-in-ingest",split:"held-out",nodes:["left","1"],
+  request:"Add a roundrect labeled Quarantine record with ID quarantine inside Ingest lane at local x=160, y=76. Connect Write observations to Quarantine record with a directed connection ID write-to-quarantine. Keep everything else as it is.",
+  actions:[
+    {action_type:"add_node",id:"quarantine",label:"Quarantine record",shape:"roundrect",x:160,y:76,parent:"left"},
+    {action_type:"add_connection",id:"write-to-quarantine",source:"1",target:"quarantine",direction:"directed"},
+  ],
+};
 
 async function main() {
   const output = resolve(destination);
   await mkdir(output, {recursive: true});
-  const {operatorProposal} = model ? await import(pathToFileURL(join(studio, "runner.mjs"))) : {};
-  const adapter = await build({entryPoints: [resolve(__dirname, "operator-assist.mjs")],
+  const goalMode = ["--goal-controls","--goal-contract","--compact-goal"].includes(mode);
+  const {operatorProposal,operatorCheckIntent} = model || goalMode ? await import(pathToFileURL(join(studio, "runner.mjs"))) : {};
+  const adapter = await build({stdin:{contents:'export * from "./operator-assist.mjs"; export * from "./operator-goals.mjs";',
+    resolveDir:__dirname},
     bundle: true, write: false, format: "iife", globalName: "DiagramOperatorAssist"});
   const initial = JSON.parse(await readFile(reference, "utf8"));
   const server = createServer((_request, response) => {
@@ -65,10 +83,12 @@ async function main() {
     await page.addStyleTag({path:join(studio,"style.css")});
     await page.addScriptTag({path:join(studio,"runtime.js")});
     await page.addScriptTag({content:adapter.outputFiles[0].text});
-    if (model) await page.exposeFunction("getOperatorProposal", operatorProposal);
-    const population = mode === "--held-out-group" ? [heldOutGroup] :
+    if (model && mode !== "--goal-contract") await page.exposeFunction("getOperatorProposal", operatorProposal);
+    if (goalMode) await page.exposeFunction("checkGoal",operatorCheckIntent);
+    const population = mode === "--compact-goal" ? [{...freshGoal,split:"development"},compactHeldOut] :
+      goalMode ? [cases[1],freshGoal] : mode === "--held-out-group" ? [heldOutGroup] :
       mode === "--repair-branch" ? cases.filter(item => item.name === "branch-and-style") : cases;
-    const outcome = await page.evaluate(async ({initial,cases,model,mode}) => {
+    const outcome = await page.evaluate(async ({initial,cases,model,mode,goalMode}) => {
       const mount = document.querySelector("#diagram");
       const control = document.querySelector("#control");
       const api = DiagramEngineRuntime.mount(mount, initial, {desktopWorkspace:true});
@@ -79,7 +99,7 @@ async function main() {
         try { await callback(); } catch (error) { return {message:error.message,code:error.operator?.code}; }
         throw Error("Expected refusal");
       };
-      const {editingContext,proposeEdits} = DiagramOperatorAssist;
+      const {editingContext,proposeEdits,extractDiagramGoal} = DiagramOperatorAssist;
       const summary = [];
       for (const scenario of cases) {
         expected.Open(initial);
@@ -87,22 +107,55 @@ async function main() {
           actions:scenario.actions});
         expected.Operator({operation:"apply", expected:check.context, preview_id:check.result.preview_id});
         const oracle = saved(expected);
-        for (const guided of model && !mode ? [false,true] : [true]) {
+        const profiles = mode==="--compact-goal" ? [
+          {name:"goal-full",guided:true,communication:false,goal:true},
+          {name:"goal-compact",guided:true,communication:false,goal:true,compact:true},
+        ] : mode==="--goal-controls" ? [
+          {name:"baseline",guided:false,communication:false,goal:false},
+          {name:"structured",guided:true,communication:false,goal:false},
+          {name:"communication",guided:true,communication:true,goal:false},
+          {name:"reasoning",guided:true,communication:false,goal:true},
+          {name:"combined",guided:true,communication:true,goal:true},
+        ] : (model && !mode ? [false,true] : [true]).map(guided => ({guided,goal:mode==="--goal-contract"}));
+        for (const profile of profiles) {
+          const {guided} = profile;
           api.Open(initial);
           api.Select(scenario.nodes);
           const before = saved(api);
           const intake = editingContext(api);
+          const intent = goalMode ? extractDiagramGoal(scenario.request,intake.context.records) : null;
+          if (goalMode && !intent) throw Error("The goal was not extracted from the request");
+          if(profile.compact) {
+            const {style,...choices}=intake.adapted.choices;
+            const {add_node,add_connection}=intake.adapted.actions;
+            intake.adapted={...intake.adapted,choices,actions:{add_node,add_connection}};
+          }
+          const groupHandle = [...intake.references].find(([,record])=>record.id===scenario.actions[0].parent)?.[0];
+          const sourceHandle = [...intake.references].find(([,record])=>record.id===scenario.actions[1].source)?.[0];
           let calls = 0;
           const start = performance.now();
           const result = await proposeEdits(api,intake,{request:scenario.request,model,guided,useReferences:Boolean(model)&&guided,
-            propose: model ? window.getOperatorProposal : async () => ++calls === 1
+            intention:profile.goal ? intent : null,evaluate:window.checkGoal,
+            ...(["--goal-controls","--compact-goal"].includes(mode)&&{guide:{enabled:profile.communication,goals:intent.goal.requirements.length}}),
+            propose:mode==="--goal-contract" ? async ({feedback}) => {
+              const next = structuredClone(scenario.actions);
+              next[1].source=sourceHandle;
+              if (++calls===1) delete next[0].parent;
+              else {
+                if(feedback?.code!=="goal_parent_mismatch"||feedback.expected_handle!==groupHandle)
+                  throw Error("The reasoner did not identify the exact failed parent predicate");
+                next[0].parent=groupHandle;
+              }
+              return {actions:next};
+            } : model ? window.getOperatorProposal : async () => ++calls === 1
               ? {actions:[{action_type:"rename"}],error:null,question:null}
               : {actions:scenario.actions,error:null,question:null}});
           if (saved(api) !== before) throw Error("Preview committed a plan");
-          let applied = false, exact = false, history = false, correctSelection = false, topology = false, differences = [];
+          let applied = false, exact = false, history = false, correctSelection = false, topology = false, differences = [], observed;
           if(result.status==="previewed") {
             const {context,result:preview} = result.preview;
-            op("apply",{expected:context,preview_id:preview.preview_id});
+            const edit=op("apply",{expected:context,preview_id:preview.preview_id});
+            if(result.validation) observed=await window.checkGoal({...result.validation,observed:edit.result.facts});
             applied=true;
             const after=saved(api);
             exact=after===oracle;
@@ -128,7 +181,7 @@ async function main() {
             api.Open(after);
             history=reverted&&replayed&&saved(api)===after;
           }
-          summary.push({name:scenario.name,split:scenario.split,guided,applied,exact,correctSelection,topology,history,differences,
+          summary.push({name:scenario.name,split:scenario.split,profile:profile.name,guided,applied,exact,correctSelection,topology,history,differences,observed,
             elapsed_ms:performance.now()-start,status:result.status,attempts:result.attempts});
         }
       }
@@ -164,7 +217,7 @@ async function main() {
         return {error:"invalid"};
       }}));
       return {model:model||null,summary,refuseScope,refuseEndpoint,typedReferenceRecovery:reference.status==="previewed",stale,staleCalls};
-    },{initial,cases:population,model,mode});
+    },{initial,cases:population,model,mode,goalMode});
     await writeFile(join(output,"operator-evaluation.json"),JSON.stringify(outcome,null,2),{flag:"wx"});
     assert.equal(outcome.refuseScope.code,"out_of_scope");
     assert.equal(outcome.refuseEndpoint.code,"out_of_scope");
@@ -175,6 +228,14 @@ async function main() {
       assert.equal(task.attempts.length,2);
       assert.equal(task.attempts[0].feedback.code,"unknown_action");
       assert.ok(task.exact && task.history && task.topology, task.name);
+    }
+    if(mode==="--goal-contract") for(const task of outcome.summary) {
+      assert.equal(task.attempts.length,2);
+      assert.equal(task.attempts[0].intent.status,"contradicted");
+      assert.equal(task.attempts[0].feedback.code,"goal_parent_mismatch");
+      assert.equal(task.attempts[1].intent.status,"satisfied");
+      assert.equal(task.observed.status,"satisfied");
+      assert.ok(task.exact && task.history && task.topology,task.name);
     }
     console.log(JSON.stringify(outcome.summary.map(({attempts,...item}) => ({...item,calls:attempts.length,
       invalid:attempts.filter(attempt=>attempt.feedback).length,

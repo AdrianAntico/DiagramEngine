@@ -1,5 +1,7 @@
 // Diagram-specific adapter. The provider can propose actions and a question.
 // Only the Operator owns staging, and only the caller can approve Apply.
+import {planReceipt} from "./operator-goals.mjs";
+
 export function editingContext(api) {
   const {context: expected, result: contract} = api.Operator({operation: "discover"});
   const selection = api.Operator({operation: "inspect_selection"}).result;
@@ -94,14 +96,38 @@ function nativeRefusal(error) {
     ...error.operator};
 }
 
-export async function proposeEdits(api, intake, {request, model, guided = true, useReferences = guided, propose, onAttempt = () => {}}) {
+function intentFeedback(report, candidate, references) {
+  const unmet = (report.predicted || []).filter(row => row.status !== "satisfied");
+  const failed = unmet.length === 1 && unmet[0];
+  const message = report.diagnostics?.[0]?.message || "The staged edits did not satisfy all declared goals.";
+  if (failed && failed.predicate === "node.parent" && failed.status === "contradicted") {
+    const index = candidate.findIndex(action => action.action_type === "add_node" && Object.is(action.id,failed.args[0]));
+    const handle = [...references].find(([,record]) => record.kind === "node" && Object.is(record.id,failed.expected))?.[0];
+    if (index >= 0 && handle) {
+      return {code:"goal_parent_mismatch", message, action_index:index, field:"parent",
+        action_type:"add_node", expected_handle:handle, unmet};
+    }
+  }
+  return {code:"goal_mismatch",message,unmet};
+}
+
+export async function verifyPreviewIntent(api, preview, actions, intention, evaluate) {
+  const validation = {goal:intention.goal,plan:planReceipt(actions,intention.preconditions),
+    initial:preview.result.initial,predicted:preview.result.facts,observed:null};
+  const report = await evaluate(validation);
+  current(api,preview.context);
+  return {validation,report};
+}
+
+export async function proposeEdits(api, intake, {request, model, guided = true, useReferences = guided,
+  guide, intention, evaluate, propose, onAttempt = () => {}}) {
   const {expected, scope, context, adapted, references} = intake;
   const attempts = [];
   let feedback = null;
   for (let index = 0; index < (guided ? 2 : 1); index++) {
     current(api, expected);
     onAttempt(index + 1);
-    const result = await propose({request, model, guided, context:useReferences ? adapted : context, feedback});
+    const result = await propose({request, model, guided, context:useReferences ? adapted : context, feedback, ...(guide&&{guide})});
     current(api, expected);
     const attempt = {response: result};
     attempts.push(attempt);
@@ -110,12 +136,22 @@ export async function proposeEdits(api, intake, {request, model, guided = true, 
     else {
       try {
         const actions = useReferences ? resolveReferences(result.actions, references) : result.actions;
-        const preview = api.Operator({operation: "preview", expected, scope, actions});
-        if (preview.result.changes.length)
-          return {status: "previewed", preview, actions, attempts};
-        feedback = {code: "empty_plan", message: "The actions make no changes. Address the requested edit or ask one question."};
+        const checks = intention?.goal.requirements;
+        const preview = api.Operator({operation: "preview", expected, scope, actions,...(checks&&{checks})});
+        if (preview.result.changes.length) {
+          if (!intention) return {status: "previewed", preview, actions, attempts};
+          const {validation,report}=await verifyPreviewIntent(api,preview,actions,intention,evaluate);
+          attempt.intent = report;
+          if (report.status === "satisfied") return {status:"previewed",preview,actions,attempts,validation,intentReport:report};
+          feedback = intentFeedback(report,result.actions,references);
+          if (report.status==="unavailable" || report.preconditions?.some(row=>row.status!=="satisfied")) {
+            attempt.feedback=feedback;
+            return {status:"refused",feedback,attempts};
+          }
+        } else feedback = {code: "empty_plan", message: "The actions make no changes. Address the requested edit or ask one question."};
       } catch (error) {
         if (error.operator?.code === "stale_revision") throw error;
+        current(api,expected);
         feedback = nativeRefusal(error);
         if (result.reasoning?.order_issues?.length)
           feedback.dependencies = result.reasoning.order_issues;

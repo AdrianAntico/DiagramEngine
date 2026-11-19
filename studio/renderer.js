@@ -5,7 +5,8 @@ import {python} from "@codemirror/lang-python";
 import {r} from "@codemirror/legacy-modes/mode/r";
 import {bindWorkspace} from "./workspace-layout.js";
 import {bindCommands} from "./commands.js";
-import {editingContext, proposeEdits} from "./operator-assist.mjs";
+import {editingContext, proposeEdits, verifyPreviewIntent} from "./operator-assist.mjs";
+import {extractDiagramGoal} from "./operator-goals.mjs";
 
 const byId = id => document.getElementById(id);
 const syntax = new Compartment();
@@ -350,7 +351,8 @@ const operatorStatus = byId("operator-status");
 const operatorRequest = byId("operator-request");
 const operatorModel = byId("operator-model");
 const operatorPropose = byId("operator-propose");
-let operatorContext, operatorDraft, operatorPending = false;
+const operatorGoalStatus = byId("operator-goal-status");
+let operatorContext, operatorDraft, operatorGoal, operatorPending = false;
 function clearOperatorPreview(message = "") {
   operatorDraft = undefined;
   operatorApply.disabled = true;
@@ -363,10 +365,15 @@ function operatorMessage(error) {
 }
 operatorPanel.addEventListener("toggle", () => {
   operatorContext = operatorPanel.open ? mount.diagramEngine?.Operator({operation: "inspect"}).context : undefined;
+  operatorGoal = undefined;
+  operatorGoalStatus.textContent = "";
   clearOperatorPreview();
 });
-operatorText.addEventListener("input", () => clearOperatorPreview());
-function showOperatorPreview({context, result}) {
+operatorText.addEventListener("input", () => {
+  clearOperatorPreview();
+  if (operatorGoal) operatorGoalStatus.textContent = "Preview the revised actions against the same declared requirements.";
+});
+function showOperatorPreview({context, result}, validation = null) {
   for (const change of result.changes) {
     const row = document.createElement("li");
     row.textContent = [change.change, change.kind, JSON.stringify(change.id)].join(" ");
@@ -381,7 +388,7 @@ function showOperatorPreview({context, result}) {
   const count = result.changes.length;
   if (!count) { operatorStatus.textContent = "This plan makes no changes."; return; }
   operatorPreview.hidden = false;
-  operatorDraft = {expected: context, preview_id: result.preview_id};
+  operatorDraft = {expected: context, preview_id: result.preview_id, validation};
   operatorApply.disabled = false;
   operatorStatus.textContent = `Review ${count} changed ${count === 1 ? "record" : "records"} before applying.`;
 }
@@ -389,7 +396,14 @@ function showOperatorPreview({context, result}) {
 function refreshOperatorPropose() {
   operatorPropose.disabled = operatorPending || !operatorModel.value || !operatorRequest.value.trim();
 }
-operatorRequest.addEventListener("input", refreshOperatorPropose);
+operatorRequest.addEventListener("input", () => {
+  if (operatorGoal) {
+    operatorGoal = undefined;
+    operatorGoalStatus.textContent = "";
+    clearOperatorPreview();
+  }
+  refreshOperatorPropose();
+});
 operatorModel.addEventListener("change", refreshOperatorPropose);
 byId("operator-models").onclick = async () => {
   const button = byId("operator-models");
@@ -404,34 +418,48 @@ byId("operator-models").onclick = async () => {
 };
 operatorPropose.onclick = async () => {
   if (operatorPending) return;
-  const request = operatorRequest.value, model = operatorModel.value;
+  const request = operatorRequest.value, model = operatorModel.value, draftText = operatorText.value;
   const attempts = byId("operator-attempts");
   const attemptsPanel = byId("operator-attempts-panel");
   attempts.replaceChildren();
   attemptsPanel.hidden = true;
+  operatorGoalStatus.textContent = "";
+  operatorGoal = undefined;
   clearOperatorPreview();
   operatorPending = operatorReview.disabled = true;
   refreshOperatorPropose();
   try {
     const api = mount.diagramEngine, intake = editingContext(api);
+    const intention = extractDiagramGoal(request,intake.context.records);
+    operatorGoalStatus.textContent = intention
+      ? `Checking ${intention.goal.requirements.length} explicit requirements against the native preview.`
+      : "This request will receive native validation and your review.";
     const result = await proposeEdits(api, intake, {request, model,
+      intention, guide:{enabled:!intention,goals:intention?2:1},
+      evaluate: payload => window.studio.operatorCheckIntent(payload),
       propose: payload => window.studio.operatorPropose(payload),
       onAttempt: attempt => { operatorStatus.textContent = attempt === 1
         ? "Proposing edits locally…" : "Checking one corrected proposal…"; }});
-    if (!operatorPanel.open || request !== operatorRequest.value || model !== operatorModel.value) return;
-    for (const {response, feedback} of result.attempts) {
+    if (!operatorPanel.open || request !== operatorRequest.value || model !== operatorModel.value ||
+        draftText !== operatorText.value) return;
+    operatorGoal = intention ? {intention,scope:intake.scope} : undefined;
+    operatorContext = intake.expected;
+    for (const {response, feedback, intent} of result.attempts) {
       const row = document.createElement("li"), data = document.createElement("pre");
       const {raw, communication, reasoning, metrics, correction} = response;
-      data.textContent = JSON.stringify({reply: raw.slice(0, 8000), correction, communication, reasoning, metrics, feedback}, null, 2);
+      data.textContent = JSON.stringify({reply: raw.slice(0, 8000), correction, communication, reasoning, intent, metrics, feedback}, null, 2);
       row.append(data);
       attempts.append(row);
     }
     attemptsPanel.hidden = false;
     if (result.status === "previewed") {
-      operatorContext = intake.expected;
       operatorText.value = JSON.stringify(result.actions, null, 2);
-      showOperatorPreview(result.preview);
-    } else operatorStatus.textContent = result.question || result.feedback.message;
+      if (result.validation) operatorGoalStatus.textContent = "The staged native diagram satisfies the declared requirements.";
+      showOperatorPreview(result.preview,result.validation);
+    } else {
+      if (intention) operatorGoalStatus.textContent = "No preview was approved by the goal checks.";
+      operatorStatus.textContent = result.question || result.feedback.message;
+    }
   } catch (error) { operatorStatus.textContent = operatorMessage(error); }
   finally { operatorPending = operatorReview.disabled = false; refreshOperatorPropose(); }
 };
@@ -452,6 +480,8 @@ byId("operator-copy").onclick = async () => {
     };
     await navigator.clipboard.writeText(JSON.stringify(brief, null, 2));
     operatorContext = context;
+    operatorGoal = undefined;
+    operatorGoalStatus.textContent = "";
     clearOperatorPreview("Editing context copied. Paste the proposed actions to preview them.");
   } catch (error) { clearOperatorPreview(operatorMessage(error)); }
 };
@@ -460,12 +490,24 @@ operatorReview.onclick = async () => {
   operatorPending = operatorReview.disabled = true;
   refreshOperatorPropose();
   clearOperatorPreview();
-  const expected = operatorContext, text = operatorText.value;
+  const expected = operatorContext, text = operatorText.value, goal = operatorGoal;
   try {
     if (!expected) throw Error("Open a diagram and copy its editing context.");
     const actions = await window.studio.parseOperatorActions(text);
-    if (!operatorPanel.open || operatorContext !== expected || operatorText.value !== text) return;
-    showOperatorPreview(mount.diagramEngine.Operator({operation: "preview", expected, actions}));
+    if (!operatorPanel.open || operatorContext !== expected || operatorText.value !== text || operatorGoal !== goal) return;
+    const api = mount.diagramEngine;
+    const preview = api.Operator({operation:"preview",expected,actions,
+      ...(goal&&{scope:goal.scope,checks:goal.intention.goal.requirements})});
+    let validation;
+    if (goal) {
+      const checked = await verifyPreviewIntent(api,preview,actions,goal.intention,payload=>window.studio.operatorCheckIntent(payload));
+      if (!operatorPanel.open || operatorText.value !== text || operatorGoal !== goal) return;
+      if (checked.report.status !== "satisfied")
+        throw Error(checked.report.diagnostics?.[0]?.message || "The staged edits did not satisfy the declared requirements.");
+      validation = checked.validation;
+      operatorGoalStatus.textContent = "The staged native diagram satisfies the declared requirements.";
+    }
+    showOperatorPreview(preview,validation);
   } catch (error) { operatorStatus.textContent = operatorMessage(error); }
   finally { operatorPending = operatorReview.disabled = false; refreshOperatorPropose(); }
 };
@@ -476,10 +518,20 @@ operatorApply.onclick = async () => {
   refreshOperatorPropose();
   operatorApply.disabled = true;
   try {
-    const {context} = mount.diagramEngine.Operator({operation: "apply", ...draft});
+    const {context,result} = mount.diagramEngine.Operator({operation: "apply",expected:draft.expected,preview_id:draft.preview_id});
     operatorContext = context;
     await pending;
     clearOperatorPreview("Edits applied. Use project Undo to restore the prior diagram.");
+    if (draft.validation) {
+      const output = byId("operator-goal-status");
+      try {
+        const report = await window.studio.operatorCheckIntent({...draft.validation,observed:result.facts});
+        output.textContent = report.status === "satisfied" ? "Verified the declared requirements after Apply." :
+          "The edit was applied. Review the post-Apply check before continuing.";
+      } catch {
+        output.textContent = "The edit was applied. Post-Apply verification was unavailable.";
+      }
+    }
   } catch (error) { clearOperatorPreview(operatorMessage(error)); }
   finally { operatorPending = operatorReview.disabled = false; refreshOperatorPropose(); }
 };

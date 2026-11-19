@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from .vision import _bounded, _decode, _ollama, ollama_models
-from .operator_intelligence import communication_guidance, review_plan_dependencies
+from .operator_intelligence import communication_guidance, review_plan_dependencies, structured_tool_guidance
 
 _OPTIONS = {"temperature": 0, "seed": 42, "num_ctx": 3072, "num_predict": 320,
             "num_thread": 4, "stop": ["\n\n"]}
@@ -60,8 +60,35 @@ def _repair_connection_id(content, repair):
     return actions, None, None
 
 
+def _parent_repair(feedback):
+    if not feedback or feedback.get("code") != "goal_parent_mismatch" or feedback.get("action_type") != "add_node":
+        return None
+    plan, index = feedback.get("candidate"), feedback.get("action_index")
+    handle = feedback.get("expected_handle")
+    if not isinstance(plan, list) or type(index) is not int or not 0 <= index < len(plan):
+        return None
+    if (not isinstance(plan[index], dict) or plan[index].get("action_type") != "add_node" or
+            not isinstance(handle, str) or not handle.startswith("@n")):
+        return None
+    return plan, index, handle
+
+
+def _repair_parent(content, repair):
+    try:
+        patch = _decode(content)
+    except (ValueError, RecursionError):
+        patch = None
+    plan, index, handle = repair
+    if patch != {"parent": handle}:
+        return None, None, "Supply only the exact parent handle from the inspected goal."
+    actions = plan.copy()
+    actions[index] = {**actions[index], "parent": patch["parent"]}
+    return actions, None, None
+
+
 def propose(value):
-    if not isinstance(value, dict) or set(value) != {"model", "request", "context", "guided", "feedback"}:
+    fields = {"model", "request", "context", "guided", "feedback"}
+    if not isinstance(value, dict) or not fields <= set(value) or set(value) - fields - {"guide"}:
         raise ValueError("Invalid local operator request")
     model, request, context, guided, feedback = (value[name] for name in ("model", "request", "context", "guided", "feedback"))
     if not isinstance(request, str) or not request.strip() or len(request) > 2000:
@@ -70,9 +97,23 @@ def propose(value):
         raise ValueError("Invalid editing context or feedback")
     if model not in ollama_models():
         raise ValueError("Choose an installed local Ollama model")
-    communication = communication_guidance(request) if guided else {"directives": [], "receipt": {"status": "disabled"}}
+    guide = value.get("guide")
+    if guide is not None:
+        if (not isinstance(guide, dict) or set(guide) != {"enabled", "goals"} or type(guide["enabled"]) is not bool or
+                type(guide["goals"]) is not int or not 0 <= guide["goals"] <= 24):
+            raise ValueError("Invalid tool guidance settings")
+        correction_scope = ("field" if feedback.get("field") else "plan") if feedback else None
+        communication = structured_tool_guidance(guide["goals"], correction_scope) if guide["enabled"] else {
+            "directives": [], "receipt": {"status": "disabled"}}
+    else:
+        communication = communication_guidance(request) if guided else {"directives": [], "receipt": {"status": "disabled"}}
     repair = _connection_id_repair(feedback) if guided else None
-    if repair:
+    parent = _parent_repair(feedback) if guided else None
+    if parent:
+        prompt = ("Supply only the parent field for the rejected add_node action. "
+                  "The inspected goal requires the selected group with handle " + _compact(parent[2]) +
+                  '. Return one compact JSON object containing only "parent".')
+    elif repair:
         prompt = (
             "Extract the exact new connection ID explicitly named in this diagram editing task. "
             'Return one compact JSON object with a single "id" field containing that ID. '
@@ -114,18 +155,26 @@ def propose(value):
             "Return a JSON action object or array of actions only.\n"
             f"Contract and selected records: {_compact(context)}\nTask: {_compact(request)}"
         )
+    if (parent or repair) and communication["directives"]:
+        prompt += "\nCorrection guidance: " + " ".join(communication["directives"])[:600]
     result = _ollama("/api/generate", {"model": model, "prompt": prompt, "format": "json",
                      "stream": False, "keep_alive": 0, "options": _OPTIONS}, timeout=75)
     raw = result.get("response")
     raw = raw if isinstance(raw, str) else ""
     complete = result.get("done") is True and result.get("done_reason") != "length"
     if complete and raw:
-        actions, question, problem = _repair_connection_id(raw, repair) if repair else _candidate(raw)
+        if parent:
+            actions, question, problem = _repair_parent(raw, parent)
+        elif repair:
+            actions, question, problem = _repair_connection_id(raw, repair)
+        else:
+            actions, question, problem = _candidate(raw)
     else:
         actions, question, problem = None, None, "The model response was incomplete."
     reasoning = review_plan_dependencies(actions) if guided and actions is not None else {"status": "not_applicable"}
     return {"actions": actions, "question": question, "error": problem, "raw": raw,
-            "correction": {"field": "id", "action_index": repair[1]} if repair else None,
+            "correction": {"field": "parent", "action_index": parent[1]} if parent else
+                          {"field": "id", "action_index": repair[1]} if repair else None,
             "communication": communication["receipt"], "reasoning": reasoning,
             "metrics": {name: result.get(name) for name in
                         ("done", "done_reason", "prompt_eval_count", "eval_count", "total_duration", "load_duration")}}

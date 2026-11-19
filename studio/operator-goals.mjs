@@ -1,0 +1,58 @@
+// Compile explicit, supported request language into native inspection checks.
+// The predicate evaluator lives in ReasoningIntelligence.
+const nativeId = "[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}";
+const number = "-?\\d+(?:\\.\\d+)?";
+const addInGroup = new RegExp(
+  `^Add an? (node|rectangle|roundrect|ellipse|diamond|document|database|note) labeled (.+?) with ID (${nativeId}) inside (.+?)` +
+  `(?: at local x=(${number}), y=(${number}))?\\.\\s*Connect (.+?) to (.+?) with an? (directed|undirected|bidirectional) ` +
+  `connection ID (${nativeId})\\.(?:\\s*(Keep everything else as it is\\.))?$`, "i",
+);
+
+function uniqueLabel(records, label, group = false) {
+  const matches = records.filter(item => item.kind === "node" && item.label === label.trim() && (!group || item.shape === "group"));
+  if (matches.length !== 1) {
+    const error = Error(matches.length
+      ? `More than one selected node matches “${label}”. Choose the intended object before proposing.`
+      : `Select the ${group ? "group" : "node"} labeled “${label}” before proposing.`);
+    error.referenceStatus = matches.length ? "ambiguous" : "missing";
+    throw error;
+  }
+  return matches[0].id;
+}
+
+export function extractDiagramGoal(request, records) {
+  const match = request.trim().match(addInGroup);
+  if (!match) return null;
+  const [,shape,label,node,group,x,y,from,to,direction,edge,keep] = match;
+  const parent = uniqueLabel(records,group,true);
+  const endpoint = name => {
+    if (name.trim() !== label.trim()) return uniqueLabel(records,name);
+    if (records.some(item => item.kind === "node" && item.label === label.trim()))
+      throw Error(`Both the new node and an existing selected node use “${label.trim()}”. Use a distinct label for this request.`);
+    return node;
+  };
+  const facts = [];
+  const add = (id,predicate,args,expect) => facts.push({id,predicate,args,expect});
+  add("new-node","node.exists",[node],true);
+  add("node-label","node.label",[node],label.trim());
+  add("container","node.parent",[node],parent);
+  if (shape.toLowerCase() !== "node") add("shape","node.shape",[node],shape.toLowerCase());
+  if (x !== undefined) {
+    add("local-x","node.x",[node],Number(x));
+    add("local-y","node.y",[node],Number(y));
+  }
+  add("new-edge","edge.exists",[edge],true);
+  add("edge-source","edge.source",[edge],endpoint(from));
+  add("edge-target","edge.target",[edge],endpoint(to));
+  add("edge-direction","edge.direction",[edge],direction.toLowerCase());
+  if (keep) add("only-requested","document.changed_only",[[node],[edge]],true);
+  const goal = {schema:"rsn_goal_v1",id:"diagram-edit",requirements:facts};
+  const preconditions = facts.filter(fact => ["new-node","new-edge"].includes(fact.id))
+    .map(fact => ({...fact,id:fact.id+"-absent",expect:false}));
+  return {goal,preconditions};
+}
+
+export function planReceipt(actions, preconditions = []) {
+  return {schema:"rsn_plan_v1",id:"diagram-operator",
+    actions:actions.map((_,index)=>({id:`step-${index+1}`,depends_on:[],preconditions:index===0?preconditions:[],postconditions:[]}))};
+}

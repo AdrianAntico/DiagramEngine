@@ -76,20 +76,22 @@ export async function reconstructionModels() {
   return parseData((await runDiagramTool("diagramengine.vision", ["models"], {timeout: 8000})).stdout);
 }
 
-export async function operatorProposal(payload) {
+async function operatorTool(module, payload) {
   const data = stringifyData(payload);
   if (Buffer.byteLength(data) > 256 * 1024) throw Error("The local operator context exceeds 256 KiB.");
   const work = await mkdtemp(join(tmpdir(), "diagramengine-operator-"));
   try {
     const input = join(work, "request.json"), output = join(work, "proposal.json");
     await writeFile(input, data, {flag: "wx"});
-    await runDiagramTool("diagramengine.operator_inference", [input, output], {timeout: 85000, cwd: work});
+    await runDiagramTool(module, [input, output], {timeout: 85000, cwd: work});
     const result = await readBoundedFile(output, 1024 * 1024, "Local operator response");
     return parseData(new TextDecoder("utf-8", {fatal: true}).decode(result));
   } finally {
     await rm(work, {recursive: true, force: true});
   }
 }
+export const operatorProposal = payload => operatorTool("diagramengine.operator_inference", payload);
+export const operatorCheckIntent = payload => operatorTool("diagramengine.operator_intent", payload);
 
 export async function reconstructionPreview({provider, reference, proposal, model}) {
   const work = await mkdtemp(join(tmpdir(), "diagramengine-reconstruct-"));
