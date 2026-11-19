@@ -97,7 +97,11 @@
   </section>
   <section id="reference-pane" aria-labelledby="reference-heading">
     <div class="pane-header"><h2 id="reference-heading">Reference</h2><button id="add-reference">Add files</button></div>
-    <div class="reference-controls"><label>File <select id="reference-list"></select></label><button id="remove-reference">Remove file</button></div>
+    <div class="reference-controls">
+      <label>File <select id="reference-list"></select></label>
+      <button id="remove-reference">Remove file</button>
+      <button type="button" id="reference-actual-size" aria-pressed="false" aria-controls="reference-preview" hidden>Actual size</button>
+    </div>
     <div id="reference-preview"><p>Import an image or a source document to compare it with the editable diagram.</p></div>
     <details id="reconstruction-frame-tools" class="context-label">
       <summary>Correct a skewed board</summary>

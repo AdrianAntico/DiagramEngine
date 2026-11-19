@@ -334,9 +334,27 @@ function updateHandoffAvailability() {
   byId("handoff").disabled = !references.length && !context.value.trim();
 }
 context.addEventListener("input", updateHandoffAvailability);
+const referencePreview = byId("reference-preview");
+const referenceActualSize = byId("reference-actual-size");
+
+function setReferenceActualSize(actual) {
+  referenceActualSize.setAttribute("aria-pressed", String(actual));
+  referencePreview.toggleAttribute("data-actual-size", actual);
+  if (actual) {
+    referencePreview.setAttribute("role", "region");
+    referencePreview.setAttribute("aria-label", "Scrollable reference image");
+    referencePreview.tabIndex = 0;
+  } else {
+    referencePreview.removeAttribute("role");
+    referencePreview.removeAttribute("aria-label");
+    referencePreview.removeAttribute("tabindex");
+  }
+  referencePreview.scrollTo(0, 0);
+}
+referenceActualSize.onclick = () => setReferenceActualSize(!referencePreview.hasAttribute("data-actual-size"));
+
 function showReference() {
   const ref = references.find(item => item.id === referenceList.value);
-  const preview = byId("reference-preview");
   const content = document.createElement(!ref ? "p" : ref.type === "text/plain" ? "pre" : "img");
   if (!ref) content.textContent = "Import an image or source document to compare it with the editable diagram.";
   else if (ref.type === "text/plain") content.textContent = ref.content;
@@ -345,7 +363,10 @@ function showReference() {
     content.src = "data:" + ref.type + ";base64," + ref.content;
   }
   if (boardFrame && boardFrame.referenceId !== ref?.id) clearBoardFrame();
-  preview.replaceChildren(boardFrame ? overlayBoardFrame(content,boardFrame) : content);
+  referenceActualSize.hidden = content.tagName !== "IMG";
+  if (referenceActualSize.hidden || referencePreview.dataset.referenceId !== ref?.id) setReferenceActualSize(false);
+  referencePreview.dataset.referenceId = ref?.id ?? "";
+  referencePreview.replaceChildren(boardFrame ? overlayBoardFrame(content,boardFrame) : content);
   byId("remove-reference").disabled = !ref;
   updateReconstructionControls();
 }
@@ -832,8 +853,14 @@ function updateReconstructionEditControls() {
   resetPreview.hidden = !changed;
   resetPreview.disabled = reconstructionBusy;
   const summary = byId("reconstruction-edit-status");
-  const message = draft?.editing ? "Edit this draft, then apply it to your project."
+  const needsConnectionReview = draft?.rasterConnections === 0;
+  let message = draft?.editing ? "Edit this draft, then apply it to your project."
     : changed ? "This preview includes your edits." : "";
+  if (needsConnectionReview) {
+    const action = draft.editing ? "use Add connection" : "choose Edit preview";
+    message = `No connections detected in the image. Compare the reference and ${action} to add any links you confirm.`;
+  }
+  summary.toggleAttribute("data-connection-review", needsConnectionReview);
   if (summary.textContent !== message) summary.textContent = message;
 }
 function retainReconstructionPreview() {
