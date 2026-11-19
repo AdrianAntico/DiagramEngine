@@ -112,6 +112,27 @@ def test_nested_parallel_scope_with_independent_input_is_refused():
         TraceBpmn(invalid_scope, start="request", **example["scenario"]("bench-evidence"))
 
 
+def test_nested_exclusive_route_returns_one_token_to_inclusive_join(tmp_path):
+    transport = run_path(str(Path(__file__).resolve().parents[1] / "examples/transport-exception.py"))
+    doc = transport["transport_exception"]()
+    before = deepcopy(doc)
+    output = tmp_path / "transport.bpmn"
+    Export(doc, output)
+    for route, expected, first_wait in (("road", 5700, 2100), ("rail", 7700, 4800)):
+        inputs = transport["scenario"]("take-" + route)
+        result = TraceBpmn(doc, **inputs)
+        assert result["ends"] == [{"node": "close", "time_ms": expected}]
+        assert [event["phase"] for event in result["trace"] if event["node"] == "route-ready"] == ["merge"]
+        assert next(event for event in result["trace"] if event["phase"] == "inclusive_wait")["time_ms"] == first_wait
+        assert TraceBpmn(Import(output), **inputs) == result
+    assert doc == before
+    external = Node("outside", NodeContentParams=NodeContentParams(kind="bpmn-start"))
+    changed = Update(doc, nodes=[external], edges=[Edge("unrelated", "outside", "rail")])
+    assert ValidateBpmn(changed)["valid"]
+    with pytest.raises(ValueError, match="Exclusive join route-ready needs one split"):
+        TraceBpmn(changed, start="open", **transport["scenario"]("take-rail"))
+
+
 def test_mixed_parallel_gateway_consumes_one_per_input_then_forks_all_outputs(tmp_path):
     doc = process(
         [("start", "start"), ("fork", "parallel-gateway"), ("fast", "task"), ("slow", "task"),

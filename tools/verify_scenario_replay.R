@@ -17,4 +17,4 @@ stopifnot(isTRUE(all.equal(traces, expected, tolerance=0)),
           identical(document$metadata$observations$reference_limit, 1.0000000000000002))
 Save(document, file.path(folder, "release-r.diagram.json"))
 stopifnot(identical(Open(file.path(folder, "release-r.diagram.json")), document))
-cat("All three nested scenarios matched the Python traces and retained exact native precision.\n")
+cat(length(traces), "scenarios matched the Python traces and retained exact native precision.\n")

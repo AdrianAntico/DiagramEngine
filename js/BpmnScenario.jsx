@@ -1,5 +1,7 @@
 import React,{useEffect,useId,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
+import {parseData} from './model';
+import {equal} from './revisions';
 
 const statusLabels={
  completed:'Completed',
@@ -15,8 +17,30 @@ const eventLabels={
  decision:'Branch chosen',decision_required:'Branch choice needed',
 };
 const pageSize=25;
+const reportSize=8*1024*1024;
 const nodeName=node=>node.label.trim()||node.id;
 const flowName=edge=>edge.label.trim()||edge.id;
+
+function replayReport(saved,trace){
+ const scenario=saved?.scenario;
+ if(typeof scenario?.start!=='string'||!Array.isArray(scenario.decisions)||!Array.isArray(scenario.task_times))
+  throw Error('Choose a saved trace or comparison JSON file.');
+ const {start,decisions,task_times}=scenario;
+ const inputs={start,decisions,task_times};
+ const result=trace(inputs);
+ if(!equal(result,saved.result))throw Error('The saved trace differs from the result on this process.');
+ return {scenario:inputs,result};
+}
+
+function replayScenario(value,diagramId,trace){
+ if(value?.format!=='DiagramEngineBpmnComparison')return {report:replayReport(value,trace),baseline:null};
+ if(value.version!==1||value.diagram_id!==diagramId)
+  throw Error('The saved comparison belongs to another process or format version.');
+ const baseline=replayReport(value.baseline,trace),report=replayReport(value.current,trace);
+ if(baseline.result.status!=='completed'||report.result.status!=='completed')
+  throw Error('A comparison requires two completed traces.');
+ return {report,baseline};
+}
 
 function comparisonInputs(baseline,current,nodesById,edgesById){
  const result=[];
@@ -98,8 +122,11 @@ function Scenario({source,current,Dialog,trace,selectNode,canSelectNode,download
  const pinButton=useRef(null);
  const [flows,setFlows]=useState([]);
  const [error,setError]=useState('');
+ const [notice,setNotice]=useState('');
  const [page,setPage]=useState(0);
+ const fileRead=useRef(0);
  const branchName=useId();
+ useEffect(()=>()=>{fileRead.current++;},[visible,current]);
  if(!visible)return null;
  const result=current?report?.result:null;
  const completed=result?.status==='completed';
@@ -110,8 +137,10 @@ function Scenario({source,current,Dialog,trace,selectNode,canSelectNode,download
  const lastPage=Math.max(0,Math.ceil((result?.trace.length??0)/pageSize)-1);
 
  const clearReport=()=>{
+  fileRead.current++;
   setReport(null);
   setError('');
+  setNotice('');
   setFlows([]);
  };
  const setDuration=()=>{
@@ -132,6 +161,8 @@ function Scenario({source,current,Dialog,trace,selectNode,canSelectNode,download
   clearReport();
  };
  const run=(decisions=[])=>{
+  fileRead.current++;
+  setNotice('');
   try{
    const scenario={start,decisions,task_times:[...durations].map(([task,milliseconds])=>({task,milliseconds}))};
    const next=trace(scenario);
@@ -140,6 +171,29 @@ function Scenario({source,current,Dialog,trace,selectNode,canSelectNode,download
    setFlows([]);
    setError('');
   }catch(problem){setError(problem.message);}
+ };
+ const load=async event=>{
+  const input=event.currentTarget,file=input.files[0],request=++fileRead.current;
+  input.value='';
+  if(!file)return;
+  setNotice('');
+  setError('');
+  try{
+   if(file.size>reportSize)throw Error('Choose a trace or comparison file smaller than 8 MiB.');
+   const text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+   if(request!==fileRead.current)return;
+   const replay=replayScenario(parseData(text),source.id,trace);
+   const {start,task_times}=replay.report.scenario;
+   setStart(start);
+   setDurations(new Map(task_times.map(({task,milliseconds})=>[task,milliseconds])));
+   setTask('');
+   setMilliseconds('');
+   setReport(replay.report);
+   setBaseline(replay.baseline);
+   setPage(0);
+   setFlows([]);
+   setNotice(replay.baseline?'Both saved traces reproduced on this process.':'The saved trace reproduced on this process.');
+  }catch(problem){if(request===fileRead.current)setError(problem.message);}
  };
  const continueTrace=()=>run([...report.scenario.decisions,{
   gateway:decision.gateway,occurrence:decision.occurrence,flows,
@@ -170,6 +224,10 @@ function Scenario({source,current,Dialog,trace,selectNode,canSelectNode,download
       {result?'Restart trace':'Run trace'}
      </button>
     </div>
+    <details>
+     <summary>Replay saved results</summary>
+     <label>Load trace or comparison <input type="file" accept=".json,application/json" onChange={load}/></label>
+    </details>
     {tasks.length>0&&<details className="de-scenario-durations">
      <summary>Task durations{durations.size>0?' ('+durations.size+')':''}</summary>
      <p>Tasks use zero milliseconds unless you supply a duration.</p>
@@ -192,6 +250,7 @@ function Scenario({source,current,Dialog,trace,selectNode,canSelectNode,download
      </ul>}
     </details>}
     {error&&<p className="de-scenario-error" role="alert">{error}</p>}
+    {notice&&<p role="status">{notice}</p>}
     {result&&<div className="de-scenario-metrics" role="status">
       <div><small>Outcome</small><strong>{statusLabels[result.status]}</strong></div>
       <div><small>Elapsed</small><strong>{result.elapsed_ms} ms</strong></div>

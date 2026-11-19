@@ -7,7 +7,7 @@ const has=(record,fields)=>record&&typeof record==='object'&&!Array.isArray(reco
 const chooseKinds=new Set(['bpmn-gateway','bpmn-inclusive-gateway']);
 const isInclusive=node=>node.NodeContentParams.kind==='bpmn-inclusive-gateway';
 const structuredKinds=new Map([
- ['bpmn-inclusive-gateway','Inclusive'],['bpmn-parallel-gateway','Parallel'],
+ ['bpmn-inclusive-gateway','Inclusive'],['bpmn-parallel-gateway','Parallel'],['bpmn-gateway','Exclusive'],
 ]);
 const nestedLimit=64;
 
@@ -224,7 +224,7 @@ export function traceBpmn(document,start,decisions,timings,maxEvents) {
    activation.arrived.add(flow);
    if(activation.arrived.size===activation.expecting.size){
     scopes.delete(activation);
-    record(node,flow,phase+'_join',outgoing);
+    record(node,flow,kind==='bpmn-gateway'?'merge':phase+'_join',outgoing);
     release(outgoing,time,activation.parent);
    }else record(node,flow,phase+'_wait');
   }else if(kind==='bpmn-parallel-gateway'&&incoming.length>1) {
