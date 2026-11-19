@@ -103,11 +103,32 @@
       <summary>Correct a skewed board</summary>
       <button id="suggest-board-frame" type="button" disabled>Suggest board corners</button>
       <p id="board-frame-status" role="status"></p>
-      <div id="board-frame-confirmation" class="reference-controls" hidden>
-        <label>Working width <input id="board-frame-width" type="number" min="40" step="1"></label>
-        <label>Working height <input id="board-frame-height" type="number" min="40" step="1"></label>
-        <button id="confirm-board-frame" type="button">Confirm frame and preview</button>
-      </div>
+      <fieldset id="board-frame-confirmation" hidden>
+        <legend>Review board frame</legend>
+        <p id="board-frame-instructions">Choose a corner and click the image above, or enter its source-pixel coordinates.</p>
+        <label>Place corner <select id="board-frame-corner" aria-label="Place corner" aria-describedby="board-frame-instructions">
+          <option>Top left</option><option>Top right</option><option>Bottom right</option><option>Bottom left</option>
+        </select></label>
+        <div class="board-frame-coordinates">
+          <span>Top left</span>
+          <label>X <input id="board-frame-tl-x" aria-label="Top left X" type="number" min="0" step="any" required></label>
+          <label>Y <input id="board-frame-tl-y" aria-label="Top left Y" type="number" min="0" step="any" required></label>
+          <span>Top right</span>
+          <label>X <input id="board-frame-tr-x" aria-label="Top right X" type="number" min="0" step="any" required></label>
+          <label>Y <input id="board-frame-tr-y" aria-label="Top right Y" type="number" min="0" step="any" required></label>
+          <span>Bottom right</span>
+          <label>X <input id="board-frame-br-x" aria-label="Bottom right X" type="number" min="0" step="any" required></label>
+          <label>Y <input id="board-frame-br-y" aria-label="Bottom right Y" type="number" min="0" step="any" required></label>
+          <span>Bottom left</span>
+          <label>X <input id="board-frame-bl-x" aria-label="Bottom left X" type="number" min="0" step="any" required></label>
+          <label>Y <input id="board-frame-bl-y" aria-label="Bottom left Y" type="number" min="0" step="any" required></label>
+        </div>
+        <div class="reference-controls board-frame-working-size">
+          <label>Working width <input id="board-frame-width" type="number" min="40" max="4000" step="1" required></label>
+          <label>Working height <input id="board-frame-height" type="number" min="40" max="4000" step="1" required></label>
+          <button id="confirm-board-frame" type="button">Confirm frame and preview</button>
+        </div>
+      </fieldset>
     </details>
     <label class="context-label" for="reference-context">Context for your coding agent</label>
     <textarea id="reference-context" aria-describedby="reference-next" rows="4" maxlength="100000" placeholder="What should the reconstruction preserve? What remains uncertain?"></textarea>
