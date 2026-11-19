@@ -138,9 +138,15 @@
    return(c(offset,bounds$width,if(finite(bounds$height)&&bounds$height>0)bounds$height else inferred_height))
   }
  }
- if(kind!="bpmn-timer-catch")return(NULL)
- width <- max(node$NodeParams$width,140)
- c((node$NodeParams$width-width)/2,node$NodeParams$height+5,width,inferred_height)
+ imported <- is.list(bpmn)&&is.character(bpmn$diId)
+ if(!imported&&kind!="bpmn-timer-catch")return(NULL)
+ width <- node$NodeParams$width;height <- node$NodeParams$height
+ caption_width <- max(width,140)
+ used <- vapply(node$ports,`[[`,character(1),"side")
+ side <- if(imported)c(setdiff(c("bottom","top","left","right"),used),"bottom")[[1L]] else "bottom"
+ x <- switch(side,left=-caption_width-5,right=width+5,(width-caption_width)/2)
+ y <- switch(side,bottom=height+5,top=-inferred_height-5,(height-inferred_height)/2)
+ c(x,y,caption_width,inferred_height)
 }
 
 .de_pptx <- function(d,path) {
@@ -233,6 +239,10 @@
   src <- n$ImageParams$src
   backing <- if(nzchar(src)&&g$shape=='image')first(s$fill,theme$node) else NULL
   marker <- switch(n$NodeContentParams$kind, 'bpmn-parallel-gateway'='+', 'bpmn-inclusive-gateway'='\u25cb', 'bpmn-timer-catch'='\u25f7', '')
+  bpmn <- n$metadata$bpmn
+  if(n$NodeContentParams$kind=='bpmn-gateway'&&is.list(bpmn)&&
+     (identical(bpmn$isMarkerVisible,'true')||is.character(bpmn$diId)&&!identical(bpmn$isMarkerVisible,'false')))
+   marker <- '\u00d7'
   external <- bpmn_labels[[.de_key(n$id)]]
   label <- if(!is.null(external))marker else if(nzchar(marker))paste0(marker,if(nzchar(n$label))paste0('\n',n$label) else '') else n$label
   txt <- text(label,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),s$font_weight>=600,group,s$opacity,highlight=backing,angle=if(group||nzchar(src))0 else s$label_angle)

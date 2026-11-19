@@ -1456,6 +1456,11 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    if(layers?.nodes.get(id)?.visible===false||(chosen&&!chosen.has(id)))continue;
    const {x,y}=world.get(id);
    include(x,y,node.NodeParams.width,node.NodeParams.height);
+   const external=bpmnExternalLabel(node);
+   if(external){
+    const style=node.NodeStyleParams,size=labelMeasure(node.label,style.font_size,style.font_family||font,style.font_weight,external.width);
+    include(x+external.x,y+external.y,external.width,size.height);
+   }
   }
   const inside=(x,y,maxX,maxY)=>x>=left&&y>=top&&maxX+1<=right&&maxY+1<=bottom;
   let routing,started=performance.now();

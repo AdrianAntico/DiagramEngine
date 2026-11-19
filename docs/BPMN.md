@@ -37,6 +37,8 @@ Save(Import("purchase-approval.bpmn"), "purchase-approval.diagram.json")
 
 BPMN exchange is intentionally literal. `preserve` does not add a private companion to BPMN XML. Native browser and SVG event labels use retained external positions when present. Office and browser presentation can differ from the target application's marker, label and typography conventions. Keep a native JSON file for a full-fidelity native round trip.
 
+When an imported gateway or event has a name and its diagram has no label bounds, the browser, SVG and editable PowerPoint place that name outside the symbol. The default prefers a side without a connector port. Imported exclusive gateways show the cross by default and honor an explicitly hidden marker. These presentation choices leave the native node geometry and supplied BPMN interchange positions intact.
+
 Other intermediate events, boundary timers, message and error events, subprocesses, event-based gateways, multiple pools, message flows, associations, execution flags and nonempty vendor extensions are outside the current subset. Such XML raises a diagnostic. Layout and routing remain explicit native operations. A supported source may include a curved route in an external editor only if BPMN DI supplies a representable polyline. Native curve-mode export refuses.
 
 ## Author process details
