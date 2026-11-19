@@ -18,6 +18,68 @@ const pageSize=25;
 const nodeName=node=>node.label.trim()||node.id;
 const flowName=edge=>edge.label.trim()||edge.id;
 
+function comparisonInputs(baseline,current,nodesById,edgesById){
+ const result=[];
+ const node=id=>nodeName(nodesById.get(id))+' ('+id+')';
+ const flow=id=>flowName(edgesById.get(id))+' ('+id+')';
+ if(baseline.start!==current.start)
+  result.push(['Start event',node(baseline.start),node(current.start)]);
+ const beforeTimes=new Map(baseline.task_times.map(time=>[time.task,time.milliseconds]));
+ const afterTimes=new Map(current.task_times.map(time=>[time.task,time.milliseconds]));
+ for(const id of new Set([...beforeTimes.keys(),...afterTimes.keys()])){
+  const before=beforeTimes.get(id),after=afterTimes.get(id);
+  const duration=time=>time===undefined?'Not supplied':time+' ms';
+  if(before!==after)result.push(['Duration · '+node(id),duration(before),duration(after)]);
+ }
+ const index=choices=>new Map(choices.map(choice=>[JSON.stringify([choice.gateway,choice.occurrence]),choice]));
+ const beforeChoices=index(baseline.decisions),afterChoices=index(current.decisions);
+ for(const id of new Set([...beforeChoices.keys(),...afterChoices.keys()])){
+  const before=beforeChoices.get(id),after=afterChoices.get(id);
+  if(JSON.stringify(before?.flows.slice().sort())===JSON.stringify(after?.flows.slice().sort()))continue;
+  const {gateway,occurrence}=before??after;
+  const outcome=choice=>choice?choice.flows.map(flow).join(', '):'Not supplied';
+  result.push(['Choice · '+node(gateway)+' · visit '+occurrence,outcome(before),outcome(after)]);
+ }
+ return result;
+}
+
+function RunComparison({baseline,current,nodesById,edgesById}){
+ const [page,setPage]=useState(0);
+ const changes=useMemo(()=>comparisonInputs(baseline.scenario,current.scenario,nodesById,edgesById),
+  [baseline,current,nodesById,edgesById]);
+ const lastPage=Math.max(0,Math.ceil(changes.length/pageSize)-1);
+ const activePage=Math.min(page,lastPage);
+ const offset=activePage*pageSize;
+ const quantities=[
+  ['Elapsed (ms)',baseline.result.elapsed_ms,current.result.elapsed_ms],
+  ['Events',baseline.result.trace.length,current.result.trace.length],
+  ['End arrivals',baseline.result.ends.length,current.result.ends.length],
+ ];
+ return <>
+  <table className="de-scenario-events">
+   <caption>Completed run comparison</caption>
+   <thead><tr><th scope="col">Measure</th><th scope="col">Baseline</th><th scope="col">Current</th><th scope="col">Change</th></tr></thead>
+   <tbody>{quantities.map(([label,before,after])=><tr key={label}>
+    <th scope="row">{label}</th><td>{before}</td><td>{after}</td><td>{after>before?'+':''}{after-before}</td>
+   </tr>)}</tbody>
+  </table>
+  {changes.length?<details>
+   <summary>Supplied input differences ({changes.length})</summary>
+   <table className="de-scenario-events" aria-label="Supplied input differences">
+    <thead><tr><th scope="col">Input</th><th scope="col">Baseline</th><th scope="col">Current</th></tr></thead>
+    <tbody>{changes.slice(offset,offset+pageSize).map(([label,before,after],i)=><tr key={offset+i}>
+     <th scope="row">{label}</th><td>{before}</td><td>{after}</td>
+    </tr>)}</tbody>
+   </table>
+   {lastPage>0&&<nav className="de-scenario-pagination" aria-label="Input difference pages">
+    <button type="button" disabled={activePage===0} onClick={()=>setPage(activePage-1)}>Previous</button>
+    <span role="status">Inputs {offset+1}–{Math.min(offset+pageSize,changes.length)} of {changes.length}</span>
+    <button type="button" disabled={activePage===lastPage} onClick={()=>setPage(activePage+1)}>Next</button>
+   </nav>}
+  </details>:<small>Both runs use the same supplied inputs.</small>}
+ </>;
+}
+
 function Scenario({source,current,Dialog,trace,selectNode,canSelectNode,download,close,reset,visible}){
  const {nodes,edges}=source;
  const [startChoices,tasks,nodesById,edgesById]=useMemo(()=>[
@@ -31,12 +93,17 @@ function Scenario({source,current,Dialog,trace,selectNode,canSelectNode,download
  const [task,setTask]=useState('');
  const [milliseconds,setMilliseconds]=useState('');
  const [report,setReport]=useState(null);
+ const [baseline,setBaseline]=useState(null);
+ const runButton=useRef(null);
+ const pinButton=useRef(null);
  const [flows,setFlows]=useState([]);
  const [error,setError]=useState('');
  const [page,setPage]=useState(0);
  const branchName=useId();
  if(!visible)return null;
  const result=current?report?.result:null;
+ const completed=result?.status==='completed';
+ const comparison=baseline&&completed&&baseline!==report;
  const decision=result?.decision;
  const gateway=decision&&nodesById.get(decision.gateway);
  const inclusive=gateway?.NodeContentParams.kind==='bpmn-inclusive-gateway';
@@ -99,7 +166,7 @@ function Scenario({source,current,Dialog,trace,selectNode,canSelectNode,download
        {startChoices.map(node=><option key={node.id} value={node.id}>{nodeName(node)} ({node.id})</option>)}
       </select>
      </label>:<div><small>Start event</small><strong>{nodeName(startChoices[0])}</strong></div>}
-     <button type="button" className="de-primary" disabled={!start} onClick={()=>run()}>
+     <button type="button" ref={runButton} className="de-primary" disabled={!start} onClick={()=>run()}>
       {result?'Restart trace':'Run trace'}
      </button>
     </div>
@@ -125,12 +192,29 @@ function Scenario({source,current,Dialog,trace,selectNode,canSelectNode,download
      </ul>}
     </details>}
     {error&&<p className="de-scenario-error" role="alert">{error}</p>}
-    {result&&<>
-     <div className="de-scenario-metrics" role="status">
+    {result&&<div className="de-scenario-metrics" role="status">
       <div><small>Outcome</small><strong>{statusLabels[result.status]}</strong></div>
       <div><small>Elapsed</small><strong>{result.elapsed_ms} ms</strong></div>
       <div><small>Events</small><strong>{result.trace.length}</strong></div>
+    </div>}
+    {(completed||baseline)&&<section className="de-scenario-comparison" aria-label="Scenario comparison">
+     <div className="de-scenario-comparison-actions">
+      {completed&&<button type="button" ref={pinButton} aria-pressed={baseline===report}
+       onClick={()=>setBaseline(baseline===report?null:report)}>Pin current run as baseline</button>}
+      {baseline&&<button type="button" onClick={()=>{
+       setBaseline(null);
+       (pinButton.current??runButton.current)?.focus();
+      }}>Clear baseline</button>}
+      {!comparison&&<small role="status">{baseline&&'Baseline · '+baseline.result.elapsed_ms+' ms'}</small>}
      </div>
+     {comparison&&<>
+      <RunComparison baseline={baseline} current={report} nodesById={nodesById} edgesById={edgesById}/>
+      <button type="button" onClick={()=>download({
+       format:'DiagramEngineBpmnComparison',version:1,diagram_id:source.id,baseline,current:report,
+      },'bpmn-comparison.json')}>Download comparison</button>
+     </>}
+    </section>}
+    {result&&<>
      {decision&&<fieldset className="de-scenario-branch">
       <legend>{nodeName(gateway)} · visit {decision.occurrence}</legend>
       <p>{inclusive?'Choose one or more outgoing flows.':'Choose one outgoing flow.'}</p>
@@ -189,7 +273,7 @@ export function BpmnScenario({diagram,openVersion,...props}){
  useEffect(()=>{if(!available)setVisible(false);},[available]);
  const target=trigger.current?.closest('.de-app');
  const current=session?.nodes===diagram.nodes&&session.edges===diagram.edges&&session.openVersion===openVersion;
- const reset=()=>setSession({nodes:diagram.nodes,edges:diagram.edges,openVersion,version:(session?.version??0)+1});
+ const reset=()=>setSession({id:diagram.id,nodes:diagram.nodes,edges:diagram.edges,openVersion,version:(session?.version??0)+1});
  const close=()=>{
   setVisible(false);
   requestAnimationFrame(()=>trigger.current?.focus());

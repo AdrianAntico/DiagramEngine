@@ -75,6 +75,8 @@ In Studio or a standalone HTML author or reader, open **Trace workflow** from th
 
 The timeline shows the logical clock, events and native diagram nodes. Select a node from the timeline to return to the canvas with that node selected. Reopen the dialog to resume the same scenario on the same process. Waiting joins list their outstanding incoming flows. **Download trace** exports the supplied start, decisions and timings beside the exact result as JSON. Editing process objects invalidates the previous trace. Trace inputs and results are session state kept outside native Save/Open and undo history.
 
+Select **Pin current run as baseline** on a completed trace, then restart or change the declared inputs and run another scenario. The comparison shows elapsed time, event count, end arrivals and differences in the supplied start, durations and choices. **Download comparison** saves both input and result records. Closing the dialog retains the pinned run for the current process. Editing process objects or reopening a native file starts a new scenario session. Run the [comparison browser check](../tools/verify_scenario_comparison.py) to exercise this workflow against the installed reader.
+
 Use the [infrastructure cutover example](../examples/infrastructure-cutover.py) to generate a native process, reader, editable PowerPoint, BPMN exchange file and two trace receipts. Run the example with a new destination directory. The inputs are illustrative and the clock describes that supplied scenario.
 
 ```python

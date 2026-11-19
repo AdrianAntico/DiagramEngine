@@ -761,6 +761,10 @@ svg.react-flow__connectionline {
 .de-scenario-metrics{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1fr));gap:12px;padding:12px;background:var(--de-bg);border:1px solid var(--de-line);border-radius:8px}
 .de-scenario-metrics strong{font-size:1rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .de-scenario-content small{display:block;color:var(--de-muted)}
+.de-scenario-comparison{display:grid;gap:10px;min-width:0;border:1px solid var(--de-line);border-radius:8px;padding:12px}
+.de-scenario-comparison>button{justify-self:start}
+.de-scenario-comparison-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.de-scenario-comparison th[scope=row]{font-weight:600}
 .de-scenario-branch{display:grid;gap:8px;margin:0;min-width:0;border:1px solid var(--de-accent);border-radius:8px;padding:10px 12px}
 .de-scenario-branch legend{max-width:100%;padding:0 5px;font-weight:700;overflow-wrap:anywhere}
 .de-scenario-branch label{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:8px;padding:6px 4px;overflow-wrap:anywhere}
