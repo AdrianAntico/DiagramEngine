@@ -36,4 +36,6 @@ Use **Save document** and **Open document** for all pages. The existing editor's
 
 Use **Print document** to print all pages in order or save a PDF through the browser. The paper size applies to the whole job. **Match each page** chooses landscape or portrait from each drawing's proportions in browsers that honor named print pages. Select **Landscape** or **Portrait** to apply one orientation throughout. Export the document as editable PowerPoint with one widescreen slide per page. Install the existing Python slides extra for this operation, including when calling from R. R uses the installed Python executor selected by DIAGRAMENGINE_PYTHON. Export Mermaid, DOT, draw.io, and BPMN from individual pages.
 
+For a hierarchical publication with a valid navigation index, the same page links work in PowerPoint Slide Show and in PDFs printed by supporting browsers. Underlined diagram shapes open their linked page. **Parent view** opens the enclosing presentation, and **Original graph** opens the exact source appendix. The appendix links back to the overview. Static formats open the destination page. The HTML reader can also select its specific component.
+
 ![Page navigator and native ERD on a phone-width Chrome viewport](images/document-phone.png)

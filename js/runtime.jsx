@@ -3,6 +3,7 @@ import {createOperator} from './operator';
 import {publicationPanel,publicationReader} from './publication-reader';
 
 import {browserLayoutSolver} from './browser-layout';
+import {printPublicationNavigation} from './print-publication';
 
 import {importInterchange,exportInterchange} from './interchange';
 import {validateBpmn} from './bpmn';
@@ -67,6 +68,7 @@ function printPreview(diagram){
    picture.setAttribute('aria-label',page.title);
    return picture;
   });
+  const navigation=printPublicationNavigation(diagrams,pictures,doc);
   const orientations=pictures.map(picture=>{
    const [,,width,height]=picture.getAttribute('viewBox').split(' ').map(Number);
    return width>=height?'Landscape':'Portrait';
@@ -99,6 +101,10 @@ function printPreview(diagram){
            width: min(calc(100% - 24px),var(--sheet-width)); aspect-ratio: var(--sheet-ratio);
            padding: 8mm; margin: 12px auto; background: white; }
     h1 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+    .de-print-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+    .de-print-heading nav { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
+    .de-print-heading a { color: #254d77; text-decoration: underline; }
+    main svg a text { text-decoration: underline; }
     svg { display: block; width: 100%; height: 100%; min-height: 0; print-color-adjust: exact; }
     @media print {
      body { background: white; }
@@ -113,7 +119,8 @@ function printPreview(diagram){
   toolbar.append(button);
   const sheets=pictures.map((picture,i)=>{
    const page=i===0?sheet:element('main');
-   page.append(diagrams.length===1?title:element('h1',diagrams[i].title),picture);
+   const heading=diagrams.length===1?title:element('h1',diagrams[i].title);
+   page.append(navigation?navigation(page,heading,i):heading,picture);
    return page;
   });
   doc.head.append(style);

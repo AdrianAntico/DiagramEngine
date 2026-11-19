@@ -19,7 +19,7 @@ import argparse, json, math, os, re, subprocess, sys, tempfile
 from .params import PptxFrameParams as FrameParams
 from .params import SlideExportParams as ExportParams
 from .params import SlideTargetParams as TargetParams
-from .pptx import A, HEADER, P, R, _emu, _fill, _json, _key, _nv, _text, drawing
+from .pptx import A, HEADER, P, R, _emu, _fill, _font, _json, _key, _nv, _text, drawing
 
 _REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 _NS = {'p': P, 'a': A, 'r': R}
@@ -643,6 +643,146 @@ def export_deck(document, path, frame=None, options=None):
     return manifest
 
 
+def _navigation_key(value):
+    from . import _id
+
+    try:
+        _id(value)
+    except ValueError:
+        return None
+    return _key(value)
+
+
+def _publication_navigation(pages):
+    """Resolve declared page and shape destinations for a native publication."""
+    index = pages[0]['metadata'].get('publicationIndex')
+    if (not isinstance(index, dict) or type(index.get('version')) not in (int, float)
+            or index['version'] != 1):
+        return None
+    locations = {_navigation_key(page['id']): i for i, page in enumerate(pages)}
+    appendix = locations.get(_navigation_key(index.get('source')))
+    if appendix is None or appendix == 0:
+        return None
+    contents = [{kind: {_key(record['id']) for record in page[kind]}
+                 for kind in ('nodes', 'edges')} for page in pages]
+    for kind in ('nodes', 'edges'):
+        entries = index.get(kind)
+        seen = set()
+        if not isinstance(entries, list) or len(entries) != len(contents[appendix][kind]):
+            return None
+        for entry in entries:
+            if not isinstance(entry, dict):
+                return None
+            identity = _navigation_key(entry.get('id'))
+            page = locations.get(_navigation_key(entry.get('page')))
+            if (identity in seen or identity not in contents[appendix][kind] or page is None
+                    or identity not in contents[page][kind]):
+                return None
+            seen.add(identity)
+
+    parents = {}
+    links = {}
+    for i, page in enumerate(pages):
+        if i == appendix:
+            continue
+        view = page['metadata'].get('publication')
+        role = view.get('kind') if isinstance(view, dict) else None
+        if role not in ('overview', 'subsystem', 'detail', 'relationships') or (i == 0) != (role == 'overview'):
+            return None
+        parent = view.get('parent')
+        parent_index = locations.get(_navigation_key(parent)) if i else None
+        if (not i and ('parent' not in view or parent is not None)) or (i and parent_index in (None, appendix)):
+            return None
+        parents[i] = parent_index
+        links[i] = {}
+        entries = view.get('links')
+        if not isinstance(entries, list):
+            return None
+        for entry in entries:
+            if not isinstance(entry, dict):
+                return None
+            identity = _navigation_key(entry.get('node'))
+            destination = locations.get(_navigation_key(entry.get('page')))
+            if (identity not in contents[i]['nodes'] or identity in links[i]
+                    or destination is None or destination == i):
+                return None
+            if 'target' in entry and _navigation_key(entry['target']) not in contents[destination]['nodes']:
+                return None
+            links[i][identity] = destination
+
+    rooted = {0}
+    for i in parents:
+        steps = set()
+        while i not in rooted:
+            if i in steps:
+                return None
+            steps.add(i)
+            i = parents[i]
+        rooted.update(steps)
+    return appendix, parents, links
+
+
+def _slide_navigation_control(slide, frame, theme, label, target, right):
+    from pptx.dml.color import RGBColor
+    from pptx.enum.text import PP_ALIGN
+    from pptx.util import Pt
+
+    width = min(frame.width // 2, int(_emu(192)))
+    position = frame.left + (frame.width - width if right else 0)
+    top = frame.top + frame.height
+    shape = slide.shapes.add_textbox(position, top, width, _slide_size(slide)[1] - top)
+    shape.name = f'DiagramEngine:publication:{label}'
+    text_frame = shape.text_frame
+    text_frame.margin_left = 0
+    text_frame.margin_right = 0
+    text_frame.margin_top = Pt(3)
+    paragraph = text_frame.paragraphs[0]
+    paragraph.alignment = PP_ALIGN.RIGHT if right else PP_ALIGN.LEFT
+    run = paragraph.add_run()
+    run.text = label
+    run.font.name = _font(theme['font'])
+    run.font.size = Pt(11)
+    run.font.color.rgb = RGBColor.from_string(theme['foreground'][1:])
+    run.font.underline = True
+    shape.click_action.target_slide = target
+    return {'shape_id': shape.shape_id, 'name': shape.name, 'kind': 'text',
+            'pptx_type': 'publication-link', 'editability': 'native', 'fallback_reason': None}
+
+
+def _link_document_slides(presentation, pages, themes, manifests, frame, navigation):
+    from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+    from pptx.oxml import parse_xml
+
+    if navigation is None:
+        return
+    appendix, parents, links = navigation
+    for i, slide in enumerate(presentation.slides):
+        if links.get(i):
+            # Existing native groups and hoisted connectors are XML elements.
+            # Bind slide actions on their existing shape records without rebuilding them.
+            records = {element.get('name'): element
+                       for element in slide.shapes._spTree.xpath('.//p:cNvPr')}
+            prefix = f'DiagramEngine:{pages[i]["id"]}:'
+            for identity, destination in links[i].items():
+                rid = slide.part.relate_to(presentation.slides[destination].part, RT.SLIDE)
+                for kind in ('node', 'image', 'image-label', 'node-content:header',
+                             'node-content:details', 'node-content:footer'):
+                    record = records.get(f'{prefix}{kind}:{identity}')
+                    if record is not None:
+                        record.insert(0, parse_xml(f'<a:hlinkClick xmlns:a="{A}" xmlns:r="{R}" '
+                                                   f'r:id="{rid}" action="ppaction://hlinksldjump"/>'))
+                        for run in record.getparent().getparent().xpath('./p:txBody//a:rPr'):
+                            run.set('u', 'sng')
+        controls = ([('Overview', 0, True)] if i == appendix else
+                    [('Original graph', appendix, True)])
+        if parents.get(i) is not None:
+            controls.insert(0, ('Parent view', parents[i], False))
+        for label, target, right in controls:
+            manifests[i]['objects'].append(_slide_navigation_control(
+                slide, frame, themes[i], label, presentation.slides[target], right))
+        manifests[i]['editability'] = _editability(manifests[i]['objects'])
+
+
 def export_document_deck(document, path):
     """Fit each page onto one editable widescreen slide in document order."""
     from pptx.opc.package import Part
@@ -657,14 +797,18 @@ def export_document_deck(document, path):
                         presentation.slide_height - 2 * margin)
     options = ExportParams(title=True, sidecar=False)
     manifests = []
-    for index, page in enumerate(document['pages']):
+    themes = []
+    pages = document['pages']
+    for index, page in enumerate(pages):
         slide = presentation.slides.add_slide(presentation.slide_layouts[6])
         theme = drawing(page, enforce_limit=False, stop_before_shapes=True)['theme']
+        themes.append(theme)
         background = parse_xml(f'<p:bg xmlns:p="{P}" xmlns:a="{A}"><p:bgPr>'
                                + _fill(theme['background']) + '<a:effectLst/></p:bgPr></p:bg>')
         slide._element.cSld.insert(0, background)
         slide._element.cSld.set('name', page['title'])
         manifests.append(_finish(slide, page, frame, options, _cid(page), index))
+    _link_document_slides(presentation, pages, themes, manifests, frame, _publication_navigation(pages))
 
     # PowerPoint keeps the archive on SaveAs when it is registered as
     # presentation customer data with the associated custom XML properties.
