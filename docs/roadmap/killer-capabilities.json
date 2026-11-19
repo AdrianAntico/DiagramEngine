@@ -3,17 +3,17 @@
   "score_max": 10,
   "initial_audit_commit": "c97191b623f2df34a399ab084e8ef01fbcd19677",
   "engineering_order": [
-    "K01",
-    "K11",
-    "K02",
     "K03",
-    "K05",
-    "K04",
-    "K06",
     "K10",
+    "K06",
+    "K04",
+    "K05",
     "K09",
     "K08",
-    "K07"
+    "K07",
+    "K01",
+    "K02",
+    "K11"
   ],
   "capabilities": [
     {
@@ -37,7 +37,7 @@
         "docs/qualification/IMAGE-EVIDENCE-REVIEW.md",
         "docs/qualification/RECTIFIED-IMAGE-EVIDENCE.md"
       ],
-      "next": "Qualify physical whiteboard photographs and sketches with a stronger available interpreter. Investigate automatic corner proposals while retaining explicit confirmation. Extend faithful recognition and redesign checks to more layouts with complex routed connectors.",
+      "next": "Exercise native import, geometry and review on unseen references with an external coding agent. Keep existing local interpretation available.",
       "last_verified_commit": "a673eb19f7034a8d4980ed9b435d6624e81ccc75"
     },
     {
@@ -61,7 +61,7 @@
         "docs/qualification/PLAN-TO-INTENT.md",
         "docs/qualification/ADAPTIVE-STUDIO.md"
       ],
-      "next": "Expand supported request intent against independent cases, with particular attention to ambiguity and multiple linked edits.",
+      "next": "Improve typed native operations behind supported agent-assisted tasks before expanding multi-edit intent.",
       "last_verified_commit": "a673eb19f7034a8d4980ed9b435d6624e81ccc75"
     },
     {
@@ -72,8 +72,8 @@
       "complete": false,
       "purpose": "Improve composition while preserving supplied relationships.",
       "workflows": "Automatic multi-scale composition with declared-group and graph-aware partitioning, indexed original objects and exact appendices.",
-      "evidence": "The installed 255-node architecture book reduced the selected detail from 637 to 47 rendered crossings and raised its smallest fitted label from 4.82 to 16.33 px. All 419 source relationships were preserved.",
-      "missing": "Very dense channel separation, more held-out architectures and evidence beyond 255 source nodes.",
+      "evidence": "The 255-node, 419-relationship book retained every source relationship. The crowding pass cut unrelated crossings from 242 to 141 and shared-route pairs from 411 to 367. On the densest reviewed page, crossings fell from 82 to 13 and the smallest fitted label grew from 16.33 to 18.24 px.",
+      "missing": "Dense shared corridors, page economy on additional held-out graphs, and measured publication quality beyond 255 source nodes.",
       "dependencies": "Native arrangement, ELK/Dagre, route and caption review, Studio history.",
       "acceptance": "Show repeated visual improvement across unrelated dense graphs while retaining topology and existing ports, with cancellation, Undo/Redo and exact native reconstruction.",
       "references": [
@@ -82,10 +82,11 @@
         "tests/slide_frames.mjs",
         "docs/qualification/NATIVE-COMPOSITION.md",
         "docs/qualification/MODULE-DEPENDENCY-WITNESS.md",
-        "docs/qualification/MULTISCALE-PUBLICATION.md"
+        "docs/qualification/MULTISCALE-PUBLICATION.md",
+        "docs/qualification/CORE-ENGINEERING.md"
       ],
-      "next": "Improve dense connector ordering and shared channels on the pinned production graph and a separate held-out topology.",
-      "last_verified_commit": "6967d682aef2bb6702e5e6e6b671b27b81e87ab1"
+      "next": "Use the caption and crowding metrics to improve shared corridors and page economy on distinct layouts.",
+      "last_verified_commit": "96134f652eb1c8fd43b9ce6a9e2f5e4e1c9fbe59"
     },
     {
       "id": "K04",
@@ -95,7 +96,7 @@
       "complete": false,
       "purpose": "Create editable diagrams from structured sources and return supported structured changes.",
       "workflows": "Generate R or Python or exchange supported structured interchange, then compare or reconcile saved native revisions.",
-      "evidence": "Executable R/Python reconstruction and bounded Mermaid, DOT, draw.io and BPMN interchange are qualified. The reconciled production dependency diagram reconstructed exactly from generated R and Python, preserving 85 native connections and the supplied metadata.",
+      "evidence": "Executable R/Python reconstruction and bounded Mermaid, DOT, draw.io and BPMN interchange are qualified. The reconciled production dependency diagram reconstructed exactly from generated R and Python, preserving 85 native connections and the supplied metadata. The attached-port edit preserves exact records through native Save/Open and generated R/Python reconstruction.",
       "missing": "Schema-specific reverse patches into external authoring formats and independent source-specific acceptance.",
       "dependencies": "Native Save/Open and Code, K05 semantics, source adapters and stable identities.",
       "acceptance": "On each declared adapter, round-trip authored examples, preserve identities and values, and refuse ambiguous or unsupported reverse transformations.",
@@ -104,10 +105,11 @@
         "tests/interchange6.mjs",
         "tests/precision8.mjs",
         "docs/REVISION-REVIEW.md",
-        "docs/qualification/NATIVE-REVISION-REVIEW.md"
+        "docs/qualification/NATIVE-REVISION-REVIEW.md",
+        "docs/qualification/CORE-ENGINEERING.md"
       ],
       "next": "Select a literal external schema with stable record identities and verify one reviewable reverse edit.",
-      "last_verified_commit": "3503d8613ae95d4baed4294ca3a2bd2a1e935904"
+      "last_verified_commit": "96134f652eb1c8fd43b9ce6a9e2f5e4e1c9fbe59"
     },
     {
       "id": "K05",
@@ -117,7 +119,7 @@
       "complete": false,
       "purpose": "Explain and validate meaning that the author declares.",
       "workflows": "Select declared directed connections and inspect prerequisite, impact, orphan and cross-group evidence.",
-      "evidence": "Optional structure review reports exact critical reachability edges with a bounded completeness receipt.",
+      "evidence": "Optional structure review reports exact critical reachability edges with a bounded completeness receipt. BPMN scenario tracing identifies explicit branch choices and unsatisfied token arrivals in a declared process.",
       "missing": "Domain-specific interpretation and user-facing structural review over additional declared semantics.",
       "dependencies": "Typed node/edge identities, typed ports and public validation.",
       "acceptance": "Explain invalid supplied relationships and unreachable components for supported models while a generic diagram retains ordinary semantics.",
@@ -127,10 +129,11 @@
         "tests/test_bpmn.py",
         "docs/DEPENDENCIES.md",
         "tests/test_dependencies.py",
-        "docs/qualification/MULTISCALE-PUBLICATION.md"
+        "docs/qualification/MULTISCALE-PUBLICATION.md",
+        "docs/qualification/CORE-ENGINEERING.md"
       ],
       "next": "Present the declared dependency evidence on native diagrams and qualify a second professional dependency model.",
-      "last_verified_commit": "6967d682aef2bb6702e5e6e6b671b27b81e87ab1"
+      "last_verified_commit": "96134f652eb1c8fd43b9ce6a9e2f5e4e1c9fbe59"
     },
     {
       "id": "K06",
@@ -140,7 +143,7 @@
       "complete": false,
       "purpose": "Publish the same editable source as presentations, readers and figures.",
       "workflows": "Publish linked editable PowerPoint, vector PDF, interactive HTML and SVG from the same native book.",
-      "evidence": "Six installed production and prepared books exported with selectable PDF text, internal destinations and native attached PowerPoint connectors.",
+      "evidence": "Six installed production and prepared books exported with selectable PDF text, internal destinations and native attached PowerPoint connectors. The cutover presentation also preserves 12 native PowerPoint connectors with both endpoint references and editable labels.",
       "missing": "More complex Office path fidelity and browser print-engine coverage.",
       "dependencies": "K03 composition, native SVG/HTML/Office writers, R/Python companions.",
       "acceptance": "Produce readable, editable matched outputs from varied graphs with explicit limitations and exact original appendices.",
@@ -151,10 +154,11 @@
         "docs/qualification/NATIVE-COMPOSITION.md",
         "docs/qualification/NATIVE-STENCIL-PORTS.md",
         "docs/qualification/MIXED-PAGE-PDF.md",
-        "docs/qualification/MULTISCALE-PUBLICATION.md"
+        "docs/qualification/MULTISCALE-PUBLICATION.md",
+        "docs/qualification/CORE-ENGINEERING.md"
       ],
       "next": "Qualify extended Office route and type fidelity and richer multi-page PDF compositions.",
-      "last_verified_commit": "6967d682aef2bb6702e5e6e6b671b27b81e87ab1"
+      "last_verified_commit": "96134f652eb1c8fd43b9ce6a9e2f5e4e1c9fbe59"
     },
     {
       "id": "K07",
@@ -163,9 +167,9 @@
       "status": "Foundation",
       "complete": false,
       "purpose": "Explore model behavior using explicitly defined execution semantics.",
-      "workflows": "Choose explicit dependency edges to inspect a deterministic prerequisite-first plan and the exact edges that support it.",
-      "evidence": "Installed R and Python produce matching typed plans and withhold them for cyclic prerequisites. The production witness ordered 38 reviewed source modules.",
-      "missing": "A closed data-only execution model, deterministic event traces and scenario controls.",
+      "workflows": "Inspect typed dependency plans or trace explicitly supplied choices and task times through a native BPMN process on a logical clock.",
+      "evidence": "R, Python and the browser reader replayed the same infrastructure cutover for two branches. Parallel arrivals, a timer and explicit choices matched while the native document stayed exact.",
+      "missing": "Broader process semantics, interactive timeline controls and separately identified external execution capabilities.",
       "dependencies": "K05 model semantics and a safe, isolated execution boundary.",
       "acceptance": "Execute a closed, data-only model with reproducible steps, refuse undeclared actions, and preserve the original diagram.",
       "references": [
@@ -173,10 +177,11 @@
         "docs/TECHNICAL-DIAGRAMMING.md",
         "tests/browser_reader52.js",
         "docs/DEPENDENCIES.md",
-        "docs/qualification/NATIVE-REVISION-REVIEW.md"
+        "docs/qualification/NATIVE-REVISION-REVIEW.md",
+        "docs/qualification/CORE-ENGINEERING.md"
       ],
-      "next": "Specify a bounded scenario format for a single declared workflow family before adding a simulator.",
-      "last_verified_commit": "3503d8613ae95d4baed4294ca3a2bd2a1e935904"
+      "next": "Evaluate scenario controls over the existing API and independently review additional process structures.",
+      "last_verified_commit": "96134f652eb1c8fd43b9ce6a9e2f5e4e1c9fbe59"
     },
     {
       "id": "K08",
@@ -232,8 +237,8 @@
       "complete": false,
       "purpose": "Restyle an existing diagram while preserving data and topology.",
       "workflows": "Apply consistent decisions to charts of the same graph, including section and reference roles.",
-      "evidence": "Two installed visual systems generated all three professional books while preserving each source appendix and native relationships.",
-      "missing": "Broader typography and role treatment in independent domain examples.",
+      "evidence": "Two installed visual systems generated all three professional books while preserving each source appendix and native relationships. The bilingual coastal observation uses two typographic hierarchies and spacing profiles with nested groups, caller style exceptions, untouched routing and an exact source appendix.",
+      "missing": "Long labels on fixed frames, additional installed font environments and broader native publication coverage.",
       "dependencies": "ThemeParams, native styles, K03 layout and retained Edit selection.",
       "acceptance": "Preview and apply multiple visual systems to the same graph, preserve scientific data and authored design exceptions, and undo through the usual Studio workflow.",
       "references": [
@@ -243,10 +248,11 @@
         "docs/DESIGN-SYSTEMS.md",
         "examples/design-system.py",
         "examples/design-system.R",
-        "docs/qualification/MULTISCALE-PUBLICATION.md"
+        "docs/qualification/MULTISCALE-PUBLICATION.md",
+        "docs/qualification/CORE-ENGINEERING.md"
       ],
-      "next": "Exercise the same reusable systems across independently composed scientific and technical examples, including readable responsive publications.",
-      "last_verified_commit": "6967d682aef2bb6702e5e6e6b671b27b81e87ab1"
+      "next": "Test the same designs on authored exceptions and constrained frames while preserving explicit label fitting and arrangement.",
+      "last_verified_commit": "96134f652eb1c8fd43b9ce6a9e2f5e4e1c9fbe59"
     },
     {
       "id": "K11",
@@ -270,7 +276,7 @@
         "docs/qualification/PLAN-TO-INTENT.md",
         "docs/qualification/ADAPTIVE-STUDIO.md"
       ],
-      "next": "Qualify bounded correction across distinct error classes and fresh multi-operation tasks while preserving the same native predicates.",
+      "next": "Keep the Studio operator and qualify new native editing operations. Treat local-model-specific improvements as secondary.",
       "last_verified_commit": "a673eb19f7034a8d4980ed9b435d6624e81ccc75"
     }
   ]

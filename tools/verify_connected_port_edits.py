@@ -117,9 +117,11 @@ def verify(output, baseline):
         assert canon(RenamePort(document, 1, "signal", "signals-v2")) == canon(renamed(document))
         expect(port.get_by_text("3 connections", exact=False)).to_be_visible()
         expect(port.get_by_role("button", name="Remove port 1")).to_be_disabled()
+        field = port.get_by_role("textbox", name="id", exact=True)
+        field.scroll_into_view_if_needed()
+        expect(field).to_have_value("signals-v2")
         tab.screenshot(path=output / "attached-rename.png")
 
-        field = port.get_by_role("textbox", name="id", exact=True)
         field.fill("quality")
         inspector.get_by_role("button", name="Apply properties", exact=True).press("Enter")
         expect(tab.locator(".de-status")).to_contain_text("Duplicate port: quality")

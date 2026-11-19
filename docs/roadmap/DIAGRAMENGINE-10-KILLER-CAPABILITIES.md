@@ -22,9 +22,11 @@ This roadmap and its [machine-readable companion](killer-capabilities.json) trac
 
 **Score rubric** · 0 absent, 1–2 foundation or prototype, 3–4 limited working functionality, 5–6 common workflows with limitations, 7 strong with gaps, 8 product-ready in scope, 9 exceptional, 10 independently evidenced best-in-class capability.
 
-**Engineering order** · K01 → K11 → K02 → K03 → K05 → K04 → K06 → K10 → K09 → K08 → K07
+**Engineering order** · K03 → K10 → K06 → K04 → K05 → K09 → K08 → K07 → K01 → K02 → K11
 
 The initial source and evidence audit is anchored at `c97191b623f2df34a399ab084e8ef01fbcd19677`. A row's verification commit identifies the source behind its evidence. Historical evidence is cited where the underlying workflow was previously exercised.
+
+See the [core-engineering audit and demonstrations](../qualification/CORE-ENGINEERING.md) for visual, performance and competitive evidence and the limits of the current checkpoint.
 
 ## K01 · Image → editable diagram
 
@@ -35,7 +37,7 @@ Reconstruct a visual reference as native, editable shapes and connections.
 - **Missing** Qualified photo, sketch, unrestricted shape and complex architecture inference. The installed LLaVA model misread label text and geometry and changed the topology.
 - **Dependencies** Native DiagramEngine validation and layout, Studio project revisions, and a chosen interpreter. Offline raster recognition uses optional Pillow and NumPy. Windows OCR supplies editable labels where available.
 - **Acceptance** Reproduce several unseen images in both modes, preserve confirmed topology, expose unresolved interpretations, and verify native editing, reconstruction, reopening and publication.
-- **Next** Qualify physical whiteboard photographs and sketches with a stronger available interpreter. Investigate automatic corner proposals while retaining explicit confirmation. Extend faithful recognition and redesign checks to more layouts with complex routed connectors.
+- **Next** Exercise native import, geometry and review on unseen references with an external coding agent. Keep existing local interpretation available.
 - **Verified source** `a673eb19f7034a8d4980ed9b435d6624e81ccc75`
 - **Tests and demonstrations** [verify-reference-workspace.cjs](../../studio/verify-reference-workspace.cjs) · [enterprise-ai-platform.py](../../examples/enterprise-ai-platform.py) · [ACCEPTANCE.md](../../studio/ACCEPTANCE.md) · [verify-image-reconstruction.cjs](../../studio/verify-image-reconstruction.cjs) · [IMAGE-AND-OPERATOR.md](../../docs/qualification/IMAGE-AND-OPERATOR.md) · [IMAGE-EVIDENCE-REVIEW.md](../../docs/qualification/IMAGE-EVIDENCE-REVIEW.md) · [RECTIFIED-IMAGE-EVIDENCE.md](../../docs/qualification/RECTIFIED-IMAGE-EVIDENCE.md)
 
@@ -48,7 +50,7 @@ Turn a user brief into reviewable diagram creation and edits.
 - **Missing** Broader intent interpretation, consistently exact group placement, clarification of ambiguous requests, and robust branch-and-style plans.
 - **Dependencies** Native typed identities, scoped Operator preview and optional installed communication and reasoning advice.
 - **Acceptance** Create a diagram and apply several scoped conversational edits, preview the changes, refuse ambiguous edits and undo an accepted plan without altering unrelated records.
-- **Next** Expand supported request intent against independent cases, with particular attention to ambiguity and multiple linked edits.
+- **Next** Improve typed native operations behind supported agent-assisted tasks before expanding multi-edit intent.
 - **Verified source** `a673eb19f7034a8d4980ed9b435d6624e81ccc75`
 - **Tests and demonstrations** [tests.mjs](../../studio/tests.mjs) · [handoff.mjs](../../studio/handoff.mjs) · [HOST.md](../../studio/HOST.md) · [INTELLIGENCE-INTEGRATION.md](../../docs/architecture/INTELLIGENCE-INTEGRATION.md) · [INTELLIGENCE-STUDIO.md](../../docs/qualification/INTELLIGENCE-STUDIO.md) · [PLAN-TO-INTENT.md](../../docs/qualification/PLAN-TO-INTENT.md) ? [ADAPTIVE-STUDIO.md](../../docs/qualification/ADAPTIVE-STUDIO.md)
 
@@ -57,65 +59,65 @@ Turn a user brief into reviewable diagram creation and edits.
 Improve composition while preserving supplied relationships.
 
 - **Workflow** Automatic multi-scale composition with declared-group and graph-aware partitioning, indexed original objects and exact appendices.
-- **Evidence** The installed 255-node architecture book reduced the selected detail from 637 to 47 rendered crossings and raised its smallest fitted label from 4.82 to 16.33 px. All 419 source relationships were preserved.
-- **Missing** Very dense channel separation, more held-out architectures and evidence beyond 255 source nodes.
+- **Evidence** The 255-node, 419-relationship book retained every source relationship. The crowding pass cut unrelated crossings from 242 to 141 and shared-route pairs from 411 to 367. On the densest reviewed page, crossings fell from 82 to 13 and the smallest fitted label grew from 16.33 to 18.24 px.
+- **Missing** Dense shared corridors, page economy on additional held-out graphs, and measured publication quality beyond 255 source nodes.
 - **Dependencies** Native arrangement, ELK/Dagre, route and caption review, Studio history.
 - **Acceptance** Show repeated visual improvement across unrelated dense graphs while retaining topology and existing ports, with cancellation, Undo/Redo and exact native reconstruction.
-- **Next** Improve dense connector ordering and shared channels on the pinned production graph and a separate held-out topology.
-- **Verified source** `6967d682aef2bb6702e5e6e6b671b27b81e87ab1`
-- **Tests and demonstrations** [SLIDE-LAYOUT.md](../../studio/SLIDE-LAYOUT.md) · [QUALITY-LEDGER.md](../../studio/QUALITY-LEDGER.md) · [slide_frames.mjs](../../tests/slide_frames.mjs) · [NATIVE-COMPOSITION.md](../../docs/qualification/NATIVE-COMPOSITION.md) · [MODULE-DEPENDENCY-WITNESS.md](../../docs/qualification/MODULE-DEPENDENCY-WITNESS.md) [Multi-scale qualification](../qualification/MULTISCALE-PUBLICATION.md)
+- **Next** Use the caption and crowding metrics to improve shared corridors and page economy on distinct layouts.
+- **Verified source** `96134f652eb1c8fd43b9ce6a9e2f5e4e1c9fbe59`
+- **Tests and demonstrations** [SLIDE-LAYOUT.md](../../studio/SLIDE-LAYOUT.md) · [QUALITY-LEDGER.md](../../studio/QUALITY-LEDGER.md) · [slide_frames.mjs](../../tests/slide_frames.mjs) · [NATIVE-COMPOSITION.md](../../docs/qualification/NATIVE-COMPOSITION.md) · [MODULE-DEPENDENCY-WITNESS.md](../../docs/qualification/MODULE-DEPENDENCY-WITNESS.md) [Multi-scale qualification](../qualification/MULTISCALE-PUBLICATION.md) · [Core engineering](../qualification/CORE-ENGINEERING.md)
 
 ## K04 · Diagram ↔ code and structured models
 
 Create editable diagrams from structured sources and return supported structured changes.
 
 - **Workflow** Generate R or Python or exchange supported structured interchange, then compare or reconcile saved native revisions.
-- **Evidence** Executable R/Python reconstruction and bounded Mermaid, DOT, draw.io and BPMN interchange are qualified. The reconciled production dependency diagram reconstructed exactly from generated R and Python, preserving 85 native connections and the supplied metadata.
+- **Evidence** Executable R/Python reconstruction and bounded Mermaid, DOT, draw.io and BPMN interchange are qualified. The reconciled production dependency diagram reconstructed exactly from generated R and Python, preserving 85 native connections and the supplied metadata. The attached-port edit preserves exact records through native Save/Open and generated R/Python reconstruction.
 - **Missing** Schema-specific reverse patches into external authoring formats and independent source-specific acceptance.
 - **Dependencies** Native Save/Open and Code, K05 semantics, source adapters and stable identities.
 - **Acceptance** On each declared adapter, round-trip authored examples, preserve identities and values, and refuse ambiguous or unsupported reverse transformations.
 - **Next** Select a literal external schema with stable record identities and verify one reviewable reverse edit.
-- **Verified source** `3503d8613ae95d4baed4294ca3a2bd2a1e935904`
-- **Tests and demonstrations** [TECHNICAL-DIAGRAMMING.md](../../docs/TECHNICAL-DIAGRAMMING.md) · [interchange6.mjs](../../tests/interchange6.mjs) · [precision8.mjs](../../tests/precision8.mjs) · [REVISION-REVIEW.md](../../docs/REVISION-REVIEW.md) · [NATIVE-REVISION-REVIEW.md](../../docs/qualification/NATIVE-REVISION-REVIEW.md)
+- **Verified source** `96134f652eb1c8fd43b9ce6a9e2f5e4e1c9fbe59`
+- **Tests and demonstrations** [TECHNICAL-DIAGRAMMING.md](../../docs/TECHNICAL-DIAGRAMMING.md) · [interchange6.mjs](../../tests/interchange6.mjs) · [precision8.mjs](../../tests/precision8.mjs) · [REVISION-REVIEW.md](../../docs/REVISION-REVIEW.md) · [NATIVE-REVISION-REVIEW.md](../../docs/qualification/NATIVE-REVISION-REVIEW.md) · [Core engineering](../qualification/CORE-ENGINEERING.md)
 
 ## K05 · Semantic diagram intelligence
 
 Explain and validate meaning that the author declares.
 
 - **Workflow** Select declared directed connections and inspect prerequisite, impact, orphan and cross-group evidence.
-- **Evidence** Optional structure review reports exact critical reachability edges with a bounded completeness receipt.
+- **Evidence** Optional structure review reports exact critical reachability edges with a bounded completeness receipt. BPMN scenario tracing identifies explicit branch choices and unsatisfied token arrivals in a declared process.
 - **Missing** Domain-specific interpretation and user-facing structural review over additional declared semantics.
 - **Dependencies** Typed node/edge identities, typed ports and public validation.
 - **Acceptance** Explain invalid supplied relationships and unreachable components for supported models while a generic diagram retains ordinary semantics.
 - **Next** Present the declared dependency evidence on native diagrams and qualify a second professional dependency model.
-- **Verified source** `6967d682aef2bb6702e5e6e6b671b27b81e87ab1`
-- **Tests and demonstrations** [BPMN.md](../../docs/BPMN.md) · [TECHNICAL-DIAGRAMMING.md](../../docs/TECHNICAL-DIAGRAMMING.md) · [test_bpmn.py](../../tests/test_bpmn.py) · [DEPENDENCIES.md](../../docs/DEPENDENCIES.md) · [test_dependencies.py](../../tests/test_dependencies.py) [Multi-scale qualification](../qualification/MULTISCALE-PUBLICATION.md)
+- **Verified source** `96134f652eb1c8fd43b9ce6a9e2f5e4e1c9fbe59`
+- **Tests and demonstrations** [BPMN.md](../../docs/BPMN.md) · [TECHNICAL-DIAGRAMMING.md](../../docs/TECHNICAL-DIAGRAMMING.md) · [test_bpmn.py](../../tests/test_bpmn.py) · [DEPENDENCIES.md](../../docs/DEPENDENCIES.md) · [test_dependencies.py](../../tests/test_dependencies.py) [Multi-scale qualification](../qualification/MULTISCALE-PUBLICATION.md) · [Core engineering](../qualification/CORE-ENGINEERING.md)
 
 ## K06 · Professional publication
 
 Publish the same editable source as presentations, readers and figures.
 
 - **Workflow** Publish linked editable PowerPoint, vector PDF, interactive HTML and SVG from the same native book.
-- **Evidence** Six installed production and prepared books exported with selectable PDF text, internal destinations and native attached PowerPoint connectors.
+- **Evidence** Six installed production and prepared books exported with selectable PDF text, internal destinations and native attached PowerPoint connectors. The cutover presentation also preserves 12 native PowerPoint connectors with both endpoint references and editable labels.
 - **Missing** More complex Office path fidelity and browser print-engine coverage.
 - **Dependencies** K03 composition, native SVG/HTML/Office writers, R/Python companions.
 - **Acceptance** Produce readable, editable matched outputs from varied graphs with explicit limitations and exact original appendices.
 - **Next** Qualify extended Office route and type fidelity and richer multi-page PDF compositions.
-- **Verified source** `6967d682aef2bb6702e5e6e6b671b27b81e87ab1`
-- **Tests and demonstrations** [POWERPOINT.md](../../docs/POWERPOINT.md) · [test_overview_publication.py](../../tests/test_overview_publication.py) · [verify_overview_reader.py](../../tools/verify_overview_reader.py) · [NATIVE-COMPOSITION.md](../../docs/qualification/NATIVE-COMPOSITION.md) · [NATIVE-STENCIL-PORTS.md](../../docs/qualification/NATIVE-STENCIL-PORTS.md) [Mixed PDF](../qualification/MIXED-PAGE-PDF.md) [Multi-scale qualification](../qualification/MULTISCALE-PUBLICATION.md)
+- **Verified source** `96134f652eb1c8fd43b9ce6a9e2f5e4e1c9fbe59`
+- **Tests and demonstrations** [POWERPOINT.md](../../docs/POWERPOINT.md) · [test_overview_publication.py](../../tests/test_overview_publication.py) · [verify_overview_reader.py](../../tools/verify_overview_reader.py) · [NATIVE-COMPOSITION.md](../../docs/qualification/NATIVE-COMPOSITION.md) · [NATIVE-STENCIL-PORTS.md](../../docs/qualification/NATIVE-STENCIL-PORTS.md) [Mixed PDF](../qualification/MIXED-PAGE-PDF.md) [Multi-scale qualification](../qualification/MULTISCALE-PUBLICATION.md) · [Core engineering](../qualification/CORE-ENGINEERING.md)
 
 ## K07 · Interactive and executable diagrams
 
 Explore model behavior using explicitly defined execution semantics.
 
-- **Workflow** Choose explicit dependency edges to inspect a deterministic prerequisite-first plan and the exact edges that support it.
-- **Evidence** Installed R and Python produce matching typed plans and withhold them for cyclic prerequisites. The production witness ordered 38 reviewed source modules.
-- **Missing** A closed data-only execution model, deterministic event traces and scenario controls.
+- **Workflow** Inspect typed dependency plans or trace explicitly supplied choices and task times through a native BPMN process on a logical clock.
+- **Evidence** R, Python and the browser reader replayed the same infrastructure cutover for two branches. Parallel arrivals, a timer and explicit choices matched while the native document stayed exact.
+- **Missing** Broader process semantics, interactive timeline controls and separately identified external execution capabilities.
 - **Dependencies** K05 model semantics and a safe, isolated execution boundary.
 - **Acceptance** Execute a closed, data-only model with reproducible steps, refuse undeclared actions, and preserve the original diagram.
-- **Next** Specify a bounded scenario format for a single declared workflow family before adding a simulator.
-- **Verified source** `3503d8613ae95d4baed4294ca3a2bd2a1e935904`
-- **Tests and demonstrations** [CONTRACT.md](../../docs/CONTRACT.md) · [TECHNICAL-DIAGRAMMING.md](../../docs/TECHNICAL-DIAGRAMMING.md) · [browser_reader52.js](../../tests/browser_reader52.js) · [DEPENDENCIES.md](../../docs/DEPENDENCIES.md) · [NATIVE-REVISION-REVIEW.md](../../docs/qualification/NATIVE-REVISION-REVIEW.md)
+- **Next** Evaluate scenario controls over the existing API and independently review additional process structures.
+- **Verified source** `96134f652eb1c8fd43b9ce6a9e2f5e4e1c9fbe59`
+- **Tests and demonstrations** [CONTRACT.md](../../docs/CONTRACT.md) · [TECHNICAL-DIAGRAMMING.md](../../docs/TECHNICAL-DIAGRAMMING.md) · [browser_reader52.js](../../tests/browser_reader52.js) · [DEPENDENCIES.md](../../docs/DEPENDENCIES.md) · [NATIVE-REVISION-REVIEW.md](../../docs/qualification/NATIVE-REVISION-REVIEW.md) · [Core engineering](../qualification/CORE-ENGINEERING.md)
 
 ## K08 · Continuous source synchronization
 
@@ -148,13 +150,13 @@ Review diagram-aware changes and reconcile compatible edits.
 Restyle an existing diagram while preserving data and topology.
 
 - **Workflow** Apply consistent decisions to charts of the same graph, including section and reference roles.
-- **Evidence** Two installed visual systems generated all three professional books while preserving each source appendix and native relationships.
-- **Missing** Broader typography and role treatment in independent domain examples.
+- **Evidence** Two installed visual systems generated all three professional books while preserving each source appendix and native relationships. The bilingual coastal observation uses two typographic hierarchies and spacing profiles with nested groups, caller style exceptions, untouched routing and an exact source appendix.
+- **Missing** Long labels on fixed frames, additional installed font environments and broader native publication coverage.
 - **Dependencies** ThemeParams, native styles, K03 layout and retained Edit selection.
 - **Acceptance** Preview and apply multiple visual systems to the same graph, preserve scientific data and authored design exceptions, and undo through the usual Studio workflow.
-- **Next** Exercise the same reusable systems across independently composed scientific and technical examples, including readable responsive publications.
-- **Verified source** `6967d682aef2bb6702e5e6e6b671b27b81e87ab1`
-- **Tests and demonstrations** [API.md](../../docs/API.md) · [MANUAL-AUTHORING.md](../../studio/MANUAL-AUTHORING.md) · [README.md](../../studio/README.md) · [DESIGN-SYSTEMS.md](../../docs/DESIGN-SYSTEMS.md) · [design-system.py](../../examples/design-system.py) · [design-system.R](../../examples/design-system.R) [Multi-scale qualification](../qualification/MULTISCALE-PUBLICATION.md)
+- **Next** Test the same designs on authored exceptions and constrained frames while preserving explicit label fitting and arrangement.
+- **Verified source** `96134f652eb1c8fd43b9ce6a9e2f5e4e1c9fbe59`
+- **Tests and demonstrations** [API.md](../../docs/API.md) · [MANUAL-AUTHORING.md](../../studio/MANUAL-AUTHORING.md) · [README.md](../../studio/README.md) · [DESIGN-SYSTEMS.md](../../docs/DESIGN-SYSTEMS.md) · [design-system.py](../../examples/design-system.py) · [design-system.R](../../examples/design-system.R) [Multi-scale qualification](../qualification/MULTISCALE-PUBLICATION.md) · [Core engineering](../qualification/CORE-ENGINEERING.md)
 
 ## K11 · Local AI Studio operator
 
@@ -165,6 +167,6 @@ Let local and frontier models propose scoped native edits through a compact, val
 - **Missing** Reliable multi-action plans across more task types, broader live-model recovery and independent evidence of the owner packages' specific contributions.
 - **Dependencies** The DiagramEngine editor store and native operation contract, an optional trusted model host, and host-managed persistence. Guidance and dependency review are optional owner calls.
 - **Acceptance** A real local model completes representative typed tasks with no unintended edits. Users can inspect, approve, apply, undo, save, reopen and export. Stale and ambiguous requests refuse.
-- **Next** Qualify bounded correction across distinct error classes and fresh multi-operation tasks while preserving the same native predicates.
+- **Next** Keep the Studio operator and qualify new native editing operations. Treat local-model-specific improvements as secondary.
 - **Verified source** `a673eb19f7034a8d4980ed9b435d6624e81ccc75`
 - **Tests and demonstrations** [OPERATOR.md](../../docs/OPERATOR.md) · [verify-operator.cjs](../../studio/verify-operator.cjs) · [verify-studio-operator.cjs](../../studio/verify-studio-operator.cjs) · [IMAGE-AND-OPERATOR.md](../../docs/qualification/IMAGE-AND-OPERATOR.md) · [INTELLIGENCE-INTEGRATION.md](../../docs/architecture/INTELLIGENCE-INTEGRATION.md) · [INTELLIGENCE-STUDIO.md](../../docs/qualification/INTELLIGENCE-STUDIO.md) · [PLAN-TO-INTENT.md](../../docs/qualification/PLAN-TO-INTENT.md) ? [ADAPTIVE-STUDIO.md](../../docs/qualification/ADAPTIVE-STUDIO.md)

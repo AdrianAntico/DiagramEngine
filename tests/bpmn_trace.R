@@ -23,7 +23,8 @@ if (length(args) == 0L) {
             traces[[2]]$status == "completed", traces[[2]]$elapsed_ms == 9500L,
             TraceBpmn(document, task_times = timings)$status == "decision_required")
   native <- file.path(args[[2]], "cutover-r.diagram.json")
-  jsonlite::write_json(traces, file.path(args[[2]], "scenarios-r.json"), auto_unbox = TRUE)
+  jsonlite::write_json(traces, file.path(args[[2]], "scenarios-r.json"),
+                       auto_unbox = TRUE, null = "null", digits = NA)
 }
 Save(document, native)
 stopifnot(identical(Open(native), document))
