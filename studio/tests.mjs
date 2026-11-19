@@ -127,6 +127,23 @@ test("Source review admits a source removal while refusing to keep an absent fie
   assert.equal(resolved.changes[0].change, "removed");
 });
 
+test("Source review retains the authored connection as a unit when endpoint edits compete", () => {
+  const initial = project();
+  const canvas = structuredClone(initial.base);
+  canvas.edges[0].source = canvas.nodes[2].id;
+  canvas.edges[0].label = "Reviewed caption";
+  const local = updateVisual(initial, canvas);
+  const incoming = structuredClone(initial.base);
+  incoming.edges[0].target = incoming.nodes[3].id;
+  const review = reviewBuild(local, incoming);
+  assert.equal(review.conflict.keepCanvas, false);
+  assert.ok(review.conflict.operation.paths.some(path => path.join(".") === "source"));
+  assert.ok(review.conflict.operation.paths.some(path => path.join(".") === "target"));
+  const {decisions} = chooseBuildConflict(review.conflict, "source", [], null);
+  assert.deepEqual(reviewBuild(local, incoming, decisions).diagram.edges[0],
+    {...incoming.edges[0], label: "Reviewed caption"});
+});
+
 test("Rebuild reconciles compatible canvas views and requires a choice for competing views", () => {
   const value = project();
   const edited = structuredClone(value.base);

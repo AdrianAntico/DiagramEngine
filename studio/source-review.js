@@ -12,11 +12,6 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
     return [kind + identity, field].filter(Boolean).join(" / ");
   }
 
-  function showValue(value) {
-    const text = nativeJSON(value);
-    return text && text.length > 4000 ? text.slice(0, 4000) + "\n… value preview shortened" : text ?? "Absent";
-  }
-
   function frame(operation) {
     const kind = operation?.kind;
     for (const view of views) {
@@ -27,7 +22,7 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
       const nodes = found && kind === "nodes" ? [operation.id] : [];
       const edges = found && kind === "edges" ? [operation.id] : [];
       reader.Select(nodes, edges);
-      reader.Fit(found ? nodes : null, edges).catch(() => {});
+      reader.Fit(found ? nodes : null, edges, found).catch(() => {});
     }
   }
 
@@ -47,9 +42,8 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
       view.diagramEngine?.Destroy();
       return;
     }
-    const serialized = nativeJSON(diagram);
-    if (view.diagramEngine) view.diagramEngine.Open(serialized);
-    else DiagramEngineRuntime.mount(view, serialized, {mode: "reader"});
+    if (view.diagramEngine) view.diagramEngine.Open(diagram);
+    else DiagramEngineRuntime.mount(view, diagram, {mode: "reader"});
   }
 
   function updateActions() {
@@ -65,18 +59,19 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
     const {current, next, conflict, changes, changeCount} = draft;
     const canPreview = !!current && !!next;
     byId("views").hidden = !canPreview;
+    byId("fit").hidden = !canPreview;
     byId("note").textContent = (conflict
       ? "Review the competing values. Your current project stays intact until you apply a build."
       : "Inspect the proposed diagram. Applying keeps compatible canvas edits and replaces the source build in one undoable edit.") +
-      (canPreview ? "" : " Visual previews are limited to 350 nodes and 700 connections per diagram.");
+      (canPreview ? "" : " Larger diagrams use the change list without two live previews.");
     byId("conflict").hidden = !conflict;
     byId("next-heading").textContent = conflict ? "New source as built" : "Proposed result";
     if (conflict) {
       const op = conflict.operation;
-      byId("field").textContent = describe(op) + " — " + conflict.message;
-      byId("before").textContent = showValue(op.before);
-      byId("visual-value").textContent = showValue(op.after);
-      byId("incoming").textContent = conflict.present ? showValue(conflict.incoming) : "Absent in new source";
+      byId("field").textContent = conflict.type === "viewport" ? "Canvas view" : describe(op);
+      byId("before").textContent = op.before;
+      byId("visual-value").textContent = op.after;
+      byId("incoming").textContent = conflict.present ? conflict.incoming : "Absent in new source";
     }
     byId("list").hidden = !!conflict;
     byId("count").textContent = changes === null ? "The source changed the diagram identity" :
@@ -87,7 +82,7 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
       const label = document.createElement("strong");
       label.textContent = describe(change) + " · " + change.change;
       const values = document.createElement("span");
-      values.textContent = showValue(change.before) + " → " + showValue(change.after);
+      values.textContent = change.before + " → " + change.after;
       item.append(label, values);
       if (canPreview && ["nodes", "edges"].includes(change.kind)) {
         const focus = document.createElement("button");
@@ -133,6 +128,7 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
   }
 
   for (const button of actions) button.onclick = () => choose(button.dataset.buildChoice);
+  byId("fit").onclick = () => frame();
   dialog.addEventListener("cancel", event => { event.preventDefault(); void choose("cancel"); });
   dialog.addEventListener("close", () => {
     for (const view of views) view.diagramEngine?.Destroy();

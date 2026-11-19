@@ -90,7 +90,10 @@ if (!evidence || !["python", "r"].includes(language))
     assert.deepEqual(await read(), baseline);
     await page.waitForFunction(() => [...document.querySelectorAll("#source-review-views .react-flow")].length === 2);
     await capture("conflict.png");
-    await review.getByRole("button", {name: "Keep this canvas change"}).press("Enter");
+    const preferSource = language === "r";
+    const choice = preferSource ? "Use new source for this change" : "Keep this canvas change";
+    await review.getByRole("button", {name: choice}).press("Enter");
+    await review.getByRole("button", {name: "Fit both previews"}).press("Enter");
     await review.getByRole("button", {name: "Locate Node \"1\" / label", exact: true}).press("Enter");
     assert.deepEqual(await page.$eval("#source-review-next", root => root.diagramEngine.Inspect().selection.nodes), ["1"]);
     assert.deepEqual(await read(), baseline);
@@ -100,7 +103,7 @@ if (!evidence || !["python", "r"].includes(language))
     await page.waitForFunction(() => document.querySelector("#status").textContent.startsWith("Build applied"));
     const applied = await read();
     assert.deepEqual(applied, {...baseline, nodes:baseline.nodes.map(node => node.id === "1"
-      ? {...node, label:"Verify signed checksum"} : node)});
+      ? {...node, label:"Verify signed checksum"} : node.id === 1 && preferSource ? {...node, label:"Promote pinned tag"} : node)});
     assert.ok(Object.is(applied.nodes[0].metadata.within, -0));
     assert.strictEqual(applied.nodes[0].metadata.precision, 1.0000000000000002);
     assert.ok(await page.$eval("#diagram", root => root.diagramEngine.flow === window.activeFlow));
@@ -138,7 +141,7 @@ if (!evidence || !["python", "r"].includes(language))
     await review.getByRole("button", {name: "Cancel review"}).press("Enter");
     assert.deepEqual(errors, []);
     assert.ok(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows().every(w => !w.isVisible())));
-    const receipt = {typed: [1, "1"], exactNativeValues: true, buildLanguage: language,
+    const receipt = {typed: [1, "1"], exactNativeValues: true, buildLanguage: language, choice,
       compatibleEditsRetained: true, undoRedoSaveOpen: true, staleReviewRefused: true, hiddenWindow: true};
     await writeFile(join(folder, "receipt.json"), JSON.stringify(receipt, null, 2) + "\n");
     console.log(JSON.stringify({folder, ...receipt}));

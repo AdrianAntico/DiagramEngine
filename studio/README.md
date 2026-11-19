@@ -26,7 +26,7 @@ In **Code** or **Split**, choose **Review build** to compare the current canvas 
 
 If a build finds competing edits, Studio shows the previous source, current canvas, and newly built values. Keep the canvas value where supported, or accept the new source for the conflicting edit. Compatible edits carry through. Connector endpoint and direction changes, group-relative geometry, record removal, and record order use the source resolution when the competing canvas change cannot be replayed safely.
 
-Choose **Apply build as one edit** to accept the proposal. Undo and Redo use the project history. Cancel leaves the canvas intact. Start a fresh review if the project changes before Apply. The side-by-side preview supports up to 350 nodes and 700 connections per diagram.
+Choose **Apply build as one edit** to accept the proposal. Undo and Redo use the project history. Cancel leaves the canvas intact. Start a fresh review if the project changes before Apply. The side-by-side preview supports up to 350 nodes, 700 connections and 4 MiB of native JSON per diagram.
 
 PowerPoint editable objects and fidelity are documented in the [PowerPoint guide](../docs/POWERPOINT.md). For native diagram documents with multiple pages, use the [DiagramEngine library APIs](../docs/API.md) and the document editor. Studio's project shell opens one diagram at a time.
 
