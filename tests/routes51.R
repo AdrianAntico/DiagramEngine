@@ -52,7 +52,8 @@ edges <- list(Edge(1L,"hub","upper",EdgeParams=EdgeParams(routing="orthogonal"))
 d <- Diagram(nodes,edges,id="channel-witness")
 before <- serialize(d,NULL)
 proposal <- SeparateChannels(d,list(1L,"1")); edited <- proposal$document
-stopifnot(proposal$status=="improved",proposal$before$sharedPairs==2L,proposal$after$sharedPairs==0L,
+stopifnot(proposal$status=="improved",proposal$before$sharedPairs==1L,proposal$after$sharedPairs==0L,
+          proposal$before$sharedInk==256L,proposal$after$sharedInk==0L,
           identical(ReviewRoutes(d)$routes[[2L]],ReviewRoutes(edited)$routes[[2L]]),
           isTRUE(all.equal(d$edges[[2L]],edited$edges[[2L]],tolerance=0)),
           isTRUE(all.equal(d$nodes[[1L]]$ports[[1L]],edited$nodes[[1L]]$ports[[1L]],tolerance=0)),

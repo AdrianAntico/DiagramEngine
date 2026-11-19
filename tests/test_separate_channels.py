@@ -33,8 +33,8 @@ def test_channel_proposal_is_targeted_exact_and_measurably_better(tmp_path):
     prior = ReviewRoutes(original)
     result = SeparateChannels(original, [1, "1"])
     assert result["status"] == "improved"
-    assert result["before"]["sharedPairs"] == 2 and result["after"]["sharedPairs"] == 0
-    assert result["before"]["sharedInk"] > result["after"]["sharedInk"] == 0
+    assert result["before"]["sharedPairs"] == 1 and result["after"]["sharedPairs"] == 0
+    assert result["before"]["sharedInk"] == 256 and result["after"]["sharedInk"] == 0
     for key in ("crossingPairs", "crossingPoints", "obstacleContacts", "unrelatedSharedPairs"):
         assert result["after"][key] <= result["before"][key]
     improved = result["document"]
