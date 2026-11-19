@@ -15,7 +15,7 @@ import {schema,validate} from "../js/model.js";
 const directory = dirname(fileURLToPath(import.meta.url));
 let window, file, current, subscription, timer, ready = false, changed = false, closing = false;
 let serial = Promise.resolve();
-let pendingReconstruction = false, pendingOperator = false, stagedReconstruction;
+let pendingReconstruction = false, pendingOperator = false, stagedReconstruction, stagedFrame;
 function enqueue(action) {
   const next = serial.then(action);
   serial = next.catch(() => {});
@@ -401,7 +401,25 @@ app.whenReady().then(async () => {
   }, false);
   request("operatorCheckIntent", operatorCheckIntent, false);
   request("operatorSelectStrategy", operatorSelectStrategy, false);
-  request("reconstructionPreview", async (expected, referenceId, provider, model) => {
+  request("reconstructionFrame", async (expected, referenceId) => {
+    if (expected !== current.token) throw Error("The project changed before checking the frame.");
+    if (pendingReconstruction || pendingOperator) throw Error("A local interpretation is already running.");
+    const snapshot = current.value;
+    const reference = snapshot.references.find(ref => ref.id === referenceId && ref.type.startsWith("image/"));
+    if (!reference) throw Error("Select a PNG, JPEG or WebP reference in Compare.");
+    pendingReconstruction = true;
+    stagedFrame = undefined;
+    try {
+      const report = await reconstructionPreview({provider:"frame",reference});
+      if (current.value !== snapshot || current.token !== expected)
+        throw Error("The project changed while checking the frame.");
+      if (report.status !== "proposed") return {report};
+      const id = randomUUID();
+      stagedFrame = {id,expected,snapshot,referenceId,report};
+      return {id,report};
+    } finally { pendingReconstruction = false; }
+  }, false);
+  request("reconstructionPreview", async (expected, referenceId, provider, model, confirmed) => {
     if (expected !== current.token) throw Error("The project changed before reconstruction.");
     if (pendingReconstruction || pendingOperator) throw Error("A local interpretation is already running.");
     if (!["raster", "ollama", "proposal"].includes(provider) ||
@@ -410,6 +428,14 @@ app.whenReady().then(async () => {
     const snapshot = current.value;
     const reference = snapshot.references.find(ref => ref.id === referenceId && ref.type.startsWith("image/"));
     if (!reference) throw Error("Select a PNG, JPEG or WebP reference in Compare.");
+    const frame = confirmed ? stagedFrame : undefined;
+    if (confirmed && (provider !== "raster" || !frame || frame.id !== confirmed.id || frame.referenceId !== referenceId ||
+        frame.expected !== expected || frame.snapshot !== snapshot))
+      throw Error("The proposed frame is stale. Check the selected image again.");
+    const frameSize = confirmed?.size;
+    if (frame && (!Array.isArray(frameSize) || frameSize.length !== 2 ||
+        frameSize.some(n=>!Number.isSafeInteger(n)||n<40||n>4000) || frameSize[0]*frameSize[1]>4_000_000))
+      throw Error("Use 40 to 4,000 pixels per side and at most four million pixels in total.");
     pendingReconstruction = true;
     stagedReconstruction = undefined;
     try {
@@ -421,7 +447,8 @@ app.whenReady().then(async () => {
         proposal = choice.filePaths[0];
       }
       if (current.value !== snapshot || current.token !== expected) throw Error("The project changed before reconstruction.");
-      const result = await reconstructionPreview({provider, reference, proposal, model: provider === "ollama" ? model : null});
+      const result = await reconstructionPreview({provider, reference, proposal, model: provider === "ollama" ? model : null,
+        frame:frame?.report,frameSize});
       if (current.value !== snapshot || current.token !== expected)
         throw Error("The project changed while reconstructing. Generate a fresh preview.");
       const variants = {};

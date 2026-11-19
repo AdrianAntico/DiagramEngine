@@ -97,6 +97,16 @@
     <div class="pane-header"><h2 id="reference-heading">Reference</h2><button id="add-reference">Add files</button></div>
     <div class="reference-controls"><label>File <select id="reference-list"></select></label><button id="remove-reference">Remove file</button></div>
     <div id="reference-preview"><p>Import an image or a source document to compare it with the editable diagram.</p></div>
+    <details id="reconstruction-frame-tools" class="context-label">
+      <summary>Correct a skewed board</summary>
+      <button id="suggest-board-frame" type="button" disabled>Suggest board corners</button>
+      <p id="board-frame-status" role="status"></p>
+      <div id="board-frame-confirmation" class="reference-controls" hidden>
+        <label>Working width <input id="board-frame-width" type="number" min="40" step="1"></label>
+        <label>Working height <input id="board-frame-height" type="number" min="40" step="1"></label>
+        <button id="confirm-board-frame" type="button">Confirm frame and preview</button>
+      </div>
+    </details>
     <label class="context-label" for="reference-context">Context for your coding agent</label>
     <textarea id="reference-context" aria-describedby="reference-next" rows="4" maxlength="100000" placeholder="What should the reconstruction preserve? What remains uncertain?"></textarea>
     <p id="reference-next" class="context-label">Add a reference or describe the diagram. Then prepare a folder for your coding agent.</p>

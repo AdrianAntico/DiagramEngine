@@ -55,7 +55,7 @@ document.querySelector(".skip-workspace").addEventListener("click", event => {
 let applying = false, importingDiagram = false, file = null, token = null;
 let lastSource = "", lastLanguage = "python", lastContext = "";
 let sourceEnding = "\n", activeDiagram, activeRevision;
-let reconstructionDraft, reconstructionBusy = false;
+let reconstructionDraft, boardFrame, reconstructionBusy = false;
 let pending = Promise.resolve(), recentRequest = 0;
 const status = text => {
   byId("workspace-alert").textContent = "";
@@ -153,7 +153,10 @@ async function receive(state) {
       language.value = lastLanguage = p.language;
     }
     const contextDraft = sameWorkspace && context.value !== lastContext ? context.value : p.context;
-    if (!sameWorkspace && reconstructionDraft) discardReconstruction(false);
+    if (!sameWorkspace) {
+      if (reconstructionDraft) discardReconstruction(false);
+      clearBoardFrame();
+    }
     if (file !== state.file || incoming.id !== activeDiagram) byId("handoff-result").hidden = true;
     activeDiagram = incoming.id;
     activeRevision = p.revision;
@@ -312,7 +315,8 @@ function showReference() {
     content.alt = ref.name;
     content.src = "data:" + ref.type + ";base64," + ref.content;
   }
-  preview.replaceChildren(content);
+  const frame = boardFrame?.referenceId === ref?.id ? boardFrame?.report : undefined;
+  preview.replaceChildren(frame ? overlayBoardFrame(content,frame) : content);
   byId("remove-reference").disabled = !ref;
   updateReconstructionControls();
 }
@@ -326,6 +330,7 @@ function setReferences(items, description) {
   updateHandoffAvailability();
 }
 referenceList.onchange = () => {
+  clearBoardFrame();
   if (reconstructionDraft) discardReconstruction();
   showReference();
 };
@@ -660,10 +665,45 @@ const providerHelp = {
   ollama: "Sends the selected image to Ollama on this computer. Choose an installed vision model.",
   proposal: "Open a structured JSON proposal from another interpreter. Studio validates the proposal locally.",
 };
+function overlayBoardFrame(image,report) {
+  const wrapper = document.createElement("div"), canvas = document.createElement("canvas");
+  wrapper.className = "reference-frame";
+  const {width,height} = report.reference;
+  const scale = Math.min(1,1100/Math.max(width,height));
+  canvas.width = Math.max(1,Math.round(width*scale));
+  canvas.height = Math.max(1,Math.round(height*scale));
+  canvas.setAttribute("role","img");
+  canvas.setAttribute("aria-label","Suggested four-corner board outline");
+  const drawing = canvas.getContext("2d");
+  drawing.scale(canvas.width/width,canvas.height/height);
+  drawing.beginPath();
+  for (const [index,[x,y]] of report.candidate.corners.entries()) {
+    if (index === 0) drawing.moveTo(x,y);
+    else drawing.lineTo(x,y);
+  }
+  drawing.closePath();
+  drawing.lineWidth = 6/scale;
+  drawing.strokeStyle = "#10242e";
+  drawing.stroke();
+  drawing.lineWidth = 3/scale;
+  drawing.strokeStyle = "#43f5dc";
+  drawing.stroke();
+  wrapper.append(image,canvas);
+  return wrapper;
+}
+function clearBoardFrame() {
+  boardFrame = undefined;
+  byId("board-frame-confirmation").hidden = true;
+  byId("board-frame-status").textContent = "";
+}
 function updateReconstructionControls() {
   const compatible = references.some(ref => ref.id === referenceList.value && ref.type.startsWith("image/"));
   byId("generate-reconstruction").disabled = reconstructionBusy || !compatible ||
     (reconstructionProvider.value === "ollama" && !reconstructionModel.value);
+  const raster = reconstructionProvider.value === "raster";
+  byId("reconstruction-frame-tools").hidden = !raster;
+  byId("suggest-board-frame").disabled = reconstructionBusy || !compatible || !raster;
+  byId("confirm-board-frame").disabled = reconstructionBusy || !boardFrame || !raster;
 }
 function discardReconstruction(refresh = true) {
   reconstructionDraft = undefined;
@@ -687,18 +727,23 @@ async function showReconstructionPreview() {
   byId("reconstruction-preview-title").textContent = reconstructionMode.selectedOptions[0].textContent + " preview";
   const preview = DiagramEngineRuntime.mount(previewDiagram, raw, {mode: "reader"});
   if (review.open) showReconstructionNotes(preview.Save(), preview);
-  // The hidden author canvas and new reader use different measured viewports.
-  // Let the reader observe its own dimensions before asking the native Fit.
-  await new Promise(resolve => requestAnimationFrame(resolve));
-  if (previewDiagram.diagramEngine !== preview) return;
-  const fitted = await preview.Fit();
-  if (!fitted) {
-    await new Promise(resolve => requestAnimationFrame(resolve));
-    if (previewDiagram.diagramEngine === preview) await preview.Fit();
+  // A newly mounted reader can render before its own camera is initialized.
+  // Fit through that camera after its surface has a measured viewport.
+  let fitted = false;
+  for (let frame = 0; frame < 12 && !fitted; frame++) {
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    if (previewDiagram.diagramEngine !== preview) return;
+    const surface = previewDiagram.querySelector(".react-flow");
+    if (preview.flow?.viewportInitialized && surface?.clientWidth && surface.clientHeight)
+      fitted = await preview.Fit();
   }
-  if (previewDiagram.diagramEngine === preview) status("Preview ready. Review both versions or apply the one you want.");
+  if (previewDiagram.diagramEngine === preview)
+    status(fitted ? "Preview ready. Review both versions or apply the one you want." :
+      "Preview ready. Use Fit if the whole diagram is outside the view.");
 }
 reconstructionProvider.onchange = () => {
+  clearBoardFrame();
+  showReference();
   byId("reconstruction-models").hidden = reconstructionProvider.value !== "ollama";
   byId("reconstruction-provider-help").textContent = providerHelp[reconstructionProvider.value];
   updateReconstructionControls();
@@ -719,7 +764,33 @@ byId("reconstruction-list-models").onclick = async () => {
   } catch (error) { diagnostic(error); }
   finally { button.disabled = false; updateReconstructionControls(); }
 };
-byId("generate-reconstruction").onclick = async () => {
+byId("suggest-board-frame").onclick = async () => {
+  if (reconstructionBusy) return;
+  const referenceId = referenceList.value;
+  reconstructionBusy = true;
+  clearBoardFrame();
+  showReference();
+  try {
+    await flushSource();
+    await flushVisual();
+    await flushContext();
+    byId("board-frame-status").textContent = "Checking the selected image for a board outline?";
+    const {id,report} = await window.studio.reconstructionFrame(token,referenceId);
+    if (referenceList.value !== referenceId || reconstructionProvider.value !== "raster") return;
+    if (id) {
+      boardFrame = {id,referenceId,report};
+      byId("board-frame-width").value = report.candidate.width;
+      byId("board-frame-height").value = report.candidate.height;
+      byId("board-frame-confirmation").hidden = false;
+      byId("board-frame-status").textContent = "Review the outline on the source image and confirm the working dimensions.";
+      showReference();
+    } else byId("board-frame-status").textContent =
+      "No board frame was proposed. " + report.reason.replaceAll("_"," ") + ".";
+  } catch (error) {
+    byId("board-frame-status").textContent = operatorMessage(error);
+  } finally { reconstructionBusy = false; updateReconstructionControls(); }
+};
+async function generateReconstruction(confirmed = null) {
   if (reconstructionBusy) return;
   const referenceId = referenceList.value, provider = reconstructionProvider.value, model = reconstructionModel.value;
   reconstructionBusy = true;
@@ -730,7 +801,7 @@ byId("generate-reconstruction").onclick = async () => {
     await flushContext();
     discardReconstruction();
     status("Interpreting the selected reference…");
-    const result = await window.studio.reconstructionPreview(token, referenceId, provider, model);
+    const result = await window.studio.reconstructionPreview(token, referenceId, provider, model,confirmed);
     if (!result) { status("Reconstruction canceled."); return; }
     if (referenceList.value !== referenceId) throw Error("The selected reference changed. Generate a fresh preview.");
     reconstructionDraft = result;
@@ -738,6 +809,12 @@ byId("generate-reconstruction").onclick = async () => {
     await showReconstructionPreview();
   } catch (error) { diagnostic(error); }
   finally { reconstructionBusy = false; updateReconstructionControls(); }
+}
+byId("generate-reconstruction").onclick = () => generateReconstruction();
+byId("confirm-board-frame").onclick = () => {
+  if (!boardFrame) return;
+  const size = [byId("board-frame-width").valueAsNumber,byId("board-frame-height").valueAsNumber];
+  generateReconstruction({id:boardFrame.id,size});
 };
 byId("discard-reconstruction").onclick = () => { discardReconstruction(); status("Preview discarded."); };
 byId("apply-reconstruction").onclick = async () => {

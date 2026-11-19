@@ -129,6 +129,13 @@ class ImageRectification(unittest.TestCase):
         self.assertEqual(headless, {(1, 3)})
         for mode in ("faithful", "redesign"):
             diagram = report[mode]["diagram"]
+            provenance = diagram["metadata"]["reconstruction"]
+            self.assertEqual(provenance["reference"], frame["reference"])
+            self.assertEqual(provenance["rectification"], observations)
+            self.assertEqual(provenance["suggested_size"], {"width": 652, "height": 303})
+            namespace = {}
+            exec(report[mode]["source"], namespace)
+            self.assertEqual(namespace["diagram"], diagram)
             self.assertEqual(len(diagram["nodes"]), 4)
             self.assertEqual({(identities[edge["source"]], identities[edge["target"]])
                               for edge in diagram["edges"]}, {(0, 1), (1, 2)})

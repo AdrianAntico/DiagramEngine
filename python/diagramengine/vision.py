@@ -132,13 +132,21 @@ def _interpret(path, provider, model):
     return interpret_image(path)
 
 
-def _preview(proposal, node):
-    faithful = reconstruct(proposal, "faithful")
-    result = {"faithful": {"diagram": faithful, "source": Code(faithful)}}
+def _preview(proposal, node, *, observations=None, frame=None):
+    def variant(mode):
+        diagram = reconstruct(proposal, mode, node=node)
+        if observations is not None:
+            reconstruction = diagram["metadata"]["reconstruction"]
+            reconstruction["reference"] = observations["reference"]
+            reconstruction["rectification"] = observations["rectification"]
+            if frame is not None:
+                reconstruction["suggested_size"] = {axis: frame["candidate"][axis] for axis in ("width", "height")}
+        return {"diagram": diagram, "source": Code(diagram)}
+
+    result = {"faithful": variant("faithful")}
     # Keep the faithful result reviewable on hosts without a working layout runtime.
     try:
-        redesign = reconstruct(proposal, "redesign", node=node)
-        result["redesign"] = {"diagram": redesign, "source": Code(redesign)}
+        result["redesign"] = variant("redesign")
     except (ValueError, OSError, RuntimeError) as error:
         result["redesign_error"] = str(error)[:1000]
     return result
@@ -219,7 +227,7 @@ def main():
                 elif rectification is not None:
                     from .raster_reconstruction import observe_image
                     observations, proposal = observe_image(image_bytes or _image(args.input), rectification=rectification)
-                    result = _preview(proposal, args.node)
+                    result = _preview(proposal, args.node, observations=observations, frame=frame_report)
                     result["observations"] = observations
                 else:
                     result = _preview(_interpret(args.input, args.provider, args.model), args.node)

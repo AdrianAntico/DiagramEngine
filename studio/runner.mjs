@@ -94,7 +94,7 @@ export const operatorProposal = payload => operatorTool("diagramengine.operator_
 export const operatorCheckIntent = payload => operatorTool("diagramengine.operator_intent", payload);
 export const operatorSelectStrategy = payload => operatorTool("diagramengine.operator_intent", payload, ["--select-strategy"]);
 
-export async function reconstructionPreview({provider, reference, proposal, model}) {
+export async function reconstructionPreview({provider, reference, proposal, model, frame, frameSize}) {
   const work = await mkdtemp(join(tmpdir(), "diagramengine-reconstruct-"));
   try {
     const input = join(work, "input" + (proposal ? ".json" : "." + reference.name.split(".").at(-1).toLowerCase()));
@@ -104,9 +104,14 @@ export async function reconstructionPreview({provider, reference, proposal, mode
       : Buffer.from(reference.content, "base64");
     await writeFile(input, bytes, {flag: "wx"});
     const runningElectron = Boolean(process.versions.electron);
-    const args = ["preview", input, output, "--provider", provider];
+    const args = provider === "frame" ? ["frame",input,output] : ["preview", input, output, "--provider", provider];
     if (model) args.push("--model=" + model);
-    if (runningElectron) args.push("--node", process.execPath);
+    if (runningElectron && provider !== "frame") args.push("--node", process.execPath);
+    if (frame) {
+      const report = join(work,"board-frame.json");
+      await writeFile(report,stringifyData(frame),{flag:"wx"});
+      args.push("--confirm-frame",report,"--frame-size",...frameSize.map(String));
+    }
     await runDiagramTool("diagramengine.vision", args, {timeout: 130000, cwd: work,
       ...(runningElectron && {env: {...process.env, ELECTRON_RUN_AS_NODE: "1"}})});
     const result = await readBoundedFile(output, 8 * 1024 * 1024, "Reconstruction preview");

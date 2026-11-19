@@ -104,6 +104,10 @@ main[data-mode=reference] #code-pane { display:none; }
 #reference-preview { display:grid; place-items:center; margin:0 14px 12px; min-height:140px; background:var(--work-bg); border:1px solid var(--border); border-radius:8px; overflow:auto; }
 #reference-preview p,#reference-preview pre { padding:12px; white-space:pre-wrap; overflow-wrap:anywhere; margin:0; max-width:100%; }
 #reference-preview img { display:block; width:100%; max-height:55vh; object-fit:contain; }
+.reference-frame { width:100%; position:relative; }
+.reference-frame img { image-orientation:none; }
+.reference-frame canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; pointer-events:none; }
+#board-frame-confirmation input { width:6em; }
 .context-label { display:block; margin:12px 14px 5px; font-size:13px; font-weight:600; }
 #reference-context { margin:0 14px 12px; width:calc(100% - 28px); resize:vertical; padding:8px; border:1px solid var(--border); border-radius:6px; color:var(--ink); background:var(--panel); font:inherit; }
 #source { display:flex; padding:0; overflow:hidden; color:var(--ink); border-color:var(--border); }

@@ -58,6 +58,14 @@ if (!reference) throw Error("Use node studio/verify-image-reconstruction.cjs POR
           return box.width > 0 && box.height > 0 && box.x >= frame.x && box.y >= frame.y &&
             box.right <= frame.right && box.bottom <= frame.bottom;
         });
+      }).catch(async error => {
+        const layout = await page.evaluate(() => {
+          const root = document.querySelector("#reconstruction-preview-diagram .react-flow");
+          return {frame:root?.getBoundingClientRect().toJSON(),nodes:[...root?.querySelectorAll(".react-flow__node")??[]]
+            .map(node=>node.getBoundingClientRect().toJSON()),status:document.querySelector("#status").textContent};
+        });
+        await writeFile(join(folder,name+"-failed-geometry.json"),JSON.stringify(layout,null,2));
+        throw error;
       });
       const encoded = await app.evaluate(async ({BrowserWindow}) => {
       const window = BrowserWindow.getAllWindows()[0];

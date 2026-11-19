@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld("studio", {
   handoff: invoke("handoff"), adopt: invoke("adopt"),
   reconstructionModels: invoke("reconstructionModels"), reconstructionPreview: invoke("reconstructionPreview"),
   applyReconstruction: invoke("applyReconstruction"),
+  reconstructionFrame: invoke("reconstructionFrame"),
   parseOperatorActions: invoke("parseOperatorActions"),
   operatorPropose: invoke("operatorPropose"),
   operatorCheckIntent: invoke("operatorCheckIntent"),

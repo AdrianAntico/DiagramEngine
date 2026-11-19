@@ -29,6 +29,8 @@ The raster route was checked on newly generated digital references with known la
 
 ## Rectify a skewed board
 
+In Studio's **Compare** view, use **Correct a skewed board ? Suggest board corners** on the selected raster. Review the outline over the original image and enter known working dimensions when available. **Confirm frame and preview** renders editable variants. **Apply preview** adopts a reviewed variant. The source image stays with the project. The native diagram and its generated Python preserve the source hash and actual working geometry.
+
 Ask the local reader to suggest a frame for a light, roughly upright,
 fully visible board on a contrasting background.
 
