@@ -3,6 +3,8 @@ import json
 import math
 from pathlib import Path
 from runpy import run_path
+from xml.etree import ElementTree
+from zipfile import ZipFile
 
 import pytest
 
@@ -320,7 +322,7 @@ def test_publication_fits_typed_card_bodies_and_retains_original_geometry():
         assert book["pages"][-1] == baseline
 
 
-def test_publication_widens_the_wrapped_projection_and_preserves_typed_routes():
+def test_publication_widens_the_wrapped_projection_and_preserves_typed_routes(tmp_path):
     fields = [
         "observationIdentifier", "observationRevision", "sourceCalibrationIdentifier",
         "externalCalibrationRecord", "measurementBounds", "measurementUncertaintyMethod",
@@ -351,8 +353,8 @@ def test_publication_widens_the_wrapped_projection_and_preserves_typed_routes():
     book = de.ComposePublication(source, de.PublicationParams(width=1320, height=980, minimum_label=22))
     index = book["pages"][0]["metadata"]["publicationIndex"]
     home = next(item["page"] for item in index["nodes"] if item["id"] == 1)
-    projected = next(node for page in book["pages"] if page["id"] == home
-                     for node in page["nodes"] if node["id"] == 1)
+    page = next(page for page in book["pages"] if page["id"] == home)
+    projected = next(node for node in page["nodes"] if node["id"] == 1)
     assert projected["NodeParams"]["width"] > record["NodeParams"]["width"]
     assert projected["NodeContentParams"] == record["NodeContentParams"]
     assert json.dumps(book["pages"][-1], ensure_ascii=False) == before
@@ -360,3 +362,16 @@ def test_publication_widens_the_wrapped_projection_and_preserves_typed_routes():
     [derived] = [e for page in book["pages"][:-1] for e in page["edges"] if e["id"] == 1]
     assert (derived["source"], derived["target"]) == (1, "1")
     assert (derived["EdgeParams"]["source_port"], derived["EdgeParams"]["target_port"]) == ("report", "record")
+
+    path = tmp_path / "derived.pptx"
+    de.Export(page, path)
+    ns = {"p": "http://schemas.openxmlformats.org/presentationml/2006/main",
+          "a": "http://schemas.openxmlformats.org/drawingml/2006/main"}
+    with ZipFile(path) as archive:
+        drawing = ElementTree.fromstring(archive.read("ppt/slides/slide1.xml"))
+        names = {item.get("name"): item.get("id") for item in drawing.findall(".//p:cNvPr", ns)}
+        assert "DE details n:1" in names
+        connection = drawing.find(".//p:cNvCxnSpPr", ns)
+        assert connection.find("a:stCxn", ns).get("id") == names["DE node n:1"]
+        assert connection.find("a:endCxn", ns).get("id") == names["DE node s:1"]
+        assert not drawing.findall(".//p:pic", ns)

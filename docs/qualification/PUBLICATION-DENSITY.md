@@ -6,12 +6,14 @@ The earlier planner accounted for wrapped text by growing each card vertically. 
 
 Both matched books use a 1320 by 980 planning frame and a minimum label target of 22. Headless Chrome measures SVG text at its fitted size in the landscape print preview.
 
-| Projection | Total sheets before → after | Minimum fitted CSS px | Median fitted CSS px | Clipped derived rows |
+| Projection | Total sheets, baseline → wider → Office reserve | Minimum fitted CSS px | Median fitted CSS px | Clipped derived rows |
 | --- | ---: | ---: | ---: | ---: |
-| First level | 28 → 15 | 8.18 → 13.30 | 12.11 → 15.61 | 0 → 0 |
-| All nested records | 49 → 26 | 8.18 → 11.80 | 12.11 → 16.41 | 0 → 0 |
+| First level | 28 → 15 → 19 | 8.18 → 13.30 → 13.30 | 12.11 → 15.61 → 16.87 | 0 → 0 → 0 |
+| All nested records | 49 → 26 → 31 | 8.18 → 11.80 → 11.80 | 12.11 → 16.41 → 14.39 | 0 → 0 → 0 |
 
 The first-level PDF has selectable text, vector draws, and working internal destinations. Raw captures compare the same package record in both versions. Minimum print text still depends on frame dimensions, font measurements, and graph density. Print legibility at every paper size remains outside these results.
+
+The wider-card version's first book encountered an Office height refusal on a derived document card. DrawingML's row estimate differs from the browser's word wrapping. Reserving both envelopes on the generated cards lets both books build their derived slides. Standalone package and relationship pages from both cases reopened as editable PPTX shapes, with both attachment endpoints on each sampled relationship and exact embedded native values. The complete books still explicitly refuse at their exact `spdx-schema-2-3` appendix. Its authored document card is 380 pixels high and the current Office estimate requires 616. View layout keeps that authored geometry.
 
 ## Reproduce
 
