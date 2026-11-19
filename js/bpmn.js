@@ -208,17 +208,22 @@ function structure(d){
  for(const n of d.nodes)
   if(!['lane','participant'].includes(nodeType(n))&&(!fromStart.has(n.id)||!toEnd.has(n.id)))
    refusal('No start-to-end path through '+n.id);
- return {nodes,counts,pools,lanes};
+ return {nodes,edges,counts,pools,lanes,starts,ends};
 }
 
-export function validateBpmn(document){
- const d=validate(document),{pools,lanes}=structure(d),registry=new Set();
+export function bpmnModel(document){
+ const d=validate(document),model=structure(d),registry=new Set();
  for(const n of d.nodes)objectId(registry,n.id);
  for(const e of d.edges)objectId(registry,e.id);
  for(const n of d.nodes)if(nodeType(n)==='intermediateCatchEvent'&&n.metadata.bpmn?.timerDefinitionId!==undefined)
   objectId(registry,n.metadata.bpmn.timerDefinitionId);
- return {valid:true,pools:pools.length,lanes:lanes.length,flowNodes:d.nodes.length-pools.length-lanes.length,
-  sequenceFlows:d.edges.length,scope:'structural'};
+ return model;
+}
+
+export function validateBpmn(document){
+ const {nodes,edges,pools,lanes}=bpmnModel(document);
+ return {valid:true,pools:pools.length,lanes:lanes.length,flowNodes:nodes.size-pools.length-lanes.length,
+  sequenceFlows:edges.size,scope:'structural'};
 }
 
 export function importBpmn(text,d){

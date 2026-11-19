@@ -11,6 +11,7 @@ import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,resi
 import {importInterchange,exportInterchange} from './interchange';
 import {importVsdx,vsdxLimit} from './vsdx';
 import {validateBpmn} from './bpmn';
+import {traceBpmn} from './bpmn-trace';
 import {compareRevisions,reconcileRevisions} from './revisions';
 import {analyzeDependencies} from './dependencies';
 import {composePublication,refreshPublication} from './publication';
@@ -51,6 +52,7 @@ try{const request=parseData(readFileSync(0,'utf8'));let value;
   (bytes,limit)=>new TextDecoder('utf-8',{fatal:true}).decode(inflateRawSync(bytes,{maxOutputLength:limit})));
  else if(request.operation==='compareRevisions')value=compareRevisions(request.before,request.after);
  else if(request.operation==='reconcileRevisions')value=reconcileRevisions(request.base,request.reviewed,request.incoming);
+ else if(request.operation==='traceBpmn')value=traceBpmn(request.document,request.start,request.decisions,request.task_times,request.max_events);
  else if(request.operation==='validateBpmn')value=validateBpmn(request.document);
  else if(request.operation==='composePublication')value=composePublication(request.document,request.frame);
  else if(request.operation==='refreshPublication')value=refreshPublication(request.previous,request.incoming,request.reviewed,request.frame);
