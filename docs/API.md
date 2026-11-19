@@ -419,6 +419,14 @@ The replacement retains the upstream edge's identity, line style and routing, an
 Import(path, format=None, preserve=True, node='node', timeout=60, page=None)
 ```
 
+## AnalyzeDependencies
+
+```python
+AnalyzeDependencies(document, edges, targets=None, *, prerequisite_end='source', node='node', timeout=60)
+```
+
+Analyze explicitly selected relationships as dependencies and get required nodes, typed reachability witnesses, cycle witnesses and a prerequisite-first plan. See [dependency analysis](DEPENDENCIES.md).
+
 ## Return values
 
 Node and Edge return native records; *Params and Port return typed configuration records. Diagram, Open, Update and Rename return validated detached native documents. Inspect returns a detached element or {id, nodes, edges, document}. Save/Export write local files; Code returns readable source; Render/Assets return embeddable executable HTML; Discover returns public signatures.
