@@ -66,3 +66,9 @@ The packaged Studio uses one preview to stage native exact requests, route expli
 The adaptive editor also stages multiple explicitly specified new root nodes and their connections in one native transaction. The isolated connector-direction repair asks for a single literal value and verifies the complete result. Installed Chrome tests cover exact verification and refusal of overbroad or multigoal repairs. [Adaptive Studio qualification](../docs/qualification/ADAPTIVE-STUDIO.md)
 
 Compare now offers verified board-frame suggestions with explicit frame confirmation on the selected image. The original encoded JPEG, working geometry, and native reconstruction retain exact provenance. The controlled tilted board passed packaged save/reopen. Photograph, sketch, and unrestricted diagram recognition remain open. [Board-frame evidence](../docs/qualification/RECTIFIED-IMAGE-EVIDENCE.md)
+
+## Native composition, design systems and publication
+
+Installed R and Python expose ArrangeForFrame and reuse the existing Studio composer. The real production dependency graph exercised explicit text sizing, declared nested overview sections and exact native appendix publication. The single frame gains legibility over plain ELK but remains dense and has more crossings. The five-page publication and keyboard reader are usable ways to navigate the source graph. [Composition evidence](../docs/qualification/NATIVE-COMPOSITION.md)
+
+DesignParams and Restyle apply complete existing native style records by role. Both languages produced matching layouts and gradients on the same graph with protected semantic styling. Editable PowerPoint now attaches off-center native sites on five additional stencil contours. [Design system](../docs/DESIGN-SYSTEMS.md) [PowerPoint stencil evidence](../docs/qualification/NATIVE-STENCIL-PORTS.md)

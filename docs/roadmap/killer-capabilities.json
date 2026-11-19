@@ -71,18 +71,20 @@
       "status": "Functional",
       "complete": false,
       "purpose": "Improve composition while preserving supplied relationships.",
-      "workflows": "Preview several viewing frames, opt into content reflow and apply or cancel the proposal.",
-      "evidence": "The single-canvas proposal searches alternate attachment sides and checks per-caption gaps, crossings and fitted size. The architecture witness improved from 27.7 px to 7.2 px worst caption gap at 1080 × 608.",
-      "missing": "Broader dense graph coverage, purpose-specific objectives, stronger typography and improved placement for detached captions.",
+      "workflows": "Use ArrangeForFrame in R or Python, or preview and approve frame reflow in Studio. Publish a multi-panel overview and detail set for dense declared sections.",
+      "evidence": "The single-canvas proposal searches alternate attachment sides and checks per-caption gaps, crossings and fitted size. The architecture witness improved from 27.7 px to 7.2 px worst caption gap at 1080 × 608. A pinned 38-module production dependency graph passed installed bilingual frame reflow, with 84 exact source relationships. Smallest fitted text was 7.37 px versus 5.84 px on plain ELK, with more crossings. The nested overview fitted 21.60 px.",
+      "missing": "A single readable frame for dense directed graphs, reduced crossings without losing fitted label size, and broader independent real-world layout evidence.",
       "dependencies": "Native arrangement, ELK/Dagre, route and caption review, Studio history.",
       "acceptance": "Show repeated visual improvement across unrelated dense graphs while retaining topology and existing ports, with cancellation, Undo/Redo and exact native reconstruction.",
       "references": [
         "studio/SLIDE-LAYOUT.md",
         "studio/QUALITY-LEDGER.md",
-        "tests/slide_frames.mjs"
+        "tests/slide_frames.mjs",
+        "docs/qualification/NATIVE-COMPOSITION.md",
+        "docs/qualification/MODULE-DEPENDENCY-WITNESS.md"
       ],
-      "next": "Test alternative connected layouts on the business case with a 159.2 px detached caption and held-out graph structures.",
-      "last_verified_commit": "c97191b623f2df34a399ab084e8ef01fbcd19677"
+      "next": "Improve dense connector ordering and shared channels on the pinned production graph and a separate held-out topology.",
+      "last_verified_commit": "0f054f38c635829e17dd9fef7f2e7554b72fd787"
     },
     {
       "id": "K04",
@@ -131,18 +133,20 @@
       "status": "Advanced",
       "complete": false,
       "purpose": "Publish the same editable source as presentations, readers and figures.",
-      "workflows": "Export SVG and native PowerPoint, or publish overview/detail pages and navigate the HTML reader.",
-      "evidence": "Grouped and connected publications retain the exact original appendix. Native Office reconnect, reposition and fresh reopening were exercised. Reader navigation fits detail pages.",
-      "missing": "Further detail context and section quality, broad Office geometry fidelity, and consistent figure quality across dense graphs.",
+      "workflows": "Export editable slides, SVG and interactive HTML. Expand declared nested groups into overview and detail pages with an exact appendix.",
+      "evidence": "Grouped and connected publications retain the exact original appendix. Native Office reconnect, reposition and fresh reopening were exercised. Reader navigation fits detail pages. Five flowchart stencils now preserve distinct off-center named connector sites. Actual PowerPoint edited, reconnected and reopened matched R and Python decks. The production dependency publication delivered five editable pages with exact attachments and archive.",
+      "missing": "Broader native Office route and type fidelity for complex scenes, independent presentation review, and professional PDF qualification.",
       "dependencies": "K03 composition, native SVG/HTML/Office writers, R/Python companions.",
       "acceptance": "Produce readable, editable matched outputs from varied graphs with explicit limitations and exact original appendices.",
       "references": [
         "docs/POWERPOINT.md",
         "tests/test_overview_publication.py",
-        "tools/verify_overview_reader.py"
+        "tools/verify_overview_reader.py",
+        "docs/qualification/NATIVE-COMPOSITION.md",
+        "docs/qualification/NATIVE-STENCIL-PORTS.md"
       ],
-      "next": "Add cross-section relationship context and validate the most consequential Office geometry gaps.",
-      "last_verified_commit": "c97191b623f2df34a399ab084e8ef01fbcd19677"
+      "next": "Qualify representative PDF and larger Office compositions with visual route and typography checks.",
+      "last_verified_commit": "0f054f38c635829e17dd9fef7f2e7554b72fd787"
     },
     {
       "id": "K07",
@@ -211,18 +215,21 @@
       "status": "Functional",
       "complete": false,
       "purpose": "Restyle an existing diagram while preserving data and topology.",
-      "workflows": "Choose a document theme and reuse shape or connector appearance through Studio, independently of editor night mode.",
-      "evidence": "Typed document themes and appearance reuse are working. They share native undoable style transactions.",
-      "missing": "Reusable organization-wide systems spanning typography, geometry, palettes, hierarchy and preview.",
+      "workflows": "Build one DesignParams theme and role-style system. Preview or save Restyle results, and apply reviewed complete native arrays with the existing revision guard.",
+      "evidence": "Typed document themes and appearance reuse are working. They share native undoable style transactions. Installed R and Python produced two visual systems over the same coastal graph, with typed exceptions and unchanged geometry, ports, metadata and relationships. Browser Apply, Undo/Redo and stale refusal passed. Editable decks retained native gradients and attached connectors.",
+      "missing": "Broader study of expressive design systems, responsive restyling in demanding models, and a dedicated first-party preview workflow for reusable styles.",
       "dependencies": "ThemeParams, native styles, K03 layout and retained Edit selection.",
       "acceptance": "Preview and apply multiple visual systems to the same graph, preserve scientific data and authored design exceptions, and undo through the usual Studio workflow.",
       "references": [
         "docs/API.md",
         "studio/MANUAL-AUTHORING.md",
-        "studio/README.md"
+        "studio/README.md",
+        "docs/DESIGN-SYSTEMS.md",
+        "examples/design-system.py",
+        "examples/design-system.R"
       ],
-      "next": "Compose theme and compatible type-specific style changes into one previewable transaction.",
-      "last_verified_commit": "c97191b623f2df34a399ab084e8ef01fbcd19677"
+      "next": "Exercise the same reusable systems across independently composed scientific and technical examples, including readable responsive publications.",
+      "last_verified_commit": "0f054f38c635829e17dd9fef7f2e7554b72fd787"
     },
     {
       "id": "K11",
