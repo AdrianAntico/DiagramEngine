@@ -534,6 +534,10 @@ Python `ImportOpenAPI(path, operations, *, id="openapi-contract", title=None, in
 
 Python `ImportSQLiteSchema(path, tables=None, *, id="sqlite-schema", title=None)` reads a prepared SQLite database's declared tables, columns, and foreign keys into a native editable diagram. Use `tables` to select a schema view. [Schema intake and examples](SQLITE-SCHEMA.md)
 
+## ImportRPackageSource
+
+Python `ImportRPackageSource(source_root, files=None, *, fields=None, include_uninspected=True, id="r-package-declarations", title="R package dependencies")` maps selected R `DESCRIPTION` dependency fields into editable native relationships. [R package intake and examples](R-PACKAGE-SOURCE.md)
+
 ## ReconstructRaster
 
 Python `ReconstructRaster(path, mode="faithful", *, node="node")` returns the editable native document and bounded source observations from a local raster. Use `mode="redesign"` to let the existing solver arrange confirmed relationships. [Review and source evidence](AGENT-VISUAL-REVIEW.md#begin-from-source-evidence)

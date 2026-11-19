@@ -70,6 +70,8 @@ Use `ImportPythonSource()` or `diagram_import_python_source` to create a native 
 
 Use `ImportOpenAPI()` or `diagram_import_openapi` to visualize the stated request and response contracts of exact operation IDs from a local OpenAPI JSON document. [OpenAPI intake and examples](DEPENDENCIES.md#from-an-openapi-contract-to-an-editable-diagram)
 
+Use `ImportRPackageSource()` or `diagram_import_r_package_source` to map declared R package prerequisites, compile-time relationships, suggestions and enhancements. Choose which categories belong in the view and keep the exact version clauses in native metadata. [R package intake and examples](R-PACKAGE-SOURCE.md)
+
 Use `ImportSQLiteSchema()` or `diagram_import_sqlite_schema` to import an editable schema from a prepared SQLite database. The graph keeps known compound relationships and records excluded or unresolved declarations in native metadata. [SQLite intake and examples](SQLITE-SCHEMA.md)
 
 When the whole graph obscures the question, use `DependencyView()` or `diagram_dependency_view` to select the prerequisites or consumers of an exact module. The result retains its original links and required group frames. Render the whole source and focused view separately and keep both native files. [Scope and examples](DEPENDENCIES.md#derive-an-editable-view-around-a-module)

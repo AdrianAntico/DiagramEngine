@@ -10,6 +10,7 @@ from typing import Annotated, Any
 from importlib.metadata import version
 from importlib.resources import files
 import diagramengine as de
+from .r_package_source import RDependencyField
 
 
 def workspace_path(root, path, *, allow_root=False):
@@ -410,6 +411,18 @@ def server(workspace):
         """Read literal imports beneath one local Python source root. Return a native module graph with exact source evidence."""
         source=native_call(workspace_path,root,source_root,allow_root=True)
         return native_call(de.ImportPythonSource,source,files,id=id,title=title)
+
+    @m.tool(structured_output=True)
+    def diagram_import_r_package_source(
+        source_root: str, files: Annotated[list[StrictStr],Field(min_length=1,max_length=128)]|None=None,
+        fields: Annotated[list[RDependencyField],Field(min_length=1,max_length=5)]|None=None,
+        include_uninspected: StrictBool=True, id: str|StrictInt='r-package-declarations',
+        title: str='R package dependencies',
+    )->dict[str,Any]:
+        """Read literal local R DESCRIPTION dependency categories, constraints and source locations."""
+        source=native_call(workspace_path,root,source_root,allow_root=True)
+        return native_call(de.ImportRPackageSource,source,files,fields=fields,include_uninspected=include_uninspected,
+                           id=id,title=title)
 
     @m.tool(structured_output=True)
     def diagram_import_openapi(path: str, operations: Annotated[list[StrictStr],Field(min_length=1,max_length=64)],

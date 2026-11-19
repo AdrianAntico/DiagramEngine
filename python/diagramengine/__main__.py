@@ -1,9 +1,12 @@
 """Explicit workspace CLI and optional official MCP stdio adapter."""
 import argparse,json,sys
 from pathlib import Path
+from typing import get_args
 from . import (Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPreview,ComparePreviews,FitLabels,
-               ImportOpenAPI,ImportPythonSource,ImportSQLiteSchema,ReconstructRaster,ReviewRoutes,SeparateCaptions,SeparateChannels,DependencyView)
+               ImportOpenAPI,ImportPythonSource,ImportRPackageSource,ImportSQLiteSchema,ReconstructRaster,ReviewRoutes,
+               SeparateCaptions,SeparateChannels,DependencyView)
 from .agent import workspace_path
+from .r_package_source import RDependencyField
 
 def main():
     p=argparse.ArgumentParser(prog='python -m diagramengine');p.add_argument('--workspace',required=True,type=Path)
@@ -46,6 +49,13 @@ def main():
     python_source.add_argument('output');python_source.add_argument('--file',action='append',dest='files')
     python_source.add_argument('--id',default='python-source-imports')
     python_source.add_argument('--title',default='Python module imports')
+    r_source=commands.add_parser('import-r-package-source',help='Read declared dependencies from local R DESCRIPTION files')
+    r_source.add_argument('input');r_source.add_argument('output')
+    r_source.add_argument('--file',action='append',dest='files',help='Relative DESCRIPTION path (repeatable)')
+    r_source.add_argument('--field',action='append',dest='fields',choices=get_args(RDependencyField))
+    r_source.add_argument('--selected-only',action='store_true',help='Hold uninspected targets in metadata')
+    r_source.add_argument('--id',default='r-package-declarations')
+    r_source.add_argument('--title',default='R package dependencies')
     openapi=commands.add_parser('import-openapi',help='Map selected request and response contracts from local OpenAPI JSON')
     openapi.add_argument('input');openapi.add_argument('output')
     openapi.add_argument('--operation',action='append',required=True,dest='operations',help='Exact operationId (repeatable)')
@@ -81,11 +91,17 @@ def main():
                                    minimum_label_size=args.minimum_label_size,channel=args.channel,
                                    reference=workspace_path(args.workspace,args.reference) if args.reference is not None else None)
             print(json.dumps(result,ensure_ascii=True,allow_nan=False));return
-        source=workspace_path(args.workspace,args.input,allow_root=args.command=='import-python-source')
+        source=workspace_path(args.workspace,args.input,
+                              allow_root=args.command in ('import-python-source','import-r-package-source'))
         if args.command=='import':
             value=Import(source,args.format,page=args.page);Export(value,workspace_path(args.workspace,args.output),'json');result={'imported':True,'output':args.output}
         elif args.command=='import-python-source':
             value=ImportPythonSource(source,args.files,id=args.id,title=args.title)
+            Export(value,workspace_path(args.workspace,args.output),'json')
+            result={'imported':True,'output':args.output,'source':value['metadata']['source']}
+        elif args.command=='import-r-package-source':
+            value=ImportRPackageSource(source,args.files,fields=args.fields,include_uninspected=not args.selected_only,
+                                       id=args.id,title=args.title)
             Export(value,workspace_path(args.workspace,args.output),'json')
             result={'imported':True,'output':args.output,'source':value['metadata']['source']}
         elif args.command=='import-openapi':
