@@ -29,23 +29,45 @@ def server(workspace):
         from mcp.server.mcpserver.exceptions import ToolError
         from mcp.types import CallToolResult,TextContent
         from jsonschema import Draft202012Validator
-        from pydantic import create_model, ConfigDict, Field, StrictStr, StrictInt, StrictFloat, StrictBool
+        from pydantic import BeforeValidator, create_model, ConfigDict, Field, StrictStr, StrictInt, StrictFloat, StrictBool
         from typing import Literal
     except ImportError as e:
         raise RuntimeError('Install diagramengine[agent] with Python3.11+ for the MCP adapter') from e
     root=Path(workspace).resolve(strict=True)
     if not root.is_dir():raise ValueError('Workspace must be a directory')
     schema=json.loads(files('diagramengine').joinpath('assets/schema.json').read_text(encoding='utf8'))
+    number=StrictFloat|StrictInt
+    unit=Annotated[number,Field(ge=0,le=1)]
+
+    def positional_array(value):
+        # JSON arrays arrive as lists. A typed tuple describes heterogeneous
+        # positions to the client without coercing the values in those slots.
+        return tuple(value) if type(value) is list else value
+
+    stop=Annotated[tuple[unit,StrictStr,unit],BeforeValidator(positional_array)]
+    scalar_types={
+        'number':number, 'integer':StrictInt, 'boolean':StrictBool, 'id':StrictStr|StrictInt,
+        'string':StrictStr, 'port':StrictStr, 'color':StrictStr, 'font':StrictStr,
+        'vector':StrictStr, 'image':StrictStr,
+    }
     models={}
     for name,parameters in schema['params'].items():
         values={}
         for key,spec in parameters.items():
-            typ={'number':StrictFloat,'integer':StrictInt,'boolean':StrictBool,'id':StrictStr|StrictInt,'points':list[Annotated[list[StrictFloat|StrictInt],Field(min_length=2,max_length=2)]]}.get(spec['type'],StrictStr)
+            kind=spec['type']
+            bounds={k:spec[v] for k,v in [('ge','min'),('le','max')] if v in spec}
+            if kind=='points':
+                limit=spec['coordinate_limit']
+                coordinate=Annotated[number,Field(ge=spec.get('min_coordinate',-limit),le=limit)]
+                typ=list[Annotated[list[coordinate],Field(min_length=2,max_length=2)]]
+                bounds.update(max_length=spec['max_items'],description=('Ordered [x, y] polygon vertices in the unit square.' if key=='vertices' else 'Ordered [x, y] pairs in diagram coordinates. Empty restores automatic routing.'))
+            elif kind=='stops':
+                typ=list[stop]
+                bounds.update(description='Ordered [offset, six-digit hex color, opacity] rows. Empty uses the ordinary fill fields. Explicit stops increase strictly from 0 to 1, with 2 to 12 rows.')
+            else:
+                typ=scalar_types[kind]
             if spec.get('choices'):typ=Literal[tuple(spec['choices'])]
             if spec.get('nullable'):typ=typ|None
-            bounds={k:spec[v] for k,v in [('ge','min'),('le','max')] if v in spec}
-            if spec['type']=='points':
-                bounds.update(max_length=spec['max_items'],description=('Ordered [x, y] polygon vertices in the unit square.' if key=='vertices' else 'Ordered [x, y] pairs in diagram coordinates. Empty restores automatic routing.'))
             values[key]=(typ,Field(... if (spec.get('required') or name=='Port' and key=='id') else spec.get('default'),**bounds))
         models[name]=create_model(name+'Input',__config__=ConfigDict(extra='forbid',strict=True),**values)
     def native_call(function,*args,**kwargs):
