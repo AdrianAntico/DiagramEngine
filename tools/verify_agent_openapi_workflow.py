@@ -98,13 +98,23 @@ async def verify(source, output):
                                 EdgeStyleParams={"font_size": 14})).structured_content
         focus = (await call("diagram_arrange", document=focus)).structured_content
         focus = (await call("diagram_fit_labels", document=focus)).structured_content
+        before_routes = (await call("diagram_review_routes", document=focus)).structured_content
+        assert len(before_routes["captions"]["problems"]) == 2
+        separated = (await call("diagram_separate_channels", document=focus, ids=selected)).structured_content
+        assert separated["status"] == "improved"
+        labels = (await call("diagram_separate_captions", document=separated["document"],
+                             ids=list(success))).structured_content
+        assert labels["moved"] == 2 and labels["remaining"] == 0
+        focus = labels["document"]
         rendered = await call("diagram_render_preview", document=focus, output="review", include_png=True,
                               channel="chrome", width=1600, height=900, minimum_label_size=16, pdf=True)
         report = rendered.structured_content
         returned, = (value for value in rendered.content if value.type == "image")
         assert b64decode(returned.data, validate=True) == (output / "review/preview.png").read_bytes()
         assert report["text"]["clipped"] == report["text"]["small"] == report["text"]["lowContrast"] == 0
+        assert report["text"]["contrastAssessed"] == report["text"]["labels"] == 13
         route = (await call("diagram_review_routes", document=focus)).structured_content
+        assert not route["captions"]["problems"]
         await call("diagram_save", document=focus, path="success.diagram.json")
         assert (await call("diagram_open", path="success.diagram.json")).structured_content == focus
         await call("diagram_export", document=focus, format="html", path="success.html", mode="reader")
@@ -133,6 +143,8 @@ async def verify(source, output):
         "focusedScope": extraction["scope"],
         "text": report["text"],
         "crossingPairs": len(route["intersections"]["pairs"]),
+        "sharedFanPairs": {"before": separated["before"]["sharedPairs"], "after": separated["after"]["sharedPairs"]},
+        "captionConflicts": {"before": len(before_routes["captions"]["problems"]), "after": 0},
         "editablePowerPointConnections": len(connections),
         "calls": calls,
         "manualDiagramEdits": 0,

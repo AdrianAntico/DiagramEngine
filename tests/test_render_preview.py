@@ -90,9 +90,11 @@ def test_solid_text_contrast_findings_clear_after_native_style_edits(tmp_path):
     gradient = de.NodeStyleParams(fill_stops=[[0, "#ffffff", 1], [1, "#eeeeee", 1]],
                                   color="#ffffff", shadow=False)
     original = de.Diagram(
-        [de.Node(1, "Solid backing", de.NodeParams(x=20, y=50, width=184, height=74), solid),
+        [de.Node(1, "Solid backing", de.NodeParams(x=20, y=50, width=184, height=74), solid,
+                 ports=[de.Port("out", side="right", direction="output")]),
          de.Node("1", "Gradient backing", de.NodeParams(x=425, y=50, width=184, height=74), gradient)],
-        [de.Edge("wire", 1, "1", "Caption plate", EdgeStyleParams=de.EdgeStyleParams(color="#ffffff"))],
+        [de.Edge("wire", 1, "1", "Caption plate", EdgeParams=de.EdgeParams(source_port="out"),
+                 EdgeStyleParams=de.EdgeStyleParams(color="#ffffff"))],
         ThemeParams=de.ThemeParams(node_background="#ffffff"),
     )
     browser = {"width": 720, "height": 300, "minimum_label_size": 4,
