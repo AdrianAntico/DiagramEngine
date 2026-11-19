@@ -38,3 +38,24 @@ The default `prerequisite_end = "source"` treats the source of each declared edg
 The result is a read-only structural plan. It performs no steps and does not interpret code, labels, conditions, durations, probabilities, or metadata. For a supported BPMN structural check, use [BPMN validation](BPMN.md).
 
 [The production dependency witness](qualification/MODULE-DEPENDENCY-WITNESS.md) provides a larger source-derived example. Pass its exact import edge IDs with `prerequisite_end = "target"` to inspect transitive prerequisites and downstream import impact.
+
+## From a Python source tree to an editable dependency diagram
+
+`ImportPythonSource(source_root, files=None, *, id="python-source-imports", title="Python module imports")` reads static imports with Python's parser. Use the directory that Python would add to its module path, for example a repository's `src` directory. Pass relative `.py` paths to restrict the view, or let the adapter discover importable filenames beneath the supplied root. It ignores dot directories, common build and virtual-environment directories, and linked directories during discovery. An explicit file must resolve to a regular local file with no redirected path.
+
+```python
+from diagramengine import AnalyzeDependencies, Arrange, Export, ImportPythonSource, Save
+
+source = ImportPythonSource("repo/src", title="Product module imports")
+edges = [edge["id"] for edge in source["edges"]]
+evidence = AnalyzeDependencies(source, edges, prerequisite_end="target", structure=True)
+diagram = Arrange(source)
+Save(diagram, "module-imports.json")
+Export(diagram, "module-imports.html", mode="reader")
+```
+
+Each local arrow points from the importing file to the declared module. Multiple occurrences share one edge with a JSON evidence entry for each declaration. An edge includes line ranges, zero-based UTF-8 parser columns, import aliases and enclosing lexical scopes. Find each module's selected file and exact byte digest in node metadata. Paths and edge identities are stable across reruns with the same root-relative paths. The diagram's source digest binds the ordered relative paths and their byte hashes.
+
+`from package import member` connects to the selected file for `package`, when present. A selected `package.member` file appears as a candidate in evidence, since the member could also be an attribute. Relative imports resolve within the supplied root. Imports with no selected module, compiler directives and same-file declarations remain in the node's `unlinked_imports`. Dynamic imports, module search paths, runtime registration, call graphs and data flow are outside this model. A declaration in a conditional or function still describes source text and its scope. It does not establish invocation or reachability.
+
+The Python adapter reads up to 512 files, 1 MB per file, 24 MB in total and 8,000 literal import names. Automatic discovery visits at most 2,048 directories. Invalid syntax, duplicate module definitions and oversized inputs refuse before returning a diagram. It uses no package import, code execution or environment inspection. Native Save/Open, editing, publication, dependency analysis and revision review work from the resulting document in both R and Python.
