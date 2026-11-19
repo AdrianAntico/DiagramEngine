@@ -333,12 +333,12 @@ def _head(mask, row, np):
                for (near_dy, near_x), (far_dy, far_x) in combinations(wings, 2))
 
 
-def _tapered_head_end(mask, row, shaft_width, np):
+def _tapered_head_end(mask, row, shaft_width, np, *, maximum_sample=None):
     # A large triangle may fill the crossing probe near an endpoint. Only
     # exempt a centered taper that widens from the tip to one base and then
     # returns to the ordinary shaft within this bounded pixel neighborhood.
     radius = 14
-    length = min(36, mask.shape[1] // 3)
+    length = min(36, mask.shape[1] // 3 if maximum_sample is None else maximum_sample)
     if length < 23 or not radius <= row < mask.shape[0] - radius:
         return 0
     head = mask[row - radius:row + radius + 1, :length]
@@ -360,6 +360,66 @@ def _tapered_head_end(mask, row, shaft_width, np):
     return int(stop)
 
 
+def _tip_blend(pixels, row, np):
+    # The last pixel must contain the shaft's color over the same-column
+    # backing. A genuinely empty or differently colored pixel stays empty.
+    backing_samples = pixels[[row - 8, row - 5, row + 5, row + 8], -1]
+    backing = np.median(backing_samples, axis=0)
+    if np.abs(backing_samples - backing).max() > 12:
+        return 0
+    width = pixels.shape[1]
+    foreground = np.median(pixels[row, width // 4:width // 2], axis=0)
+    difference = backing - foreground
+    norm = difference @ difference
+    if norm < 1500:
+        return 0
+    observed = backing - pixels[row, -1]
+    alpha = float((observed @ difference) / norm)
+    if not 0.10 <= alpha <= 0.66 or np.abs(observed - alpha * difference).sum() > 6:
+        return 0
+    return alpha
+
+
+def _shaft_rows(mask, pixels, np):
+    midpoint = mask.shape[1] // 2
+    central = mask[:, midpoint]
+    strict = np.zeros(mask.shape[0], dtype=bool)
+    strict[central] = mask[central].all(axis=1)
+    for a, b in _runs(strict, np):
+        if b - a <= 5:
+            yield int((a + b - 1) // 2), int(b - a), None
+    if mask.shape[1] < 47:
+        return
+    possible = central & (mask[:, 0] ^ mask[:, -1])
+    if not possible.any():
+        return
+    interior = np.zeros(mask.shape[0], dtype=bool)
+    interior[possible] = mask[possible, 1:-1].all(axis=1)
+    for a, b in _runs(central, np):
+        if b - a > 5 or strict[a:b].any():
+            continue
+        fits = []
+        for row in range(max(14, a), min(b, mask.shape[0] - 14)):
+            if not interior[row]:
+                continue
+            weak_start = not mask[row, 0]
+            directed = mask[:, ::-1] if weak_start else mask
+            fade = pixels[:, ::-1] if weak_start else pixels
+            # Leave the existing bidirectional rule untouched and test the
+            # head without adding any dark pixels to its observed geometry.
+            if _head(directed, row, np):
+                continue
+            observed = directed[:, :-1][:, ::-1]
+            if not _head(observed, row, np):
+                continue
+            taper = _tapered_head_end(observed, row, int(b - a), np, maximum_sample=observed.shape[1] // 2)
+            if taper and (strength := _tip_blend(fade, row, np)):
+                fits.append((strength, row, weak_start, taper))
+        if fits and len({fit[2] for fit in fits}) == 1:
+            _, row, weak_start, taper = max(fits)
+            yield row, int(b - a), (weak_start, taper)
+
+
 def _strokes(orientation, ink, free, rgb, first, last, np, include_headless, inverted, centered):
     left, top, right, bottom = first
     other_left, other_top, _, other_bottom = last
@@ -367,15 +427,8 @@ def _strokes(orientation, ink, free, rgb, first, last, np, include_headless, inv
     if other_left - right < 17 or stop - start < 9:
         return
     mask = ink[start:stop, right + 1:other_left]
-    # A line must cross the full corridor. Disjoint segments are insufficient
-    # evidence for a connection, even when the endpoint boxes are aligned.
-    shafts = np.zeros(mask.shape[0], dtype=bool)
-    rows = mask[:, mask.shape[1] // 2]
-    shafts[rows] = mask[rows].all(axis=1)
-    for a, b in _runs(shafts, np):
-        if b - a > 5:
-            continue
-        row = int((a + b - 1) // 2)
+    pixels = rgb[start:stop, right + 1:other_left]
+    for row, shaft_width, tip in _shaft_rows(mask, pixels, np):
         # A perpendicular line through the corridor needs explicit separation
         # evidence. A full-width binary shaft alone can conceal a crossing.
         position = start + row
@@ -385,11 +438,20 @@ def _strokes(orientation, ink, free, rgb, first, last, np, include_headless, inv
             continue
         across = (free[position - 7:position + 8, right + 21:other_left - 20]
                   if 7 <= row < mask.shape[0] - 7 else None)
-        head_start, head_end = _head(mask, row, np), _head(mask[:, ::-1], row, np)
+        contact = None
+        head_lengths = None
+        if tip is not None:
+            weak_start, taper = tip
+            receiver = right if weak_start else other_left
+            if not ink[position, receiver]:
+                continue
+            head_start, head_end = weak_start, not weak_start
+            head_lengths = [taper + 1 if weak_start else None, taper + 1 if not weak_start else None]
+            contact = {"end": "start" if weak_start else "end", "position": position, "pixels": 1}
+        else:
+            head_start, head_end = _head(mask, row, np), _head(mask[:, ::-1], row, np)
         if not (head_start or head_end or include_headless):
             continue
-        head_lengths = None
-        shaft_width = int(b - a)
         if across is not None and (crossings := np.flatnonzero(across.all(axis=0))).size:
             # The center column gives the actual shaft width when the
             # arrow tip narrows to one or two antialiased edge-contact pixels.
@@ -397,8 +459,11 @@ def _strokes(orientation, ink, free, rgb, first, last, np, include_headless, inv
                                if first <= row < last)
             if shaft_width > 5:
                 continue
-            start_head = _tapered_head_end(mask, row, shaft_width, np) if head_start else 0
-            end_head = _tapered_head_end(mask[:, ::-1], row, shaft_width, np) if head_end else 0
+            if contact:
+                start_head, end_head = (length or 0 for length in head_lengths)
+            else:
+                start_head = _tapered_head_end(mask, row, shaft_width, np) if head_start else 0
+                end_head = _tapered_head_end(mask[:, ::-1], row, shaft_width, np) if head_end else 0
             columns = 20 + crossings
             if ((columns >= start_head) & (columns < mask.shape[1] - end_head)).any():
                 continue
@@ -409,7 +474,20 @@ def _strokes(orientation, ink, free, rgb, first, last, np, include_headless, inv
             {"side": sides[1], "offset": 0.5 if centered[1] else (position - other_top) / (other_bottom - other_top)},
         )
         color = _hex(rgb[position, right + 2:other_left - 1], np, inverted)
-        yield anchors, (head_start, head_end), color, shaft_width, head_lengths
+        yield anchors, (head_start, head_end), color, shaft_width, head_lengths, contact
+
+
+def _unique_tip_target(contact, first, last, leaves, ellipses):
+    # Reject a weak contact when two observed surfaces could receive the
+    # same tip at the same coordinate. Preserve ordinary strong detections.
+    weak_start = contact["end"] == "start"
+    receiver = first if weak_start else last
+    side = 2 if weak_start else 0
+    row = contact["position"]
+    return not any(index != receiver[4] and abs(box[side] - receiver[side]) <= 1
+                   and box[1] + 3 <= row <= box[3] - 3
+                   and (index not in ellipses or abs(2 * row - box[1] - box[3]) <= 3)
+                   for *box, index in leaves)
 
 
 def _connections(boxes, nodes, containers, ink, rgb, words, np, stroke_observations=None, *, ellipses=(), inverted=False):
@@ -417,7 +495,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, np, stroke_observati
     recorded = set()
 
     def record(axis, layers, anchors, heads, color, width, path=None, crossing=None, caption=None,
-               head_lengths=None):
+               head_lengths=None, contact=None):
         first, second = (nodes[i]["id"] for i in layers)
         key = frozenset((node_id, anchor["side"], anchor["offset"])
                         for node_id, anchor in zip((first, second), anchors))
@@ -441,6 +519,8 @@ def _connections(boxes, nodes, containers, ink, rgb, words, np, stroke_observati
                 stroke["caption"] = caption
             if head_lengths is not None:
                 stroke["arrowhead_lengths"] = head_lengths
+            if contact is not None:
+                stroke["tip_contact"] = contact
             stroke_observations.append(stroke)
         if connection_id is None:
             return
@@ -460,6 +540,8 @@ def _connections(boxes, nodes, containers, ink, rgb, words, np, stroke_observati
             edge["waypoints"] = [list(point) for point in path[1:-1]]
         if crossing is not None:
             edge["uncertainty"] = "Review this color-separated crossing and both attachments."
+        if contact is not None:
+            edge["uncertainty"] = "Review the connector's one-pixel antialiased contact."
         if caption is not None:
             edge["label"] = caption["text"]
             edge["uncertainty"] = "Review the recognized caption and the connection behind its visible plate."
@@ -476,12 +558,13 @@ def _connections(boxes, nodes, containers, ink, rgb, words, np, stroke_observati
         normalized = sorted((box[1], box[0], box[3], box[2], i) if vertical else (*box, i)
                             for i, box in leaves)
         for a, b in combinations(normalized, 2):
-            for anchors, heads, stroke_color, width, head_lengths in _strokes(
+            for anchors, heads, stroke_color, width, head_lengths, contact in _strokes(
                     orientation, mask, free.T if vertical else free, pixels,
                     a[:4], b[:4], np, stroke_observations is not None, inverted,
                     (a[4] in ellipses, b[4] in ellipses)):
-                record(orientation, (a[4], b[4]), anchors, heads, stroke_color, width,
-                       head_lengths=head_lengths)
+                if contact is None or _unique_tip_target(contact, a, b, normalized, ellipses):
+                    record(orientation, (a[4], b[4]), anchors, heads, stroke_color, width,
+                           head_lengths=head_lengths, contact=contact)
     def runs(row):
         return _runs(row, np)
 

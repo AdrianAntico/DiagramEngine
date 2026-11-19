@@ -10,19 +10,22 @@ review. Rotated ovals, capsules, and open outlines are outside this rule.
 ## Evidence
 
 [Incident triage](../../tests/fixtures/graphviz-incident-ovals.dot) is a
-mixed flowchart rendered by local Graphviz 16.1.0 `neato`. The previous raster
-reader found 4 of 7 exact labels and 1 of 5 directed links. The closed-oval
-reader found all 7 labels, including the 3 native ellipses, and 2 of 5 directed
-links. It recovered the exact right-to-left attachment from **Page primary**
-to **Case assigned**. The other 3 visible arrows did not meet the continuous
-cardinal-contact rule. The headless audit stroke did not become a relationship.
+mixed flowchart rendered by local Graphviz 16.1.0 `neato`. The rectangle reader
+found 4 of 7 exact labels and 1 of 5 directed links. The first closed-oval
+reader found all 7 labels, including 3 editable ellipses, and 2 directed links.
+[Audit publication](../../tests/fixtures/graphviz-audit-ovals.dot) was rendered
+independently with Graphviz `dot`. The first oval reader found all 3 labels and
+both ovals, with both arrow contacts withheld.
 
-[Audit publication](../../tests/fixtures/graphviz-audit-ovals.dot) is a separate
-top-to-bottom Graphviz `dot` flowchart. The reader recovered both ovals and all
-3 labels. It withheld both visibly separated arrows. A controlled pixel test
-separately verifies vertical cardinal attachment when the ink is continuous.
-These workloads qualify basic outline recovery. Both require operator review
-for links interrupted at their tips or tails.
+In both rasters, the missing arrows have a continuously painted shaft, a
+tapered head, and one final painted pixel too faint for the binary ink mask.
+That pixel fits an RGB blend of the shaft and the local backing. Its next pixel
+is a unique receiving outline. Requiring that evidence recovers all 5 directed
+Incident triage connections and both Audit publication connections. The
+Incident triage audit stroke remains headless and produces no relationship.
+Each faint contact has a review note. A true background gap, mismatched color,
+interior break, headless line, competing receiver, or unresolved crossing is
+still refused.
 
 The [verifier](../../tools/verify_raster_ellipses.py) accepts the two Graphviz
 SVGs or the original rasters and runs the installed package in hidden Chrome.
