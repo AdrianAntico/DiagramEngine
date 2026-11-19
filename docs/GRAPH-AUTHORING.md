@@ -44,6 +44,9 @@ Both languages reconstruct all resulting geometry and caption offsets using the 
 Focus a node or connector and press Space to select it. If the inspector is hidden, use **Properties** to show it. Selecting a connector opens its **Connection properties**. Change the source or target in **Connection endpoints**, then choose the port beside it. Reassigning an endpoint that had a named port requires a deliberate choice of a new port or an untyped node connection. The native connector changes only when you apply the properties. Use **Add waypoint** to insert a control point on the longest available segment, then focus its numbered handle to move it with the arrow keys. **Clear waypoints** restores routing without manual control points and can be undone.
 
 
+To rename an attached port, select its node, open **Ports and connection points** in the inspector, edit its ID and choose **Apply properties**. The connection count identifies ports in use. Applying the edit updates every matching attachment as one undoable change. Connector routes and waypoints remain in place when the port geometry is unchanged. To remove an attached port, reconnect or delete its connections first. R and Python expose the same rename through `RenamePort(document, node_id, port_id, new_id)`.
+
+
 ### Preview a publication frame
 
 In standalone Studio, use **Commands ? Preview slide layout** (also under **Align & layers**). Choose landscape 16:9, standard 4:3, square or portrait. Review Current and Proposed before applying. The displayed minimum font size is an estimate at the chosen pixel dimensions; exports remain content-sized.
