@@ -2,9 +2,9 @@
 // The predicate evaluator lives in ReasoningIntelligence.
 const nativeId = "[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}";
 const number = "-?\\d+(?:\\.\\d+)?";
-const addInGroup = new RegExp(
-  `^Add an? (node|rectangle|roundrect|ellipse|diamond|document|database|note) labeled (.+?) with ID (${nativeId}) inside (.+?)` +
-  `(?: at local x=(${number}), y=(${number}))?\\.\\s*Connect (.+?) to (.+?) with an? (directed|undirected|bidirectional) ` +
+const addWithConnection = new RegExp(
+  `^Add an? (node|rectangle|roundrect|ellipse|diamond|document|database|note) labeled (.+?) with ID (${nativeId}) ` +
+  `(?:inside (.+?)(?: at local x=(${number}), y=(${number}))?|at root x=(${number}), y=(${number}))\\.\\s*Connect (.+?) to (.+?) with an? (directed|undirected|bidirectional) ` +
   `connection ID (${nativeId})\\.(?:\\s*(Keep everything else as it is\\.))?$`, "i",
 );
 
@@ -21,10 +21,11 @@ function uniqueLabel(records, label, group = false) {
 }
 
 export function extractDiagramGoal(request, records) {
-  const match = request.trim().match(addInGroup);
+  const match = request.trim().match(addWithConnection);
   if (!match) return null;
-  const [,shape,label,node,group,x,y,from,to,direction,edge,keep] = match;
-  const parent = uniqueLabel(records,group,true);
+  const [,shape,label,node,group,localX,localY,rootX,rootY,from,to,direction,edge,keep] = match;
+  const parent = group === undefined ? null : uniqueLabel(records,group,true);
+  const x = localX ?? rootX, y = localY ?? rootY;
   const endpoint = name => {
     if (name.trim() !== label.trim()) return uniqueLabel(records,name);
     if (records.some(item => item.kind === "node" && item.label === label.trim()))
@@ -51,7 +52,8 @@ export function extractDiagramGoal(request, records) {
   const preconditions = facts.filter(fact => ["new-node","new-edge"].includes(fact.id))
     .map(fact => ({...fact,id:fact.id+"-absent",expect:false}));
   const actions = x === undefined ? null : [
-    {action_type:"add_node",id:node,label:label.trim(),x:Number(x),y:Number(y),parent,
+    {action_type:"add_node",id:node,label:label.trim(),x:Number(x),y:Number(y),
+      ...(parent!==null&&{parent}),
       ...(shape.toLowerCase()!=="node"&&{shape:shape.toLowerCase()})},
     {action_type:"add_connection",id:edge,source,target,direction:direction.toLowerCase()},
   ];

@@ -6,13 +6,15 @@ In standalone Studio, select the relevant objects, open **Code** or **Split**, a
 
 **Propose edits with local Ollama** uses the active selection and an explicit natural-language request. Select up to 16 nodes or connections, including any existing groups or endpoints the task needs. Choose an installed model and request a preview. Studio uses temporary handles for selected records and resolves them to native typed IDs before validating. A refused plan may trigger one corrected proposal. Stale revisions require a fresh selection and request. The attempt receipt shows model output and any available owner guidance or diagnostics. Apply is still separate. See the [integration contract](architecture/INTELLIGENCE-INTEGRATION.md).
 
-### Check an explicit group and connection goal
+### Check an explicit placement and connection goal
 
 With ReasoningIntelligence 0.2.0 available to Studio's Python interpreter, select the intended group and existing endpoint. The following request compiles into typed native requirements:
 
 > Add a roundrect labeled Cache review with ID cache-review inside Review lane at local x=165, y=75. Connect Save review to Cache review with a directed connection ID review-to-cache. Keep everything else as it is.
 
 Choose **Preview exact request** to stage the two native actions directly when the request includes local coordinates and both selected objects resolve uniquely. The preview needs no model selection. Review the changes and choose **Apply edits** when ready. **Propose edits with local Ollama** remains available for model assistance.
+
+For a root-level edit, use `at root x=165, y=75` in place of the group and local coordinates. Select the existing endpoint. The preview checks that the new node has no parent. This form can add a connected node to an applied image reconstruction.
 
 Studio checks that the IDs are new, the node has the requested parent, label, shape and coordinates, and the connection has the requested ID, endpoints and direction. The final sentence also checks the exact node and edge footprint. A root-level node fails the parent check even if its connection is valid. Changing the proposed JSON retains the goal until you open or copy a fresh editing context. After Apply, Studio reads the committed native state for a second check. Other wording continues to receive native validation and explicit review.
 

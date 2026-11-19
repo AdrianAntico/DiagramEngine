@@ -120,7 +120,7 @@ export async function verifyPreviewIntent(api, preview, actions, intention, eval
 }
 
 export async function previewExactRequest(api, intake, intention, evaluate) {
-  if (!intention?.actions) throw Error("An exact preview needs a named group, coordinates and a named connection.");
+  if (!intention?.actions) throw Error("An exact preview needs coordinates, a root or named-group placement, and a named connection.");
   const actions = intention.actions;
   const preview = api.Operator({operation:"preview",expected:intake.expected,scope:intake.scope,
     actions,checks:intention.goal.requirements});

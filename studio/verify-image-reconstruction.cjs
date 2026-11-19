@@ -105,24 +105,60 @@ if (!reference) throw Error("Use node studio/verify-image-reconstruction.cjs POR
     await button("Resolve note for Collect requests").press("Enter");
     await page.waitForFunction(() => !document.querySelector("#diagram").diagramEngine.Save().nodes[0].metadata.reconstructionUncertainty);
     const corrected = await read("#diagram");
+    const endpoint = corrected.nodes.find(node => node.label === "Review rejects");
+    const addedId = "audit-review";
+    const edgeId = "rejects-to-audit";
+    const x = endpoint.NodeParams.x + endpoint.NodeParams.width + 75;
+    const y = endpoint.NodeParams.y;
+    await page.$eval("#diagram", (element,id) => element.diagramEngine.Select([id]), endpoint.id);
+    await button("Code").click();
+    await page.getByText("Review operator plan",{exact:true}).click();
+    await page.getByText("Propose edits with local Ollama",{exact:true}).click();
+    const request = `Add a roundrect labeled Audit review with ID ${addedId} at root x=${x}, y=${y}. ` +
+      `Connect Review rejects to Audit review with a directed connection ID ${edgeId}. Keep everything else as it is.`;
+    await page.getByLabel("Describe the edits",{exact:true}).fill(request);
+    await button("Preview exact request").click();
+    await page.getByText("The staged native diagram satisfies the declared requirements.",{exact:true}).waitFor();
+    assert.deepEqual(await read("#diagram"), corrected);
+    assert.equal(await page.locator("#operator-attempts pre").count(),0);
+    await button("Apply edits").click();
+    await page.getByText("Verified the declared requirements after Apply.",{exact:true}).waitFor();
+    const edited = await read("#diagram");
+    const added = edited.nodes.find(node=>node.id===addedId);
+    assert.deepEqual([added.label,added.NodeParams.parent ?? null,added.NodeParams.x,added.NodeParams.y],
+      ["Audit review",null,x,y]);
+    const connected = edited.edges.find(edge=>edge.id===edgeId);
+    assert.deepEqual([connected.source,connected.target,connected.EdgeParams.direction],[endpoint.id,addedId,"directed"]);
+    assert.deepEqual(edited.nodes.filter(node=>node.id!==addedId),corrected.nodes);
+    assert.deepEqual(edited.edges.filter(edge=>edge.id!==edgeId),corrected.edges);
+    assert.deepEqual(edited.metadata,corrected.metadata);
+    await button("Undo project edit").click();
+    await page.waitForFunction(id=>!document.querySelector("#diagram").diagramEngine.Save().nodes.some(node=>node.id===id),addedId);
+    assert.deepEqual(await read("#diagram"), corrected);
+    await button("Redo project edit").click();
+    await page.waitForFunction(id=>document.querySelector("#diagram").diagramEngine.Save().nodes.some(node=>node.id===id),addedId);
+    assert.deepEqual(await read("#diagram"), edited);
+    await writeFile(join(folder,"confirmed-edit.json"),JSON.stringify({request,before:corrected,after:edited},null,2));
+    await button("Diagram").click();
     await button("Save project").click();
     await page.getByText("Saved", {exact: true}).waitFor();
     await page.evaluate(() => window.studio.onProject(() => { window.reconstructionReopened = true; }));
     await button("Open project").click();
     await page.waitForFunction(() => window.reconstructionReopened);
     const reopened = await read("#diagram");
-    assert.deepEqual(reopened, corrected);
+    assert.deepEqual(reopened, edited);
     const svg = await page.$eval("#diagram", element => element.diagramEngine.Export("svg"));
     assert.match(svg, /<svg[\s>]/);
     assert.match(svg, /Collect requests/);
     assert.match(svg, /Review rejects/);
+    assert.match(svg, /Audit review/);
     await writeFile(join(folder, "reconstruction.svg"), svg);
     await button("Export diagram").click();
     await page.getByText("Diagram exported.", {exact: true}).waitFor();
     assert.equal((await readFile(powerpoint)).subarray(0, 2).toString(), "PK");
     console.log(JSON.stringify({folder, labels: expected.length, connections: faithful.edges.length,
       faithful: true, redesign: true, uncertaintyFocus: true, undoRedo: true, resolvedNote: true,
-      saveReopen: true, svg: true, powerpoint: true, hidden: true}, null, 2));
+      exactImageEdit: true, originalGraphPreserved: true, modelCalls: 0, saveReopen: true, svg: true, powerpoint: true, hidden: true}, null, 2));
   } finally {
     clearTimeout(ceiling);
     await app.evaluate(({BrowserWindow}) => { for (const window of BrowserWindow.getAllWindows()) window.destroy(); }).catch(() => {});

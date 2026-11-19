@@ -12,13 +12,19 @@ The [flowchart raster](../../tests/fixtures/reconstruction-flowchart.png) was dr
 - The SVG contained the expected labels. Inspection of the exported PowerPoint found four native shapes, three native connectors and six endpoint attachments. This check examined the actual package structure. Interactive PowerPoint editing was outside this run.
 - Seven focused installed Python tests covered recognition, Windows OCR, strict proposal validation, grouping, redesign, and round trips. Both final variants rebuilt from generated R programs using the existing installed R 4.5.2 package, with exact native records. The Studio test suite passed 17 tests.
 
-Use the [packaged Studio verification driver](../../studio/verify-image-reconstruction.cjs) with the fixture, a portable Studio build, a separate evidence directory and the installed Python interpreter. The driver launches Studio in the background with a private test profile.
+With the qualified ReasoningIntelligence owner installed in the Studio interpreter, use the [packaged Studio verification driver](../../studio/verify-image-reconstruction.cjs) with the fixture, a portable Studio build, a separate evidence directory and the installed Python interpreter. The driver launches Studio in the background with a private test profile.
 
 ```powershell
 node studio/verify-image-reconstruction.cjs C:/path/to/portable C:/path/to/evidence tests/fixtures/reconstruction-flowchart.png
 ```
 
 The local Ollama server was version 0.1.44. Its installed LLaVA 7B model completed a JSON response in about 12.7 seconds on a fresh four-box image. It misread two of four labels, placed all four boxes at the same coordinates and replaced the branch with a third link in a chain. It also supplied an unsupported field. Validation refused the result. The local Ollama route remains available for better models and the proposal-file route works with other interpreters. Photos, sketches and unrestricted diagrams still need qualified interpretation.
+
+## Apply an edit to the reconstructed graph
+
+The follow-up packaged run applied the redesign, selected the reconstructed **Review rejects** node, and used **Preview exact request** to add a root-level **Audit review** node and a directed connector. The reported graph stayed unchanged during Preview. The committed edit added exactly one node and one connector, preserving the original four node records, three connector records and document metadata. It used zero model calls. Undo and Redo recovered each exact state, and the saved project reopened with the edit.
+
+SVG output included all five labels. The exported PowerPoint slide contained five editable shape records, four connector records, eight endpoint attachments and no picture fallback. This was structural inspection of the exported file. The run used an authored raster fixture and explicit placement coordinates. It does not qualify open-ended requests or live PowerPoint editing.
 
 ## Mounted operator
 
