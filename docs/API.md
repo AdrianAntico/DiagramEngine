@@ -469,6 +469,10 @@ The replacement retains the upstream edge's identity, line style and routing, an
 Import(path, format=None, preserve=True, node='node', timeout=60, page=None)
 ```
 
+## ImportPythonSource
+
+Python `ImportPythonSource(source_root, files=None, *, id="python-source-imports", title="Python module imports")` creates a native diagram from selected local Python import declarations without loading the source modules. The result includes exact file digests, declaration positions and unresolved import evidence. See [source selection and dependency analysis](DEPENDENCIES.md#from-a-python-source-tree-to-an-editable-dependency-diagram).
+
 ## AnalyzeDependencies
 
 ```python
