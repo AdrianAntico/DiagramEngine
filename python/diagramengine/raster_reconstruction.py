@@ -5,6 +5,8 @@ import json
 import os
 import subprocess
 from itertools import combinations
+from io import BytesIO
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -134,7 +136,7 @@ def _hex(pixels, np):
     return "#" + "".join(f"{x:02x}" for x in channels)
 
 
-def _boxes_to_nodes(boxes, rgb, ink, words, np):
+def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None):
     ids = [f"node-{left}-{top}" for left, top, _, _ in boxes]
     parents = []
     for box in boxes:
@@ -146,9 +148,14 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np):
     for word in words:
         x, y = word["x"] + word["w"] / 2, word["y"] + word["h"] / 2
         eligible = [i for i, (a, b, c, d) in enumerate(boxes) if a + 2 < x < c - 2 and b + 2 < y < d - 2]
-        if eligible:
-            chosen = min(eligible, key=lambda i: (boxes[i][2] - boxes[i][0]) * (boxes[i][3] - boxes[i][1]))
+        chosen = min(eligible, key=lambda i: (boxes[i][2] - boxes[i][0]) * (boxes[i][3] - boxes[i][1])) if eligible else None
+        if chosen is not None:
             assigned[chosen].setdefault(word["line"], []).append(word)
+        if text_observations is not None:
+            text_observations.append({
+                "text": word["text"], "bounds": [word[k] for k in ("x", "y", "w", "h")],
+                "line": word["line"], "region": ids[chosen] if chosen is not None else None,
+            })
     nodes = []
     for i, (left, top, right, bottom) in enumerate(boxes):
         region = rgb[top + 3:bottom - 2, left + 3:right - 2]
@@ -205,7 +212,7 @@ def _head(mask, row, np):
                for (near_dy, near_x), (far_dy, far_x) in combinations(wings, 2))
 
 
-def _arrows(orientation, ink, rgb, first, last, np):
+def _strokes(orientation, ink, rgb, first, last, np, include_headless):
     left, top, right, bottom = first
     other_left, other_top, _, other_bottom = last
     start, stop = max(top, other_top) + 3, min(bottom, other_bottom) - 2
@@ -222,7 +229,7 @@ def _arrows(orientation, ink, rgb, first, last, np):
             continue
         row = int((a + b - 1) // 2)
         head_start, head_end = _head(mask, row, np), _head(mask[:, ::-1], row, np)
-        if not (head_start or head_end):
+        if not (head_start or head_end or include_headless):
             continue
         position = start + row
         sides = ("right", "left") if orientation == "horizontal" else ("bottom", "top")
@@ -230,16 +237,10 @@ def _arrows(orientation, ink, rgb, first, last, np):
             {"side": sides[0], "offset": (position - top) / (bottom - top)},
             {"side": sides[1], "offset": (position - other_top) / (other_bottom - other_top)},
         )
-        yield head_start and not head_end, {
-            "direction": "bidirectional" if head_start and head_end else "directed",
-            "routing": "straight", "arrowhead": "triangle",
-            "source_anchor": anchors[0], "target_anchor": anchors[1],
-            "color": _hex(rgb[position, right + 2:other_left - 1], np),
-            "width": int(b - a),
-        }
+        yield anchors, (head_start, head_end), _hex(rgb[position, right + 2:other_left - 1], np), int(b - a)
 
 
-def _connections(boxes, nodes, containers, ink, rgb, np):
+def _connections(boxes, nodes, containers, ink, rgb, np, stroke_observations=None):
     connections = []
     leaves = [(i, box) for i, box in enumerate(boxes) if i not in containers]
     for orientation in ("horizontal", "vertical"):
@@ -248,38 +249,49 @@ def _connections(boxes, nodes, containers, ink, rgb, np):
         normalized = sorted((box[1], box[0], box[3], box[2], i) if vertical else (*box, i)
                             for i, box in leaves)
         for a, b in combinations(normalized, 2):
-            for reverse, edge in _arrows(orientation, mask, pixels, a[:4], b[:4], np):
-                source, target = (b[4], a[4]) if reverse else (a[4], b[4])
-                if reverse:
-                    edge["source_anchor"], edge["target_anchor"] = edge["target_anchor"], edge["source_anchor"]
+            for anchors, heads, color, width in _strokes(orientation, mask, pixels, a[:4], b[:4], np,
+                                                         stroke_observations is not None):
+                first, second = nodes[a[4]]["id"], nodes[b[4]]["id"]
+                connection_id = f"connection-{len(connections) + 1}" if any(heads) else None
+                if stroke_observations is not None:
+                    if len(stroke_observations) >= 1000:
+                        raise ValueError("Screenshot has too many stroke observations for evidence review")
+                    stroke_observations.append({
+                        "id": f"stroke-{len(stroke_observations) + 1}", "axis": orientation,
+                        "ends": [{"region": region, "anchor": anchor, "arrowhead": head}
+                                 for region, anchor, head in zip((first, second), anchors, heads)],
+                        "color": color, "width": width, "proposal_connection": connection_id,
+                    })
+                if connection_id is None:
+                    continue
+                if heads[0] and not heads[1]:
+                    first, second = second, first
+                    anchors = anchors[::-1]
                 connections.append({
-                    "id": f"connection-{len(connections) + 1}",
-                    "source": nodes[source]["id"], "target": nodes[target]["id"], **edge,
+                    "id": connection_id, "source": first, "target": second,
+                    "direction": "bidirectional" if all(heads) else "directed",
+                    "routing": "straight", "arrowhead": "triangle",
+                    "source_anchor": anchors[0], "target_anchor": anchors[1], "color": color, "width": width,
                 })
                 if len(connections) > 500:
                     raise ValueError("Screenshot has too many connector candidates for offline interpretation")
     return connections
 
 
-def interpret_image(path):
-    """Read a light-background PNG, JPEG or WebP into a reconstruction proposal.
-
-    The offline interpreter recognizes axis-aligned rectangle outlines and solid,
-    straight arrows between them. A wholly contained rectangle is placed in
-    its smallest containing rectangle. Windows OCR is used when available.
-    It leaves bent, crossing, dashed and unreadable connectors unassigned.
-    """
+def _read_raster(source, observations=None):
     try:
         import numpy as np
         from PIL import Image
     except ImportError as error:
         raise RuntimeError("Offline raster interpretation needs Pillow and NumPy") from error
-    with Image.open(path, formats=("PNG", "JPEG", "WEBP")) as image:
+    with Image.open(source, formats=("PNG", "JPEG", "WEBP")) as image:
         width, height = image.size
         if max(width, height) > 4000 or width * height > 4000000:
             raise ValueError("Use a screenshot of at most 4 million pixels and 4,000 pixels per side")
         if getattr(image, "n_frames", 1) != 1:
             raise ValueError("Choose a single-frame screenshot")
+        if observations is not None:
+            observations["reference"].update(width=width, height=height, format=image.format)
         flattened = Image.new("RGBA", image.size, "white")
         flattened.alpha_composite(image.convert("RGBA"))
         flattened = flattened.convert("RGB")
@@ -292,8 +304,36 @@ def interpret_image(path):
     boxes = _rectangles(ink, np)
     if not boxes:
         raise ValueError("No supported rectangular outlines were found. Choose another provider for this image")
-    nodes, containers = _boxes_to_nodes(boxes, rgb, ink, _read_words(flattened), np)
+    words = _read_words(flattened)
+    if observations is not None and len(words) > 5000:
+        raise ValueError("Screenshot has too many text observations for evidence review")
+    nodes, containers = _boxes_to_nodes(boxes, rgb, ink, words, np,
+                                        observations["text"] if observations is not None else None)
+    if observations is not None:
+        observations["regions"] = [{
+            "id": node["id"], "bounds": [node[k] for k in ("x", "y", "width", "height")],
+            "containing_region": node.get("parent"), "stroke_color": node["border_color"],
+            "fill_color": node["fill"],
+        } for node in nodes]
     return {
         "title": "Reconstructed diagram", "background": _hex(corners, np),
-        "nodes": nodes, "connections": _connections(boxes, nodes, containers, ink, rgb, np),
+        "nodes": nodes, "connections": _connections(boxes, nodes, containers, ink, rgb, np,
+                                                    observations["strokes"] if observations is not None else None),
     }
+
+
+def interpret_image(path):
+    """Read a light raster into a proposal with rectangles, OCR and directed straight arrows."""
+    return _read_raster(path)
+
+
+def observe_image(image_bytes):
+    """Return the bounded raster observations and their independent native proposal."""
+    if not isinstance(image_bytes, bytes) or not 0 < len(image_bytes) <= 8 * 1024 * 1024:
+        raise ValueError("Use a nonempty raster of at most 8 MiB")
+    observations = {
+        "reference": {"sha256": sha256(image_bytes).hexdigest()},
+        "regions": [], "text": [], "strokes": [],
+    }
+    proposal = _read_raster(BytesIO(image_bytes), observations)
+    return observations, proposal

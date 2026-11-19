@@ -132,6 +132,18 @@ def _interpret(path, provider, model):
     return interpret_image(path)
 
 
+def _preview(proposal, node):
+    faithful = reconstruct(proposal, "faithful")
+    result = {"faithful": {"diagram": faithful, "source": Code(faithful)}}
+    # Keep the faithful result reviewable on hosts without a working layout runtime.
+    try:
+        redesign = reconstruct(proposal, "redesign", node=node)
+        result["redesign"] = {"diagram": redesign, "source": Code(redesign)}
+    except (ValueError, OSError, RuntimeError) as error:
+        result["redesign_error"] = str(error)[:1000]
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -143,6 +155,11 @@ def main():
     preview.add_argument("--provider", choices=["proposal", "ollama", "raster"], required=True)
     preview.add_argument("--model", help="An installed Ollama vision model name")
     preview.add_argument("--node", default="node", help="Node executable used by native Arrange")
+    review = commands.add_parser("review", help="Compare a candidate with local raster evidence")
+    review.add_argument("image")
+    review.add_argument("candidate", help="Candidate JSON to preserve and assess")
+    review.add_argument("output", help="New report file including both grounded previews")
+    review.add_argument("--node", default="node", help="Node executable used by native Arrange")
     args = parser.parse_args()
     try:
         if args.command == "schema":
@@ -150,15 +167,12 @@ def main():
         elif args.command == "models":
             print(json.dumps(ollama_models()))
         else:
-            proposal = _interpret(args.input, args.provider, args.model)
-            faithful = reconstruct(proposal, "faithful")
-            result = {"faithful": {"diagram": faithful, "source": Code(faithful)}}
-            # Keep the faithful result reviewable on hosts without a working layout runtime.
-            try:
-                redesign = reconstruct(proposal, "redesign", node=args.node)
-                result["redesign"] = {"diagram": redesign, "source": Code(redesign)}
-            except (ValueError, OSError, RuntimeError) as error:
-                result["redesign_error"] = str(error)[:1000]
+            if args.command == "review":
+                from .image_review import review_image
+                result = review_image(_image(args.image), _decode(_bounded(args.candidate, _PROPOSAL_LIMIT)))
+                result["grounded_preview"] = _preview(result["grounded_proposal"], args.node)
+            else:
+                result = _preview(_interpret(args.input, args.provider, args.model), args.node)
             with Path(args.output).open("x", encoding="utf-8") as stream:
                 stream.write(json.dumps(result, ensure_ascii=False, allow_nan=False))
     except (ValueError, OSError, RuntimeError, ImportError, RecursionError) as error:

@@ -12,6 +12,7 @@ python -m diagramengine.vision models
 python -m diagramengine.vision preview flowchart.png preview.json --provider raster
 python -m diagramengine.vision preview flowchart.png model-preview.json --provider ollama --model llava:latest
 python -m diagramengine.vision preview proposal.json imported-preview.json --provider proposal
+python -m diagramengine.vision review flowchart.png proposal.json evidence-review.json
 ```
 
 Choose a new output file. The output contains `faithful` and, when layout is available, `redesign`. Each contains a validated native `diagram` and matching generated Python `source`. Use `diagramengine.Save(result["faithful"]["diagram"], "editable.json")` for an individual native file. In Studio, **Generate preview** displays both modes and **Apply preview** applies the selected mode. Changing the project during interpretation requires a fresh preview. The preview itself does not apply edits.
@@ -25,3 +26,15 @@ Choose a new output file. The output contains `faithful` and, when layout is ava
 Faithful uses observed geometry, native typed identities and specific endpoint anchors when supplied. Redesign uses the native layout on the confirmed relationships, then restores the uncertain connections for review. Routes, styles and spacing may change. After reflow, confirmed connections between separated sibling shapes can move their inferred anchors to facing sides while keeping offsets and endpoint identities. Uncertain, overlapping, cross-container and self-loop attachments retain their inferred anchors. Both modes are independent editable native documents. Compare displays them as read-only previews until the user applies one. The source raster stays a project reference.
 
 The raster route was checked on newly generated digital references with known labels and connector directions. Photo, sketch, free-form curve, and arbitrary architecture recognition remain outside the verified scope. The broader proposal contract can carry an interpreter's result for these sources, subject to validation and human review.
+
+## Review a candidate against local image evidence
+
+Use `vision review` to compare a candidate JSON proposal against an image in the supported offline raster scope. The report includes the supplied candidate, its independent native validation result, and a separate raster-grounded proposal and preview. The candidate file stays intact. The command runs locally with the optional reconstruction dependencies.
+
+- `observations.reference` identifies the exact raster bytes by SHA256 and records the decoded dimensions and format.
+- `observations.regions` contains detected rectangular outlines and their containing regions. `observations.text` contains local OCR word rectangles and the containing region when one was found. Labels derived from OCR retain review notes.
+- `observations.strokes` identifies continuous straight shafts between detected boxes, with endpoint positions and arrowhead observations. A headless shaft retains its observation and produces no connection in the grounded proposal.
+- `findings` names candidate fields using JSON Pointer paths and includes references to the detected region or stroke. Nodes match only on a unique rectangle overlap of at least 0.5 intersection over union. Reused regions, uncertain endpoints and reused strokes stay ambiguous. A missing stroke observation leaves the relationship unresolved.
+- `grounded_proposal` is a separate interpretation built from local raster evidence. It uses geometry-derived IDs. `grounded_preview` contains the corresponding native versions and generated source. To open it in Studio, save the `grounded_proposal` object separately and use **Import structured proposal**.
+
+Review the evidence and adjust a copy of the candidate before rerunning the check. A relationship match covers the observed endpoint pair and direction. OCR and supported stroke evidence help reject incorrect interpretations within the raster reader's scope. Complex or unobserved routes remain unresolved, and the matcher assigns no numeric confidence.
