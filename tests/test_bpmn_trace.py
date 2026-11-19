@@ -156,3 +156,22 @@ def test_inclusive_join_keeps_concurrent_visits_separate():
     report = TraceBpmn(model, decisions=[first,second], task_times=timings)
     assert [event["time_ms"] for event in report["ends"]]==[5,30]
     assert report["waiting"]==[]
+
+
+def test_inclusive_nesting_limit_is_independent_of_authored_record_order():
+    count = 65
+    nodes = [bpm_node("start","bpmn-start"), bpm_node("end","bpmn-end")]
+    edges = [Edge("open","start","split-0"), Edge("close","join-0","end")]
+    for i in range(count):
+        split,join,task=f"split-{i}",f"join-{i}",f"check-{i}"
+        nodes.extend([bpm_node(split,"bpmn-inclusive-gateway"), bpm_node(join,"bpmn-inclusive-gateway"),
+                      bpm_node(task,"bpmn-task")])
+        edges.extend([Edge(f"single-{i}",split,task),Edge(f"ready-{i}",task,join)])
+        if i+1<count:
+            edges.extend([Edge(f"nested-{i}",split,f"split-{i+1}"), Edge(f"merge-{i}",f"join-{i+1}",join)])
+        else:
+            edges.append(Edge("shortcut",split,join))
+    for order in (nodes, list(reversed(nodes))):
+        doc=Diagram(order,edges)
+        with pytest.raises(ValueError,match="up to 64 nested levels"):
+            TraceBpmn(doc,decisions=[BpmnDecision("split-0",("single-0",))])

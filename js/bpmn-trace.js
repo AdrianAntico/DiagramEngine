@@ -6,6 +6,7 @@ const has=(record,fields)=>record&&typeof record==='object'&&!Array.isArray(reco
  Object.keys(record).length===fields.length&&fields.every(field=>Object.hasOwn(record,field));
 const chooseKinds=new Set(['bpmn-gateway','bpmn-inclusive-gateway']);
 const isInclusive=node=>node.NodeContentParams.kind==='bpmn-inclusive-gateway';
+const nestedLimit=64;
 
 // Read each incoming leg backward. A matched pair has exactly one input at
 // the split and exactly one output at the join. Between them each leg is a
@@ -15,9 +16,10 @@ function inclusivePairs(model) {
  function pair(join) {
   if(byJoin.has(join))return byJoin.get(join);
   const unsupported=()=>problem('Inclusive join '+join+' needs one split with distinct branches that all reach the join');
-  if(reading.has(join)||reading.size===64)unsupported();
+  if(reading.has(join))unsupported();
+  if(reading.size===nestedLimit)problem('Inclusive pairs support up to '+nestedLimit+' nested levels');
   reading.add(join);
-  let split;
+  let split,depth=1;
   const arrivals=new Map(),visited=new Set();
   for(const incoming of model.counts.get(join).incoming) {
    let flow=incoming;
@@ -34,13 +36,16 @@ function inclusivePairs(model) {
     }
     if(legs.outgoing.length!==1)unsupported();
     if(inclusive&&legs.incoming.length>1){
-     flow=model.counts.get(pair(upstream).split).incoming[0];
+     const nested=pair(upstream);
+     depth=Math.max(depth,nested.depth+1);
+     if(depth>nestedLimit)problem('Inclusive pairs support up to '+nestedLimit+' nested levels');
+     flow=model.counts.get(nested.split).incoming[0];
     }else if(legs.incoming.length===1)flow=legs.incoming[0];
     else unsupported();
    }
   }
   if(arrivals.size!==model.counts.get(split).outgoing.length||bySplit.has(split))unsupported();
-  const result={split,join,arrivals};
+  const result={split,join,arrivals,depth};
   bySplit.set(split,result);
   byJoin.set(join,result);
   reading.delete(join);

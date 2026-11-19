@@ -68,7 +68,8 @@ def test_bpmn_refusals(tmp_path):
         ValidateBpmn(bad)
 
 
-def test_powerpoint_declared_event_label_is_a_separate_editable_shape(tmp_path):
+@pytest.mark.parametrize("height", [26,0])
+def test_powerpoint_declared_event_label_is_a_separate_editable_shape(tmp_path,height):
     from zipfile import ZipFile
     from diagramengine import NodeParams
 
@@ -78,7 +79,7 @@ def test_powerpoint_declared_event_label_is_a_separate_editable_shape(tmp_path):
     doc = Update(original, "split", label="Parallel reviews",
                  NodeParams=NodeParams(**{**geometry, "x":geometry["x"]+24}),
                  metadata={"bpmn":{"label":{"origin":{"x":400,"y":250},
-                     "bounds":{"x":366,"y":215,"width":136,"height":26}}}})
+                     "bounds":{"x":366,"y":215,"width":136,"height":height}}}})
     output = tmp_path/"process.pptx"
     Export(doc, output)
     with ZipFile(output) as deck:
@@ -92,7 +93,8 @@ def test_powerpoint_declared_event_label_is_a_separate_editable_shape(tmp_path):
     tx = label.find("./{*}spPr/{*}xfrm/{*}off")
     assert (int(tx.get("x"))-int(sh.get("x")),int(tx.get("y"))-int(sh.get("y"))) == (-34*9525,-35*9525)
     ext = label.find("./{*}spPr/{*}xfrm/{*}ext")
-    assert (int(ext.get("cx")),int(ext.get("cy"))) == (136*9525,26*9525)
+    height = height or split["NodeStyleParams"]["font_size"]*1.4
+    assert (int(ext.get("cx")),int(ext.get("cy"))) == (136*9525,round(height*9525))
     assert len(sheet.findall(".//{*}cxnSp")) == len(doc["edges"])
 
 def test_parallel_split_and_join_keep_distinct_gateway_roles(tmp_path):

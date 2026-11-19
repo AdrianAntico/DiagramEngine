@@ -110,27 +110,29 @@ def _text(label,size,font,color,bold=False,group=False,opacity=1,highlight=None,
 
 def _bpmn_label_frame(node):
     """Recover the authored BPMN label rectangle relative to the current node."""
-    if not node["label"] or node["NodeContentParams"]["kind"] not in (
+    kind=node["NodeContentParams"]["kind"]
+    if not node["label"] or kind not in (
         "bpmn-start","bpmn-end","bpmn-timer-catch","bpmn-gateway",
         "bpmn-parallel-gateway","bpmn-inclusive-gateway",
     ):
         return None
     bpmn=node["metadata"].get("bpmn")
     label=bpmn.get("label") if isinstance(bpmn,dict) else None
-    if not isinstance(label,dict):
+    bounds,origin=(label.get("bounds"),label.get("origin")) if isinstance(label,dict) else (None,None)
+    inferred_height=node["NodeStyleParams"]["font_size"]*1.4*len(node["label"].split("\n"))
+    finite=lambda value:type(value) in (int,float) and math.isfinite(value)
+    if isinstance(bounds,dict) and isinstance(origin,dict):
+        values=tuple(bounds.get(key) for key in ("x","y","width"))+(origin.get("x"),origin.get("y"))
+        if all(map(finite,values)) and values[2]>0:
+            x,y,width,ox,oy=values
+            height=bounds.get("height")
+            if not finite(x-ox) or not finite(y-oy):
+                raise ValueError("DIAGRAMENGINE: BPMN label offsets exceed native coordinate range")
+            return x-ox,y-oy,width,height if finite(height) and height>0 else inferred_height
+    if kind!="bpmn-timer-catch":
         return None
-    bounds,origin=label.get("bounds"),label.get("origin")
-    if not isinstance(bounds,dict) or not isinstance(origin,dict):
-        return None
-    values=tuple(bounds.get(key) for key in ("x","y","width","height"))+(origin.get("x"),origin.get("y"))
-    if not all(type(value) in (int,float) and math.isfinite(value) for value in values):
-        return None
-    x,y,width,height,ox,oy=values
-    if width<=0 or height<=0:
-        return None
-    if not math.isfinite(x-ox) or not math.isfinite(y-oy):
-        raise ValueError("DIAGRAMENGINE: BPMN label offsets exceed native coordinate range")
-    return x-ox,y-oy,width,height
+    width=max(node["NodeParams"]["width"],140)
+    return (node["NodeParams"]["width"]-width)/2,node["NodeParams"]["height"]+5,width,inferred_height
 @lru_cache(maxsize=1)
 def _stencil_vertices():
     return json.loads(Path(__file__).with_name("assets").joinpath("pptx/stencils.json").read_text(encoding="utf-8"))

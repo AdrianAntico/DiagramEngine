@@ -121,20 +121,26 @@
   '</a:path></a:pathLst></a:custGeom>')
 }
 .de_bpmn_label_frame <- function(node) {
- if(!nzchar(node$label)||!node$NodeContentParams$kind %in% c("bpmn-start","bpmn-end","bpmn-timer-catch",
+ kind <- node$NodeContentParams$kind
+ if(!nzchar(node$label)||!kind %in% c("bpmn-start","bpmn-end","bpmn-timer-catch",
     "bpmn-gateway","bpmn-parallel-gateway","bpmn-inclusive-gateway"))return(NULL)
  bpmn <- node$metadata$bpmn
- if(!is.list(bpmn)||!is.list(bpmn$label))return(NULL)
- bounds <- bpmn$label$bounds;origin <- bpmn$label$origin
- if(!is.list(bounds)||!is.list(origin))return(NULL)
- values <- c(lapply(c("x","y","width","height"),function(key)bounds[[key]]),
-             lapply(c("x","y"),function(key)origin[[key]]))
- if(!all(vapply(values,function(x)is.numeric(x)&&length(x)==1L&&is.finite(x),logical(1))))return(NULL)
- box <- unlist(values,use.names=FALSE)
- if(any(box[3:4]<=0))return(NULL)
- box[1:2] <- box[1:2]-box[5:6]
- if(any(!is.finite(box[1:2]))).de_fail("BPMN label offsets exceed native coordinate range")
- box[1:4]
+ label <- if(is.list(bpmn)&&is.list(bpmn$label))bpmn$label else list()
+ bounds <- label$bounds;origin <- label$origin
+ inferred_height <- node$NodeStyleParams$font_size*1.4*length(strsplit(paste0(node$label,"\n"),"\n",fixed=TRUE)[[1L]])
+ finite <- function(x)is.numeric(x)&&length(x)==1L&&is.finite(x)
+ if(is.list(bounds)&&is.list(origin)){
+  values <- c(lapply(c("x","y","width"),function(key)bounds[[key]]),
+              lapply(c("x","y"),function(key)origin[[key]]))
+  if(all(vapply(values,finite,logical(1)))&&bounds$width>0){
+   offset <- c(bounds$x-origin$x,bounds$y-origin$y)
+   if(any(!is.finite(offset))).de_fail("BPMN label offsets exceed native coordinate range")
+   return(c(offset,bounds$width,if(finite(bounds$height)&&bounds$height>0)bounds$height else inferred_height))
+  }
+ }
+ if(kind!="bpmn-timer-catch")return(NULL)
+ width <- max(node$NodeParams$width,140)
+ c((node$NodeParams$width-width)/2,node$NodeParams$height+5,width,inferred_height)
 }
 
 .de_pptx <- function(d,path) {

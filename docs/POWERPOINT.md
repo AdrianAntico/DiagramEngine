@@ -13,7 +13,7 @@ Derived views retain source themes and explicit relationship identities. Their s
 | rectangle, roundrect, ellipse, diamond, note | Native preset shape with editable text and DrawingML style |
 | group and nested parents | Native nested group with an editable background/header shape; authored relative coordinates retained |
 | label, font family/size/color | Native text paragraphs with explicit line breaks; font weights mapped to normal/bold |
-| authored BPMN event and gateway label bounds | Separate editable text boxes at the supplied node-relative positions. Gateway marks stay inside their shapes. Label bounds participate in slide framing. |
+| BPMN event and gateway label bounds | Separate editable text boxes at supplied node-relative positions. Timer labels without bounds use the browser's below-event anchor. Gateway marks stay inside their shapes. Label bounds participate in slide framing. |
 | fill, border, dash, opacity, shadow | Native fill/line/alpha and outer-shadow properties |
 | manual x/y/width/height | 9,525 EMU per diagram pixel (96 dpi), with a 30-pixel canvas margin around nodes and caption text boxes; no automatic relayout |
 | curve, straight, orthogonal | Editable native curved/bent/straight connectors, preserving declared direction and supported arrowhead kind (size mapped to native small/medium/large) |
