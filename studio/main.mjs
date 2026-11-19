@@ -12,7 +12,7 @@ import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels,
 import {workspacePreferences} from "./workspace-preferences.mjs";
 import {designSettings} from "./design-profiles.mjs";
 import {assertLayerEdit,layerView} from "../js/desktop-layers.js";
-import {key,schema,validate} from "../js/model.js";
+import {code,key,schema,validate} from "../js/model.js";
 
 const directory = dirname(fileURLToPath(import.meta.url));
 let window, file, current, subscription, timer, ready = false, changed = false, closing = false;
@@ -587,18 +587,37 @@ app.whenReady().then(async () => {
       pendingReconstruction = false;
     }
   }, false);
-  request("applyReconstruction", async (id, mode) => {
+  request("applyReconstruction", async (id, mode, edited = null) => {
     const stage = stagedReconstruction;
-    if (!stage || stage.id !== id || stage.snapshot !== current.value || stage.expected !== current.token)
-      throw Error("The reconstruction preview is stale. Generate a fresh preview.");
+    function requireCurrent() {
+      if (!stage || stagedReconstruction !== stage || stage.id !== id ||
+          stage.snapshot !== current.value || stage.expected !== current.token)
+        throw Error("The reconstruction preview is stale. Generate a fresh preview.");
+    }
+    requireCurrent();
     const variant = ["faithful", "redesign"].includes(mode) && stage.variants[mode];
     if (!variant) throw Error("This reconstruction version is unavailable.");
+    let {base, source} = variant;
+    if (edited !== null) {
+      if (typeof edited !== "string" || Buffer.byteLength(edited) > 32 * 1024 * 1024)
+        throw Error("The edited preview exceeds the native diagram limit.");
+      const draft = validate(parseData(edited));
+      if (draft.id !== base.id || !isDeepStrictEqual(draft.metadata.reconstruction, base.metadata.reconstruction))
+        throw Error("The edited preview must keep the selected reconstruction identity and evidence.");
+      // Reviewing the draft can move its camera without authoring a new viewport.
+      const revised = validate({...draft, ViewportParams:base.ViewportParams});
+      if (!isDeepStrictEqual(revised, base)) {
+        base = revised;
+        source = code(base, "python");
+      }
+    }
+    const replacement = replaceDiagram({...stage.snapshot, operations: []}, base, source, "python");
     const confirmation = await dialog.showMessageBox(window, {type: "question", cancelId: 0, defaultId: 0,
       buttons: ["Cancel", "Apply reconstruction"], message: "Replace the diagram with this reconstruction?",
       detail: "This replaces the diagram, source and visual overrides. References are kept. Use Undo to restore the prior project state."});
     if (confirmation.response !== 1) return false;
-    if (stagedReconstruction !== stage) throw Error("The reconstruction preview changed.");
-    await retainRevision(replaceDiagram({...current.value, operations: []}, variant.base, variant.source, "python"), "build");
+    requireCurrent();
+    await retainRevision(replacement, "build");
     stagedReconstruction = undefined;
     emit();
     return true;

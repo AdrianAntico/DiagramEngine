@@ -690,6 +690,8 @@ const reconstructionProvider = byId("reconstruction-provider");
 const reconstructionModel = byId("reconstruction-model");
 const previewPanel = byId("reconstruction-preview-panel");
 const previewDiagram = byId("reconstruction-preview-diagram");
+const editPreview = byId("edit-reconstruction");
+const resetPreview = byId("reset-reconstruction-edits");
 const review = byId("reconstruction-review");
 const providerHelp = {
   raster: "Reads clean boxed flowcharts on this computer. Check all recognized labels and connectors.",
@@ -729,27 +731,53 @@ function clearBoardFrame() {
 }
 function updateReconstructionControls() {
   const compatible = references.some(ref => ref.id === referenceList.value && ref.type.startsWith("image/"));
+  reconstructionMode.disabled = reconstructionBusy;
   byId("generate-reconstruction").disabled = reconstructionBusy || !compatible ||
     (reconstructionProvider.value === "ollama" && !reconstructionModel.value);
   const raster = reconstructionProvider.value === "raster";
   byId("reconstruction-frame-tools").hidden = !raster;
   byId("suggest-board-frame").disabled = reconstructionBusy || !compatible || !raster;
   byId("confirm-board-frame").disabled = reconstructionBusy || !boardFrame || !raster;
+  updateReconstructionEditControls();
+}
+function updateReconstructionEditControls() {
+  const draft = reconstructionDraft;
+  const preview = previewDiagram.diagramEngine;
+  const changed = !!preview && !!draft && (draft.edits.has(draft.mode) || draft.changed);
+  editPreview.disabled = reconstructionBusy || !preview;
+  editPreview.textContent = draft?.editing ? "Finish editing" : "Edit preview";
+  resetPreview.hidden = !changed;
+  resetPreview.disabled = reconstructionBusy;
+  const summary = byId("reconstruction-edit-status");
+  const message = draft?.editing ? "Edit this draft, then apply it to your project."
+    : changed ? "This preview includes your edits." : "";
+  if (summary.textContent !== message) summary.textContent = message;
+}
+function retainReconstructionPreview() {
+  const draft = reconstructionDraft;
+  const preview = previewDiagram.diagramEngine;
+  if (!draft?.mode || !preview) return;
+  if (preview._layoutRunning()) throw Error("Wait for the draft layout to finish or cancel it first.");
+  if (draft.changed) draft.edits.set(draft.mode, nativeJSON(preview.Save()));
 }
 function discardReconstruction(refresh = true) {
   reconstructionDraft = undefined;
   previewDiagram.diagramEngine?.Destroy();
   previewPanel.hidden = true;
   byId("reconstruction-review-actions").hidden = true;
+  updateReconstructionEditControls();
   if (refresh && review.open && mount.diagramEngine) showReconstructionNotes(mount.diagramEngine.Save());
 }
 async function showReconstructionPreview() {
+  const draft = reconstructionDraft;
   const mode = reconstructionMode.value;
-  const raw = reconstructionDraft?.[mode];
+  const raw = draft?.edits.get(mode) ?? draft?.[mode];
   previewDiagram.diagramEngine?.Destroy();
+  draft.mode = mode;
   byId("apply-reconstruction").disabled = !raw;
   if (!raw) {
     previewPanel.hidden = true;
+    updateReconstructionEditControls();
     if (review.open) showReconstructionNotes(mount.diagramEngine.Save());
     diagnostic(Error(reconstructionDraft.redesignError || "Professional Redesign is unavailable for this proposal."));
     return;
@@ -757,7 +785,9 @@ async function showReconstructionPreview() {
   previewPanel.hidden = false;
   byId("reconstruction-preview-title").textContent = reconstructionMode.selectedOptions[0].textContent + " preview";
   const preview = DiagramEngineRuntime.mount(previewDiagram, raw, {mode: "reader"});
+  draft.changed = false;
   if (review.open) showReconstructionNotes(preview.Save(), preview);
+  updateReconstructionEditControls();
   // A newly mounted reader can render before its own camera is initialized.
   // Fit through that camera after its surface has a measured viewport.
   let fitted = false;
@@ -768,10 +798,42 @@ async function showReconstructionPreview() {
     if (preview.flow?.viewportInitialized && surface?.clientWidth && surface.clientHeight)
       fitted = await preview.Fit();
   }
-  if (previewDiagram.diagramEngine === preview)
-    status(fitted ? "Preview ready. Review both versions or apply the one you want." :
+  if (previewDiagram.diagramEngine === preview) {
+    if (draft.editing) {
+      preview.Mode("author");
+      await preview.Fit();
+      if (previewDiagram.diagramEngine !== preview) return;
+    }
+    updateReconstructionEditControls();
+    status(fitted ? "Preview ready. Review or edit it before applying." :
       "Preview ready. Use Fit if the whole diagram is outside the view.");
+  }
 }
+editPreview.onclick = async () => {
+  const preview = previewDiagram.diagramEngine;
+  if (!preview || reconstructionBusy) return;
+  try {
+    if (preview._layoutRunning()) throw Error("Wait for the draft layout to finish or cancel it first.");
+    reconstructionDraft.editing = !reconstructionDraft.editing;
+    preview.Mode(reconstructionDraft.editing ? "author" : "reader");
+    updateReconstructionEditControls();
+    if (review.open) refreshReconstructionNotes();
+    await preview.Fit();
+  } catch (error) { diagnostic(error); }
+};
+resetPreview.onclick = () => {
+  if (reconstructionBusy || !reconstructionDraft) return;
+  const preview = previewDiagram.diagramEngine;
+  if (preview?._layoutRunning()) { diagnostic(Error("Cancel the draft layout before resetting.")); return; }
+  reconstructionDraft.edits.delete(reconstructionMode.value);
+  showReconstructionPreview().catch(diagnostic);
+};
+previewDiagram.addEventListener("diagramengine:change", event => {
+  if (!reconstructionDraft || event.target !== previewDiagram || event.detail?.reason === "viewport") return;
+  reconstructionDraft.changed = true;
+  updateReconstructionEditControls();
+  if (review.open) refreshReconstructionNotes();
+});
 reconstructionProvider.onchange = () => {
   clearBoardFrame();
   showReference();
@@ -781,7 +843,10 @@ reconstructionProvider.onchange = () => {
 };
 reconstructionModel.onchange = updateReconstructionControls;
 reconstructionMode.addEventListener("change", () => {
-  if (reconstructionDraft) showReconstructionPreview().catch(diagnostic);
+  if (!reconstructionDraft) return;
+  try { retainReconstructionPreview(); }
+  catch (error) { reconstructionMode.value = reconstructionDraft.mode; diagnostic(error); return; }
+  showReconstructionPreview().catch(diagnostic);
 });
 byId("reconstruction-list-models").onclick = async () => {
   const button = byId("reconstruction-list-models");
@@ -836,7 +901,7 @@ async function generateReconstruction(confirmed = null) {
     if (!result) { status("Reconstruction canceled."); return; }
     if (referenceList.value !== referenceId || reconstructionProvider.value !== provider)
       throw Error("The selected reference or interpreter changed. Generate a fresh preview.");
-    reconstructionDraft = result;
+    reconstructionDraft = {...result, edits: new Map(), editing: false};
     byId("reconstruction-review-actions").hidden = false;
     await showReconstructionPreview();
   } catch (error) { diagnostic(error); }
@@ -851,21 +916,26 @@ byId("confirm-board-frame").onclick = () => {
 byId("discard-reconstruction").onclick = () => { discardReconstruction(); status("Preview discarded."); };
 byId("apply-reconstruction").onclick = async () => {
   if (!reconstructionDraft || reconstructionBusy) return;
-  const {id} = reconstructionDraft, mode = reconstructionMode.value;
+  const draft = reconstructionDraft, mode = reconstructionMode.value;
+  const preview = previewDiagram.diagramEngine;
   reconstructionBusy = true;
   byId("apply-reconstruction").disabled = true;
   updateReconstructionControls();
   try {
+    retainReconstructionPreview();
+    const edited = draft.edits.get(mode) ?? null;
+    if (draft.editing) preview.Mode("reader");
     await flushSource();
     await flushVisual();
     await flushContext();
-    if (await window.studio.applyReconstruction(id, mode)) {
+    if (await window.studio.applyReconstruction(draft.id, mode, edited)) {
       discardReconstruction();
       status("Reconstruction applied. Save the project to keep it.");
     }
   } catch (error) { diagnostic(error); }
   finally {
     reconstructionBusy = false;
+    if (draft.editing && previewDiagram.diagramEngine === preview) preview.Mode("author");
     byId("apply-reconstruction").disabled = !reconstructionDraft?.[reconstructionMode.value];
     updateReconstructionControls();
   }
@@ -920,14 +990,24 @@ function showReconstructionNotes(diagram, preview = null) {
     resolve.setAttribute("aria-label", "Resolve note for " + label);
     resolve.onclick = () => {
       try {
-        const api = mount.diagramEngine;
-        api._resolveReconstructionNote(kind === "nodes" ? "node" : "edge", object.id, diagram.id, note);
-        showReconstructionNotes(api.Save());
-        byId("reconstruction-review").querySelector("summary").focus();
+        const api = preview || mount.diagramEngine;
+        const type = kind === "nodes" ? "node" : "edge";
+        if (preview) {
+          if (previewDiagram.diagramEngine !== preview || !reconstructionDraft?.editing || reconstructionBusy)
+            throw Error("Open the draft for editing first.");
+          const snapshot = api.Save();
+          const current = snapshot[kind].find(item => item.id === object.id);
+          if (snapshot.id !== diagram.id || current?.metadata?.reconstructionUncertainty !== note)
+            throw Error("This review note changed.");
+          const {reconstructionUncertainty, ...metadata} = current.metadata;
+          api.Update({target:object.id, kind:type, metadata}, api.Inspect().revision);
+        } else api._resolveReconstructionNote(type, object.id, diagram.id, note);
+        refreshReconstructionNotes();
+        review.querySelector("summary").focus();
       } catch (error) { diagnostic(error); }
     };
     item.append(open, text);
-    if (!preview) item.append(resolve);
+    if (!preview || reconstructionDraft?.editing) item.append(resolve);
     list.append(item);
   }
   if (!notes.length) {

@@ -1,0 +1,187 @@
+{
+  "title": "Artifact release review",
+  "background": "#F5F8FC",
+  "nodes": [
+    {
+      "id": "supply",
+      "label": "Artifact intake and attestation",
+      "x": 28,
+      "y": 34,
+      "width": 555,
+      "height": 478,
+      "shape": "group"
+    },
+    {
+      "id": "ledger",
+      "label": "Evidence storage",
+      "x": 306,
+      "y": 102,
+      "width": 235,
+      "height": 350,
+      "shape": "group",
+      "parent": "supply"
+    },
+    {
+      "id": 1,
+      "label": "Verify digesl",
+      "x": 58,
+      "y": 245,
+      "width": 200,
+      "height": 70,
+      "shape": "diamond",
+      "parent": "supply",
+      "uncertainty": "The last character of the attestation label needs review."
+    },
+    {
+      "id": "1",
+      "label": "Digest manifest",
+      "x": 338,
+      "y": 174,
+      "width": 176,
+      "height": 61,
+      "shape": "document",
+      "parent": "ledger"
+    },
+    {
+      "id": "record",
+      "label": "Verified registry",
+      "x": 338,
+      "y": 337,
+      "width": 176,
+      "height": 68,
+      "shape": "database",
+      "parent": "ledger"
+    },
+    {
+      "id": "dispatch",
+      "label": "Release gates",
+      "x": 663,
+      "y": 91,
+      "width": 317,
+      "height": 371,
+      "shape": "group"
+    },
+    {
+      "id": "publish",
+      "label": "Publish bundle",
+      "x": 736,
+      "y": 178,
+      "width": 177,
+      "height": 63,
+      "shape": "subprocess",
+      "parent": "dispatch"
+    },
+    {
+      "id": "hold",
+      "label": "Quarantine release",
+      "x": 736,
+      "y": 341,
+      "width": 177,
+      "height": 63,
+      "shape": "manual-operation",
+      "parent": "dispatch"
+    }
+  ],
+  "connections": [
+    {
+      "id": "manifest",
+      "source": "1",
+      "target": 1,
+      "label": "Read manifest",
+      "direction": "directed",
+      "routing": "orthogonal",
+      "source_anchor": {
+        "side": "left",
+        "offset": 0.5
+      },
+      "target_anchor": {
+        "side": "top",
+        "offset": 0.5
+      },
+      "waypoints": [
+        [
+          158,
+          204
+        ]
+      ]
+    },
+    {
+      "id": "accepted",
+      "source": 1,
+      "target": "record",
+      "label": "Accept",
+      "direction": "directed",
+      "routing": "orthogonal",
+      "source_anchor": {
+        "side": "right",
+        "offset": 0.5
+      },
+      "target_anchor": {
+        "side": "top",
+        "offset": 0.5
+      },
+      "waypoints": [
+        [
+          426,
+          280
+        ]
+      ]
+    },
+    {
+      "id": "release",
+      "source": "record",
+      "target": "publish",
+      "label": "Approved",
+      "direction": "directed",
+      "routing": "orthogonal",
+      "source_anchor": {
+        "side": "right",
+        "offset": 0.5
+      },
+      "target_anchor": {
+        "side": "left",
+        "offset": 0.5
+      },
+      "waypoints": [
+        [
+          615,
+          371
+        ],
+        [
+          615,
+          210
+        ]
+      ]
+    },
+    {
+      "id": "quarantine",
+      "source": 1,
+      "target": "hold",
+      "label": "Mismatch",
+      "direction": "directed",
+      "routing": "orthogonal",
+      "source_anchor": {
+        "side": "bottom",
+        "offset": 0.5
+      },
+      "target_anchor": {
+        "side": "left",
+        "offset": 0.5
+      },
+      "waypoints": [
+        [
+          158,
+          481
+        ],
+        [
+          636,
+          481
+        ],
+        [
+          636,
+          372.5
+        ]
+      ]
+    }
+  ]
+}

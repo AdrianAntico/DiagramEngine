@@ -168,6 +168,10 @@ main[data-mode=reference] #code-pane { display:none; }
 #workspace[data-mode="reference"] #visual-pane:has(#reconstruction-preview-panel:not([hidden])) #diagram,
 #workspace:not([data-mode="reference"]) #reconstruction-preview-panel { display:none; }
 #reconstruction-preview-diagram .de-canvas { min-height: 360px; }
+.reconstruction-preview-header { flex-wrap:wrap; justify-content:space-between; }
+.reconstruction-preview-header .reference-controls { padding:0; }
+#reconstruction-edit-status { margin:4px 0 0; color:var(--muted); font-size:13px; }
+#reconstruction-preview-diagram .de-header :is(button[aria-label="Open"],button[aria-label="Save"]) { display:none; }
 .reference-controls select { max-width:220px; }
 #reference-preview { display:grid; place-items:center; margin:0 14px 12px; min-height:140px; background:var(--work-bg); border:1px solid var(--border); border-radius:8px; overflow:auto; }
 #reference-preview p,#reference-preview pre { padding:12px; white-space:pre-wrap; overflow-wrap:anywhere; margin:0; max-width:100%; }

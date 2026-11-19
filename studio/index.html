@@ -161,7 +161,15 @@
   <section id="visual-pane" aria-label="Diagram canvas">
     <div id="diagram"></div>
     <div id="reconstruction-preview-panel" hidden>
-      <div class="pane-header"><h2 id="reconstruction-preview-title"></h2></div>
+      <div class="pane-header reconstruction-preview-header">
+        <div><h2 id="reconstruction-preview-title"></h2>
+          <p id="reconstruction-edit-status" role="status"></p>
+        </div>
+        <div class="reference-controls">
+          <button type="button" id="edit-reconstruction">Edit preview</button>
+          <button type="button" id="reset-reconstruction-edits" hidden>Reset preview edits</button>
+        </div>
+      </div>
       <div id="reconstruction-preview-diagram"></div>
     </div>
   </section>
