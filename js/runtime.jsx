@@ -3079,6 +3079,10 @@ export function mountDocument(root,payload,{mode='author'}={}){
  const save=()=>{capture();return clone(book);};
  button('Save document',()=>download('diagram-document.json',stringifyData(save(),2),'application/json'));
  button('Print document',()=>{capture();printPreview(book);});
+ if(publication)button('Download page SVG',()=>{
+  capture();
+  download('page-'+String(index+1).padStart(4,'0')+'.svg',svg(book.pages[index]),'image/svg+xml');
+ });
  bar.append(status);
  root.append(bar);
  if(publicationUi)root.append(publicationUi.panel);

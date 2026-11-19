@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {arrange, clone, defaults, edgePath, edgePorts, equalNative, fail, fitLabels, key, labelMeasure, newEdge, newNode,
- positions, routeContext, stringifyData, theme, validate} from './model';
+ positions, routeContext, separateCaptions, stringifyData, theme, validate} from './model';
 import {routeCrossings, routeOverlaps} from './route-review';
 import {compareRevisions, reconcileRevisions} from './revisions';
 
@@ -193,6 +193,14 @@ function arrangePage(draft,frame) {
   const page=arrange({...initial,LayoutParams:{...initial.LayoutParams,...option}});
   const metrics=measure(page,frame);
   if (!best||metrics.score<best.metrics.score) best={page,metrics};
+ }
+ if(best.page.edges.some(edge=>edge.label)) {
+  const captions=separateCaptions(best.page,null,{attachToRoute:true});
+  if(captions.moved) {
+   const metrics=measure(captions.document,frame);
+   if(metrics.fit>=Math.min(frame.minimum_label,best.metrics.fit*.97))
+    best={page:captions.document,metrics:{...metrics,captionConflicts:captions.remaining}};
+  }
  }
  return best;
 }

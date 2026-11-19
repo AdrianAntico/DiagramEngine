@@ -753,6 +753,30 @@ svg.react-flow__connectionline {
 .de-document-toolbar [role=status]{flex-basis:100%;color:#813417}
 .de-document-toolbar [role=status]:empty{display:none}
 
+
+.de-document-toolbar .de-publication-announcement{
+ position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+.de-publication-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;
+ padding:.55rem .8rem;background:#f4f7fb;color:#203448;border-top:1px solid #dbe5f1;font:14px system-ui,sans-serif}
+.de-publication-panel p{margin:0}
+.de-publication-path{color:#425a71;font-size:.875em;overflow-wrap:anywhere}
+.de-publication-panel details{min-width:0}
+.de-publication-panel summary{cursor:pointer;font-weight:650;padding:.2rem 0;overflow-wrap:anywhere}
+.de-publication-panel label{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem;padding:.35rem 0}
+.de-publication-panel input{font:inherit;max-width:100%;width:min(22rem,100%);box-sizing:border-box;
+ background:white;color:inherit;border:1px solid #a8bcce;border-radius:5px;padding:.45rem .55rem}
+.de-publication-matches,.de-publication-inspection{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr));
+ gap:.35rem;margin:.3rem 0 0;padding:0;list-style:none;max-height:min(16rem,40vh);overflow:auto}
+.de-publication-matches[hidden]{display:none}
+.de-publication-panel button{font:inherit;color:inherit;background:white;border:1px solid #a8bcce;border-radius:5px;
+ padding:.4rem .55rem;cursor:pointer;min-width:0;overflow-wrap:anywhere}
+.de-publication-panel button:focus-visible,.de-publication-panel input:focus-visible,.de-publication-panel summary:focus-visible{
+ outline:2px solid #33679a;outline-offset:2px}
+.de-publication-panel .de-publication-item{display:grid;gap:.2rem;text-align:start;width:100%}
+.de-publication-item small{color:#425a71}
+.de-publication-paging{grid-column:1/-1;display:flex;gap:.45rem;flex-wrap:wrap;align-items:center}
+.de-publication-paging button:disabled{opacity:.55;cursor:default}
+
 /* Quiet default anchors retain their boxes so routes and drag targets stay exact. */
 .de-app .react-flow__node [data-de-implicit-port]{opacity:0}
 .de-app .react-flow__node:is(:hover,:focus-within,.selected) [data-de-implicit-port],
