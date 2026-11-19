@@ -23,3 +23,21 @@ Run `python tools/verify_agent_design_candidates.py ORIGINAL_FOCUSED_JSON PRIOR_
 An installed agent converted the public Chinook SQLite database to an editable ERD. It checked all 11 tables, 64 column records and 11 declared foreign-key members. It then published five selected tables and four attachments in R, Python, HTML and native PowerPoint. The actual 1,600 by 900 render had zero clipped or undersized labels and a 20.04 CSS px fitted minimum. A source revision adopted a new declared column and exact snapshot digest while preserving a reviewed label and its relationship IDs. [Chinook render and exact workflow](../SQLITE-SCHEMA.md#verified-public-catalog)
 
 The integrated design source `ce039089ead107c151efbd539420715f4999c4b8`, tree `36184fd23ff8ffe96b6f50dd6fcf5693e34b2f1b`, passed 25 focused installed Python tests, the installed R world-coordinate and routing checks, the source-bound MCP comparison, and native publication. These cases establish the stated workflows on their prepared sources and viewports. They leave broader competitive and independent human qualification open.
+
+## Inspect the original alongside an editable sketch recovery
+
+The preceding runtime refused the held-out Online Instructor sketch. The new contour reader recovered seven editable closed quadrilaterals with measured outline support and left arrows unattached. OCR missed or misread all seven labels. The agent transcribed them against the original and explicitly confirmed one rightward arrow from the build-course box to the import-course box. The remaining marks stay unresolved. [Original sketch, license and recovery evidence](INDEPENDENT-FLOWCHARTS.md#recover-closed-boxes-in-a-hand-drawn-sketch)
+
+The MCP comparison puts the original raster beside three actual Chromium renders. The receipt binds the exact original SHA-256 and all three native values. It identifies the topology change when the confirmed arrow appears, and confirms that faithful review and redesign keep the same topology. The redesign preserves the seven typed identities, polygon vertices, ports, labels, and confirmed connector.
+
+![The original instructor sketch, partial recovery, reviewed faithful layout and fitted redesign](agent-first/autonomous-sketch-comparison.png)
+
+The shared native polygon label treatment checks measured glyphs against the interior of eligible near-rectangular outlines. On the exact same reviewed faithful native document at 1,460 by 900, clipping fell from six labels to two. Native geometry and the confirmed connector stayed exact. The fitted redesign cleared both remaining findings and measured a minimum of 18.84 CSS px across its seven labels. Other polygon shapes keep the existing fallback. Native PowerPoint archives and generated R and Python preserved all seven polygon objects and the confirmed attachment.
+
+The verifier `tools/verify_agent_sketch_review.py` takes the original raster, reviewed faithful JSON, reviewed redesign JSON and a new output directory. It reconstructs from the pinned bytes through installed MCP, checks the reviewed edge against its exact endpoints and source hash, and saves the native selected design. The published example is a partial reconstruction of a complex sketch. Unrecovered shapes, ambiguous connectors and handwritten labels still require review.
+
+## Diagnose technical compartments
+
+The Chinook catalog's five tables contain ten rendered header and details regions. The reviewed contrast measurement assesses all ten. In a controlled fault, setting the `Track` text to the same color as its card produced two typed 1:1 findings, one for its heading and one for its columns. Restoring the existing dark text cleared both at the same frame. Table contents, attached relationships, geometry and fitted text size stayed exact. [Actual contrast comparison](agent-first/chinook-technical-contrast.png)
+
+The integrated reconstruction source `21dd1cca372de98647955728bd3f7b8984c1cffc`, tree `91d0fc2ed214bbabf447b1321c4ffbef800681ec`, passed ten focused installed Python and Chromium tests, the complete pinned MCP sketch review and the actual Chinook contrast comparison. The contour branch separately passed 33 tests and 55 subtests, and the matching R and Python polygon-fit fixtures returned the same native result.
