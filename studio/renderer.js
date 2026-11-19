@@ -688,6 +688,8 @@ for (const task of ["handoff", "adopt"]) byId(task).onclick = async () => {
 const reconstructionMode = byId("reconstruction-mode");
 const reconstructionProvider = byId("reconstruction-provider");
 const reconstructionModel = byId("reconstruction-model");
+const checkProposalReference = byId("check-proposal-reference");
+const referenceCheckResult = byId("proposal-reference-result");
 const previewPanel = byId("reconstruction-preview-panel");
 const previewDiagram = byId("reconstruction-preview-diagram");
 const editPreview = byId("edit-reconstruction");
@@ -807,6 +809,9 @@ function updateReconstructionControls() {
   byId("generate-reconstruction").disabled = reconstructionBusy || !compatible ||
     (reconstructionProvider.value === "ollama" && !reconstructionModel.value);
   const raster = reconstructionProvider.value === "raster";
+  const proposal = reconstructionProvider.value === "proposal";
+  byId("proposal-reference-control").hidden = !proposal;
+  checkProposalReference.disabled = reconstructionBusy || !compatible || !proposal;
   byId("reconstruction-frame-tools").hidden = !raster;
   byId("suggest-board-frame").disabled = reconstructionBusy || !compatible || !raster;
   boardFramePanel.disabled = reconstructionBusy;
@@ -838,7 +843,77 @@ function retainReconstructionPreview() {
   if (preview._layoutRunning()) throw Error("Wait for the draft layout to finish or cancel it first.");
   if (draft.changed) draft.edits.set(draft.mode, nativeJSON(preview.Save()));
 }
+const referenceFinding = {
+  invalid_bounds: "Bounds could not be compared",
+  bounds_outside_image: "Bounds are outside the reference",
+  ambiguous_region: "More than one image region fits these bounds",
+  no_region_match: "No supported image region matches these bounds",
+  shape_differs_from_observed_oval: "Outline differs from the observed oval",
+  invalid_or_duplicate_identity: "Image region could not be linked to a unique ID",
+  region_claimed_multiple_times: "Multiple nodes match the same image region",
+  label_differs_from_local_ocr: "Label differs from local text recognition",
+  observed_region_unmatched: "Observed region has no matching proposal node",
+  invalid_connection: "Connection could not be compared",
+  endpoint_evidence_unresolved: "Endpoint evidence is unresolved",
+  no_supported_stroke_observed: "No supported stroke was observed between these endpoints",
+  stroke_direction_unresolved: "Stroke direction is unresolved",
+  relationship_match_ambiguous: "More than one stroke matches the proposed connection",
+  relationship_differs_from_observation: "Connection differs from the observed arrow",
+  stroke_claimed_multiple_times: "Multiple proposal connections match the same arrow",
+  observed_arrow_unmatched: "Observed arrow has no matching proposal connection",
+};
+
+function showProposalReferenceCheck(result) {
+  referenceCheckResult.hidden = !result;
+  referenceCheckResult.open = !!result;
+  const issues = byId("proposal-reference-issues");
+  const summary = byId("proposal-reference-status");
+  issues.replaceChildren();
+  if (!result) {
+    referenceCheckResult.removeAttribute("title");
+    summary.textContent = "";
+    return;
+  }
+  referenceCheckResult.title = "Reference SHA-256 " + result.sha256;
+  if (result.status === "abstained") {
+    summary.textContent = "Reference check abstained. " + result.detail;
+    return;
+  }
+  const {region_matches: regions, connection_matches: connections, issue_count: count} = result;
+  summary.textContent = `Matched ${regions} image ${regions === 1 ? "region" : "regions"} and ` +
+    `${connections} ${connections === 1 ? "connection" : "connections"}. ` +
+    `${count} ${count === 1 ? "finding" : "findings"} to review. ` +
+    (count > result.issues.length ? `Showing the first ${result.issues.length}. ` : "") +
+    "This check covers supported outlines and arrows.";
+  issues.replaceChildren(...result.issues.map(({subject, code, section, id}) => {
+    const item = document.createElement("li");
+    item.textContent = (referenceFinding[code] ?? "Observation needs review") + " (" + subject + ").";
+    if (section) {
+      const locate = document.createElement("button");
+      locate.type = "button";
+      locate.textContent = "Locate";
+      locate.setAttribute("aria-label", "Locate " + subject);
+      locate.onclick = async () => {
+        const preview = previewDiagram.diagramEngine;
+        const nodes = section === "nodes" ? [id] : [], edges = section === "connections" ? [id] : [];
+        const records = preview?.Save()[nodes.length ? "nodes" : "edges"];
+        if (!records?.some(record => record.id === id)) {
+          status("That object is absent from the current preview.");
+          return;
+        }
+        try {
+          preview.Select(nodes, edges);
+          await preview.Fit(nodes, edges, true);
+        } catch (error) { diagnostic(error); }
+      };
+      item.append(" ", locate);
+    }
+    return item;
+  }));
+}
+
 function discardReconstruction(refresh = true) {
+  showProposalReferenceCheck(null);
   reconstructionDraft = undefined;
   previewDiagram.diagramEngine?.Destroy();
   previewPanel.hidden = true;
@@ -976,6 +1051,7 @@ byId("suggest-board-frame").onclick = async () => {
 async function generateReconstruction(confirmed = null) {
   if (reconstructionBusy) return;
   const referenceId = referenceList.value, provider = reconstructionProvider.value, model = reconstructionModel.value;
+  const checkReference = provider === "proposal" && checkProposalReference.checked;
   reconstructionBusy = true;
   updateReconstructionControls();
   try {
@@ -984,11 +1060,12 @@ async function generateReconstruction(confirmed = null) {
     await flushContext();
     discardReconstruction();
     status("Interpreting the selected reference…");
-    const result = await window.studio.reconstructionPreview(token, referenceId, provider, model,confirmed);
+    const result = await window.studio.reconstructionPreview(token, referenceId, provider, model, confirmed, checkReference);
     if (!result) { status("Reconstruction canceled."); return; }
     if (referenceList.value !== referenceId || reconstructionProvider.value !== provider)
       throw Error("The selected reference or interpreter changed. Generate a fresh preview.");
     reconstructionDraft = {...result, edits: new Map(), editing: false};
+    showProposalReferenceCheck(result.referenceCheck);
     byId("reconstruction-review-actions").hidden = false;
     if (confirmed) byId("reconstruction-tools").open = true;
     await showReconstructionPreview();

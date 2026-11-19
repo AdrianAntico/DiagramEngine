@@ -143,5 +143,42 @@ class ImageReview(unittest.TestCase):
                          [edge["id"] for edge in previews["redesign"]["diagram"]["edges"]])
 
 
+    def test_preview_reference_check_preserves_variants_and_reports_abstention(self):
+        from PIL import Image
+
+        candidate = self.folder / "candidate.json"
+        contents = json.dumps(self.candidate, indent=2).encode()
+        candidate.write_bytes(contents)
+        blank = self.folder / "blank.png"
+        Image.new("RGB", (640, 280), "#f7f8fb").save(blank)
+
+        def preview(name, raster=None):
+            output = self.folder / (name + ".json")
+            args = [] if raster is None else ["--review-image", str(raster)]
+            subprocess.run([sys.executable, "-m", "diagramengine.vision", "preview", str(candidate), str(output),
+                            "--provider", "proposal", *args], check=True, capture_output=True, timeout=45)
+            return json.loads(output.read_text(encoding="utf-8"))
+
+        baseline = preview("baseline")
+        self.assertNotIn("reference_check", baseline)
+        reviewed = preview("compared", self.raster)
+        report = reviewed.pop("reference_check")
+        self.assertEqual(reviewed, baseline)
+        self.assertEqual(report["sha256"], sha256(self.raster.read_bytes()).hexdigest())
+        self.assertEqual(report["status"], "compared")
+        self.assertEqual((report["region_matches"], report["connection_matches"]), (4, 1))
+        self.assertIn({"subject": 'Connection "reversed"', "section": "connections", "id": "reversed",
+                       "code": "relationship_differs_from_observation"}, report["issues"])
+        self.assertTrue(any(item["code"] == "observed_arrow_unmatched" for item in report["issues"]))
+
+        abstained = preview("abstained", blank)
+        report = abstained.pop("reference_check")
+        self.assertEqual(abstained, baseline)
+        self.assertEqual(report["sha256"], sha256(blank.read_bytes()).hexdigest())
+        self.assertEqual(report["status"], "abstained")
+        self.assertIn("No supported", report["detail"])
+        self.assertEqual(candidate.read_bytes(), contents)
+
+
 if __name__ == "__main__":
     unittest.main()

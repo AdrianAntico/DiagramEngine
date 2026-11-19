@@ -537,12 +537,14 @@ app.whenReady().then(async () => {
       return {id,report};
     } finally { pendingReconstruction = false; }
   }, false);
-  request("reconstructionPreview", async (expected, referenceId, provider, model, confirmed) => {
+  request("reconstructionPreview", async (expected, referenceId, provider, model, confirmed, checkReference = false) => {
     if (expected !== current.token) throw Error("The project changed before reconstruction.");
     if (pendingReconstruction || pendingOperator) throw Error("A local interpretation is already running.");
     if (!["raster", "ollama", "proposal"].includes(provider) ||
         (provider === "ollama" && (typeof model !== "string" || !/^[a-zA-Z0-9_./:-]{1,160}$/.test(model))))
       throw Error("Choose a reconstruction provider and model.");
+    if (typeof checkReference !== "boolean" || (checkReference && provider !== "proposal"))
+      throw Error("Check against reference is available for imported proposals.");
     const snapshot = current.value;
     const reference = snapshot.references.find(ref => ref.id === referenceId && ref.type.startsWith("image/"));
     if (!reference) throw Error("Select a PNG, JPEG or WebP reference in Compare.");
@@ -577,7 +579,7 @@ app.whenReady().then(async () => {
       }
       if (current.value !== snapshot || current.token !== expected) throw Error("The project changed before reconstruction.");
       const result = await reconstructionPreview({provider, reference, proposal, model: provider === "ollama" ? model : null,
-        frame:corners === undefined ? frame?.report : undefined, frameSize,
+        frame:corners === undefined ? frame?.report : undefined, frameSize, checkReference,
         rectification:corners === undefined ? undefined : {corners, width:frameSize[0], height:frameSize[1]}});
       if (current.value !== snapshot || current.token !== expected)
         throw Error("The project changed while reconstructing. Generate a fresh preview.");
@@ -593,7 +595,7 @@ app.whenReady().then(async () => {
       stagedReconstruction = {id, expected, snapshot, variants};
       return {id, faithful: stringifyData(variants.faithful.base),
         redesign: variants.redesign ? stringifyData(variants.redesign.base) : null,
-        redesignError: result.redesign_error || ""};
+        redesignError: result.redesign_error || "", referenceCheck: checkReference ? result.reference_check : null};
     } finally {
       pendingReconstruction = false;
     }

@@ -5,6 +5,7 @@ import base64
 import json
 import re
 import sys
+from hashlib import sha256
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
@@ -156,6 +157,35 @@ def _preview(proposal, node, *, observations=None, frame=None):
     return result
 
 
+def _proposal_reference_check(image_bytes, proposal):
+    digest = sha256(image_bytes).hexdigest()
+    try:
+        from .image_review import review_image
+        report = review_image(image_bytes, proposal)
+    except (ValueError, OSError, RuntimeError, ImportError, RecursionError) as error:
+        return {"status": "abstained", "sha256": digest, "detail": str(error)[:500]}
+
+    matching = {"region_match", "observed_relationship_matches"}
+    findings = report["findings"]
+    issues = [item for item in findings if item["code"] not in matching]
+    # Show relationship findings first. A box match says nothing about its connectors.
+    issues.sort(key=lambda item: (item["path"] or "").startswith("/nodes/"))
+    def compact(item):
+        if item["path"] is None:
+            return {"subject": ", ".join(item["evidence"][:3]), "code": item["code"]}
+        _, section, index, *_ = item["path"].split("/")
+        identity = proposal[section][int(index)]["id"]
+        subject = ("Node " if section == "nodes" else "Connection ") + json.dumps(identity)
+        return {"subject": subject, "code": item["code"], "section": section, "id": identity}
+
+    return {
+        "status": "compared", "sha256": digest,
+        "region_matches": sum(item["code"] == "region_match" for item in findings),
+        "connection_matches": sum(item["code"] == "observed_relationship_matches" for item in findings),
+        "issue_count": len(issues), "issues": [compact(item) for item in issues[:12]],
+    }
+
+
 def _preparation_options(command):
     preparation = command.add_mutually_exclusive_group()
     preparation.add_argument("--rectification", help="Board corners and working dimensions as JSON")
@@ -195,6 +225,7 @@ def main():
     preview.add_argument("output")
     preview.add_argument("--provider", choices=["proposal", "ollama", "raster"], required=True)
     preview.add_argument("--model", help="An installed Ollama vision model name")
+    preview.add_argument("--review-image", help="Optionally check a structured proposal against a reference raster")
     _preparation_options(preview)
     preview.add_argument("--node", default="node", help="Node executable used by native Arrange")
     review = commands.add_parser("review", help="Compare a candidate with local raster evidence")
@@ -232,6 +263,12 @@ def main():
                         observations=result["observations"] if rectification is not None else None,
                         frame=frame_report,
                     )
+                elif args.review_image is not None:
+                    if args.provider != "proposal":
+                        raise ValueError("Use --review-image only with a structured proposal")
+                    proposal = _interpret(args.input, args.provider, args.model)
+                    result = _preview(proposal, args.node)
+                    result["reference_check"] = _proposal_reference_check(_bounded(args.review_image, _IMAGE_LIMIT), proposal)
                 elif rectification is not None:
                     from .raster_reconstruction import observe_image
                     observations, proposal = observe_image(image_bytes or _image(args.input), rectification=rectification)

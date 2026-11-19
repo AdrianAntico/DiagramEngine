@@ -156,6 +156,15 @@
         <button id="generate-reconstruction" class="accent" disabled>Generate preview</button>
       </div>
       <p id="reconstruction-provider-help">Reads clean flowcharts with boxes and ovals on this computer.</p>
+      <label id="proposal-reference-control" hidden>
+        <input type="checkbox" id="check-proposal-reference"> Check against reference
+      </label>
+      <details id="proposal-reference-result" hidden>
+        <summary>Reference check for the imported proposal</summary>
+        <p id="proposal-reference-status" role="status"></p>
+        <p>The check uses the original proposal in source image pixels. Preview edits and redesigns are separate.</p>
+        <ul id="proposal-reference-issues"></ul>
+      </details>
       <div id="reconstruction-review-actions" class="reference-controls" hidden>
         <button id="apply-reconstruction" class="accent">Apply preview</button>
         <button id="discard-reconstruction">Discard preview</button>
