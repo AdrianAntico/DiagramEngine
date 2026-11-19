@@ -421,8 +421,8 @@ operatorPropose.onclick = async () => {
     if (!operatorPanel.open || request !== operatorRequest.value || model !== operatorModel.value) return;
     for (const {response, feedback} of result.attempts) {
       const row = document.createElement("li"), data = document.createElement("pre");
-      const {raw, communication, reasoning, metrics} = response;
-      data.textContent = JSON.stringify({reply: raw.slice(0, 8000), communication, reasoning, metrics, feedback}, null, 2);
+      const {raw, communication, reasoning, metrics, correction} = response;
+      data.textContent = JSON.stringify({reply: raw.slice(0, 8000), correction, communication, reasoning, metrics, feedback}, null, 2);
       row.append(data);
       attempts.append(row);
     }

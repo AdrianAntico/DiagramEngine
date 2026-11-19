@@ -8,7 +8,7 @@ const {build} = require("esbuild");
 const {chromium} = require(process.env.DIAGRAMENGINE_PLAYWRIGHT || "playwright");
 
 const [destination, model, mode] = process.argv.slice(2);
-if (!destination) throw Error("Use node studio/verify-intelligence.cjs EVIDENCE [INSTALLED_OLLAMA_MODEL [--guided-only]]");
+if (!destination) throw Error("Use node studio/verify-intelligence.cjs EVIDENCE [INSTALLED_OLLAMA_MODEL [--guided-only | --repair-branch | --held-out-group]]");
 const reference = resolve(__dirname, "../tests/fixtures/alignment.json");
 const studio = resolve(__dirname, "dist");
 const cases = [
@@ -37,6 +37,14 @@ const cases = [
     ],
   },
 ];
+const heldOutGroup = {
+  name: "group-and-style", split: "held-out", nodes: ["left", 1, "1"],
+  request: "Group Read observations and Write observations into a new group titled Observations with ID observation-group. Set the fill of the new group to #e8f3ff. Preserve the existing connections and all other objects.",
+  actions: [
+    {action_type:"group",ids:[1,"1"],id:"observation-group",label:"Observations"},
+    {action_type:"set_style",kind:"node",ids:["observation-group"],style:{fill:"#e8f3ff"}},
+  ],
+};
 
 async function main() {
   const output = resolve(destination);
@@ -58,6 +66,8 @@ async function main() {
     await page.addScriptTag({path:join(studio,"runtime.js")});
     await page.addScriptTag({content:adapter.outputFiles[0].text});
     if (model) await page.exposeFunction("getOperatorProposal", operatorProposal);
+    const population = mode === "--held-out-group" ? [heldOutGroup] :
+      mode === "--repair-branch" ? cases.filter(item => item.name === "branch-and-style") : cases;
     const outcome = await page.evaluate(async ({initial,cases,model,mode}) => {
       const mount = document.querySelector("#diagram");
       const control = document.querySelector("#control");
@@ -77,7 +87,7 @@ async function main() {
           actions:scenario.actions});
         expected.Operator({operation:"apply", expected:check.context, preview_id:check.result.preview_id});
         const oracle = saved(expected);
-        for (const guided of model && mode !== "--guided-only" ? [false,true] : [true]) {
+        for (const guided of model && !mode ? [false,true] : [true]) {
           api.Open(initial);
           api.Select(scenario.nodes);
           const before = saved(api);
@@ -137,6 +147,16 @@ async function main() {
       })});
       if(reference.attempts[0].feedback.code!=="invalid_reference"||reference.actions[0].id!==1||saved(api)!==before)
         throw Error("Reference correction failed or changed the diagram");
+      let repairCalls = 0;
+      api.Select([1,"read-right"]);
+      const branch = editingContext(api);
+      const repaired = await proposeEdits(api,branch,{request:"Add branch fixed-branch",model,guided:true,propose:async ({feedback}) => {
+        const action = {action_type:"add_connection",id:++repairCalls===1?"@e1":"fixed-branch",source:"@n1",target:"@n2"};
+        if (repairCalls===2&&(feedback?.code!=="new_identity_required"||feedback.candidate[0].id!=="@e1"))
+          throw Error("The replacement request did not preserve the refused candidate or the exact identity error");
+        return {actions:[action]};
+      }});
+      if(repaired.status!=="previewed"||saved(api)!==before) throw Error("Branch repair committed before approval");
       let staleCalls = 0;
       const stale = await caught(() => proposeEdits(api,scope,{request:"Rename",model,guided:true,propose:async () => {
         staleCalls++;
@@ -144,7 +164,7 @@ async function main() {
         return {error:"invalid"};
       }}));
       return {model:model||null,summary,refuseScope,refuseEndpoint,typedReferenceRecovery:reference.status==="previewed",stale,staleCalls};
-    },{initial,cases,model,mode});
+    },{initial,cases:population,model,mode});
     await writeFile(join(output,"operator-evaluation.json"),JSON.stringify(outcome,null,2),{flag:"wx"});
     assert.equal(outcome.refuseScope.code,"out_of_scope");
     assert.equal(outcome.refuseEndpoint.code,"out_of_scope");

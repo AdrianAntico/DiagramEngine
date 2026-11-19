@@ -59,8 +59,14 @@ function resolveReferences(actions, references) {
     }
     return id; // A proposed new identity still has to pass the native planner.
   };
-  return actions.map(action => {
+  return actions.map((action, action_index) => {
     const next = {...action};
+    if (["add_node", "add_connection", "group"].includes(next.action_type) &&
+        typeof next.id === "string" && next.id.startsWith("@")) {
+      const error = Error("A new object's id must be a portable native ID. Use the exact new ID named in the task.");
+      error.operator = {code:"new_identity_required",field:"id",received:next.id,action_type:next.action_type,action_index};
+      throw error;
+    }
     const field = (key,kind) => { if(Object.hasOwn(next,key))next[key]=resolve(kind,next[key]); };
     const many = (key,kind) => { if(Array.isArray(next[key]))next[key]=next[key].map(id=>resolve(kind,id)); };
     switch (action.action_type) {
@@ -116,6 +122,10 @@ export async function proposeEdits(api, intake, {request, model, guided = true, 
       }
     }
     attempt.feedback = feedback;
+    // Send forward only a bounded, parsed candidate. A malformed provider
+    // receipt still gets the diagnostic and original task on retry.
+    if (result.actions && JSON.stringify(result.actions).length <= 8000)
+      feedback = {...feedback, candidate: result.actions};
   }
   return {status: "refused", feedback, attempts};
 }
