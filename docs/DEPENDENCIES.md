@@ -74,3 +74,19 @@ Save(focused, "validator-prerequisites.json")
 ```
 
 R supports the same selection. MCP exposes `diagram_dependency_view`. The CLI requires explicit JSON arrays for `--edges` and `--targets`.
+
+## From an OpenAPI contract to an editable diagram
+
+Supply a local OpenAPI 3.0 or 3.1 JSON file and choose the exact operation IDs for the question you want to answer. DiagramEngine traces request and response bodies to declared local components, following supported schema positions such as properties, item types and alternatives. Each edge records the original reference strings and JSON pointers. Repeated references share an edge and retain separate evidence. Node identities use declaration pointers, which stay stable after changes elsewhere in the source file.
+
+```python
+from diagramengine import Arrange, ImportOpenAPI, Save
+
+contract = ImportOpenAPI("api.github.com.json", ["issues/get", "issues/create"],
+                         title="GitHub issue request and response contracts")
+Save(Arrange(contract), "issues-contract.diagram.json")
+```
+
+For MCP, use `diagram_import_openapi` with the workspace-relative path and an array of exact operation IDs. On the CLI use `import-openapi INPUT OUTPUT --operation issues/get --operation issues/create`. The native diagram can be edited, saved and published by the existing R and Python APIs.
+
+This intake maps declared references and keeps unresolved references with their reasons. It never opens external references or calls an endpoint. Inline contracts without local references remain part of the source, and examples never create links. Parameters, callbacks, operation links, security policies and runtime behavior are outside this view. The adapter reads one UTF-8 JSON file up to 24 MiB, 64 selected operations, 256 nodes, 1,200 distinct relationships and 4,000 reference occurrences. [OpenAPI 3.1 specification](https://spec.openapis.org/oas/v3.1.0)

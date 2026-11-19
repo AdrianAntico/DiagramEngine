@@ -507,6 +507,10 @@ Import(path, format=None, preserve=True, node='node', timeout=60, page=None)
 
 Python `ImportPythonSource(source_root, files=None, *, id="python-source-imports", title="Python module imports")` creates a native diagram from selected local Python import declarations without loading the source modules. The result includes exact file digests, declaration positions and unresolved import evidence. See [source selection and dependency analysis](DEPENDENCIES.md#from-a-python-source-tree-to-an-editable-dependency-diagram).
 
+## ImportOpenAPI
+
+Python `ImportOpenAPI(path, operations, *, id="openapi-contract", title=None)` reads request and response component references for the specified operation IDs in a local OpenAPI JSON file. [Contract intake and examples](DEPENDENCIES.md#from-an-openapi-contract-to-an-editable-diagram)
+
 ## ReconstructRaster
 
 Python `ReconstructRaster(path, mode="faithful", *, node="node")` returns the editable native document and bounded source observations from a local raster. Use `mode="redesign"` to let the existing solver arrange confirmed relationships. [Review and source evidence](AGENT-VISUAL-REVIEW.md#begin-from-source-evidence)

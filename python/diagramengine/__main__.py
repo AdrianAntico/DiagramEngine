@@ -2,7 +2,7 @@
 import argparse,json,sys
 from pathlib import Path
 from . import (Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPreview,FitLabels,
-               ImportPythonSource,ReconstructRaster,ReviewRoutes,SeparateCaptions,SeparateChannels,DependencyView)
+               ImportOpenAPI,ImportPythonSource,ReconstructRaster,ReviewRoutes,SeparateCaptions,SeparateChannels,DependencyView)
 from .agent import workspace_path
 
 def main():
@@ -39,6 +39,11 @@ def main():
     python_source.add_argument('output');python_source.add_argument('--file',action='append',dest='files')
     python_source.add_argument('--id',default='python-source-imports')
     python_source.add_argument('--title',default='Python module imports')
+    openapi=commands.add_parser('import-openapi',help='Map selected request and response contracts from local OpenAPI JSON')
+    openapi.add_argument('input');openapi.add_argument('output')
+    openapi.add_argument('--operation',action='append',required=True,dest='operations',help='Exact operationId (repeatable)')
+    openapi.add_argument('--id',default='openapi-contract')
+    openapi.add_argument('--title')
     raster=commands.add_parser('reconstruct-raster',help='Save a native diagram from a prepared local raster')
     raster.add_argument('input');raster.add_argument('output')
     raster.add_argument('--mode',choices=['faithful','redesign'],default='faithful')
@@ -59,6 +64,10 @@ def main():
             value=Import(source,args.format,page=args.page);Export(value,workspace_path(args.workspace,args.output),'json');result={'imported':True,'output':args.output}
         elif args.command=='import-python-source':
             value=ImportPythonSource(source,args.files,id=args.id,title=args.title)
+            Export(value,workspace_path(args.workspace,args.output),'json')
+            result={'imported':True,'output':args.output,'source':value['metadata']['source']}
+        elif args.command=='import-openapi':
+            value=ImportOpenAPI(source,args.operations,id=args.id,title=args.title)
             Export(value,workspace_path(args.workspace,args.output),'json')
             result={'imported':True,'output':args.output,'source':value['metadata']['source']}
         elif args.command=='reconstruct-raster':

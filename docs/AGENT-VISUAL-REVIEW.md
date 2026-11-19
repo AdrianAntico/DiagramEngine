@@ -44,6 +44,8 @@ MCP uses `diagram_render_preview`, `diagram_fit_labels`, and `diagram_arrange_fo
 
 Use `ImportPythonSource()` or `diagram_import_python_source` to create a native graph from statically declared Python imports. The CLI command is `import-python-source SOURCE_ROOT OUTPUT`. Preserve unlinked declarations alongside the graph and review their evidence before describing runtime behavior. [Static source scope](DEPENDENCIES.md#from-a-python-source-tree-to-an-editable-dependency-diagram)
 
+Use `ImportOpenAPI()` or `diagram_import_openapi` to visualize the stated request and response contracts of exact operation IDs from a local OpenAPI JSON document. [OpenAPI intake and examples](DEPENDENCIES.md#from-an-openapi-contract-to-an-editable-diagram)
+
 When the whole graph obscures the question, use `DependencyView()` or `diagram_dependency_view` to select the prerequisites or consumers of an exact module. The result retains its original links and required group frames. Render the whole source and focused view separately and keep both native files. [Scope and examples](DEPENDENCIES.md#derive-an-editable-view-around-a-module)
 
 Use `ReconstructRaster(path, mode="faithful")` or `diagram_reconstruct_raster` to turn a supported local raster into native shapes and return the observed evidence separately. The CLI `reconstruct-raster INPUT OUTPUT --mode redesign` saves the native diagram and returns the source observations on standard output. A headless stroke can remain an observation without creating a connection. [Raster scope](IMAGE-RECONSTRUCTION.md)
