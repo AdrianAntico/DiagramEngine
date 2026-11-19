@@ -1318,9 +1318,55 @@ export function code(document,lang='python',mode='concise'){
  return (lang==='r'?'library(DiagramEngine)\n\n'+prelude+'diagram <- ':'from diagramengine import *\n\ndiagram = ')+'Diagram(\n  '+args.join(',\n  ')+'\n)\n';
 }
 export const escape=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+function breakLabelWord(word,width,measure,segments,lastWord){
+ const hard=[];
+ const parts=[];
+ const separable=/[/_-]/u.test(word);
+ let line='',part='';
+ for(const item of segments?segments.segment(word):Array.from(word)){
+  const unit=typeof item==='string'?item:item.segment;
+  if(line&&measure(line+unit)>width){hard.push(line);line=unit;}
+  else line+=unit;
+  if(separable){
+   part+=unit;
+   if(unit==='/'||unit==='_'||unit==='-'){parts.push(part);part='';}
+  }
+ }
+ hard.push(line);
+
+ // Paths and compound names read better at their authored separators.
+ // Keep the established line count when the natural breaks use more room.
+ if(part)parts.push(part);
+ if(parts.length<2||parts.some(piece=>measure(piece)>width))return hard;
+ const preferred=[];
+ line=parts[0];
+ for(const part of parts.slice(1)){
+  if(measure(line+part)>width){preferred.push(line);line=part;}
+  else line+=part;
+ }
+ preferred.push(line);
+ return preferred.length<=hard.length&&(lastWord||measure(preferred.at(-1))<=measure(hard.at(-1)))?preferred:hard;
+}
 function wrapped(text,width,size,font,weight){
- const ctx=document.createElement('canvas').getContext('2d');ctx.font=`${weight} ${size}px ${font}`;const lines=[],segments=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
- for(const paragraph of text.split('\n')){let line='';for(const word of paragraph.split(/\s+/)){const candidate=line?line+' '+word:word;if(ctx.measureText(candidate).width<=width){line=candidate;continue;}if(line){lines.push(line);line='';}if(ctx.measureText(word).width<=width){line=word;continue;}for(const item of segments?segments.segment(word):Array.from(word)){const unit=typeof item==='string'?item:item.segment;if(line&&ctx.measureText(line+unit).width>width){lines.push(line);line=unit;}else line+=unit;}}lines.push(line);}return lines;
+ const ctx=document.createElement('canvas').getContext('2d');
+ ctx.font=`${weight} ${size}px ${font}`;
+ const measure=value=>ctx.measureText(value).width;
+ const lines=[],segments=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
+ for(const paragraph of text.split('\n')){
+  let line='';
+  const words=paragraph.split(/\s+/);
+  for(const [i,word] of words.entries()){
+   const candidate=line?line+' '+word:word;
+   if(measure(candidate)<=width){line=candidate;continue;}
+   if(line)lines.push(line);
+   if(measure(word)<=width){line=word;continue;}
+   const fragments=breakLabelWord(word,width,measure,segments,i===words.length-1);
+   line=fragments.pop();
+   for(const fragment of fragments)lines.push(fragment);
+  }
+  lines.push(line);
+ }
+ return lines;
 }
 const timerDurationPattern=new RegExp(schema.params.BpmnParams.duration.pattern);
 export function validBpmnTimerDuration(value){return typeof value==='string'&&value.trim()===value&&timerDurationPattern.test(value);}
