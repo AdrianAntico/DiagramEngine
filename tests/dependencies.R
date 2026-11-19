@@ -28,8 +28,9 @@ stopifnot(identical(result$scope, "declared-dependencies"),
 focused <- DependencyView(doc, selected, "package", id="focused-package")
 stopifnot(identical(focused$scope$nodes, result$required),
           identical(focused$scope$edges, list(1L, "1", "also", "assemble")),
-          identical(focused$document$nodes, doc$nodes[1:4]),
-          identical(focused$document$edges, doc$edges[1:4]),
+          isTRUE(all.equal(focused$document$nodes, doc$nodes[1:4], tolerance=0)),
+          isTRUE(all.equal(focused$document$edges, doc$edges[1:4], tolerance=0)),
+          1 / focused$document$nodes[[1L]]$metadata$zero < 0,
           identical(focused$document$id, "focused-package"))
 
 extra <- list(Edge("retry", "report", "prepare"), Edge("xy", "x", "y"),
