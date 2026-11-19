@@ -50,6 +50,7 @@
     <button id="project-undo" data-studio-command="Project" type="button" aria-label="Undo project edit" disabled>Undo</button>
     <button id="project-redo" data-studio-command="Project" type="button" aria-label="Redo project edit" disabled>Redo</button>
     <button id="visual-design" data-studio-command="Appearance" type="button">Visual design</button>
+    <button id="dependencies" data-studio-command="Diagram" aria-label="Analyze dependencies" type="button">Dependencies</button>
     <button id="export" data-studio-command="Project">Export diagram</button>
   </div>
 </div>
@@ -190,6 +191,35 @@
     <dt>Resize Split and Compare panes</dt><dd>Focus the divider, then use <kbd>←</kbd> <kbd>→</kbd></dd>
   </dl>
   <form class="dialog-actions" method="dialog"><button autofocus>Close</button></form>
+</dialog>
+<dialog id="dependency-review" aria-labelledby="dependency-title">
+  <header><h2 id="dependency-title">Analyze dependencies</h2></header>
+  <div class="source-review-body">
+    <p id="dependency-scope"></p>
+    <div class="dependency-fields">
+      <label>Arrow direction
+        <select id="dependency-direction">
+          <option value="source">From prerequisite to dependent</option>
+          <option value="target">From dependent to prerequisite</option>
+        </select>
+      </label>
+      <label>Targets <select id="dependency-targets"></select></label>
+    </div>
+    <p id="dependency-status" role="status"></p>
+    <p id="dependency-error" role="alert"></p>
+    <div id="dependency-results" hidden>
+      <p id="dependency-summary" role="status"></p>
+      <section id="dependency-evidence" aria-label="Dependency results"></section>
+      <section id="dependency-preview" aria-label="Locate dependency evidence" hidden>
+        <h3 id="dependency-location"></h3>
+        <div id="dependency-view"></div>
+      </section>
+    </div>
+  </div>
+  <form class="dialog-actions" method="dialog">
+    <button>Close</button>
+    <button id="dependency-run" class="accent" type="button">Analyze selection</button>
+  </form>
 </dialog>
 <dialog id="source-review" aria-labelledby="source-review-title">
   <header><h2 id="source-review-title" tabindex="-1">Review source build</h2></header>

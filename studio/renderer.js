@@ -5,6 +5,7 @@ import {python} from "@codemirror/lang-python";
 import {r} from "@codemirror/legacy-modes/mode/r";
 import {bindSourceReview} from "./source-review.js";
 import {bindDesignReview} from "./design-review.js";
+import {bindDependencyReview} from "./dependency-review.js";
 import {bindWorkspace} from "./workspace-layout.js";
 import {bindCommands} from "./commands.js";
 import {editingContext, proposeEdits, previewExactRequest, verifyPreviewIntent} from "./operator-assist.mjs";
@@ -223,6 +224,17 @@ const designReview = bindDesignReview({mount, receive, status, diagnostic, prepa
   await flushContext();
   return token;
 }});
+const openDependencyReview = bindDependencyReview({
+  mount,
+  prepare: async () => {
+    await pending;
+    return [token, activeRevision];
+  },
+});
+byId("dependencies").onclick = () => {
+  if (!projectActionPending && !historyPending && !importingDiagram && !document.querySelector("dialog[open]"))
+    openDependencyReview();
+};
 byId("visual-design").onclick = () => {
   if (!projectActionPending && !historyPending && !document.querySelector("dialog[open]")) designReview();
 };
