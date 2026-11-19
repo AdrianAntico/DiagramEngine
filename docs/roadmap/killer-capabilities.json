@@ -48,7 +48,7 @@
       "complete": false,
       "purpose": "Turn a user brief into reviewable diagram creation and edits.",
       "workflows": "Select objects, describe routine edits in ordinary language, request a local proposal, and approve the revision-bound preview. A guarded coding-agent handoff remains available for larger tasks.",
-      "evidence": "The direct packaged Studio workflow completed two distinct label edits in one local Mistral proposal. In the matched three-task comparison, the revised guided workflow completed one exact task versus zero for the existing one-shot contract. Two guided tasks became valid native previews, including one with a group placement error. A development rerun recovered an exact branch and style edit with one requested connection ID correction.",
+      "evidence": "The direct packaged Studio workflow completed two distinct label edits in one local Mistral proposal. In the matched three-task comparison, the revised guided workflow completed one exact task versus zero for the existing one-shot contract. Two guided tasks became valid native previews, including one with a group placement error. A development rerun recovered an exact branch and style edit with one requested connection ID correction. An explicit add-inside-and-connect request now compiles native requirements. Packaged Studio rejected root placement, verified a focused model correction, and rechecked the committed values.",
       "missing": "Broader intent interpretation, consistently exact group placement, clarification of ambiguous requests, and robust branch-and-style plans.",
       "dependencies": "Native typed identities, scoped Operator preview and optional installed communication and reasoning advice.",
       "acceptance": "Create a diagram and apply several scoped conversational edits, preview the changes, refuse ambiguous edits and undo an accepted plan without altering unrelated records.",
@@ -57,10 +57,11 @@
         "studio/handoff.mjs",
         "studio/HOST.md",
         "docs/architecture/INTELLIGENCE-INTEGRATION.md",
-        "docs/qualification/INTELLIGENCE-STUDIO.md"
+        "docs/qualification/INTELLIGENCE-STUDIO.md",
+        "docs/qualification/PLAN-TO-INTENT.md"
       ],
-      "next": "Qualify more group and placement tasks. Improve feedback for redundant moves without dropping user-authorized actions or opening a partial transaction.",
-      "last_verified_commit": "07ccdb994521bb7d77e990191b94c6e89bfdb8e2"
+      "next": "Reduce irrelevant tool choices for the compiled grammar, and expand supported request intent against independent cases.",
+      "last_verified_commit": "d398c7ed34c7e0290708bdc4a45ab52d18be50cc"
     },
     {
       "id": "K03",
@@ -230,7 +231,7 @@
       "complete": false,
       "purpose": "Let local and frontier models propose scoped native edits through a compact, validated operation interface.",
       "workflows": "Discover scoped operations and stage typed plans by JSON or by asking an installed local model. Review live before/after records, apply once, undo or redo, and persist through Studio.",
-      "evidence": "The deterministic eight-action plan changed six exact records and passed native history, reopening and SVG. Optional owner calls used the independently repaired CommunicationIntelligence wheel and installed ReasoningIntelligence compiler. Typed handles improved the same Mistral model from 0/3 to 1/3 exact tasks and from 0/3 to 2/3 valid native previews. Packaged Studio completed a separate two-label task, with exact save/reopen. The first matched grouping and branch cases did not complete exactly. A later targeted retry recovered the exact branch and style plan, with two calls and unchanged unrelated records. A fresh held-out group plan repeated a redundant move and was refused atomically.",
+      "evidence": "The deterministic eight-action plan changed six exact records and passed native history, reopening and SVG. Optional owner calls used the independently repaired CommunicationIntelligence wheel and installed ReasoningIntelligence compiler. Typed handles improved the same Mistral model from 0/3 to 1/3 exact tasks and from 0/3 to 2/3 valid native previews. Packaged Studio completed a separate two-label task, with exact save/reopen. The first matched grouping and branch cases did not complete exactly. A later targeted retry recovered the exact branch and style plan, with two calls and unchanged unrelated records. A fresh held-out group plan repeated a redundant move and was refused atomically. The five-profile follow-up returned 1/2 exact for typed goal evaluation versus 0/2 for baseline, structured context, communication cue, and combined cue plus reasoner. Packaged Studio verified the targeted parent repair, manual refusal, Undo/Redo and exact reopen.",
       "missing": "Reliable multi-action plans across more task types, broader live-model recovery and independent evidence of the owner packages' specific contributions.",
       "dependencies": "The DiagramEngine editor store and native operation contract, an optional trusted model host, and host-managed persistence. Guidance and dependency review are optional owner calls.",
       "acceptance": "A real local model completes representative typed tasks with no unintended edits. Users can inspect, approve, apply, undo, save, reopen and export. Stale and ambiguous requests refuse.",
@@ -240,10 +241,11 @@
         "studio/verify-studio-operator.cjs",
         "docs/qualification/IMAGE-AND-OPERATOR.md",
         "docs/architecture/INTELLIGENCE-INTEGRATION.md",
-        "docs/qualification/INTELLIGENCE-STUDIO.md"
+        "docs/qualification/INTELLIGENCE-STUDIO.md",
+        "docs/qualification/PLAN-TO-INTENT.md"
       ],
-      "next": "Qualify bounded correction across distinct error classes and fresh group-placement tasks. Isolate owner contributions with an independent control.",
-      "last_verified_commit": "07ccdb994521bb7d77e990191b94c6e89bfdb8e2"
+      "next": "Qualify bounded correction across distinct error classes and fresh group-placement tasks. Compare compact action projection without weakening the same native predicates.",
+      "last_verified_commit": "d398c7ed34c7e0290708bdc4a45ab52d18be50cc"
     }
   ]
 }
