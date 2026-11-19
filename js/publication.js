@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {arrange, clone, defaults, edgePath, edgePorts, equalNative, fail, fitLabels, key, labelMeasure, newEdge, newNode,
  positions, routeCaptionGap, routeContext, separateCaptions, stringifyData, theme, validate} from './model';
 import {routeCrossings, routeOverlaps} from './route-review';
+import {captionReview} from './caption-review';
 import {compareRevisions, reconcileRevisions} from './revisions';
 
 const digest = value => createHash('sha256').update(stringifyData(value)).digest('hex').slice(0, 32);
@@ -211,6 +212,58 @@ function serpentine(nodes,columns) {
  return order;
 }
 
+function liftTypography(draft,frame,current,propose) {
+ const baseline=current.metrics;
+ if(!(baseline.fit>0&&baseline.fit<frame.minimum_label)||draft.nodes.length>32||draft.edges.length>64)
+  return current;
+ const ratio=frame.minimum_label/baseline.fit;
+ const factors=[...new Set([Math.min(2,ratio),Math.min(2,ratio*1.18)])];
+ const fontSize=(size,factor)=>Math.max(size,Math.min(42,Math.ceil(size*factor)));
+ const labels=draft.edges.some(edge=>edge.label);
+ const baselineCaptions=labels?captionReview(current.page):null;
+ const fits=metrics=>metrics.fit>baseline.fit&&metrics.collisions<=baseline.collisions&&
+  metrics.crossings<=baseline.crossings&&metrics.sharedPairs<=baseline.sharedPairs&&
+  (!metrics.incomplete||baseline.incomplete);
+ let best=current;
+ for(const factor of factors) {
+  const enlarged=clone(draft);
+  for(const node of enlarged.nodes) if(node.label)
+   node.NodeStyleParams.font_size=fontSize(node.NodeStyleParams.font_size,factor);
+  for(const edge of enlarged.edges) if(edge.label)
+   edge.EdgeStyleParams.font_size=fontSize(edge.EdgeStyleParams.font_size,factor);
+  let prepared;
+  try {
+   prepared=fitLabels(enlarged,null,{expandContainers:false});
+  } catch(error) {
+   // The larger typography can exceed the native dimension limit on a
+   // long label or an event glyph. Keep its established admitted layout.
+   if(!/^DIAGRAMENGINE: Invalid NodeParams\.(?:width|height)$/.test(error.message)) throw error;
+   continue;
+  }
+  for(const option of [current.option,{...current.option,gap:32,rank_gap:48}]) {
+   let candidate=propose(option,current.order,prepared);
+   if(!fits(candidate.metrics)) continue;
+   if(labels) {
+    const captions=separateCaptions(candidate.page,null,{attachToRoute:true});
+    if(captions.moved) {
+     candidate={...candidate,page:captions.document,metrics:{
+      ...measure(captions.document,frame),captionConflicts:captions.remaining}};
+    }
+    const review=captionReview(candidate.page);
+    if(!fits(candidate.metrics)||candidate.metrics.detachedCaptions>baseline.detachedCaptions||
+      (baselineCaptions.complete&&!review.complete)||
+      review.problems.length>baselineCaptions.problems.length) continue;
+   }
+   const fit=Math.min(frame.minimum_label,candidate.metrics.fit);
+   const bestFit=Math.min(frame.minimum_label,best.metrics.fit);
+   if(fit>bestFit||fit===bestFit&&candidate.metrics.readability<best.metrics.readability)
+    best=candidate;
+  }
+  if(best.metrics.fit>=frame.minimum_label)break;
+ }
+ return best;
+}
+
 function arrangePage(draft,frame) {
  const initial=fitLabels(draft,null,{expandContainers:false});
  const n=draft.nodes.length;
@@ -223,11 +276,12 @@ function arrangePage(draft,frame) {
   options.push({algorithm:'dagre',direction:'LR'},{algorithm:'dagre',direction:'TB'});
  }
  const rank=new Map(draft.nodes.map((node,i)=>[key(node.id),i]));
- const propose=(option,nodes=initial.nodes)=>{
-  const page=arrange({...initial,nodes,LayoutParams:{...initial.LayoutParams,...option}});
+ const propose=(option,order=initial.nodes,prepared=initial)=>{
+  const nodes=order.map(node=>prepared.nodes[rank.get(key(node.id))]);
+  const page=arrange({...prepared,nodes,LayoutParams:{...prepared.LayoutParams,...option}});
   // A visual grid order does not change the book's canonical record order.
   page.nodes.sort((a,b)=>rank.get(key(a.id))-rank.get(key(b.id)));
-  return {page,metrics:measure(page,frame)};
+  return {page,metrics:measure(page,frame),option,order};
  };
  const candidates=options.map(option=>propose(option));
  const prior=candidates.reduce((best,next)=>next.metrics.score<best.metrics.score?next:best);
@@ -244,14 +298,17 @@ function arrangePage(draft,frame) {
   metrics.crossings<=prior.metrics.crossings&&
   (!metrics.incomplete||prior.metrics.incomplete)&&
   (metrics.fit??Infinity)>=Math.min(frame.minimum_label,prior.metrics.fit??Infinity);
- const best=candidates.filter(permitted).reduce((before,next)=>
+ let best=candidates.filter(permitted).reduce((before,next)=>
   next.metrics.readability<before.metrics.readability?next:before,prior);
- if(!best.page.edges.some(edge=>edge.label))return best;
- const captions=separateCaptions(best.page,null,{attachToRoute:true});
- if(!captions.moved)return best;
- const metrics=measure(captions.document,frame);
- return permitted({metrics})&&metrics.detachedCaptions<=best.metrics.detachedCaptions?
-  {page:captions.document,metrics:{...metrics,captionConflicts:captions.remaining}}:best;
+ if(best.page.edges.some(edge=>edge.label)) {
+  const captions=separateCaptions(best.page,null,{attachToRoute:true});
+  if(captions.moved) {
+   const metrics=measure(captions.document,frame);
+   if(permitted({metrics})&&metrics.detachedCaptions<=best.metrics.detachedCaptions)
+    best={...best,page:captions.document,metrics:{...metrics,captionConflicts:captions.remaining}};
+  }
+ }
+ return liftTypography(draft,frame,best,propose);
 }
 
 function relationshipBatches(edges,nodes,frame) {
