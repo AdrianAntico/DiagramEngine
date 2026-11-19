@@ -203,14 +203,12 @@ def _editable_path(data):
     return ''.join(out)
 
 
-def _polygon_geometry(vertices, sector=None, path=None, ports=()):
-    points = [f'<a:pt x="{round(x*100000)}" y="{round(y*100000)}"/>' for x,y in vertices]
-    sites, guides = [], []
+def _custom_geometry(vertices, ports, outline, *, geometry_guides=(),
+                     text_rect=("l", "t", "r", "b"), normalized=True):
+    sites = []
+    guides = [f'<a:gd name="{name}" fmla="{formula}"/>' for name,formula in geometry_guides]
     angles = {'top':16200000,'left':10800000,'bottom':5400000,'right':0}
-    anchors = []
-    for side in angles:
-        x,y = {'top':(.5,0),'left':(0,.5),'bottom':(.5,1),'right':(1,.5)}[side] if sector or path else _polygon_site(vertices,side)
-        anchors.append((side,x,y))
+    anchors = [(side, *_polygon_site(vertices,side)) for side in angles]
     for port in ports:
         side,offset = port['side'],port['offset']
         x,y = _polygon_site(vertices,side,offset)
@@ -221,10 +219,43 @@ def _polygon_geometry(vertices, sector=None, path=None, ports=()):
         guides.extend((f'<a:gd name="cx{i}" fmla="*/ w {round(x*100000)} 100000"/>',
                        f'<a:gd name="cy{i}" fmla="*/ h {round(y*100000)} 100000"/>'))
         sites.append(f'<a:cxn ang="{angle}"><a:pos x="cx{i}" y="cy{i}"/></a:cxn>')
+    left, top, right, bottom = text_rect
+    path_size = ' w="100000" h="100000"' if normalized else ''
     return ('<a:custGeom><a:avLst/><a:gdLst>'+''.join(guides)+'</a:gdLst><a:ahLst/><a:cxnLst>'+''.join(sites)+
-            '</a:cxnLst><a:rect l="l" t="t" r="r" b="b"/><a:pathLst><a:path w="100000" h="100000">'+
-            (_editable_path(path) if path else _sector_path(sector) if sector else '<a:moveTo>'+points[0]+'</a:moveTo>'+''.join('<a:lnTo>'+p+'</a:lnTo>' for p in points[1:])+'<a:close/>')+
-            '</a:path></a:pathLst></a:custGeom>')
+            f'</a:cxnLst><a:rect l="{left}" t="{top}" r="{right}" b="{bottom}"/>'
+            f'<a:pathLst><a:path{path_size}>'+outline+'</a:path></a:pathLst></a:custGeom>')
+
+
+def _polygon_geometry(vertices, sector=None, path=None, ports=()):
+    if path or sector:
+        return _custom_geometry((), ports, _editable_path(path) if path else _sector_path(sector))
+    points = [f'<a:pt x="{round(x*100000)}" y="{round(y*100000)}"/>' for x,y in vertices]
+    outline = '<a:moveTo>'+points[0]+'</a:moveTo>'+''.join('<a:lnTo>'+p+'</a:lnTo>' for p in points[1:])+'<a:close/>'
+    return _custom_geometry(vertices, ports, outline)
+
+
+def _roundrect_geometry(adjustment, ports):
+    if not adjustment:
+        return _polygon_geometry([(0,0),(1,0),(1,1),(0,1)], ports=ports)
+    # Match the roundRect preset's shortest-side radius and inscribed text frame.
+    # Sites keep the same bounding sides and fractional offsets as the editor.
+    guides = (
+        ("cornerRadius", f"*/ ss {adjustment} 100000"),
+        ("cornerRight", "+- r 0 cornerRadius"),
+        ("cornerBottom", "+- b 0 cornerRadius"),
+        ("textInset", "*/ cornerRadius 29289 100000"),
+        ("textRight", "+- r 0 textInset"),
+        ("textBottom", "+- b 0 textInset"),
+    )
+    outline = '<a:moveTo><a:pt x="l" y="cornerRadius"/></a:moveTo>'
+    for angle, next_point in ((10800000,("cornerRight","t")), (16200000,("r","cornerBottom")),
+                              (0,("cornerRadius","b")), (5400000,None)):
+        outline += f'<a:arcTo wR="cornerRadius" hR="cornerRadius" stAng="{angle}" swAng="5400000"/>'
+        if next_point:
+            x, y = next_point
+            outline += f'<a:lnTo><a:pt x="{x}" y="{y}"/></a:lnTo>'
+    return _custom_geometry((), ports, outline+'<a:close/>', geometry_guides=guides,
+                            text_rect=("textInset", "textInset", "textRight", "textBottom"), normalized=False)
 
 
 def _sections(n):
@@ -303,7 +334,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
     theme={'accent':t['accent'] or preset.get('accent') or ('#67d9dc' if ink else '#087f8c'),'background':t['background'] or preset.get('background') or ('#10212c' if ink else '#f4f7fb'),'foreground':t['foreground'] or preset.get('foreground') or ('#e8f1f7' if ink else '#203448'),'node':t.get('node_background') or preset.get('node') or ('#193441' if ink else '#ffffff'),'font':t['font_family']}
     nodes={_key(n['id']):n for n in d['nodes']};world={}
     stencils = _stencil_vertices()
-    custom_shapes = {"rectangle", "polygon", *stencils}
+    custom_shapes = {"rectangle", "roundrect", "polygon", *stencils}
     # Keep the four cardinals and append fractional sites in declared port order.
     custom_ports = {key:[p for p in n['ports'] if p['offset']!=.5] for key,n in nodes.items()
                     if n['NodeParams']['shape'] in custom_shapes and n['ports']}
@@ -322,13 +353,16 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
     def shape(n,x,y,id,group=False):
         g=n['NodeParams'];s=dict(n['NodeStyleParams']);s['border_width']*=3 if n['NodeContentParams']['kind']=='bpmn-end' else 1;name=nm('node',n['id'])
         geom={'roundrect':'roundRect','rectangle':'rect','ellipse':'ellipse','diamond':'diamond','document':'flowChartDocument','database':'can','terminator':'flowChartTerminator','input-output':'flowChartInputOutput','subprocess':'flowChartPredefinedProcess','internal-storage':'flowChartInternalStorage','preparation':'flowChartPreparation','off-page':'flowChartOffpageConnector','cloud':'cloud','manual-input':'flowChartManualInput','manual-operation':'flowChartManualOperation','note':'foldedCorner','group':'rect','image':'rect','polygon':'rect','sector':'rect','path':'rect'}[g['shape']]
-        adjust='<a:avLst><a:gd name="adj" fmla="val '+str(round(min(.5,s['radius']/min(g['width'],g['height']))*100000))+'"/></a:avLst>' if g['shape']=='roundrect' else '<a:avLst/>'
+        adjustment=round(min(.5,s['radius']/min(g['width'],g['height']))*100000) if g['shape']=='roundrect' else None
+        adjust=f'<a:avLst><a:gd name="adj" fmla="val {adjustment}"/></a:avLst>' if adjustment is not None else '<a:avLst/>'
         ports = custom_ports.get(_key(n['id']),())
         geometry=_polygon_geometry(g['vertices'],ports=ports) if g['shape']=='polygon' else _polygon_geometry([],g) if g['shape']=='sector' else _polygon_geometry([],path=g['path']) if g['shape']=='path' else '<a:prstGeom prst="'+geom+'">'+adjust+'</a:prstGeom>'
         if ports and g['shape'] in stencils:
             geometry = _polygon_geometry(stencils[g['shape']], ports=ports)
         elif ports and g['shape']=='rectangle':
             geometry = _polygon_geometry([(0,0),(1,0),(1,1),(0,1)], ports=ports)
+        elif ports and g['shape']=='roundrect':
+            geometry = _roundrect_geometry(adjustment, ports)
         border='<a:ln><a:noFill/></a:ln>' if s['border_width']==0 else '<a:ln w="'+_emu(s['border_width'])+'">'+_stroke(s['border_color'] or theme['accent'],s['stroke_end'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['border_style']]+'"/></a:ln>'
         props=_xfrm(x,y,g['width'],g['height'])+geometry+_node_fill(s,theme['node'])+border
         props+=_effects(s,s['shadow'])

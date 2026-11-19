@@ -99,11 +99,10 @@
  }
  paste0(out,collapse="")
 }
-.de_polygon_geometry <- function(vertices,sector=NULL,path=NULL,ports=list()){
- pt <- function(x,y,tag) sprintf('<a:%s x="%.0f" y="%.0f"/>',tag,round(x*100000),round(y*100000))
- points <- vapply(vertices,function(v)pt(v[[1]],v[[2]],'pt'),character(1))
+.de_custom_geometry <- function(vertices,ports,outline,geometry_guides=character(),
+                                 text_rect=c("l","t","r","b"),normalized=TRUE){
  angles <- c(top=16200000,left=10800000,bottom=5400000,right=0)
- positions <- if(is.null(sector)&&is.null(path))lapply(names(angles),function(side).de_polygon_site(vertices,side)) else list(c(.5,0),c(0,.5),c(.5,1),c(1,.5))
+ positions <- lapply(names(angles),function(side).de_polygon_site(vertices,side))
  if(length(ports)){
   sides <- vapply(ports,function(p)p$side,character(1))
   positions <- c(positions,lapply(ports,function(p).de_polygon_site(vertices,p$side,p$offset)))
@@ -115,10 +114,33 @@
   sprintf('<a:gd name="cx%d" fmla="*/ w %.0f 100000"/><a:gd name="cy%d" fmla="*/ h %.0f 100000"/>',i,round(p[1]*100000),i,round(p[2]*100000))
  },character(1))
  sites <- sprintf('<a:cxn ang="%.0f"><a:pos x="cx%d" y="cy%d"/></a:cxn>',angles,indices,indices)
- paste0('<a:custGeom><a:avLst/><a:gdLst>',paste0(guides,collapse=''),'</a:gdLst><a:ahLst/><a:cxnLst>',paste0(sites,collapse=''),
-  '</a:cxnLst><a:rect l="l" t="t" r="r" b="b"/><a:pathLst><a:path w="100000" h="100000">',
-  if(!is.null(path)).de_editable_path(path) else if(is.null(sector))paste0('<a:moveTo>',points[1],'</a:moveTo>',paste0('<a:lnTo>',points[-1],'</a:lnTo>',collapse=''),'<a:close/>') else .de_sector_path(sector),
-  '</a:path></a:pathLst></a:custGeom>')
+ shape_guides <- sprintf('<a:gd name="%s" fmla="%s"/>',names(geometry_guides),geometry_guides)
+ text <- sprintf('<a:rect l="%s" t="%s" r="%s" b="%s"/>',text_rect[1],text_rect[2],text_rect[3],text_rect[4])
+ path_size <- if(normalized)' w="100000" h="100000"' else ''
+ paste0('<a:custGeom><a:avLst/><a:gdLst>',paste0(c(shape_guides,guides),collapse=''),'</a:gdLst><a:ahLst/><a:cxnLst>',paste0(sites,collapse=''),
+  '</a:cxnLst>',text,'<a:pathLst><a:path',path_size,'>',outline,'</a:path></a:pathLst></a:custGeom>')
+}
+.de_polygon_geometry <- function(vertices,sector=NULL,path=NULL,ports=list()){
+ if(!is.null(path))return(.de_custom_geometry(list(),ports,.de_editable_path(path)))
+ if(!is.null(sector))return(.de_custom_geometry(list(),ports,.de_sector_path(sector)))
+ points <- vapply(vertices,function(v)sprintf('<a:pt x="%.0f" y="%.0f"/>',round(v[[1]]*100000),round(v[[2]]*100000)),character(1))
+ outline <- paste0('<a:moveTo>',points[1],'</a:moveTo>',paste0('<a:lnTo>',points[-1],'</a:lnTo>',collapse=''),'<a:close/>')
+ .de_custom_geometry(vertices,ports,outline)
+}
+.de_roundrect_geometry <- function(adjustment,ports){
+ if(!adjustment)return(.de_polygon_geometry(list(c(0,0),c(1,0),c(1,1),c(0,1)),ports=ports))
+ # Match the preset radius and text frame, with sites on declared box sides.
+ guides <- c(cornerRadius=sprintf("*/ ss %.0f 100000",adjustment),
+             cornerRight="+- r 0 cornerRadius",cornerBottom="+- b 0 cornerRadius",
+             textInset="*/ cornerRadius 29289 100000",
+             textRight="+- r 0 textInset",textBottom="+- b 0 textInset")
+ arc <- function(angle)sprintf('<a:arcTo wR="cornerRadius" hR="cornerRadius" stAng="%.0f" swAng="5400000"/>',angle)
+ line <- function(x,y)sprintf('<a:lnTo><a:pt x="%s" y="%s"/></a:lnTo>',x,y)
+ outline <- paste0('<a:moveTo><a:pt x="l" y="cornerRadius"/></a:moveTo>',
+                   arc(10800000),line("cornerRight","t"),arc(16200000),line("r","cornerBottom"),
+                   arc(0),line("cornerRadius","b"),arc(5400000),'<a:close/>')
+ .de_custom_geometry(list(),ports,outline,geometry_guides=guides,
+                      text_rect=c("textInset","textInset","textRight","textBottom"),normalized=FALSE)
 }
 .de_bpmn_label_frame <- function(node) {
  kind <- node$NodeContentParams$kind
@@ -205,7 +227,7 @@
  t <- d$ThemeParams;ink <- t$mode=='ink';preset <- .de_schema()$visualThemes[[t$mode]];theme <- list(accent=first(t$accent,first(preset$accent,if(ink)'#67d9dc' else '#087f8c')),background=first(t$background,first(preset$background,if(ink)'#10212c' else '#f4f7fb')),foreground=first(t$foreground,first(preset$foreground,if(ink)'#e8f1f7' else '#203448')),node=first(t$node_background,first(preset$node,if(ink)'#193441' else '#ffffff')),font=t$font_family)
  nodes <- new.env(hash=TRUE,parent=emptyenv());world <- new.env(hash=TRUE,parent=emptyenv());ids <- new.env(hash=TRUE,parent=emptyenv());media <- list();mapping <- list();counter <- length(d$nodes)+2L
  stencils <- .de_pptx_stencils()
- custom_shapes <- c("rectangle","polygon",names(stencils))
+ custom_shapes <- c("rectangle","roundrect","polygon",names(stencils))
  custom_ports <- new.env(hash=TRUE,parent=emptyenv())
  for(i in seq_along(d$nodes)){
   n <- d$nodes[[i]];k <- .de_key(n$id);nodes[[k]] <- n;ids[[k]] <- i+1L
@@ -228,11 +250,13 @@
  shape <- function(n,x,y,id,group=FALSE){
   g <- n$NodeParams;s <- n$NodeStyleParams;if(n$NodeContentParams$kind=="bpmn-end")s$border_width <- s$border_width*3
   geom <- c(roundrect='roundRect',rectangle='rect',ellipse='ellipse',diamond='diamond',document='flowChartDocument',database='can','terminator'='flowChartTerminator','input-output'='flowChartInputOutput','subprocess'='flowChartPredefinedProcess','internal-storage'='flowChartInternalStorage','preparation'='flowChartPreparation','off-page'='flowChartOffpageConnector',cloud='cloud','manual-input'='flowChartManualInput','manual-operation'='flowChartManualOperation',note='foldedCorner',group='rect',image='rect',polygon='rect',sector='rect',path='rect')[[g$shape]]
-  adjust <- if(g$shape=='roundrect')paste0('<a:avLst><a:gd name="adj" fmla="val ',sprintf('%.0f',round(min(.5,s$radius/min(g$width,g$height))*100000)),'"/></a:avLst>') else '<a:avLst/>'
+  adjustment <- if(g$shape=='roundrect')round(min(.5,s$radius/min(g$width,g$height))*100000) else NULL
+  adjust <- if(!is.null(adjustment))sprintf('<a:avLst><a:gd name="adj" fmla="val %.0f"/></a:avLst>',adjustment) else '<a:avLst/>'
   ports <- custom_ports[[.de_key(n$id)]]
   geometry <- if(g$shape=='polygon').de_polygon_geometry(g$vertices,ports=ports) else if(g$shape=='sector').de_polygon_geometry(list(),g) else if(g$shape=='path').de_polygon_geometry(list(),path=g$path) else paste0('<a:prstGeom prst="',geom,'">',adjust,'</a:prstGeom>')
   if(length(ports)&&g$shape %in% names(stencils))geometry <- .de_polygon_geometry(stencils[[g$shape]],ports=ports)
   else if(length(ports)&&g$shape=='rectangle')geometry <- .de_polygon_geometry(list(c(0,0),c(1,0),c(1,1),c(0,1)),ports=ports)
+  else if(length(ports)&&g$shape=='roundrect')geometry <- .de_roundrect_geometry(adjustment,ports)
   border <- if(s$border_width==0)'<a:ln><a:noFill/></a:ln>' else paste0('<a:ln w="',emu(s$border_width),'">',stroke(first(s$border_color,theme$accent),s$stroke_end,s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$border_style]],'"/></a:ln>')
   props <- paste0(xfrm(x,y,g$width,g$height),geometry,node_fill(s,theme$node),border)
   props <- paste0(props,effects(s,s$shadow))

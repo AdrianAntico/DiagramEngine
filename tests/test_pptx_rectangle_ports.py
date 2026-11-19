@@ -1,10 +1,11 @@
 import json
+import math
 import tempfile
 import unittest
 from pathlib import Path
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
-from diagramengine import Diagram, Node, Edge, Port, Export, NodeParams, EdgeParams, EdgeStyleParams
+from diagramengine import Diagram, Node, Edge, Port, Export, NodeParams, NodeStyleParams, EdgeParams, EdgeStyleParams
 
 
 def controller(shape="rectangle"):
@@ -27,7 +28,80 @@ def controller(shape="rectangle"):
     return Diagram(nodes,edges,id="dual-output")
 
 
+def rounded_controller():
+    return Diagram([
+        Node(1, "Source controller", NodeParams=NodeParams(shape="roundrect", x=20, y=120, width=180, height=100),
+             NodeStyleParams=NodeStyleParams(radius=25, fill="#D3ECF1", fill_end="#7BAFCA", border_color="#20667C"),
+             ports=[Port("primary", side="right", offset=.25), Port("health", side="right", offset=.75),
+                    Port("sync", side="top", offset=.05)]),
+        Node("1", "Square control", NodeParams=NodeParams(shape="roundrect", x=380, y=95, width=120, height=100),
+             NodeStyleParams=NodeStyleParams(radius=0), ports=[Port("input", side="left", offset=.4)]),
+        Node("ordinary", "Midpoint preset", NodeParams=NodeParams(shape="roundrect", x=390, y=235, width=120, height=80),
+             ports=[Port("standard", side="left", offset=.5)]),
+        Node("top", "Upstream", NodeParams=NodeParams(x=20, y=20, width=80, height=60)),
+    ], [
+        Edge("primary", 1, "1", EdgeParams=EdgeParams(routing="straight", source_port="primary", target_port="input")),
+        Edge("health", 1, "ordinary", EdgeParams=EdgeParams(routing="straight", source_port="health", target_port="standard")),
+        Edge("sync", "top", 1, EdgeParams=EdgeParams(routing="straight", target_port="sync")),
+    ], id="roundrect-sites", metadata={"signed": -0.0, "limit": 1.0000000000000002})
+
+
+def verify_rounded_ports(test, path, doc):
+    with ZipFile(path) as pkg:
+        slide = ET.fromstring(pkg.read("ppt/slides/slide1.xml"))
+        native = json.loads(ET.fromstring(pkg.read("customXml/item1.xml")).text)["document"]
+    test.assertEqual(native, doc)
+    test.assertEqual(math.copysign(1, native["metadata"]["signed"]), -1)
+    test.assertEqual(native["metadata"]["limit"].hex(), "0x1.0000000000001p+0")
+    nodes = {shape.find(".//{*}cNvPr").get("name"): shape for shape in slide.findall(".//{*}sp")}
+    controller = nodes["DE node n:1"]
+    geometry = controller.find("./{*}spPr/{*}custGeom")
+    test.assertEqual(controller.find(".//{*}t").text, "Source controller")
+    test.assertIsNotNone(controller.find("./{*}spPr/{*}gradFill"))
+    test.assertEqual(controller.find("./{*}spPr/{*}ln/{*}solidFill/{*}srgbClr").get("val"), "20667C")
+    curve = geometry.find("./{*}pathLst/{*}path")
+    test.assertEqual(curve.attrib, {})
+    arcs = curve.findall("./{*}arcTo")
+    test.assertEqual([arc.get("stAng") for arc in arcs], ["10800000", "16200000", "0", "5400000"])
+    for arc in arcs:
+        test.assertEqual(arc.get("wR"), "cornerRadius")
+        test.assertEqual(arc.get("hR"), "cornerRadius")
+        test.assertEqual(arc.get("swAng"), "5400000")
+    guides = {item.get("name"): item.get("fmla") for item in geometry.findall(".//{*}gd")}
+    test.assertEqual(guides["cornerRadius"], "*/ ss 25000 100000")
+    test.assertEqual(guides["textInset"], "*/ cornerRadius 29289 100000")
+    test.assertEqual(geometry.find("./{*}rect").attrib,
+                     {"l": "textInset", "t": "textInset", "r": "textRight", "b": "textBottom"})
+    sites = geometry.findall("./{*}cxnLst/{*}cxn")
+    test.assertEqual(len(sites), 7)
+    for index, (x, y) in enumerate(((100000, 25000), (100000, 75000), (5000, 0)), start=4):
+        pos = sites[index].find("{*}pos")
+        test.assertEqual(guides[pos.get("x")], f"*/ w {x} 100000")
+        test.assertEqual(guides[pos.get("y")], f"*/ h {y} 100000")
+    square, midpoint = nodes["DE node s:1"], nodes["DE node s:ordinary"]
+    flat = square.find("./{*}spPr/{*}custGeom")
+    test.assertFalse(flat.findall(".//{*}arcTo"))
+    test.assertEqual(len(flat.findall(".//{*}cxn")), 5)
+    test.assertEqual(midpoint.find("./{*}spPr/{*}prstGeom").get("prst"), "roundRect")
+    edges = {edge.find(".//{*}cNvPr").get("name"): edge for edge in slide.findall(".//{*}cxnSp")}
+    for edge_id, side, node, site in (
+        ("primary", "st", controller, 4), ("primary", "end", square, 4),
+        ("health", "st", controller, 5), ("health", "end", midpoint, 1),
+        ("sync", "end", controller, 6),
+    ):
+        test.assertEqual(edges["DE edge s:" + edge_id].find(".//{*}" + side + "Cxn").attrib,
+                         {"id": node.find(".//{*}cNvPr").get("id"), "idx": str(site)})
+    test.assertFalse(slide.findall(".//{*}pic"))
+
+
 class NativeRectanglePorts(unittest.TestCase):
+    def test_roundrect_ports_keep_native_curves_and_fractional_sites(self):
+        doc = rounded_controller()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/"rounded-ports.pptx"
+            Export(doc, path)
+            verify_rounded_ports(self, path, doc)
+
     def test_polygon_ports_follow_the_authored_contour(self):
         doc = controller("polygon")
         with tempfile.TemporaryDirectory() as folder:

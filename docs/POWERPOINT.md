@@ -52,6 +52,8 @@ The custom XML stores the **original source**, not a bidirectional PowerPoint sy
 
 Input / output, preparation, off-page reference, manual input, and manual operation shapes export authored fractional ports as distinct native connection sites. The sites follow the polygon silhouette at the requested offset. Each shape uses editable DrawingML geometry and retains its text, fill and borders. A shape with midpoint ports uses its standard Office preset. Rectangles and user-defined polygons use the same site machinery.
 
+Rounded rectangles with fractional ports use an editable custom shape. The four rounded arcs and text inset follow the standard preset's radius, scaled by the shorter side. Named sites use the diagram's rectangular side coordinates, so a port near a rounded corner can sit beyond the visible curve. The four midpoint sites remain available, and a rounded rectangle without fractional ports keeps its Office preset. [DrawingML arc reference](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.arcto)
+
 In the matched Preparation witness, two declared outputs shared one Office attachment with the previous exporter. The new R and Python decks rendered their connector strokes at the independently specified rows, 55 and 131 px. A native resize and text edit followed by SaveAs and reopen retained both attachments and the exact archived DiagramEngine payload.
 
 [Installed qualification and reproduction](qualification/NATIVE-STENCIL-PORTS.md)
