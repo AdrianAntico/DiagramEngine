@@ -532,7 +532,6 @@ app.whenReady().then(async () => {
       const report = await reconstructionPreview({provider:"frame",reference});
       if (current.value !== snapshot || current.token !== expected)
         throw Error("The project changed while checking the frame.");
-      if (report.status !== "proposed") return {report};
       const id = randomUUID();
       stagedFrame = {id,expected,snapshot,referenceId,report};
       return {id,report};
@@ -547,14 +546,25 @@ app.whenReady().then(async () => {
     const snapshot = current.value;
     const reference = snapshot.references.find(ref => ref.id === referenceId && ref.type.startsWith("image/"));
     if (!reference) throw Error("Select a PNG, JPEG or WebP reference in Compare.");
-    const frame = confirmed ? stagedFrame : undefined;
-    if (confirmed && (provider !== "raster" || !frame || frame.id !== confirmed.id || frame.referenceId !== referenceId ||
+    const framed = confirmed !== null && confirmed !== undefined;
+    const frame = framed ? stagedFrame : undefined;
+    if (framed && (provider !== "raster" || !frame || frame.id !== confirmed.id || frame.referenceId !== referenceId ||
         frame.expected !== expected || frame.snapshot !== snapshot))
-      throw Error("The proposed frame is stale. Check the selected image again.");
+      throw Error("The board frame is stale. Check the selected image again.");
     const frameSize = confirmed?.size;
     if (frame && (!Array.isArray(frameSize) || frameSize.length !== 2 ||
-        frameSize.some(n=>!Number.isSafeInteger(n)||n<40||n>4000) || frameSize[0]*frameSize[1]>4_000_000))
+        [...frameSize].some(n=>!Number.isSafeInteger(n)||n<40||n>4000) || frameSize[0]*frameSize[1]>4_000_000))
       throw Error("Use 40 to 4,000 pixels per side and at most four million pixels in total.");
+    const corners = confirmed?.corners;
+    if (frame && corners === undefined && frame.report.status !== "proposed")
+      throw Error("Enter all four source-pixel corners for this image.");
+    if (frame && corners !== undefined) {
+      const limits = [frame.report.reference.width, frame.report.reference.height];
+      if (!Array.isArray(corners) || corners.length !== 4 || [...corners].some(point =>
+        !Array.isArray(point) || point.length !== 2 || [...point].some((n, axis) =>
+          !Number.isFinite(n) || n < 0 || n > limits[axis])))
+        throw Error("Use four source-pixel corners within the selected image.");
+    }
     pendingReconstruction = true;
     stagedReconstruction = undefined;
     try {
@@ -567,7 +577,8 @@ app.whenReady().then(async () => {
       }
       if (current.value !== snapshot || current.token !== expected) throw Error("The project changed before reconstruction.");
       const result = await reconstructionPreview({provider, reference, proposal, model: provider === "ollama" ? model : null,
-        frame:frame?.report,frameSize});
+        frame:corners === undefined ? frame?.report : undefined, frameSize,
+        rectification:corners === undefined ? undefined : {corners, width:frameSize[0], height:frameSize[1]}});
       if (current.value !== snapshot || current.token !== expected)
         throw Error("The project changed while reconstructing. Generate a fresh preview.");
       const variants = {};

@@ -344,8 +344,8 @@ function showReference() {
     content.alt = ref.name;
     content.src = "data:" + ref.type + ";base64," + ref.content;
   }
-  const frame = boardFrame?.referenceId === ref?.id ? boardFrame?.report : undefined;
-  preview.replaceChildren(frame ? overlayBoardFrame(content,frame) : content);
+  if (boardFrame && boardFrame.referenceId !== ref?.id) clearBoardFrame();
+  preview.replaceChildren(boardFrame ? overlayBoardFrame(content,boardFrame) : content);
   byId("remove-reference").disabled = !ref;
   updateReconstructionControls();
 }
@@ -698,36 +698,108 @@ const providerHelp = {
   ollama: "Sends the selected image to Ollama on this computer. Choose an installed vision model.",
   proposal: "Open a structured JSON proposal from another interpreter. Studio validates the proposal locally.",
 };
-function overlayBoardFrame(image,report) {
+const boardFramePanel = byId("board-frame-confirmation");
+const boardFrameTools = byId("reconstruction-frame-tools");
+const boardFramePicker = byId("board-frame-corner");
+const boardFrameCorners = ["tl","tr","br","bl"].map(corner=>["x","y"].map(axis=>byId(`board-frame-${corner}-${axis}`)));
+const boardFrameSize = ["width","height"].map(axis=>byId(`board-frame-${axis}`));
+const boardFrameStatus = byId("board-frame-status");
+
+function enteredCorners() {
+  return boardFrameCorners.map(row=>{
+    const point = row.map(input=>input.valueAsNumber);
+    return point.every((value,axis)=>Number.isFinite(value) && value >= 0 && value <= Number(row[axis].max))
+      ? point : null;
+  });
+}
+
+function sameSuggestedCorners(corners, report) {
+  return report.status === "proposed" && corners.every((point, index)=>
+    point?.every((value,axis)=>value === report.candidate.corners[index][axis]));
+}
+
+function drawBoardFrame(canvas, frame) {
+  const {width,height} = frame.report.reference;
+  const drawing = canvas.getContext("2d");
+  drawing.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);
+  drawing.clearRect(0,0,width,height);
+  const line = canvas.width/width;
+  const corners = enteredCorners();
+  const complete = corners.every(Boolean);
+  canvas.setAttribute("aria-label", sameSuggestedCorners(corners,frame.report) ? "Suggested four-corner board outline"
+    : complete ? "Reviewed four-corner board outline" : "Manually placed board corners");
+  if (complete) {
+    drawing.beginPath();
+    for (const [index,[x,y]] of corners.entries()) {
+      if (index === 0) drawing.moveTo(x,y);
+      else drawing.lineTo(x,y);
+    }
+    drawing.closePath();
+    drawing.lineWidth = 6/line;
+    drawing.strokeStyle = "#10242e";
+    drawing.stroke();
+    drawing.lineWidth = 3/line;
+    drawing.strokeStyle = "#43f5dc";
+    drawing.stroke();
+  }
+  for (const [index,point] of corners.entries()) {
+    if (!point) continue;
+    drawing.beginPath();
+    drawing.arc(...point,5/line,0,2*Math.PI);
+    drawing.fillStyle = index === boardFramePicker.selectedIndex ? "#ffffff" : "#43f5dc";
+    drawing.fill();
+    drawing.lineWidth = 2/line;
+    drawing.strokeStyle = "#10242e";
+    drawing.stroke();
+  }
+}
+
+function overlayBoardFrame(image,frame) {
   const wrapper = document.createElement("div"), canvas = document.createElement("canvas");
   wrapper.className = "reference-frame";
-  const {width,height} = report.reference;
+  const {width,height} = frame.report.reference;
   const scale = Math.min(1,1100/Math.max(width,height));
   canvas.width = Math.max(1,Math.round(width*scale));
   canvas.height = Math.max(1,Math.round(height*scale));
   canvas.setAttribute("role","img");
-  canvas.setAttribute("aria-label","Suggested four-corner board outline");
-  const drawing = canvas.getContext("2d");
-  drawing.scale(canvas.width/width,canvas.height/height);
-  drawing.beginPath();
-  for (const [index,[x,y]] of report.candidate.corners.entries()) {
-    if (index === 0) drawing.moveTo(x,y);
-    else drawing.lineTo(x,y);
-  }
-  drawing.closePath();
-  drawing.lineWidth = 6/scale;
-  drawing.strokeStyle = "#10242e";
-  drawing.stroke();
-  drawing.lineWidth = 3/scale;
-  drawing.strokeStyle = "#43f5dc";
-  drawing.stroke();
   wrapper.append(image,canvas);
+  drawBoardFrame(canvas,frame);
+  image.addEventListener("click", event=>{
+    if (boardFrame !== frame || !boardFrameTools.open || reconstructionBusy || !image.naturalWidth) return;
+    // object-fit:contain centers the encoded image inside this element.
+    // The CSS disables EXIF orientation to match the backend's source pixels.
+    const bounds = image.getBoundingClientRect();
+    const displayScale = Math.min(bounds.width/width,bounds.height/height);
+    if (!(displayScale > 0)) return;
+    const x = (event.clientX - bounds.left - (bounds.width-width*displayScale)/2)/displayScale;
+    const y = (event.clientY - bounds.top - (bounds.height-height*displayScale)/2)/displayScale;
+    if (x < 0 || y < 0 || x > width || y > height) {
+      boardFrameStatus.textContent = "Click inside the displayed image to place this corner.";
+      return;
+    }
+    const index = boardFramePicker.selectedIndex;
+    for (const [axis,value] of [x,y].entries()) boardFrameCorners[index][axis].value = value.toFixed(3);
+    boardFrameStatus.textContent = boardFramePicker.value + " corner placed.";
+    boardFramePicker.selectedIndex = (index+1) % boardFrameCorners.length;
+    drawBoardFrame(canvas,frame);
+    updateReconstructionControls();
+  });
   return wrapper;
 }
+
+function refreshBoardFrameOutline() {
+  const canvas = byId("reference-preview").querySelector(".reference-frame canvas");
+  if (boardFrame && canvas) drawBoardFrame(canvas,boardFrame);
+  updateReconstructionControls();
+}
+
+boardFramePanel.addEventListener("input", refreshBoardFrameOutline);
+boardFrameTools.addEventListener("toggle", updateReconstructionControls);
+
 function clearBoardFrame() {
   boardFrame = undefined;
-  byId("board-frame-confirmation").hidden = true;
-  byId("board-frame-status").textContent = "";
+  boardFramePanel.hidden = true;
+  boardFrameStatus.textContent = "";
 }
 function updateReconstructionControls() {
   const compatible = references.some(ref => ref.id === referenceList.value && ref.type.startsWith("image/"));
@@ -737,7 +809,13 @@ function updateReconstructionControls() {
   const raster = reconstructionProvider.value === "raster";
   byId("reconstruction-frame-tools").hidden = !raster;
   byId("suggest-board-frame").disabled = reconstructionBusy || !compatible || !raster;
-  byId("confirm-board-frame").disabled = reconstructionBusy || !boardFrame || !raster;
+  boardFramePanel.disabled = reconstructionBusy;
+  const size = boardFrameSize.map(input=>input.valueAsNumber);
+  byId("confirm-board-frame").disabled = reconstructionBusy || !boardFrame || !raster
+    || enteredCorners().some(point=>point === null) || boardFrameSize.some(input=>!input.validity.valid)
+    || size[0]*size[1] > 4_000_000;
+  byId("reference-preview").querySelector(".reference-frame img")?.toggleAttribute(
+    "data-place-corner", Boolean(boardFrame && boardFrameTools.open && raster && !reconstructionBusy));
   updateReconstructionEditControls();
 }
 function updateReconstructionEditControls() {
@@ -870,20 +948,29 @@ byId("suggest-board-frame").onclick = async () => {
     await flushSource();
     await flushVisual();
     await flushContext();
-    byId("board-frame-status").textContent = "Checking the selected image for a board outline?";
+    boardFrameStatus.textContent = "Checking the selected image for a board outline?";
     const {id,report} = await window.studio.reconstructionFrame(token,referenceId);
     if (referenceList.value !== referenceId || reconstructionProvider.value !== "raster") return;
-    if (id) {
-      boardFrame = {id,referenceId,report};
-      byId("board-frame-width").value = report.candidate.width;
-      byId("board-frame-height").value = report.candidate.height;
-      byId("board-frame-confirmation").hidden = false;
-      byId("board-frame-status").textContent = "Review the outline on the source image and confirm the working dimensions.";
-      showReference();
-    } else byId("board-frame-status").textContent =
-      "No board frame was proposed. " + report.reason.replaceAll("_"," ") + ".";
+    boardFrame = {id,referenceId,report};
+    const limits = [report.reference.width,report.reference.height];
+    for (const [index,row] of boardFrameCorners.entries()) {
+      for (const [axis,input] of row.entries()) {
+        input.max = limits[axis];
+        input.value = report.candidate?.corners[index][axis] ?? "";
+      }
+    }
+    for (const [axis,input] of boardFrameSize.entries())
+      input.value = report.candidate?.[axis === 0 ? "width" : "height"] ?? "";
+    boardFramePicker.selectedIndex = 0;
+    boardFramePanel.hidden = false;
+    boardFrameStatus.textContent = report.status === "proposed"
+      ? "Review the proposed outline and confirm the working dimensions."
+      : "No board frame was proposed (" + report.reason.replaceAll("_"," ") +
+        "). Place four corners and enter the working dimensions.";
+    status("Board frame ready for review.");
+    showReference();
   } catch (error) {
-    byId("board-frame-status").textContent = operatorMessage(error);
+    boardFrameStatus.textContent = operatorMessage(error);
   } finally { reconstructionBusy = false; updateReconstructionControls(); }
 };
 async function generateReconstruction(confirmed = null) {
@@ -903,6 +990,7 @@ async function generateReconstruction(confirmed = null) {
       throw Error("The selected reference or interpreter changed. Generate a fresh preview.");
     reconstructionDraft = {...result, edits: new Map(), editing: false};
     byId("reconstruction-review-actions").hidden = false;
+    if (confirmed) byId("reconstruction-tools").open = true;
     await showReconstructionPreview();
   } catch (error) { diagnostic(error); }
   finally { reconstructionBusy = false; updateReconstructionControls(); }
@@ -910,8 +998,10 @@ async function generateReconstruction(confirmed = null) {
 byId("generate-reconstruction").onclick = () => generateReconstruction();
 byId("confirm-board-frame").onclick = () => {
   if (!boardFrame) return;
-  const size = [byId("board-frame-width").valueAsNumber,byId("board-frame-height").valueAsNumber];
-  generateReconstruction({id:boardFrame.id,size});
+  const size = boardFrameSize.map(input=>input.valueAsNumber);
+  const corners = enteredCorners();
+  const manual = sameSuggestedCorners(corners,boardFrame.report) ? {} : {corners};
+  generateReconstruction({id:boardFrame.id,size,...manual});
 };
 byId("discard-reconstruction").onclick = () => { discardReconstruction(); status("Preview discarded."); };
 byId("apply-reconstruction").onclick = async () => {
