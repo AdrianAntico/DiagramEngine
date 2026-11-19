@@ -24,6 +24,10 @@ Derived views retain source themes and explicit relationship identities. Their s
 
 Use [the Python example](../examples/powerpoint.py) or [the equivalent R example](../examples/powerpoint.R). Both construct their own complete fixture. [Python artifact](examples/editable-architecture-python.pptx), [R artifact](examples/editable-architecture-r.pptx), [actual PowerPoint render](history/3.0/images/powerpoint-native.png).
 
+## Links between publication slides
+
+A valid hierarchical publication index gives linked native shapes and page controls internal PowerPoint slide destinations. Activate the underlined shape or control in Slide Show. The linked diagram shapes and the page controls remain editable objects. The hyperlink opens the destination slide, and its connectors keep their native endpoint attachments. The exact source appendix retains its native diagram records. [Document printing and navigation](DOCUMENTS.md)
+
 ## Fidelity and editing boundaries
 
 Every exported node, text box, group and connector remains individually editable. The exporter does not create SmartArt or a second graph model. Native endpoint references connect shapes across container boundaries. Actual Office opening/saving retained both nested groups and attached connectors. Default ports use native shape connection sites. Supported off-center sites move and resize with the editable shape. Polygon sites follow the outermost contour along the requested side at the authored offset. If that scan line misses the polygon, the site falls back to the corresponding box boundary, matching the browser. DrawingML positions are quantized to 1/100,000 of the shape dimensions. Other shape geometries may snap custom offsets to native midpoint sites during Office edits. Native connector routing can cross authored shapes; it is an approximation of browser routing, not collision avoidance. Edge labels are separate editable text boxes and do not automatically follow moved connectors.
