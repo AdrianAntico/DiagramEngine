@@ -9,7 +9,7 @@ import math
 from pathlib import Path
 import runpy
 
-from diagramengine import Code, Compare, Diagram, Node, NodeParams, NodeStyleParams, Open, Reconcile, Save, Update
+from diagramengine import Code, CompareRevisions, Diagram, Node, NodeParams, NodeStyleParams, Open, ReconcileRevisions, Save, Update
 
 
 BASE_SOURCE = "71ff4c364f2b14d5c9763f18fbfb285e4e4d3593"
@@ -48,12 +48,12 @@ def check_precision(document):
 def check_typed_id_removal():
     both = Diagram([Node(1, "Integer identity"), Node("1", "String identity")], id="typed-revisions")
     incoming = Update(both, remove_nodes=["1"])
-    records = Compare(both, incoming)
+    records = CompareRevisions(both, incoming)
     assert [(change["kind"], change["change"], change["id"]) for change in records] == [
         ("nodes", "removed", "1")
     ]
     reviewed = Update(both, 1, label="Reviewed integer identity")
-    parsed = Reconcile(both, reviewed, incoming)
+    parsed = ReconcileRevisions(both, reviewed, incoming)
     assert parsed["status"] == "ready"
     assert [(node["id"], node["label"]) for node in parsed["document"]["nodes"]] == [
         (1, "Reviewed integer identity")
@@ -87,34 +87,34 @@ def main():
         assert Open(paths[name]) == document
     hashes = {name: sha256(path.read_bytes()).hexdigest() for name, path in paths.items()}
 
-    source_changes = Compare(paths["base"], paths["incoming"])
+    source_changes = CompareRevisions(paths["base"], paths["incoming"])
     addition, = [change for change in source_changes if change["change"] == "added"]
     assert addition["kind"] == "edges" and addition["id"] == NATIVE_IMPORT
     assert addition["after"] == get_record(incoming, "edges", NATIVE_IMPORT)
     assert addition["after"]["metadata"]["declarations"]
-    reverse_changes = Compare(incoming, base)
+    reverse_changes = CompareRevisions(incoming, base)
     removal, = [change for change in reverse_changes if change["change"] == "removed"]
     assert removal["kind"] == "edges" and removal["id"] == NATIVE_IMPORT
     assert removal["before"] == addition["after"] and removal["after"] is None
 
-    ready = Reconcile(paths["base"], paths["reviewed"], paths["incoming"])
+    ready = ReconcileRevisions(paths["base"], paths["reviewed"], paths["incoming"])
     assert ready["status"] == "ready" and ready["conflict"] is None
     expected = review_revision(incoming, original_x + 11)
     assert ready["document"] == expected
     assert ready["document"]["edges"] == incoming["edges"]
     assert ready["document"]["metadata"] == incoming["metadata"]
-    assert ready["changes"] == Compare(incoming, expected)
+    assert ready["changes"] == CompareRevisions(incoming, expected)
     assert {tuple(change["path"]) for change in ready["changes"]} == {
         ("NodeParams", "x"), ("NodeStyleParams", "fill"), ("metadata",)
     }
     check_precision(ready["document"])
-    already_present = Reconcile(base, reviewed, expected)
+    already_present = ReconcileRevisions(base, reviewed, expected)
     assert already_present["status"] == "ready" and already_present["changes"] == []
     assert already_present["document"] == expected
 
     # This third variant is a deliberate conflicting edit, separate from the real source revision.
     competing = move_kernel(incoming, original_x + 23)
-    refusal = Reconcile(base, reviewed, competing)
+    refusal = ReconcileRevisions(base, reviewed, competing)
     assert refusal["status"] == "conflict" and refusal["document"] is None and refusal["changes"] == []
     conflict = refusal["conflict"]
     assert conflict["reason"] == "overlapping_edit" and conflict["incoming"] == original_x + 23

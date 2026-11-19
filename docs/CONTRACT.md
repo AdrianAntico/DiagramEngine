@@ -18,6 +18,10 @@ Browser methods: Inspect(), Update(patch, expectedRevision=null), Rename(target,
 
 `diagramengine:change` bubbles with {id,revision,reason}; this acknowledges canonical model application, not paint/compositor completion. The bubbling `diagramengine:selection` event provides `{id,nodes,edges}` on selection changes, including selections made by the host. Hosts can use typed IDs to coordinate selection without updating the canonical document. Destroy unmounts this component and restores its original mount attributes. No page-global selection, routing, Shiny session or workflow execution authority is installed.
 
+Detached native revisions can be compared or reconciled in R and Python. The caller supplies the common saved base and chooses whether to persist the proposal. Studio uses the same native replay rules when rebuilding source with reviewed visual changes. [Native change review](REVISION-REVIEW.md)
+
+`AnalyzeDependencies` reads the directed edges explicitly selected by the caller and reports exact relationship witnesses and a prerequisite-first plan. [Declared dependency analysis](DEPENDENCIES.md)
+
 ## Design integration
 
 ThemeParams exposes explicit background/foreground/accent/muted/grid_color/font_family tokens node_background/selection_color plus paper/ink presets. A report host can map its existing theme into these values without registering a competing theme catalog. Per-node/edge styles override inherited tokens. No dependency on PlotEngine/TableEngine/TextEngine/ReportIntelligence runtime is required.

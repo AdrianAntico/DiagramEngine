@@ -1,10 +1,10 @@
-\name{Compare}
-\alias{Compare}
-\alias{Reconcile}
+\name{CompareRevisions}
+\alias{CompareRevisions}
+\alias{ReconcileRevisions}
 \title{Review native diagram revisions}
 \usage{
-Compare(before, after, node = "node", timeout = 60)
-Reconcile(base, reviewed, incoming, node = "node", timeout = 60)
+CompareRevisions(before, after, node = "node", timeout = 60)
+ReconcileRevisions(base, reviewed, incoming, node = "node", timeout = 60)
 }
 \arguments{
   \item{before,after}{Native revisions of the same diagram, or paths accepted by \code{Open}.}
@@ -15,8 +15,8 @@ Reconcile(base, reviewed, incoming, node = "node", timeout = 60)
   \item{timeout}{Positive process timeout in seconds.}
 }
 \value{
-\code{Compare} returns a list of typed native additions, removals, field changes and reorders.
-\code{Reconcile} returns \code{status}, \code{document}, \code{changes} and \code{conflict}.
+\code{CompareRevisions} returns a list of typed native additions, removals, field changes and reorders.
+\code{ReconcileRevisions} returns \code{status}, \code{document}, \code{changes} and \code{conflict}.
 A ready proposal contains a validated detached diagram. A conflict gives the first reason and leaves the document null.
 }
 \description{

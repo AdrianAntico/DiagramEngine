@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from diagramengine import Compare, Diagram, Edge, EdgeParams, Node, NodeParams, Open, Port, Reconcile, Save, Update
+from diagramengine import CompareRevisions, Diagram, Edge, EdgeParams, Node, NodeParams, Open, Port, ReconcileRevisions, Save, Update
 
 
 class RevisionReview(unittest.TestCase):
@@ -20,7 +20,7 @@ class RevisionReview(unittest.TestCase):
         reviewed = Update(reviewed, title="Release review", remove_nodes=["archive"],
                           nodes=[Node("new", "New")], edges=[Edge(1, 1, "1")])
         reviewed["nodes"].reverse()
-        changes = Compare(self.base, reviewed)
+        changes = CompareRevisions(self.base, reviewed)
         self.assertEqual([c["change"] for c in changes],
                          ["updated", "updated", "updated", "removed", "added", "reordered", "added"])
         self.assertEqual(changes[1]["id"], 1)
@@ -35,7 +35,7 @@ class RevisionReview(unittest.TestCase):
         incoming = Update(self.base, "1", label="Incoming annotation")
         incoming = Update(incoming, edges=[Edge("link", 1, "1")])
         base_snapshot = Open(self.base)
-        result = Reconcile(self.base, reviewed, incoming)
+        result = ReconcileRevisions(self.base, reviewed, incoming)
         self.assertEqual(result["status"], "ready")
         self.assertIsNone(result["conflict"])
         self.assertEqual(result["document"]["edges"], incoming["edges"])
@@ -44,11 +44,11 @@ class RevisionReview(unittest.TestCase):
             saved = Path(folder) / "ready.diagram.json"
             Save(result["document"], saved)
             reopened = Open(saved)
-            self.assertEqual(Compare(reopened, result["document"]), [])
+            self.assertEqual(CompareRevisions(reopened, result["document"]), [])
             self.assertEqual(reopened["nodes"][0]["metadata"]["next"].hex(), "0x1.0000000000001p+0")
             self.assertEqual(math.copysign(1.0, reopened["nodes"][0]["metadata"]["value"]), -1)
         self.assertEqual(self.base, base_snapshot)
-        adopted = Reconcile(self.base, reviewed, result["document"])
+        adopted = ReconcileRevisions(self.base, reviewed, result["document"])
         self.assertEqual(adopted["changes"], [])
 
     def test_reports_overlap_and_invalid_graph_without_partial_result(self):
@@ -57,7 +57,7 @@ class RevisionReview(unittest.TestCase):
         removed = Update(self.base, remove_nodes=[1])
         for incoming, present, current in [(changed, True, "Incoming"), (removed, False, None)]:
             with self.subTest(present=present):
-                result = Reconcile(self.base, reviewed, incoming)
+                result = ReconcileRevisions(self.base, reviewed, incoming)
                 self.assertIsNone(result["document"])
                 self.assertEqual(result["changes"], [])
                 conflict = result["conflict"]
@@ -67,7 +67,7 @@ class RevisionReview(unittest.TestCase):
                 self.assertEqual(conflict["incoming_present"], present)
                 self.assertEqual(conflict["incoming"], current)
         connected = Update(self.base, edges=[Edge("new-edge", 1, "1")])
-        result = Reconcile(self.base, connected, removed)
+        result = ReconcileRevisions(self.base, connected, removed)
         self.assertEqual(result["conflict"]["reason"], "invalid_combination")
         self.assertIn("Dangling edge endpoint", result["conflict"]["message"])
         self.assertIsNone(result["document"])
@@ -76,11 +76,11 @@ class RevisionReview(unittest.TestCase):
         reviewed = Open(self.base)
         reviewed["nodes"].reverse()
         incoming = Update(self.base, nodes=[Node("new", "New")])
-        result = Reconcile(self.base, reviewed, incoming)
+        result = ReconcileRevisions(self.base, reviewed, incoming)
         self.assertEqual(result["conflict"]["operation"]["kind"], "order")
         self.assertEqual(result["conflict"]["incoming"], [1, "1", "archive", "new"])
         with self.assertRaisesRegex(ValueError, "Document identity"):
-            Reconcile(self.base, reviewed, Diagram(id="another-source"))
+            ReconcileRevisions(self.base, reviewed, Diagram(id="another-source"))
 
     def test_does_not_create_an_unreviewed_connector_relationship(self):
         ports = [Port("primary", direction="output"), Port("backup", direction="output")]
@@ -89,13 +89,13 @@ class RevisionReview(unittest.TestCase):
                        edges=[Edge("link", "device-a", "sink", EdgeParams=EdgeParams(source_port="primary"))])
         reviewed = Update(base, "link", kind="edge", source_id="device-b")
         incoming = Update(base, "link", kind="edge", EdgeParams=EdgeParams(source_port="backup"))
-        result = Reconcile(base, reviewed, incoming)
+        result = ReconcileRevisions(base, reviewed, incoming)
         self.assertIsNone(result["document"])
         self.assertEqual(result["conflict"]["operation"]["id"], "link")
         self.assertIn(["EdgeParams", "source_port"], result["conflict"]["operation"]["paths"])
 
         already_contains_review = Update(incoming, "link", kind="edge", source_id="device-b")
-        adopted = Reconcile(base, reviewed, already_contains_review)
+        adopted = ReconcileRevisions(base, reviewed, already_contains_review)
         self.assertEqual(adopted["status"], "ready")
         self.assertEqual(adopted["changes"], [])
 
@@ -107,16 +107,16 @@ class RevisionReview(unittest.TestCase):
         ])
         reviewed = Update(base, "panel", NodeParams=NodeParams(x=90, y=70, parent="group-a"))
         incoming = Update(base, "panel", NodeParams=NodeParams(x=50, y=70, parent="group-b"))
-        result = Reconcile(base, reviewed, incoming)
+        result = ReconcileRevisions(base, reviewed, incoming)
         self.assertIsNone(result["document"])
         self.assertEqual(result["conflict"]["operation"]["paths"][0], ["NodeParams", "parent"])
 
     def test_reserved_metadata_name_is_data(self):
         base = Update(self.base, 1, metadata={"constructor": 1})
         reviewed = Update(base, 1, metadata={"constructor": 2})
-        change, = Compare(base, reviewed)
+        change, = CompareRevisions(base, reviewed)
         self.assertEqual(change["path"], ["metadata"])
-        result = Reconcile(base, reviewed, base)
+        result = ReconcileRevisions(base, reviewed, base)
         self.assertEqual(result["document"]["nodes"][0]["metadata"], {"constructor": 2})
 
 
