@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
+from . import _SCHEMA, _id, _key
 from .vision import _bounded, _decode, _ollama, ollama_models
 from .operator_intelligence import communication_guidance, review_plan_dependencies, structured_tool_guidance
 
@@ -12,6 +13,7 @@ _OPTIONS = {"temperature": 0, "seed": 42, "num_ctx": 3072, "num_predict": 320,
 
 
 _ADVANCED_OPTIONS = {**_OPTIONS, "num_ctx": 6144, "num_predict": 640}
+_EDGE_DIRECTION = _SCHEMA["params"]["EdgeParams"]["direction"]
 
 
 def _compact(value):
@@ -89,6 +91,43 @@ def _repair_parent(content, repair):
     return actions, None, None
 
 
+def _direction_repair(feedback):
+    plan, index = feedback.get("candidate"), feedback.get("action_index")
+    if (feedback.get("action_type") != "add_connection" or feedback.get("field") != "direction" or
+            not isinstance(plan, list) or not 1 <= len(plan) <= 20 or
+            not all(isinstance(action, dict) for action in plan) or
+            type(index) is not int or not 0 <= index < len(plan)):
+        return None
+    action = plan[index]
+    edge, expected, actual = (feedback.get(key) for key in ("edge_id", "expected_direction", "actual_direction"))
+    if (action.get("action_type") != "add_connection" or expected not in _EDGE_DIRECTION["choices"] or
+            actual not in _EDGE_DIRECTION["choices"] or expected == actual or
+            action.get("direction", _EDGE_DIRECTION["default"]) != actual):
+        return None
+    identity = action.get("id")
+    try:
+        _id(identity)
+        _id(edge)
+    except ValueError:
+        return None
+    if _key(identity) != _key(edge):
+        return None
+    return plan, index, expected
+
+
+def _repair_direction(content, repair):
+    try:
+        patch = _decode(content)
+    except (ValueError, RecursionError):
+        patch = None
+    plan, index, expected = repair
+    if patch != {"direction": expected}:
+        return None, None, "Supply only the exact connection direction from the inspected goal."
+    actions = plan.copy()
+    actions[index] = {**actions[index], "direction": expected}
+    return actions, None, None
+
+
 def propose(value):
     fields = {"model", "request", "context", "guided", "feedback"}
     if not isinstance(value, dict) or not fields <= set(value) or set(value) - fields - {"guide", "profile"}:
@@ -98,6 +137,11 @@ def propose(value):
         raise ValueError("Write an editing request of up to 2,000 characters")
     if not isinstance(context, dict) or type(guided) is not bool or (feedback is not None and not isinstance(feedback, dict)):
         raise ValueError("Invalid editing context or feedback")
+    direction = None
+    if feedback and feedback.get("code") == "goal_edge_direction_mismatch":
+        direction = _direction_repair(feedback) if guided else None
+        if direction is None:
+            raise ValueError("Invalid connection direction repair feedback")
     if model not in ollama_models():
         raise ValueError("Choose an installed local Ollama model")
     profile = value.get("profile", "local")
@@ -116,7 +160,11 @@ def propose(value):
         communication = communication_guidance(request) if guided else {"directives": [], "receipt": {"status": "disabled"}}
     repair = _connection_id_repair(feedback) if guided else None
     parent = _parent_repair(feedback) if guided else None
-    if parent:
+    if direction:
+        prompt = ("Supply only the direction field for the rejected add_connection action with ID " +
+                  _compact(feedback["edge_id"]) + ". The inspected goal requires " + _compact(direction[2]) +
+                  '. Return one compact JSON object containing only "direction".')
+    elif parent:
         prompt = ("Supply only the parent field for the rejected add_node action. "
                   "The inspected goal requires the selected group with handle " + _compact(parent[2]) +
                   '. Return one compact JSON object containing only "parent".')
@@ -162,7 +210,7 @@ def propose(value):
             "Return a JSON action object or array of actions only.\n"
             f"Contract and selected records: {_compact(context)}\nTask: {_compact(request)}"
         )
-    if (parent or repair) and communication["directives"]:
+    if (direction or parent or repair) and communication["directives"]:
         prompt += "\nCorrection guidance: " + " ".join(communication["directives"])[:600]
     result = _ollama("/api/generate", {"model": model, "prompt": prompt, "format": "json",
                      "stream": False, "keep_alive": 0, "options": options}, timeout=75)
@@ -170,7 +218,9 @@ def propose(value):
     raw = raw if isinstance(raw, str) else ""
     complete = result.get("done") is True and result.get("done_reason") != "length"
     if complete and raw:
-        if parent:
+        if direction:
+            actions, question, problem = _repair_direction(raw, direction)
+        elif parent:
             actions, question, problem = _repair_parent(raw, parent)
         elif repair:
             actions, question, problem = _repair_connection_id(raw, repair)
@@ -180,7 +230,8 @@ def propose(value):
         actions, question, problem = None, None, "The model response was incomplete."
     reasoning = review_plan_dependencies(actions) if guided and actions is not None else {"status": "not_applicable"}
     return {"actions": actions, "question": question, "error": problem, "raw": raw,
-            "correction": {"field": "parent", "action_index": parent[1]} if parent else
+            "correction": {"field": "direction", "action_index": direction[1]} if direction else
+                          {"field": "parent", "action_index": parent[1]} if parent else
                           {"field": "id", "action_index": repair[1]} if repair else None,
             "communication": communication["receipt"], "reasoning": reasoning, "profile": profile,
             "metrics": {name: result.get(name) for name in
