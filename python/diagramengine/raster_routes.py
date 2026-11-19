@@ -58,11 +58,21 @@ def _components(rows):
     return grouped.values()
 
 
-def outside_shapes(ink, boxes, containers, np):
+def ellipse_distances(shape, np):
+    height, width = shape
+    y, x = np.ogrid[:height, :width]
+    return ((2 * x - width + 1) / (width - 1)) ** 2 + ((2 * y - height + 1) / (height - 1)) ** 2
+
+
+def outside_shapes(ink, boxes, containers, np, *, ellipses=()):
     free = ink.copy()
     for i, (left, top, right, bottom) in enumerate(boxes):
         if i not in containers:
-            free[top:bottom + 1, left:right + 1] = False
+            inside = free[top:bottom + 1, left:right + 1]
+            if i in ellipses:
+                inside &= ellipse_distances(inside.shape, np) > 1.06
+            else:
+                inside[:] = False
             continue
         for view, original, bounds in (
                 (free, ink, (left, top, right, bottom)),
