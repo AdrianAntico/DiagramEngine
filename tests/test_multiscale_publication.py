@@ -1,5 +1,8 @@
 from copy import deepcopy
+import json
 import math
+from pathlib import Path
+from runpy import run_path
 
 import pytest
 
@@ -83,6 +86,102 @@ def test_refresh_reuses_untouched_views_and_refuses_conflicts():
     assert book['pages'][-1] == original['pages'][-1]
     with pytest.raises(ValueError, match='max_pages'):
         de.ComposePublication(d,de.PublicationParams(max_pages=2))
+
+
+
+def test_refresh_retains_coastal_review_across_source_revisions(tmp_path):
+    example = Path(__file__).resolve().parents[1] / "examples" / "design-system.py"
+    initial = run_path(str(example))["diagram"]()
+    initial["metadata"]["source_revision"] = "A"
+
+    def node(diagram, identity):
+        return next(item for item in diagram["nodes"] if item["id"] == identity)
+
+    def fill(diagram, identity, color):
+        style = node(diagram, identity)["NodeStyleParams"] | {"fill": color}
+        return de.Update(diagram, identity, NodeStyleParams=de.NodeStyleParams(**style))
+
+    reviewed = fill(initial, 1, "#C2185B")
+    node(reviewed, 1)["NodeParams"]["x"] += 17
+    reviewed["nodes"][3:5] = reversed(reviewed["nodes"][3:5])
+    first_source = de.Update(initial, "snapshot", label="Released snapshot B")
+    first_source["metadata"]["source_revision"] = "B"
+
+    book = de.ComposePublication(initial)
+    first = de.RefreshPublication(book, first_source, reviewed=reviewed)
+    assert first["status"] == "ready"
+    saved = tmp_path / "coastal-publication.diagram.json"
+    de.Save(first["publication"], saved)
+    previous = de.Open(saved)
+    assert node(previous["pages"][-1], 1)["NodeStyleParams"]["fill"] == "#C2185B"
+
+    same_source = de.Open(first_source)
+    same_source["metadata"] = dict(reversed(same_source["metadata"].items()))
+    unchanged = de.RefreshPublication(previous, same_source)
+    assert unchanged["status"] == "ready"
+    assert unchanged["sourceChanges"] == [] and unchanged["changedPages"] == []
+    assert unchanged["publication"]["pages"][-1] == previous["pages"][-1]
+
+    second_source = de.Update(first_source, "reader", label="Read-only explorer C")
+    second_source["metadata"]["source_revision"] = "C"
+    additional_review = fill(previous["pages"][-1], "1", "#467A71")
+    second = de.RefreshPublication(previous, second_source, reviewed=additional_review)
+    assert second["status"] == "ready"
+    accepted = second["publication"]["pages"][-1]
+    expected = fill(second_source, 1, "#C2185B")
+    expected = fill(expected, "1", "#467A71")
+    node(expected, 1)["NodeParams"]["x"] += 17
+    expected["nodes"][3:5] = reversed(expected["nodes"][3:5])
+    assert accepted == expected
+    assert [item["id"] for item in accepted["nodes"][3:5]] == ["1", 1]
+    assert {item["id"] for item in second["reviewedChanges"] if "id" in item} == {1, "1"}
+    values = node(accepted, 1)["metadata"]["numerical_witness"]
+    assert math.copysign(1, values[0]) == -1 and values[1] == math.nextafter(1.0, 2.0)
+    assert second["sourceChanges"] == de.CompareRevisions(first_source, second_source)
+    assert accepted["metadata"]["source_revision"] == "C"
+
+    competing = fill(second_source, 1, "#194E7D")
+    refused = de.RefreshPublication(previous, competing)
+    assert refused["status"] == "conflict" and refused["publication"] is None
+    conflict = refused["conflict"]
+    assert conflict["operation"]["id"] == 1 and conflict["operation"]["path"] == ["NodeStyleParams", "fill"]
+    assert (conflict["operation"]["before"], conflict["operation"]["after"], conflict["incoming"]) == (
+        "#6B481F", "#C2185B", "#194E7D",
+    )
+    assert de.Open(saved) == previous
+
+    altered = de.Open(previous)
+    altered["pages"][-1]["title"] = "Edited outside this review"
+    with pytest.raises(ValueError, match="source receipt does not match the saved appendix"):
+        de.RefreshPublication(altered, second_source)
+
+
+
+def test_refresh_receipt_preserves_deep_native_metadata():
+    data = [-0.0, math.nextafter(1.0, 2.0)]
+    for _ in range(24):
+        data = {"value": data}
+    private = "Unapproved internal station note"
+    base = de.Diagram([de.Node("monitor", "Monitor")], id="nested-refresh",
+                      metadata={"depth": data, "source_note": private})
+    reviewed = de.Update(base, metadata={"depth": data, "review": "Accepted"})
+    first_source = de.Update(base, "monitor", label="Monitor observed inputs")
+    first = de.RefreshPublication(de.ComposePublication(base), first_source, reviewed=reviewed)
+    assert first["status"] == "ready"
+    second = de.RefreshPublication(first["publication"], first_source)
+    assert second["status"] == "ready" and second["sourceChanges"] == []
+    tracked = second["publication"]
+    accepted = tracked["pages"][-1]
+    assert accepted["metadata"]["review"] == "Accepted"
+    assert private in tracked["pages"][0]["metadata"]["publicationIndex"]["sourceReceipt"]["restore"]
+    assert private not in json.dumps(accepted)
+    clean = de.ComposePublication(accepted)
+    assert "sourceReceipt" not in clean["pages"][0]["metadata"]["publicationIndex"]
+    assert private not in json.dumps(clean)
+    value = second["reviewedChanges"][0]["before"]["depth"]
+    for _ in range(24):
+        value = value["value"]
+    assert math.copysign(1, value[0]) == -1 and value[1] == math.nextafter(1.0, 2.0)
 
 
 def test_publication_roles_keep_source_appearance_and_exact_values():
