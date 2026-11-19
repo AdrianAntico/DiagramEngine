@@ -76,9 +76,10 @@ class RevisionReview(unittest.TestCase):
         reviewed = Open(self.base)
         reviewed["nodes"].reverse()
         incoming = Update(self.base, nodes=[Node("new", "New")])
+        incoming["nodes"].insert(1, incoming["nodes"].pop())
         result = ReconcileRevisions(self.base, reviewed, incoming)
         self.assertEqual(result["conflict"]["operation"]["kind"], "order")
-        self.assertEqual(result["conflict"]["incoming"], [1, "1", "archive", "new"])
+        self.assertEqual(result["conflict"]["incoming"], [1, "new", "1", "archive"])
         with self.assertRaisesRegex(ValueError, "Document identity"):
             ReconcileRevisions(self.base, reviewed, Diagram(id="another-source"))
 
@@ -106,6 +107,45 @@ class RevisionReview(unittest.TestCase):
         self.assertEqual(refused["status"], "conflict")
         self.assertEqual(refused["conflict"]["operation"]["kind"], "order")
         self.assertIsNone(refused["document"])
+
+    def test_replays_closed_order_spans_through_independent_source_membership_changes(self):
+        identities = [1, "1", "monitor", "report", "stable", "retired"]
+        base = Diagram(id="source-order", nodes=[Node(i, str(i)) for i in identities],
+                       edges=[Edge(i, 1, "stable") for i in [1, "1", "retired"]])
+        reviewed = Open(base)
+        reviewed["nodes"][:2] = reviewed["nodes"][:2][::-1]
+        reviewed["nodes"][2:4] = reviewed["nodes"][2:4][::-1]
+        reviewed["edges"][:2] = reviewed["edges"][:2][::-1]
+        incoming = Update(base, remove_nodes=["retired"], remove_edges=["retired"],
+                          nodes=[Node("header"), Node("source")],
+                          edges=[Edge("released", 1, "stable")])
+        by_id = {node["id"]: node for node in incoming["nodes"]}
+        incoming_order = ["header", 1, "1", "source", "monitor", "report", "stable"]
+        incoming["nodes"] = [by_id[i] for i in incoming_order]
+        result = ReconcileRevisions(base, reviewed, incoming)
+        self.assertEqual(result["status"], "ready")
+        accepted = result["document"]
+        self.assertEqual([node["id"] for node in accepted["nodes"]],
+                         ["header", "1", 1, "source", "report", "monitor", "stable"])
+        self.assertEqual([edge["id"] for edge in accepted["edges"]], ["1", 1, "released"])
+        self.assertEqual({edge["id"]: edge for edge in accepted["edges"]},
+                         {edge["id"]: edge for edge in incoming["edges"]})
+        self.assertEqual(ReconcileRevisions(base, reviewed, accepted)["changes"], [])
+
+    def test_refuses_missing_or_competing_source_members_inside_reviewed_span(self):
+        base = Diagram(id="order-conflict", nodes=[Node(i) for i in [1, "1", "middle", "keep"]])
+        reviewed = Open(base)
+        reviewed["nodes"][:3] = reviewed["nodes"][:3][::-1]
+        missing = Update(base, remove_nodes=["1"])
+        contended = Update(base, nodes=[Node("source")])
+        contended["nodes"][:2] = contended["nodes"][:2][::-1]
+        for incoming in (missing, contended):
+            with self.subTest(source=[node["id"] for node in incoming["nodes"]]):
+                result = ReconcileRevisions(base, reviewed, incoming)
+                self.assertEqual(result["status"], "conflict")
+                self.assertEqual(result["conflict"]["operation"]["kind"], "order")
+                self.assertEqual(result["conflict"]["incoming"], [node["id"] for node in incoming["nodes"]])
+                self.assertIsNone(result["document"])
 
     def test_does_not_create_an_unreviewed_connector_relationship(self):
         ports = [Port("primary", direction="output"), Port("backup", direction="output")]

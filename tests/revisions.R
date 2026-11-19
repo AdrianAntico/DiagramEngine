@@ -34,6 +34,16 @@ merged <- ReconcileRevisions(layers, reviewed, incoming)
 stopifnot(merged$status == "ready",
           identical(lapply(merged$document$nodes, function(node) node$id), list("1", 1L, "fourth", "third")))
 
+reviewed <- layers
+reviewed$nodes <- layers$nodes[c(2,1,3,4)]
+incoming <- Update(layers, remove_nodes=list("fourth"), nodes=list(Node("new")))
+reordered <- ReconcileRevisions(layers, reviewed, incoming)
+stopifnot(reordered$status == "ready",
+          identical(lapply(reordered$document$nodes, function(node) node$id), list("1", 1L, "third", "new")))
+split <- incoming
+split$nodes <- incoming$nodes[c(1,4,2,3)]
+stopifnot(ReconcileRevisions(layers, reviewed, split)$status == "conflict")
+
 source <- Update(base, metadata=list(commit="first", retired=NULL),
                  edges=list(Edge("handoff", 1L, "1", metadata=list(revision="first"))))
 canvas <- Update(source, metadata=list(commit="first", reviewed=NULL))
