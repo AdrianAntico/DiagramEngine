@@ -340,8 +340,18 @@ function buildReviewResponse(draft) {
   const previews = diagrams.every(diagram =>
     diagram.nodes.length <= 350 && diagram.edges.length <= 700) ? diagrams.map(diagram => stringifyData(diagram)) : [];
   const canPreview = previews.length && previews.every(raw => Buffer.byteLength(raw) <= 4 * 1024 * 1024);
-  const conflict = result.conflict ? {...result.conflict, operation: reviewOperation(result.conflict.operation),
-    incoming: reviewValue(result.conflict.incoming)} : null;
+  let conflict = null;
+  if (result.conflict) {
+    const {operation, incoming, metadataKey} = result.conflict;
+    if (metadataKey === undefined) {
+      conflict = {...result.conflict, operation: reviewOperation(operation), incoming: reviewValue(incoming)};
+    } else {
+      const read = value => Object.hasOwn(value, metadataKey) ? value[metadataKey] : undefined;
+      conflict = {...result.conflict, operation: reviewOperation({
+        ...operation, before: read(operation.before), after: read(operation.after),
+      }), incoming: reviewValue(read(incoming)), present: Object.hasOwn(incoming, metadataKey)};
+    }
+  }
   return {review: stringifyData({id, conflict, ready: !!result.proposal,
     changes: result.changes?.slice(0, 200).map(reviewOperation) ?? null, changeCount: result.changes?.length ?? null,
     current: canPreview ? previews[0] : null, next: canPreview ? previews[1] : null})};

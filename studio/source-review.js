@@ -5,10 +5,11 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
   const actions = [...dialog.querySelectorAll("[data-build-choice]")];
   let draft, busy;
 
-  function describe(operation) {
+  function describe(operation, metadataKey) {
     const kind = operation.kind === "nodes" ? "Node" : operation.kind === "edges" ? "Connection" : "Diagram";
     const identity = Object.hasOwn(operation, "id") ? " " + nativeJSON(operation.id) : "";
-    const field = operation.path?.join(".") || operation.field || operation.paths?.map(path => path.join(".")).join(", ");
+    const field = metadataKey !== undefined ? "metadata[" + nativeJSON(metadataKey) + "]" :
+      operation.path?.join(".") || operation.field || operation.paths?.map(path => path.join(".")).join(", ");
     return [kind + identity, field].filter(Boolean).join(" / ");
   }
 
@@ -68,7 +69,7 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
     byId("next-heading").textContent = conflict ? "New source as built" : "Proposed result";
     if (conflict) {
       const op = conflict.operation;
-      byId("field").textContent = conflict.type === "viewport" ? "Canvas view" : describe(op);
+      byId("field").textContent = conflict.type === "viewport" ? "Canvas view" : describe(op, conflict.metadataKey);
       byId("before").textContent = op.before;
       byId("visual-value").textContent = op.after;
       byId("incoming").textContent = conflict.present ? conflict.incoming : "Absent in new source";

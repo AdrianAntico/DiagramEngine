@@ -130,21 +130,25 @@ function connectorOperations({operation: {kind, id, paths, after}, incoming}) {
 }
 
 export function rebuilt(value, base, viewport = null, decisions = []) {
+  const metadataDecisions = decisions.filter(decision => decision.metadataKey !== undefined);
+  const otherDecisions = decisions.filter(decision => decision.metadataKey === undefined);
   const visual = value.operations.filter(op => !viewportOperation(op)).flatMap(operation => {
-    const decision = decisions.find(({operation: conflict}) => equal(conflict, operation) ||
+    const decision = otherDecisions.find(({operation: conflict}) => equal(conflict, operation) ||
       (conflict.paths && conflict.kind === operation.kind && conflict.id === operation.id &&
         conflict.paths.some(path => equal(path, operation.path))));
     if (!decision) return [operation];
     return decision.choice === "source" || decision.operation.paths ? [] :
       [{...operation, before: decision.incoming}];
   });
-  for (const decision of decisions) {
+  for (const decision of otherDecisions) {
     if (decision.choice === "visual" && decision.operation.paths) visual.push(...connectorOperations(decision));
   }
   if (visual.length && base?.id !== value.base.id)
     throw Error("Replay requires the same diagram ID. Review a different diagram in a separate workspace.");
   const prior = validate(value.base), reviewed = effective(value);
-  const document = replayOperations(prior, reviewed, validate(base), visual);
+  const resolveMetadata = (operation, key, incoming) => metadataDecisions.find(decision =>
+    decision.metadataKey === key && equal(decision.operation, operation) && equal(decision.incoming, incoming))?.choice;
+  const document = replayOperations(prior, reviewed, validate(base), visual, resolveMetadata);
   const before = prior.ViewportParams;
   const view = reviewed.ViewportParams;
   const {min_zoom: minimum, max_zoom: maximum} = document.InteractionParams;
@@ -215,6 +219,7 @@ export function reviewBuild(value, base, decisions = [], viewport = null, detail
     if (!error.operation) throw error;
     const conflict = {message: error.message, type: "edit", operation: error.operation,
       incoming: error.current, present: error.present, keepCanvas: canKeepCanvas(error.operation, error.present)};
+    if (error.metadataKey !== undefined) conflict.metadataKey = error.metadataKey;
     connectorConflict(conflict, value, base, decisions, viewport);
     return {proposal: null, conflict};
   }
@@ -228,7 +233,8 @@ export function reviewBuild(value, base, decisions = [], viewport = null, detail
 export function chooseBuildConflict(conflict, choice, decisions, viewport) {
   ensure(conflict && (choice === "source" || (choice === "visual" && conflict.keepCanvas)), "This choice is unavailable");
   return conflict.type === "viewport" ? {decisions, viewport: choice} :
-    {decisions: [...decisions, {operation: conflict.operation, incoming: conflict.incoming, choice}], viewport};
+    {decisions: [...decisions, {operation: conflict.operation, incoming: conflict.incoming, choice,
+      ...(conflict.metadataKey !== undefined && {metadataKey: conflict.metadataKey})}], viewport};
 }
 
 export const token = text => createHash("sha256").update(text).digest("hex");

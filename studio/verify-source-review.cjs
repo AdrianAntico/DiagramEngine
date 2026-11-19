@@ -5,9 +5,10 @@ const {pathToFileURL} = require("node:url");
 const {_electron} = require(process.env.DIAGRAMENGINE_PLAYWRIGHT || "playwright");
 
 const [executable, evidence, language = "python", reviewCase = "field"] = process.argv.slice(2);
-if (!evidence || !["python", "r"].includes(language) || !["field", "connector"].includes(reviewCase))
-  throw Error("Use node studio/verify-source-review.cjs ELECTRON EVIDENCE_DIRECTORY [python|r] [field|connector]");
+if (!evidence || !["python", "r"].includes(language) || !["field", "connector", "metadata"].includes(reviewCase))
+  throw Error("Use node studio/verify-source-review.cjs ELECTRON EVIDENCE_DIRECTORY [python|r] [field|connector|metadata]");
 const connector = reviewCase === "connector";
+const metadata = reviewCase === "metadata";
 
 (async () => {
   const {project, updateVisual, effective, load, save, stringifyData} =
@@ -26,6 +27,7 @@ const connector = reviewCase === "connector";
   }
   Object.assign(target, {id: 1, label: "Request release", metadata: {within: -0, precision: 1.0000000000000002}});
   Object.assign(other, {id: "1", label: "Verify checksum"});
+  if (metadata) base.metadata = {source_revision: "before", review_note: "Previous note", retired: "Old annotation"};
   const edge = base.edges[0];
   const reviewedSource = base.nodes[2].id;
   const incomingSource = base.nodes[3].id;
@@ -48,8 +50,16 @@ const connector = reviewCase === "connector";
     initial.source += '\ndiagram ' + assign + ' Update(diagram, ' + JSON.stringify(edge.id) +
       ', kind="edge", source_id=' + JSON.stringify(incomingSource) + ', target_id=' + incomingTarget + ')';
   }
+  if (metadata) initial.source += language === "r"
+    ? '\ndiagram <- Update(diagram, metadata=list(source_revision="incoming", review_note="Incoming note", retired=NULL, supplier="new build"))'
+    : '\ndiagram = Update(diagram, metadata=dict(source_revision="incoming", review_note="Incoming note", retired=None, supplier="new build"))';
   const reviewed = structuredClone(base);
   if (connector) reviewed.edges[0].source = reviewedSource;
+  if (metadata) {
+    reviewed.metadata.review_note = null;
+    reviewed.metadata.reviewer = {references: [1, "1"], zero: -0, precision: 1.0000000000000002};
+    delete reviewed.metadata.retired;
+  }
   reviewed.nodes[0].label = "Review release evidence";
   reviewed.nodes[1].NodeStyleParams.fill = "#D8F0F0";
   await save(path, updateVisual(initial, reviewed));
@@ -93,6 +103,19 @@ const connector = reviewCase === "connector";
     await button("Code").press("Enter");
     await button("Build diagram").press("Enter");
     await review.waitFor();
+    if (metadata) {
+      await review.getByText('Diagram / metadata["review_note"]', {exact: true}).waitFor();
+      assert.equal(await review.locator("#source-review-before").textContent(), '"Previous note"');
+      assert.equal(await review.locator("#source-review-visual-value").textContent(), "null");
+      assert.equal(await review.locator("#source-review-incoming").textContent(), '"Incoming note"');
+      assert.deepEqual(await read(), baseline);
+      await capture("metadata-conflict.png");
+      await review.getByRole("button", {name: "Keep this canvas change"}).press("Enter");
+      await review.getByText('Diagram / metadata["retired"]', {exact: true}).waitFor();
+      assert.equal(await review.locator("#source-review-visual-value").textContent(), "Absent");
+      assert.equal(await review.locator("#source-review-incoming").textContent(), "null");
+      await review.getByRole("button", {name: "Use new source for this change"}).press("Enter");
+    }
     await review.getByText("Node 1 / label", {exact: false}).waitFor();
     await review.getByText('"Request release"', {exact: true}).waitFor();
     await review.getByText('"Review release evidence"', {exact: true}).waitFor();
@@ -128,7 +151,8 @@ const connector = reviewCase === "connector";
     await review.waitFor({state:"hidden"});
     await page.waitForFunction(() => document.querySelector("#status").textContent.startsWith("Build applied"));
     const applied = await read();
-    assert.deepEqual(applied, {...baseline, nodes:baseline.nodes.map(node => node.id === "1"
+    const expectedMetadata = metadata ? {...baseline.metadata, source_revision: "incoming", retired: null, supplier: "new build"} : baseline.metadata;
+    assert.deepEqual(applied, {...baseline, metadata:expectedMetadata, nodes:baseline.nodes.map(node => node.id === "1"
       ? {...node, label:"Verify signed checksum"} : node.id === 1 && preferSource ? {...node, label:"Promote pinned tag"} : node)});
     assert.ok(Object.is(applied.nodes[0].metadata.within, -0));
     assert.strictEqual(applied.nodes[0].metadata.precision, 1.0000000000000002);
@@ -170,6 +194,8 @@ const connector = reviewCase === "connector";
     const receipt = {typed: [1, "1"], exactNativeValues: true, buildLanguage: language, choice, reviewCase,
       ...(connector && {wholeConnectionRetained: true, sourceEndpoints: [incomingSource, incomingTarget],
         canvasEndpoints: [reviewedSource, edge.target]}),
+      ...(metadata && {metadataKeysResolved: ["review_note", "retired"], incomingRevisionRetained: true,
+        independentCanvasMetadataRetained: true, explicitNullAndAbsence: true}),
       compatibleEditsRetained: true, undoRedoSaveOpen: true, staleReviewRefused: true, hiddenWindow: true};
     await writeFile(join(folder, "receipt.json"), JSON.stringify(receipt, null, 2) + "\n");
     console.log(JSON.stringify({folder, ...receipt}));
