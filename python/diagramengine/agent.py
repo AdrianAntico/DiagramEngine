@@ -308,11 +308,12 @@ def server(workspace):
     @m.tool(structured_output=True)
     async def diagram_render_preview(document: dict, output: str, width: StrictInt=1440, height: StrictInt=900,
                                      minimum_label_size: StrictFloat|StrictInt=12,
-                                     channel: Literal['chrome','msedge']|None=None)->dict[str,Any]:
-        """Write fitted PNG, actual SVG and typed visual findings in a new workspace-relative directory."""
+                                     channel: Literal['chrome','msedge']|None=None,
+                                     pdf: StrictBool=False)->dict[str,Any]:
+        """Write fitted PNG, actual SVG, optional vector PDF and visual findings into a new workspace directory."""
         destination=native_call(workspace_path,root,output)
         return await to_thread(native_call,de.RenderPreview,document,destination,width=width,height=height,
-                               minimum_label_size=minimum_label_size,channel=channel)
+                               minimum_label_size=minimum_label_size,channel=channel,pdf=pdf)
 
     @m.tool(structured_output=True)
     def diagram_validate_bpmn(document: dict)->dict[str,Any]:

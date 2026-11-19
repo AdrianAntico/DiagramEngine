@@ -9,7 +9,7 @@ async (minimum) => {
  document.body.replaceChildren(svg);
  document.body.style.margin = '0';
  document.body.style.overflow = 'hidden';
- Object.assign(svg.style, {display: 'block', width: '100vw', height: '100vh'});
+ Object.assign(svg.style, {display: 'block', width: '100vw', height: '100vh', printColorAdjust: 'exact'});
  const imageSources = new Set([...svg.querySelectorAll('image')].map(image => image.href.baseVal));
  await Promise.all([...imageSources].map(async href => {
   const image = new Image();

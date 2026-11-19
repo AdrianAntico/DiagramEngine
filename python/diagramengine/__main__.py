@@ -22,6 +22,7 @@ def main():
     preview.add_argument('--width',type=int,default=1440);preview.add_argument('--height',type=int,default=900)
     preview.add_argument('--minimum-label-size',type=float,default=12)
     preview.add_argument('--channel',choices=['chrome','msedge'])
+    preview.add_argument('--pdf',action='store_true',help='Also publish a vector PDF page at the chosen frame')
     fit=commands.add_parser('fit-labels',help='Fit native label geometry and save a detached proposal')
     fit.add_argument('input');fit.add_argument('output')
     fit.add_argument('--ids',type=json.loads,help='JSON array of typed identities; omit to fit all labels')
@@ -68,7 +69,7 @@ def main():
             elif args.command=='code':result={'code':Code(d,args.language,args.mode)}
             elif args.command=='preview':
                 result=RenderPreview(d,workspace_path(args.workspace,args.output),width=args.width,height=args.height,
-                                     minimum_label_size=args.minimum_label_size,channel=args.channel)
+                                     minimum_label_size=args.minimum_label_size,channel=args.channel,pdf=args.pdf)
             elif args.command=='fit-labels':
                 Export(FitLabels(d,args.ids),workspace_path(args.workspace,args.output),'json')
                 result={'fitted':True,'output':args.output}

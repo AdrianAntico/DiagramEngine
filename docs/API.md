@@ -358,6 +358,10 @@ Render(document, assets=True, mode='author')
 Assets()
 ```
 
+## RenderPreview
+
+`RenderPreview(document, output, *, width=1440, height=900, minimum_label_size=12, channel=None, pdf=False, timeout=30)` opens the installed SVG renderer in a background Chromium context and writes fitted PNG, intrinsic SVG, optional vector PDF, and a typed visual receipt. It accepts a new directory and one native document page. Use the CLI or MCP with native R documents. [Preview settings and measurements](AGENT-VISUAL-REVIEW.md)
+
 ## Export
 
 ```python
@@ -495,6 +499,10 @@ Import(path, format=None, preserve=True, node='node', timeout=60, page=None)
 
 Python `ImportPythonSource(source_root, files=None, *, id="python-source-imports", title="Python module imports")` creates a native diagram from selected local Python import declarations without loading the source modules. The result includes exact file digests, declaration positions and unresolved import evidence. See [source selection and dependency analysis](DEPENDENCIES.md#from-a-python-source-tree-to-an-editable-dependency-diagram).
 
+## ReconstructRaster
+
+Python `ReconstructRaster(path, mode="faithful", *, node="node")` returns the editable native document and bounded source observations from a local raster. Use `mode="redesign"` to let the existing solver arrange confirmed relationships. [Review and source evidence](AGENT-VISUAL-REVIEW.md#begin-from-source-evidence)
+
 ## AnalyzeDependencies
 
 ```python
@@ -502,6 +510,10 @@ AnalyzeDependencies(document, edges, targets=None, *, prerequisite_end='source',
 ```
 
 Analyze explicitly selected relationships as dependencies and get required nodes, typed reachability witnesses, cycle witnesses and a prerequisite-first plan. See [dependency analysis](DEPENDENCIES.md).
+
+## DependencyView
+
+`DependencyView(document, edges, targets, *, id, title=None, direction="prerequisites", prerequisite_end="source", node="node", timeout=60)` projects the selected dependency closure to a separate editable native diagram with a scope receipt. R uses the same named arguments. [Editable source views](DEPENDENCIES.md#derive-an-editable-view-around-a-module)
 
 ## Return values
 

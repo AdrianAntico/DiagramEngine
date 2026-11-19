@@ -18,6 +18,8 @@ for finding in report["findings"]:
 
 The directory must be new. The native source stays unchanged. The PNG uses the installed renderer's SVG export and fits it into the exact requested frame with its aspect ratio preserved. The SVG retains intrinsic output dimensions and its canonical diagram metadata. The receipt hashes the validated native value and both rendered files.
 
+Set `pdf=True` or add `--pdf` on the CLI to publish a single PDF page from the same SVG at the requested frame. Chromium prints its vector artwork and selectable text and rounds physical paper dimensions. Inline photographs remain embedded raster images. Keep the companion native document for full editing.
+
 The receipt records observed browser text sizes, possible clipping against rectangular clip paths, and the fraction of the frame occupied by the drawing's bounding rectangle. The fitted label threshold is supplied by the caller. Findings use the original typed identity, so `1` and `"1"` remain distinct. The report bounds the finding list and includes the count omitted. Glyph boxes estimate clipping. The receipt does not measure individual visible pixels, general masks, connector crossings, or aesthetic quality.
 
 The preview runs headless in a fresh Chromium context and accepts one validated native diagram, with at most 2,500 shapes, 5,000 connectors, and 24 MiB of serialized native data. Embed raster artwork before previewing. The browser page's content policy and routed requests keep the supplied document local. Choose an individual page from a multi-page document.

@@ -68,9 +68,12 @@ def test_report_guides_typed_native_refinement(tmp_path):
     edited = de.Update(edited, "1", NodeStyleParams=de.NodeStyleParams(font_size=14))
     edited = de.Update(edited, "link", kind="edge", EdgeStyleParams=de.EdgeStyleParams(font_size=14))
     after = de.RenderPreview(edited, tmp_path / "after", width=520, height=300,
-                             channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+                             channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"], pdf=True)
     assert after["text"]["clipped"] == after["text"]["small"] == 0
     assert not after["findings"]
+    paper = (tmp_path / "after/diagram.pdf").read_bytes()
+    assert paper.startswith(b"%PDF-")
+    assert sha256(paper).hexdigest() == after["artifacts"]["pdf"]["sha256"]
     assert after["nativeSha256"] != before["nativeSha256"]
     assert de.Inspect(original, 1)["NodeParams"]["height"] == 36
     assert (edited["edges"][0]["source"], edited["edges"][0]["target"]) == (1, "1")

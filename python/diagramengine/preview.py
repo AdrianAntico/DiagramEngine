@@ -13,11 +13,12 @@ _PREVIEW_URL = "https://diagramengine.invalid/preview"
 
 def RenderPreview(document, output, *, width: int = 1440, height: int = 900,
                   minimum_label_size: float = 12, channel: str | None = None,
-                  timeout: float = 30):
+                  pdf: bool = False, timeout: float = 30):
     """Write an SVG, a fitted Chromium screenshot and a typed visual review.
 
     The path must name a new directory. Preview accepts one native page,
     including embedded raster artwork. It leaves the supplied page unchanged.
+    Request pdf to publish the same SVG in a single vector PDF page.
     """
     if (type(width) is not int or type(height) is not int or
             not 160 <= width <= 2400 or not 160 <= height <= 2400):
@@ -27,6 +28,8 @@ def RenderPreview(document, output, *, width: int = 1440, height: int = 900,
         _fail("Minimum label size must be between 4 and 40 pixels")
     if channel not in (None, "chrome", "msedge"):
         _fail("Preview channel must be chrome, msedge or None for installed Playwright Chromium")
+    if type(pdf) is not bool:
+        _fail("Preview pdf must be boolean")
     if type(timeout) not in (int, float) or not 0 < timeout <= 120:
         _fail("Preview timeout must be positive and at most 120 seconds")
     try:
@@ -76,6 +79,10 @@ def RenderPreview(document, output, *, width: int = 1440, height: int = 900,
                 page.wait_for_function("Boolean(document.querySelector('[data-de-mount]')?.diagramEngine)")
                 rendered = page.evaluate(measure, minimum_label_size)
                 png = page.screenshot(animations="disabled")
+                paper = None
+                if pdf:
+                    page.emulate_media(media="screen")
+                    paper = page.pdf(width=f"{width}px", height=f"{height}px", print_background=True)
                 renderer = browser.version
             finally:
                 browser.close()
@@ -98,8 +105,11 @@ def RenderPreview(document, output, *, width: int = 1440, height: int = 900,
     artifacts = {
         "diagram.svg": svg,
         "preview.png": png,
-        "review.json": (json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2) + "\n").encode("utf-8"),
     }
+    if paper is not None:
+        artifacts["diagram.pdf"] = paper
+        report["artifacts"]["pdf"] = {"path": "diagram.pdf", "sha256": sha256(paper).hexdigest()}
+    artifacts["review.json"] = (json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2) + "\n").encode("utf-8")
     try:
         destination.mkdir()
     except FileExistsError:
