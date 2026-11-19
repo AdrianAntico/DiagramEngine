@@ -102,3 +102,11 @@ On the same Chrome A4 portrait page at a requested 23 px planning target, trying
 [23 px target before](product-ready-development/larger-target-before.png) ? [23 px target after](product-ready-development/larger-target-after.png)
 
 The final installed source is `5eceb5fe1ddddb03db3cbb6ce96714809782d46c`, tree `52a13c8a26200da5238bda8e070d5f6800849d00`. The combined Python check passed 38 tests and 12 subtests. Three focused R checks passed with the same kernel bytes. Fresh R replay passed against the final reconstructed sample. The 26 Studio tests passed, and hidden Electron exercised the final installed Python host. An independent source review reproduced a short-plate false positive and an external Python environment refusal before the fixes. Installed verification confirmed both corrections.
+
+## Wrap technical names at their authored separators
+
+The SVG and vector print path prefers existing separators in long names when the same number of lines fits. On the same native A4 chapter, DiagramEngine now wraps `diagram-host.js`, `project-history.mjs` and `operator-goals.mjs` at their hyphens. The R and Python exports produced identical text layout for all 15 labels. The viewport, source document, and graphic dimensions were identical. Names with an individual segment wider than the shape still use grapheme-safe wrapping.
+
+[Technical names before](product-ready-development/technical-names-before.png) ? [Technical names after](product-ready-development/technical-names-after.png)
+
+Installed source `36d4825cd01ad53711efdaa74a38d5ce340cfc6f`, tree `d8b539afd740267f3b6d6d4fe5b00dacc3c3770f` passed 14 Python tests and 12 subtests, two focused R scripts, and the core slide-frame checks. Chrome verified matching output at the installed R and Python rendering boundary.

@@ -74,7 +74,7 @@
       "complete": false,
       "purpose": "Improve composition while preserving supplied relationships.",
       "workflows": "Automatic multi-scale composition with declared-group and graph-aware partitioning, indexed original objects and exact appendices.",
-      "evidence": "The 255-node, 419-relationship book retained every source relationship. The crowding pass cut unrelated crossings from 242 to 141 and shared-route pairs from 411 to 367. On the densest reviewed page, crossings fell from 82 to 13 and the smallest fitted label grew from 16.33 to 18.24 px. Shared-endpoint packing reduced the operations publication from 24 to 23 pages while raising its smallest fitted relationship label from 18.80 to 19.44 px. A bounded typography reflow met the requested 16 px native planning threshold on all ten under-target views across six books. On the same Chrome A4 sheet, the dense desktop-host minimum improved from 6.65 to 11.45 CSS px with the same page plan and authored relationship index. At a requested 23 px planning target, intermediate font sizes increased actual Chrome A4 text from 9.23 to 11.82 CSS px on a 15-node architecture chapter, retaining the same 17 crossings, 22 shared route pairs and zero shape collisions.",
+      "evidence": "The 255-node, 419-relationship book retained every source relationship. The crowding pass cut unrelated crossings from 242 to 141 and shared-route pairs from 411 to 367. On the densest reviewed page, crossings fell from 82 to 13 and the smallest fitted label grew from 16.33 to 18.24 px. Shared-endpoint packing reduced the operations publication from 24 to 23 pages while raising its smallest fitted relationship label from 18.80 to 19.44 px. A bounded typography reflow met the requested 16 px native planning threshold on all ten under-target views across six books. On the same Chrome A4 sheet, the dense desktop-host minimum improved from 6.65 to 11.45 CSS px with the same page plan and authored relationship index. At a requested 23 px planning target, intermediate font sizes increased actual Chrome A4 text from 9.23 to 11.82 CSS px on a 15-node architecture chapter, retaining the same 17 crossings, 22 shared route pairs and zero shape collisions. Matched R and Python Chrome exports now preserve authored break points for long technical names when they fit in the same number of lines.",
       "missing": "Dense route separation, page economy and actual print legibility on larger held-out architectures. Some narrow cards wrap filenames.",
       "dependencies": "Native arrangement, ELK/Dagre, route and caption review, Studio history.",
       "acceptance": "Show repeated visual improvement across unrelated dense graphs while retaining topology and existing ports, with cancellation, Undo/Redo and exact native reconstruction.",
@@ -90,7 +90,7 @@
         "docs/qualification/PRODUCT-READY-DEVELOPMENT.md"
       ],
       "next": "Improve readability and page economy on structurally distinct dense sources with at least the current label and routing quality.",
-      "last_verified_commit": "5eceb5fe1ddddb03db3cbb6ce96714809782d46c"
+      "last_verified_commit": "36d4825cd01ad53711efdaa74a38d5ce340cfc6f"
     },
     {
       "id": "K04",
@@ -151,7 +151,7 @@
       "complete": false,
       "purpose": "Publish the same editable source as presentations, readers and figures.",
       "workflows": "Publish linked editable PowerPoint, vector PDF, interactive HTML and SVG from the same native book.",
-      "evidence": "Six installed production and prepared books exported with selectable PDF text, internal destinations and native attached PowerPoint connectors. The cutover presentation also preserves 12 native PowerPoint connectors with both endpoint references and editable labels. The 23-page operations book passed installed Chrome vector PDF and SVG rendering with native attached Office objects and exact reader reopen. PowerPoint 16 rendered imported BPMN captions at their authored offsets as editable text and retained all 11 endpoint attachments after native edits and reopening in both host exports. The 59-page technical witness retained 426 PDF destinations and 856 attached deck connectors through structural inspection.",
+      "evidence": "Six installed production and prepared books exported with selectable PDF text, internal destinations and native attached PowerPoint connectors. The cutover presentation also preserves 12 native PowerPoint connectors with both endpoint references and editable labels. The 23-page operations book passed installed Chrome vector PDF and SVG rendering with native attached Office objects and exact reader reopen. PowerPoint 16 rendered imported BPMN captions at their authored offsets as editable text and retained all 11 endpoint attachments after native edits and reopening in both host exports. The 59-page technical witness retained 426 PDF destinations and 856 attached deck connectors through structural inspection. Matched R and Python Chrome exports now preserve authored break points for long technical names when they fit in the same number of lines.",
       "missing": "Manual Office workflow review, complex authored path fidelity and browser print-engine coverage.",
       "dependencies": "K03 composition, native SVG/HTML/Office writers, R/Python companions.",
       "acceptance": "Produce readable, editable matched outputs from varied graphs with explicit limitations and exact original appendices.",
@@ -168,7 +168,7 @@
         "docs/qualification/PRODUCT-READY-DEVELOPMENT.md"
       ],
       "next": "Close held-out complex Office editing and publication review with an independent operator.",
-      "last_verified_commit": "703af361de2195f982c9d66da70351b94d4a439b"
+      "last_verified_commit": "36d4825cd01ad53711efdaa74a38d5ce340cfc6f"
     },
     {
       "id": "K07",
