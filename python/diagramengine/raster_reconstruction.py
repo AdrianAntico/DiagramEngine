@@ -10,7 +10,7 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .raster_routes import orthogonal_routes
+from .raster_routes import orthogonal_routes, outside_shapes
 
 
 _FRAME_SCHEMA = "diagramengine_rectification_candidate_v1"
@@ -238,7 +238,7 @@ def _head(mask, row, np):
                for (near_dy, near_x), (far_dy, far_x) in combinations(wings, 2))
 
 
-def _strokes(orientation, ink, rgb, first, last, np, include_headless):
+def _strokes(orientation, ink, free, rgb, first, last, np, include_headless):
     left, top, right, bottom = first
     other_left, other_top, _, other_bottom = last
     start, stop = max(top, other_top) + 3, min(bottom, other_bottom) - 2
@@ -254,10 +254,16 @@ def _strokes(orientation, ink, rgb, first, last, np, include_headless):
         if b - a > 5:
             continue
         row = int((a + b - 1) // 2)
+        # A perpendicular line through the corridor needs explicit separation
+        # evidence. A full-width binary shaft alone can conceal a crossing.
+        position = start + row
+        across = (free[position - 7:position + 8, right + 21:other_left - 20]
+                  if 7 <= row < mask.shape[0] - 7 else None)
+        if across is not None and across.all(axis=0).any():
+            continue
         head_start, head_end = _head(mask, row, np), _head(mask[:, ::-1], row, np)
         if not (head_start or head_end or include_headless):
             continue
-        position = start + row
         sides = ("right", "left") if orientation == "horizontal" else ("bottom", "top")
         anchors = (
             {"side": sides[0], "offset": (position - top) / (bottom - top)},
@@ -269,7 +275,7 @@ def _strokes(orientation, ink, rgb, first, last, np, include_headless):
 def _connections(boxes, nodes, containers, ink, rgb, np, stroke_observations=None):
     connections = []
 
-    def record(axis, layers, anchors, heads, color, width, path=None):
+    def record(axis, layers, anchors, heads, color, width, path=None, crossing=None):
         first, second = (nodes[i]["id"] for i in layers)
         connection_id = f"connection-{len(connections) + 1}" if any(heads) else None
         if stroke_observations is not None:
@@ -283,6 +289,8 @@ def _connections(boxes, nodes, containers, ink, rgb, np, stroke_observations=Non
             }
             if path is not None:
                 stroke["path"] = [list(point) for point in path]
+            if crossing is not None:
+                stroke["color_crossing"] = list(crossing)
             stroke_observations.append(stroke)
         if connection_id is None:
             return
@@ -294,29 +302,34 @@ def _connections(boxes, nodes, containers, ink, rgb, np, stroke_observations=Non
         edge = {
             "id": connection_id, "source": first, "target": second,
             "direction": "bidirectional" if all(heads) else "directed",
-            "routing": "straight" if path is None else "orthogonal", "arrowhead": "triangle",
+            "routing": "orthogonal" if path is not None and len(path) > 2 else "straight",
+            "arrowhead": "triangle",
             "source_anchor": anchors[0], "target_anchor": anchors[1], "color": color, "width": width,
         }
-        if path is not None:
+        if path is not None and len(path) > 2:
             edge["waypoints"] = [list(point) for point in path[1:-1]]
+        if crossing is not None:
+            edge["uncertainty"] = "Review this color-separated crossing and both attachments."
         connections.append(edge)
         if len(connections) > 500:
             raise ValueError("Screenshot has too many connector candidates for offline interpretation")
 
     leaves = [(i, box) for i, box in enumerate(boxes) if i not in containers]
+    free = outside_shapes(ink, boxes, containers, np)
     for orientation in ("horizontal", "vertical"):
         vertical = orientation == "vertical"
         mask, pixels = (ink.T, rgb.transpose(1, 0, 2)) if vertical else (ink, rgb)
         normalized = sorted((box[1], box[0], box[3], box[2], i) if vertical else (*box, i)
                             for i, box in leaves)
         for a, b in combinations(normalized, 2):
-            for anchors, heads, color, width in _strokes(orientation, mask, pixels, a[:4], b[:4], np,
-                                                         stroke_observations is not None):
+            for anchors, heads, color, width in _strokes(orientation, mask, free.T if vertical else free, pixels,
+                                                         a[:4], b[:4], np, stroke_observations is not None):
                 record(orientation, (a[4], b[4]), anchors, heads, color, width)
-    for indices, anchors, heads, color, width, path in orthogonal_routes(
-            boxes, containers, ink, rgb, np, lambda row: _runs(row, np),
+    for indices, anchors, heads, color, width, path, crossing in orthogonal_routes(
+            boxes, containers, free, rgb, np, lambda row: _runs(row, np),
             lambda mask, row: _head(mask, row, np), lambda pixels: _hex(pixels, np)):
-        record("orthogonal", indices, anchors, heads, color, width, path)
+        axis = "orthogonal" if len(path) > 2 else "horizontal" if path[0][1] == path[1][1] else "vertical"
+        record(axis, indices, anchors, heads, color, width, path, crossing)
     return connections
 
 
