@@ -260,6 +260,11 @@ def server(workspace):
         return native_call(de.SeparateCaptions,document,ids)
 
     @m.tool(structured_output=True)
+    def diagram_separate_channels(document: dict, ids: list[str|StrictInt])->dict[str,Any]:
+        """Propose separated automatic orthogonal attachments on explicitly selected edges. Report guarded route metrics."""
+        return native_call(de.SeparateChannels,document,ids)
+
+    @m.tool(structured_output=True)
     def diagram_insert_step(document: dict, connection: str|StrictInt, step: dict,
                             next_id: str|StrictInt, input_port: str|None=None,
                             output_port: str|None=None, make_room: StrictBool=False)->dict[str,Any]:

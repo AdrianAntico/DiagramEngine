@@ -57,6 +57,10 @@ if targets:
 
 In R, use `ReviewRoutes(original)` and `SeparateCaptions(original, ids = list(1L, "1"))` for distinct numeric and character identities.
 
+`SeparateChannels(document, ids)` proposes ordinary editable named ports for selected automatic endpoints. It orders attachments by peer position and keeps generated sites on the straight portion of rectangle and rounded rectangle sides. Existing named ports, all manual waypoints, native positions, relation identities, and unselected canonical paths are kept. Save a proposed result explicitly. MCP exposes `diagram_separate_channels`.
+
+The result has `status` set to `improved` or `unchanged`, the detached `document`, a list of generated `attachments`, and `before` and `after` metrics. The operation requires at most 128 selected connections and complete assessment of at most 2,000 orthogonal connections between distinct shapes. Selected connections with waypoints, protected layers, or unsupported automatic attachment shapes refuse. Fan overlap counts shared collinear channels beyond the ordinary 24-unit common lead. A proposal must reduce the fan overlap count or shared length without increasing unrelated shared pairs, crossing pairs, crossing points, or any connection's obstacle contacts. Crossing locations and participating pairs can change. Use the rendered proposal to judge legibility and redistribution before adoption.
+
 ## Publication
 
 Both languages reconstruct all resulting geometry and caption offsets using the native diagram format. Reader mode retains zoom/pan/typed selection and refuses explicit authoring operations. Native PowerPoint keeps editable shapes, attached connectors, groups and exact source companions. Office routing does not reproduce browser obstacle detours; do not flatten the diagram to imply equivalence. [PowerPoint contract](POWERPOINT.md).

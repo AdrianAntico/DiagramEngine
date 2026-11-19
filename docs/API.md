@@ -421,6 +421,14 @@ SeparateCaptions(document, ids: list[str | int] | tuple[str | int, ...] | None =
 
 Use the shared native route review or propose caption-offset corrections from a detached document. See [the agent workflow and review bounds](GRAPH-AUTHORING.md#review-and-refine-from-r-or-python).
 
+## SeparateChannels
+
+```python
+SeparateChannels(document, ids: list[str | int] | tuple[str | int, ...], *, node: str = 'node', timeout: float = 60)
+```
+
+Propose spaced automatic attachments after bounded native route review. See [the agent workflow and review bounds](GRAPH-AUTHORING.md#review-and-refine-from-r-or-python).
+
 ## Arrange
 
 ```python

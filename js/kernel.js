@@ -17,6 +17,7 @@ import {analyzeDependencies,dependencyView} from './dependencies';
 import {renamePort} from './port-edit';
 import {composePublication,refreshPublication} from './publication';
 import {reviewRoutes,separateEditableCaptions} from './route-review';
+import {separateChannels} from './channel-refinement';
 import {align,copyFragment,fail,fitLabels,pasteFragment,stringifyData,validate,parseData} from './model';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 try{const request=parseData(readFileSync(0,'utf8'));let value;
@@ -66,6 +67,7 @@ try{const request=parseData(readFileSync(0,'utf8'));let value;
  else if(request.operation==='dependencyView')value=dependencyView(request.document,request.edges,request.targets,request.id,request.title,request.direction,request.prerequisite_end);
  else if(request.operation==='reviewRoutes')value=reviewRoutes(validate(request.document));
  else if(request.operation==='separateCaptions')value=separateEditableCaptions(validate(request.document),request.ids);
+ else if(request.operation==='separateChannels')value=separateChannels(validate(request.document),request.ids);
  else if(request.operation==='export')value=await exportInterchange(request.document,request.format);
  else throw Error('Unknown native operation');process.stdout.write(stringifyData(value));
 }catch(e){process.stderr.write(String(e.message));process.exitCode=1;}

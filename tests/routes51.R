@@ -39,3 +39,26 @@ stopifnot(isTRUE(all.equal(Open(path),edited,tolerance=0)),
           SeparateCaptions(path,list(1L))$moved==0L,
           all(c("ReviewRoutes","SeparateCaptions") %in% names(Discover())))
 cat('Installed R route review and caption refinement passed\n')
+
+nodes <- list(Node("hub","Fan out",NodeParams(x=0,y=200,width=120,height=80),
+                   ports=list(Port("channel-1",side="right",offset=0.3,direction="output"))),
+              Node("upper","Upper",NodeParams(x=600,y=0,width=120,height=80)),
+              Node("middle","Middle",NodeParams(x=600,y=200,width=120,height=80)),
+              Node("lower","Lower",NodeParams(x=600,y=400,width=120,height=80)))
+edges <- list(Edge(1L,"hub","upper",EdgeParams=EdgeParams(routing="orthogonal")),
+              Edge("reserved","hub","middle",EdgeParams=EdgeParams(routing="orthogonal",source_port="channel-1")),
+              Edge("1","hub","lower",EdgeParams=EdgeParams(routing="orthogonal"),
+                   metadata=list(signed=-0.0,precise=1.0000000000000002)))
+d <- Diagram(nodes,edges,id="channel-witness")
+before <- serialize(d,NULL)
+proposal <- SeparateChannels(d,list(1L,"1")); edited <- proposal$document
+stopifnot(proposal$status=="improved",proposal$before$sharedPairs==2L,proposal$after$sharedPairs==0L,
+          identical(ReviewRoutes(d)$routes[[2L]],ReviewRoutes(edited)$routes[[2L]]),
+          isTRUE(all.equal(d$edges[[2L]],edited$edges[[2L]],tolerance=0)),
+          isTRUE(all.equal(d$nodes[[1L]]$ports[[1L]],edited$nodes[[1L]]$ports[[1L]],tolerance=0)),
+          identical(before,serialize(d,NULL)),1/edited$edges[[3L]]$metadata$signed==-Inf,
+          edited$edges[[3L]]$metadata$precise==1.0000000000000002)
+Save(edited,file.path(out,"separated-channels-r.json"))
+stopifnot(SeparateChannels(edited,list(1L,"1"))$status=="unchanged",
+          "SeparateChannels" %in% names(Discover()))
+cat('Installed R guarded channel proposal passed\n')
