@@ -2,7 +2,7 @@
 
 ## Reconstruct independent flowcharts
 
-The local reader recovered six editable shapes, all six labels and all five directed connections in the 2006 lamp flowchart. It preserved four literal branch captions with review notes. The earlier reader withheld the image. The 2013 consensus flow chart yielded eleven shapes and ten exact-case labels. Its routes remain unresolved. A third independent content-decision reference still yielded only two shapes and zero connections. [References, licensing, reproduction and limits](INDEPENDENT-FLOWCHARTS.md)
+The local reader recovered six editable shapes, all six labels and all five directed connections in the 2006 lamp flowchart. It preserved four literal branch captions with review notes. The earlier reader withheld the image. The 2013 consensus flow chart yielded eleven shapes and ten exact-case labels. Its routes remain unresolved. The first pass on a third independent content-decision reference yielded two rectangles and zero connections. The later flat-fill step recovers five labeled shapes. [References, licensing, reproduction and limits](INDEPENDENT-FLOWCHARTS.md)
 
 ## Review a real source refresh
 
@@ -52,3 +52,11 @@ Studio metadata conflict review now applies only the selected top-level key. On 
 The imported transport workflow can now use explicit publication reflow. The proposal evaluates the compact source placement alongside solver arrangements, checks default external labels against shapes, captions and connector paths, and retains all 11 named attachments and the declared rail trace. In the measured portrait preview the smallest fitted label stayed at 5.7 px. The workflow preserves readability for this frame but remains below the presentation caution threshold. Larger requested fonts can refuse when clearance cannot be verified. Chrome verified a retained canvas with Undo, Redo and native reopen. The installed R host verified the same edge identities, trace and saved proposal. [Portrait reflow preview](remaining-professional-workflows/bpmn-reflow.png)
 
 Integrated source `4a1e708bda29477cafe8183ad834a6e492e79fab`, tree `24713e81c0230f93ccdd2d5b50215659952ed7d9`, passed 38 affected installed Python tests and seven subtests, all 29 Studio tests, both hidden Electron workflows, the R checks and the bounded layout regression across four viewing frames.
+
+## Recover decisions from flat color
+
+A low-contrast outline previously left three decisions missing from the Content Decision reference. The flat-fill contour check uses both measured axes against the same shape model. It raised recovery from two to five of the seven source shapes and kept the repeated question on two independently editable decisions. The two capsule terminators remain outside this result. Faint borders on the original decisions are represented as solid fills. Thin connectors and shared junctions lack visible arrowheads, so the draft still requires manual relationship review.
+
+The installed Python pass from `4c303fedf2949af5b8001b91086022bfff859b2a`, tree `4705a0b8cfed7195945e262894e34caee55348a3`, ran the three exact public images in both Faithful and Redesign with headless Chrome, exact native save and generated Python, and native PowerPoint shapes. It passed 19 affected tests and 35 subtests. The existing R runtime has the same source and assets as the prior integrated install. It reconstructed both new drafts from generated code, produced byte-identical canonical saves and exported three editable diamond shapes in each native presentation. [Independent originals and reproduction](INDEPENDENT-FLOWCHARTS.md)
+
+Product-Ready 10 remains unqualified. The reconstruction evidence still has incomplete shape and path coverage, the full SPDX PowerPoint appendix retains an explicit refusal, and very small fitted publication text remains on the transport witness. The matched BPMN task covers one executable editor workflow. Repeated human workflows and broader independent competitor acceptance are still open.
