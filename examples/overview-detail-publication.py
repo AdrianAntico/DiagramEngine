@@ -109,14 +109,24 @@ def overview_detail(source):
     index = {node["id"]: node for node in nodes}
     roots = [node for node in nodes if node["NodeParams"]["parent"] is None]
     grouped = all(root["NodeParams"]["shape"] == "group" for root in roots)
+    wrapper = None
+    if grouped and len(roots) == 1:
+        outer = roots[0]
+        children = [node for node in nodes if node["NodeParams"]["parent"] == outer["id"]]
+        if (2 <= len(children) <= 8 and all(child["NodeParams"]["shape"] == "group" for child in children)
+                and all(outer["id"] not in (edge["source"], edge["target"]) for edge in edges)):
+            wrapper, roots = outer, children
     flat = len(roots) == len(nodes) and all(root["NodeParams"]["shape"] != "group" for root in roots)
     connected = False
-    refusal = "Use two to eight declared top-level groups or independent ungrouped workflows, or a connected ungrouped diagram with 9–75 nodes and up to 300 connections."
+    refusal = "Use two to eight declared groups at the top level or inside one outer group with no attached links, independent ungrouped workflows, or a connected ungrouped diagram with 9–75 nodes and up to 300 connections."
     if grouped and 2 <= len(roots) <= 8:
         owner = {}
+        boundary = None if wrapper is None else wrapper["id"]
         for node in nodes:
+            if node is wrapper:
+                continue
             root = node
-            while root["NodeParams"]["parent"] is not None:
+            while root["NodeParams"]["parent"] != boundary:
                 root = index[root["NodeParams"]["parent"]]
             owner[node["id"]] = root["id"]
         sections = [(root["id"], root["label"]) for root in roots]
@@ -162,7 +172,8 @@ def overview_detail(source):
                             ports=ports, metadata={"source_group" if grouped else "source_node": section_id}))
 
     links = []
-    for edge_id, start, end, direction, label, metadata in overview_links(edges, owner, positions, connected):
+    summarize = connected or wrapper is not None
+    for edge_id, start, end, direction, label, metadata in overview_links(edges, owner, positions, summarize):
         a, b = positions[start], positions[end]
         if a[1] == b[1]:
             source_port, target_port = ("right", "left") if a[0] < b[0] else ("left", "right")
@@ -173,8 +184,8 @@ def overview_detail(source):
         links.append(Edge(edge_id, start, end, label,
                           EdgeParams=EdgeParams(routing="orthogonal", direction=direction,
                                                 source_port=source_port, target_port=target_port,
-                                                label_offset_x=0 if connected else caption_x,
-                                                label_offset_y=0 if connected else caption_y),
+                                                label_offset_x=0 if summarize else caption_x,
+                                                label_offset_y=0 if summarize else caption_y),
                           EdgeStyleParams=EdgeStyleParams(font_size=18, width=2),
                           metadata=metadata))
 
@@ -209,14 +220,19 @@ def overview_detail(source):
             if node["id"] in moved:
                 params = node["NodeParams"]
                 x, y = translated(params["x"], params["y"])
-                node = {**node, "NodeParams": {**params, "x": x, "y": y}}
+                node = {**node, "NodeParams": {**params, "x": x, "y": y, "parent": None}}
             detail_nodes.append(node)
 
+        origin_x, origin_y = dx, dy
+        if wrapper is not None:
+            origin_x += wrapper["NodeParams"]["x"]
+            origin_y += wrapper["NodeParams"]["y"]
         detail_edges = []
         for edge in internal:
             params = edge["EdgeParams"]
             if params["waypoints"]:
-                points = [translated(x, y) for x, y in params["waypoints"]]
+                points = [[x - origin_x if origin_x else x, y - origin_y if origin_y else y]
+                          for x, y in params["waypoints"]]
                 edge = {**edge, "EdgeParams": {**params, "waypoints": points}}
             detail_edges.append(edge)
         pages.append(Diagram(detail_nodes, detail_edges, id=detail_ids[idx-1], title=title,

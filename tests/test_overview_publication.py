@@ -155,3 +155,30 @@ def test_connected_sections_keep_every_original_relationship(tmp_path):
     path = tmp_path / "connected.pptx"
     Export(book, path)
     assert Open(path.with_suffix(".diagram.json")) == book
+
+
+def test_nested_group_publication_keeps_original_links_and_world_waypoints():
+    source = Diagram([
+        Node("outer", "Service stack", NodeParams=NodeParams(shape="group", x=700, y=-400, width=1000, height=500)),
+        Node(1, "Input", NodeParams=NodeParams(shape="group", parent="outer", x=40, y=60, width=420, height=260)),
+        Node("1", "Output", NodeParams=NodeParams(shape="group", parent="outer", x=480, y=60, width=420, height=260)),
+        Node("extract", "Extract", NodeParams=NodeParams(parent=1, x=20, y=80)),
+        Node("check", "Check", NodeParams=NodeParams(parent=1, x=210, y=80)),
+        Node("ship", "Ship", NodeParams=NodeParams(parent="1", x=40, y=80)),
+    ], [
+        Edge("step", "extract", "check", EdgeParams=EdgeParams(waypoints=[[900, -245]])),
+        Edge(1, "check", "ship", EdgeParams=EdgeParams(direction="directed")),
+        Edge("1", "ship", "check", EdgeParams=EdgeParams(direction="directed")),
+    ])
+    overview, inputs, outputs, appendix = builder()(source)["pages"]
+    assert appendix == source
+    assert [node["id"] for node in overview["nodes"]] == [1, "1"]
+    assert [edge["metadata"]["source_connections"] for edge in overview["edges"]] == [[1, "1"]]
+    assert overview["edges"][0]["label"] == "2 links"
+    assert overview["edges"][0]["EdgeParams"]["direction"] == "bidirectional"
+    assert inputs["nodes"][0]["NodeParams"]["parent"] is None
+    assert inputs["edges"][0]["EdgeParams"]["waypoints"] == [[160, 95]]
+    assert outputs["nodes"][0]["NodeParams"]["parent"] is None
+    invalid = Update(source, edges=[Edge("attached-outer", "extract", "outer")])
+    with pytest.raises(ValueError, match="no attached links"):
+        builder()(invalid)
