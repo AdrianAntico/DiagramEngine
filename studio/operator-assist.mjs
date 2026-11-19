@@ -88,7 +88,7 @@ function nativeRefusal(error) {
     ...error.operator};
 }
 
-function intentFeedback(report, candidate, references) {
+function intentFeedback(report, candidate, references, directions) {
   const unmet = (report.predicted || []).filter(row => row.status !== "satisfied");
   const failed = unmet.length === 1 && unmet[0];
   const message = report.diagnostics?.[0]?.message || "The staged edits did not satisfy all declared goals.";
@@ -98,6 +98,18 @@ function intentFeedback(report, candidate, references) {
     if (index >= 0 && handle) {
       return {code:"goal_parent_mismatch", message, action_index:index, field:"parent",
         action_type:"add_node", expected_handle:handle, unmet};
+    }
+  }
+  if (failed && failed.predicate === "edge.direction" && failed.status === "contradicted" &&
+      report.preconditions?.every(row => row.status === "satisfied") !== false &&
+      directions.includes(failed.actual) && directions.includes(failed.expected) &&
+      failed.actual !== failed.expected) {
+    const edgeId = failed.args[0];
+    const index = candidate.findIndex(action => action.action_type === "add_connection" && Object.is(action.id,edgeId));
+    if (index >= 0) {
+      return {code:"goal_edge_direction_mismatch", message, action_index:index, field:"direction",
+        action_type:"add_connection", edge_id:edgeId, actual_direction:failed.actual,
+        expected_direction:failed.expected, unmet};
     }
   }
   return {code:"goal_mismatch",message,unmet};
@@ -119,7 +131,8 @@ export async function previewExactRequest(api, intake, intention, evaluate) {
   const {validation,report}=await verifyPreviewIntent(api,preview,actions,intention,evaluate);
   return report.status==="satisfied"
     ? {status:"previewed",preview,actions,validation,attempts:[]}
-    : {status:"refused",native:"accepted",intentReport:report,feedback:intentFeedback(report,actions,intake.references),attempts:[]};
+    : {status:"refused",native:"accepted",intentReport:report,feedback:intentFeedback(
+      report,actions,intake.references,intake.context.choices.direction),attempts:[]};
 }
 
 export async function proposeEdits(api, intake, {request, model, guided = true, useReferences = guided,
@@ -148,7 +161,7 @@ export async function proposeEdits(api, intake, {request, model, guided = true, 
           const {validation,report}=await verifyPreviewIntent(api,preview,actions,intention,evaluate);
           attempt.intent = report;
           if (report.status === "satisfied") return {status:"previewed",preview,actions,attempts,validation,intentReport:report};
-          feedback = intentFeedback(report,result.actions,references);
+          feedback = intentFeedback(report,result.actions,references,context.choices.direction);
           if (report.status==="unavailable" || report.preconditions?.some(row=>row.status!=="satisfied")) {
             attempt.feedback=feedback;
             return {status:"refused",feedback,attempts};
