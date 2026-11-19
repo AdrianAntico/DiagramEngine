@@ -151,11 +151,14 @@ async function main() {
               ? {actions:[{action_type:"rename"}],error:null,question:null}
               : {actions:scenario.actions,error:null,question:null}});
           if (saved(api) !== before) throw Error("Preview committed a plan");
-          let applied = false, exact = false, history = false, correctSelection = false, topology = false, differences = [], observed;
+          let applied = false, exact = false, history = false, correctSelection = false, topology = false, differences = [], observed, dependencies;
           if(result.status==="previewed") {
             const {context,result:preview} = result.preview;
             const edit=op("apply",{expected:context,preview_id:preview.preview_id});
-            if(result.validation) observed=await window.checkGoal({...result.validation,observed:edit.result.facts});
+            if(result.validation) {
+              dependencies = result.validation.plan.actions.map(action=>action.depends_on);
+              observed=await window.checkGoal({...result.validation,observed:edit.result.facts});
+            }
             applied=true;
             const after=saved(api);
             exact=after===oracle;
@@ -181,7 +184,7 @@ async function main() {
             api.Open(after);
             history=reverted&&replayed&&saved(api)===after;
           }
-          summary.push({name:scenario.name,split:scenario.split,profile:profile.name,guided,applied,exact,correctSelection,topology,history,differences,observed,
+          summary.push({name:scenario.name,split:scenario.split,profile:profile.name,guided,applied,exact,correctSelection,topology,history,differences,observed,dependencies,
             elapsed_ms:performance.now()-start,status:result.status,attempts:result.attempts});
         }
       }
@@ -235,6 +238,7 @@ async function main() {
       assert.equal(task.attempts[0].feedback.code,"goal_parent_mismatch");
       assert.equal(task.attempts[1].intent.status,"satisfied");
       assert.equal(task.observed.status,"satisfied");
+      assert.deepEqual(task.dependencies,[[],["step-1"]]);
       assert.ok(task.exact && task.history && task.topology,task.name);
     }
     console.log(JSON.stringify(outcome.summary.map(({attempts,...item}) => ({...item,calls:attempts.length,

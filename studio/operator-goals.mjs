@@ -60,7 +60,39 @@ export function extractDiagramGoal(request, records) {
   return {goal,preconditions,actions};
 }
 
+const createdKind = new Map([["add_node","node"],["group","node"],["add_connection","edge"]]);
+
+export function mapActionReferences(action, map) {
+  const next = {...action};
+  const field = (key,kind) => { if(Object.hasOwn(next,key)) next[key] = map(kind,next[key]); };
+  const many = (key,kind) => { if(Array.isArray(next[key])) next[key] = next[key].map(id=>map(kind,id)); };
+  switch (action.action_type) {
+    case "set_label": field("id",next.kind); break;
+    case "set_style": many("ids",next.kind); break;
+    case "add_node": field("parent","node"); break;
+    case "add_connection": field("source","node"); field("target","node"); break;
+    case "move_section": field("parent","node"); many("ids","node"); break;
+    case "group": many("ids","node"); break;
+    case "arrange": many("ids","node"); many("fixed","node"); break;
+  }
+  return next;
+}
+
 export function planReceipt(actions, preconditions = []) {
-  return {schema:"rsn_plan_v1",id:"diagram-operator",
-    actions:actions.map((_,index)=>({id:`step-${index+1}`,depends_on:[],preconditions:index===0?preconditions:[],postconditions:[]}))};
+  const creators = {node:new Map(),edge:new Map()};
+  const stepIds = actions.map((_,index)=>`step-${index+1}`);
+  for (const [index,action] of actions.entries()) {
+    const kind = createdKind.get(action.action_type);
+    if (kind) creators[kind].set(action.id,stepIds[index]);
+  }
+  const steps = actions.map((action,index) => {
+    const dependencies = new Set();
+    mapActionReferences(action,(kind,id) => {
+      const producer = creators[kind]?.get(id);
+      if (producer !== undefined) dependencies.add(producer);
+      return id;
+    });
+    return {id:stepIds[index],depends_on:[...dependencies],preconditions:index===0?preconditions:[],postconditions:[]};
+  });
+  return {schema:"rsn_plan_v1",id:"diagram-operator",actions:steps};
 }

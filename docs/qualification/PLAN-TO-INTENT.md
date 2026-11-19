@@ -27,6 +27,8 @@ node studio/verify-studio-goal.cjs C:/path/to/portable C:/path/to/evidence mistr
 
 See the [integration boundary and owner identities](../architecture/INTELLIGENCE-INTEGRATION.md) and [controlled skewed-raster evidence](RECTIFIED-IMAGE-EVIDENCE.md).
 
+The dependency witness exercised two corrected plans in headless Chrome against the installed owner. Both reported that the connection action depended on the new node action. Both passed exact native scope, topology, observed-state and history checks. A separate field-map check distinguishes node and edge identities and numeric IDs from identically spelled strings. This projects dependencies on records created by the submitted actions. It does not infer scientific dependencies from existing connectors.
+
 ## Direct preview for a fully specified request
 
 A follow-up compared the full native action vocabulary against the two actions used by the supported recipe. On a previous refusal and a new held-out task, both profiles completed zero of two exactly. Each task took two calls. Per-task elapsed times were 17.37 and 15.74 seconds for the full vocabulary and 15.18 and 14.67 seconds for the reduced vocabulary. The reduced vocabulary changed the errors without resolving them.

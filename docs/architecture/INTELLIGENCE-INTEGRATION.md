@@ -44,6 +44,8 @@ For a supported add-inside-and-connect request, Studio derives typed requirement
 
 When the supported request supplies root coordinates or coordinates local to a selected group, **Preview exact request** compiles the two native actions directly from those same facts. It uses the same revision, scope, and expected-effect checks and leaves Apply to the user. A request outside the supported form can use the model or a manual plan.
 
+The Studio adapter uses one field map to resolve temporary handles and project dependencies between submitted actions. A connection that references a node created by the plan depends on that node-creation step. The owner checks declared order without reordering the submitted actions. Native preview still checks the actual endpoints, group and permitted footprint.
+
 Apply exposes separately inspected post-application state to the same evaluator. A missing parent can trigger one narrowly scoped model reply for that field. The complete plan is rechecked before Apply. Editing the resulting action JSON within the same goal session preserves the checks. Start a fresh editing context for ordinary unscoped manual plans.
 
 Compact communication cues reduced plan validity in the two-case local comparison. Studio leaves them out of the compiled recipe and retains optional cues for other correction workflows. The [separate profile results](../qualification/PLAN-TO-INTENT.md) distinguish schema validity, semantic correctness, attempts and cost.

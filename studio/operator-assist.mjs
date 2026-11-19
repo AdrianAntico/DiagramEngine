@@ -1,6 +1,6 @@
 // Diagram-specific adapter. The provider can propose actions and a question.
 // Only the Operator owns staging, and only the caller can approve Apply.
-import {planReceipt} from "./operator-goals.mjs";
+import {mapActionReferences, planReceipt} from "./operator-goals.mjs";
 
 export function editingContext(api) {
   const {context: expected, result: contract} = api.Operator({operation: "discover"});
@@ -62,25 +62,13 @@ function resolveReferences(actions, references) {
     return id; // A proposed new identity still has to pass the native planner.
   };
   return actions.map((action, action_index) => {
-    const next = {...action};
-    if (["add_node", "add_connection", "group"].includes(next.action_type) &&
-        typeof next.id === "string" && next.id.startsWith("@")) {
+    if (["add_node", "add_connection", "group"].includes(action.action_type) &&
+        typeof action.id === "string" && action.id.startsWith("@")) {
       const error = Error("A new object's id must be a portable native ID. Use the exact new ID named in the task.");
-      error.operator = {code:"new_identity_required",field:"id",received:next.id,action_type:next.action_type,action_index};
+      error.operator = {code:"new_identity_required",field:"id",received:action.id,action_type:action.action_type,action_index};
       throw error;
     }
-    const field = (key,kind) => { if(Object.hasOwn(next,key))next[key]=resolve(kind,next[key]); };
-    const many = (key,kind) => { if(Array.isArray(next[key]))next[key]=next[key].map(id=>resolve(kind,id)); };
-    switch (action.action_type) {
-      case "set_label": field("id",next.kind); break;
-      case "set_style": many("ids",next.kind); break;
-      case "add_node": field("parent","node"); break;
-      case "add_connection": field("source","node"); field("target","node"); break;
-      case "move_section": field("parent","node"); many("ids","node"); break;
-      case "group": many("ids","node"); break;
-      case "arrange": many("ids","node"); many("fixed","node"); break;
-    }
-    return next;
+    return mapActionReferences(action,resolve);
   });
 }
 
