@@ -315,3 +315,24 @@ def test_technical_compartments_have_individual_solid_fill_contrast_findings(tmp
         (1, "header", 1), (1, "details", 1),
     }
     assert second["findings"] == []
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_rendered_caption_distance_identifies_its_own_connector(tmp_path):
+    nodes = [
+        de.Node(1, "Source", de.NodeParams(x=30, y=30, width=130, height=70)),
+        de.Node("1", "Destination", de.NodeParams(x=390, y=30, width=130, height=70)),
+    ]
+    original = de.Diagram(nodes, [de.Edge(1, 1, "1", "Version constraint",
+        EdgeParams=de.EdgeParams(routing="straight", label_offset_y=190))], id="caption-distance")
+    repaired = de.Update(original, 1, kind="edge", EdgeParams=de.EdgeParams(routing="straight"))
+    comparison = de.ComparePreviews({"Distant": original, "Reviewed": repaired}, tmp_path / "routes",
+                                    width=800, height=460, channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    before, after = comparison["candidates"]
+    distant, = (item for item in before["findings"] if "distant-caption" in item["issues"])
+    assert distant["kind"] == "edge" and distant["role"] == "caption" and distant["id"] == 1
+    assert distant["captionGapLowerBoundPx"] > 24
+    assert before["text"]["distantCaptions"] == 1 and after["text"]["distantCaptions"] == 0
+    assert before["text"]["unassessedCaptionGaps"] == after["text"]["unassessedCaptionGaps"] == 0
+    assert comparison["sameTopology"]

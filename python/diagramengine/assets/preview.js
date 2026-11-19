@@ -53,6 +53,8 @@ async (minimum) => {
   return {rx, ry};
  };
  const paintOrder = new Map([...svg.children].map((element, index) => [element, index]));
+ const paths = new Map([...svg.querySelectorAll('path[data-edge-id]')]
+  .map(path => [path.getAttribute('data-edge-id'), path]));
  // A native opaque card can bury a label while its glyph box and contrast
  // still pass. Only the solid center strips of later rectangles qualify.
  const opaqueCards = [];
@@ -85,6 +87,38 @@ async (minimum) => {
   return null;
  };
  const meets = (a, b) => a.left <= b.right && a.right >= b.left && a.top <= b.bottom && a.bottom >= b.top;
+ const captionGap = owner => {
+  const path = paths.get(owner.getAttribute('data-edge-label-id'));
+  const plate = owner.firstElementChild, geometry = path?.getAttribute('d');
+  if (plate?.localName !== 'rect' || !geometry || geometry.length > 16000) return null;
+  const commands = /([ML])\s*([-+.0-9eE]+)[, ]+([-+.0-9eE]+)/g;
+  if (geometry.replace(commands, '').trim()) return null;
+  const points = [...geometry.matchAll(commands)];
+  if (points.length < 2 || points.length > 513 || points[0][1] !== 'M' ||
+      points.slice(1).some(point => point[1] !== 'L')) return null;
+  const matrix = path.getScreenCTM(), frame = bounds(plate.getBBox(), plate.getScreenCTM());
+  const x = (frame.left + frame.right) / 2, y = (frame.top + frame.bottom) / 2;
+  const radius = Math.hypot(frame.right-frame.left,frame.bottom-frame.top) / 2;
+  let previous, nearest = Infinity;
+  for (const [, , rawX, rawY] of points) {
+   const point = new DOMPoint(Number(rawX), Number(rawY)).matrixTransform(matrix);
+   if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+   if (previous) {
+    const dx = point.x - previous.x, dy = point.y - previous.y, length2 = dx*dx + dy*dy;
+    if (!dx || !dy) {
+     const gapX = Math.max(0,frame.left-Math.max(previous.x,point.x),Math.min(previous.x,point.x)-frame.right);
+     const gapY = Math.max(0,frame.top-Math.max(previous.y,point.y),Math.min(previous.y,point.y)-frame.bottom);
+     nearest = Math.min(nearest,Math.hypot(gapX,gapY));
+    } else {
+     const t = Math.max(0,Math.min(1,((x-previous.x)*dx+(y-previous.y)*dy)/length2));
+     // The circumscribed plate radius gives a lower bound for diagonal legs.
+     nearest = Math.min(nearest,Math.max(0,Math.hypot(x-previous.x-t*dx,y-previous.y-t*dy)-radius));
+    }
+   }
+   previous = point;
+  }
+  return nearest;
+ };
  const solidContrast = (owner, text, style, textBox, matrix) => {
   // One direct backing. The known native compartment group can contain
   // flat text and dividers, each of which must clear the tested glyph box.
@@ -144,7 +178,7 @@ async (minimum) => {
  const findings = [];
  const minimumContrast = 4.5;
  let labels = 0, clipped = 0, small = 0, unassessedClips = 0, contrastAssessed = 0,
-  lowContrast = 0, issueCount = 0, smallest = Infinity;
+  lowContrast = 0, distantCaptions = 0, unassessedCaptionGaps = 0, issueCount = 0, smallest = Infinity;
  for (const text of svg.querySelectorAll('text')) {
   const owner = text.closest('[data-node-id], [data-edge-label-id]');
   const label = (text.children.length ? [...text.children].map(line => line.textContent).join(' ') :
@@ -174,6 +208,12 @@ async (minimum) => {
   if (clipUnknown) unassessedClips++;
   const occluder = clippedHere || clipUnknown ? null : coveringCard(owner, textBounds);
   if (occluder) {covered++; issues.push('covered-text');}
+  let gap = null;
+  if (owner.hasAttribute('data-edge-label-id')) {
+   gap = captionGap(owner);
+   if (gap === null) unassessedCaptionGaps++;
+   else if (gap > Math.max(24, sizePx * 2)) {distantCaptions++; issues.push('distant-caption');}
+  }
   const contrast = solidContrast(owner, text, style, textBox, matrix);
   if (contrast !== null) {
    contrastAssessed++;
@@ -189,6 +229,7 @@ async (minimum) => {
   findings.push({kind, id, role, text: label.slice(0, 180), sizePx: round(sizePx), issues,
    ...(contrast === null ? {} : {contrastRatio: round(contrast)}),
    ...(occluder ? {occluder} : {}),
+   ...(gap === null ? {} : {captionGapLowerBoundPx: round(gap)}),
    bounds: Object.fromEntries(Object.entries(textBounds).map(([key, value]) => [key, round(value)]))});
  }
  const artwork = [...svg.children].filter(child =>
@@ -205,6 +246,7 @@ async (minimum) => {
   occupiedFrameRatio: artwork.length ? round(Math.max(0, Math.min(1,
    (extrema.right - extrema.left) * (extrema.bottom - extrema.top) / (innerWidth * innerHeight)))) : 0,
   text: {labels, clipped, small, covered, occlusionSearchComplete: occlusionComplete,
+   distantCaptions, unassessedCaptionGaps,
    smallestPx: labels ? round(smallest) : null, unassessedClips,
    minimumContrast, contrastAssessed, contrastUnassessed: labels - contrastAssessed, lowContrast},
   findings, findingsOmitted: issueCount - findings.length};

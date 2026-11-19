@@ -26,6 +26,8 @@ The preview also flags `low-contrast-text` below a 4.5:1 foreground-to-backing r
 
 `covered-text` identifies a label whose entire glyph bounds lie in the solid filled area of a later-painted native rectangular shape. It returns the typed covering node. The bounded search excludes partly covered labels, combined occluders, and rounded-corner ambiguity. It reports when the search limit was reached. Inspect the PNG for other overpainting, raster contrast and overall readability.
 
+`distant-caption` identifies a caption plate with a proven gap from its own rendered straight or orthogonal connector. The receipt reports a conservative lower bound in fitted CSS pixels. A gap must exceed both 24 px and twice the rendered text size. Curves and oversized paths stay unassessed. Review deliberate callouts visually. To propose a repair, update the connector's native caption offsets and compare again.
+
 The preview runs headless in a fresh Chromium context and accepts one validated native diagram, with at most 2,500 shapes, 5,000 connectors, and 24 MiB of serialized native data. Embed raster artwork before previewing. The browser page's content policy and routed requests keep the supplied document local. Choose an individual page from a multi-page document.
 
 ## Refine and check again
