@@ -22,6 +22,20 @@ plan <- RefreshPublication(book,updated)
 stopifnot(plan$status=="ready",length(plan$publication$pages[[1L]]$metadata$publicationIndex$reusedPages)>0L)
 overlap <- RefreshPublication(book,updated,reviewed=Update(draft,"next",label="Reviewed instruction"))
 stopifnot(overlap$status=="conflict",is.null(overlap$publication))
+local_review <- Update(draft,1L,NodeStyleParams=NodeStyleParams(fill="#C2185B"))
+first_refresh <- RefreshPublication(book,updated,reviewed=local_review)
+stopifnot(first_refresh$status=="ready")
+Save(first_refresh$publication,saved)
+prior <- Open(saved)
+stopifnot(Inspect(tail(prior$pages,1)[[1L]],1L)$NodeStyleParams$fill=="#C2185B")
+next_source <- Update(updated,"1",label="Review archived value")
+second_refresh <- RefreshPublication(prior,next_source)
+stopifnot(second_refresh$status=="ready",length(second_refresh$sourceChanges)==1L,
+          identical(second_refresh$sourceChanges[[1L]]$id,"1"))
+current <- tail(second_refresh$publication$pages,1)[[1L]]
+stopifnot(Inspect(current,1L)$NodeStyleParams$fill=="#C2185B",
+          is.null(Inspect(current,"1")$NodeStyleParams$fill),
+          1/Inspect(current,1L)$metadata$exact==-Inf)
 review_file <- tempfile(fileext=".html")
 ExportPublicationReview(book,overlap,review_file)
 stopifnot(grepl("Publication review",paste(readLines(review_file,warn=FALSE),collapse=" "),fixed=TRUE))

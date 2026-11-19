@@ -1,9 +1,9 @@
 import {createHash} from 'node:crypto';
 import {arrange, clone, defaults, edgePath, edgePorts, equalNative, fail, fitLabels, key, labelMeasure, newEdge, newNode,
- positions, routeCaptionGap, routeContext, separateCaptions, stringifyData, theme, validate} from './model';
+ parseData, positions, routeCaptionGap, routeContext, separateCaptions, stringifyData, theme, validate} from './model';
 import {routeCrossings, routeOverlaps} from './route-review';
 import {captionReview} from './caption-review';
-import {compareRevisions, reconcileRevisions} from './revisions';
+import {applyOperations, compareRevisions, equal, makeOperations, reconcileRevisions} from './revisions';
 
 const digest = value => createHash('sha256').update(stringifyData(value)).digest('hex').slice(0, 32);
 const frameFields = {width:[400,3840], height:[300,2160], minimum_label:[10,36], max_pages:[2,500]};
@@ -560,19 +560,54 @@ export function composePublication(document, frame, previous=null) {
  return {format:'DiagramEngineDocument',version:1,title:source.title,pages:[...pages,source]};
 }
 
+// Record keys can arrive in a different order through another host. Arrays,
+// typed identities and exact binary64 values still participate in the receipt.
+function sourceFingerprint(document) {
+ const canonical=value=>{
+  if(Array.isArray(value)) return value.map(canonical);
+  if(value!==null&&typeof value==='object')
+   return Object.fromEntries(Object.keys(value).sort().map(field=>[field,canonical(value[field])]));
+  return value;
+ };
+ return createHash('sha256').update(stringifyData(canonical(document))).digest('hex');
+}
+
+function previousSource(appendix,receipt) {
+ if(receipt===undefined) return appendix;
+ const invalid=()=>fail('Publication source receipt does not match the saved appendix');
+ if(receipt?.version!==1||typeof receipt.restore!=='string'||typeof receipt.sha256!=='string'||
+    !/^[a-f0-9]{64}$/.test(receipt.sha256))
+  invalid();
+ let base;
+ try {
+  const operations=parseData(receipt.restore);
+  if(Array.isArray(operations)&&operations.length) base=applyOperations(appendix,operations);
+ } catch { invalid(); }
+ if(!base||sourceFingerprint(base)!==receipt.sha256) invalid();
+ return base;
+}
+
 export function refreshPublication(previous,incoming,reviewed,frame) {
  const index=previous?.pages?.[0]?.metadata?.publicationIndex;
  if(previous?.format!=='DiagramEngineDocument'||index?.version!==1) fail('Supply a native multi-scale publication');
  const original=previous.pages.find(page=>key(page.id)===key(index.source));
  if(!original) fail('Publication is missing its original diagram');
- const proposed=reconcileRevisions(original,reviewed??original,incoming);
- const sourceChanges=compareRevisions(original,incoming);
+ const base=previousSource(original,index.sourceReceipt);
+ incoming=validate(incoming);
+ const proposed=reconcileRevisions(base,reviewed??original,incoming);
+ const sourceChanges=compareRevisions(base,incoming);
  if(proposed.status==='conflict')
   return {status:'conflict',publication:null,sourceChanges,reviewedChanges:[],changedPages:[],removedPages:[],conflict:proposed.conflict};
  const publication=composePublication(proposed.document,frame??index.frame,previous);
- const reused=new Set(publication.pages[0].metadata.publicationIndex.reusedPages);
+ const overview=publication.pages[0],publicationIndex=overview.metadata.publicationIndex;
+ if(proposed.changes.length) {
+  const restore=makeOperations(proposed.document,incoming);
+  const sourceReceipt={version:1,sha256:sourceFingerprint(incoming),restore:stringifyData(restore)};
+  publication.pages[0]=validate({...overview,metadata:{...overview.metadata,publicationIndex:{...publicationIndex,sourceReceipt}}});
+ }
+ const reused=new Set(publicationIndex.reusedPages);
  const changedPages=publication.pages.filter(page=>!reused.has(page.id)&&
-  !(key(page.id)===key(original.id)&&equalNative(original,page))).map(page=>page.id);
+  !(key(page.id)===key(original.id)&&equal(original,page))).map(page=>page.id);
  const active=new Set(publication.pages.map(page=>key(page.id)));
  const removedPages=previous.pages.filter(page=>!active.has(key(page.id))).map(page=>page.id);
  return {status:'ready',publication,sourceChanges,reviewedChanges:proposed.changes,changedPages,removedPages,conflict:null};

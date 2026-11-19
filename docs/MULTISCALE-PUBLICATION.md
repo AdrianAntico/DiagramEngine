@@ -38,7 +38,11 @@ Apply named `DesignParams` with `Restyle` before composing a distinct presentati
 
 ## Refresh and review a source change
 
-Call `RefreshPublication(previous, incoming, reviewed=reviewed)` after importing a new native source revision. The saved appendix provides the common base. `reviewed` is optional and contains compatible author edits to that original. The result includes `sourceChanges`, `reviewedChanges`, `changedPages`, and `removedPages`. Review the proposal before saving. Competing changes return a structured conflict and no publication. Unchanged projected views reuse their prior layout and compatible view-level visual edits. A changed view can be laid out again. Previous and incoming documents stay untouched.
+Call `RefreshPublication(previous, incoming, reviewed=reviewed)` after importing a new native source revision. To add review edits, pass a copy of the previous book's appendix with those edits applied. Review the proposed publication before saving it. The appendix contains the accepted source and review edits. The book retains the prior source values needed to carry accepted edits through future refreshes after Save and Open. For older books without this receipt, the saved appendix supplies the source base.
+
+The result reports `sourceChanges` between the previous and incoming source and `reviewedChanges` applied to the incoming source. It also lists `changedPages` and `removedPages`. Competing changes return a structured conflict and no publication. Provide further review edits through `reviewed` after the receipt has been saved. Direct edits to its associated appendix can invalidate the receipt and cause refresh to refuse. Unchanged projected views reuse their layout and compatible view-level visual edits. A changed view can be laid out again. Previous and incoming documents stay untouched.
+
+The receipt contains replaced source values. Native HTML and editable PowerPoint companions can carry that history. To share a publication containing only approved source values, compose a fresh book from the approved material or export the approved views as SVG or PDF.
 
 Use `ExportPublicationReview(previous, proposal, "review.html")` to inspect the proposal in the reader. Filter additions, removals, connector, group, layout, and style changes. Locate an existing object directly on its native page or open an affected view. Conflicts open the previous book and show the saved, reviewed, and incoming values together. The review HTML carries the change history. Save or print from the reader to publish the native book alone.
 
