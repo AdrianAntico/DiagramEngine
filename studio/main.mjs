@@ -595,7 +595,8 @@ app.whenReady().then(async () => {
       stagedReconstruction = {id, expected, snapshot, variants};
       return {id, faithful: stringifyData(variants.faithful.base),
         redesign: variants.redesign ? stringifyData(variants.redesign.base) : null,
-        redesignError: result.redesign_error || "", referenceCheck: checkReference ? result.reference_check : null};
+        redesignError: result.redesign_error || "", referenceCheck: checkReference ? result.reference_check : null,
+        rasterConnections: provider === "raster" ? variants.faithful.base.edges.length : null};
     } finally {
       pendingReconstruction = false;
     }

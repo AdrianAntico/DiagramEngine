@@ -171,11 +171,16 @@ main[data-mode=reference] #code-pane { display:none; }
 .reconstruction-preview-header { flex-wrap:wrap; justify-content:space-between; }
 .reconstruction-preview-header .reference-controls { padding:0; }
 #reconstruction-edit-status { margin:4px 0 0; color:var(--muted); font-size:13px; }
+#reconstruction-edit-status[data-connection-review] { color:var(--ink); padding:4px 8px; border-inline-start:3px solid #b8792b; }
 #reconstruction-preview-diagram .de-header :is(button[aria-label="Open"],button[aria-label="Save"]) { display:none; }
 .reference-controls select { max-width:220px; }
 #reference-preview { display:grid; place-items:center; margin:0 14px 12px; min-height:140px; background:var(--work-bg); border:1px solid var(--border); border-radius:8px; overflow:auto; }
 #reference-preview p,#reference-preview pre { padding:12px; white-space:pre-wrap; overflow-wrap:anywhere; margin:0; max-width:100%; }
-#reference-preview img { display:block; width:100%; max-height:55vh; object-fit:contain; }
+#reference-preview img { display:block; width:100%; max-height:55vh; object-fit:contain; background:#fff; }
+#reference-preview[data-actual-size] { place-items:start; max-height:55vh; }
+#reference-preview[data-actual-size] img { width:auto; max-width:none; max-height:none; }
+#reference-preview[data-actual-size] .reference-frame { width:max-content; }
+#reference-preview:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
 .reference-frame { width:100%; position:relative; }
 .reference-frame img { image-orientation:none; }
 .reference-frame canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; pointer-events:none; }

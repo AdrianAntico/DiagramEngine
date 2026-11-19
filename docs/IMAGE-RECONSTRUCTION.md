@@ -38,6 +38,8 @@ Faithful uses observed geometry, native typed identities and specific endpoint a
 
 The raster path was checked on controlled digital references, a Chrome-rasterized native architecture, and [two independently published flowcharts](qualification/INDEPENDENT-FLOWCHARTS.md). Faithful stores observed bends as native editable waypoints. The bend detector looks for continuous horizontal and vertical strokes below its density bound. It can fill a narrow gap caused by another identifiable stroke at a supported crossing. Ambiguous junctions, arbitrary outlines, photos, sketches, and curves need reviewed structured proposals or manual edits. Use the [native browser reconstruction check](../tools/verify_bent_raster.py) to reproduce the digital benchmark.
 
+When the offline preview detects zero connections, Studio prompts you to inspect the reference before applying. Choose **Actual size** to inspect source pixels in a scrollable image pane. Transparent references use a white backdrop in both Studio appearances. Choose **Edit preview**, then use **Add connection** to set the source and target for each relationship you confirm. This is an ordinary native edit with Undo. Apply brings the edited draft into the project and keeps the original reference.
+
 ## Rectify a skewed board
 
 In Studio's **Compare** view, use **Correct a skewed board ? Suggest board corners** on the selected raster. Review the outline over the original image and enter known working dimensions when available. **Confirm frame and preview** renders editable variants. **Apply preview** adopts a reviewed variant. The source image stays with the project. The native diagram and its generated Python preserve the source hash and actual working geometry.
