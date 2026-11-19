@@ -98,7 +98,7 @@
       "complete": false,
       "purpose": "Create editable diagrams from structured sources and return supported structured changes.",
       "workflows": "Generate R or Python or exchange supported structured interchange, then compare or reconcile saved native revisions.",
-      "evidence": "Executable R/Python reconstruction and bounded Mermaid, DOT, draw.io and BPMN interchange are qualified. The reconciled production dependency diagram reconstructed exactly from generated R and Python, preserving 85 native connections and the supplied metadata. The attached-port edit preserves exact records through native Save/Open and generated R/Python reconstruction. Studio tested real R and Python source rebuilds and preserves compatible visual edits through a field-level review and saved reopening.",
+      "evidence": "Executable R/Python reconstruction and bounded Mermaid, DOT, draw.io and BPMN interchange are qualified. The reconciled production dependency diagram reconstructed exactly from generated R and Python, preserving 85 native connections and the supplied metadata. The attached-port edit preserves exact records through native Save/Open and generated R/Python reconstruction. Studio tested real R and Python source rebuilds and preserves compatible visual edits through a field-level review and saved reopening. The existing 255-node architecture preserved both disjoint native ordering edits, and R/Python handled typed identities with the same spelling.",
       "missing": "Reconciled reverse edits for more external source schemas and independent adapter qualification.",
       "dependencies": "Native Save/Open and Code, K05 semantics, source adapters and stable identities.",
       "acceptance": "On each declared adapter, round-trip authored examples, preserve identities and values, and refuse ambiguous or unsupported reverse transformations.",
@@ -109,10 +109,11 @@
         "docs/REVISION-REVIEW.md",
         "docs/qualification/NATIVE-REVISION-REVIEW.md",
         "docs/qualification/CORE-ENGINEERING.md",
-        "docs/qualification/COMPETITIVE-GAPS.md"
+        "docs/qualification/COMPETITIVE-GAPS.md",
+        "docs/qualification/PRODUCT-READY-DEVELOPMENT.md"
       ],
       "next": "Select a literal external schema with stable record identities and verify one reviewable reverse edit.",
-      "last_verified_commit": "7878bfa32564a8971cbefb17fa5ee4ea2100ba2b"
+      "last_verified_commit": "523ba2cc344e64ca5fa2695ca488ac220bfc4b7f"
     },
     {
       "id": "K05",
@@ -173,8 +174,8 @@
       "complete": false,
       "purpose": "Explore model behavior using explicitly defined execution semantics.",
       "workflows": "Inspect dependency plans or use the browser Trace workflow to supply exact choices and durations, inspect the ordered event list and download a replay receipt.",
-      "evidence": "R, Python and the browser reader replayed the same infrastructure cutover for two branches. Parallel arrivals, a timer and explicit choices matched while the native document stayed exact. Installed browser readers and authors now stage choices, show selectable native timeline entries and download exact trace receipts. A controlled cutover repeated both outcomes, including focus and a 390 px author view.",
-      "missing": "Broader supported process semantics, inclusive joins and independent scenario qualification.",
+      "evidence": "R, Python and the browser reader replayed the same infrastructure cutover for two branches. Parallel arrivals, a timer and explicit choices matched while the native document stayed exact. Installed browser readers and authors now stage choices, show selectable native timeline entries and download exact trace receipts. A controlled cutover repeated both outcomes, including focus and a 390 px author view. Nested inclusive pairs wait only for selected arrivals, preserve separate concurrent visits, and reproduce all three manufacturing release scenarios in R, Python and Chrome.",
+      "missing": "Unstructured inclusive synchronization, broader process semantics and independently executed scenario qualification.",
       "dependencies": "K05 model semantics and a safe, isolated execution boundary.",
       "acceptance": "Execute a closed, data-only model with reproducible steps, refuse undeclared actions, and preserve the original diagram.",
       "references": [
@@ -184,10 +185,11 @@
         "docs/DEPENDENCIES.md",
         "docs/qualification/NATIVE-REVISION-REVIEW.md",
         "docs/qualification/CORE-ENGINEERING.md",
-        "docs/qualification/COMPETITIVE-GAPS.md"
+        "docs/qualification/COMPETITIVE-GAPS.md",
+        "docs/qualification/PRODUCT-READY-DEVELOPMENT.md"
       ],
       "next": "Compare repeatable held-out scenarios and make complex waits and branch changes easier to review.",
-      "last_verified_commit": "7878bfa32564a8971cbefb17fa5ee4ea2100ba2b"
+      "last_verified_commit": "523ba2cc344e64ca5fa2695ca488ac220bfc4b7f"
     },
     {
       "id": "K08",
@@ -221,8 +223,8 @@
       "complete": false,
       "purpose": "Review diagram-aware changes and reconcile compatible edits.",
       "workflows": "Filter source and reviewed changes, locate native objects, inspect affected pages, and review conflicts.",
-      "evidence": "The standalone bilingual reader displays exact saved, reviewed and incoming values. Installed Chrome verified selected components, phone layout and exact Save for both proposed and refused refreshes. Studio presents previous source, current canvas and incoming values alongside native previews and typed Locate. Supported choices apply as one undoable project revision.",
-      "missing": "Larger side-by-side previews, broader structural conflict choices and shared multi-author review.",
+      "evidence": "The standalone bilingual reader displays exact saved, reviewed and incoming values. Installed Chrome verified selected components, phone layout and exact Save for both proposed and refused refreshes. Studio presents previous source, current canvas and incoming values alongside native previews and typed Locate. Supported choices apply as one undoable project revision. Independent permutations within separate record spans merge while overlapping permutations retain a structured conflict.",
+      "missing": "Larger previews, broader structural conflict choices and independently exercised multi-author review.",
       "dependencies": "Native identities, project history and validation.",
       "acceptance": "Review added, removed, changed and moved records across projects, merge compatible edits, and preserve explicit conflicts for the user.",
       "references": [
@@ -232,10 +234,11 @@
         "docs/REVISION-REVIEW.md",
         "tests/test_revision_review.py",
         "docs/qualification/MULTISCALE-PUBLICATION.md",
-        "docs/qualification/COMPETITIVE-GAPS.md"
+        "docs/qualification/COMPETITIVE-GAPS.md",
+        "docs/qualification/PRODUCT-READY-DEVELOPMENT.md"
       ],
       "next": "Qualify varied structural conflicts and repeated reconciliation across independent author and source workflows.",
-      "last_verified_commit": "7878bfa32564a8971cbefb17fa5ee4ea2100ba2b"
+      "last_verified_commit": "523ba2cc344e64ca5fa2695ca488ac220bfc4b7f"
     },
     {
       "id": "K10",

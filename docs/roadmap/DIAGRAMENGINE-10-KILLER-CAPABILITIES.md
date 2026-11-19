@@ -30,6 +30,8 @@ See the [core-engineering audit and demonstrations](../qualification/CORE-ENGINE
 
 See [competitive workflow benchmarks and qualification gates](../qualification/COMPETITIVE-GAPS.md) for the current campaign's matched artifacts, scope and independent acceptance requirements.
 
+The [professional workflow qualification](../qualification/PRODUCT-READY-DEVELOPMENT.md) records the latest installed evidence and remaining scope.
+
 ## K01 · Image → editable diagram
 
 Reconstruct a visual reference as native, editable shapes and connections.
@@ -74,13 +76,13 @@ Improve composition while preserving supplied relationships.
 Create editable diagrams from structured sources and return supported structured changes.
 
 - **Workflow** Generate R or Python or exchange supported structured interchange, then compare or reconcile saved native revisions.
-- **Evidence** Executable R/Python reconstruction and bounded Mermaid, DOT, draw.io and BPMN interchange are qualified. The reconciled production dependency diagram reconstructed exactly from generated R and Python, preserving 85 native connections and the supplied metadata. The attached-port edit preserves exact records through native Save/Open and generated R/Python reconstruction. Studio tested real R and Python source rebuilds and preserves compatible visual edits through a field-level review and saved reopening.
+- **Evidence** Executable R/Python reconstruction and bounded Mermaid, DOT, draw.io and BPMN interchange are qualified. The reconciled production dependency diagram reconstructed exactly from generated R and Python, preserving 85 native connections and the supplied metadata. The attached-port edit preserves exact records through native Save/Open and generated R/Python reconstruction. Studio tested real R and Python source rebuilds and preserves compatible visual edits through a field-level review and saved reopening. The existing 255-node architecture preserved both disjoint native ordering edits, and R/Python handled typed identities with the same spelling.
 - **Missing** Reconciled reverse edits for more external source schemas and independent adapter qualification.
 - **Dependencies** Native Save/Open and Code, K05 semantics, source adapters and stable identities.
 - **Acceptance** On each declared adapter, round-trip authored examples, preserve identities and values, and refuse ambiguous or unsupported reverse transformations.
 - **Next** Select a literal external schema with stable record identities and verify one reviewable reverse edit.
-- **Verified source** `7878bfa32564a8971cbefb17fa5ee4ea2100ba2b`
-- **Tests and demonstrations** [TECHNICAL-DIAGRAMMING.md](../../docs/TECHNICAL-DIAGRAMMING.md) · [interchange6.mjs](../../tests/interchange6.mjs) · [precision8.mjs](../../tests/precision8.mjs) · [REVISION-REVIEW.md](../../docs/REVISION-REVIEW.md) · [NATIVE-REVISION-REVIEW.md](../../docs/qualification/NATIVE-REVISION-REVIEW.md) · [Core engineering](../qualification/CORE-ENGINEERING.md) · [Competitive gaps](../qualification/COMPETITIVE-GAPS.md)
+- **Verified source** `523ba2cc344e64ca5fa2695ca488ac220bfc4b7f`
+- **Tests and demonstrations** [TECHNICAL-DIAGRAMMING.md](../../docs/TECHNICAL-DIAGRAMMING.md) · [interchange6.mjs](../../tests/interchange6.mjs) · [precision8.mjs](../../tests/precision8.mjs) · [REVISION-REVIEW.md](../../docs/REVISION-REVIEW.md) · [NATIVE-REVISION-REVIEW.md](../../docs/qualification/NATIVE-REVISION-REVIEW.md) · [Core engineering](../qualification/CORE-ENGINEERING.md) · [Competitive gaps](../qualification/COMPETITIVE-GAPS.md) · [Professional workflow qualification](../qualification/PRODUCT-READY-DEVELOPMENT.md)
 
 ## K05 · Semantic diagram intelligence
 
@@ -113,13 +115,13 @@ Publish the same editable source as presentations, readers and figures.
 Explore model behavior using explicitly defined execution semantics.
 
 - **Workflow** Inspect dependency plans or use the browser Trace workflow to supply exact choices and durations, inspect the ordered event list and download a replay receipt.
-- **Evidence** R, Python and the browser reader replayed the same infrastructure cutover for two branches. Parallel arrivals, a timer and explicit choices matched while the native document stayed exact. Installed browser readers and authors now stage choices, show selectable native timeline entries and download exact trace receipts. A controlled cutover repeated both outcomes, including focus and a 390 px author view.
-- **Missing** Broader supported process semantics, inclusive joins and independent scenario qualification.
+- **Evidence** R, Python and the browser reader replayed the same infrastructure cutover for two branches. Parallel arrivals, a timer and explicit choices matched while the native document stayed exact. Installed browser readers and authors now stage choices, show selectable native timeline entries and download exact trace receipts. A controlled cutover repeated both outcomes, including focus and a 390 px author view. Nested inclusive pairs wait only for selected arrivals, preserve separate concurrent visits, and reproduce all three manufacturing release scenarios in R, Python and Chrome.
+- **Missing** Unstructured inclusive synchronization, broader process semantics and independently executed scenario qualification.
 - **Dependencies** K05 model semantics and a safe, isolated execution boundary.
 - **Acceptance** Execute a closed, data-only model with reproducible steps, refuse undeclared actions, and preserve the original diagram.
 - **Next** Compare repeatable held-out scenarios and make complex waits and branch changes easier to review.
-- **Verified source** `7878bfa32564a8971cbefb17fa5ee4ea2100ba2b`
-- **Tests and demonstrations** [CONTRACT.md](../../docs/CONTRACT.md) · [TECHNICAL-DIAGRAMMING.md](../../docs/TECHNICAL-DIAGRAMMING.md) · [browser_reader52.js](../../tests/browser_reader52.js) · [DEPENDENCIES.md](../../docs/DEPENDENCIES.md) · [NATIVE-REVISION-REVIEW.md](../../docs/qualification/NATIVE-REVISION-REVIEW.md) · [Core engineering](../qualification/CORE-ENGINEERING.md) · [Competitive gaps](../qualification/COMPETITIVE-GAPS.md)
+- **Verified source** `523ba2cc344e64ca5fa2695ca488ac220bfc4b7f`
+- **Tests and demonstrations** [CONTRACT.md](../../docs/CONTRACT.md) · [TECHNICAL-DIAGRAMMING.md](../../docs/TECHNICAL-DIAGRAMMING.md) · [browser_reader52.js](../../tests/browser_reader52.js) · [DEPENDENCIES.md](../../docs/DEPENDENCIES.md) · [NATIVE-REVISION-REVIEW.md](../../docs/qualification/NATIVE-REVISION-REVIEW.md) · [Core engineering](../qualification/CORE-ENGINEERING.md) · [Competitive gaps](../qualification/COMPETITIVE-GAPS.md) · [Professional workflow qualification](../qualification/PRODUCT-READY-DEVELOPMENT.md)
 
 ## K08 · Continuous source synchronization
 
@@ -139,13 +141,13 @@ Update a diagram from an external source while retaining reviewed local edits.
 Review diagram-aware changes and reconcile compatible edits.
 
 - **Workflow** Filter source and reviewed changes, locate native objects, inspect affected pages, and review conflicts.
-- **Evidence** The standalone bilingual reader displays exact saved, reviewed and incoming values. Installed Chrome verified selected components, phone layout and exact Save for both proposed and refused refreshes. Studio presents previous source, current canvas and incoming values alongside native previews and typed Locate. Supported choices apply as one undoable project revision.
-- **Missing** Larger side-by-side previews, broader structural conflict choices and shared multi-author review.
+- **Evidence** The standalone bilingual reader displays exact saved, reviewed and incoming values. Installed Chrome verified selected components, phone layout and exact Save for both proposed and refused refreshes. Studio presents previous source, current canvas and incoming values alongside native previews and typed Locate. Supported choices apply as one undoable project revision. Independent permutations within separate record spans merge while overlapping permutations retain a structured conflict.
+- **Missing** Larger previews, broader structural conflict choices and independently exercised multi-author review.
 - **Dependencies** Native identities, project history and validation.
 - **Acceptance** Review added, removed, changed and moved records across projects, merge compatible edits, and preserve explicit conflicts for the user.
 - **Next** Qualify varied structural conflicts and repeated reconciliation across independent author and source workflows.
-- **Verified source** `7878bfa32564a8971cbefb17fa5ee4ea2100ba2b`
-- **Tests and demonstrations** [project.mjs](../../studio/project.mjs) · [tests.mjs](../../studio/tests.mjs) · [README.md](../../studio/README.md) · [REVISION-REVIEW.md](../../docs/REVISION-REVIEW.md) · [test_revision_review.py](../../tests/test_revision_review.py) [Multi-scale qualification](../qualification/MULTISCALE-PUBLICATION.md) · [Competitive gaps](../qualification/COMPETITIVE-GAPS.md)
+- **Verified source** `523ba2cc344e64ca5fa2695ca488ac220bfc4b7f`
+- **Tests and demonstrations** [project.mjs](../../studio/project.mjs) · [tests.mjs](../../studio/tests.mjs) · [README.md](../../studio/README.md) · [REVISION-REVIEW.md](../../docs/REVISION-REVIEW.md) · [test_revision_review.py](../../tests/test_revision_review.py) [Multi-scale qualification](../qualification/MULTISCALE-PUBLICATION.md) · [Competitive gaps](../qualification/COMPETITIVE-GAPS.md) · [Professional workflow qualification](../qualification/PRODUCT-READY-DEVELOPMENT.md)
 
 ## K10 · Design-system transformation
 
