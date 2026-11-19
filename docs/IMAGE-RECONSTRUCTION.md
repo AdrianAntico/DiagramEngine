@@ -29,6 +29,28 @@ The raster route was checked on newly generated digital references with known la
 
 ## Rectify a skewed board
 
+Ask the local reader to suggest a frame for a light, roughly upright,
+fully visible board on a contrasting background.
+
+```powershell
+python -m diagramengine.vision frame board.jpg frame-review.json
+python -m diagramengine.vision preview board.jpg previews.json --provider raster --confirm-frame frame-review.json
+```
+
+Inspect the proposed corners against the original image before using
+`--confirm-frame`. `frame` only writes a report. The proposed corners are
+in source pixels and the report binds the encoded source SHA256.
+An abstention records the failed check and leaves the candidate empty.
+Confirmation refuses an abstention or a report for different source bytes.
+It keeps the original report alongside the actual working coordinates and
+rectified pixel hash in the preview.
+
+The suggested working dimensions estimate the board's proportions from
+the four visible sides. When the actual dimensions are known, add
+`--frame-size WIDTH HEIGHT` to the confirmed preview or review. Check
+boxes and connectors in the resulting preview. A usable boundary still
+requires a raster the reader can interpret.
+
 For a planar board seen at an angle, supply four source-pixel corners in the
 order top left, top right, bottom right, bottom left. Choose the working
 width and height based on the board proportions. Use this JSON shape:

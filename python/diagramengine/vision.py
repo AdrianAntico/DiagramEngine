@@ -144,6 +144,35 @@ def _preview(proposal, node):
     return result
 
 
+def _preparation_options(command):
+    preparation = command.add_mutually_exclusive_group()
+    preparation.add_argument("--rectification", help="Board corners and working dimensions as JSON")
+    preparation.add_argument("--confirm-frame", help="Apply a reviewed, source-bound board frame report")
+    command.add_argument("--frame-size", type=int, nargs=2, metavar=("WIDTH", "HEIGHT"),
+                         help="Choose working dimensions for the confirmed frame")
+
+
+def _read_preparation(args):
+    if args.frame_size is not None and args.confirm_frame is None:
+        raise ValueError("Use --frame-size with a confirmed frame")
+    if args.rectification is None and args.confirm_frame is None:
+        return None, None, None
+    if args.command == "preview" and args.provider != "raster":
+        raise ValueError("Rectification is supported by the local raster provider")
+    if args.confirm_frame is not None:
+        from .raster_reconstruction import confirmed_rectification
+        image_bytes = _image(args.image if args.command == "review" else args.input)
+        report = _decode(_bounded(args.confirm_frame, 4096))
+        rectification = confirmed_rectification(image_bytes, report)
+        if args.frame_size is not None:
+            rectification = {**rectification, "width": args.frame_size[0], "height": args.frame_size[1]}
+        return rectification, image_bytes, report
+    rectification = _decode(_bounded(args.rectification, 4096))
+    if not isinstance(rectification, dict):
+        raise ValueError("Provide the rectification as a JSON object")
+    return rectification, None, None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -154,15 +183,18 @@ def main():
     preview.add_argument("output")
     preview.add_argument("--provider", choices=["proposal", "ollama", "raster"], required=True)
     preview.add_argument("--model", help="An installed Ollama vision model name")
-    preview.add_argument("--rectification", help="Raster board corners and working dimensions as JSON")
+    _preparation_options(preview)
     preview.add_argument("--node", default="node", help="Node executable used by native Arrange")
     review = commands.add_parser("review", help="Compare a candidate with local raster evidence")
     review.add_argument("image")
     review.add_argument("candidate", help="Candidate JSON to preserve and assess")
     review.add_argument("output", help="New report file including both grounded previews")
-    review.add_argument("--rectification", help="Board corners and working dimensions as JSON")
+    _preparation_options(review)
     review.add_argument("--epistemic-as-of", help="Caller-declared time with UTC offset for optional EpistemicIntelligence episodes")
     review.add_argument("--node", default="node", help="Node executable used by native Arrange")
+    frame = commands.add_parser("frame", help="Suggest a board frame for review without rectifying it")
+    frame.add_argument("input")
+    frame.add_argument("output", help="New report file")
     args = parser.parse_args()
     try:
         if args.command == "schema":
@@ -170,28 +202,29 @@ def main():
         elif args.command == "models":
             print(json.dumps(ollama_models()))
         else:
-            rectification = None
-            if args.rectification is not None:
-                if args.command == "preview" and args.provider != "raster":
-                    raise ValueError("Rectification is supported by the local raster provider")
-                rectification = _decode(_bounded(args.rectification, 4096))
-                if not isinstance(rectification, dict):
-                    raise ValueError("Provide the rectification as a JSON object")
-            if args.command == "review":
-                from .image_review import review_image
-                result = review_image(_image(args.image), _decode(_bounded(args.candidate, _PROPOSAL_LIMIT)),
-                                      rectification=rectification)
-                if args.epistemic_as_of is not None:
-                    from .image_epistemic import project_image_evidence
-                    result["epistemic"] = project_image_evidence(result["observations"], args.epistemic_as_of)
-                result["grounded_preview"] = _preview(result["grounded_proposal"], args.node)
-            elif rectification is not None:
-                from .raster_reconstruction import observe_image
-                observations, proposal = observe_image(_image(args.input), rectification=rectification)
-                result = _preview(proposal, args.node)
-                result["observations"] = observations
+            if args.command == "frame":
+                from .raster_reconstruction import suggest_rectification
+                result = suggest_rectification(_image(args.input))
             else:
-                result = _preview(_interpret(args.input, args.provider, args.model), args.node)
+                rectification, image_bytes, frame_report = _read_preparation(args)
+                if args.command == "review":
+                    from .image_review import review_image
+                    result = review_image(image_bytes or _image(args.image),
+                                          _decode(_bounded(args.candidate, _PROPOSAL_LIMIT)),
+                                          rectification=rectification)
+                    if args.epistemic_as_of is not None:
+                        from .image_epistemic import project_image_evidence
+                        result["epistemic"] = project_image_evidence(result["observations"], args.epistemic_as_of)
+                    result["grounded_preview"] = _preview(result["grounded_proposal"], args.node)
+                elif rectification is not None:
+                    from .raster_reconstruction import observe_image
+                    observations, proposal = observe_image(image_bytes or _image(args.input), rectification=rectification)
+                    result = _preview(proposal, args.node)
+                    result["observations"] = observations
+                else:
+                    result = _preview(_interpret(args.input, args.provider, args.model), args.node)
+                if frame_report is not None:
+                    result["confirmed_frame"] = frame_report
             with Path(args.output).open("x", encoding="utf-8") as stream:
                 stream.write(json.dumps(result, ensure_ascii=False, allow_nan=False))
     except (ValueError, OSError, RuntimeError, ImportError, RecursionError) as error:
