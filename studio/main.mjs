@@ -202,24 +202,24 @@ async function exportDialog() {
     const ext = extname(answer.filePath).slice(1).toLowerCase();
     if (ext === "pptx") {
       const source = effective(current.value);
-      const section = publicationSection(source);
-      let overviewDetails = false;
-      if (section) {
-        const views = {
-          group: ["grouped", "declared section"],
-          workflow: ["workflow", "independent workflow"],
-          section: ["connected", "inferred section"],
-        };
-        const [kind, detail] = views[section];
-        const choice = await dialog.showMessageBox(window, {
-          type: "question", buttons: ["Cancel export", "Single diagram", `Overview and ${section} details`],
-          defaultId: 1, cancelId: 0, message: `Choose the ${kind} publication view`,
-          detail: `Includes an overview, one page per ${detail}, and the full original diagram. Every declared layer must be visible. The Studio project stays intact. An HTML reader and native companions accompany the editable PowerPoint.`,
+      let view = "single";
+      if (source.nodes.length) {
+        const section = publicationSection(source);
+        const kinds = {group: "grouped", workflow: "workflow", section: "connected"};
+        const options = [["Cancel export", null], ["Single diagram", "single"]];
+        if (section) options.push(["Overview and " + section + " details", "overview"]);
+        options.push(["Multi-scale publication", "multiscale"]);
+        const {response} = await dialog.showMessageBox(window, {
+          type: "question", buttons: options.map(([label]) => label), defaultId: 1, cancelId: 0,
+          message: section ? "Choose the " + kinds[section] + " publication view" : "Choose the publication view",
+          detail: (section ? "Overview and details uses one level of sections. " : "") +
+            "Multi-scale publication organizes the diagram into linked levels of detail and relationship views. " +
+            "Multi-page exports include an HTML reader, native companions and the original diagram. Show all declared layers first.",
         });
-        if (choice.response === 0) return false;
-        overviewDetails = choice.response === 2;
+        view = options[response]?.[1];
+        if (!view) return false;
       }
-      await exportPowerPoint(current.value, answer.filePath, undefined, overviewDetails);
+      await exportPowerPoint(current.value, answer.filePath, undefined, view);
     }
     else if (ext === "svg") await exportSvg(answer.filePath);
     else await exportProject(current.value, answer.filePath, ext === "mmd" ? "mermaid" : ext === "py" ? "python" : ext);

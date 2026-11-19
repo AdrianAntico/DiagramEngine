@@ -212,18 +212,35 @@ export async function publishPowerPoint(output, companionSuffixes, render) {
   }
 }
 
-export async function exportPowerPoint(value, output, interpreter, overviewDetails = false) {
-  if (typeof overviewDetails !== "boolean") throw Error("Choose a single diagram or overview/detail publication.");
-  const companions = [".diagram.json", ".slides.json", ...(overviewDetails ? [".html"] : [])];
+const multiscalePowerPoint = `from pathlib import Path
+import sys
+from diagramengine import ComposePublication, Export
+
+source, output, node = sys.argv[1:]
+publication = ComposePublication(source, node=node)
+Export(publication, output, format="pptx")
+Export(publication, Path(output).with_suffix(".html"), mode="reader")
+`;
+
+export async function exportPowerPoint(value, output, interpreter, view = "single") {
+  if (!["single", "overview", "multiscale"].includes(view))
+    throw Error("Choose a single diagram, overview/detail or multi-scale publication.");
+  const multiscale = view === "multiscale";
+  const companions = [".diagram.json", ".slides.json"];
+  if (view !== "single") companions.push(".html");
   await publishPowerPoint(output, companions, async (work, staged) => {
     const input = join(work, "diagram.json");
     await writeFile(input, stringifyData(effective(value)));
-    const code = "from diagramengine import Export; import sys; Export(sys.argv[1], sys.argv[2], format='pptx')";
+    const single = "from diagramengine import Export; import sys; Export(sys.argv[1], sys.argv[2], format='pptx')";
+    const arguments_ = view === "overview"
+      ? [fileURLToPath(new URL("./publication-views.py", import.meta.url)), input, staged]
+      : ["-c", multiscale ? multiscalePowerPoint : single, input, staged];
+    if (multiscale) arguments_.push(process.execPath);
+    const options = {timeout: multiscale ? 180000 : 60000, windowsHide: true, maxBuffer: 1048576};
+    // The packaged Electron executable can run the native compiler with its embedded Node.
+    if (multiscale && process.versions.electron) options.env = {...process.env, ELECTRON_RUN_AS_NODE: "1"};
     try {
-      const arguments_ = overviewDetails ?
-        [fileURLToPath(new URL("./publication-views.py", import.meta.url)), input, staged] :
-        ["-c", code, input, staged];
-      await runInterpreter("python", arguments_, {timeout: 60000, windowsHide: true, maxBuffer: 1048576}, interpreter);
+      await runInterpreter("python", arguments_, options, interpreter);
     } catch (error) {
       throw Error("DiagramEngine PowerPoint export failed. " + (error.stderr || error.message).slice(-4000));
     }
