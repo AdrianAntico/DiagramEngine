@@ -34,8 +34,41 @@ merged <- ReconcileRevisions(layers, reviewed, incoming)
 stopifnot(merged$status == "ready",
           identical(lapply(merged$document$nodes, function(node) node$id), list("1", 1L, "fourth", "third")))
 
+source <- Update(base, metadata=list(commit="first", retired=NULL),
+                 edges=list(Edge("handoff", 1L, "1", metadata=list(revision="first"))))
+canvas <- Update(source, metadata=list(commit="first", reviewed=NULL))
+canvas <- Update(canvas, "handoff", kind="edge",
+                 metadata=list(revision="first", offset=-0.0, precision=1.0000000000000002))
+incoming <- Update(source, metadata=list(commit="second", retired=NULL, available=TRUE))
+incoming <- Update(incoming, "handoff", kind="edge", metadata=list(revision="second"))
+result <- ReconcileRevisions(source, canvas, incoming)
+record <- result$document
+stopifnot(result$status == "ready", record$metadata$commit == "second", record$metadata$available,
+          "reviewed" %in% names(record$metadata), is.null(record$metadata$reviewed),
+          !"retired" %in% names(record$metadata), record$edges[[1L]]$metadata$revision == "second",
+          identical(record$edges[[1L]]$source, 1L), identical(record$edges[[1L]]$target, "1"),
+          identical(1 / record$edges[[1L]]$metadata$offset, -Inf),
+          identical(record$edges[[1L]]$metadata$precision, 1.0000000000000002))
+refused <- ReconcileRevisions(source, canvas, Update(incoming, metadata=list(commit="third", retired=1L)))
+stopifnot(refused$status == "conflict", is.null(refused$document),
+          grepl('metadata key "retired"', refused$conflict$message, fixed=TRUE))
+
 paths <- commandArgs(trailingOnly=TRUE)
-if (length(paths)) {
+if (length(paths) == 2L && paths[[2L]] == "--source-annotations") {
+  at <- function(step, name) file.path(paths[[1L]], sprintf("refresh-%d-%s.diagram.json", step, name))
+  for (step in 1:2) {
+    proposal <- ReconcileRevisions(at(step, "base"), at(step, "reviewed"), at(step, "incoming"))
+    expected <- Open(at(step, "accepted"))
+    stopifnot(proposal$status == "ready", length(CompareRevisions(proposal$document, expected)) == 0L,
+              length(proposal$document$edges) == c(85L,117L)[step])
+    values <- Inspect(proposal$document, "module:js:kernel.js")$metadata$verified_values
+    stopifnot(identical(1 / values$zero, -Inf), identical(values$sample, 1.0000000000000002),
+              identical(values$references, list(1L, "1")))
+    rebuilt <- new.env(parent=globalenv())
+    eval(parse(text=Code(proposal$document, "r")), rebuilt)
+    stopifnot(length(CompareRevisions(proposal$document, rebuilt$diagram)) == 0L)
+  }
+} else if (length(paths)) {
   stopifnot(length(paths) == 1L)
   at <- function(name) file.path(paths[[1L]], paste0(name,".diagram.json"))
   production <- ReconcileRevisions(at("base"),at("reviewed"),at("incoming"))

@@ -152,6 +152,55 @@ class RevisionReview(unittest.TestCase):
         result = ReconcileRevisions(base, reviewed, base)
         self.assertEqual(result["document"]["nodes"][0]["metadata"], {"constructor": 2})
 
+    def test_replays_review_metadata_across_source_key_changes(self):
+        base = Update(self.base, metadata={"source": {"commit": "first"}, "retired": None},
+                      edges=[Edge("handoff", 1, "1", metadata={"revision": "first"})])
+        base = Update(base, 1, metadata={"blob": "original", "legacy": "reviewed",
+                                         "__proto__": {"owner": "original"}})
+        reviewed = Update(base, metadata={"source": {"commit": "first"}, "review": None})
+        reviewed = Update(reviewed, 1, metadata={"blob": "original", "offset": -0.0,
+                                                 "__proto__": {"owner": "reviewed"}})
+        reviewed = Update(reviewed, "handoff", kind="edge",
+                          metadata={"revision": "first", "threshold": math.nextafter(1.0, 2.0)})
+        incoming = Update(base, metadata={"source": {"commit": "second"}, "retired": None, "shared": True})
+        incoming = Update(incoming, 1, metadata={"blob": "updated", "legacy": "reviewed",
+                                                 "__proto__": {"owner": "original"}, "version": 2})
+        incoming = Update(incoming, "handoff", kind="edge", metadata={"revision": "second"})
+        result = ReconcileRevisions(base, reviewed, incoming)
+        self.assertEqual(result["status"], "ready")
+        actual = result["document"]
+        self.assertEqual(actual["metadata"], {"source": {"commit": "second"}, "shared": True, "review": None})
+        self.assertEqual(actual["nodes"][0]["metadata"],
+                         {"blob": "updated", "offset": -0.0, "__proto__": {"owner": "reviewed"}, "version": 2})
+        self.assertEqual(math.copysign(1.0, actual["nodes"][0]["metadata"]["offset"]), -1)
+        self.assertEqual(actual["edges"][0]["metadata"]["threshold"].hex(), "0x1.0000000000001p+0")
+        self.assertEqual(actual["edges"][0]["metadata"]["revision"], "second")
+        self.assertEqual([(edge["source"], edge["target"]) for edge in actual["edges"]], [(1, "1")])
+        self.assertEqual(ReconcileRevisions(base, reviewed, actual)["changes"], [])
+
+    def test_metadata_key_contention_refuses_without_replacing_either_object(self):
+        base = Update(self.base, metadata={"obsolete": None, "source": {"one": 1, "two": 2}})
+        for title, local, remote, conflict_key in [
+            ("delete versus edit", {"source": {"one": 1, "two": 2}},
+             {"obsolete": 7, "source": {"one": 1, "two": 2}}, "obsolete"),
+            ("explicit null versus new value", {**base["metadata"], "decision": None},
+             {**base["metadata"], "decision": "accepted"}, "decision"),
+            ("nested objects remain atomic", {**base["metadata"], "source": {"one": 10, "two": 2}, "review": True},
+             {**base["metadata"], "source": {"one": 1, "two": 20}}, "source"),
+        ]:
+            with self.subTest(title=title):
+                reviewed = Update(base, metadata=local)
+                incoming = Update(base, metadata=remote)
+                result = ReconcileRevisions(base, reviewed, incoming)
+                self.assertEqual(result["status"], "conflict")
+                self.assertIsNone(result["document"])
+                self.assertEqual(result["changes"], [])
+                conflict = result["conflict"]
+                self.assertEqual(conflict["operation"]["path"], ["metadata"])
+                self.assertEqual(conflict["operation"]["after"], local)
+                self.assertEqual(conflict["incoming"], remote)
+                self.assertIn(f'metadata key "{conflict_key}"', conflict["message"])
+
 
 if __name__ == "__main__":
     unittest.main()
