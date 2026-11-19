@@ -1,0 +1,12 @@
+digraph NetworkRoutes {
+  graph [splines=line, inputscale=72, overlap=true, bgcolor="#f9fcff", pad=.28]
+  node [shape=box, style=filled, fillcolor="#eef7ff", color="#28465b", fontcolor="#152d40",
+        fontname="Arial", fontsize=23, penwidth=3, fixedsize=true, width=2.17, height=.85]
+  Ingest [label="Ingest", pos="85,313!"]
+  Archive [label="Archive", pos="750,313!"]
+  Health [label="Health", pos="428,552!"]
+  Alarm [label="Alarm", pos="428,55!"]
+  edge [penwidth=3, arrowsize=1.2]
+  Ingest -> Archive [color="#1c527e", dir=both]
+  Health -> Alarm [color="#aa452b"]
+}
