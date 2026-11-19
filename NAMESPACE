@@ -40,6 +40,7 @@ export(PasteSection)
 
 export(Import)
 export(ValidateBpmn)
+export(AnalyzeDependencies)
 export(NodeContentParams)
 export(BpmnParams)
 export(PptxFrameParams)
