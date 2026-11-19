@@ -148,7 +148,7 @@ export function applyOperations(base, operations) {
   return validate(applyDraft(base, operations, false));
 }
 
-const edgeRelationship = [
+export const edgeRelationship = [
   ["source"], ["target"], ["EdgeParams", "source_port"], ["EdgeParams", "target_port"], ["EdgeParams", "direction"],
 ];
 const nodeFrame = [["NodeParams", "parent"], ["NodeParams", "x"], ["NodeParams", "y"]];

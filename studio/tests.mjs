@@ -127,43 +127,132 @@ test("Source review admits a source removal while refusing to keep an absent fie
   assert.equal(resolved.changes[0].change, "removed");
 });
 
-test("Source review retains the authored connection as a unit when endpoint edits compete", () => {
+test("Source review resolves competing connector attachments as a unit", () => {
+  const initial = project();
+  const {base} = initial;
+  const port = (id, direction) => ({id, side: direction === "input" ? "left" : "right",
+    offset: .5, label: "", direction, value_type: "power", max_connections: null});
+  base.nodes[0].ports = [port("old-out", "output")];
+  base.nodes[1].ports = [port("old-in", "input")];
+  base.nodes[2].ports = [port("new-out", "output")];
+  base.nodes[3].ports = [port("new-in", "input")];
+  base.edges[0].id = 1;
+  base.edges[1].id = "1";
+  base.edges[0].EdgeParams.source_port = "old-out";
+  base.edges[0].EdgeParams.target_port = "old-in";
+  base.edges[0].metadata = {magnitude: 0, precision: 1.0000000000000002};
+  const canvas = structuredClone(base);
+  canvas.edges[0].source = base.nodes[2].id;
+  canvas.edges[0].label = "Reviewed caption";
+  canvas.edges[0].metadata.magnitude = -0;
+  canvas.edges[0].EdgeParams.source_port = "new-out";
+  const local = updateVisual(initial, canvas);
+  const incoming = structuredClone(base);
+  incoming.edges[0].target = base.nodes[3].id;
+  incoming.edges[0].EdgeParams.target_port = "new-in";
+  incoming.edges[0].EdgeParams.direction = "bidirectional";
+  incoming.edges[0].EdgeParams.label_offset_x = 16.25;
+  incoming.edges[1].label = "Independent connection";
+  incoming.edges.reverse();
+
+  const review = reviewBuild(local, incoming);
+  assert.equal(review.proposal, null);
+  assert.equal(review.conflict.keepCanvas, true);
+  assert.equal(review.conflict.operation.id, 1);
+  assert.deepEqual(review.conflict.operation.paths, [["source"], ["target"],
+    ["EdgeParams", "source_port"], ["EdgeParams", "target_port"], ["EdgeParams", "direction"]]);
+  assert.deepEqual(review.conflict.operation.after, [base.nodes[2].id, base.nodes[1].id, "new-out", "old-in", "directed"]);
+  assert.deepEqual(review.conflict.incoming, [base.nodes[0].id, base.nodes[3].id, "old-out", "new-in", "bidirectional"]);
+
+  for (const prefer of ["source", "visual"]) {
+    const {decisions} = chooseBuildConflict(review.conflict, prefer, [], null);
+    const {diagram, proposal, conflict} = reviewBuild(local, incoming, decisions);
+    assert.equal(conflict, null);
+    assert.strictEqual(proposal.base, incoming);
+    assert.equal(proposal.source, local.source);
+    assert.deepEqual(diagram.edges.map(edge => edge.id), incoming.edges.map(edge => edge.id));
+    const selected = incoming.edges.find(edge => edge.id === 1);
+    const kept = prefer === "visual" ? canvas.edges[0] : selected;
+    assert.deepEqual(diagram.edges, incoming.edges.map(edge => edge.id === 1 ?
+      {...kept, label: "Reviewed caption", metadata: canvas.edges[0].metadata,
+        EdgeParams: {...kept.EdgeParams, label_offset_x: 16.25}} : edge));
+    assert.deepEqual(effective(local), canvas);
+  }
+});
+
+test("Source review treats a same-path connector conflict as a complete attachment", () => {
   const initial = project();
   const canvas = structuredClone(initial.base);
   canvas.edges[0].source = canvas.nodes[2].id;
-  canvas.edges[0].label = "Reviewed caption";
+  canvas.edges[0].label = "Retained caption";
   const local = updateVisual(initial, canvas);
   const incoming = structuredClone(initial.base);
-  incoming.edges[0].target = incoming.nodes[3].id;
-  const review = reviewBuild(local, incoming);
-  assert.equal(review.conflict.keepCanvas, false);
-  assert.ok(review.conflict.operation.paths.some(path => path.join(".") === "source"));
-  assert.ok(review.conflict.operation.paths.some(path => path.join(".") === "target"));
-  const {decisions} = chooseBuildConflict(review.conflict, "source", [], null);
-  assert.deepEqual(reviewBuild(local, incoming, decisions).diagram.edges[0],
-    {...incoming.edges[0], label: "Reviewed caption"});
+  incoming.edges[0].source = incoming.nodes[3].id;
+  incoming.edges[0].EdgeParams.direction = "undirected";
+  incoming.edges[0].label = "Incoming caption";
+
+  const connector = reviewBuild(local, incoming).conflict;
+  assert.equal(connector.keepCanvas, true);
+  assert.equal(connector.operation.paths.length, 5);
+  const {decisions} = chooseBuildConflict(connector, "visual", [], null);
+  const caption = reviewBuild(local, incoming, decisions).conflict;
+  assert.deepEqual(caption.operation.path, ["label"]);
+  const next = chooseBuildConflict(caption, "source", decisions, null);
+  const resolved = reviewBuild(local, incoming, next.decisions);
+  assert.equal(resolved.conflict, null);
+  assert.deepEqual(resolved.diagram.edges[0], {...canvas.edges[0], label: "Incoming caption"});
 });
 
-test("Source review surfaces incompatible combined port and endpoint edits before validation", () => {
+test("Source review refuses a canvas attachment with a missing endpoint or port", () => {
   const initial = project();
-  const port = id => ({id,side:"right",offset:.5,label:"",direction:"output",value_type:"",max_connections:null});
-  initial.base.nodes[0].ports = [port("p"),port("q")];
+  const port = id => ({id, side: "right", offset: .5, label: "", direction: "output",
+    value_type: "", max_connections: null});
+  initial.base.nodes[0].ports = [port("p"), port("q")];
   initial.base.nodes[2].ports = [port("p")];
   initial.base.edges[0].EdgeParams.source_port = "p";
   const canvas = structuredClone(initial.base);
   canvas.edges[0].EdgeParams.source_port = "q";
   canvas.edges[0].label = "Retained caption";
   const local = updateVisual(initial, canvas);
-  const incoming = structuredClone(initial.base);
-  incoming.edges[0].source = incoming.nodes[2].id;
+  for (const removeNode of [false, true]) {
+    const incoming = structuredClone(initial.base);
+    incoming.edges[0].source = incoming.nodes[2].id;
+    if (removeNode) incoming.nodes.shift();
+    else incoming.nodes[0].ports.pop();
 
+    const review = reviewBuild(local, incoming);
+    assert.equal(review.proposal, null);
+    assert.equal(review.conflict.keepCanvas, false);
+    assert.match(review.conflict.message, removeNode ? /Dangling edge endpoint/ : /Unknown or incompatible endpoint port/);
+    assert.throws(() => chooseBuildConflict(review.conflict, "visual", [], null), /choice is unavailable/);
+    const {decisions} = chooseBuildConflict(review.conflict, "source", [], null);
+    assert.deepEqual(reviewBuild(local, incoming, decisions).diagram.edges[0],
+      {...incoming.edges[0], label: "Retained caption"});
+    assert.deepEqual(effective(local), canvas);
+    assert.equal(incoming.edges[0].label, initial.base.edges[0].label);
+  }
+});
+
+test("Source review refuses a canvas attachment invalidated by a port capacity change", () => {
+  const initial = project();
+  const {base} = initial;
+  const port = {id: "supply", side: "right", offset: .5, label: "", direction: "output",
+    value_type: "", max_connections: 2};
+  base.nodes[2].ports = [port];
+  base.edges[1].source = base.nodes[2].id;
+  base.edges[1].EdgeParams.source_port = "supply";
+  const canvas = structuredClone(base);
+  canvas.edges[0].source = base.nodes[2].id;
+  canvas.edges[0].EdgeParams.source_port = "supply";
+  const local = updateVisual(initial, canvas);
+  const incoming = structuredClone(base);
+  incoming.edges[0].source = incoming.nodes[3].id;
+  incoming.nodes[2].ports[0].max_connections = 1;
   const review = reviewBuild(local, incoming);
-  assert.equal(review.proposal, null);
   assert.equal(review.conflict.keepCanvas, false);
-  assert.ok(review.conflict.operation.paths.some(path => path.join(".") === "EdgeParams.source_port"));
+  assert.match(review.conflict.message, /Port capacity exceeded: supply/);
   const {decisions} = chooseBuildConflict(review.conflict, "source", [], null);
-  assert.deepEqual(reviewBuild(local, incoming, decisions).diagram.edges[0],
-    {...incoming.edges[0], label: "Retained caption"});
+  assert.deepEqual(reviewBuild(local, incoming, decisions).diagram, incoming);
   assert.deepEqual(effective(local), canvas);
 });
 
