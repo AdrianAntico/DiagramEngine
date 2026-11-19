@@ -63,7 +63,7 @@ _NODE = _object({
     "content": _CONTENT, "ports": _array(_NAMED_PORT, 64),
     "parent": {"anyOf": [*_IDENTITY["anyOf"], {"type": "null"}]},
     "fill": _COLOR, "text_color": _COLOR, "border_color": _COLOR, "font_size": _number(6, 100),
-    "border_width": _number(0, 20), "uncertainty": _NOTE,
+    "border_width": _number(0, 20), "radius": _number(0, 200), "uncertainty": _NOTE,
 }, ("id", "label", "x", "y", "width", "height"))
 _CONNECTION = _object({
     "id": _IDENTITY, "source": _IDENTITY, "target": _IDENTITY, "label": _text(2000),
@@ -73,6 +73,7 @@ _CONNECTION = _object({
     "width": _number(0.5, 15), "waypoints": _array(_array(_COORDINATE, 2, 2), 64),
     "source_anchor": _ANCHOR, "target_anchor": _ANCHOR,
     "source_port": _PORT_NAME, "target_port": _PORT_NAME, "uncertainty": _NOTE,
+    "caption_uncertainty": _NOTE,
 }, ("id", "source", "target", "direction"))
 _PROPOSAL = _object({
     "title": _text(240, 1), "background": _COLOR,
@@ -148,7 +149,14 @@ def _luminance(hex_color):
 
 def _metadata(record):
     note = record.get("uncertainty")
+    if not note and (caption := record.get("caption_uncertainty")):
+        return {"reconstructionUncertainty": caption, "reconstructionReviewScope": "caption"}
     return {"reconstructionUncertainty": note} if note else {}
+
+
+def _confirmed_route(edge):
+    review = edge["metadata"]
+    return not review or review.get("reconstructionReviewScope") == "caption"
 
 
 def _port(node_ports, inferred, name, anchor, path):
@@ -181,6 +189,8 @@ def _converted_edges(records, ports, redesign):
         if source not in ports or target not in ports:
             _refuse(f"connections[{index}]", "both endpoints must identify supplied nodes")
         direction = item["direction"]
+        if "caption_uncertainty" in item and (not item.get("label") or "uncertainty" in item):
+            _refuse(f"connections[{index}].caption_uncertainty", "requires a supplied caption and no general uncertainty")
         arrowhead = item.get("arrowhead", "none" if direction == "undirected" else "triangle")
         if direction == "undirected" and arrowhead != "none":
             _refuse(f"connections[{index}].arrowhead", "an undirected connection cannot have an arrowhead")
@@ -212,6 +222,8 @@ def _converted_nodes(records, positions, ports, redesign):
         shape = item.get("shape", "roundrect")
         if (shape == "polygon") != ("vertices" in item):
             _refuse(f"nodes[{index}].vertices", "supply normalized vertices for polygon nodes only")
+        if "radius" in item and shape != "roundrect":
+            _refuse(f"nodes[{index}].radius", "supply a corner radius for rounded rectangles only")
         if "content" in item and shape in ("group", "note"):
             _refuse(f"nodes[{index}].content", "technical content requires a regular diagram node")
         label = item["label"]
@@ -243,7 +255,7 @@ def _converted_nodes(records, positions, ports, redesign):
             NodeContentParams=NodeContentParams(**item["content"]) if "content" in item else None,
             NodeStyleParams=NodeStyleParams(fill=fill, color=color, border_color=item.get("border_color"),
                                             font_size=font_size, border_width=item.get("border_width", 1.5),
-                                            shadow=False),
+                                            shadow=False, **({"radius": item["radius"]} if "radius" in item else {})),
             ports=ports[item["id"]].values(), metadata=_metadata(item),
         ))
     return nodes
@@ -276,7 +288,7 @@ def _redesign_anchors(document, declared):
             params = edge["EdgeParams"]
             prior = by_port[endpoint].get(params[key])
             # A preview must not suggest a correction to a relationship already flagged for review.
-            if (not edge["metadata"] and sides and prior and prior["id"] not in declared[endpoint]
+            if (_confirmed_route(edge) and sides and prior and prior["id"] not in declared[endpoint]
                     and prior["side"] != sides[index]):
                 side = sides[index]
                 available = by_port[endpoint]
@@ -344,7 +356,7 @@ def reconstruct(proposal: dict, mode: str = "faithful", *, node: str = "node") -
     # A visual guess must not set the rank of confirmed nodes in the redesigned layout.
     arranged = _kernel({
         "operation": "arrange",
-        "document": {**result, "edges": [edge for edge in edges if not edge["metadata"]]},
+        "document": {**result, "edges": [edge for edge in edges if _confirmed_route(edge)]},
         "fit_labels": [item["id"] for item in records if item.get("content")],
     }, node=node, timeout=20)
     arranged_edges = {edge["id"]: edge for edge in arranged["edges"]}

@@ -58,19 +58,21 @@ def _components(rows):
     return grouped.values()
 
 
-def ellipse_distances(shape, np):
-    height, width = shape
+def outline_distances(dimensions, shape, np):
+    height, width = dimensions
     y, x = np.ogrid[:height, :width]
-    return ((2 * x - width + 1) / (width - 1)) ** 2 + ((2 * y - height + 1) / (height - 1)) ** 2
+    dx, dy = (2 * x - width + 1) / (width - 1), (2 * y - height + 1) / (height - 1)
+    return np.abs(dx) + np.abs(dy) if shape == "diamond" else dx ** 2 + dy ** 2
 
 
-def outside_shapes(ink, boxes, containers, np, *, ellipses=()):
+def outside_shapes(ink, boxes, containers, np, *, cardinal=None):
+    cardinal = cardinal or {}
     free = ink.copy()
     for i, (left, top, right, bottom) in enumerate(boxes):
         if i not in containers:
             inside = free[top:bottom + 1, left:right + 1]
-            if i in ellipses:
-                inside &= ellipse_distances(inside.shape, np) > 1.06
+            if i in cardinal:
+                inside &= outline_distances(inside.shape, cardinal[i], np) > 1.06
             else:
                 inside[:] = False
             continue

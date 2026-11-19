@@ -1,0 +1,134 @@
+"""Verify installed DiagramEngine against two frozen, externally authored flowcharts."""
+
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+from xml.etree import ElementTree
+from zipfile import ZipFile
+
+from diagramengine import Code, Export, Open, Save
+from diagramengine.raster_reconstruction import observe_image
+from diagramengine.reconstruction import reconstruct
+from playwright.sync_api import sync_playwright
+
+
+LAMP_LABELS = {
+    "Lamp doesn't work": "roundrect", "Lamp plugged in?": "diamond", "Plug in lamp": "roundrect",
+    "Bulb burned out?": "diamond", "Replace bulb": "roundrect", "Buy new lamp": "roundrect",
+}
+LAMP_LINKS = {
+    ("Lamp doesn't work", "Lamp plugged in?", "", "bottom", "top"),
+    ("Lamp plugged in?", "Plug in lamp", "No", "right", "left"),
+    ("Lamp plugged in?", "Bulb burned out?", "Yes", "bottom", "top"),
+    ("Bulb burned out?", "Replace bulb", "Yes", "right", "left"),
+    ("Bulb burned out?", "Buy new lamp", "No", "bottom", "top"),
+}
+CONSENSUS_LABELS = {
+    "Discussion": "rectangle", "Proposal": "rectangle", "Test for Consensus": "rectangle",
+    "No": "diamond", "Yes": "diamond", "Modification to Proposal": "rectangle",
+    "Concerns Raised": "rectangle", "Stand Aside": "rectangle", "Consensus Achieved": "rectangle",
+    "Block": "rectangle", "Action Points": "rectangle",
+}
+
+
+def normalize(value):
+    return " ".join(value.split())
+
+
+def verify_artifacts(page, diagram, prefix, relationships):
+    doc = prefix.with_suffix(".json")
+    Save(diagram, doc)
+    assert Open(doc) == diagram
+    namespace = {}
+    python_code = Code(diagram)
+    exec(python_code, namespace)
+    assert namespace["diagram"] == diagram
+    prefix.with_suffix(".py").write_text(python_code, encoding="utf-8")
+    prefix.with_suffix(".R").write_text(Code(diagram, language="r"), encoding="utf-8")
+    visual = prefix.with_suffix(".html")
+    Export(diagram, visual)
+    page.goto(visual.as_uri())
+    page.wait_for_function("document.querySelector('[data-de-mount]')?.diagramEngine?.flow")
+    page.get_by_role("button", name="Fit", exact=True).click()
+    assert page.locator(".react-flow__node").count() == len(diagram["nodes"])
+    assert page.locator(".react-flow__edge-path").count() == relationships
+    clipped = page.locator(".de-node-label").evaluate_all("""labels => labels.filter(label =>
+        label.scrollHeight > label.clientHeight + 1 || label.scrollWidth > label.clientWidth + 1
+    ).map(label => label.textContent)""")
+    assert not clipped, clipped
+    for label in ("Yes", "No") if relationships else ():
+        assert page.locator(".react-flow__edgelabel-renderer").get_by_text(label, exact=True).count() == 2
+    page.screenshot(path=prefix.with_suffix(".png"), animations="disabled")
+    edited = page.evaluate("""() => {
+        const api = document.querySelector('[data-de-mount]').diagramEngine;
+        const flow = api.flow, before = api.Save();
+        const target = before.nodes.find(x => x.NodeParams.shape === 'diamond');
+        api.Update({target:target.id, kind:'node', label:'Reviewed decision'});
+        const after = api.Save();
+        api.Undo();
+        return api.flow === flow && after.nodes.some(x => x.id === target.id &&
+            x.label === 'Reviewed decision' && x.NodeParams.shape === 'diamond') &&
+            JSON.stringify(after.edges) === JSON.stringify(before.edges) &&
+            JSON.stringify(api.Save()) === JSON.stringify(before);
+    }""")
+    assert edited
+    slide = prefix.with_suffix(".pptx")
+    Export(diagram, slide)
+    namespaces = {"p": "http://schemas.openxmlformats.org/presentationml/2006/main",
+                  "a": "http://schemas.openxmlformats.org/drawingml/2006/main"}
+    with ZipFile(slide) as package:
+        xml = ElementTree.fromstring(package.read("ppt/slides/slide1.xml"))
+    connectors = xml.findall(".//p:cxnSp/p:nvCxnSpPr/p:cNvCxnSpPr", namespaces)
+    shapes = {node.get("id") for node in xml.findall(".//p:sp/p:nvSpPr/p:cNvPr", namespaces)}
+    assert len(connectors) == relationships and all(
+        all(joint.find(side, namespaces) is not None and joint.find(side, namespaces).get("id") in shapes
+            for side in ("a:stCxn", "a:endCxn")) for joint in connectors
+    )
+    assert len(xml.findall(".//p:sp/p:spPr/a:prstGeom[@prst='diamond']", namespaces)) == 2
+
+
+def verify(page, path, output, expected_digest, expected_labels, expected_links):
+    output.mkdir()
+    data = path.read_bytes()
+    assert sha256(data).hexdigest() == expected_digest
+    observations, proposal = observe_image(data)
+    labels = {node["id"]: normalize(node["label"]) for node in proposal["nodes"]}
+    actual_shapes = {labels[node["id"]]: node["shape"] for node in proposal["nodes"]}
+    assert len(actual_shapes) == len(proposal["nodes"])
+    assert {label.lower(): shape for label, shape in actual_shapes.items()} == {
+        label.lower(): shape for label, shape in expected_labels.items()
+    }, actual_shapes
+    actual_links = {(labels[edge["source"]], labels[edge["target"]], edge.get("label", ""),
+                     edge["source_anchor"]["side"], edge["target_anchor"]["side"])
+                    for edge in proposal["connections"] if edge["direction"] == "directed"}
+    assert len(proposal["connections"]) == len(expected_links) and actual_links == expected_links, actual_links
+    assert sum("hollow_head" in stroke for stroke in observations["strokes"]) == len(expected_links)
+    assert sum("branch_label" in stroke for stroke in observations["strokes"]) == (4 if expected_links else 0)
+    for variant in ("faithful", "redesign"):
+        native = reconstruct(proposal, variant)
+        if variant == "redesign":
+            geometry = {node["id"]: node["NodeParams"] for node in native["nodes"]}
+            assert all(geometry[edge["source"]]["x"] + geometry[edge["source"]]["width"]
+                       < geometry[edge["target"]]["x"] for edge in native["edges"])
+        verify_artifacts(page, native, output / variant, len(expected_links))
+    (output / "receipt.json").write_text(json.dumps({
+        "reference": observations["reference"], "exact_labels": sum(label in expected_labels for label in labels.values()),
+        "recovered_shapes": actual_shapes, "recovered_connections": sorted(actual_links),
+        "observations": observations, "browser_retained_edit_and_undo": True, "exact_native_reconstruction": True,
+    }, indent=2), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("lamp", type=Path)
+    parser.add_argument("consensus", type=Path)
+    args = parser.parse_args()
+    args.output.mkdir()
+    with sync_playwright() as driver, driver.chromium.launch(channel="chrome", headless=True) as browser:
+        page = browser.new_page(viewport={"width": 1650, "height": 1040})
+        verify(page, args.lamp, args.output.resolve() / "lamp",
+               "0e081a7c01c0be3c35b19751d06e6b5a9f05cc945be1eb1cd67f3c2aefbbd2f1", LAMP_LABELS, LAMP_LINKS)
+        verify(page, args.consensus, args.output.resolve() / "consensus",
+               "06249c1866d322e9e84ca65f10a9f409b3e0b18e9b1c9ec03cd2ca0dc5d108c8", CONSENSUS_LABELS, set())

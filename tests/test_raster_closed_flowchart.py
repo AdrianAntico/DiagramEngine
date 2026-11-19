@@ -1,0 +1,72 @@
+"""Outline and connection evidence for conventional raster flowchart symbols."""
+
+from importlib.util import find_spec
+from io import BytesIO
+from unittest import TestCase, skipUnless
+from unittest.mock import patch
+
+from diagramengine.raster_reconstruction import observe_image
+from diagramengine.reconstruction import reconstruct
+
+
+INK = "#21374a"
+
+
+@skipUnless(find_spec("PIL") and find_spec("numpy"), "Offline raster needs Pillow and NumPy")
+class RasterClosedFlowchart(TestCase):
+    def fixture(self, style="closed", mirror=False):
+        from PIL import Image, ImageDraw
+
+        image = Image.new("RGB", (560, 262), "#f8fafc")
+        pen = ImageDraw.Draw(image)
+        pen.rounded_rectangle((24, 72, 167, 170), radius=18, outline=INK, width=3, fill="#e1eff6")
+        pen.polygon(((311, 121), (413, 52), (514, 121), (413, 190)),
+                    outline=INK, width=3, fill="#fff2be")
+        pen.line((167, 121, 268, 121), fill=INK, width=3)
+        if style == "closed":
+            pen.polygon(((268, 100), (311, 121), (268, 142)), outline=INK, width=3)
+        elif style == "open":
+            pen.line(((268, 100), (311, 121), (274, 139)), fill=INK, width=3)
+            pen.line((268, 100, 268, 142), fill=INK, width=3)
+        elif style == "separated":
+            pen.polygon(((268, 100), (303, 121), (268, 142)), outline=INK, width=3)
+        elif style == "notched":
+            pen.polygon(((268, 100), (311, 114), (311, 128), (268, 142)), outline=INK, width=3)
+        elif style == "crossing":
+            pen.polygon(((268, 100), (311, 121), (268, 142)), outline=INK, width=3)
+            pen.line((220, 42, 220, 210), fill=INK, width=3)
+        if mirror:
+            image = image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        stream = BytesIO()
+        image.save(stream, format="PNG")
+        with patch("diagramengine.raster_reconstruction._read_words", return_value=[]):
+            return observe_image(stream.getvalue())
+
+    def test_closed_shapes_and_hollow_head_in_both_directions(self):
+        for mirror in (False, True):
+            with self.subTest(mirror=mirror):
+                observations, proposal = self.fixture(mirror=mirror)
+                nodes = {node["shape"]: node for node in proposal["nodes"]}
+                self.assertEqual(set(nodes), {"roundrect", "diamond"})
+                self.assertLessEqual(abs(nodes["roundrect"]["radius"] - 18), 3)
+                self.assertEqual(nodes["roundrect"]["fill"], "#e1eff6")
+                self.assertEqual(nodes["diamond"]["fill"], "#fff2be")
+                edge, = proposal["connections"]
+                self.assertEqual(edge["direction"], "directed")
+                self.assertEqual((edge["source"], edge["target"]),
+                                 (nodes["roundrect"]["id"], nodes["diamond"]["id"]))
+                self.assertEqual(edge["target_anchor"], {"side": "right" if mirror else "left", "offset": 0.5})
+                stroke, = (mark for mark in observations["strokes"] if mark.get("hollow_head"))
+                self.assertEqual(stroke["proposal_connection"], edge["id"])
+                self.assertEqual(stroke["hollow_head"]["end"], "start" if mirror else "end")
+                native = reconstruct(proposal)
+                shape = next(node for node in native["nodes"] if node["id"] == nodes["roundrect"]["id"])
+                self.assertEqual(shape["NodeStyleParams"]["radius"], nodes["roundrect"]["radius"])
+
+    def test_open_separated_crossed_and_flat_ended_heads_are_unresolved(self):
+        for style in ("open", "separated", "crossing", "notched"):
+            with self.subTest(style=style):
+                observations, proposal = self.fixture(style)
+                self.assertEqual({node["shape"] for node in proposal["nodes"]}, {"roundrect", "diamond"})
+                self.assertFalse(proposal["connections"])
+                self.assertFalse(any(mark.get("hollow_head") for mark in observations["strokes"]))
