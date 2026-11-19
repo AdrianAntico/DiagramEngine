@@ -179,6 +179,14 @@ def test_nested_group_publication_keeps_original_links_and_world_waypoints():
     assert inputs["nodes"][0]["NodeParams"]["parent"] is None
     assert inputs["edges"][0]["EdgeParams"]["waypoints"] == [[160, 95]]
     assert outputs["nodes"][0]["NodeParams"]["parent"] is None
+    shared = Update(source, nodes=[Node("contract", "Shared contract", NodeParams=NodeParams(parent="outer"))],
+                    edges=[Edge("uses", "extract", "contract", EdgeParams=EdgeParams(direction="directed"))])
+    shared_book = builder()(shared)["pages"]
+    assert shared_book[-1] == shared
+    assert len(shared_book) == 5
+    assert shared_book[0]["nodes"][-1]["metadata"] == {"source_node": "contract"}
+    assert shared_book[-2]["nodes"][0]["NodeParams"]["parent"] is None
+    assert shared_book[0]["edges"][-1]["metadata"]["source_connections"] == ["uses"]
     invalid = Update(source, edges=[Edge("attached-outer", "extract", "outer")])
     with pytest.raises(ValueError, match="no attached links"):
         builder()(invalid)

@@ -113,7 +113,7 @@ def overview_detail(source):
     if grouped and len(roots) == 1:
         outer = roots[0]
         children = [node for node in nodes if node["NodeParams"]["parent"] == outer["id"]]
-        if (2 <= len(children) <= 8 and all(child["NodeParams"]["shape"] == "group" for child in children)
+        if (2 <= len(children) <= 8 and sum(child["NodeParams"]["shape"] == "group" for child in children) >= 2
                 and all(outer["id"] not in (edge["source"], edge["target"]) for edge in edges)):
             wrapper, roots = outer, children
     flat = len(roots) == len(nodes) and all(root["NodeParams"]["shape"] != "group" for root in roots)
@@ -169,7 +169,7 @@ def overview_detail(source):
         display.append(Node(section_id, title,
                             NodeParams=NodeParams(x=x, y=175*row, width=280, height=88, shape="roundrect"),
                             NodeStyleParams=NodeStyleParams(font_size=23),
-                            ports=ports, metadata={"source_group" if grouped else "source_node": section_id}))
+                            ports=ports, metadata={"source_group" if index[section_id]["NodeParams"]["shape"] == "group" else "source_node": section_id}))
 
     links = []
     summarize = connected or wrapper is not None

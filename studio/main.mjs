@@ -206,7 +206,7 @@ async function exportDialog() {
       let overviewDetails = false;
       if (section) {
         const views = {
-          group: ["grouped", "declared group"],
+          group: ["grouped", "declared section"],
           workflow: ["workflow", "independent workflow"],
           section: ["connected", "inferred section"],
         };
@@ -235,7 +235,7 @@ function publicationSection({nodes, edges}) {
     if (roots.length === 1) {
       const [outer] = roots;
       const children = nodes.filter(node=>node.NodeParams.parent===outer.id);
-      if (children.length >= 2 && children.length <= 8 && children.every(node=>node.NodeParams.shape==="group") &&
+      if (children.length >= 2 && children.length <= 8 && children.filter(node=>node.NodeParams.shape==="group").length >= 2 &&
           edges.every(edge=>edge.source!==outer.id && edge.target!==outer.id)) return "group";
     }
     return roots.length >= 2 && roots.length <= 8 ? "group" : null;
