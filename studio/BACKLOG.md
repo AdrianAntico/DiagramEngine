@@ -13,7 +13,7 @@ The [migration record](migration/README.md) preserves the original Unified Studi
 | Normal engineering | Keyboard and accessibility semantics | Keep direct selection, focus, labels and keyboard editing working. Correct serious usability defects as encountered. |
 | Deferred | Specialized screen-reader qualification | Behind core authoring, routing, publication, performance and API quality. Interactive testing is authorized. Prior Narrator/helper integrity findings remain recorded. |
 | Medium | Native PowerPoint | Hidden PowerPoint 16 edit/save/reopen passes for two decks. Native launch/UIA reads pass. Complete manual editing when reliable desktop capture and control are available. |
-| Medium | Reference reconstruction | Improve high-fidelity native diagrams and compare complete engineer-to-editor workflows. |
+| High | Reference reconstruction | Expand admissible recognition of incomplete, crossed, low-contrast, and hand-drawn references. Use matched evidence and inspect the staged native result. |
 
 ## Current qualification state
 
@@ -35,7 +35,9 @@ A reproduced staggered-corridor perimeter detour now improves from 4,550 to 2,01
 
 ## Reference reconstruction showcase
 
-The README now shows an authentic headless browser comparison of the supplied ChatGPT architecture and its native reconstruction. The maintained 1,075-object/38-connection example passes actual label editing, Undo and native-value preservation; Studio handoff/adoption and saved project were checked separately. A native Electron Compare screenshot remains deferred after the hidden capture timeout. Continue background engineering without visible launches or desktop control; do not imply automatic image inference.
+The [competitive qualification](../docs/qualification/AGGRESSIVE-COMPETITIVE-CAPABILITIES.md) records separate editable drafts, manual perspective correction, and native technical proposals. Draft corrections can be inspected before adoption, and the controlled oblique JPEG reopens with its original bytes and reviewed geometry. Prioritize unfamiliar real references, ambiguous strokes and full workflow comparisons next.
+
+The README shows an authentic headless browser comparison of the supplied ChatGPT architecture and its native reconstruction. The maintained 1,075-object/38-connection example passes label editing, Undo and native-value preservation. Studio handoff, adoption and the saved project were checked separately. A dedicated Electron Compare screenshot for that architecture remains deferred after the hidden capture timeout. Continue background engineering without visible launches or desktop control. Attribute automatic inference only to the cases that exercised it.
 
 
 Night mode is visible in the top bar, covers CodeMirror and authoring controls, and persists independently of diagram/project state. Background verification covers clean revisions, fresh-process preference and narrow layouts. Continue core diagram quality; do not launch or control visible apps while the owner is watching television.
