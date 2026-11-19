@@ -121,7 +121,7 @@ export async function reconstructionPreview({provider, reference, proposal, mode
   }
 }
 
-export async function buildProject(value, directory, interpreter, chooseViewport) {
+export async function buildSource(value, directory, interpreter) {
   requireBuildSource(value);
   const work = await mkdtemp(join(tmpdir(), "diagramengine-studio-"));
   const py = value.language === "python";
@@ -140,16 +140,20 @@ export async function buildProject(value, directory, interpreter, chooseViewport
         : (error.stderr || error.message).slice(-5000));
     }
     const bytes = await readBoundedFile(output, 64 * 1024 * 1024, "Build output");
-    const base = parseData(new TextDecoder("utf-8", {fatal: true}).decode(bytes));
-    try {
-      return rebuilt(value, base);
-    } catch (error) {
-      if (!(error instanceof ViewportConflict) || !chooseViewport) throw error;
-      const choice = await chooseViewport();
-      return choice === null ? null : rebuilt(value, base, choice);
-    }
+    return parseData(new TextDecoder("utf-8", {fatal: true}).decode(bytes));
   } finally {
     await rm(work, {recursive: true, force: true});
+  }
+}
+
+export async function buildProject(value, directory, interpreter, chooseViewport) {
+  const base = await buildSource(value, directory, interpreter);
+  try {
+    return rebuilt(value, base);
+  } catch (error) {
+    if (!(error instanceof ViewportConflict) || !chooseViewport) throw error;
+    const choice = await chooseViewport();
+    return choice === null ? null : rebuilt(value, base, choice);
   }
 }
 

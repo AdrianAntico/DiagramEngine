@@ -3,6 +3,7 @@ import {Compartment, EditorState} from "@codemirror/state";
 import {StreamLanguage, defaultHighlightStyle, HighlightStyle, syntaxHighlighting} from "@codemirror/language";
 import {python} from "@codemirror/lang-python";
 import {r} from "@codemirror/legacy-modes/mode/r";
+import {bindSourceReview} from "./source-review.js";
 import {bindWorkspace} from "./workspace-layout.js";
 import {bindCommands} from "./commands.js";
 import {editingContext, proposeEdits, previewExactRequest, verifyPreviewIntent} from "./operator-assist.mjs";
@@ -214,14 +215,15 @@ document.querySelector(".tabs").addEventListener("keydown", event => {
   controls[next].focus();
 });
 let projectActionPending = false;
+const sourceReview = bindSourceReview({nativeJSON, receive, status, diagnostic});
 async function projectAction(name, recentPath) {
-  if (!["new", "newSample", "open", "close", "save", "saveAs", "export", "build", "openRecent", "importDiagram"].includes(name)) return;
+  if (!["new", "newSample", "open", "close", "save", "saveAs", "export", "build", "review-build", "openRecent", "importDiagram"].includes(name)) return;
   if (projectActionPending || document.querySelector("dialog[open]")) return;
   projectActionPending = true;
   byId("workspace-alert").textContent = "";
-  const building = name === "build";
+  const building = name === "build" || name === "review-build";
   const workspace = byId("workspace");
-  const buildButton = byId("build");
+  const buildButton = byId(name);
   if (building) {
     if (workspace.contains(document.activeElement)) buildButton.focus();
     workspace.inert = true;
@@ -232,8 +234,8 @@ async function projectAction(name, recentPath) {
     await flushVisual();
     await flushContext();
     if (building) status("Building diagram. The editor will unlock when the build finishes.");
-    const args = name === "close" ? [token] : name === "openRecent" ? [recentPath] : [];
-    const done = await window.studio[name](...args);
+    const args = building ? [name === "review-build"] : name === "close" ? [token] : name === "openRecent" ? [recentPath] : [];
+    const done = await window.studio[building ? "build" : name](...args);
     if (name === "export" && done) status("Diagram exported.");
     if ((name === "new" || name === "newSample") && done) showDiagram();
     if (name === "importDiagram" && done) {
@@ -241,8 +243,13 @@ async function projectAction(name, recentPath) {
       status("Diagram imported into a new project. Choose Save project to keep it.");
     }
     if (building) {
-      if (done) await receive(done);
-      status(done ? "Build complete. Save to keep the new diagram." : "Build cancelled.");
+      if (done?.review) {
+        sourceReview(done.review);
+        status("Review the source build before applying it.");
+      } else {
+        if (done) await receive(done);
+        status(done ? "Build complete. Save to keep the new diagram." : "Build cancelled.");
+      }
     }
   } catch (error) { diagnostic(error); }
   finally {
@@ -253,7 +260,7 @@ async function projectAction(name, recentPath) {
     projectActionPending = false;
   }
 }
-for (const name of ["new", "newSample", "open", "save", "saveAs", "build", "importDiagram"])
+for (const name of ["new", "newSample", "open", "save", "saveAs", "build", "review-build", "importDiagram"])
   byId(name).onclick = () => projectAction(name);
 byId("export").onclick = () => projectAction("export");
 const shortcuts = byId("shortcuts-dialog");

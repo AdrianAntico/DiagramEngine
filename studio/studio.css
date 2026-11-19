@@ -76,6 +76,39 @@ body:not(:has(#workspace:is([data-mode=code],[data-mode=split]))) #build { displ
 #shortcuts-dialog dl { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; }
 #shortcuts-dialog dd { margin:0; color:var(--muted); }
 #shortcuts-dialog kbd { padding:1px 4px; border:1px solid var(--border); border-radius:4px; background:var(--chrome); }
+#source-review {
+  width:min(1220px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); padding:0;
+  color:var(--ink); background:var(--panel); border:1px solid var(--border); border-radius:12px;
+}
+#source-review[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; }
+#source-review::backdrop { background:#132639a6; }
+#source-review > header { border-bottom:1px solid var(--border); padding:14px 18px; background:var(--chrome); }
+#source-review :is(h2,h3,h4) { margin:0; }
+#source-review h2 { display:inline-block; font-size:1.15rem; }
+#source-review h3 { font-size:.93rem; }
+#source-review h4 { font-size:.82rem; }
+.source-review-body { min-height:0; overflow:auto; padding:0 18px 12px; }
+.source-review-body p { color:var(--muted); }
+#source-review-conflict { border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:12px; background:var(--chrome); }
+.source-review-values,#source-review-views:not([hidden]) { display:grid; gap:10px; }
+.source-review-values { grid-template-columns:repeat(3,minmax(0,1fr)); margin:10px 0; }
+.source-review-values > div { padding:8px; background:var(--panel); border:1px solid var(--border); border-radius:6px; min-width:0; }
+.source-review-values pre { margin:6px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; max-height:7em; overflow:auto; }
+#source-review-views:not([hidden]) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+#source-review-views h3 { margin:0 0 6px; }
+#source-review-views .de-app { height:300px !important; }
+#source-review-views .de-app > .de-header { display:none; }
+.source-review-choices { display:flex; flex-wrap:wrap; gap:8px; }
+#source-review > footer { justify-content:flex-end; position:static; font-size:inherit; }
+#source-review-error:not(:empty) { border-top:1px solid var(--border); padding:8px 18px; font-size:.9rem; }
+#source-review-list { margin:12px 0 0; padding:0; }
+#source-review-changes { max-height:210px; overflow:auto; padding-inline-start:25px; }
+#source-review-changes li { padding:5px 0; overflow-wrap:anywhere; }
+#source-review-changes li > span { margin-inline:8px; color:var(--muted); white-space:pre-wrap; }
+@media (max-width:650px) {
+  #source-review-views:not([hidden]),.source-review-values { grid-template-columns:minmax(0,1fr); }
+  #source-review-views .de-app { height:240px !important; }
+}
 main:not([data-mode=reference]) #reference-pane,
 main[data-mode=reference] #code-pane { display:none; }
 #code-pane,#reference-pane { background:var(--panel); border-right:1px solid var(--border); }

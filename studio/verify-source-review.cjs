@@ -1,0 +1,150 @@
+const assert = require("node:assert/strict");
+const {join, resolve} = require("node:path");
+const {mkdtemp, writeFile} = require("node:fs/promises");
+const {pathToFileURL} = require("node:url");
+const {_electron} = require(process.env.DIAGRAMENGINE_PLAYWRIGHT || "playwright");
+
+const [executable, evidence, language = "python"] = process.argv.slice(2);
+if (!evidence || !["python", "r"].includes(language))
+  throw Error("Use node studio/verify-source-review.cjs ELECTRON EVIDENCE_DIRECTORY [python|r]");
+
+(async () => {
+  const {project, updateVisual, effective, load, save, stringifyData} =
+    await import(pathToFileURL(resolve(__dirname, "dist/project.mjs")).href);
+  const folder = await mkdtemp(join(resolve(evidence), "source-review-"));
+  const native = join(folder, "original.diagram.json");
+  const path = join(folder, "release-review.destudio");
+  const initial = project("Production release review", "approval");
+  const {base} = initial;
+  const target = base.nodes[0], other = base.nodes[1];
+  for (const edge of base.edges) {
+    for (const end of ["source", "target"]) {
+      if (edge[end] === target.id) edge[end] = 1;
+      else if (edge[end] === other.id) edge[end] = "1";
+    }
+  }
+  Object.assign(target, {id: 1, label: "Request release", metadata: {within: -0, precision: 1.0000000000000002}});
+  Object.assign(other, {id: "1", label: "Verify checksum"});
+  await writeFile(native, stringifyData(base));
+  initial.language = language;
+  initial.source = (language === "r" ? [
+    "library(DiagramEngine)",
+    'diagram <- Open("original.diagram.json")',
+    'diagram <- Update(diagram, 1, label="Promote pinned tag")',
+    'diagram <- Update(diagram, "1", label="Verify signed checksum")',
+  ] : [
+    "from diagramengine import Open, Update",
+    'diagram = Open("original.diagram.json")',
+    'diagram = Update(diagram, 1, label="Promote pinned tag")',
+    'diagram = Update(diagram, "1", label="Verify signed checksum")',
+  ]).join("\n");
+  const reviewed = structuredClone(base);
+  reviewed.nodes[0].label = "Review release evidence";
+  reviewed.nodes[1].NodeStyleParams.fill = "#D8F0F0";
+  await save(path, updateVisual(initial, reviewed));
+
+  const app = await _electron.launch({executablePath: resolve(executable),
+    args: [resolve(__dirname), "--studio-background", "--studio-project=" + path,
+      "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"],
+    cwd: folder, timeout: 15000,
+    env: {...process.env, DIAGRAMENGINE_STUDIO_PROFILE: join(folder, "profile")}});
+  const ceiling = setTimeout(() => app.process().kill(), 45000);
+  ceiling.unref();
+  try {
+    const page = await app.firstWindow(), errors = [];
+    page.setDefaultTimeout(7500);
+    page.on("pageerror", error => errors.push(error.message));
+    await app.evaluate(({BrowserWindow, dialog}, path) => {
+      const window = BrowserWindow.getAllWindows()[0];
+      window.setContentSize(1440, 920);
+      window.webContents.setBackgroundThrottling(false);
+      dialog.showMessageBox = async () => ({response: 1});
+      dialog.showOpenDialog = async () => ({canceled: false, filePaths: [path]});
+    }, path);
+    const capture = async name => {
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const png = await app.evaluate(async ({BrowserWindow}) => {
+        const window = BrowserWindow.getAllWindows()[0];
+        if (window.isVisible()) throw Error("Verification window is visible");
+        const image = await window.webContents.capturePage(undefined,{stayHidden:true});
+        return image.isEmpty() ? null : image.toPNG().toString("base64");
+      });
+      assert.ok(png, "Electron returned an empty capture");
+      await writeFile(join(folder, name), Buffer.from(png, "base64"));
+    };
+    const button = name => page.getByRole("button", {name, exact: true});
+    const review = page.getByRole("dialog", {name: "Review source build"});
+    await page.waitForFunction(() => document.querySelector("#diagram").diagramEngine?.flow);
+    const read = () => page.$eval("#diagram", root => root.diagramEngine.Save());
+    await page.$eval("#diagram", root => { window.activeFlow = root.diagramEngine.flow; });
+    const baseline = await read();
+    assert.deepEqual(baseline, reviewed);
+    await button("Code").press("Enter");
+    await button("Build diagram").press("Enter");
+    await review.waitFor();
+    await review.getByText("Node 1 / label", {exact: false}).waitFor();
+    await review.getByText('"Request release"', {exact: true}).waitFor();
+    await review.getByText('"Review release evidence"', {exact: true}).waitFor();
+    await review.getByText('"Promote pinned tag"', {exact: true}).waitFor();
+    assert.ok(await review.getByRole("button", {name: "Apply build as one edit"}).isDisabled());
+    assert.deepEqual(await read(), baseline);
+    await page.waitForFunction(() => [...document.querySelectorAll("#source-review-views .react-flow")].length === 2);
+    await capture("conflict.png");
+    await review.getByRole("button", {name: "Keep this canvas change"}).press("Enter");
+    await review.getByRole("button", {name: "Locate Node \"1\" / label", exact: true}).press("Enter");
+    assert.deepEqual(await page.$eval("#source-review-next", root => root.diagramEngine.Inspect().selection.nodes), ["1"]);
+    assert.deepEqual(await read(), baseline);
+    await capture("proposal.png");
+    await review.getByRole("button", {name: "Apply build as one edit"}).press("Enter");
+    await review.waitFor({state:"hidden"});
+    await page.waitForFunction(() => document.querySelector("#status").textContent.startsWith("Build applied"));
+    const applied = await read();
+    assert.deepEqual(applied, {...baseline, nodes:baseline.nodes.map(node => node.id === "1"
+      ? {...node, label:"Verify signed checksum"} : node)});
+    assert.ok(Object.is(applied.nodes[0].metadata.within, -0));
+    assert.strictEqual(applied.nodes[0].metadata.precision, 1.0000000000000002);
+    assert.ok(await page.$eval("#diagram", root => root.diagramEngine.flow === window.activeFlow));
+
+    await button("Undo project edit").press("Enter");
+    await page.waitForFunction(() => document.querySelector("#status").textContent === "Project edit undone.");
+    assert.deepEqual(await read(), baseline);
+    await button("Redo project edit").press("Enter");
+    await page.waitForFunction(() => document.querySelector("#status").textContent === "Project edit redone.");
+    assert.deepEqual(await read(), applied);
+    await button("Save project").press("Enter");
+    await page.getByText("Saved", {exact:true}).waitFor();
+    const persisted = await load(path);
+    assert.deepEqual(effective(persisted.value), applied);
+    assert.equal(persisted.value.source, initial.source);
+    await button("Open project").press("Enter");
+    await page.waitForFunction(() => document.querySelector("#status").textContent === "Ready");
+    assert.deepEqual(await read(), applied);
+
+    await button("Review build").press("Enter");
+    await review.waitFor();
+    await page.keyboard.press("Escape");
+    await review.waitFor({state:"hidden"});
+    assert.deepEqual(await read(), applied);
+    await button("Review build").press("Enter");
+    await review.waitFor();
+    await page.evaluate(async () => {
+      const state = await window.studio.state();
+      const project = JSON.parse(state.project);
+      await window.studio.source(project.language, project.source + "\n# Concurrent edit", state.token);
+    });
+    await review.getByRole("button", {name: "Apply build as one edit"}).press("Enter");
+    await review.getByRole("alert").getByText("Project changed during the build", {exact:false}).waitFor();
+    assert.deepEqual(await read(), applied);
+    await review.getByRole("button", {name: "Cancel review"}).press("Enter");
+    assert.deepEqual(errors, []);
+    assert.ok(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows().every(w => !w.isVisible())));
+    const receipt = {typed: [1, "1"], exactNativeValues: true, buildLanguage: language,
+      compatibleEditsRetained: true, undoRedoSaveOpen: true, staleReviewRefused: true, hiddenWindow: true};
+    await writeFile(join(folder, "receipt.json"), JSON.stringify(receipt, null, 2) + "\n");
+    console.log(JSON.stringify({folder, ...receipt}));
+  } finally {
+    clearTimeout(ceiling);
+    await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows().forEach(window => window.destroy())).catch(() => {});
+    await app.close().catch(() => {});
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

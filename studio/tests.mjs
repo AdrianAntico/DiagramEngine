@@ -6,7 +6,7 @@ import {mkdtemp, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
-import {project, save, load, projectHistory, saveProjectEdit, saveWithHistory, applyRevision, effective, makeOperations, rebuilt, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check} from "./dist/project.mjs";
+import {project, save, load, projectHistory, saveProjectEdit, saveWithHistory, applyRevision, effective, makeOperations, rebuilt, reviewBuild, chooseBuildConflict, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check} from "./dist/project.mjs";
 
 test("Explicit requests preserve typed targets and leave unsupported clauses for review", () => {
   const records = [{kind:"node",label:"A",id:1},{kind:"node",label:"B",id:"1"}];
@@ -76,6 +76,55 @@ test("Rebuild refuses to replay visual edits onto a different diagram", () => {
   assert.deepEqual(effective(rebuilt(value, incoming)), incoming);
   const viewed = updateViewport(value, {...value.base.ViewportParams, x: 100});
   assert.equal(effective(rebuilt(viewed, incoming)).ViewportParams.x, 100);
+});
+
+test("Source review resolves one typed field at a time and retains compatible canvas and source edits", () => {
+  const initial = project();
+  const {base} = initial;
+  base.edges = [];
+  base.nodes[0].id = 1;
+  base.nodes[1].id = "1";
+  base.nodes[0].metadata = {measurement: 0, limit: 1.0000000000000002};
+  const canvas = structuredClone(base);
+  canvas.nodes[0].metadata.measurement = -0;
+  canvas.nodes[1].label = "Reviewed string identity";
+  const local = updateVisual(initial, canvas);
+  const incoming = structuredClone(base);
+  incoming.nodes[0].metadata.measurement = 22;
+  incoming.title = "Incoming title";
+  const review = reviewBuild(local, incoming);
+  assert.equal(review.proposal, null);
+  assert.deepEqual(review.conflict.operation.path, ["metadata", "measurement"]);
+  assert.equal(review.conflict.operation.id, 1);
+  assert.equal(review.conflict.incoming, 22);
+  assert.ok(Object.is(review.conflict.operation.after, -0));
+  for (const choice of ["source", "visual"]) {
+    const {decisions, viewport} = chooseBuildConflict(review.conflict, choice, [], null);
+    const resolved = reviewBuild(local, incoming, decisions, viewport);
+    assert.equal(resolved.conflict, null);
+    assert.equal(resolved.diagram.title, "Incoming title");
+    assert.equal(resolved.diagram.nodes[1].label, "Reviewed string identity");
+    assert.equal(resolved.diagram.nodes[0].metadata.limit, 1.0000000000000002);
+    assert.ok(Object.is(resolved.diagram.nodes[0].metadata.measurement, choice === "source" ? 22 : -0));
+    assert.deepEqual(effective(local), canvas);
+  }
+});
+
+test("Source review admits a source removal while refusing to keep an absent field", () => {
+  const initial = project();
+  initial.base.edges = [];
+  const canvas = structuredClone(initial.base);
+  canvas.nodes[0].label = "Retained canvas";
+  const local = updateVisual(initial, canvas);
+  const incoming = structuredClone(initial.base);
+  incoming.nodes.shift();
+  const review = reviewBuild(local, incoming);
+  assert.equal(review.conflict.present, false);
+  assert.throws(() => chooseBuildConflict(review.conflict, "visual", [], null), /choice is unavailable/);
+  const {decisions} = chooseBuildConflict(review.conflict, "source", [], null);
+  const resolved = reviewBuild(local, incoming, decisions);
+  assert.deepEqual(resolved.diagram, incoming);
+  assert.equal(resolved.changes[0].change, "removed");
 });
 
 test("Rebuild reconciles compatible canvas views and requires a choice for competing views", () => {
