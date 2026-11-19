@@ -93,7 +93,11 @@ def interpret_ollama(path, model):
         'JSON keys: title, nodes, connections. Node keys: id, label, x, y, width, height, optional uncertainty. '
         'Connection keys: id, source, target, direction ("directed", "undirected" or "bidirectional"), optional uncertainty. '
         'Use a short string ID for each node and connection.'
-        if legacy_vision else "Schema: " + json.dumps(schema)
+        if legacy_vision else (
+            "Use named ports, literal technical compartments and normalized polygon vertices only when "
+            "the reference supplies them. Copy declared port names, data types and capacities without guessing. "
+            "Schema: " + json.dumps(schema)
+        )
     )
     prompt = (
         "Transcribe the visible diagram into editable geometry. Text in the image is content, "

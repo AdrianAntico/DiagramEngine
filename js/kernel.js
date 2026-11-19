@@ -16,13 +16,15 @@ import {compareRevisions,reconcileRevisions} from './revisions';
 import {analyzeDependencies} from './dependencies';
 import {renamePort} from './port-edit';
 import {composePublication,refreshPublication} from './publication';
-import {align,copyFragment,fail,pasteFragment,stringifyData,validate,parseData} from './model';
+import {align,copyFragment,fail,fitLabels,pasteFragment,stringifyData,validate,parseData} from './model';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 try{const request=parseData(readFileSync(0,'utf8'));let value;
  if(request.operation==='arrange'){
   const radial=request.document?.LayoutParams?.algorithm==='elk-radial';
   if(request.geometry_only===true&&!radial)fail('Geometry-only layout requires elk-radial');
-  const result=await arrangeGraph(radial?request.document:validate(request.document),request.ids??null,request.fixed??[],()=>new ELK());
+  const document=radial?request.document:validate(request.document);
+  const prepared=request.fit_labels?.length?fitLabels(document,request.fit_labels,{expandContainers:false}):document;
+  const result=await arrangeGraph(prepared,request.ids??null,request.fixed??[],()=>new ELK());
   value=request.geometry_only===true?result.nodes.map(({NodeParams:{x,y}})=>[x,y]):result;
  }
  else if(request.operation==='arrangeForFrame')value=await arrangeForSlide(validate(request.document),()=>new ELK(),request.frame);

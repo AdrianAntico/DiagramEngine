@@ -1,5 +1,6 @@
 """Structured proposal qualification against the installed DiagramEngine package."""
 from copy import deepcopy
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -33,6 +34,11 @@ def reference_proposal():
              "uncertainty": "End of line partly hidden but seems to touch Dashboard"},
         ],
     }
+
+
+def technical_proposal():
+    path = Path(__file__).parent / "fixtures" / "structured-technical-proposal.json"
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 class ReconstructionTests(unittest.TestCase):
@@ -132,6 +138,100 @@ class ReconstructionTests(unittest.TestCase):
                     reconstruct(proposal)
         with self.assertRaisesRegex(ValueError, "faithful or redesign"):
             reconstruct(original, "anything")
+
+    def test_technical_content_named_ports_and_explicit_polygon(self):
+        proposal = technical_proposal()
+        for mode in ("faithful", "redesign"):
+            with self.subTest(mode=mode):
+                result = reconstruct(proposal, mode)
+                group, verifier, registry, review = result["nodes"]
+                self.assertEqual([verifier["id"], registry["id"]], [1, "1"])
+                self.assertEqual(verifier["NodeContentParams"]["details"], proposal["nodes"][1]["content"]["details"])
+                self.assertEqual(registry["NodeContentParams"]["kind"], "erd-entity")
+                self.assertEqual(review["NodeParams"]["vertices"], proposal["nodes"][3]["vertices"])
+                named = {port["id"]: port for port in verifier["ports"]}
+                self.assertEqual(named["signed"]["value_type"], "attestation-v1")
+                self.assertEqual(named["signed"]["side"], "right")
+                self.assertEqual(named["signed"]["max_connections"], 1)
+                self.assertEqual(named["reference-port-1"]["max_connections"], 0)
+                self.assertEqual(named["reference-port-1"]["offset"], 0.125)
+                commit, follow = result["edges"]
+                self.assertEqual([commit["EdgeParams"]["source_port"], commit["EdgeParams"]["target_port"]],
+                                 ["signed", "evidence"])
+                self.assertNotEqual(follow["EdgeParams"]["source_port"], "reference-port-1")
+                scope = {}
+                exec(Code(result), scope)
+                self.assertEqual(scope["diagram"], result)
+
+    def test_technical_visual_proposal_refuses_mismatched_constraints(self):
+        for problem, match in [
+            ("two attachments", "named port or a positional anchor"),
+            ("unknown port", "declared port on this endpoint"),
+            ("collision at declared port", "identify it by name"),
+            ("invalid name", "unsupported text"),
+            ("oversized name", "unsupported text"),
+            ("capacity", "Port capacity exceeded"),
+            ("type", "Declared port value types must match"),
+            ("wrong direction", "incompatible endpoint port"),
+            ("polygon", "normalized vertices"),
+            ("group body", "regular diagram node"),
+        ]:
+            with self.subTest(problem=problem):
+                proposal = technical_proposal()
+                source_port = proposal["nodes"][1]["ports"][0]
+                edge = proposal["connections"][0]
+                if problem == "two attachments":
+                    edge["source_anchor"] = {"side": "right", "offset": 0.6}
+                elif problem == "unknown port":
+                    edge["source_port"] = "absent"
+                elif problem == "collision at declared port":
+                    del edge["source_port"]
+                    edge["source_anchor"] = {"side": "right", "offset": 0.375}
+                elif problem in ("invalid name", "oversized name"):
+                    source_port["id"] = "release.out" if problem == "invalid name" else "x" * 65
+                    edge["source_port"] = source_port["id"]
+                elif problem == "capacity":
+                    source_port["max_connections"] = 0
+                elif problem == "type":
+                    source_port["value_type"] = "different-v1"
+                elif problem == "wrong direction":
+                    source_port["direction"] = "input"
+                elif problem == "polygon":
+                    del proposal["nodes"][3]["vertices"]
+                elif problem == "group body":
+                    proposal["nodes"][0]["content"] = {"kind": "service", "details": "Invalid compartment"}
+                with self.assertRaisesRegex(ValueError, match):
+                    reconstruct(proposal)
+
+    def test_redesign_fits_compact_technical_content_before_layout(self):
+        proposal = technical_proposal()
+        proposal["nodes"][1].update(width=100, height=30, label="Verify")
+        faithful = reconstruct(proposal)
+        redesign = reconstruct(proposal, "redesign")
+        observed, reflowed = faithful["nodes"][1], redesign["nodes"][1]
+        self.assertEqual(observed["NodeParams"]["height"], 30)
+        self.assertGreater(reflowed["NodeParams"]["height"], 90)
+        self.assertEqual(reflowed["NodeContentParams"], observed["NodeContentParams"])
+        self.assertEqual(redesign["edges"][0]["EdgeParams"]["source_port"], "signed")
+
+    def test_redesign_keeps_inferred_anchors_distinct_from_declared_ports(self):
+        proposal = technical_proposal()
+        proposal["connections"][1]["source_anchor"]["offset"] = 0.375
+        redesign = reconstruct(proposal, "redesign")
+        ports = {port["id"]: port for port in redesign["nodes"][1]["ports"]}
+        inferred = ports[redesign["edges"][1]["EdgeParams"]["source_port"]]
+        self.assertEqual((inferred["side"], inferred["offset"]), ("bottom", 0.375))
+        self.assertEqual(ports["signed"]["max_connections"], 1)
+
+    def test_redesign_can_name_an_inferred_port_after_repeated_collisions(self):
+        proposal = technical_proposal()
+        base = "reflow-right-reference-port-2"
+        proposal["nodes"][1]["ports"].extend(
+            {"id": identity, "side": "top", "offset": 0.1}
+            for identity in [base, *(f"{base}-{index}" for index in range(2, 9))]
+        )
+        redesign = reconstruct(proposal, "redesign")
+        self.assertEqual(redesign["edges"][1]["EdgeParams"]["source_port"], f"{base}-9")
 
     def test_provider_schema_is_detached(self):
         schema = proposal_schema()
