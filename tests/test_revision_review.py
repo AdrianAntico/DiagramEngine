@@ -1,0 +1,95 @@
+import math
+import tempfile
+import unittest
+from pathlib import Path
+
+from diagramengine import Compare, Diagram, Edge, Node, NodeParams, Open, Reconcile, Save, Update
+
+
+class RevisionReview(unittest.TestCase):
+    def setUp(self):
+        self.base = Diagram(id="revision-review", nodes=[
+            Node(1, "Numeric", NodeParams(x=0, y=0), metadata={"value": 0.0}),
+            Node("1", "String", NodeParams(x=220, y=0)),
+            Node("archive", "Archive", NodeParams(x=440, y=0)),
+        ])
+
+    def test_reports_by_typed_identity_and_paths(self):
+        reviewed = Update(self.base, 1, metadata={"value": -0.0})
+        reviewed = Update(reviewed, "1", label="Reviewed")
+        reviewed = Update(reviewed, title="Release review", remove_nodes=["archive"],
+                          nodes=[Node("new", "New")], edges=[Edge(1, 1, "1")])
+        reviewed["nodes"].reverse()
+        changes = Compare(self.base, reviewed)
+        self.assertEqual([c["change"] for c in changes],
+                         ["updated", "updated", "updated", "removed", "added", "reordered", "added"])
+        self.assertEqual(changes[1]["id"], 1)
+        self.assertEqual(changes[1]["path"], ["metadata", "value"])
+        self.assertEqual(math.copysign(1.0, changes[1]["after"]), -1)
+        self.assertEqual(changes[2]["id"], "1")
+        self.assertEqual(changes[5]["after"], ["new", "1", 1])
+
+    def test_reconcile_and_reopen_without_modifying_inputs(self):
+        reviewed = Update(self.base, 1, NodeParams=NodeParams(x=109, y=3),
+                          metadata={"value": -0.0, "next": math.nextafter(1.0, 2.0)})
+        incoming = Update(self.base, "1", label="Incoming annotation")
+        incoming = Update(incoming, edges=[Edge("link", 1, "1")])
+        base_snapshot = Open(self.base)
+        result = Reconcile(self.base, reviewed, incoming)
+        self.assertEqual(result["status"], "ready")
+        self.assertIsNone(result["conflict"])
+        self.assertEqual(result["document"]["edges"], incoming["edges"])
+        self.assertEqual(result["document"]["nodes"][1], incoming["nodes"][1])
+        with tempfile.TemporaryDirectory() as folder:
+            saved = Path(folder) / "ready.diagram.json"
+            Save(result["document"], saved)
+            reopened = Open(saved)
+            self.assertEqual(Compare(reopened, result["document"]), [])
+            self.assertEqual(reopened["nodes"][0]["metadata"]["next"].hex(), "0x1.0000000000001p+0")
+            self.assertEqual(math.copysign(1.0, reopened["nodes"][0]["metadata"]["value"]), -1)
+        self.assertEqual(self.base, base_snapshot)
+        adopted = Reconcile(self.base, reviewed, result["document"])
+        self.assertEqual(adopted["changes"], [])
+
+    def test_reports_overlap_and_invalid_graph_without_partial_result(self):
+        reviewed = Update(self.base, 1, label="Reviewed")
+        changed = Update(self.base, 1, label="Incoming")
+        removed = Update(self.base, remove_nodes=[1])
+        for incoming, present, current in [(changed, True, "Incoming"), (removed, False, None)]:
+            with self.subTest(present=present):
+                result = Reconcile(self.base, reviewed, incoming)
+                self.assertIsNone(result["document"])
+                self.assertEqual(result["changes"], [])
+                conflict = result["conflict"]
+                self.assertEqual(conflict["reason"], "overlapping_edit")
+                self.assertEqual(conflict["operation"]["id"], 1)
+                self.assertEqual(conflict["operation"]["path"], ["label"])
+                self.assertEqual(conflict["incoming_present"], present)
+                self.assertEqual(conflict["incoming"], current)
+        connected = Update(self.base, edges=[Edge("new-edge", 1, "1")])
+        result = Reconcile(self.base, connected, removed)
+        self.assertEqual(result["conflict"]["reason"], "invalid_combination")
+        self.assertIn("Dangling edge endpoint", result["conflict"]["message"])
+        self.assertIsNone(result["document"])
+
+    def test_order_conflict_and_root_identity(self):
+        reviewed = Open(self.base)
+        reviewed["nodes"].reverse()
+        incoming = Update(self.base, nodes=[Node("new", "New")])
+        result = Reconcile(self.base, reviewed, incoming)
+        self.assertEqual(result["conflict"]["operation"]["kind"], "order")
+        self.assertEqual(result["conflict"]["incoming"], [1, "1", "archive", "new"])
+        with self.assertRaisesRegex(ValueError, "Document identity"):
+            Reconcile(self.base, reviewed, Diagram(id="another-source"))
+
+    def test_reserved_metadata_name_is_data(self):
+        base = Update(self.base, 1, metadata={"constructor": 1})
+        reviewed = Update(base, 1, metadata={"constructor": 2})
+        change, = Compare(base, reviewed)
+        self.assertEqual(change["path"], ["metadata"])
+        result = Reconcile(base, reviewed, base)
+        self.assertEqual(result["document"]["nodes"][0]["metadata"], {"constructor": 2})
+
+
+if __name__ == "__main__":
+    unittest.main()

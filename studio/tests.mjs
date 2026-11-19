@@ -65,6 +65,19 @@ test("Visual changes replay on a fresh source build without replacing source", (
   assert.throws(() => rebuilt(withVisual, newBase), /conflicts with source/);
 });
 
+test("Rebuild refuses to replay visual edits onto a different diagram", () => {
+  const value = project();
+  const reviewed = structuredClone(value.base);
+  reviewed.nodes[0].label = "Reviewed local label";
+  const local = updateVisual(value, reviewed);
+  const incoming = {...value.base, id: "different-diagram"};
+  assert.throws(() => rebuilt(local, incoming), /Replay requires the same diagram ID/);
+  assert.deepEqual(effective(local), reviewed);
+  assert.deepEqual(effective(rebuilt(value, incoming)), incoming);
+  const viewed = updateViewport(value, {...value.base.ViewportParams, x: 100});
+  assert.equal(effective(rebuilt(viewed, incoming)).ViewportParams.x, 100);
+});
+
 test("Rebuild reconciles compatible canvas views and requires a choice for competing views", () => {
   const value = project();
   const edited = structuredClone(value.base);

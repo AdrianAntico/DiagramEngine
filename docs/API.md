@@ -262,6 +262,22 @@ The native document uses JSON value types across R, Python, and the browser.
 
 Generated R code may represent an integral JSON number using a double because unadorned R numeric literals are doubles. For bit-level comparisons of numeric quantities, compare their binary64 values after conversion to double. For editable PowerPoint, the native companion is the authoritative diagram. Office slide coordinates and drawing units have their own precision and can change during manual edits.
 
+## Compare
+
+```python
+Compare(before, after, *, node: 'str' = 'node', timeout: 'float' = 60)
+```
+
+Report additions, removals, native field changes and record order by typed identity. See [native change review](REVISION-REVIEW.md).
+
+## Reconcile
+
+```python
+Reconcile(base, reviewed, incoming, *, node: 'str' = 'node', timeout: 'float' = 60)
+```
+
+Review a three-way proposal against a shared saved base. Compatible changes return a validated detached diagram and incompatible changes return the first conflict. See [native change review](REVISION-REVIEW.md).
+
 ## Save
 
 ```python

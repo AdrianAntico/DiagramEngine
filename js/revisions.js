@@ -1,0 +1,142 @@
+import {equalNative, key, validate} from "./model.js";
+
+const fields = ["title", "ThemeParams", "LayoutParams", "EditorParams", "InteractionParams", "ViewportParams", "metadata"];
+export const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
+export const own = (value, field) => Object.hasOwn(value, field);
+export const ensure = (ok, message) => { if (!ok) throw Error(message); };
+export const equal = (a, b) => {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(k => own(b, k) && equal(a[k], b[k]));
+};
+const safeField = field => !["__proto__", "prototype", "constructor"].includes(field);
+export const change = (before, after, path = []) => {
+  if (equalNative(before, after) || equal(before, after)) return [];
+  if (object(before) && object(after) && Object.keys(before).length === Object.keys(after).length &&
+      Object.keys(before).every(k => safeField(k) && own(after, k))) {
+    return Object.keys(before).flatMap(field => change(before[field], after[field], [...path, field]));
+  }
+  return [{path, before, after}];
+};
+
+export function makeOperations(before, after) {
+  before = validate(before);
+  after = validate(after);
+  ensure(key(before.id) === key(after.id), "Document identity cannot change in visual overrides");
+  const ops = fields.flatMap(field => change(before[field], after[field], [field])
+    .map(patch => ({kind: "document", ...patch})));
+  for (const kind of ["nodes", "edges"]) {
+    const old = new Map(before[kind].map(record => [key(record.id), record]));
+    const next = new Map(after[kind].map(record => [key(record.id), record]));
+    for (const [id, record] of old) {
+      if (!next.has(id)) ops.push({kind, id: record.id, path: [], before: record, after: null});
+      else ops.push(...change(record, next.get(id)).map(patch => ({kind, id: record.id, ...patch})));
+    }
+    for (const [id, record] of next) {
+      if (!old.has(id)) ops.push({kind, id: record.id, path: [], before: null, after: record});
+    }
+    const predicted = [...old.keys()].filter(id => next.has(id)).concat([...next.keys()].filter(id => !old.has(id)));
+    if (!equal(predicted, [...next.keys()])) {
+      ops.push({kind: "order", field: kind, before: before[kind].map(x => x.id), after: after[kind].map(x => x.id)});
+    }
+  }
+  return ops;
+}
+
+class RevisionConflict extends Error {
+  constructor(message, operation, current, present = true) {
+    super(message);
+    this.operation = operation;
+    this.current = current;
+    this.present = present;
+  }
+}
+
+export function applyOperations(base, operations, rebuilding = false) {
+  const result = structuredClone(validate(base));
+  if (!operations.length) return result;
+  const originalOrder = {nodes: result.nodes.map(x => x.id), edges: result.edges.map(x => x.id)};
+  const records = Object.fromEntries(["nodes", "edges"].map(kind =>
+    [kind, new Map(result[kind].map(record => [key(record.id), record]))]));
+  for (const op of operations) {
+    ensure(object(op) && ["document", "nodes", "edges", "order"].includes(op.kind), "Unknown visual operation");
+    if (op.kind === "order") {
+      ensure(["nodes", "edges"].includes(op.field) && Array.isArray(op.after), "Invalid visual order");
+      const current = [...records[op.field].values()].map(item => item.id);
+      if (rebuilding && equal(current, op.after)) continue;
+      if (!equal(originalOrder[op.field], op.before))
+        throw new RevisionConflict("Visual order conflicts with source", op, originalOrder[op.field]);
+      ensure(op.after.length === records[op.field].size, "Invalid visual order");
+      const ids = op.after.map(key);
+      ensure(new Set(ids).size === ids.length && ids.every(id => records[op.field].has(id)), "Invalid visual order");
+      records[op.field] = new Map(ids.map(id => [id, records[op.field].get(id)]));
+      continue;
+    }
+    const label = op.kind === "document" ? "diagram" : String(op.id);
+    ensure(Array.isArray(op.path) && op.path.every(k =>
+      typeof k === "string" && safeField(k)), "Invalid visual operation path");
+    const map = records[op.kind];
+    const id = map ? key(op.id) : null;
+    if (map && op.path.length === 0) {
+      const current = map.get(id) ?? null;
+      if (rebuilding && equal(current, op.after)) continue;
+      if (!equal(current, op.before))
+        throw new RevisionConflict("Visual override conflicts with source at " + label, op, current, map.has(id));
+      if (op.after === null) map.delete(id);
+      else {
+        ensure(key(op.after.id) === id, "Visual operation cannot change a record identity");
+        map.set(id, structuredClone(op.after));
+      }
+      continue;
+    }
+    ensure(op.path.length && (map ? op.path[0] !== "id" : fields.includes(op.path[0])), "Invalid visual field");
+    let target = map ? map.get(id) : result;
+    for (const part of op.path.slice(0, -1)) {
+      if (!object(target) || !own(target, part))
+        throw new RevisionConflict("Missing visual override target " + label, op, null, false);
+      target = target[part];
+    }
+    const field = op.path.at(-1);
+    if (!object(target) || !own(target, field))
+      throw new RevisionConflict("Missing visual override field " + label, op, null, false);
+    if (rebuilding && equal(target[field], op.after)) continue;
+    if (!equal(target[field], op.before))
+      throw new RevisionConflict("Visual override conflicts with source at " + label + "." + op.path.join("."), op, target[field]);
+    target[field] = structuredClone(op.after);
+  }
+  for (const kind of ["nodes", "edges"]) result[kind] = [...records[kind].values()];
+  return validate(result);
+}
+
+export function compareRevisions(before, after) {
+  return makeOperations(before, after).map(operation => ({
+    ...operation,
+    change: operation.kind === "order" ? "reordered" :
+      operation.path.length ? "updated" : operation.before === null ? "added" : "removed",
+  }));
+}
+
+export function reconcileRevisions(base, reviewed, incoming) {
+  base = validate(base);
+  incoming = validate(incoming);
+  ensure(key(base.id) === key(incoming.id), "Document identity cannot change in reconciliation");
+  const operations = makeOperations(base, reviewed);
+  try {
+    const document = applyOperations(incoming, operations, true);
+    return {status: "ready", document, changes: compareRevisions(incoming, document), conflict: null};
+  } catch (error) {
+    let conflict;
+    if (error instanceof RevisionConflict) {
+      conflict = {
+        reason: "overlapping_edit", message: error.message, operation: error.operation,
+        incoming: error.current, incoming_present: error.present,
+      };
+    } else if (error.message.startsWith("DIAGRAMENGINE: ")) {
+      conflict = {reason: "invalid_combination", message: error.message};
+    } else {
+      throw error;
+    }
+    return {status: "conflict", document: null, changes: [], conflict};
+  }
+}

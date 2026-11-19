@@ -3,109 +3,17 @@ import {randomUUID, createHash} from "node:crypto";
 import {writeFile, rename, mkdir, open, unlink} from "node:fs/promises";
 import {basename, dirname, join, resolve} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
-import {parseData, stringifyData, validate, key, equalNative, code, record} from "../js/model.js";
+import {parseData, stringifyData, validate, code, record} from "../js/model.js";
+import {applyOperations, change, makeOperations, ensure, equal, object, own} from "../js/revisions.js";
 import {makeTemplate} from "../js/templates.js";
 import {exportInterchange} from "../js/interchange.js";
 
 import {checkReferences} from "./references.mjs";
 import {readBoundedFile} from "./read-file.mjs";
 
-export {parseData, stringifyData};
+export {makeOperations, parseData, stringifyData};
 const format = "DiagramEngineStudio";
 const header = ["format", "version", "revision", "title", "language", "source", "base", "operations", "references", "context"];
-const fields = ["title", "ThemeParams", "LayoutParams", "EditorParams", "InteractionParams", "ViewportParams", "metadata"];
-const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
-const own = (value, field) => Object.hasOwn(value, field);
-const ensure = (ok, message) => { if (!ok) throw Error(message); };
-const equal = (a, b) => {
-  if (Object.is(a, b)) return true;
-  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
-  const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length && keys.every(k => own(b, k) && equal(a[k], b[k]));
-};
-const change = (before, after, path = []) => {
-  if (equalNative(before, after) || equal(before, after)) return [];
-  if (object(before) && object(after) && Object.keys(before).length === Object.keys(after).length &&
-      Object.keys(before).every(k => own(after, k))) {
-    return Object.keys(before).flatMap(field => change(before[field], after[field], [...path, field]));
-  }
-  return [{path, before, after}];
-};
-
-export function makeOperations(before, after) {
-  before = validate(before);
-  after = validate(after);
-  ensure(key(before.id) === key(after.id), "Document identity cannot change in visual overrides");
-  const ops = fields.flatMap(field => change(before[field], after[field], [field])
-    .map(patch => ({kind: "document", ...patch})));
-  for (const kind of ["nodes", "edges"]) {
-    const old = new Map(before[kind].map(record => [key(record.id), record]));
-    const next = new Map(after[kind].map(record => [key(record.id), record]));
-    for (const [id, record] of old) {
-      if (!next.has(id)) ops.push({kind, id: record.id, path: [], before: record, after: null});
-      else ops.push(...change(record, next.get(id)).map(patch => ({kind, id: record.id, ...patch})));
-    }
-    for (const [id, record] of next) {
-      if (!old.has(id)) ops.push({kind, id: record.id, path: [], before: null, after: record});
-    }
-    const predicted = [...old.keys()].filter(id => next.has(id)).concat([...next.keys()].filter(id => !old.has(id)));
-    if (!equal(predicted, [...next.keys()])) {
-      ops.push({kind: "order", field: kind, before: before[kind].map(x => x.id), after: after[kind].map(x => x.id)});
-    }
-  }
-  return ops;
-}
-
-export function applyOperations(base, operations, rebuilding = false) {
-  const result = structuredClone(validate(base));
-  if (!operations.length) return result;
-  const originalOrder = {nodes: result.nodes.map(x => x.id), edges: result.edges.map(x => x.id)};
-  const records = Object.fromEntries(["nodes", "edges"].map(kind =>
-    [kind, new Map(result[kind].map(record => [key(record.id), record]))]));
-  for (const op of operations) {
-    ensure(object(op) && ["document", "nodes", "edges", "order"].includes(op.kind), "Unknown visual operation");
-    if (op.kind === "order") {
-      ensure(["nodes", "edges"].includes(op.field) && Array.isArray(op.after) &&
-        op.after.length === records[op.field].size, "Invalid visual order");
-      if (rebuilding && equal([...records[op.field].values()].map(item => item.id), op.after)) continue;
-      ensure(equal(originalOrder[op.field], op.before), "Visual order conflicts with source");
-      const ids = op.after.map(key);
-      ensure(new Set(ids).size === ids.length && ids.every(id => records[op.field].has(id)), "Invalid visual order");
-      records[op.field] = new Map(ids.map(id => [id, records[op.field].get(id)]));
-      continue;
-    }
-    const label = op.kind === "document" ? "diagram" : String(op.id);
-    ensure(Array.isArray(op.path) && op.path.every(k =>
-      typeof k === "string" && !["__proto__", "prototype", "constructor"].includes(k)), "Invalid visual operation path");
-    const map = records[op.kind];
-    const id = map ? key(op.id) : null;
-    if (map && op.path.length === 0) {
-      const current = map.get(id) ?? null;
-      if (rebuilding && equal(current, op.after)) continue;
-      ensure(equal(current, op.before), "Visual override conflicts with source at " + label);
-      if (op.after === null) map.delete(id);
-      else {
-        ensure(key(op.after.id) === id, "Visual operation cannot change a record identity");
-        map.set(id, structuredClone(op.after));
-      }
-      continue;
-    }
-    ensure(op.path.length && (map ? op.path[0] !== "id" : fields.includes(op.path[0])), "Invalid visual field");
-    let target = map ? map.get(id) : result;
-    for (const part of op.path.slice(0, -1)) {
-      ensure(object(target) && own(target, part), "Missing visual override target " + label);
-      target = target[part];
-    }
-    const field = op.path.at(-1);
-    ensure(object(target) && own(target, field), "Missing visual override field " + label);
-    if (rebuilding && equal(target[field], op.after)) continue;
-    ensure(equal(target[field], op.before), "Visual override conflicts with source at " + label + "." + op.path.join("."));
-    target[field] = structuredClone(op.after);
-  }
-  for (const kind of ["nodes", "edges"]) result[kind] = [...records[kind].values()];
-  return validate(result);
-}
-
 export function project(title = "Untitled project", template = "simple-flow") {
   const starter = makeTemplate(template === null || template === "simple-flow" ? "approval" : template,
     title, null, "studio-" + randomUUID());
@@ -215,8 +123,10 @@ export class ViewportConflict extends Error {
 }
 
 export function rebuilt(value, base, viewport = null) {
-  const isViewport = op => op.kind === "document" && op.path[0] === "ViewportParams";
-  const document = applyOperations(base, value.operations.filter(op => !isViewport(op)), true);
+  const visual = value.operations.filter(op => op.kind !== "document" || op.path[0] !== "ViewportParams");
+  if (visual.length && base?.id !== value.base.id)
+    throw Error("Replay requires the same diagram ID. Review a different diagram in a separate workspace.");
+  const document = applyOperations(base, visual, true);
   const before = validate(value.base).ViewportParams;
   const view = effective(value).ViewportParams;
   if (viewport === "visual" || (!viewport && equal(document.ViewportParams, before))) {

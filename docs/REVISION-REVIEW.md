@@ -1,0 +1,37 @@
+# Review native diagram revisions
+
+Use `Compare(before, after)` to review two saved revisions of the same diagram. The result lists additions, removals, field updates and record order changes. Each record operation identifies the node or connector by its native typed ID. Fields are represented as path segments, so `["NodeParams", "x"]` identifies a horizontal position without treating the ID or path as a string expression.
+
+Use `Reconcile(base, reviewed, incoming)` when a source rebuild arrives after a visual review. Supply the saved diagram used as the starting point for both revisions. Reconciliation proposes a detached native diagram by applying the reviewed edits to the incoming revision. Equal edits are adopted once. An overlapping change returns the first conflict with its original, reviewed and incoming values where available. If independently valid changes combine into an invalid graph, such as a connection to a deleted node, the native validation message describes the refusal. A refusal returns no document.
+
+```python
+from diagramengine import Compare, Diagram, Node, NodeParams, Reconcile, Update
+
+base = Diagram(id="release-flow", nodes=[Node("review", "Review")])
+reviewed = Update(base, "review", NodeParams=NodeParams(x=240, y=70))
+incoming = Update(base, "review", label="Technical review")
+
+changes = Compare(base, reviewed)
+proposal = Reconcile(base, reviewed, incoming)
+assert proposal["status"] == "ready"
+assert proposal["document"]["nodes"][0]["label"] == "Technical review"
+assert proposal["document"]["nodes"][0]["NodeParams"]["x"] == 240
+```
+
+```r
+library(DiagramEngine)
+
+base <- Diagram(id = "release-flow", nodes = list(Node("review", "Review")))
+reviewed <- Update(base, "review", NodeParams = NodeParams(x = 240, y = 70))
+incoming <- Update(base, "review", label = "Technical review")
+
+changes <- Compare(base, reviewed)
+proposal <- Reconcile(base, reviewed, incoming)
+stopifnot(proposal$status == "ready",
+          proposal$document$nodes[[1]]$label == "Technical review",
+          proposal$document$nodes[[1]]$NodeParams$x == 240)
+```
+
+Use the same persisted diagram ID for all inputs. Inputs may be native diagrams or paths accepted by `Open`. Numeric IDs and their string spellings are independent. Array edits and changes to a metadata object's set of keys are compared as whole values. Reordering a collection can conflict with concurrent changes to that collection's membership or order. For a conflict with reason `overlapping_edit`, `incoming_present` distinguishes a missing target from an explicit null value. The results cover individual native diagrams. Use the page documents individually for document books.
+
+The host chooses when to save an accepted proposal and must verify the current revision before persisting it. These operations read literal documents, require Node.js 18+, and leave all input objects and files untouched. Studio source rebuilds use the same native field operations and retain their existing dedicated canvas view decision.
