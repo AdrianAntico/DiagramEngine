@@ -70,3 +70,26 @@ class RasterClosedFlowchart(TestCase):
                 self.assertEqual({node["shape"] for node in proposal["nodes"]}, {"roundrect", "diamond"})
                 self.assertFalse(proposal["connections"])
                 self.assertFalse(any(mark.get("hollow_head") for mark in observations["strokes"]))
+
+    def test_filled_profiles_keep_staggered_decisions_separate(self):
+        from PIL import Image, ImageDraw
+
+        image = Image.new("RGBA", (600, 350))
+        pen = ImageDraw.Draw(image)
+        fill = "#cfe7e5"
+        pen.polygon(((140, 29), (246, 102), (140, 175), (34, 102)), fill=fill)
+        pen.polygon(((293, 156), (377, 225), (293, 294), (209, 225)), fill=fill)
+        pen.ellipse((425, 60, 563, 147), fill=fill)
+        pen.polygon(((470, 211), (557, 265), (471, 311), (454, 290), (395, 265)), fill=fill)
+        stream = BytesIO()
+        image.save(stream, format="PNG")
+        with patch("diagramengine.raster_reconstruction._read_words", return_value=[]):
+            observations, proposal = observe_image(stream.getvalue())
+        self.assertEqual([node["shape"] for node in proposal["nodes"]], ["diamond", "ellipse", "diamond"])
+        self.assertEqual(len({node["id"] for node in proposal["nodes"]}), 3)
+        self.assertEqual([node["fill"] for node in proposal["nodes"]], [fill] * 3)
+        self.assertEqual([node["border_width"] for node in proposal["nodes"]], [0] * 3)
+        self.assertFalse(proposal["connections"])
+        self.assertEqual(len(observations["regions"]), 3)
+        native = reconstruct(proposal)
+        self.assertEqual([node["NodeStyleParams"]["border_width"] for node in native["nodes"]], [0] * 3)

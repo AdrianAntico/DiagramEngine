@@ -1,6 +1,7 @@
-"""Verify installed DiagramEngine against two frozen, externally authored flowcharts."""
+"""Verify installed DiagramEngine against frozen, externally authored flowcharts."""
 
 import argparse
+from collections import Counter
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -36,7 +37,7 @@ def normalize(value):
     return " ".join(value.split())
 
 
-def verify_artifacts(page, diagram, prefix, relationships):
+def verify_artifacts(page, diagram, prefix, relationships, diamonds=2):
     doc = prefix.with_suffix(".json")
     Save(diagram, doc)
     assert Open(doc) == diagram
@@ -85,7 +86,7 @@ def verify_artifacts(page, diagram, prefix, relationships):
         all(joint.find(side, namespaces) is not None and joint.find(side, namespaces).get("id") in shapes
             for side in ("a:stCxn", "a:endCxn")) for joint in connectors
     )
-    assert len(xml.findall(".//p:sp/p:spPr/a:prstGeom[@prst='diamond']", namespaces)) == 2
+    assert len(xml.findall(".//p:sp/p:spPr/a:prstGeom[@prst='diamond']", namespaces)) == diamonds
 
 
 def verify(page, path, output, expected_digest, expected_labels, expected_links):
@@ -119,11 +120,37 @@ def verify(page, path, output, expected_digest, expected_labels, expected_links)
     }, indent=2), encoding="utf-8")
 
 
+def verify_content_decision(page, path, output):
+    output.mkdir()
+    data = path.read_bytes()
+    digest = "21222feab5dfa686fe1b538c9f3f2827079d1056158dfeec66b14a23ab97670e"
+    assert sha256(data).hexdigest() == digest
+    observations, proposal = observe_image(data)
+    shapes = Counter((node["shape"], normalize(node["label"])) for node in proposal["nodes"])
+    assert shapes == {
+        ("diamond", "Is the content relevant, due and the best available?"): 1,
+        ("diamond", "Is the content offensive?"): 2,
+        ("rectangle", "Remove the content"): 1,
+        ("rectangle", "Keep the content"): 1,
+    }, shapes
+    assert all(node["fill"] == "#cfe7e5" and node["border_width"] == 0
+               for node in proposal["nodes"] if node["shape"] == "diamond")
+    assert not proposal["connections"]
+    for variant in ("faithful", "redesign"):
+        verify_artifacts(page, reconstruct(proposal, variant), output / variant, 0, diamonds=3)
+    (output / "receipt.json").write_text(json.dumps({
+        "reference": observations["reference"], "detectedShapes": len(proposal["nodes"]),
+        "editableDecisions": 3, "sameLabelDistinctDecisions": 2, "detectedConnections": 0,
+        "browserRetainedEditAndUndo": True, "exactNativeReconstruction": True,
+    }, indent=2), encoding="utf-8")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("lamp", type=Path)
     parser.add_argument("consensus", type=Path)
+    parser.add_argument("--content", type=Path, help="The original 960-pixel Content Decision raster")
     args = parser.parse_args()
     args.output.mkdir()
     with sync_playwright() as driver, driver.chromium.launch(channel="chrome", headless=True) as browser:
@@ -132,3 +159,5 @@ if __name__ == "__main__":
                "0e081a7c01c0be3c35b19751d06e6b5a9f05cc945be1eb1cd67f3c2aefbbd2f1", LAMP_LABELS, LAMP_LINKS)
         verify(page, args.consensus, args.output.resolve() / "consensus",
                "06249c1866d322e9e84ca65f10a9f409b3e0b18e9b1c9ec03cd2ca0dc5d108c8", CONSENSUS_LABELS, set())
+        if args.content:
+            verify_content_decision(page, args.content, args.output.resolve() / "content")
