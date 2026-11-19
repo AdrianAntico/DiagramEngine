@@ -55,7 +55,7 @@ def native_node_objects(archives):
                       and isinstance(item.get("id"),(str,int,float)) and item["id"] in ids)
     return result
 
-def run(app,source,out,reroute=False):
+def run(app,source,out,reroute=False,text_name=None):
     out.mkdir()
     original=sha256(source.read_bytes()).hexdigest()
     before_payload=payload(source)
@@ -70,7 +70,8 @@ def run(app,source,out,reroute=False):
         groups=[item for item in items.values() if item.Type==6]
         texts=[shape for shape in items.values() if shape.HasTextFrame==-1 and shape.TextFrame.HasText==-1 and shape.Connector!= -1]
         assert groups and texts and pairs
-        text=texts[-1]
+        text=texts[-1] if text_name is None else next((shape for shape in texts if shape.Name==text_name),None)
+        assert text is not None, f"No editable text shape named {text_name!r}"
         text_name=text.Name
         before=text.TextFrame.TextRange.Text
         text.TextFrame.TextRange.Text=before+" / Office edited"
@@ -134,6 +135,7 @@ def main():
     parser.add_argument("output", type=Path, help="A new evidence directory")
     parser.add_argument("presentations", type=Path, nargs="+", help="Native DiagramEngine PPTX files")
     parser.add_argument("--reroute", action="store_true", help="Ask native Office to choose the reconnected path/sites")
+    parser.add_argument("--text-shape", help="Edit the exact native shape name in each presentation")
     args=parser.parse_args()
     sources=[path.resolve(strict=True) for path in args.presentations]
     target=args.output.resolve()
@@ -150,7 +152,7 @@ def main():
         app.AutomationSecurity=3
         receipts=[]
         for i,source in enumerate(sources,1):
-            receipts.append(run(app,source,target/f"presentation-{i}",args.reroute))
+            receipts.append(run(app,source,target/f"presentation-{i}",args.reroute,args.text_shape))
         (target/"receipt.json").write_text(json.dumps(receipts,indent=2),encoding="utf-8")
         print(json.dumps(receipts))
     finally:
