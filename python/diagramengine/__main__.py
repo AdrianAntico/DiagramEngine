@@ -44,6 +44,7 @@ def main():
     openapi.add_argument('--operation',action='append',required=True,dest='operations',help='Exact operationId (repeatable)')
     openapi.add_argument('--id',default='openapi-contract')
     openapi.add_argument('--title')
+    openapi.add_argument('--include-inline',action='store_true',help='Add inline request and response payloads')
     raster=commands.add_parser('reconstruct-raster',help='Save a native diagram from a prepared local raster')
     raster.add_argument('input');raster.add_argument('output')
     raster.add_argument('--mode',choices=['faithful','redesign'],default='faithful')
@@ -67,7 +68,7 @@ def main():
             Export(value,workspace_path(args.workspace,args.output),'json')
             result={'imported':True,'output':args.output,'source':value['metadata']['source']}
         elif args.command=='import-openapi':
-            value=ImportOpenAPI(source,args.operations,id=args.id,title=args.title)
+            value=ImportOpenAPI(source,args.operations,id=args.id,title=args.title,include_inline=args.include_inline)
             Export(value,workspace_path(args.workspace,args.output),'json')
             result={'imported':True,'output':args.output,'source':value['metadata']['source']}
         elif args.command=='reconstruct-raster':

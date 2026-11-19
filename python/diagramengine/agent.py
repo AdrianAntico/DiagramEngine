@@ -390,9 +390,11 @@ def server(workspace):
 
     @m.tool(structured_output=True)
     def diagram_import_openapi(path: str, operations: Annotated[list[StrictStr],Field(min_length=1,max_length=64)],
-                               id: str|StrictInt='openapi-contract', title: str|None=None)->dict[str,Any]:
-        """Create native request and response contract relationships for exact operation IDs in local OpenAPI JSON."""
-        return native_call(de.ImportOpenAPI,native_call(workspace_path,root,path),operations,id=id,title=title)
+                               id: str|StrictInt='openapi-contract', title: str|None=None,
+                               include_inline: StrictBool=False)->dict[str,Any]:
+        """Create native local OpenAPI contract relationships. Include inline media schemas when requested."""
+        return native_call(de.ImportOpenAPI,native_call(workspace_path,root,path),operations,id=id,title=title,
+                           include_inline=include_inline)
 
     @m.tool(structured_output=True)
     def diagram_reconstruct_raster(path: str, mode: Literal['faithful','redesign']='faithful')->dict[str,Any]:

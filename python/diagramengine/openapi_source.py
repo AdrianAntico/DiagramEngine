@@ -102,7 +102,7 @@ def _schema_refs(value, path, reference_siblings, based_here=True):
             yield from _schema_refs(item, (*path, field, key), reference_siblings, based_here)
 
 
-def _body_refs(value, path, kind, reference_siblings):
+def _body_refs(value, path, kind, reference_siblings, inline):
     if not isinstance(value, dict):
         return
     if "$ref" in value:
@@ -110,14 +110,20 @@ def _body_refs(value, path, kind, reference_siblings):
         return
     for media_type, media in _mapping(value.get("content")).items():
         schema = _mapping(media).get("schema")
-        yield from _schema_refs(schema, (*path, "content", media_type, "schema"), reference_siblings)
+        location = (*path, "content", media_type, "schema")
+        is_inline = ((isinstance(schema, dict) and "$ref" not in schema) or
+                     (reference_siblings and type(schema) is bool))
+        if inline is not None and is_inline:
+            inline[location] = (f"inline-{kind}", schema)
+        else:
+            yield from _schema_refs(schema, location, reference_siblings)
 
 
-def _operation_refs(value, path, reference_siblings):
-    yield from _body_refs(value.get("requestBody"), (*path, "requestBody"), "request", reference_siblings)
+def _operation_refs(value, path, reference_siblings, inline):
+    yield from _body_refs(value.get("requestBody"), (*path, "requestBody"), "request", reference_siblings, inline)
     for code, response in _mapping(value.get("responses")).items():
         if _RESPONSE_CODE.fullmatch(code):
-            yield from _body_refs(response, (*path, "responses", code), "response", reference_siblings)
+            yield from _body_refs(response, (*path, "responses", code), "response", reference_siblings, inline)
 
 
 def ImportOpenAPI(
@@ -126,18 +132,22 @@ def ImportOpenAPI(
     *,
     id: str | int = "openapi-contract",
     title: str | None = None,
+    include_inline: bool = False,
 ) -> dict:
     """Map explicitly selected OpenAPI 3.0/3.1 JSON operations to local body contracts.
 
     Select operation IDs. Edges record local request, response and schema
     references with the exact JSON pointer and original reference string.
-    References outside this view are retained as source observations. No
-    schema validation, endpoint calls or external resolution take place.
+    Request include_inline to make inline media schemas separate native
+    nodes. References outside this view stay in the observations. No schema
+    validation, endpoint calls or external resolution take place.
     """
     if (not isinstance(operations, (tuple, list)) or not 1 <= len(operations) <= 64 or
             any(type(value) is not str or not value for value in operations) or
             len(set(operations)) != len(operations)):
         _fail("Choose 1 to 64 distinct OpenAPI operation IDs")
+    if type(include_inline) is not bool:
+        _fail("OpenAPI include_inline must be boolean")
     with Path(path).open("rb") as source:
         data = source.read(_MAX_BYTES + 1)
     if len(data) > _MAX_BYTES:
@@ -193,14 +203,32 @@ def ImportOpenAPI(
     while pending:
         location = pending.popleft()
         kind, value = items[location]
+        inline = {} if include_inline else None
+        style = kind
         if kind == "operation":
-            refs = _operation_refs(value, location, reference_siblings)
+            refs = _operation_refs(value, location, reference_siblings, inline)
             operation_id = value["operationId"]
             label = location[-1].upper() + "  " + operation_id.rsplit("/", 1)[-1]
             details = {"operation_id": operation_id, "method": location[-1].upper(), "path": location[-2]}
+        elif kind.startswith("inline-"):
+            role = kind.removeprefix("inline-")
+            media_type = location[-2]
+            status = location[-4] if role == "response" and location[0] == "paths" else None
+            heading = f"HTTP {status}" if status else f"{role.capitalize()} body"
+            label = heading + "\n" + media_type
+            style = role
+            refs = _schema_refs(value, location, reference_siblings)
+            details = {"inline_body": role, "media_type": media_type}
+            if status:
+                details["response_status"] = status
+            schema_type = _mapping(value).get("type")
+            if type(schema_type) is str or (isinstance(schema_type, list) and all(type(v) is str for v in schema_type)):
+                details["schema_type"] = schema_type
+            elif type(value) is bool:
+                details["boolean_schema"] = value
         else:
             refs = (_schema_refs(value, location, reference_siblings) if kind == "schema" else
-                    _body_refs(value, location, kind, reference_siblings))
+                    _body_refs(value, location, kind, reference_siblings, inline))
             label = location[-1]
             details = {"component_kind": _COMPONENTS[kind]}
         unresolved = []
@@ -226,17 +254,25 @@ def ImportOpenAPI(
                     _fail("OpenAPI contract graph exceeds its scope limits; select fewer operations")
         except RecursionError:
             _fail("OpenAPI schema nesting exceeds the traversal limit")
+        for body, payload in (inline or {}).items():
+            items[body] = payload
+            pending.append(body)
+            links[location, body].append({"pointer": _pointer(body), "kind": "inline-body"})
+            if len(items) > 256 or len(links) > 1200:
+                _fail("OpenAPI contract graph exceeds its scope limits; select fewer operations")
         nodes.append(Node(
             _identity("item", location), label,
-            NodeParams=NodeParams(width=max(160, min(350, len(label) * 8 + 34)), height=56),
-            NodeStyleParams=styles[kind],
+            NodeParams=NodeParams(width=max(160, min(350, max(map(len, label.split("\n"))) * 8 + 34)),
+                                  height=70 if kind.startswith("inline-") else 56),
+            NodeStyleParams=styles[style],
             metadata={"source_pointer": _pointer(location), **details, "unresolved_references": unresolved},
         ))
     edge_style = EdgeStyleParams(color="#487D86", width=1.6, opacity=.82)
     edges = [
         Edge(_identity("ref", (*start, "", *end)), _identity("item", start), _identity("item", end),
              EdgeParams=EdgeParams(direction="directed", routing="orthogonal"), EdgeStyleParams=edge_style,
-             metadata={"kind": "openapi-local-component-reference", "references": evidence})
+             metadata={"kind": ("openapi-inline-body" if evidence[0]["kind"] == "inline-body" else
+                                "openapi-local-component-reference"), "references": evidence})
         for (start, end), evidence in links.items()
     ]
     info = _mapping(root.get("info"))
@@ -247,7 +283,9 @@ def ImportOpenAPI(
         LayoutParams=LayoutParams(algorithm="elk-layered", direction="LR", gap=25, rank_gap=78, snap=False),
         metadata={
             "source": {"kind": "openapi-json", "version": version, "sha256": sha256(data).hexdigest(),
-                       "operation_ids": list(operations)},
-            "arrow_meaning": "The source operation or component declares a local reference to the target contract.",
+                       "operation_ids": list(operations), **({"include_inline": True} if include_inline else {})},
+            "arrow_meaning": ("The source declares an inline body or local reference to the target contract."
+                              if include_inline else
+                              "The source operation or component declares a local reference to the target contract."),
         },
     )

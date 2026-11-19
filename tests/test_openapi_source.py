@@ -69,6 +69,22 @@ def test_contract_refs_preserve_exact_pointer_evidence(tmp_path):
     assert refreshed["edges"] == document["edges"]
     assert refreshed["metadata"]["source"]["sha256"] != document["metadata"]["source"]["sha256"]
 
+    expanded = ImportOpenAPI(source, ["fleet/update"], id=7, include_inline=True)
+    assert expanded["metadata"]["source"]["include_inline"] is True
+    assert len(expanded["nodes"]) == 6 and len(expanded["edges"]) == 7
+    body, = (n for n in expanded["nodes"] if n["metadata"].get("inline_body") == "response")
+    assert body["label"] == "Response body\napplication/json"
+    assert "response_status" not in body["metadata"]
+    component = by_pointer["/components/responses/FleetUpdated"]
+    declaration, = (e for e in expanded["edges"] if e["metadata"]["kind"] == "openapi-inline-body")
+    assert (declaration["source"], declaration["target"]) == (component["id"], body["id"])
+    assert declaration["metadata"]["references"] == [{
+        "pointer": "/components/responses/FleetUpdated/content/application~1json/schema",
+        "kind": "inline-body",
+    }]
+    nested, = (e for e in expanded["edges"] if e["source"] == body["id"])
+    assert nested["target"] == vehicle["id"]
+
 
 def test_contract_fails_closed_on_ambiguous_selection_or_non_json(tmp_path):
     source = tmp_path / "openapi.json"
@@ -83,6 +99,8 @@ def test_contract_fails_closed_on_ambiguous_selection_or_non_json(tmp_path):
         ImportOpenAPI(source, ["lookup"])
     with pytest.raises(ValueError, match="distinct OpenAPI operation IDs"):
         ImportOpenAPI(source, ["lookup", "lookup"])
+    with pytest.raises(ValueError, match="include_inline must be boolean"):
+        ImportOpenAPI(source, ["lookup"], include_inline=1)
     source.write_text(json.dumps({"openapi": "3.0.3", "paths": {
         "/x": {"get": {"operationId": "lookup"}},
         "/y": {"get": {"operationId": "lookup"}},

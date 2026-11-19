@@ -509,7 +509,7 @@ Python `ImportPythonSource(source_root, files=None, *, id="python-source-imports
 
 ## ImportOpenAPI
 
-Python `ImportOpenAPI(path, operations, *, id="openapi-contract", title=None)` reads request and response component references for the specified operation IDs in a local OpenAPI JSON file. [Contract intake and examples](DEPENDENCIES.md#from-an-openapi-contract-to-an-editable-diagram)
+Python `ImportOpenAPI(path, operations, *, id="openapi-contract", title=None, include_inline=False)` reads request and response component references for the specified operation IDs in a local OpenAPI JSON file. Set `include_inline=True` to show inline payload contracts as separate editable nodes. [Contract intake and examples](DEPENDENCIES.md#from-an-openapi-contract-to-an-editable-diagram)
 
 ## ReconstructRaster
 
