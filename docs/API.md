@@ -409,6 +409,21 @@ uses Node.js and estimated text metrics. Studio's preview uses browser font
 metrics. Preview the result in the intended format before publishing.
 [Native layout and persistence](CONTRACT.md#retained-editing)
 
+## FitContainers
+
+Python `FitContainers(document, ids=None, *, node="node", timeout=60)` and
+R `FitContainers(document, ids=NULL, node="node", timeout=60)` fit native group
+bounds using Studio's existing geometry operation. Use a list for mixed
+numeric and string identities. A null selection fits all groups deepest
+first. An explicit selection can contain a group or one of its child groups.
+MCP exposes `diagram_fit_containers`.
+
+The resulting document keeps leaf world positions, authored relationships and
+waypoints. Group bounds and compensating child coordinates may change. Group
+fit uses the configured header and padding around the direct children. Review
+derived routes and captions after fitting, especially routes that extend beyond
+the new bounds. [Native layout](GRAPH-AUTHORING.md).
+
 ## ReviewRoutes
 
 ```python

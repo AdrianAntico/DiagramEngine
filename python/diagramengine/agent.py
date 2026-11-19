@@ -250,6 +250,11 @@ def server(workspace):
         return native_call(de.FitLabels,document,ids)
 
     @m.tool(structured_output=True)
+    def diagram_fit_containers(document: dict, ids: list[str|StrictInt]|None=None)->dict[str,Any]:
+        """Fit native group bounds around their children using the Studio operation. Verify derived routes in a preview."""
+        return native_call(de.FitContainers,document,ids)
+
+    @m.tool(structured_output=True)
     def diagram_review_routes(document: dict)->dict[str,Any]:
         """Inspect the native orthogonal paths, crossings, overlaps and estimated caption conflicts."""
         return native_call(de.ReviewRoutes,document)

@@ -18,7 +18,8 @@ import {renamePort} from './port-edit';
 import {composePublication,refreshPublication} from './publication';
 import {reviewRoutes,separateEditableCaptions} from './route-review';
 import {separateChannels} from './channel-refinement';
-import {align,copyFragment,fail,fitLabels,pasteFragment,stringifyData,validate,parseData} from './model';
+import {assertLayerEdit} from './desktop-layers';
+import {align,copyFragment,fail,fitContainers,fitLabels,pasteFragment,stringifyData,validate,parseData} from './model';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 try{const request=parseData(readFileSync(0,'utf8'));let value;
  if(request.operation==='arrange'){
@@ -31,6 +32,14 @@ try{const request=parseData(readFileSync(0,'utf8'));let value;
  }
  else if(request.operation==='arrangeForFrame')value=await arrangeForSlide(validate(request.document),()=>new ELK(),request.frame);
  else if(request.operation==='fitLabels')value=fitLabels(request.document,request.ids??null);
+ else if(request.operation==='fitContainers'){
+  const document=validate(request.document),ids=request.ids??null;
+  if(!document.EditorParams.editable)fail('Editor is read-only');
+  if(ids!==null&&(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'&&!Number.isSafeInteger(id))))
+   fail('ids must be a sequence of typed group identities');
+  value=fitContainers(document,ids);
+  assertLayerEdit(document,value);
+ }
  else if(request.operation==='align')value=align(validate(request.document),request.ids,request.mode);
  else if(request.operation==='insertStep')value=insertStep(request.document,request.connection,request.step,request.next_id,request.input_port,request.output_port,request.make_room);
  else if(request.operation==='resizeNode')value=resizeNode(request.document,request.node_id,request.width,request.height,request.make_room,request.fixed);
