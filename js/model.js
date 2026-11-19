@@ -714,11 +714,12 @@ function coordinateRouteCaptions(labels,nearby,gap,frame){
  return moved;
 }
 
-export function separateCaptions(d,ids=null,{footprints=null,automatic=false,attachToRoute=false,routeFrame=null}={}){
+export function separateCaptions(d,ids=null,{footprints=null,automatic=false,attachToRoute=false,routeFrame=null,fixedLabels=[]}={}){
  if(ids!==null&&(!Array.isArray(ids)||!ids.length||new Set(ids.map(key)).size!==ids.length||ids.some(id=>!d.edges.some(e=>same(e.id,id)))))fail('Choose distinct connection identities');
  const next=clone(d),selected=ids===null?null:new Set(ids.map(key)),world=positions(next),index=new Map(next.nodes.map(n=>[key(n.id),n])),t=theme(next),gap=automatic?4:8,buckets=new Map(),broad=[];
  const cells=b=>{const out=[],left=Math.floor((b.x-8)/128),right=Math.floor((b.x+b.width+8)/128),top=Math.floor((b.y-8)/128),bottom=Math.floor((b.y+b.height+8)/128);if((right-left+1)*(bottom-top+1)>4096)return null;for(let x=left;x<=right;x++)for(let y=top;y<=bottom;y++)out.push(x+':'+y);return out;},add=b=>{const tiles=cells(b);if(!tiles){broad.push(b);return;}for(const k of tiles){if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(b);}};
  for(const n of next.nodes){const g=n.NodeParams,at=world.get(key(n.id));add({x:at.x,y:at.y,width:g.width,height:g.shape==='group'?Math.min(g.height,next.LayoutParams.header):g.height});}
+ for(const label of fixedLabels)add(label);
  const routing=next.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(next):null;const geometry=e=>{const from=index.get(key(e.source)),to=index.get(key(e.target)),[,x,y,route]=edgePath(e,...edgePorts(e,from,world.get(key(from.id)),to,world.get(key(to.id)),next.LayoutParams),same(from.id,to.id),routing),m=footprints?.get(key(e.id))??(automatic?estimateLabelSize(e.label,e.EdgeStyleParams.font_size):labelMeasure(e.label,e.EdgeStyleParams.font_size,e.EdgeStyleParams.font_family||t.font));return{x,y,...m,points:route?.points};};
  const routeObstacles=next.edges.some(e=>e.label&&(!selected||selected.has(key(e.id))))?captionRouteObstacles(next,{world,index,context:routing}):{boxes:[],complete:true};
  for(const obstacle of routeObstacles.boxes)add(obstacle);
@@ -1483,7 +1484,7 @@ export function bpmnExternalLabel(n){
   const captionHeight=n.NodeStyleParams.font_size*1.4*n.label.split('\n').length;
   const x=side==='left'?-captionWidth-5:side==='right'?width+5:(width-captionWidth)/2;
   const y=side==='bottom'?height+5:side==='top'?-captionHeight-5:(height-captionHeight)/2;
-  return {x,y,width:captionWidth};
+  return {x,y,width:captionWidth,generated:imported};
  }
  return {x:b.x-origin.x,y:b.y-origin.y,width:b.width};
 }

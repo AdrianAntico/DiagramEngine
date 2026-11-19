@@ -1,12 +1,13 @@
 """Installed BPMN exchange contracts over the public API."""
 
 from pathlib import Path
+from runpy import run_path
 from xml.etree import ElementTree as ET
 
 import pytest
 from diagramengine import (
-    Diagram, Edge, EdgeParams, Export, Import, Node, NodeContentParams, NodeParams, Open,
-    Port, Save, Template, Update, ValidateBpmn,
+    ArrangeForFrame, BpmnDecision, Diagram, Edge, EdgeParams, Export, Import, Node,
+    NodeContentParams, NodeParams, Open, Port, Save, Template, TraceBpmn, Update, ValidateBpmn,
 )
 
 
@@ -16,6 +17,33 @@ NS = {
     'dc': 'http://www.omg.org/spec/DD/20100524/DC',
     'di': 'http://www.omg.org/spec/DD/20100524/DI',
 }
+
+
+def test_imported_workflow_reflow_respects_generated_captions_and_attachments(tmp_path):
+    example = Path(__file__).resolve().parents[1] / "examples" / "transport-exception.py"
+    exchange = tmp_path / "transport.bpmn"
+    Export(run_path(str(example))["transport_exception"](), exchange)
+    original = Import(exchange)
+    snapshot = Open(original)
+    with pytest.raises(ValueError, match="requires orthogonal connections"):
+        ArrangeForFrame(original)
+
+    proposal = ArrangeForFrame(original, 794, 1123, reflow=True)
+    assert original == snapshot
+    assert any(a["NodeParams"] != b["NodeParams"] for a, b in zip(proposal["nodes"], original["nodes"]))
+    assert [(n["id"], n["label"], n["ports"], n["metadata"]) for n in proposal["nodes"]] == [
+        (n["id"], n["label"], n["ports"], n["metadata"]) for n in original["nodes"]
+    ]
+    assert all(e["EdgeParams"]["routing"] == "orthogonal" for e in proposal["edges"])
+    fields = ("source_port", "target_port", "direction")
+    assert [(e["id"], e["source"], e["target"], e["metadata"], [e["EdgeParams"][k] for k in fields])
+            for e in proposal["edges"]] == [
+        (e["id"], e["source"], e["target"], e["metadata"], [e["EdgeParams"][k] for k in fields])
+        for e in original["edges"]
+    ]
+    assert ValidateBpmn(proposal) == ValidateBpmn(original)
+    decisions = [BpmnDecision("scope", ["verify-records", "verify-route"]), BpmnDecision("carrier", ["take-rail"])]
+    assert TraceBpmn(proposal, decisions=decisions) == TraceBpmn(original, decisions=decisions)
 
 
 def test_purchase_process_round_trip(tmp_path):
