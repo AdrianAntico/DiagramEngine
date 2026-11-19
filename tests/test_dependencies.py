@@ -97,3 +97,28 @@ def test_scope_and_selector_refusals(edges, targets, direction, diagnostic):
 def test_multipage_requires_a_chosen_native_page():
     with pytest.raises(ValueError, match="Select one native diagram"):
         AnalyzeDependencies(DiagramDocument([graph()]), [1])
+
+
+def test_critical_edge_review_completes_broad_fanout_with_parallel_and_self_links():
+    size = 420
+    original_nodes = [Node("hub", "Supplied coordinator")]
+    original_edges, critical = [], []
+    for i in range(size):
+        relay, target = f"relay-{i}", f"target-{i}"
+        original_nodes.extend([Node(relay), Node(target)])
+        original_edges.extend([
+            Edge(f"dispatch-{i}", "hub", relay),
+            Edge(f"finish-{i}", relay, target),
+            Edge(f"bypass-{i}", "hub", target),
+        ])
+        critical.append(f"dispatch-{i}")
+        if i != 0:
+            critical.append(f"finish-{i}")
+    original_edges.extend([Edge(1, "relay-0", "target-0"), Edge("1", "relay-0", "relay-0")])
+    document = Diagram(original_nodes, original_edges)
+    link_ids = [edge["id"] for edge in original_edges]
+    structure = AnalyzeDependencies(document, link_ids, structure=True)["structure"]
+    assert structure["critical_edges"] == critical
+    assert structure["critical_review"] == {"checked": len(link_ids), "selected": len(link_ids), "complete": True}
+    reverse = AnalyzeDependencies(document, link_ids, prerequisite_end="target", structure=True)
+    assert reverse["structure"]["critical_edges"] == critical

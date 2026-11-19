@@ -142,26 +142,44 @@ function structuralDetails(graph, ids, edges, incoming, outgoing) {
   return from===to?[]:[{id:edge.id,prerequisite:ids.get(edge.source),dependent:ids.get(edge.target),
    prerequisite_group:from,dependent_group:to}];
  });
+ const choices=new Map(),previous=new Map();
+ for(const edge of edges) {
+  if(edge.source===edge.target)continue;
+  if(!choices.has(edge.source))choices.set(edge.source,new Map());
+  const targets=choices.get(edge.source);
+  targets.set(edge.target,(targets.get(edge.target)||0)+1);
+  previous.set(edge.target,(previous.get(edge.target)||0)+1);
+ }
  const critical_edges=[];
  let work=0,checked=0;
  for(const edge of edges) {
   if(edge.source===edge.target) { checked++; continue; }
-  if(incoming.get(edge.target).length===1) {
+  const alternatives=choices.get(edge.source);
+  if(alternatives.get(edge.target)>1) { checked++; continue; }
+  if(previous.get(edge.target)===1||alternatives.size===1) {
    critical_edges.push(edge.id);
    checked++;
    continue;
   }
-  const pending=[edge.source],seen=new Set(pending);
-  for(let i=0;i<pending.length&&!seen.has(edge.target);i++) {
-   for(const link of outgoing.get(pending[i])??[]) {
+  // Either endpoint can witness the same alternate path. Search from the
+  // less connected endpoint first so one broad fan-out cannot consume the
+  // global budget before other independent links are examined.
+  const forward=outgoing.get(edge.source).length<=incoming.get(edge.target).length;
+  const adjacency=forward?outgoing:incoming,next=forward?'target':'source';
+  const pending=[forward?edge.source:edge.target],seen=new Set(pending);
+  const destination=forward?edge.target:edge.source;
+  for(let i=0;i<pending.length&&!seen.has(destination);i++) {
+   for(const link of adjacency.get(pending[i])??[]) {
     if(++work>250000)
      return {orphans,cross_subsystem,critical_edges,critical_review:{checked,selected:edges.length,complete:false}};
-    if(link===edge||seen.has(link.target)) continue;
-    seen.add(link.target);
-    pending.push(link.target);
+    const peer=link[next];
+    if(link===edge||seen.has(peer)) continue;
+    seen.add(peer);
+    if(peer===destination)break;
+    pending.push(peer);
    }
   }
-  if(!seen.has(edge.target)) critical_edges.push(edge.id);
+  if(!seen.has(destination)) critical_edges.push(edge.id);
   checked++;
  }
  return {orphans,cross_subsystem,critical_edges,critical_review:{checked,selected:edges.length,complete:true}};
