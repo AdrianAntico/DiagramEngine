@@ -98,6 +98,7 @@ body:not(:has(#workspace:is([data-mode=code],[data-mode=split]))) #build { displ
 #source-review-views h3 { margin:0 0 6px; }
 #source-review-views .de-app { height:300px !important; }
 #source-review-views .de-app > .de-header { display:none; }
+#source-review-fit { margin-block-start:7px; }
 .source-review-choices { display:flex; flex-wrap:wrap; gap:8px; }
 #source-review > footer { justify-content:flex-end; position:static; font-size:inherit; }
 #source-review-error:not(:empty) { border-top:1px solid var(--border); padding:8px 18px; font-size:.9rem; }

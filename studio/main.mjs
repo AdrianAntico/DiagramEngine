@@ -320,14 +320,28 @@ function request(name, callback, ordered = true) {
   });
 }
 
+function reviewValue(value) {
+  if (value === undefined) return "Absent";
+  const text = stringifyData(value);
+  return text.length > 4000 ? text.slice(0, 4000) + "\n… value preview shortened" : text;
+}
+
+function reviewOperation({before, after, ...description}) {
+  return {...description, before: reviewValue(before), after: reviewValue(after)};
+}
+
 function buildReviewResponse(draft) {
   const {id, start, base, result} = draft;
   const currentDiagram = effective(start), nextDiagram = result.diagram ?? base;
-  const canPreview = [currentDiagram, nextDiagram].every(diagram =>
-    diagram.nodes.length <= 350 && diagram.edges.length <= 700);
-  return {review: stringifyData({id, conflict: result.conflict, ready: !!result.proposal,
-    changes: result.changes?.slice(0, 200) ?? null, changeCount: result.changes?.length ?? null,
-    current: canPreview ? currentDiagram : null, next: canPreview ? nextDiagram : null})};
+  const diagrams = [currentDiagram, nextDiagram];
+  const previews = diagrams.every(diagram =>
+    diagram.nodes.length <= 350 && diagram.edges.length <= 700) ? diagrams.map(diagram => stringifyData(diagram)) : [];
+  const canPreview = previews.length && previews.every(raw => Buffer.byteLength(raw) <= 4 * 1024 * 1024);
+  const conflict = result.conflict ? {...result.conflict, operation: reviewOperation(result.conflict.operation),
+    incoming: reviewValue(result.conflict.incoming)} : null;
+  return {review: stringifyData({id, conflict, ready: !!result.proposal,
+    changes: result.changes?.slice(0, 200).map(reviewOperation) ?? null, changeCount: result.changes?.length ?? null,
+    current: canPreview ? previews[0] : null, next: canPreview ? previews[1] : null})};
 }
 
 async function verifyBuildRevision(start, expected, path) {
