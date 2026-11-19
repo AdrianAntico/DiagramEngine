@@ -217,10 +217,26 @@ Edge(id, source, target, label='', EdgeParams=None, EdgeStyleParams=None, metada
 Diagram(nodes=(), edges=(), id=None, title='Untitled diagram', ThemeParams=None, LayoutParams=None, EditorParams=None, InteractionParams=None, ViewportParams=None, metadata=None)
 ```
 
+## TypographyParams
+
+```python
+TypographyParams(body_size: float = 16, scale: float = 1.2, font_family: str | None = None, heading_family: str | None = None, annotation_family: str | None = None, body_weight: int = 600, heading_weight: int = 700) -> None
+```
+
+Set a font scale and optional families for headings, body labels and annotations. See [design systems](DESIGN-SYSTEMS.md).
+
+## DesignSpacingParams
+
+```python
+DesignSpacingParams(gap: float | None = None, rank_gap: float | None = None, padding: float | None = None, header: float | None = None) -> None
+```
+
+Supply optional native gaps and group allowances for explicit arrangement. See [design systems](DESIGN-SYSTEMS.md).
+
 ## DesignParams
 
 ```python
-DesignParams(theme: diagramengine.params.ThemeParams | None = None, node_style: diagramengine.params.NodeStyleParams | None = None, group_style: diagramengine.params.NodeStyleParams | None = None, note_style: diagramengine.params.NodeStyleParams | None = None, technical_style: diagramengine.params.NodeStyleParams | None = None, edge_style: diagramengine.params.EdgeStyleParams | None = None, section_style: diagramengine.params.NodeStyleParams | None = None, reference_style: diagramengine.params.NodeStyleParams | None = None) -> None -> None
+DesignParams(theme: diagramengine.params.ThemeParams | None = None, node_style: diagramengine.params.NodeStyleParams | None = None, group_style: diagramengine.params.NodeStyleParams | None = None, note_style: diagramengine.params.NodeStyleParams | None = None, technical_style: diagramengine.params.NodeStyleParams | None = None, edge_style: diagramengine.params.EdgeStyleParams | None = None, section_style: diagramengine.params.NodeStyleParams | None = None, reference_style: diagramengine.params.NodeStyleParams | None = None, typography: diagramengine.design.TypographyParams | None = None, spacing: diagramengine.design.DesignSpacingParams | None = None) -> None
 ```
 
 ## PublicationParams
@@ -255,7 +271,7 @@ Find the document format, publishing controls, and source refresh results in [mu
 Restyle(document, design: diagramengine.design.DesignParams, *, preserve_nodes=(), preserve_edges=(), preserve_original=True)
 ```
 
-Use DesignParams with existing named theme and role-style constructors. Restyle preserves native geometry, topology, labels, ports and metadata. See [design systems](DESIGN-SYSTEMS.md).
+Combine native themes and role styles with optional typography and spacing. Restyle preserves native geometry, topology, labels, ports and metadata. See [design systems](DESIGN-SYSTEMS.md).
 
 ## Update
 

@@ -14,7 +14,9 @@ for name,signature in de.Discover().items():
     if name=='ReconcileRevisions':lines+=['Review a three-way proposal against a shared saved base. Compatible changes return a validated detached diagram and incompatible changes return the first conflict. See [native change review](REVISION-REVIEW.md).','']
     if name=='AnalyzeDependencies':lines+=['Analyze explicitly selected relationships as dependencies and get required nodes, typed reachability witnesses, cycle witnesses and a prerequisite-first plan. See [dependency analysis](DEPENDENCIES.md).','']
     if name=='ArrangeForFrame':lines+=['Propose a native layout for a viewing frame. Explicit reflow may move group contents, fit node labels and rebuild routes. Use minimum_font_size to enlarge text while reflowing. See [composition and publication](qualification/NATIVE-COMPOSITION.md).','']
-    if name=='Restyle':lines+=['Use DesignParams with existing named theme and role-style constructors. Restyle preserves native geometry, topology, labels, ports and metadata. See [design systems](DESIGN-SYSTEMS.md).','']
+    if name=='TypographyParams':lines+=['Set a font scale and optional families for headings, body labels and annotations. See [design systems](DESIGN-SYSTEMS.md).','']
+    if name=='DesignSpacingParams':lines+=['Supply optional native gaps and group allowances for explicit arrangement. See [design systems](DESIGN-SYSTEMS.md).','']
+    if name=='Restyle':lines+=['Combine native themes and role styles with optional typography and spacing. Restyle preserves native geometry, topology, labels, ports and metadata. See [design systems](DESIGN-SYSTEMS.md).','']
     if name=='Export':lines+=['Host formats: JSON, HTML, editable PowerPoint (`pptx`), readable R/Python, Mermaid, Graphviz DOT and uncompressed draw.io XML. Browser-only SVG/PNG. Arrange and interchange require Node.js 18+ on the host. R PowerPoint needs optional `zip`; see [PowerPoint fidelity](POWERPOINT.md).','']
     if name in schema['params']:
         lines+=['| Field | Type | Default | Choices / bounds |','|---|---|---|---|']
