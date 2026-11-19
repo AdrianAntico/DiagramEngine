@@ -549,3 +549,7 @@ When resolving an imported display label, use the native node records returned b
 ## BPMN process exchange
 
 `Import(path, format="bpmn")` and `Export(document, path, format="bpmn")` accept the supported literal BPMN process and diagram geometry. `ValidateBpmn(document, node="node", timeout=60)` checks the supported structural contract without changing the document. See the [BPMN guide](BPMN.md).
+
+## TraceBpmn
+
+Use `TraceBpmn(document, start, decisions, task_times, max_events)` to inspect a deterministic process scenario. Omit `start` for a process with one start. Use `BpmnDecision(gateway, flows, occurrence)` to declare the outgoing flow IDs for a gateway visit and `BpmnTaskTime(task, milliseconds)` to supply exact elapsed time. The optional event limit defaults to 2,000. See the [supported trace semantics and examples](BPMN.md#trace-a-supplied-scenario).

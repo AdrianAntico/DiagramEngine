@@ -67,4 +67,30 @@ The namespace definitions and XML Schema are published in the [OMG BPMN 2.0.2 sp
 
 Use `Template("parallel-review")` for concurrent budget and risk paths with a typed split and join. The browser palette also exposes **BPMN parallel gateway**. Its plus marker survives native Save/Open, SVG, BPMN XML and editable PowerPoint.
 
+## Trace a supplied scenario
+
+`TraceBpmn()` follows one declared start through native sequence-flow IDs on a logical millisecond clock. Tasks use supplied times or zero. Timer catch events use their declared literal duration. Parallel forks schedule all outgoing flows and parallel joins wait for one arrival on each incoming flow. Exclusive and inclusive splits require an explicit outcome for each visit, including when you choose a declared default. Conditions, scripts, and external tasks remain inert.
+
+Use the [infrastructure cutover example](../examples/infrastructure-cutover.py) to generate a native process, reader, editable PowerPoint, BPMN exchange file and two trace receipts. Run the example with a new destination directory. The inputs are illustrative and the clock describes that supplied scenario.
+
+```python
+from diagramengine import BpmnDecision, BpmnTaskTime, Open, TraceBpmn
+
+process = Open("cutover.diagram.json")
+trace = TraceBpmn(process, decisions=[BpmnDecision("decision", ["apply-route"])],
+                  task_times=[BpmnTaskTime("observe", 6500)])
+print(trace["status"], trace["elapsed_ms"])
+```
+
+```r
+library(DiagramEngine)
+
+process <- Open("cutover.diagram.json")
+trace <- TraceBpmn(process, decisions = list(BpmnDecision("decision", "apply-route")),
+                   task_times = list(BpmnTaskTime("observe", 6500L)))
+print(c(trace$status, trace$elapsed_ms))
+```
+
+The browser exposes the same trace as `component.TraceBpmn()`. An unresolved choice, waiting join, or event limit returns the partial trace with a distinct status. This scope supports inclusive splits and excludes inclusive joins, mixed parallel gateways, implicit task branching, and fractional milliseconds. Native Save/Open and scenario tracing are independent operations. The event trace leaves authored diagram state and selection intact.
+
 The [14.0 qualification](qualification/BUSINESS-MODELING-14.md) records the installed browser, independent XML, and Office workflows.
