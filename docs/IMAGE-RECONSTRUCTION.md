@@ -86,6 +86,12 @@ controlled projective JPEG with rectangular boxes and straight routes.
 
 Use `vision review` to compare a candidate JSON proposal against an image in the supported offline raster scope. The report includes the supplied candidate, its independent native validation result, and a separate raster-grounded proposal and preview. The candidate file stays intact. The command runs locally with the optional reconstruction dependencies.
 
+In Studio, enable **Check against reference** when importing a structured proposal to see a summary of matches and findings. **Locate** selects an affected object in the editable draft. The check refers to the imported proposal's coordinates and the selected image bytes. Later draft edits leave that checked evidence attached to the original proposal. Use the equivalent preview flag from the command line.
+
+```powershell
+python -m diagramengine.vision preview candidate.json preview.json --provider proposal --review-image reference.png
+```
+
 - `observations.reference` identifies the exact raster bytes by SHA256 and records the decoded dimensions and format.
 - `observations.regions` contains detected closed outlines and their containing regions. Oval observations include `shape: "ellipse"`. `observations.text` contains local OCR word rectangles and the containing region when one was found. Labels derived from OCR retain review notes.
 - `observations.strokes` identifies supported straight shafts and orthogonal paths between detected outlines, with endpoint positions and arrowhead observations. Orthogonal observations include the sampled `path` in working pixel coordinates. Headless strokes retain their observations and produce no connection in the grounded proposal. A `tip_contact` observation marks one weakly painted endpoint pixel between a continuously painted, tapered head and a unique receiving outline. Its color must agree with the shaft blended over the local backing. The proposal flags that connection for review. A genuinely clear gap stays unresolved.

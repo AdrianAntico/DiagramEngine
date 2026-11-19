@@ -91,3 +91,17 @@ The same top-to-left self-loop geometry now survives a straight BPMN exchange. T
 [Graphviz reference](aggressive-competitive-capabilities/oval-reference.png) · [Editable oval reconstruction](aggressive-competitive-capabilities/oval-reconstruction.png) · [Oval reproduction](RASTER-OVALS.md)
 
 The fourth combined functional source is `88706c9d48231bc14365b2f4e75e579e6b61da27` and tree `03d1f9125f275e19627c16a9d5ebd7da1b16bff8`. Focused installed verification passed 40 Python tests and 41 subtests. The build's one opt-in Windows OCR test passed separately. The 28 Studio tests, two exact R reconstruction cases, R BPMN reimport, and the actual Chrome oval workflow passed.
+
+## Recover painted arrow tips and review proposals against the exact reference
+
+The five remaining Graphviz arrows had continuous shafts and a tapered arrowhead. Each final pixel contained the shaft color blended over the local backing. With those measured contacts, the exact incident reconstruction improved from two to five directed links and the audit reconstruction from zero to two. The seven directed links retained their exact endpoints and directions. The visibly headless incident stroke stayed unresolved. The regression cases also withheld genuinely blank contacts, differently colored pixels, interior breaks, competing targets, and unseparated crossings.
+
+The same incident raster that initially produced four of seven labels and one of five directed connections now yields all seven labels, three editable ovals and all five directed links. The second raster yields three labels and two editable ovals with both directed links. Chrome verified retained label editing and Undo. Installed R and Python reproduced both diagrams. The two PowerPoint packages structurally contain five native ellipses and seven connectors attached at both ends.
+
+[Reference raster](aggressive-competitive-capabilities/oval-reference.png) · [Editable reconstruction with five links](aggressive-competitive-capabilities/oval-reconstruction-with-links.png)
+
+Studio's optional reference check compares a structured proposal with the exact selected image. It lists disagreements and locates the corresponding native object in the editable draft. Hidden Electron located a deliberately reversed connector and reported abstention on a blank reference while leaving the project, native drafts, generated source and proposal file intact. A separate check on the real Graphviz raster reported an injected rectangle in place of an observed oval and an injected reversed arrow. It also matched the four unchanged incident connections. The findings refer to the original proposal, and later draft edits leave that assessment intact.
+
+[Studio evidence check](aggressive-competitive-capabilities/proposal-reference-check.png) · [Reference-check commands](../IMAGE-RECONSTRUCTION.md#review-a-candidate-against-local-image-evidence)
+
+The final combined functional source is `e49754863e4200ae525467ba38c46472506d4998` and tree `fa6cc92ca69b47ae4b4b8f754f182493f0c7ede3`. The installed checks passed 45 affected Python tests and 49 subtests, 28 Studio tests, two exact R reconstruction and Save/Open cases, R BPMN reimport, the two Chrome reconstruction workflows and the hidden Electron review. Seventeen source and installed-asset bindings matched Git bytes. Main includes these functional bytes and the captured evidence. Independent matched commercial editing tasks and broader sketch, photography and ambiguous crossing qualification remain open.
