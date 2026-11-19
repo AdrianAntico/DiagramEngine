@@ -70,7 +70,10 @@ async def verify(workspace):
         assert result == de.AnalyzeDependencies(candidate, ["channel"], ["1"], structure=True)
         book = await call("diagram_compose_publication", document=candidate, frame={"width":1200,"height":800})
         assert book == de.ComposePublication(candidate, de.PublicationParams(width=1200,height=800))
-        proposal = await call("diagram_refresh_publication", previous=book, incoming=de.Update(candidate, 1, label="Store"))
+        incoming_store = de.Update(candidate, 1, label="Store")
+        reviewed_style = de.Update(candidate, "1", NodeStyleParams=de.NodeStyleParams(fill="#E1EFF5"))
+        proposal = await call("diagram_refresh_publication", previous=book,
+                              incoming=incoming_store, reviewed=reviewed_style)
         assert proposal["status"] == "ready"
         await call("diagram_export_publication_review", previous=book, proposal=proposal, path="source-review.html")
         await call("diagram_save", document=proposal["publication"], path="reviewed.diagram.json")
@@ -78,6 +81,19 @@ async def verify(workspace):
         assert reopened == proposal["publication"]
         signed = reopened["pages"][-1]["nodes"][0]["metadata"]
         assert math.copysign(1,signed["zero"]) == -1 and signed["ulp"] == math.nextafter(1.0,2.0)
+        updated_source = de.Update(incoming_store, 1, label="Prepared store")
+        refreshed = await call("diagram_refresh_publication", previous=reopened, incoming=updated_source)
+        expected = de.RefreshPublication(reopened, updated_source)
+        assert refreshed == expected and refreshed["status"] == "ready"
+        source_update, = refreshed["sourceChanges"]
+        assert source_update["id"] == 1 and source_update["path"] == ["label"]
+        refreshed_appendix = refreshed["publication"]["pages"][-1]
+        assert refreshed_appendix["nodes"][0]["label"] == "Prepared store"
+        assert refreshed_appendix["nodes"][1]["id"] == "1"
+        assert refreshed_appendix["nodes"][1]["NodeStyleParams"]["fill"] == "#E1EFF5"
+        next_source = de.Update(updated_source, "1", NodeStyleParams=de.NodeStyleParams(fill="#F8DDA9"))
+        refusal = await call("diagram_refresh_publication", previous=refreshed["publication"], incoming=next_source)
+        assert refusal["status"] == "conflict" and refusal["publication"] is None
         await call("diagram_export", document=reopened, path="reviewed.html", format="html", mode="reader")
         await call("diagram_export", document=reopened, path="reviewed.pptx", format="pptx")
         assert original == basis
