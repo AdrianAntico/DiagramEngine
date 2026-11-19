@@ -44,12 +44,12 @@ Reconstruct a visual reference as native, editable shapes and connections.
 Turn a user brief into reviewable diagram creation and edits.
 
 - **Workflow** Select objects, describe routine edits in ordinary language, request a local proposal, and approve the revision-bound preview. A guarded coding-agent handoff remains available for larger tasks.
-- **Evidence** The direct packaged Studio workflow completed two distinct label edits in one local Mistral proposal. In the matched three-task comparison, the revised guided workflow completed one exact task versus zero for the existing one-shot contract. Two guided tasks became valid native previews, including one with a group placement error.
+- **Evidence** The direct packaged Studio workflow completed two distinct label edits in one local Mistral proposal. In the matched three-task comparison, the revised guided workflow completed one exact task versus zero for the existing one-shot contract. Two guided tasks became valid native previews, including one with a group placement error. A development rerun recovered an exact branch and style edit with one requested connection ID correction.
 - **Missing** Broader intent interpretation, consistently exact group placement, clarification of ambiguous requests, and robust branch-and-style plans.
 - **Dependencies** Native typed identities, scoped Operator preview and optional installed communication and reasoning advice.
 - **Acceptance** Create a diagram and apply several scoped conversational edits, preview the changes, refuse ambiguous edits and undo an accepted plan without altering unrelated records.
-- **Next** Measure correction with the rejected candidate in context. Qualify additional held-out group and topology workflows.
-- **Verified source** `28cd988640213de8f38dd62a541f15c14982bf9d`
+- **Next** Qualify more group and placement tasks. Improve feedback for redundant moves without dropping user-authorized actions or opening a partial transaction.
+- **Verified source** `07ccdb994521bb7d77e990191b94c6e89bfdb8e2`
 - **Tests and demonstrations** [tests.mjs](../../studio/tests.mjs) · [handoff.mjs](../../studio/handoff.mjs) · [HOST.md](../../studio/HOST.md) · [INTELLIGENCE-INTEGRATION.md](../../docs/architecture/INTELLIGENCE-INTEGRATION.md) · [INTELLIGENCE-STUDIO.md](../../docs/qualification/INTELLIGENCE-STUDIO.md)
 
 ## K03 · Automatic professional redesign
@@ -161,10 +161,10 @@ Restyle an existing diagram while preserving data and topology.
 Let local and frontier models propose scoped native edits through a compact, validated operation interface.
 
 - **Workflow** Discover scoped operations and stage typed plans by JSON or by asking an installed local model. Review live before/after records, apply once, undo or redo, and persist through Studio.
-- **Evidence** The deterministic eight-action plan changed six exact records and passed native history, reopening and SVG. Optional owner calls used the independently repaired CommunicationIntelligence wheel and installed ReasoningIntelligence compiler. Typed handles improved the same Mistral model from 0/3 to 1/3 exact tasks and from 0/3 to 2/3 valid native previews. Packaged Studio completed a separate two-label task, with exact save/reopen. The matched group and held-out branch cases did not complete exactly.
-- **Missing** Reliable multi-action plans across more task types, live-model recovery from a refused plan, and independent evidence of the owner packages' specific contributions.
+- **Evidence** The deterministic eight-action plan changed six exact records and passed native history, reopening and SVG. Optional owner calls used the independently repaired CommunicationIntelligence wheel and installed ReasoningIntelligence compiler. Typed handles improved the same Mistral model from 0/3 to 1/3 exact tasks and from 0/3 to 2/3 valid native previews. Packaged Studio completed a separate two-label task, with exact save/reopen. The first matched grouping and branch cases did not complete exactly. A later targeted retry recovered the exact branch and style plan, with two calls and unchanged unrelated records. A fresh held-out group plan repeated a redundant move and was refused atomically.
+- **Missing** Reliable multi-action plans across more task types, broader live-model recovery and independent evidence of the owner packages' specific contributions.
 - **Dependencies** The DiagramEngine editor store and native operation contract, an optional trusted model host, and host-managed persistence. Guidance and dependency review are optional owner calls.
 - **Acceptance** A real local model completes representative typed tasks with no unintended edits. Users can inspect, approve, apply, undo, save, reopen and export. Stale and ambiguous requests refuse.
-- **Next** Improve bounded correction and verify fresh native topology and group-placement tasks. Isolate owner contributions with an independent control.
-- **Verified source** `28cd988640213de8f38dd62a541f15c14982bf9d`
+- **Next** Qualify bounded correction across distinct error classes and fresh group-placement tasks. Isolate owner contributions with an independent control.
+- **Verified source** `07ccdb994521bb7d77e990191b94c6e89bfdb8e2`
 - **Tests and demonstrations** [OPERATOR.md](../../docs/OPERATOR.md) · [verify-operator.cjs](../../studio/verify-operator.cjs) · [verify-studio-operator.cjs](../../studio/verify-studio-operator.cjs) · [IMAGE-AND-OPERATOR.md](../../docs/qualification/IMAGE-AND-OPERATOR.md) · [INTELLIGENCE-INTEGRATION.md](../../docs/architecture/INTELLIGENCE-INTEGRATION.md) · [INTELLIGENCE-STUDIO.md](../../docs/qualification/INTELLIGENCE-STUDIO.md)
