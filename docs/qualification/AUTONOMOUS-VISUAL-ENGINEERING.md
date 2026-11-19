@@ -41,3 +41,17 @@ The verifier `tools/verify_agent_sketch_review.py` takes the original raster, re
 The Chinook catalog's five tables contain ten rendered header and details regions. The reviewed contrast measurement assesses all ten. In a controlled fault, setting the `Track` text to the same color as its card produced two typed 1:1 findings, one for its heading and one for its columns. Restoring the existing dark text cleared both at the same frame. Table contents, attached relationships, geometry and fitted text size stayed exact. [Actual contrast comparison](agent-first/chinook-technical-contrast.png)
 
 The integrated reconstruction source `21dd1cca372de98647955728bd3f7b8984c1cffc`, tree `91d0fc2ed214bbabf447b1321c4ffbef800681ec`, passed ten focused installed Python and Chromium tests, the complete pinned MCP sketch review and the actual Chinook contrast comparison. The contour branch separately passed 33 tests and 55 subtests, and the matching R and Python polygon-fit fixtures returned the same native result.
+
+## Keep R package version captions associated with their routes
+
+The installed R package source intake preserves declared dependencies from the exact `DESCRIPTION` bytes. Base R independently checked all 141 literal declarations across five pinned CRAN releases. A focused imports view retained ten directed editable connectors, with their version constraints and provenance. Frame reflow raised the initial fitted minimum from 9.34 to 39.79 CSS px. The resulting labels were legible and seven version captions were still far from their own paths. [Source, editable exports and reproduction](../R-PACKAGE-SOURCE.md#verified-release-sources)
+
+The new render check found the seven distant captions by typed connection identity. Centering compact captions cleared the distance findings and created seven estimated collisions. Native caption separation cleared those collisions while keeping all ten routes and node geometry exact. That alternative retained three distant plates and measured a 25.73 CSS px text minimum.
+
+An explicit publication reflow moved the nodes and routes while preserving the ten relationship identities, endpoints, literal version labels and source declarations. At the same frame it left one distant caption, zero estimated caption collisions, three crossing pairs, and a minimum fitted size of 33.65 CSS px. Both native alternatives are retained separately. Generated R and Python reconstructed the caption-only alternative exactly, and their PowerPoint files retained ten matching native attachment pairs.
+
+[Actual caption comparison](agent-first/r-package-caption-review.png)
+
+Run `python tools/verify_agent_caption_refinement.py FOCUSED_IMPORTS_JSON NEW_EVIDENCE_DIRECTORY` on the native imports output from the R package workflow. The distance check leaves curves unassessed. Review the rendered diagram before publication.
+
+Integrated runtime `7a349c4b092cc3e01875d0911aee914fd65a0ac9`, tree `6bd4b9134cdbc3908be23151f4c0bb5ba03fa60e`, passed six focused installed Python tests and the actual four-candidate caption workflow. The installed R package had identical runtime source and assets to the qualified polygon build.

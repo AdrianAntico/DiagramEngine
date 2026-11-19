@@ -38,3 +38,5 @@ The installed agent workflow read `DESCRIPTION` bytes from five archived CRAN re
 ![Editable imports among five CRAN releases in the installed Chromium renderer](qualification/agent-first/dplyr-package-declarations.png)
 
 Generated R and Python reconstructed the native view exactly. The editable PowerPoint files retained matching attachments for all ten connectors. The scripted workflow ran without manual diagram edits. To reproduce it, pass a folder holding the five pinned `DESCRIPTION` files and a fresh output directory to `python tools/verify_agent_r_package_workflow.py INPUT OUTPUT`. The driver checks the exact file digests before starting MCP.
+
+A follow-up compared caption-only refinement with publication reflow. Both preserved the exact declarations and ten connector identities. [Four actual caption variants](qualification/AUTONOMOUS-VISUAL-ENGINEERING.md#keep-r-package-version-captions-associated-with-their-routes)
