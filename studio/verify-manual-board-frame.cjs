@@ -17,9 +17,11 @@ if (!suggestedReport) throw Error(
   const expected = JSON.parse(await readFile(cli,"utf8"));
   const acceptedSuggestion = JSON.parse(await readFile(suggestedReport,"utf8"));
   assert.equal(acceptedSuggestion.status,"proposed");
-  const app = await _electron.launch({executablePath:resolve(executable),
-    args:[resolve(studio),"--studio-background"],cwd:folder,timeout:15000,
-    env:{...process.env,DIAGRAMENGINE_STUDIO_PROFILE:join(folder,"profile")}});
+  const launch = (profile,args=[]) => _electron.launch({executablePath:resolve(executable),
+    args:[resolve(studio),"--studio-background",...args],cwd:folder,timeout:15000,
+    env:{...process.env,DIAGRAMENGINE_STUDIO_PROFILE:join(folder,profile)}});
+  const app = await launch("profile");
+  let report, faithful;
   const clock = setTimeout(()=>app.process().kill(),100000);
   clock.unref();
   try {
@@ -45,8 +47,14 @@ if (!suggestedReport) throw Error(
       const screenshot = await app.evaluate(async ({BrowserWindow})=>{
         const window=BrowserWindow.getAllWindows()[0];
         if (window.isVisible()) throw Error("Studio became visible");
-        const image=await window.webContents.capturePage(undefined,{stayHidden:true,stayAwake:false});
-        return image.toPNG().toString("base64");
+        const contents=window.webContents;
+        contents.setBackgroundThrottling(false);
+        try {
+          await contents.executeJavaScript(
+            "new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
+          const image=await contents.capturePage(undefined,{stayHidden:true,stayAwake:false});
+          return image.toPNG().toString("base64");
+        } finally { contents.setBackgroundThrottling(true); }
       });
       await writeFile(join(folder,name),Buffer.from(screenshot,"base64"));
     };
@@ -95,6 +103,11 @@ if (!suggestedReport) throw Error(
       Math.abs(Number(value)-supplied.corners[0][axis])*scale <= 1.01),
       JSON.stringify({picked,expected:supplied.corners[0],scale,box}));
     assert.equal(await input("Place corner").inputValue(),"Top right");
+    await input("Top left X").focus();
+    await page.keyboard.press("Tab");
+    assert.equal(await input("Top left Y").evaluate(field=>field===document.activeElement),true);
+    await page.keyboard.press("Tab");
+    assert.equal(await input("Top right X").evaluate(field=>field===document.activeElement),true);
 
     await enter([supplied.corners[0],supplied.corners[3],supplied.corners[2],supplied.corners[1]]);
     await confirm.click();
@@ -126,14 +139,25 @@ if (!suggestedReport) throw Error(
 
     await confirm.click();
     await ready();
-    const faithful = await native(preview);
+    faithful = await native(preview);
     const provenance = faithful.metadata.reconstruction;
     assert.deepEqual(faithful,expected.faithful.diagram);
+    const nodes = new Map(faithful.nodes.map(node=>[node.id,node]));
+    assert.deepEqual(faithful.nodes.map(node=>node.label),["Plan shift","Check load","Publish bids","Review peak"]);
+    assert.deepEqual(faithful.edges.map(({source,target,EdgeParams:params})=>{
+      const start = nodes.get(source), end = nodes.get(target);
+      return [start.label,start.ports.find(port=>port.id===params.source_port)?.side,
+        end.label,end.ports.find(port=>port.id===params.target_port)?.side,params.direction];
+    }),[["Plan shift","right","Check load","left","directed"],
+        ["Check load","bottom","Review peak","top","directed"]]);
     assert.equal(provenance.reference.sha256,sha256);
     assert.deepEqual(provenance.rectification.source_corners,supplied.corners);
     assert.equal("suggested_size" in provenance,false);
     assert.deepEqual(await native("#diagram"),prior);
-    await page.locator(preview).evaluate(node=>node.scrollIntoView({block:"center"}));
+    await page.evaluate(()=>{
+      document.querySelector("#workspace").scrollTop=0;
+      document.querySelector("#reference-pane").scrollTop=0;
+    });
     await capture("draft.png");
     await button("Apply preview").click();
     await page.waitForFunction(id=>document.querySelector("#diagram").diagramEngine.Save().id===id,faithful.id);
@@ -164,15 +188,29 @@ if (!suggestedReport) throw Error(
     assert.equal(automatic.metadata.reconstruction.rectification.width,660);
     assert.equal(automatic.metadata.reconstruction.rectification.height,315);
     assert.deepEqual(await native("#diagram"),faithful);
-    const report = {folder,sha256,provenance,letterboxPixels:letterbox,encodedOrientation:6,
+    report = {folder,sha256,provenance,letterboxPixels:letterbox,encodedOrientation:6,
       nodes:faithful.nodes.length,edges:faithful.edges.length,keyboardAndPointer:true,
       rejectedInvalidGeometry:true,rejectedStaleStage:true,exactCli:true,exactReopen:true,
       originalImageExact:true,unchangedSuggestionProvenance:true};
-    await writeFile(join(folder,"receipt.json"),JSON.stringify(report,null,2));
-    console.log(JSON.stringify(report));
   } finally {
     clearTimeout(clock);
     await app.evaluate(({BrowserWindow})=>{for (const window of BrowserWindow.getAllWindows()) window.destroy();}).catch(()=>{});
     await app.close().catch(()=>{});
   }
+
+  const reopened = await launch("reopened-profile",["--studio-project="+project]);
+  try {
+    const page = await reopened.firstWindow();
+    const hidden = await reopened.evaluate(({BrowserWindow})=>!BrowserWindow.getAllWindows()[0].isVisible());
+    assert.equal(hidden,true);
+    await page.waitForFunction(id=>document.querySelector("#diagram").diagramEngine?.Save().id===id,faithful.id,{timeout:12000});
+    assert.deepEqual(await page.$eval("#diagram",root=>root.diagramEngine.Save()),faithful);
+    assert.match(await page.locator("#path").textContent(),/board\.destudio/);
+    report.freshProcessReopen = true;
+  } finally {
+    await reopened.evaluate(({BrowserWindow})=>{for (const window of BrowserWindow.getAllWindows()) window.destroy();}).catch(()=>{});
+    await reopened.close().catch(()=>{});
+  }
+  await writeFile(join(folder,"receipt.json"),JSON.stringify(report,null,2));
+  console.log(JSON.stringify(report));
 })().catch(error=>{console.error(error);process.exitCode=1;});
