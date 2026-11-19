@@ -395,6 +395,22 @@ uses Node.js and estimated text metrics. Studio's preview uses browser font
 metrics. Preview the result in the intended format before publishing.
 [Native layout and persistence](CONTRACT.md#retained-editing)
 
+## ReviewRoutes
+
+```python
+ReviewRoutes(document, *, node: str = 'node', timeout: float = 60)
+```
+
+Use the shared native route review or propose caption-offset corrections from a detached document. See [the agent workflow and review bounds](GRAPH-AUTHORING.md#review-and-refine-from-r-or-python).
+
+## SeparateCaptions
+
+```python
+SeparateCaptions(document, ids: list[str | int] | tuple[str | int, ...] | None = None, *, node: str = 'node', timeout: float = 60)
+```
+
+Use the shared native route review or propose caption-offset corrections from a detached document. See [the agent workflow and review bounds](GRAPH-AUTHORING.md#review-and-refine-from-r-or-python).
+
 ## Arrange
 
 ```python

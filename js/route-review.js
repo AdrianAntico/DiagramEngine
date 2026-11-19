@@ -1,4 +1,49 @@
-import {key} from './model';
+import {edgePath,edgePorts,fail,key,positions,routeContext,separateCaptions} from './model';
+import {captionReview} from './caption-review';
+import {layerView} from './desktop-layers';
+
+const routeLimit=2000;
+const captionLimit=500;
+
+export function canonicalRoutes(document,limit=Infinity){
+ const edges=document.edges.filter(edge=>edge.EdgeParams.routing==='orthogonal').slice(0,limit);
+ if(!edges.length)return [];
+ const context=routeContext(document),world=positions(document);
+ return edges.map(edge=>{
+  const from=context.index.get(key(edge.source)),to=context.index.get(key(edge.target));
+  const selfLoop=key(from.id)===key(to.id);
+  const [path,,,route]=edgePath(edge,...edgePorts(edge,from,world.get(key(from.id)),to,
+   world.get(key(to.id)),document.LayoutParams),selfLoop,context);
+  return {id:edge.id,path,collisions:route?.collisions??null,selfLoop};
+ });
+}
+
+export function reviewRoutes(document){
+ const routes=canonicalRoutes(document,routeLimit);
+ const total=document.edges.length,orthogonal=document.edges.filter(edge=>edge.EdgeParams.routing==='orthogonal').length;
+ return {
+  routes,
+  coverage:{total,orthogonal,reviewed:routes.length,unassessed:total-routes.filter(route=>route.collisions!==null).length,
+   complete:routes.length===orthogonal},
+  overlaps:routeOverlaps(document,routes),
+  intersections:routeCrossings(document,routes),
+  captions:{...captionReview(document,{limit:captionLimit}),footprints:'estimated'},
+ };
+}
+
+export function separateEditableCaptions(document,ids=null){
+ if(!document.EditorParams.editable)fail('Editor is read-only');
+ const view=layerView(document);
+ const captions=new Map(document.edges.filter(edge=>edge.label).map(edge=>[key(edge.id),edge.id]));
+ if(ids===null)ids=[...captions].filter(([id])=>view?.edges.get(id)?.editable!==false).map(([,id])=>id);
+ if(!Array.isArray(ids)||!ids.length)fail('Choose distinct known connection captions');
+ if(ids.length>captionLimit)fail('Choose at most '+captionLimit+' connection captions per call');
+ if(ids.some(id=>typeof id!=='string'&&!Number.isSafeInteger(id)||!captions.has(key(id)))||new Set(ids.map(key)).size!==ids.length)
+  fail('Choose distinct known connection captions');
+ if(ids.some(id=>view?.edges.get(key(id))?.editable===false))
+  fail('Show and unlock every chosen connection layer before separating captions');
+ return separateCaptions(document,ids);
+}
 
 function orthogonalPoints(route){
  if(route.selfLoop)return null;

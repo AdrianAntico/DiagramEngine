@@ -16,6 +16,7 @@ import {compareRevisions,reconcileRevisions} from './revisions';
 import {analyzeDependencies} from './dependencies';
 import {renamePort} from './port-edit';
 import {composePublication,refreshPublication} from './publication';
+import {reviewRoutes,separateEditableCaptions} from './route-review';
 import {align,copyFragment,fail,fitLabels,pasteFragment,stringifyData,validate,parseData} from './model';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 try{const request=parseData(readFileSync(0,'utf8'));let value;
@@ -61,6 +62,8 @@ try{const request=parseData(readFileSync(0,'utf8'));let value;
  else if(request.operation==='refreshPublication')value=refreshPublication(request.previous,request.incoming,request.reviewed,request.frame);
  else if(request.operation==='renamePort')value=renamePort(request.document,request.node_id,request.port_id,request.new_id);
  else if(request.operation==='analyzeDependencies')value=analyzeDependencies(request.document,request.edges,request.targets,request.prerequisite_end,request.structure);
+ else if(request.operation==='reviewRoutes')value=reviewRoutes(validate(request.document));
+ else if(request.operation==='separateCaptions')value=separateEditableCaptions(validate(request.document),request.ids);
  else if(request.operation==='export')value=await exportInterchange(request.document,request.format);
  else throw Error('Unknown native operation');process.stdout.write(stringifyData(value));
 }catch(e){process.stderr.write(String(e.message));process.exitCode=1;}
