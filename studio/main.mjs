@@ -8,14 +8,17 @@ import {readFile, writeFile, mkdir, rename, unlink} from "node:fs/promises";
 import {applyRevision, projectHistory, projectSnapshot, project, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile, reviewBuild, chooseBuildConflict} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {readReference} from "./references.mjs";
-import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, operatorProposal, operatorCheckIntent, operatorSelectStrategy} from "./runner.mjs";
+import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, operatorProposal, operatorCheckIntent, operatorSelectStrategy, restyleDiagram} from "./runner.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
-import {schema,validate} from "../js/model.js";
+import {designSettings} from "./design-profiles.mjs";
+import {assertLayerEdit,layerView} from "../js/desktop-layers.js";
+import {key,schema,validate} from "../js/model.js";
 
 const directory = dirname(fileURLToPath(import.meta.url));
 let window, file, current, subscription, timer, ready = false, changed = false, closing = false;
 let serial = Promise.resolve();
 let pendingReconstruction = false, pendingOperator = false, stagedReconstruction, stagedFrame, stagedBuild;
+let pendingDesign = false, stagedDesign;
 function enqueue(action) {
   const next = serial.then(action);
   serial = next.catch(() => {});
@@ -344,10 +347,31 @@ function buildReviewResponse(draft) {
     current: canPreview ? previews[0] : null, next: canPreview ? previews[1] : null})};
 }
 
-async function verifyBuildRevision(start, expected, path) {
+async function verifyReviewRevision(start, expected, path, step) {
   if (current.value !== start || current.token !== expected || file !== path ||
       (file && (await load(file)).token !== expected))
-    throw Error("Project changed during the build. Start a new review before applying the result.");
+    throw Error("Project changed during the " + step + ". Start a new review before applying the result.");
+}
+
+function designPreservation(document, layers, selection) {
+  if (!selection || [selection.nodes, selection.edges].some(ids => !Array.isArray(ids) ||
+      ids.length > document.nodes.length + document.edges.length ||
+      ids.some(id => typeof id !== "string" && !Number.isSafeInteger(id))))
+    throw Error("Invalid design selection.");
+  return Object.fromEntries(["nodes", "edges"].map(kind => {
+    const selected = new Set(selection[kind].map(key));
+    return [kind, document[kind].filter(item => selected.has(key(item.id)) ||
+      layers?.[kind].get(key(item.id)).editable === false).map(({id}) => id)];
+  }));
+}
+
+function designPreviews(before, after, layers) {
+  const visible = (items, flags) => flags ? items.filter(item => flags.get(key(item.id)).visible) : items;
+  const diagrams = [before, after].map(value => ({...value,
+    nodes: visible(value.nodes, layers?.nodes), edges: visible(value.edges, layers?.edges)}));
+  if (diagrams.some(value => value.nodes.length > 350 || value.edges.length > 700)) return [];
+  const raw = diagrams.map(value => stringifyData(value));
+  return raw.some(value => Buffer.byteLength(value) > 4 * 1024 * 1024) ? [] : raw;
 }
 
 app.whenReady().then(async () => {
@@ -371,6 +395,42 @@ app.whenReady().then(async () => {
     return nativeTheme.themeSource;
   });
   request("state", response);
+  request("previewDesign", async (profile, options, selection, token) => {
+    if (token !== current.token) throw Error("The project changed. Reopen Visual design.");
+    if (pendingDesign) throw Error("A visual design preview is already running.");
+    const design = designSettings(profile, options);
+    const start = current.value, expected = current.token, path = file;
+    const before = effective(start), layers = layerView(before);
+    if (!before.EditorParams.editable) throw Error("This diagram is read-only.");
+    const preserve = designPreservation(before, layers, selection);
+    pendingDesign = true;
+    stagedDesign = null;
+    try {
+      const after = validate(await restyleDiagram(before, {design, ...preserve}));
+      await verifyReviewRevision(start, expected, path, "design preview");
+      assertLayerEdit(before, after);
+      const proposal = updateVisual(start, after);
+      const id = proposal === start ? null : randomUUID();
+      if (id) stagedDesign = {id, start, expected, path, proposal};
+      const [currentDiagram, proposedDiagram] = designPreviews(before, after, layers);
+      return {id, before: currentDiagram, after: proposedDiagram,
+        protected: preserve.nodes.length + preserve.edges.length};
+    } finally { pendingDesign = false; }
+  }, false);
+  request("designReview", async (id, choice) => {
+    const draft = stagedDesign;
+    if (!draft || draft.id !== id) throw Error("This design preview has expired. Preview again.");
+    if (choice === "cancel") {
+      stagedDesign = null;
+      return null;
+    }
+    if (choice !== "apply") throw Error("Choose Apply design or Cancel.");
+    await verifyReviewRevision(draft.start, draft.expected, draft.path, "design preview");
+    if (stagedDesign !== draft) throw Error("The design preview changed. Preview again.");
+    await retainRevision(draft.proposal, "diagram");
+    stagedDesign = null;
+    return response();
+  });
   request("saveComponent", async raw => {
     if (typeof raw !== "string" || raw.length > schema.limits.native_json_units) throw Error("Invalid component payload.");
     const diagram = validate(parseData(raw));
@@ -658,7 +718,7 @@ app.whenReady().then(async () => {
       trusted.add(digest);
     }
     const base = await buildSource(start, cwd);
-    await verifyBuildRevision(start, expected, path);
+    await verifyReviewRevision(start, expected, path, "build");
     const result = reviewBuild(start, base, [], null, preview);
     if (preview || result.conflict) {
       stagedBuild = {id: randomUUID(), start, expected, path, base, result, decisions: [], viewport: null};
@@ -674,7 +734,7 @@ app.whenReady().then(async () => {
       stagedBuild = null;
       return null;
     }
-    await verifyBuildRevision(draft.start, draft.expected, draft.path);
+    await verifyReviewRevision(draft.start, draft.expected, draft.path, "build");
     if (choice === "apply") {
       if (!draft.result.proposal) throw Error("Resolve the source conflict before applying.");
       await retainRevision(draft.result.proposal, "build");
