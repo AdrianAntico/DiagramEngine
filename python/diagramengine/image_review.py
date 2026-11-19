@@ -130,7 +130,7 @@ def _compare_relationships(connections, observations, proposal, identities, find
 def review_image(image_bytes, candidate, *, rectification=None):
     """Retain candidate and observations separately and prepare a raster-grounded proposal.
 
-    Matching evaluates rectangular footprints and supported straight relationships.
+    Matching evaluates rectangular footprints and supported visible relationships.
     An absent observation leaves the candidate claim unresolved. Neither a match
     nor an OCR result is a general certificate of diagram correctness.
     """

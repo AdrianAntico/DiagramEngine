@@ -10,6 +10,8 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from .raster_routes import orthogonal_routes
+
 
 _FRAME_SCHEMA = "diagramengine_rectification_candidate_v1"
 
@@ -134,6 +136,27 @@ def _rectangles(ink, np):
     return distinct
 
 
+def _faint_enclosures(boxes, luminance, np):
+    # Group walls are often translucent. Qualify softer outlines only as
+    # containers of at least two independently established dark outlines.
+    if len(boxes) < 2:
+        return boxes
+    threshold = min(205, np.median(luminance[[0, 0, -1, -1], [0, -1, 0, -1]]) - 50)
+    if threshold <= 155:
+        return boxes
+    try:
+        candidates = _rectangles(luminance < threshold, np)
+    except ValueError:
+        return boxes
+    known = set(boxes)
+    enclosures = [candidate for candidate in candidates if candidate not in known and
+                  not any(max(abs(a - b) for a, b in zip(candidate, box)) <= 3 for box in boxes) and
+                  sum(_contains(candidate, box) for box in boxes) >= 2]
+    if len(boxes) + len(enclosures) > 250:
+        return boxes
+    return sorted(boxes + enclosures, key=lambda box: (box[1], box[0], -box[3], -box[2]))
+
+
 def _hex(pixels, np):
     channels = np.median(pixels.reshape(-1, 3), axis=0).astype(int)
     return "#" + "".join(f"{x:02x}" for x in channels)
@@ -245,6 +268,41 @@ def _strokes(orientation, ink, rgb, first, last, np, include_headless):
 
 def _connections(boxes, nodes, containers, ink, rgb, np, stroke_observations=None):
     connections = []
+
+    def record(axis, layers, anchors, heads, color, width, path=None):
+        first, second = (nodes[i]["id"] for i in layers)
+        connection_id = f"connection-{len(connections) + 1}" if any(heads) else None
+        if stroke_observations is not None:
+            if len(stroke_observations) >= 1000:
+                raise ValueError("Screenshot has too many stroke observations for evidence review")
+            stroke = {
+                "id": f"stroke-{len(stroke_observations) + 1}", "axis": axis,
+                "ends": [{"region": region, "anchor": anchor, "arrowhead": head}
+                         for region, anchor, head in zip((first, second), anchors, heads)],
+                "color": color, "width": width, "proposal_connection": connection_id,
+            }
+            if path is not None:
+                stroke["path"] = [list(point) for point in path]
+            stroke_observations.append(stroke)
+        if connection_id is None:
+            return
+        if heads[0] and not heads[1]:
+            first, second = second, first
+            anchors = anchors[::-1]
+            if path is not None:
+                path = path[::-1]
+        edge = {
+            "id": connection_id, "source": first, "target": second,
+            "direction": "bidirectional" if all(heads) else "directed",
+            "routing": "straight" if path is None else "orthogonal", "arrowhead": "triangle",
+            "source_anchor": anchors[0], "target_anchor": anchors[1], "color": color, "width": width,
+        }
+        if path is not None:
+            edge["waypoints"] = [list(point) for point in path[1:-1]]
+        connections.append(edge)
+        if len(connections) > 500:
+            raise ValueError("Screenshot has too many connector candidates for offline interpretation")
+
     leaves = [(i, box) for i, box in enumerate(boxes) if i not in containers]
     for orientation in ("horizontal", "vertical"):
         vertical = orientation == "vertical"
@@ -254,30 +312,11 @@ def _connections(boxes, nodes, containers, ink, rgb, np, stroke_observations=Non
         for a, b in combinations(normalized, 2):
             for anchors, heads, color, width in _strokes(orientation, mask, pixels, a[:4], b[:4], np,
                                                          stroke_observations is not None):
-                first, second = nodes[a[4]]["id"], nodes[b[4]]["id"]
-                connection_id = f"connection-{len(connections) + 1}" if any(heads) else None
-                if stroke_observations is not None:
-                    if len(stroke_observations) >= 1000:
-                        raise ValueError("Screenshot has too many stroke observations for evidence review")
-                    stroke_observations.append({
-                        "id": f"stroke-{len(stroke_observations) + 1}", "axis": orientation,
-                        "ends": [{"region": region, "anchor": anchor, "arrowhead": head}
-                                 for region, anchor, head in zip((first, second), anchors, heads)],
-                        "color": color, "width": width, "proposal_connection": connection_id,
-                    })
-                if connection_id is None:
-                    continue
-                if heads[0] and not heads[1]:
-                    first, second = second, first
-                    anchors = anchors[::-1]
-                connections.append({
-                    "id": connection_id, "source": first, "target": second,
-                    "direction": "bidirectional" if all(heads) else "directed",
-                    "routing": "straight", "arrowhead": "triangle",
-                    "source_anchor": anchors[0], "target_anchor": anchors[1], "color": color, "width": width,
-                })
-                if len(connections) > 500:
-                    raise ValueError("Screenshot has too many connector candidates for offline interpretation")
+                record(orientation, (a[4], b[4]), anchors, heads, color, width)
+    for indices, anchors, heads, color, width, path in orthogonal_routes(
+            boxes, containers, ink, rgb, np, lambda row: _runs(row, np),
+            lambda mask, row: _head(mask, row, np), lambda pixels: _hex(pixels, np)):
+        record("orthogonal", indices, anchors, heads, color, width, path)
     return connections
 
 
@@ -461,7 +500,7 @@ def _read_raster(source, observations=None, rectification=None):
         raise ValueError("Offline interpretation needs a light screenshot background")
     luminance = 0.2126 * rgb[:, :, 0] + 0.7152 * rgb[:, :, 1] + 0.0722 * rgb[:, :, 2]
     ink = luminance < 155
-    boxes = _rectangles(ink, np)
+    boxes = _faint_enclosures(_rectangles(ink, np), luminance, np)
     if not boxes:
         raise ValueError("No supported rectangular outlines were found. Choose another provider for this image")
     words = _read_words(flattened)
@@ -483,7 +522,7 @@ def _read_raster(source, observations=None, rectification=None):
 
 
 def interpret_image(path, *, rectification=None):
-    """Read a light raster into a proposal with rectangles, OCR and directed straight arrows."""
+    """Read a light raster into a proposal with rectangles, OCR and observed arrow routes."""
     return _read_raster(path, rectification=rectification)
 
 
