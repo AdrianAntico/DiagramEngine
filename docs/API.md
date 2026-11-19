@@ -364,7 +364,7 @@ Assets()
 
 ## ComparePreviews
 
-Python `ComparePreviews(candidates, output, *, width=1440, height=900, minimum_label_size=12, channel=None, timeout=30)` uses one headless browser to fit two to four named native layouts at a common frame. It preserves every render, reports text and route evidence, and provides a labelled contact sheet. [Agent comparison workflow](AGENT-VISUAL-REVIEW.md#compare-candidate-designs)
+Python `ComparePreviews(candidates, output, *, width=1440, height=900, minimum_label_size=12, channel=None, timeout=30, reference=None)` uses one headless browser to fit named native layouts at a common frame. It preserves every render, reports text and route evidence, and provides a labelled contact sheet with an optional original raster. [Agent comparison workflow](AGENT-VISUAL-REVIEW.md#compare-candidate-designs)
 
 ## Export
 

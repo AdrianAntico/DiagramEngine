@@ -29,6 +29,7 @@ def main():
     compare.add_argument('--width',type=int,default=1440);compare.add_argument('--height',type=int,default=900)
     compare.add_argument('--minimum-label-size',type=float,default=12)
     compare.add_argument('--channel',choices=['chrome','msedge'])
+    compare.add_argument('--reference',help='Optional local original raster to show beside the candidates')
     fit=commands.add_parser('fit-labels',help='Fit native label geometry and save a detached proposal')
     fit.add_argument('input');fit.add_argument('output')
     fit.add_argument('--ids',type=json.loads,help='JSON array of typed identities; omit to fit all labels')
@@ -77,7 +78,8 @@ def main():
                 raise ValueError('DIAGRAMENGINE: Candidate names must be distinct')
             values={name: Open(workspace_path(args.workspace,path)) for name,path in names.items()}
             result=ComparePreviews(values,workspace_path(args.workspace,args.output),width=args.width,height=args.height,
-                                   minimum_label_size=args.minimum_label_size,channel=args.channel)
+                                   minimum_label_size=args.minimum_label_size,channel=args.channel,
+                                   reference=workspace_path(args.workspace,args.reference) if args.reference is not None else None)
             print(json.dumps(result,ensure_ascii=True,allow_nan=False));return
         source=workspace_path(args.workspace,args.input,allow_root=args.command=='import-python-source')
         if args.command=='import':

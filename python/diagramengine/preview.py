@@ -4,6 +4,7 @@ from contextlib import ExitStack, contextmanager
 from hashlib import sha256
 from html import escape
 from importlib.resources import files
+from io import BytesIO
 import json
 from pathlib import Path
 
@@ -198,6 +199,29 @@ def _topology_hash(value):
     return sha256(_json_bytes([nodes, edges])).hexdigest()
 
 
+def _raster_reference(path):
+    try:
+        from PIL import Image
+    except ImportError:
+        _fail("Install diagramengine[reconstruction] to compare an original raster")
+    from .raster_reconstruction import _decode_raster, _image_digest
+
+    try:
+        with Path(path).open("rb") as source:
+            raw = source.read(8 * 1024 * 1024 + 1)
+        digest = _image_digest(raw)
+        image, original_format = _decode_raster(BytesIO(raw), Image)
+    except (OSError, TypeError, ValueError, Image.DecompressionBombError) as error:
+        _fail(f"Invalid comparison raster: {error}")
+    output = BytesIO()
+    image.save(output, format="PNG")
+    png = output.getvalue()
+    return png, {
+        "sourceSha256": digest, "originalFormat": original_format, "width": image.width, "height": image.height,
+        "artifact": {"path": "reference.png", "sha256": sha256(png).hexdigest()}, "matchingCandidates": [],
+    }
+
+
 def _contact_sheet(browser, names, pngs, frame, timeout_ms):
     tile_width = 620
     tile_height = round(tile_width * frame["height"] / frame["width"])
@@ -231,16 +255,20 @@ def _contact_sheet(browser, names, pngs, frame, timeout_ms):
 
 
 def ComparePreviews(candidates: dict[str, dict], output, *, width: int = 1440, height: int = 900,
-                    minimum_label_size: float = 12, channel: str | None = None, timeout: float = 30):
+                    minimum_label_size: float = 12, channel: str | None = None, timeout: float = 30,
+                    reference: str | Path | None = None):
     """Render two to four named native candidates and write comparable evidence.
 
     Each candidate uses the same frame, with an independent aspect-preserving
     fit. The receipt includes typed text and native route observations. The
-    contact sheet arranges the actual PNGs without selecting a winner.
+    contact sheet arranges the actual PNGs without selecting a winner. Supply
+    a local raster reference to compare it alongside one to three candidates.
     """
     destination = _destination(output, width, height, minimum_label_size, channel, timeout)
-    if not isinstance(candidates, dict) or not 2 <= len(candidates) <= 4:
-        _fail("Compare two to four named native candidates")
+    minimum, maximum = (2, 4) if reference is None else (1, 3)
+    if not isinstance(candidates, dict) or not minimum <= len(candidates) <= maximum:
+        _fail("Compare two to four named native candidates" if reference is None else
+              "Compare one to three named native candidates with a raster reference")
     if any(type(name) is not str or not 1 <= len(name) <= 64 or not name.isprintable()
            or name != name.strip() for name in candidates):
         _fail("Candidate names need 1 to 64 printable characters without surrounding whitespace")
@@ -258,6 +286,12 @@ def ComparePreviews(candidates: dict[str, dict], output, *, width: int = 1440, h
     measure = files(__package__).joinpath("assets/preview.js").read_text(encoding="utf-8")
     entries = []
     pngs = []
+    names = list(candidates)
+    reference_details = None
+    if reference is not None:
+        original, reference_details = _raster_reference(reference)
+        pngs.append(original)
+        names.insert(0, "Original raster")
     with ExitStack() as rollback:
         _mkdir(destination, rollback)
         with _browser(channel, timeout * 1000) as browser:
@@ -268,6 +302,11 @@ def ComparePreviews(candidates: dict[str, dict], output, *, width: int = 1440, h
                 _mkdir(destination / folder, rollback)
                 _write_artifacts(destination / folder, artifacts, rollback)
                 pngs.append(artifacts["preview.png"])
+                reconstruction = value["metadata"].get("reconstruction")
+                if reference_details and isinstance(reconstruction, dict):
+                    provenance = reconstruction.get("reference")
+                    if isinstance(provenance, dict) and provenance.get("sha256") == reference_details["sourceSha256"]:
+                        reference_details["matchingCandidates"].append(name)
                 inline_findings = report["findings"][:24]
                 entries.append({
                     "name": name, "id": report["id"], "nativeSha256": report["nativeSha256"],
@@ -282,13 +321,18 @@ def ComparePreviews(candidates: dict[str, dict], output, *, width: int = 1440, h
                         for key, artifact in report["artifacts"].items()
                     },
                 })
-            sheet = _contact_sheet(browser, candidates, pngs, frame, timeout * 1000)
+            sheet = _contact_sheet(browser, names, pngs, frame, timeout * 1000)
             report = {
                 "format": "DiagramEnginePreviewComparison", "version": 1, "browser": browser.version,
                 "frame": frame, "minimumLabelPx": minimum_label_size, "candidates": entries,
                 "sameTopology": len({entry["topologySha256"] for entry in entries}) == 1,
                 "artifacts": {"png": {"path": "comparison.png", "sha256": sha256(sheet).hexdigest()}},
             }
-        _write_artifacts(destination, {"comparison.png": sheet, "comparison.json": _json_bytes(report)}, rollback)
+        output_files = {"comparison.png": sheet}
+        if reference_details:
+            report["reference"] = reference_details
+            output_files["reference.png"] = original
+        output_files["comparison.json"] = _json_bytes(report)
+        _write_artifacts(destination, output_files, rollback)
         rollback.pop_all()
     return report

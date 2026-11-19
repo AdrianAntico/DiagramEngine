@@ -372,16 +372,17 @@ def server(workspace):
         return preview_response(report,destination,include_png)
 
     @m.tool(structured_output=True)
-    async def diagram_compare_previews(candidates: Annotated[dict[StrictStr,dict],Field(min_length=2,max_length=4)],
+    async def diagram_compare_previews(candidates: Annotated[dict[StrictStr,dict],Field(min_length=1,max_length=4)],
                                         output: str, width: StrictInt=1440, height: StrictInt=900,
                                         minimum_label_size: StrictFloat|StrictInt=12,
                                         channel: Literal['chrome','msedge']|None=None,
-                                        include_png: StrictBool=False
+                                        include_png: StrictBool=False, reference: str|None=None
                                         )->Annotated[CallToolResult, dict[str,Any]]:
         """Compare actual equal-frame renders of named native candidates. Return their contact sheet on request."""
         destination=native_call(workspace_path,root,output)
+        original=None if reference is None else native_call(workspace_path,root,reference)
         report=await to_thread(native_call,de.ComparePreviews,candidates,destination,width=width,height=height,
-                               minimum_label_size=minimum_label_size,channel=channel)
+                               minimum_label_size=minimum_label_size,channel=channel,reference=original)
         return preview_response(report,destination,include_png)
 
     @m.tool(structured_output=True)

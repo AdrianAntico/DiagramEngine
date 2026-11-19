@@ -182,7 +182,7 @@ def test_mcp_compares_real_renders_and_keeps_each_native_candidate(tmp_path):
             args=["-m", "diagramengine", "--workspace", str(tmp_path), "mcp"], env=dict(os.environ))
         async with Client(settings) as client:
             tool = next(tool for tool in (await client.list_tools()).tools if tool.name == "diagram_compare_previews")
-            assert tool.input_schema["properties"]["candidates"]["minProperties"] == 2
+            assert tool.input_schema["properties"]["candidates"]["minProperties"] == 1
             result = await client.call_tool("diagram_compare_previews", {
                 "candidates": {"Current": initial, "Fitted labels": revised}, "output": "compare",
                 "width": 520, "height": 300, "include_png": True,
@@ -243,3 +243,26 @@ def test_preview_identifies_a_typed_label_covered_by_a_later_opaque_card(tmp_pat
     assert finding["id"] == 1 and finding["occluder"] == {"kind": "node", "id": "1"}
     assert finding["issues"] == ["covered-text"]
     assert de.Inspect(original, "1")["NodeParams"]["x"] == 80
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_review_can_include_original_raster_with_exact_source_binding(tmp_path):
+    image = pytest.importorskip("PIL.Image")
+    original = tmp_path / "original.png"
+    image.new("RGB", (80, 60), "#21869b").save(original)
+    digest = sha256(original.read_bytes()).hexdigest()
+    document = de.Update(prepared(), metadata={"reconstruction": {"reference": {"sha256": digest}}})
+    result = de.ComparePreviews({"Recovered": document}, tmp_path / "review", reference=original,
+                                width=520, height=300, channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    evidence = result["reference"]
+    assert evidence["sourceSha256"] == digest
+    assert (evidence["width"], evidence["height"], evidence["originalFormat"]) == (80, 60, "PNG")
+    assert evidence["matchingCandidates"] == ["Recovered"]
+    artifact = tmp_path / "review" / evidence["artifact"]["path"]
+    assert sha256(artifact.read_bytes()).hexdigest() == evidence["artifact"]["sha256"]
+    with image.open(artifact) as preserved:
+        assert preserved.getpixel((35, 20)) == (33, 134, 155)
+    with image.open(tmp_path / "review" / "comparison.png") as panel:
+        assert panel.getpixel((280, 150)) == (33, 134, 155)
+    assert sha256(original.read_bytes()).hexdigest() == digest
