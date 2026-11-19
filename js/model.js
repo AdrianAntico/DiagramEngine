@@ -1462,20 +1462,28 @@ export function validBpmnTimerDuration(value){return typeof value==='string'&&va
 export function bpmnGatewayMarker(n){
  if(n.NodeContentParams.kind==='bpmn-parallel-gateway')return 'parallel';
  if(n.NodeContentParams.kind==='bpmn-inclusive-gateway')return 'inclusive';
- return n.NodeContentParams.kind==='bpmn-gateway'&&n.metadata.bpmn?.isMarkerVisible==='true'?'exclusive':null;
+ const bpmn=n.metadata.bpmn;
+ return n.NodeContentParams.kind==='bpmn-gateway'&&(bpmn?.isMarkerVisible==='true'||
+  typeof bpmn?.diId==='string'&&bpmn.isMarkerVisible!=='false')?'exclusive':null;
 }
 export function bpmnTaskTextOnly(n){
  const c=n.NodeContentParams;
  return c.kind==='bpmn-task'&&n.metadata.bpmn?.diId!==undefined&&!c.details&&!c.footer&&!c.stereotype;
 }
+const bpmnExternalKinds=new Set(['bpmn-start','bpmn-end','bpmn-timer-catch','bpmn-gateway','bpmn-parallel-gateway','bpmn-inclusive-gateway']);
 export function bpmnExternalLabel(n){
- if(!['bpmn-start','bpmn-end','bpmn-timer-catch','bpmn-gateway','bpmn-parallel-gateway','bpmn-inclusive-gateway'].includes(n.NodeContentParams.kind))return null;
- const label=n.metadata.bpmn?.label,b=label?.bounds,origin=label?.origin;
- if(!n.label)return null;
+ if(!n.label||!bpmnExternalKinds.has(n.NodeContentParams.kind))return null;
+ const bpmn=n.metadata.bpmn,label=bpmn?.label,b=label?.bounds,origin=label?.origin;
  if(!b||!origin||![b.x,b.y,b.width,origin.x,origin.y].every(Number.isFinite)||b.width<=0){
-  if(n.NodeContentParams.kind!=='bpmn-timer-catch')return null;
+  const imported=typeof bpmn?.diId==='string';
+  if(!imported&&n.NodeContentParams.kind!=='bpmn-timer-catch')return null;
   const {width,height}=n.NodeParams,captionWidth=Math.max(width,140);
-  return {x:(width-captionWidth)/2,y:height+5,width:captionWidth};
+  const used=new Set(n.ports.map(port=>port.side));
+  const side=imported?['bottom','top','left','right'].find(side=>!used.has(side))??'bottom':'bottom';
+  const captionHeight=n.NodeStyleParams.font_size*1.4*n.label.split('\n').length;
+  const x=side==='left'?-captionWidth-5:side==='right'?width+5:(width-captionWidth)/2;
+  const y=side==='bottom'?height+5:side==='top'?-captionHeight-5:(height-captionHeight)/2;
+  return {x,y,width:captionWidth};
  }
  return {x:b.x-origin.x,y:b.y-origin.y,width:b.width};
 }

@@ -109,7 +109,7 @@ def _text(label,size,font,color,bold=False,group=False,opacity=1,highlight=None,
 
 
 def _bpmn_label_frame(node):
-    """Recover the authored BPMN label rectangle relative to the current node."""
+    """Place the label relative to the node, preserving authored DI bounds."""
     kind=node["NodeContentParams"]["kind"]
     if not node["label"] or kind not in (
         "bpmn-start","bpmn-end","bpmn-timer-catch","bpmn-gateway",
@@ -129,10 +129,16 @@ def _bpmn_label_frame(node):
             if not finite(x-ox) or not finite(y-oy):
                 raise ValueError("DIAGRAMENGINE: BPMN label offsets exceed native coordinate range")
             return x-ox,y-oy,width,height if finite(height) and height>0 else inferred_height
-    if kind!="bpmn-timer-catch":
+    imported=isinstance(bpmn,dict) and isinstance(bpmn.get("diId"),str)
+    if not imported and kind!="bpmn-timer-catch":
         return None
-    width=max(node["NodeParams"]["width"],140)
-    return (node["NodeParams"]["width"]-width)/2,node["NodeParams"]["height"]+5,width,inferred_height
+    width,height=(node["NodeParams"][key] for key in ("width","height"))
+    caption_width=max(width,140)
+    used={port["side"] for port in node["ports"]}
+    side=next((side for side in ("bottom","top","left","right") if side not in used),"bottom") if imported else "bottom"
+    x=-caption_width-5 if side=="left" else width+5 if side=="right" else (width-caption_width)/2
+    y=height+5 if side=="bottom" else -inferred_height-5 if side=="top" else (height-inferred_height)/2
+    return x,y,caption_width,inferred_height
 @lru_cache(maxsize=1)
 def _stencil_vertices():
     return json.loads(Path(__file__).with_name("assets").joinpath("pptx/stencils.json").read_text(encoding="utf-8"))
@@ -331,6 +337,11 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         external=bpmn_labels.get(_key(n['id']))
         label='' if external else n['label']
         marker={'bpmn-parallel-gateway':'+','bpmn-inclusive-gateway':'\u25cb','bpmn-timer-catch':'\u25f7'}.get(n['NodeContentParams']['kind'])
+        bpmn=n['metadata'].get('bpmn')
+        if n['NodeContentParams']['kind']=='bpmn-gateway' and isinstance(bpmn,dict):
+            visible=bpmn.get('isMarkerVisible')
+            if visible=='true' or isinstance(bpmn.get('diId'),str) and visible!='false':
+                marker='\u00d7'
         if marker:
             label=marker+('\n'+label if label else '')
         text=_text(label,s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600,group,s['opacity'],highlight=backing,angle=0 if group or src else s['label_angle'])

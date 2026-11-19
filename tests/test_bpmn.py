@@ -104,6 +104,36 @@ def test_exported_task_self_loop_keeps_exterior_waypoints(tmp_path, routing):
     assert diagram["edges"][0]["EdgeParams"]["waypoints"] == []
 
 
+def test_imported_gateway_without_label_bounds_exports_editable_external_text(tmp_path):
+    from runpy import run_path
+    from zipfile import ZipFile
+
+    fixture = Path(__file__).resolve().parents[1] / "examples" / "transport-exception.py"
+    source = tmp_path / "transport.bpmn"
+    Export(run_path(str(fixture))["transport_exception"](), source)
+    xml = source.read_text(encoding="utf-8").replace(
+        'bpmnElement="route-ready"', 'bpmnElement="route-ready" isMarkerVisible="false"', 1,
+    )
+    source.write_text(xml, encoding="utf-8")
+    diagram = Import(source)
+    deck = tmp_path / "transport.pptx"
+    Export(diagram, deck)
+    with ZipFile(deck) as archive:
+        root = ET.fromstring(archive.read("ppt/slides/slide1.xml"))
+    ns = {"p": "http://schemas.openxmlformats.org/presentationml/2006/main",
+          "a": "http://schemas.openxmlformats.org/drawingml/2006/main"}
+    shapes = {shape.find("p:nvSpPr/p:cNvPr", ns).get("name"): shape
+              for shape in root.findall(".//p:sp", ns)}
+    text = lambda name: [node.text for node in shapes[name].findall(".//a:t", ns) if node.text]
+    assert text("DE node s:carrier") == ["\u00d7"]
+    assert text("DE node s:route-ready") == []
+    assert text("DE BPMN label s:carrier") == ["Recovery route"]
+    assert text("DE BPMN label s:route-ready") == ["Route confirmed"]
+    position = lambda name: shapes[name].find("p:spPr/a:xfrm/a:off", ns).attrib
+    assert int(position("DE BPMN label s:carrier")["x"]) > int(position("DE node s:carrier")["x"])
+    assert int(position("DE BPMN label s:route-ready")["x"]) < int(position("DE node s:route-ready")["x"])
+
+
 @pytest.mark.parametrize("height", [26,0])
 def test_powerpoint_declared_event_label_is_a_separate_editable_shape(tmp_path,height):
     from zipfile import ZipFile
