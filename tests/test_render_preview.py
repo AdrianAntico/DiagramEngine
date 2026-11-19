@@ -1,11 +1,14 @@
 """Rendered measurements use the shipped Chromium SVG renderer."""
 
 from hashlib import sha256
+from base64 import b64decode
+import asyncio
 from importlib.util import find_spec
 import json
 import math
 import os
 import struct
+import sys
 from xml.etree import ElementTree
 
 import pytest
@@ -78,3 +81,30 @@ def test_report_guides_typed_native_refinement(tmp_path):
     assert de.Inspect(original, 1)["NodeParams"]["height"] == 36
     assert (edited["edges"][0]["source"], edited["edges"][0]["target"]) == (1, "1")
     assert before == json.loads((tmp_path / "before/review.json").read_bytes())
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not find_spec("mcp") or
+                    not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"), reason="preview and MCP verification dependencies")
+def test_mcp_returns_the_rendered_image_with_its_receipt(tmp_path):
+    from mcp import Client, StdioServerParameters
+
+    async def verify():
+        settings = StdioServerParameters(command=sys.executable,
+            args=["-m", "diagramengine", "--workspace", str(tmp_path), "mcp"], env=dict(os.environ))
+        async with Client(settings) as client:
+            tool = next(tool for tool in (await client.list_tools()).tools if tool.name == "diagram_render_preview")
+            assert tool.input_schema["properties"]["include_png"]["type"] == "boolean"
+            assert tool.output_schema["type"] == "object"
+            result = await client.call_tool("diagram_render_preview", {
+                "document": prepared(), "output": "preview", "width": 520, "height": 300,
+                "channel": os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"], "include_png": True,
+            })
+            assert not result.is_error, result.content
+            image, = (block for block in result.content if block.type == "image")
+            assert image.mime_type == "image/png"
+            pixels = b64decode(image.data, validate=True)
+            assert pixels == (tmp_path / "preview/preview.png").read_bytes()
+            assert sha256(pixels).hexdigest() == result.structured_content["artifacts"]["png"]["sha256"]
+            assert result.structured_content == json.loads((tmp_path / "preview/review.json").read_bytes())
+
+    asyncio.run(verify())

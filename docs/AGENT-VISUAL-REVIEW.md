@@ -36,7 +36,7 @@ python -m diagramengine --workspace . fit-labels architecture.diagram.json fitte
 python -m diagramengine --workspace . preview fitted.diagram.json fitted-review --channel chrome
 ```
 
-MCP uses `diagram_render_preview`, `diagram_fit_labels`, and `diagram_arrange_for_frame`. Preview returns the receipt and writes the PNG and SVG under the workspace. Open the PNG in the agent's image viewer, then publish the reviewed native value as editable PowerPoint, native JSON, readable source, or an HTML reader using the existing export APIs.
+MCP uses `diagram_render_preview`, `diagram_fit_labels`, and `diagram_arrange_for_frame`. Preview returns the receipt and writes the PNG and SVG under the workspace. Set `include_png=true` to receive the actual PNG in an MCP image block. Images up to 2 MiB are returned inline. Larger images stay available as workspace artifacts. Inspect the image and publish the reviewed native value as editable PowerPoint, native JSON, readable source, or an HTML reader using the existing export APIs.
 
 ## Begin from source evidence
 

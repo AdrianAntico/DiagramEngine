@@ -1,6 +1,8 @@
 """Optional official MCP adapter. Native diagrams remain the sole state format."""
 from pathlib import Path
 from asyncio import to_thread
+from base64 import b64encode
+from hashlib import sha256
 from collections.abc import Mapping
 from dataclasses import MISSING, fields
 import json
@@ -27,7 +29,7 @@ def server(workspace):
     try:
         from mcp.server import MCPServer
         from mcp.server.mcpserver.exceptions import ToolError
-        from mcp.types import CallToolResult,TextContent
+        from mcp.types import CallToolResult,ImageContent,TextContent
         from jsonschema import Draft202012Validator
         from pydantic import BeforeValidator, create_model, ConfigDict, Field, StrictStr, StrictInt, StrictFloat, StrictBool
         from typing import Literal
@@ -336,11 +338,24 @@ def server(workspace):
     async def diagram_render_preview(document: dict, output: str, width: StrictInt=1440, height: StrictInt=900,
                                      minimum_label_size: StrictFloat|StrictInt=12,
                                      channel: Literal['chrome','msedge']|None=None,
-                                     pdf: StrictBool=False)->dict[str,Any]:
-        """Write fitted PNG, actual SVG, optional vector PDF and visual findings into a new workspace directory."""
+                                     pdf: StrictBool=False, include_png: StrictBool=False
+                                     )->Annotated[CallToolResult, dict[str,Any]]:
+        """Write fitted artwork and findings. Request include_png to receive the actual image in the MCP response."""
         destination=native_call(workspace_path,root,output)
-        return await to_thread(native_call,de.RenderPreview,document,destination,width=width,height=height,
+        report=await to_thread(native_call,de.RenderPreview,document,destination,width=width,height=height,
                                minimum_label_size=minimum_label_size,channel=channel,pdf=pdf)
+        content=[TextContent(type='text',text=json.dumps(report,ensure_ascii=False,allow_nan=False))]
+        if include_png:
+            limit=2*1024*1024
+            with (destination/'preview.png').open('rb') as preview:
+                image=preview.read(limit+1)
+            if len(image)>limit:
+                content.append(TextContent(type='text',text='Open the saved preview.png in the workspace. It exceeds the 2 MiB response limit.'))
+            elif sha256(image).hexdigest()!=report['artifacts']['png']['sha256']:
+                raise ToolError('DIAGRAMENGINE: Saved preview changed before it could be returned')
+            else:
+                content.append(ImageContent(type='image',mime_type='image/png',data=b64encode(image).decode('ascii')))
+        return CallToolResult(content=content,structured_content=report)
 
     @m.tool(structured_output=True)
     def diagram_validate_bpmn(document: dict)->dict[str,Any]:
