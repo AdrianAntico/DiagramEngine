@@ -26,3 +26,9 @@ node studio/verify-studio-goal.cjs C:/path/to/portable C:/path/to/evidence mistr
 ```
 
 See the [integration boundary and owner identities](../architecture/INTELLIGENCE-INTEGRATION.md) and [controlled skewed-raster evidence](RECTIFIED-IMAGE-EVIDENCE.md).
+
+## Direct preview for a fully specified request
+
+A follow-up compared the full native action vocabulary against the two actions used by the supported recipe. On a previous refusal and a new held-out task, both profiles completed zero of two exactly. Each task took two calls. Per-task elapsed times were 17.37 and 15.74 seconds for the full vocabulary and 15.18 and 14.67 seconds for the reduced vocabulary. The reduced vocabulary changed the errors without resolving them.
+
+The packaged Studio then used **Preview exact request** for that held-out task. It staged a node inside the selected group and a directed connection from the selected endpoint, preserving string identity `"1"` distinctly from integer `1`. A single click-to-preview observation took 2.87 seconds, including the native preview and Python validation. The run used zero model calls. Removing the parent from the staged plan refused before Apply. The original preview passed native observation after Apply, preserved unrelated records, and passed Undo, Redo, and save/reopen. This result covers the explicit recipe and is separate from the model comparison. The [packaged witness driver](../../studio/verify-studio-goal.cjs) runs it with `--exact`.

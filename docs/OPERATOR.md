@@ -12,6 +12,8 @@ With ReasoningIntelligence 0.2.0 available to Studio's Python interpreter, selec
 
 > Add a roundrect labeled Cache review with ID cache-review inside Review lane at local x=165, y=75. Connect Save review to Cache review with a directed connection ID review-to-cache. Keep everything else as it is.
 
+Choose **Preview exact request** to stage the two native actions directly when the request includes local coordinates and both selected objects resolve uniquely. The preview needs no model selection. Review the changes and choose **Apply edits** when ready. **Propose edits with local Ollama** remains available for model assistance.
+
 Studio checks that the IDs are new, the node has the requested parent, label, shape and coordinates, and the connection has the requested ID, endpoints and direction. The final sentence also checks the exact node and edge footprint. A root-level node fails the parent check even if its connection is valid. Changing the proposed JSON retains the goal until you open or copy a fresh editing context. After Apply, Studio reads the committed native state for a second check. Other wording continues to receive native validation and explicit review.
 
 ```javascript

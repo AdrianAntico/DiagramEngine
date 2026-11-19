@@ -119,6 +119,17 @@ export async function verifyPreviewIntent(api, preview, actions, intention, eval
   return {validation,report};
 }
 
+export async function previewExactRequest(api, intake, intention, evaluate) {
+  if (!intention?.actions) throw Error("An exact preview needs a named group, coordinates and a named connection.");
+  const actions = intention.actions;
+  const preview = api.Operator({operation:"preview",expected:intake.expected,scope:intake.scope,
+    actions,checks:intention.goal.requirements});
+  const {validation,report}=await verifyPreviewIntent(api,preview,actions,intention,evaluate);
+  return report.status==="satisfied"
+    ? {status:"previewed",preview,actions,validation,attempts:[]}
+    : {status:"refused",feedback:intentFeedback(report,actions,intake.references),attempts:[]};
+}
+
 export async function proposeEdits(api, intake, {request, model, guided = true, useReferences = guided,
   guide, intention, evaluate, propose, onAttempt = () => {}}) {
   const {expected, scope, context, adapted, references} = intake;

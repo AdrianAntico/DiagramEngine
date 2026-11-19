@@ -5,7 +5,7 @@ import {python} from "@codemirror/lang-python";
 import {r} from "@codemirror/legacy-modes/mode/r";
 import {bindWorkspace} from "./workspace-layout.js";
 import {bindCommands} from "./commands.js";
-import {editingContext, proposeEdits, verifyPreviewIntent} from "./operator-assist.mjs";
+import {editingContext, proposeEdits, previewExactRequest, verifyPreviewIntent} from "./operator-assist.mjs";
 import {extractDiagramGoal} from "./operator-goals.mjs";
 
 const byId = id => document.getElementById(id);
@@ -351,6 +351,7 @@ const operatorStatus = byId("operator-status");
 const operatorRequest = byId("operator-request");
 const operatorModel = byId("operator-model");
 const operatorPropose = byId("operator-propose");
+const operatorExact = byId("operator-exact");
 const operatorGoalStatus = byId("operator-goal-status");
 let operatorContext, operatorDraft, operatorGoal, operatorPending = false;
 function clearOperatorPreview(message = "") {
@@ -395,6 +396,7 @@ function showOperatorPreview({context, result}, validation = null) {
 
 function refreshOperatorPropose() {
   operatorPropose.disabled = operatorPending || !operatorModel.value || !operatorRequest.value.trim();
+  operatorExact.disabled = operatorPending || !operatorRequest.value.trim();
 }
 operatorRequest.addEventListener("input", () => {
   if (operatorGoal) {
@@ -416,7 +418,7 @@ byId("operator-models").onclick = async () => {
   } catch (error) { operatorStatus.textContent = operatorMessage(error); }
   finally { button.disabled = false; refreshOperatorPropose(); }
 };
-operatorPropose.onclick = async () => {
+async function prepareOperatorRequest(exact) {
   if (operatorPending) return;
   const request = operatorRequest.value, model = operatorModel.value, draftText = operatorText.value;
   const attempts = byId("operator-attempts");
@@ -434,9 +436,11 @@ operatorPropose.onclick = async () => {
     operatorGoalStatus.textContent = intention
       ? `Checking ${intention.goal.requirements.length} explicit requirements against the native preview.`
       : "This request will receive native validation and your review.";
-    const result = await proposeEdits(api, intake, {request, model,
+    const evaluate = payload => window.studio.operatorCheckIntent(payload);
+    const result = exact ? await previewExactRequest(api,intake,intention,evaluate) :
+      await proposeEdits(api, intake, {request, model,
       intention, guide:{enabled:!intention,goals:intention?2:1},
-      evaluate: payload => window.studio.operatorCheckIntent(payload),
+      evaluate,
       propose: payload => window.studio.operatorPropose(payload),
       onAttempt: attempt => { operatorStatus.textContent = attempt === 1
         ? "Proposing edits locally…" : "Checking one corrected proposal…"; }});
@@ -451,9 +455,9 @@ operatorPropose.onclick = async () => {
       row.append(data);
       attempts.append(row);
     }
-    attemptsPanel.hidden = false;
+    attemptsPanel.hidden = !result.attempts.length;
     if (result.status === "previewed") {
-      operatorText.value = JSON.stringify(result.actions, null, 2);
+      operatorText.value = "[\n"+result.actions.map(action=>"  "+nativeJSON(action)).join(",\n")+"\n]";
       if (result.validation) operatorGoalStatus.textContent = "The staged native diagram satisfies the declared requirements.";
       showOperatorPreview(result.preview,result.validation);
     } else {
@@ -462,7 +466,9 @@ operatorPropose.onclick = async () => {
     }
   } catch (error) { operatorStatus.textContent = operatorMessage(error); }
   finally { operatorPending = operatorReview.disabled = false; refreshOperatorPropose(); }
-};
+}
+operatorPropose.onclick = () => prepareOperatorRequest(false);
+operatorExact.onclick = () => prepareOperatorRequest(true);
 byId("operator-copy").onclick = async () => {
   try {
     const api = mount.diagramEngine;

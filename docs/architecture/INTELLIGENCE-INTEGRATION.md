@@ -42,6 +42,8 @@ An optional Epistemic adapter records a headless stroke with its image revision 
 
 For a supported add-inside-and-connect request, Studio derives typed requirements from explicitly named objects. The native preview reads predicted parent, label, geometry and exact edge endpoints. The reasoner also receives initial facts for the required new IDs and the native change footprint when requested. A model assertion cannot supply inspection evidence. A missing or duplicate selected name asks for a clearer selection. Unsupported wording remains available as a native preview for human review.
 
+When the supported request supplies local coordinates, **Preview exact request** compiles the two native actions directly from those same facts. It uses the same revision, scope, and expected-effect checks and leaves Apply to the user. A request outside the supported form can use the model or a manual plan.
+
 Apply exposes separately inspected post-application state to the same evaluator. A missing parent can trigger one narrowly scoped model reply for that field. The complete plan is rechecked before Apply. Editing the resulting action JSON within the same goal session preserves the checks. Start a fresh editing context for ordinary unscoped manual plans.
 
 Compact communication cues reduced plan validity in the two-case local comparison. Studio leaves them out of the compiled recipe and retains optional cues for other correction workflows. The [separate profile results](../qualification/PLAN-TO-INTENT.md) distinguish schema validity, semantic correctness, attempts and cost.

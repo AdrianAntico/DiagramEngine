@@ -31,6 +31,7 @@ export function extractDiagramGoal(request, records) {
       throw Error(`Both the new node and an existing selected node use “${label.trim()}”. Use a distinct label for this request.`);
     return node;
   };
+  const source = endpoint(from), target = endpoint(to);
   const facts = [];
   const add = (id,predicate,args,expect) => facts.push({id,predicate,args,expect});
   add("new-node","node.exists",[node],true);
@@ -42,14 +43,19 @@ export function extractDiagramGoal(request, records) {
     add("local-y","node.y",[node],Number(y));
   }
   add("new-edge","edge.exists",[edge],true);
-  add("edge-source","edge.source",[edge],endpoint(from));
-  add("edge-target","edge.target",[edge],endpoint(to));
+  add("edge-source","edge.source",[edge],source);
+  add("edge-target","edge.target",[edge],target);
   add("edge-direction","edge.direction",[edge],direction.toLowerCase());
   if (keep) add("only-requested","document.changed_only",[[node],[edge]],true);
   const goal = {schema:"rsn_goal_v1",id:"diagram-edit",requirements:facts};
   const preconditions = facts.filter(fact => ["new-node","new-edge"].includes(fact.id))
     .map(fact => ({...fact,id:fact.id+"-absent",expect:false}));
-  return {goal,preconditions};
+  const actions = x === undefined ? null : [
+    {action_type:"add_node",id:node,label:label.trim(),x:Number(x),y:Number(y),parent,
+      ...(shape.toLowerCase()!=="node"&&{shape:shape.toLowerCase()})},
+    {action_type:"add_connection",id:edge,source,target,direction:direction.toLowerCase()},
+  ];
+  return {goal,preconditions,actions};
 }
 
 export function planReceipt(actions, preconditions = []) {
