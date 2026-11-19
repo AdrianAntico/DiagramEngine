@@ -27,6 +27,30 @@ Faithful uses observed geometry, native typed identities and specific endpoint a
 
 The raster route was checked on newly generated digital references with known labels and connector directions. Photo, sketch, free-form curve, and arbitrary architecture recognition remain outside the verified scope. The broader proposal contract can carry an interpreter's result for these sources, subject to validation and human review.
 
+## Rectify a skewed board
+
+For a planar board seen at an angle, supply four source-pixel corners in the
+order top left, top right, bottom right, bottom left. Choose the working
+width and height based on the board proportions. Use this JSON shape:
+
+```json
+{"corners": [[75,42], [765,93], [710,358], [98,365]], "width": 660, "height": 315}
+```
+
+```powershell
+python -m diagramengine.vision preview board.jpg previews.json --provider raster --rectification corners.json
+python -m diagramengine.vision review board.jpg candidate.json reviewed.json --rectification corners.json
+```
+
+The local perspective transform prepares the same bounded raster detector.
+Region, text, stroke and native preview coordinates are in rectified pixels.
+Supply a candidate expressed in that same space when reviewing it. The
+report retains the original encoded-image hash and dimensions, caller-supplied
+corners, working dimensions, and a hash of the rectified RGB pixels. The
+original file and candidate stay intact. The tested workload used a
+controlled projective JPEG with rectangular boxes and straight routes.
+[Rectified image qualification](qualification/RECTIFIED-IMAGE-EVIDENCE.md)
+
 ## Review a candidate against local image evidence
 
 Use `vision review` to compare a candidate JSON proposal against an image in the supported offline raster scope. The report includes the supplied candidate, its independent native validation result, and a separate raster-grounded proposal and preview. The candidate file stays intact. The command runs locally with the optional reconstruction dependencies.
@@ -38,3 +62,13 @@ Use `vision review` to compare a candidate JSON proposal against an image in the
 - `grounded_proposal` is a separate interpretation built from local raster evidence. It uses geometry-derived IDs. `grounded_preview` contains the corresponding native versions and generated source. To open it in Studio, save the `grounded_proposal` object separately and use **Import structured proposal**.
 
 Review the evidence and adjust a copy of the candidate before rerunning the check. A relationship match covers the observed endpoint pair and direction. OCR and supported stroke evidence help reject incorrect interpretations within the raster reader's scope. Complex or unobserved routes remain unresolved, and the matcher assigns no numeric confidence.
+
+With the qualified private EpistemicIntelligence installation, add
+`--epistemic-as-of 2026-01-20T17:00:00Z` to `vision review` to project
+observed straight shafts without arrowheads into sealed episodes. The
+timestamp declares the evidence cut and availability for this review.
+An episode records the exact image revision and retains possible directions
+and non-directional explanations with explicit null priors and posteriors.
+The independently grounded DiagramEngine proposal and previews stay the same.
+The report names an unavailable owner or unsupported unquantified contract
+when the projection cannot run.

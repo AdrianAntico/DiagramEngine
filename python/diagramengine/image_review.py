@@ -44,7 +44,7 @@ def _objects(candidate, section, limit):
 def _match_regions(nodes, observations, proposal, finding):
     matched = []
     identity_counts = Counter(_identity(node.get("id")) for node in nodes if isinstance(node, dict))
-    reference = observations["reference"]
+    reference = observations.get("rectification", observations["reference"])
     labels = {node["id"]: node["label"] for node in proposal["nodes"]}
     for index, node in enumerate(nodes):
         path = f"/nodes/{index}"
@@ -127,14 +127,14 @@ def _compare_relationships(connections, observations, proposal, identities, find
             finding(None, "observed_arrow_unmatched", [stroke["id"]])
 
 
-def review_image(image_bytes, candidate):
+def review_image(image_bytes, candidate, *, rectification=None):
     """Retain candidate and observations separately and prepare a raster-grounded proposal.
 
     Matching evaluates rectangular footprints and supported straight relationships.
     An absent observation leaves the candidate claim unresolved. Neither a match
     nor an OCR result is a general certificate of diagram correctness.
     """
-    observations, proposal = observe_image(image_bytes)
+    observations, proposal = observe_image(image_bytes, rectification=rectification)
     findings = []
 
     def finding(path, code, evidence=()):

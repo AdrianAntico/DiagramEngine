@@ -278,7 +278,41 @@ def _connections(boxes, nodes, containers, ink, rgb, np, stroke_observations=Non
     return connections
 
 
-def _read_raster(source, observations=None):
+def _rectify(image, spec, np, Image):
+    if not isinstance(spec, dict) or set(spec) != {"corners", "width", "height"}:
+        raise ValueError("Rectification requires corners, width and height")
+    width, height = spec["width"], spec["height"]
+    if (type(width) is not int or type(height) is not int or not 40 <= min(width, height) or
+            max(width, height) > 4000 or width * height > 4000000):
+        raise ValueError("Use rectified dimensions of at least 40 pixels per side and at most 4 million pixels")
+    corners = spec["corners"]
+    if (not isinstance(corners, list) or len(corners) != 4 or
+            any(not isinstance(point, list) or len(point) != 2 or
+                any(type(value) not in (int, float) for value in point) or
+                not (0 <= point[0] <= image.width and 0 <= point[1] <= image.height)
+                for point in corners)):
+        raise ValueError("Use four finite source-pixel corners within the image")
+    vectors = [(b[0] - a[0], b[1] - a[1]) for a, b in zip(corners, corners[1:] + corners[:1])]
+    if any(a[0] * b[1] - a[1] * b[0] <= 1 for a, b in zip(vectors, vectors[1:] + vectors[:1])):
+        raise ValueError("Use a convex quadrilateral ordered top left, top right, bottom right, bottom left")
+    # Pillow maps each working pixel back into the original camera coordinates.
+    working = [(0, 0), (width, 0), (width, height), (0, height)]
+    system = []
+    for (x, y), (u, v) in zip(working, corners):
+        system.extend([[x, y, 1, 0, 0, 0, -u * x, -u * y], [0, 0, 0, x, y, 1, -v * x, -v * y]])
+    try:
+        coefficients = np.linalg.solve(system, np.asarray(corners).reshape(-1))
+    except np.linalg.LinAlgError as error:
+        raise ValueError("Rectification corners do not define a stable perspective") from error
+    # The homography must remain finite throughout the working rectangle.
+    g, h = coefficients[-2:]
+    if min(1 + g * x + h * y for x, y in working) <= 0.01:
+        raise ValueError("Rectification corners define an unstable perspective")
+    return image.transform((width, height), Image.Transform.PERSPECTIVE,
+                           coefficients.tolist(), resample=Image.Resampling.BICUBIC)
+
+
+def _read_raster(source, observations=None, rectification=None):
     try:
         import numpy as np
         from PIL import Image
@@ -295,6 +329,15 @@ def _read_raster(source, observations=None):
         flattened = Image.new("RGBA", image.size, "white")
         flattened.alpha_composite(image.convert("RGBA"))
         flattened = flattened.convert("RGB")
+    if rectification is not None:
+        flattened = _rectify(flattened, rectification, np, Image)
+        if observations is not None:
+            observations["rectification"] = {
+                "coordinate_space": "rectified_pixels", "method": "perspective",
+                "source_corners": [point.copy() for point in rectification["corners"]],
+                "width": flattened.width, "height": flattened.height,
+                "working_rgb_sha256": sha256(flattened.tobytes()).hexdigest(),
+            }
     rgb = np.asarray(flattened)
     corners = rgb[[0, 0, -1, -1], [0, -1, 0, -1]]
     if np.median(corners) < 195:
@@ -322,12 +365,12 @@ def _read_raster(source, observations=None):
     }
 
 
-def interpret_image(path):
+def interpret_image(path, *, rectification=None):
     """Read a light raster into a proposal with rectangles, OCR and directed straight arrows."""
-    return _read_raster(path)
+    return _read_raster(path, rectification=rectification)
 
 
-def observe_image(image_bytes):
+def observe_image(image_bytes, *, rectification=None):
     """Return the bounded raster observations and their independent native proposal."""
     if not isinstance(image_bytes, bytes) or not 0 < len(image_bytes) <= 8 * 1024 * 1024:
         raise ValueError("Use a nonempty raster of at most 8 MiB")
@@ -335,5 +378,5 @@ def observe_image(image_bytes):
         "reference": {"sha256": sha256(image_bytes).hexdigest()},
         "regions": [], "text": [], "strokes": [],
     }
-    proposal = _read_raster(BytesIO(image_bytes), observations)
+    proposal = _read_raster(BytesIO(image_bytes), observations, rectification)
     return observations, proposal

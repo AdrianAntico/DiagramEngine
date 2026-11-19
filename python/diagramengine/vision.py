@@ -154,11 +154,14 @@ def main():
     preview.add_argument("output")
     preview.add_argument("--provider", choices=["proposal", "ollama", "raster"], required=True)
     preview.add_argument("--model", help="An installed Ollama vision model name")
+    preview.add_argument("--rectification", help="Raster board corners and working dimensions as JSON")
     preview.add_argument("--node", default="node", help="Node executable used by native Arrange")
     review = commands.add_parser("review", help="Compare a candidate with local raster evidence")
     review.add_argument("image")
     review.add_argument("candidate", help="Candidate JSON to preserve and assess")
     review.add_argument("output", help="New report file including both grounded previews")
+    review.add_argument("--rectification", help="Board corners and working dimensions as JSON")
+    review.add_argument("--epistemic-as-of", help="Caller-declared time with UTC offset for optional EpistemicIntelligence episodes")
     review.add_argument("--node", default="node", help="Node executable used by native Arrange")
     args = parser.parse_args()
     try:
@@ -167,10 +170,26 @@ def main():
         elif args.command == "models":
             print(json.dumps(ollama_models()))
         else:
+            rectification = None
+            if args.rectification is not None:
+                if args.command == "preview" and args.provider != "raster":
+                    raise ValueError("Rectification is supported by the local raster provider")
+                rectification = _decode(_bounded(args.rectification, 4096))
+                if not isinstance(rectification, dict):
+                    raise ValueError("Provide the rectification as a JSON object")
             if args.command == "review":
                 from .image_review import review_image
-                result = review_image(_image(args.image), _decode(_bounded(args.candidate, _PROPOSAL_LIMIT)))
+                result = review_image(_image(args.image), _decode(_bounded(args.candidate, _PROPOSAL_LIMIT)),
+                                      rectification=rectification)
+                if args.epistemic_as_of is not None:
+                    from .image_epistemic import project_image_evidence
+                    result["epistemic"] = project_image_evidence(result["observations"], args.epistemic_as_of)
                 result["grounded_preview"] = _preview(result["grounded_proposal"], args.node)
+            elif rectification is not None:
+                from .raster_reconstruction import observe_image
+                observations, proposal = observe_image(_image(args.input), rectification=rectification)
+                result = _preview(proposal, args.node)
+                result["observations"] = observations
             else:
                 result = _preview(_interpret(args.input, args.provider, args.model), args.node)
             with Path(args.output).open("x", encoding="utf-8") as stream:
