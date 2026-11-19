@@ -93,3 +93,35 @@ class RasterClosedFlowchart(TestCase):
         self.assertEqual(len(observations["regions"]), 3)
         native = reconstruct(proposal)
         self.assertEqual([node["NodeStyleParams"]["border_width"] for node in native["nodes"]], [0] * 3)
+
+    def test_capsule_support_requires_both_envelopes_and_excludes_corner_text(self):
+        from PIL import Image, ImageDraw
+
+        image = Image.new("RGBA", (620, 190))
+        pen = ImageDraw.Draw(image)
+        fill = "#cfe7e5"
+        for left in (26, 344):
+            right = left + 244
+            pen.ellipse((left, 29, left + 80, 101), fill=fill)
+            pen.ellipse((right - 80, 29, right, 101), fill=fill)
+            pen.rectangle((left + 40, 29, right - 40, 101), fill=fill)
+        # Its external box and most horizontal sections agree with a
+        # capsule, but a break in one straight rail changes the outline.
+        pen.rectangle((440, 22, 466, 38), fill=(0, 0, 0, 0))
+        words = [{"text": "Start", "x": 113, "y": 54, "w": 53, "h": 19, "line": 0},
+                 {"text": "Corner", "x": 32, "y": 32, "w": 8, "h": 8, "line": 1}]
+        stream = BytesIO()
+        image.save(stream, format="PNG")
+        with patch("diagramengine.raster_reconstruction._read_words", return_value=words):
+            observations, proposal = observe_image(stream.getvalue())
+        candidate, = proposal["nodes"]
+        self.assertEqual((candidate["shape"], candidate["label"]), ("polygon", "Start"))
+        self.assertEqual((candidate["x"], candidate["y"], candidate["width"], candidate["height"]),
+                         (26, 29, 244, 72))
+        self.assertEqual((candidate["fill"], candidate["border_width"]), (fill, 0))
+        self.assertEqual(len(candidate["vertices"]), 50)
+        self.assertAlmostEqual(candidate["vertices"][25][0] * 244, 40, delta=2)
+        self.assertIsNone(observations["text"][1]["region"])
+        self.assertEqual(observations["regions"][0]["vertices"], candidate["vertices"])
+        self.assertFalse(proposal["connections"])
+        self.assertEqual(reconstruct(proposal)["nodes"][0]["NodeParams"]["vertices"], candidate["vertices"])
