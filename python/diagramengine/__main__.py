@@ -1,7 +1,8 @@
 """Explicit workspace CLI and optional official MCP stdio adapter."""
 import argparse,json,sys
 from pathlib import Path
-from . import Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPreview,FitLabels
+from . import (Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPreview,FitLabels,
+               ImportPythonSource,ReconstructRaster,ReviewRoutes,SeparateCaptions)
 from .agent import workspace_path
 
 def main():
@@ -24,14 +25,35 @@ def main():
     fit=commands.add_parser('fit-labels',help='Fit native label geometry and save a detached proposal')
     fit.add_argument('input');fit.add_argument('output')
     fit.add_argument('--ids',type=json.loads,help='JSON array of typed identities; omit to fit all labels')
+    review=commands.add_parser('review-routes',help='Read native routes and estimated caption conflicts')
+    review.add_argument('input')
+    separate=commands.add_parser('separate-captions',help='Save a detached caption-offset proposal')
+    separate.add_argument('input');separate.add_argument('output')
+    separate.add_argument('--ids',type=json.loads,help='JSON array of typed connector identities')
+    python_source=commands.add_parser('import-python-source',help='Recover declared local imports without running code')
+    python_source.add_argument('input',help='Directory on the Python import path')
+    python_source.add_argument('output');python_source.add_argument('--file',action='append',dest='files')
+    python_source.add_argument('--id',default='python-source-imports')
+    python_source.add_argument('--title',default='Python module imports')
+    raster=commands.add_parser('reconstruct-raster',help='Save a native diagram from a prepared local raster')
+    raster.add_argument('input');raster.add_argument('output')
+    raster.add_argument('--mode',choices=['faithful','redesign'],default='faithful')
     args=p.parse_args()
     try:
         if args.command=='mcp':
             from .agent import server
             server(args.workspace).run(transport='stdio');return
-        source=workspace_path(args.workspace,args.input)
+        source=workspace_path(args.workspace,args.input,allow_root=args.command=='import-python-source')
         if args.command=='import':
             value=Import(source,args.format,page=args.page);Export(value,workspace_path(args.workspace,args.output),'json');result={'imported':True,'output':args.output}
+        elif args.command=='import-python-source':
+            value=ImportPythonSource(source,args.files,id=args.id,title=args.title)
+            Export(value,workspace_path(args.workspace,args.output),'json')
+            result={'imported':True,'output':args.output,'source':value['metadata']['source']}
+        elif args.command=='reconstruct-raster':
+            result=ReconstructRaster(source,mode=args.mode)
+            Export(result.pop('document'),workspace_path(args.workspace,args.output),'json')
+            result['output']=args.output
         else:
             d=Open(source)
             if args.command=='inspect':result=Inspect(d)
@@ -43,6 +65,12 @@ def main():
             elif args.command=='fit-labels':
                 Export(FitLabels(d,args.ids),workspace_path(args.workspace,args.output),'json')
                 result={'fitted':True,'output':args.output}
+            elif args.command=='review-routes':
+                result=ReviewRoutes(d)
+            elif args.command=='separate-captions':
+                result=SeparateCaptions(d,args.ids)
+                Export(result.pop('document'),workspace_path(args.workspace,args.output),'json')
+                result['output']=args.output
             elif args.command=='arrange':
                 value=Arrange(d,LayoutParams=LayoutParams(algorithm=args.algorithm,direction=args.direction));Export(value,workspace_path(args.workspace,args.output),'json');result={'arranged':True,'output':args.output}
             else:Export(d,workspace_path(args.workspace,args.output),args.format);result={'exported':True,'output':args.output}

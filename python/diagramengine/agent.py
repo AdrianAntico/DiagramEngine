@@ -10,14 +10,15 @@ from importlib.resources import files
 import diagramengine as de
 
 
-def workspace_path(root, path):
+def workspace_path(root, path, *, allow_root=False):
     root=Path(root).resolve(strict=True)
     if not root.is_dir():raise ValueError('DIAGRAMENGINE: workspace must be a directory')
     if not isinstance(path,str) or not path or '\x00' in path:raise ValueError('DIAGRAMENGINE: path must be a relative workspace path')
     value=Path(path)
     if value.is_absolute() or value.drive:raise ValueError('DIAGRAMENGINE: absolute file paths are not accepted by the agent adapter')
     target=(root/value).resolve()
-    if target==root or root not in target.parents:raise ValueError('DIAGRAMENGINE: file path escapes the selected workspace')
+    if target==root and allow_root:return target
+    if root not in target.parents:raise ValueError('DIAGRAMENGINE: file path escapes the selected workspace')
     return target
 
 
@@ -211,6 +212,16 @@ def server(workspace):
         return native_call(de.FitLabels,document,ids)
 
     @m.tool(structured_output=True)
+    def diagram_review_routes(document: dict)->dict[str,Any]:
+        """Inspect the native orthogonal paths, crossings, overlaps and estimated caption conflicts."""
+        return native_call(de.ReviewRoutes,document)
+
+    @m.tool(structured_output=True)
+    def diagram_separate_captions(document: dict, ids: list[str|StrictInt]|None=None)->dict[str,Any]:
+        """Propose targeted caption offsets and report the resolution count. Keep the original paths and identities."""
+        return native_call(de.SeparateCaptions,document,ids)
+
+    @m.tool(structured_output=True)
     def diagram_insert_step(document: dict, connection: str|StrictInt, step: dict,
                             next_id: str|StrictInt, input_port: str|None=None,
                             output_port: str|None=None, make_room: StrictBool=False)->dict[str,Any]:
@@ -312,6 +323,18 @@ def server(workspace):
     def diagram_import(path: str,format: Literal['mermaid','dot','drawio','vsdx','bpmn'],preserve: bool=True,page: str|None=None)->dict[str,Any]:
         """Import supported external syntax; stale exact-native companions refuse unless preserve=False explicitly requests structural import."""
         return native_call(de.Import,workspace_path(root,path),format,preserve,page=page)
+
+    @m.tool(structured_output=True)
+    def diagram_import_python_source(source_root: str, files: list[str]|None=None,
+                                     id: str|StrictInt='python-source-imports', title: str='Python module imports')->dict[str,Any]:
+        """Read literal imports beneath one local Python source root. Return a native module graph with exact source evidence."""
+        source=native_call(workspace_path,root,source_root,allow_root=True)
+        return native_call(de.ImportPythonSource,source,files,id=id,title=title)
+
+    @m.tool(structured_output=True)
+    def diagram_reconstruct_raster(path: str, mode: Literal['faithful','redesign']='faithful')->dict[str,Any]:
+        """Recover a local raster's supported native geometry and return independent image observations, including withheld paths."""
+        return native_call(de.ReconstructRaster,native_call(workspace_path,root,path),mode=mode)
 
     @m.tool(structured_output=True)
     def diagram_export(document: dict,path: str,format: Literal['html','pptx','json','python','r','mermaid','dot','drawio','bpmn'],mode: Literal['author','reader']='author')->dict[str,Any]:

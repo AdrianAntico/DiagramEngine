@@ -35,3 +35,11 @@ python -m diagramengine --workspace . preview fitted.diagram.json fitted-review 
 ```
 
 MCP uses `diagram_render_preview`, `diagram_fit_labels`, and `diagram_arrange_for_frame`. Preview returns the receipt and writes the PNG and SVG under the workspace. Open the PNG in the agent's image viewer, then publish the reviewed native value as editable PowerPoint, native JSON, readable source, or an HTML reader using the existing export APIs.
+
+## Begin from source evidence
+
+Use `ImportPythonSource()` or `diagram_import_python_source` to create a native graph from statically declared Python imports. The CLI command is `import-python-source SOURCE_ROOT OUTPUT`. Preserve unlinked declarations alongside the graph and review their evidence before describing runtime behavior. [Static source scope](DEPENDENCIES.md#from-a-python-source-tree-to-an-editable-dependency-diagram)
+
+Use `ReconstructRaster(path, mode="faithful")` or `diagram_reconstruct_raster` to turn a supported local raster into native shapes and return the observed evidence separately. The CLI `reconstruct-raster INPUT OUTPUT --mode redesign` saves the native diagram and returns the source observations on standard output. A headless stroke can remain an observation without creating a connection. [Raster scope](IMAGE-RECONSTRUCTION.md)
+
+Use `ReviewRoutes()` or `diagram_review_routes` for native connector geometry and estimated caption conflicts. `SeparateCaptions()` and `diagram_separate_captions` propose explicit connector-caption offsets without replacing their routes. Both operations are available directly in R and Python and through the CLI. Review the rendered result after applying a proposal. [Route review scope](GRAPH-AUTHORING.md#review-and-refine-from-r-or-python)

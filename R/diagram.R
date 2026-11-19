@@ -587,7 +587,7 @@ FitLabels <- function(document,ids=NULL,node="node",timeout=60) {
  if(!is.null(ids)&&(!is.list(ids)&&!is.atomic(ids)||!is.null(dim(ids))))
   .de_fail("ids must be an explicit sequence")
  Open(.de_kernel(list(operation="fitLabels",document=Open(document),
-                     ids=if(is.null(ids))NULL else as.list(ids)),node,timeout))
+                     ids=if(is.null(ids))NULL else unname(as.list(ids))),node,timeout))
 }
 ReviewRoutes <- function(document,node="node",timeout=60) {
  .de_kernel(list(operation="reviewRoutes",document=Open(document)),node,timeout)

@@ -28,6 +28,8 @@ Use PreparePublication for a hashed reader handoff and ExportCompositionSlides w
 
 For Studio reconstruction, use the staged request and the public R or Python API. Return native diagram JSON and the matching authored source. Keep reference-only interpretations distinct from confirmed relationships.
 
+Use [agent visual review](docs/AGENT-VISUAL-REVIEW.md) to import local source evidence, render a fitted PNG and SVG, inspect typed findings and verify native refinements before publishing.
+
 For Studio work, follow the prioritized [engineering backlog](studio/BACKLOG.md) and its workstation verification constraints.
 
 ## DiagramEngine publication
