@@ -41,6 +41,10 @@ Use the [browser host contract](studio/HOST.md) to open, edit, validate, and sav
 
 [Install or build Studio](studio/README.md#build-the-portable-folder) · [Technical diagramming and Visio import](docs/TECHNICAL-DIAGRAMMING.md#vsdx-import) · [Embedding contract](docs/CONTRACT.md#retained-editing) · [Installed regression suite](docs/TESTING.md) · [Engine limits](#current-limits) · [Engineering qualification](docs/qualification/MATURITY-6.md)
 
+## Reuse a visual design system
+
+Apply a coordinated theme, typography, gradients, group styles and connector treatment to existing diagrams with `DesignParams()` and `Restyle()`. Protect explicit design exceptions by typed identity. The [bilingual design-system example](docs/DESIGN-SYSTEMS.md) publishes the same editable graph in two visual systems.
+
 ## Advanced visual composition
 
 Build editable holographic pipelines, neon infrastructure diagrams, radial technical interfaces, and isometric scenes. [Style presets, native export behavior, and runnable R and Python examples](docs/VISUAL-COMPOSITION.md).
