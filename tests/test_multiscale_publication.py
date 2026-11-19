@@ -272,6 +272,15 @@ def test_portrait_typography_recovers_a_dense_dependency_view_and_preserves_revi
     assert math.copysign(1, book["pages"][-1]["nodes"][1]["metadata"]["zero"]) == -1
     assert all(node["NodeStyleParams"]["font_size"] == 18 for node in diagram["nodes"][1:])
 
+    larger = de.ComposePublication(
+        diagram, de.PublicationParams(width=900, height=1260, minimum_label=23)
+    )
+    large_detail = larger["pages"][1]
+    large_metrics = large_detail["metadata"]["publicationMetrics"]
+    assert larger["pages"][-1] == diagram
+    assert large_metrics["fit"] >= frame.minimum_label
+    assert large_metrics["collisions"] == 0
+
     detail["nodes"][0]["NodeParams"]["x"] += 13
     detail["nodes"][0]["NodeStyleParams"]["font_size"] -= 2
     reviewed = deepcopy(detail["nodes"])

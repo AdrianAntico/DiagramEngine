@@ -217,7 +217,11 @@ function liftTypography(draft,frame,current,propose) {
  if(!(baseline.fit>0&&baseline.fit<frame.minimum_label)||draft.nodes.length>32||draft.edges.length>64)
   return current;
  const ratio=frame.minimum_label/baseline.fit;
- const factors=[...new Set([Math.min(2,ratio),Math.min(2,ratio*1.18)])];
+ const requested=Math.min(2,ratio);
+ const step=(requested-1)/3;
+ // Larger letters can trigger another line or widen a card. Try two
+ // intermediate sizes if the direct attempts still miss the fitted target.
+ const factors=[...new Set([requested,Math.min(2,ratio*1.18),1+step,requested-step])];
  const fontSize=(size,factor)=>Math.max(size,Math.min(42,Math.ceil(size*factor)));
  const labels=draft.edges.some(edge=>edge.label);
  const baselineCaptions=labels?captionReview(current.page):null;
