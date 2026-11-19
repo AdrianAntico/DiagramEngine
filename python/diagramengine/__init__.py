@@ -786,6 +786,17 @@ def ArrangeForFrame(document, width: float = 1080, height: float = 608, *,
     return Open(_kernel({"operation": "arrangeForFrame", "document": Open(document), "frame": frame}, node, timeout))
 
 
+def FitLabels(document, ids: list[str | int] | tuple[str | int, ...] | None = None, *,
+              node: str = "node", timeout: float = 60):
+    """Grow native shapes to fit their labels without moving them.
+
+    Detached sizing estimates font metrics. Verify the result at the intended
+    output dimensions, especially where exact typefaces matter.
+    """
+    if ids is not None and not isinstance(ids, (list, tuple)):
+        _fail("ids must be an explicit sequence")
+    return Open(_kernel({"operation": "fitLabels", "document": Open(document), "ids": ids}, node, timeout))
+
 def InsertStep(document, connection, step, next_id, input_port=None, output_port=None, node="node", timeout=60, *, make_room=False):
     """Insert a Node into a directed connection as one edit (Node.js 18+).
 
@@ -897,6 +908,7 @@ from .dependencies import AnalyzeDependencies
 from .bpmn_trace import BpmnDecision, BpmnTaskTime, TraceBpmn
 from .multiscale import ComposePublication, ExportPublicationReview, PublicationParams, RefreshPublication
 from .design import DesignParams, DesignSpacingParams, Restyle, TypographyParams
+from .preview import RenderPreview
 from .publication import PreparePublication
 from .analytical_slides import ChartSeries, ChartSlideParams, TableSlideParams, TextSlideParams, ExportCompositionSlides
 
@@ -905,10 +917,10 @@ def Discover(operation=None):
     if 'AddToSlide' not in globals():
         from .slides import AddToSlide
         globals()['AddToSlide'] = AddToSlide
-    names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','ComponentParams','SelectionBinding','CompositionParams','Composition','UpdateComponent','PreparePublication','ChartSeries','ChartSlideParams','TableSlideParams','TextSlideParams','ExportCompositionSlides','TypographyParams','DesignSpacingParams','DesignParams','Restyle','PublicationParams','ComposePublication','RefreshPublication','ExportPublicationReview','Update','Rename','RenamePort','Inspect','CompareRevisions','ReconcileRevisions','Save','Open','Code','Render','Assets','Export','Align','Arrange','ArrangeForFrame','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','BpmnDecision','BpmnTaskTime','TraceBpmn','AnalyzeDependencies']
+    names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','ComponentParams','SelectionBinding','CompositionParams','Composition','UpdateComponent','PreparePublication','ChartSeries','ChartSlideParams','TableSlideParams','TextSlideParams','ExportCompositionSlides','TypographyParams','DesignSpacingParams','DesignParams','Restyle','PublicationParams','ComposePublication','RefreshPublication','ExportPublicationReview','Update','Rename','RenamePort','Inspect','CompareRevisions','ReconcileRevisions','Save','Open','Code','Render','RenderPreview','Assets','Export','Align','Arrange','ArrangeForFrame','FitLabels','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','BpmnDecision','BpmnTaskTime','TraceBpmn','AnalyzeDependencies']
     if operation is not None and operation not in names:_fail('Unknown public operation')
     return {n:str(inspect.signature(globals()[n])) for n in names if operation is None or n==operation}
-__all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','ComponentParams','SelectionBinding','CompositionParams','Composition','UpdateComponent','PreparePublication','ChartSeries','ChartSlideParams','TableSlideParams','TextSlideParams','ExportCompositionSlides','TypographyParams','DesignSpacingParams','DesignParams','Restyle','PublicationParams','ComposePublication','RefreshPublication','ExportPublicationReview','Update','Rename','RenamePort','Inspect','CompareRevisions','ReconcileRevisions','Save','Open','Code','Render','Assets','Export','Align','Arrange','ArrangeForFrame','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','BpmnDecision','BpmnTaskTime','TraceBpmn','AnalyzeDependencies','Discover']
+__all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','ComponentParams','SelectionBinding','CompositionParams','Composition','UpdateComponent','PreparePublication','ChartSeries','ChartSlideParams','TableSlideParams','TextSlideParams','ExportCompositionSlides','TypographyParams','DesignSpacingParams','DesignParams','Restyle','PublicationParams','ComposePublication','RefreshPublication','ExportPublicationReview','Update','Rename','RenamePort','Inspect','CompareRevisions','ReconcileRevisions','Save','Open','Code','Render','RenderPreview','Assets','Export','Align','Arrange','ArrangeForFrame','FitLabels','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','BpmnDecision','BpmnTaskTime','TraceBpmn','AnalyzeDependencies','Discover']
 
 # Semantic kinds add explicit, bounded structural meaning; no workflow execution.
 def _semantic_node(n):

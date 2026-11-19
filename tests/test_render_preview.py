@@ -1,0 +1,77 @@
+"""Rendered measurements use the shipped Chromium SVG renderer."""
+
+from hashlib import sha256
+from importlib.util import find_spec
+import json
+import math
+import os
+import struct
+from xml.etree import ElementTree
+
+import pytest
+
+import diagramengine as de
+
+
+def prepared():
+    return de.Diagram(
+        [de.Node(1, "Identity and reconciliation\nRules and transforms\nCurrent owners\nPrepared publication",
+                 de.NodeParams(x=30, y=40, width=132, height=36),
+                 metadata={"zero": -0.0, "ulp": math.nextafter(1.0, 2.0)}),
+         de.Node("1", "Compact", de.NodeParams(x=320, y=65, width=100, height=54),
+                 NodeStyleParams=de.NodeStyleParams(font_size=7))],
+        [de.Edge("link", 1, "1", "supply", EdgeStyleParams=de.EdgeStyleParams(font_size=9))],
+        id="visual-preview",
+    )
+
+
+def test_preview_refuses_before_starting_a_browser(tmp_path):
+    document = prepared()
+    with pytest.raises(ValueError, match="whole pixels"):
+        de.RenderPreview(document, tmp_path / "unwritten", width=159)
+    with pytest.raises(ValueError, match="new output directory"):
+        de.RenderPreview(document, tmp_path)
+    external = de.Update(document, "1", ImageParams=de.ImageParams(src="https://invalid.example/asset.png"))
+    with pytest.raises(ValueError, match="embedded images"):
+        de.RenderPreview(external, tmp_path / "unwritten")
+    with pytest.raises(ValueError, match="one native diagram page"):
+        de.RenderPreview(de.DiagramDocument([document]), tmp_path / "unwritten")
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_report_guides_typed_native_refinement(tmp_path):
+    original = prepared()
+    before = de.RenderPreview(original, tmp_path / "before", width=520, height=300,
+                              channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    assert before["text"]["clipped"] == 1
+    assert {(item["kind"], item["id"], tuple(item["issues"])) for item in before["findings"]} == {
+        ("node", 1, ("clipped-text",)), ("node", "1", ("small-text",)), ("edge", "link", ("small-text",)),
+    }
+    assert before["findings"][1]["text"] == "Identity and reconciliation Rules and transforms Current owners Prepared publication"
+    png = (tmp_path / "before/preview.png").read_bytes()
+    assert struct.unpack(">II", png[16:24]) == (520, 300)
+    assert sha256(png).hexdigest() == before["artifacts"]["png"]["sha256"]
+    svg = (tmp_path / "before/diagram.svg").read_bytes()
+    assert sha256(svg).hexdigest() == before["artifacts"]["svg"]["sha256"]
+    metadata = ElementTree.fromstring(svg).find("{http://www.w3.org/2000/svg}metadata")
+    assert metadata is not None
+    retained = de.Open(json.loads(metadata.text))
+    assert retained == original
+    assert math.copysign(1, retained["nodes"][0]["metadata"]["zero"]) == -1
+
+    edited = de.FitLabels(original,[1])
+    assert edited["nodes"][1] == original["nodes"][1]
+    assert edited["nodes"][0]["NodeParams"]["y"] == original["nodes"][0]["NodeParams"]["y"]
+    assert edited["nodes"][0]["NodeParams"]["height"] > original["nodes"][0]["NodeParams"]["height"]
+    edited = de.Update(edited, "1", NodeStyleParams=de.NodeStyleParams(font_size=14))
+    edited = de.Update(edited, "link", kind="edge", EdgeStyleParams=de.EdgeStyleParams(font_size=14))
+    after = de.RenderPreview(edited, tmp_path / "after", width=520, height=300,
+                             channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    assert after["text"]["clipped"] == after["text"]["small"] == 0
+    assert not after["findings"]
+    assert after["nativeSha256"] != before["nativeSha256"]
+    assert de.Inspect(original, 1)["NodeParams"]["height"] == 36
+    assert (edited["edges"][0]["source"], edited["edges"][0]["target"]) == (1, "1")
+    assert before == json.loads((tmp_path / "before/review.json").read_bytes())

@@ -28,6 +28,7 @@ try{const request=parseData(readFileSync(0,'utf8'));let value;
   value=request.geometry_only===true?result.nodes.map(({NodeParams:{x,y}})=>[x,y]):result;
  }
  else if(request.operation==='arrangeForFrame')value=await arrangeForSlide(validate(request.document),()=>new ELK(),request.frame);
+ else if(request.operation==='fitLabels')value=fitLabels(request.document,request.ids??null);
  else if(request.operation==='align')value=align(validate(request.document),request.ids,request.mode);
  else if(request.operation==='insertStep')value=insertStep(request.document,request.connection,request.step,request.next_id,request.input_port,request.output_port,request.make_room);
  else if(request.operation==='resizeNode')value=resizeNode(request.document,request.node_id,request.width,request.height,request.make_room,request.fixed);

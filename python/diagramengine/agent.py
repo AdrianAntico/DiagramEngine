@@ -1,5 +1,6 @@
 """Optional official MCP adapter. Native diagrams remain the sole state format."""
 from pathlib import Path
+from asyncio import to_thread
 from collections.abc import Mapping
 from dataclasses import MISSING, fields
 import json
@@ -199,6 +200,17 @@ def server(workspace):
         return native_call(de.Arrange,document,ids,fixed or [],LayoutParams=params('LayoutParams',LayoutParams))
 
     @m.tool(structured_output=True)
+    def diagram_arrange_for_frame(document: dict, width: StrictFloat|StrictInt=1080, height: StrictFloat|StrictInt=608,
+                                  reflow: StrictBool=False, minimum_font_size: StrictFloat|StrictInt=0)->dict[str,Any]:
+        """Propose fitting a presentation frame. Only explicit reflow may replace authored paths or move group contents."""
+        return native_call(de.ArrangeForFrame,document,width,height,reflow=reflow,minimum_font_size=minimum_font_size)
+
+    @m.tool(structured_output=True)
+    def diagram_fit_labels(document: dict, ids: list[str|StrictInt]|None=None)->dict[str,Any]:
+        """Fit native labels on a detached proposal. Typed IDs are retained and text should be checked by rendering again."""
+        return native_call(de.FitLabels,document,ids)
+
+    @m.tool(structured_output=True)
     def diagram_insert_step(document: dict, connection: str|StrictInt, step: dict,
                             next_id: str|StrictInt, input_port: str|None=None,
                             output_port: str|None=None, make_room: StrictBool=False)->dict[str,Any]:
@@ -272,6 +284,15 @@ def server(workspace):
     def diagram_open(path: str)->dict[str,Any]:
         """Open a saved native document from a relative workspace path."""
         return native_call(de.Open,workspace_path(root,path))
+
+    @m.tool(structured_output=True)
+    async def diagram_render_preview(document: dict, output: str, width: StrictInt=1440, height: StrictInt=900,
+                                     minimum_label_size: StrictFloat|StrictInt=12,
+                                     channel: Literal['chrome','msedge']|None=None)->dict[str,Any]:
+        """Write fitted PNG, actual SVG and typed visual findings in a new workspace-relative directory."""
+        destination=native_call(workspace_path,root,output)
+        return await to_thread(native_call,de.RenderPreview,document,destination,width=width,height=height,
+                               minimum_label_size=minimum_label_size,channel=channel)
 
     @m.tool(structured_output=True)
     def diagram_validate_bpmn(document: dict)->dict[str,Any]:

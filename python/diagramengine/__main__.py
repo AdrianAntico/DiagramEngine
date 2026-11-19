@@ -1,7 +1,7 @@
 """Explicit workspace CLI and optional official MCP stdio adapter."""
 import argparse,json,sys
 from pathlib import Path
-from . import Open,Inspect,Arrange,LayoutParams,Import,Export,Code
+from . import Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPreview,FitLabels
 from .agent import workspace_path
 
 def main():
@@ -16,6 +16,14 @@ def main():
         if name=='arrange':c.add_argument('--algorithm',choices=['dagre','grid','elk-layered','elk-radial'],default='elk-layered');c.add_argument('--direction',choices=['LR','RL','TB','BT'],default='LR')
         else:c.add_argument('--format',required=True)
         if name=='import':c.add_argument('--page',help='Select one named VSDX page')
+    preview=commands.add_parser('preview',help='Write an actual headless SVG, PNG and visual review')
+    preview.add_argument('input');preview.add_argument('output',help='New workspace directory')
+    preview.add_argument('--width',type=int,default=1440);preview.add_argument('--height',type=int,default=900)
+    preview.add_argument('--minimum-label-size',type=float,default=12)
+    preview.add_argument('--channel',choices=['chrome','msedge'])
+    fit=commands.add_parser('fit-labels',help='Fit native label geometry and save a detached proposal')
+    fit.add_argument('input');fit.add_argument('output')
+    fit.add_argument('--ids',type=json.loads,help='JSON array of typed identities; omit to fit all labels')
     args=p.parse_args()
     try:
         if args.command=='mcp':
@@ -29,6 +37,12 @@ def main():
             if args.command=='inspect':result=Inspect(d)
             elif args.command=='validate':result={'valid':True,'nodes':len(d['nodes']),'edges':len(d['edges'])}
             elif args.command=='code':result={'code':Code(d,args.language,args.mode)}
+            elif args.command=='preview':
+                result=RenderPreview(d,workspace_path(args.workspace,args.output),width=args.width,height=args.height,
+                                     minimum_label_size=args.minimum_label_size,channel=args.channel)
+            elif args.command=='fit-labels':
+                Export(FitLabels(d,args.ids),workspace_path(args.workspace,args.output),'json')
+                result={'fitted':True,'output':args.output}
             elif args.command=='arrange':
                 value=Arrange(d,LayoutParams=LayoutParams(algorithm=args.algorithm,direction=args.direction));Export(value,workspace_path(args.workspace,args.output),'json');result={'arranged':True,'output':args.output}
             else:Export(d,workspace_path(args.workspace,args.output),args.format);result={'exported':True,'output':args.output}

@@ -1,0 +1,37 @@
+# Agent visual review
+
+Use the installed browser renderer to check a native diagram at its intended viewing size. A preview produces an SVG, a fitted PNG, and a JSON receipt with typed findings. An agent can inspect the PNG and target exact shapes and connectors using ordinary editing operations.
+
+## Create and inspect a preview
+
+Install the optional `diagramengine[preview]` extra. Use an installed Chrome or Edge channel, or install Playwright Chromium with `python -m playwright install chromium`.
+
+```python
+from diagramengine import Open, RenderPreview
+
+diagram = Open("architecture.diagram.json")
+report = RenderPreview(diagram, "architecture-review", width=1440, height=900,
+                       minimum_label_size=12, channel="chrome")
+for finding in report["findings"]:
+    print(finding["kind"], finding["id"], finding["issues"])
+```
+
+The directory must be new. The native source stays unchanged. The PNG uses the installed renderer's SVG export and fits it into the exact requested frame with its aspect ratio preserved. The SVG retains intrinsic output dimensions and its canonical diagram metadata. The receipt hashes the validated native value and both rendered files.
+
+The receipt records observed browser text sizes, possible clipping against rectangular clip paths, and the fraction of the frame occupied by the drawing's bounding rectangle. The fitted label threshold is supplied by the caller. Findings use the original typed identity, so `1` and `"1"` remain distinct. The report bounds the finding list and includes the count omitted. Glyph boxes estimate clipping. The receipt does not measure individual visible pixels, general masks, connector crossings, or aesthetic quality.
+
+The preview runs headless in a fresh Chromium context and accepts one validated native diagram, with at most 2,500 shapes, 5,000 connectors, and 24 MiB of serialized native data. Embed raster artwork before previewing. The browser page's content policy and routed requests keep the supplied document local. Choose an individual page from a multi-page document.
+
+## Refine and check again
+
+Review the PNG beside the receipt. Use `FitLabels(document, ids=[...])` to size specific native shapes, or explicitly adjust `NodeStyleParams`, `EdgeStyleParams`, and layout. `FitLabels` estimates detached text measures and can refuse a new group overlap. Run another preview at the same frame to verify the change before saving. Use the publication solver only when the user has approved the geometry changes it can make.
+
+An R-authored native file follows the same preview path. `FitLabels` is available directly in both packages. The installed CLI and MCP adapter expose preview to an agent without desktop interaction:
+
+```powershell
+python -m diagramengine --workspace . preview architecture.diagram.json review --channel chrome
+python -m diagramengine --workspace . fit-labels architecture.diagram.json fitted.diagram.json --ids '[1]'
+python -m diagramengine --workspace . preview fitted.diagram.json fitted-review --channel chrome
+```
+
+MCP uses `diagram_render_preview`, `diagram_fit_labels`, and `diagram_arrange_for_frame`. Preview returns the receipt and writes the PNG and SVG under the workspace. Open the PNG in the agent's image viewer, then publish the reviewed native value as editable PowerPoint, native JSON, readable source, or an HTML reader using the existing export APIs.

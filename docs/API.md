@@ -388,6 +388,12 @@ a native font floor from 6 to 100 pixels during reflow. Zero retains authored
 text sizes. Frame width and height range from 160 to 4,000 pixels and guide
 layout selection. Export dimensions are controlled by the export API.
 
+`FitLabels(document, ids=None, *, node="node", timeout=60)` sizes native shapes
+without moving them. R uses `ids=NULL` for all labels. Use a list for mixed
+typed identities. Desktop and detached sizing share the native geometry
+operation. Detached sizing estimates fonts, so check the fitted result with
+[a rendered preview](AGENT-VISUAL-REVIEW.md).
+
 The operation supports 2 to 75 shapes and up to 150 orthogonal connections
 between distinct nodes. Independent panels can be packed without connections.
 External BPMN labels remain outside the measured scope. The installed host
