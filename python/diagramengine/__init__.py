@@ -553,7 +553,7 @@ def Assets():
     script=script.replace('</style><script','<'+chr(92)+'/style><script')
     return ComponentHTML('<style data-diagramengine-assets="style">'+asset.joinpath('style.css').read_text(encoding='utf8')
                          +'</style><script data-diagramengine-assets="runtime">'+script+'</script>')
-def _render_native(document,assets,mode,standalone=False):
+def _render_native(document,assets,mode,standalone=False,review=None):
     book=document['format']=='DiagramEngineDocument'
     raw=json.dumps(document,ensure_ascii=True,allow_nan=False,separators=(',',':') if standalone else None)
     packed=False
@@ -567,12 +567,16 @@ def _render_native(document,assets,mode,standalone=False):
     payload_type='application/octet-stream' if packed else 'application/json'
     payload=raw if packed else raw.replace('<','\\u003c')
     operation='mountDocument' if book else 'mountPacked' if packed else 'mount'
+    review_payload = '' if review is None else (
+        '<script type="application/json" data-de-review>'
+        + json.dumps(review,ensure_ascii=True,allow_nan=False).replace('<','\\u003c') + '</script>')
+    review_option = '' if review is None else ',review:w.querySelector("[data-de-review]").textContent'
     return ComponentHTML('<section class="diagramengine-embed">'+(str(Assets()) if assets else '')
         +'<div data-de-mount></div><script type="'+payload_type+'" data-de-value>'+payload+'</script>'
-        +'<script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");'
+        +review_payload+'<script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");'
         +'if(!globalThis.DiagramEngineRuntime)throw Error("Load DiagramEngine Assets first");'
         +'DiagramEngineRuntime.'+operation+'(w.querySelector("[data-de-mount]"),'
-        +'w.querySelector("[data-de-value]").textContent,{mode:'+json.dumps(mode)+'});})();</script></section>')
+        +'w.querySelector("[data-de-value]").textContent,{mode:'+json.dumps(mode)+review_option+'});})();</script></section>')
 
 def Render(document,assets=True,mode="author"):
     """Embed the same document in author or non-editing reader presentation."""
@@ -878,7 +882,7 @@ from .composition import ComponentParams, SelectionBinding, CompositionParams, C
 
 
 from .dependencies import AnalyzeDependencies
-from .multiscale import ComposePublication, PublicationParams, RefreshPublication
+from .multiscale import ComposePublication, ExportPublicationReview, PublicationParams, RefreshPublication
 from .design import DesignParams, Restyle
 from .publication import PreparePublication
 from .analytical_slides import ChartSeries, ChartSlideParams, TableSlideParams, TextSlideParams, ExportCompositionSlides
@@ -888,10 +892,10 @@ def Discover(operation=None):
     if 'AddToSlide' not in globals():
         from .slides import AddToSlide
         globals()['AddToSlide'] = AddToSlide
-    names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','ComponentParams','SelectionBinding','CompositionParams','Composition','UpdateComponent','PreparePublication','ChartSeries','ChartSlideParams','TableSlideParams','TextSlideParams','ExportCompositionSlides','DesignParams','Restyle','PublicationParams','ComposePublication','RefreshPublication','Update','Rename','Inspect','CompareRevisions','ReconcileRevisions','Save','Open','Code','Render','Assets','Export','Align','Arrange','ArrangeForFrame','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','AnalyzeDependencies']
+    names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','ComponentParams','SelectionBinding','CompositionParams','Composition','UpdateComponent','PreparePublication','ChartSeries','ChartSlideParams','TableSlideParams','TextSlideParams','ExportCompositionSlides','DesignParams','Restyle','PublicationParams','ComposePublication','RefreshPublication','ExportPublicationReview','Update','Rename','Inspect','CompareRevisions','ReconcileRevisions','Save','Open','Code','Render','Assets','Export','Align','Arrange','ArrangeForFrame','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','AnalyzeDependencies']
     if operation is not None and operation not in names:_fail('Unknown public operation')
     return {n:str(inspect.signature(globals()[n])) for n in names if operation is None or n==operation}
-__all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','ComponentParams','SelectionBinding','CompositionParams','Composition','UpdateComponent','PreparePublication','ChartSeries','ChartSlideParams','TableSlideParams','TextSlideParams','ExportCompositionSlides','DesignParams','Restyle','PublicationParams','ComposePublication','RefreshPublication','Update','Rename','Inspect','CompareRevisions','ReconcileRevisions','Save','Open','Code','Render','Assets','Export','Align','Arrange','ArrangeForFrame','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','AnalyzeDependencies','Discover']
+__all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','ComponentParams','SelectionBinding','CompositionParams','Composition','UpdateComponent','PreparePublication','ChartSeries','ChartSlideParams','TableSlideParams','TextSlideParams','ExportCompositionSlides','DesignParams','Restyle','PublicationParams','ComposePublication','RefreshPublication','ExportPublicationReview','Update','Rename','Inspect','CompareRevisions','ReconcileRevisions','Save','Open','Code','Render','Assets','Export','Align','Arrange','ArrangeForFrame','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','AnalyzeDependencies','Discover']
 
 # Semantic kinds add explicit, bounded structural meaning; no workflow execution.
 def _semantic_node(n):

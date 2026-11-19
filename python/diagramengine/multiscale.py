@@ -38,3 +38,38 @@ def RefreshPublication(previous, incoming, *, reviewed=None, PublicationParams: 
     if result["status"] == "ready":
         result["publication"] = Open(result["publication"])
     return result
+
+
+def ExportPublicationReview(previous, proposal, path):
+    """Write a standalone, read-only review of a native publication refresh."""
+    import html
+    from pathlib import Path
+
+    from . import _key, _render_native
+
+    def source(book):
+        if book["format"] != "DiagramEngineDocument":
+            _fail("Review needs a native multi-scale publication")
+        index = book["pages"][0]["metadata"].get("publicationIndex")
+        if not isinstance(index, dict) or index.get("version") != 1:
+            _fail("Review needs an indexed multi-scale publication")
+        return index["source"]
+
+    before = Open(previous)
+    previous_source = source(before)
+    fields = ("status", "sourceChanges", "reviewedChanges", "changedPages", "removedPages", "conflict")
+    if not isinstance(proposal, dict) or not all(field in proposal for field in fields):
+        _fail("Use a result from RefreshPublication")
+    report = {field: proposal[field] for field in fields}
+    if report["status"] not in ("ready", "conflict") or any(not isinstance(report[field],list) for field in fields[1:5]):
+        _fail("Invalid publication review")
+    book = Open(proposal.get("publication")) if report["status"] == "ready" else before
+    if _key(source(book)) != _key(previous_source):
+        _fail("The review refers to a different source diagram")
+    markup = _render_native(book, True, "reader", standalone=True, review=report)
+    output = ('<!doctype html><html lang="en"><meta charset="utf-8">'
+              '<meta name="viewport" content="width=device-width,initial-scale=1">'
+              '<title>' + html.escape(book["title"]) + ' - Publication review</title>'
+              '<body style="margin:0">' + str(markup) + '</body></html>')
+    Path(path).write_text(output,encoding="utf8")
+    return str(path)

@@ -241,6 +241,12 @@ ComposePublication(document, PublicationParams: diagramengine.multiscale.Publica
 RefreshPublication(previous, incoming, *, reviewed=None, PublicationParams: diagramengine.multiscale.PublicationParams | None = None, node: str = 'node', timeout: float = 120)
 ```
 
+## ExportPublicationReview
+
+```python
+ExportPublicationReview(previous, proposal, path)
+```
+
 Find the document format, publishing controls, and source refresh results in [multi-scale publication](MULTISCALE-PUBLICATION.md).
 
 ## Restyle

@@ -1,6 +1,7 @@
 import {makeStore} from './store';
 import {createOperator} from './operator';
 import {publicationPanel,publicationReader} from './publication-reader';
+import {publicationReview} from './publication-review';
 
 import {browserLayoutSolver} from './browser-layout';
 import {printPublicationNavigation} from './print-publication';
@@ -2795,7 +2796,7 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
 
 // Pages contain ordinary native diagrams. Keep a single editor mounted and
 // capture its current value when switching pages or saving the document.
-export function mountDocument(root,payload,{mode='author'}={}){
+export function mountDocument(root,payload,{mode='author',review=null}={}){
  const read=value=>{
   const d=typeof value==='string'?parseData(value):value;
   const keys=['format','version','title','pages'];
@@ -3085,9 +3086,12 @@ export function mountDocument(root,payload,{mode='author'}={}){
  });
  bar.append(status);
  root.append(bar);
+ const reviewPanel=publicationReview(review,publication,book.pages,make,
+  (destination,selection)=>run(()=>navigatePublication(destination,selection)));
+ if(reviewPanel)root.append(reviewPanel);
  if(publicationUi)root.append(publicationUi.panel);
  root.append(canvas);
  try{editor=mount(canvas,book.pages[0],{mode});refresh();}
  catch(error){root.replaceChildren();throw error;}
- return {Save:save,Destroy:()=>{if(destroyed)return;destroyed=true;editor.Destroy();bar.remove();publicationUi?.panel.remove();canvas.remove();}};
+ return {Save:save,Destroy:()=>{if(destroyed)return;destroyed=true;editor.Destroy();bar.remove();reviewPanel?.remove();publicationUi?.panel.remove();canvas.remove();}};
 }
