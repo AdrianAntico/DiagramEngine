@@ -96,7 +96,7 @@ and wire a new shape with one undoable edit. Use [Preview slide layout](SLIDE-LA
 
 ## Reconstruct from a reference
 
-For a clean flowchart, choose **Compare → Add files**, select the image, and open **Reconstruct from image**. Choose **Offline flowchart reader**, then **Generate preview**. The reader detects closed boxes and axis-aligned ovals. It reads supported visible nesting and straight arrows that contact the center of an oval's side. Windows OCR reads labels when the system has an OCR language installed. Check the proposed labels and arrows against the image.
+For a clean flowchart, choose **Compare → Add files**, select the image, and open **Reconstruct from image**. Choose **Offline flowchart reader**, then **Generate preview**. The reader detects closed boxes, rounded rectangles, diamonds and axis-aligned ovals. It reads supported visible nesting and straight arrows with independently visible heads and endpoint contacts. Windows OCR reads labels when the system has an OCR language installed. Check the proposed labels and arrows against the image. [Independent reference results](../docs/qualification/INDEPENDENT-FLOWCHARTS.md)
 
 For a board photographed at a tilt, open **Correct a skewed board** beneath the reference image and choose **Suggest board corners**. Inspect the outline when one is available. Add or correct its corners by selecting a corner and clicking inside the displayed image, or enter X and Y values using the source-pixel fields. Studio shows the encoded image orientation while placing corners. Enter a working width and height proportional to the board.
 

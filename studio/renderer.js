@@ -696,7 +696,7 @@ const editPreview = byId("edit-reconstruction");
 const resetPreview = byId("reset-reconstruction-edits");
 const review = byId("reconstruction-review");
 const providerHelp = {
-  raster: "Reads clean flowcharts with boxes and ovals on this computer. Check all recognized labels and connectors.",
+  raster: "Reads supported boxes, diamonds and ovals on this computer. Check all recognized labels and connectors.",
   ollama: "Sends the selected image to Ollama on this computer. Choose an installed vision model.",
   proposal: "Open a structured JSON proposal from another interpreter. Studio validates the proposal locally.",
 };
