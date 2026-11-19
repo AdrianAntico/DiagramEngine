@@ -108,3 +108,30 @@ def test_explicit_structural_analysis_is_opt_in():
     }]
     assert result['critical_edges'] == [1,'1','next']
     assert result['critical_review'] == {'checked':4,'selected':4,'complete':True}
+
+
+def test_compact_relationship_pages_keep_every_interleaved_connection():
+    groups = [de.Node(name, name.title(), de.NodeParams(shape="group", width=420, height=400))
+              for name in ("outcomes", "intake")]
+
+    def component(name, group):
+        return de.Node(name, name, de.NodeParams(parent=group, width=130, height=70))
+
+    nodes = groups + [component(f"service-{i}", "intake") for i in range(7)] + [
+        component(f"report-{i}-{j}", "outcomes") for i in range(7) for j in range(6)
+    ]
+    edges = [de.Edge(f"link-{i}-{j}", f"service-{i}", f"report-{i}-{j}",
+                     metadata={"zero": -0.0}) for j in range(6) for i in range(7)]
+    source = de.Diagram(nodes, edges, id="intake-links")
+    book = de.ComposePublication(source, de.PublicationParams(max_pages=8))
+    details = [page for page in book["pages"][:-1]
+               if page["metadata"]["publication"]["kind"] == "relationships"]
+    assert len(book["pages"]) == 8 and len(details) == 2
+    assert book["pages"][-1] == source
+    witnessed = [edge for page in details for edge in page["edges"]]
+    assert len(witnessed) == len(edges)
+    assert {(edge["id"], edge["source"], edge["target"]) for edge in witnessed} == {
+        (edge["id"], edge["source"], edge["target"]) for edge in edges
+    }
+    assert all(math.copysign(1, edge["metadata"]["zero"]) == -1 for edge in witnessed)
+    assert de.ComposePublication(source, de.PublicationParams(max_pages=8)) == book

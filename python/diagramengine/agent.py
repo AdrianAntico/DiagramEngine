@@ -1,6 +1,7 @@
 """Optional official MCP adapter. Native diagrams remain the sole state format."""
 from pathlib import Path
 from collections.abc import Mapping
+from dataclasses import MISSING, fields
 import json
 from typing import Annotated, Any
 from importlib.metadata import version
@@ -34,9 +35,9 @@ def server(workspace):
     if not root.is_dir():raise ValueError('Workspace must be a directory')
     schema=json.loads(files('diagramengine').joinpath('assets/schema.json').read_text(encoding='utf8'))
     models={}
-    for name,fields in schema['params'].items():
+    for name,parameters in schema['params'].items():
         values={}
-        for key,spec in fields.items():
+        for key,spec in parameters.items():
             typ={'number':StrictFloat,'integer':StrictInt,'boolean':StrictBool,'id':StrictStr|StrictInt,'points':list[Annotated[list[StrictFloat|StrictInt],Field(min_length=2,max_length=2)]]}.get(spec['type'],StrictStr)
             if spec.get('choices'):typ=Literal[tuple(spec['choices'])]
             if spec.get('nullable'):typ=typ|None
@@ -56,6 +57,30 @@ def server(workspace):
     # Conversion still invokes the public named constructor and native validator.
     def params(name,value):return None if value is None else getattr(de,name)(**value.model_dump())
     NodeInput=models['NodeParams'];StyleInput=models['NodeStyleParams'];ContentInput=models['NodeContentParams'];ImageInput=models['ImageParams'];PortInput=models['Port'];EdgeInput=models['EdgeParams'];EdgeStyleInput=models['EdgeStyleParams'];LayoutInput=models['LayoutParams'];ThemeInput=models['ThemeParams'];BpmnInput=models['BpmnParams']
+
+    def config_input(constructor, types=None):
+        # These public settings are dataclasses instead of native document
+        # records. Reuse their declared fields and defaults at the wire boundary.
+        types = types or {}
+        return create_model(constructor.__name__ + 'Input',
+            __config__=ConfigDict(extra='forbid', strict=True),
+            **{item.name: (types.get(item.name, item.type), ... if item.default is MISSING else item.default)
+               for item in fields(constructor)})
+
+    TypographyInput = config_input(de.TypographyParams)
+    SpacingInput = config_input(de.DesignSpacingParams)
+    FrameInput = config_input(de.PublicationParams)
+    DecisionInput = config_input(de.BpmnDecision, {'flows': list[StrictStr]})
+    TimingInput = config_input(de.BpmnTaskTime)
+    design_roles = {
+        'theme': 'ThemeParams', 'node_style': 'NodeStyleParams', 'group_style': 'NodeStyleParams',
+        'note_style': 'NodeStyleParams', 'technical_style': 'NodeStyleParams', 'edge_style': 'EdgeStyleParams',
+        'section_style': 'NodeStyleParams', 'reference_style': 'NodeStyleParams',
+    }
+    DesignInput = config_input(de.DesignParams, {
+        **{role: models[name] | None for role, name in design_roles.items()},
+        'typography': TypographyInput | None, 'spacing': SpacingInput | None,
+    })
     m=MCPServer('DiagramEngine',version=version('diagramengine'),instructions='Create typed nodes and edges, then a native diagram. Inspect before updating. All edits return native values; save explicitly. Arrange is explicit. No workflow execution or inferred scientific relationships. File paths are relative to the configured workspace.')
 
     @m.tool(structured_output=True)
@@ -100,6 +125,59 @@ def server(workspace):
         """Validate actual native semantics and report identity/counts without mutating input."""
         d=native_call(de.Open,document)
         return {'valid':True,'id':d['id'],'nodes':len(d['nodes']),'edges':len(d['edges']),'version':d['version']}
+
+    @m.tool(structured_output=True)
+    def diagram_rename_port(document: dict, node_id: str|StrictInt, port_id: str, new_id: str)->dict[str,Any]:
+        """Rename one attached port and update matching endpoints atomically. The returned diagram is detached."""
+        return native_call(de.RenamePort, document, node_id, port_id, new_id)
+
+    @m.tool(structured_output=True)
+    def diagram_analyze_dependencies(document: dict, edges: list[str|StrictInt],
+                                     targets: list[str|StrictInt]|None=None,
+                                     prerequisite_end: Literal['source','target']='source',
+                                     structure: StrictBool=False)->dict[str,Any]:
+        """Inspect explicitly supplied prerequisite edges and return exact typed witnesses and a deterministic plan."""
+        return native_call(de.AnalyzeDependencies, document, edges, targets,
+                           prerequisite_end=prerequisite_end, structure=structure)
+
+    @m.tool(structured_output=True)
+    def diagram_compare_revisions(before: dict, after: dict)->dict[str,Any]:
+        """Compare detached native revisions by typed identity, including exact field changes and record order."""
+        return {'changes': native_call(de.CompareRevisions, before, after)}
+
+    @m.tool(structured_output=True)
+    def diagram_reconcile_revisions(base: dict, reviewed: dict, incoming: dict)->dict[str,Any]:
+        """Propose a three-way merge or report a native conflict. Inspect the result before saving."""
+        return native_call(de.ReconcileRevisions, base, reviewed, incoming)
+
+    @m.tool(structured_output=True)
+    def diagram_restyle(document: dict, design: DesignInput, preserve_nodes: list[str|StrictInt]|None=None,
+                        preserve_edges: list[str|StrictInt]|None=None, preserve_original: StrictBool=True)->dict[str,Any]:
+        """Apply reusable native typography, theme, spacing and role styles. Keep supplied geometry and protected IDs."""
+        roles = {role:params(name, getattr(design, role)) for role,name in design_roles.items()}
+        settings = de.DesignParams(**roles, typography=params('TypographyParams', design.typography),
+                                   spacing=params('DesignSpacingParams', design.spacing))
+        return native_call(de.Restyle, document, settings, preserve_nodes=preserve_nodes or (),
+                           preserve_edges=preserve_edges or (), preserve_original=preserve_original)
+
+    @m.tool(structured_output=True)
+    def diagram_compose_publication(document: dict, frame: FrameInput|None=None)->dict[str,Any]:
+        """Compose editable linked views and an exact original appendix for later native Save or reader/PowerPoint Export."""
+        settings = de.PublicationParams() if frame is None else params('PublicationParams', frame)
+        return native_call(de.ComposePublication, document, settings)
+
+    @m.tool(structured_output=True)
+    def diagram_refresh_publication(previous: dict, incoming: dict, reviewed: dict|None=None,
+                                    frame: FrameInput|None=None)->dict[str,Any]:
+        """Review an incoming source revision against the previous book. Preserve compatible author edits and report conflicts."""
+        return native_call(de.RefreshPublication, previous, incoming, reviewed=reviewed,
+                           PublicationParams=params('PublicationParams', frame))
+
+    @m.tool(structured_output=True)
+    def diagram_export_publication_review(previous: dict, proposal: dict, path: str)->dict[str,Any]:
+        """Export a standalone reader showing an explicit publication refresh proposal or its unresolved conflict."""
+        native_call(de.ExportPublicationReview, previous, proposal, workspace_path(root, path))
+        return {'path':path,'exported':True}
 
     @m.tool(structured_output=True)
     def diagram_align(document: dict, ids: list[str|StrictInt],
@@ -192,6 +270,14 @@ def server(workspace):
         """Check the supported BPMN structure without executing or editing it."""
         from . import ValidateBpmn
         return ValidateBpmn(document)
+
+    @m.tool(structured_output=True)
+    def diagram_trace_bpmn(document: dict, start: str|None=None, decisions: list[DecisionInput]|None=None,
+                           task_times: list[TimingInput]|None=None, max_events: StrictInt=2000)->dict[str,Any]:
+        """Trace explicit choices and task times on a logical clock. Never run tasks, evaluate conditions or edit the diagram."""
+        return native_call(de.TraceBpmn, document, start=start, max_events=max_events,
+                           decisions=[params('BpmnDecision', item) for item in decisions or ()],
+                           task_times=[params('BpmnTaskTime', item) for item in task_times or ()])
 
     @m.tool(structured_output=True)
     def diagram_import(path: str,format: Literal['mermaid','dot','drawio','vsdx','bpmn'],preserve: bool=True,page: str|None=None)->dict[str,Any]:

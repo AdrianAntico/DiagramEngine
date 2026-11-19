@@ -255,21 +255,54 @@ function arrangePage(draft,frame) {
 }
 
 function relationshipBatches(edges,nodes,frame) {
- const batches=[];
- let current=[],endpoints=new Map();
- for (const edge of edges) {
-  const [a,b]=[key(edge.source),key(edge.target)];
-  endpoints.set(a,nodes.get(a));
-  endpoints.set(b,nodes.get(b));
-  if (current.length && frameLoad([...endpoints.values()],current.length+1,frame)>.87) {
-   batches.push(current);
-   current=[];
-   endpoints=new Map([[a,nodes.get(a)],[b,nodes.get(b)]]);
+ if(!edges.length) return [];
+ const records=edges.map((edge,i)=>({edge,i,a:key(edge.source),b:key(edge.target)}));
+ function pack(order,lookback) {
+  const pages=[];
+  for(const record of order) {
+   const {a,b}=record;
+   const endpoints=a===b?[a]:[a,b];
+   let best;
+   for(const page of pages.slice(-lookback)) {
+    const added=endpoints.filter(id=>!page.nodes.has(id));
+    const load=frameLoad([...page.nodes,...added].map(id=>nodes.get(id)),page.edges.length+1,frame);
+    if(load>.87) continue;
+    if(!best||added.length<best.added.length||added.length===best.added.length&&load>best.load)
+     best={page,added,load};
+   }
+   if(best) {
+    best.page.edges.push(record);
+    for(const id of best.added)best.page.nodes.add(id);
+   }else pages.push({edges:[record],nodes:new Set(endpoints)});
   }
-  current.push(edge);
+  return {batches:pages.map(page=>page.edges),cards:pages.reduce((sum,page)=>sum+page.nodes.size,0)};
  }
- if(current.length) batches.push(current);
- return batches;
+ const authored=pack(records,1);
+ if(authored.batches.length===1) return [edges];
+
+ // Keep the exact typed connections together around shared neighbors where
+ // that consumes fewer views. Leave the established visual grouping intact
+ // when the page count cannot improve.
+ const ids=[...new Set(records.flatMap(({a,b})=>[a,b]))];
+ const indices=new Map(ids.map((id,i)=>[id,i]));
+ const adjacency=ids.map(()=>new Map());
+ for(const {a,b} of records) {
+  const left=indices.get(a),right=indices.get(b);
+  if(left===right)continue;
+  adjacency[left].set(right,(adjacency[left].get(right)||0)+1);
+  adjacency[right].set(left,(adjacency[right].get(left)||0)+1);
+ }
+ const ranks=new Map(traverseNeighbors(adjacency).map((i,rank)=>[ids[i],rank]));
+ const adjacent=records.map(record=>{
+  const a=ranks.get(record.a),b=ranks.get(record.b);
+  return {...record,near:Math.min(a,b),far:Math.max(a,b)};
+ }).sort((a,b)=>a.near-b.near||a.far-b.far||a.i-b.i);
+ const better=(a,b)=>a.batches.length<b.batches.length||
+  a.batches.length===b.batches.length&&a.batches.length<authored.batches.length&&a.cards<b.cards;
+ // Reuse spare room on nearby relationship pages without an all-page scan.
+ const best=[pack(adjacent,1),pack(adjacent,4),pack(records,4)].reduce((a,b)=>better(b,a)?b:a,authored);
+ return best.batches.map(batch=>
+  batch.sort((a,b)=>a.i-b.i).map(({edge})=>edge));
 }
 
 function summaryEdges(plan, edgeHomes, identify, frame) {

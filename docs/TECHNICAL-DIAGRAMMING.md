@@ -35,6 +35,10 @@ An exported file includes a native JSON companion bound by SHA-256 to the visibl
 
 With Python3.11+ and `pip install 'diagramengine[agent]'`, run `python -m diagramengine --workspace PATH mcp` for the official MCP SDK stdio adapter. It exposes typed node/edge creation, creation, inspection, validation, targeted updates, explicit arrangement, code, save/open and exports. Tool input schemas derive from the installed native schema; native validation remains authoritative. Calls return structured values and save only when explicitly requested. There is no network listener, workflow execution or automatic persistent state.
 
+Use `tools/list` to discover the input schema for each operation. An agent can inspect declared links with `diagram_analyze_dependencies`, rename an attached port with `diagram_rename_port`, and pass before and after native values to `diagram_compare_revisions`. That result contains the field records in `changes`. Use `diagram_reconcile_revisions` for a detached three-way proposal and inspect its status before saving. Both operations use the host's typed identity and conflict rules.
+
+`diagram_restyle` accepts the native role styles, typography and spacing fields. `diagram_compose_publication` and `diagram_refresh_publication` return native book or review data that can be saved or published explicitly. Use `diagram_export_publication_review` to share the resulting standalone HTML review. `diagram_trace_bpmn` uses the same [bounded scenario semantics](BPMN.md#trace-a-supplied-scenario) as the R and Python APIs. See the [installed stdio workflow](../tests/agent_review_and_publish.py) for an executable example.
+
 ## Qualification scope
 
 See the source-specific 6.0 qualification report when published. Passing model tests alone does not establish browser visibility, Office editability, universal collision avoidance, commercial superiority or an independent product-readiness score.

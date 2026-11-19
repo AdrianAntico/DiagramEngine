@@ -30,6 +30,8 @@ Authored groups determine the primary boundaries. When a view has too much proje
 
 Each original component has a native typed view location. Each original relationship has one native editable home in the derived document. A relationship page may show the same endpoint as its component view. Roll-up connectors are generated summaries with exact original relationship IDs behind them. The original appendix preserves all native values, groups, author positions and routes. Derived pages can reposition shapes and route connectors. `minimum_label` is a planning target, and the exact appendix can remain dense. Use the label and route evidence to decide when further division is useful.
 
+For cross-page relationships, the planner compares authored order with a shared-endpoint order and tests spare capacity in nearby pages. It adopts the alternative when it requires fewer relationship pages within the same planning budget. Each original relationship still appears exactly once in a derived view, with its typed endpoints and supplied metadata.
+
 Apply named `DesignParams` with `Restyle` before composing a distinct presentation, or restyle the generated book. In a published book `section_style` and `reference_style` distinguish visual navigation roles. The default `preserve_original` keeps the original appendix exact.
 
 ## Refresh and review a source change
