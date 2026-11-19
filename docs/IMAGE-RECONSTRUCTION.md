@@ -89,6 +89,8 @@ Review the evidence and adjust a copy of the candidate before rerunning the chec
 
 The raster reader can separate two consistently colored paths at one perpendicular crossing when both paths have visible arrowheads and attach to four distinct observed boxes. It may bridge the short gap where one stroke covers the other. The stroke receipt includes the sampled paths and a shared `color_crossing` coordinate, and each proposed connection carries a review note. Monochrome crossings, visible junction marks and ambiguous routes remain unresolved. The [native and Graphviz browser verification](../tools/verify_raster_crossings.py) exercises both bent and straight cases using an [authored DOT reference](../tests/fixtures/graphviz-network-crossing.dot).
 
+The raster reader can recover a centered, single-line caption that hides part of a horizontal connector on a light background. The caption must have a visibly bounded plate and recognizable text. Both visible shaft segments must match in position, width, and color and attach to distinct observed boxes, with at least one visible arrowhead. The stroke receipt records the caption text, plate bounds, and obscured horizontal interval. The proposed edge includes an editable caption and a review note for the text and obscured segment. Blank gaps, floating text, and mismatched segments remain unresolved. The [caption reconstruction check](../tools/verify_raster_caption_routes.py) uses a rendered native diagram and system OCR.
+
 With the qualified private EpistemicIntelligence installation, add
 `--epistemic-as-of 2026-01-20T17:00:00Z` to `vision review` to project
 observed straight shafts without arrowheads into sealed episodes. The

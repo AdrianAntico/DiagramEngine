@@ -364,3 +364,112 @@ def orthogonal_routes(boxes, containers, free, rgb, np, runs, head, color):
             yield route
         else:
             yield from _separate_crossing(mask, pixels, origin, leaves, np, runs, head, color)
+
+
+def _caption_words(words, boxes):
+    lines = defaultdict(list)
+    for word in words:
+        x, y = word["x"] + word["w"] / 2, word["y"] + word["h"] / 2
+        if not any(left <= x <= right and top <= y <= bottom for left, top, right, bottom in boxes):
+            lines[word["line"]].append(word)
+    for line in lines.values():
+        group = []
+        for word in sorted(line, key=lambda item: item["x"]):
+            if group and word["x"] - (group[-1]["x"] + group[-1]["w"]) > 20:
+                yield group
+                group = []
+            group.append(word)
+        if group:
+            yield group
+
+
+def _caption_plate(rgb, opening, ending, box, np):
+    left, top, right, bottom = box
+    if opening < 11 or ending + 11 >= rgb.shape[1] or top < 12 or bottom + 12 >= rgb.shape[0]:
+        return None
+    clean = np.concatenate((rgb[top - 10:bottom + 10, opening - 11:opening - 6],
+                            rgb[top - 10:bottom + 10, ending + 6:ending + 11]), axis=1)
+    backdrop = np.median(clean.reshape(-1, 3), axis=0)
+    if backdrop.min() < 185:
+        return None
+    if (np.abs(clean - backdrop).sum(axis=2) < 9).mean() < .75:
+        return None
+    # A continuous top, bottom and both sides must be visible in the
+    # non-shaft pixels. Text floating in a white gap cannot provide a plate.
+    plateau = rgb[top - 12:bottom + 12, left:right]
+    across = (np.abs(plateau - backdrop).sum(axis=2) >= 12).mean(axis=1) >= .9
+    upper = np.flatnonzero(across[:12])
+    lower = np.flatnonzero(across[-12:])
+    if not len(upper) or not len(lower) or upper[0] == 0 or lower[-1] == 11:
+        return None
+    edge_top = top - 12 + int(upper[0])
+    edge_bottom = bottom + int(lower[-1]) + 1
+    rows = slice(edge_top + 4, edge_bottom - 4)
+    for x in (opening, ending):
+        sides = rgb[rows, x - 3:x + 4]
+        if (np.abs(sides - backdrop).sum(axis=2).max(axis=1) >= 12).mean() < .9:
+            return None
+    return opening, edge_top, ending, edge_bottom
+
+
+def _caption_route(word_group, leaves, free, rgb, np, runs, head, color):
+    words = " ".join(item["text"] for item in word_group)
+    left = min(item["x"] for item in word_group)
+    top = min(item["y"] for item in word_group)
+    right = max(item["x"] + item["w"] for item in word_group)
+    bottom = max(item["y"] + item["h"] for item in word_group)
+    if not (0 <= left < right <= free.shape[1] and 12 <= top < bottom < free.shape[0] - 12 and
+            8 <= right - left <= 240 and 5 <= bottom - top <= 30 and 0 < len(words.strip()) <= 1000):
+        return None
+    options = []
+    for y in range(top - 1, bottom + 2):
+        pairs = list(runs(free[y]))
+        before = [(int(p), int(q)) for p, q in pairs if 2 <= left - q <= 20 and q - p >= 32]
+        after = [(int(p), int(q)) for p, q in pairs if 2 <= p - right <= 20 and q - p >= 32]
+        if len(before) != 1 or len(after) != 1:
+            continue
+        (start, opening), (ending, stop) = before[0], after[0]
+        if abs(start + stop - (opening + ending)) > 28:
+            continue
+        points = ((start, y), (stop - 1, y))
+        labels = [_endpoint(p, q, leaves) for p, q in (points, points[::-1])]
+        if None in labels or labels[0][0] == labels[1][0]:
+            continue
+        strip_top = y - 6
+        spans = [list(runs(free[strip_top:y + 7, x])) for x in (opening - 12, ending + 12)]
+        y_local = y - strip_top
+        matching = [[(int(a), int(b)) for a, b in col if a <= y_local < b] for col in spans]
+        if len(matching[0]) != 1 or matching[0] != matching[1]:
+            continue
+        a, b = matching[0][0]
+        if not (1 <= b - a <= 5 and y_local == (a + b - 1) // 2):
+            continue
+        ink1, ink2 = rgb[y, opening - 22:opening - 4], rgb[y, ending + 4:ending + 22]
+        if np.abs(np.median(ink1, axis=0) - np.median(ink2, axis=0)).sum() > 15:
+            continue
+        if any(free[y - 7:y + 8, u:v].all(axis=0).any() for u, v in
+               ((start + 20, opening), (ending, stop - 20))):
+            continue
+        plate = _caption_plate(rgb, opening, ending, (left, top, right, bottom), np)
+        if plate is None:
+            continue
+        heads = tuple(_follow_head(free, p, q, np, head) for p, q in (points, points[::-1]))
+        if any(heads):
+            first, last = labels
+            route = _Route((first[0], last[0]), (first[1], last[1]), heads, color(np.vstack((ink1, ink2))),
+                           b - a, list(points))
+            options.append((route, {"text": words, "plate": list(plate), "occluded_x": [opening, ending]}))
+    return options[0] if len(options) == 1 else None
+
+
+def caption_routes(words, boxes, containers, free, rgb, np, runs, head, color):
+    """Recover a straight route behind one observed, OCR-labeled caption plate."""
+    leaves = [(i, box) for i, box in enumerate(boxes) if i not in containers]
+    if len(leaves) < 2 or len(words) > 5000:
+        return
+    for count, word_group in enumerate(_caption_words(words, boxes)):
+        if count == 128:
+            return
+        result = _caption_route(word_group, leaves, free, rgb, np, runs, head, color)
+        if result is not None:
+            yield result

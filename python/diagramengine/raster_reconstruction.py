@@ -10,7 +10,7 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .raster_routes import orthogonal_routes, outside_shapes
+from .raster_routes import caption_routes, orthogonal_routes, outside_shapes
 
 
 _FRAME_SCHEMA = "diagramengine_rectification_candidate_v1"
@@ -272,11 +272,16 @@ def _strokes(orientation, ink, free, rgb, first, last, np, include_headless):
         yield anchors, (head_start, head_end), _hex(rgb[position, right + 2:other_left - 1], np), int(b - a)
 
 
-def _connections(boxes, nodes, containers, ink, rgb, np, stroke_observations=None):
+def _connections(boxes, nodes, containers, ink, rgb, words, np, stroke_observations=None):
     connections = []
+    recorded = set()
 
-    def record(axis, layers, anchors, heads, color, width, path=None, crossing=None):
+    def record(axis, layers, anchors, heads, color, width, path=None, crossing=None, caption=None):
         first, second = (nodes[i]["id"] for i in layers)
+        key = frozenset((node_id, anchor["side"], anchor["offset"])
+                        for node_id, anchor in zip((first, second), anchors))
+        if caption is not None and key in recorded:
+            return
         connection_id = f"connection-{len(connections) + 1}" if any(heads) else None
         if stroke_observations is not None:
             if len(stroke_observations) >= 1000:
@@ -291,6 +296,8 @@ def _connections(boxes, nodes, containers, ink, rgb, np, stroke_observations=Non
                 stroke["path"] = [list(point) for point in path]
             if crossing is not None:
                 stroke["color_crossing"] = list(crossing)
+            if caption is not None:
+                stroke["caption"] = caption
             stroke_observations.append(stroke)
         if connection_id is None:
             return
@@ -310,7 +317,11 @@ def _connections(boxes, nodes, containers, ink, rgb, np, stroke_observations=Non
             edge["waypoints"] = [list(point) for point in path[1:-1]]
         if crossing is not None:
             edge["uncertainty"] = "Review this color-separated crossing and both attachments."
+        if caption is not None:
+            edge["label"] = caption["text"]
+            edge["uncertainty"] = "Review the recognized caption and the connection behind its visible plate."
         connections.append(edge)
+        recorded.add(key)
         if len(connections) > 500:
             raise ValueError("Screenshot has too many connector candidates for offline interpretation")
 
@@ -325,11 +336,22 @@ def _connections(boxes, nodes, containers, ink, rgb, np, stroke_observations=Non
             for anchors, heads, color, width in _strokes(orientation, mask, free.T if vertical else free, pixels,
                                                          a[:4], b[:4], np, stroke_observations is not None):
                 record(orientation, (a[4], b[4]), anchors, heads, color, width)
-    for indices, anchors, heads, color, width, path, crossing in orthogonal_routes(
-            boxes, containers, free, rgb, np, lambda row: _runs(row, np),
-            lambda mask, row: _head(mask, row, np), lambda pixels: _hex(pixels, np)):
+    def runs(row):
+        return _runs(row, np)
+
+    def head(mask, row):
+        return _head(mask, row, np)
+
+    def color(pixels):
+        return _hex(pixels, np)
+
+    for indices, anchors, heads, stroke_color, width, path, crossing in orthogonal_routes(
+            boxes, containers, free, rgb, np, runs, head, color):
         axis = "orthogonal" if len(path) > 2 else "horizontal" if path[0][1] == path[1][1] else "vertical"
-        record(axis, indices, anchors, heads, color, width, path, crossing)
+        record(axis, indices, anchors, heads, stroke_color, width, path, crossing)
+    for route, caption in caption_routes(words, boxes, containers, free, rgb, np, runs, head, color):
+        record("horizontal", route.layers, route.anchors, route.heads, route.color, route.width,
+               route.path, caption=caption)
     return connections
 
 
@@ -529,7 +551,7 @@ def _read_raster(source, observations=None, rectification=None):
         } for node in nodes]
     return {
         "title": "Reconstructed diagram", "background": _hex(corners, np),
-        "nodes": nodes, "connections": _connections(boxes, nodes, containers, ink, rgb, np,
+        "nodes": nodes, "connections": _connections(boxes, nodes, containers, ink, rgb, words, np,
                                                     observations["strokes"] if observations is not None else None),
     }
 
