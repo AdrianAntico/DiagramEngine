@@ -79,3 +79,15 @@ PowerPoint 16 opened both installed exports without windows. The verification ed
 [PowerPoint render after editing and reopening](aggressive-competitive-capabilities/office-edited-compartment.png) · [Native Office verifier](../../tools/verify_office_editing.py)
 
 The third combined functional source is `6671501eb12062eba8b84c5dfd8fdd6b052931f1` and tree `3196724c2088144fd9502bc887657f6f8f54145f`. Installed checks passed 46 affected Python tests and four subtests, the R revision and native compartment tests, 28 Studio tests, the 144 geometry cases, and the browser, hidden Electron and PowerPoint workflows above. The installed engine assets matched Git bytes in both hosts.
+
+## Recover standard flowchart ovals and carry exterior routes into BPMN
+
+On the same locally rendered Graphviz incident workflow, recognition rose from four to seven exact labels, including all three editable ovals. Exact directed recovery rose from one to two of five links. A separate audit workflow retained three labels and two ovals and withheld both of its incomplete thresholded arrow contacts. The contour rule uses evidence in both axes and refuses open, rotated and capsule outlines. Shape recognition supplies geometry and OCR text.
+
+Chrome verified the rendered oval nodes, native connectors, retained editing and Undo. R and Python independently reconstructed the same native documents. The incident export contains three editable DrawingML ellipses and two connectors attached at both ends. Operator review remains necessary for edges that fail the stroke rule.
+
+The same top-to-left self-loop geometry now survives a straight BPMN exchange. The earlier export retained only the two contact points. Installed R and Python verified the exterior waypoints and the original loop identity after reimport. The source still uses automatic routing and retains its original document.
+
+[Graphviz reference](aggressive-competitive-capabilities/oval-reference.png) · [Editable oval reconstruction](aggressive-competitive-capabilities/oval-reconstruction.png) · [Oval reproduction](RASTER-OVALS.md)
+
+The fourth combined functional source is `88706c9d48231bc14365b2f4e75e579e6b61da27` and tree `03d1f9125f275e19627c16a9d5ebd7da1b16bff8`. Focused installed verification passed 40 Python tests and 41 subtests. The build's one opt-in Windows OCR test passed separately. The 28 Studio tests, two exact R reconstruction cases, R BPMN reimport, and the actual Chrome oval workflow passed.
