@@ -515,6 +515,10 @@ Python `ImportPythonSource(source_root, files=None, *, id="python-source-imports
 
 Python `ImportOpenAPI(path, operations, *, id="openapi-contract", title=None, include_inline=False)` reads request and response component references for the specified operation IDs in a local OpenAPI JSON file. Set `include_inline=True` to show inline payload contracts as separate editable nodes. [Contract intake and examples](DEPENDENCIES.md#from-an-openapi-contract-to-an-editable-diagram)
 
+## ImportSQLiteSchema
+
+Python `ImportSQLiteSchema(path, tables=None, *, id="sqlite-schema", title=None)` reads a prepared SQLite database's declared tables, columns, and foreign keys into a native editable diagram. Use `tables` to select a schema view. [Schema intake and examples](SQLITE-SCHEMA.md)
+
 ## ReconstructRaster
 
 Python `ReconstructRaster(path, mode="faithful", *, node="node")` returns the editable native document and bounded source observations from a local raster. Use `mode="redesign"` to let the existing solver arrange confirmed relationships. [Review and source evidence](AGENT-VISUAL-REVIEW.md#begin-from-source-evidence)

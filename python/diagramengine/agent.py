@@ -414,6 +414,12 @@ def server(workspace):
                            include_inline=include_inline)
 
     @m.tool(structured_output=True)
+    def diagram_import_sqlite_schema(path: str, tables: Annotated[list[StrictStr],Field(min_length=1,max_length=64)]|None=None,
+                                     id: str|StrictInt='sqlite-schema', title: str|None=None)->dict[str,Any]:
+        """Read declared tables and foreign keys from a prepared local SQLite backup."""
+        return native_call(de.ImportSQLiteSchema,native_call(workspace_path,root,path),tables,id=id,title=title)
+
+    @m.tool(structured_output=True)
     def diagram_reconstruct_raster(path: str, mode: Literal['faithful','redesign']='faithful')->dict[str,Any]:
         """Recover a local raster's supported native geometry and return independent image observations, including withheld paths."""
         return native_call(de.ReconstructRaster,native_call(workspace_path,root,path),mode=mode)
