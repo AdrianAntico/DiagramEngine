@@ -135,3 +135,48 @@ def test_compact_relationship_pages_keep_every_interleaved_connection():
     }
     assert all(math.copysign(1, edge["metadata"]["zero"]) == -1 for edge in witnessed)
     assert de.ComposePublication(source, de.PublicationParams(max_pages=8)) == book
+
+
+def test_portrait_typography_recovers_a_dense_dependency_view_and_preserves_review():
+    labels = [
+        "cli.mjs", "commands.js", "diagram-host.js", "handoff.mjs", "main.mjs",
+        "operator-assist.mjs", "operator-goals.mjs", "project-history.mjs", "project.mjs",
+        "read-file.mjs", "references.mjs", "renderer.js", "runner.mjs",
+        "workspace-layout.js", "workspace-preferences.mjs",
+    ]
+    identities = [1, "1", *range(2, len(labels))]
+    links = [
+        (0, 3), (0, 8), (0, 10), (0, 12), (3, 8), (3, 9), (4, 3), (4, 8),
+        (4, 10), (4, 12), (4, 14), (5, 6), (8, 7), (8, 9), (8, 10), (10, 9),
+        (11, 1), (11, 5), (11, 6), (11, 13), (12, 8), (12, 9), (13, 14),
+    ]
+    nodes = [de.Node("host", "Desktop host", de.NodeParams(shape="group", width=600, height=480))]
+    nodes.extend(
+        de.Node(identity, label, de.NodeParams(parent="host", width=220, height=65),
+                de.NodeStyleParams(font_size=18), metadata={"zero": -0.0})
+        for identity, label in zip(identities, labels)
+    )
+    edges = [de.Edge(f"dep-{i}", identities[u], identities[v]) for i, (u, v) in enumerate(links)]
+    diagram = de.Diagram(nodes, edges, id="desktop-host-dependencies")
+    frame = de.PublicationParams(width=900, height=1260, minimum_label=16)
+    book = de.ComposePublication(diagram, frame)
+    assert len(book["pages"]) == 3
+    detail = book["pages"][1]
+    metrics = detail["metadata"]["publicationMetrics"]
+    assert metrics["fit"] >= frame.minimum_label
+    assert metrics["collisions"] == 0 and metrics["crossings"] <= 18
+    assert [node["id"] for node in detail["nodes"]] == identities
+    assert [(e["id"], e["source"], e["target"]) for e in detail["edges"]] == [
+        (e["id"], e["source"], e["target"]) for e in diagram["edges"]
+    ]
+    assert book["pages"][-1] == diagram
+    assert math.copysign(1, book["pages"][-1]["nodes"][1]["metadata"]["zero"]) == -1
+    assert all(node["NodeStyleParams"]["font_size"] == 18 for node in diagram["nodes"][1:])
+
+    detail["nodes"][0]["NodeParams"]["x"] += 13
+    detail["nodes"][0]["NodeStyleParams"]["font_size"] -= 2
+    reviewed = deepcopy(detail["nodes"])
+    refreshed = de.RefreshPublication(book, diagram)
+    assert refreshed["status"] == "ready"
+    assert refreshed["publication"]["pages"][1]["nodes"] == reviewed
+    assert detail["id"] in refreshed["publication"]["pages"][0]["metadata"]["publicationIndex"]["reusedPages"]
