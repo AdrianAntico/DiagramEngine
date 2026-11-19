@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {arrange, clone, contentSections, defaults, edgePath, edgePorts, equalNative, fail, fitLabels, key, labelMeasure, newEdge, newNode,
- parseData, positions, routeCaptionGap, routeContext, separateCaptions, stringifyData, theme, validate} from './model';
+ parseData, positions, routeCaptionGap, routeContext, schema, separateCaptions, stringifyData, theme, validate} from './model';
 import {routeCrossings, routeOverlaps} from './route-review';
 import {captionReview} from './caption-review';
 import {applyOperations, compareRevisions, equal, makeOperations, reconcileRevisions} from './revisions';
@@ -119,6 +119,30 @@ function viewCard(id, title, count, font, role='section') {
  return node;
 }
 
+function publicationCardHeight(node, design) {
+ const sections=contentSections(node,design);
+ const browserHeight=sections.reduce((sum,section)=>sum+section.height,0);
+ const font=node.NodeStyleParams.font_size,width=node.NodeParams.width-24;
+ // Reserve the current R/Python DrawingML text-box estimate as well as
+ // the browser's word-aware estimate. This is derived page geometry.
+ const officeHeight=sections.reduce((sum,{role,text})=>{
+  const lines=text.split('\n').reduce((rows,line)=>rows+Math.max(1,Math.ceil([...line].length*font*.65/width)),0);
+  return sum+Math.max(role==='header'?40:0,lines*font*1.4+16);
+ },0);
+ // Keep a printable browser view when the added reserve cannot fit a native box.
+ const admittedOffice=officeHeight<=schema.params.NodeParams.height.max?officeHeight:0;
+ return Math.ceil(Math.max(browserHeight,admittedOffice));
+}
+
+function fitPublicationLabels(draft) {
+ const page=fitLabels(draft,null,{expandContainers:false}),design=theme(page);
+ for(const node of page.nodes) {
+  const shape=node.NodeParams;
+  shape.height=Math.max(shape.height,publicationCardHeight(node,design));
+ }
+ return page;
+}
+
 function projectedNode(original,frame,design) {
  const node=clone(original);
  Object.assign(node.NodeParams,{x:0,y:0,parent:null});
@@ -129,8 +153,7 @@ function projectedNode(original,frame,design) {
  }
  if (node.label) node.NodeStyleParams.font_size=Math.max(node.NodeStyleParams.font_size,frame.minimum_label+2);
  const shape=node.NodeParams,font=node.NodeStyleParams.font_size;
- const contentHeight=width=>Math.ceil(contentSections({...node,NodeParams:{...shape,width}},design)
-  .reduce((sum,section)=>sum+section.height,0));
+ const contentHeight=width=>publicationCardHeight({...node,NodeParams:{...shape,width}},design);
  const current=contentHeight(shape.width);
  let height=Math.max(shape.height,current);
  if(current>shape.height) {
@@ -259,7 +282,7 @@ function liftTypography(draft,frame,current,propose) {
    edge.EdgeStyleParams.font_size=fontSize(edge.EdgeStyleParams.font_size,factor);
   let prepared;
   try {
-   prepared=fitLabels(enlarged,null,{expandContainers:false});
+   prepared=fitPublicationLabels(enlarged);
   } catch(error) {
    // The larger typography can exceed the native dimension limit on a
    // long label or an event glyph. Keep its established admitted layout.
@@ -291,7 +314,7 @@ function liftTypography(draft,frame,current,propose) {
 }
 
 function arrangePage(draft,frame) {
- const initial=fitLabels(draft,null,{expandContainers:false});
+ const initial=fitPublicationLabels(draft);
  const n=draft.nodes.length;
  const mean=field=>initial.nodes.reduce((sum,node)=>sum+node.NodeParams[field],0)/n;
  const columns=Math.max(1,Math.min(n,8,Math.round(Math.sqrt(n*frame.width/frame.height*
