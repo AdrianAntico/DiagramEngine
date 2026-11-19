@@ -26,4 +26,22 @@ The enterprise overview changed from 20 individual links to two counted relation
 
 Installed checks passed 39 Python tests and 10 subtests, the R composition/dependency/revision/design checks, and 20 Studio project tests. The source refresh tests preserve reviewed edits on unaffected views, report source differences and refuse overlapping review changes. Use the [public guide](../MULTISCALE-PUBLICATION.md) and its linked scripts to reproduce the six books.
 
+## Source refresh and Studio
+
+The installed review reader was independently qualified from `7f67cce9d3369beb4d9b12ea624f3858d952f8f6`, including executive and focused component navigation. A real source refresh from `eac926bfc5a0735595be5a0b0ac4b37b4947421d` to `6967d682aef2bb6702e5e6e6b671b27b81e87ab1` changed 43 to 46 native nodes and 90 to 99 original dependencies. It preserved reviewed styling, reused three views, returned seven changed pages and identified three removed pages. A controlled overlap displayed the exact competing label values in the previous book. The installed R conflict reader was exercised at 390 px. The focused installed Python revisit passed 14 tests.
+
+Studio's packaged multi-scale export produced seven slides and three companions through the normal command in a background window. The deck contained 62 native shapes, 16 attached connectors and 24 internal links. Its exact appendix, no-overwrite checks and hidden-layer refusal passed. Both multi-scale and the earlier grouped view worked in the same package with Single diagram as the default. The integrated Studio suite passed 21 tests.
+
+## Matched timing and capacity
+
+| Enterprise executive view | First native DOM | Page JS heap | SVG export |
+| --- | ---: | ---: | ---: |
+| Whole original | 0.457 s | 17.67 MiB | 0.286 s |
+| Earlier overview | 0.375 s | 11.09 MiB | 0.017 s |
+| Multi-scale overview | 0.415 s | 13.52 MiB | 0.019 s |
+
+These are one observation per condition in matched headless Chrome with a fresh page. The multi-scale HTML carried the complete publication and original graph. The measured views differ in visible content. The numbers describe the authoring tradeoff on this workstation.
+
+One separate synthetic stress witness compiled 1,065 nodes and 1,019 named-port relationships into 78 pages in 3.749 seconds, with exact native source, typed view locations and one original edge home per relationship. This check measured structure and compilation; visual and publication evidence is from the three real or prepared witnesses above.
+
 Production graphs beyond the largest witness, automatic repair of all congested routes, additional foreign structured source writers, and source-review controls inside the authoring workspace remain qualification work.

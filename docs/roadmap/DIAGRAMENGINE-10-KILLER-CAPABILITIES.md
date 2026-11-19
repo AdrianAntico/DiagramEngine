@@ -121,26 +121,26 @@ Explore model behavior using explicitly defined execution semantics.
 
 Update a diagram from an external source while retaining reviewed local edits.
 
-- **Workflow** Preview a prepared native source revision, reconcile compatible edits, and reuse unaffected view layouts.
-- **Evidence** Refresh reports source and reviewed changes and refuses unresolved overlap. The original remains editable and exact.
-- **Missing** File watching or supplier adapters and independently qualified source-specific visual review.
+- **Workflow** Preview a native source refresh in the indexed reader, reconcile compatible edits, and retain unchanged layouts.
+- **Evidence** A real 90-to-99 dependency update retained reviewed styling, reused three views and reported affected pages. A conflicting label returned the previous publication and exact competing values.
+- **Missing** External source watchers and supplier-specific reverse updates.
 - **Dependencies** K04 adapters and K09 conflict-aware change review.
 - **Acceptance** Detect a source change, preview its effect, retain independent layout and styling, and refuse stale or conflicting updates without rewriting the project.
 - **Next** Attach an explicit revision receipt to one supported structured source adapter.
-- **Verified source** `6967d682aef2bb6702e5e6e6b671b27b81e87ab1`
+- **Verified source** `7f67cce9d3369beb4d9b12ea624f3858d952f8f6`
 - **Tests and demonstrations** [README.md](../../studio/README.md) · [project.mjs](../../studio/project.mjs) · [tests.mjs](../../studio/tests.mjs) · [REVISION-REVIEW.md](../../docs/REVISION-REVIEW.md) · [verify_reviewed_dependencies.py](../../tools/verify_reviewed_dependencies.py) [Multi-scale qualification](../qualification/MULTISCALE-PUBLICATION.md)
 
 ## K09 · Visual version control
 
 Review diagram-aware changes and reconcile compatible edits.
 
-- **Workflow** Compare and reconcile typed revision changes, then preview the changed publication pages.
-- **Evidence** Reconciliation receipts identify changed and removed page IDs and precise conflicts. Unchanged layouts and compatible visual edits carry forward.
-- **Missing** A side-by-side Studio review for source and derived view changes.
+- **Workflow** Filter source and reviewed changes, locate native objects, inspect affected pages, and review conflicts.
+- **Evidence** The standalone bilingual reader displays exact saved, reviewed and incoming values. Installed Chrome verified selected components, phone layout and exact Save for both proposed and refused refreshes.
+- **Missing** An integrated side-by-side Studio comparison and explicit resolution controls.
 - **Dependencies** Native identities, project history and validation.
 - **Acceptance** Review added, removed, changed and moved records across projects, merge compatible edits, and preserve explicit conflicts for the user.
 - **Next** Show two saved revisions and their exact typed differences in the Studio review surface.
-- **Verified source** `6967d682aef2bb6702e5e6e6b671b27b81e87ab1`
+- **Verified source** `7f67cce9d3369beb4d9b12ea624f3858d952f8f6`
 - **Tests and demonstrations** [project.mjs](../../studio/project.mjs) · [tests.mjs](../../studio/tests.mjs) · [README.md](../../studio/README.md) · [REVISION-REVIEW.md](../../docs/REVISION-REVIEW.md) · [test_revision_review.py](../../tests/test_revision_review.py) [Multi-scale qualification](../qualification/MULTISCALE-PUBLICATION.md)
 
 ## K10 · Design-system transformation

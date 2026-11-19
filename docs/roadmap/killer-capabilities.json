@@ -185,9 +185,9 @@
       "status": "Functional",
       "complete": false,
       "purpose": "Update a diagram from an external source while retaining reviewed local edits.",
-      "workflows": "Preview a prepared native source revision, reconcile compatible edits, and reuse unaffected view layouts.",
-      "evidence": "Refresh reports source and reviewed changes and refuses unresolved overlap. The original remains editable and exact.",
-      "missing": "File watching or supplier adapters and independently qualified source-specific visual review.",
+      "workflows": "Preview a native source refresh in the indexed reader, reconcile compatible edits, and retain unchanged layouts.",
+      "evidence": "A real 90-to-99 dependency update retained reviewed styling, reused three views and reported affected pages. A conflicting label returned the previous publication and exact competing values.",
+      "missing": "External source watchers and supplier-specific reverse updates.",
       "dependencies": "K04 adapters and K09 conflict-aware change review.",
       "acceptance": "Detect a source change, preview its effect, retain independent layout and styling, and refuse stale or conflicting updates without rewriting the project.",
       "references": [
@@ -199,7 +199,7 @@
         "docs/qualification/MULTISCALE-PUBLICATION.md"
       ],
       "next": "Attach an explicit revision receipt to one supported structured source adapter.",
-      "last_verified_commit": "6967d682aef2bb6702e5e6e6b671b27b81e87ab1"
+      "last_verified_commit": "7f67cce9d3369beb4d9b12ea624f3858d952f8f6"
     },
     {
       "id": "K09",
@@ -208,9 +208,9 @@
       "status": "Functional",
       "complete": false,
       "purpose": "Review diagram-aware changes and reconcile compatible edits.",
-      "workflows": "Compare and reconcile typed revision changes, then preview the changed publication pages.",
-      "evidence": "Reconciliation receipts identify changed and removed page IDs and precise conflicts. Unchanged layouts and compatible visual edits carry forward.",
-      "missing": "A side-by-side Studio review for source and derived view changes.",
+      "workflows": "Filter source and reviewed changes, locate native objects, inspect affected pages, and review conflicts.",
+      "evidence": "The standalone bilingual reader displays exact saved, reviewed and incoming values. Installed Chrome verified selected components, phone layout and exact Save for both proposed and refused refreshes.",
+      "missing": "An integrated side-by-side Studio comparison and explicit resolution controls.",
       "dependencies": "Native identities, project history and validation.",
       "acceptance": "Review added, removed, changed and moved records across projects, merge compatible edits, and preserve explicit conflicts for the user.",
       "references": [
@@ -222,7 +222,7 @@
         "docs/qualification/MULTISCALE-PUBLICATION.md"
       ],
       "next": "Show two saved revisions and their exact typed differences in the Studio review surface.",
-      "last_verified_commit": "6967d682aef2bb6702e5e6e6b671b27b81e87ab1"
+      "last_verified_commit": "7f67cce9d3369beb4d9b12ea624f3858d952f8f6"
     },
     {
       "id": "K10",
