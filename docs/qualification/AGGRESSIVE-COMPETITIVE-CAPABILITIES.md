@@ -53,3 +53,29 @@ Pinning a baseline keeps both completed traces available while changing choices 
 [Commissioning comparison](aggressive-competitive-capabilities/commissioning-comparison.png) · [Browser verifier](../../tools/verify_scenario_comparison.py)
 
 The second combined functional source is `52885973cd2d6594ea9fb30b67266709fcd1e97c` and tree `56cba1107879c2d298b49549b721163edb6431bc`. A wheel and R package installed from its immutable archive passed 46 affected Python tests and 35 subtests, two generated R reconstruction modes, the R commissioning replay, 26 Studio tests, and the browser and hidden Electron workflows above. The installed R and Python runtime, stylesheet, kernel, and schema matched Git bytes. Live PowerPoint verification found duplicate names on compartment divider shapes during setup. The already exported connectors and native document are still available for the follow-up Office check.
+
+## Route automatic self-loops outside their owners
+
+On the same 180 by 90 rectangle with a top-to-left connection, samples inside the owning shape dropped from 268 of 399 to zero on the canvas and from 277 of 399 to zero in SVG. The caption clears the shape. Keyboard caption movement, resizing and Undo preserved the mounted engine and declared ports. Chrome repeated those checks on the installed R and Python HTML outputs, including exact negative zero and the next binary64 value above one in SVG metadata. The 144 focused cases cover equal, opposing, and coincident port positions. Authored waypoints keep precedence.
+
+An isolated equivalent 180 by 90 Graphviz 16.1.0 loop with a north output and west input also produced zero interior samples and a clear caption. This comparison covers exterior geometry. Automatic routes in DiagramEngine can still intersect unrelated nodes or other loops.
+
+[Previous self-loop](aggressive-competitive-capabilities/self-loop-before.png) · [Exterior self-loop](aggressive-competitive-capabilities/self-loop-after.png)
+
+## Keep a complete connector during Studio source review
+
+Source review can retain the canvas endpoints, port names and direction together when the native document admits that entire alternative. Both source choices remain revision-bound. Native validation refuses missing or incompatible attachments and capacity violations. Caption and other independent edits retain their own merge behavior.
+
+The staged Python Electron workflow kept the canvas connector. A matching installed R Electron workflow kept the source connector. Both preserved distinct numeric and string identities, exact native values, independent changes, Undo/Redo and saved reopening. A stale review refused. Group-relative geometry and competing record deletion keep their existing review boundaries.
+
+[Whole-connector source review](aggressive-competitive-capabilities/connector-conflict.png)
+
+## Edit the technical card in installed PowerPoint
+
+The matched technical diagram identified repeated `DE compartment divider` names in native PowerPoint. Standalone R and Python exports now give each divider a distinct typed node and role name. The Python slide composition path also scopes the name by its component.
+
+PowerPoint 16 opened both installed exports without windows. The verification edited the exact details text object for numeric node `1`, changed its fill and typography, moved the group, and reattached a connector to the polygon. Before and after saving and reopening, both connectors remained editable and attached. The original archival payload stayed exact. The manually changed Office route crosses another card in this witness. Native attachment editing and automated route optimization are distinct operations.
+
+[PowerPoint render after editing and reopening](aggressive-competitive-capabilities/office-edited-compartment.png) · [Native Office verifier](../../tools/verify_office_editing.py)
+
+The third combined functional source is `6671501eb12062eba8b84c5dfd8fdd6b052931f1` and tree `3196724c2088144fd9502bc887657f6f8f54145f`. Installed checks passed 46 affected Python tests and four subtests, the R revision and native compartment tests, 28 Studio tests, the 144 geometry cases, and the browser, hidden Electron and PowerPoint workflows above. The installed engine assets matched Git bytes in both hosts.
