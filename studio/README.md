@@ -40,6 +40,8 @@ In **Code** or **Split**, choose **Review build** to compare the current canvas 
 
 If a build finds competing edits, Studio shows the previous source, current canvas, and newly built values. Keep the canvas value where supported, or accept the new source for the conflicting edit. Compatible edits carry through. For competing connector attachments, the choice applies to both endpoint identities, both port names, and direction together. The canvas choice is available when the attachment can be validated, including its named ports. Other changes on the connection, such as its caption or styling, are reviewed separately. Group-relative geometry, record removal, and record order use the source resolution when the competing canvas change cannot be replayed safely.
 
+When both versions change the same top-level metadata key, the review shows that key's competing values. A choice affects only that key and retains independent source provenance and canvas annotations. An absent entry and an explicit null are displayed separately.
+
 Choose **Apply build as one edit** to accept the proposal. Undo and Redo use the project history. Cancel leaves the canvas intact. Start a fresh review if the project changes before Apply. The side-by-side preview supports up to 350 nodes, 700 connections and 4 MiB of native JSON per diagram.
 
 PowerPoint editable objects and fidelity are documented in the [PowerPoint guide](../docs/POWERPOINT.md). For native diagram documents with multiple pages, use the [DiagramEngine library APIs](../docs/API.md) and the document editor. Studio's project shell opens one diagram at a time.

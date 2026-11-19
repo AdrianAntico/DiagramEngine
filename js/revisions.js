@@ -53,7 +53,7 @@ class RevisionConflict extends Error {
   }
 }
 
-function replayMetadata(operation, incoming, label) {
+function replayMetadata(operation, incoming, label, resolve) {
   const {before, after} = operation;
   const absent = Symbol("absent metadata key");
   const value = (values, name) => own(values, name) ? values[name] : absent;
@@ -62,11 +62,15 @@ function replayMetadata(operation, incoming, label) {
   for (const name of new Set([...Object.keys(incoming), ...Object.keys(after)])) {
     const original = value(before, name), reviewed = value(after, name), current = value(incoming, name);
     const changed = !equal(original, reviewed);
-    if (changed && !equal(original, current) && !equal(reviewed, current)) {
-      throw new RevisionConflict("Visual override conflicts with source at " + label +
+    const contested = changed && !equal(original, current) && !equal(reviewed, current);
+    const choice = contested ? resolve?.(operation, name, incoming) : null;
+    if (contested && choice !== "visual" && choice !== "source") {
+      const error = new RevisionConflict("Visual override conflicts with source at " + label +
         " metadata key " + JSON.stringify(name), operation, incoming);
+      error.metadataKey = name;
+      throw error;
     }
-    const merged = changed ? reviewed : current;
+    const merged = changed && choice !== "source" ? reviewed : current;
     if (merged !== absent) entries.push([name, merged]);
   }
   return Object.fromEntries(entries);
@@ -126,7 +130,7 @@ function reconcileOrder(before, canvas, source) {
   return result;
 }
 
-function applyDraft(base, operations, rebuilding) {
+function applyDraft(base, operations, rebuilding, resolveMetadata) {
   const result = structuredClone(validate(base));
   if (!operations.length) return result;
   const originalOrder = {nodes: result.nodes.map(x => x.id), edges: result.edges.map(x => x.id)};
@@ -182,7 +186,7 @@ function applyDraft(base, operations, rebuilding) {
     }
     if (rebuilding && op.path.length === 1 && field === "metadata" &&
         object(op.before) && object(op.after) && object(target[field])) {
-      target[field] = structuredClone(replayMetadata(op, target[field], label));
+      target[field] = structuredClone(replayMetadata(op, target[field], label, resolveMetadata));
       continue;
     }
     throw new RevisionConflict("Visual override conflicts with source at " + label + "." + op.path.join("."), op, target[field]);
@@ -200,8 +204,8 @@ export const edgeRelationship = [
 ];
 const nodeFrame = [["NodeParams", "parent"], ["NodeParams", "x"], ["NodeParams", "y"]];
 
-export function replayOperations(base, reviewed, incoming, operations) {
-  const result = applyDraft(incoming, operations, true);
+export function replayOperations(base, reviewed, incoming, operations, resolveMetadata) {
+  const result = applyDraft(incoming, operations, true, resolveMetadata);
   for (const [kind, paths] of [["edges", edgeRelationship], ["nodes", nodeFrame]]) {
     const ids = new Set(operations.filter(op => op.kind === kind &&
       paths.some(path => equal(path, op.path))).map(op => key(op.id)));

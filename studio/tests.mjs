@@ -127,6 +127,42 @@ test("Source review admits a source removal while refusing to keep an absent fie
   assert.equal(resolved.changes[0].change, "removed");
 });
 
+test("Source review decides each contested metadata key while preserving other keys", () => {
+  const initial = project();
+  initial.base.metadata = {source_commit: "before", quality: 0, retired: "old", nullable: "old"};
+  const canvas = structuredClone(initial.base);
+  canvas.metadata = {
+    source_commit: "before", quality: -0, nullable: null,
+    reviewer: {references: [1, "1"], limit: 1.0000000000000002},
+  };
+  const value = updateVisual(initial, canvas);
+  const incoming = structuredClone(initial.base);
+  incoming.metadata = {source_commit: "incoming", quality: 12, retired: null, producer: "build-2"};
+
+  function choose(key, keep, decisions) {
+    const conflict = reviewBuild(value, incoming, decisions).conflict;
+    assert.equal(conflict.metadataKey, key);
+    assert.ok(conflict.keepCanvas);
+    return chooseBuildConflict(conflict, keep, decisions, null).decisions;
+  }
+  const quality = choose("quality", "visual", []);
+  const retired = choose("retired", "source", quality);
+  for (const keep of ["visual", "source"]) {
+    const decisions = choose("nullable", keep, retired);
+    const resolved = reviewBuild(value, incoming, decisions);
+    assert.equal(resolved.conflict, null);
+    assert.deepEqual(resolved.proposal.base, incoming);
+    const expected = {...incoming.metadata, quality: -0, reviewer: canvas.metadata.reviewer};
+    if (keep === "visual") expected.nullable = null;
+    assert.deepEqual(resolved.diagram.metadata, expected);
+    assert.deepEqual(effective(resolved.proposal).metadata, expected);
+  }
+  const differentBuild = structuredClone(incoming);
+  differentBuild.metadata.source_commit = "another revision";
+  assert.equal(reviewBuild(value, differentBuild, quality).conflict.metadataKey, "quality");
+  assert.deepEqual(effective(value), canvas);
+});
+
 test("Source review resolves competing connector attachments as a unit", () => {
   const initial = project();
   const {base} = initial;
