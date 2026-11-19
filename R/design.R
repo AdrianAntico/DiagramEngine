@@ -1,7 +1,7 @@
 DesignParams <- function(theme=NULL, node_style=NULL, group_style=NULL, note_style=NULL,
-                         technical_style=NULL, edge_style=NULL) {
+                         technical_style=NULL, edge_style=NULL, section_style=NULL, reference_style=NULL) {
  structure(list(theme=theme, node_style=node_style, group_style=group_style, note_style=note_style,
-                technical_style=technical_style, edge_style=edge_style), class=c("DesignParams","list"))
+                technical_style=technical_style, edge_style=edge_style, section_style=section_style, reference_style=reference_style), class=c("DesignParams","list"))
 }
 
 .de_design_preserved <- function(values, items, kind) {
@@ -25,7 +25,10 @@ DesignParams <- function(theme=NULL, node_style=NULL, group_style=NULL, note_sty
   if(kept_nodes[[i]])return(node)
   shape <- node$NodeParams$shape
   role <- if(shape %in% c("group","note"))shape else if(node$NodeContentParams$kind!="plain")"technical" else "node"
-  style <- styles[[paste0(role,"_style")]]
+  special <- node$metadata$publicationRole
+  override <- if(identical(special,"section"))styles$section_style else
+    if(identical(special,"relationship-link"))styles$reference_style else NULL
+  style <- if(is.null(override))styles[[paste0(role,"_style")]] else override
   if(!is.null(style))node$NodeStyleParams <- style
   node
  })
@@ -37,9 +40,10 @@ DesignParams <- function(theme=NULL, node_style=NULL, group_style=NULL, note_sty
  .de_validate(page)
 }
 
-Restyle <- function(document, design, preserve_nodes=list(), preserve_edges=list()) {
+Restyle <- function(document, design, preserve_nodes=list(), preserve_edges=list(), preserve_original=TRUE) {
  fields <- c(theme="ThemeParams",node_style="NodeStyleParams",group_style="NodeStyleParams",
-             note_style="NodeStyleParams",technical_style="NodeStyleParams",edge_style="EdgeStyleParams")
+             note_style="NodeStyleParams",technical_style="NodeStyleParams",edge_style="EdgeStyleParams",
+             section_style="NodeStyleParams",reference_style="NodeStyleParams")
  if(!inherits(design,"DesignParams")||!.de_fields(unclass(design),names(fields)))
   .de_fail("Use the named DesignParams constructor")
  for(values in list(preserve_nodes,preserve_edges)) {
@@ -51,13 +55,20 @@ Restyle <- function(document, design, preserve_nodes=list(), preserve_edges=list
   if(!is.null(value)).de_config(value,fields[[name]]) else NULL
  })
  names(styles) <- names(fields)
+ if(!is.logical(preserve_original)||length(preserve_original)!=1L||is.na(preserve_original))
+  .de_fail("preserve_original must be a boolean")
  result <- Open(document)
  if(identical(result$format,"DiagramEngineComposition"))
   .de_fail("Restyle the native diagrams within a composition separately")
  if(identical(result$format,"DiagramEngineDocument")) {
   if(length(preserve_nodes)||length(preserve_edges))
    .de_fail("Preserve page-local identities by restyling each page separately")
-  result$pages <- lapply(result$pages,.de_restyle_page,styles,list(),list())
+  index <- result$pages[[1]]$metadata$publicationIndex
+  source <- if(is.list(index)&&isTRUE(index$version==1))index$source else NULL
+  result$pages <- lapply(result$pages,function(page) {
+   if(preserve_original&&!is.null(source)&&identical(.de_key(page$id),.de_key(source)))return(page)
+   .de_restyle_page(page,styles,list(),list())
+  })
   return(result)
  }
  .de_restyle_page(result,styles,preserve_nodes,preserve_edges)

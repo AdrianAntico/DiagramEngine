@@ -1,0 +1,40 @@
+"""Native multi-scale technical publications."""
+
+from dataclasses import asdict, dataclass
+
+from . import Open, _fail, _kernel
+
+
+@dataclass(frozen=True)
+class PublicationParams:
+    """Target viewing geometry and page budget for a technical publication."""
+
+    width: int = 1440
+    height: int = 900
+    minimum_label: int = 16
+    max_pages: int = 160
+
+
+def _publication_frame(settings):
+    if not isinstance(settings, PublicationParams):
+        _fail("Use the named PublicationParams constructor")
+    return asdict(settings)
+
+
+def ComposePublication(document, PublicationParams: PublicationParams = PublicationParams(), *,
+                       node: str = "node", timeout: float = 120):
+    """Compose one native diagram as editable views and an exact original appendix."""
+    return Open(_kernel(dict(operation="composePublication", document=Open(document),
+                             frame=_publication_frame(PublicationParams)), node, timeout))
+
+
+def RefreshPublication(previous, incoming, *, reviewed=None, PublicationParams: PublicationParams | None = None,
+                       node: str = "node", timeout: float = 120):
+    """Preview a source refresh and retain compatible reviewed original and view edits."""
+    frame = None if PublicationParams is None else _publication_frame(PublicationParams)
+    result = _kernel(dict(operation="refreshPublication", previous=Open(previous),
+                          incoming=Open(incoming), reviewed=None if reviewed is None else Open(reviewed),
+                          frame=frame), node, timeout)
+    if result["status"] == "ready":
+        result["publication"] = Open(result["publication"])
+    return result

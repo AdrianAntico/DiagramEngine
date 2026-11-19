@@ -124,7 +124,51 @@ function cycleWitnesses(required, incoming, outgoing, ids) {
  return cycles;
 }
 
-export function analyzeDependencies(document, edgeIds, targets, prerequisiteEnd) {
+// A critical directed edge is an exact reachability dependency: removing this
+// edge alone eliminates every path from its prerequisite to its dependent.
+function structuralDetails(graph, ids, edges, incoming, outgoing) {
+ const groups=new Map(), index=new Map(graph.nodes.map(node=>[key(node.id),node]));
+ function subsystem(id) {
+  if(groups.has(id)) return groups.get(id);
+  const node=index.get(id),parent=node.NodeParams.parent;
+  const group=parent===null?(node.NodeParams.shape==='group'?node.id:null):subsystem(key(parent));
+  groups.set(id,group);
+  return group;
+ }
+ const orphans=graph.nodes.filter(node=>node.NodeParams.shape!=='group'&&
+  !incoming.has(key(node.id))&&!outgoing.has(key(node.id))).map(node=>node.id);
+ const cross_subsystem=edges.flatMap(edge=>{
+  const from=subsystem(edge.source),to=subsystem(edge.target);
+  return from===to?[]:[{id:edge.id,prerequisite:ids.get(edge.source),dependent:ids.get(edge.target),
+   prerequisite_group:from,dependent_group:to}];
+ });
+ const critical_edges=[];
+ let work=0,checked=0;
+ for(const edge of edges) {
+  if(edge.source===edge.target) { checked++; continue; }
+  if(incoming.get(edge.target).length===1) {
+   critical_edges.push(edge.id);
+   checked++;
+   continue;
+  }
+  const pending=[edge.source],seen=new Set(pending);
+  for(let i=0;i<pending.length&&!seen.has(edge.target);i++) {
+   for(const link of outgoing.get(pending[i])??[]) {
+    if(++work>250000)
+     return {orphans,cross_subsystem,critical_edges,critical_review:{checked,selected:edges.length,complete:false}};
+    if(link===edge||seen.has(link.target)) continue;
+    seen.add(link.target);
+    pending.push(link.target);
+   }
+  }
+  if(!seen.has(edge.target)) critical_edges.push(edge.id);
+  checked++;
+ }
+ return {orphans,cross_subsystem,critical_edges,critical_review:{checked,selected:edges.length,complete:true}};
+}
+
+export function analyzeDependencies(document, edgeIds, targets, prerequisiteEnd, structure=false) {
+ if(typeof structure!=='boolean') fail('structure must be a boolean');
  if (document?.format !== 'DiagramEngine') fail('Select one native diagram for dependency analysis');
  const graph = validate(document);
  if (prerequisiteEnd !== 'source' && prerequisiteEnd !== 'target') fail('prerequisite_end must be source or target');
@@ -156,5 +200,6 @@ export function analyzeDependencies(document, edgeIds, targets, prerequisiteEnd)
   impact_paths: describe(downstream),
   cycles: order ? [] : cycleWitnesses(required, incoming, outgoing, ids),
   plan: order ? order.map(node => ids.get(node)) : null,
+  ...(structure?{structure:structuralDetails(graph,ids,edges,incoming,outgoing)}:{}),
  };
 }

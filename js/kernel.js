@@ -13,6 +13,7 @@ import {importVsdx,vsdxLimit} from './vsdx';
 import {validateBpmn} from './bpmn';
 import {compareRevisions,reconcileRevisions} from './revisions';
 import {analyzeDependencies} from './dependencies';
+import {composePublication,refreshPublication} from './publication';
 import {align,copyFragment,fail,pasteFragment,stringifyData,validate,parseData} from './model';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 try{const request=parseData(readFileSync(0,'utf8'));let value;
@@ -51,7 +52,9 @@ try{const request=parseData(readFileSync(0,'utf8'));let value;
  else if(request.operation==='compareRevisions')value=compareRevisions(request.before,request.after);
  else if(request.operation==='reconcileRevisions')value=reconcileRevisions(request.base,request.reviewed,request.incoming);
  else if(request.operation==='validateBpmn')value=validateBpmn(request.document);
- else if(request.operation==='analyzeDependencies')value=analyzeDependencies(request.document,request.edges,request.targets,request.prerequisite_end);
+ else if(request.operation==='composePublication')value=composePublication(request.document,request.frame);
+ else if(request.operation==='refreshPublication')value=refreshPublication(request.previous,request.incoming,request.reviewed,request.frame);
+ else if(request.operation==='analyzeDependencies')value=analyzeDependencies(request.document,request.edges,request.targets,request.prerequisite_end,request.structure);
  else if(request.operation==='export')value=await exportInterchange(request.document,request.format);
  else throw Error('Unknown native operation');process.stdout.write(stringifyData(value));
 }catch(e){process.stderr.write(String(e.message));process.exitCode=1;}

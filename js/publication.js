@@ -1,0 +1,431 @@
+import {createHash} from 'node:crypto';
+import {arrange, clone, defaults, edgePath, edgePorts, equalNative, fail, fitLabels, key, labelMeasure, newEdge, newNode,
+ positions, routeContext, stringifyData, theme, validate} from './model';
+import {routeCrossings, routeOverlaps} from './route-review';
+import {compareRevisions, reconcileRevisions} from './revisions';
+
+const digest = value => createHash('sha256').update(stringifyData(value)).digest('hex').slice(0, 32);
+const frameFields = {width:[400,3840], height:[300,2160], minimum_label:[10,36], max_pages:[2,500]};
+const gap = 44, rankGap = 68, padding = 80;
+
+function checkFrame(frame) {
+ if (!frame || Object.keys(frame).length !== Object.keys(frameFields).length) fail('Use complete PublicationParams');
+ for (const [field,[min,max]] of Object.entries(frameFields)) {
+  if (!Number.isInteger(frame[field]) || frame[field]<min || frame[field]>max)
+   fail('Invalid PublicationParams.' + field);
+ }
+ return frame;
+}
+
+function namedNode(node) {
+ return node.label.split(/\r?\n/)[0].trim() || String(node.id);
+}
+
+function sectionTitle(entries) {
+ const labels=entries.slice(0,2).map(entry=>entry.title);
+ if (entries.length>2) return labels.join(', ') + ' and ' + (entries.length-2) + ' more';
+ return labels.join(' and ');
+}
+
+function frameLoad(cards, links, frame) {
+ if (!cards.length) return 0;
+ const area=cards.reduce((sum,card)=>sum+(card.width+gap)*(card.height+rankGap)*Math.max(1,frame.minimum_label/card.font)**2,0);
+ const width=Math.max(...cards.map(card=>card.width+padding)),height=Math.max(...cards.map(card=>card.height+padding));
+ return Math.max(Math.sqrt(area/((frame.width-padding)*(frame.height-padding)*.76)),
+  width/frame.width,height/frame.height,
+  links/Math.max(12,Math.min(46,cards.length*2.15)));
+}
+
+function ownerIndex(entries) {
+ const owners=new Map();
+ for (const [i,entry] of entries.entries()) for (const id of entry.members) owners.set(id,i);
+ return owners;
+}
+
+// Partition the presentation, using authored positions and the supplied connection
+// graph as alternative orders. The cuts trade off label/shape footprint and links
+// severed by the new boundary. This does not assign domain meanings to arrows.
+function splitEntries(entries, edges, owners, frame) {
+ const size=entries.length;
+ const adjacency=entries.map(()=>new Map());
+ const pairs=[];
+ for (const edge of edges) {
+  const a=owners.get(key(edge.source)),b=owners.get(key(edge.target));
+  if (a===undefined || b===undefined || a===b) continue;
+  adjacency[a].set(b,(adjacency[a].get(b)||0)+1);
+  adjacency[b].set(a,(adjacency[b].get(a)||0)+1);
+  pairs.push([a,b]);
+ }
+ const ids=entries.map((_,i)=>i);
+ const seen=new Set(), traversal=[];
+ const strength=i=>[...adjacency[i].values()].reduce((sum,n)=>sum+n,0);
+ const strengths=ids.map(strength);
+ for (const root of [...ids].sort((a,b)=>strengths[b]-strengths[a]||a-b)) {
+  if (seen.has(root)) continue;
+  const queue=[root];
+  seen.add(root);
+  for (let i=0;i<queue.length;i++) {
+   const peers=[...adjacency[queue[i]]].sort((a,b)=>b[1]-a[1]||a[0]-b[0]);
+   for (const [peer] of peers) if (!seen.has(peer)) {
+    seen.add(peer);
+    queue.push(peer);
+   }
+  }
+  traversal.push(...queue);
+ }
+ const coords=(a,b,first,second)=>entries[a][first]-entries[b][first]||entries[a][second]-entries[b][second]||a-b;
+ const orders=[
+  traversal,
+  [...ids].sort((a,b)=>coords(a,b,'x','y')),
+  [...ids].sort((a,b)=>coords(a,b,'y','x')),
+  ids,
+ ];
+ let best;
+ for (const order of orders) {
+  const low=Math.max(1,Math.floor(size*.24)),high=Math.min(size-1,Math.ceil(size*.76));
+  const step=Math.max(1,Math.floor((high-low)/16));
+  for (let cut=low;cut<=high;cut+=step) {
+   const left=order.slice(0,cut),right=order.slice(cut),group=new Set(left);
+   let withinLeft=0,withinRight=0,crossing=0;
+   for (const [a,b] of pairs) {
+    const aLeft=group.has(a),bLeft=group.has(b);
+    if (aLeft!==bLeft) crossing++;
+    else if (aLeft) withinLeft++;
+    else withinRight++;
+   }
+   const leftLoad=frameLoad(left.map(i=>entries[i]),withinLeft,frame);
+   const rightLoad=frameLoad(right.map(i=>entries[i]),withinRight,frame);
+   const score=Math.max(leftLoad,rightLoad)+.55*crossing/Math.max(1,pairs.length)+.08*Math.abs(leftLoad-rightLoad);
+   if (!best || score<best.score) best={score,left,right};
+  }
+ }
+ const inLeft=new Set(best.left);
+ return [entries.filter((_,i)=>inLeft.has(i)), entries.filter((_,i)=>!inLeft.has(i))];
+}
+
+function viewCard(id, title, count, font, role='section') {
+ const node=newNode(id,title);
+ const lines=Math.ceil(title.length/25),width=268;
+ Object.assign(node.NodeParams,{width,height:Math.min(190,70+lines*22)});
+ Object.assign(node.NodeStyleParams,{font_size:font,font_weight:650,shadow:false});
+ // These are lateral links to another view, not connectors in the source.
+ node.metadata={publicationRole:role, components:count};
+ return node;
+}
+
+function projectedNode(original,frame) {
+ const node=clone(original);
+ Object.assign(node.NodeParams,{x:0,y:0,parent:null});
+ if (node.NodeParams.shape==='group') {
+  Object.assign(node.NodeParams,{shape:'roundrect',width:268,height:112});
+  node.NodeStyleParams.shadow=false;
+  node.metadata={...node.metadata,publicationRole:'section'};
+ }
+ if (node.label) node.NodeStyleParams.font_size=Math.max(node.NodeStyleParams.font_size,frame.minimum_label+2);
+ return node;
+}
+
+function publicationEdge(original,frame) {
+ const edge=clone(original);
+ // Page geometry is recomputed. Authored routes and label offsets stay exact
+ // in the original appendix along with every original scientific value.
+ Object.assign(edge.EdgeParams,{routing:'orthogonal',waypoints:[],label_offset_x:0,label_offset_y:0});
+ if(edge.label) edge.EdgeStyleParams.font_size=Math.max(edge.EdgeStyleParams.font_size,frame.minimum_label+1);
+ return edge;
+}
+
+function measure(page, frame) {
+ const byId=new Map(page.nodes.map(node=>[key(node.id),node]));
+ const world=positions(page),context=routeContext(page),font=theme(page).font,routes=[];
+ let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity,smallest=Infinity,collisions=0;
+ const include=(x,y,w=0,h=0)=>{
+  left=Math.min(left,x);
+  right=Math.max(right,x+w);
+  top=Math.min(top,y);
+  bottom=Math.max(bottom,y+h);
+ };
+ for (const node of page.nodes) {
+  const {x,y,width,height}=node.NodeParams;
+  include(x,y,width,height);
+  if (node.label) smallest=Math.min(smallest,node.NodeStyleParams.font_size);
+ }
+ for (const edge of page.edges) {
+  const a=byId.get(key(edge.source)),b=byId.get(key(edge.target)),loop=a===b;
+  const [path,x,y,route]=edgePath(edge,...edgePorts(edge,a,world.get(key(a.id)),b,world.get(key(b.id)),page.LayoutParams),loop,context);
+  for (const point of route?.points??[]) include(point.x,point.y);
+  collisions+=route?.collisions??0;
+  if (edge.label) {
+   const style=edge.EdgeStyleParams,params=edge.EdgeParams;
+   const label=labelMeasure(edge.label,style.font_size,style.font_family||font);
+   include(x+params.label_offset_x-label.width/2,y+params.label_offset_y-label.height/2,label.width,label.height);
+   smallest=Math.min(smallest,style.font_size);
+  }
+  routes.push({id:edge.id,path,selfLoop:loop});
+ }
+ const width=right-left+padding,height=bottom-top+padding;
+ const scale=Math.min(frame.width/width,frame.height/height);
+ const crossings=routeCrossings(page,routes,{workLimit:150000,pairLimit:400});
+ const overlaps=routeOverlaps(page,routes);
+ const count=crossings.pairs.reduce((sum,pair)=>sum+pair.points.length,0);
+ const fit=Number.isFinite(smallest)?scale*smallest:null;
+ const coverage=Math.min(1,width*height*scale**2/(frame.width*frame.height));
+ const score=4*Math.max(0,frame.minimum_label/(fit??frame.minimum_label)-1)
+  + .7*(count+.5*overlaps.pairs.length)/Math.max(1,page.edges.length)
+  + 2*collisions/Math.max(1,page.edges.length)
+  + .17*(1-coverage)+.08/(scale||1);
+ return {fit,coverage,collisions,crossings:count,
+  incomplete:!crossings.complete||!overlaps.complete||crossings.unassessed>0||overlaps.unassessed>0,score};
+}
+
+function arrangePage(draft,frame) {
+ const initial=fitLabels(draft,null,{expandContainers:false});
+ const n=draft.nodes.length;
+ const mean=field=>initial.nodes.reduce((sum,node)=>sum+node.NodeParams[field],0)/n;
+ const columns=Math.max(1,Math.min(n,8,Math.round(Math.sqrt(n*frame.width/frame.height*
+  (mean('height')+rankGap)/(mean('width')+gap)))));
+ const options=[{algorithm:'grid',columns,direction:'LR'}];
+ if(n>2) options.push({algorithm:'grid',columns:Math.max(1,columns-1),direction:'LR'});
+ if (n>1 && draft.edges.length && n<=32 && draft.edges.length<=64) {
+  options.push({algorithm:'dagre',direction:'LR'},{algorithm:'dagre',direction:'TB'});
+ }
+ let best;
+ for (const option of options) {
+  const page=arrange({...initial,LayoutParams:{...initial.LayoutParams,...option}});
+  const metrics=measure(page,frame);
+  if (!best||metrics.score<best.metrics.score) best={page,metrics};
+ }
+ return best;
+}
+
+function relationshipBatches(edges,nodes,frame) {
+ const batches=[];
+ let current=[],endpoints=new Map();
+ for (const edge of edges) {
+  const [a,b]=[key(edge.source),key(edge.target)];
+  endpoints.set(a,nodes.get(a));
+  endpoints.set(b,nodes.get(b));
+  if (current.length && frameLoad([...endpoints.values()],current.length+1,frame)>.87) {
+   batches.push(current);
+   current=[];
+   endpoints=new Map([[a,nodes.get(a)],[b,nodes.get(b)]]);
+  }
+  current.push(edge);
+ }
+ if(current.length) batches.push(current);
+ return batches;
+}
+
+function summaryEdges(plan, edgeHomes, identify, frame) {
+ const buckets=new Map();
+ for (const edge of plan.related) {
+  if (edgeHomes.get(key(edge.id))===plan.id) continue;
+  let a=plan.owners.get(key(edge.source)),b=plan.owners.get(key(edge.target)),reversed=false;
+  if (a===undefined||b===undefined||a===b) continue;
+  if (a>b) { [a,b]=[b,a]; reversed=true; }
+  const pair=a+'|'+b;
+  if(!buckets.has(pair)) buckets.set(pair,{a,b,ids:[],forward:false,backward:false});
+  const record=buckets.get(pair),direction=edge.EdgeParams.direction;
+  record.ids.push(edge.id);
+  if(direction==='bidirectional'||direction==='directed'&&!reversed) record.forward=true;
+  if(direction==='bidirectional'||direction==='directed'&&reversed) record.backward=true;
+ }
+ return [...buckets.values()].map(({a,b,ids,forward,backward})=>{
+  const start=plan.entries[backward&&!forward?b:a].node.id;
+  const end=plan.entries[backward&&!forward?a:b].node.id;
+  const edge=newEdge(identify('summary',plan.id,start,end),start,end);
+  edge.label=ids.length+(ids.length===1?' link':' links');
+  Object.assign(edge.EdgeParams,{routing:'orthogonal',direction:forward&&backward?'bidirectional':forward||backward?'directed':'undirected'});
+  edge.EdgeStyleParams.font_size=frame.minimum_label;
+  edge.metadata={source_connections:ids};
+  return edge;
+ });
+}
+
+export function composePublication(document, frame, previous=null) {
+ const source=validate(document);
+ checkFrame(frame);
+ if (!source.nodes.length) fail('Publication requires at least one original node');
+ const layers=source.metadata.diagramStudioLayers;
+ if (Array.isArray(layers)&&layers.some(layer=>layer?.visible!==true))
+  fail('Show every declared Studio layer before publication');
+ const known=new Set([key(source.id),...source.nodes.map(n=>key(n.id)),...source.edges.map(e=>key(e.id))]);
+ const identify=(role,...parts)=>{
+  const seed='publication-'+digest([source.id,role,...parts]);
+  let id=seed;
+  while (known.has(key(id))) id+='p';
+  known.add(key(id));
+  return id;
+ };
+ const sourceWorld=positions(source);
+ const nodes=new Map(),children=new Map();
+ for (const item of source.nodes) {
+  const identity=key(item.id), parent=item.NodeParams.parent===null?null:key(item.NodeParams.parent);
+  const node=projectedNode(item,frame);
+  const at=sourceWorld.get(identity);
+  const entry={node,title:namedNode(item),...at,members:[identity],...node.NodeParams,font:node.NodeStyleParams.font_size};
+  // Keep source positions for spatial partition candidates. Nodes on the
+  // generated page start from local zero before serving a new layout.
+  Object.assign(entry,at);
+  nodes.set(identity,entry);
+  if(!children.has(parent))children.set(parent,[]);
+  children.get(parent).push(entry);
+ }
+ function collect(entry) {
+  entry.children=children.get(key(entry.node.id))||[];
+  for(const child of entry.children) entry.members.push(...collect(child));
+  return entry.members;
+ }
+ const roots=children.get(null);
+ for(const root of roots) collect(root);
+
+ const overviewId=identify('overview'),plans=[], byPage=new Map(),nodeHomes=new Map(),edgeHomes=new Map();
+ function addPlan(plan) {
+  if(plans.length+1>=frame.max_pages) fail('Publication exceeds max_pages including the original appendix');
+  plans.push(plan);
+  byPage.set(plan.id,plan);
+ }
+ function slice(entries, related, id, title, parent, kind) {
+  let owners=ownerIndex(entries);
+  const rollup=new Set();
+  let direct=0;
+  for(const edge of related) {
+   const a=owners.get(key(edge.source)),b=owners.get(key(edge.target));
+   if(a===undefined||b===undefined) continue;
+   if(edge.source===entries[a].node.id&&edge.target===entries[b].node.id) direct++;
+   else if(a!==b) rollup.add(Math.min(a,b)+'|'+Math.max(a,b));
+  }
+  if(entries.length>1&&frameLoad(entries,direct+rollup.size,frame)>1) {
+   entries=splitEntries(entries,related,owners,frame).map(members=>{
+    const memberIds=members.flatMap(entry=>entry.members), title=sectionTitle(members);
+    // Anchor a display section to its first authored sibling. New siblings can
+    // join that section without changing its stable page or summary identity.
+    const node=viewCard(identify('section',id,members[0].node.id),title,memberIds.length,frame.minimum_label+4);
+    return {node, title, members:memberIds, children:members, synthetic:true, width:node.NodeParams.width,
+     height:node.NodeParams.height,font:node.NodeStyleParams.font_size};
+   });
+   owners=ownerIndex(entries);
+  }
+  const plan={id,title,parent,kind,entries,owners,related,links:[],edges:[],boundary:[]};
+  addPlan(plan);
+  const inside=entries.map(()=>[]);
+  for(const edge of related) {
+   const a=owners.get(key(edge.source)),b=owners.get(key(edge.target));
+   if(a!==undefined&&a===b) inside[a].push(edge);
+  }
+  for(const [i,entry] of entries.entries()) {
+   if(!entry.synthetic) nodeHomes.set(key(entry.node.id),id);
+   if(entry.children?.length) {
+    const child=identify('view',entry.node.id);
+    plan.links.push({node:entry.node.id,page:child});
+    const title=entry.title;
+    slice(entry.children,inside[i],child,title,id,entry.children.some(item=>item.children?.length)?'subsystem':'detail');
+   }
+  }
+  if(kind!=='overview'&&entries.some(entry=>entry.children?.length)) plan.kind='subsystem';
+ }
+ slice(roots,source.edges,overviewId,'Overview',null,'overview');
+
+ function commonPage(a,b) {
+  const earlier=new Set();
+  for(let at=a;at!==null;at=byPage.get(at).parent) earlier.add(at);
+  for(let at=b;at!==null;at=byPage.get(at).parent) if(earlier.has(at)) return at;
+  return overviewId;
+ }
+ for(const edge of source.edges) {
+  const a=nodeHomes.get(key(edge.source)),b=nodeHomes.get(key(edge.target));
+  if (a===b && byPage.get(a).edges.length<46) {
+   byPage.get(a).edges.push(publicationEdge(edge,frame));
+   edgeHomes.set(key(edge.id),a);
+  } else {
+   byPage.get(commonPage(a,b)).boundary.push(edge);
+  }
+ }
+ for(const plan of [...plans]) {
+  const batches=relationshipBatches(plan.boundary,nodes,frame);
+  const related=batches.map((records,i)=>{
+   const id=identify('relationships',plan.id,records[0].id),title='Relationships - '+plan.title+
+    (batches.length>1?' ('+(i+1)+' of '+batches.length+')':'');
+   const entries=[...new Set(records.flatMap(edge=>[key(edge.source),key(edge.target)]))].map(id=>nodes.get(id));
+   const links=entries.map(({node})=>({node:node.id,page:nodeHomes.get(key(node.id)),target:node.id}));
+   for(const edge of records) edgeHomes.set(key(edge.id),id);
+   const relation={id,title,parent:plan.id,kind:'relationships',entries,links,edges:records.map(edge=>publicationEdge(edge,frame))};
+   addPlan(relation);
+   return relation;
+  });
+  if(related.length) {
+   const link=viewCard(identify('relationship-link',plan.id),'Cross-page relationships',plan.boundary.length,frame.minimum_label+3,'relationship-link');
+   plan.links.push({node:link.id,page:related[0].id});
+   plan.navigationCard=link;
+   for(let i=0;i+1<related.length;i++) {
+    const next=viewCard(identify('relationship-next',related[i].id),'More relationships',0,frame.minimum_label+2,'relationship-link');
+    related[i].navigationCard=next;
+    related[i].links.push({node:next.id,page:related[i+1].id});
+   }
+  }
+ }
+ const index={version:1,source:source.id,
+  nodes:source.nodes.map(({id})=>({id,page:nodeHomes.get(key(id))})),
+  edges:source.edges.map(({id})=>({id,page:edgeHomes.get(key(id))}))};
+ const prior=new Map();
+ if(previous!==null) {
+  const header=previous?.pages?.[0]?.metadata?.publicationIndex;
+  if(previous?.format!=='DiagramEngineDocument'||header?.version!==1||key(header.source)!==key(source.id))
+   fail('Reuse requires a publication of the same original diagram');
+  for(const page of previous.pages) prior.set(key(page.id),page);
+ }
+
+ const reused=[];
+ const pages=plans.map(plan=>{
+  const display=plan.entries.map(({node})=>node);
+  if(plan.navigationCard) display.push(plan.navigationCard);
+  const metadata={publication:{kind:plan.kind,parent:plan.parent,links:plan.links}};
+  const draft={format:source.format,version:source.version,id:plan.id,title:plan.title,
+   nodes:display,edges:plan.kind==='relationships'?plan.edges:[...plan.edges,...summaryEdges(plan,edgeHomes,identify,frame)],
+   ThemeParams:source.ThemeParams,LayoutParams:{...defaults('LayoutParams'),gap,rank_gap:rankGap,snap:false},
+   EditorParams:source.EditorParams,InteractionParams:source.InteractionParams,
+   ViewportParams:defaults('ViewportParams'),metadata:{}};
+  const fingerprint=digest({frame,draft}),old=prior.get(key(plan.id));
+  // Published pages may be reviewed and styled after layout. Retain geometry
+  // for unchanged projected input. A native content or relationship edit is
+  // outside that reuse contract and gets rebuilt against newest source.
+  const signature=page=>digest({nodes:page.nodes.map(({id,label,NodeContentParams,ports,metadata})=>
+    ({id,label,NodeContentParams,ports,metadata})),edges:page.edges.map(({id,source,target,label,EdgeParams,metadata})=>
+    ({id,source,target,label,source_port:EdgeParams.source_port,target_port:EdgeParams.target_port,
+      direction:EdgeParams.direction,metadata}))});
+  const appearance=page=>digest({theme:page.ThemeParams,layout:page.LayoutParams,
+   styles:page.nodes.map(node=>[node.NodeParams,node.NodeStyleParams]),
+   paths:page.edges.map(edge=>[edge.EdgeParams,edge.EdgeStyleParams])});
+  const geometry=old?.metadata.publicationLayout===fingerprint && signature(old)===signature(draft);
+  let result,metrics;
+  if (geometry) {
+   result=old;
+   metrics=old.metadata.publicationAppearance===appearance(old)?old.metadata.publicationMetrics:null;
+   metrics??=measure(old,frame);
+   if(equalNative(old.metadata.publication,metadata.publication)) reused.push(plan.id);
+  } else {
+   ({page:result,metrics}=arrangePage(draft,frame));
+  }
+  return validate({...result,metadata:{...result.metadata,...metadata,publicationLayout:fingerprint,
+   publicationAppearance:appearance(result),publicationMetrics:metrics}});
+ });
+ pages[0].metadata.publicationIndex={...index,reusedPages:reused,frame:clone(frame)};
+ return {format:'DiagramEngineDocument',version:1,title:source.title,pages:[...pages,source]};
+}
+
+export function refreshPublication(previous,incoming,reviewed,frame) {
+ const index=previous?.pages?.[0]?.metadata?.publicationIndex;
+ if(previous?.format!=='DiagramEngineDocument'||index?.version!==1) fail('Supply a native multi-scale publication');
+ const original=previous.pages.find(page=>key(page.id)===key(index.source));
+ if(!original) fail('Publication is missing its original diagram');
+ const proposed=reconcileRevisions(original,reviewed??original,incoming);
+ const sourceChanges=compareRevisions(original,incoming);
+ if(proposed.status==='conflict')
+  return {status:'conflict',publication:null,sourceChanges,reviewedChanges:[],changedPages:[],removedPages:[],conflict:proposed.conflict};
+ const publication=composePublication(proposed.document,frame??index.frame,previous);
+ const reused=new Set(publication.pages[0].metadata.publicationIndex.reusedPages);
+ const changedPages=publication.pages.filter(page=>!reused.has(page.id)&&
+  !(key(page.id)===key(original.id)&&equalNative(original,page))).map(page=>page.id);
+ const active=new Set(publication.pages.map(page=>key(page.id)));
+ const removedPages=previous.pages.filter(page=>!active.has(key(page.id))).map(page=>page.id);
+ return {status:'ready',publication,sourceChanges,reviewedChanges:proposed.changes,changedPages,removedPages,conflict:null};
+}

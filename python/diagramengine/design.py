@@ -17,6 +17,8 @@ class DesignParams:
     note_style: NodeStyleParams | None = None
     technical_style: NodeStyleParams | None = None
     edge_style: EdgeStyleParams | None = None
+    section_style: NodeStyleParams | None = None
+    reference_style: NodeStyleParams | None = None
 
 
 def _preservation_keys(values, items, kind):
@@ -44,7 +46,9 @@ def _restyle_page(page, theme, node_styles, edge_style, preserve_nodes, preserve
         role = shape if shape in ("group", "note") else (
             "technical" if node["NodeContentParams"]["kind"] != "plain" else "node"
         )
-        style = node_styles[role]
+        publication_role = node["metadata"].get("publicationRole")
+        region_style = {"section": "section", "relationship-link": "reference"}.get(publication_role) if isinstance(publication_role, str) else None
+        style = node_styles.get(region_style) or node_styles[role]
         if style is not None:
             node["NodeStyleParams"] = deepcopy(style)
     if edge_style is not None:
@@ -54,7 +58,7 @@ def _restyle_page(page, theme, node_styles, edge_style, preserve_nodes, preserve
     return _validate(page)
 
 
-def Restyle(document, design: DesignParams, *, preserve_nodes=(), preserve_edges=()):
+def Restyle(document, design: DesignParams, *, preserve_nodes=(), preserve_edges=(), preserve_original=True):
     """Apply a design to a detached diagram or every page, preserving all other records."""
 
     if not isinstance(design, DesignParams):
@@ -67,16 +71,22 @@ def Restyle(document, design: DesignParams, *, preserve_nodes=(), preserve_edges
         for role, style in (
             ("node", design.node_style), ("group", design.group_style),
             ("note", design.note_style), ("technical", design.technical_style),
+            ("section", design.section_style), ("reference", design.reference_style),
         )
     }
     edge_style = None if design.edge_style is None else _config(design.edge_style, "EdgeStyleParams")
+    if type(preserve_original) is not bool:
+        _fail("preserve_original must be a boolean")
     result = Open(document)
     if result["format"] == "DiagramEngineComposition":
         _fail("Restyle the native diagrams within a composition separately")
     if result["format"] == "DiagramEngineDocument":
         if preserve_nodes or preserve_edges:
             _fail("Preserve page-local identities by restyling each page separately")
+        index = result["pages"][0]["metadata"].get("publicationIndex")
+        source = index.get("source") if isinstance(index, dict) and index.get("version") == 1 else None
         result["pages"] = [
+            page if preserve_original and page["id"] == source else
             _restyle_page(page, theme, node_styles, edge_style, (), ()) for page in result["pages"]
         ]
         return result

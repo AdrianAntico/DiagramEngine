@@ -1,7 +1,7 @@
 from . import Open, _fail, _kernel
 
 
-def AnalyzeDependencies(document, edges, targets=None, *, prerequisite_end="source", node="node", timeout=60):
+def AnalyzeDependencies(document, edges, targets=None, *, prerequisite_end="source", node="node", timeout=60, structure=False):
     """Analyze explicitly selected directed links and plan prerequisite order.
 
     Pass edge identities in a list or tuple and choose which endpoint is the
@@ -20,4 +20,5 @@ def AnalyzeDependencies(document, edges, targets=None, *, prerequisite_end="sour
         "edges": list(edges),
         "targets": None if targets is None else list(targets),
         "prerequisite_end": prerequisite_end,
+        "structure": structure,
     }, node, timeout)
