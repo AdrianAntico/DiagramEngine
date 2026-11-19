@@ -42,12 +42,22 @@ def test_native_arrays_remain_typed_in_actual_mcp_stdio(tmp_path, capfd):
             assert polygon["NodeStyleParams"]["pattern_path"] == polygon["NodeStyleParams"]["mask_path"] == path
             assert copysign(1, polygon["NodeParams"]["vertices"][0][0]) == -1
             assert copysign(1, polygon["NodeStyleParams"]["fill_stops"][0][2]) == -1
+            vector = await call("diagram_node", {"id": "vector", "NodeParams": {"shape": "path", "path": path}})
+            assert vector["NodeParams"]["path"] == path
 
             tools = {item.name: item.input_schema for item in (await client.list_tools()).tools}
             schema = tools["diagram_node"]["$defs"]["NodeStyleParamsInput"]["properties"]["fill_stops"]
             assert schema["type"] == "array"
             row = schema["items"]
             assert row["minItems"] == row["maxItems"] == 3 and row["prefixItems"][1]["type"] == "string"
+            for slot in [0, 2]:
+                assert all(part["minimum"] == 0 and part["maximum"] == 1 for part in row["prefixItems"][slot]["anyOf"])
+            vertices_schema = tools["diagram_node"]["$defs"]["NodeParamsInput"]["properties"]["vertices"]
+            assert all(part["minimum"] == 0 and part["maximum"] == 1
+                       for part in vertices_schema["items"]["items"]["anyOf"])
+            waypoints_schema = tools["diagram_edge"]["$defs"]["EdgeParamsInput"]["properties"]["waypoints"]
+            assert all(part["minimum"] == -1000000 and part["maximum"] == 1000000
+                       for part in waypoints_schema["items"]["items"]["anyOf"])
             waypoints = [[-0.0, 1.0000000000000002], [30, -1000000]]
             edge = await call("diagram_edge", {
                 "id": "declared", "source": 1, "target": "1", "EdgeParams": {"waypoints": waypoints},
@@ -59,7 +69,7 @@ def test_native_arrays_remain_typed_in_actual_mcp_stdio(tmp_path, capfd):
                 "document": document, "target": 1, "NodeStyleParams": {"fill": "#102837", "fill_stops": []},
             })
             assert solid["nodes"][0]["NodeStyleParams"]["fill_stops"] == []
-            assert solid["nodes"][0]["NodeParams"] == polygon["NodeParams"]
+            assert solid["nodes"][0]["NodeParams"] == document["nodes"][0]["NodeParams"]
             assert solid["nodes"][1] == document["nodes"][1] and solid["edges"] == document["edges"]
             themed = await call("diagram_restyle", {
                 "document": solid, "design": {"node_style": {"fill_kind": "linear", "fill_stops": stops}},

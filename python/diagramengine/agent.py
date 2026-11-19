@@ -36,8 +36,13 @@ def server(workspace):
     root=Path(workspace).resolve(strict=True)
     if not root.is_dir():raise ValueError('Workspace must be a directory')
     schema=json.loads(files('diagramengine').joinpath('assets/schema.json').read_text(encoding='utf8'))
-    number=StrictFloat|StrictInt
-    unit=Annotated[number,Field(ge=0,le=1)]
+    def bounded_number(minimum,maximum):
+        # Attach bounds to each alternative so they appear in JSON Schema as
+        # well as in Pydantic's runtime validation.
+        return (Annotated[StrictFloat,Field(ge=minimum,le=maximum)] |
+                Annotated[StrictInt,Field(ge=minimum,le=maximum)])
+
+    unit=bounded_number(0,1)
 
     def positional_array(value):
         # JSON arrays arrive as lists. A typed tuple describes heterogeneous
@@ -46,7 +51,7 @@ def server(workspace):
 
     stop=Annotated[tuple[unit,StrictStr,unit],BeforeValidator(positional_array)]
     scalar_types={
-        'number':number, 'integer':StrictInt, 'boolean':StrictBool, 'id':StrictStr|StrictInt,
+        'number':StrictFloat, 'integer':StrictInt, 'boolean':StrictBool, 'id':StrictStr|StrictInt,
         'string':StrictStr, 'port':StrictStr, 'color':StrictStr, 'font':StrictStr,
         'vector':StrictStr, 'image':StrictStr,
     }
@@ -58,7 +63,7 @@ def server(workspace):
             bounds={k:spec[v] for k,v in [('ge','min'),('le','max')] if v in spec}
             if kind=='points':
                 limit=spec['coordinate_limit']
-                coordinate=Annotated[number,Field(ge=spec.get('min_coordinate',-limit),le=limit)]
+                coordinate=bounded_number(spec.get('min_coordinate',-limit),limit)
                 typ=list[Annotated[list[coordinate],Field(min_length=2,max_length=2)]]
                 bounds.update(max_length=spec['max_items'],description=('Ordered [x, y] polygon vertices in the unit square.' if key=='vertices' else 'Ordered [x, y] pairs in diagram coordinates. Empty restores automatic routing.'))
             elif kind=='stops':
