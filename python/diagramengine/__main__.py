@@ -2,7 +2,7 @@
 import argparse,json,sys
 from pathlib import Path
 from . import (Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPreview,FitLabels,
-               ImportPythonSource,ReconstructRaster,ReviewRoutes,SeparateCaptions,DependencyView)
+               ImportPythonSource,ReconstructRaster,ReviewRoutes,SeparateCaptions,SeparateChannels,DependencyView)
 from .agent import workspace_path
 
 def main():
@@ -31,6 +31,9 @@ def main():
     separate=commands.add_parser('separate-captions',help='Save a detached caption-offset proposal')
     separate.add_argument('input');separate.add_argument('output')
     separate.add_argument('--ids',type=json.loads,help='JSON array of typed connector identities')
+    channels=commands.add_parser('separate-channels',help='Save a guarded proposal for selected automatic connectors')
+    channels.add_argument('input');channels.add_argument('output')
+    channels.add_argument('--ids',required=True,type=json.loads,help='JSON array of typed connector identities')
     python_source=commands.add_parser('import-python-source',help='Recover declared local imports without running code')
     python_source.add_argument('input',help='Directory on the Python import path')
     python_source.add_argument('output');python_source.add_argument('--file',action='append',dest='files')
@@ -77,6 +80,10 @@ def main():
                 result=ReviewRoutes(d)
             elif args.command=='separate-captions':
                 result=SeparateCaptions(d,args.ids)
+                Export(result.pop('document'),workspace_path(args.workspace,args.output),'json')
+                result['output']=args.output
+            elif args.command=='separate-channels':
+                result=SeparateChannels(d,args.ids)
                 Export(result.pop('document'),workspace_path(args.workspace,args.output),'json')
                 result['output']=args.output
             elif args.command=='dependency-view':
