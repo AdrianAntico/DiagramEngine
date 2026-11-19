@@ -8,7 +8,7 @@ import {readFile, writeFile, mkdir, rename, unlink} from "node:fs/promises";
 import {applyRevision, projectHistory, projectSnapshot, project, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile, reviewBuild, chooseBuildConflict} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {readReference} from "./references.mjs";
-import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, operatorProposal, operatorCheckIntent, operatorSelectStrategy, restyleDiagram} from "./runner.mjs";
+import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, operatorProposal, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies} from "./runner.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
 import {designSettings} from "./design-profiles.mjs";
 import {assertLayerEdit,layerView} from "../js/desktop-layers.js";
@@ -18,7 +18,7 @@ const directory = dirname(fileURLToPath(import.meta.url));
 let window, file, current, subscription, timer, ready = false, changed = false, closing = false;
 let serial = Promise.resolve();
 let pendingReconstruction = false, pendingOperator = false, stagedReconstruction, stagedFrame, stagedBuild;
-let pendingDesign = false, stagedDesign;
+let pendingDesign = false, stagedDesign, pendingDependencies = false;
 function enqueue(action) {
   const next = serial.then(action);
   serial = next.catch(() => {});
@@ -365,13 +365,17 @@ function designPreservation(document, layers, selection) {
   }));
 }
 
-function designPreviews(before, after, layers) {
+function diagramPreview(value, layers) {
   const visible = (items, flags) => flags ? items.filter(item => flags.get(key(item.id)).visible) : items;
-  const diagrams = [before, after].map(value => ({...value,
-    nodes: visible(value.nodes, layers?.nodes), edges: visible(value.edges, layers?.edges)}));
-  if (diagrams.some(value => value.nodes.length > 350 || value.edges.length > 700)) return [];
-  const raw = diagrams.map(value => stringifyData(value));
-  return raw.some(value => Buffer.byteLength(value) > 4 * 1024 * 1024) ? [] : raw;
+  const nodes = visible(value.nodes, layers?.nodes), edges = visible(value.edges, layers?.edges);
+  if (nodes.length > 350 || edges.length > 700) return null;
+  const raw = stringifyData({...value, nodes, edges});
+  return Buffer.byteLength(raw) > 4 * 1024 * 1024 ? null : raw;
+}
+
+function designPreviews(before, after, layers) {
+  const raw = [before, after].map(value => diagramPreview(value, layers));
+  return raw.every(Boolean) ? raw : [];
 }
 
 app.whenReady().then(async () => {
@@ -395,6 +399,25 @@ app.whenReady().then(async () => {
     return nativeTheme.themeSource;
   });
   request("state", response);
+  request("analyzeDependencies", async (selection, expected, revision) => {
+    const start = current.value, path = file;
+    if (expected !== current.token || revision !== start.revision)
+      throw Error("The project changed. Reopen dependency analysis.");
+    if (pendingDependencies) throw Error("A dependency analysis is already running.");
+    const diagram = effective(start);
+    const identities = (values, limit) => Array.isArray(values) && values.length <= limit &&
+      values.every(id => typeof id === "string" || Number.isSafeInteger(id));
+    if (!identities(selection?.edges, diagram.edges.length) ||
+        !(selection.targets === null || identities(selection.targets, diagram.nodes.length)) ||
+        !["source", "target"].includes(selection.prerequisite_end))
+      throw Error("Choose declared connector and target identities.");
+    pendingDependencies = true;
+    try {
+      const result = await analyzeDiagramDependencies(diagram, selection);
+      await verifyReviewRevision(start, expected, path, "dependency analysis");
+      return {result, preview: diagramPreview(diagram, layerView(diagram))};
+    } finally { pendingDependencies = false; }
+  }, false);
   request("previewDesign", async (profile, options, selection, token) => {
     if (token !== current.token) throw Error("The project changed. Reopen Visual design.");
     if (pendingDesign) throw Error("A visual design preview is already running.");

@@ -28,6 +28,12 @@ Select objects before opening the dialog to preserve their existing style record
 
 The visual comparison displays up to 350 visible nodes, 700 visible connections and 4 MiB of native JSON per view. Larger diagrams show a summary and can still be restyled within the normal Studio project limits. The design uses the installed DiagramEngine Python package. R and Python users can apply the same native style records through [DesignParams and Restyle](../docs/DESIGN-SYSTEMS.md).
 
+### Analyze dependencies
+
+Select the directed connectors whose arrows carry a dependency, then choose **Dependencies** or search **Commands** for **Analyze dependencies**. Choose which end is the prerequisite. Select nodes before opening the dialog to review several together, choose one declared endpoint from **Targets**, or inspect the whole selected graph for a prerequisite-first order and cycles. Select an independent node by itself to check its order without adding connectors.
+
+The results identify prerequisite and downstream paths with their exact connectors. A required cycle shows a closed witness, and withholds the order. Choose **Locate** to select and frame the exact object in the read-only preview. Numeric and string identities are distinct. Studio uses the installed DiagramEngine Python package and preserves the project, canvas selection, and history. The Locate preview uses the same size limit as Visual design. [Native dependency analysis](../docs/DEPENDENCIES.md)
+
 ### Review a source build
 
 In **Code** or **Split**, choose **Review build** to compare the current canvas with the proposed diagram before applying it. The list identifies changed objects by their native IDs. A numeric ID such as `1` and the string `"1"` appear separately. Choose **Locate** to frame a changed object in both previews.

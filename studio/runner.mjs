@@ -136,6 +136,38 @@ export async function restyleDiagram(document, request) {
   }
 }
 
+const dependencyDriver = String.raw`import json
+import sys
+from diagramengine import AnalyzeDependencies
+
+with open(sys.argv[2], encoding="utf-8") as request_file:
+    request = json.load(request_file)
+result = AnalyzeDependencies(sys.argv[1], request["edges"], request["targets"],
+                             prerequisite_end=request["prerequisite_end"], node=sys.argv[3], timeout=25)
+print(json.dumps(result, ensure_ascii=True, allow_nan=False))
+`;
+
+export async function analyzeDiagramDependencies(document, request) {
+  const work = await mkdtemp(join(tmpdir(), "diagramengine-dependencies-"));
+  try {
+    const source = join(work, "diagram.json"), settings = join(work, "selection.json");
+    await writeFile(source, stringifyData(document), {flag: "wx"});
+    await writeFile(settings, stringifyData(request), {flag: "wx"});
+    const embedded = Boolean(process.versions.electron);
+    try {
+      const {stdout} = await runInterpreter("python",
+        ["-I", "-c", dependencyDriver, source, settings, embedded ? process.execPath : "node"],
+        {cwd: work, timeout: 30000, windowsHide: true, maxBuffer: 8 * 1024 * 1024,
+          ...(embedded && {env: {...process.env, ELECTRON_RUN_AS_NODE: "1"}})});
+      return parseData(stdout);
+    } catch (error) {
+      if (error.code === "ENOENT" || error.stderr?.includes("No module named 'diagramengine'"))
+        throw Error("Dependency analysis needs the installed DiagramEngine Python package.");
+      throw Error(error.stderr?.trim().split(/\r?\n/).at(-1) || error.message);
+    }
+  } finally { await rm(work, {recursive: true, force: true}); }
+}
+
 export async function reconstructionPreview({provider, reference, proposal, model, frame, frameSize}) {
   const work = await mkdtemp(join(tmpdir(), "diagramengine-reconstruct-"));
   try {

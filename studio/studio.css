@@ -86,6 +86,31 @@ body:not(:has(#workspace:is([data-mode=code],[data-mode=split]))) #build { displ
 :is(#source-review,#design-review) :is(h2,h3,h4) { margin:0; }
 :is(#source-review,#design-review) h2 { display:inline-block; font-size:1.15rem; }
 :is(#source-review,#design-review) h3 { font-size:.93rem; }
+#dependency-review { width:min(960px,calc(100vw - 32px)); max-height:calc(100vh - 40px); padding:0; border:1px solid var(--border); border-radius:12px; }
+#dependency-review[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto; }
+#dependency-review::backdrop { background:#132639a6; }
+#dependency-review > header { border-bottom:1px solid var(--border); padding:12px 18px; background:var(--chrome); }
+#dependency-review > header h2 { margin:0; font-size:1.15rem; }
+#dependency-review > form { margin:0; padding:10px 18px; border-top:1px solid var(--border); }
+.dependency-fields { display:flex; flex-wrap:wrap; gap:8px 18px; }
+.dependency-fields label { display:grid; gap:4px; min-width:0; }
+.dependency-fields select { max-width:100%; }
+#dependency-error:empty, #dependency-status:empty { display:none; }
+#dependency-error:not(:empty) { padding:8px; border:1px solid var(--border); }
+#dependency-results:not([hidden]) { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; }
+#dependency-results:not(:has(#dependency-preview:not([hidden]))) { grid-template-columns:minmax(0,1fr); }
+#dependency-summary { grid-column:1 / -1; margin:0; font-weight:650; }
+#dependency-evidence details { margin:5px 0; }
+#dependency-evidence li { margin-block:5px; overflow-wrap:anywhere; }
+#dependency-evidence li button { white-space:normal; text-align:start; padding:3px 7px; }
+.dependency-pages { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+#dependency-preview h3 { margin:0 0 6px; font-size:1rem; overflow-wrap:anywhere; }
+#dependency-view .de-app { height:310px !important; }
+#dependency-view .de-app > .de-header { display:none; }
+@media(max-width:760px) {
+  #dependency-results:not([hidden]) { grid-template-columns:minmax(0,1fr); }
+  #dependency-view .de-app { height:225px !important; }
+}
 #source-review h4 { font-size:.82rem; }
 .source-review-body { min-height:0; overflow:auto; padding:0 18px 12px; }
 .source-review-body p { color:var(--muted); }
