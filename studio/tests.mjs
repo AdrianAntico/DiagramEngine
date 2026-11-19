@@ -1,4 +1,5 @@
 import test from "node:test";
+import {extractDiagramGoal} from "./operator-goals.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
 import assert from "node:assert/strict";
 import {mkdtemp, rm} from "node:fs/promises";
@@ -6,6 +7,24 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {project, save, load, projectHistory, saveProjectEdit, saveWithHistory, applyRevision, effective, makeOperations, rebuilt, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check} from "./dist/project.mjs";
+
+test("Explicit requests preserve typed targets and leave unsupported clauses for review", () => {
+  const records = [{kind:"node",label:"A",id:1},{kind:"node",label:"B",id:"1"}];
+  const request = 'Rename "A" to "Check.". Set the fill of "B" to #c5ecff. Connect "A" to "B" with a directed connection ID a.b.';
+  const compiled = extractDiagramGoal(request,records);
+  assert.deepEqual(compiled.actions,[
+    {action_type:"set_label",kind:"node",id:1,label:"Check."},
+    {action_type:"set_style",kind:"node",ids:["1"],style:{fill:"#c5ecff"}},
+    {action_type:"add_connection",id:"a.b",source:1,target:"1",direction:"directed"},
+  ]);
+  assert.deepEqual(compiled.goal.requirements.at(-1).args,[[1,"1"],["a.b"]]);
+  assert.equal(compiled.goal.requirements.some(requirement =>
+    requirement.predicate==="edge.exists" && requirement.args[0]==="a.b"),true);
+  assert.equal(extractDiagramGoal('Rename "A" to "B" and delete C.',records),null);
+  assert.equal(extractDiagramGoal('Rename "A" to "B". Also delete C.',records),null);
+  assert.throws(() => extractDiagramGoal('Rename "A" to "B".',[...records,{kind:"node",label:"A",id:2}]),
+    error => error.referenceStatus === "ambiguous");
+});
 
 test("Studio layout preferences keep only bounded presentation fields", () => {
   const stable = workspacePreferences({mode:"reference", splitHeight:62.4, referenceWidth:550,

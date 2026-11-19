@@ -11,6 +11,9 @@ _OPTIONS = {"temperature": 0, "seed": 42, "num_ctx": 3072, "num_predict": 320,
             "num_thread": 4, "stop": ["\n\n"]}
 
 
+_ADVANCED_OPTIONS = {**_OPTIONS, "num_ctx": 6144, "num_predict": 640}
+
+
 def _compact(value):
     return json.dumps(value, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
 
@@ -88,7 +91,7 @@ def _repair_parent(content, repair):
 
 def propose(value):
     fields = {"model", "request", "context", "guided", "feedback"}
-    if not isinstance(value, dict) or not fields <= set(value) or set(value) - fields - {"guide"}:
+    if not isinstance(value, dict) or not fields <= set(value) or set(value) - fields - {"guide", "profile"}:
         raise ValueError("Invalid local operator request")
     model, request, context, guided, feedback = (value[name] for name in ("model", "request", "context", "guided", "feedback"))
     if not isinstance(request, str) or not request.strip() or len(request) > 2000:
@@ -97,6 +100,10 @@ def propose(value):
         raise ValueError("Invalid editing context or feedback")
     if model not in ollama_models():
         raise ValueError("Choose an installed local Ollama model")
+    profile = value.get("profile", "local")
+    if profile not in ("local", "advanced"):
+        raise ValueError("Choose the local or advanced inference profile")
+    options = _ADVANCED_OPTIONS if profile == "advanced" else _OPTIONS
     guide = value.get("guide")
     if guide is not None:
         if (not isinstance(guide, dict) or set(guide) != {"enabled", "goals"} or type(guide["enabled"]) is not bool or
@@ -158,7 +165,7 @@ def propose(value):
     if (parent or repair) and communication["directives"]:
         prompt += "\nCorrection guidance: " + " ".join(communication["directives"])[:600]
     result = _ollama("/api/generate", {"model": model, "prompt": prompt, "format": "json",
-                     "stream": False, "keep_alive": 0, "options": _OPTIONS}, timeout=75)
+                     "stream": False, "keep_alive": 0, "options": options}, timeout=75)
     raw = result.get("response")
     raw = raw if isinstance(raw, str) else ""
     complete = result.get("done") is True and result.get("done_reason") != "length"
@@ -175,7 +182,7 @@ def propose(value):
     return {"actions": actions, "question": question, "error": problem, "raw": raw,
             "correction": {"field": "parent", "action_index": parent[1]} if parent else
                           {"field": "id", "action_index": repair[1]} if repair else None,
-            "communication": communication["receipt"], "reasoning": reasoning,
+            "communication": communication["receipt"], "reasoning": reasoning, "profile": profile,
             "metrics": {name: result.get(name) for name in
                         ("done", "done_reason", "prompt_eval_count", "eval_count", "total_duration", "load_duration")}}
 

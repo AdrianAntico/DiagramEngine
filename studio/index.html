@@ -56,8 +56,27 @@
   <section id="code-pane" aria-label="Source editor">
     <div class="pane-header"><label>Language <select id="language"><option value="python">Python</option><option value="r">R</option></select></label><button id="import-source">Open source file</button><button id="generate">Generate from diagram</button></div>
     <details id="operator-panel">
-      <summary>Review operator plan</summary>
-      <p>Copy the current editing context. Paste a JSON action or array of actions to review and apply.</p>
+      <summary>Assistant edits</summary>
+      <details id="operator-local">
+        <summary>Describe an edit</summary>
+        <p>Select the objects the edit may use. Preview the result before applying it.</p>
+        <label for="operator-request">What should change?</label>
+        <textarea id="operator-request" rows="3" maxlength="2000" placeholder='Rename "Review" to "Final review".'></textarea>
+        <button id="operator-propose" type="button" disabled>Preview request</button>
+        <p id="operator-strategy" role="status"></p>
+        <details>
+          <summary>Local model settings</summary>
+          <p>Studio sends your request and selected records to Ollama on this computer when it needs interpretation. Choose a stronger installed model explicitly for advanced work.</p>
+          <button id="operator-models" type="button">List local operator models</button>
+          <label>Operator model <select id="operator-model" disabled></select></label>
+          <label><input id="operator-advanced" type="checkbox"> Request advanced interpretation</label>
+        </details>
+        <details id="operator-attempts-panel" hidden>
+          <summary>Inspect model attempts</summary>
+          <ol id="operator-attempts"></ol>
+        </details>
+      </details>
+      <p>Copy the current editing context or review a plan as JSON.</p>
       <button id="operator-copy" type="button">Copy editing context</button>
       <label for="operator-plan">Plan actions (JSON)</label>
       <textarea id="operator-plan" rows="5" maxlength="65536" spellcheck="false"></textarea>
@@ -65,20 +84,10 @@
       <button id="operator-apply" type="button" disabled>Apply edits</button>
       <p id="operator-status" role="status"></p>
       <ul id="operator-preview" aria-label="Proposed changes" hidden></ul>
-      <details id="operator-local">
-        <summary>Propose edits with local Ollama</summary>
-        <p>Select the objects the model may use. Studio sends those records and your request to Ollama on this computer. It may ask once for a corrected plan.</p>
-        <button id="operator-models" type="button">List local operator models</button>
-        <label>Operator model <select id="operator-model" disabled></select></label>
-        <label for="operator-request">Describe the edits</label>
-        <textarea id="operator-request" rows="3" maxlength="2000"></textarea>
-        <button id="operator-propose" type="button" disabled>Propose edits</button>
-        <button id="operator-exact" type="button" disabled title="Preview a fully specified node placement and connection request">Preview exact request</button>
-        <p id="operator-goal-status"></p>
-        <details id="operator-attempts-panel" hidden>
-          <summary>Inspect model attempts</summary>
-          <ol id="operator-attempts"></ol>
-        </details>
+      <p id="operator-goal-status" role="status"></p>
+      <details id="operator-receipt" hidden>
+        <summary>Execution receipt</summary>
+        <pre id="operator-receipt-data"></pre>
       </details>
     </details>
     <div id="source"></div>

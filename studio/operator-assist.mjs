@@ -8,7 +8,11 @@ export function editingContext(api) {
   if (selection.total > 16) throw Error("Select up to 16 nodes and connections for local assistance.");
   const scope = {nodes: [], edges: []};
   for (const item of selection.matches) scope[item.kind + "s"].push(item.id);
-  if (!selection.total) throw Error("Select the nodes or connections the local model may use.");
+  if (!selection.total) {
+    const error = Error("Select the nodes or connections this request may use.");
+    error.referenceStatus = "missing";
+    throw error;
+  }
   const records = [];
   for (const kind of ["node", "edge"]) {
     if (!scope[kind + "s"].length) continue;
@@ -108,14 +112,14 @@ export async function verifyPreviewIntent(api, preview, actions, intention, eval
 }
 
 export async function previewExactRequest(api, intake, intention, evaluate) {
-  if (!intention?.actions) throw Error("An exact preview needs coordinates, a root or named-group placement, and a named connection.");
+  if (!intention?.actions) throw Error("Use an explicit rename, fill, connection, or node placement request.");
   const actions = intention.actions;
   const preview = api.Operator({operation:"preview",expected:intake.expected,scope:intake.scope,
     actions,checks:intention.goal.requirements});
   const {validation,report}=await verifyPreviewIntent(api,preview,actions,intention,evaluate);
   return report.status==="satisfied"
     ? {status:"previewed",preview,actions,validation,attempts:[]}
-    : {status:"refused",feedback:intentFeedback(report,actions,intake.references),attempts:[]};
+    : {status:"refused",native:"accepted",intentReport:report,feedback:intentFeedback(report,actions,intake.references),attempts:[]};
 }
 
 export async function proposeEdits(api, intake, {request, model, guided = true, useReferences = guided,
@@ -128,7 +132,7 @@ export async function proposeEdits(api, intake, {request, model, guided = true, 
     onAttempt(index + 1);
     const result = await propose({request, model, guided, context:useReferences ? adapted : context, feedback, ...(guide&&{guide})});
     current(api, expected);
-    const attempt = {response: result};
+    const attempt = {response: result,native:"unreached"};
     attempts.push(attempt);
     if (result.question) return {status: "clarify", question: result.question, attempts};
     if (result.error) feedback = {code: "invalid_response", message: result.error};
@@ -136,7 +140,9 @@ export async function proposeEdits(api, intake, {request, model, guided = true, 
       try {
         const actions = useReferences ? resolveReferences(result.actions, references) : result.actions;
         const checks = intention?.goal.requirements;
+        attempt.native = "refused";
         const preview = api.Operator({operation: "preview", expected, scope, actions,...(checks&&{checks})});
+        attempt.native = "accepted";
         if (preview.result.changes.length) {
           if (!intention) return {status: "previewed", preview, actions, attempts};
           const {validation,report}=await verifyPreviewIntent(api,preview,actions,intention,evaluate);

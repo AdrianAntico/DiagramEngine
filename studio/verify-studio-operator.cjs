@@ -41,7 +41,7 @@ if (!evidence) throw Error("Use node studio/verify-studio-operator.cjs PORTABLE 
     const node = baseline.nodes.find(item => item.label && item.NodeParams.shape !== "group");
     assert.ok(node);
     const source = await page.locator("#source .cm-content").textContent();
-    const review = page.getByText("Review operator plan", {exact: true});
+    const review = page.getByText("Assistant edits", {exact: true});
     const actions = page.getByLabel("Plan actions (JSON)", {exact: true});
     const preview = button("Preview edits");
     const apply = button("Apply edits");
@@ -96,12 +96,13 @@ if (!evidence) throw Error("Use node studio/verify-studio-operator.cjs PORTABLE 
     assert.equal(await apply.isEnabled(), false);
 
     if (guidedModel) {
-      await page.getByText("Propose edits with local Ollama", {exact:true}).click();
+      await page.getByText("Describe an edit", {exact:true}).click();
+      await page.getByText("Local model settings",{exact:true}).click();
       await button("List local operator models").click();
       await page.getByLabel("Operator model", {exact:true}).selectOption(guidedModel);
-      await page.getByLabel("Describe the edits", {exact:true}).fill(
+      await page.getByLabel("What should change?", {exact:true}).fill(
         "Rename Submit request to Capture request and Review request to Validate request. Change only those two labels.");
-      await button("Propose edits").click();
+      await button("Preview request").click();
       await page.waitForFunction(() => {
         const attempts = document.querySelector("#operator-attempts-panel");
         return !attempts.hidden || /failed|cannot|choose an installed/i.test(document.querySelector("#operator-status").textContent);

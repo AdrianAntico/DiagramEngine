@@ -43,18 +43,18 @@ const scenario = exact ? {
     const before = await inspected();
     await page.$eval("#diagram",(target,ids)=>target.diagramEngine.Select(ids),[scenario.parent,scenario.source]);
     await button("Code").click();
-    await page.getByText("Review operator plan",{exact:true}).click();
-    await page.getByText("Propose edits with local Ollama",{exact:true}).click();
+    await page.getByText("Assistant edits",{exact:true}).click();
+    await page.getByText("Describe an edit",{exact:true}).click();
     if (!exact) {
+      await page.getByText("Local model settings",{exact:true}).click();
       await button("List local operator models").click();
       await page.getByLabel("Operator model",{exact:true}).selectOption(model);
     }
-    await page.getByLabel("Describe the edits",{exact:true}).fill(scenario.request);
+    await page.getByLabel("What should change?",{exact:true}).fill(exact ? scenario.request : scenario.request.replace(" at local x=165, y=75",""));
     const previewStarted = performance.now();
-    await button(exact?"Preview exact request":"Propose edits").click();
+    await button("Preview request").click();
     if (exact) await page.getByText("The staged native diagram satisfies the declared requirements.",{exact:true}).waitFor();
-    else await page.waitForFunction(()=>!document.querySelector("#operator-attempts-panel").hidden ||
-      /failed|cannot/i.test(document.querySelector("#operator-status").textContent),null,{timeout:155000});
+    else await page.waitForFunction(()=>!document.querySelector("#operator-receipt").hidden,null,{timeout:155000});
     const preview_ms = performance.now() - previewStarted;
     const attempts = (await page.locator("#operator-attempts pre").allTextContents()).map(JSON.parse);
     await writeFile(join(folder,"attempts.json"),JSON.stringify(attempts,null,2));
@@ -80,8 +80,8 @@ const scenario = exact ? {
     await page.getByText("Verified the declared requirements after Apply.",{exact:true}).waitFor();
     const after = await inspected();
     const inserted = after.nodes.find(node=>node.id===scenario.node);
-    assert.deepEqual([inserted.label,inserted.NodeParams.parent,inserted.NodeParams.x,inserted.NodeParams.y],
-      [scenario.label,scenario.parent,scenario.x,scenario.y]);
+    assert.deepEqual([inserted.label,inserted.NodeParams.parent],[scenario.label,scenario.parent]);
+    if (exact) assert.deepEqual([inserted.NodeParams.x,inserted.NodeParams.y],[scenario.x,scenario.y]);
     const attached = after.edges.find(edge=>edge.id===scenario.edge);
     assert.deepEqual([attached.source,attached.target,attached.EdgeParams.direction],[scenario.source,scenario.node,"directed"]);
     assert.deepEqual(after.nodes.filter(node=>node.id!==inserted.id),before.nodes);
@@ -98,6 +98,41 @@ const scenario = exact ? {
     await button("Open project").click();
     await page.waitForFunction(()=>window.goalReopened);
     assert.deepEqual(await inspected(),after);
+    if (exact) {
+      const select = ids => page.$eval("#diagram",(target,values)=>target.diagramEngine.Select(values),ids);
+      const requestField = page.getByLabel("What should change?",{exact:true});
+      const receipt = async () => JSON.parse(await page.locator("#operator-receipt-data").textContent());
+      await select([1,"1","read-right"]);
+      await requestField.fill('Rename "No selected match" to "Check intake".');
+      await button("Preview request").click();
+      await page.getByText("Clarification needed",{exact:true}).waitFor();
+      assert.equal((await receipt()).model_calls,0);
+      assert.equal(await button("Apply edits").isEnabled(),false);
+      assert.deepEqual(await inspected(),after);
+      const combined = 'Rename "Read observations" to "Check intake". Set the fill of "Write observations" to #c5ecff. Connect "Read observations" to "Read review" with a directed connection ID intake-review.';
+      await requestField.fill(combined);
+      await button("Preview request").click();
+      await page.waitForFunction(()=>!document.querySelector("#operator-receipt").hidden);
+      const previewReceipt = await receipt();
+      const status = await page.locator("#operator-status").textContent();
+      await writeFile(join(folder,"batch-preview.json"),JSON.stringify({receipt:previewReceipt,status},null,2));
+      assert.equal(await button("Apply edits").isEnabled(),true,status);
+      assert.deepEqual(await inspected(),after);
+      assert.deepEqual([previewReceipt.strategy,previewReceipt.model_calls,previewReceipt.goal],["deterministic",0,"satisfied"]);
+      await button("Apply edits").click();
+      await page.getByText("Verified the declared requirements after Apply.",{exact:true}).waitFor();
+      const combinedResult = await inspected();
+      assert.equal(combinedResult.nodes.find(node=>node.id===1).label,"Check intake");
+      assert.equal(combinedResult.nodes.find(node=>node.id==="1").NodeStyleParams.fill,"#c5ecff");
+      const edge = combinedResult.edges.find(item=>item.id==="intake-review");
+      assert.deepEqual([edge.source,edge.target,edge.EdgeParams.direction],[1,"read-right","directed"]);
+      assert.deepEqual(combinedResult.nodes.filter(item=>item.id!==1&&item.id!=="1"),
+        after.nodes.filter(item=>item.id!==1&&item.id!=="1"));
+      assert.deepEqual(combinedResult.edges.filter(item=>item.id!==edge.id),after.edges);
+      const observed = await receipt();
+      assert.equal(observed.observed,"exact");
+      await writeFile(join(folder,"execution-receipt.json"),JSON.stringify({preview:previewReceipt,apply:observed},null,2));
+    }
     const screenshot = await app.evaluate(async ({BrowserWindow})=>{
       const window = BrowserWindow.getAllWindows()[0];
       if(window.isVisible()) throw Error("Studio became visible");
@@ -105,7 +140,7 @@ const scenario = exact ? {
     });
     await writeFile(join(folder,"verified-group.png"),Buffer.from(screenshot,"base64"));
     console.log(JSON.stringify({folder,model:exact?null:model,calls:attempts.length,preview_ms,semanticFirstRefusal:Boolean(refused),
-      manualSemanticRefusal:true,approved:true,verifiedAfterApply:true,exactUnrelated:true,undoRedo:true,saveReopen:true},null,2));
+      manualSemanticRefusal:true,adaptiveBatch:exact,clarification:exact,approved:true,verifiedAfterApply:true,exactUnrelated:true,undoRedo:true,saveReopen:true},null,2));
   } finally {
     clearTimeout(deadline);
     await app.evaluate(({BrowserWindow})=>{for(const window of BrowserWindow.getAllWindows())window.destroy();}).catch(()=>{});

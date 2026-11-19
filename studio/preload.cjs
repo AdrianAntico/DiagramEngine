@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld("studio", {
   parseOperatorActions: invoke("parseOperatorActions"),
   operatorPropose: invoke("operatorPropose"),
   operatorCheckIntent: invoke("operatorCheckIntent"),
+  operatorSelectStrategy: invoke("operatorSelectStrategy"),
   workspacePreferences: invoke("workspacePreferences"), saveWorkspacePreferences: invoke("saveWorkspacePreferences"),
   state: invoke("state"), recent: invoke("recent"), openRecent: invoke("openRecent"),
   new: invoke("new"), newSample: invoke("newSample"), open: invoke("open"), close: invoke("close"), save: invoke("save"), saveAs: invoke("saveAs"), importDiagram: invoke("importDiagram"),

@@ -42,7 +42,7 @@ An optional Epistemic adapter records a headless stroke with its image revision 
 
 For a supported add-inside-and-connect request, Studio derives typed requirements from explicitly named objects. The native preview reads predicted parent, label, geometry and exact edge endpoints. The reasoner also receives initial facts for the required new IDs and the native change footprint when requested. A model assertion cannot supply inspection evidence. A missing or duplicate selected name asks for a clearer selection. Unsupported wording remains available as a native preview for human review.
 
-When the supported request supplies root coordinates or coordinates local to a selected group, **Preview exact request** compiles the two native actions directly from those same facts. It uses the same revision, scope, and expected-effect checks and leaves Apply to the user. A request outside the supported form can use the model or a manual plan.
+When the supported request supplies root coordinates or coordinates local to a selected group, **Preview request** compiles the two native actions directly from those same facts. It uses the same revision, scope, and expected-effect checks and leaves Apply to the user. A request outside the supported form can use the model or a manual plan.
 
 The Studio adapter uses one field map to resolve temporary handles and project dependencies between submitted actions. A connection that references a node created by the plan depends on that node-creation step. The owner checks declared order without reordering the submitted actions. Native preview still checks the actual endpoints, group and permitted footprint.
 
@@ -58,3 +58,11 @@ Compact communication cues reduced plan validity in the two-case local compariso
 - Compare source-bound visual findings and native results on unseen images with independently known relationships. Keep unsupported shape and photo/sketch cases open until verified, and record raw proposals separately from independent observations.
 
 See the [operator contract](../OPERATOR.md), [image workflow](../IMAGE-RECONSTRUCTION.md), [matched comparison and packaged checks](../qualification/INTELLIGENCE-STUDIO.md), and [capability scorecard](../roadmap/DIAGRAMENGINE-10-KILLER-CAPABILITIES.md).
+
+## Adaptive strategy selection
+
+`Preview request` routes a fully compiled edit to the native operator and asks for clarification if its typed references cannot be resolved. When interpretation is needed, Studio supplies ReasoningIntelligence 0.3.0 with the selected local model and the required goal-checking level. Advanced interpretation is an explicit local option with a 6,144-token context and a 640-token output limit. Studio provides no external-provider route. A strategy decision cannot execute the preview or apply a result.
+
+ReasoningIntelligence can use a versioned EpistemicIntelligence preference to choose between already eligible options in the same tier. It requires the same cohort and candidate roster. EpistemicIntelligence needs repeated matched inspections and a unique completion lead. A controlled non-diagram batch fixture changed a choice with three matched cases and held the default under stricter budgets and insufficient evidence. Studio currently asks the user to choose one model and exposes an execution receipt. It does not train or silently reroute future work from those receipts.
+
+The optional CommunicationIntelligence cue remains quiet for fully specified edits and for an ordinary resolved single-goal request. A bounded local repair can consult the existing field- or plan-level guidance. Every approved edit uses the same revision and native Apply contract.

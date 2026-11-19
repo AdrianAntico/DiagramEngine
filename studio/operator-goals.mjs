@@ -9,7 +9,7 @@ const addWithConnection = new RegExp(
 );
 
 function uniqueLabel(records, label, group = false) {
-  const matches = records.filter(item => item.kind === "node" && item.label === label.trim() && (!group || item.shape === "group"));
+  const matches = records.filter(item => item.kind === "node" && item.label === label && (!group || item.shape === "group"));
   if (matches.length !== 1) {
     const error = Error(matches.length
       ? `More than one selected node matches “${label}”. Choose the intended object before proposing.`
@@ -20,14 +20,64 @@ function uniqueLabel(records, label, group = false) {
   return matches[0].id;
 }
 
+const quotedLabel = '"([^"\\r\\n]+)"';
+const explicitEdits = [
+  ["rename",new RegExp(`^Rename ${quotedLabel} to ${quotedLabel}`, "i")],
+  ["fill",new RegExp(`^Set the fill of ${quotedLabel} to (#[0-9a-f]{6})`, "i")],
+  ["connect",new RegExp(`^Connect ${quotedLabel} to ${quotedLabel} with an? (directed|undirected|bidirectional) connection ID (${nativeId}?)(?=\\.(?:\\s|$)|$)`, "i")],
+];
+const keepRemainder = /^Keep everything else as it is\.?$/i;
+
+function explicitGoal(request,records) {
+  const clauses = [];
+  let rest = request;
+  while (rest && !keepRemainder.test(rest)) {
+    const parsed = explicitEdits.map(([kind,pattern])=>[kind,rest.match(pattern)]).find(([,match])=>match);
+    if (!parsed || clauses.length === 12) return null;
+    const [kind,match] = parsed;
+    const remaining = rest.slice(match[0].length).trim();
+    if (remaining && !remaining.startsWith(".")) return null;
+    clauses.push([kind,...match.slice(1)]);
+    rest = remaining.slice(1).trim();
+  }
+  if (!clauses.length) return null;
+  const actions = [], requirements = [], preconditions = [];
+  const nodes = new Set(), edges = new Set();
+  for (const [kind,first,second,direction,id] of clauses) {
+    const node = uniqueLabel(records,first);
+    const add = (predicate,args,expect)=>requirements.push({id:`fact-${requirements.length+1}`,predicate,args,expect});
+    if (kind === "rename") {
+      actions.push({action_type:"set_label",kind:"node",id:node,label:second});
+      add("node.label",[node],second);
+      nodes.add(node);
+    } else if (kind === "fill") {
+      actions.push({action_type:"set_style",kind:"node",ids:[node],style:{fill:second}});
+      add("node.style",[node,"fill"],second);
+      nodes.add(node);
+    } else {
+      const target = uniqueLabel(records,second);
+      actions.push({action_type:"add_connection",id,source:node,target,direction:direction.toLowerCase()});
+      preconditions.push({id:`edge-${preconditions.length+1}-absent`,predicate:"edge.exists",args:[id],expect:false});
+      add("edge.exists",[id],true);
+      add("edge.source",[id],node);
+      add("edge.target",[id],target);
+      add("edge.direction",[id],direction.toLowerCase());
+      edges.add(id);
+    }
+  }
+  if (requirements.length >= 24) return null;
+  requirements.push({id:"only-requested",predicate:"document.changed_only",args:[[...nodes],[...edges]],expect:true});
+  return {goal:{schema:"rsn_goal_v1",id:"diagram-edit",requirements},preconditions,actions};
+}
+
 export function extractDiagramGoal(request, records) {
   const match = request.trim().match(addWithConnection);
-  if (!match) return null;
+  if (!match) return explicitGoal(request.trim(),records);
   const [,shape,label,node,group,localX,localY,rootX,rootY,from,to,direction,edge,keep] = match;
-  const parent = group === undefined ? null : uniqueLabel(records,group,true);
+  const parent = group === undefined ? null : uniqueLabel(records,group.trim(),true);
   const x = localX ?? rootX, y = localY ?? rootY;
   const endpoint = name => {
-    if (name.trim() !== label.trim()) return uniqueLabel(records,name);
+    if (name.trim() !== label.trim()) return uniqueLabel(records,name.trim());
     if (records.some(item => item.kind === "node" && item.label === label.trim()))
       throw Error(`Both the new node and an existing selected node use “${label.trim()}”. Use a distinct label for this request.`);
     return node;

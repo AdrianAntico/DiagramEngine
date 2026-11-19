@@ -22,7 +22,7 @@ The local Ollama server was version 0.1.44. Its installed LLaVA 7B model complet
 
 ## Apply an edit to the reconstructed graph
 
-The follow-up packaged run applied the redesign, selected the reconstructed **Review rejects** node, and used **Preview exact request** to add a root-level **Audit review** node and a directed connector. The reported graph stayed unchanged during Preview. The committed edit added exactly one node and one connector, preserving the original four node records, three connector records and document metadata. It used zero model calls. Undo and Redo recovered each exact state, and the saved project reopened with the edit.
+The follow-up packaged run applied the redesign, selected the reconstructed **Review rejects** node, and used **Preview request** to add a root-level **Audit review** node and a directed connector. The reported graph stayed unchanged during Preview. The committed edit added exactly one node and one connector, preserving the original four node records, three connector records and document metadata. It used zero model calls. Undo and Redo recovered each exact state, and the saved project reopened with the edit.
 
 SVG output included all five labels. The exported PowerPoint slide contained five editable shape records, four connector records, eight endpoint attachments and no picture fallback. This was structural inspection of the exported file. The run used an authored raster fixture and explicit placement coordinates. It does not qualify open-ended requests or live PowerPoint editing.
 

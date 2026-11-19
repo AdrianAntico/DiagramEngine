@@ -112,12 +112,12 @@ if (!reference) throw Error("Use node studio/verify-image-reconstruction.cjs POR
     const y = endpoint.NodeParams.y;
     await page.$eval("#diagram", (element,id) => element.diagramEngine.Select([id]), endpoint.id);
     await button("Code").click();
-    await page.getByText("Review operator plan",{exact:true}).click();
-    await page.getByText("Propose edits with local Ollama",{exact:true}).click();
+    await page.getByText("Assistant edits",{exact:true}).click();
+    await page.getByText("Describe an edit",{exact:true}).click();
     const request = `Add a roundrect labeled Audit review with ID ${addedId} at root x=${x}, y=${y}. ` +
       `Connect Review rejects to Audit review with a directed connection ID ${edgeId}. Keep everything else as it is.`;
-    await page.getByLabel("Describe the edits",{exact:true}).fill(request);
-    await button("Preview exact request").click();
+    await page.getByLabel("What should change?",{exact:true}).fill(request);
+    await button("Preview request").click();
     await page.getByText("The staged native diagram satisfies the declared requirements.",{exact:true}).waitFor();
     assert.deepEqual(await read("#diagram"), corrected);
     assert.equal(await page.locator("#operator-attempts pre").count(),0);

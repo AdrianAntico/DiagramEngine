@@ -90,11 +90,13 @@ After checking an interpretation, use **Resolve note** to remove that note and k
 
 This controlled Chrome comparison uses the [maintained Enterprise AI example](../examples/enterprise-ai-platform.py): 1,075 native objects and 38 connections. An actual label edit and Undo preserve all native fields except the intentional viewport adjustment. Studio's reference import, guarded handoff, adoption and project save were checked separately. This is agent-assisted authoring, not automatic image inference; the displayed KPI values are illustrative.
 
-## Review a structured edit plan
+## Edit with a request or a JSON plan
 
-In **Code** or **Split**, expand **Review operator plan**. Copy the current editing context for a local tool or write a plan using the [operator contract](../docs/OPERATOR.md). Paste a JSON action or array, then choose **Preview edits**. Review the changed records before choosing **Apply edits**. Studio applies a valid preview in one undoable edit. If the diagram changes, copy a fresh editing context and review the plan again.
+In **Code** or **Split**, open **Assistant edits**, select the relevant objects, then open **Describe an edit**. Write what should change and choose **Preview request**. Review the proposed changes before selecting **Apply edits**. An exact quoted rename, declared fill, connection, or supported placement can use native operations without invoking a model.
 
-To write the request in ordinary language, select the objects and their relevant endpoints or groups, then expand **Propose edits with local Ollama**. Choose a model and request a preview. The model receives the request and selected records through Ollama on this computer. Studio checks the proposal, may request one correction, and waits for **Apply edits**. Optional installed CommunicationIntelligence and ReasoningIntelligence supply guidance and dependency receipts. The editor and native checks work without them. [Integration and exact dependency evidence](../docs/architecture/INTELLIGENCE-INTEGRATION.md)
+Use **Local model settings** for requests that need interpretation. Studio sends the request and selected records to the chosen Ollama model on this computer and may request one correction. **Execution receipt** distinguishes native validation, goal checks, and observed results. Exact goal checks require the optional ReasoningIntelligence package.
+
+For a structured edit, copy the current editing context or paste an action or array from the [operator contract](../docs/OPERATOR.md). Choose **Preview edits** and review the changes. Apply records one undoable edit. A changed diagram requires a fresh editing context. [Integration and verification](../docs/architecture/INTELLIGENCE-INTEGRATION.md)
 
 ## Build the portable folder
 

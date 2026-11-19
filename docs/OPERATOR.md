@@ -2,17 +2,25 @@
 
 DiagramEngine exposes `component.Operator(request)` on the same mounted component that provides `Inspect`, `Update` and `Save`. A trusted local host can present these operations to an external model as structured tools. The model proposes JSON. The host inspects and applies the resulting native edit.
 
-In standalone Studio, select the relevant objects, open **Code** or **Split**, and expand **Review operator plan**. **Copy editing context** copies the selected typed identities and action contract to the local clipboard. Paste a single JSON action or an ordered array of actions. Studio binds the preview to the opened or copied revision, so the model does not need to generate a revision envelope. Review the before and after fields and choose **Apply edits**. Undo, Redo, save and export use the existing Studio commands. A native edit or reopening invalidates a previously opened plan. Close and reopen the panel or copy a fresh editing context to start again.
+In standalone Studio, select the relevant objects, open **Code** or **Split**, and expand **Assistant edits**. **Copy editing context** copies the selected typed identities and action contract to the local clipboard. Paste a single JSON action or an ordered array of actions. Studio binds the preview to the opened or copied revision, so the model does not need to generate a revision envelope. Review the before and after fields and choose **Apply edits**. Undo, Redo, save and export use the existing Studio commands. A native edit or reopening invalidates a previously opened plan. Close and reopen the panel or copy a fresh editing context to start again.
 
-**Propose edits with local Ollama** uses the active selection and an explicit natural-language request. Select up to 16 nodes or connections, including any existing groups or endpoints the task needs. Choose an installed model and request a preview. Studio uses temporary handles for selected records and resolves them to native typed IDs before validating. A refused plan may trigger one corrected proposal. Stale revisions require a fresh selection and request. The attempt receipt shows model output and any available owner guidance or diagnostics. Apply is still separate. See the [integration contract](architecture/INTELLIGENCE-INTEGRATION.md).
+Open **Describe an edit** and choose **Preview request**. Select up to 16 records, including the existing endpoints and groups the request can use. Fully specified requests use the native operations directly. For other requests, choose an installed Ollama model in **Local model settings**. Studio requests one correction at most. Model calls stay on this computer. **Request advanced interpretation** explicitly uses the selected model with a larger context and output budget.
+
+The execution receipt separates selected strategy, provider calls, native preview, declared-goal checks, and observed state. Exact checked requests require ReasoningIntelligence in the Studio Python environment. Manual JSON and ordinary visual editing remain available without it. [Integration contract](architecture/INTELLIGENCE-INTEGRATION.md)
+
+With the relevant nodes selected, combine exact statements in one request. Quote existing labels and new text, separate statements with periods, and use a six-digit hexadecimal fill.
+
+> Rename "Read observations" to "Check intake". Set the fill of "Write observations" to #c5ecff. Connect "Read observations" to "Read review" with a directed connection ID intake-review.
+
+The preview verifies the final labels, fills, typed endpoints, direction, and changed-record scope. It asks for clarification if an exact selected label has multiple matches. An unsupported clause leaves the entire request for interpretation and review.
 
 ### Check an explicit placement and connection goal
 
-With ReasoningIntelligence 0.2.0 available to Studio's Python interpreter, select the intended group and existing endpoint. The following request compiles into typed native requirements:
+With ReasoningIntelligence 0.3.0 available to Studio's Python interpreter, select the intended group and existing endpoint. The following request compiles into typed native requirements:
 
 > Add a roundrect labeled Cache review with ID cache-review inside Review lane at local x=165, y=75. Connect Save review to Cache review with a directed connection ID review-to-cache. Keep everything else as it is.
 
-Choose **Preview exact request** to stage the two native actions directly when the request includes local coordinates and both selected objects resolve uniquely. The preview needs no model selection. Review the changes and choose **Apply edits** when ready. **Propose edits with local Ollama** remains available for model assistance.
+Choose **Preview request** to stage the two native actions directly when the request includes local coordinates and both selected objects resolve uniquely. When local coordinates are omitted, the selected model proposes them under the same declared checks. Review the changes and choose **Apply edits** when ready.
 
 For a root-level edit, use `at root x=165, y=75` in place of the group and local coordinates. Select the existing endpoint. The preview checks that the new node has no parent. This form can add a connected node to an applied image reconstruction.
 

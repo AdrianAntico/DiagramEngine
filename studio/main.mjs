@@ -8,7 +8,7 @@ import {readFile, writeFile, mkdir, rename, unlink} from "node:fs/promises";
 import {applyRevision, projectHistory, projectSnapshot, project, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {readReference} from "./references.mjs";
-import {buildProject, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, operatorProposal, operatorCheckIntent} from "./runner.mjs";
+import {buildProject, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, operatorProposal, operatorCheckIntent, operatorSelectStrategy} from "./runner.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
 import {schema,validate} from "../js/model.js";
 
@@ -400,6 +400,7 @@ app.whenReady().then(async () => {
     }
   }, false);
   request("operatorCheckIntent", operatorCheckIntent, false);
+  request("operatorSelectStrategy", operatorSelectStrategy, false);
   request("reconstructionPreview", async (expected, referenceId, provider, model) => {
     if (expected !== current.token) throw Error("The project changed before reconstruction.");
     if (pendingReconstruction || pendingOperator) throw Error("A local interpretation is already running.");
