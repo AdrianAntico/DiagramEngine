@@ -39,7 +39,8 @@ const assets=resolve(release,"resources","app","dist");
      const saves=[paths.project,paths.deck];
      dialog.showSaveDialog=async()=>({canceled:false,filePath:saves.shift()});
      dialog.showOpenDialog=async()=>({canceled:false,filePaths:[paths.project]});
-     dialog.showMessageBox=async(_window,options)=>({response:options.buttons.includes("Run source")?1:0});
+     dialog.showMessageBox=async(_window,options)=>({response:options.buttons.includes("Single diagram")
+       ? options.defaultId : options.buttons.includes("Run source") ? 1 : 0});
    },{project,deck});
    const documentState=()=>page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save());
    const first=await documentState();

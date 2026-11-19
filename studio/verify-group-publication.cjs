@@ -6,6 +6,9 @@ const {pathToFileURL}=require('node:url');
 const {_electron}=require(process.env.DIAGRAMENGINE_PLAYWRIGHT||'playwright');
 const [release,evidence,fixture,workflowCount,kind="workflow"]=process.argv.slice(2);
 if(!release||!evidence||!fixture)throw Error('Use PORTABLE EVIDENCE tests/fixtures/shared-channels.json');
+const publication=process.env.DIAGRAMENGINE_TEST_PUBLICATION_VIEW||'overview';
+if(!['overview','multiscale'].includes(publication))throw Error('Choose overview or multiscale');
+const multiscale=publication==='multiscale';
 (async()=>{
  const folder=await mkdtemp(join(resolve(evidence),'group-publication-'));
  const app=await _electron.launch({executablePath:resolve(release,'DiagramEngine Studio.exe'),args:['--studio-background'],cwd:folder,
@@ -14,6 +17,8 @@ if(!release||!evidence||!fixture)throw Error('Use PORTABLE EVIDENCE tests/fixtur
  try{
   const page=await app.firstWindow();page.setDefaultTimeout(12000);
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  const isBackground=()=>app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().every(window=>!window.isVisible()));
+  assert.ok(await isBackground());
   await page.waitForFunction(()=>document.querySelector('#diagram')?.diagramEngine?.flow);
   const prepared=JSON.parse(await readFile(fixture,'utf8'));
   const source=Array.isArray(prepared)?prepared[0].document:prepared;
@@ -27,21 +32,38 @@ if(!release||!evidence||!fixture)throw Error('Use PORTABLE EVIDENCE tests/fixtur
   const choiceMessage=workflowCount?`Choose the ${kind} publication view`:'Choose the grouped publication view';
   const {stringifyData}=await import(pathToFileURL(resolve(release,'resources/app/dist/project.mjs')).href);
   const nativeSource=stringifyData(await page.evaluate(()=>document.querySelector('#diagram').diagramEngine.Export('json')));
-  await app.evaluate(({dialog},paths)=>{
+  await app.evaluate(({dialog},[path,message,useMultiscale])=>{
    globalThis.publicationViewChoices=0;
-   dialog.showSaveDialog=async()=>({canceled:false,filePath:paths[0]});
+   dialog.showSaveDialog=async()=>({canceled:false,filePath:path});
    dialog.showMessageBox=async(_window,options)=>{
-    if(options.message===paths[1]){globalThis.publicationViewChoices++;return {response:2};}
-    return {response:2};
+    if(options.message!==message)return {response:2};
+    globalThis.publicationViewChoices++;
+    globalThis.publicationButtons=options.buttons;
+    if(useMultiscale)return {response:options.buttons.indexOf('Multi-scale publication')};
+    return {response:options.buttons.findIndex(value=>value.startsWith('Overview and '))};
    };
-  },[output,choiceMessage]);
+  },[output,choiceMessage,multiscale]);
   const exportButton=page.getByRole('button',{name:'Export diagram',exact:true});
   await exportButton.click();
   await page.waitForFunction(()=>document.querySelector('#status').textContent==='Diagram exported.'||
    document.querySelector('#workspace-alert').textContent.trim(),null,{timeout:30000});
   assert.equal(await page.locator('#workspace-alert').innerText(),'');
   const native=JSON.parse(await readFile(join(folder,'overview.diagram.json'),'utf8'));
-  assert.equal(native.format,'DiagramEngineDocument');assert.equal(native.pages.length,pages);
+  assert.equal(native.format,'DiagramEngineDocument');
+  const buttons=await app.evaluate(()=>globalThis.publicationButtons);
+  assert.equal(buttons[1],'Single diagram');
+  assert.ok(buttons.some(label=>label.startsWith('Overview and ')));
+  assert.ok(buttons.includes('Multi-scale publication'));
+  if(multiscale){
+   const source=native.pages[0].metadata.publicationIndex;
+   assert.equal(source.version,1);assert.equal(source.source,before.id);
+   const byPage=new Map(native.pages.map(page=>[page.id,page]));
+   for(const scope of ['nodes','edges']){
+    assert.deepEqual(new Set(source[scope].map(({id})=>id)),new Set(before[scope].map(({id})=>id)));
+    for(const {id,page} of source[scope])assert.ok(byPage.get(page)?.[scope].some(item=>item.id===id));
+   }
+   assert.ok(native.pages.length>2);
+  }else assert.equal(native.pages.length,pages);
   assert.deepEqual(native.pages.at(-1),before);
   assert.deepEqual(await save(),before);
   assert.ok(await page.evaluate(()=>document.querySelector('#diagram').diagramEngine.flow===window.publicationFlow));
@@ -50,6 +72,8 @@ if(!release||!evidence||!fixture)throw Error('Use PORTABLE EVIDENCE tests/fixtur
   for(const suffix of suffixes){
    const path=join(folder,'overview'+suffix),bytes=await readFile(path);
    assert.ok(bytes.length>0);hashes[suffix]=createHash('sha256').update(bytes).digest('hex');
+   if(suffix==='.pptx')assert.equal(bytes.subarray(0,2).toString(),'PK');
+   if(suffix==='.html')assert.match(bytes.toString(),/<title>[^<]+/);
   }
   await exportButton.click();
   await page.waitForFunction(()=>document.querySelector('#workspace-alert').textContent.includes('already exists'));
@@ -87,9 +111,11 @@ if(!release||!evidence||!fixture)throw Error('Use PORTABLE EVIDENCE tests/fixtur
   assert.equal(await app.evaluate(()=>globalThis.publicationDefault),1);
   assert.deepEqual(await save(),before);
   const choices=await app.evaluate(()=>globalThis.publicationViewChoices);
-  assert.equal(choices,4);assert.deepEqual(errors,[]);
+  assert.equal(choices,4);assert.deepEqual(errors,[]);assert.ok(await isBackground());
   await writeFile(join(folder,'source.json'),nativeSource);
-  const receipt={folder,pages,sourceAppendixExact:true,projectUnchanged:true,flowRetained:true,powerPointWritten:true,companionHashes:hashes,existingFilesPreserved:true,hiddenLayersRefused:true,singleDiagramDefault:true,viewChoices:choices};
+  const receipt={folder,publication,pages:native.pages.length,buttons,sourceAppendixExact:true,projectUnchanged:true,
+   flowRetained:true,powerPointWritten:true,companionHashes:hashes,existingFilesPreserved:true,
+   hiddenLayersRefused:true,singleDiagramDefault:true,viewChoices:choices,hidden:true};
   await writeFile(join(folder,'receipt.json'),JSON.stringify(receipt,null,2));console.log(JSON.stringify(receipt));
  }finally{try{await app.close();}finally{clearTimeout(watchdog);}}
 })().catch(error=>{console.error(error);process.exitCode=1;});

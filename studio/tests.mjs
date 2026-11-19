@@ -290,6 +290,22 @@ test("Grouped publication requires its reader and preserves a competing HTML art
   }finally{await rm(folder,{recursive:true,force:true});}
 });
 
+test("Multi-scale PowerPoint preflights all companion paths", async () => {
+  const {readFile, readdir, writeFile} = await import("node:fs/promises");
+  const {exportPowerPoint} = await import("./dist/runner.mjs");
+  const folder = await mkdtemp(join(tmpdir(), "diagramengine-multiscale-preflight-"));
+  try {
+    const deck = join(folder, "book.pptx"), html = join(folder, "book.html");
+    await writeFile(html, "another writer");
+    await assert.rejects(exportPowerPoint(project(), deck, undefined, "unknown"), /Choose a single diagram/);
+    await assert.rejects(exportPowerPoint(project(), deck, undefined, "multiscale"), /already exists: book\.html/);
+    assert.deepEqual(await readdir(folder), ["book.html"]);
+    assert.equal(await readFile(html, "utf8"), "another writer");
+  } finally {
+    await rm(folder, {recursive: true, force: true});
+  }
+});
+
 test("Source edits keep admitted native records and reject invalid source", () => {
   const original = project();
   const updated = updateSource(original, "r", "# unchanged bytes\r\n");
