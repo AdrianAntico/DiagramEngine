@@ -495,12 +495,13 @@ export function exportBpmn(d){
  const waypoints=e=>{
   if(e.EdgeParams.routing==='curve')refusal('Curved sequence flow requires a literal or orthogonal route: '+e.id);
   const source=endpoint(e,'source'),target=endpoint(e,'target');
-  if(e.EdgeParams.routing!=='orthogonal')return [source,...e.EdgeParams.waypoints,target];
+  const loop=e.source===e.target;
+  if(e.EdgeParams.routing!=='orthogonal'&&(!loop||e.EdgeParams.waypoints.length))return [source,...e.EdgeParams.waypoints,target];
   const from=nodes.get(e.source),to=nodes.get(e.target);
   const [a,b]=edgePorts(e,from,world.get(key(from.id)),to,world.get(key(to.id)),d.LayoutParams);
   [a.x,a.y]=source;
   [b.x,b.y]=target;
-  const points=edgePath(e,a,b,e.source===e.target,routing)[3]?.points;
+  const points=edgePath(e,a,b,loop,routing)[3]?.points;
   if(!points)refusal('Sequence flow has no representable polyline: '+e.id);
   const route=points.map(({x,y})=>[x,y]);
   if(route.length>66)refusal('Sequence flow has more than 66 DI points: '+e.id);
