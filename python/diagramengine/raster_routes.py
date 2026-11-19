@@ -404,6 +404,8 @@ def _caption_plate(rgb, opening, ending, box, np):
         return None
     edge_top = top - 12 + int(upper[0])
     edge_bottom = bottom + int(lower[-1]) + 1
+    if edge_bottom - edge_top <= 8:
+        return None
     rows = slice(edge_top + 4, edge_bottom - 4)
     for x in (opening, ending):
         sides = rgb[rows, x - 3:x + 4]

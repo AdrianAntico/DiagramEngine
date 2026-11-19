@@ -156,7 +156,7 @@ export async function analyzeDiagramDependencies(document, request) {
     const embedded = Boolean(process.versions.electron);
     try {
       const {stdout} = await runInterpreter("python",
-        ["-I", "-c", dependencyDriver, source, settings, embedded ? process.execPath : "node"],
+        ["-c", dependencyDriver, source, settings, embedded ? process.execPath : "node"],
         {cwd: work, timeout: 30000, windowsHide: true, maxBuffer: 8 * 1024 * 1024,
           ...(embedded && {env: {...process.env, ELECTRON_RUN_AS_NODE: "1"}})});
       return parseData(stdout);

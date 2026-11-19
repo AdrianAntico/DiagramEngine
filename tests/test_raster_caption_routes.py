@@ -60,6 +60,15 @@ class RasterCaptionRoutes(unittest.TestCase):
         self.assertEqual(stroke["caption"]["occluded_x"], [345, 489])
         self.assertEqual(reconstruct(proposal)["edges"][0]["label"], edge["label"])
 
+    def test_short_caption_requires_a_visible_plate_interior(self):
+        import numpy as np
+        from diagramengine.raster_routes import _caption_plate
+
+        image = np.full((100, 120, 3), 240, dtype=np.uint8)
+        image[40, 35:80] = 255
+        image[46, 35:80] = 255
+        self.assertIsNone(_caption_plate(image, 25, 90, (35, 41, 80, 46), np))
+
     def test_abstains_without_matching_stroke_or_independent_caption_evidence(self):
         for options in ({"plate": False}, {"right_color": "#aa452b"}, {"right_y": 74},
                         {"arrow": False}, {"words": []}, {"through_crossing": True}):
