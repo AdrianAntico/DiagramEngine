@@ -101,6 +101,34 @@ def test_report_guides_typed_native_refinement(tmp_path):
 
 @pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
                     reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_slanted_rectangular_polygon_keeps_authored_label_lines(tmp_path):
+    slanted = [[.028, .155], [.905, .003], [.999, .861], [.002, .987]]
+    tapered = [[.4, 0], [.6, 0], [1, 1], [0, 1]]
+    style = de.NodeStyleParams(font_size=10.7, font_family="Arial", shadow=False)
+    document = de.Diagram([
+        de.Node(1, "MISSING\nCONTENT", de.NodeParams(
+            x=0, y=0, width=91, height=47, shape="polygon", vertices=slanted,
+        ), style),
+        de.Node("1", "MISSING\nCONTENT", de.NodeParams(
+            x=140, y=0, width=91, height=47, shape="polygon", vertices=tapered,
+        ), style),
+    ])
+    report = de.RenderPreview(document, tmp_path / "polygons", width=640, height=360,
+                              channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    namespace = {"svg": "http://www.w3.org/2000/svg"}
+    diagram = ElementTree.parse(tmp_path / "polygons/diagram.svg").getroot()
+    labels = {json.loads(group.attrib["data-node-id"]): [
+        line.text for line in group.findall("svg:text/svg:tspan", namespace)
+    ] for group in diagram.findall("svg:g", namespace) if "data-node-id" in group.attrib}
+    assert labels[1] == ["MISSING", "CONTENT"]
+    assert len(labels["1"]) > 2
+    assert not any(issue["id"] == 1 and "clipped-text" in issue["issues"]
+                   for issue in report["findings"])
+    assert de.Open(json.loads(diagram.find("svg:metadata", namespace).text)) == document
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
 def test_solid_text_contrast_findings_clear_after_native_style_edits(tmp_path):
     solid = de.NodeStyleParams(fill="#ffffff", color="#ffffff", shadow=False)
     gradient = de.NodeStyleParams(fill_stops=[[0, "#ffffff", 1], [1, "#eeeeee", 1]],

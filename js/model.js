@@ -321,7 +321,9 @@ export function fitLabels(d,ids=null,{expandContainers=true}={}){
  for(const n of selected){
   const g=n.NodeParams;
   if(g.shape==='group')continue;
-  const s=n.NodeStyleParams,m=labelMeasure(n.label,s.font_size,s.font_family||t.font,s.font_weight,g.width*(g.shape==='diamond'||contouredStencil(g.shape)?.7:1)-24);
+  const s=n.NodeStyleParams,font=s.font_family||t.font,polygonLabel=rectangularPolygonLabel(n,font);
+  const m=polygonLabel?{height:polygonLabel.lines.length*s.font_size*1.4+6}:
+   labelMeasure(n.label,s.font_size,font,s.font_weight,nodeLabelWidth(g));
   const sections=contentSections(n,t);
   g.height=Math.max(g.height,Math.ceil(sections.length?sections.reduce((sum,v)=>sum+v.height,0):(m.height-6+24)*(g.shape==='diamond'?1.45:1)));
   if(['bpmn-start','bpmn-end','bpmn-timer-catch'].includes(n.NodeContentParams.kind))g.width=g.height=Math.max(g.width,g.height);
@@ -1458,6 +1460,47 @@ function wrapMeasured(text,width,measure){
  }
  return lines;
 }
+const nodeLabelWidth=g=>g.width*(g.shape==='diamond'||contouredStencil(g.shape)?.7:1)-24;
+
+// Near-rectangular outlines can use more of their interior. Gate on ordered
+// corner regions and validate each measured text line against the outline.
+function rectangularPolygonLabel(n,font){
+ const g=n.NodeParams,s=n.NodeStyleParams,size=s.font_size;
+ if(g.shape!=='polygon'||g.vertices.length!==4||g.clip_path||s.mask_path||s.label_angle||
+    n.NodeContentParams.kind!=='plain'||!n.label)return null;
+ const corner=g.vertices.map(([x,y])=>y<.5?(x<.5?0:1):(x<.5?3:2));
+ if(g.vertices.some(([x,y])=>Math.min(x,1-x)>.18||Math.min(y,1-y)>.18))return null;
+ const orientation=(corner[1]-corner[0]+4)%4===1?1:-1;
+ if(corner.some((value,i)=>value!==(corner[0]+i*orientation+4)%4))return null;
+
+ const points=g.vertices.map(([x,y])=>[x*g.width,y*g.height]);
+ const sides=points.map((a,i)=>[a,points[(i+1)%4]]);
+ const x=g.width/2,y=g.height/2,inset=Math.max(2,s.border_width/2+1);
+ const crossings=sides.filter(([[,a],[,b]])=>(a<y)!==(b<y))
+  .map(([[ax,ay],[bx,by]])=>ax+(bx-ax)*(y-ay)/(by-ay));
+ const width=2*Math.min(x-Math.min(...crossings),Math.max(...crossings)-x)-2*inset;
+ const context=typeof document==='undefined'?null:document.createElement('canvas').getContext('2d');
+ if(context)context.font=s.font_weight+' '+size+'px '+font;
+ const measure=text=>context?.measureText(text)??{
+  width:estimatedCompartmentWidth(text,size,s.font_weight),fontBoundingBoxAscent:.8*size,fontBoundingBoxDescent:.2*size,
+ };
+ const fits=(line,base)=>{
+  const metrics=measure(line);
+  const left=x-Math.max(metrics.width/2,(metrics.actualBoundingBoxLeft??0)+metrics.width/2);
+  const right=x+Math.max(metrics.width/2,(metrics.actualBoundingBoxRight??metrics.width)-metrics.width/2);
+  const top=base-metrics.fontBoundingBoxAscent,bottom=base+metrics.fontBoundingBoxDescent;
+  return [[left,top],[left,bottom],[right,top],[right,bottom]].every(([px,py])=>
+   sides.every(([[ax,ay],[bx,by]])=>orientation*((bx-ax)*(py-ay)-(by-ay)*(px-ax))>=
+    Math.hypot(bx-ax,by-ay)*inset));
+ };
+ for(const candidate of [width,width*.9,width*.8]){
+  if(candidate<=nodeLabelWidth(g))break;
+  const lines=wrapMeasured(n.label,candidate,text=>measure(text).width);
+  const start=y-(lines.length-1)*size*.7+size*.35;
+  if(lines.every((line,i)=>fits(line,start+i*size*1.4)))return {lines,inset};
+ }
+ return null;
+}
 const timerDurationPattern=new RegExp(schema.params.BpmnParams.duration.pattern);
 export function validBpmnTimerDuration(value){return typeof value==='string'&&value.trim()===value&&timerDurationPattern.test(value);}
 export function bpmnGatewayMarker(n){
@@ -1582,7 +1625,10 @@ export function svg(d,includeMetadata=true){validate(d);const routing=d.edges.so
  const image=g.shape==='image'&&n.ImageParams.src;
  if(image)shape+=`<image href="${escape(n.ImageParams.src)}" width="${g.width}" height="${g.height}" preserveAspectRatio="xMidYMid ${n.ImageParams.fit==='contain'?'meet':'slice'}"><title>${escape(n.ImageParams.alt)}</title></image>`;
  const external=bpmnExternalLabel(n);
- const lines=wrapped(isGroup?n.label.toUpperCase():n.label,external?.width??(g.width*(g.shape==='diamond'||contouredStencil(g.shape)?.7:1)-24),size,font,s.font_weight),start=external?external.y+size:isGroup?10+size*.9:g.height/2-(lines.length-1)*size*0.7+size*0.35,clip=scope+'-clip-'+nodeIndex.get(key(n.id)).i;defs.push(`<clipPath id="${clip}"><rect x="8" y="4" width="${g.width-16}" height="${g.height-8}"/></clipPath>`);
+ const polygonLabel=external?null:rectangularPolygonLabel(n,font);
+ const lines=polygonLabel?.lines??wrapped(isGroup?n.label.toUpperCase():n.label,external?.width??nodeLabelWidth(g),size,font,s.font_weight),start=external?external.y+size:isGroup?10+size*.9:g.height/2-(lines.length-1)*size*0.7+size*0.35,clip=scope+'-clip-'+nodeIndex.get(key(n.id)).i;
+ const clipX=polygonLabel?.inset??8,clipY=polygonLabel?.inset??4;
+ defs.push(`<clipPath id="${clip}"><rect x="${clipX}" y="${clipY}" width="${g.width-2*clipX}" height="${g.height-2*clipY}"/></clipPath>`);
  if(image&&n.label){
   const {width,height}=labelMeasure(n.label,size,font,s.font_weight,g.width-24);
   shape+=`<rect data-image-label-background="" x="${(g.width-width)/2}" y="${(g.height-height)/2}" width="${width}" height="${height}" rx="4" fill="${s.fill||t.node}" clip-path="url(#${clip})"/>`;
