@@ -71,6 +71,10 @@ Use `Template("parallel-review")` for concurrent budget and risk paths with a ty
 
 `TraceBpmn()` follows one declared start through native sequence-flow IDs on a logical millisecond clock. Tasks use supplied times or zero. Timer catch events use their declared literal duration. Parallel forks schedule all outgoing flows and parallel joins wait for one arrival on each incoming flow. Exclusive and inclusive splits require an explicit outcome for each visit, including when you choose a declared default. Conditions, scripts, and external tasks remain inert.
 
+In Studio or a standalone HTML author or reader, open **Trace workflow** from the header of a diagram with a BPMN start event. Choose a start if there are several, then use **Task durations** to record any supplied times. Select **Run trace**. At each branching gateway, choose the outgoing flow or flows for that visit and select **Continue trace**. Declared defaults and condition text are shown with the native flow labels. Use **Restart trace** to try other choices with the same timings.
+
+The timeline shows the logical clock, events and native diagram nodes. Select a node from the timeline to return to the canvas with that node selected. Reopen the dialog to resume the same scenario on the same process. An incomplete parallel join lists the incoming flows still awaited. **Download trace** exports the supplied start, decisions and timings beside the exact result as JSON. Editing process objects invalidates the previous trace. Trace inputs and results are session state kept outside native Save/Open and undo history.
+
 Use the [infrastructure cutover example](../examples/infrastructure-cutover.py) to generate a native process, reader, editable PowerPoint, BPMN exchange file and two trace receipts. Run the example with a new destination directory. The inputs are illustrative and the clock describes that supplied scenario.
 
 ```python

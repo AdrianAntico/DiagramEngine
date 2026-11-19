@@ -118,6 +118,36 @@
 .de-code-dialog{width:min(960px,calc(100% - 24px));height:min(85dvh,680px)}
 .de-app .de-code-dialog textarea{flex:1;min-height:0;max-height:none;resize:none;font:12px/1.6 monospace;white-space:pre;overflow:auto}
 
+.de-scenario-dialog{width:min(820px,calc(100% - 24px));max-height:min(90dvh,720px)}
+.de-scenario-dialog header{border-bottom:1px solid var(--de-line);padding:14px 16px;font-size:16px}
+.de-scenario-content{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px}
+.de-scenario-content p{margin:0}
+.de-scenario-content summary{cursor:pointer;font-weight:650}
+.de-scenario-start,.de-scenario-inputs{display:flex;align-items:end;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.de-scenario-start>label,.de-scenario-inputs>label,.de-scenario-start>div,.de-scenario-metrics>div{display:grid;gap:3px;min-width:0}
+.de-scenario-start>label,.de-scenario-inputs>label:first-child{flex:1 1 11rem}
+.de-scenario-start select,.de-scenario-inputs select{max-width:100%}
+.de-scenario-inputs>label:nth-child(2){flex:0 1 9rem}
+.de-scenario-durations{border:1px solid var(--de-line);border-radius:8px;padding:10px 12px}
+.de-scenario-durations p{margin:8px 0;color:var(--de-muted)}
+.de-scenario-values{margin:8px 0 0;padding:0;list-style:none}
+.de-scenario-values li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;overflow-wrap:anywhere}
+.de-scenario-metrics{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1fr));gap:12px;padding:12px;background:var(--de-bg);border:1px solid var(--de-line);border-radius:8px}
+.de-scenario-metrics strong{font-size:1rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.de-scenario-content small{display:block;color:var(--de-muted)}
+.de-scenario-branch{display:grid;gap:8px;margin:0;min-width:0;border:1px solid var(--de-accent);border-radius:8px;padding:10px 12px}
+.de-scenario-branch legend{max-width:100%;padding:0 5px;font-weight:700;overflow-wrap:anywhere}
+.de-scenario-branch label{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:8px;padding:6px 4px;overflow-wrap:anywhere}
+.de-scenario-branch button{justify-self:start}
+.de-scenario-error{padding:8px;border:1px solid var(--de-line);border-inline-start:3px solid var(--de-accent)}
+.de-scenario-events{width:100%;border-collapse:collapse;text-align:left}
+.de-scenario-events caption{margin:0 0 5px;font-weight:700;text-align:left}
+.de-scenario-events th,.de-scenario-events td{padding:6px 5px;border-bottom:1px solid var(--de-line);vertical-align:top;overflow-wrap:anywhere}
+.de-scenario-events td:first-child{font-variant-numeric:tabular-nums}
+.de-scenario-events td button{padding:4px 6px;max-width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.de-scenario-pagination{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+@container(max-width:650px){.de-header:has(.de-workflow-trigger)>div:last-child{flex-wrap:wrap}}
+
 .de-document-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;padding:.75rem;background:#f4f7fb;color:#203448;font:14px system-ui,sans-serif}
 .de-document-toolbar strong{margin-inline-end:.5rem;overflow-wrap:anywhere}
 .de-document-toolbar label{display:flex;align-items:center;gap:.35rem;min-width:0;max-width:100%}

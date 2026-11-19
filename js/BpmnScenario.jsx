@@ -1,0 +1,205 @@
+import React,{useEffect,useId,useMemo,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
+
+const statusLabels={
+ completed:'Completed',
+ decision_required:'Branch choice needed',
+ deadlock:'Waiting for missing flows',
+ limit_reached:'Event limit reached',
+};
+const eventLabels={
+ start:'Start',end:'End',task_started:'Task started',task_completed:'Task finished',
+ timer_started:'Timer started',timer_fired:'Timer elapsed',parallel_split:'Parallel split',
+ parallel_wait:'Waiting at parallel join',parallel_join:'Parallel join',merge:'Merge',
+ decision:'Branch chosen',decision_required:'Branch choice needed',
+};
+const pageSize=25;
+const nodeName=node=>node.label.trim()||node.id;
+const flowName=edge=>edge.label.trim()||edge.id;
+
+function Scenario({source,current,Dialog,trace,selectNode,canSelectNode,download,close,reset,visible}){
+ const {nodes,edges}=source;
+ const [startChoices,tasks,nodesById,edgesById]=useMemo(()=>[
+  nodes.filter(node=>node.NodeContentParams.kind==='bpmn-start'),
+  nodes.filter(node=>node.NodeContentParams.kind==='bpmn-task'),
+  new Map(nodes.map(node=>[node.id,node])),
+  new Map(edges.map(edge=>[edge.id,edge])),
+ ],[nodes,edges]);
+ const [start,setStart]=useState(startChoices.length===1?startChoices[0].id:'');
+ const [durations,setDurations]=useState(new Map());
+ const [task,setTask]=useState('');
+ const [milliseconds,setMilliseconds]=useState('');
+ const [report,setReport]=useState(null);
+ const [flows,setFlows]=useState([]);
+ const [error,setError]=useState('');
+ const [page,setPage]=useState(0);
+ const branchName=useId();
+ if(!visible)return null;
+ const result=current?report?.result:null;
+ const decision=result?.decision;
+ const gateway=decision&&nodesById.get(decision.gateway);
+ const inclusive=gateway?.NodeContentParams.kind==='bpmn-inclusive-gateway';
+ const lastPage=Math.max(0,Math.ceil((result?.trace.length??0)/pageSize)-1);
+
+ const clearReport=()=>{
+  setReport(null);
+  setError('');
+  setFlows([]);
+ };
+ const setDuration=()=>{
+  if(!/^\d+$/.test(milliseconds)||!Number.isSafeInteger(Number(milliseconds))){
+   setError('Enter a nonnegative whole-millisecond duration within the exact clock range.');
+   return;
+  }
+  setDurations(new Map(durations).set(task,Number(milliseconds)));
+  setTask('');
+  setMilliseconds('');
+  clearReport();
+ };
+ const removeDuration=id=>{
+  const next=new Map(durations);
+  next.delete(id);
+  setDurations(next);
+  if(task===id)setMilliseconds('');
+  clearReport();
+ };
+ const run=(decisions=[])=>{
+  try{
+   const scenario={start,decisions,task_times:[...durations].map(([task,milliseconds])=>({task,milliseconds}))};
+   const next=trace(scenario);
+   setReport({scenario,result:next});
+   setPage(0);
+   setFlows([]);
+   setError('');
+  }catch(problem){setError(problem.message);}
+ };
+ const continueTrace=()=>run([...report.scenario.decisions,{
+  gateway:decision.gateway,occurrence:decision.occurrence,flows,
+ }]);
+ const chooseFlow=id=>{
+  const defaultFlow=gateway.metadata.bpmn?.defaultFlow;
+  if(!inclusive)return setFlows([id]);
+  if(flows.includes(id))return setFlows(flows.filter(flow=>flow!==id));
+  setFlows(id===defaultFlow?[id]:[...flows.filter(flow=>flow!==defaultFlow),id]);
+ };
+ const pickNode=id=>{
+  selectNode(id);
+  close();
+ };
+
+ return <Dialog label="Trace workflow" cancel={close} className="de-scenario-dialog" initialFocus="[data-trace-first]">
+  <header><strong>Trace workflow</strong><button type="button" data-trace-first onClick={close}>Close</button></header>
+  <div className="de-scenario-content">
+   {!current?<p role="status">The process changed. Start a new scenario for the current process.</p>:<>
+    <div className="de-scenario-start">
+     {startChoices.length>1?<label>Start event
+      <select value={start} onChange={event=>{setStart(event.target.value);clearReport();}}>
+       <option value="">Choose a start event</option>
+       {startChoices.map(node=><option key={node.id} value={node.id}>{nodeName(node)} ({node.id})</option>)}
+      </select>
+     </label>:<div><small>Start event</small><strong>{nodeName(startChoices[0])}</strong></div>}
+     <button type="button" className="de-primary" disabled={!start} onClick={()=>run()}>
+      {result?'Restart trace':'Run trace'}
+     </button>
+    </div>
+    {tasks.length>0&&<details className="de-scenario-durations">
+     <summary>Task durations{durations.size>0?' ('+durations.size+')':''}</summary>
+     <p>Tasks use zero milliseconds unless you supply a duration.</p>
+     <div className="de-scenario-inputs">
+      <label>Task <select value={task} onChange={event=>{
+       const next=event.target.value;
+       setTask(next);setMilliseconds(String(durations.get(next)??''));
+      }}>
+       <option value="">Choose a task</option>
+       {tasks.map(node=><option key={node.id} value={node.id}>{nodeName(node)} ({node.id})</option>)}
+      </select></label>
+      <label>Duration (ms) <input value={milliseconds} onChange={event=>setMilliseconds(event.target.value)} inputMode="numeric" disabled={!task}/></label>
+      <button type="button" onClick={setDuration} disabled={!task}>Set duration</button>
+     </div>
+     {durations.size>0&&<ul className="de-scenario-values">
+      {[...durations].map(([id,value])=><li key={id}>
+       <span>{nodeName(nodesById.get(id))} <strong>{value} ms</strong></span>
+       <button type="button" aria-label={'Remove duration for '+nodeName(nodesById.get(id))} onClick={()=>removeDuration(id)}>Remove</button>
+      </li>)}
+     </ul>}
+    </details>}
+    {error&&<p className="de-scenario-error" role="alert">{error}</p>}
+    {result&&<>
+     <div className="de-scenario-metrics" role="status">
+      <div><small>Outcome</small><strong>{statusLabels[result.status]}</strong></div>
+      <div><small>Elapsed</small><strong>{result.elapsed_ms} ms</strong></div>
+      <div><small>Events</small><strong>{result.trace.length}</strong></div>
+     </div>
+     {decision&&<fieldset className="de-scenario-branch">
+      <legend>{nodeName(gateway)} · visit {decision.occurrence}</legend>
+      <p>{inclusive?'Choose one or more outgoing flows.':'Choose one outgoing flow.'}</p>
+      {decision.available_flows.map(id=>{
+       const edge=edgesById.get(id);
+       return <label key={id}>
+        <input type={inclusive?'checkbox':'radio'} name={branchName} checked={flows.includes(id)} onChange={()=>chooseFlow(id)}/>
+        <span><strong>{flowName(edge)}</strong> → {nodeName(nodesById.get(edge.target))}
+         {id===gateway.metadata.bpmn?.defaultFlow&&<small>Declared default</small>}
+         {edge.metadata.bpmn?.condition&&<small>Condition text · {edge.metadata.bpmn.condition}</small>}
+        </span>
+       </label>;
+      })}
+      <button type="button" className="de-primary" disabled={!flows.length} onClick={continueTrace}>Continue trace</button>
+     </fieldset>}
+     {result.waiting.length>0&&<details open={result.status==='deadlock'}>
+      <summary>Waiting joins ({result.waiting.length})</summary>
+      <ul>{result.waiting.map(item=><li key={item.node}>
+       {nodeName(nodesById.get(item.node))} · {item.flows.map(({flow,tokens})=>
+        flowName(edgesById.get(flow))+': '+(tokens?tokens+' waiting':'awaited')).join(', ')}
+      </li>)}</ul>
+     </details>}
+     {result.pending.length>0&&<p>{result.pending.length} pending {result.pending.length===1?'event':'events'}</p>}
+     <table className="de-scenario-events">
+      <caption>Event timeline</caption>
+      <thead><tr><th scope="col">Time (ms)</th><th scope="col">Event</th><th scope="col">Diagram node</th></tr></thead>
+      <tbody>{result.trace.slice(page*pageSize,(page+1)*pageSize).map(event=><tr key={event.sequence}>
+       <td>{event.time_ms}</td><td>{eventLabels[event.phase]}
+        {event.next_flows.length>0&&<small>Via {event.next_flows.map(id=>flowName(edgesById.get(id))).join(', ')}</small>}
+       </td>
+       <td><button type="button" disabled={!canSelectNode(event.node)}
+        aria-label={'Select '+nodeName(nodesById.get(event.node))+' on diagram'}
+        onClick={()=>pickNode(event.node)}>{nodeName(nodesById.get(event.node))}</button></td>
+      </tr>)}</tbody>
+     </table>
+     {lastPage>0&&<nav className="de-scenario-pagination" aria-label="Timeline pages">
+      <button type="button" disabled={page===0} onClick={()=>setPage(page-1)}>Previous</button>
+      <span role="status">Events {page*pageSize+1}–{Math.min((page+1)*pageSize,result.trace.length)} of {result.trace.length}</span>
+      <button type="button" disabled={page===lastPage} onClick={()=>setPage(page+1)}>Next</button>
+     </nav>}
+    </>}
+   </>}
+  </div>
+  {(!current||result)&&<footer>
+   {current?<button type="button" onClick={()=>download(report)}>Download trace</button>:
+    <button type="button" className="de-primary" onClick={reset}>Start new scenario</button>}
+  </footer>}
+ </Dialog>;
+}
+
+export function BpmnScenario({diagram,openVersion,...props}){
+ const [session,setSession]=useState(null);
+ const [visible,setVisible]=useState(false);
+ const trigger=useRef(null);
+ const available=useMemo(()=>diagram.nodes.some(node=>node.NodeContentParams.kind==='bpmn-start'),[diagram.nodes]);
+ useEffect(()=>{if(!available)setVisible(false);},[available]);
+ const target=trigger.current?.closest('.de-app');
+ const current=session?.nodes===diagram.nodes&&session.edges===diagram.edges&&session.openVersion===openVersion;
+ const reset=()=>setSession({nodes:diagram.nodes,edges:diagram.edges,openVersion,version:(session?.version??0)+1});
+ const close=()=>{
+  setVisible(false);
+  requestAnimationFrame(()=>trigger.current?.focus());
+ };
+ if(!available)return null;
+ return <>
+  <button type="button" ref={trigger} className="de-workflow-trigger" data-studio-command="Diagram"
+   aria-haspopup="dialog" onClick={()=>{if(!current)reset();setVisible(true);}}>Trace workflow</button>
+  {session&&target&&createPortal(
+   <Scenario key={session.version} {...props} source={session} current={current} reset={reset} close={close} visible={visible}/>,
+   target,
+  )}
+ </>;
+}

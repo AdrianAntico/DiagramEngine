@@ -22,6 +22,8 @@ Detached native revisions can be compared or reconciled in R and Python. The cal
 
 `AnalyzeDependencies` reads the directed edges explicitly selected by the caller and reports exact relationship witnesses and a prerequisite-first plan. [Declared dependency analysis](DEPENDENCIES.md)
 
+`TraceBpmn` reads a declared BPMN process using caller-supplied branch choices and task durations. **Trace workflow** in the browser author and reader uses this operation without changing the native document, and its explicit timeline selection uses the existing selection API. [Scenario controls and replay](BPMN.md#trace-a-supplied-scenario)
+
 ## Design integration
 
 ThemeParams exposes explicit background/foreground/accent/muted/grid_color/font_family tokens node_background/selection_color plus paper/ink presets. A report host can map its existing theme into these values without registering a competing theme catalog. Per-node/edge styles override inherited tokens. No dependency on PlotEngine/TableEngine/TextEngine/ReportIntelligence runtime is required.
