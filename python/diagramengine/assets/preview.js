@@ -47,6 +47,43 @@ async (minimum) => {
  };
  const plainPaint = style => style.opacity === '1' && style.fillOpacity === '1' &&
   style.filter === 'none' && style.maskImage === 'none' && style.mixBlendMode === 'normal';
+ const roundedCorners = (rect, box) => {
+  const rx = Math.min(box.width / 2, rect.rx.baseVal.value);
+  const ry = Math.min(box.height / 2, rect.hasAttribute('ry') ? rect.ry.baseVal.value : rect.rx.baseVal.value);
+  return {rx, ry};
+ };
+ const paintOrder = new Map([...svg.children].map((element, index) => [element, index]));
+ // A native opaque card can bury a label while its glyph box and contrast
+ // still pass. Only the solid center strips of later rectangles qualify.
+ const opaqueCards = [];
+ for (const [owner, order] of paintOrder) {
+  if (!owner.hasAttribute('data-node-id')) continue;
+  const rect = owner.firstElementChild;
+  if (rect?.localName !== 'rect') continue;
+  const groupStyle = getComputedStyle(owner), style = getComputedStyle(rect);
+  if (!plainPaint(groupStyle) || !plainPaint(style) || groupStyle.clipPath !== 'none' ||
+      style.clipPath !== 'none' || style.visibility !== 'visible' || luminance(style.fill) === null) continue;
+  const matrix = rect.getScreenCTM();
+  if (matrix.a <= 0 || matrix.d <= 0 || matrix.b !== 0 || matrix.c !== 0) continue;
+  const box = rect.getBBox(), corners = roundedCorners(rect, box);
+  opaqueCards.push({owner, order, ...bounds(box, matrix), rx: corners.rx * matrix.a, ry: corners.ry * matrix.d});
+ }
+ let coverageChecks = 0, occlusionComplete = true, covered = 0;
+ const coveringCard = (owner, box) => {
+  const order = paintOrder.get(owner);
+  if (order === undefined || box.right <= box.left || box.bottom <= box.top) return null;
+  for (let index = opaqueCards.length - 1; index >= 0; index--) {
+   const card = opaqueCards[index];
+   if (card.order <= order) return null;
+   if (++coverageChecks > 100000) {occlusionComplete = false; return null;}
+   if (box.left < card.left || box.right > card.right || box.top < card.top || box.bottom > card.bottom) continue;
+   if ((box.left >= card.left + card.rx && box.right <= card.right - card.rx) ||
+       (box.top >= card.top + card.ry && box.bottom <= card.bottom - card.ry)) {
+    return {kind:'node', id:JSON.parse(card.owner.getAttribute('data-node-id'))};
+   }
+  }
+  return null;
+ };
  const solidContrast = (owner, text, style, textBox, matrix) => {
   // One backing and one direct label. Unlabelled port circles can remain
   // outside the glyph bounds. Other layers may change the backing.
@@ -64,8 +101,8 @@ async (minimum) => {
   if (glyphs.left < box.x + stroke || glyphs.top < box.y + stroke ||
       glyphs.right > box.x + box.width - stroke || glyphs.bottom > box.y + box.height - stroke) return null;
   // The center strips exclude the rounded corners and the inset stroke.
-  const rx = Math.max(stroke, Math.min(box.width / 2, rect.rx.baseVal.value));
-  const ry = Math.max(stroke, Math.min(box.height / 2, rect.hasAttribute('ry') ? rect.ry.baseVal.value : rect.rx.baseVal.value));
+  const corners = roundedCorners(rect, box);
+  const rx = Math.max(stroke, corners.rx), ry = Math.max(stroke, corners.ry);
   if (!(glyphs.left >= box.x + rx && glyphs.right <= box.x + box.width - rx) &&
       !(glyphs.top >= box.y + ry && glyphs.bottom <= box.y + box.height - ry)) return null;
   if (text.nextElementSibling && !owner.hasAttribute('data-node-id')) return null;
@@ -111,6 +148,8 @@ async (minimum) => {
   if (clippedHere) {clipped++; issues.push('clipped-text');}
   if (sizePx < minimum) {small++; issues.push('small-text');}
   if (clipUnknown) unassessedClips++;
+  const occluder = clippedHere || clipUnknown ? null : coveringCard(owner, textBounds);
+  if (occluder) {covered++; issues.push('covered-text');}
   const contrast = solidContrast(owner, text, style, textBox, matrix);
   if (contrast !== null) {
    contrastAssessed++;
@@ -125,6 +164,7 @@ async (minimum) => {
    (owner.querySelector(':scope > text') === text ? 'label' : 'port-label');
   findings.push({kind, id, role, text: label.slice(0, 180), sizePx: round(sizePx), issues,
    ...(contrast === null ? {} : {contrastRatio: round(contrast)}),
+   ...(occluder ? {occluder} : {}),
    bounds: Object.fromEntries(Object.entries(textBounds).map(([key, value]) => [key, round(value)]))});
  }
  const artwork = [...svg.children].filter(child =>
@@ -140,7 +180,8 @@ async (minimum) => {
   viewBox: {x: view.x, y: view.y, width: view.width, height: view.height},
   occupiedFrameRatio: artwork.length ? round(Math.max(0, Math.min(1,
    (extrema.right - extrema.left) * (extrema.bottom - extrema.top) / (innerWidth * innerHeight)))) : 0,
-  text: {labels, clipped, small, smallestPx: labels ? round(smallest) : null, unassessedClips,
+  text: {labels, clipped, small, covered, occlusionSearchComplete: occlusionComplete,
+   smallestPx: labels ? round(smallest) : null, unassessedClips,
    minimumContrast, contrastAssessed, contrastUnassessed: labels - contrastAssessed, lowContrast},
   findings, findingsOmitted: issueCount - findings.length};
 }

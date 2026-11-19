@@ -214,3 +214,28 @@ def test_mcp_compares_real_renders_and_keeps_each_native_candidate(tmp_path):
             assert math.copysign(1, snapshot["nodes"][0]["metadata"]["zero"]) == -1
 
     asyncio.run(verify())
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_preview_identifies_a_typed_label_covered_by_a_later_opaque_card(tmp_path):
+    opaque = de.NodeStyleParams(fill="#d1ebf0", shadow=False)
+    original = de.Diagram(
+        [de.Node(1, "Covered contract", de.NodeParams(x=125, y=110, width=200, height=70)),
+         de.Node("1", "Front card", de.NodeParams(x=80, y=70, width=295, height=150, z_index=10), opaque)],
+        id="label-coverage",
+    )
+    moved = de.Update(original, "1", NodeParams=de.NodeParams(x=390, y=70, width=295, height=150, z_index=10))
+    translucent = de.Update(original, "1", NodeStyleParams=de.NodeStyleParams(
+        fill="#d1ebf0", shadow=False, opacity=.4))
+    comparison = de.ComparePreviews(
+        {"Covered": original, "Moved": moved, "Translucent": translucent}, tmp_path / "coverage",
+        width=760, height=440, minimum_label_size=6, channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    cover, move, fade = comparison["candidates"]
+    assert [en["text"]["covered"] for en in (cover, move, fade)] == [1, 0, 0]
+    assert all(en["text"]["occlusionSearchComplete"] for en in (cover, move, fade))
+    manifest = json.loads((tmp_path / "coverage" / cover["artifacts"]["report"]["path"]).read_bytes())
+    finding, = manifest["findings"]
+    assert finding["id"] == 1 and finding["occluder"] == {"kind": "node", "id": "1"}
+    assert finding["issues"] == ["covered-text"]
+    assert de.Inspect(original, "1")["NodeParams"]["x"] == 80
