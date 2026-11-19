@@ -20,6 +20,14 @@ This is an editing-interface preference. It does not change diagram colors, sour
 
 The visual editor, save/reopen, and source generation work without R, Python, or Shiny installed. Running handwritten source needs the corresponding installed DiagramEngine package. **Build diagram** explicitly executes trusted source with your operating-system permissions. Studio can generate source from the current diagram and replay compatible visual overrides after a rebuild. Conflicts leave your prior diagram intact.
 
+### Review a source build
+
+In **Code** or **Split**, choose **Review build** to compare the current canvas with the proposed diagram before applying it. The list identifies changed objects by their native IDs. A numeric ID such as `1` and the string `"1"` appear separately. Choose **Locate** to frame a changed object in both previews.
+
+If a build finds competing edits, Studio shows the previous source, current canvas, and newly built values. Keep the canvas value where supported, or accept the new source for the conflicting edit. Compatible edits carry through. Connector endpoint and direction changes, group-relative geometry, record removal, and record order use the source resolution when the competing canvas change cannot be replayed safely.
+
+Choose **Apply build as one edit** to accept the proposal. Undo and Redo use the project history. Cancel leaves the canvas intact. Start a fresh review if the project changes before Apply. The side-by-side preview supports up to 350 nodes and 700 connections per diagram.
+
 PowerPoint editable objects and fidelity are documented in the [PowerPoint guide](../docs/POWERPOINT.md). For native diagram documents with multiple pages, use the [DiagramEngine library APIs](../docs/API.md) and the document editor. Studio's project shell opens one diagram at a time.
 
 ## Publish a multi-page diagram

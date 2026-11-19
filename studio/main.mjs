@@ -5,17 +5,17 @@ import {createHash, randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {watch} from "node:fs";
 import {readFile, writeFile, mkdir, rename, unlink} from "node:fs/promises";
-import {applyRevision, projectHistory, projectSnapshot, project, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile} from "./project.mjs";
+import {applyRevision, projectHistory, projectSnapshot, project, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile, reviewBuild, chooseBuildConflict} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {readReference} from "./references.mjs";
-import {buildProject, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, operatorProposal, operatorCheckIntent, operatorSelectStrategy} from "./runner.mjs";
+import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, operatorProposal, operatorCheckIntent, operatorSelectStrategy} from "./runner.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
 import {schema,validate} from "../js/model.js";
 
 const directory = dirname(fileURLToPath(import.meta.url));
 let window, file, current, subscription, timer, ready = false, changed = false, closing = false;
 let serial = Promise.resolve();
-let pendingReconstruction = false, pendingOperator = false, stagedReconstruction, stagedFrame;
+let pendingReconstruction = false, pendingOperator = false, stagedReconstruction, stagedFrame, stagedBuild;
 function enqueue(action) {
   const next = serial.then(action);
   serial = next.catch(() => {});
@@ -320,6 +320,22 @@ function request(name, callback, ordered = true) {
   });
 }
 
+function buildReviewResponse(draft) {
+  const {id, start, base, result} = draft;
+  const currentDiagram = effective(start), nextDiagram = result.diagram ?? base;
+  const canPreview = [currentDiagram, nextDiagram].every(diagram =>
+    diagram.nodes.length <= 350 && diagram.edges.length <= 700);
+  return {review: stringifyData({id, conflict: result.conflict, ready: !!result.proposal,
+    changes: result.changes?.slice(0, 200) ?? null, changeCount: result.changes?.length ?? null,
+    current: canPreview ? currentDiagram : null, next: canPreview ? nextDiagram : null})};
+}
+
+async function verifyBuildRevision(start, expected, path) {
+  if (current.value !== start || current.token !== expected || file !== path ||
+      (file && (await load(file)).token !== expected))
+    throw Error("Project changed during the build. Start a new review before applying the result.");
+}
+
 app.whenReady().then(async () => {
   await mkdir(app.getPath("userData"), {recursive: true});
   current = {value: project(), token: null};
@@ -612,8 +628,10 @@ app.whenReady().then(async () => {
     if (typeof raw !== "string" || raw.length > 64 * 1024 * 1024) throw Error("Invalid visual document");
     return retainRevision(updateVisual(current.value, parseData(raw)), "diagram");
   });
-  request("build", async () => {
-    const start = current.value;
+  request("build", async (preview = false) => {
+    if (typeof preview !== "boolean") throw Error("Invalid build request.");
+    stagedBuild = null;
+    const start = current.value, expected = current.token, path = file;
     requireBuildSource(start);
     const cwd = file ? dirname(file) : app.getPath("documents");
     const digest = createHash("sha256").update(cwd + "\n" + start.language + "\n" + start.source).digest("hex");
@@ -625,18 +643,34 @@ app.whenReady().then(async () => {
       if (result.response !== 1) return;
       trusted.add(digest);
     }
-    const value = await buildProject(start, cwd, undefined, async () => {
-      const answer = await dialog.showMessageBox(window, {
-        type: "question", buttons: ["Cancel build", "Keep current view", "Use source view"],
-        defaultId: 1, cancelId: 0, message: "Which canvas view should Studio keep?",
-        detail: "The source and the visual editor both set pan or zoom. This choice applies only to the view. Compatible diagram edits will still be replayed.",
-      });
-      return [null, "visual", "source"][answer.response];
-    });
-    if (!value) return;
-    if (file && (await load(file)).token !== current.token) throw Error("Project changed during the build. Save As to keep local changes.");
-    await retainRevision(value, "build");
+    const base = await buildSource(start, cwd);
+    await verifyBuildRevision(start, expected, path);
+    const result = reviewBuild(start, base, [], null, preview);
+    if (preview || result.conflict) {
+      stagedBuild = {id: randomUUID(), start, expected, path, base, result, decisions: [], viewport: null};
+      return buildReviewResponse(stagedBuild);
+    }
+    await retainRevision(result.proposal, "build");
     return response();
+  });
+  request("buildReview", async (id, choice) => {
+    const draft = stagedBuild;
+    if (!draft || draft.id !== id) throw Error("This build review has expired. Start a new review.");
+    if (choice === "cancel") {
+      stagedBuild = null;
+      return null;
+    }
+    await verifyBuildRevision(draft.start, draft.expected, draft.path);
+    if (choice === "apply") {
+      if (!draft.result.proposal) throw Error("Resolve the source conflict before applying.");
+      await retainRevision(draft.result.proposal, "build");
+      stagedBuild = null;
+      return response();
+    }
+    const options = chooseBuildConflict(draft.result.conflict, choice, draft.decisions, draft.viewport);
+    const result = reviewBuild(draft.start, draft.base, options.decisions, options.viewport);
+    stagedBuild = {...draft, ...options, result, id: randomUUID()};
+    return buildReviewResponse(stagedBuild);
   });
   request("removeOverride", async index => {
     if (!Number.isInteger(index) || index < 0 || index >= current.value.operations.length) throw Error("Unknown override");

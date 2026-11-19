@@ -4,7 +4,7 @@ import {writeFile, rename, mkdir, open, unlink} from "node:fs/promises";
 import {basename, dirname, join, resolve} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
 import {parseData, stringifyData, validate, code, record} from "../js/model.js";
-import {applyOperations, change, makeOperations, replayOperations, ensure, equal, object, own} from "../js/revisions.js";
+import {applyOperations, change, compareRevisions, makeOperations, replayOperations, ensure, equal, object, own} from "../js/revisions.js";
 import {makeTemplate} from "../js/templates.js";
 import {exportInterchange} from "../js/interchange.js";
 
@@ -122,8 +122,14 @@ export class ViewportConflict extends Error {
   }
 }
 
-export function rebuilt(value, base, viewport = null) {
-  const visual = value.operations.filter(op => op.kind !== "document" || op.path[0] !== "ViewportParams");
+export function rebuilt(value, base, viewport = null, decisions = []) {
+  const visual = value.operations.filter(op => !viewportOperation(op)).flatMap(operation => {
+    const decision = decisions.find(({operation: conflict}) => equal(conflict, operation) ||
+      (conflict.paths && conflict.kind === operation.kind && conflict.id === operation.id &&
+        conflict.paths.some(path => equal(path, operation.path))));
+    if (!decision) return [operation];
+    return decision.choice === "source" ? [] : [{...operation, before: decision.incoming}];
+  });
   if (visual.length && base?.id !== value.base.id)
     throw Error("Replay requires the same diagram ID. Review a different diagram in a separate workspace.");
   const prior = validate(value.base), reviewed = effective(value);
@@ -136,6 +142,45 @@ export function rebuilt(value, base, viewport = null) {
     throw new ViewportConflict();
   }
   return check({...value, base, operations: makeOperations(base, document)});
+}
+
+function canKeepCanvas(operation, present) {
+  if (!present || !operation.path?.length || operation.paths) return false;
+  if (operation.kind === "edges" && (["source", "target"].includes(operation.path[0]) ||
+      (operation.path[0] === "EdgeParams" && ["source_port", "target_port", "direction"].includes(operation.path[1]))))
+    return false;
+  if (operation.kind === "nodes" && operation.path[0] === "NodeParams" &&
+      ["parent", "x", "y"].includes(operation.path[1])) return false;
+  return true;
+}
+
+export function reviewBuild(value, base, decisions = [], viewport = null, detailed = true) {
+  let proposal;
+  try {
+    proposal = rebuilt(value, base, viewport, decisions);
+  } catch (error) {
+    if (error instanceof ViewportConflict) return {proposal: null, conflict: {
+      message: error.message, type: "viewport", keepCanvas: true,
+      operation: {kind: "document", path: ["ViewportParams"], before: value.base.ViewportParams,
+        after: effective(value).ViewportParams},
+      present: true, incoming: base.ViewportParams,
+    }};
+    if (!error.operation) throw error;
+    return {proposal: null, conflict: {message: error.message, type: "edit",
+      operation: error.operation, incoming: error.current, present: error.present,
+      keepCanvas: canKeepCanvas(error.operation, error.present)}};
+  }
+  if (!detailed) return {proposal, conflict: null};
+  const diagram = effective(proposal);
+  const previous = effective(value);
+  const changes = previous.id === diagram.id ? compareRevisions(previous, diagram) : null;
+  return {proposal, diagram, changes, conflict: null};
+}
+
+export function chooseBuildConflict(conflict, choice, decisions, viewport) {
+  ensure(conflict && (choice === "source" || (choice === "visual" && conflict.keepCanvas)), "This choice is unavailable");
+  return conflict.type === "viewport" ? {decisions, viewport: choice} :
+    {decisions: [...decisions, {operation: conflict.operation, incoming: conflict.incoming, choice}], viewport};
 }
 
 export const token = text => createHash("sha256").update(text).digest("hex");

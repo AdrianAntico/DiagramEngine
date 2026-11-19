@@ -54,7 +54,7 @@
 </div>
 <main id="workspace" tabindex="-1" aria-label="Diagram workspace" data-mode="visual">
   <section id="code-pane" aria-label="Source editor">
-    <div class="pane-header"><label>Language <select id="language"><option value="python">Python</option><option value="r">R</option></select></label><button id="import-source">Open source file</button><button id="generate">Generate from diagram</button></div>
+    <div class="pane-header"><label>Language <select id="language"><option value="python">Python</option><option value="r">R</option></select></label><button id="import-source">Open source file</button><button id="generate">Generate from diagram</button><button id="review-build" data-studio-command="Source">Review build</button></div>
     <details id="operator-panel">
       <summary>Assistant edits</summary>
       <details id="operator-local">
@@ -189,6 +189,37 @@
     <dt>Resize Split and Compare panes</dt><dd>Focus the divider, then use <kbd>←</kbd> <kbd>→</kbd></dd>
   </dl>
   <form class="dialog-actions" method="dialog"><button autofocus>Close</button></form>
+</dialog>
+<dialog id="source-review" aria-labelledby="source-review-title">
+  <header><h2 id="source-review-title" tabindex="-1">Review source build</h2></header>
+  <div class="source-review-body">
+    <p id="source-review-note" role="status"></p>
+    <section id="source-review-conflict" aria-label="Competing changes" hidden>
+      <h3 id="source-review-field"></h3>
+      <div class="source-review-values">
+        <div><h4>Previous source</h4><pre id="source-review-before"></pre></div>
+        <div><h4>Current canvas</h4><pre id="source-review-visual-value"></pre></div>
+        <div><h4>New source</h4><pre id="source-review-incoming"></pre></div>
+      </div>
+      <div class="source-review-choices">
+        <button type="button" data-build-choice="source">Use new source for this change</button>
+        <button type="button" data-build-choice="visual">Keep this canvas change</button>
+      </div>
+    </section>
+    <div id="source-review-views">
+      <section aria-label="Current canvas preview"><h3>Current canvas</h3><div id="source-review-current"></div></section>
+      <section aria-label="Incoming diagram preview"><h3 id="source-review-next-heading"></h3><div id="source-review-next"></div></section>
+    </div>
+    <details id="source-review-list" open>
+      <summary id="source-review-count"></summary>
+      <ol id="source-review-changes"></ol>
+    </details>
+  </div>
+  <footer class="source-review-choices">
+    <button type="button" data-build-choice="cancel">Cancel review</button>
+    <button type="button" class="accent" data-build-choice="apply">Apply build as one edit</button>
+  </footer>
+  <div id="source-review-error" role="alert"></div>
 </dialog>
 <footer><div class="workspace-feedback"><span id="status" role="status">Ready</span><span id="workspace-alert" role="alert"></span></div><span id="revision"></span></footer>
 </body>
