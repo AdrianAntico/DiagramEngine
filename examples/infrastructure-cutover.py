@@ -25,7 +25,7 @@ def infrastructure_cutover():
 
     def item(identity, label, kind, x, y, parent):
         shape,width,height = {
-            "bpmn-start":("ellipse",56,56),"bpmn-end":("ellipse",56,56),
+            "bpmn-start":("ellipse",64,64),"bpmn-end":("ellipse",64,64),
             "bpmn-timer-catch":("ellipse",66,66),
             "bpmn-gateway":("diamond",110,86),
             "bpmn-parallel-gateway":("diamond",76,76),
@@ -40,25 +40,26 @@ def infrastructure_cutover():
         return Node(identity,label,NodeParams(x=x,y=y,width=width,height=height,shape=shape,parent=parent),style,
                     NodeContentParams=NodeContentParams(kind=kind),ports=PORTS,BpmnParams=props)
 
-    def link(id, source, target, label="", sides=("right","left"), condition=None, dash="solid"):
-        return Edge(id,source,target,label, EdgeParams(routing="orthogonal",source_port=sides[0],target_port=sides[1]),
+    def link(id, source, target, label="", sides=("right","left"), condition=None, dash="solid", routing="orthogonal"):
+        return Edge(id,source,target,label, EdgeParams(routing=routing,source_port=sides[0],target_port=sides[1]),
                     EdgeStyleParams(color="#345F86",width=2,font_size=16,dash=dash),
                     BpmnParams=BpmnParams(condition=condition) if condition is not None else None)
 
     nodes = [lane("control","Change control",16,260), lane("verification","Independent checks",286,200),
-        item("start","Opened","bpmn-start",28,110,"control"),
+        item("start","Open","bpmn-start",28,105,"control"),
         item("preflight","Verify inventory","bpmn-task",126,105,"control"),
-        item("split","","bpmn-parallel-gateway",354,100,"control"),
+        item("split","","bpmn-parallel-gateway",354,99,"control"),
         item("observe","Observe telemetry","bpmn-task",537,105,"control"),
-        item("join","","bpmn-parallel-gateway",785,100,"control"),
-        item("decision","Proceed?","bpmn-gateway",917,95,"control"),
+        item("join","","bpmn-parallel-gateway",785,99,"control"),
+        item("decision","Go?","bpmn-gateway",917,94,"control"),
         item("apply","Apply cutover","bpmn-task",1090,59,"control"),
         item("hold","Retain current state","bpmn-task",1090,166,"control"),
-        item("end","Closed","bpmn-end",1374,110,"control"),
+        item("end","Close","bpmn-end",1374,105,"control"),
         item("window","","bpmn-timer-catch",361,92,"verification"),
         item("audit","Review approval","bpmn-task",537,94,"verification")]
     edges = [
-        link("start-preflight","start","preflight"), link("preflight-split","preflight","split"),
+        link("start-preflight","start","preflight",routing="straight"),
+        link("preflight-split","preflight","split",routing="straight"),
         link("split-observe","split","observe"),link("split-window","split","window",sides=("bottom","top")),
         link("observe-join","observe","join"),link("window-audit","window","audit"),
         link("audit-join","audit","join",sides=("right","bottom")),
