@@ -42,6 +42,21 @@ def technical_proposal():
 
 
 class ReconstructionTests(unittest.TestCase):
+    def test_caption_review_preserves_confirmed_layout(self):
+        supplied = reference_proposal()
+        expected = reconstruct(supplied, "redesign")
+        supplied["connections"][0]["caption_uncertainty"] = "Please verify the visible caption."
+        result = reconstruct(supplied, "redesign")
+        self.assertEqual(result["nodes"], expected["nodes"])
+        self.assertEqual(result["edges"][0]["EdgeParams"], expected["edges"][0]["EdgeParams"])
+        self.assertEqual(result["edges"][0]["metadata"], {
+            "reconstructionUncertainty": "Please verify the visible caption.",
+            "reconstructionReviewScope": "caption",
+        })
+        del supplied["connections"][0]["label"]
+        with self.assertRaisesRegex(ValueError, "requires a supplied caption"):
+            reconstruct(supplied)
+
     def test_faithful_preserves_authored_values_and_roundtrips(self):
         original = reference_proposal()
         proposal = deepcopy(original)

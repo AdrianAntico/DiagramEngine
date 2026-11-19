@@ -73,5 +73,5 @@ class RasterEllipses(TestCase):
         oval = Image.new("RGB", (180, 95), "#ffffff")
         ImageDraw.Draw(oval).ellipse((10, 10, 169, 84), outline="#152c40", width=3)
         raster.paste(oval.rotate(23, expand=True, fillcolor="#ffffff"), (10, 130))
-        with self.assertRaisesRegex(ValueError, "No supported rectangular or elliptical outlines"):
+        with self.assertRaisesRegex(ValueError, "No supported closed outlines"):
             self.read(raster)

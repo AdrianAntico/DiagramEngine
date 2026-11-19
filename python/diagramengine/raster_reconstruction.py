@@ -10,7 +10,7 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .raster_routes import _components, caption_routes, ellipse_distances, orthogonal_routes, outside_shapes
+from .raster_routes import _components, caption_routes, outline_distances, orthogonal_routes, outside_shapes
 
 
 _FRAME_SCHEMA = "diagramengine_rectification_candidate_v1"
@@ -163,42 +163,90 @@ def _overlap(first, second):
     return max(a, x) <= min(c, right) and max(b, y) <= min(d, bottom)
 
 
-def _ellipse_profile(region, np):
+def _radial_profile(region, shape, np):
     # Test both envelopes. Matching area or one section alone also admits
     # capsules, rounded rectangles and shapes with a missing quadrant.
     height, width = region.shape
     cross = (2 * np.arange(height) + 1 - height) / height
     sample = np.abs(cross) <= 0.87
-    half_span = width / 2 * np.sqrt(1 - cross[sample] ** 2)
+    radial = np.abs(cross[sample])
+    half_span = width / 2 * (1 - radial if shape == "diamond" else np.sqrt(1 - radial ** 2))
     middle = (width - 1) / 2
     edges = np.column_stack((region.argmax(axis=1), width - 1 - region[:, ::-1].argmax(axis=1)))
     error = np.abs(edges[sample] - np.column_stack((middle - half_span, middle + half_span)))
-    return (error <= 2.5).mean() >= 0.96 and error.max() <= 4
+    return (error <= 2.5).mean() >= 0.96 and error.max() <= (5 if shape == "diamond" else 4)
 
 
-def _ellipse_extents(region, ink, left, top, np):
+def _outline_extents(region, ink, left, top, shape, np):
     # Estimate the outer cardinal positions from nearby outline strips.
     # Ignore strokes longer than the outline could be at these sections,
     # such as a shaft meeting a cardinal point.
     center = (region.shape[0] - 1) / 2
     rows = np.flatnonzero(abs(np.arange(region.shape[0]) - center) <= max(2, 0.08 * region.shape[0]))
+    distances = [[], []]
     candidates = [[], []]
     probes = np.arange(1, 13)
     for y in rows:
         inside = np.flatnonzero(region[y]) + left
         if len(inside) == 0:
             continue
-        for values, x, sign in zip(candidates, (inside[0], inside[-1]), (-1, 1)):
+        for values, gaps, x, sign in zip(candidates, distances, (inside[0], inside[-1]), (-1, 1)):
             indices = x + sign * probes
             indices = indices[(indices >= 0) & (indices < ink.shape[1])]
             first_clear = np.flatnonzero(~ink[top + y, indices])
             if len(first_clear) and first_clear[0] > 0:
                 values.append(x + sign * first_clear[0])
-    return [min(candidates[0]), max(candidates[1])] if min(map(len, candidates)) >= 2 else None
+                gaps.append(first_clear[0])
+    if min(map(len, candidates)) < 2:
+        return None
+    if shape == "ellipse":
+        return min(candidates[0]), max(candidates[1])
+    if shape == "diamond":
+        return (left - int(np.rint(np.median(distances[0]))),
+                left + region.shape[1] - 1 + int(np.rint(np.median(distances[1]))))
+    return tuple(int(np.rint(np.median(values))) for values in candidates)
 
 
-def _ellipses(ink, boxes, np):
-    candidates = []
+def _corner_radius(region, np):
+    height, width = region.shape
+    near = np.minimum(np.arange(height), np.arange(height)[::-1]) + 0.5
+    opening = np.column_stack((region.argmax(axis=1), region[:, ::-1].argmax(axis=1)))
+    if min(*opening[0], *opening[-1]) < 2:
+        return None
+    radii = np.arange(6, min(200, int(0.35 * min(width, height))) + 1)[:, None]
+    if not radii.size:
+        return None
+    insets = radii - np.sqrt(radii ** 2 - np.maximum(radii - near, 0) ** 2)
+    error = np.abs(insets[:, :, None] - opening)
+    best = error.mean(axis=(1, 2)).argmin()
+    if error[best].max() <= 4 and (error[best] <= 2.5).mean() >= 0.96:
+        return int(radii[best, 0])
+    return None
+
+
+def _flat_profile(region, np):
+    edges = np.column_stack((region.argmax(axis=1), region[:, ::-1].argmax(axis=1)))
+    return (edges <= 1).mean() >= 0.97 and edges.max() <= 6
+
+
+def _enclosed_outline(region, density, np):
+    if 0.42 <= density <= 0.54:
+        if _radial_profile(region, "diamond", np) and _radial_profile(region.T, "diamond", np):
+            return "diamond", None
+    if 0.55 <= density <= 0.82:
+        if _radial_profile(region, "ellipse", np) and _radial_profile(region.T, "ellipse", np):
+            return "ellipse", None
+    if density >= 0.85:
+        if _flat_profile(region, np) and _flat_profile(region.T, np):
+            return "rectangle", None
+        horizontal, vertical = _corner_radius(region, np), _corner_radius(region.T, np)
+        if horizontal is not None and vertical is not None and abs(horizontal - vertical) <= 3:
+            return "roundrect", round((horizontal + vertical) / 2)
+    return None, None
+
+
+def _enclosed_outlines(ink, boxes, np):
+    candidates = {}
     budget = 2 * ink.size
     # Even when arrows meet the outside border, the enclosed field stays
     # a separate connected component. Open outlines share the background.
@@ -209,12 +257,13 @@ def _ellipses(ink, boxes, np):
         width, height = right - left + 1, bottom - top + 1
         if min(left, top) < 2 or right >= ink.shape[1] - 2 or bottom >= ink.shape[0] - 2:
             continue
-        if min(width, height) < 28 or max(width / height, height / width) > 5:
+        if min(width, height) < 28 or max(width / height, height / width) > 12:
             continue
         if any(_overlap(box, (left, top, right, bottom)) and
                not _contains(box, (left, top, right, bottom), inset=6) for box in boxes):
             continue
-        if not 0.55 <= sum(end - begin for _, begin, end in component) / (width * height) <= 0.82:
+        density = sum(end - begin for _, begin, end in component) / (width * height)
+        if density < 0.42:
             continue
         budget -= width * height
         if budget < 0:
@@ -222,20 +271,27 @@ def _ellipses(ink, boxes, np):
         region = np.zeros((height, width), dtype=bool)
         for y, begin, end in component:
             region[y - top, begin - left:end - left] = True
-        if not _ellipse_profile(region, np) or not _ellipse_profile(region.T, np):
+        shape, radius = _enclosed_outline(region, density, np)
+        if shape is None or (shape in ("ellipse", "diamond") and max(width / height, height / width) > 5):
             continue
-        xs = _ellipse_extents(region, ink, left, top, np)
-        ys = _ellipse_extents(region.T, ink.T, top, left, np)
+        xs = _outline_extents(region, ink, left, top, shape, np)
+        ys = _outline_extents(region.T, ink.T, top, left, shape, np)
         if xs is None or ys is None:
             continue
-        ellipse = tuple(map(int, (xs[0], ys[0], xs[1], ys[1])))
-        if any(_overlap(box, ellipse) and not _contains(box, ellipse) for box in boxes):
+        outline = tuple(map(int, (xs[0], ys[0], xs[1], ys[1])))
+        if outline[2] - outline[0] < 36 or outline[3] - outline[1] < 30:
             continue
-        candidates.append(ellipse)
+        if any(_overlap(box, outline) and not _contains(box, outline) for box in boxes):
+            continue
+        if radius is not None:
+            radius = min(200, radius + round(np.median([left - xs[0], top - ys[0],
+                                                       xs[1] - right, ys[1] - bottom])))
+        candidates[outline] = shape, radius
         if len(candidates) + len(boxes) > 250:
             raise ValueError("Screenshot has too many outline candidates for offline interpretation")
-    return [ellipse for i, ellipse in enumerate(candidates)
-            if not any(i != j and _overlap(ellipse, other) for j, other in enumerate(candidates))]
+    return {outline: model for outline, model in candidates.items()
+            if not any(outline != other and _overlap(outline, other)
+                       and not _contains(outline, other) and not _contains(other, outline) for other in candidates)}
 
 
 def _hex(pixels, np, inverted=False):
@@ -246,23 +302,35 @@ def _hex(pixels, np, inverted=False):
     return "#" + "".join(f"{x:02x}" for x in channels)
 
 
-def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, ellipses=(), inverted=False):
+def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, outlines=None, inverted=False):
+    outlines = outlines or {}
     ids = [f"node-{left}-{top}" for left, top, _, _ in boxes]
     parents = []
     for box in boxes:
-        eligible = [i for i, candidate in enumerate(boxes) if _contains(candidate, box)]
+        eligible = [i for i, candidate in enumerate(boxes)
+                    if outlines.get(i, ("rectangle", None))[0] in ("roundrect", "rectangle")
+                    and _contains(candidate, box)]
         parents.append(min(eligible, key=lambda i: (boxes[i][2] - boxes[i][0]) *
                            (boxes[i][3] - boxes[i][1])) if eligible else None)
     containers = {parent for parent in parents if parent is not None}
-    assigned = [{} for _ in boxes]
+    assigned, unassigned = [{} for _ in boxes], []
     for word in words:
         x, y = word["x"] + word["w"] / 2, word["y"] + word["h"] / 2
-        eligible = [i for i, (a, b, c, d) in enumerate(boxes) if a + 2 < x < c - 2 and b + 2 < y < d - 2
-                    and (i not in ellipses or ((2 * x - a - c) / (c - a)) ** 2 +
-                         ((2 * y - b - d) / (d - b)) ** 2 <= 0.93)]
+        eligible = []
+        for i, (a, b, c, d) in enumerate(boxes):
+            if not (a + 2 < x < c - 2 and b + 2 < y < d - 2):
+                continue
+            shape = outlines.get(i, ("rectangle", None))[0]
+            dx, dy = abs((2 * x - a - c) / (c - a)), abs((2 * y - b - d) / (d - b))
+            if ((shape == "ellipse" and dx ** 2 + dy ** 2 > 0.93) or
+                    (shape == "diamond" and dx + dy > 0.93)):
+                continue
+            eligible.append(i)
         chosen = min(eligible, key=lambda i: (boxes[i][2] - boxes[i][0]) * (boxes[i][3] - boxes[i][1])) if eligible else None
         if chosen is not None:
             assigned[chosen].setdefault(word["line"], []).append(word)
+        else:
+            unassigned.append(word)
         if text_observations is not None:
             text_observations.append({
                 "text": word["text"], "bounds": [word[k] for k in ("x", "y", "w", "h")],
@@ -270,10 +338,11 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, ellip
             })
     nodes = []
     for i, (left, top, right, bottom) in enumerate(boxes):
-        if i in ellipses:
+        shape, radius = outlines.get(i, ("rectangle", None))
+        if shape in ("ellipse", "diamond"):
             region = rgb[top:bottom + 1, left:right + 1]
             mask = ink[top:bottom + 1, left:right + 1]
-            distances = ellipse_distances(region.shape[:2], np)
+            distances = outline_distances(region.shape[:2], shape, np)
             light = region[~mask & (distances < 0.78)]
             border = region[mask & (distances >= 0.84) & (distances <= 1.08)]
         else:
@@ -288,14 +357,24 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, ellip
         node = {
             "id": ids[i], "label": label[:500], "x": left, "y": top,
             "width": right - left, "height": bottom - top,
-            "shape": "ellipse" if i in ellipses else "group" if i in containers else "rectangle",
+            "shape": "group" if i in containers else shape,
             "fill": _hex(light, np, inverted),
             "border_color": _hex(border, np, inverted),
             "uncertainty": "Review the text read by local OCR." if label else
                            "No text was read inside this outline. Verify whether it has a label.",
         }
+        if radius is not None and i not in containers:
+            node["radius"] = radius
         if box_text:
-            node["font_size"] = float(round(max(10, min(36, np.median([word["h"] for word in box_text]) / 0.77)), 1))
+            size = min(36, np.median([word["h"] for word in box_text]) / 0.77)
+            if i in outlines and shape != "ellipse" and i not in containers:
+                # Keep the measured outline. Reserve the native label's padding
+                # and the smaller label area inside a decision diamond.
+                lines = label.split("\n")
+                width = node["width"] * (0.7 if shape == "diamond" else 1) - 24
+                size = min(size, width / (0.62 * max(1, max(map(len, lines)))),
+                           (node["height"] - 24) / (1.4 * len(lines)))
+            node["font_size"] = float(round(max(10, size), 1))
             text_ink = []
             for word in box_text:
                 x, y = max(left + 3, int(word["x"])), max(top + 3, int(word["y"]))
@@ -309,7 +388,7 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, ellip
         if parents[i] is not None:
             node["parent"] = ids[parents[i]]
         nodes.append(node)
-    return nodes, containers
+    return nodes, containers, unassigned
 
 
 def _head(mask, row, np):
@@ -477,7 +556,7 @@ def _strokes(orientation, ink, free, rgb, first, last, np, include_headless, inv
         yield anchors, (head_start, head_end), color, shaft_width, head_lengths, contact
 
 
-def _unique_tip_target(contact, first, last, leaves, ellipses):
+def _unique_receiver(contact, first, last, leaves, cardinal):
     # Reject a weak contact when two observed surfaces could receive the
     # same tip at the same coordinate. Preserve ordinary strong detections.
     weak_start = contact["end"] == "start"
@@ -486,22 +565,146 @@ def _unique_tip_target(contact, first, last, leaves, ellipses):
     row = contact["position"]
     return not any(index != receiver[4] and abs(box[side] - receiver[side]) <= 1
                    and box[1] + 3 <= row <= box[3] - 3
-                   and (index not in ellipses or abs(2 * row - box[1] - box[3]) <= 3)
+                   and (index not in cardinal or abs(2 * row - box[1] - box[3]) <= 3)
                    for *box, index in leaves)
 
 
-def _connections(boxes, nodes, containers, ink, rgb, words, np, stroke_observations=None, *, ellipses=(), inverted=False):
+def _inside_hollow_head(mask, row, np):
+    segments = list(_runs(mask[row], np))
+    if len(segments) != 2:
+        return None
+    (left, base), (tip, right) = segments
+    gap = tip - base
+    if left != 0 or right != mask.shape[1] or base < 12 or not 9 <= gap <= 60:
+        return None
+    # Follow the enclosed light field inside the painted arrowhead.
+    # A notch, blank break or open pair of wings exposes the field to the crop.
+    x0, x1 = max(0, base - 4), min(mask.shape[1], tip + 4)
+    y0, y1 = max(0, row - 68), min(mask.shape[0], row + 69)
+    field = mask[y0:y1, x0:x1]
+    anchor = base - x0 + gap // 2
+    candidates = _components(_runs(~line, np) for line in field)
+    for component in candidates:
+        if not any(y == row - y0 and a <= anchor < b for y, a, b in component):
+            continue
+        top, bottom = component[0][0], component[-1][0]
+        start = min(a for _, a, _ in component)
+        stop = max(b for _, _, b in component)
+        height, width = bottom - top + 1, stop - start
+        if (min(top, start) < 1 or bottom >= field.shape[0] - 1 or stop >= field.shape[1] or
+                min(height, width) < 9 or height > 90 or abs(top + bottom - 2 * (row - y0)) > 3):
+            return None
+        if not 0.40 <= sum(b - a for _, a, b in component) / (height * width) <= 0.60:
+            return None
+        triangle = np.zeros((width, height), dtype=bool)
+        for y, a, b in component:
+            triangle[a - start:b - start, y - top] = True
+        half_span = height / 2 * (1 - (np.arange(width) + 0.5) / width)
+        middle = (height - 1) / 2
+        contour = np.column_stack((triangle.argmax(axis=1), height - 1 - triangle[:, ::-1].argmax(axis=1)))
+        error = np.abs(contour - np.column_stack((middle - half_span, middle + half_span)))
+        if error[1:].max() <= 4 and (error[1:] <= 2.5).mean() >= 0.94:
+            return int(x0 + start)
+        return None
+    return None
+
+
+def _hollow_strokes(orientation, ink, free, rgb, first, last, np, inverted, centered):
+    left, top, right, bottom = first
+    other_left, other_top, _, other_bottom = last
+    start, stop = max(top, other_top) + 3, min(bottom, other_bottom) - 2
+    if other_left - right < 28 or stop - start < 17:
+        return
+    mask = ink[start:stop, right + 1:other_left]
+    # Fit a straight shaft from the source wall toward the closed outline.
+    # No implied attachment is added where either contact pixel is absent.
+    for reverse in (False, True):
+        directed = mask[:, ::-1] if reverse else mask
+        for begin, end in _runs(directed[:, 0], np):
+            if end - begin > 5:
+                continue
+            row = int((begin + end - 1) // 2)
+            position = start + row
+            if (not directed[row, -1] or not ink[position, right] or not ink[position, other_left] or
+                    (centered[0] and abs(2 * position - top - bottom) > 3) or
+                    (centered[1] and abs(2 * position - other_top - other_bottom) > 3)):
+                continue
+            head_start = _inside_hollow_head(directed, row, np)
+            if head_start is None or not 7 <= row < mask.shape[0] - 7:
+                continue
+            corridor = free[position - 7:position + 8, right + 1:other_left]
+            if reverse:
+                corridor = corridor[:, ::-1]
+            if corridor[:, 3:head_start - 4].all(axis=0).any():
+                continue
+            sides = ("right", "left") if orientation == "horizontal" else ("bottom", "top")
+            anchors = (
+                {"side": sides[0], "offset": 0.5 if centered[0] else (position - top) / (bottom - top)},
+                {"side": sides[1], "offset": 0.5 if centered[1] else (position - other_top) / (other_bottom - other_top)},
+            )
+            shaft = rgb[position, right + 1:other_left]
+            if reverse:
+                shaft = shaft[::-1]
+            color = _hex(shaft[2:head_start - 3], np, inverted)
+            yield anchors, (reverse, not reverse), color, int(end - begin), {
+                "end": "start" if reverse else "end", "position": position,
+                "head_length": int(mask.shape[1] - head_start),
+            }
+
+
+def _annotate_branches(branches, unassigned):
+    lines = {}
+    for word in unassigned:
+        lines.setdefault(word["line"], []).append(word)
+    associations = {}
+    for line in lines.values():
+        if len(line) != 1 or line[0]["text"].lower() not in ("yes", "no"):
+            continue
+        word = line[0]
+        matches = []
+        for index, (axis, position, low, high, _, _) in enumerate(branches):
+            x, y, w, h = (word[name] for name in ("x", "y", "w", "h"))
+            lengthwise, crosswise, span, breadth = (y, x, h, w) if axis == "vertical" else (x, y, w, h)
+            clearance = max(crosswise - position, position - crosswise - breadth)
+            if (low - 3 <= lengthwise and lengthwise + span <= high + 3 and
+                    2 <= clearance <= min(32, 1.4 * h)):
+                matches.append(index)
+        if len(matches) == 1:
+            associations.setdefault(matches[0], []).append(word)
+    by_source = {}
+    for index, (_, _, _, _, edge, _) in enumerate(branches):
+        by_source.setdefault(edge["source"], []).append(index)
+    for indices in by_source.values():
+        if len(indices) != 2 or any(len(associations.get(i, [])) != 1 for i in indices):
+            continue
+        labels = [associations[i][0] for i in indices]
+        if {item["text"].lower() for item in labels} != {"yes", "no"}:
+            continue
+        for index, label in zip(indices, labels):
+            *_, edge, stroke = branches[index]
+            edge["label"] = label["text"]
+            edge["caption_uncertainty"] = "Review the adjacent branch label read by local OCR."
+            if stroke is not None:
+                stroke["branch_label"] = {"text": label["text"],
+                                          "bounds": [label[key] for key in ("x", "y", "w", "h")]}
+
+
+def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stroke_observations=None,
+                 *, outlines=None, inverted=False):
+    cardinal = {i: model[0] for i, model in (outlines or {}).items() if model[0] in ("ellipse", "diamond")}
     connections = []
+    branches = []
     recorded = set()
 
     def record(axis, layers, anchors, heads, color, width, path=None, crossing=None, caption=None,
-               head_lengths=None, contact=None):
+               head_lengths=None, contact=None, hollow=None):
         first, second = (nodes[i]["id"] for i in layers)
         key = frozenset((node_id, anchor["side"], anchor["offset"])
                         for node_id, anchor in zip((first, second), anchors))
-        if caption is not None and key in recorded:
+        if (caption is not None or hollow is not None) and key in recorded:
             return
         connection_id = f"connection-{len(connections) + 1}" if any(heads) else None
+        stroke = None
         if stroke_observations is not None:
             if len(stroke_observations) >= 1000:
                 raise ValueError("Screenshot has too many stroke observations for evidence review")
@@ -521,6 +724,8 @@ def _connections(boxes, nodes, containers, ink, rgb, words, np, stroke_observati
                 stroke["arrowhead_lengths"] = head_lengths
             if contact is not None:
                 stroke["tip_contact"] = contact
+            if hollow is not None:
+                stroke["hollow_head"] = hollow
             stroke_observations.append(stroke)
         if connection_id is None:
             return
@@ -542,6 +747,12 @@ def _connections(boxes, nodes, containers, ink, rgb, words, np, stroke_observati
             edge["uncertainty"] = "Review this color-separated crossing and both attachments."
         if contact is not None:
             edge["uncertainty"] = "Review the connector's one-pixel antialiased contact."
+        if hollow is not None:
+            originating = layers[1] if heads[0] else layers[0]
+            if nodes[originating]["shape"] == "diamond":
+                low, high = ((boxes[layers[0]][3], boxes[layers[1]][1]) if axis == "vertical"
+                             else (boxes[layers[0]][2], boxes[layers[1]][0]))
+                branches.append((axis, hollow["position"], low, high, edge, stroke))
         if caption is not None:
             edge["label"] = caption["text"]
             edge["uncertainty"] = "Review the recognized caption and the connection behind its visible plate."
@@ -551,20 +762,25 @@ def _connections(boxes, nodes, containers, ink, rgb, words, np, stroke_observati
             raise ValueError("Screenshot has too many connector candidates for offline interpretation")
 
     leaves = [(i, box) for i, box in enumerate(boxes) if i not in containers]
-    free = outside_shapes(ink, boxes, containers, np, ellipses=ellipses)
+    free = outside_shapes(ink, boxes, containers, np, cardinal=cardinal)
     for orientation in ("horizontal", "vertical"):
         vertical = orientation == "vertical"
         mask, pixels = (ink.T, rgb.transpose(1, 0, 2)) if vertical else (ink, rgb)
+        corridor = free.T if vertical else free
         normalized = sorted((box[1], box[0], box[3], box[2], i) if vertical else (*box, i)
                             for i, box in leaves)
         for a, b in combinations(normalized, 2):
+            centered = (a[4] in cardinal, b[4] in cardinal)
             for anchors, heads, stroke_color, width, head_lengths, contact in _strokes(
-                    orientation, mask, free.T if vertical else free, pixels,
-                    a[:4], b[:4], np, stroke_observations is not None, inverted,
-                    (a[4] in ellipses, b[4] in ellipses)):
-                if contact is None or _unique_tip_target(contact, a, b, normalized, ellipses):
+                    orientation, mask, corridor, pixels, a[:4], b[:4], np,
+                    stroke_observations is not None, inverted, centered):
+                if contact is None or _unique_receiver(contact, a, b, normalized, cardinal):
                     record(orientation, (a[4], b[4]), anchors, heads, stroke_color, width,
                            head_lengths=head_lengths, contact=contact)
+            for anchors, heads, stroke_color, width, hollow in _hollow_strokes(
+                    orientation, mask, corridor, pixels, a[:4], b[:4], np, inverted, centered):
+                if _unique_receiver(hollow, a, b, normalized, cardinal):
+                    record(orientation, (a[4], b[4]), anchors, heads, stroke_color, width, hollow=hollow)
     def runs(row):
         return _runs(row, np)
 
@@ -575,7 +791,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, np, stroke_observati
         return _hex(pixels, np, inverted)
 
     # The bent and captioned route readers use flat side contacts.
-    excluded = containers.union(ellipses)
+    excluded = containers.union(cardinal)
     for indices, anchors, heads, stroke_color, width, path, crossing in orthogonal_routes(
             boxes, excluded, free, rgb, np, runs, head, color):
         axis = "orthogonal" if len(path) > 2 else "horizontal" if path[0][1] == path[1][1] else "vertical"
@@ -583,6 +799,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, np, stroke_observati
     for route, caption in caption_routes(words, boxes, excluded, free, rgb, np, runs, head, color):
         record("horizontal", route.layers, route.anchors, route.heads, route.color, route.width,
                route.path, caption=caption)
+    _annotate_branches(branches, unassigned)
     return connections
 
 
@@ -790,28 +1007,28 @@ def _read_raster(source, observations=None, rectification=None):
             observations["analysis"] = {"polarity": "light_on_dark", "transform": "rgb_inversion"}
     ink = luminance < 155
     boxes = _faint_enclosures(_rectangles(ink, np), luminance, np)
-    curved = set(_ellipses(ink, boxes, np))
-    boxes = sorted((*boxes, *curved), key=lambda box: (box[1], box[0], -box[3], -box[2]))
-    ellipses = {i for i, box in enumerate(boxes) if box in curved}
+    detected = _enclosed_outlines(ink, boxes, np)
+    boxes = sorted((*boxes, *detected), key=lambda box: (box[1], box[0], -box[3], -box[2]))
+    outlines = {i: detected[box] for i, box in enumerate(boxes) if box in detected}
     if not boxes:
-        raise ValueError("No supported rectangular or elliptical outlines were found. Choose another provider for this image")
+        raise ValueError("No supported closed outlines were found. Choose another provider for this image")
     words = _read_words(flattened)
     if observations is not None and len(words) > 5000:
         raise ValueError("Screenshot has too many text observations for evidence review")
-    nodes, containers = _boxes_to_nodes(boxes, rgb, ink, words, np,
-                                        observations["text"] if observations is not None else None,
-                                        ellipses=ellipses, inverted=inverted)
+    nodes, containers, unassigned = _boxes_to_nodes(boxes, rgb, ink, words, np,
+                                                   observations["text"] if observations is not None else None,
+                                                   outlines=outlines, inverted=inverted)
     if observations is not None:
         observations["regions"] = [{
             "id": node["id"], "bounds": [node[k] for k in ("x", "y", "width", "height")],
             "containing_region": node.get("parent"), "stroke_color": node["border_color"],
-            "fill_color": node["fill"], **({"shape": "ellipse"} if node["shape"] == "ellipse" else {}),
+            "fill_color": node["fill"], **({"shape": node["shape"]} if node["shape"] in ("ellipse", "diamond", "roundrect") else {}),
         } for node in nodes]
     return {
         "title": "Reconstructed diagram", "background": _hex(corners, np),
-        "nodes": nodes, "connections": _connections(boxes, nodes, containers, ink, rgb, words, np,
+        "nodes": nodes, "connections": _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np,
                                                     observations["strokes"] if observations is not None else None,
-                                                    ellipses=ellipses, inverted=inverted),
+                                                    outlines=outlines, inverted=inverted),
     }
 
 
