@@ -62,3 +62,19 @@ Hidden Electron verified desktop and narrow layouts, preview and cancellation, s
 ## Combined verification
 
 The installed engine source is `703af361de2195f982c9d66da70351b94d4a439b`, tree `8e99b256370e96d5f5389a18688ce0bacfe5c501`. Separate R and Python installations shared exact Git runtime, kernel, stylesheet and schema bytes. Twelve installed Python modules passed 59 tests and 28 subtests. Six installed R checks and the R manufacturing replay passed. Studio's 26 focused tests passed, and the design workflow ran in hidden Electron. The four original manufacturing caption coordinates were whole numbers emitted as fractional JSON lexemes, which R normalized on Save. The example now writes those whole numbers as integers, with unchanged coordinates and an exact R reopen. Native signed zero and the supplied adjacent binary64 value remained exact.
+
+## Keep accepted edits across repeated source refreshes
+
+The coastal observations example contains distinct numeric `1` and string `"1"` identities. The first refresh combined a source label change with a reviewed fill and position. After Save/Open, a second source revision changed a different label. The previous implementation silently dropped the reviewed fill. The current implementation recovered the prior source base and retained both review edits. A competing source color returned the original, reviewed and incoming values without producing a changed publication. The review panel can locate the corresponding native node.
+
+The native book stores the source values needed for the next refresh. Native companions and the overview SVG can include that history. A fresh book composed from approved material omits the receipt. [Native publishing and source review](../MULTISCALE-PUBLICATION.md#refresh-and-review-a-source-change)
+
+[Exact competing values in Chrome](product-ready-development/source-conflict.png)
+
+## Keep literal conditions separate from completed scenarios
+
+The infrastructure cutover remains structurally valid and exchangeable after adding a literal condition to the merge's sole outgoing flow. The prior trace reported completion by traversing the guarded exit automatically. The current trace refuses that structure and offers an unconditional exit or an explicit downstream decision. Both exclusive and inclusive merges were checked. The installed reader displayed the refusal and retained the mounted diagram, history, 12 relations and signed zero.
+
+[Reader refusing a guarded merge trace](product-ready-development/guarded-merge.png)
+
+The combined source is `faa4ac625fb0e47682c7bc8197988dda6d9ede5c`, tree `20a5bada3ae9414e2bbcf9bfbdbbff8f6e024077`. Its installed R and Python kernels are byte-identical. Python passed 37 tests and two subtests. The two installed R workflows passed. The official stdio client discovered 35 tools, made 16 successful calls including conflict results, and verified five deliberate refusals. R and Python preserved native typed identities, signed zero, and the supplied adjacent binary64 value through repeated source refresh.

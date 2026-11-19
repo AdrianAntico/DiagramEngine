@@ -42,7 +42,7 @@ Call `RefreshPublication(previous, incoming, reviewed=reviewed)` after importing
 
 The result reports `sourceChanges` between the previous and incoming source and `reviewedChanges` applied to the incoming source. It also lists `changedPages` and `removedPages`. Competing changes return a structured conflict and no publication. Provide further review edits through `reviewed` after the receipt has been saved. Direct edits to its associated appendix can invalidate the receipt and cause refresh to refuse. Unchanged projected views reuse their layout and compatible view-level visual edits. A changed view can be laid out again. Previous and incoming documents stay untouched.
 
-The receipt contains replaced source values. Native HTML and editable PowerPoint companions can carry that history. To share a publication containing only approved source values, compose a fresh book from the approved material or export the approved views as SVG or PDF.
+The receipt contains replaced source values. Native HTML, editable PowerPoint companions and the overview page's SVG download can carry that history. To share native files containing only approved source values, compose a fresh book from approved material. To share the visible views as a vector PDF without the native records, use Print document.
 
 Use `ExportPublicationReview(previous, proposal, "review.html")` to inspect the proposal in the reader. Filter additions, removals, connector, group, layout, and style changes. Locate an existing object directly on its native page or open an affected view. Conflicts open the previous book and show the saved, reviewed, and incoming values together. The review HTML carries the change history. Save or print from the reader to publish the native book alone.
 
