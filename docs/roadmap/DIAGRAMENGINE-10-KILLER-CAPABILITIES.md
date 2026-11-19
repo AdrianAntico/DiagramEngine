@@ -160,11 +160,11 @@ Restyle an existing diagram while preserving data and topology.
 
 Let local and frontier models propose scoped native edits through a compact, validated operation interface.
 
-- **Workflow** Discover actions, inspect or find typed records, preview a scoped plan, review its changes, apply once and undo or redo through native history. The trusted host persists the document and exports files.
-- **Evidence** The mounted operator reuses the editor store and follows the versioned discovery and plan/application separation audited in AnalyticsWorkstation. A deterministic eight-action plan changed six exact records in one transaction, preserved unrelated values and DOM, and passed undo, redo, reopen and SVG. Eleven invalid, stale or protected cases refused. Two actual Mistral responses were refused without edits.
-- **Missing** Reliable model-produced plans, an ordinary standalone Studio plan-review surface, and model-driven save/reopen across diverse tasks.
+- **Workflow** Discover actions, inspect or find typed records, preview a scoped plan, review its changes, apply once and undo or redo through native history. In standalone Studio, copy the editing context, paste the model's JSON, preview changed records and apply through project history. Use Studio or the trusted host for persistence and export.
+- **Evidence** The mounted operator reuses the editor store and follows the versioned discovery and plan/application separation audited in AnalyticsWorkstation. A deterministic eight-action plan changed six exact records in one transaction, preserved unrelated values and DOM, and passed undo, redo, reopen and SVG. Eleven invalid, stale or protected cases refused. Two earlier Mistral responses were refused without edits. A completed 31-token Mistral response took 4.89 seconds and renamed one intended node through packaged Studio. Exact Apply, Undo/Redo, save/reopen and stale-plan refusal passed.
+- **Missing** Reliable multi-action plans, broader local-model task coverage, and an optional direct transport for operator inference.
 - **Dependencies** DiagramEngine native edit/store operations, an optional trusted model host, and host-managed persistence. No AnalyticsWorkstation runtime dependency.
 - **Acceptance** A real local model completes representative typed tasks with no unintended edits. Users can inspect, approve, apply, undo, save, reopen and export. Stale and ambiguous requests refuse.
-- **Next** Make structured plans reviewable in standalone Studio. Constrain small-model outputs against the discovered operation and action contract.
-- **Verified source** `f54dc2c716926efaca22e632d61a2e37b8241203`
-- **Tests and demonstrations** [OPERATOR.md](../../docs/OPERATOR.md) · [verify-operator.cjs](../../studio/verify-operator.cjs) · [IMAGE-AND-OPERATOR.md](../../docs/qualification/IMAGE-AND-OPERATOR.md)
+- **Next** Qualify local-model connected-component, group-edit and arrangement plans without manual correction. Keep explicit approval between planning and applying.
+- **Verified source** `f698070628800fd3e26fe9712261840e2bf18965`
+- **Tests and demonstrations** [OPERATOR.md](../../docs/OPERATOR.md) · [verify-operator.cjs](../../studio/verify-operator.cjs) · [verify-studio-operator.cjs](../../studio/verify-studio-operator.cjs) · [IMAGE-AND-OPERATOR.md](../../docs/qualification/IMAGE-AND-OPERATOR.md)
