@@ -4,7 +4,7 @@ import {writeFile, rename, mkdir, open, unlink} from "node:fs/promises";
 import {basename, dirname, join, resolve} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
 import {parseData, stringifyData, validate, code, record} from "../js/model.js";
-import {applyOperations, change, makeOperations, ensure, equal, object, own} from "../js/revisions.js";
+import {applyOperations, change, makeOperations, replayOperations, ensure, equal, object, own} from "../js/revisions.js";
 import {makeTemplate} from "../js/templates.js";
 import {exportInterchange} from "../js/interchange.js";
 
@@ -126,9 +126,10 @@ export function rebuilt(value, base, viewport = null) {
   const visual = value.operations.filter(op => op.kind !== "document" || op.path[0] !== "ViewportParams");
   if (visual.length && base?.id !== value.base.id)
     throw Error("Replay requires the same diagram ID. Review a different diagram in a separate workspace.");
-  const document = applyOperations(base, visual, true);
-  const before = validate(value.base).ViewportParams;
-  const view = effective(value).ViewportParams;
+  const prior = validate(value.base), reviewed = effective(value);
+  const document = replayOperations(prior, reviewed, validate(base), visual);
+  const before = prior.ViewportParams;
+  const view = reviewed.ViewportParams;
   if (viewport === "visual" || (!viewport && equal(document.ViewportParams, before))) {
     document.ViewportParams = view;
   } else if (!viewport && !equal(view, before) && !equal(document.ViewportParams, view)) {

@@ -109,6 +109,36 @@ export function applyOperations(base, operations, rebuilding = false) {
   return validate(result);
 }
 
+const edgeRelationship = [
+  ["source"], ["target"], ["EdgeParams", "source_port"], ["EdgeParams", "target_port"], ["EdgeParams", "direction"],
+];
+const nodeFrame = [["NodeParams", "parent"], ["NodeParams", "x"], ["NodeParams", "y"]];
+
+export function replayOperations(base, reviewed, incoming, operations) {
+  const result = applyOperations(incoming, operations, true);
+  for (const [kind, paths] of [["edges", edgeRelationship], ["nodes", nodeFrame]]) {
+    const ids = new Set(operations.filter(op => op.kind === kind &&
+      paths.some(path => equal(path, op.path))).map(op => key(op.id)));
+    if (!ids.size) continue;
+    const index = revision => new Map(revision[kind]
+      .filter(record => ids.has(key(record.id))).map(record => [key(record.id), record]));
+    const original = index(base), edits = index(reviewed), source = index(incoming), merged = index(result);
+    const read = record => paths.map(path => path.reduce((value, field) => value[field], record));
+    for (const id of ids) {
+      if (!original.has(id) || !edits.has(id) || !source.has(id)) continue;
+      const before = read(original.get(id)), after = read(edits.get(id)), current = read(source.get(id));
+      if (kind === "nodes" && equal(before[0], after[0]) && equal(before[0], current[0])) continue;
+      const combined = read(merged.get(id));
+      if (equal(combined, current) || equal(combined, after)) continue;
+      const typedId = original.get(id).id;
+      const description = kind === "edges" ? "connector endpoints or direction" : "group-relative position";
+      throw new RevisionConflict("Competing " + description + " at " + JSON.stringify(typedId),
+        {kind, id: typedId, paths, before, after}, current);
+    }
+  }
+  return result;
+}
+
 export function compareRevisions(before, after) {
   return makeOperations(before, after).map(operation => ({
     ...operation,
@@ -121,9 +151,10 @@ export function reconcileRevisions(base, reviewed, incoming) {
   base = validate(base);
   incoming = validate(incoming);
   ensure(key(base.id) === key(incoming.id), "Document identity cannot change in reconciliation");
+  reviewed = validate(reviewed);
   const operations = makeOperations(base, reviewed);
   try {
-    const document = applyOperations(incoming, operations, true);
+    const document = replayOperations(base, reviewed, incoming, operations);
     return {status: "ready", document, changes: compareRevisions(incoming, document), conflict: null};
   } catch (error) {
     let conflict;

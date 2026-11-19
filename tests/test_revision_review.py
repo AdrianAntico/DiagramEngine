@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from diagramengine import Compare, Diagram, Edge, Node, NodeParams, Open, Reconcile, Save, Update
+from diagramengine import Compare, Diagram, Edge, EdgeParams, Node, NodeParams, Open, Port, Reconcile, Save, Update
 
 
 class RevisionReview(unittest.TestCase):
@@ -81,6 +81,35 @@ class RevisionReview(unittest.TestCase):
         self.assertEqual(result["conflict"]["incoming"], [1, "1", "archive", "new"])
         with self.assertRaisesRegex(ValueError, "Document identity"):
             Reconcile(self.base, reviewed, Diagram(id="another-source"))
+
+    def test_does_not_create_an_unreviewed_connector_relationship(self):
+        ports = [Port("primary", direction="output"), Port("backup", direction="output")]
+        base = Diagram(id="sources", nodes=[Node("device-a", ports=ports),
+                       Node("device-b", ports=ports), Node("sink")],
+                       edges=[Edge("link", "device-a", "sink", EdgeParams=EdgeParams(source_port="primary"))])
+        reviewed = Update(base, "link", kind="edge", source_id="device-b")
+        incoming = Update(base, "link", kind="edge", EdgeParams=EdgeParams(source_port="backup"))
+        result = Reconcile(base, reviewed, incoming)
+        self.assertIsNone(result["document"])
+        self.assertEqual(result["conflict"]["operation"]["id"], "link")
+        self.assertIn(["EdgeParams", "source_port"], result["conflict"]["operation"]["paths"])
+
+        already_contains_review = Update(incoming, "link", kind="edge", source_id="device-b")
+        adopted = Reconcile(base, reviewed, already_contains_review)
+        self.assertEqual(adopted["status"], "ready")
+        self.assertEqual(adopted["changes"], [])
+
+    def test_separates_local_position_from_reparenting(self):
+        base = Diagram(id="group-layout", nodes=[
+            Node("group-a", NodeParams=NodeParams(x=0, y=0, shape="group")),
+            Node("group-b", NodeParams=NodeParams(x=600, y=0, shape="group")),
+            Node("panel", NodeParams=NodeParams(x=50, y=70, parent="group-a")),
+        ])
+        reviewed = Update(base, "panel", NodeParams=NodeParams(x=90, y=70, parent="group-a"))
+        incoming = Update(base, "panel", NodeParams=NodeParams(x=50, y=70, parent="group-b"))
+        result = Reconcile(base, reviewed, incoming)
+        self.assertIsNone(result["document"])
+        self.assertEqual(result["conflict"]["operation"]["paths"][0], ["NodeParams", "parent"])
 
     def test_reserved_metadata_name_is_data(self):
         base = Update(self.base, 1, metadata={"constructor": 1})
