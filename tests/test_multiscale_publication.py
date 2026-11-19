@@ -288,3 +288,33 @@ def test_portrait_typography_recovers_a_dense_dependency_view_and_preserves_revi
     assert refreshed["status"] == "ready"
     assert refreshed["publication"]["pages"][1]["nodes"] == reviewed
     assert detail["id"] in refreshed["publication"]["pages"][0]["metadata"]["publicationIndex"]["reusedPages"]
+
+def test_publication_fits_typed_card_bodies_and_retains_original_geometry():
+    fixture = run_path(str(Path(__file__).with_name("publication_typed_compartments_fixture.py")))
+    for title, original in fixture["witnesses"]().items():
+        baseline = deepcopy(original)
+        book = de.ComposePublication(original, fixture["FRAME"])
+        nodes = {value["id"]: value for value in original["nodes"]}
+        derived = book["pages"][:-1]
+        cards = [value for page in derived for value in page["nodes"]
+                 if value["NodeContentParams"]["kind"] in ("service", "erd-entity")]
+        originals = [value for value in original["nodes"]
+                     if value["NodeContentParams"]["kind"] in ("service", "erd-entity")]
+        assert {card["id"] for card in cards} == {card["id"] for card in originals}, title
+        for card in cards:
+            old = nodes[card["id"]]
+            # The supplied text fits on multiple lines at the publication font.
+            assert card["NodeParams"]["height"] > old["NodeParams"]["height"], card["label"]
+            assert card["NodeContentParams"] == old["NodeContentParams"]
+            assert card["ports"] == old["ports"]
+            assert math.copysign(1, card["metadata"]["calibration"][0]) == -1
+            assert card["metadata"]["calibration"][1] == 1.0000000000000002
+        all_edges = [edge for page in derived for edge in page["edges"]]
+        for edge in original["edges"]:
+            found = [value for value in all_edges if value["id"] == edge["id"]]
+            assert len(found) == 1
+            assert (found[0]["source"], found[0]["target"]) == (edge["source"], edge["target"])
+            for role in ("source_port", "target_port"):
+                assert found[0]["EdgeParams"][role] == edge["EdgeParams"][role]
+        assert original == baseline
+        assert book["pages"][-1] == baseline

@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {arrange, clone, defaults, edgePath, edgePorts, equalNative, fail, fitLabels, key, labelMeasure, newEdge, newNode,
+import {arrange, clone, contentSections, defaults, edgePath, edgePorts, equalNative, fail, fitLabels, key, labelMeasure, newEdge, newNode,
  parseData, positions, routeCaptionGap, routeContext, separateCaptions, stringifyData, theme, validate} from './model';
 import {routeCrossings, routeOverlaps} from './route-review';
 import {captionReview} from './caption-review';
@@ -407,13 +407,15 @@ export function composePublication(document, frame, previous=null) {
   known.add(key(id));
   return id;
  };
- const sourceWorld=positions(source);
+ const sourceWorld=positions(source),design=theme(source);
  const nodes=new Map(),children=new Map();
  for (const item of source.nodes) {
   const identity=key(item.id), parent=item.NodeParams.parent===null?null:key(item.NodeParams.parent);
   const node=projectedNode(item,frame);
   const at=sourceWorld.get(identity);
-  const entry={node,title:namedNode(item),...at,members:[identity],...node.NodeParams,font:node.NodeStyleParams.font_size};
+  const requiredHeight=contentSections(node,design).reduce((sum,section)=>sum+section.height,0);
+  const entry={node,title:namedNode(item),...at,members:[identity],...node.NodeParams,
+   height:Math.max(node.NodeParams.height,Math.ceil(requiredHeight)),font:node.NodeStyleParams.font_size};
   // Keep source positions for spatial partition candidates. Nodes on the
   // generated page start from local zero before serving a new layout.
   Object.assign(entry,at);

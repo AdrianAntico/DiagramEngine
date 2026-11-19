@@ -13,6 +13,9 @@ export function printPublicationNavigation(pages, pictures, doc) {
    const anchor=doc.createElementNS(pictures[index].namespaceURI,'a');
    anchor.setAttribute('href','#'+pageId(link.page));
    anchor.setAttribute('aria-label','Open '+pages[link.page].title);
+   anchor.style.textDecoration='none';
+   const label=node.querySelector('text[data-content-role="header"]')??node.querySelector(':scope > text');
+   if(label)label.style.textDecoration='underline';
    node.replaceWith(anchor);
    anchor.append(node);
   }

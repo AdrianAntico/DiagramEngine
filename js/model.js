@@ -1350,7 +1350,22 @@ function breakLabelWord(word,width,measure,segments,lastWord){
 function wrapped(text,width,size,font,weight){
  const ctx=document.createElement('canvas').getContext('2d');
  ctx.font=`${weight} ${size}px ${font}`;
- const measure=value=>ctx.measureText(value).width;
+ return wrapMeasured(text,width,value=>ctx.measureText(value).width);
+}
+// The host cannot measure installed fonts. Leave margin for wider glyphs
+// when sizing technical cards, using the same word and paragraph breaks.
+function estimatedCompartmentWidth(text,size,weight){
+ let units=0;
+ for(const ch of text){
+  if(/\s|[ilI.,:;!|'`]/u.test(ch))units+=.4;
+  else if(/[MW@%&]/u.test(ch))units+=1;
+  else if(/[mw]/u.test(ch))units+=.9;
+  else if(/[A-Z0-9]/u.test(ch))units+=.73;
+  else units+=ch.codePointAt(0)>255?1.2:.62;
+ }
+ return units*size*(weight>=600?1.04:1);
+}
+function wrapMeasured(text,width,measure){
  const lines=[],segments=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
  for(const paragraph of text.split('\n')){
   let line='';
@@ -1490,7 +1505,7 @@ export function svg(d,includeMetadata=true){validate(d);const routing=d.edges.so
   shape+=`<rect data-image-label-background="" x="${(g.width-width)/2}" y="${(g.height-height)/2}" width="${width}" height="${height}" rx="4" fill="${s.fill||t.node}" clip-path="url(#${clip})"/>`;
  }
  if(external){minX=Math.min(minX,p.x+external.x-40);minY=Math.min(minY,p.y+external.y-40);maxX=Math.max(maxX,p.x+external.x+external.width+40);maxY=Math.max(maxY,p.y+external.y+lines.length*size*1.4+40);}
- const sections=contentSections(n,t);if(sections.length)defs.push(`<clipPath id="${clip}-body"><rect x="0" y="0" width="${g.width}" height="${g.height}"/></clipPath>`);const content=sections.map((v,j)=>`${j?`<line x1="0" y1="${v.y}" x2="${g.width}" y2="${v.y}" stroke="${s.border_color||t.accent}" stroke-width="${s.border_width}"/>`:''}<text text-anchor="${v.role==='header'?'middle':'start'}" font-family="${escape(font)}" font-size="${size}" font-weight="${v.role==='header'?s.font_weight:400}" fill="${s.color||t.foreground}">${v.lines.map((line,i)=>`<tspan x="${v.role==='header'?g.width/2:12}" y="${v.y+8+size+i*size*1.4}">${escape(line)}</tspan>`).join('')}</text>`).join('');const label=lines.map((line,i)=>`<tspan x="${external?external.x+external.width/2:isGroup?14:g.width/2}" y="${start+i*size*1.4}">${escape(line)}</tspan>`).join('');body.push(`<g data-node-id="${escape(JSON.stringify(n.id))}" transform="translate(${p.x} ${p.y})" opacity="${s.opacity}">${shape}<text ${s.label_angle&&!external&&!isGroup&&!sections.length?`transform="rotate(${s.label_angle} ${g.width/2} ${g.height/2})"`:''} ${external?'':'clip-path="url(#'+clip+')"'} text-anchor="${isGroup?'start':'middle'}" font-family="${escape(font)}" font-size="${size}" font-weight="${s.font_weight}" fill="${s.color||t.foreground}">${sections.length?'':label}</text>${sections.length?`<g clip-path="url(#${clip}-body)">${content}</g>`:''}${n.ports.map(q=>{const a=port(n,{x:0,y:0},q.id,'source');return `<circle cx="${a.x}" cy="${a.y}" r="3" fill="${t.accent}"/><text x="${a.x+(q.side==='right'?-7:7)}" y="${a.y-5}" text-anchor="${q.side==='right'?'end':'start'}" font-size="9" font-family="${escape(font)}" fill="${t.muted}">${escape(q.label)}</text>`;}).join('')}</g>`);
+ const sections=contentSections(n,t);if(sections.length)defs.push(`<clipPath id="${clip}-body"><rect x="0" y="0" width="${g.width}" height="${g.height}"/></clipPath>`);const content=sections.map((v,j)=>`${j?`<line x1="0" y1="${v.y}" x2="${g.width}" y2="${v.y}" stroke="${s.border_color||t.accent}" stroke-width="${s.border_width}"/>`:''}<text data-content-role="${v.role}" text-anchor="${v.role==='header'?'middle':'start'}" font-family="${escape(font)}" font-size="${size}" font-weight="${v.role==='header'?s.font_weight:400}" fill="${s.color||t.foreground}">${v.lines.map((line,i)=>`<tspan x="${v.role==='header'?g.width/2:12}" y="${v.y+8+size+i*size*1.4}">${escape(line)}</tspan>`).join('')}</text>`).join('');const label=lines.map((line,i)=>`<tspan x="${external?external.x+external.width/2:isGroup?14:g.width/2}" y="${start+i*size*1.4}">${escape(line)}</tspan>`).join('');body.push(`<g data-node-id="${escape(JSON.stringify(n.id))}" transform="translate(${p.x} ${p.y})" opacity="${s.opacity}">${shape}<text ${s.label_angle&&!external&&!isGroup&&!sections.length?`transform="rotate(${s.label_angle} ${g.width/2} ${g.height/2})"`:''} ${external?'':'clip-path="url(#'+clip+')"'} text-anchor="${isGroup?'start':'middle'}" font-family="${escape(font)}" font-size="${size}" font-weight="${s.font_weight}" fill="${s.color||t.foreground}">${sections.length?'':label}</text>${sections.length?`<g clip-path="url(#${clip}-body)">${content}</g>`:''}${n.ports.map(q=>{const a=port(n,{x:0,y:0},q.id,'source');return `<circle cx="${a.x}" cy="${a.y}" r="3" fill="${t.accent}"/><text x="${a.x+(q.side==='right'?-7:7)}" y="${a.y-5}" text-anchor="${q.side==='right'?'end':'start'}" font-size="9" font-family="${escape(font)}" fill="${t.muted}">${escape(q.label)}</text>`;}).join('')}</g>`);
  }}return `<svg xmlns="http://www.w3.org/2000/svg" width="${maxX-minX}" height="${maxY-minY}" viewBox="${minX} ${minY} ${maxX-minX} ${maxY-minY}" style="background:${t.background}" role="img"><title>${escape(d.title)}</title>${includeMetadata?'<metadata>'+escape(stringifyData(d))+'</metadata>':''}<defs>${defs.join('')}</defs>${body.join('')}</svg>`;
 }
 
@@ -1567,7 +1582,20 @@ export function semanticNode(n){
  const c=n.NodeContentParams,k=c.kind,s=n.NodeParams.shape,bodies=['details','footer','stereotype'].some(v=>c[v]);if(k==='plain'&&bodies)fail('Technical content requires an explicit semantic kind');if(k!=='plain'){const duration=n.metadata?.bpmn?.timerDuration;if(duration!==undefined&&(k!=='bpmn-timer-catch'||!validBpmnTimerDuration(duration)))fail('BPMN timer requires a positive literal day/time duration');const wanted=['bpmn-start','bpmn-end','bpmn-timer-catch'].includes(k)?'ellipse':['bpmn-gateway','bpmn-parallel-gateway','bpmn-inclusive-gateway'].includes(k)?'diamond':null;if(wanted?s!==wanted:!['rectangle','roundrect'].includes(s))fail('Semantic kind is incompatible with node shape');if(wanted&&bodies)fail('Event and gateway bodies cannot contain compartments');if(['bpmn-start','bpmn-end','bpmn-timer-catch'].includes(k)&&n.NodeParams.width!==n.NodeParams.height)fail('BPMN events require equal width and height');}}
 export function semanticEdges(d){const starts=new Set(),ends=new Set();for(const n of d.nodes){const k=n.NodeContentParams.kind;if(k==='bpmn-start')starts.add(key(n.id));else if(k==='bpmn-end')ends.add(key(n.id));}if(!starts.size&&!ends.size)return;for(const e of d.edges){const a=key(e.source),b=key(e.target);if(ends.has(a)||starts.has(b)||(starts.has(a)||ends.has(b))&&e.EdgeParams.direction!=='directed')fail('BPMN end cannot have outgoing links; start cannot have incoming links');}}
 
-export function contentSections(n,t){const c=n.NodeContentParams;if(bpmnTaskTextOnly(n)||!['uml-class','uml-component','erd-entity','service','bpmn-task'].includes(c.kind))return [];const size=n.NodeStyleParams.font_size,font=n.NodeStyleParams.font_family||t.font,w=n.NodeParams.width-24,values=[['header',contentHeader(c,n.label)],...['details','footer'].filter(k=>c[k]).map(k=>[k,c[k]])];let y=0;return values.map(([role,text])=>{const lines=typeof document==='undefined'?text.split('\n'):wrapped(text,w,size,font,role==='header'?n.NodeStyleParams.font_weight:400),height=Math.max(role==='header'?40:0,lines.length*size*1.4+16),v={role,text,lines,y,height};y+=height;return v;});}
+export function contentSections(n,t){
+ const c=n.NodeContentParams;
+ if(bpmnTaskTextOnly(n)||!['uml-class','uml-component','erd-entity','service','bpmn-task'].includes(c.kind))return [];
+ const size=n.NodeStyleParams.font_size,font=n.NodeStyleParams.font_family||t.font,w=n.NodeParams.width-24,
+  values=[['header',contentHeader(c,n.label)],...['details','footer'].filter(k=>c[k]).map(k=>[k,c[k]])];
+ let y=0;
+ return values.map(([role,text])=>{
+  const weight=role==='header'?n.NodeStyleParams.font_weight:400,
+   lines=typeof document==='undefined'?wrapMeasured(text,w,value=>estimatedCompartmentWidth(value,size,weight)):wrapped(text,w,size,font,weight),
+   height=Math.max(role==='header'?40:0,lines.length*size*1.4+16),v={role,text,lines,y,height};
+  y+=height;
+  return v;
+ });
+}
 
 
 export function connectionContext(d,index=null){index=index||new Map(d.nodes.map(n=>[key(n.id),n]));const ports=new Map(),connections=new Map();for(const n of d.nodes)for(const p of n.ports)ports.set(key(n.id)+'/'+p.id,p);if(ports.size)for(const e of d.edges){const touched=new Set();for(const role of ['source','target']){const name=e.EdgeParams[role+'_port'];if(name!==null)touched.add(key(e[role])+'/'+name);}for(const k of touched){if(!connections.has(k))connections.set(k,new Set());connections.get(k).add(key(e.id));}}

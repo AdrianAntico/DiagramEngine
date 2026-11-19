@@ -108,7 +108,6 @@ function printPreview(diagram){
     .de-print-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
     .de-print-heading nav { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
     .de-print-heading a { color: #254d77; text-decoration: underline; }
-    main svg a text { text-decoration: underline; }
     svg { display: block; width: 100%; height: 100%; min-height: 0; print-color-adjust: exact; }
     @media print {
      body { background: white; }
