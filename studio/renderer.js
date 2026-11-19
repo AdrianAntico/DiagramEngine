@@ -803,7 +803,8 @@ async function generateReconstruction(confirmed = null) {
     status("Interpreting the selected reference…");
     const result = await window.studio.reconstructionPreview(token, referenceId, provider, model,confirmed);
     if (!result) { status("Reconstruction canceled."); return; }
-    if (referenceList.value !== referenceId) throw Error("The selected reference changed. Generate a fresh preview.");
+    if (referenceList.value !== referenceId || reconstructionProvider.value !== provider)
+      throw Error("The selected reference or interpreter changed. Generate a fresh preview.");
     reconstructionDraft = result;
     byId("reconstruction-review-actions").hidden = false;
     await showReconstructionPreview();

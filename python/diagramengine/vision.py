@@ -223,7 +223,11 @@ def main():
                     if args.epistemic_as_of is not None:
                         from .image_epistemic import project_image_evidence
                         result["epistemic"] = project_image_evidence(result["observations"], args.epistemic_as_of)
-                    result["grounded_preview"] = _preview(result["grounded_proposal"], args.node)
+                    result["grounded_preview"] = _preview(
+                        result["grounded_proposal"], args.node,
+                        observations=result["observations"] if rectification is not None else None,
+                        frame=frame_report,
+                    )
                 elif rectification is not None:
                     from .raster_reconstruction import observe_image
                     observations, proposal = observe_image(image_bytes or _image(args.input), rectification=rectification)
