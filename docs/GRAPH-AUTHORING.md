@@ -24,6 +24,8 @@ In R and Python, construct the supplied edges with `Edge()` and pass them to `Up
 
 **Check connector routes** reports unresolved node-obstacle crossings through read-only `Routing()`. Counts concern segment/rectangle intersections. It does not assess edge-edge crossings, self-loop collisions, global optimality, arbitrary lane containment or readability at every zoom. Unknown self-loop assessment returns null.
 
+Automatic self-loops leave and return on their declared port sides and wrap outside the owning shape. A shared port gets a short common stem and separate shoulders. The caption starts outside the shape, and its offsets and any authored waypoints remain editable. These routes do not search for clearance from unrelated shapes or other connectors.
+
 In Studio, the command opens **Connector routes** in **Find**. Select a named result to select and frame its native connection. The review also identifies exact collinear channel overlaps longer than eight diagram units between connections with four distinct endpoints. Perpendicular crossings, near-parallel crowding and caption placement require visual review. Crowded overlap analysis stops at 100,000 candidate checks or 200 reported pairs and explicitly marks incomplete results.
 
 For a flagged connection with authored waypoints, **Use automatic route** removes only that connection's waypoint list through the existing Update operation. Undo restores it. Other geometry, styling, endpoint identities and supplied metadata stay exact. Locked/hidden layers and stale results refuse the action. Changes to the diagram require checking again; camera movement preserves the review. Results are temporary editor state.

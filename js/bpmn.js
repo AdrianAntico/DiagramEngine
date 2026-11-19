@@ -1,5 +1,5 @@
 import {XMLParser,XMLValidator} from 'fast-xml-parser';
-import {defaults,newNode,newEdge,positions,key,port,portPoint,routeContext,edgePath,validate,fail,validBpmnTimerDuration} from './model';
+import {defaults,newNode,newEdge,positions,key,port,edgePorts,portPoint,routeContext,edgePath,validate,fail,validBpmnTimerDuration} from './model';
 
 const namespaces={
  bpmn:'http://www.omg.org/spec/BPMN/20100524/MODEL',
@@ -389,7 +389,7 @@ export function importBpmn(text,d){
   }
   if(edge.label&&metadata.label?.bounds?.width>0){
    const {x,y,width,height}=metadata.label.bounds;
-   const anchors=['source','target'].map(role=>port(byId.get(edge[role]),world.get(edge[role]),edge.EdgeParams[role+'_port'],role));
+   const anchors=edgePorts(edge,byId.get(edge.source),world.get(edge.source),byId.get(edge.target),world.get(edge.target),d.LayoutParams);
    const [,cx,cy]=edgePath(edge,...anchors,edge.source===edge.target);
    const offsetX=x+width/2-cx,offsetY=y+height/2-cy;
    edge.EdgeParams.label_offset_x=offsetX;
@@ -496,9 +496,10 @@ export function exportBpmn(d){
   if(e.EdgeParams.routing==='curve')refusal('Curved sequence flow requires a literal or orthogonal route: '+e.id);
   const source=endpoint(e,'source'),target=endpoint(e,'target');
   if(e.EdgeParams.routing!=='orthogonal')return [source,...e.EdgeParams.waypoints,target];
-  const from=nodes.get(e.source),to=nodes.get(e.target),direction=d.LayoutParams.direction;
-  const a={...port(from,world.get(key(from.id)),e.EdgeParams.source_port,'source',direction),x:source[0],y:source[1]};
-  const b={...port(to,world.get(key(to.id)),e.EdgeParams.target_port,'target',direction),x:target[0],y:target[1]};
+  const from=nodes.get(e.source),to=nodes.get(e.target);
+  const [a,b]=edgePorts(e,from,world.get(key(from.id)),to,world.get(key(to.id)),d.LayoutParams);
+  [a.x,a.y]=source;
+  [b.x,b.y]=target;
   const points=edgePath(e,a,b,e.source===e.target,routing)[3]?.points;
   if(!points)refusal('Sequence flow has no representable polyline: '+e.id);
   const route=points.map(({x,y})=>[x,y]);

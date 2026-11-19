@@ -403,6 +403,15 @@ function EdgeCaptionLayer({source,target,selected,zIndex,children}){
  },[source,target,selected,zIndex]));
  return <EdgeLabelRenderer>{children(layer)}</EdgeLabelRenderer>;
 }
+function DiagramLoopEdge(props){
+ const owner=useStore(useCallback(state=>{
+  const node=state.nodeLookup.get(props.source);
+  if(!node)return null;
+  const {x,y}=node.internals.positionAbsolute,{width,height}=node.measured;
+  return {x,y,width:width??node.width,height:height??node.height};
+ },[props.source]),(a,b)=>a===b||!!a&&!!b&&a.x===b.x&&a.y===b.y&&a.width===b.width&&a.height===b.height);
+ return <DiagramEdge {...props} loopOwner={owner}/>;
+}
 function DiagramEdge(props){
  const routing=useContext(RoutingContext),e=useSyncExternalStore(props.data.subscribe,props.data.read),p=e.EdgeParams,labelRef=useRef(null),[draft,setDraft]=useState(null),[focus,setFocus]=useState(null);
  const pins=props.selected&&props.data.editable,preview=pins&&draft?.base===p?{...e,EdgeParams:{...p,waypoints:p.waypoints.map((point,i)=>i===draft.index?draft.point:point)}}:e;
@@ -412,7 +421,7 @@ function DiagramEdge(props){
  if(e.source!==projected.source||e.target!==projected.target||
     p.source_port!==projected.EdgeParams.source_port||p.target_port!==projected.EdgeParams.target_port||
     (p.routing==='orthogonal'&&routing&&(!routing.rectById.has(props.source)||!routing.rectById.has(props.target))))return null;
- const t=props.data.theme,s=e.EdgeStyleParams,color=s.color||t.accent,[path,x,y]=edgePath(preview,{x:props.sourceX,y:props.sourceY,position:props.sourcePosition},{x:props.targetX,y:props.targetY,position:props.targetPosition},props.source===props.target,routing),shared=p.arrowhead===schema.params.EdgeParams.arrowhead.default&&p.arrow_size===schema.params.EdgeParams.arrow_size.default&&color===t.accent,usesMarker=p.direction!=='undirected'&&p.arrowhead!=='none',id=shared?props.data.scope+'-default-arrow':props.data.scope+'-edge-'+Array.from(key(e.id),c=>c.codePointAt(0).toString(16)).join('-'),marker='url(#'+id+')',stroke=props.data.scope+'-gradient-'+props.id;return <><title id={props.data.scope+'-edge-name-'+props.id}>{e.label||('Connection from '+nodeIdentity(e.source)+' to '+nodeIdentity(e.target))}</title>{s.stroke_end&&<defs><linearGradient id={stroke} gradientUnits="userSpaceOnUse" x1={props.sourceX} y1={props.sourceY} x2={props.sourceX===props.targetX&&props.sourceY===props.targetY?props.targetX+1:props.targetX} y2={props.targetY}><stop offset="0" stopColor={color}/><stop offset="1" stopColor={s.stroke_end}/></linearGradient></defs>}{usesMarker&&!shared&&<defs><Marker id={id} shape={p.arrowhead} color={color} size={p.arrow_size}/></defs>}<BaseEdge id={props.id} path={path} markerStart={p.direction==='bidirectional'&&p.arrowhead!=='none'?marker:undefined} markerEnd={p.direction!=='undirected'&&p.arrowhead!=='none'?marker:undefined} style={{stroke:s.stroke_end?'url(#'+stroke+')':color,strokeWidth:s.width,filter:glowStyle(s),strokeDasharray:s.dash==='dashed'?'7 5':s.dash==='dotted'?'2 4':undefined,opacity:s.opacity}} interactionWidth={20}/>{pins&&<EdgeLabelRenderer>{preview.EdgeParams.waypoints.map((point,i)=><WaypointHandle key={i}
+ const t=props.data.theme,s=e.EdgeStyleParams,color=s.color||t.accent,[path,x,y]=edgePath(preview,{x:props.sourceX,y:props.sourceY,position:props.sourcePosition,owner:props.loopOwner},{x:props.targetX,y:props.targetY,position:props.targetPosition},props.source===props.target,routing),shared=p.arrowhead===schema.params.EdgeParams.arrowhead.default&&p.arrow_size===schema.params.EdgeParams.arrow_size.default&&color===t.accent,usesMarker=p.direction!=='undirected'&&p.arrowhead!=='none',id=shared?props.data.scope+'-default-arrow':props.data.scope+'-edge-'+Array.from(key(e.id),c=>c.codePointAt(0).toString(16)).join('-'),marker='url(#'+id+')',stroke=props.data.scope+'-gradient-'+props.id;return <><title id={props.data.scope+'-edge-name-'+props.id}>{e.label||('Connection from '+nodeIdentity(e.source)+' to '+nodeIdentity(e.target))}</title>{s.stroke_end&&<defs><linearGradient id={stroke} gradientUnits="userSpaceOnUse" x1={props.sourceX} y1={props.sourceY} x2={props.sourceX===props.targetX&&props.sourceY===props.targetY?props.targetX+1:props.targetX} y2={props.targetY}><stop offset="0" stopColor={color}/><stop offset="1" stopColor={s.stroke_end}/></linearGradient></defs>}{usesMarker&&!shared&&<defs><Marker id={id} shape={p.arrowhead} color={color} size={p.arrow_size}/></defs>}<BaseEdge id={props.id} path={path} markerStart={p.direction==='bidirectional'&&p.arrowhead!=='none'?marker:undefined} markerEnd={p.direction!=='undirected'&&p.arrowhead!=='none'?marker:undefined} style={{stroke:s.stroke_end?'url(#'+stroke+')':color,strokeWidth:s.width,filter:glowStyle(s),strokeDasharray:s.dash==='dashed'?'7 5':s.dash==='dotted'?'2 4':undefined,opacity:s.opacity}} interactionWidth={20}/>{pins&&<EdgeLabelRenderer>{preview.EdgeParams.waypoints.map((point,i)=><WaypointHandle key={i}
   index={i} point={point} data={props.data} focus={focus===i}
   onDraft={value=>setDraft(value?{base:p,index:i,point:value}:null)}
   onChange={(value,revision)=>{setFocus(null);props.data.setWaypoints(e,p.waypoints.map((v,j)=>i===j?value:v),revision);}}
@@ -423,7 +432,7 @@ function DiagramEdge(props){
    if(!remaining.length)props.data.focusConnection(e.id);
   }}/>)}</EdgeLabelRenderer>}{e.label&&<EdgeCaptionLayer source={props.source} target={props.target} selected={props.selected} zIndex={props.data.depth??p.z_index}>{layer=><div className="de-edge-label nodrag nopan" data-edge-caption={key(e.id)} data-de-layer-locked={props.data.layerEditable===false?'':undefined} data-de-fit-stage={props.deFitToken} ref={labelRef} role={props.data.layerEditable===false?undefined:'button'} tabIndex={props.data.layerEditable===false?undefined:0} aria-label={'Connection caption: '+e.label} title={props.data.editable?"Drag or use arrow keys to move caption; Shift moves 10 pixels; Enter edits text":e.label} onClick={()=>{if(!props.data.editable)props.data.select(e.id);}} onDoubleClick={ev=>{ev.stopPropagation();props.data.labelEdit(e.id);}} onKeyDown={ev=>{if(ev.key==='Enter'){ev.stopPropagation();if(props.data.editable)props.data.labelEdit(e.id);else props.data.select(e.id);}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(ev.key)&&props.data.editable){ev.preventDefault();ev.stopPropagation();const step=ev.shiftKey?10:1;props.data.captionFocus.current=key(e.id);props.data.moveLabel(e.id,(ev.key==='ArrowRight'?step:ev.key==='ArrowLeft'?-step:0),(ev.key==='ArrowDown'?step:ev.key==='ArrowUp'?-step:0));}else props.data.captionFocus.current=null;}} onPointerDown={ev=>props.data.startLabelDrag(ev,e.id)} style={{transform:`translate(-50%,-50%) translate(${x+p.label_offset_x}px,${y+p.label_offset_y}px)`,zIndex:layer,color,fontSize:s.font_size,fontFamily:s.font_family||t.font,opacity:s.opacity}}>{e.label}</div>}</EdgeCaptionLayer>}</>;}
 
-const nodeTypes={diagram:DiagramNode},edgeTypes={diagram:memo(DiagramEdge)};
+const nodeTypes={diagram:DiagramNode},edgeTypes={diagram:memo(props=>props.source===props.target?<DiagramLoopEdge {...props}/>:<DiagramEdge {...props}/>)};
 
 function portOptionText(port){
  const identity=port.label&&port.label!==port.id?port.id+' · '+port.label:port.id;
@@ -1332,7 +1341,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
     const points=sourceNode&&targetNode&&getEdgePosition({...edge,sourceNode,targetNode,connectionMode:ConnectionMode.Loose});
     if(!points)return;
     if(!originEdges.has(edge.id))prepared.set(edge.id,points);
-    if(record?.EdgeParams.routing==='orthogonal')edgePath(record,
+    if(record?.EdgeParams.routing==='orthogonal'&&edge.source!==edge.target)edgePath(record,
      {x:points.sourceX,y:points.sourceY,position:points.sourcePosition},
      {x:points.targetX,y:points.targetY,position:points.targetPosition},
      edge.source===edge.target,routing);
@@ -1453,8 +1462,8 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   for(const edge of doc.edges){
    if(layers?.edges.get(key(edge.id))?.visible===false)continue;
    const params=edge.EdgeParams,orthogonal=params.routing==='orthogonal';
-   if(!orthogonal&&!edge.label&&!params.waypoints.length)continue;
-   const source=key(edge.source),target=key(edge.target);
+   const source=key(edge.source),target=key(edge.target),loop=source===target;
+   if(!orthogonal&&!loop&&!edge.label&&!params.waypoints.length)continue;
    if(chosen&&!chosenEdges.has(key(edge.id))&&!(chosen.has(source)&&chosen.has(target)))continue;
    if(orthogonal&&!routing){
     const live=routeCache.current;
@@ -1462,7 +1471,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    }
    const result=edgePath(edge,
     ...edgePorts(edge,index.get(source),world.get(source),index.get(target),world.get(target),doc.LayoutParams),
-    source===target,orthogonal?routing:null,edge.label?null:inside);
+    loop,orthogonal?routing:null,edge.label?null:inside);
    if(result){
     const [,x,y,route]=result;
     for(const point of route?.points||[])include(point.x,point.y,1,1);
