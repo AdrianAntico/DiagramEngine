@@ -7,7 +7,7 @@ This roadmap and its [machine-readable companion](killer-capabilities.json) trac
 | ID | Capability | Score | Status | Complete |
 | --- | --- | ---: | --- | :---: |
 | K01 | Image → editable diagram | 5/10 | Functional | ☐ |
-| K02 | Natural-language authoring | 3/10 | Functional | ☐ |
+| K02 | Natural-language authoring | 4/10 | Functional | ☐ |
 | K03 | Automatic professional redesign | 6/10 | Functional | ☐ |
 | K04 | Diagram ↔ code and structured models | 5/10 | Functional | ☐ |
 | K05 | Semantic diagram intelligence | 4/10 | Functional | ☐ |
@@ -43,14 +43,14 @@ Reconstruct a visual reference as native, editable shapes and connections.
 
 Turn a user brief into reviewable diagram creation and edits.
 
-- **Workflow** Describe a diagram or reconstruction in a local handoff, then review and adopt the structured result.
-- **Evidence** The context-only CLI handoff, editable result adoption and guarded replay are working. Intent interpretation currently belongs to an external agent.
-- **Missing** Targeted command plans, ambiguous-object handling and a Studio diff before applying a plan.
-- **Dependencies** K01 review and receipts, typed identities, K09 comparison and native edit transactions.
+- **Workflow** Select objects, describe routine edits in ordinary language, request a local proposal, and approve the revision-bound preview. A guarded coding-agent handoff remains available for larger tasks.
+- **Evidence** The direct packaged Studio workflow completed two distinct label edits in one local Mistral proposal. In the matched three-task comparison, the revised guided workflow completed one exact task versus zero for the existing one-shot contract. Two guided tasks became valid native previews, including one with a group placement error.
+- **Missing** Broader intent interpretation, consistently exact group placement, clarification of ambiguous requests, and robust branch-and-style plans.
+- **Dependencies** Native typed identities, scoped Operator preview and optional installed communication and reasoning advice.
 - **Acceptance** Create a diagram and apply several scoped conversational edits, preview the changes, refuse ambiguous edits and undo an accepted plan without altering unrelated records.
-- **Next** Define and verify a data-only plan for one targeted edit against a specific project revision.
-- **Verified source** `c97191b623f2df34a399ab084e8ef01fbcd19677`
-- **Tests and demonstrations** [tests.mjs](../../studio/tests.mjs) · [handoff.mjs](../../studio/handoff.mjs) · [HOST.md](../../studio/HOST.md)
+- **Next** Measure correction with the rejected candidate in context. Qualify additional held-out group and topology workflows.
+- **Verified source** `28cd988640213de8f38dd62a541f15c14982bf9d`
+- **Tests and demonstrations** [tests.mjs](../../studio/tests.mjs) · [handoff.mjs](../../studio/handoff.mjs) · [HOST.md](../../studio/HOST.md) · [INTELLIGENCE-INTEGRATION.md](../../docs/architecture/INTELLIGENCE-INTEGRATION.md) · [INTELLIGENCE-STUDIO.md](../../docs/qualification/INTELLIGENCE-STUDIO.md)
 
 ## K03 · Automatic professional redesign
 
@@ -160,11 +160,11 @@ Restyle an existing diagram while preserving data and topology.
 
 Let local and frontier models propose scoped native edits through a compact, validated operation interface.
 
-- **Workflow** Discover actions, inspect or find typed records, preview a scoped plan, review its changes, apply once and undo or redo through native history. In standalone Studio, copy the editing context, paste the model's JSON, preview changed records and apply through project history. Use Studio or the trusted host for persistence and export.
-- **Evidence** The mounted operator reuses the editor store and follows the versioned discovery and plan/application separation audited in AnalyticsWorkstation. A deterministic eight-action plan changed six exact records in one transaction, preserved unrelated values and DOM, and passed undo, redo, reopen and SVG. Eleven invalid, stale or protected cases refused. Two earlier Mistral responses were refused without edits. A completed 31-token Mistral response took 4.89 seconds and renamed one intended node through packaged Studio. Exact Apply, Undo/Redo, save/reopen and stale-plan refusal passed.
-- **Missing** Reliable multi-action plans, broader local-model task coverage, and an optional direct transport for operator inference.
-- **Dependencies** DiagramEngine native edit/store operations, an optional trusted model host, and host-managed persistence. No AnalyticsWorkstation runtime dependency.
+- **Workflow** Discover scoped operations and stage typed plans by JSON or by asking an installed local model. Review live before/after records, apply once, undo or redo, and persist through Studio.
+- **Evidence** The deterministic eight-action plan changed six exact records and passed native history, reopening and SVG. Optional owner calls used the independently repaired CommunicationIntelligence wheel and installed ReasoningIntelligence compiler. Typed handles improved the same Mistral model from 0/3 to 1/3 exact tasks and from 0/3 to 2/3 valid native previews. Packaged Studio completed a separate two-label task, with exact save/reopen. The matched group and held-out branch cases did not complete exactly.
+- **Missing** Reliable multi-action plans across more task types, live-model recovery from a refused plan, and independent evidence of the owner packages' specific contributions.
+- **Dependencies** The DiagramEngine editor store and native operation contract, an optional trusted model host, and host-managed persistence. Guidance and dependency review are optional owner calls.
 - **Acceptance** A real local model completes representative typed tasks with no unintended edits. Users can inspect, approve, apply, undo, save, reopen and export. Stale and ambiguous requests refuse.
-- **Next** Qualify local-model connected-component, group-edit and arrangement plans without manual correction. Keep explicit approval between planning and applying.
-- **Verified source** `f698070628800fd3e26fe9712261840e2bf18965`
-- **Tests and demonstrations** [OPERATOR.md](../../docs/OPERATOR.md) · [verify-operator.cjs](../../studio/verify-operator.cjs) · [verify-studio-operator.cjs](../../studio/verify-studio-operator.cjs) · [IMAGE-AND-OPERATOR.md](../../docs/qualification/IMAGE-AND-OPERATOR.md)
+- **Next** Improve bounded correction and verify fresh native topology and group-placement tasks. Isolate owner contributions with an independent control.
+- **Verified source** `28cd988640213de8f38dd62a541f15c14982bf9d`
+- **Tests and demonstrations** [OPERATOR.md](../../docs/OPERATOR.md) · [verify-operator.cjs](../../studio/verify-operator.cjs) · [verify-studio-operator.cjs](../../studio/verify-studio-operator.cjs) · [IMAGE-AND-OPERATOR.md](../../docs/qualification/IMAGE-AND-OPERATOR.md) · [INTELLIGENCE-INTEGRATION.md](../../docs/architecture/INTELLIGENCE-INTEGRATION.md) · [INTELLIGENCE-STUDIO.md](../../docs/qualification/INTELLIGENCE-STUDIO.md)
