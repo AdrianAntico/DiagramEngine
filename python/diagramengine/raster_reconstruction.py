@@ -1817,7 +1817,7 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
         if box in local:
             node["uncertainty"] += " The shape uses a measured local fill boundary."
     if observations is not None:
-        if native_scale > 1:
+        if polygons:
             observations["analysis"] = {
                 "coordinate_space": "source_pixels", "native_units_per_pixel": native_scale,
             }

@@ -128,13 +128,9 @@ def interpret_ollama(path, model):
 def _interpret(path, provider, model):
     if provider == "proposal":
         return _decode(_bounded(path, _PROPOSAL_LIMIT))
-    if provider == "ollama":
-        if not model:
-            raise ValueError("Specify an installed Ollama vision model")
-        return interpret_ollama(path, model)
-    from .raster_reconstruction import interpret_image
-    _image(path)
-    return interpret_image(path)
+    if not model:
+        raise ValueError("Specify an installed Ollama vision model")
+    return interpret_ollama(path, model)
 
 
 def _preview(proposal, node, *, observations=None, frame=None):
@@ -254,6 +250,7 @@ def main():
                 result = suggest_rectification(_image(args.input))
             else:
                 rectification, image_bytes, frame_report = _read_preparation(args)
+                prepared = rectification is not None or args.normalize_lighting
                 if args.command == "review":
                     from .image_review import review_image
                     result = review_image(image_bytes or _image(args.image),
@@ -262,9 +259,12 @@ def main():
                     if args.epistemic_as_of is not None:
                         from .image_epistemic import project_image_evidence
                         result["epistemic"] = project_image_evidence(result["observations"], args.epistemic_as_of)
+                    observations = result["observations"]
+                    if "native_units_per_pixel" in observations.get("analysis", {}):
+                        prepared = True
                     result["grounded_preview"] = _preview(
                         result["grounded_proposal"], args.node,
-                        observations=result["observations"] if rectification is not None or args.normalize_lighting else None,
+                        observations=observations if prepared else None,
                         frame=frame_report,
                     )
                 elif args.review_image is not None:
@@ -273,12 +273,16 @@ def main():
                     proposal = _interpret(args.input, args.provider, args.model)
                     result = _preview(proposal, args.node)
                     result["reference_check"] = _proposal_reference_check(_bounded(args.review_image, _IMAGE_LIMIT), proposal)
-                elif rectification is not None or args.normalize_lighting:
+                elif args.provider == "raster":
                     from .raster_reconstruction import observe_image
                     observations, proposal = observe_image(image_bytes or _image(args.input), rectification=rectification,
                                                            normalize_lighting=args.normalize_lighting)
-                    result = _preview(proposal, args.node, observations=observations, frame=frame_report)
-                    result["observations"] = observations
+                    if "native_units_per_pixel" in observations.get("analysis", {}):
+                        prepared = True
+                    result = _preview(proposal, args.node, observations=observations if prepared else None,
+                                      frame=frame_report)
+                    if prepared:
+                        result["observations"] = observations
                 else:
                     result = _preview(_interpret(args.input, args.provider, args.model), args.node)
                 if frame_report is not None:

@@ -1,5 +1,6 @@
 """Outline and connection evidence for conventional raster flowchart symbols."""
 
+import json
 from importlib.util import find_spec
 from io import BytesIO
 from pathlib import Path
@@ -11,6 +12,7 @@ from diagramengine import ReconstructRaster
 from diagramengine.image_review import review_image
 from diagramengine.raster_reconstruction import observe_image
 from diagramengine.reconstruction import reconstruct
+from diagramengine.vision import main as vision_main
 
 
 INK = "#21374a"
@@ -88,10 +90,17 @@ class RasterClosedFlowchart(TestCase):
             path = Path(folder) / "chromatic.png"
             path.write_bytes(stream.getvalue())
             result = ReconstructRaster(path)
+            preview_path = Path(folder) / "preview.json"
+            args = ["vision", "preview", str(path), str(preview_path), "--provider", "raster"]
+            with patch("sys.argv", args):
+                vision_main()
+            preview = json.loads(preview_path.read_bytes())
 
         evidence, native = result["observations"], result["document"]
         self.assertEqual(evidence["analysis"], {"coordinate_space": "source_pixels", "native_units_per_pixel": 2})
         self.assertEqual(native["metadata"]["reconstruction"]["analysis"], evidence["analysis"])
+        self.assertEqual(preview["faithful"]["diagram"], native)
+        self.assertEqual(preview["observations"], evidence)
         self.assertEqual(evidence["strokes"], [])
         self.assertEqual(native["edges"], [])
         self.assertEqual(len(native["nodes"]), 2)
