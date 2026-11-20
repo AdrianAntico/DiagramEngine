@@ -32,7 +32,7 @@ def source():
 def measurements(crossings=14, pages=5, smallest=16, complete=True):
     return {
         "pageCount": pages, "relationshipPages": 1, "overviewCrossings": 0,
-        "overviewMinimumPx": 22, "complete": complete, "crossingPairs": crossings,
+        "overviewMinimumPx": 22, "minimumLabelPx": 16, "complete": complete, "crossingPairs": crossings,
         "sharedPairs": 0, "crowdedChannelPairs": 0, "worstPageCrossings": crossings,
         "structural": {"meanLinkSteps": 1.2},
         "text": {"clipped": 0, "covered": 0, "lowContrast": 0, "unassessedClips": 0,
@@ -67,6 +67,11 @@ def test_source_delivery_blocks_native_changes_and_unverified_tradeoffs(tmp_path
     assert not rejection(pages=13)["accepted"]
     assert not rejection(smallest=10)["accepted"]
     assert not rejection(complete=False)["accepted"]
+    roomy = {**baseline, "overviewMinimumPx": 32}
+    compact = {**measurements(crossings=4), "overviewMinimumPx": 18}
+    assert _difference(compact, roomy)["accepted"]
+    compact["overviewMinimumPx"] = 14
+    assert not _difference(compact, roomy)["accepted"]
     revised = measurements(crossings=3)
     revised["text"]["captionRouteConflicts"] = 1
     assert not _difference(revised, baseline)["accepted"]

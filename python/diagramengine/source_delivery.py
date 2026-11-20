@@ -233,7 +233,7 @@ class _RenderedPages:
         return row
 
 
-def _summarize(pages, structure):
+def _summarize(pages, structure, minimum_label):
     text = [page["text"] for page in pages]
     routes = [page["renderedRoutes"] for page in pages]
     totals = {key: sum(page[key] for page in text) for key in (
@@ -252,6 +252,7 @@ def _summarize(pages, structure):
         "worstPageCrossings": max(row["crossingPairCount"] for row in routes),
         "overviewCrossings": routes[0]["crossingPairCount"],
         "overviewMinimumPx": text[0]["smallestPx"],
+        "minimumLabelPx": minimum_label,
         "lowOccupancyPages": sum(0 < page["occupiedFrameRatio"] < .12 for page in pages),
         "complete": all(row["assessed"] == row["strokedPaths"] and row["crossingSearchComplete"] and
                         row["sharedSearchComplete"] and row["crowdedChannelSearchComplete"] for row in routes)
@@ -275,8 +276,10 @@ def _difference(candidate, current, *, local=False):
     if (after["smallShare"] > before["smallShare"] + max(.035, before["smallShare"] * .2) or
         before["smallestPx"] and after["smallestPx"] and after["smallestPx"] < before["smallestPx"] * .82 - .25):
         vetoes.append("substantial decline in fitted text readability")
-    if (current["overviewMinimumPx"] and candidate["overviewMinimumPx"] and
-        candidate["overviewMinimumPx"] < current["overviewMinimumPx"] * .8 - .25):
+    old_overview, new_overview = current["overviewMinimumPx"], candidate["overviewMinimumPx"]
+    # A tall sparse overview may fit at oversized type. Protect the requested
+    # reading size before protecting that incidental magnification.
+    if old_overview and new_overview and new_overview < min(current["minimumLabelPx"], old_overview * .8 - .25):
         vetoes.append("overview typography became substantially smaller")
     if (before["smallShare"] - after["smallShare"] >= .035 or
         before["smallestPx"] and after["smallestPx"] and after["smallestPx"] >= before["smallestPx"] + .7):
@@ -297,14 +300,17 @@ def _difference(candidate, current, *, local=False):
         vetoes.append("original records require substantially more link steps")
     if current["pageCount"] - candidate["pageCount"] >= 2:
         gains.append("fewer publication pages")
+    tradeoffs = {
+        "pageCount": candidate["pageCount"] - current["pageCount"],
+        "relationshipPages": candidate["relationshipPages"] - current["relationshipPages"],
+        "overviewCrossings": candidate["overviewCrossings"] - current["overviewCrossings"],
+        "meanLinkSteps": round(candidate["structural"]["meanLinkSteps"] - current["structural"]["meanLinkSteps"], 3),
+    }
+    if old_overview is not None and new_overview is not None:
+        tradeoffs["overviewMinimumPx"] = round(new_overview - old_overview, 3)
     return {
         "accepted": not vetoes and bool(gains), "gains": gains, "vetoes": vetoes,
-        "tradeoffs": {
-            "pageCount": candidate["pageCount"] - current["pageCount"],
-            "relationshipPages": candidate["relationshipPages"] - current["relationshipPages"],
-            "overviewCrossings": candidate["overviewCrossings"] - current["overviewCrossings"],
-            "meanLinkSteps": round(candidate["structural"]["meanLinkSteps"] - current["structural"]["meanLinkSteps"], 3),
-        },
+        "tradeoffs": tradeoffs,
     }
 
 
@@ -318,7 +324,7 @@ def _candidate(renderer, book, source, identity, strategy):
         raise _BudgetExhausted(f"Complete book needs {required} new page measurements, with {left} remaining")
     rows = [renderer.measure_page(page, digest=digest) for page, digest in zip(book["pages"][:-1], signatures)]
     return {"id": identity, "strategy": strategy, "status": "reviewed",
-            "pages": rows, "summary": _summarize(rows, structure),
+            "pages": rows, "summary": _summarize(rows, structure, renderer.frame["minimum_label"]),
             "verificationSeconds": round(monotonic() - started, 3)}
 
 
@@ -414,7 +420,7 @@ def _refine(renderer, book, current, source, protected, passes, node, review):
             attempt.update(status="refused", reason=str(error)[:500])
             continue
         rows = [*current["pages"][:index], updated, *current["pages"][index + 1:]]
-        summary = _summarize(rows, structure)
+        summary = _summarize(rows, structure, frame["minimum_label"])
         result = _difference(summary, current["summary"], local=True)
         attempt.update(status="retained" if result["accepted"] else "rejected",
                        after=updated, changedIds=trial["changedIds"], decision=result)
