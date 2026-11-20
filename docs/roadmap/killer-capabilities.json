@@ -29,6 +29,7 @@
       "dependencies": "Native DiagramEngine validation and layout, Studio project revisions, and a chosen interpreter. Offline raster recognition uses optional Pillow and NumPy. Windows OCR supplies editable labels where available.",
       "acceptance": "Reproduce several unseen images in both modes, preserve confirmed topology, expose unresolved interpretations, and verify native editing, reconstruction, reopening and publication.",
       "references": [
+        "docs/qualification/FLAGSHIP-PRODUCT-MATURITY-2026-11-20.md",
         "docs/qualification/FLAGSHIP-CAPABILITY-BREAKTHROUGH-2026-11-20.md",
         "docs/qualification/PACKAGE-DELIVERY.md",
         "docs/qualification/MASTER-AUTONOMOUS-VISUAL-CREATION.md",
@@ -61,6 +62,7 @@
       "dependencies": "Native typed identities, scoped Operator preview and optional installed communication and reasoning advice.",
       "acceptance": "Create a diagram and apply several scoped conversational edits, preview the changes, refuse ambiguous edits and undo an accepted plan without altering unrelated records.",
       "references": [
+        "docs/qualification/FLAGSHIP-PRODUCT-MATURITY-2026-11-20.md",
         "docs/qualification/FLAGSHIP-CAPABILITY-BREAKTHROUGH-2026-11-20.md",
         "studio/tests.mjs",
         "studio/handoff.mjs",
@@ -87,6 +89,7 @@
       "dependencies": "Native arrangement, ELK/Dagre, route and caption review, Studio history.",
       "acceptance": "Show repeated visual improvement across unrelated dense graphs while retaining topology and existing ports, with cancellation, Undo/Redo and exact native reconstruction.",
       "references": [
+        "docs/qualification/FLAGSHIP-PRODUCT-MATURITY-2026-11-20.md",
         "docs/qualification/FLAGSHIP-CAPABILITY-BREAKTHROUGH-2026-11-20.md",
         "docs/qualification/MASTER-AUTONOMOUS-VISUAL-CREATION.md",
         "studio/SLIDE-LAYOUT.md",
@@ -118,6 +121,7 @@
       "dependencies": "Native Save/Open and Code, K05 semantics, source adapters and stable identities.",
       "acceptance": "On each declared adapter, round-trip authored examples, preserve identities and values, and refuse ambiguous or unsupported reverse transformations.",
       "references": [
+        "docs/qualification/FLAGSHIP-PRODUCT-MATURITY-2026-11-20.md",
         "docs/qualification/FLAGSHIP-CAPABILITY-BREAKTHROUGH-2026-11-20.md",
         "docs/qualification/PACKAGE-DELIVERY.md",
         "docs/qualification/MASTER-AUTONOMOUS-VISUAL-CREATION.md",
@@ -176,6 +180,7 @@
       "dependencies": "K03 composition, native SVG/HTML/Office writers, R/Python companions.",
       "acceptance": "Produce readable, editable matched outputs from varied graphs with explicit limitations and exact original appendices.",
       "references": [
+        "docs/qualification/FLAGSHIP-PRODUCT-MATURITY-2026-11-20.md",
         "docs/qualification/FLAGSHIP-CAPABILITY-BREAKTHROUGH-2026-11-20.md",
         "docs/qualification/PACKAGE-DELIVERY.md",
         "docs/qualification/MASTER-AUTONOMOUS-VISUAL-CREATION.md",
@@ -236,6 +241,7 @@
       "dependencies": "K04 adapters and K09 conflict-aware change review.",
       "acceptance": "Detect a source change, preview its effect, retain independent layout and styling, and refuse stale or conflicting updates without rewriting the project.",
       "references": [
+        "docs/qualification/FLAGSHIP-PRODUCT-MATURITY-2026-11-20.md",
         "docs/qualification/FLAGSHIP-CAPABILITY-BREAKTHROUGH-2026-11-20.md",
         "docs/qualification/PACKAGE-DELIVERY.md",
         "studio/README.md",
@@ -293,6 +299,7 @@
       "dependencies": "ThemeParams, native styles, K03 layout and retained Edit selection.",
       "acceptance": "Preview and apply multiple visual systems to the same graph, preserve scientific data and authored design exceptions, and undo through the usual Studio workflow.",
       "references": [
+        "docs/qualification/FLAGSHIP-PRODUCT-MATURITY-2026-11-20.md",
         "docs/qualification/FLAGSHIP-CAPABILITY-BREAKTHROUGH-2026-11-20.md",
         "docs/API.md",
         "studio/MANUAL-AUTHORING.md",
@@ -323,6 +330,7 @@
       "dependencies": "The DiagramEngine editor store and native operation contract, an optional trusted model host, and host-managed persistence. Guidance and dependency review are optional owner calls.",
       "acceptance": "A real local model completes representative typed tasks with no unintended edits. Users can inspect, approve, apply, undo, save, reopen and export. Stale and ambiguous requests refuse.",
       "references": [
+        "docs/qualification/FLAGSHIP-PRODUCT-MATURITY-2026-11-20.md",
         "docs/qualification/FLAGSHIP-CAPABILITY-BREAKTHROUGH-2026-11-20.md",
         "docs/qualification/PACKAGE-DELIVERY.md",
         "docs/qualification/MASTER-AUTONOMOUS-VISUAL-CREATION.md",

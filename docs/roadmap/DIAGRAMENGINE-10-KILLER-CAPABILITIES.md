@@ -42,6 +42,8 @@ The [professional workflow qualification](../qualification/PRODUCT-READY-DEVELOP
 
 [Flagship capability qualification](../qualification/FLAGSHIP-CAPABILITY-BREAKTHROUGH-2026-11-20.md) adds measured raster-only link recovery, nested route refinement, editable publication layouts, fitted composition review, and a source refresh that retains reviewed visual edits. The existing scores remain in place.
 
+[Flagship product maturity qualification](../qualification/FLAGSHIP-PRODUCT-MATURITY-2026-11-20.md) records static JavaScript and TypeScript intake, multiple verified source views, improved dense routing and raster recovery, protected caption refinement, and native Office fidelity. The assigned scores remain in place.
+
 ## K01 · Image → editable diagram
 
 Reconstruct a visual reference as native, editable shapes and connections.
