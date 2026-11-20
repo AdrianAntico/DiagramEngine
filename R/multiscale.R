@@ -1,12 +1,33 @@
-PublicationParams <- function(width = 1440L, height = 900L, minimum_label = 16L, max_pages = 160L) {
+PublicationEditorialParams <- function(placement = "banner", context = NULL, heading_style = NULL,
+                                       context_style = NULL) {
+  structure(list(placement = placement, context = context, heading_style = heading_style,
+                 context_style = context_style), class = "diagramengine_publication_editorial_params")
+}
+
+PublicationParams <- function(width = 1440L, height = 900L, minimum_label = 16L, max_pages = 160L,
+                              editorial = NULL) {
   structure(list(width = width, height = height, minimum_label = minimum_label,
-                 max_pages = max_pages), class = "diagramengine_publication_params")
+                 max_pages = max_pages, editorial = editorial), class = "diagramengine_publication_params")
 }
 
 .de_publication_frame <- function(settings) {
   if (!inherits(settings, "diagramengine_publication_params"))
     .de_fail("Use the named PublicationParams constructor")
-  unclass(settings)
+  frame <- unclass(settings)
+  editorial <- frame$editorial
+  if (is.null(editorial)) {
+    frame$editorial <- NULL
+    return(frame)
+  }
+  if (!inherits(editorial, "diagramengine_publication_editorial_params") ||
+      !.de_fields(unclass(editorial), names(formals(PublicationEditorialParams))))
+    .de_fail("Use the named PublicationEditorialParams constructor")
+  editorial <- unclass(editorial)
+  for (field in c("heading_style", "context_style")) {
+    if (!is.null(editorial[[field]])) editorial[[field]] <- .de_config(editorial[[field]], "NodeStyleParams")
+  }
+  frame$editorial <- editorial
+  frame
 }
 
 ComposePublication <- function(document, PublicationParams = DiagramEngine::PublicationParams(),

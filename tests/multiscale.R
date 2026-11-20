@@ -69,7 +69,26 @@ stopifnot(styled$pages[[1L]]$ThemeParams$mode=="ink",
 structure <- AnalyzeDependencies(draft,list(1L,"1"),structure=TRUE)$structure
 stopifnot(length(structure$cross_subsystem)==1L,identical(structure$critical_edges,list(1L,"1")),
           isTRUE(structure$critical_review$complete))
-stopifnot(all(c("PublicationParams","ComposePublication","RefreshPublication") %in% names(Discover())))
+framed <- ComposePublication(draft, PublicationParams(editorial=PublicationEditorialParams(
+  placement="rail", context="Prepared inputs and verified results",
+  heading_style=NodeStyleParams(fill="#163A49", font_size=32))))
+overview <- framed$pages[[1L]]
+framed_nodes <- Filter(function(node) {
+  role <- node$metadata$publicationRole
+  !is.null(role) && startsWith(role, "editorial-")
+}, overview$nodes)
+stopifnot(length(framed_nodes)==2L, framed_nodes[[1L]]$label==draft$title,
+          framed_nodes[[1L]]$NodeStyleParams$fill=="#163A49",
+          framed_nodes[[2L]]$label=="Prepared inputs and verified results",
+          length(CompareRevisions(tail(framed$pages,1)[[1L]],draft))==0L)
+framed_restyle <- Restyle(framed,DesignParams(node_style=NodeStyleParams(fill="#FFFFFF"),
+                                             typography=TypographyParams(body_size=13)))
+stopifnot(identical(Inspect(framed_restyle$pages[[1L]],framed_nodes[[1L]]$id),framed_nodes[[1L]]))
+Save(framed,saved)
+framed_refresh <- RefreshPublication(Open(saved),Update(draft,title="New pipeline title"))
+stopifnot(framed_refresh$status=="ready",
+  Inspect(framed_refresh$publication$pages[[1L]],framed_nodes[[1L]]$id)$label=="New pipeline title",
+  all(c("PublicationParams","PublicationEditorialParams","ComposePublication","RefreshPublication") %in% names(Discover())))
 cat("R multi-scale composition, exact appendix, refresh, visual roles and declared analysis passed\n")
 
 args <- commandArgs(trailingOnly=TRUE)

@@ -35,6 +35,66 @@ def original_equal(actual, expected):
     assert math.copysign(1, next(n for n in actual['nodes'] if n['id'] == 1)['metadata']['tolerance']) == -1
 
 
+@pytest.mark.parametrize("placement", ["banner", "rail"])
+def test_editorial_publication_uses_native_geometry_and_preserves_the_review(tmp_path, placement):
+    original = source()
+    caption = "Prepared observations, review and exact results"
+    headline_style = de.NodeStyleParams(fill="#10304F", color="#F4ECDA", font_size=32)
+    frame = de.PublicationParams(width=1440, height=900, editorial=de.PublicationEditorialParams(
+        placement, caption, headline_style))
+    book = de.ComposePublication(original, frame)
+    overview = book["pages"][0]
+    framed = [node for node in overview["nodes"]
+              if node["metadata"].get("publicationRole", "").startswith("editorial-")]
+    native = [node["NodeParams"] for node in overview["nodes"] if node not in framed]
+    heading, context = framed
+    assert heading["label"] == original["title"]
+    assert context["label"] == caption
+    assert heading["NodeStyleParams"]["fill"] == "#10304F"
+    assert context["NodeStyleParams"]["font_size"] >= frame.minimum_label
+    moving, size = ("x", "width") if placement == "rail" else ("y", "height")
+    assert max(node["NodeParams"][moving] + node["NodeParams"][size] for node in framed) < min(
+        record[moving] for record in native)
+    assert not {node["id"] for node in framed} & {endpoint for edge in overview["edges"]
+                                                  for endpoint in (edge["source"], edge["target"])}
+    typed_index = overview["metadata"]["publicationIndex"]
+    assert {record["id"] for record in typed_index["nodes"]} == {node["id"] for node in original["nodes"]}
+    assert {record["id"] for record in typed_index["edges"]} == {edge["id"] for edge in original["edges"]}
+    assert typed_index["frame"]["editorial"]["placement"] == placement
+    styled = de.Restyle(book, de.DesignParams(node_style=de.NodeStyleParams(fill="#FFFFFF"),
+                                             typography=de.TypographyParams(body_size=13)))
+    assert [de.Inspect(styled["pages"][0], node["id"]) for node in framed] == framed
+    assert "editorial" not in de.ComposePublication(original)["pages"][0]["metadata"]["publicationIndex"]["frame"]
+    original_equal(book["pages"][-1], original)
+    persisted = tmp_path / "editorial.diagram.json"
+    de.Save(book, persisted)
+    assert de.Open(persisted) == book
+    changed = de.Update(original, title="New calibration title")
+    refreshed = de.RefreshPublication(persisted, changed)
+    assert refreshed["status"] == "ready"
+    updated = refreshed["publication"]["pages"][0]
+    assert de.Inspect(updated, heading["id"])["label"] == changed["title"]
+    assert de.Inspect(updated, context["id"])["label"] == caption
+    original_equal(refreshed["publication"]["pages"][-1], changed)
+
+
+def test_editorial_options_refuse_unsupported_values_and_emit_only_requested_copy():
+    original = source()
+    book = de.ComposePublication(original, de.PublicationParams(editorial=de.PublicationEditorialParams()))
+    for page in book["pages"][:-1]:
+        assert sum(node["metadata"].get("publicationRole", "").startswith("editorial-")
+                   for node in page["nodes"]) == 1
+    for options, reason in (
+        ({"placement": "rail"}, "named PublicationEditorialParams"),
+        (de.PublicationEditorialParams(placement="below"), "placement"),
+        (de.PublicationEditorialParams(context=" "), "1 to 450"),
+        (de.PublicationEditorialParams(context="x" * 451), "1 to 450"),
+        (de.PublicationEditorialParams(heading_style={"color": "#000000"}), "NodeStyleParams"),
+    ):
+        with pytest.raises(ValueError, match=reason):
+            de.ComposePublication(original, de.PublicationParams(editorial=options))
+
+
 def test_hierarchy_typed_relationships_and_editable_export(tmp_path):
     d = source()
     book = de.ComposePublication(d)

@@ -113,11 +113,13 @@ def _restyle_page(page, theme, node_styles, edge_style, typography, spacing, pre
     for node in page["nodes"]:
         if _key(node["id"]) in kept_nodes:
             continue
+        publication_role = node["metadata"].get("publicationRole")
+        if publication_role in ("editorial-heading", "editorial-context"):
+            continue
         shape = node["NodeParams"]["shape"]
         role = shape if shape in ("group", "note") else (
             "technical" if node["NodeContentParams"]["kind"] != "plain" else "node"
         )
-        publication_role = node["metadata"].get("publicationRole")
         region_style = {"section": "section", "relationship-link": "reference"}.get(publication_role) if isinstance(publication_role, str) else None
         style = node_styles.get(region_style) or node_styles[role]
         if style is not None:

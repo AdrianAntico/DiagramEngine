@@ -11,12 +11,33 @@ const frameFields = {width:[400,3840], height:[300,2160], minimum_label:[10,36],
 const gap = 44, rankGap = 68, padding = 80;
 
 function checkFrame(frame) {
- if (!frame || Object.keys(frame).length !== Object.keys(frameFields).length) fail('Use complete PublicationParams');
+ if (!frame || Object.keys(frame).some(field=>!Object.hasOwn(frameFields,field)&&field!=='editorial'))
+  fail('Use complete PublicationParams');
  for (const [field,[min,max]] of Object.entries(frameFields)) {
   if (!Number.isInteger(frame[field]) || frame[field]<min || frame[field]>max)
    fail('Invalid PublicationParams.' + field);
  }
+ if (Object.hasOwn(frame,'editorial')) {
+  const value=frame.editorial,fields=['placement','context','heading_style','context_style'];
+  if (!value || typeof value!=='object'||Array.isArray(value)||
+      Object.keys(value).length!==fields.length || !fields.every(field=>Object.hasOwn(value,field)))
+   fail('Use complete PublicationEditorialParams');
+  if (!['banner','rail'].includes(value.placement)) fail('Invalid PublicationEditorialParams.placement');
+  if (value.context!==null && (typeof value.context!=='string'||!value.context.trim()||value.context.length>450))
+   fail('Publication editorial context requires 1 to 450 characters');
+  for(const name of ['heading_style','context_style']) {
+   if (value[name]!==null&&(typeof value[name]!=='object'||Array.isArray(value[name])))
+    fail('Use complete NodeStyleParams for PublicationEditorialParams.'+name);
+  }
+ }
  return frame;
+}
+
+function graphFrame(frame,hasContext=true) {
+ if (!frame.editorial) return frame;
+ const factor=hasContext ? .75 : .82;
+ const field=frame.editorial.placement==='banner'?'height':'width';
+ return {...frame,[field]:Math.round(frame[field]*factor)};
 }
 
 function namedNode(node) {
@@ -188,7 +209,7 @@ function publicationEdge(original,frame) {
  return edge;
 }
 
-function measure(page, frame, relationships=false) {
+function measure(page, frame, relationships=false, bounds=null) {
  const byId=new Map(page.nodes.map(node=>[key(node.id),node]));
  const world=positions(page),context=routeContext(page),font=theme(page).font,routes=[],captionGaps=[];
  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity,smallest=Infinity,collisions=0;
@@ -219,6 +240,7 @@ function measure(page, frame, relationships=false) {
   routes.push({id:edge.id,path,selfLoop:loop});
  }
  const width=right-left+padding,height=bottom-top+padding;
+ if(bounds)Object.assign(bounds,{left,right,top,bottom});
  const scale=Math.min(frame.width/width,frame.height/height);
  const crossings=routeCrossings(page,routes,{workLimit:150000,pairLimit:400});
  const fanCrossings=relationships?routeCrossings(page,routes,{workLimit:150000,pairLimit:400,fans:true}):null;
@@ -378,6 +400,72 @@ function arrangePage(draft,frame,relationships=false) {
  return best;
 }
 
+function publicationEditorial(plan, title, frame, identify, design) {
+ const options=frame.editorial;
+ const heading=newNode(identify('editorial-heading',plan.id),plan.kind==='overview'?title||plan.title:plan.title);
+ heading.metadata={publicationRole:'editorial-heading'};
+ heading.NodeStyleParams=options.heading_style
+  ? clone(options.heading_style)
+  : {...heading.NodeStyleParams,fill:design.node,color:design.foreground,
+   border_color:design.accent,font_size:Math.max(30,frame.minimum_label+12),font_weight:700,shadow:false};
+ if(plan.kind!=='overview'||options.context===null) return [heading];
+ const context=newNode(identify('editorial-context',plan.id),options.context);
+ context.metadata={publicationRole:'editorial-context'};
+ context.NodeStyleParams=options.context_style
+  ? clone(options.context_style)
+  : {...context.NodeStyleParams,fill:design.background,color:design.foreground,
+   border_color:design.grid,font_size:Math.max(17,frame.minimum_label),shadow:false};
+ return [heading,context];
+}
+
+function editorialPanels(page, editorial, rail, width, sideBySide, left, top) {
+ const headingGap=16,graphGap=36;
+ const headingWidth=sideBySide?Math.round((width-headingGap)*.58):width;
+ const panels=editorial.map((record,i)=>{
+  const node=clone(record);
+  Object.assign(node.NodeParams,{
+   width:i&&sideBySide?width-headingWidth-headingGap:headingWidth,
+   height:i ? 48 : 64,
+  });
+  return node;
+ });
+ const {nodes}=fitPublicationLabels({...page,nodes:panels,edges:[]});
+ const maxHeight=Math.max(...nodes.map(node=>node.NodeParams.height));
+ const combinedHeight=sideBySide?maxHeight:nodes.reduce((sum,node)=>sum+node.NodeParams.height,0)+headingGap*(nodes.length-1);
+ const offsetX=rail?left-width-graphGap:left;
+ let offsetY=rail?top:top-graphGap-combinedHeight;
+ for(const [i,node] of nodes.entries()){
+  const box=node.NodeParams;
+  Object.assign(box,{x:offsetX+(sideBySide&&i?headingWidth+headingGap:0),y:offsetY});
+  if(sideBySide)box.height=maxHeight;
+  else offsetY+=box.height+headingGap;
+ }
+ return nodes;
+}
+
+function arrangeEditorialPage(draft,frame,relationships,editorial) {
+ if(!editorial.length) return arrangePage(draft,frame,relationships);
+ const {page}=arrangePage({...draft,nodes:draft.nodes.slice(0,-editorial.length)},
+  graphFrame(frame,editorial.length===2),relationships);
+ const extents={};
+ measure(page,frame,relationships,extents);
+ const left=Math.floor(extents.left),top=Math.floor(extents.top);
+ const bodyWidth=Math.ceil(extents.right)-left;
+ const rail=frame.editorial.placement==='rail';
+ const width=rail ? Math.min(480,Math.max(275,Math.round(bodyWidth*.33)))
+  : Math.min(schema.params.NodeParams.width.max,Math.max(320,bodyWidth));
+ let panels=editorialPanels(page,editorial,rail,width,false,left,top);
+ if(!rail&&editorial.length===2&&width>=560) {
+  const paired=editorialPanels(page,editorial,rail,width,true,left,top);
+  const topOf=nodes=>Math.min(...nodes.map(node=>node.NodeParams.y));
+  // Pair short heading and overview copy when wrapping does not erase the
+  // height saved by putting them on the same row.
+  if(topOf(paired)>=topOf(panels)+28) panels=paired;
+ }
+ page.nodes.push(...panels);
+ return {page,metrics:measure(page,frame,relationships)};
+}
+
 function relationshipBatches(edges,nodes,frame) {
  if(!edges.length) return [];
  const records=edges.map((edge,i)=>({edge,i,a:key(edge.source),b:key(edge.target)}));
@@ -458,6 +546,7 @@ function summaryEdges(plan, edgeHomes, identify, frame) {
 function planPublication(document, frame) {
  const source=validate(document);
  checkFrame(frame);
+ const bodyFrame=graphFrame(frame,Boolean(frame.editorial?.context));
  if (!source.nodes.length) fail('Publication requires at least one original node');
  const layers=source.metadata.diagramStudioLayers;
  if (Array.isArray(layers)&&layers.some(layer=>layer?.visible!==true))
@@ -474,7 +563,7 @@ function planPublication(document, frame) {
  const nodes=new Map(),children=new Map();
  for (const item of source.nodes) {
   const identity=key(item.id), parent=item.NodeParams.parent===null?null:key(item.NodeParams.parent);
-  const {node,height}=projectedNode(item,frame,design);
+  const {node,height}=projectedNode(item,bodyFrame,design);
   const at=sourceWorld.get(identity);
   const entry={node,title:namedNode(item),...at,members:[identity],...node.NodeParams,
    height,font:node.NodeStyleParams.font_size};
@@ -509,8 +598,8 @@ function planPublication(document, frame) {
    if(edge.source===entries[a].node.id&&edge.target===entries[b].node.id) direct++;
    else if(a!==b) rollup.add(Math.min(a,b)+'|'+Math.max(a,b));
   }
-  if(entries.length>1&&frameLoad(entries,direct+rollup.size,frame)>1) {
-   entries=splitEntries(entries,related,owners,frame).map(members=>{
+  if(entries.length>1&&frameLoad(entries,direct+rollup.size,bodyFrame)>1) {
+   entries=splitEntries(entries,related,owners,bodyFrame).map(members=>{
     const memberIds=members.flatMap(entry=>entry.members), title=sectionTitle(members);
     // Anchor a display section to its first authored sibling. New siblings can
     // join that section without changing its stable page or summary identity.
@@ -556,7 +645,7 @@ function planPublication(document, frame) {
   }
  }
  for(const plan of [...plans]) {
-  const batches=relationshipBatches(plan.boundary,nodes,frame);
+  const batches=relationshipBatches(plan.boundary,nodes,bodyFrame);
   const related=batches.map((records,i)=>{
    const id=identify('relationships',plan.id,records[0].id),title='Relationships - '+plan.title+
     (batches.length>1?' ('+(i+1)+' of '+batches.length+')':'');
@@ -584,13 +673,16 @@ function planPublication(document, frame) {
  const drafts=plans.map(plan=>{
   const display=plan.entries.map(({node})=>node);
   if(plan.navigationCard) display.push(plan.navigationCard);
+  const editorial=frame.editorial
+   ? publicationEditorial(plan,source.title,frame,identify,design)
+   : [];
   const metadata={publication:{kind:plan.kind,parent:plan.parent,links:plan.links}};
   const draft={format:source.format,version:source.version,id:plan.id,title:plan.title,
-   nodes:display,edges:plan.kind==='relationships'?plan.edges:[...plan.edges,...summaryEdges(plan,edgeHomes,identify,frame)],
+   nodes:[...display,...editorial],edges:plan.kind==='relationships'?plan.edges:[...plan.edges,...summaryEdges(plan,edgeHomes,identify,frame)],
    ThemeParams:source.ThemeParams,LayoutParams:{...defaults('LayoutParams'),gap,rank_gap:rankGap,snap:false},
    EditorParams:source.EditorParams,InteractionParams:source.InteractionParams,
    ViewportParams:defaults('ViewportParams'),metadata:{}};
-  return {draft,metadata};
+  return {draft,metadata,editorial};
  });
  return {source,index,drafts};
 }
@@ -713,7 +805,7 @@ export function composePublication(document, frame, previous=null) {
   return oldInputs.get(key(draft.id));
  };
  const reused=[],retainedLayouts=[],rebuiltLayouts=[],paintReview=[];
- const pages=drafts.map(({draft,metadata})=>{
+ const pages=drafts.map(({draft,metadata,editorial})=>{
   const fingerprint=digest({frame,draft}),old=prior.get(key(draft.id));
   const relationships=metadata.publication.kind==='relationships';
   const appearance=page=>digest({theme:page.ThemeParams,layout:page.LayoutParams,
@@ -736,7 +828,7 @@ export function composePublication(document, frame, previous=null) {
     metrics=measure(result,frame,relationships);
    } else {
     if(old) rebuiltLayouts.push(draft.id);
-    ({page:result,metrics}=arrangePage(draft,frame,relationships));
+    ({page:result,metrics}=arrangeEditorialPage(draft,frame,relationships,editorial));
     const paint=old&&carryReviewedPaint(old,oldDraft,draft,result,frame);
     if(paint) paintReview.push(paint);
    }

@@ -102,7 +102,21 @@ def server(workspace):
 
     TypographyInput = config_input(de.TypographyParams)
     SpacingInput = config_input(de.DesignSpacingParams)
-    FrameInput = config_input(de.PublicationParams)
+    EditorialInput = config_input(de.PublicationEditorialParams, {
+        'heading_style': StyleInput | None, 'context_style': StyleInput | None,
+    })
+    FrameInput = config_input(de.PublicationParams, {'editorial': EditorialInput | None})
+
+    def publication_frame(value):
+        if value is None:
+            return None
+        editorial = value.editorial
+        design = None if editorial is None else de.PublicationEditorialParams(
+            placement=editorial.placement, context=editorial.context,
+            heading_style=params('NodeStyleParams', editorial.heading_style),
+            context_style=params('NodeStyleParams', editorial.context_style),
+        )
+        return de.PublicationParams(**value.model_dump(exclude={'editorial'}), editorial=design)
     DecisionInput = config_input(de.BpmnDecision, {'flows': list[StrictStr]})
     TimingInput = config_input(de.BpmnTaskTime)
     design_roles = {
@@ -212,7 +226,9 @@ def server(workspace):
     @m.tool(structured_output=True)
     def diagram_compose_publication(document: dict, frame: FrameInput|None=None)->dict[str,Any]:
         """Compose editable linked views and an exact original appendix for later native Save or reader/PowerPoint Export."""
-        settings = de.PublicationParams() if frame is None else params('PublicationParams', frame)
+        settings = publication_frame(frame)
+        if settings is None:
+            return native_call(de.ComposePublication, document)
         return native_call(de.ComposePublication, document, settings)
 
     @m.tool(structured_output=True)
@@ -220,7 +236,7 @@ def server(workspace):
                                     frame: FrameInput|None=None, decisions: list[dict]|None=None)->dict[str,Any]:
         """Review an incoming source revision and apply any choices bound to exact current conflicts."""
         return native_call(de.RefreshPublication, previous, incoming, reviewed=reviewed,
-                           PublicationParams=params('PublicationParams', frame),decisions=decisions)
+                           PublicationParams=publication_frame(frame),decisions=decisions)
 
     @m.tool(structured_output=True)
     def diagram_export_publication_review(previous: dict, proposal: PublicationReviewInput, path: str)->dict[str,Any]:

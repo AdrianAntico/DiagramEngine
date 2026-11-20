@@ -79,9 +79,10 @@ DesignParams <- function(theme=NULL, node_style=NULL, group_style=NULL, note_sty
  page$nodes <- lapply(seq_along(page$nodes),function(i) {
   node <- page$nodes[[i]]
   if(kept_nodes[[i]])return(node)
+  special <- node$metadata$publicationRole
+  if(identical(special,"editorial-heading")||identical(special,"editorial-context"))return(node)
   shape <- node$NodeParams$shape
   role <- if(shape %in% c("group","note"))shape else if(node$NodeContentParams$kind!="plain")"technical" else "node"
-  special <- node$metadata$publicationRole
   override <- if(identical(special,"section"))styles$section_style else
     if(identical(special,"relationship-link"))styles$reference_style else NULL
   style <- if(is.null(override))styles[[paste0(role,"_style")]] else override

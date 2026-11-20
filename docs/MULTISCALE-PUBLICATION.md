@@ -42,6 +42,34 @@ For cross-page relationships, the planner compares authored order with a shared-
 
 Apply named `DesignParams` with `Restyle` before composing a distinct presentation, or restyle the generated book. In a published book `section_style` and `reference_style` distinguish visual navigation roles. The default `preserve_original` keeps the original appendix exact.
 
+## Add editorial hierarchy to the derived pages
+
+Use `PublicationEditorialParams` to place an editable heading above the graph with `placement="banner"` or to the left with `placement="rail"`. The overview takes its heading from the source diagram and can include short context you supply. Other derived pages use their own titles. The planner reserves space for the heading before splitting or arranging views, then places the editorial panels outside the measured bounds of the graph. The resulting layout may partition a dense source differently. Each declared component and relationship keeps its typed navigation identity and its exact source record in the appendix.
+
+```python
+from diagramengine import ComposePublication, NodeStyleParams, PublicationEditorialParams, PublicationParams
+
+frame = PublicationParams(editorial=PublicationEditorialParams(
+    placement="rail",
+    context="Review the declared dependencies. Use the overview to find details.",
+    heading_style=NodeStyleParams(fill="#173D59", color="#F6F4EA", font_size=34),
+))
+book = ComposePublication(source, frame)
+```
+
+```r
+frame <- PublicationParams(editorial = PublicationEditorialParams(
+  placement = "rail",
+  context = "Review the declared dependencies. Use the overview to find details.",
+  heading_style = NodeStyleParams(fill = "#173D59", color = "#F6F4EA", font_size = 34)
+))
+book <- ComposePublication(source, frame)
+```
+
+The optional overview copy accepts up to 450 characters. Use named `NodeStyleParams` for the heading or context if the theme-derived defaults need adjustment. Both panels are ordinary editable native shapes. They have no declared relationships and do not appear among the source identities in the navigation index. `Restyle` keeps their fitted styles when applying a graph-wide design. Edit the panels directly or pass a new editorial frame to `RefreshPublication` to recompose them. Width, height and minimum label size guide fitting. Dense pages or long copy warrant a review at the intended output size.
+
+The [Airflow editorial publication driver](../tools/verify_airflow_editorial.py) imports the [official Apache Airflow 3.1.0 Compose YAML](https://airflow.apache.org/docs/apache-airflow/3.1.0/docker-compose.yaml). Download that file, then run `python tools/verify_airflow_editorial.py docker-compose.yaml airflow-publication` with the installed Compose and preview extras and Chrome. The driver verifies the YAML digest and produces a matched baseline, banner, and rail comparison, the editable books, and an editable PowerPoint. The edges describe declared startup dependencies. The example's authored color groups organize those declarations for review.
+
 ## Refresh and review a source change
 
 Call `RefreshPublication(previous, incoming, reviewed=reviewed)` after importing a new native source revision. To add review edits, pass a copy of the previous book's appendix with those edits applied. Review the proposed publication before saving it. The appendix contains the accepted source and review edits. The book retains the prior source values needed to carry accepted edits through future refreshes after Save and Open. For older books without this receipt, the saved appendix supplies the source base.

@@ -1,8 +1,20 @@
 """Native multi-scale technical publications."""
 
 from dataclasses import asdict, dataclass
+from typing import Literal
 
-from . import Open, _fail, _kernel
+from . import Open, _config, _fail, _kernel
+from .params import NodeStyleParams
+
+
+@dataclass(frozen=True)
+class PublicationEditorialParams:
+    """Native editorial framing for derived pages. The original is left intact."""
+
+    placement: Literal["banner", "rail"] = "banner"
+    context: str | None = None
+    heading_style: NodeStyleParams | None = None
+    context_style: NodeStyleParams | None = None
 
 
 @dataclass(frozen=True)
@@ -13,12 +25,24 @@ class PublicationParams:
     height: int = 900
     minimum_label: int = 16
     max_pages: int = 160
+    editorial: PublicationEditorialParams | None = None
 
 
 def _publication_frame(settings):
     if not isinstance(settings, PublicationParams):
         _fail("Use the named PublicationParams constructor")
-    return asdict(settings)
+    editorial = settings.editorial
+    if editorial is not None and not isinstance(editorial, PublicationEditorialParams):
+        _fail("Use the named PublicationEditorialParams constructor")
+    frame = asdict(settings)
+    if editorial is None:
+        del frame["editorial"]
+        return frame
+    for name in ("heading_style", "context_style"):
+        style = getattr(editorial, name)
+        if style is not None:
+            frame["editorial"][name] = _config(style, "NodeStyleParams")
+    return frame
 
 
 def ComposePublication(document, PublicationParams: PublicationParams = PublicationParams(), *,

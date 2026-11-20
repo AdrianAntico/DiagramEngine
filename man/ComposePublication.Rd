@@ -2,10 +2,14 @@
 \alias{ComposePublication}
 \alias{RefreshPublication}
 \alias{PublicationParams}
+\alias{PublicationEditorialParams}
 \title{Compose and refresh a multi-scale diagram publication}
 \usage{
 PublicationParams(width = 1440L, height = 900L, minimum_label = 16L,
-                  max_pages = 160L)
+                  max_pages = 160L, editorial = NULL)
+
+PublicationEditorialParams(placement = "banner", context = NULL,
+                           heading_style = NULL, context_style = NULL)
 
 ComposePublication(document, PublicationParams = DiagramEngine::PublicationParams(),
                    node = "node", timeout = 120)
@@ -19,6 +23,10 @@ RefreshPublication(previous, incoming, reviewed = NULL, PublicationParams = NULL
   \item{width,height}{Integral target width and height in pixels.}
   \item{minimum_label}{Target fitted label size in pixels.}
   \item{max_pages}{Maximum number of pages, including the exact original.}
+  \item{editorial}{Optional named layout configuration for editable presentation panels on derived pages.}
+  \item{placement}{\code{"banner"} above the graph or \code{"rail"} to its left.}
+  \item{context}{Optional overview copy, using 1 to 450 characters.}
+  \item{heading_style,context_style}{Optional complete styles created with \code{NodeStyleParams}.}
   \item{previous}{The previous multi-scale publication.}
   \item{incoming}{The newly supplied native source diagram.}
   \item{reviewed}{Optional reviewed revision of the previous source.}
