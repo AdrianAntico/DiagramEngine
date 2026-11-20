@@ -75,14 +75,15 @@ class RasterIsolatedLabels(TestCase):
         font = ImageFont.load_default()
         with patch("PIL.ImageFont.truetype", return_value=font), patch(
                 "diagramengine.raster_reconstruction._read_words",
-                side_effect=[[word("11", 56, 53, 18, 29, 7)], [], readings]) as read:
+                side_effect=[[word("11", 56, 53, 18, 29, 7), word("Caption", 40, 5, 52, 12, 10)],
+                             [], readings]) as read:
             observed, proposal = observe_image(stream.getvalue())
         self.assertEqual(read.call_count, 3)
         self.assertEqual(read.call_args.args[0].size, (490, 280))
         self.assertEqual([node["label"] for node in proposal["nodes"]], ["11", "5", "", "", "", ""])
         self.assertEqual(proposal["connections"], [])
-        self.assertEqual(observed["text"][1], {
-            "text": "5", "bounds": [183, 53, 15, 29], "line": 8,
+        self.assertEqual(observed["text"][2], {
+            "text": "5", "bounds": [183, 53, 15, 29], "line": 11,
             "region": proposal["nodes"][1]["id"], "ocr_preparation": "isolated_digit_context",
         })
 

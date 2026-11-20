@@ -711,7 +711,7 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *,
         unread = [(i, boxes[i]) for i in ovals if not assigned[i]]
         oval_labels = [word["text"] for i in ovals for line in assigned[i].values() for word in line]
         if unread and oval_labels and all(label.isascii() and label.isdecimal() for label in oval_labels):
-            line_start = 1 + max((line for region in assigned for line in region), default=line_start - 1)
+            line_start = max(line_start, 1 + max((line for region in assigned for line in region), default=-1))
             for offset, (i, word) in enumerate(_read_isolated_digits(image, unread, ink, np)):
                 word["line"] = line_start + offset
                 record_word(word, i)
