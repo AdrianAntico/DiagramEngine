@@ -13,6 +13,7 @@ preview = ["playwright>=1.49,<2", "Pillow>=10"]
 slides = ["python-pptx>=1.0.2,<2"]
 reconstruction = ["Pillow>=10", "numpy>=1.24"]
 pdf = ["pypdf>=6.19,<8"]
+compose = ["PyYAML>=6.0.2,<7"]
 [tool.setuptools]
 package-dir = {"" = "python"}
 [tool.setuptools.package-data]
