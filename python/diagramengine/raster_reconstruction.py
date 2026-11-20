@@ -1613,6 +1613,44 @@ def interpret_image(path, *, rectification=None, normalize_lighting=False):
     return _read_raster(path, rectification=rectification, normalize_lighting=normalize_lighting)
 
 
+def _observe_record_text(regions, text):
+    """Partition existing OCR evidence by measured rule intervals."""
+    records = {region["id"]: region for region in regions if "horizontal_rules" in region}
+    if not records:
+        return
+    word_indices = {identity: [] for identity in records}
+    for index, word in enumerate(text):
+        if word["region"] in records:
+            word_indices[word["region"]].append(index)
+    for identity, region in records.items():
+        x, y, width, height = region["bounds"]
+        starts, stops = zip(*region["horizontal_rules"])
+        bands = [
+            {"bounds": [x + 1, top, width - 1, bottom - top], "word_indices": []}
+            for top, bottom in zip((y + 1, *(stop + 1 for stop in stops)), (*starts, y + height))
+        ]
+        unresolved = []
+        for index in word_indices[identity]:
+            left, top, w, h = text[index]["bounds"]
+            for band in bands:
+                bx, by, bw, bh = band["bounds"]
+                if w > 0 and h > 0 and bx <= left and left + w <= bx + bw and by <= top and top + h <= by + bh:
+                    band["word_indices"].append(index)
+                    break
+            else:
+                unresolved.append(index)
+        for band in bands:
+            lines = {}
+            for index in band["word_indices"]:
+                lines.setdefault(text[index]["line"], []).append(index)
+            ordered_lines = sorted(lines.values(), key=lambda line: min(text[index]["bounds"][1] for index in line))
+            band["text"] = "\n".join(
+                " ".join(text[index]["text"] for index in sorted(line, key=lambda index: text[index]["bounds"][0]))
+                for line in ordered_lines
+            )
+        region["record_text"] = {"bands": bands, "unresolved_word_indices": unresolved}
+
+
 def observe_image(image_bytes, *, rectification=None, normalize_lighting=False):
     """Return the bounded raster observations and their independent native proposal."""
     observations = {
@@ -1620,4 +1658,5 @@ def observe_image(image_bytes, *, rectification=None, normalize_lighting=False):
         "regions": [], "text": [], "strokes": [],
     }
     proposal = _read_raster(BytesIO(image_bytes), observations, rectification, normalize_lighting)
+    _observe_record_text(observations["regions"], observations["text"])
     return observations, proposal

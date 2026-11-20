@@ -40,7 +40,7 @@ The raster path was checked on controlled digital references, a Chrome-rasterize
 
 Closed drawn boxes can qualify as editable quadrilaterals when four nearly perpendicular sides fit their independently measured horizontal and vertical envelopes. Each corner must approach the observed interior. Open strokes and ambiguous corners stay outside this fit. The receipt contains normalized vertices and two measured envelope overlaps for review. These shapes keep their outline in Faithful and Redesign. Review handwritten OCR and confirm the connections separately. The reader withholds automatic attachments to fitted quadrilaterals. Irregular outlines, perspective distortion, and ambiguous painted paths still require a reviewed proposal or manual editing.
 
-Technical diagrams often draw a record frame with several internal horizontal rules. Uninterrupted side walls and full-width painted rules qualify one outer rectangle instead of overlapping rectangles for every pair of separators. The observation's `horizontal_rules` lists the source-pixel row intervals for the internal dividers. Detached aligned boxes remain separate. The editable draft carries the outer frame and local OCR text. Review the text and add any required native compartment structure.
+Technical diagrams often draw a record frame with several internal horizontal rules. Uninterrupted side walls and full-width painted rules qualify one outer rectangle. Detached aligned boxes remain separate. The observation's `horizontal_rules` lists the source-pixel row intervals for the internal dividers. It also keeps compartment evidence for review.
 
 A closed ellipse can still qualify when a small inward notch interrupts an otherwise well-supported interior envelope, as where a painted arrow tip reaches into the shape. Both axes must fit the ellipse, and the notch must be short with no added outward tolerance. The observation marks the outline as `local_inward_notch`. Connector recovery still requires its own evidence for painted contacts, a continuous shaft and a direction marker.
 
@@ -53,6 +53,30 @@ When the readable oval labels are all decimal numbers, the local Windows OCR can
 When the offline preview detects zero connections, Studio prompts you to inspect the reference before applying. Choose **Actual size** to inspect source pixels in a scrollable image pane. Transparent references use a white backdrop in both Studio appearances. Choose **Edit preview**, then use **Add connection** to set the source and target for each relationship you confirm. This is an ordinary native edit with Undo. Apply brings the edited draft into the project and keeps the original reference.
 
 For an unrectified offline preview, open **Confirm a connection on the reference** to pick two measured regions visually or by keyboard. Studio highlights the chosen source and target on the source image, then opens the native connection editor with those typed endpoints. Create the connection only if you can confirm its direction from the image. Cancel leaves the draft intact. An added connection is a human edit with native Undo and does not become an automatically observed arrow.
+
+### Confirm editable record compartments
+
+`ReconstructRaster` includes `record_text.bands` on regions with measured separator rules. Each band gives its interior `bounds`, reading-order `text`, and zero-based `word_indices` into `observations.text`. Only complete word rectangles entirely inside a band contribute to its text. Words overlapping a rule or extending beyond the frame stay in `record_text.unresolved_word_indices`. Empty text means the band received no eligible OCR text.
+
+The initial reconstruction keeps the outer geometry with an editable plain label. When you confirm which native kind and literal text the reference depicts, change that node with the existing typed content controls. This example reads the public [Graphviz UML Class diagram demo by Costa Shulyupin](https://graphviz.org/Gallery/directed/UML_Class_diagram.html). Save its original PNG as `UML_Class_diagram.png`.
+
+```python
+from diagramengine import NodeContentParams, ReconstructRaster, Save, Update
+
+result = ReconstructRaster("UML_Class_diagram.png")
+region = next(row for row in result["observations"]["regions"]
+              if row["bounds"] == [111, 189, 59, 74])
+for band in region["record_text"]["bands"]:
+    print(band["bounds"], repr(band["text"]))
+
+# Confirm the native kind and literal spelling against the reference.
+diagram = Update(result["document"], target=region["id"], label="I/O class",
+                 NodeContentParams=NodeContentParams(
+                     kind="uml-class", details="+ property\n...", footer="+ method\n..."))
+Save(diagram, "reviewed-uml.diagram.json")
+```
+
+Use `NodeContentParams` in R or the visual inspector to edit the saved compartments. The edit keeps the measured outer bounds and the existing relationship set. Native text layout decides the new divider positions within the outer frame. Review readability at the intended output size. A frame with more than two dividers remains fully inspectable as source evidence. The native header, details, and footer cannot represent each of its separators independently.
 
 ## Read a photo with uneven lighting
 
@@ -132,6 +156,8 @@ python -m diagramengine.vision preview candidate.json preview.json --provider pr
 - `grounded_proposal` is a separate interpretation built from local raster evidence. It uses geometry-derived IDs. `grounded_preview` contains the corresponding native versions and generated source. To open it in Studio, save the `grounded_proposal` object separately and use **Import structured proposal**.
 
 Review the evidence and adjust a copy of the candidate before rerunning the check. A relationship match covers the observed endpoint pair and direction. OCR and supported stroke evidence help reject incorrect interpretations within the raster reader's scope. Complex or unobserved routes remain unresolved, and the matcher assigns no numeric confidence.
+
+For an explicitly supplied technical card with two observed dividers, the check compares the header, details, and footer with their respective OCR bands. It reports text differences, supplied text with no eligible reading, and unresolved word rectangles separately from the region match. The findings concern local OCR. Confirm spelling, semantics and connections using the reference before applying edits.
 
 The raster reader can separate two consistently colored paths at one perpendicular crossing when both paths have visible arrowheads and attach to four distinct observed boxes. It may bridge the short gap where one stroke covers the other. The stroke receipt includes the sampled paths and a shared `color_crossing` coordinate, and each proposed connection carries a review note. Monochrome crossings, visible junction marks and ambiguous routes remain unresolved. The [native and Graphviz browser verification](../tools/verify_raster_crossings.py) exercises both bent and straight cases using an [authored DOT reference](../tests/fixtures/graphviz-network-crossing.dot).
 

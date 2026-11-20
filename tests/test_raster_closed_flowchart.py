@@ -5,6 +5,7 @@ from io import BytesIO
 from unittest import TestCase, skipUnless
 from unittest.mock import patch
 
+from diagramengine.image_review import review_image
 from diagramengine.raster_reconstruction import observe_image
 from diagramengine.reconstruction import reconstruct
 
@@ -96,10 +97,58 @@ class RasterClosedFlowchart(TestCase):
         self.assertEqual((first["bounds"], second["bounds"]), ([241, 25, 157, 66], [241, 94, 157, 65]))
         self.assertTrue(all("horizontal_rules" not in node for node in (first, second)))
         self.assertEqual([word["region"] for word in observations["text"]], [record["id"]] * 2)
+        self.assertEqual([band["text"] for band in record["record_text"]["bands"]], ["Record", "Field", "", ""])
         self.assertEqual(proposal["nodes"][0]["label"], "Record\nField")
         self.assertEqual(proposal["connections"], [])
         self.assertEqual([node["id"] for node in reconstruct(proposal)["nodes"]],
                          [region["id"] for region in observations["regions"]])
+
+    def test_record_bands_keep_uncertain_words_separate_and_review_native_fields(self):
+        from PIL import Image, ImageDraw
+
+        image = Image.new("RGB", (230, 184), "white")
+        pen = ImageDraw.Draw(image)
+        pen.rectangle((35, 24, 175, 150), outline=INK)
+        for y in (52, 110):
+            pen.line((35, y, 175, y), fill=INK, width=2)
+        words = [
+            {"text": "class", "x": 88, "y": 30, "w": 24, "h": 10, "line": 9},
+            {"text": "Second", "x": 60, "y": 83, "w": 37, "h": 10, "line": 2},
+            {"text": "Input", "x": 52, "y": 29, "w": 25, "h": 10, "line": 9},
+            {"text": "First", "x": 57, "y": 59, "w": 26, "h": 10, "line": 3},
+            {"text": "straddles", "x": 52, "y": 102, "w": 47, "h": 12, "line": 4},
+            {"text": "abuts", "x": 31, "y": 120, "w": 43, "h": 12, "line": 5},
+        ]
+        stream = BytesIO()
+        image.save(stream, format="PNG")
+        with patch("diagramengine.raster_reconstruction._read_words", return_value=words):
+            observations, proposal = observe_image(stream.getvalue())
+            region, = observations["regions"]
+            native, = proposal["nodes"]
+            self.assertNotIn("content", native)
+            self.assertEqual(proposal["connections"], [])
+            self.assertEqual(region["record_text"], {
+                "bands": [
+                    {"bounds": [36, 25, 139, 27], "word_indices": [0, 2], "text": "Input class"},
+                    {"bounds": [36, 54, 139, 56], "word_indices": [1, 3], "text": "First\nSecond"},
+                    {"bounds": [36, 112, 139, 38], "word_indices": [], "text": ""},
+                ],
+                "unresolved_word_indices": [4, 5],
+            })
+            reviewed = {**proposal, "nodes": [{**native, "label": "Input class", "content": {
+                "kind": "uml-class", "details": "First\nRevised", "footer": "Verified manually"}
+            }]}
+            report = review_image(stream.getvalue(), reviewed)
+            findings = {(item["path"], item["code"]) for item in report["findings"]}
+            self.assertEqual(report["candidate_native_validation"]["status"], "valid")
+            self.assertEqual(report["grounded_proposal"], proposal)
+            self.assertEqual(findings, {
+                ("/nodes/0", "region_match"),
+                ("/nodes/0/content", "record_ocr_crosses_observed_boundary"),
+                ("/nodes/0/content/details", "compartment_text_differs_from_local_ocr"),
+                ("/nodes/0/content/footer", "compartment_text_not_verified_by_local_ocr"),
+            })
+        self.assertEqual(reconstruct(reviewed)["nodes"][0]["NodeContentParams"]["footer"], "Verified manually")
 
     def test_drawn_quadrilaterals_require_closed_boundaries_and_keep_attachments_unresolved(self):
         from PIL import Image, ImageDraw

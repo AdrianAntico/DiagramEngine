@@ -5,7 +5,7 @@ from copy import deepcopy
 
 from . import _key
 from .raster_reconstruction import observe_image
-from .reconstruction import _COORDINATE, _IDENTITY, _check, reconstruct
+from .reconstruction import _CONTENT, _COORDINATE, _IDENTITY, _check, reconstruct
 
 
 def _identity(value):
@@ -41,10 +41,38 @@ def _objects(candidate, section, limit):
     return rows if isinstance(rows, list) and len(rows) <= limit else []
 
 
+def _compare_record_text(candidate, region, path, finding):
+    content = candidate.get("content")
+    if not isinstance(content, dict) or content.get("kind") not in _CONTENT["properties"]["kind"]["enum"]:
+        return False
+    record = region.get("record_text")
+    if record is None:
+        return False
+    evidence = [region["id"]]
+    bands = record["bands"]
+    if len(bands) != 3:
+        finding(path + "/content", "unsupported_observed_compartment_count", evidence)
+        return False
+    if record["unresolved_word_indices"]:
+        finding(path + "/content", "record_ocr_crosses_observed_boundary", evidence)
+    fields = [("label", candidate.get("label", "")),
+              ("content/details", content.get("details", "")),
+              ("content/footer", content.get("footer", ""))]
+    for (field, value), band in zip(fields, bands):
+        if band["text"] and band["text"] != value:
+            finding(path + "/" + field, "compartment_text_differs_from_local_ocr", evidence)
+        elif not band["text"] and value:
+            finding(path + "/" + field, "compartment_text_not_verified_by_local_ocr", evidence)
+    if content.get("stereotype"):
+        finding(path + "/content/stereotype", "compartment_text_not_verified_by_local_ocr", evidence)
+    return True
+
+
 def _match_regions(nodes, observations, proposal, finding):
     matched = []
     identity_counts = Counter(_identity(node.get("id")) for node in nodes if isinstance(node, dict))
     reference = observations.get("rectification", observations["reference"])
+    regions = {region["id"]: region for region in observations["regions"]}
     observed_nodes = {node["id"]: node for node in proposal["nodes"]}
     for index, node in enumerate(nodes):
         path = f"/nodes/{index}"
@@ -75,11 +103,12 @@ def _match_regions(nodes, observations, proposal, finding):
         identities[identity] = region
         finding(path, "region_match", [region])
         observed = observed_nodes[region]
-        if observed["label"] and observed["label"] != candidate.get("label"):
-            finding(path + "/label", "label_differs_from_local_ocr", [region])
-        elif (not observed["label"] and candidate.get("label") and
-              observations.get("analysis", {}).get("transform") == "local_paper_illumination"):
-            finding(path + "/label", "label_not_verified_by_local_ocr", [region])
+        if not _compare_record_text(candidate, regions[region], path, finding):
+            if observed["label"] and observed["label"] != candidate.get("label"):
+                finding(path + "/label", "label_differs_from_local_ocr", [region])
+            elif (not observed["label"] and candidate.get("label") and
+                  observations.get("analysis", {}).get("transform") == "local_paper_illumination"):
+                finding(path + "/label", "label_not_verified_by_local_ocr", [region])
         if observed["shape"] == "ellipse" and candidate.get("shape", "rectangle") != "ellipse":
             finding(path + "/shape", "shape_differs_from_observed_oval", [region])
     mapped = set(identities.values())
