@@ -131,7 +131,9 @@ function connectorOperations({operation: {kind, id, paths, after}, incoming}) {
 
 export function rebuilt(value, base, viewport = null, decisions = []) {
   const metadataDecisions = decisions.filter(decision => decision.metadataKey !== undefined);
-  const otherDecisions = decisions.filter(decision => decision.metadataKey === undefined);
+  const shapeDecisions = decisions.filter(decision => decision.operation.field === "shape");
+  const otherDecisions = decisions.filter(decision =>
+    decision.metadataKey === undefined && decision.operation.field !== "shape");
   const visual = value.operations.filter(op => !viewportOperation(op)).flatMap(operation => {
     const decision = otherDecisions.find(({operation: conflict}) => equal(conflict, operation) ||
       (conflict.paths && conflict.kind === operation.kind && conflict.id === operation.id &&
@@ -148,7 +150,9 @@ export function rebuilt(value, base, viewport = null, decisions = []) {
   const prior = validate(value.base), reviewed = effective(value);
   const resolveMetadata = (operation, key, incoming) => metadataDecisions.find(decision =>
     decision.metadataKey === key && equal(decision.operation, operation) && equal(decision.incoming, incoming))?.choice;
-  const document = replayOperations(prior, reviewed, validate(base), visual, resolveMetadata);
+  const resolveShape = conflict => conflict.operation.field === "shape" && shapeDecisions.find(decision =>
+    equal(decision.operation, conflict.operation) && equal(decision.incoming, conflict.current))?.choice;
+  const document = replayOperations(prior, reviewed, validate(base), visual, resolveMetadata, resolveShape);
   const before = prior.ViewportParams;
   const view = reviewed.ViewportParams;
   const {min_zoom: minimum, max_zoom: maximum} = document.InteractionParams;
@@ -163,6 +167,7 @@ export function rebuilt(value, base, viewport = null, decisions = []) {
 }
 
 function canKeepCanvas(operation, present) {
+  if (operation.kind === "nodes" && operation.field === "shape") return present;
   if (!present || !operation.path?.length || operation.paths) return false;
   if (operation.kind === "nodes" && operation.path[0] === "NodeParams" &&
       ["parent", "x", "y"].includes(operation.path[1])) return false;

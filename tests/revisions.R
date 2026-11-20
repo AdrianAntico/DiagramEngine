@@ -41,6 +41,31 @@ stopifnot(accepted_choices$status == "ready",
 newer <- Update(source_label, 1L, label="Later label")
 stopifnot(ReconcileRevisions(base, visual_label, newer, decisions=choice)$status == "conflict")
 
+shape_base <- Update(base, edges=list(Edge("handoff", 1L, "1")))
+polygon <- Update(shape_base, 1L, label="Canvas polygon", metadata=list(value=-0.0),
+                  NodeParams=NodeParams(x=50, y=30, shape="polygon",
+                                        vertices=list(c(0,0),c(1,0),c(0.5,1))))
+route <- "M 0 .2 L 1 0 L .8 1 Z"
+source <- Update(shape_base, 1L, NodeParams=NodeParams(x=20, y=55, shape="path", path=route))
+source <- Update(source, "1", label="Source checksum")
+shape_receipt <- ReconcileRevisions(shape_base, polygon, source)$conflict
+stopifnot(shape_receipt$operation$field == "shape", identical(shape_receipt$operation$id, 1L))
+for (choice in c("source", "visual")) {
+  result <- ReconcileRevisions(shape_base, polygon, source,
+                               decisions=list(list(conflict=shape_receipt, choice=choice)))
+  node <- result$document$nodes[[1L]]
+  geometry <- node$NodeParams
+  stopifnot(result$status == "ready", node$label == "Canvas polygon",
+            identical(1 / node$metadata$value, -Inf), geometry$x == 50, geometry$y == 55,
+            result$document$nodes[[2L]]$label == "Source checksum",
+            length(CompareRevisions(result$document, Open(result$document))) == 0L)
+  if (choice == "source") {
+    stopifnot(geometry$shape == "path", geometry$path == route, length(geometry$vertices) == 0L)
+  } else {
+    stopifnot(geometry$shape == "polygon", geometry$path == "", length(geometry$vertices) == 3L)
+  }
+}
+
 layers <- Diagram(id="layers", nodes=list(Node(1L), Node("1"), Node("third"), Node("fourth")))
 reviewed <- layers
 reviewed$nodes <- layers$nodes[c(2,1,3,4)]

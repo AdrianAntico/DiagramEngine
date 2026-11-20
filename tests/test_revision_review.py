@@ -124,10 +124,36 @@ class RevisionReview(unittest.TestCase):
         visual = Update(self.base, "archive", label="Keep reviewed")
         source = Update(self.base, remove_nodes=["archive"])
         self.assertEqual(ReconcileRevisions(self.base, visual, source)["conflict"]["choices"], [])
-        polygon = Update(self.base, 1, NodeParams=NodeParams(shape="polygon",
-                         vertices=[(0, 0), (1, 0), (0.5, 1)]))
-        ellipse = Update(self.base, 1, NodeParams=NodeParams(shape="ellipse"))
-        self.assertEqual(ReconcileRevisions(self.base, polygon, ellipse)["conflict"]["choices"], [])
+
+    def test_competing_shapes_keep_coherent_geometry_and_independent_edits(self):
+        base = Update(self.base, edges=[Edge("handoff", 1, "1")])
+        polygon = Update(base, 1, label="Canvas label", metadata={"value": -0.0},
+                         NodeParams=NodeParams(shape="polygon", x=13, y=0,
+                                               vertices=[(0, 0), (1, 0), (0.5, 1)]))
+        path = "M 0 .2 L 1 0 L .8 1 Z"
+        source = Update(base, 1, NodeParams=NodeParams(shape="path", path=path, x=0, y=22))
+        source = Update(source, "1", label="New source checksum")
+        conflict = ReconcileRevisions(base, polygon, source)["conflict"]
+        self.assertEqual((conflict["operation"]["id"], conflict["operation"]["field"]), (1, "shape"))
+        for choice, shape in [("source", "path"), ("visual", "polygon")]:
+            with self.subTest(choice=choice):
+                result = ReconcileRevisions(base, polygon, source, decisions=[{"choice": choice, "conflict": conflict}])
+                self.assertEqual(result["status"], "ready")
+                merged = result["document"]
+                node = merged["nodes"][0]
+                geometry = node["NodeParams"]
+                self.assertEqual((geometry["shape"], geometry["x"], geometry["y"]), (shape, 13, 22))
+                self.assertEqual(geometry["path"], path if choice == "source" else "")
+                self.assertEqual(geometry["vertices"], [] if choice == "source" else [[0, 0], [1, 0], [0.5, 1]])
+                self.assertEqual(node["label"], "Canvas label")
+                self.assertEqual(math.copysign(1.0, node["metadata"]["value"]), -1)
+                self.assertEqual(merged["nodes"][1]["label"], "New source checksum")
+                self.assertEqual(merged["edges"], base["edges"])
+        changed = Update(source, 1, NodeParams=NodeParams(shape="path", path="M 0 0 L 1 1"))
+        self.assertEqual(ReconcileRevisions(base, polygon, changed,
+            decisions=[{"choice": "source", "conflict": conflict}])["status"], "conflict")
+        self.assertEqual(source["nodes"][0]["NodeParams"]["path"], path)
+        self.assertEqual(polygon["nodes"][0]["NodeParams"]["path"], "")
 
     def test_order_conflict_and_root_identity(self):
         reviewed = Open(self.base)

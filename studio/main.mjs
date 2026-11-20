@@ -343,7 +343,17 @@ function buildReviewResponse(draft) {
   let conflict = null;
   if (result.conflict) {
     const {operation, incoming, metadataKey} = result.conflict;
-    if (metadataKey === undefined) {
+    if (operation.field === "shape") {
+      const alternatives = [operation.before, operation.after, incoming];
+      const fields = operation.paths.map((path, index) => ({
+        index, name: path.at(-1), visible: index === 0 ||
+          alternatives.some(values => !isDeepStrictEqual(values[index], alternatives[0][index])),
+      })).filter(field => field.visible);
+      const describe = values => Object.fromEntries(fields.map(({index, name}) => [name, values[index]]));
+      conflict = {...result.conflict, operation: reviewOperation({
+        ...operation, before: describe(operation.before), after: describe(operation.after),
+      }), incoming: reviewValue(describe(incoming))};
+    } else if (metadataKey === undefined) {
       conflict = {...result.conflict, operation: reviewOperation(operation), incoming: reviewValue(incoming)};
     } else {
       const read = value => Object.hasOwn(value, metadataKey) ? value[metadataKey] : undefined;

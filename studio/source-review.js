@@ -9,6 +9,7 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
     const kind = operation.kind === "nodes" ? "Node" : operation.kind === "edges" ? "Connection" : "Diagram";
     const identity = Object.hasOwn(operation, "id") ? " " + nativeJSON(operation.id) : "";
     const field = metadataKey !== undefined ? "metadata[" + nativeJSON(metadataKey) + "]" :
+      operation.field === "shape" ? "Shape geometry" :
       operation.path?.join(".") || operation.field || operation.paths?.map(path => path.join(".")).join(", ");
     return [kind + identity, field].filter(Boolean).join(" / ");
   }

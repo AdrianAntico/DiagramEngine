@@ -5,10 +5,13 @@ const {pathToFileURL} = require("node:url");
 const {_electron} = require(process.env.DIAGRAMENGINE_PLAYWRIGHT || "playwright");
 
 const [executable, evidence, language = "python", reviewCase = "field"] = process.argv.slice(2);
-if (!evidence || !["python", "r"].includes(language) || !["field", "connector", "metadata"].includes(reviewCase))
-  throw Error("Use node studio/verify-source-review.cjs ELECTRON EVIDENCE_DIRECTORY [python|r] [field|connector|metadata]");
+if (!evidence || !["python", "r"].includes(language) || !["field", "connector", "metadata", "shape"].includes(reviewCase))
+  throw Error("Use node studio/verify-source-review.cjs ELECTRON EVIDENCE_DIRECTORY [python|r] [field|connector|metadata|shape]");
 const connector = reviewCase === "connector";
 const metadata = reviewCase === "metadata";
+const shape = reviewCase === "shape";
+const route = "M 0 .2 L 1 0 L .8 1 Z";
+const vertices = [[0, 0], [1, 0], [0.5, 1]];
 
 (async () => {
   const {project, updateVisual, effective, load, save, stringifyData} =
@@ -53,7 +56,11 @@ const metadata = reviewCase === "metadata";
   if (metadata) initial.source += language === "r"
     ? '\ndiagram <- Update(diagram, metadata=list(source_revision="incoming", review_note="Incoming note", retired=NULL, supplier="new build"))'
     : '\ndiagram = Update(diagram, metadata=dict(source_revision="incoming", review_note="Incoming note", retired=None, supplier="new build"))';
+  if (shape) initial.source += language === "r"
+    ? '\ndiagram <- Update(diagram, 1, NodeParams=do.call(NodeParams, modifyList(Inspect(diagram, 1)$NodeParams, list(shape="path", path="' + route + '"))))'
+    : '\nfrom diagramengine import NodeParams, Inspect\ndiagram = Update(diagram, 1, NodeParams=NodeParams(**(Inspect(diagram, 1)["NodeParams"] | {"shape":"path", "path":"' + route + '"})))';
   const reviewed = structuredClone(base);
+  if (shape) Object.assign(reviewed.nodes[0].NodeParams, {shape: "polygon", vertices});
   if (connector) reviewed.edges[0].source = reviewedSource;
   if (metadata) {
     reviewed.metadata.review_note = null;
@@ -103,6 +110,16 @@ const metadata = reviewCase === "metadata";
     await button("Code").press("Enter");
     await button("Build diagram").press("Enter");
     await review.waitFor();
+    if (shape) {
+      await review.getByText("Node 1 / Shape geometry", {exact: true}).waitFor();
+      assert.equal(JSON.parse(await review.locator("#source-review-visual-value").textContent()).shape, "polygon");
+      assert.equal(JSON.parse(await review.locator("#source-review-incoming").textContent()).path, route);
+      assert.ok(await review.getByRole("button", {name: "Apply build as one edit"}).isDisabled());
+      assert.deepEqual(await read(), baseline);
+      await capture("shape-conflict.png");
+      const choose = language === "r" ? "Use new source for this change" : "Keep this canvas change";
+      await review.getByRole("button", {name: choose}).press("Enter");
+    }
     if (metadata) {
       await review.getByText('Diagram / metadata["review_note"]', {exact: true}).waitFor();
       assert.equal(await review.locator("#source-review-before").textContent(), '"Previous note"');
@@ -152,8 +169,14 @@ const metadata = reviewCase === "metadata";
     await page.waitForFunction(() => document.querySelector("#status").textContent.startsWith("Build applied"));
     const applied = await read();
     const expectedMetadata = metadata ? {...baseline.metadata, source_revision: "incoming", retired: null, supplier: "new build"} : baseline.metadata;
-    assert.deepEqual(applied, {...baseline, metadata:expectedMetadata, nodes:baseline.nodes.map(node => node.id === "1"
-      ? {...node, label:"Verify signed checksum"} : node.id === 1 && preferSource ? {...node, label:"Promote pinned tag"} : node)});
+    const expected = structuredClone(baseline);
+    expected.metadata = expectedMetadata;
+    expected.nodes[1].label = "Verify signed checksum";
+    if (preferSource) {
+      expected.nodes[0].label = "Promote pinned tag";
+      if (shape) Object.assign(expected.nodes[0].NodeParams, {shape: "path", path: route, vertices: []});
+    }
+    assert.deepEqual(applied, expected);
     assert.ok(Object.is(applied.nodes[0].metadata.within, -0));
     assert.strictEqual(applied.nodes[0].metadata.precision, 1.0000000000000002);
     assert.ok(await page.$eval("#diagram", root => root.diagramEngine.flow === window.activeFlow));
@@ -196,6 +219,8 @@ const metadata = reviewCase === "metadata";
         canvasEndpoints: [reviewedSource, edge.target]}),
       ...(metadata && {metadataKeysResolved: ["review_note", "retired"], incomingRevisionRetained: true,
         independentCanvasMetadataRetained: true, explicitNullAndAbsence: true}),
+      ...(shape && {shapeGeometry: applied.nodes[0].NodeParams.shape, path: applied.nodes[0].NodeParams.path,
+        vertices: applied.nodes[0].NodeParams.vertices}),
       compatibleEditsRetained: true, undoRedoSaveOpen: true, staleReviewRefused: true, hiddenWindow: true};
     await writeFile(join(folder, "receipt.json"), JSON.stringify(receipt, null, 2) + "\n");
     console.log(JSON.stringify({folder, ...receipt}));

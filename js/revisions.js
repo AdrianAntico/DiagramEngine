@@ -210,8 +210,50 @@ export const edgeRelationship = [
   ["source"], ["target"], ["EdgeParams", "source_port"], ["EdgeParams", "target_port"], ["EdgeParams", "direction"],
 ];
 const nodeFrame = [["NodeParams", "parent"], ["NodeParams", "x"], ["NodeParams", "y"]];
+const shapeGeometry = [
+  ...["shape", "path", "vertices", "clip_path", "sector_start", "sector_sweep", "sector_inner"]
+    .map(name => ["NodeParams", name]),
+  ["ImageParams"],
+];
+
+function isShapeOperation(operation) {
+  return operation.kind === "nodes" && shapeGeometry.some(path =>
+    path.every((field, index) => operation.path?.[index] === field));
+}
+
+function replayShapeChoices(base, reviewed, incoming, operations, resolveField) {
+  const ids = new Set(operations.filter(isShapeOperation).map(operation => key(operation.id)));
+  if (!ids.size) return operations;
+  const indexes = [base, reviewed, incoming].map(document =>
+    new Map(document.nodes.filter(node => ids.has(key(node.id))).map(node => [key(node.id), node])));
+  const read = node => shapeGeometry.map(path => path.reduce((value, field) => value[field], node));
+  const resolved = new Set();
+  const chosenOperations = [];
+  for (const id of ids) {
+    const nodes = indexes.map(index => index.get(id));
+    if (nodes.some(node => !node || node.NodeContentParams.kind !== "plain" || node.NodeParams.shape === "group")) continue;
+    const [before, after, current] = nodes.map(read);
+    if (after[0] === current[0] || equal(before, after) || equal(before, current)) continue;
+    const operation = {kind: "nodes", id: nodes[0].id, field: "shape", paths: shapeGeometry, before, after};
+    const conflict = new RevisionConflict("Competing shape geometry at " + JSON.stringify(operation.id),
+      operation, current);
+    const choice = resolveField?.(conflict);
+    if (choice !== "visual" && choice !== "source") throw conflict;
+    resolved.add(id);
+    if (choice === "visual") {
+      for (const [index, path] of shapeGeometry.entries()) {
+        if (!equal(current[index], after[index])) chosenOperations.push({
+          kind: "nodes", id: operation.id, path, before: current[index], after: after[index],
+        });
+      }
+    }
+  }
+  return resolved.size ? operations.filter(operation =>
+    !isShapeOperation(operation) || !resolved.has(key(operation.id))).concat(chosenOperations) : operations;
+}
 
 export function replayOperations(base, reviewed, incoming, operations, resolveMetadata, resolveField) {
+  operations = replayShapeChoices(base, reviewed, incoming, operations, resolveField);
   const result = applyDraft(incoming, operations, true, resolveMetadata, resolveField);
   for (const [kind, paths] of [["edges", edgeRelationship], ["nodes", nodeFrame]]) {
     const ids = new Set(operations.filter(op => op.kind === kind &&
@@ -282,7 +324,8 @@ export function reconcileRevisions(base, reviewed, incoming, decisions = []) {
     operation.kind === "document" ? "diagram" : String(operation.id), name));
   let nodeIndex;
   const resolveField = err => {
-    const {kind, path, id} = err.operation;
+    const {kind, path, id, field} = err.operation;
+    if (kind === "nodes" && field === "shape") return decide(err);
     if (["label", "title", "metadata", "NodeStyleParams", "EdgeStyleParams"].includes(path[0]))
       return decide(err);
     if (kind === "nodes" && path[0] === "NodeParams" && ["x", "y"].includes(path[1])) {
