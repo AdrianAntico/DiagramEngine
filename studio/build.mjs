@@ -14,7 +14,7 @@ await build({
 const client = await build({
   absWorkingDir: studioDirectory,
   metafile: true, entryPoints: ["renderer.js"], outfile: "dist/renderer.js", platform: "browser",
-  format: "iife", bundle: true, legalComments: "linked",
+  format: "iife", bundle: true, legalComments: "linked", preserveSymlinks: true,
 });
 await build({
   absWorkingDir: studioDirectory,
@@ -31,6 +31,7 @@ const packages = new Set(Object.keys(client.metafile.inputs).flatMap(path => {
   if (parts[0] !== "node_modules") return [];
   return [parts[1].startsWith("@") ? parts.slice(1, 3).join("/") : parts[1]];
 }));
+if (!packages.size) throw Error("The bundled editor has no third-party notice entries.");
 const notices = [];
 for (const name of [...packages].sort()) {
   let license;
