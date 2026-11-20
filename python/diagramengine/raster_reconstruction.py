@@ -1852,7 +1852,8 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
         detected.update(repaired)
         solid = {}
     boxes = sorted((*boxes, *detected), key=lambda box: (box[1], box[0], -box[3], -box[2]))
-    outlines = {i: detected[box] for i, box in enumerate(boxes) if box in detected}
+    outlines = {i: detected.get(box, _RECTANGLE) for i, box in enumerate(boxes)
+                if backdrop is not None or box in detected}
     if not boxes:
         raise ValueError("No supported closed outlines were found. Choose another provider for this image")
     if native_scale > 1 and flattened.width * flattened.height * native_scale ** 2 <= 4_000_000:

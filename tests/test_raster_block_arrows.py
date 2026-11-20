@@ -60,3 +60,16 @@ def test_chromatic_canvas_does_not_guess_ambiguous_block_paths(tmp_path, monkeyp
     assert result["document"]["edges"] == []
     assert all("filled_block_arrow" not in stroke for stroke in result["observations"]["strokes"])
 
+
+def test_ocr_text_fit_keeps_long_labels_inside_color_canvas_rectangles(tmp_path, monkeypatch):
+    text = "Long observed text in a narrow box"
+    monkeypatch.setattr(raster, "_read_words", lambda image: [
+        {"text": text, "x": 46, "y": 81, "w": 127, "h": 23, "line": 0}
+    ])
+    path = tmp_path / "diagram.png"
+    _block_scene(path, "arrow", False)
+    first = ReconstructRaster(path)["document"]["nodes"][0]
+    assert first["label"] == text
+    assert first["NodeParams"]["width"] == 141
+    assert first["NodeStyleParams"]["font_size"] < 15
+
