@@ -121,12 +121,16 @@ export function publicationReview(payload, publication, pages, make, navigate) {
   const index=pages[0].metadata.publicationIndex;
   const typedPages=items=>new Set(Array.isArray(items)?items.map(key):[]);
   const retained=typedPages(index.retainedLayouts),rebuilt=typedPages(index.rebuiltLayouts);
+  const paint=Array.isArray(index.paintReview)?index.paintReview:[];
   for(const id of review.changedPages) {
    const position=pages.findIndex(page=>key(page.id)===key(id));
    if(position<0) continue;
    const identity=key(id);
-   const note=retained.has(identity)?' (layout retained)':rebuilt.has(identity)?' (layout rebuilt)':'';
-   const link=make('button',pages[position].title+note);
+   const notes=retained.has(identity)?['layout retained']:rebuilt.has(identity)?['layout rebuilt']:[];
+   const edits=paint.find(entry=>entry&&key(entry.page)===identity);
+   if(edits?.retained?.length) notes.push('reviewed colors kept');
+   if(edits?.sourceOverlaps?.length) notes.push('overlapping source colors used');
+   const link=make('button',pages[position].title+(notes.length?' ('+notes.join(', ')+')':''));
    link.type='button';
    link.addEventListener('click',()=>open(position));
    fold.append(link);

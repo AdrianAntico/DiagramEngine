@@ -565,3 +565,50 @@ def test_review_export_binds_exact_previous_book_and_conflict(tmp_path):
     with pytest.raises(ValueError, match="does not match the proposed result"):
         de.ExportPublicationReview(saved, changed, output)
     assert not output.exists()
+
+
+def test_rebuilt_publication_replays_compatible_paint_through_typed_topology_change(tmp_path):
+    original = de.Diagram(
+        [de.Node("root", "Source records"), de.Node(1, "Calibration"), de.Node("1", "Inspection")],
+        [de.Edge("primary", "root", 1, label="Calibrate"),
+         de.Edge("secondary", "root", "1", label="Inspect")],
+        id="reviewed-colors",
+    )
+    book = de.ComposePublication(original)
+    page = book["pages"][0]
+    numeric = next(n for n in page["nodes"] if type(n["id"]) is int)
+    numeric["NodeStyleParams"].update(fill="#62294F", color="#FFFFFF")
+    numeric["NodeParams"]["x"] += 19.25
+    textual = next(n for n in page["nodes"] if n["id"] == "1")
+    textual["NodeStyleParams"]["border_color"] = "#F0BF75"
+    primary, secondary = page["edges"]
+    primary["EdgeStyleParams"]["label_color"] = "#293B64"
+    primary["EdgeParams"]["waypoints"] = [[12.25, 340], [175.5, 340]]
+    secondary["EdgeStyleParams"]["color"] = "#166278"
+
+    incoming = de.Update(original, "1", NodeStyleParams=de.NodeStyleParams(border_color="#996122"))
+    incoming = de.Update(incoming, nodes=[de.Node("archive", "Archive evidence")])
+    incoming = de.Update(incoming, "secondary", kind="edge", target_id="archive")
+    incoming = de.Update(incoming, edges=[de.Edge("follow", "archive", "1")])
+    generated = de.ComposePublication(incoming)["pages"][0]
+    saved = tmp_path / "reviewed.diagram.json"
+    de.Save(book, saved)
+    review = de.RefreshPublication(de.Open(saved), incoming)
+    assert review["status"] == "ready"
+    result, source = review["publication"]["pages"]
+    assert source == incoming and de.Open(saved) == book
+    assert [node["NodeParams"] for node in result["nodes"]] == [node["NodeParams"] for node in generated["nodes"]]
+    assert [edge["EdgeParams"] for edge in result["edges"]] == [edge["EdgeParams"] for edge in generated["edges"]]
+    assert de.Inspect(result, 1)["NodeStyleParams"]["fill"] == "#62294F"
+    assert de.Inspect(result, 1)["NodeStyleParams"]["color"] == "#FFFFFF"
+    assert de.Inspect(result, "1")["NodeStyleParams"]["border_color"] == "#996122"
+    assert de.Inspect(result, "primary", kind="edge")["EdgeStyleParams"]["label_color"] == "#293B64"
+    assert de.Inspect(result, "secondary", kind="edge")["EdgeStyleParams"]["color"] is None
+    index = result["metadata"]["publicationIndex"]
+    assert index["rebuiltLayouts"] == [result["id"]]
+    assert index["paintReview"] == [{
+        "page": result["id"],
+        "retained": [{"kind": "nodes", "id": 1, "fields": ["fill", "color"]},
+                     {"kind": "edges", "id": "primary", "fields": ["label_color"]}],
+        "sourceOverlaps": [{"kind": "nodes", "id": "1", "fields": ["border_color"]}],
+    }]

@@ -640,6 +640,53 @@ function carryReviewedLayout(old, previousDraft, draft, frame) {
  return result;
 }
 
+const reviewedPaint={
+ nodes:{params:'NodeStyleParams',groups:[
+  ['fill','color','fill_end','fill_middle','fill_middle_position','fill_angle','fill_opacity',
+   'fill_end_opacity','fill_kind','fill_stops','pattern_path','pattern_size','pattern_color','pattern_opacity'],
+  ['border_color','stroke_end'],
+ ]},
+ edges:{params:'EdgeStyleParams',groups:[['color','stroke_end','label_color']]},
+};
+
+function paintSubject(record,kind) {
+ if(kind==='nodes') return [record.NodeParams.shape,record.NodeContentParams.kind,record.metadata.publicationRole??null];
+ const {source_port,target_port,direction}=record.EdgeParams;
+ return [record.source,record.target,source_port,target_port,direction,record.metadata.source_connections??null];
+}
+
+// Replay explicit paint edits against the same drawn subjects after the new
+// layout is established. Generator-owned dimensions, text and paths stay fresh.
+function carryReviewedPaint(old, previousDraft, draft, result, frame) {
+ if(!previousDraft||old.metadata.publicationLayout!==digest({frame,draft:previousDraft})||
+    !equal(pageContent(old),pageContent(previousDraft))) return null;
+ const retained=[],sourceOverlaps=[];
+ for(const [kind,{params,groups}] of Object.entries(reviewedPaint)) {
+  const recordIndex=page=>new Map(page[kind].map(record=>[key(record.id),record]));
+  const baseline=recordIndex(previousDraft),reviewed=recordIndex(old),fresh=recordIndex(draft);
+  for(const record of result[kind]) {
+   const id=key(record.id),before=baseline.get(id),edited=reviewed.get(id),incoming=fresh.get(id);
+   if(!before||!edited||!incoming) continue;
+   const identity=paintSubject(before,kind);
+   if(!equal(identity,paintSubject(edited,kind))||!equal(identity,paintSubject(incoming,kind))) continue;
+   const applied=[],blocked=[];
+   for(const fields of groups) {
+    const changed=fields.filter(field=>!equal(before[params][field],edited[params][field]));
+    if(!changed.length) continue;
+    if(fields.some(field=>!equal(before[params][field],incoming[params][field]))) {
+     if(fields.some(field=>!equal(edited[params][field],incoming[params][field]))) blocked.push(...changed);
+     continue;
+    }
+    for(const field of changed) record[params][field]=clone(edited[params][field]);
+    applied.push(...changed);
+   }
+   if(applied.length) retained.push({kind,id:record.id,fields:applied});
+   if(blocked.length) sourceOverlaps.push({kind,id:record.id,fields:blocked});
+  }
+ }
+ return retained.length||sourceOverlaps.length?{page:draft.id,retained,sourceOverlaps}:null;
+}
+
 export function composePublication(document, frame, previous=null) {
  const {source,index,drafts}=planPublication(document,frame);
  const prior=new Map();
@@ -651,10 +698,8 @@ export function composePublication(document, frame, previous=null) {
   for(const page of previous.pages) prior.set(key(page.id),page);
   if(equal(frame,header.frame)) oldSource=prior.get(key(header.source));
  }
- const previousDraft=(old,draft)=>{
-  if(!oldSource||
-     !['nodes','edges'].every(kind=>equal(old[kind].map(record=>record.id),draft[kind].map(record=>record.id))))
-   return null;
+ const previousDraft=draft=>{
+  if(!oldSource) return null;
   // Reconstruct the original projection before positioning. This also
   // works for existing saved books with only their original layout digest.
   if(oldInputs===null) {
@@ -667,7 +712,7 @@ export function composePublication(document, frame, previous=null) {
   }
   return oldInputs.get(key(draft.id));
  };
- const reused=[],retainedLayouts=[],rebuiltLayouts=[];
+ const reused=[],retainedLayouts=[],rebuiltLayouts=[],paintReview=[];
  const pages=drafts.map(({draft,metadata})=>{
   const fingerprint=digest({frame,draft}),old=prior.get(key(draft.id));
   const relationships=metadata.publication.kind==='relationships';
@@ -684,20 +729,24 @@ export function composePublication(document, frame, previous=null) {
    metrics??=measure(old,frame,relationships);
    if(equalNative(old.metadata.publication,metadata.publication)) reused.push(draft.id);
   } else {
-   result=old&&carryReviewedLayout(old,previousDraft(old,draft),draft,frame);
+   const oldDraft=old&&previousDraft(draft);
+   result=old&&carryReviewedLayout(old,oldDraft,draft,frame);
    if(result) {
     retainedLayouts.push(draft.id);
     metrics=measure(result,frame,relationships);
    } else {
     if(old) rebuiltLayouts.push(draft.id);
     ({page:result,metrics}=arrangePage(draft,frame,relationships));
+    const paint=old&&carryReviewedPaint(old,oldDraft,draft,result,frame);
+    if(paint) paintReview.push(paint);
    }
   }
   return validate({...result,metadata:{...result.metadata,...metadata,publicationLayout:fingerprint,
    publicationAppearance:appearance(result),publicationMetrics:metrics}});
  });
  pages[0].metadata.publicationIndex={...index,reusedPages:reused,frame:clone(frame),
-  ...(retainedLayouts.length?{retainedLayouts}:{}),...(rebuiltLayouts.length?{rebuiltLayouts}:{})};
+  ...(retainedLayouts.length?{retainedLayouts}:{}),...(rebuiltLayouts.length?{rebuiltLayouts}:{}),
+  ...(paintReview.length?{paintReview}:{})};
  return {format:'DiagramEngineDocument',version:1,title:source.title,pages:[...pages,source]};
 }
 
