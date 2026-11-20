@@ -172,6 +172,7 @@ def verify(evidence):
                   && target.top >= canvas.top && target.bottom <= canvas.bottom);
         }"""
         page.wait_for_function(target_fits, arg="1")
+        page.set_viewport_size({"width": 740, "height": 800})
         page.set_viewport_size({"width": 390, "height": 770})
         page.wait_for_function(target_fits, arg="1")
         assert current() == ("review", {"nodes": ["1"], "edges": []})

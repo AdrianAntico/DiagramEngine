@@ -261,6 +261,27 @@ def _summarize(pages, structure, minimum_label):
     return result
 
 
+def _delivery_findings(summary):
+    """Keep material review findings visible even when the baseline wins."""
+    findings = []
+    if not summary["complete"]:
+        findings.append({"metric": "coverage", "count": 1,
+                         "message": "Some route or text checks reached their assessment limit."})
+    messages = {
+        "clipped": "Some labels are clipped.",
+        "covered": "Some labels are covered by other objects.",
+        "small": "Some labels are below the requested reading size.",
+        "lowContrast": "Some labels have low measured contrast.",
+        "unassessedClips": "Some label clipping could not be assessed.",
+        "captionRouteConflicts": "Some captions intersect unrelated connectors.",
+        "distantCaptions": "Some captions sit too far from their connector.",
+        "splitWords": "Some labels break within words.",
+    }
+    findings.extend({"metric": name, "count": summary["text"][name], "message": message}
+                    for name, message in messages.items() if summary["text"][name])
+    return findings
+
+
 def _difference(candidate, current, *, local=False):
     """Compare visible defects, technical readability and publication economy in their own units."""
     vetoes, gains = [], []
@@ -312,6 +333,29 @@ def _difference(candidate, current, *, local=False):
         "accepted": not vetoes and bool(gains), "gains": gains, "vetoes": vetoes,
         "tradeoffs": tradeoffs,
     }
+
+
+def _admission(candidate, incumbent, baseline, *, local=False):
+    comparison = _difference(candidate["summary"], incumbent["summary"], local=local)
+    origin = comparison if incumbent is baseline else _difference(candidate["summary"], baseline["summary"])
+    allowed = comparison["accepted"]
+    tradeoff = []
+    if not local and origin["accepted"] and comparison["vetoes"] == ["more splitWords"]:
+        # A source filename can wrap while remaining readable at the
+        # requested size. Permit that trade only for clear gains in both
+        # text readability and route tracing, without adding pages.
+        summary = candidate["summary"]
+        gains = set(comparison["gains"])
+        route_gains = {"fewer crossingPairs", "fewer sharedPairs", "fewer crowdedChannelPairs"}
+        minimum = summary["text"]["smallestPx"]
+        if (minimum is not None and minimum >= summary["minimumLabelPx"] and
+                summary["pageCount"] <= incumbent["summary"]["pageCount"] and
+                "more readable fitted text" in gains and gains & route_gains):
+            allowed = True
+            tradeoff.append("Wrapped words in exchange for readable type and clearer routes")
+    return {**comparison, "vetoes": [] if tradeoff else comparison["vetoes"],
+            "comparedWith": incumbent["id"], "baseline": origin,
+            "accepted": allowed and origin["accepted"], "permittedTradeoffs": tradeoff}
 
 
 def _candidate(renderer, book, source, identity, strategy):
@@ -457,12 +501,13 @@ def SelectSourcePublication(
         generation_start = monotonic()
         if previous is None:
             frame = _PublicationParams() if PublicationParams is None else PublicationParams
-            baseline = ComposePublication(source, frame, node=node, timeout=_remaining(deadline))
-            baseline_seconds = monotonic() - generation_start
             plan_set = (_kernel({"operation": "sourceDeliveryPlans", "document": source}, node, _remaining(deadline))
                         if settings.max_candidates > 1 else
                         {"index": _kernel({"operation": "sourceIndex", "document": source}, node, _remaining(deadline)),
                          "candidates": []})
+            generation_start = monotonic()
+            baseline = ComposePublication(source, frame, node=node, timeout=_remaining(deadline))
+            baseline_seconds = monotonic() - generation_start
             baseline_id, strategy = "whole", "whole"
         else:
             previous = Open(previous)
@@ -524,10 +569,7 @@ def SelectSourcePublication(
                     candidates.append({"id": name, "strategy": name, "status": "duplicate"})
                     continue
                 seen.add(signatures)
-                comparison = _difference(candidate["summary"], selected["summary"])
-                origin = _difference(candidate["summary"], whole["summary"]) if selected is not whole else comparison
-                candidate["decision"] = {**comparison, "comparedWith": selected["id"], "baseline": origin,
-                                         "accepted": comparison["accepted"] and origin["accepted"]}
+                candidate["decision"] = _admission(candidate, selected, whole)
                 candidate["partition"] = alternative["plan"].get("statistics")
                 candidate["generationSeconds"] = round(generation_seconds, 3)
                 candidates.append(candidate)
@@ -542,21 +584,20 @@ def SelectSourcePublication(
                     renderer, seed_book, seed, source, protected, settings.refinement_passes, node, refinements,
                 )
                 if refined is not seed:
-                    comparison = _difference(refined["summary"], selected["summary"], local=seed is selected)
-                    origin = comparison if selected is whole else _difference(refined["summary"], whole["summary"])
-                    admitted = comparison["accepted"] and origin["accepted"]
-                    refined["decision"] = {**comparison, "accepted": admitted, "comparedWith": selected["id"],
-                                           "baseline": origin, "repairOf": seed["id"]}
+                    refined["decision"] = {**_admission(refined, selected, whole, local=seed is selected),
+                                           "repairOf": seed["id"]}
                     candidates.append(refined)
                     if artifacts is not None:
                         captures.append((repaired_book, refined))
-                    if admitted:
+                    if refined["decision"]["accepted"]:
                         book, selected = repaired_book, refined
             for proposal, record in captures:
                 _sample(renderer, proposal, record, artifacts)
+            findings = _delivery_findings(selected["summary"])
             review = {
                 "format": "DiagramEngineSourceDeliveryReview", "version": 1, "selected": selected["id"],
                 "selectionComplete": selected["summary"]["complete"], "browser": browser.version,
+                "selectionStatus": "needs-review" if findings else "reviewed", "findings": findings,
                 "frame": saved_frame, "structuralIndex": plan_set["index"]["statistics"],
                 "screened": plan_set.get("screened", []), "structuralStrategy": plan_set.get("structuralStrategy"),
                 "candidates": candidates, "refinement": refinements,

@@ -226,7 +226,15 @@ async function exportDialog() {
         view = options[response]?.[1];
         if (!view) return false;
       }
-      await exportPowerPoint(current.value, answer.filePath, undefined, view);
+      const review = await exportPowerPoint(current.value, answer.filePath, undefined, view);
+      if (review?.findings.length) {
+        const reminders = review.findings.slice(0, 4).map(item => item.message).join("\n");
+        await dialog.showMessageBox(window, {
+          type: "warning", buttons: ["OK"],
+          message: "Check this publication before sharing",
+          detail: reminders + "\n\nThe exported decision report is " + basename(review.reviewPath) + ".",
+        });
+      }
     }
     else if (ext === "svg") await exportSvg(answer.filePath);
     else await exportProject(current.value, answer.filePath, ext === "mmd" ? "mermaid" : ext === "py" ? "python" : ext);

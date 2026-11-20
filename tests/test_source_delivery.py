@@ -12,6 +12,8 @@ import diagramengine as de
 from diagramengine.source_delivery import (
     SelectSourcePublication,
     SourceDeliveryParams,
+    _admission,
+    _delivery_findings,
     _difference,
     _repair_seed,
     _validate_book,
@@ -37,7 +39,7 @@ def measurements(crossings=14, pages=5, smallest=16, complete=True):
         "structural": {"meanLinkSteps": 1.2},
         "text": {"clipped": 0, "covered": 0, "lowContrast": 0, "unassessedClips": 0,
                  "captionRouteConflicts": 0, "distantCaptions": 0, "splitWords": 0,
-                 "smallShare": .1, "smallestPx": smallest},
+                 "small": 0, "smallShare": .1, "smallestPx": smallest},
     }
 
 
@@ -80,6 +82,23 @@ def test_source_delivery_blocks_native_changes_and_unverified_tradeoffs(tmp_path
     assert _repair_seed([("alternative", candidate)], "whole", whole, whole) == ("alternative", candidate)
     revised["text"]["covered"] = 1
     assert _repair_seed([("alternative", candidate)], "whole", whole, whole) == ("whole", whole)
+
+
+def test_source_delivery_keeps_minor_wrapping_visible_and_preserves_material_gates():
+    baseline = {"id": "whole", "summary": measurements(crossings=44, smallest=14)}
+    baseline["summary"]["text"]["splitWords"] = 2
+    incumbent = {"id": "fewer-wraps", "summary": measurements(crossings=42, smallest=13)}
+    candidate = {"id": "readable-routes", "summary": measurements(crossings=8, smallest=17)}
+    candidate["summary"]["text"]["splitWords"] = 2
+    accepted = _admission(candidate, incumbent, baseline)
+    assert accepted["accepted"]
+    assert accepted["permittedTradeoffs"]
+    assert not _admission(candidate, incumbent, baseline, local=True)["accepted"]
+    assert [finding["metric"] for finding in _delivery_findings(candidate["summary"])] == ["splitWords"]
+    candidate["summary"]["text"]["covered"] = 1
+    assert not _admission(candidate, incumbent, baseline)["accepted"]
+    candidate["summary"]["complete"] = False
+    assert _delivery_findings(candidate["summary"])[0]["metric"] == "coverage"
 
 
 @pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),

@@ -65,7 +65,7 @@ Review the rendered overview and relationship sheets at the intended dimensions.
 
 ## Select a quality-reviewed publication
 
-Use `SelectSourcePublication` to compare whole-source and hierarchical alternatives at the intended publication size. It returns an editable `publication` and a separate `review` with the candidate decisions and rendered findings. Use `SourceDeliveryParams` to bound candidates, refinement passes and page trials. A larger trial budget can let the operation compare more alternatives or finish reviewing a long book.
+Use `SelectSourcePublication` to compare whole-source and hierarchical alternatives at the intended publication size. It returns an editable `publication` and a separate `review` with the candidate decisions and rendered findings. When `selectionStatus` is `needs-review`, check the remaining `findings` before delivery. Use `SourceDeliveryParams` to bound candidates, refinement passes and page trials. A larger trial budget can let the operation compare more alternatives or finish reviewing a long book.
 
 ```python
 from diagramengine import PublicationParams, Save, SelectSourcePublication, SourceDeliveryParams
@@ -105,4 +105,4 @@ python -m diagramengine --workspace . select-source-publication source.diagram.j
 
 The CLI saves a new native file and prints the decision report. MCP exposes `diagram_select_source_publication` with optional `output` and `evidence` workspace paths. Supply `output` to save the book and receive its file name, page count and review. Use the returned book or saved native file for HTML or editable PowerPoint publication.
 
-In Studio, choose **Quality-reviewed publication** under **Editable PowerPoint**. It stages the deck, native book, slide metadata, linked reader and `.review.json` together. Its Python environment needs both preview and slide dependencies. Studio uses headless Chrome by default. Set `DIAGRAMENGINE_PREVIEW_CHANNEL` to `msedge` to use Edge. [Studio publication](../studio/README.md#publish-grouped-diagrams)
+In Studio, choose **Quality-reviewed publication** under **Editable PowerPoint**. It stages the deck, native book, slide metadata, linked reader and `.review.json` together. Studio shows any remaining material findings before you share the export. Its Python environment needs both preview and slide dependencies. Studio uses headless Chrome by default. Set `DIAGRAMENGINE_PREVIEW_CHANNEL` to `msedge` to use Edge. [Studio publication](../studio/README.md#publish-grouped-diagrams)

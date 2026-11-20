@@ -344,6 +344,7 @@ export async function exportPowerPoint(value, output, interpreter, view = "singl
   const companions = [".diagram.json", ".slides.json"];
   if (view !== "single") companions.push(".html");
   if (qualityReview) companions.push(".review.json");
+  let findings;
   await publishPowerPoint(output, companions, async (work, staged) => {
     const input = join(work, "diagram.json");
     await writeFile(input, stringifyData(effective(value)));
@@ -361,5 +362,12 @@ export async function exportPowerPoint(value, output, interpreter, view = "singl
     } catch (error) {
       throw Error("DiagramEngine PowerPoint export failed. " + (error.stderr || error.message).slice(-4000));
     }
+    if (qualityReview) {
+      const review = JSON.parse(await readFile(join(work, "export.review.json"), "utf8"));
+      if (!["reviewed", "needs-review"].includes(review.selectionStatus) || !Array.isArray(review.findings))
+        throw Error("The installed DiagramEngine did not report its publication review status.");
+      findings = review.findings;
+    }
   });
+  if (qualityReview) return {findings, reviewPath: output.replace(/[.]pptx$/i, ".review.json")};
 }
