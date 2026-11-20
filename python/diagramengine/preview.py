@@ -677,12 +677,8 @@ def _channel_caption_polish(reviewed, attempts, width, height, node, timeout):
 
 
 def _polish_rounds(reviewed, attempts, reflow, node, timeout, width, height):
-    if reflow:
-        improved = yield from _channel_reflow(reviewed, attempts, width, height, node, timeout)
-        if not improved:
-            yield from _channel_caption_polish(reviewed, attempts, width, height, node, timeout)
-    eligible = [record[2] for record in reviewed.values() if record[2].get("refinement", {}).get("verified", True)]
-    seed = _compare_layout_quality(eligible)["suggested"] or "Current"
+    seed = _compare_layout_quality([record[2] for record in reviewed.values()])["suggested"] or "Current"
+    repaired_text = False
     frame_pixels = width * height
     plans = [("Text contrast", "contrast"), ("Caption placement", "captions")]
     if reflow:
@@ -693,6 +689,15 @@ def _polish_rounds(reviewed, attempts, reflow, node, timeout, width, height):
         "captions": {"edges": [["EdgeParams", "label_offset_x"], ["EdgeParams", "label_offset_y"]]},
     }
     for name, operation in plans:
+        if operation == "captions" and reflow and not repaired_text:
+            # Leave the comparison slots for label fitting and contrast first.
+            # The routing alternatives start from earlier layout geometry.
+            improved = yield from _channel_reflow(reviewed, attempts, width, height, node, timeout)
+            if not improved:
+                yield from _channel_caption_polish(reviewed, attempts, width, height, node, timeout)
+            eligible = [record[2] for record in reviewed.values()
+                        if record[2].get("refinement", {}).get("verified", True)]
+            seed = _compare_layout_quality(eligible)["suggested"] or seed
         value, before, before_summary, _ = reviewed[seed]
         attempt = {"name": name, "operation": operation, "source": seed}
         attempts.append(attempt)
@@ -739,6 +744,7 @@ def _polish_rounds(reviewed, attempts, reflow, node, timeout, width, height):
         attempt["verified"] = bool(verified)
         if verified:
             seed = name
+            repaired_text = operation in {"fit-labels", "contrast"}
 
 
 def ExploreLayouts(document, output, *, width: int = 1440, height: int = 900,
