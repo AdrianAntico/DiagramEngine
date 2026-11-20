@@ -546,6 +546,10 @@ Python `ImportSQLiteSchema(path, tables=None, *, id="sqlite-schema", title=None)
 
 Python `ImportRPackageSource(source_root, files=None, *, fields=None, include_uninspected=True, id="r-package-declarations", title="R package dependencies")` maps selected R `DESCRIPTION` dependency fields into editable native relationships. [R package intake and examples](R-PACKAGE-SOURCE.md)
 
+## ImportPDFNavigation
+
+Python `ImportPDFNavigation(path, *, mode="outline", pages=None, id="pdf-navigation", title=None)` maps a local PDF's declared bookmark hierarchy or exact internal link targets to editable native diagrams. The CLI and MCP accept the same physical-page scopes. R can consume and publish the native document. [PDF source contract and examples](PDF-NAVIGATION.md)
+
 ## ReconstructRaster
 
 Python `ReconstructRaster(path, mode="faithful", *, node="node")` returns the editable native document and bounded source observations from a local raster. Use `mode="redesign"` to let the existing solver arrange confirmed relationships. [Review and source evidence](AGENT-VISUAL-REVIEW.md#begin-from-source-evidence)

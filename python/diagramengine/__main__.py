@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import get_args
 from . import (Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPreview,ComparePreviews,
                InspectPreview,ExportReviewedDiagram,FitLabels,
-               ImportOpenAPI,ImportPythonSource,ImportRPackageSource,ImportSQLiteSchema,ReconstructRaster,ReviewRoutes,
+               ImportOpenAPI,ImportPDFNavigation,ImportPythonSource,ImportRPackageSource,ImportSQLiteSchema,ReconstructRaster,ReviewRoutes,
                SeparateCaptions,SeparateChannels,DependencyView)
 from .agent import workspace_path
 from .r_package_source import RDependencyField
@@ -66,6 +66,11 @@ def main():
     r_source.add_argument('--selected-only',action='store_true',help='Hold uninspected targets in metadata')
     r_source.add_argument('--id',default='r-package-declarations')
     r_source.add_argument('--title',default='R package dependencies')
+    pdf=commands.add_parser('import-pdf-navigation',help='Map declared bookmarks or internal links from a local PDF')
+    pdf.add_argument('input');pdf.add_argument('output')
+    pdf.add_argument('--mode',choices=['outline','links'],default='outline')
+    pdf.add_argument('--page',action='append',dest='pages',type=int,help='One-based physical page (repeatable)')
+    pdf.add_argument('--id',default='pdf-navigation');pdf.add_argument('--title')
     openapi=commands.add_parser('import-openapi',help='Map selected request and response contracts from local OpenAPI JSON')
     openapi.add_argument('input');openapi.add_argument('output')
     openapi.add_argument('--operation',action='append',required=True,dest='operations',help='Exact operationId (repeatable)')
@@ -120,6 +125,10 @@ def main():
         elif args.command=='import-r-package-source':
             value=ImportRPackageSource(source,args.files,fields=args.fields,include_uninspected=not args.selected_only,
                                        id=args.id,title=args.title)
+            Export(value,workspace_path(args.workspace,args.output),'json')
+            result={'imported':True,'output':args.output,'source':value['metadata']['source']}
+        elif args.command=='import-pdf-navigation':
+            value=ImportPDFNavigation(source,mode=args.mode,pages=args.pages,id=args.id,title=args.title)
             Export(value,workspace_path(args.workspace,args.output),'json')
             result={'imported':True,'output':args.output,'source':value['metadata']['source']}
         elif args.command=='import-openapi':

@@ -452,6 +452,15 @@ def server(workspace):
                            id=id,title=title)
 
     @m.tool(structured_output=True)
+    def diagram_import_pdf_navigation(
+        path: str, mode: Literal['outline','links']='outline',
+        pages: Annotated[list[StrictInt],Field(min_length=1,max_length=64)]|None=None,
+        id: str|StrictInt='pdf-navigation', title: str|None=None,
+    )->dict[str,Any]:
+        """Map authored PDF bookmarks or local page links. Page scope uses one-based physical order."""
+        return native_call(de.ImportPDFNavigation,native_call(workspace_path,root,path),mode=mode,pages=pages,id=id,title=title)
+
+    @m.tool(structured_output=True)
     def diagram_import_openapi(path: str, operations: Annotated[list[StrictStr],Field(min_length=1,max_length=64)],
                                id: str|StrictInt='openapi-contract', title: str|None=None,
                                include_inline: StrictBool=False)->dict[str,Any]:
