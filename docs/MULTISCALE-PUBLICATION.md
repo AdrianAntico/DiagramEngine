@@ -24,7 +24,7 @@ Export(book, "system-publication.pptx")
 
 Open the HTML reader to select an overview card, follow its link and return to the parent. Search the publication for an original label or typed ID. Selecting a component exposes its declared relationships, including the original source, target and named ports. **Original graph** opens the editable source appendix. **Print document** produces a linked vector PDF in browsers that honor named print pages and internal destinations. **Download page SVG** exports the displayed page. The published geometry is editable in the native document and PowerPoint.
 
-A generated overview with the default camera fits when the reader opens. An authored initial camera remains available. On narrow hosts, **Export and print** groups the document controls. Opening a search result brings focus to the diagram, with related objects available in the adjacent disclosure. These reader interactions leave the saved page geometry and camera intact.
+A generated overview with the default camera fits when the reader opens. An authored initial camera remains available. On narrow hosts, **Export and print** groups the document controls. Opening a search result focuses the diagram and brings the selected component or connector caption into the browser viewport. The adjacent disclosure still offers related objects. If a width change requires the reader to refit the linked view, it also keeps the selection in sight while navigation or canvas focus remains active. These reader interactions leave the saved page geometry and camera intact.
 
 ## How composition works
 

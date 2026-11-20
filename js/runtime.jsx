@@ -477,7 +477,7 @@ function DiagramEdge(props){
    setFocus(Math.min(i,remaining.length-1));
    props.data.setWaypoints(e,remaining);
    if(!remaining.length)props.data.focusConnection(e.id);
-  }}/>)}</EdgeLabelRenderer>}{e.label&&<EdgeCaptionLayer source={props.source} target={props.target} selected={props.selected} zIndex={props.data.depth??p.z_index}>{layer=><div className="de-edge-label nodrag nopan" data-edge-caption={key(e.id)} data-de-layer-locked={props.data.layerEditable===false?'':undefined} data-de-fit-stage={props.deFitToken} ref={labelRef} role={props.data.layerEditable===false?undefined:'button'} tabIndex={props.data.layerEditable===false?undefined:0} aria-label={'Connection caption: '+e.label} title={props.data.editable?"Drag or use arrow keys to move caption; Shift moves 10 pixels; Enter edits text":e.label} onClick={()=>{if(!props.data.editable)props.data.select(e.id);}} onDoubleClick={ev=>{ev.stopPropagation();props.data.labelEdit(e.id);}} onKeyDown={ev=>{if(ev.key==='Enter'){ev.stopPropagation();if(props.data.editable)props.data.labelEdit(e.id);else props.data.select(e.id);}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(ev.key)&&props.data.editable){ev.preventDefault();ev.stopPropagation();const step=ev.shiftKey?10:1;props.data.captionFocus.current=key(e.id);props.data.moveLabel(e.id,(ev.key==='ArrowRight'?step:ev.key==='ArrowLeft'?-step:0),(ev.key==='ArrowDown'?step:ev.key==='ArrowUp'?-step:0));}else props.data.captionFocus.current=null;}} onPointerDown={ev=>props.data.startLabelDrag(ev,e.id)} style={{transform:`translate(-50%,-50%) translate(${x+p.label_offset_x}px,${y+p.label_offset_y}px)`,zIndex:layer,color:s.label_color||color,fontSize:s.font_size,fontFamily:s.font_family||t.font,opacity:s.opacity}}>{e.label}</div>}</EdgeCaptionLayer>}</>;}
+  }}/>)}</EdgeLabelRenderer>}{e.label&&<EdgeCaptionLayer source={props.source} target={props.target} selected={props.selected} zIndex={props.data.depth??p.z_index}>{layer=><div className="de-edge-label nodrag nopan" data-edge-caption={key(e.id)} data-de-selected={props.selected?'':undefined} data-de-layer-locked={props.data.layerEditable===false?'':undefined} data-de-fit-stage={props.deFitToken} ref={labelRef} role={props.data.layerEditable===false?undefined:'button'} tabIndex={props.data.layerEditable===false?undefined:0} aria-label={'Connection caption: '+e.label} title={props.data.editable?"Drag or use arrow keys to move caption; Shift moves 10 pixels; Enter edits text":e.label} onClick={()=>{if(!props.data.editable)props.data.select(e.id);}} onDoubleClick={ev=>{ev.stopPropagation();props.data.labelEdit(e.id);}} onKeyDown={ev=>{if(ev.key==='Enter'){ev.stopPropagation();if(props.data.editable)props.data.labelEdit(e.id);else props.data.select(e.id);}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(ev.key)&&props.data.editable){ev.preventDefault();ev.stopPropagation();const step=ev.shiftKey?10:1;props.data.captionFocus.current=key(e.id);props.data.moveLabel(e.id,(ev.key==='ArrowRight'?step:ev.key==='ArrowLeft'?-step:0),(ev.key==='ArrowDown'?step:ev.key==='ArrowUp'?-step:0));}else props.data.captionFocus.current=null;}} onPointerDown={ev=>props.data.startLabelDrag(ev,e.id)} style={{transform:`translate(-50%,-50%) translate(${x+p.label_offset_x}px,${y+p.label_offset_y}px)`,zIndex:layer,color:s.label_color||color,fontSize:s.font_size,fontFamily:s.font_family||t.font,opacity:s.opacity}}>{e.label}</div>}</EdgeCaptionLayer>}</>;}
 
 const nodeTypes={diagram:DiagramNode},edgeTypes={diagram:memo(props=>props.source===props.target?<DiagramLoopEdge {...props}/>:<DiagramEdge {...props}/>)};
 
@@ -3036,6 +3036,24 @@ export function mountDocument(root,payload,{mode='author',review=null}={}){
   controls.set(label,el);
   container.append(el);
  };
+ const revealPublicationTarget=fit=>{
+  if(!compact||fit.nodes===null)return;
+  const surface=editor._canvas,active=root.ownerDocument.activeElement;
+  // Leave focus and document scroll alone if the reader has moved back to a control.
+  if(!surface||(active!==surface&&active!==pages))return;
+  const selected=editor.Inspect().selection;
+  if(!equalNative(selected.nodes,fit.nodes)||!equalNative(selected.edges,fit.edges))return;
+  const edge=fit.edges[0],kind=edge===undefined?'node':'edge',id=key(edge??fit.nodes[0]);
+  const object=surface.querySelector('.react-flow__'+kind+'[data-id="'+id+'"]');
+  const label=edge===undefined?null:surface.querySelector('[data-edge-caption="'+id+'"]');
+  const target=label||object,box=target?.getBoundingClientRect(),bounds=surface.getBoundingClientRect();
+  // Scroll only to rendered geometry inside the fitted canvas. An oversized
+  // selection can still be explored from the canvas without moving its camera.
+  const within=box?.width&&box.height&&box.top>=bounds.top&&box.bottom<=bounds.bottom&&
+   box.left>=bounds.left&&box.right<=bounds.right;
+  (within?target:surface).scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+  surface.focus({preventScroll:true});
+ };
  const fitPublication=(request,nodes=null,edges=[])=>{
   const fit={request,nodes,edges,width:root.clientWidth,viewport:editor.flow?.getViewport(),pending:true};
   automaticFit=fit;
@@ -3043,7 +3061,9 @@ export function mountDocument(root,payload,{mode='author',review=null}={}){
    if(destroyed||request!==navigation||automaticFit!==fit)return;
    fit.pending=false;
    if(applied)fit.viewport=editor.flow.getViewport();
-   if(!refitPublicationWidth()&&!applied)automaticFit=null;
+   if(refitPublicationWidth())return;
+   if(applied)revealPublicationTarget(fit);
+   else automaticFit=null;
   }).catch(error=>{
    if(destroyed||request!==navigation||automaticFit!==fit)return;
    automaticFit=null;
@@ -3079,7 +3099,8 @@ export function mountDocument(root,payload,{mode='author',review=null}={}){
   if(selection&&compact&&editor._canvas)editor._canvas.focus({preventScroll:true});
   else pages.focus();
   status.classList.add('de-publication-announcement');
-  status.textContent='Opened '+book.pages[index].title;
+  const selected=selection&&(selection.kind==='node'?publication.components:publication.relationships).get(key(selection.id));
+  status.textContent='Opened '+book.pages[index].title+(selected?' / Selected '+selected.label:'');
   fitPublication(request,selection?nodes:null,edges);
  }
  pages.addEventListener('change',()=>run(()=>{
@@ -3224,6 +3245,7 @@ export function mountDocument(root,payload,{mode='author',review=null}={}){
    if(narrow===compact)return;
    compact=narrow;
    bar.toggleAttribute('data-compact',compact);
+   if(compact)publicationUi.compactInspection();
    if(compact&&exports.contains(root.ownerDocument.activeElement))summary.focus();
    else if(!compact&&summary===root.ownerDocument.activeElement)pages.focus();
    downloads.open=!compact;

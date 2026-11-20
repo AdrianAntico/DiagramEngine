@@ -202,5 +202,9 @@ export function publicationPanel(publication,pages,make,open){
   render(0);
  }
 
- return {panel,describePath,inspect,closeFinder:()=>{finder.open=false;}};
+ function compactInspection(){
+  if(!inspection.contains(panel.ownerDocument.activeElement))inspection.open=false;
+ }
+
+ return {panel,describePath,inspect,compactInspection,closeFinder:()=>{finder.open=false;}};
 }

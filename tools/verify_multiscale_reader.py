@@ -188,6 +188,27 @@ def verify(evidence):
         assert page.evaluate(viewport) == manual
         assert page.evaluate("document.querySelector('[data-de-page]').diagramEngine.Inspect().engineId") == engine
 
+        # Document scroll and the diagram camera are separate. A fitted caption
+        # needs to be visible in the browser viewport as well as inside the canvas.
+        caption = page.get_by_role("button", name="Connection caption: Declared handoff", exact=True)
+        opener.press("Enter")
+        search.fill("Declared handoff")
+        matches.get_by_role("button", name="Relationship 1 / Process handoffs", exact=False).press("Enter")
+        expect(caption).to_be_in_viewport(ratio=0.98)
+        page.set_viewport_size({"width": 390, "height": 480})
+        expect(caption).to_be_in_viewport(ratio=0.98)
+        expect(page.get_by_role("region", name="Diagram canvas")).to_be_focused()
+        expect(panel.get_by_text("Target at port inlet", exact=False)).to_be_hidden()
+        expect(caption).to_have_css("outline-style", "solid")
+        expect(nav.get_by_role("status")).to_contain_text("Selected Declared handoff")
+        assert current() == ("handoffs", {"nodes": [], "edges": [1]})
+        opener.press("Enter")
+        search.fill("Declared handoff")
+        matches.get_by_role("button", name="Relationship 1 / Process handoffs", exact=False).press("Enter")
+        expect(caption).to_be_in_viewport(ratio=0.98)
+        expect(page.get_by_role("region", name="Diagram canvas")).to_be_focused()
+        page.screenshot(path=evidence / "caption-immediately-visible-on-phone.png")
+
         page.goto(invalid_html.resolve().as_uri())
         expect(panel).to_have_count(0)
         expect(section).to_have_count(0)
@@ -200,7 +221,8 @@ def verify(evidence):
                "relationshipTracing": ["source", "target", "cross-page"], "nativeSaveExact": True,
                "malformedIndexUsesOrdinaryReader": True, "pagedSearch": True,
                "compactExportDisclosure": True, "retainedAfterResize": True,
-               "linkedFitSurvivesResize": True, "manualCameraPreserved": True}
+               "linkedFitSurvivesResize": True, "manualCameraPreserved": True,
+               "typedCaptionRevealedInPhoneViewport": True}
     (evidence / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     print("Multi-scale hierarchy, typed search and tracing, and exact reader save passed.")
 
