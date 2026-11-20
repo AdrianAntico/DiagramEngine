@@ -17,7 +17,7 @@ def test_backward_elbow_retains_attachments_and_avoids_intermediate_cards(tmp_pa
         x, y = (primary, cross) if direction in ("LR", "RL") else (cross, primary)
         return Node(identity, str(identity), NodeParams=NodeParams(x=x, y=y, width=100, height=60))
 
-    nodes = [card(1, 500, 240), card("1", 0, 0), card("Intermediate module", 220, 120 if blocked else 500)]
+    nodes = [card(1, 500, 240), card("1", 0, 0), card("intermediate", 220, 120 if blocked else 500)]
     edge = Edge("dependency", 1, "1", EdgeParams=EdgeParams(routing="orthogonal"),
                 metadata={"signed": -0.0, "ulp": 1.0000000000000002})
     doc = Diagram(nodes, [edge], LayoutParams=LayoutParams(direction=direction))

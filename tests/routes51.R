@@ -8,7 +8,7 @@ for(direction in names(sites))for(blocked in c(FALSE,TRUE)){
   point <- if(horizontal)c(primary,cross) else c(cross,primary)
   Node(id,as.character(id),NodeParams=NodeParams(x=point[1],y=point[2],width=100,height=60))
  }
- nodes <- list(card(1L,500,240),card('1',0,0),card('Intermediate module',220,if(blocked)120 else 500))
+ nodes <- list(card(1L,500,240),card('1',0,0),card('intermediate',220,if(blocked)120 else 500))
  edge <- Edge('dependency',1L,'1',EdgeParams=EdgeParams(routing='orthogonal'),metadata=list(signed=-0.0,ulp=1.0000000000000002))
  doc <- Diagram(nodes,list(edge),LayoutParams=LayoutParams(direction=direction))
  before <- serialize(doc,NULL);path <- file.path(out,paste0('backward-',direction,'-',blocked,'-r.pptx'))
