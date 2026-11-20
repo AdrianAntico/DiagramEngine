@@ -93,10 +93,18 @@ def verify(evidence):
         expect(panel.get_by_text("Source at port outlet", exact=False)).to_be_visible()
         expect(panel.get_by_text("Target at port inlet", exact=False)).to_be_visible()
 
-        page.set_viewport_size({"width": 390, "height": 770})
-        panel.get_by_role("button", name="Target at port inlet", exact=False).press("Enter")
+        # Resize the host and follow the link in one browser task, before its
+        # ResizeObserver runs. Navigation must read the current host width.
+        panel.get_by_role("button", name="Target at port inlet", exact=False).evaluate(
+            """button => {
+              const host = button.closest('.de-publication-panel').parentElement;
+              host.style.width = '390px';
+              button.click();
+            }""")
         assert current() == ("review", {"nodes": ["1"], "edges": []})
         expect(page.get_by_role("region", name="Diagram canvas")).to_be_focused()
+        page.set_viewport_size({"width": 390, "height": 770})
+        panel.evaluate("element => element.parentElement.style.removeProperty('width')")
         panel.get_by_text("Relationships for Review supplied results (1)", exact=True).press("Enter")
         expect(panel.get_by_role("button", name="Declared handoff", exact=False)).to_contain_text("Incoming")
         assert not page.evaluate("document.documentElement.scrollWidth > innerWidth")

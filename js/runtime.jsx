@@ -2936,7 +2936,7 @@ export function mountDocument(root,payload,{mode='author',review=null}={}){
  const make=(tag,text)=>{const node=root.ownerDocument.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
  const bar=make('nav'),heading=make('strong'),field=make('label','Page '),pages=make('select'),status=make('span'),canvas=make('div');
  const downloads=publication?make('details'):null,exports=downloads?make('div'):bar;
- let compact=null,measureToolbar;
+ let compact=null,measureToolbar,syncToolbar;
  canvas.setAttribute('data-de-page','');
  bar.className='de-document-toolbar';
  bar.setAttribute('aria-label','Diagram document');
@@ -3046,6 +3046,7 @@ export function mountDocument(root,payload,{mode='author',review=null}={}){
   capture();
   if(destination===publication.source&&index!==destination)returnTo=index;
   openPage(destination);
+  syncToolbar?.();
   publicationUi.closeFinder();
   const nodes=selection?.kind==='node'?[selection.id]:[],edges=selection?.kind==='edge'?[selection.id]:[];
   if(selection){editor.Select(nodes,edges);publicationUi.inspect(nodes,edges,!compact);}
@@ -3193,7 +3194,7 @@ export function mountDocument(root,payload,{mode='author',review=null}={}){
   downloads.className='de-publication-downloads';
   downloads.append(summary,exports);
   bar.append(downloads);
-  const syncToolbar=()=>{
+  syncToolbar=()=>{
    const narrow=root.clientWidth<620;
    if(narrow===compact)return;
    compact=narrow;
