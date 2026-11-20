@@ -2,7 +2,7 @@ import test from "node:test";
 import {extractDiagramGoal} from "./operator-goals.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
 import assert from "node:assert/strict";
-import {mkdtemp, rm} from "node:fs/promises";
+import {mkdtemp, readFile, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -289,6 +289,41 @@ test("Source review refuses a canvas attachment invalidated by a port capacity c
   assert.match(review.conflict.message, /Port capacity exceeded: supply/);
   const {decisions} = chooseBuildConflict(review.conflict, "source", [], null);
   assert.deepEqual(reviewBuild(local, incoming, decisions).diagram, incoming);
+  assert.deepEqual(effective(local), canvas);
+});
+
+test("Source review keeps an authored local position only within the same parent", async () => {
+  const base = JSON.parse(await readFile(new URL("../tests/fixtures/publication-nested.json", import.meta.url), "utf8"));
+  const initial = {...project(), base};
+  const node = diagram => diagram.nodes.find(record => record.id === 0);
+  const canvas = structuredClone(base);
+  node(canvas).NodeParams.x += 24;
+  node(canvas).label = "Reviewed shape";
+  const local = updateVisual(initial, canvas);
+
+  const incoming = structuredClone(base);
+  node(incoming).NodeParams.x += 48;
+  node(incoming).NodeParams.y += 9;
+  const group = incoming.nodes.find(record => record.id === node(base).NodeParams.parent);
+  group.NodeParams.y += 12;
+  const review = reviewBuild(local, incoming);
+  assert.equal(review.conflict.operation.id, 0);
+  assert.deepEqual(review.conflict.operation.path, ["NodeParams", "x"]);
+  assert.equal(review.conflict.keepCanvas, true);
+  const visual = chooseBuildConflict(review.conflict, "visual", [], null).decisions;
+  const expected = structuredClone(incoming);
+  node(expected).NodeParams.x = node(canvas).NodeParams.x;
+  node(expected).label = node(canvas).label;
+  assert.deepEqual(reviewBuild(local, incoming, visual).diagram, expected);
+
+  const source = chooseBuildConflict(review.conflict, "source", [], null).decisions;
+  node(expected).NodeParams.x = node(incoming).NodeParams.x;
+  assert.deepEqual(reviewBuild(local, incoming, source).diagram, expected);
+
+  const moved = structuredClone(incoming);
+  node(moved).NodeParams.parent = null;
+  assert.equal(reviewBuild(local, moved).conflict.keepCanvas, false);
+  assert.equal(reviewBuild(local, moved, visual).conflict.keepCanvas, false);
   assert.deepEqual(effective(local), canvas);
 });
 

@@ -3,8 +3,8 @@ import {randomUUID, createHash} from "node:crypto";
 import {writeFile, rename, mkdir, open, unlink} from "node:fs/promises";
 import {basename, dirname, join, resolve} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
-import {parseData, stringifyData, validate, code, record} from "../js/model.js";
-import {applyOperations, change, compareRevisions, makeOperations, replayOperations, edgeRelationship, ensure, equal, object, own} from "../js/revisions.js";
+import {parseData, stringifyData, validate, code, record, key} from "../js/model.js";
+import {applyOperations, change, compareRevisions, makeOperations, replayOperations, edgeRelationship, positionEdit, sameParentFrame, ensure, equal, object, own} from "../js/revisions.js";
 import {makeTemplate} from "../js/templates.js";
 import {exportInterchange} from "../js/interchange.js";
 
@@ -166,12 +166,15 @@ export function rebuilt(value, base, viewport = null, decisions = []) {
   return check({...value, base, operations: makeOperations(base, document)});
 }
 
-function canKeepCanvas(operation, present) {
+function canKeepCanvas(operation, present, value, base) {
   if (operation.kind === "nodes" && operation.field === "shape") return present;
   if (!present || !operation.path?.length || operation.paths) return false;
-  if (operation.kind === "nodes" && operation.path[0] === "NodeParams" &&
-      ["parent", "x", "y"].includes(operation.path[1])) return false;
-  return true;
+  if (positionEdit(operation)) {
+    const target = key(operation.id);
+    return sameParentFrame([validate(value.base), effective(value), validate(base)].map(diagram =>
+      diagram.nodes.find(node => key(node.id) === target)));
+  }
+  return operation.kind !== "nodes" || !equal(operation.path, ["NodeParams", "parent"]);
 }
 
 function connectorConflict(conflict, value, base, decisions, viewport) {
@@ -223,7 +226,7 @@ export function reviewBuild(value, base, decisions = [], viewport = null, detail
     }};
     if (!error.operation) throw error;
     const conflict = {message: error.message, type: "edit", operation: error.operation,
-      incoming: error.current, present: error.present, keepCanvas: canKeepCanvas(error.operation, error.present)};
+      incoming: error.current, present: error.present, keepCanvas: canKeepCanvas(error.operation, error.present, value, base)};
     if (error.metadataKey !== undefined) conflict.metadataKey = error.metadataKey;
     connectorConflict(conflict, value, base, decisions, viewport);
     return {proposal: null, conflict};

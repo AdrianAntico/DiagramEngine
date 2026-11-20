@@ -5,11 +5,12 @@ const {pathToFileURL} = require("node:url");
 const {_electron} = require(process.env.DIAGRAMENGINE_PLAYWRIGHT || "playwright");
 
 const [executable, evidence, language = "python", reviewCase = "field"] = process.argv.slice(2);
-if (!evidence || !["python", "r"].includes(language) || !["field", "connector", "metadata", "shape"].includes(reviewCase))
-  throw Error("Use node studio/verify-source-review.cjs ELECTRON EVIDENCE_DIRECTORY [python|r] [field|connector|metadata|shape]");
+if (!evidence || !["python", "r"].includes(language) || !["field", "connector", "metadata", "shape", "position"].includes(reviewCase))
+  throw Error("Use node studio/verify-source-review.cjs ELECTRON EVIDENCE_DIRECTORY [python|r] [field|connector|metadata|shape|position]");
 const connector = reviewCase === "connector";
 const metadata = reviewCase === "metadata";
 const shape = reviewCase === "shape";
+const position = reviewCase === "position";
 const route = "M 0 .2 L 1 0 L .8 1 Z";
 const vertices = [[0, 0], [1, 0], [0.5, 1]];
 
@@ -30,6 +31,13 @@ const vertices = [[0, 0], [1, 0], [0.5, 1]];
   }
   Object.assign(target, {id: 1, label: "Request release", metadata: {within: -0, precision: 1.0000000000000002}});
   Object.assign(other, {id: "1", label: "Verify checksum"});
+  if (position) {
+    const parent = structuredClone(target);
+    Object.assign(parent, {id: "release-group", label: "Release controls", metadata: {}, ports: []});
+    Object.assign(parent.NodeParams, {width: 285, height: 160, shape: "group"});
+    base.nodes.push(parent);
+    Object.assign(target.NodeParams, {parent: parent.id, x: 22, y: 45});
+  }
   if (metadata) base.metadata = {source_revision: "before", review_note: "Previous note", retired: "Old annotation"};
   const edge = base.edges[0];
   const reviewedSource = base.nodes[2].id;
@@ -59,7 +67,11 @@ const vertices = [[0, 0], [1, 0], [0.5, 1]];
   if (shape) initial.source += language === "r"
     ? '\ndiagram <- Update(diagram, 1, NodeParams=do.call(NodeParams, modifyList(Inspect(diagram, 1)$NodeParams, list(shape="path", path="' + route + '"))))'
     : '\nfrom diagramengine import NodeParams, Inspect\ndiagram = Update(diagram, 1, NodeParams=NodeParams(**(Inspect(diagram, 1)["NodeParams"] | {"shape":"path", "path":"' + route + '"})))';
+  if (position) initial.source += language === "r"
+    ? '\ndiagram <- Update(diagram, 1, NodeParams=do.call(NodeParams, modifyList(Inspect(diagram, 1)$NodeParams, list(x=75, y=56))))'
+    : '\nfrom diagramengine import NodeParams, Inspect\ndiagram = Update(diagram, 1, NodeParams=NodeParams(**(Inspect(diagram, 1)["NodeParams"] | {"x":75, "y":56})))';
   const reviewed = structuredClone(base);
+  if (position) reviewed.nodes[0].NodeParams.x = 41;
   if (shape) Object.assign(reviewed.nodes[0].NodeParams, {shape: "polygon", vertices});
   if (connector) reviewed.edges[0].source = reviewedSource;
   if (metadata) {
@@ -144,6 +156,14 @@ const vertices = [[0, 0], [1, 0], [0.5, 1]];
     const preferSource = language === "r";
     const choice = preferSource ? "Use new source for this change" : "Keep this canvas change";
     await review.getByRole("button", {name: choice}).press("Enter");
+    if (position) {
+      await review.getByText("Node 1 / NodeParams.x", {exact: true}).waitFor();
+      for (const [side, x] of [["before", "22"], ["visual-value", "41"], ["incoming", "75"]])
+        assert.equal(await review.locator("#source-review-" + side).textContent(), x);
+      assert.deepEqual(await read(), baseline);
+      await capture("position-conflict.png");
+      await review.getByRole("button", {name: "Keep this canvas change"}).press("Enter");
+    }
     if (connector) {
       await review.getByText("Connection " + JSON.stringify(edge.id) + " / source, target, " +
         "EdgeParams.source_port, EdgeParams.target_port, EdgeParams.direction", {exact: true}).waitFor();
@@ -172,6 +192,7 @@ const vertices = [[0, 0], [1, 0], [0.5, 1]];
     const expected = structuredClone(baseline);
     expected.metadata = expectedMetadata;
     expected.nodes[1].label = "Verify signed checksum";
+    if (position) expected.nodes[0].NodeParams.y = 56;
     if (preferSource) {
       expected.nodes[0].label = "Promote pinned tag";
       if (shape) Object.assign(expected.nodes[0].NodeParams, {shape: "path", path: route, vertices: []});
@@ -219,6 +240,8 @@ const vertices = [[0, 0], [1, 0], [0.5, 1]];
         canvasEndpoints: [reviewedSource, edge.target]}),
       ...(metadata && {metadataKeysResolved: ["review_note", "retired"], incomingRevisionRetained: true,
         independentCanvasMetadataRetained: true, explicitNullAndAbsence: true}),
+      ...(position && {canvasAxisRetained: applied.nodes[0].NodeParams.x,
+        incomingAxisRetained: applied.nodes[0].NodeParams.y, parent: applied.nodes[0].NodeParams.parent}),
       ...(shape && {shapeGeometry: applied.nodes[0].NodeParams.shape, path: applied.nodes[0].NodeParams.path,
         vertices: applied.nodes[0].NodeParams.vertices}),
       compatibleEditsRetained: true, undoRedoSaveOpen: true, staleReviewRefused: true, hiddenWindow: true};

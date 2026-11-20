@@ -210,6 +210,10 @@ export const edgeRelationship = [
   ["source"], ["target"], ["EdgeParams", "source_port"], ["EdgeParams", "target_port"], ["EdgeParams", "direction"],
 ];
 const nodeFrame = [["NodeParams", "parent"], ["NodeParams", "x"], ["NodeParams", "y"]];
+export const positionEdit = ({kind, path}) => kind === "nodes" &&
+  path?.[0] === "NodeParams" && ["x", "y"].includes(path[1]);
+export const sameParentFrame = nodes => nodes.every(node =>
+  node && equal(node.NodeParams.parent, nodes[0].NodeParams.parent));
 const shapeGeometry = [
   ...["shape", "path", "vertices", "clip_path", "sector_start", "sector_sweep", "sector_inner"]
     .map(name => ["NodeParams", name]),
@@ -328,10 +332,9 @@ export function reconcileRevisions(base, reviewed, incoming, decisions = []) {
     if (kind === "nodes" && field === "shape") return decide(err);
     if (["label", "title", "metadata", "NodeStyleParams", "EdgeStyleParams"].includes(path[0]))
       return decide(err);
-    if (kind === "nodes" && path[0] === "NodeParams" && ["x", "y"].includes(path[1])) {
+    if (positionEdit(err.operation)) {
       nodeIndex ??= [base, reviewed, incoming].map(value => new Map(value.nodes.map(node => [key(node.id), node])));
-      const parents = nodeIndex.map(index => index.get(key(id))?.NodeParams.parent);
-      if (parents.every(parent => equal(parent, parents[0]))) return decide(err);
+      if (sameParentFrame(nodeIndex.map(index => index.get(key(id))))) return decide(err);
     }
     return null;
   };
