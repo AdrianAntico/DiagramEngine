@@ -5,10 +5,28 @@ from typing import get_args
 from . import (Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPreview,ComparePreviews,ExploreLayouts,
                InspectPreview,ExportReviewedDiagram,FitLabels,
                ImportOpenAPI,ImportPDFNavigation,ImportPythonSource,ImportJavaScriptSource,ImportPythonProject,ImportRPackageSource,ImportSQLiteSchema,ImportCompose,ImportNpmLock,ImportGoModule,ReconstructRaster,ReviewRoutes,
-               SeparateCaptions,SeparateChannels,DependencyView)
+               SeparateCaptions,SeparateChannels,DependencyView,
+               ComposeSourcePublication,DecomposeSource,PublicationEditorialParams,PublicationParams,
+               SourceDecompositionParams,SourceIndex,SourceWorkspace,_read_native)
 from .agent import workspace_path
 from .r_package_source import RDependencyField
 from .python_project_source import PythonProjectView
+from .source_hierarchy import SourceStrategy
+
+
+def _write_json(path, value):
+    with path.open('w', encoding='utf8') as stream:
+        json.dump(value, stream, ensure_ascii=True, allow_nan=False)
+        stream.write('\n')
+
+
+def _source_publication_options(args):
+    settings = {name: getattr(args, name) for name in ('width', 'height', 'minimum_label', 'max_pages')
+                if getattr(args, name) is not None}
+    if args.editorial is not None or args.context is not None:
+        settings['editorial'] = PublicationEditorialParams(args.editorial or 'banner', args.context)
+    return PublicationParams(**settings) if settings else None
+
 
 def main():
     p=argparse.ArgumentParser(prog='python -m diagramengine');p.add_argument('--workspace',required=True,type=Path)
@@ -128,6 +146,24 @@ def main():
     view.add_argument('--direction',choices=['prerequisites','dependents','both'],default='prerequisites')
     view.add_argument('--prerequisite-end',choices=['source','target'],default='source')
     view.add_argument('--title')
+    source_index=commands.add_parser('source-index',help='Inspect source entities and declared boundaries')
+    source_index.add_argument('input')
+    decompose=commands.add_parser('decompose-source',help='Save a source-bound recursive partition plan')
+    decompose.add_argument('input');decompose.add_argument('output',help='Workspace JSON plan file')
+    decompose.add_argument('--strategy',choices=get_args(SourceStrategy),default='adaptive')
+    decompose.add_argument('--max-leaf-nodes',type=int,default=24)
+    decompose.add_argument('--max-depth',type=int,default=4)
+    workspace=commands.add_parser('source-workspace',help='Save one editable component and its boundary evidence')
+    workspace.add_argument('input');workspace.add_argument('plan');workspace.add_argument('output')
+    workspace.add_argument('--component')
+    workspace.add_argument('--receipt',help='Optional receipt JSON for the reviewed native diagram')
+    composition=commands.add_parser('compose-source-publication',help='Assemble an editable source publication')
+    composition.add_argument('input');composition.add_argument('plan');composition.add_argument('output')
+    composition.add_argument('--previous',help='Optional prior native publication')
+    composition.add_argument('--review',action='append',nargs=2,metavar=('RECEIPT','EDITED_DIAGRAM'))
+    composition.add_argument('--width',type=int);composition.add_argument('--height',type=int)
+    composition.add_argument('--minimum-label',type=int);composition.add_argument('--max-pages',type=int)
+    composition.add_argument('--editorial',choices=('banner','rail'));composition.add_argument('--context')
     args=p.parse_args()
     try:
         if args.command=='mcp':
@@ -236,6 +272,30 @@ def main():
                                       prerequisite_end=args.prerequisite_end)
                 Export(result.pop('document'),workspace_path(args.workspace,args.output),'json')
                 result['output']=args.output
+            elif args.command=='source-index':
+                result=SourceIndex(d)
+            elif args.command=='decompose-source':
+                settings=SourceDecompositionParams(args.strategy,args.max_leaf_nodes,args.max_depth)
+                plan=DecomposeSource(d,settings)
+                _write_json(workspace_path(args.workspace,args.output),plan)
+                result={'status':plan['status'],'output':args.output,'component':plan['root']['id']}
+            elif args.command=='source-workspace':
+                plan=_read_native(workspace_path(args.workspace,args.plan))
+                result=SourceWorkspace(d,plan,args.component)
+                native=result.pop('document')
+                if args.receipt is not None:
+                    _write_json(workspace_path(args.workspace,args.receipt),result)
+                Export(native,workspace_path(args.workspace,args.output),'json')
+                result['output']=args.output
+            elif args.command=='compose-source-publication':
+                plan=_read_native(workspace_path(args.workspace,args.plan))
+                previous=None if args.previous is None else workspace_path(args.workspace,args.previous)
+                workspaces=[{**_read_native(workspace_path(args.workspace,receipt)),
+                             'document':Open(workspace_path(args.workspace,edited))} for receipt,edited in args.review or ()]
+                publication=ComposeSourcePublication(d,plan,_source_publication_options(args),previous=previous,
+                                                     workspaces=workspaces)
+                Export(publication,workspace_path(args.workspace,args.output),'json')
+                result={'output':args.output,'pages':len(publication['pages'])}
             elif args.command=='arrange':
                 value=Arrange(d,LayoutParams=LayoutParams(algorithm=args.algorithm,direction=args.direction));Export(value,workspace_path(args.workspace,args.output),'json');result={'arranged':True,'output':args.output}
             else:Export(d,workspace_path(args.workspace,args.output),args.format);result={'exported':True,'output':args.output}

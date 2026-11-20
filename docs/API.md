@@ -547,6 +547,10 @@ Python `ImportPythonSource(source_root, files=None, *, id="python-source-imports
 
 Python `ImportJavaScriptSource(source_root, files=None, *, resolution="explicit", id="javascript-source-imports", title="JavaScript and TypeScript declarations")` reads static ESM imports and re-exports. Use the optional TypeScript source matching mode for extensionless imports, and use the recorded byte ranges and unresolved declarations to review the proposed graph. [JavaScript and TypeScript source workflow](JAVASCRIPT-SOURCE.md)
 
+## SourceIndex, DecomposeSource, SourceWorkspace and ComposeSourcePublication
+
+R and Python expose a typed source index and decomposition plan from one native source diagram. Set the strategy and depth with `SourceDecompositionParams`. Extract a component for local review, or assemble the complete hierarchy into a linked native book. The same operations are discoverable through CLI and MCP. [Source hierarchy workflow](SOURCE-HIERARCHY.md)
+
 ## ImportOpenAPI
 
 Python `ImportOpenAPI(path, operations, *, id="openapi-contract", title=None, include_inline=False)` reads request and response component references for the specified operation IDs in a local OpenAPI JSON file. Set `include_inline=True` to show inline payload contracts as separate editable nodes. [Contract intake and examples](DEPENDENCIES.md#from-an-openapi-contract-to-an-editable-diagram)

@@ -111,6 +111,8 @@ Use `ImportPythonSource()` or `diagram_import_python_source` to create a native 
 
 Use `ImportJavaScriptSource()` or `diagram_import_javascript_source` to map a selected JavaScript or TypeScript source scope. Follow evidence-bearing relative imports and re-exports, then open an entry-point view with `DependencyView`. Keep external, dynamic, unsupported, and ambiguous declarations available for review. [JavaScript and TypeScript source scope](JAVASCRIPT-SOURCE.md)
 
+For a complex native source, inspect `SourceIndex`, then compare the candidate evidence from `DecomposeSource`. Use `SourceWorkspace` for local review and `ComposeSourcePublication` for a linked publication with an exact original appendix. Evaluate the rendered composition against a whole-source baseline. [Hierarchical source workflow](SOURCE-HIERARCHY.md)
+
 Use `ImportPythonProject()` or `diagram_import_python_project` to visualize declared Python installation requirements, local developer groups and entry points. Review one scope or compose the focused native views into an editable publication. [Python project manifest views](PYTHON-PROJECT-SOURCE.md)
 
 Use `ImportOpenAPI()` or `diagram_import_openapi` to visualize the stated request and response contracts of exact operation IDs from a local OpenAPI JSON document. [OpenAPI intake and examples](DEPENDENCIES.md#from-an-openapi-contract-to-an-editable-diagram)

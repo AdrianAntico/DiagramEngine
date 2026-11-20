@@ -106,6 +106,10 @@ def server(workspace):
         'heading_style': StyleInput | None, 'context_style': StyleInput | None,
     })
     FrameInput = config_input(de.PublicationParams, {'editorial': EditorialInput | None})
+    SourceOptionsInput = config_input(de.SourceDecompositionParams)
+    SourceWorkspaceInput = create_model('SourceWorkspaceInput',
+        __config__=ConfigDict(extra='forbid', strict=True),
+        document=(dict, ...), component=(StrictStr, ...), boundary=(dict | list, ...), fingerprint=(StrictStr, ...))
 
     def publication_frame(value):
         if value is None:
@@ -230,6 +234,30 @@ def server(workspace):
         if settings is None:
             return native_call(de.ComposePublication, document)
         return native_call(de.ComposePublication, document, settings)
+
+    @m.tool(structured_output=True)
+    def diagram_source_index(document: dict)->dict[str,Any]:
+        """Read typed source entities, relationship evidence, and authored containment."""
+        return native_call(de.SourceIndex, document)
+
+    @m.tool(structured_output=True)
+    def diagram_decompose_source(document: dict, options: SourceOptionsInput|None=None)->dict[str,Any]:
+        """Compare candidate partition strategies and return a source-bound hierarchy."""
+        return native_call(de.DecomposeSource, document, params('SourceDecompositionParams', options)
+                           if options is not None else de.SourceDecompositionParams())
+
+    @m.tool(structured_output=True)
+    def diagram_source_workspace(document: dict, plan: dict, component: str|None=None)->dict[str,Any]:
+        """Extract an editable component, its boundary evidence, and its receipt."""
+        return native_call(de.SourceWorkspace, document, plan, component)
+
+    @m.tool(structured_output=True)
+    def diagram_compose_source_publication(document: dict, plan: dict, frame: FrameInput|None=None,
+                                            previous: dict|None=None,
+                                            workspaces: list[SourceWorkspaceInput]|None=None)->dict[str,Any]:
+        """Assemble linked native pages. Supply current reviewed leaf receipts or a prior native book."""
+        return native_call(de.ComposeSourcePublication, document, plan, publication_frame(frame), previous=previous,
+                           workspaces=None if workspaces is None else [value.model_dump() for value in workspaces])
 
     @m.tool(structured_output=True)
     def diagram_refresh_publication(previous: dict, incoming: dict, reviewed: dict|None=None,
