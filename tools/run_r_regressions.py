@@ -17,7 +17,7 @@ SELF_PREPARED = {
     "analytical_composition", "authoring2", "bpmn_timer", "bpmn_trace", "codegen3", "codegen8",
     "dependencies", "design-system", "export4", "multiscale", "named_components", "native",
     "performance_pptx", "ports7", "radial_layout", "reader51", "retained8",
-    "revisions", "routes5", "routes51", "serialization6", "typography-system", "waypoints",
+    "revisions", "routes5", "routes51", "serialization6", "source-hierarchy", "typography-system", "waypoints",
 }
 DIRECT_ARGUMENT = {
     "a11y_ports_fixture", "bounded_alignment", "deployment_stencils", "flowchart_stencils",
