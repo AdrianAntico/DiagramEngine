@@ -1350,10 +1350,10 @@ export function refreshPublication(previous,incoming,reviewed,frame,decisions) {
   try{
    publication=composeSourceArchitecture(proposed.document,plan,selectedFrame,previous,index.sourceArchitecture);
   }catch(error){
-   if(!/^DIAGRAMENGINE: Dependency (atlas|catalog) requires /.test(error.message))throw error;
-   // The incoming graph can cease to fit the dependency architecture. Return a reviewable
-   // book with the source intact, retaining compatible views through the
-   // existing publisher and leaving the accepted input book untouched.
+   if(!/^DIAGRAMENGINE: (Dependency (atlas|catalog) requires |Publication exceeds max_pages including the original appendix$)/
+    .test(error.message))throw error;
+   // A changed source or frame can exceed the accepted architecture's scope.
+   // Retain compatible views through the ordinary publisher and review the new book.
    publication=ordinary();
    const page=publication.pages[0],publicationIndex=page.metadata.publicationIndex;
    const architectureReview={status:'needs-review',previous:clone(index.sourceArchitecture),

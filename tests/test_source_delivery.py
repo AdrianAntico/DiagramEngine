@@ -217,6 +217,35 @@ def test_multi_hub_dependency_catalog_keeps_exact_index_and_reuses_pages():
     assert all(page["id"] in reused for page in relationship_pages)
 
 
+def test_bounded_relationship_sheets_preserve_authored_hierarchy_and_coverage():
+    consumers = [f"consumer-{i}" for i in range(12)]
+    services = [f"service-{i}" for i in range(9)]
+    group = de.NodeParams(shape="group")
+    original = de.Diagram(
+        [de.Node("client-side", "Consumers", group), de.Node("service-side", "Providers", group),
+         *[de.Node(node, node, de.NodeParams(parent="client-side")) for node in consumers],
+         *[de.Node(node, node, de.NodeParams(parent="service-side")) for node in services]],
+        [de.Edge(f"edge-{i}-{j}", node, services[(i+j) % len(services)], label="required")
+         for i, node in enumerate(consumers) for j in range(3)],
+        id="authored-dependency-views",
+    )
+    baseline = de.ComposePublication(original)
+    frame = baseline["pages"][0]["metadata"]["publicationIndex"]["frame"]
+    book = de.Open(de._kernel({"operation": "composeSourceArchitecture", "document": original,
+                              "plan": None, "frame": frame, "previous": baseline,
+                              "architecture": {"version": 1, "kind": "relationship-sheets", "variant": "lanes"}},
+                             "node", 30))
+    assert _validate_book(book, original)["editableRelationships"] == 36
+    def sheet_sizes(value):
+        return [len(page["edges"]) for page in value["pages"][:-1]
+                if page["metadata"]["publication"]["kind"] == "relationships"]
+    assert max(sheet_sizes(baseline)) > 16
+    assert max(sheet_sizes(book)) == 16
+    before = {page["id"]: (page["nodes"], page["edges"]) for page in baseline["pages"][:-1]}
+    assert all((page["nodes"], page["edges"]) == before[page["id"]] for page in book["pages"][:-1]
+               if page["metadata"]["publication"]["kind"] != "relationships")
+
+
 @pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
                     reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
 def test_source_delivery_measures_whole_book_and_receipts(tmp_path):

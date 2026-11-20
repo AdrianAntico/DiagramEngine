@@ -503,7 +503,8 @@ def _design_diagnosis(book, record):
         if reasons:
             pages.append({"id": row["id"], "kind": row["kind"], "reasons": reasons,
                           "conflicts": conflicts, "maximumDegree": maximum_degree,
-                          "crowdedPairs": routes["crowdedChannelPairCount"], "belowSize": text["small"]})
+                          "renderedPaths": paths, "crowdedPairs": routes["crowdedChannelPairCount"],
+                          "belowSize": text["small"]})
     organization = []
     if (record["summary"]["structural"]["longestLinkPath"] >= 4 and
             max(repeated_hubs.values(), default=0) >= 6):
@@ -512,7 +513,7 @@ def _design_diagnosis(book, record):
     return {"class": status, "pages": pages, "organization": organization}
 
 
-def _redesign_proposals(source, renderer, node):
+def _redesign_proposals(source, diagnosis, renderer, node):
     yield "component-columns", 2, None, None, "columns"
     request = {"operation": "sourceRedesignPlans", "document": source,
                "options": {"max_leaf_nodes": 24, "max_depth": 4}}
@@ -522,14 +523,22 @@ def _redesign_proposals(source, renderer, node):
     if scope is not None:
         yield "repartition-scopes", 3, scope, "dependency-pages", "columns"
     edges = source["edges"]
+    flat = all(item["NodeParams"]["parent"] is None for item in source["nodes"])
     anchors = min(len({_key(edge[side]) for edge in edges}) for side in ("source", "target"))
-    if len(edges) >= 24 and 2 <= anchors <= min(60, math.ceil(len(edges) / 4)):
+    if (flat and len(edges) >= 24 and 2 <= anchors <= min(60, math.ceil(len(edges) / 4)) and
+            all(edge["EdgeParams"]["direction"] == "directed" and _key(edge["source"]) != _key(edge["target"])
+                for edge in edges)):
         yield "dependency-catalog", 4, None, "dependency-catalog", "columns"
         yield "wide-dependency-catalog", 5, None, "dependency-catalog", "lanes"
-    elif role is not None or scope is not None:
+    elif flat and (role is not None or scope is not None) and edges and any(
+            all(anchor in {_key(edge["source"]), _key(edge["target"])} for edge in edges)
+            for anchor in {_key(edges[0]["source"]), _key(edges[0]["target"])}):
         chosen = role if role is not None else scope
         yield "dependency-atlas", 4, chosen, "dependency-atlas", "columns"
         yield "wide-dependency-atlas", 5, chosen, "dependency-atlas", "lanes"
+    elif any(page["kind"] == "relationships" and page["renderedPaths"] > 24 for page in diagnosis["pages"]):
+        yield "bounded-relationship-sheets", 4, None, "relationship-sheets", "columns"
+        yield "roomy-relationship-sheets", 5, None, "relationship-sheets", "lanes"
 
 
 def _redesign(renderer, source, book, selected, whole, settings, node, candidates, captures):
@@ -539,7 +548,7 @@ def _redesign(renderer, source, book, selected, whole, settings, node, candidate
         return book, selected, history
     attempted = 0
     try:
-        proposals = _redesign_proposals(source, renderer, node)
+        proposals = _redesign_proposals(source, initial, renderer, node)
         while attempted < settings.redesign_trials and history["remaining"]["class"] == "structural":
             proposal_spec = next(proposals, None)
             if proposal_spec is None:
@@ -565,6 +574,11 @@ def _redesign(renderer, source, book, selected, whole, settings, node, candidate
                     proposal = Open(change["publication"])
                     trial["recomposedPages"] = change["changed"]
                 else:
+                    if architecture == "relationship-sheets":
+                        hierarchy = book["pages"][0]["metadata"]["publicationIndex"].get("sourceHierarchy")
+                        if hierarchy:
+                            plan = _kernel({"operation": "decomposeSource", "document": source,
+                                            "options": hierarchy["options"]}, node, _remaining(renderer.deadline))
                     request = {"operation": "composeSourceArchitecture", "document": source, "plan": plan,
                                "previous": book, "frame": renderer.frame,
                                "architecture": {"version": 1, "kind": architecture, "variant": variant}}
