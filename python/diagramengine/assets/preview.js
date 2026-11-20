@@ -283,6 +283,28 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
   return s.visibility==='visible' && s.display!=='none' && s.stroke!=='none' &&
    parseFloat(s.opacity)>0 && parseFloat(s.strokeOpacity)>0 && parseFloat(s.strokeWidth)>0;
  };
+ const connectorInk = () => {
+  const background=rgb(getComputedStyle(svg).backgroundColor), threshold=3;
+  const visible=[...paths].filter(stroked), findings=[];
+  let assessed=0,lowContrast=0;
+  if(background){
+   const backdrop=luminance(background);
+   for(const [id,path] of visible){
+    const style=getComputedStyle(path),stroke=rgb(style.stroke);
+    if(!stroke||path.parentElement!==svg||style.filter!=='none'||style.clipPath!=='none'||
+       style.maskImage!=='none'||style.mixBlendMode!=='normal')continue;
+    const alpha=Number(style.opacity)*Number(style.strokeOpacity);
+    const light=luminance(stroke.map((channel,index)=>channel*alpha+background[index]*(1-alpha)));
+    const ratio=(Math.max(light,backdrop)+.05)/(Math.min(light,backdrop)+.05);
+    assessed++;
+    if(ratio>=threshold)continue;
+    lowContrast++;
+    if(findings.length<64)findings.push({id:JSON.parse(id),contrastRatio:round(ratio)});
+   }
+  }
+  return {visible:visible.length,assessed,minimumContrast:threshold,lowContrast,findings,
+   findingsOmitted:lowContrast-findings.length};
+ };
  let linkPaths;
  const segmentIntersects = (a, b, box) => {
   if (a.x===b.x && a.y===b.y) return false;
@@ -509,6 +531,7 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
  const view = svg.viewBox.baseVal;
  return {svg: source, scale: round(scale),
   renderedRoutes: DiagramEngineRuntime.measureRenderedRoutes(edges, svg),
+  connectorInk: connectorInk(),
   groupFrames: groupFrames(),
   viewBox: {x: view.x, y: view.y, width: view.width, height: view.height},
   occupiedFrameRatio: artwork.length ? round(Math.max(0, Math.min(1,

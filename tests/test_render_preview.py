@@ -480,6 +480,31 @@ def test_rendered_crossings_use_stroked_paths_and_typed_edge_names(tmp_path):
 
 @pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
                     reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_connector_ink_reports_typed_low_contrast_without_rewriting_native_style(tmp_path):
+    source = de.Diagram(
+        [de.Node(1, NodeParams=de.NodeParams(x=20, y=30)),
+         de.Node("1", NodeParams=de.NodeParams(x=380, y=30)),
+         de.Node("next", NodeParams=de.NodeParams(x=380, y=200))],
+        [de.Edge(1, 1, "1", EdgeParams=de.EdgeParams(routing="straight"),
+                 EdgeStyleParams=de.EdgeStyleParams(color="#ffff00")),
+         de.Edge("1", 1, "next", EdgeParams=de.EdgeParams(routing="straight"),
+                 EdgeStyleParams=de.EdgeStyleParams(color="#183442")),
+         de.Edge("hidden", "1", "next", EdgeParams=de.EdgeParams(routing="straight"),
+                 EdgeStyleParams=de.EdgeStyleParams(color="#ffffff", opacity=0))],
+        ThemeParams=de.ThemeParams(background="#ffffff"),
+    )
+    adjusted = de.Update(source, 1, kind="edge", EdgeStyleParams=de.EdgeStyleParams(color="#777700"))
+    report = de.ComparePreviews({"Authored": source, "Approved ink": adjusted}, tmp_path / "ink",
+                                width=650, height=430, channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    before, after = [entry["connectorInk"] for entry in report["candidates"]]
+    assert before["visible"] == before["assessed"] == after["visible"] == after["assessed"] == 2
+    assert before["findings"] == [{"id": 1, "contrastRatio": 1.074}]
+    assert type(before["findings"][0]["id"]) is int and not after["findings"]
+    assert report["sameTopology"] and source["edges"][0]["EdgeStyleParams"]["color"] == "#ffff00"
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
 def test_layout_exploration_saves_exact_detached_renders_and_abstains_on_unsupported_ink(tmp_path):
     original = de.Diagram([
         de.Node(1, "Ingest", NodeParams=de.NodeParams(x=40, y=0), metadata={"signed": -0.0}),

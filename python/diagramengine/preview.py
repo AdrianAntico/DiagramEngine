@@ -342,6 +342,7 @@ def _compare_previews(candidates, destination, width, height, minimum_label_size
                     "findingsOmitted": report["findingsOmitted"] + len(report["findings"]) - len(inline_findings),
                     "occupiedFrameRatio": report["occupiedFrameRatio"], "routes": _routes(value),
                     "renderedRoutes": _rendered_route_summary(report["renderedRoutes"]),
+                    "connectorInk": report["connectorInk"],
                     "groupFrames": report["groupFrames"],
                     "artifacts": {
                         key: {**artifact, "path": f"{folder}/{artifact['path']}"}
