@@ -22,7 +22,9 @@ const hub = newNode(1,'Native hub');
 hub.ports.push({...defaults('Port'),id:'dependencies',side:'right',offset:.45,direction:'output'});
 const leaves = ['1','beta','gamma','delta','epsilon','zeta','eta','theta'].map(id => newNode(id,'Bound dependency '+id));
 leaves[1].ports.push({...defaults('Port'),id:'in',side:'left',offset:.35,direction:'input'});
-const nodes = [hub,...leaves,newNode('next','More relationships')];
+const next = newNode('next','More relationships');
+next.metadata.publicationRole = 'relationship-link';
+const nodes = [hub,...leaves,next];
 for (const node of nodes) {
  node.NodeParams.height = 75;
  node.NodeStyleParams.font_size = 18;
@@ -53,6 +55,7 @@ for (const proposal of proposals) {
  assert.deepEqual(proposal.nodes.map(stableNode),source.nodes.map(stableNode));
  assert.ok(proposal.edges.every(edge => edge.EdgeParams.routing === 'orthogonal' && edge.EdgeParams.waypoints.length));
  assert.deepEqual(captionReview(proposal).problems,[]);
+ assert.ok(proposal.nodes.at(-1).NodeParams.y < Math.max(...proposal.nodes.slice(1,-1).map(node => node.NodeParams.y)));
 }
 assert.notDeepEqual(proposals[0].nodes.map(node => node.NodeParams),proposals[1].nodes.map(node => node.NodeParams));
 assert.deepEqual(page,source,'candidate generation must never mutate the current page');

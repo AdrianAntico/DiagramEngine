@@ -95,12 +95,17 @@ export function arrangeDependencyLanes(document, frame, {variant='lanes'}={}) {
   }
  }
  const outline = candidate.nodes.filter(node => key(node.id) !== hubKey && !leafKeys.has(key(node.id)));
- let top = 0, bottom = height + rowClearance;
+ let top = 0, bottom = height + rowClearance, spare = center.y + center.height + rowClearance;
  for (const {NodeParams:g,metadata} of outline.toReversed()) {
   g.x = (center.width - g.width) / 2;
   if (['editorial-heading','editorial-context'].includes(metadata.publicationRole)) {
    top -= g.height + rowClearance;
    g.y = top;
+  } else if (metadata.publicationRole === 'relationship-link' && g.width <= center.width && spare + g.height <= height) {
+   // The navigation card can use the unconnected part of the hub column
+   // without lengthening an otherwise well-fitted relationship sheet.
+   g.y = spare;
+   spare += g.height + rowClearance;
   } else {
    g.y = bottom;
    bottom += g.height + rowClearance;
