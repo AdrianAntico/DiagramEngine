@@ -12,6 +12,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import NamedTuple
 
+from .raster_block_arrows import block_arrow_routes, chromatic_backdrop
 from .raster_diagonals import curved_oval_routes, diagonal_oval_routes
 from .raster_neutral_frames import _Frame, neutral_frames
 from .raster_polygon_routes import polygon_arrow_routes
@@ -1373,7 +1374,7 @@ def _annotate_branches(branches, unassigned):
 
 
 def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stroke_observations=None,
-                 *, outlines=None, inverted=False):
+                 *, outlines=None, inverted=False, block_context=None):
     radial = {i: model.shape for i, model in (outlines or {}).items() if model.shape in ("ellipse", "diamond")}
     cardinal = set(radial) | {i for i, model in (outlines or {}).items() if model.half_cap is not None}
     sketches = {i for i, model in (outlines or {}).items() if model.points is not None}
@@ -1382,11 +1383,11 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
     recorded = set()
 
     def record(axis, layers, anchors, heads, color, width, path=None, crossing=None, caption=None,
-               head_lengths=None, contact=None, hollow=None, head_preparation=None):
+               head_lengths=None, contact=None, hollow=None, head_preparation=None, block=None):
         first, second = (nodes[i]["id"] for i in layers)
         key = frozenset((node_id, anchor["side"], anchor["offset"])
                         for node_id, anchor in zip((first, second), anchors))
-        if (caption is not None or hollow is not None) and key in recorded:
+        if (caption is not None or hollow is not None or block is not None) and key in recorded:
             return
         if axis == "curved" and any(
                 all(any(region == prior_region and side == prior_side and abs(offset - prior_offset) <= .035
@@ -1419,6 +1420,8 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                 stroke["tip_contact"] = contact
             if hollow is not None:
                 stroke["hollow_head"] = hollow
+            if block is not None:
+                stroke["filled_block_arrow"] = block
             stroke_observations.append(stroke)
         if connection_id is None:
             return
@@ -1442,6 +1445,8 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
             edge["uncertainty"] = "Review the connector's one-pixel antialiased contact."
         if head_preparation in ("connected_convex_taper", "wing_supported_convex_taper", "dark_core_convex_taper"):
             edge["uncertainty"] = "Review the measured filled head and contacts on the two convex outlines."
+        elif block is not None:
+            edge["uncertainty"] = "Review the measured wide arrow and its native line-and-head representation."
         elif head_preparation is not None:
             edge["uncertainty"] = "Review the filled head and curved shaft fitted on separate axes."
         if hollow is not None:
@@ -1517,6 +1522,12 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
         record("curved", route.layers, route.anchors, route.heads, route.color, route.width,
                route.path, head_lengths=lengths,
                head_preparation="separate_taper_axis" if separate else None)
+    if block_context is not None:
+        backdrop, bright = block_context
+        nonrectangular = {i for i, model in (outlines or {}).items() if model.shape != "rectangle"}
+        for axis, layers, anchors, borders, evidence in block_arrow_routes(
+                boxes, containers | nonrectangular, ink, bright, rgb, backdrop, np, runs):
+            record(axis, layers, anchors, (False, True), color(borders), 2, block=evidence)
     _annotate_branches(branches, unassigned)
     return connections
 
@@ -1779,9 +1790,11 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
     rgb = np.asarray(flattened)
     corners = rgb[[0, 0, -1, -1], [0, -1, 0, -1]]
     luminance = None
+    backdrop, block_context = None, None
     if contrast is None:
         luminance = 0.2126 * rgb[:, :, 0] + 0.7152 * rgb[:, :, 1] + 0.0722 * rgb[:, :, 2]
-    inverted = contrast is None and np.median(corners) < 195
+        backdrop = chromatic_backdrop(rgb, np)
+    inverted = contrast is None and backdrop is None and np.median(corners) < 195
     if inverted:
         if not _dark_field(luminance, np):
             raise ValueError("Offline interpretation needs a light screenshot background or a consistent dark field")
@@ -1794,11 +1807,20 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
         if observations is not None:
             observations["analysis"] = {"polarity": "light_on_dark", "transform": "rgb_inversion"}
     ink = luminance < 155 if contrast is None else contrast >= 26
+    if backdrop is not None:
+        ink = luminance < backdrop[1] - 35
+        block_context = (backdrop[0], luminance >= max(190, backdrop[1] + 45))
+        if observations is not None:
+            observations["analysis"] = {"polarity": "dark_on_chromatic", "transform": "dominant_chromatic_backdrop",
+                                        "backdrop_color": _hex(backdrop[0].reshape(1, 3), np)}
     record_rules = {}
     boxes = _rectangles(ink, np, record_rules)
     repaired, local, polygons = {}, {}, {}
     native_scale = 1
-    if contrast is None:
+    if backdrop is not None:
+        detected = _enclosed_outlines(ink, boxes, np)
+        solid = {}
+    elif contrast is None:
         boxes = _faint_enclosures(boxes, luminance, np)
         detected = _enclosed_outlines(ink, boxes, np)
         solid = _solid_contours(rgb, luminance, (*boxes, *detected), np)
@@ -1877,7 +1899,7 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
         } for i, node in enumerate(nodes)]
     connections = _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np,
                                observations["strokes"] if observations is not None else None,
-                               outlines=outlines, inverted=inverted)
+                               outlines=outlines, inverted=inverted, block_context=block_context)
     # Keep evidence in source pixels and apply the same conversion to every
     # native position and measured connector belonging to the draft.
     if native_scale > 1:
@@ -1888,8 +1910,9 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
             edge["width"] *= native_scale
             if "waypoints" in edge:
                 edge["waypoints"] = [[x * native_scale, y * native_scale] for x, y in edge["waypoints"]]
+    background = _hex(backdrop[0].reshape(1, 3), np) if backdrop is not None else _hex(corners, np)
     return {
-        "title": "Reconstructed diagram", "background": "#ffffff" if contrast is not None else _hex(corners, np),
+        "title": "Reconstructed diagram", "background": "#ffffff" if contrast is not None else background,
         "nodes": nodes, "connections": connections,
     }
 

@@ -71,6 +71,13 @@ Both reads require original connected pixels and a visible attachment at each en
 direction and endpoint. Detached tips, open or multiple heads, visible gaps, branches and ambiguous crossings
 remain unresolved. The fitted path, named ports and native waypoints retain the measured geometry at the node scale.
 
+On a uniform middle-tone color canvas, the reader measures the backdrop from the four inset margins and uses
+relative contrast to find dark closed outlines. It can also recover wide, light-filled block arrows between
+rectangular shapes. Each arrow needs a continuous flat shaft, a single tapered head, two observed dark rims,
+and unique painted contacts. The observation records the shaft width, taper length and contact distances in
+pixels. The native arrow stays editable as a line and triangle. Headless bars, detached tips and branches
+inside a shaft stay unresolved.
+
 When the offline preview detects zero connections, Studio prompts you to inspect the reference before applying. Choose **Actual size** to inspect source pixels in a scrollable image pane. Transparent references use a white backdrop in both Studio appearances. Choose **Edit preview**, then use **Add connection** to set the source and target for each relationship you confirm. This is an ordinary native edit with Undo. Apply brings the edited draft into the project and keeps the original reference.
 
 For an unrectified offline preview, open **Confirm a connection on the reference** to pick two measured regions visually or by keyboard. Studio highlights the chosen source and target on the source image, then opens the native connection editor with those typed endpoints. Create the connection only if you can confirm its direction from the image. Cancel leaves the draft intact. An added connection is a human edit with native Undo and does not become an automatically observed arrow.
