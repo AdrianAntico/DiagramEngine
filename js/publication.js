@@ -6,6 +6,8 @@ import {arrangeBoundStar} from './hub-layout';
 import {captionReview} from './caption-review';
 import {applyOperations, compareRevisions, equal, makeOperations, reconcileRevisions} from './revisions';
 import {nativeFingerprint} from './native-fingerprint';
+import {decomposeSource} from './source-hierarchy';
+import {reviewedSourceWorkspaces, verifySourceHierarchy} from './source-workspace';
 
 const digest = value => createHash('sha256').update(stringifyData(value)).digest('hex').slice(0, 32);
 const frameFields = {width:[400,3840], height:[300,2160], minimum_label:[10,36], max_pages:[2,500]};
@@ -342,7 +344,7 @@ function liftTypography(draft,frame,current,propose) {
  return best;
 }
 
-function arrangePage(draft,frame,relationships=false) {
+function arrangePage(draft,frame,relationships=false,preserveTypography=false) {
  const initial=fitPublicationLabels(draft);
  const n=draft.nodes.length;
  const mean=field=>initial.nodes.reduce((sum,node)=>sum+node.NodeParams[field],0)/n;
@@ -386,7 +388,7 @@ function arrangePage(draft,frame,relationships=false) {
     best={...best,page:captions.document,metrics:{...metrics,captionConflicts:captions.remaining}};
   }
  }
- best=liftTypography(draft,frame,best,propose);
+ if(!preserveTypography) best=liftTypography(draft,frame,best,propose);
  if(relationships&&best.metrics.crossingsWithFans>0){
   const page=arrangeBoundStar(best.page);
   if(page){
@@ -453,10 +455,42 @@ function editorialPanels(page, editorial, rail, width, sideBySide, left, top) {
  return nodes;
 }
 
-function arrangeEditorialPage(draft,frame,relationships,editorial) {
- if(!editorial.length) return arrangePage(draft,frame,relationships);
- const {page}=arrangePage({...draft,nodes:draft.nodes.slice(0,-editorial.length)},
-  graphFrame(frame,editorial.length===2),relationships);
+function arrangeReviewedPage(draft,frame,relationships,reviewed) {
+ if(!reviewed) return arrangePage(draft,frame,relationships);
+ const nodes=new Map(reviewed.nodes.map(node=>[key(node.id),node]));
+ const edges=new Map(reviewed.edges.map(edge=>[key(edge.id),edge]));
+ if(draft.nodes.length!==nodes.size||draft.edges.length!==edges.size||
+    draft.nodes.some(node=>!nodes.has(key(node.id)))||draft.edges.some(edge=>!edges.has(key(edge.id))))
+  fail('Reviewed component has multiple publication pages. Use a smaller leaf before reviewing its workspace');
+ const styled={...draft,LayoutParams:reviewed.LayoutParams,
+  nodes:draft.nodes.map(node=>({...node,NodeStyleParams:nodes.get(key(node.id)).NodeStyleParams})),
+  edges:draft.edges.map(edge=>({...edge,EdgeStyleParams:edges.get(key(edge.id)).EdgeStyleParams}))};
+ const world=positions(reviewed);
+ const placed={...styled,
+  nodes:styled.nodes.map(node=>{
+   const id=key(node.id),{width,height}=nodes.get(id).NodeParams;
+   return {...node,NodeParams:{...node.NodeParams,...world.get(id),width,height}};
+  }),
+  edges:styled.edges.map(edge=>({...edge,EdgeParams:edges.get(key(edge.id)).EdgeParams}))};
+ const boxes=placed.nodes.map(node=>node.NodeParams);
+ const overlap=boxes.some((a,i)=>boxes.slice(i+1).some(b=>a.x<b.x+b.width&&b.x<a.x+a.width&&a.y<b.y+b.height&&b.y<a.y+a.height));
+ if(!overlap){
+  const fitted=fitPublicationLabels(placed);
+  if(fitted.nodes.every((node,i)=>equalNative(node.NodeParams,boxes[i]))){
+   const metrics=measure(placed,frame,relationships),captions=captionReview(placed);
+   if(!metrics.incomplete&&!metrics.collisions&&!metrics.crossings&&!metrics.sharedPairs&&
+      !metrics.detachedCaptions&&(metrics.fit??Infinity)>=frame.minimum_label&&
+      captions.complete&&!captions.problems.length)
+    return {page:placed,metrics,workspacePlacement:'retained'};
+  }
+ }
+ return {...arrangePage(styled,frame,relationships,true),workspacePlacement:'reflowed'};
+}
+
+function arrangeEditorialPage(draft,frame,relationships,editorial,reviewed=null) {
+ if(!editorial.length) return arrangeReviewedPage(draft,frame,relationships,reviewed);
+ const {page,workspacePlacement}=arrangeReviewedPage({...draft,nodes:draft.nodes.slice(0,-editorial.length)},
+  graphFrame(frame,editorial.length===2),relationships,reviewed);
  const extents={};
  measure(page,frame,relationships,extents);
  const left=Math.floor(extents.left),top=Math.floor(extents.top);
@@ -473,7 +507,7 @@ function arrangeEditorialPage(draft,frame,relationships,editorial) {
   if(paired&&topOf(paired)>=topOf(panels)+28) panels=paired;
  }
  page.nodes.push(...panels);
- return {page,metrics:measure(page,frame,relationships)};
+ return {page,metrics:measure(page,frame,relationships),workspacePlacement};
 }
 
 function relationshipBatches(edges,nodes,frame) {
@@ -553,7 +587,7 @@ function summaryEdges(plan, edgeHomes, identify, frame) {
  });
 }
 
-function planPublication(document, frame) {
+function planPublication(document, frame, hierarchy=null) {
  const source=validate(document);
  checkFrame(frame);
  const bodyFrame=graphFrame(frame,Boolean(frame.editorial?.context));
@@ -589,8 +623,17 @@ function planPublication(document, frame) {
   for(const child of entry.children) entry.members.push(...collect(child));
   return entry.members;
  }
- const roots=children.get(null);
- for(const root of roots) collect(root);
+ let roots=children.get(null);
+ if(hierarchy?.receipt.status==='decomposed') {
+  const entryFor=part=>{
+   const node=viewCard(identify('source-component',part.id),part.label,part.members.size,frame.minimum_label+4);
+   const entries=part.children.length?part.children.map(entryFor):
+    [...part.members].sort((a,b)=>hierarchy.order.get(a)-hierarchy.order.get(b)).map(id=>nodes.get(id));
+   return {node,title:part.label,members:[...part.members],children:entries,synthetic:true,
+    width:node.NodeParams.width,height:node.NodeParams.height,font:node.NodeStyleParams.font_size,component:part.id};
+  };
+  roots=hierarchy.root.children.map(entryFor);
+ } else for(const root of roots) collect(root);
 
  const overviewId=identify('overview'),plans=[], byPage=new Map(),nodeHomes=new Map(),edgeHomes=new Map();
  function addPlan(plan) {
@@ -598,7 +641,7 @@ function planPublication(document, frame) {
   plans.push(plan);
   byPage.set(plan.id,plan);
  }
- function slice(entries, related, id, title, parent, kind) {
+ function slice(entries, related, id, title, parent, kind, component=null) {
   let owners=ownerIndex(entries);
   const rollup=new Set();
   let direct=0;
@@ -619,7 +662,7 @@ function planPublication(document, frame) {
    });
    owners=ownerIndex(entries);
   }
-  const plan={id,title,parent,kind,entries,owners,related,links:[],edges:[],boundary:[]};
+  const plan={id,title,parent,kind,entries,owners,related,links:[],edges:[],boundary:[],component};
   addPlan(plan);
   const inside=entries.map(()=>[]);
   for(const edge of related) {
@@ -632,12 +675,13 @@ function planPublication(document, frame) {
     const child=identify('view',entry.node.id);
     plan.links.push({node:entry.node.id,page:child});
     const title=entry.title;
-    slice(entry.children,inside[i],child,title,id,entry.children.some(item=>item.children?.length)?'subsystem':'detail');
+    slice(entry.children,inside[i],child,title,id,entry.children.some(item=>item.children?.length)?'subsystem':'detail',
+     entry.component??null);
    }
   }
   if(kind!=='overview'&&entries.some(entry=>entry.children?.length)) plan.kind='subsystem';
  }
- slice(roots,source.edges,overviewId,'Overview',null,'overview');
+ slice(roots,source.edges,overviewId,'Overview',null,'overview',hierarchy?.root.id??null);
 
  function commonPage(a,b) {
   const earlier=new Set();
@@ -678,6 +722,7 @@ function planPublication(document, frame) {
   }
  }
  const index={version:1,source:source.id,
+  ...(hierarchy?{sourceHierarchy:hierarchy.receipt}:{}),
   nodes:source.nodes.map(({id})=>({id,page:nodeHomes.get(key(id))})),
   edges:source.edges.map(({id})=>({id,page:edgeHomes.get(key(id))}))};
  const drafts=plans.map(plan=>{
@@ -686,13 +731,14 @@ function planPublication(document, frame) {
   const editorial=frame.editorial
    ? publicationEditorial(plan,source.title,frame,identify,design)
    : [];
-  const metadata={publication:{kind:plan.kind,parent:plan.parent,links:plan.links}};
+  const metadata={publication:{kind:plan.kind,parent:plan.parent,links:plan.links},
+   ...(plan.component?{sourceComponent:plan.component}:{})};
   const draft={format:source.format,version:source.version,id:plan.id,title:plan.title,
    nodes:[...display,...editorial],edges:plan.kind==='relationships'?plan.edges:[...plan.edges,...summaryEdges(plan,edgeHomes,identify,frame)],
    ThemeParams:source.ThemeParams,LayoutParams:{...defaults('LayoutParams'),gap,rank_gap:rankGap,snap:false},
    EditorParams:source.EditorParams,InteractionParams:source.InteractionParams,
    ViewportParams:defaults('ViewportParams'),metadata:{}};
-  return {draft,metadata,editorial};
+  return {draft,metadata,editorial,component:plan.component??null};
  });
  return {source,index,drafts};
 }
@@ -789,16 +835,19 @@ function carryReviewedPaint(old, previousDraft, draft, result, frame) {
  return retained.length||sourceOverlaps.length?{page:draft.id,retained,sourceOverlaps}:null;
 }
 
-export function composePublication(document, frame, previous=null) {
- const {source,index,drafts}=planPublication(document,frame);
+export function composePublication(document, frame, previous=null, hierarchy=null, workspaces=new Map()) {
+ const {source,index,drafts}=planPublication(document,frame,hierarchy);
  const prior=new Map();
- let oldInputs=null,oldSource=null;
+ let oldInputs=null,oldSource=null,oldHierarchy=null;
  if(previous!==null) {
   const header=previous?.pages?.[0]?.metadata?.publicationIndex;
   if(previous?.format!=='DiagramEngineDocument'||header?.version!==1||key(header.source)!==key(source.id))
    fail('Reuse requires a publication of the same original diagram');
   for(const page of previous.pages) prior.set(key(page.id),page);
-  if(equal(frame,header.frame)) oldSource=prior.get(key(header.source));
+  if(equal(frame,header.frame)) {
+   oldSource=prior.get(key(header.source));
+   oldHierarchy=header.sourceHierarchy??null;
+  }
  }
  const previousDraft=draft=>{
   if(!oldSource) return null;
@@ -806,16 +855,17 @@ export function composePublication(document, frame, previous=null) {
   // works for existing saved books with only their original layout digest.
   if(oldInputs===null) {
    try {
-    oldInputs=new Map(planPublication(oldSource,frame).drafts.map(({draft})=>[key(draft.id),draft]));
+    const historical=oldHierarchy?verifySourceHierarchy(oldSource,oldHierarchy,true):null;
+    oldInputs=new Map(planPublication(oldSource,frame,historical).drafts.map(({draft})=>[key(draft.id),draft]));
    } catch(error) {
-    if(!/^DIAGRAMENGINE: (Publication exceeds max_pages|Show every declared Studio layer)/.test(error.message)) throw error;
+    if(!/^DIAGRAMENGINE: (Publication exceeds max_pages|Show every declared Studio layer|Source hierarchy does not match)/.test(error.message)) throw error;
     oldInputs=new Map();
    }
   }
   return oldInputs.get(key(draft.id));
  };
- const reused=[],retainedLayouts=[],rebuiltLayouts=[],paintReview=[];
- const pages=drafts.map(({draft,metadata,editorial})=>{
+ const reused=[],retainedLayouts=[],rebuiltLayouts=[],paintReview=[],workspaceReview=[];
+ const pages=drafts.map(({draft,metadata,editorial,component})=>{
   const fingerprint=digest({frame,draft}),old=prior.get(key(draft.id));
   const relationships=metadata.publication.kind==='relationships';
   const appearance=page=>digest({theme:page.ThemeParams,layout:page.LayoutParams,
@@ -823,7 +873,12 @@ export function composePublication(document, frame, previous=null) {
    paths:page.edges.map(edge=>[edge.EdgeParams,edge.EdgeStyleParams])});
   const unchanged=old?.metadata.publicationLayout===fingerprint && equal(pageContent(old),pageContent(draft));
   let result,metrics;
-  if (unchanged) {
+  const reviewed=workspaces.get(component);
+  if(reviewed) {
+   const arranged=arrangeEditorialPage(draft,frame,relationships,editorial,reviewed);
+   ({page:result,metrics}=arranged);
+   workspaceReview.push({component,page:draft.id,placement:arranged.workspacePlacement});
+  } else if (unchanged) {
    result=old;
    const priorMetrics=old.metadata.publicationMetrics;
    metrics=Number.isFinite(priorMetrics?.sharedInk)&&(!relationships||Number.isFinite(priorMetrics.crossingsWithFans))&&
@@ -846,10 +901,18 @@ export function composePublication(document, frame, previous=null) {
   return validate({...result,metadata:{...result.metadata,...metadata,publicationLayout:fingerprint,
    publicationAppearance:appearance(result),publicationMetrics:metrics}});
  });
+ if(workspaceReview.length!==workspaces.size) fail('Reviewed source leaf has no matching publication page');
  pages[0].metadata.publicationIndex={...index,reusedPages:reused,frame:clone(frame),
   ...(retainedLayouts.length?{retainedLayouts}:{}),...(rebuiltLayouts.length?{rebuiltLayouts}:{}),
-  ...(paintReview.length?{paintReview}:{})};
+  ...(paintReview.length?{paintReview}:{}),...(workspaceReview.length?{workspaceReview}:{})};
  return {format:'DiagramEngineDocument',version:1,title:source.title,pages:[...pages,source]};
+}
+
+export function composeSourcePublication(document,plan,frame,previous=null,workspaces=[]) {
+ const source=validate(document),hierarchy=verifySourceHierarchy(source,plan);
+ const reviewed=reviewedSourceWorkspaces(source,hierarchy,workspaces);
+ return composePublication(source,frame??previous?.pages?.[0]?.metadata?.publicationIndex?.frame,
+  previous,hierarchy,reviewed);
 }
 
 function previousSource(appendix,receipt) {
@@ -909,7 +972,10 @@ export function refreshPublication(previous,incoming,reviewed,frame,decisions) {
  if(proposed.status==='conflict')
   return bindReview(previous,{status:'conflict',publication:null,sourceChanges,reviewedChanges:[],
    changedPages:[],removedPages:[],conflict:proposed.conflict});
- const publication=composePublication(proposed.document,frame??index.frame,previous);
+ const selectedFrame=frame??index.frame;
+ const publication=index.sourceHierarchy
+  ?composeSourcePublication(proposed.document,decomposeSource(proposed.document,index.sourceHierarchy.options),selectedFrame,previous)
+  :composePublication(proposed.document,selectedFrame,previous);
  const overview=publication.pages[0],publicationIndex=overview.metadata.publicationIndex;
  if(proposed.changes.length) {
   const restore=makeOperations(proposed.document,incoming);
