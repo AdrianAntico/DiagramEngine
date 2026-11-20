@@ -626,10 +626,16 @@ export function routeCaptionGap(box,points){
 // For a clear publication proposal, look for a better assignment of labels to
 // their own wires. A neighboring label may slide along its own wire to make
 // room. Pin all unselected captions and keep the native document as fallback.
-function coordinateRouteCaptions(labels,nearby,gap,frame){
- if(labels.length>48)return 0;
+export const captionAssociationLimit=48;
+const captionWireMargin=1;
+
+function coordinateRouteCaptions(labels,nearby,routeBoxes,gap,frame){
+ if(labels.length>captionAssociationLimit)return 0;
  const boxes=labels.map(label=>label.box);
- const overlaps=(a,b)=>a.x<b.x+b.width+gap&&a.x+a.width+gap>b.x&&a.y<b.y+b.height+gap&&a.y+a.height+gap>b.y;
+ // Wire obstacles already include the stroke width and a two-unit margin.
+ // Keep the larger caption/node spacing without counting it again on wires.
+ const spacing=o=>routeBoxes.has(o)?captionWireMargin:gap;
+ const overlaps=(a,b,clearance=gap)=>a.x<b.x+b.width+clearance&&a.x+a.width+clearance>b.x&&a.y<b.y+b.height+clearance&&a.y+a.height+clearance>b.y;
  const inside=(p,b)=>!b||(p.x>=b.left&&p.y>=b.top&&p.x+p.width<=b.right&&p.y+p.height<=b.bottom);
  const originalDistance=labels.map(({box,points})=>routeCaptionGap(box,points));
  if(!originalDistance.some((d,i)=>d>labels[i].box.height/2))return 0;
@@ -640,35 +646,59 @@ function coordinateRouteCaptions(labels,nearby,gap,frame){
   if(options[i])return options[i];
   const {box,points,owner,bounds}=labels[i],seen=new Map();
   const cx=box.x+box.width/2,cy=box.y+box.height/2;
+  const maxGap=Math.max(originalDistance[i],Math.min(gap,box.height/3));
   for(let k=1;k<points.length;k++){
    const a=points[k-1],b=points[k],horizontal=a.y===b.y;
    if(!horizontal&&a.x!==b.x)continue;
    const u=horizontal?a.x:a.y,v=horizontal?b.x:b.y;
    if(u===v)continue;
    const along=horizontal?box.width/2:box.height/2,across=horizontal?box.height/2:box.width/2;
-   // A plate can meet the end of a segment at its side, so its center is
-   // allowed to lie beyond the bend. Measure the rectangle-to-wire distance.
-   const lo=Math.min(u,v)-along,hi=Math.max(u,v)+along,line=horizontal?a.y:a.x;
-   for(const offset of [0,-across-gap-4,across+gap+4]){
-    const center=line+offset,band=horizontal
+   // A caption plate can meet the end of a segment at its side. Sample
+   // obstacle boundaries in both axes between the wire and its allowed gap.
+   const slack=Math.min(maxGap,box.height);
+   const lo=Math.min(u,v)-along-slack,hi=Math.max(u,v)+along+slack,line=horizontal?a.y:a.x;
+   const excursion=across+slack,crossStart=line-excursion,crossEnd=line+excursion;
+   const sweep=horizontal
+    ?{x:lo-along,y:crossStart-across,width:hi-lo+2*along,height:crossEnd-crossStart+2*across}
+    :{x:crossStart-across,y:lo-along,width:crossEnd-crossStart+2*across,height:hi-lo+2*along};
+   const fixedSweep=nearby(sweep,owner).filter(p=>overlaps(p,sweep,spacing(p)));
+   const peers=boxes.filter((other,j)=>j!==i&&overlaps(other,sweep));
+   const cross=new Set([line,crossStart,crossEnd,Math.max(crossStart,Math.min(crossEnd,horizontal?cy:cx))]);
+   for(const p of [...fixedSweep,...peers]){
+    const start=horizontal?p.y:p.x,end=start+(horizontal?p.height:p.width),margin=spacing(p);
+    for(const point of [start-margin-across,end+margin+across])if(point>=crossStart&&point<=crossEnd)cross.add(point);
+   }
+   for(const area of [bounds,frame]){
+    if(!area)continue;
+    for(const point of [(horizontal?area.top:area.left)+across,(horizontal?area.bottom:area.right)-across])
+     if(point>=crossStart&&point<=crossEnd)cross.add(point);
+   }
+   for(const center of [...cross].sort((a,b)=>Math.abs(a-line)-Math.abs(b-line))){
+    if(++work>budget)break;
+    const band=horizontal
      ?{x:lo-along,y:center-across,width:hi-lo+2*along,height:2*across}
      :{x:center-across,y:lo-along,width:2*across,height:hi-lo+2*along};
-    const fixed=nearby(band,owner).filter(p=>overlaps(p,band));
+    const fixed=fixedSweep.filter(p=>overlaps(p,band,spacing(p)));
     const at=new Set([lo,hi,(lo+hi)/2,Math.max(lo,Math.min(hi,horizontal?cx:cy))]);
     // Obstacle boundaries delimit the continuous clear intervals on this rail.
     // Include neighboring caption boundaries to permit packing two labels into
     // the same corridor without requiring either one to acquire a larger gap.
-    for(const p of [...fixed,...boxes.filter(other=>other!==box&&overlaps(other,band))]){
-     const start=horizontal?p.x:p.y,end=start+(horizontal?p.width:p.height);
-     for(const point of [start-gap-along,end+gap+along])if(point>=lo&&point<=hi)at.add(point);
+    for(const p of [...fixed,...peers.filter(other=>overlaps(other,band))]){
+     const start=horizontal?p.x:p.y,end=start+(horizontal?p.width:p.height),margin=spacing(p);
+     for(const point of [start-margin-along,end+margin+along])if(point>=lo&&point<=hi)at.add(point);
+    }
+    for(const area of [bounds,frame]){
+     if(!area)continue;
+     for(const point of [(horizontal?area.left:area.top)+along,(horizontal?area.right:area.bottom)-along])
+      if(point>=lo&&point<=hi)at.add(point);
     }
     for(const c of at){
      if(++work>budget)break;
      const x=(horizontal?c:center)-box.width/2,y=(horizontal?center:c)-box.height/2;
      const p={x,y,width:box.width,height:box.height};
-     if(!inside(p,bounds)||!inside(p,frame)||fixed.some(o=>overlaps(p,o)))continue;
+     if(!inside(p,bounds)||!inside(p,frame)||fixed.some(o=>overlaps(p,o,spacing(o))))continue;
      const distance=routeCaptionGap(p,points);
-     if(distance>originalDistance[i]+1e-8)continue;
+     if(distance>maxGap+1e-8)continue;
      seen.set(x+'|'+y,{...p,distance,move:Math.hypot(x-box.x,y-box.y)});
     }
     if(work>budget)break;
@@ -685,8 +715,9 @@ function coordinateRouteCaptions(labels,nearby,gap,frame){
    if(trial.has(j)||depth===2)return null;
    let moved=null;
    const currentGap=routeCaptionGap(boxes[j],labels[j].points);
+   const maxGap=Math.max(currentGap,Math.min(gap,boxes[j].height/3));
    for(const alternate of positionsFor(j)){
-    if(alternate.distance>currentGap+1e-8||overlaps(alternate,candidate))continue;
+    if(alternate.distance>maxGap+1e-8||overlaps(alternate,candidate))continue;
     moved=assign(j,alternate,trial,depth+1);
     if(moved||work>budget)break;
    }
@@ -716,7 +747,7 @@ function coordinateRouteCaptions(labels,nearby,gap,frame){
  return moved;
 }
 
-export function separateCaptions(d,ids=null,{footprints=null,automatic=false,attachToRoute=false,routeFrame=null,fixedLabels=[]}={}){
+export function separateCaptions(d,ids=null,{footprints=null,automatic=false,attachToRoute=false,routeFrame=null,reassociate=false,closeWireSpacing=false,fixedLabels=[]}={}){
  if(ids!==null&&(!Array.isArray(ids)||!ids.length||new Set(ids.map(key)).size!==ids.length||ids.some(id=>!d.edges.some(e=>same(e.id,id)))))fail('Choose distinct connection identities');
  const next=clone(d),selected=ids===null?null:new Set(ids.map(key)),world=positions(next),index=new Map(next.nodes.map(n=>[key(n.id),n])),t=theme(next),gap=automatic?4:8,buckets=new Map(),broad=[];
  const cells=b=>{const out=[],left=Math.floor((b.x-8)/128),right=Math.floor((b.x+b.width+8)/128),top=Math.floor((b.y-8)/128),bottom=Math.floor((b.y+b.height+8)/128);if((right-left+1)*(bottom-top+1)>4096)return null;for(let x=left;x<=right;x++)for(let y=top;y<=bottom;y++)out.push(x+':'+y);return out;},add=b=>{const tiles=cells(b);if(!tiles){broad.push(b);return;}for(const k of tiles){if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(b);}};
@@ -724,21 +755,26 @@ export function separateCaptions(d,ids=null,{footprints=null,automatic=false,att
  for(const label of fixedLabels)add(label);
  const routing=next.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(next):null;const geometry=e=>{const from=index.get(key(e.source)),to=index.get(key(e.target)),[,x,y,route]=edgePath(e,...edgePorts(e,from,world.get(key(from.id)),to,world.get(key(to.id)),next.LayoutParams),same(from.id,to.id),routing),m=footprints?.get(key(e.id))??(automatic?estimateLabelSize(e.label,e.EdgeStyleParams.font_size):labelMeasure(e.label,e.EdgeStyleParams.font_size,e.EdgeStyleParams.font_family||t.font));return{x,y,...m,points:route?.points};};
  const routeObstacles=next.edges.some(e=>e.label&&(!selected||selected.has(key(e.id))))?captionRouteObstacles(next,{world,index,context:routing}):{boxes:[],complete:true};
+ const routeBoxes=closeWireSpacing||routeFrame||reassociate?new Set(routeObstacles.boxes):null;
  for(const obstacle of routeObstacles.boxes)add(obstacle);
- const box=(g,x,y)=>({x:x-g.width/2,y:y-g.height/2,width:g.width,height:g.height}),nearby=(b,owner)=>{const tiles=cells(b);return [...new Set([...broad,...(tiles?tiles.flatMap(k=>buckets.get(k)||[]):[...buckets.values()].flat())])].filter(o=>o.owner!==owner);},hits=(b,owner)=>nearby(b,owner).some(o=>b.x<o.x+o.width+gap&&b.x+b.width+gap>o.x&&b.y<o.y+o.height+gap&&b.y+b.height+gap>o.y);
+ const box=(g,x,y)=>({x:x-g.width/2,y:y-g.height/2,width:g.width,height:g.height}),nearby=(b,owner)=>{const tiles=cells(b);return [...new Set([...broad,...(tiles?tiles.flatMap(k=>buckets.get(k)||[]):[...buckets.values()].flat())])].filter(o=>o.owner!==owner);};
+ const hits=(b,owner)=>nearby(b,owner).some(o=>{
+  const margin=closeWireSpacing&&routeBoxes.has(o)?captionWireMargin-1e-8:gap;
+  return b.x<o.x+o.width+margin&&b.x+b.width+margin>o.x&&b.y<o.y+o.height+margin&&b.y+b.height+margin>o.y;
+ });
  for(const e of next.edges)if(e.label&&(attachToRoute||selected&&!selected.has(key(e.id)))){
   const g=geometry(e);add({...box(g,g.x+e.EdgeParams.label_offset_x,g.y+e.EdgeParams.label_offset_y),owner:key(e.id)});
  }
  const region=e=>{const ancestors=new Set();let n=index.get(key(e.source));while(n.NodeParams.parent!==null){ancestors.add(key(n.NodeParams.parent));n=index.get(key(n.NodeParams.parent));}n=index.get(key(e.target));while(n.NodeParams.parent!==null){n=index.get(key(n.NodeParams.parent));if(ancestors.has(key(n.id))){const a=world.get(key(n.id)),g=n.NodeParams,ends=[index.get(key(e.source)),index.get(key(e.target))];if(ends.every(v=>{const p=world.get(key(v.id));return p.x>=a.x&&p.x+v.NodeParams.width<=a.x+g.width&&p.y>=a.y&&p.y+v.NodeParams.height<=a.y+g.height;}))return {left:a.x+gap,right:a.x+g.width-gap,top:a.y+next.LayoutParams.header+gap,bottom:a.y+g.height-gap};return null;}}return null;};
  const scene={left:Infinity,top:Infinity,right:-Infinity,bottom:-Infinity};
- if(routeFrame){
+ if(routeFrame||reassociate){
   const labels=[];
   for(const e of next.edges)if(e.label&&(!selected||selected.has(key(e.id)))){
    const g=geometry(e);
    if(!g.points||e.EdgeParams.routing!=='orthogonal')return {document:next,moved:0,remaining:0,routeReviewComplete:false};
    labels.push({edge:e,owner:key(e.id),box:box(g,g.x+e.EdgeParams.label_offset_x,g.y+e.EdgeParams.label_offset_y),points:g.points,bounds:region(e)});
   }
-  const moved=routeObstacles.complete?coordinateRouteCaptions(labels,nearby,gap,routeFrame):0;
+  const moved=routeObstacles.complete?coordinateRouteCaptions(labels,nearby,routeBoxes,gap,routeFrame):0;
   return {document:validate(next),moved,remaining:0,routeReviewComplete:routeObstacles.complete};
  }
  for(const node of next.nodes){const at=world.get(key(node.id)),p=node.NodeParams;scene.left=Math.min(scene.left,at.x);scene.top=Math.min(scene.top,at.y);scene.right=Math.max(scene.right,at.x+p.width);scene.bottom=Math.max(scene.bottom,at.y+p.height);}
@@ -1532,6 +1568,17 @@ export function bpmnExternalLabel(n){
   return {x,y,width:captionWidth,generated:imported};
  }
  return {x:b.x-origin.x,y:b.y-origin.y,width:b.width};
+}
+
+export function bpmnLabelObstacles(document,world,font){
+ return document.nodes.flatMap(node=>{
+  const label=bpmnExternalLabel(node);
+  if(!label)return [];
+  const at=world.get(key(node.id)),style=node.NodeStyleParams;
+  const size=labelMeasure(node.label,style.font_size,style.font_family||font,style.font_weight,label.width);
+  const width=Math.min(label.width,size.width-14);
+  return [{x:at.x+label.x+(label.width-width)/2,y:at.y+label.y,width,height:size.height-6,id:node.id}];
+ });
 }
 
 export function gradientVector(angle){

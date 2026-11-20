@@ -80,3 +80,29 @@ def test_unassessed_routes_and_protected_captions_refuse():
     for ids in ([], [1, 1], ["missing"], ["1"], [[1]], True):
         with pytest.raises(ValueError, match="distinct known connection captions"):
             SeparateCaptions(original, ids)
+
+
+def test_opt_in_caption_association_keeps_routes_and_untargeted_content(tmp_path):
+    source = prepared_diagram()
+    edge = source["edges"][0]
+    offset = 95
+    source = Update(source, target=1, kind="edge", EdgeParams=EdgeParams(
+        **{**edge["EdgeParams"], "label_offset_x": -160, "label_offset_y": offset}))
+    assert SeparateCaptions(source, [1])["moved"] == 0
+    proposal = SeparateCaptions(source, [1], attach_to_route=True)
+    assert (proposal["moved"], proposal["remaining"], proposal["routeReviewComplete"]) == (1, 0, True)
+    document = proposal["document"]
+    review = ReviewRoutes(document)
+    assert review["routes"] == ReviewRoutes(source)["routes"]
+    assert review["captions"]["problems"] == []
+    assert abs(document["edges"][0]["EdgeParams"]["label_offset_y"]) < offset / 2
+    restored = deepcopy(document)
+    for field in ("label_offset_x", "label_offset_y"):
+        restored["edges"][0]["EdgeParams"][field] = source["edges"][0]["EdgeParams"][field]
+    assert restored == source
+    path = tmp_path / "attached.diagram.json"
+    Save(document, path)
+    assert Open(path) == document
+    assert SeparateCaptions(path, [1], attach_to_route=True)["moved"] == 0
+    with pytest.raises(ValueError, match="true or false for attach_to_route"):
+        SeparateCaptions(source, [1], attach_to_route=1)

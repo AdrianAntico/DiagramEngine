@@ -598,10 +598,11 @@ FitContainers <- function(document,ids=NULL,node="node",timeout=60) {
 ReviewRoutes <- function(document,node="node",timeout=60) {
  .de_kernel(list(operation="reviewRoutes",document=Open(document)),node,timeout)
 }
-SeparateCaptions <- function(document,ids=NULL,node="node",timeout=60) {
+SeparateCaptions <- function(document,ids=NULL,node="node",timeout=60,attach_to_route=FALSE) {
  if(!is.null(ids)&&!is.list(ids)&&!is.atomic(ids)).de_fail("ids must be an explicit sequence")
+ if(!is.logical(attach_to_route)||length(attach_to_route)!=1L||is.na(attach_to_route)).de_fail("Choose true or false for attach_to_route")
  result <- .de_kernel(list(operation="separateCaptions",document=Open(document),
-                           ids=if(is.null(ids))NULL else unname(as.list(ids))),node,timeout)
+                           ids=if(is.null(ids))NULL else unname(as.list(ids)),attach_to_route=attach_to_route),node,timeout)
  result$document <- Open(result$document)
  result
 }

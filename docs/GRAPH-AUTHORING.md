@@ -42,6 +42,8 @@ Use `ReviewRoutes(document)` before publication. `routes` contains canonical ort
 
 Pass one or more caption IDs to `SeparateCaptions(document, ids=...)`. The result contains a detached `document`, the `moved` and `remaining` counts, and `routeReviewComplete`. It changes only selected caption offsets and retains typed IDs, endpoint attachments, waypoints, styles and metadata. When IDs are omitted, the operation selects all eligible captions. Read-only, explicitly chosen protected layers, unknown IDs, and requests above 500 captions refuse. Save the proposal explicitly after reviewing it.
 
+Set `attach_to_route=True` in Python or `attach_to_route = TRUE` in R to also bring distant captions closer to their own wires. The bounded search places captions between nearby obstacles and may slide other selected captions a short distance along their own routes to make room. It accepts at most 48 orthogonal captions between distinct shapes and leaves unselected captions fixed. Some captions remain distant when adjacent geometry leaves no clear placement. The Python CLI option is `--attach-to-route` on `separate-captions`.
+
 ```python
 from diagramengine import Open, ReviewRoutes, Save, SeparateCaptions
 

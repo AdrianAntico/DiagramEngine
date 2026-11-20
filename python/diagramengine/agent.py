@@ -261,9 +261,9 @@ def server(workspace):
         return native_call(de.ReviewRoutes,document)
 
     @m.tool(structured_output=True)
-    def diagram_separate_captions(document: dict, ids: list[str|StrictInt]|None=None)->dict[str,Any]:
-        """Propose targeted caption offsets and report the resolution count. Keep the original paths and identities."""
-        return native_call(de.SeparateCaptions,document,ids)
+    def diagram_separate_captions(document: dict, ids: list[str|StrictInt]|None=None, attach_to_route: bool=False)->dict[str,Any]:
+        """Propose targeted caption offsets. Opt in to improve association with existing orthogonal paths."""
+        return native_call(de.SeparateCaptions,document,ids,attach_to_route=attach_to_route)
 
     @m.tool(structured_output=True)
     def diagram_separate_channels(document: dict, ids: list[str|StrictInt])->dict[str,Any]:

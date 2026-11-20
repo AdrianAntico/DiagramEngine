@@ -51,6 +51,7 @@ def main():
     separate=commands.add_parser('separate-captions',help='Save a detached caption-offset proposal')
     separate.add_argument('input');separate.add_argument('output')
     separate.add_argument('--ids',type=json.loads,help='JSON array of typed connector identities')
+    separate.add_argument('--attach-to-route',action='store_true',help='Bring distant orthogonal captions nearer their own route')
     channels=commands.add_parser('separate-channels',help='Save a guarded proposal for selected automatic connectors')
     channels.add_argument('input');channels.add_argument('output')
     channels.add_argument('--ids',required=True,type=json.loads,help='JSON array of typed connector identities')
@@ -164,7 +165,7 @@ def main():
             elif args.command=='review-routes':
                 result=ReviewRoutes(d)
             elif args.command=='separate-captions':
-                result=SeparateCaptions(d,args.ids)
+                result=SeparateCaptions(d,args.ids,attach_to_route=args.attach_to_route)
                 Export(result.pop('document'),workspace_path(args.workspace,args.output),'json')
                 result['output']=args.output
             elif args.command=='separate-channels':

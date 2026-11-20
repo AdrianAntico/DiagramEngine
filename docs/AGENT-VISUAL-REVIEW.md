@@ -101,4 +101,6 @@ Use `ReconstructRaster(path, mode="faithful")` or `diagram_reconstruct_raster` t
 
 Use `ReviewRoutes()` or `diagram_review_routes` for native connector geometry and estimated caption conflicts. `SeparateCaptions()` and `diagram_separate_captions` propose explicit connector-caption offsets without replacing their routes. Both operations are available directly in R and Python and through the CLI. Review the rendered result after applying a proposal. [Route review scope](GRAPH-AUTHORING.md#review-and-refine-from-r-or-python)
 
+For distant captions, opt in with `attach_to_route` or CLI `separate-captions --attach-to-route`. Review the new placement at the intended frame. Unselected captions, authored ports and connector paths are preserved.
+
 Use `SeparateChannels(document, ids)` or `diagram_separate_channels` on explicitly selected automatic orthogonal connectors whose ports crowd a shared channel. The detached proposal adds editable named ports only when guarded native routing metrics improve. The corresponding CLI command is `separate-channels INPUT OUTPUT --ids JSON`. Compare the new render at the same frame before saving the proposal. [Routing scope and limits](GRAPH-AUTHORING.md#review-and-refine-from-r-or-python)

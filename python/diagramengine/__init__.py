@@ -812,9 +812,10 @@ def ReviewRoutes(document, *, node: str = "node", timeout: float = 60):
 
 
 def SeparateCaptions(document, ids: list[str | int] | tuple[str | int, ...] | None = None, *,
-                     node: str = "node", timeout: float = 60):
-    """Return a detached caption-offset proposal with moved and remaining counts."""
-    result = _kernel(dict(operation="separateCaptions", document=Open(document), ids=ids), node, timeout)
+                     attach_to_route: bool = False, node: str = "node", timeout: float = 60):
+    """Propose caption offsets. Opt in to bring distant captions closer to their orthogonal routes."""
+    result = _kernel(dict(operation="separateCaptions", document=Open(document), ids=ids,
+                          attach_to_route=attach_to_route), node, timeout)
     result["document"] = Open(result["document"])
     return result
 

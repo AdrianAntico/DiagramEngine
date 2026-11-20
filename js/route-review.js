@@ -1,4 +1,4 @@
-import {edgePath,edgePorts,fail,key,positions,routeContext,separateCaptions} from './model';
+import {bpmnExternalLabel,bpmnLabelObstacles,captionAssociationLimit,edgePath,edgePorts,fail,key,positions,routeContext,separateCaptions,theme} from './model';
 import {captionReview} from './caption-review';
 import {layerView} from './desktop-layers';
 
@@ -31,8 +31,9 @@ export function reviewRoutes(document){
  };
 }
 
-export function separateEditableCaptions(document,ids=null){
+export function separateEditableCaptions(document,ids=null,{attachToRoute=false}={}){
  if(!document.EditorParams.editable)fail('Editor is read-only');
+ if(typeof attachToRoute!=='boolean')fail('Choose true or false for attach_to_route');
  const view=layerView(document);
  const captions=new Map(document.edges.filter(edge=>edge.label).map(edge=>[key(edge.id),edge.id]));
  if(ids===null)ids=[...captions].filter(([id])=>view?.edges.get(id)?.editable!==false).map(([,id])=>id);
@@ -42,7 +43,25 @@ export function separateEditableCaptions(document,ids=null){
   fail('Choose distinct known connection captions');
  if(ids.some(id=>view?.edges.get(key(id))?.editable===false))
   fail('Show and unlock every chosen connection layer before separating captions');
- return separateCaptions(document,ids);
+ if(!attachToRoute)return separateCaptions(document,ids);
+
+ const selected=new Set(ids.map(key));
+ const chosen=document.edges.filter(edge=>selected.has(key(edge.id)));
+ const routable=chosen.filter(edge=>edge.EdgeParams.routing==='orthogonal'&&key(edge.source)!==key(edge.target));
+ if(routable.length>captionAssociationLimit)fail('Choose at most '+captionAssociationLimit+' orthogonal captions for route attachment');
+ const fixedLabels=document.nodes.some(bpmnExternalLabel)?bpmnLabelObstacles(document,positions(document),theme(document).font):[];
+ const prepared=separateCaptions(document,ids,{fixedLabels,closeWireSpacing:true});
+ if(!prepared.routeReviewComplete||!routable.length)return prepared;
+ const result=separateCaptions(prepared.document,routable.map(edge=>edge.id),{reassociate:true,fixedLabels});
+ if(!result.moved)return prepared;
+ const review=captionReview(result.document);
+ if(!review.complete)return prepared;
+ const original=new Map(chosen.map(edge=>[key(edge.id),edge.EdgeParams]));
+ const moved=result.document.edges.filter(edge=>{
+  const before=original.get(key(edge.id));
+  return before&&(before.label_offset_x!==edge.EdgeParams.label_offset_x||before.label_offset_y!==edge.EdgeParams.label_offset_y);
+ }).length;
+ return {...result,moved,remaining:review.problems.filter(problem=>selected.has(key(problem.id))).length};
 }
 
 function orthogonalPoints(route){

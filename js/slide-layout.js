@@ -1,4 +1,4 @@
-import {bpmnExternalLabel,clone,defaultSides,defaults,edgePath,edgePorts,fail,fitContainers,fitLabels,key,positions,routeCaptionGap,routeContext,schema,sectionOwner,separateCaptions,theme,labelMeasure,translateWaypoints,validate} from './model';
+import {bpmnExternalLabel,bpmnLabelObstacles,clone,defaultSides,defaults,edgePath,edgePorts,fail,fitContainers,fitLabels,key,positions,routeCaptionGap,routeContext,schema,sectionOwner,separateCaptions,theme,labelMeasure,translateWaypoints,validate} from './model';
 import {arrangeGraph} from './layout';
 import {routeCrossings,routeOverlaps} from './route-review';
 
@@ -114,26 +114,15 @@ function slideEdgeGeometry(edge,world,context,layout){
  return edgePath(edge,...edgePorts(edge,from,world.get(key(from.id)),to,world.get(key(to.id)),layout),false,context);
 }
 
-function externalLabels(document,world,font){
- return document.nodes.flatMap(node=>{
-  const label=bpmnExternalLabel(node);
-  if(!label)return [];
-  const at=world.get(key(node.id)),style=node.NodeStyleParams;
-  const size=labelMeasure(node.label,style.font_size,style.font_family||font,style.font_weight,label.width);
-  const width=Math.min(label.width,size.width-14);
-  return [{x:at.x+label.x+(label.width-width)/2,y:at.y+label.y,width,height:size.height-6,id:node.id}];
- });
-}
-
 function separateSlideCaptions(document,ids=null,options={}){
  const hasExternal=document.nodes.some(bpmnExternalLabel);
- const fixedLabels=hasExternal?externalLabels(document,positions(document),theme(document).font):[];
+ const fixedLabels=hasExternal?bpmnLabelObstacles(document,positions(document),theme(document).font):[];
  return separateCaptions(document,ids,{...options,fixedLabels});
 }
 
 function measurePlacement(document,frame){
  const world=positions(document),context=routeContext(document),font=theme(document).font;
- const routes=[],gaps=[],fixed=externalLabels(document,world,font),obstacles=[];
+ const routes=[],gaps=[],fixed=bpmnLabelObstacles(document,world,font),obstacles=[];
  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity,smallest=Infinity;
  const include=(x,y,width=0,height=0)=>{left=Math.min(left,x-40);top=Math.min(top,y-40);right=Math.max(right,x+width+40);bottom=Math.max(bottom,y+height+40);};
  for(const node of document.nodes){
