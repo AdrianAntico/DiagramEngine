@@ -25,6 +25,7 @@ class SourceDeliveryParams:
     max_candidates: int = 4
     refinement_passes: int = 1
     max_review_pages: int = 200
+    redesign_trials: int = 4
 
 
 _DEFAULT_DELIVERY = SourceDeliveryParams()
@@ -38,7 +39,7 @@ def _settings(settings, channel, evidence, timeout):
     if not isinstance(settings, SourceDeliveryParams):
         _fail("Use the named SourceDeliveryParams constructor")
     for name, low, high in (("max_candidates", 1, 5), ("refinement_passes", 0, 3),
-                            ("max_review_pages", 1, 500)):
+                            ("max_review_pages", 1, 500), ("redesign_trials", 0, 4)):
         value = getattr(settings, name)
         if type(value) is not int or not low <= value <= high:
             _fail(f"{name} must be a whole number between {low} and {high}")
@@ -474,6 +475,105 @@ def _refine(renderer, book, current, source, protected, passes, node, review):
     return book, current
 
 
+def _design_diagnosis(book, record):
+    """Distinguish repeated congestion and density from isolated paint defects."""
+    pages = []
+    for page, row in zip(book["pages"][:-1], record["pages"], strict=True):
+        text, routes = row["text"], row["renderedRoutes"]
+        conflicts = text["captionRouteConflicts"] + text["covered"]
+        labels, paths = text["labels"], routes["strokedPaths"]
+        degrees = Counter(_key(edge[end]) for edge in page["edges"] for end in ("source", "target")
+                          if _key(edge["source"]) != _key(edge["target"]))
+        maximum_degree = max(degrees.values(), default=0)
+        reasons = []
+        if conflicts >= max(3, math.ceil(labels * .16)):
+            reasons.append("caption corridors are overloaded")
+        if paths >= 8 and maximum_degree >= 6 and routes["crowdedChannelPairCount"] >= paths * 2:
+            reasons.append("high fan-out shares connector channels")
+        if labels >= 14 and text["small"] >= max(6, math.ceil(labels * .45)):
+            reasons.append("the detail is too dense for the requested reading size")
+        if row["kind"] == "overview" and paths >= 10 and routes["crossingPairCount"] >= paths:
+            reasons.append("the overview carries too many crossing routes")
+        if reasons:
+            pages.append({"id": row["id"], "kind": row["kind"], "reasons": reasons,
+                          "conflicts": conflicts, "maximumDegree": maximum_degree,
+                          "crowdedPairs": routes["crowdedChannelPairCount"], "belowSize": text["small"]})
+    if pages:
+        return {"class": "structural", "pages": pages}
+    return {"class": "local" if _delivery_findings(record["summary"]) else "clear", "pages": []}
+
+
+def _redesign_proposals(source, renderer, node):
+    yield "component-columns", 2, None, None
+    request = {"operation": "sourceRedesignPlans", "document": source,
+               "options": {"max_leaf_nodes": 24, "max_depth": 4}}
+    partitions = _kernel(request, node, _remaining(renderer.deadline))["candidates"]
+    plans = {entry["strategy"]: entry["plan"] for entry in partitions}
+    scope, role = plans.get("dependency-scope"), plans.get("dependency-role")
+    if scope is not None:
+        yield "repartition-scopes", 3, scope, "dependency-pages"
+    if role is not None or scope is not None:
+        yield "dependency-atlas", 4, role if role is not None else scope, "dependency-atlas"
+    if role is not None and scope is not None:
+        yield "dependency-scope-atlas", 5, scope, "dependency-atlas"
+
+
+def _redesign(renderer, source, book, selected, whole, settings, node, candidates, captures):
+    initial = _design_diagnosis(book, selected)
+    history = {"initial": initial, "trials": [], "remaining": initial}
+    if initial["class"] != "structural" or not settings.redesign_trials:
+        return book, selected, history
+    attempted = 0
+    try:
+        for name, level, plan, architecture in _redesign_proposals(source, renderer, node):
+            if attempted >= settings.redesign_trials or history["remaining"]["class"] != "structural":
+                break
+            attempted += 1
+            scope = [row["id"] for row in history["remaining"]["pages"]]
+            trial = {"id": name, "level": level, "observedPages": scope, "status": "refused"}
+            history["trials"].append(trial)
+            started = monotonic()
+            before = renderer.examined
+            try:
+                if level == 2:
+                    request = {"operation": "recomposeDependencyPages", "publication": book,
+                               "ids": scope, "variant": "columns"}
+                    change = _kernel(request, node, _remaining(renderer.deadline))
+                    if not change["changed"]:
+                        trial.update(status="unchanged", reason="No damaged page admitted dependency corridors")
+                        continue
+                    proposal = Open(change["publication"])
+                    trial["recomposedPages"] = change["changed"]
+                else:
+                    request = {"operation": "composeSourceArchitecture", "document": source, "plan": plan,
+                               "previous": book, "frame": renderer.frame,
+                               "architecture": {"version": 1, "kind": architecture, "variant": "columns"}}
+                    proposal = Open(_kernel(request, node, _remaining(renderer.deadline)))
+                generation_seconds = monotonic() - started
+                candidate = _candidate(renderer, proposal, source, name, name)
+            except _BudgetExhausted as error:
+                trial.update(status="budget", reason=str(error))
+                continue
+            except ValueError as error:
+                trial["reason"] = str(error)[:500]
+                continue
+            candidate["decision"] = _admission(candidate, selected, whole)
+            candidate["generationSeconds"] = round(generation_seconds, 3)
+            candidates.append(candidate)
+            if captures is not None:
+                captures.append((proposal, candidate))
+            diagnosis = _design_diagnosis(proposal, candidate)
+            accepted = candidate["decision"]["accepted"]
+            trial.update(status="retained" if accepted else "rejected", decision=candidate["decision"],
+                         comparedWith=selected["id"], measuredPages=renderer.examined - before, result=diagnosis)
+            if accepted:
+                book, selected = proposal, candidate
+                history["remaining"] = diagnosis
+    except (_BudgetExhausted, ValueError) as error:
+        history["searchLimit"] = str(error)[:500]
+    return book, selected, history
+
+
 def SelectSourcePublication(
     document,
     PublicationParams: _PublicationParams | None = None,
@@ -591,6 +691,15 @@ def SelectSourcePublication(
                         captures.append((repaired_book, refined))
                     if refined["decision"]["accepted"]:
                         book, selected = repaired_book, refined
+            if previous is None:
+                book, selected, escalation = _redesign(
+                    renderer, source, book, selected, whole, settings, node, candidates,
+                    captures if artifacts is not None else None,
+                )
+            else:
+                diagnosis = _design_diagnosis(book, selected)
+                escalation = {"initial": diagnosis, "remaining": diagnosis, "trials": [],
+                              "reason": "Refresh preserves the accepted native architecture"}
             for proposal, record in captures:
                 _sample(renderer, proposal, record, artifacts)
             findings = _delivery_findings(selected["summary"])
@@ -600,7 +709,7 @@ def SelectSourcePublication(
                 "selectionStatus": "needs-review" if findings else "reviewed", "findings": findings,
                 "frame": saved_frame, "structuralIndex": plan_set["index"]["statistics"],
                 "screened": plan_set.get("screened", []), "structuralStrategy": plan_set.get("structuralStrategy"),
-                "candidates": candidates, "refinement": refinements,
+                "candidates": candidates, "refinement": refinements, "redesign": escalation,
                 "uniquePageMeasurements": renderer.examined, "elapsedSeconds": round(monotonic() - started, 3),
             }
     except _BudgetExhausted as error:

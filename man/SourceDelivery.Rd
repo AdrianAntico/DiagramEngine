@@ -4,7 +4,7 @@
 \title{Select an editable source publication using rendered review}
 \usage{
 SourceDeliveryParams(max_candidates = 4L, refinement_passes = 1L,
-                     max_review_pages = 200L)
+                     max_review_pages = 200L, redesign_trials = 4L)
 
 SelectSourcePublication(document, PublicationParams = NULL, SourceDeliveryParams = NULL,
                         previous = NULL, channel = NULL, evidence = NULL,
@@ -18,6 +18,7 @@ SelectSourcePublication(document, PublicationParams = NULL, SourceDeliveryParams
   \item{max_candidates}{Maximum generation candidates from 1 through 5, including the whole-source candidate.}
   \item{refinement_passes}{Maximum targeted refinement passes from 0 through 3.}
   \item{max_review_pages}{Maximum rendered page trials from 1 through 500.}
+  \item{redesign_trials}{Maximum structural redesign attempts from 0 through 4. A value of 0 retains local refinement alone.}
   \item{channel}{Headless browser channel. Use \code{"chrome"}, \code{"msedge"}, or \code{NULL} for the configured or installed Playwright browser.}
   \item{evidence}{Optional new directory under an existing parent for review artifacts.}
   \item{node}{Node.js 18 or later executable.}

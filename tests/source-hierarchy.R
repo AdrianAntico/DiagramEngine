@@ -33,7 +33,7 @@ cat("R source index, workspace, composition, typed identities and signed-zero sa
 
 delivery <- c("SourceDeliveryParams", "SelectSourcePublication")
 stopifnot(all(delivery %in% names(Discover())),
-          identical(names(formals(SourceDeliveryParams)), c("max_candidates", "refinement_passes", "max_review_pages")))
+          identical(names(formals(SourceDeliveryParams)), c("max_candidates", "refinement_passes", "max_review_pages", "redesign_trials")))
 if (identical(Sys.getenv("DIAGRAMENGINE_TEST_SOURCE_DELIVERY"), "1")) {
   selected <- SelectSourcePublication(source,
     PublicationParams(editorial = PublicationEditorialParams(context = "Preserve exact source",

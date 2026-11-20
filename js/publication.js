@@ -3,6 +3,7 @@ import {arrange, bpmnExternalLabel, clone, contentSections, defaults, edgePath, 
  parseData, positions, routeCaptionGap, routeContext, schema, separateCaptions, stringifyData, theme, validate} from './model';
 import {routeCrossings, routeOverlaps, separateEditableCaptions} from './route-review';
 import {arrangeBoundStar} from './hub-layout';
+import {arrangeDependencyLanes} from './dependency-lanes';
 import {captionReview} from './caption-review';
 import {layerView} from './desktop-layers';
 import {applyOperations, compareRevisions, equal, makeOperations, reconcileRevisions} from './revisions';
@@ -488,10 +489,15 @@ function arrangeReviewedPage(draft,frame,relationships,reviewed) {
  return {...arrangePage(styled,frame,relationships,true),workspacePlacement:'reflowed'};
 }
 
-function arrangeEditorialPage(draft,frame,relationships,editorial,reviewed=null) {
- if(!editorial.length) return arrangeReviewedPage(draft,frame,relationships,reviewed);
- const {page,workspacePlacement}=arrangeReviewedPage({...draft,nodes:draft.nodes.slice(0,-editorial.length)},
-  graphFrame(frame,editorial.length===2),relationships,reviewed);
+function arrangeEditorialPage(draft,frame,relationships,editorial,reviewed=null,lanes=null) {
+ const arrange=(content,space)=>{
+  const candidate=lanes&&!reviewed?arrangeDependencyLanes(content,space,{variant:lanes}):null;
+  return candidate?{page:candidate,metrics:measure(candidate,space,relationships)}:
+   arrangeReviewedPage(content,space,relationships,reviewed);
+ };
+ if(!editorial.length) return arrange(draft,frame);
+ const {page,workspacePlacement}=arrange({...draft,nodes:draft.nodes.slice(0,-editorial.length)},
+  graphFrame(frame,editorial.length===2));
  const extents={};
  measure(page,frame,relationships,extents);
  const left=Math.floor(extents.left),top=Math.floor(extents.top);
@@ -588,9 +594,85 @@ function summaryEdges(plan, edgeHomes, identify, frame) {
  });
 }
 
-function planPublication(document, frame, hierarchy=null) {
+function checkArchitecture(value) {
+ if(value===null)return null;
+ if(!value||Object.keys(value).length!==3||value.version!==1||
+    !['dependency-pages','dependency-atlas'].includes(value.kind)||!['lanes','columns'].includes(value.variant))
+  fail('Invalid native publication architecture');
+ return value;
+}
+
+function dependencyAtlas(source, hierarchy, frame, nodes, identify, addPlan, nodeHomes, edgeHomes, overviewId, variant) {
+ // An atlas can represent a shared dependency interface only where every
+ // displayed relationship has the same actual endpoint and its own peer.
+ if(source.edges.length<6||source.nodes.some(node=>node.NodeParams.parent!==null))
+  fail('Dependency atlas requires a flat group of at least six distinct dependencies');
+ let hubCandidates=[key(source.edges[0].source),key(source.edges[0].target)];
+ for(const edge of source.edges) {
+  const a=key(edge.source),b=key(edge.target);
+  hubCandidates=hubCandidates.filter(id=>a!==b&&(id===a||id===b));
+  if(!hubCandidates.length)break;
+ }
+ if(hubCandidates.length!==1) fail('Dependency atlas requires one common original endpoint');
+ const [hub]=hubCandidates, spokes=new Map(source.edges.map(edge=>[
+  key(edge.source)===hub?key(edge.target):key(edge.source),edge,
+ ]));
+ if(spokes.size!==source.edges.length||spokes.size!==nodes.size-1)
+  fail('Dependency atlas requires one relationship per peer');
+ const all=[...spokes.keys()];
+ const scopes=hierarchy?.root.children.map(part=>({
+  id:part.id,title:part.label,members:all.filter(id=>part.members.has(id)),
+ })).filter(scope=>scope.members.length)??[];
+ const sections=scopes.length&&scopes.length<=8?scopes:[{id:'dependencies',title:'Declared relationships',members:all}];
+ const overview={id:overviewId,title:'Dependency overview',parent:null,kind:'overview',
+  entries:[nodes.get(hub)],links:[],edges:[],related:source.edges};
+ addPlan(overview);
+ nodeHomes.set(hub,overviewId);
+
+ const columns=variant==='columns'?2:1;
+ const rows=Math.max(2,Math.min(7,Math.floor((frame.height-110)/(106*frame.minimum_label/16))));
+ const capacity=rows*columns;
+ const sectionCard=(role,scope,label,members)=>({
+  node:viewCard(identify(role,scope),label,members.length,frame.minimum_label+4),
+  members,synthetic:true,
+ });
+ for(const scope of sections) {
+  const scopeCard=sectionCard('dependency-scope',scope.id,scope.title,scope.members);
+  const groups=[];
+  for(let start=0;start<scope.members.length;start+=capacity)
+   groups.push(scope.members.slice(start,start+capacity));
+  const scopeId=identify('dependency-scope-view',scope.id);
+  overview.entries.push(scopeCard);
+  overview.links.push({node:scopeCard.node.id,page:scopeId});
+  const index=groups.length>1?{
+   id:scopeId,title:scope.title,parent:overviewId,kind:'subsystem',entries:[],links:[],edges:[],related:[],
+  }:null;
+  if(index)addPlan(index);
+  for(const [i,members] of groups.entries()) {
+   const range=(i*capacity+1)+'–'+(i*capacity+members.length)+' of '+scope.members.length;
+   const id=index?identify('dependency-sheet',scope.id,nodes.get(members[0]).node.id):scopeId;
+   const title=groups.length===1?scope.title:scope.title+' · '+range;
+   if(index) {
+    const card=sectionCard('dependency-sheet-link',id,'Relationships '+range,members);
+    index.entries.push(card);
+    index.links.push({node:card.node.id,page:id});
+   }
+   const records=members.map(member=>spokes.get(member));
+   const sheet={id,title,parent:index?.id??overviewId,kind:'relationships',entries:[nodes.get(hub),...members.map(member=>nodes.get(member))],
+    links:[{node:nodes.get(hub).node.id,page:overviewId,target:nodes.get(hub).node.id}],
+    edges:records.map(edge=>publicationEdge(edge,frame)),related:[],lanes:variant};
+   addPlan(sheet);
+   for(const member of members)nodeHomes.set(member,id);
+   for(const edge of records)edgeHomes.set(key(edge.id),id);
+  }
+ }
+ overview.owners=ownerIndex(overview.entries);
+}
+
+function planPublication(document, frame, hierarchy=null, architecture=null) {
  const source=validate(document);
  checkFrame(frame);
+ checkArchitecture(architecture);
  const bodyFrame=graphFrame(frame,Boolean(frame.editorial?.context));
  if (!source.nodes.length) fail('Publication requires at least one original node');
  const layers=source.metadata.diagramStudioLayers;
@@ -682,6 +764,9 @@ function planPublication(document, frame, hierarchy=null) {
   }
   if(kind!=='overview'&&entries.some(entry=>entry.children?.length)) plan.kind='subsystem';
  }
+ if(architecture?.kind==='dependency-atlas')
+  dependencyAtlas(source,hierarchy,bodyFrame,nodes,identify,addPlan,nodeHomes,edgeHomes,overviewId,architecture.variant);
+ else {
  slice(roots,source.edges,overviewId,'Overview',null,'overview',hierarchy?.root.id??null);
 
  function commonPage(a,b) {
@@ -722,8 +807,10 @@ function planPublication(document, frame, hierarchy=null) {
    }
   }
  }
+ }
  const index={version:1,source:source.id,
   ...(hierarchy?{sourceHierarchy:hierarchy.receipt}:{}),
+  ...(architecture?{sourceArchitecture:clone(architecture)}:{}),
   nodes:source.nodes.map(({id})=>({id,page:nodeHomes.get(key(id))})),
   edges:source.edges.map(({id})=>({id,page:edgeHomes.get(key(id))}))};
  const drafts=plans.map(plan=>{
@@ -739,7 +826,8 @@ function planPublication(document, frame, hierarchy=null) {
    ThemeParams:source.ThemeParams,LayoutParams:{...defaults('LayoutParams'),gap,rank_gap:rankGap,snap:false},
    EditorParams:source.EditorParams,InteractionParams:source.InteractionParams,
    ViewportParams:defaults('ViewportParams'),metadata:{}};
-  return {draft,metadata,editorial,component:plan.component??null};
+  const lanes=plan.lanes??(architecture?.kind==='dependency-pages'&&plan.kind!=='overview'?architecture.variant:null);
+  return {draft,metadata,editorial,component:plan.component??null,lanes};
  });
  return {source,index,drafts};
 }
@@ -842,10 +930,10 @@ function publicationAppearance(page) {
   paths:page.edges.map(edge=>[edge.EdgeParams,edge.EdgeStyleParams])});
 }
 
-export function composePublication(document, frame, previous=null, hierarchy=null, workspaces=new Map()) {
- const {source,index,drafts}=planPublication(document,frame,hierarchy);
+export function composePublication(document, frame, previous=null, hierarchy=null, workspaces=new Map(),architecture=null) {
+ const {source,index,drafts}=planPublication(document,frame,hierarchy,architecture);
  const prior=new Map();
- let oldInputs=null,oldSource=null,oldHierarchy=null;
+ let oldInputs=null,oldSource=null,oldHierarchy=null,oldArchitecture=null;
  if(previous!==null) {
   const header=previous?.pages?.[0]?.metadata?.publicationIndex;
   if(previous?.format!=='DiagramEngineDocument'||header?.version!==1||key(header.source)!==key(source.id))
@@ -854,6 +942,7 @@ export function composePublication(document, frame, previous=null, hierarchy=nul
   if(equal(frame,header.frame)) {
    oldSource=prior.get(key(header.source));
    oldHierarchy=header.sourceHierarchy??null;
+   oldArchitecture=header.sourceArchitecture??null;
   }
  }
  const previousDraft=draft=>{
@@ -863,7 +952,7 @@ export function composePublication(document, frame, previous=null, hierarchy=nul
   if(oldInputs===null) {
    try {
     const historical=oldHierarchy?verifySourceHierarchy(oldSource,oldHierarchy,true):null;
-    oldInputs=new Map(planPublication(oldSource,frame,historical).drafts.map(({draft})=>[key(draft.id),draft]));
+    oldInputs=new Map(planPublication(oldSource,frame,historical,oldArchitecture).drafts.map(({draft})=>[key(draft.id),draft]));
    } catch(error) {
     if(!/^DIAGRAMENGINE: (Publication exceeds max_pages|Show every declared Studio layer|Source hierarchy does not match)/.test(error.message)) throw error;
     oldInputs=new Map();
@@ -872,8 +961,8 @@ export function composePublication(document, frame, previous=null, hierarchy=nul
   return oldInputs.get(key(draft.id));
  };
  const reused=[],retainedLayouts=[],rebuiltLayouts=[],paintReview=[],workspaceReview=[];
- const pages=drafts.map(({draft,metadata,editorial,component})=>{
-  const fingerprint=digest({frame,draft}),old=prior.get(key(draft.id));
+ const pages=drafts.map(({draft,metadata,editorial,component,lanes})=>{
+  const fingerprint=digest(lanes?{frame,draft,lanes}:{frame,draft}),old=prior.get(key(draft.id));
   const relationships=metadata.publication.kind==='relationships';
   const unchanged=old?.metadata.publicationLayout===fingerprint && equal(pageContent(old),pageContent(draft));
   let result,metrics;
@@ -897,7 +986,7 @@ export function composePublication(document, frame, previous=null, hierarchy=nul
     metrics=measure(result,frame,relationships);
    } else {
     if(old) rebuiltLayouts.push(draft.id);
-    ({page:result,metrics}=arrangeEditorialPage(draft,frame,relationships,editorial));
+    ({page:result,metrics}=arrangeEditorialPage(draft,frame,relationships,editorial,null,lanes));
     const paint=old&&carryReviewedPaint(old,oldDraft,draft,result,frame);
     if(paint) paintReview.push(paint);
    }
@@ -917,6 +1006,40 @@ export function composeSourcePublication(document,plan,frame,previous=null,works
  const reviewed=reviewedSourceWorkspaces(source,hierarchy,workspaces);
  return composePublication(source,frame??previous?.pages?.[0]?.metadata?.publicationIndex?.frame,
   previous,hierarchy,reviewed);
+}
+
+export function composeSourceArchitecture(document,plan,frame,previous,architecture) {
+ const source=validate(document),hierarchy=plan===null?null:verifySourceHierarchy(source,plan);
+ return composePublication(source,frame,previous,hierarchy,new Map(),checkArchitecture(architecture));
+}
+
+export function recomposeDependencyPages(publication,ids,variant) {
+ const index=publication?.pages?.[0]?.metadata?.publicationIndex;
+ if(publication?.format!=='DiagramEngineDocument'||index?.version!==1||
+    !Array.isArray(ids)||!ids.length||!['lanes','columns'].includes(variant))
+  fail('Recomposition requires a native indexed publication and explicit dependency pages');
+ const frame=checkFrame(index.frame),selected=new Set(ids.map(key)),changed=[];
+ const pages=publication.pages.map((value,i)=>{
+  if(i===publication.pages.length-1||!selected.has(key(value.id)))return value;
+  const page=validate(value);
+  if(!page.EditorParams.editable)return page;
+  const editorial=frame.editorial?page.nodes.filter(node=>['editorial-heading','editorial-context'].includes(node.metadata.publicationRole)):[];
+  const graph=editorial.length?{...page,nodes:page.nodes.slice(0,-editorial.length)}:page;
+  const space=editorial.length?graphFrame(frame,editorial.length===2):frame;
+  const next=arrangeDependencyLanes(graph,space,{variant});
+  if(!next)return page;
+  const relationships=value.metadata.publication.kind==='relationships';
+  let result=next,metrics=measure(next,frame,relationships);
+  if(editorial.length) {
+   const arranged=arrangeEditorialPage(page,frame,relationships,editorial,null,variant);
+   ({page:result,metrics}=arranged);
+  }
+  if(publicationAppearance(result)===publicationAppearance(page))return page;
+  changed.push(page.id);
+  return validate({...result,metadata:{...page.metadata,
+   publicationAppearance:publicationAppearance(result),publicationMetrics:metrics}});
+ });
+ return {publication:{...publication,pages},changed};
 }
 
 export function refineSourceDeliveryPage(document,frame,{kind='captions',ids=null,measurements=null}={}) {
@@ -1026,9 +1149,11 @@ export function refreshPublication(previous,incoming,reviewed,frame,decisions) {
   return bindReview(previous,{status:'conflict',publication:null,sourceChanges,reviewedChanges:[],
    changedPages:[],removedPages:[],conflict:proposed.conflict});
  const selectedFrame=frame??index.frame;
- const publication=index.sourceHierarchy
-  ?composeSourcePublication(proposed.document,decomposeSource(proposed.document,index.sourceHierarchy.options),selectedFrame,previous)
-  :composePublication(proposed.document,selectedFrame,previous);
+ const plan=index.sourceHierarchy?decomposeSource(proposed.document,index.sourceHierarchy.options):null;
+ const publication=index.sourceArchitecture
+  ?composeSourceArchitecture(proposed.document,plan,selectedFrame,previous,index.sourceArchitecture)
+  :plan?composeSourcePublication(proposed.document,plan,selectedFrame,previous)
+   :composePublication(proposed.document,selectedFrame,previous);
  const overview=publication.pages[0],publicationIndex=overview.metadata.publicationIndex;
  if(proposed.changes.length) {
   const restore=makeOperations(proposed.document,incoming);

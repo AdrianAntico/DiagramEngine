@@ -167,6 +167,7 @@ def main():
     delivery.add_argument('--max-candidates',type=int,default=4)
     delivery.add_argument('--refinement-passes',type=int,default=1)
     delivery.add_argument('--max-review-pages',type=int,default=200)
+    delivery.add_argument('--redesign-trials',type=int,default=4,help='Limit structural redesign attempts after rendered review')
     delivery.add_argument('--timeout',type=float,default=120)
     delivery.add_argument('--channel',choices=['chrome','msedge'])
     delivery.add_argument('--width',type=int);delivery.add_argument('--height',type=int)
@@ -308,7 +309,7 @@ def main():
                 destination=_new_publication_path(workspace_path(args.workspace,args.output))
                 previous=None if args.previous is None else workspace_path(args.workspace,args.previous)
                 evidence=None if args.evidence is None else workspace_path(args.workspace,args.evidence)
-                settings=SourceDeliveryParams(args.max_candidates,args.refinement_passes,args.max_review_pages)
+                settings=SourceDeliveryParams(args.max_candidates,args.refinement_passes,args.max_review_pages,args.redesign_trials)
                 selected=SelectSourcePublication(d,_source_publication_options(args),settings,previous,
                                                  channel=args.channel,evidence=evidence,timeout=args.timeout)
                 _save_selected_publication(destination,selected['publication'])

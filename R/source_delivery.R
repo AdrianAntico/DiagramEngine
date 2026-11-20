@@ -1,6 +1,8 @@
-SourceDeliveryParams <- function(max_candidates = 4L, refinement_passes = 1L, max_review_pages = 200L) {
+SourceDeliveryParams <- function(max_candidates = 4L, refinement_passes = 1L, max_review_pages = 200L,
+                                 redesign_trials = 4L) {
   structure(list(max_candidates = max_candidates, refinement_passes = refinement_passes,
-                 max_review_pages = max_review_pages), class = "diagramengine_source_delivery_params")
+                 max_review_pages = max_review_pages, redesign_trials = redesign_trials),
+            class = "diagramengine_source_delivery_params")
 }
 
 SelectSourcePublication <- function(document, PublicationParams = NULL, SourceDeliveryParams = NULL,

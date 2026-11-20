@@ -113,6 +113,7 @@ def server(workspace):
         'max_candidates': Annotated[StrictInt, Field(ge=1, le=5)],
         'refinement_passes': Annotated[StrictInt, Field(ge=0, le=3)],
         'max_review_pages': Annotated[StrictInt, Field(ge=1, le=500)],
+        'redesign_trials': Annotated[StrictInt, Field(ge=0, le=4)],
     })
     SourceWorkspaceInput = create_model('SourceWorkspaceInput',
         __config__=ConfigDict(extra='forbid', strict=True),

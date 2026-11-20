@@ -220,7 +220,7 @@ async function exportDialog() {
           detail: (section ? "Overview and details uses one level of sections. " : "") +
             "Multi-scale publication organizes the diagram into linked levels of detail and relationship views. " +
             "Source hierarchy publication evaluates subsystem boundaries and uses them when the native planner finds a useful split. " +
-            "Quality-reviewed publication renders alternatives in a headless browser and includes a decision report. " +
+            "Quality-reviewed publication renders alternatives, redesigns congested layouts when indicated, and includes a decision report. " +
             "Multi-page exports include an HTML reader, native companions and the original diagram. Show all declared layers first.",
         });
         view = options[response]?.[1];
