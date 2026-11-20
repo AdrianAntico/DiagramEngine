@@ -9,7 +9,10 @@ from itertools import chain
 import json
 from pathlib import Path
 
-from . import Arrange, ArrangeForFrame, FitLabels, LayoutParams, Open, Render, ReviewRoutes, SeparateCaptions, _fail, _kernel, _key
+from . import (
+    Arrange, ArrangeForFrame, FitLabels, LayoutParams, Open, Render, ReviewRoutes,
+    SeparateCaptions, SeparateChannels, _fail, _kernel, _key,
+)
 from .reconstruction import _luminance
 
 
@@ -309,7 +312,7 @@ def _compare_previews(candidates, destination, width, height, minimum_label_size
     entries, pngs, names = [], [], []
     reviewed = {}
     candidates_to_render = chain(prepared, _polish_rounds(
-        reviewed, attempts, reflow, node, timeout, width * height) if polish else ())
+        reviewed, attempts, reflow, node, timeout, width, height) if polish else ())
     reference_details = None
     if reference is not None:
         original, reference_details = _raster_reference(reference)
@@ -554,8 +557,76 @@ def _finding_set(report):
             for entry in report["findings"] for issue in entry["issues"]}
 
 
-def _polish_rounds(reviewed, attempts, reflow, node, timeout, frame_pixels):
-    seed = _compare_layout_quality([record[2] for record in reviewed.values()])["suggested"] or "Current"
+def _verified_refinement(before, before_summary, after, after_summary):
+    return (not (before["findingsOmitted"] or after["findingsOmitted"]) and
+            after["text"]["labels"] == before["text"]["labels"] and
+            _finding_set(after) <= _finding_set(before) and
+            _dominates(_layout_quality(after_summary), _layout_quality(before_summary)))
+
+
+def _channel_reflow(reviewed, attempts, width, height, node, timeout):
+    name = "Channel-separated reflow"
+    original = reviewed["Current"][0]
+    # A reflow with a better caption arrangement can still have crowded wires.
+    # Give that geometry a chance to separate attachments and then lay out the
+    # affected captions again. Compare the final rendering to the original.
+    for source in ("Reflow", "Alternate direction", "Current"):
+        if source not in reviewed:
+            continue
+        value, before, before_summary, _ = reviewed[source]
+        routes = before["renderedRoutes"]
+        if (len(value["edges"]) > 48 or not routes["crowdedChannelSearchComplete"] or
+                not routes["crowdedChannelPairCount"] or _layout_quality(before_summary) is None):
+            continue
+        ids = [edge["id"] for edge in value["edges"]
+               if not edge["EdgeParams"]["waypoints"] and
+               (edge["EdgeParams"]["source_port"] is None or edge["EdgeParams"]["target_port"] is None)]
+        if not ids:
+            continue
+        attempt = {"name": name, "operation": "channel-reflow", "source": source}
+        attempts.append(attempt)
+        if (len(reviewed) >= _MAX_LAYOUT_CANDIDATES or width * height * (len(reviewed) + 1) > 12_000_000):
+            attempt.update(status="refused", reason="Comparison pixel budget")
+            return
+        try:
+            separated = SeparateChannels(value, ids, node=node, timeout=timeout)
+            if separated["status"] == "unchanged":
+                attempt.update(status="no-improvement")
+                continue
+            proposal = ArrangeForFrame(separated["document"], width, height, reflow=True,
+                                       node=node, timeout=timeout)
+            candidate, native = _document(proposal)
+            if not _layout_changes_allowed(original, candidate, True, node, timeout):
+                attempt.update(status="refused", reason="Proposal changes protected native fields")
+                continue
+        except ValueError as error:
+            attempt.update(status="refused", reason=str(error)[:500])
+            continue
+        if sum(item[3] for item in reviewed.values()) + len(native) > 32 * 1024 * 1024:
+            attempt.update(status="refused", reason="Comparison native data budget")
+            return
+        digest = sha256(native).hexdigest()
+        if any(item[2]["nativeSha256"] == digest for item in reviewed.values()):
+            attempt.update(status="duplicate")
+            continue
+        attempt.update(status="rendered")
+        yield name, candidate, native
+        _, after, summary, _ = reviewed[name]
+        _, baseline, baseline_summary, _ = reviewed["Current"]
+        verified = _verified_refinement(baseline, baseline_summary, after, summary)
+        attempt["verified"] = verified
+        summary["refinement"] = {
+            "operation": "channel-reflow", "source": source, "comparedWith": "Current", "verified": verified,
+        }
+        return
+
+
+def _polish_rounds(reviewed, attempts, reflow, node, timeout, width, height):
+    if reflow:
+        yield from _channel_reflow(reviewed, attempts, width, height, node, timeout)
+    eligible = [record[2] for record in reviewed.values() if record[2].get("refinement", {}).get("verified", True)]
+    seed = _compare_layout_quality(eligible)["suggested"] or "Current"
+    frame_pixels = width * height
     plans = [("Text contrast", "contrast"), ("Caption placement", "captions")]
     if reflow:
         plans.insert(0, ("Fit clipped labels", "fit-labels"))
@@ -606,9 +677,7 @@ def _polish_rounds(reviewed, attempts, reflow, node, timeout, frame_pixels):
         attempt.update(status="rendered", targets=targets)
         yield name, candidate, native
         _, after, after_summary, _ = reviewed[name]
-        verified = (not after["findingsOmitted"] and after["text"]["labels"] == before["text"]["labels"]
-                    and _finding_set(after) <= _finding_set(before)
-                    and _dominates(_layout_quality(after_summary), _layout_quality(before_summary)))
+        verified = _verified_refinement(before, before_summary, after, after_summary)
         after_summary["refinement"] = {"operation": operation, "source": seed, "verified": bool(verified)}
         attempt["verified"] = bool(verified)
         if verified:
@@ -622,7 +691,8 @@ def ExploreLayouts(document, output, *, width: int = 1440, height: int = 900,
 
     Turn on reflow to permit resizing, route edits and an alternate direction.
     Use polish to propose and re-render scoped contrast and caption repairs.
-    With reflow, polish can also fit shapes around clipped text.
+    With reflow, polish can fit shapes around clipped text and test a second
+    arrangement after separating crowded orthogonal attachments.
     A suggestion requires complete measured route coverage and no deterioration
     among the checked render and native metrics. The input stays unchanged.
     """

@@ -78,6 +78,8 @@ Opt into `polish=True` or `--polish` for measured refinement. With explicit refl
 
 The caption pass uses the rendered plate sizes when available. It searches near each caption's own connector inside the current drawing bounds, so a distant move cannot expand the frame and make the rest of the text smaller. The comparison receipt includes the measured conflict count when it has plate sizes for all captions. The rendered quality gate still decides whether to suggest the proposal.
 
+With both reflow and polish enabled, a page with up to 48 connections can receive a **Channel-separated reflow** candidate. A crowded orthogonal layout is tested with the native attachment separator and then arranged again so captions can follow the new routes. The final render must improve on the current page without introducing new findings or worsening the measured quality checks. The comparison records which candidate supplied the starting geometry and which page served as the quality baseline. Existing attachments and protected edits retain the normal native rules.
+
 The planner is intended for a native page with 2–75 nodes and at most 150 connections. Larger diagrams can be scoped with `DependencyView` or `ComposePublication` before reviewing their pages. R-authored native pages work through the CLI or MCP. Neither the planner nor the review modifies the input.
 
 ## Inspect a candidate at full resolution

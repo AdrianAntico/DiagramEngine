@@ -614,6 +614,35 @@ def test_layout_recommendation_requires_no_measured_tradeoff():
 
 @pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
                     reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_channel_reflow_is_rendered_and_withheld_when_it_loses_frame_occupancy(tmp_path):
+    positions = [(330, 0), (700, 120), (330, 220), (660, 330), (330, 470), (800, 500)]
+    nodes = [de.Node(1, "Input registry", de.NodeParams(x=0, y=200, width=160, height=60))]
+    nodes += [de.Node(str(i), f"Declared dependency {i}", de.NodeParams(x=x, y=y, width=191, height=60))
+              for i, (x, y) in enumerate(positions, 1)]
+    edges = [de.Edge(str(i), 1, str(i), f"v1.{i}.0", de.EdgeParams(routing="orthogonal"))
+             for i in range(1, 7)]
+    document = de.Diagram(nodes, edges, id="crowded-version-captions")
+    out = tmp_path / "channels"
+    result = de.ExploreLayouts(document, out, width=850, height=570, minimum_label_size=10,
+                               reflow=True, polish=True, channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    rendered = {entry["name"]: entry for entry in result["candidates"]}
+    current, reflow = rendered["Current"], rendered["Channel-separated reflow"]
+    assert reflow["renderedRoutes"]["crowdedChannelPairCount"] < current["renderedRoutes"]["crowdedChannelPairCount"]
+    assert reflow["text"]["captionRouteConflicts"] == 0
+    assert reflow["occupiedFrameRatio"] < current["occupiedFrameRatio"]
+    assert reflow["refinement"] == {
+        "operation": "channel-reflow", "source": "Reflow", "comparedWith": "Current", "verified": False,
+    }
+    assert result["sameTopology"] and reflow["name"] not in result["layoutSearch"]["supportedImprovements"]
+    installed = de.Open(out / reflow["artifacts"]["native"]["path"])
+    assert [(e["id"], e["source"], e["target"], e["label"]) for e in installed["edges"]] == [
+        (e["id"], e["source"], e["target"], e["label"]) for e in document["edges"]
+    ]
+    assert de.CompareRevisions(de.Open(out / current["artifacts"]["native"]["path"]), document) == []
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
 def test_rendered_route_totals_are_complete_when_crossing_details_are_sampled(tmp_path):
     nodes, edges = [], []
     for i in range(20):
