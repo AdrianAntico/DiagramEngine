@@ -302,8 +302,9 @@ def server(workspace):
                                                 timeout: bounded_number(0,120)=120)->dict[str,Any]:
         """Compare rendered source publications. Return the selected native book and review, or save the book to a new workspace file."""
         destination = None if output is None else native_call(_new_publication_path, source_location(output))
+        settings = de.SourceDeliveryParams() if options is None else params('SourceDeliveryParams', options)
         selected = await to_thread(native_call, de.SelectSourcePublication, source_location(document),
-                                   publication_frame(frame), params('SourceDeliveryParams', options),
+                                   publication_frame(frame), settings,
                                    source_location(previous), channel=channel,
                                    evidence=source_location(evidence), timeout=timeout)
         if destination is None:
