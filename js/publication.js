@@ -685,7 +685,7 @@ export function composePublication(document, frame, previous=null) {
 
 // Record keys can arrive in a different order through another host. Arrays,
 // typed identities and exact binary64 values still participate in the receipt.
-function sourceFingerprint(document) {
+function nativeFingerprint(document) {
  const canonical=value=>{
   if(Array.isArray(value)) return value.map(canonical);
   if(value!==null&&typeof value==='object')
@@ -706,8 +706,37 @@ function previousSource(appendix,receipt) {
   const operations=parseData(receipt.restore);
   if(Array.isArray(operations)&&operations.length) base=applyOperations(appendix,operations);
  } catch { invalid(); }
- if(!base||sourceFingerprint(base)!==receipt.sha256) invalid();
+ if(!base||nativeFingerprint(base)!==receipt.sha256) invalid();
  return base;
+}
+
+const reportFields=['status','sourceChanges','reviewedChanges','changedPages','removedPages','conflict'];
+const reportOf=value=>Object.fromEntries(reportFields.map(field=>[field,value[field]]));
+const resultFingerprint=(report,publication)=>nativeFingerprint({...report,publication});
+
+function bindReview(previous,proposal) {
+ const reviewReceipt={version:1,previousSha256:nativeFingerprint(previous),
+  resultSha256:resultFingerprint(reportOf(proposal),proposal.publication)};
+ return {...proposal,reviewReceipt};
+}
+
+export function verifyPublicationReview(previous,proposal) {
+ if(previous?.format!=='DiagramEngineDocument'||previous.pages?.[0]?.metadata?.publicationIndex?.version!==1)
+  fail('Review needs an indexed multi-scale publication');
+ if(!proposal||!['ready','conflict'].includes(proposal.status)||
+    !reportFields.slice(1,5).every(field=>Array.isArray(proposal[field]))||
+    !Object.hasOwn(proposal,'conflict')||!Object.hasOwn(proposal,'publication'))
+  fail('Use a result from RefreshPublication');
+ const receipt=proposal.reviewReceipt;
+ if(receipt?.version!==1||
+    ![receipt.previousSha256,receipt.resultSha256].every(digest=>typeof digest==='string'&&/^[a-f0-9]{64}$/.test(digest)))
+  fail('Use a refresh result with a current publication review receipt');
+ if(nativeFingerprint(previous)!==receipt.previousSha256)
+  fail('Publication review receipt does not match the previous book');
+ const report=reportOf(proposal);
+ if(resultFingerprint(report,proposal.publication)!==receipt.resultSha256)
+  fail('Publication review receipt does not match the proposed result');
+ return report;
 }
 
 export function refreshPublication(previous,incoming,reviewed,frame,decisions) {
@@ -720,12 +749,13 @@ export function refreshPublication(previous,incoming,reviewed,frame,decisions) {
  const proposed=reconcileRevisions(base,reviewed??original,incoming,decisions);
  const sourceChanges=compareRevisions(base,incoming);
  if(proposed.status==='conflict')
-  return {status:'conflict',publication:null,sourceChanges,reviewedChanges:[],changedPages:[],removedPages:[],conflict:proposed.conflict};
+  return bindReview(previous,{status:'conflict',publication:null,sourceChanges,reviewedChanges:[],
+   changedPages:[],removedPages:[],conflict:proposed.conflict});
  const publication=composePublication(proposed.document,frame??index.frame,previous);
  const overview=publication.pages[0],publicationIndex=overview.metadata.publicationIndex;
  if(proposed.changes.length) {
   const restore=makeOperations(proposed.document,incoming);
-  const sourceReceipt={version:1,sha256:sourceFingerprint(incoming),restore:stringifyData(restore)};
+  const sourceReceipt={version:1,sha256:nativeFingerprint(incoming),restore:stringifyData(restore)};
   publication.pages[0]=validate({...overview,metadata:{...overview.metadata,publicationIndex:{...publicationIndex,sourceReceipt}}});
  }
  const reused=new Set(publicationIndex.reusedPages);
@@ -733,5 +763,6 @@ export function refreshPublication(previous,incoming,reviewed,frame,decisions) {
   !(key(page.id)===key(original.id)&&equal(original,page))).map(page=>page.id);
  const active=new Set(publication.pages.map(page=>key(page.id)));
  const removedPages=previous.pages.filter(page=>!active.has(key(page.id))).map(page=>page.id);
- return {status:'ready',publication,sourceChanges,reviewedChanges:proposed.changes,changedPages,removedPages,conflict:null};
+ return bindReview(previous,{status:'ready',publication,sourceChanges,reviewedChanges:proposed.changes,
+  changedPages,removedPages,conflict:null});
 }

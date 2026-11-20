@@ -456,3 +456,57 @@ def test_publication_widens_the_wrapped_projection_and_preserves_typed_routes(tm
         assert connection.find("a:stCxn", ns).get("id") == names["DE node n:1"]
         assert connection.find("a:endCxn", ns).get("id") == names["DE node s:1"]
         assert not drawing.findall(".//p:pic", ns)
+
+
+def test_review_export_binds_exact_previous_book_and_conflict(tmp_path):
+    before = source()
+    book = de.ComposePublication(before)
+    reviewed = de.Update(before, "sink", label="Retain reviewed archive")
+    incoming = de.Update(before, "sink", label="Archive incoming data")
+    conflict = de.RefreshPublication(book, incoming, reviewed=reviewed)
+    assert conflict["status"] == "conflict"
+    saved = tmp_path / "previous.diagram.json"
+    de.Save(book, saved)
+    reopened = de.Open(saved)
+    reordered = {key: reopened[key] for key in reversed(reopened)}
+    html = tmp_path / "review.html"
+    de.ExportPublicationReview(reordered, conflict, html)
+    assert "Publication review" in html.read_text(encoding="utf-8")
+
+    stale = deepcopy(book)
+    # Signed zero changes the source record even though Python equality treats
+    # the two values as equal. The publication and source identities stay exact.
+    node = next(node for node in stale["pages"][-1]["nodes"] if type(node["id"]) is int)
+    node["metadata"]["tolerance"] = 0.0
+    output = tmp_path / "refused.html"
+    with pytest.raises(ValueError, match="does not match the previous book"):
+        de.ExportPublicationReview(stale, conflict, output)
+    assert not output.exists()
+
+    altered = deepcopy(conflict)
+    altered["conflict"]["incoming"] = "Different proposed value"
+    with pytest.raises(ValueError, match="does not match the proposed result"):
+        de.ExportPublicationReview(book, altered, output)
+    assert not output.exists()
+
+    legacy = {key: value for key, value in conflict.items() if key != "reviewReceipt"}
+    with pytest.raises(ValueError, match="current publication review receipt"):
+        de.ExportPublicationReview(book, legacy, output)
+    assert not output.exists()
+
+    decision = {"conflict": conflict["conflict"], "choice": "visual"}
+    accepted = de.RefreshPublication(reopened, incoming, reviewed=reviewed, decisions=[decision])
+    assert accepted["status"] == "ready"
+    assert accepted["reviewReceipt"]["previousSha256"] == conflict["reviewReceipt"]["previousSha256"]
+    assert accepted["reviewReceipt"]["resultSha256"] != conflict["reviewReceipt"]["resultSha256"]
+    assert de.Inspect(accepted["publication"]["pages"][-1], "sink")["label"] == "Retain reviewed archive"
+    accepted_path = tmp_path / "accepted.diagram.json"
+    de.Save(accepted["publication"], accepted_path)
+    accepted["publication"] = de.Open(accepted_path)
+    de.ExportPublicationReview(saved, accepted, html)
+
+    changed = deepcopy(accepted)
+    changed["publication"]["title"] = "Different accepted book with the same identities"
+    with pytest.raises(ValueError, match="does not match the proposed result"):
+        de.ExportPublicationReview(saved, changed, output)
+    assert not output.exists()

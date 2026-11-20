@@ -54,6 +54,8 @@ The receipt contains replaced source values. Native HTML, editable PowerPoint co
 
 Use `ExportPublicationReview(previous, proposal, "review.html")` to inspect the proposal in the reader. Filter additions, removals, connector, group, layout, and style changes. Locate an existing object directly on its native page or open an affected view. Conflicts open the previous book and show the saved, reviewed, and incoming values together. The review HTML carries the change history. Save or print from the reader to publish the native book alone.
 
+Keep the full refresh result with its `reviewReceipt`. The export verifies the exact previous book and the proposed result before writing the HTML. A saved and reopened copy of the same native book remains valid. Its document identity alone is insufficient. Generate a new proposal for an older result without a receipt or after changing either book. The receipt checks content integrity and carries no author authentication.
+
 Structural analysis remains opt-in. Pass `structure=True` in Python or `structure=TRUE` in R to `AnalyzeDependencies` to inspect explicitly declared edges for isolated components, cross-group links and critical reachability edges. These findings describe the declared graph and carry no causal interpretation. [Dependency contract](DEPENDENCIES.md)
 
 Use the [three reproducible source examples](qualification/MULTISCALE-INPUTS.md) to build architecture, computation and operational publications. The [qualification driver](../tools/verify_multiscale_publication.py) renders the installed reader, native deck, PDF and per-page SVG files.

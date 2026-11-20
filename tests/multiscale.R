@@ -48,6 +48,19 @@ stopifnot(Inspect(current,1L)$NodeStyleParams$fill=="#C2185B",
 review_file <- tempfile(fileext=".html")
 ExportPublicationReview(book,overlap,review_file)
 stopifnot(grepl("Publication review",paste(readLines(review_file,warn=FALSE),collapse=" "),fixed=TRUE))
+prior_file <- tempfile(fileext=".json")
+Save(book,prior_file)
+ExportPublicationReview(prior_file,overlap,review_file)
+ExportPublicationReview(prior_file,resolved,review_file)
+stale <- Open(prior_file)
+stale$pages[[1L]]$title <- "Same diagram, different reviewed book"
+refused_file <- tempfile(fileext=".html")
+refusal <- tryCatch(ExportPublicationReview(stale,overlap,refused_file),error=conditionMessage)
+stopifnot(grepl("does not match the previous book",refusal,fixed=TRUE),!file.exists(refused_file))
+altered <- resolved
+altered$publication$title <- "Altered proposal"
+refusal <- tryCatch(ExportPublicationReview(prior_file,altered,refused_file),error=conditionMessage)
+stopifnot(grepl("does not match the proposed result",refusal,fixed=TRUE),!file.exists(refused_file))
 style <- DesignParams(theme=ThemeParams(mode="ink"),
                       section_style=NodeStyleParams(fill="#283F66",font_size=18))
 styled <- Restyle(book,style)
