@@ -8,7 +8,7 @@ from io import BytesIO
 import json
 from pathlib import Path
 
-from . import ArrangeForFrame, CompareRevisions, Open, Render, ReviewRoutes, _fail, _key
+from . import Arrange, ArrangeForFrame, CompareRevisions, Open, Render, ReviewRoutes, _fail, _key
 
 
 _PREVIEW_URL = "https://diagramengine.invalid/preview"
@@ -443,8 +443,20 @@ def ExploreLayouts(document, output, *, width: int = 1440, height: int = 900,
             **source, "LayoutParams": {**source["LayoutParams"], "direction": alternate}
         }, True)]
     for name, seed, allow in plans:
+        solver = "frame"
         try:
-            value, native = _document(ArrangeForFrame(seed, width, height, reflow=allow, node=node, timeout=timeout))
+            try:
+                proposal = ArrangeForFrame(seed, width, height, reflow=allow, node=node, timeout=timeout)
+            except ValueError:
+                # The compound solver can still place diagrams whose ordinary
+                # curves or mixed routes the frame solver cannot rearrange.
+                if not allow or any(edge["EdgeParams"]["waypoints"] or edge["EdgeParams"]["label_offset_x"] or
+                                    edge["EdgeParams"]["label_offset_y"] for edge in seed["edges"]):
+                    raise
+                solver = "elk-layered"
+                proposal = Arrange(seed, LayoutParams={**seed["LayoutParams"], "algorithm": solver},
+                                   node=node, timeout=timeout)
+            value, native = _document(proposal)
             allowed = _layout_changes_allowed(source, value, allow, node, timeout)
         except ValueError as error:
             attempts.append({"name": name, "status": "refused", "reason": str(error)[:500]})
@@ -458,6 +470,6 @@ def ExploreLayouts(document, output, *, width: int = 1440, height: int = 900,
             continue
         hashes.add(digest)
         candidates[name] = value
-        attempts.append({"name": name, "status": "rendered"})
+        attempts.append({"name": name, "status": "rendered", "solver": solver})
     return _compare_previews(candidates, destination, width, height, minimum_label_size, channel,
                              timeout, attempts=attempts)

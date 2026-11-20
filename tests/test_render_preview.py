@@ -451,7 +451,8 @@ def test_layout_exploration_saves_exact_detached_renders_and_abstains_on_unsuppo
         de.Node(1, "Ingest", NodeParams=de.NodeParams(x=40, y=0), metadata={"signed": -0.0}),
         de.Node("1", "Validate", NodeParams=de.NodeParams(x=1600, y=40)),
         de.Node(3, "Publish", NodeParams=de.NodeParams(x=2100, y=0)),
-    ], [de.Edge(1, 1, "1"), de.Edge("1", "1", 3)], id="layout-options")
+    ], [de.Edge(1, 1, "1", EdgeParams=de.EdgeParams(routing="orthogonal")),
+        de.Edge("1", "1", 3, EdgeParams=de.EdgeParams(routing="orthogonal"))], id="layout-options")
     channel = os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"]
     output = tmp_path / "options"
     report = de.ExploreLayouts(original, output, reflow=True, width=850, height=440, channel=channel)
@@ -480,6 +481,13 @@ def test_layout_exploration_saves_exact_detached_renders_and_abstains_on_unsuppo
     assert incomplete["layoutSearch"]["attempts"][0]["status"] == "refused"
     assert not incomplete["layoutSearch"]["baselineCoverageComplete"]
     assert incomplete["layoutSearch"]["suggested"] is None
+
+    alternatives = de.ExploreLayouts(curve, tmp_path / "curve-reflow", reflow=True,
+                                     width=600, height=350, channel=channel)
+    assert len(alternatives["candidates"]) >= 2 and alternatives["sameTopology"]
+    assert any(a.get("solver") == "elk-layered" for a in alternatives["layoutSearch"]["attempts"])
+    assert not alternatives["layoutSearch"]["baselineCoverageComplete"]
+    assert alternatives["layoutSearch"]["suggested"] is None
 
 
 def test_layout_recommendation_requires_no_measured_tradeoff():
