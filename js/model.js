@@ -901,6 +901,10 @@ export function contouredStencil(shape){return shape==='polygon'||shape==='termi
 export function portPoint(g,side,offset){
  const horizontal=side==='left'||side==='right',low=side==='left'||side==='top';
  const x=horizontal?(low?0:g.width):g.width*offset,y=horizontal?g.height*offset:(low?0:g.height);
+ if(g.shape==='ellipse'){
+  const cross=.5+(low?-1:1)*Math.sqrt(offset*(1-offset));
+  return horizontal?{x:g.width*cross,y}:{x,y:g.height*cross};
+ }
  if(g.shape==='cloud')return cloudPort(g,horizontal,low,offset);
  if(g.shape==='terminator'){
   const rx=g.width*3475/21600,ry=g.height/2,length=horizontal?g.height:g.width;

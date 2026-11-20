@@ -204,14 +204,17 @@ def _editable_path(data):
 
 
 def _custom_geometry(vertices, ports, outline, *, geometry_guides=(),
-                     text_rect=("l", "t", "r", "b"), normalized=True, detail=""):
+                     text_rect=("l", "t", "r", "b"), normalized=True, detail="", site_at=None):
     sites = []
     guides = [f'<a:gd name="{name}" fmla="{formula}"/>' for name,formula in geometry_guides]
     angles = {'top':16200000,'left':10800000,'bottom':5400000,'right':0}
-    anchors = [(side, *_polygon_site(vertices,side)) for side in angles]
+    if site_at is None:
+        def site_at(side, offset=.5):
+            return _polygon_site(vertices, side, offset)
+    anchors = [(side, *site_at(side)) for side in angles]
     for port in ports:
         side,offset = port['side'],port['offset']
-        x,y = _polygon_site(vertices,side,offset)
+        x,y = site_at(side,offset)
         anchors.append((side,x,y))
     for side,x,y in anchors:
         angle = angles[side]
@@ -265,6 +268,22 @@ def _database_geometry(ports):
     outline = _editable_path("M 0 .18 C 0 -.06 1 -.06 1 .18 L 1 .82 C 1 1.06 0 1.06 0 .82 Z")
     rim = _editable_path("M 0 .18 C 0 .42 1 .42 1 .18")
     return _custom_geometry((), ports, outline, detail=rim)
+
+
+def _ellipse_site(side, offset=.5):
+    cross = .5 + (-1 if side in ('left', 'top') else 1)*math.sqrt(offset*(1-offset))
+    return (cross, offset) if side in ('left', 'right') else (offset, cross)
+
+
+def _ellipse_geometry(ports):
+    guides = (("textLeft", "*/ w 14645 100000"), ("textRight", "+- r 0 textLeft"),
+              ("textTop", "*/ h 14645 100000"), ("textBottom", "+- b 0 textTop"))
+    outline = ('<a:moveTo><a:pt x="l" y="vc"/></a:moveTo>'
+               '<a:arcTo wR="wd2" hR="hd2" stAng="10800000" swAng="10800000"/>'
+               '<a:arcTo wR="wd2" hR="hd2" stAng="0" swAng="10800000"/><a:close/>')
+    return _custom_geometry((), ports, outline, geometry_guides=guides,
+                            text_rect=("textLeft", "textTop", "textRight", "textBottom"),
+                            normalized=False, site_at=_ellipse_site)
 
 
 def _sections(n):
@@ -343,7 +362,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
     theme={'accent':t['accent'] or preset.get('accent') or ('#67d9dc' if ink else '#087f8c'),'background':t['background'] or preset.get('background') or ('#10212c' if ink else '#f4f7fb'),'foreground':t['foreground'] or preset.get('foreground') or ('#e8f1f7' if ink else '#203448'),'node':t.get('node_background') or preset.get('node') or ('#193441' if ink else '#ffffff'),'font':t['font_family']}
     nodes={_key(n['id']):n for n in d['nodes']};world={}
     stencils = _stencil_vertices()
-    custom_shapes = {"rectangle", "roundrect", "polygon", "database", *stencils}
+    custom_shapes = {"rectangle", "roundrect", "ellipse", "polygon", "database", *stencils}
     # Keep the four cardinals and append fractional sites in declared port order.
     custom_ports = {key:[p for p in n['ports'] if p['offset']!=.5] for key,n in nodes.items()
                     if n['NodeParams']['shape'] in custom_shapes and n['ports']}
@@ -374,6 +393,8 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
             geometry = _roundrect_geometry(adjustment, ports)
         elif ports and g['shape']=='database':
             geometry = _database_geometry(ports)
+        elif ports and g['shape']=='ellipse':
+            geometry = _ellipse_geometry(ports)
         border='<a:ln><a:noFill/></a:ln>' if s['border_width']==0 else '<a:ln w="'+_emu(s['border_width'])+'">'+_stroke(s['border_color'] or theme['accent'],s['stroke_end'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['border_style']]+'"/></a:ln>'
         props=_xfrm(x,y,g['width'],g['height'])+geometry+_node_fill(s,theme['node'])+border
         props+=_effects(s,s['shadow'])
@@ -441,7 +462,9 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         if stencil is None and g['shape'] in ('path','sector','terminator','input-output','subprocess','internal-storage','preparation','off-page','cloud','manual-input','manual-operation'):
             offset=.5
         dx,dy,idx={'top':(g['width']*offset,0,0),'right':(g['width'],g['height']*offset,3),'bottom':(g['width']*offset,g['height'],2),'left':(0,g['height']*offset,1)}[side]
-        if g['shape'] in ('sector','path'):
+        if g['shape']=='ellipse':
+            u,v=_ellipse_site(side,offset);dx=u*g['width'];dy=v*g['height'];site=idx
+        elif g['shape'] in ('sector','path'):
             site=idx
         elif g['shape']=='polygon' or stencil is not None:
             vertices = g['vertices'] if stencil is None else stencil

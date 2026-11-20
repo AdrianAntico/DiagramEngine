@@ -7,7 +7,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
-from diagramengine import Diagram, Edge, EdgeParams, EdgeStyleParams, Export, Node, NodeParams, NodeStyleParams, Port
+from diagramengine import Diagram, Edge, EdgeParams, EdgeStyleParams, Export, Node, NodeParams, NodeStyleParams, Port, ReviewRoutes
 
 
 STENCILS = [
@@ -148,3 +148,37 @@ class EditableStencilPorts(unittest.TestCase):
         self.assertFalse(slide.findall(".//{*}pic"))
         self.assertEqual(archived["document"], doc)
         self.assertEqual(archived["document"]["metadata"]["signed_zero"].hex(), "-0x0.0p+0")
+
+    def test_ellipse_sites_follow_the_curve_and_keep_cardinal_preset(self):
+        oval = Node(1, "Check", NodeParams=NodeParams(shape="ellipse", x=40, y=50, width=200, height=80),
+                    ports=[Port("out", side="right", offset=.2), Port("in", side="top", offset=.2)])
+        cardinal = Node("1", "Record", NodeParams=NodeParams(shape="ellipse", x=420, y=10, width=120, height=80),
+                        ports=[Port("left", side="left")])
+        doc = Diagram([oval, cardinal], [
+            Edge("forward", 1, "1", EdgeParams=EdgeParams(routing="orthogonal", source_port="out", target_port="left")),
+            Edge("reverse", "1", 1, EdgeParams=EdgeParams(routing="straight", target_port="in")),
+        ])
+        self.assertRegex(ReviewRoutes(doc)["routes"][0]["path"], r"^M\s*220[, ]+66\b")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "ellipse-ports.pptx"
+            Export(doc, path)
+            with ZipFile(path) as package:
+                slide = ET.fromstring(package.read("ppt/slides/slide1.xml"))
+                archived = json.loads(ET.fromstring(package.read("customXml/item1.xml")).text)
+        shapes, connections = _named(slide, "sp"), _named(slide, "cxnSp")
+        node = shapes["DE node n:1"]
+        geometry = node.find("./{*}spPr/{*}custGeom")
+        self.assertEqual(len(geometry.findall(".//{*}arcTo")), 2)
+        guides = {item.get("name"): item.get("fmla") for item in geometry.findall(".//{*}gd")}
+        sites = geometry.findall("./{*}cxnLst/{*}cxn")
+        self.assertEqual(len(sites), 6)
+        node_id = node.find(".//{*}cNvPr").get("id")
+        for index, name, role, x, y in ((4,"forward","stCxn",90000,20000), (5,"reverse","endCxn",20000,10000)):
+            self.assertEqual(connections["DE edge s:"+name].find(".//{*}"+role).attrib,
+                             {"id":node_id,"idx":str(index)})
+            site = sites[index].find("{*}pos")
+            self.assertEqual(guides[site.get("x")], f"*/ w {x} 100000")
+            self.assertEqual(guides[site.get("y")], f"*/ h {y} 100000")
+        self.assertEqual(shapes["DE node s:1"].find(".//{*}prstGeom").get("prst"), "ellipse")
+        self.assertEqual(connections["DE edge s:forward"].find(".//{*}endCxn").get("idx"), "1")
+        self.assertEqual(archived["document"], doc)

@@ -18,7 +18,7 @@ Derived views retain source themes and explicit relationship identities. Their s
 | manual x/y/width/height | 9,525 EMU per diagram pixel (96 dpi), with a 30-pixel canvas margin around nodes and caption text boxes; no automatic relayout |
 | curve, straight, orthogonal | Editable native curved/bent/straight connectors, preserving declared direction and supported arrowhead kind (size mapped to native small/medium/large) |
 | authored orthogonal paths | Two to five alternating horizontal/vertical legs can export as one attached, editable elbow connector. The first and last legs must align with the ports and the endpoints must differ along both axes. Longer, diagonal, and other unrepresentable pinned paths keep their exact waypoints in the native companion. |
-| supplied ports | [Rectangles, database cylinders, polygons and five flowchart stencils](#flowchart-stencil-connection-sites) expose authored off-center ports as native connection sites. Other shapes use their supported native sites. Port glyphs and labels remain in the original document. |
+| supplied ports | [Rectangles, ellipses, database cylinders, polygons and five flowchart stencils](#flowchart-stencil-connection-sites) expose authored off-center ports as native connection sites. Other shapes use their supported native sites. Port glyphs and labels remain in the original document. |
 | node/edge identity | Stable typed names (`DE node n:1` versus `DE node s:1`) and a complete object-ID map, including edge-label text boxes |
 | inline PNG/JPEG | Editable pictures with the original raster bytes. Contain centers the full image with its aspect ratio. Cover centers an editable crop at the node bounds. Attached connectors use the full-sized backing shape in either mode. |
 | scientific/numeric metadata | Exact original canonical document embedded in `customXml/item1.xml` with the shape mapping |
@@ -55,6 +55,8 @@ Input / output, preparation, off-page reference, manual input, and manual operat
 Rounded rectangles with fractional ports use an editable custom shape. The four rounded arcs and text inset follow the standard preset's radius, scaled by the shorter side. Named sites use the diagram's rectangular side coordinates, so a port near a rounded corner can sit beyond the visible curve. The four midpoint sites remain available, and a rounded rectangle without fractional ports keeps its Office preset. [DrawingML arc reference](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.arcto)
 
 Database cylinders with fractional ports use one editable shape with the browser's outline and cap rim. Each fractional port has its own native connection site and uses the same bounding-side coordinates as the diagram editor. Sites near the curved cap edges can sit slightly beyond the visible outline. A cylinder with only midpoint ports keeps the Office cylinder preset.
+
+Ellipses with fractional ports use two editable native elliptical arcs and connection sites on the same contour as the diagram editor. An ellipse with only midpoint ports keeps the Office ellipse preset.
 
 In the matched Preparation witness, two declared outputs shared one Office attachment with the previous exporter. The new R and Python decks rendered their connector strokes at the independently specified rows, 55 and 131 px. A native resize and text edit followed by SaveAs and reopen retained both attachments and the exact archived DiagramEngine payload.
 

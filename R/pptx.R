@@ -100,12 +100,13 @@
  paste0(out,collapse="")
 }
 .de_custom_geometry <- function(vertices,ports,outline,geometry_guides=character(),
-                                 text_rect=c("l","t","r","b"),normalized=TRUE,detail=""){
+                                 text_rect=c("l","t","r","b"),normalized=TRUE,detail="",site_at=NULL){
+ if(is.null(site_at))site_at <- function(side,offset=.5).de_polygon_site(vertices,side,offset)
  angles <- c(top=16200000,left=10800000,bottom=5400000,right=0)
- positions <- lapply(names(angles),function(side).de_polygon_site(vertices,side))
+ positions <- lapply(names(angles),site_at)
  if(length(ports)){
   sides <- vapply(ports,function(p)p$side,character(1))
-  positions <- c(positions,lapply(ports,function(p).de_polygon_site(vertices,p$side,p$offset)))
+  positions <- c(positions,lapply(ports,function(p)site_at(p$side,p$offset)))
   angles <- c(angles,angles[sides])
  }
  indices <- seq_along(positions)-1L
@@ -148,6 +149,20 @@
  outline <- .de_editable_path('M 0 .18 C 0 -.06 1 -.06 1 .18 L 1 .82 C 1 1.06 0 1.06 0 .82 Z')
  rim <- .de_editable_path('M 0 .18 C 0 .42 1 .42 1 .18')
  .de_custom_geometry(list(),ports,outline,detail=rim)
+}
+.de_ellipse_site <- function(side,offset=.5){
+ cross <- .5+(if(side %in% c('left','top')) -1 else 1)*sqrt(offset*(1-offset))
+ if(side %in% c('left','right'))c(cross,offset) else c(offset,cross)
+}
+.de_ellipse_geometry <- function(ports){
+ guides <- c(textLeft="*/ w 14645 100000",textRight="+- r 0 textLeft",
+             textTop="*/ h 14645 100000",textBottom="+- b 0 textTop")
+ outline <- paste0('<a:moveTo><a:pt x="l" y="vc"/></a:moveTo>',
+                  '<a:arcTo wR="wd2" hR="hd2" stAng="10800000" swAng="10800000"/>',
+                  '<a:arcTo wR="wd2" hR="hd2" stAng="0" swAng="10800000"/><a:close/>')
+ .de_custom_geometry(list(),ports,outline,geometry_guides=guides,
+                     text_rect=c("textLeft","textTop","textRight","textBottom"),
+                     normalized=FALSE,site_at=.de_ellipse_site)
 }
 .de_bpmn_label_frame <- function(node) {
  kind <- node$NodeContentParams$kind
@@ -234,7 +249,7 @@
  t <- d$ThemeParams;ink <- t$mode=='ink';preset <- .de_schema()$visualThemes[[t$mode]];theme <- list(accent=first(t$accent,first(preset$accent,if(ink)'#67d9dc' else '#087f8c')),background=first(t$background,first(preset$background,if(ink)'#10212c' else '#f4f7fb')),foreground=first(t$foreground,first(preset$foreground,if(ink)'#e8f1f7' else '#203448')),node=first(t$node_background,first(preset$node,if(ink)'#193441' else '#ffffff')),font=t$font_family)
  nodes <- new.env(hash=TRUE,parent=emptyenv());world <- new.env(hash=TRUE,parent=emptyenv());ids <- new.env(hash=TRUE,parent=emptyenv());media <- list();mapping <- list();counter <- length(d$nodes)+2L
  stencils <- .de_pptx_stencils()
- custom_shapes <- c("rectangle","roundrect","polygon","database",names(stencils))
+ custom_shapes <- c("rectangle","roundrect","ellipse","polygon","database",names(stencils))
  custom_ports <- new.env(hash=TRUE,parent=emptyenv())
  for(i in seq_along(d$nodes)){
   n <- d$nodes[[i]];k <- .de_key(n$id);nodes[[k]] <- n;ids[[k]] <- i+1L
@@ -265,6 +280,7 @@
   else if(length(ports)&&g$shape=='rectangle')geometry <- .de_polygon_geometry(list(c(0,0),c(1,0),c(1,1),c(0,1)),ports=ports)
   else if(length(ports)&&g$shape=='roundrect')geometry <- .de_roundrect_geometry(adjustment,ports)
   else if(length(ports)&&g$shape=='database')geometry <- .de_database_geometry(ports)
+  else if(length(ports)&&g$shape=='ellipse')geometry <- .de_ellipse_geometry(ports)
   border <- if(s$border_width==0)'<a:ln><a:noFill/></a:ln>' else paste0('<a:ln w="',emu(s$border_width),'">',stroke(first(s$border_color,theme$accent),s$stroke_end,s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$border_style]],'"/></a:ln>')
   props <- paste0(xfrm(x,y,g$width,g$height),geometry,node_fill(s,theme$node),border)
   props <- paste0(props,effects(s,s$shadow))
@@ -322,7 +338,8 @@
   if(is.null(stencil)&&g$shape %in% c('path','sector','terminator','input-output','subprocess','internal-storage','preparation','off-page','cloud','manual-input','manual-operation'))offset <- .5
   delta <- switch(side,top=c(g$width*offset,0,0),right=c(g$width,g$height*offset,3),bottom=c(g$width*offset,g$height,2),left=c(0,g$height*offset,1))
   site <- delta[3]
-  if(g$shape=='polygon'||!is.null(stencil)){
+  if(g$shape=='ellipse')delta[1:2] <- .de_ellipse_site(side,offset)*c(g$width,g$height)
+  else if(g$shape=='polygon'||!is.null(stencil)){
    vertices <- if(is.null(stencil))g$vertices else stencil
    delta[1:2] <- .de_polygon_site(vertices,side,offset)*c(g$width,g$height)
   }else if(g$shape=='input-output'){
