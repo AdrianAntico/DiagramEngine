@@ -1,7 +1,7 @@
 import math
 
 import pytest
-from diagramengine import ArrangeForFrame, Diagram, Discover, Edge, EdgeParams, Node, NodeParams, Open, Port, ReviewRoutes, Save
+from diagramengine import ArrangeForFrame, Diagram, Discover, Edge, EdgeParams, LayoutParams, Node, NodeParams, NodeStyleParams, Open, Port, ReviewRoutes, Save
 
 
 def test_native_frame_api_preserves_typed_content_and_reflows_for_readable_text(tmp_path):
@@ -66,3 +66,36 @@ def test_protected_connected_frame_keeps_authored_ports_and_sizes(tmp_path):
     result = tmp_path / "protected.diagram.json"
     Save(proposal, result)
     assert Open(result) == proposal
+
+
+
+def test_reflow_compares_editable_routes_at_similar_fitted_scale():
+    labels = ["Load", "Check", "Configure", "Link", "Build", "Prepare", "Commit", "Publish"]
+    links = [(0, 3), (0, 4), (1, 2), (1, 3), (2, 5), (3, 5), (3, 6), (4, 6), (5, 7), (6, 7)]
+    source = Diagram(
+        [Node(i, label, NodeParams=NodeParams(width=170, height=70),
+              NodeStyleParams=NodeStyleParams(font_size=18)) for i, label in enumerate(labels)],
+        [Edge(str(i), a, b, EdgeParams=EdgeParams(routing="orthogonal")) for i, (a, b) in enumerate(links)],
+        LayoutParams=LayoutParams(algorithm="elk-layered", direction="LR", gap=30, rank_gap=84, snap=False),
+    )
+
+    wide = ArrangeForFrame(source, width=1400, height=650, reflow=True)
+    view = ReviewRoutes(wide)
+    assert view["intersections"]["complete"] and view["overlaps"]["complete"]
+    assert not view["intersections"]["pairs"] and not view["overlaps"]["pairs"]
+    assert all(route["collisions"] == 0 for route in view["routes"])
+    assert wide["LayoutParams"] == source["LayoutParams"]
+    assert [(e["id"], e["source"], e["target"]) for e in wide["edges"]] == [
+        (e["id"], e["source"], e["target"]) for e in source["edges"]
+    ]
+    for before, after in zip(source["nodes"], wide["nodes"]):
+        assert (before["id"], before["label"], before["NodeStyleParams"]) == (
+            after["id"], after["label"], after["NodeStyleParams"]
+        )
+        assert after["NodeParams"]["width"] == 170 and after["NodeParams"]["height"] == 70
+    assert any(node["ports"] for node in wide["nodes"])
+    assert any(edge["EdgeParams"]["waypoints"] for edge in wide["edges"])
+
+    narrow = ArrangeForFrame(source, width=750, height=800, reflow=True)
+    assert not any(node["ports"] for node in narrow["nodes"])
+    assert not any(node["ports"] for node in source["nodes"])

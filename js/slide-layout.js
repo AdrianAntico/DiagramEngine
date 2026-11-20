@@ -35,20 +35,9 @@ export async function arrangeForSlide(document,makeSolver,{width=1080,height=608
 
 async function chooseFlatLayout(document,makeSolver,frame){
  const ordinary=await arrangeFlatLayout(document,makeSolver,frame);
- // Extra solver routing is bounded and may only assign automatic ports on
- // rectangular shapes. A proposal with authored ports keeps ordinary routing.
- const {nodes,edges}=document;
- if(edges.length<2||edges.length>80||nodes.some(n=>n.ports.length||!['rectangle','roundrect'].includes(n.NodeParams.shape)))return ordinary;
- const degree=new Set();
- const sharesPort=edges.some(edge=>['source','target'].some(role=>{
-  const attachment=role+key(edge[role]);
-  if(degree.has(attachment))return true;
-  degree.add(attachment);
-  return false;
- }));
- if(!sharesPort)return ordinary;
+ if(!offersDistinctPorts(document))return ordinary;
  try{
-  const routed=await arrangeFlatLayout(document,makeSolver,frame,true);
+  const routed=await arrangeFlatLayout(document,makeSolver,frame,{spread:true});
   const original=measurePlacement(ordinary,frame),alternative=measurePlacement(routed,frame);
   if(alternative.scale<original.scale)return ordinary;
   const before=visualScore(original),after=visualScore(alternative);
@@ -61,7 +50,19 @@ async function chooseFlatLayout(document,makeSolver,frame){
  return ordinary;
 }
 
-async function arrangeFlatLayout(document,makeSolver,frame,spread=false){
+function offersDistinctPorts({nodes,edges}){
+ // Bounded solver proposals may assign automatic ports on flat rectangles.
+ if(edges.length<2||edges.length>80||nodes.some(n=>n.ports.length||!['rectangle','roundrect'].includes(n.NodeParams.shape)))return false;
+ const degree=new Set();
+ return edges.some(edge=>['source','target'].some(role=>{
+  const attachment=role+key(edge[role]);
+  if(degree.has(attachment))return true;
+  degree.add(attachment);
+  return false;
+ }));
+}
+
+async function arrangeFlatLayout(document,makeSolver,frame,{spread=false,compact=false}={}){
  const {nodes,edges,LayoutParams:p}=document;
  const options={
   'elk.algorithm':'layered','elk.direction':directions[p.direction],'elk.edgeRouting':'ORTHOGONAL',
@@ -76,6 +77,19 @@ async function arrangeFlatLayout(document,makeSolver,frame,spread=false){
   'elk.layered.thoroughness':'24',
   'elk.spacing.portPort':'6','elk.layered.spacing.edgeEdgeBetweenLayers':'12',
  });
+ if(compact){
+  // Compact the solver's empty tracks. Keep the input's spacing settings
+  // for future arrangements, and keep independent paths wider than the ink.
+  const edgeGap=Math.max(3,Math.ceil(Math.max(...edges.map(e=>e.EdgeStyleParams.width)))+1);
+  const clearance=Math.max(16,edgeGap*2);
+  Object.assign(options,{
+   'elk.spacing.nodeNode':String(Math.min(p.gap,12)),
+   'elk.layered.spacing.nodeNodeBetweenLayers':String(Math.min(p.rank_gap,20)),
+   'elk.layered.spacing.edgeNodeBetweenLayers':String(clearance),'elk.spacing.edgeNode':String(clearance),
+   'elk.layered.spacing.edgeEdgeBetweenLayers':String(edgeGap),
+   'elk.layered.compaction.postCompaction.strategy':'EDGE_LENGTH',
+  });
+ }
  const implicit=defaultSides(p.direction);
  const children=nodes.map(node=>{
   const {width,height}=node.NodeParams;
@@ -249,14 +263,18 @@ function visualScore(p){
  };
 }
 
-function choosePlacement(candidates){
- candidates.sort((a,b)=>b.scale-a.scale);
- const largest=candidates[0],labelPx=largest.scale*largest.smallest;
+function legibilityScaleFloor({scale,smallest}){
+ const labelPx=scale*smallest;
  // Review similarly legible proposals only. Protect the full integer pixel
  // level of the smallest label and allow at most half a fitted pixel or 3%.
- const scaleFloor=Number.isFinite(labelPx)
-  ?Math.max(largest.scale*.97,Math.max(Math.floor(labelPx),labelPx-.5)/largest.smallest)
-  :largest.scale*.97;
+ return Number.isFinite(labelPx)
+  ?Math.max(scale*.97,Math.max(Math.floor(labelPx),labelPx-.5)/smallest)
+  :scale*.97;
+}
+
+function choosePlacement(candidates){
+ candidates.sort((a,b)=>b.scale-a.scale);
+ const largest=candidates[0],scaleFloor=legibilityScaleFloor(largest);
  if(candidates.length===1||candidates[1].scale<scaleFloor)return largest;
  let best=largest,bestCrossings=Infinity,bestOverlaps=Infinity;
  for(const candidate of candidates){
@@ -334,6 +352,17 @@ async function reflowForFrame(document,makeSolver,frame,considerSourcePlacement=
   }
  }
  if(current){
+  // Compare editable solver routes against the selected reflow. Authored
+  // waypoints, caption offsets, or ports keep the existing proposal path.
+  if(offersDistinctPorts(document)&&!document.edges.some(authoredRoute)){
+   try{
+    const placement=await arrangeFlatLayout(base,makeSolver,frame,{spread:true,compact:true});
+    const candidate=measurePlacement(placement,frame);
+    if(candidate.scale>=legibilityScaleFloor(selected))consider(candidate);
+   }catch(error){
+    if(/cancelled/i.test(error.message))throw error;
+   }
+  }
   const pinned=new Set(document.edges.filter(authoredRoute).map(edge=>key(edge.id)));
   const captions=selected.document.edges.filter(edge=>edge.label);
   const trouble=captions.map((edge,i)=>({edge,gap:selected.gaps[i]}))
