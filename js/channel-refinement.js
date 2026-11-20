@@ -33,7 +33,7 @@ function inset(node,side){
  return (s.border_width/2+radius)/outer;
 }
 
-function endpointSides(edge,document,world,nodes){
+export function endpointSides(edge,document,world,nodes){
  const source=nodes.get(key(edge.source)),target=nodes.get(key(edge.target));
  const a=world.get(key(source.id)),b=world.get(key(target.id));
  const ordinary=edgePorts(edge,source,a,target,b,document.LayoutParams).map(port=>port.position);

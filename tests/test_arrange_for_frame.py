@@ -277,3 +277,40 @@ def test_adjacent_stage_reflow_preserves_badges_and_typed_switch_fabric(directio
     path = tmp_path / "staged-output.diagram.json"
     Save(result, path)
     assert Open(path) == result
+
+
+def test_dense_reflow_reduces_crossed_attachments_without_shrinking_cards(tmp_path):
+    nodes = [
+        Node(i, f"Stage {i}", NodeParams=NodeParams(width=145, height=54),
+             NodeStyleParams=NodeStyleParams(font_size=16),
+             metadata={"zero": -0.0, "ulp": math.nextafter(1., 2.)})
+        for i in range(30)
+    ]
+    links = []
+    for i in range(29):
+        links.append((i, i + 1))
+        if i + 9 < 30 and i % 2 == 0:
+            links.append((i, i + 7 + i % 3))
+        if i + 13 < 30 and i % 3 == 0:
+            links.append((i, i + 12))
+    source = Diagram(nodes, [
+        Edge(f"transfer-{i}", a, b, EdgeParams=EdgeParams(routing="orthogonal"),
+             EdgeStyleParams=EdgeStyleParams(width=1.5))
+        for i, (a, b) in enumerate(links)
+    ], LayoutParams=LayoutParams(algorithm="elk-layered", direction="LR", gap=24, rank_gap=57, snap=False),
+        ThemeParams=ThemeParams(font_family="Arial"))
+    proposal = ArrangeForFrame(source, width=1440, height=900, reflow=True)
+    review = ReviewRoutes(proposal)
+    assert review["intersections"]["complete"] and len(review["intersections"]["pairs"]) <= 39
+    assert review["overlaps"]["complete"] and not review["overlaps"]["pairs"]
+    assert all(route["collisions"] == 0 for route in review["routes"])
+    assert any(node["ports"] for node in proposal["nodes"])
+    assert not any(node["ports"] for node in source["nodes"])
+    assert not any(edge["EdgeParams"]["waypoints"] for edge in proposal["edges"])
+    assert [(e["id"], e["source"], e["target"], e["EdgeStyleParams"]) for e in proposal["edges"]] == [
+        (e["id"], e["source"], e["target"], e["EdgeStyleParams"]) for e in source["edges"]]
+    assert all((n["NodeParams"]["width"], n["NodeParams"]["height"]) == (145, 54) for n in proposal["nodes"])
+    assert all(math.copysign(1, n["metadata"]["zero"]) == -1 for n in proposal["nodes"])
+    path = tmp_path / "reviewed-attachment-routes.diagram.json"
+    Save(proposal, path)
+    assert Open(path) == proposal

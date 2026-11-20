@@ -2,6 +2,7 @@ import {bpmnExternalLabel,bpmnLabelObstacles,clone,defaultSides,defaults,edgePat
 import {arrangeGraph} from './layout';
 import {foldHubTree} from './hub-layout';
 import {arrangeAdjacentStages} from './stage-layout';
+import {endpointSides} from './channel-refinement';
 import {routeCrossings,routeOverlaps} from './route-review';
 
 const directions={LR:'RIGHT',RL:'LEFT',TB:'DOWN',BT:'UP'};
@@ -279,6 +280,50 @@ function visualScore(p){
  };
 }
 
+function refineDenseAttachments(initial,frame,quality){
+ const document=initial.document;
+ if(quality.pairs<40||document.edges.some(edge=>edge.label||authoredRoute(edge))||
+    document.nodes.some(node=>node.ports.length||node.NodeParams.parent!==null||
+     !rectangularPortShapes.has(node.NodeParams.shape)))return initial;
+ const crowd=routeOverlaps(document,initial.routes,{fans:true});
+ if(!crowd.complete||crowd.unassessed)return initial;
+ const crossings=routeCrossings(document,initial.routes,{workLimit:250000,pairLimit:1200});
+ const hits=new Map();
+ for(const pair of crossings.pairs)for(const id of pair.ids)
+  hits.set(id,(hits.get(id)||0)+pair.points.length);
+ const mostCrossed=[...hits].sort((a,b)=>b[1]-a[1]).slice(0,18);
+ const index=new Map(document.nodes.map(node=>[key(node.id),node])),world=positions(document);
+ const edges=new Map(document.edges.map(edge=>[key(edge.id),edge]));
+ let best=initial,score=quality,shared=crowd;
+ for(const [id] of mostCrossed){
+  const basis=best.document;
+  const {ordinary,horizontal,vertical}=endpointSides(edges.get(key(id)),document,world,index);
+  const pairs=[horizontal,vertical,[horizontal[0],ordinary[1]],[ordinary[0],horizontal[1]],
+   [vertical[0],ordinary[1]],[ordinary[0],vertical[1]]];
+  const tested=new Set();
+  for(const pair of pairs){
+   const sides=pair.join('|');
+   if(tested.has(sides))continue;
+   tested.add(sides);
+   const proposed=withAttachmentSides(basis,id,pair);
+   if(!proposed)continue;
+   try{
+    const placement=measurePlacement(proposed,frame);
+    if(placement.scale<best.scale)continue;
+    const next=visualScore(placement);
+    if(!next||next.pairs>score.pairs||next.crossing>=score.crossing||next.overlap>score.overlap)continue;
+    const channels=routeOverlaps(proposed,placement.routes,{fans:true});
+    if(!channels.complete||channels.unassessed||channels.pairs.length>shared.pairs.length||
+       channels.ink*placement.scale>shared.ink*best.scale)continue;
+    best=placement;score=next;shared=channels;
+   }catch(error){
+    if(!error.message.startsWith('DIAGRAMENGINE:'))throw error;
+   }
+  }
+ }
+ return best;
+}
+
 function reorderPackedTracks(document,reverse){
  const horizontal=['LR','RL'].includes(document.LayoutParams.direction);
  const along=horizontal?'x':'y',cross=horizontal?'y':'x';
@@ -537,6 +582,7 @@ async function reflowForFrame(document,makeSolver,frame,considerSourcePlacement=
    }
   }
  }
+ if(current&&!document.edges.some(authoredRoute))selected=refineDenseAttachments(selected,frame,current);
  return selected.document;
 }
 
