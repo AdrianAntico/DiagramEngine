@@ -737,12 +737,11 @@ def _head(mask, row, np):
                for (near_dy, near_x), (far_dy, far_x) in combinations(wings, 2))
 
 
-def _tapered_head_end(mask, row, shaft_width, np, *, maximum_sample=None):
+def _tapered_head_end(mask, row, shaft_width, np, *, maximum_sample=None, radius=14):
     # A large triangle may fill the crossing probe near an endpoint. Only
     # exempt a centered taper that widens from the tip to one base and then
     # returns to the ordinary shaft within this bounded pixel neighborhood.
-    radius = 14
-    length = min(36, mask.shape[1] // 3 if maximum_sample is None else maximum_sample)
+    length = min(3 * radius - 6, mask.shape[1] // 3 if maximum_sample is None else maximum_sample)
     if length < 23 or not radius <= row < mask.shape[0] - radius:
         return 0
     head = mask[row - radius:row + radius + 1, :length]
@@ -868,6 +867,15 @@ def _strokes(orientation, ink, free, rgb, first, last, np, include_headless, inv
             else:
                 start_head = _tapered_head_end(mask, row, shaft_width, np) if head_start else 0
                 end_head = _tapered_head_end(mask[:, ::-1], row, shaft_width, np) if head_end else 0
+                radius = min(28, row, mask.shape[0] - row - 1)
+                # A visible filled triangle can be wider than the ordinary
+                # crossing probe. Expand only for a continuously painted
+                # contact and still require symmetric taper and return to shaft.
+                if radius > 14:
+                    if head_start and not start_head and ink[position, right]:
+                        start_head = _tapered_head_end(mask, row, shaft_width, np, radius=radius)
+                    if head_end and not end_head and ink[position, other_left]:
+                        end_head = _tapered_head_end(mask[:, ::-1], row, shaft_width, np, radius=radius)
             columns = 20 + crossings
             if ((columns >= start_head) & (columns < mask.shape[1] - end_head)).any():
                 continue
