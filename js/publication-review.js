@@ -118,10 +118,15 @@ export function publicationReview(payload, publication, pages, make, navigate) {
  if(review.changedPages.length||review.removedPages.length) {
   const fold=make('details');
   fold.append(make('summary','Affected pages ('+(review.changedPages.length+review.removedPages.length)+')'));
+  const index=pages[0].metadata.publicationIndex;
+  const typedPages=items=>new Set(Array.isArray(items)?items.map(key):[]);
+  const retained=typedPages(index.retainedLayouts),rebuilt=typedPages(index.rebuiltLayouts);
   for(const id of review.changedPages) {
    const position=pages.findIndex(page=>key(page.id)===key(id));
    if(position<0) continue;
-   const link=make('button',pages[position].title);
+   const identity=key(id);
+   const note=retained.has(identity)?' (layout retained)':rebuilt.has(identity)?' (layout rebuilt)':'';
+   const link=make('button',pages[position].title+note);
    link.type='button';
    link.addEventListener('click',()=>open(position));
    fold.append(link);

@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {arrange, clone, contentSections, defaults, edgePath, edgePorts, equalNative, fail, fitLabels, key, labelMeasure, newEdge, newNode,
+import {arrange, bpmnExternalLabel, clone, contentSections, defaults, edgePath, edgePorts, equalNative, fail, fitLabels, key, labelMeasure, newEdge, newNode,
  parseData, positions, routeCaptionGap, routeContext, schema, separateCaptions, stringifyData, theme, validate} from './model';
 import {routeCrossings, routeOverlaps} from './route-review';
 import {captionReview} from './caption-review';
@@ -134,9 +134,11 @@ function publicationCardHeight(node, design) {
  return Math.ceil(Math.max(browserHeight,admittedOffice));
 }
 
-function fitPublicationLabels(draft) {
- const page=fitLabels(draft,null,{expandContainers:false}),design=theme(page);
+function fitPublicationLabels(draft,ids=null) {
+ const page=fitLabels(draft,ids,{expandContainers:false}),design=theme(page);
+ const selected=ids===null?null:new Set(ids.map(key));
  for(const node of page.nodes) {
+  if(selected&&!selected.has(key(node.id))) continue;
   const shape=node.NodeParams;
   shape.height=Math.max(shape.height,publicationCardHeight(node,design));
  }
@@ -437,7 +439,7 @@ function summaryEdges(plan, edgeHomes, identify, frame) {
  });
 }
 
-export function composePublication(document, frame, previous=null) {
+function planPublication(document, frame) {
  const source=validate(document);
  checkFrame(frame);
  if (!source.nodes.length) fail('Publication requires at least one original node');
@@ -563,16 +565,7 @@ export function composePublication(document, frame, previous=null) {
  const index={version:1,source:source.id,
   nodes:source.nodes.map(({id})=>({id,page:nodeHomes.get(key(id))})),
   edges:source.edges.map(({id})=>({id,page:edgeHomes.get(key(id))}))};
- const prior=new Map();
- if(previous!==null) {
-  const header=previous?.pages?.[0]?.metadata?.publicationIndex;
-  if(previous?.format!=='DiagramEngineDocument'||header?.version!==1||key(header.source)!==key(source.id))
-   fail('Reuse requires a publication of the same original diagram');
-  for(const page of previous.pages) prior.set(key(page.id),page);
- }
-
- const reused=[];
- const pages=plans.map(plan=>{
+ const drafts=plans.map(plan=>{
   const display=plan.entries.map(({node})=>node);
   if(plan.navigationCard) display.push(plan.navigationCard);
   const metadata={publication:{kind:plan.kind,parent:plan.parent,links:plan.links}};
@@ -581,32 +574,112 @@ export function composePublication(document, frame, previous=null) {
    ThemeParams:source.ThemeParams,LayoutParams:{...defaults('LayoutParams'),gap,rank_gap:rankGap,snap:false},
    EditorParams:source.EditorParams,InteractionParams:source.InteractionParams,
    ViewportParams:defaults('ViewportParams'),metadata:{}};
-  const fingerprint=digest({frame,draft}),old=prior.get(key(plan.id));
-  // Published pages may be reviewed and styled after layout. Retain geometry
-  // for unchanged projected input. A native content or relationship edit is
-  // outside that reuse contract and gets rebuilt against newest source.
-  const signature=page=>digest({nodes:page.nodes.map(({id,label,NodeContentParams,ports,metadata})=>
-    ({id,label,NodeContentParams,ports,metadata})),edges:page.edges.map(({id,source,target,label,EdgeParams,metadata})=>
-    ({id,source,target,label,source_port:EdgeParams.source_port,target_port:EdgeParams.target_port,
-      direction:EdgeParams.direction,metadata}))});
+  return {draft,metadata};
+ });
+ return {source,index,drafts};
+}
+
+function pageContent(page) {
+ return {
+  nodes:page.nodes.map(({id,label,NodeContentParams,ports,metadata})=>({id,label,NodeContentParams,ports,metadata})),
+  edges:page.edges.map(({id,source,target,label,EdgeParams,metadata})=>({id,source,target,label,
+   source_port:EdgeParams.source_port,target_port:EdgeParams.target_port,direction:EdgeParams.direction,metadata})),
+ };
+}
+
+function layoutInputs(page) {
+ // Labels can be refreshed in place when the existing boxes still admit
+ // them. Explicit content sections, relationship geometry and visible
+ // semantic roles still participate in the planning comparison.
+ return {...page,nodes:page.nodes.map(node=>({...node,label:'',
+  metadata:{bpmn:node.metadata.bpmn??null,publicationRole:node.metadata.publicationRole??null}})),
+  edges:page.edges.map(edge=>({...edge,metadata:{bpmn:edge.metadata.bpmn??null,
+   source_connections:edge.metadata.source_connections??null}}))};
+}
+
+function carryReviewedLayout(old, previousDraft, draft, frame) {
+ if(!previousDraft||old.metadata.publicationLayout!==digest({frame,draft:previousDraft})||
+    !equal(pageContent(old),pageContent(previousDraft))||
+    !equal(layoutInputs(previousDraft),layoutInputs(draft))) return null;
+ const nodes=old.nodes.map((node,i)=>({...node,label:draft.nodes[i].label,metadata:draft.nodes[i].metadata}));
+ const changed=nodes.filter((node,i)=>node.label!==old.nodes[i].label);
+ if(changed.some(node=>node.NodeStyleParams.label_angle||bpmnExternalLabel(node))) return null;
+ const edges=old.edges.map((edge,i)=>({...edge,metadata:draft.edges[i].metadata}));
+ const result={...old,nodes,edges};
+ if(changed.length) {
+  const ids=changed.map(node=>node.id),selected=new Set(ids.map(key));
+  let before,after;
+  try {
+   before=fitPublicationLabels(old,ids);
+   after=fitPublicationLabels(result,ids);
+  } catch(error) {
+   if(/^DIAGRAMENGINE: Invalid NodeParams\.(?:width|height)$/.test(error.message)) return null;
+   throw error;
+  }
+  for(const [i,node] of after.nodes.entries()) {
+   if(!selected.has(key(node.id))) continue;
+   if(['width','height'].some(field=>node.NodeParams[field]>before.nodes[i].NodeParams[field])) return null;
+  }
+ }
+ return result;
+}
+
+export function composePublication(document, frame, previous=null) {
+ const {source,index,drafts}=planPublication(document,frame);
+ const prior=new Map();
+ let oldInputs=null,oldSource=null;
+ if(previous!==null) {
+  const header=previous?.pages?.[0]?.metadata?.publicationIndex;
+  if(previous?.format!=='DiagramEngineDocument'||header?.version!==1||key(header.source)!==key(source.id))
+   fail('Reuse requires a publication of the same original diagram');
+  for(const page of previous.pages) prior.set(key(page.id),page);
+  if(equal(frame,header.frame)) oldSource=prior.get(key(header.source));
+ }
+ const previousDraft=(old,draft)=>{
+  if(!oldSource||
+     !['nodes','edges'].every(kind=>equal(old[kind].map(record=>record.id),draft[kind].map(record=>record.id))))
+   return null;
+  // Reconstruct the original projection before positioning. This also
+  // works for existing saved books with only their original layout digest.
+  if(oldInputs===null) {
+   try {
+    oldInputs=new Map(planPublication(oldSource,frame).drafts.map(({draft})=>[key(draft.id),draft]));
+   } catch(error) {
+    if(!/^DIAGRAMENGINE: (Publication exceeds max_pages|Show every declared Studio layer)/.test(error.message)) throw error;
+    oldInputs=new Map();
+   }
+  }
+  return oldInputs.get(key(draft.id));
+ };
+ const reused=[],retainedLayouts=[],rebuiltLayouts=[];
+ const pages=drafts.map(({draft,metadata})=>{
+  const fingerprint=digest({frame,draft}),old=prior.get(key(draft.id));
   const appearance=page=>digest({theme:page.ThemeParams,layout:page.LayoutParams,
    styles:page.nodes.map(node=>[node.NodeParams,node.NodeStyleParams]),
    paths:page.edges.map(edge=>[edge.EdgeParams,edge.EdgeStyleParams])});
-  const geometry=old?.metadata.publicationLayout===fingerprint && signature(old)===signature(draft);
+  const unchanged=old?.metadata.publicationLayout===fingerprint && equal(pageContent(old),pageContent(draft));
   let result,metrics;
-  if (geometry) {
+  if (unchanged) {
    result=old;
    const priorMetrics=old.metadata.publicationMetrics;
    metrics=Number.isFinite(priorMetrics?.sharedInk)&&old.metadata.publicationAppearance===appearance(old)?priorMetrics:null;
    metrics??=measure(old,frame);
-   if(equalNative(old.metadata.publication,metadata.publication)) reused.push(plan.id);
+   if(equalNative(old.metadata.publication,metadata.publication)) reused.push(draft.id);
   } else {
-   ({page:result,metrics}=arrangePage(draft,frame));
+   result=old&&carryReviewedLayout(old,previousDraft(old,draft),draft,frame);
+   if(result) {
+    retainedLayouts.push(draft.id);
+    metrics=measure(result,frame);
+   } else {
+    if(old) rebuiltLayouts.push(draft.id);
+    ({page:result,metrics}=arrangePage(draft,frame));
+   }
   }
   return validate({...result,metadata:{...result.metadata,...metadata,publicationLayout:fingerprint,
    publicationAppearance:appearance(result),publicationMetrics:metrics}});
  });
- pages[0].metadata.publicationIndex={...index,reusedPages:reused,frame:clone(frame)};
+ pages[0].metadata.publicationIndex={...index,reusedPages:reused,frame:clone(frame),
+  ...(retainedLayouts.length?{retainedLayouts}:{}),...(rebuiltLayouts.length?{rebuiltLayouts}:{})};
  return {format:'DiagramEngineDocument',version:1,title:source.title,pages:[...pages,source]};
 }
 

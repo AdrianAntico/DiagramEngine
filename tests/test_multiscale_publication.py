@@ -107,6 +107,70 @@ def test_refresh_reuses_untouched_views_and_refuses_conflicts(tmp_path):
         de.ComposePublication(d,de.PublicationParams(max_pages=2))
 
 
+def test_refresh_carries_compatible_page_reviews_alongside_source_evidence(tmp_path):
+    before = source()
+    book = de.ComposePublication(before)
+    index = book["pages"][0]["metadata"]["publicationIndex"]
+    page_id = next(entry["page"] for entry in index["nodes"] if entry["id"] == "trace")
+    page = next(page for page in book["pages"] if page["id"] == page_id)
+    sink = next(node for node in page["nodes"] if node["id"] == "sink")
+    sink["NodeParams"]["x"] += 11
+    sink["NodeStyleParams"]["fill"] = "#A1B2CF"
+    edge = next(edge for edge in page["edges"] if edge["id"] == "next")
+    edge["EdgeParams"]["waypoints"] = [[-0.0, 248.5], [257.25, 248.5]]
+    reviewed = deepcopy(book)
+    path = tmp_path / "reviewed.diagram.json"
+    de.Save(reviewed, path)
+    metadata = {"source_value": [-0.0, math.nextafter(1.0, 2.0)]}
+    incoming = de.Update(before, "trace", label="Collect audit event", metadata=metadata)
+    incoming = de.Update(incoming, "next", kind="edge", metadata={"source_field": "linked work"})
+
+    result = de.RefreshPublication(de.Open(path), incoming)
+    assert result["status"] == "ready"
+    publication = result["publication"]
+    refresh_index = publication["pages"][0]["metadata"]["publicationIndex"]
+    assert page_id in result["changedPages"]
+    assert page_id in refresh_index["retainedLayouts"]
+    assert page_id not in refresh_index.get("rebuiltLayouts", [])
+    carried = next(page for page in publication["pages"] if page["id"] == page_id)
+    assert de.Inspect(carried, "sink") == sink
+    exact_edge = de.Inspect(carried, "next", kind="edge")
+    assert exact_edge["EdgeParams"] == edge["EdgeParams"]
+    assert math.copysign(1, exact_edge["EdgeParams"]["waypoints"][0][0]) == -1
+    assert exact_edge["metadata"] == {"source_field": "linked work"}
+    updated = de.Inspect(carried, "trace")
+    assert updated["label"] == "Collect audit event"
+    assert math.copysign(1, updated["metadata"]["source_value"][0]) == -1
+    assert updated["metadata"]["source_value"][1] == math.nextafter(1.0, 2.0)
+    assert publication["pages"][-1] == incoming
+    assert de.Open(path) == reviewed
+
+    # A source endpoint change requires a fresh layout instead of walking the
+    # reviewed path over to a different target.
+    rerouted = de.Update(incoming, "next", kind="edge", target_id="1")
+    revised = de.RefreshPublication(publication, rerouted)
+    revised_index = revised["publication"]["pages"][0]["metadata"]["publicationIndex"]
+    assert page_id in revised_index["rebuiltLayouts"]
+    assert page_id not in revised_index.get("retainedLayouts", [])
+    assert de.Inspect(revised["publication"]["pages"][-1], "next", kind="edge")["target"] == "1"
+
+
+def test_refresh_reports_projection_rebuild_when_reviewed_text_box_no_longer_fits():
+    original = de.Diagram([de.Node("item", "Stage 1")], id="workflow")
+    book = de.ComposePublication(original)
+    page = book["pages"][0]
+    node, = page["nodes"]
+    node["NodeParams"].update(width=84, height=60)
+    node["NodeStyleParams"]["font_size"] = 18
+    incoming = de.Update(original, "item", label="Complete validation of submitted documents")
+    result = de.RefreshPublication(book, incoming)
+    assert result["status"] == "ready"
+    updated = result["publication"]["pages"][0]
+    assert page["id"] in updated["metadata"]["publicationIndex"]["rebuiltLayouts"]
+    assert de.Inspect(updated, "item")["NodeParams"]["width"] > 84
+    assert de.Inspect(updated, "item")["label"] == incoming["nodes"][0]["label"]
+
+
 
 def test_refresh_retains_coastal_review_across_source_revisions(tmp_path):
     example = Path(__file__).resolve().parents[1] / "examples" / "design-system.py"
