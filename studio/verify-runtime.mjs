@@ -37,7 +37,7 @@ print(json.dumps({"version": sys.version.split()[0], "packages": dict(packages)}
 const rProbe = String.raw`
 bundled <- normalizePath(.Library, winslash="/")
 stopifnot(identical(normalizePath(.libPaths(), winslash="/"), bundled))
-loadNamespace("DiagramEngine")
+invisible(loadNamespace("DiagramEngine"))
 stopifnot(all(vapply(setdiff(loadedNamespaces(),"base"), function(name) {
   startsWith(normalizePath(getNamespaceInfo(getNamespace(name), "path"), winslash="/"), paste0(bundled, "/"))
 }, logical(1))))
