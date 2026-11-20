@@ -175,6 +175,13 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
  };
  const paths = new Map([...svg.querySelectorAll('path[data-edge-id]')]
   .map(path => [path.getAttribute('data-edge-id'), path]));
+ const captionPlates = edgeLabels.length<=150 ? [...svg.querySelectorAll('g[data-edge-label-id]')].flatMap(owner=>{
+  const plate=owner.firstElementChild;
+  if(plate?.localName!=='rect'||getComputedStyle(owner).opacity==='0')return [];
+  const {width,height}=plate.getBBox();
+  return width>0&&width<=240&&height>0&&height<=4096?
+   [{id:JSON.parse(owner.getAttribute('data-edge-label-id')),width,height}]:[];
+ }) : [];
  // A native opaque card can bury a label while its glyph box and contrast
  // still pass. Only the solid center strips of later rectangles qualify.
  const opaqueCards = [];
@@ -532,6 +539,7 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
  return {svg: source, scale: round(scale),
   renderedRoutes: DiagramEngineRuntime.measureRenderedRoutes(edges, svg),
   connectorInk: connectorInk(),
+  captionPlates,
   groupFrames: groupFrames(),
   viewBox: {x: view.x, y: view.y, width: view.width, height: view.height},
   occupiedFrameRatio: artwork.length ? round(Math.max(0, Math.min(1,

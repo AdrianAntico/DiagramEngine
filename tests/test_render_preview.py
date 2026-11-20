@@ -819,6 +819,40 @@ def test_preview_tracks_a_typed_connector_crossing_a_caption(tmp_path):
 
 @pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
                     reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_measured_caption_repair_keeps_frame_and_typed_routes(tmp_path):
+    from diagramengine.preview import _caption_revision
+
+    def anchored(identity, x, y, side):
+        return de.Node(identity, str(identity), de.NodeParams(x=x, y=y, width=120, height=80),
+                       ports=[de.Port("terminal", side=side)])
+
+    source = de.Diagram(
+        [anchored(1, 0, 200, "right"), anchored("1", 600, 200, "left"),
+         anchored("up", 300, 0, "bottom"), anchored("down", 300, 480, "top")],
+        [de.Edge(1, 1, "1", "Prepared sample payload", de.EdgeParams(
+            routing="orthogonal", source_port="terminal", target_port="terminal"),
+            metadata={"signed": -0.0}),
+         de.Edge("1", "up", "down", EdgeParams=de.EdgeParams(
+            routing="orthogonal", source_port="terminal", target_port="terminal"))],
+    )
+    settings = dict(width=900, height=650, channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    before = de.RenderPreview(source, tmp_path / "before", **settings)
+    assert before["text"]["captionRouteConflicts"] == 1
+    assert len(before["captionPlates"]) == 1 and type(before["captionPlates"][0]["id"]) is int
+    proposal, targets = _caption_revision(source, before, False, "node", 30)
+    assert targets == [{"kind": "edge", "id": 1}]
+    after = de.RenderPreview(proposal, tmp_path / "after", **settings)
+    assert after["viewBox"] == before["viewBox"] and after["scale"] == before["scale"]
+    assert after["text"]["captionRouteConflicts"] == after["text"]["distantCaptions"] == 0
+    assert after["renderedRoutes"] == before["renderedRoutes"]
+    changes = de.CompareRevisions(source, proposal)
+    assert changes and all(item["id"] == 1 and item["path"] in (
+        ["EdgeParams", "label_offset_x"], ["EdgeParams", "label_offset_y"]) for item in changes)
+    assert math.copysign(1, proposal["edges"][0]["metadata"]["signed"]) == -1
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
 def test_preview_finds_overlapping_peer_group_frames_without_flagging_containment(tmp_path):
     frame_style = de.NodeStyleParams(border_width=10, shadow=False)
     original = de.Diagram([

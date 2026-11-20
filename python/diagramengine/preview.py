@@ -184,8 +184,9 @@ def RenderPreview(document, output, *, width: int = 1440, height: int = 900,
     return report
 
 
-def _routes(value):
-    routes = ReviewRoutes(value)
+def _routes(value, measurements, node, timeout):
+    routes = (_kernel({"operation": "reviewRoutes", "document": value, "measurements": measurements}, node, timeout)
+              if measurements else ReviewRoutes(value, node=node, timeout=timeout))
     crossings = routes["intersections"]
     overlaps = routes["overlaps"]
     return {
@@ -196,7 +197,9 @@ def _routes(value):
         "sharedSearchComplete": overlaps["complete"],
         "obstacleContacts": sum(route["collisions"] or 0 for route in routes["routes"]),
         "estimatedCaptionConflicts": len(routes["captions"]["problems"]),
-        "captionSearchComplete": routes["captions"]["complete"],
+        **({"measuredCaptionConflicts": len(routes["measuredCaptions"]["problems"])}
+           if "measuredCaptions" in routes else {}),
+        "captionSearchComplete": routes.get("measuredCaptions", routes["captions"])["complete"],
     }
 
 
@@ -340,7 +343,8 @@ def _compare_previews(candidates, destination, width, height, minimum_label_size
                     "text": report["text"], "scale": report["scale"],
                     "findings": inline_findings,
                     "findingsOmitted": report["findingsOmitted"] + len(report["findings"]) - len(inline_findings),
-                    "occupiedFrameRatio": report["occupiedFrameRatio"], "routes": _routes(value),
+                    "occupiedFrameRatio": report["occupiedFrameRatio"],
+                    "routes": _routes(value, report["captionPlates"], node, timeout),
                     "renderedRoutes": _rendered_route_summary(report["renderedRoutes"]),
                     "connectorInk": report["connectorInk"],
                     "groupFrames": report["groupFrames"],
@@ -410,7 +414,8 @@ def _layout_quality(entry):
     return (
         rendered["crossingPairs"], rendered["crossingPointCount"], rendered["sharedPairs"],
         rendered["crowdedChannelPairCount"], native["obstacleContacts"], entry["groupFrames"]["overlapPairs"],
-        native["estimatedCaptionConflicts"], text["clipped"], text["small"], text["covered"],
+        native.get("measuredCaptionConflicts", native["estimatedCaptionConflicts"]),
+        text["clipped"], text["small"], text["covered"],
         text["distantCaptions"], text["captionRouteConflicts"], text["splitWords"], text["lowContrast"], text["contrastUnassessed"],
         -text["wordSplitAssessed"], -(text["smallestPx"] or 0), -entry["occupiedFrameRatio"],
     )
@@ -496,7 +501,14 @@ def _caption_revision(value, report, reflow, node, timeout):
                                          ("label_offset_x", "label_offset_y")))]
     if not identities:
         return value, []
-    separated = SeparateCaptions(value, identities, attach_to_route=True, node=node, timeout=timeout)
+    measurements = report["captionPlates"]
+    measured = {_key(plate["id"]) for plate in measurements}
+    if all(_key(identity) in measured for identity in identities):
+        separated = _kernel({"operation": "separateCaptions", "document": value, "ids": identities,
+                             "attach_to_route": True, "measurements": measurements,
+                             "view_box": report["viewBox"]}, node, timeout)
+    else:
+        separated = SeparateCaptions(value, identities, attach_to_route=True, node=node, timeout=timeout)
     return separated["document"], [{"kind": "edge", "id": identity} for identity in identities]
 
 

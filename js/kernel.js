@@ -90,8 +90,9 @@ try{const request=parseData(readFileSync(0,'utf8'));let value;
  else if(request.operation==='renamePort')value=renamePort(request.document,request.node_id,request.port_id,request.new_id);
  else if(request.operation==='analyzeDependencies')value=analyzeDependencies(request.document,request.edges,request.targets,request.prerequisite_end,request.structure);
  else if(request.operation==='dependencyView')value=dependencyView(request.document,request.edges,request.targets,request.id,request.title,request.direction,request.prerequisite_end);
- else if(request.operation==='reviewRoutes')value=reviewRoutes(validate(request.document));
- else if(request.operation==='separateCaptions')value=separateEditableCaptions(validate(request.document),request.ids,{attachToRoute:request.attach_to_route});
+ else if(request.operation==='reviewRoutes')value=reviewRoutes(validate(request.document),request.measurements);
+ else if(request.operation==='separateCaptions')value=separateEditableCaptions(validate(request.document),request.ids,{
+  attachToRoute:request.attach_to_route,measurements:request.measurements,viewBox:request.view_box});
  else if(request.operation==='separateChannels')value=separateChannels(validate(request.document),request.ids);
  else if(request.operation==='export')value=await exportInterchange(request.document,request.format);
  else throw Error('Unknown native operation');process.stdout.write(stringifyData(value));

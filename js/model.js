@@ -634,7 +634,7 @@ export function routeCaptionGap(box,points){
 export const captionAssociationLimit=48;
 const captionWireMargin=1;
 
-function coordinateRouteCaptions(labels,nearby,routeBoxes,gap,frame){
+function coordinateRouteCaptions(labels,nearby,routeBoxes,gap,frame,repairConflicts){
  if(labels.length>captionAssociationLimit)return 0;
  const boxes=labels.map(label=>label.box);
  // Wire obstacles already include the stroke width and a two-unit margin.
@@ -643,7 +643,12 @@ function coordinateRouteCaptions(labels,nearby,routeBoxes,gap,frame){
  const overlaps=(a,b,clearance=gap)=>a.x<b.x+b.width+clearance&&a.x+a.width+clearance>b.x&&a.y<b.y+b.height+clearance&&a.y+a.height+clearance>b.y;
  const inside=(p,b)=>!b||(p.x>=b.left&&p.y>=b.top&&p.x+p.width<=b.right&&p.y+p.height<=b.bottom);
  const originalDistance=labels.map(({box,points})=>routeCaptionGap(box,points));
- if(!originalDistance.some((d,i)=>d>labels[i].box.height/2))return 0;
+ const hasConflict=i=>{
+  const box=boxes[i];
+  return repairConflicts&&(nearby(box,labels[i].owner).some(p=>overlaps(box,p,spacing(p)))||
+    boxes.some((other,j)=>j!==i&&overlaps(box,other)));
+ };
+ if(!originalDistance.some((d,i)=>d>labels[i].box.height/2||hasConflict(i)))return 0;
  const budget=24000;
  let work=0;
  const options=labels.map(()=>null);
@@ -734,9 +739,10 @@ function coordinateRouteCaptions(labels,nearby,routeBoxes,gap,frame){
  const order=labels.map((_,i)=>i).sort((a,b)=>originalDistance[b]-originalDistance[a]);
  for(const i of order){
   const current=routeCaptionGap(boxes[i],labels[i].points);
-  if(current<=boxes[i].height/2)continue;
+  const conflict=hasConflict(i);
+  if(!conflict&&current<=boxes[i].height/2)continue;
   for(const p of positionsFor(i)){
-   if(p.distance>=current-4||work>budget)break;
+   if(work>budget||!conflict&&p.distance>=current-4)break;
    const changes=assign(i,p,new Map(),0);
    if(!changes)continue;
    for(const [j,b] of changes)boxes[j]=b;
@@ -752,7 +758,7 @@ function coordinateRouteCaptions(labels,nearby,routeBoxes,gap,frame){
  return moved;
 }
 
-export function separateCaptions(d,ids=null,{footprints=null,automatic=false,attachToRoute=false,routeFrame=null,reassociate=false,closeWireSpacing=false,fixedLabels=[]}={}){
+export function separateCaptions(d,ids=null,{footprints=null,automatic=false,attachToRoute=false,routeFrame=null,reassociate=false,closeWireSpacing=false,fixedLabels=[],repairConflicts=false}={}){
  if(ids!==null&&(!Array.isArray(ids)||!ids.length||new Set(ids.map(key)).size!==ids.length||ids.some(id=>!d.edges.some(e=>same(e.id,id)))))fail('Choose distinct connection identities');
  const next=clone(d),selected=ids===null?null:new Set(ids.map(key)),world=positions(next),index=new Map(next.nodes.map(n=>[key(n.id),n])),t=theme(next),gap=automatic?4:8,buckets=new Map(),broad=[];
  const cells=b=>{const out=[],left=Math.floor((b.x-8)/128),right=Math.floor((b.x+b.width+8)/128),top=Math.floor((b.y-8)/128),bottom=Math.floor((b.y+b.height+8)/128);if((right-left+1)*(bottom-top+1)>4096)return null;for(let x=left;x<=right;x++)for(let y=top;y<=bottom;y++)out.push(x+':'+y);return out;},add=b=>{const tiles=cells(b);if(!tiles){broad.push(b);return;}for(const k of tiles){if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(b);}};
@@ -779,7 +785,7 @@ export function separateCaptions(d,ids=null,{footprints=null,automatic=false,att
    if(!g.points||e.EdgeParams.routing!=='orthogonal')return {document:next,moved:0,remaining:0,routeReviewComplete:false};
    labels.push({edge:e,owner:key(e.id),box:box(g,g.x+e.EdgeParams.label_offset_x,g.y+e.EdgeParams.label_offset_y),points:g.points,bounds:region(e)});
   }
-  const moved=routeObstacles.complete?coordinateRouteCaptions(labels,nearby,routeBoxes,gap,routeFrame):0;
+  const moved=routeObstacles.complete?coordinateRouteCaptions(labels,nearby,routeBoxes,gap,routeFrame,repairConflicts):0;
   return {document:validate(next),moved,remaining:0,routeReviewComplete:routeObstacles.complete};
  }
  for(const node of next.nodes){const at=world.get(key(node.id)),p=node.NodeParams;scene.left=Math.min(scene.left,at.x);scene.top=Math.min(scene.top,at.y);scene.right=Math.max(scene.right,at.x+p.width);scene.bottom=Math.max(scene.bottom,at.y+p.height);}
@@ -1668,6 +1674,7 @@ export function strokeDefinition(id,first,last,x1,y1,x2,y2){
 const svgEffectMargin=s=>Math.max(40,(s.border_width??s.width??0)/2+4,
  (s.shadow_color?Math.max(Math.abs(s.shadow_x),Math.abs(s.shadow_y))+2*s.shadow_radius:0)+
  (s.halo_color?2*s.halo_radius:0)+(s.glow_color?2*s.glow_radius:0));
+export const svgCaptionPadding=40;
 export function svg(d,includeMetadata=true){validate(d);const routing=d.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(d):null;const scope='de-svg-'+crypto.randomUUID(),world=positions(d),nodeIndex=new Map(d.nodes.map((n,i)=>[key(n.id),{n,i}])),edgeIndex=new Map(d.edges.map((e,i)=>[key(e.id),i])),t=theme(d),xs=d.nodes.map(n=>world.get(key(n.id)).x),ys=d.nodes.map(n=>world.get(key(n.id)).y),initialMinX=(xs.length?Math.min(...xs):0)-40,initialMinY=(ys.length?Math.min(...ys):0)-40,initialMaxX=(xs.length?Math.max(...d.nodes.map(n=>world.get(key(n.id)).x+n.NodeParams.width)):400)+40,initialMaxY=(ys.length?Math.max(...d.nodes.map(n=>world.get(key(n.id)).y+n.NodeParams.height)):300)+40;
  let minX=initialMinX,minY=initialMinY,maxX=initialMaxX,maxY=initialMaxY;
  const objects=[...d.edges.map(edge=>({edge,z:edge.EdgeParams.z_index})),...d.nodes.map(node=>({node,z:node.NodeParams.z_index+(node.NodeParams.shape==='group'?-100:0)}))].sort((a,b)=>a.z-b.z),defs=['<filter id="'+scope+'-shadow" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-opacity="0.08"/></filter>'],body=[];
@@ -1681,7 +1688,7 @@ export function svg(d,includeMetadata=true){validate(d);const routing=d.edges.so
  for(const point of footprint){minX=Math.min(minX,point.x-margin);minY=Math.min(minY,point.y-margin);maxX=Math.max(maxX,point.x+margin);maxY=Math.max(maxY,point.y+margin);}
  defs.push(`<marker id="${marker}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="${p.arrow_size}" markerHeight="${p.arrow_size}" orient="auto-start-reverse">${p.arrowhead==='circle'?`<circle cx="5" cy="5" r="4" fill="${color}"/>`:`<path d="M 0 0 L 10 5 L 0 10${p.arrowhead==='arrow'?'':' Z'}" fill="${p.arrowhead==='arrow'?'none':color}" stroke="${color}"/>`}</marker>`);
  body.push(`<path ${glowStyle(s)?`style="filter:${glowStyle(s)}"`:''} data-edge-id="${escape(JSON.stringify(e.id))}" d="${path}" fill="none" stroke="${s.stroke_end?`url(#${stroke})`:color}" stroke-width="${s.width}" opacity="${s.opacity}" stroke-dasharray="${s.dash==='dashed'?'7 5':s.dash==='dotted'?'2 4':''}" ${p.direction!=='undirected'&&p.arrowhead!=='none'?`marker-end="url(#${marker})"`:''} ${p.direction==='bidirectional'&&p.arrowhead!=='none'?`marker-start="url(#${marker})"`:''}/>`);
- if(e.label){const lx=x+p.label_offset_x,ly=y+p.label_offset_y;const lines=wrapped(e.label,220,s.font_size,font,400),w=Math.min(240,Math.max(...lines.map(line=>{const c=document.createElement('canvas').getContext('2d');c.font=`${s.font_size}px ${font}`;return c.measureText(line).width;}))+14),h=lines.length*s.font_size*1.4+6;minX=Math.min(minX,lx-w/2-40);minY=Math.min(minY,ly-h/2-40);maxX=Math.max(maxX,lx+w/2+40);maxY=Math.max(maxY,ly+h/2+40);body.push(`<g data-edge-label-id="${escape(JSON.stringify(e.id))}" opacity="${s.opacity}"><rect x="${lx-w/2}" y="${ly-h/2}" width="${w}" height="${h}" rx="5" fill="${t.node}" stroke="${t.grid}"/><text text-anchor="middle" font-size="${s.font_size}" fill="${s.label_color||color}" font-family="${escape(font)}">${lines.map((line,i)=>`<tspan x="${lx}" y="${ly-h/2+3+s.font_size+i*s.font_size*1.4}">${escape(line)}</tspan>`).join('')}</text></g>`);}
+ if(e.label){const lx=x+p.label_offset_x,ly=y+p.label_offset_y;const lines=wrapped(e.label,220,s.font_size,font,400),w=Math.min(240,Math.max(...lines.map(line=>{const c=document.createElement('canvas').getContext('2d');c.font=`${s.font_size}px ${font}`;return c.measureText(line).width;}))+14),h=lines.length*s.font_size*1.4+6;minX=Math.min(minX,lx-w/2-svgCaptionPadding);minY=Math.min(minY,ly-h/2-svgCaptionPadding);maxX=Math.max(maxX,lx+w/2+svgCaptionPadding);maxY=Math.max(maxY,ly+h/2+svgCaptionPadding);body.push(`<g data-edge-label-id="${escape(JSON.stringify(e.id))}" opacity="${s.opacity}"><rect x="${lx-w/2}" y="${ly-h/2}" width="${w}" height="${h}" rx="5" fill="${t.node}" stroke="${t.grid}"/><text text-anchor="middle" font-size="${s.font_size}" fill="${s.label_color||color}" font-family="${escape(font)}">${lines.map((line,i)=>`<tspan x="${lx}" y="${ly-h/2+3+s.font_size+i*s.font_size*1.4}">${escape(line)}</tspan>`).join('')}</text></g>`);}
  }else{const n=item.node,g=n.NodeParams,s=n.NodeContentParams.kind==='bpmn-end'?{...n.NodeStyleParams,border_width:n.NodeStyleParams.border_width*3}:n.NodeStyleParams,p=world.get(key(n.id)),isGroup=g.shape==='group',font=s.font_family||t.font,size=s.font_size,paint=scope+'-paint-'+nodeIndex.get(key(n.id)).i,glow=glowStyle(s),gradient=gradientPaint(s),attrs=`fill="${gradient?`url(#${paint})`:s.fill||t.node}" fill-opacity="${gradient?1:s.fill_opacity}" stroke="${s.stroke_end?`url(#${paint}-stroke)`:s.border_color||t.accent}" stroke-width="${s.border_width}" stroke-dasharray="${s.border_style==='dashed'?'7 5':s.border_style==='dotted'?'2 4':''}"${isGroup?' opacity="0.55"':''}${glow?` style="filter:${glow}"`:s.shadow?` filter="url(#${scope}-shadow)"`:''}`;
  if(gradient){const {tag,attrs}=gradient;defs.push(`<${tag} id="${paint}" ${Object.entries(attrs).map(([k,v])=>k+'="'+v+'"').join(' ')}>${fillStops(s,t.node).map(([offset,color,alpha])=>`<stop offset="${offset}" stop-color="${color}" stop-opacity="${alpha}"/>`).join('')}</${tag}>`);}
  const margin=svgEffectMargin(s);

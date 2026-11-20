@@ -1,4 +1,4 @@
-import {bpmnExternalLabel,bpmnLabelObstacles,captionAssociationLimit,edgePath,edgePorts,fail,key,positions,routeContext,separateCaptions,theme} from './model';
+import {bpmnExternalLabel,bpmnLabelObstacles,captionAssociationLimit,edgePath,edgePorts,fail,key,positions,routeContext,separateCaptions,svgCaptionPadding,theme} from './model';
 import {captionReview} from './caption-review';
 import {layerView} from './desktop-layers';
 
@@ -19,10 +19,22 @@ export function canonicalRoutes(document,limit=Infinity){
  });
 }
 
-export function reviewRoutes(document){
+function measuredCaptionFootprints(measurements,captions){
+ if(!Array.isArray(measurements)||measurements.length>150)fail('Expected bounded rendered caption measurements');
+ const footprints=new Map();
+ for(const record of measurements){
+  const {id,width,height}=record??{},token=key(id);
+  if(!captions.has(token)||footprints.has(token)||!Number.isFinite(width)||width<=0||width>240||
+     !Number.isFinite(height)||height<=0||height>4096)fail('Invalid rendered caption measurements');
+  footprints.set(token,{width,height});
+ }
+ return footprints;
+}
+
+export function reviewRoutes(document,measurements=null){
  const routes=canonicalRoutes(document,routeLimit);
  const total=document.edges.length,orthogonal=document.edges.filter(edge=>edge.EdgeParams.routing==='orthogonal').length;
- return {
+ const result={
   routes,
   coverage:{total,orthogonal,reviewed:routes.length,unassessed:total-routes.filter(route=>route.collisions!==null).length,
    complete:routes.length===orthogonal},
@@ -30,9 +42,16 @@ export function reviewRoutes(document){
   intersections:routeCrossings(document,routes),
   captions:{...captionReview(document,{limit:captionLimit}),footprints:'estimated'},
  };
+ if(measurements!==null){
+  const captions=new Set(document.edges.filter(edge=>edge.label).map(edge=>key(edge.id)));
+  const footprints=measuredCaptionFootprints(measurements,captions);
+  if(footprints.size===captions.size)
+   result.measuredCaptions=captionReview(document,{footprints,limit:captionLimit});
+ }
+ return result;
 }
 
-export function separateEditableCaptions(document,ids=null,{attachToRoute=false}={}){
+export function separateEditableCaptions(document,ids=null,{attachToRoute=false,measurements=null,viewBox=null}={}){
  if(!document.EditorParams.editable)fail('Editor is read-only');
  if(typeof attachToRoute!=='boolean')fail('Choose true or false for attach_to_route');
  const view=layerView(document);
@@ -51,6 +70,16 @@ export function separateEditableCaptions(document,ids=null,{attachToRoute=false}
  const routable=chosen.filter(edge=>edge.EdgeParams.routing==='orthogonal'&&key(edge.source)!==key(edge.target));
  if(routable.length>captionAssociationLimit)fail('Choose at most '+captionAssociationLimit+' orthogonal captions for route attachment');
  const fixedLabels=document.nodes.some(bpmnExternalLabel)?bpmnLabelObstacles(document,positions(document),theme(document).font):[];
+ if(measurements!==null){
+  const footprints=measuredCaptionFootprints(measurements,captions);
+  const {x,y,width,height}=viewBox??{},padding=svgCaptionPadding;
+  if(![x,y,width,height].every(Number.isFinite)||width<=2*padding||height<=2*padding)
+   fail('Invalid rendered caption frame');
+  const routeFrame={left:x+padding,top:y+padding,right:x+width-padding,bottom:y+height-padding};
+  const measured=routable.filter(edge=>footprints.has(key(edge.id))).map(edge=>edge.id);
+  if(measured.length)
+   return separateCaptions(document,measured,{routeFrame,repairConflicts:true,fixedLabels,footprints});
+ }
  const prepared=separateCaptions(document,ids,{fixedLabels,closeWireSpacing:true});
  if(!prepared.routeReviewComplete||!routable.length)return prepared;
  const result=separateCaptions(prepared.document,routable.map(edge=>edge.id),{reassociate:true,fixedLabels});
