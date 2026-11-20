@@ -25,6 +25,22 @@ stopifnot(refused$status == "conflict", is.null(refused$document),
           refused$conflict$incoming == 55, base$nodes[[1L]]$NodeParams$x == 20,
           all(c("CompareRevisions","ReconcileRevisions") %in% names(Discover())))
 
+visual_label <- Update(base, 1L, label="Reviewed label", metadata=list(value=-0.0))
+source_label <- Update(base, 1L, label="Incoming label", metadata=list(value=0.5))
+source_label <- Update(source_label, "1", label="Unrelated incoming text")
+label_receipt <- ReconcileRevisions(base, visual_label, source_label)$conflict
+choice <- list(list(conflict=label_receipt, choice="visual"))
+precision_receipt <- ReconcileRevisions(base, visual_label, source_label, decisions=choice)$conflict
+choice[[2L]] <- list(conflict=precision_receipt, choice="visual")
+accepted_choices <- ReconcileRevisions(base, visual_label, source_label, decisions=choice)
+stopifnot(accepted_choices$status == "ready",
+          accepted_choices$document$nodes[[1L]]$label == "Reviewed label",
+          identical(1 / accepted_choices$document$nodes[[1L]]$metadata$value, -Inf),
+          accepted_choices$document$nodes[[2L]]$label == "Unrelated incoming text",
+          identical(label_receipt$diagram_id, "review"))
+newer <- Update(source_label, 1L, label="Later label")
+stopifnot(ReconcileRevisions(base, visual_label, newer, decisions=choice)$status == "conflict")
+
 layers <- Diagram(id="layers", nodes=list(Node(1L), Node("1"), Node("third"), Node("fourth")))
 reviewed <- layers
 reviewed$nodes <- layers$nodes[c(2,1,3,4)]

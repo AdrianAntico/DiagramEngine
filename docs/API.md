@@ -323,7 +323,7 @@ Report additions, removals, native field changes and record order by typed ident
 ## ReconcileRevisions
 
 ```python
-ReconcileRevisions(base, reviewed, incoming, *, node: 'str' = 'node', timeout: 'float' = 60)
+ReconcileRevisions(base, reviewed, incoming, *, decisions=None, node='node', timeout=60)
 ```
 
 Review a three-way proposal against a shared saved base. Compatible changes return a validated detached diagram and incompatible changes return the first conflict. See [native change review](REVISION-REVIEW.md).

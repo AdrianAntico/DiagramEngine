@@ -193,9 +193,10 @@ def server(workspace):
         return {'changes': native_call(de.CompareRevisions, before, after)}
 
     @m.tool(structured_output=True)
-    def diagram_reconcile_revisions(base: dict, reviewed: dict, incoming: dict)->dict[str,Any]:
-        """Propose a three-way merge or report a native conflict. Inspect the result before saving."""
-        return native_call(de.ReconcileRevisions, base, reviewed, incoming)
+    def diagram_reconcile_revisions(base: dict, reviewed: dict, incoming: dict,
+                                    decisions: list[dict]|None=None)->dict[str,Any]:
+        """Propose a three-way merge. Choose a reported alternative with its current conflict receipt."""
+        return native_call(de.ReconcileRevisions, base, reviewed, incoming, decisions=decisions)
 
     @m.tool(structured_output=True)
     def diagram_restyle(document: dict, design: DesignInput, preserve_nodes: list[str|StrictInt]|None=None,

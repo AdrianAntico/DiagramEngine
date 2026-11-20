@@ -66,7 +66,7 @@ try{const request=parseData(readFileSync(0,'utf8'));let value;
  else if(request.operation==='import')value=await importInterchange(request.text,request.format,request.preserve??true,
   (bytes,limit)=>new TextDecoder('utf-8',{fatal:true}).decode(inflateRawSync(bytes,{maxOutputLength:limit})));
  else if(request.operation==='compareRevisions')value=compareRevisions(request.before,request.after);
- else if(request.operation==='reconcileRevisions')value=reconcileRevisions(request.base,request.reviewed,request.incoming);
+ else if(request.operation==='reconcileRevisions')value=reconcileRevisions(request.base,request.reviewed,request.incoming,request.decisions);
  else if(request.operation==='traceBpmn')value=traceBpmn(request.document,request.start,request.decisions,request.task_times,request.max_events);
  else if(request.operation==='validateBpmn')value=validateBpmn(request.document);
  else if(request.operation==='composePublication')value=composePublication(request.document,request.frame);

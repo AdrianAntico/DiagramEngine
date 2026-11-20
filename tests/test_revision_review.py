@@ -72,6 +72,58 @@ class RevisionReview(unittest.TestCase):
         self.assertIn("Dangling edge endpoint", result["conflict"]["message"])
         self.assertIsNone(result["document"])
 
+    def test_decisions_bind_current_conflict_values_and_keep_independent_edits(self):
+        base = Update(self.base, metadata={"release": "old", "value": 1.0, "remove": None})
+        visual = Update(base, 1, label="Reviewed label", NodeParams=NodeParams(x=30, y=11))
+        visual = Update(visual, metadata={"release": "visual", "value": -0.0})
+        incoming = Update(base, 1, label="Source label")
+        incoming = Update(incoming, "1", label="Updated string identity")
+        incoming = Update(incoming, metadata={"release": "source", "value": 0.0, "remove": None,
+                                               "source_record": {"exact": math.nextafter(1.0, 2.0)}})
+        release = ReconcileRevisions(base, visual, incoming)["conflict"]
+        self.assertEqual(release["metadata_key"], "release")
+        decisions = [{"conflict": release, "choice": "source"}]
+        number = ReconcileRevisions(base, visual, incoming, decisions=decisions)["conflict"]
+        self.assertEqual(number["metadata_key"], "value")
+        decisions.append({"conflict": number, "choice": "visual"})
+        label = ReconcileRevisions(base, visual, incoming, decisions=decisions)["conflict"]
+        self.assertEqual((label["operation"]["id"], label["operation"]["path"]), (1, ["label"]))
+        decisions.append({"conflict": label, "choice": "visual"})
+        final = ReconcileRevisions(base, visual, incoming, decisions=decisions)
+        self.assertEqual(final["status"], "ready")
+        merged = final["document"]
+        self.assertEqual(merged["metadata"]["release"], "source")
+        self.assertEqual(math.copysign(1, merged["metadata"]["value"]), -1)
+        self.assertNotIn("remove", merged["metadata"])
+        self.assertEqual(merged["metadata"]["source_record"]["exact"].hex(), "0x1.0000000000001p+0")
+        self.assertEqual(merged["nodes"][0]["label"], "Reviewed label")
+        self.assertEqual(merged["nodes"][0]["NodeParams"]["x"], 30)
+        self.assertEqual(merged["nodes"][1]["label"], "Updated string identity")
+        self.assertEqual(incoming["nodes"][0]["label"], "Source label")
+        self.assertEqual(math.copysign(1, incoming["metadata"]["value"]), 1)
+
+        changed = Update(incoming, 1, label="Newer source edit")
+        refused = ReconcileRevisions(base, visual, changed, decisions=decisions)
+        self.assertIsNone(refused["document"])
+        self.assertEqual(refused["conflict"]["incoming"], "Newer source edit")
+        applied = ReconcileRevisions(base, visual, visual, decisions=decisions)
+        self.assertEqual(applied["status"], "conflict")
+        self.assertEqual(applied["conflict"]["reason"], "stale_decision")
+        with self.assertRaisesRegex(ValueError, "Duplicate reconciliation decision"):
+            ReconcileRevisions(base, visual, incoming, decisions=[decisions[0]] * 2)
+
+    def test_coupled_endpoints_and_removed_objects_have_no_field_choices(self):
+        base = Update(self.base, edges=[Edge("handoff", 1, "1")])
+        reviewed = Update(base, "handoff", kind="edge", target_id="archive")
+        incoming = Update(base, "handoff", kind="edge", target_id=1)
+        conflict = ReconcileRevisions(base, reviewed, incoming)["conflict"]
+        self.assertEqual(conflict["choices"], [])
+        with self.assertRaisesRegex(ValueError, "current diagram conflicts"):
+            ReconcileRevisions(base, reviewed, incoming, decisions=[{"conflict": conflict, "choice": "visual"}])
+        visual = Update(self.base, "archive", label="Keep reviewed")
+        source = Update(self.base, remove_nodes=["archive"])
+        self.assertEqual(ReconcileRevisions(self.base, visual, source)["conflict"]["choices"], [])
+
     def test_order_conflict_and_root_identity(self):
         reviewed = Open(self.base)
         reviewed["nodes"].reverse()

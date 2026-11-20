@@ -53,6 +53,13 @@ class RevisionConflict extends Error {
   }
 }
 
+function metadataConflict(operation, incoming, label, name) {
+  const error = new RevisionConflict("Visual override conflicts with source at " + label +
+    " metadata key " + JSON.stringify(name), operation, incoming);
+  error.metadataKey = name;
+  return error;
+}
+
 function replayMetadata(operation, incoming, label, resolve) {
   const {before, after} = operation;
   const absent = Symbol("absent metadata key");
@@ -64,12 +71,8 @@ function replayMetadata(operation, incoming, label, resolve) {
     const changed = !equal(original, reviewed);
     const contested = changed && !equal(original, current) && !equal(reviewed, current);
     const choice = contested ? resolve?.(operation, name, incoming) : null;
-    if (contested && choice !== "visual" && choice !== "source") {
-      const error = new RevisionConflict("Visual override conflicts with source at " + label +
-        " metadata key " + JSON.stringify(name), operation, incoming);
-      error.metadataKey = name;
-      throw error;
-    }
+    if (contested && choice !== "visual" && choice !== "source")
+      throw metadataConflict(operation, incoming, label, name);
     const merged = changed && choice !== "source" ? reviewed : current;
     if (merged !== absent) entries.push([name, merged]);
   }
@@ -130,7 +133,7 @@ function reconcileOrder(before, canvas, source) {
   return result;
 }
 
-function applyDraft(base, operations, rebuilding, resolveMetadata) {
+function applyDraft(base, operations, rebuilding, resolveMetadata, resolveField) {
   const result = structuredClone(validate(base));
   if (!operations.length) return result;
   const originalOrder = {nodes: result.nodes.map(x => x.id), edges: result.edges.map(x => x.id)};
@@ -189,7 +192,11 @@ function applyDraft(base, operations, rebuilding, resolveMetadata) {
       target[field] = structuredClone(replayMetadata(op, target[field], label, resolveMetadata));
       continue;
     }
-    throw new RevisionConflict("Visual override conflicts with source at " + label + "." + op.path.join("."), op, target[field]);
+    const conflict = new RevisionConflict("Visual override conflicts with source at " + label + "." +
+      op.path.join("."), op, target[field]);
+    const choice = resolveField?.(conflict);
+    if (choice === "visual") target[field] = structuredClone(op.after);
+    else if (choice !== "source") throw conflict;
   }
   for (const kind of ["nodes", "edges"]) result[kind] = [...records[kind].values()];
   return result;
@@ -204,8 +211,8 @@ export const edgeRelationship = [
 ];
 const nodeFrame = [["NodeParams", "parent"], ["NodeParams", "x"], ["NodeParams", "y"]];
 
-export function replayOperations(base, reviewed, incoming, operations, resolveMetadata) {
-  const result = applyDraft(incoming, operations, true, resolveMetadata);
+export function replayOperations(base, reviewed, incoming, operations, resolveMetadata, resolveField) {
+  const result = applyDraft(incoming, operations, true, resolveMetadata, resolveField);
   for (const [kind, paths] of [["edges", edgeRelationship], ["nodes", nodeFrame]]) {
     const ids = new Set(operations.filter(op => op.kind === kind &&
       paths.some(path => equal(path, op.path))).map(op => key(op.id)));
@@ -237,22 +244,65 @@ export function compareRevisions(before, after) {
   }));
 }
 
-export function reconcileRevisions(base, reviewed, incoming) {
+function reconciliationConflict(error, id) {
+  return {
+    reason: "overlapping_edit", message: error.message, operation: error.operation,
+    incoming: error.current, incoming_present: error.present, diagram_id: id,
+    ...(error.metadataKey === undefined ? {} : {metadata_key: error.metadataKey}),
+    choices: error.choices ?? [],
+  };
+}
+
+export function reconcileRevisions(base, reviewed, incoming, decisions = []) {
   base = validate(base);
   incoming = validate(incoming);
   ensure(key(base.id) === key(incoming.id), "Document identity cannot change in reconciliation");
   reviewed = validate(reviewed);
   const operations = makeOperations(base, reviewed);
+  const validDecision = item => object(item) && Object.keys(item).length === 2 &&
+    ["visual", "source"].includes(item.choice) && object(item.conflict) &&
+    item.conflict.reason === "overlapping_edit" &&
+    key(item.conflict.diagram_id) === key(base.id) &&
+    equal(item.conflict.choices, ["visual", "source"]);
+  ensure(Array.isArray(decisions) && decisions.length <= 32 && decisions.every(validDecision),
+    "Choose up to 32 current diagram conflicts with a visual or source decision");
+  ensure(decisions.every((item, i) => decisions.findIndex(other => equal(other.conflict, item.conflict)) === i),
+    "Duplicate reconciliation decision");
+
+  const used = new Set();
+  const decide = error => {
+    error.choices = ["visual", "source"];
+    const receipt = reconciliationConflict(error, base.id);
+    const index = decisions.findIndex(decision => equal(decision.conflict, receipt));
+    if (index < 0) throw error;
+    used.add(index);
+    return decisions[index].choice;
+  };
+  const resolveMetadata = (operation, name, current) => decide(metadataConflict(operation, current,
+    operation.kind === "document" ? "diagram" : String(operation.id), name));
+  let nodeIndex;
+  const resolveField = err => {
+    const {kind, path, id} = err.operation;
+    if (kind === "edges" && edgeRelationship.some(field => equal(field, path))) return null;
+    if (kind === "nodes" && nodeFrame.some(field => equal(field, path))) {
+      if (path[1] === "parent") return null;
+      nodeIndex ??= [base, reviewed, incoming].map(value => new Map(value.nodes.map(node => [key(node.id), node])));
+      const parents = nodeIndex.map(index => index.get(key(id))?.NodeParams.parent);
+      if (!parents.every(parent => equal(parent, parents[0]))) return null;
+    }
+    return decide(err);
+  };
   try {
-    const document = replayOperations(base, reviewed, incoming, operations);
+    const document = replayOperations(base, reviewed, incoming, operations, resolveMetadata, resolveField);
+    if (used.size !== decisions.length) return {
+      status: "conflict", document: null, changes: [],
+      conflict: {reason: "stale_decision", message: "A supplied decision does not match a current conflict"},
+    };
     return {status: "ready", document, changes: compareRevisions(incoming, document), conflict: null};
   } catch (error) {
     let conflict;
     if (error instanceof RevisionConflict) {
-      conflict = {
-        reason: "overlapping_edit", message: error.message, operation: error.operation,
-        incoming: error.current, incoming_present: error.present,
-      };
+      conflict = reconciliationConflict(error, base.id);
     } else if (error.message.startsWith("DIAGRAMENGINE: ")) {
       conflict = {reason: "invalid_combination", message: error.message};
     } else {

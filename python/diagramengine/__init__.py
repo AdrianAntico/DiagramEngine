@@ -667,10 +667,14 @@ def CompareRevisions(before, after, *, node: str = "node", timeout: float = 60):
     return _kernel(dict(operation="compareRevisions", before=Open(before), after=Open(after)), node, timeout)
 
 
-def ReconcileRevisions(base, reviewed, incoming, *, node: str = "node", timeout: float = 60):
-    """Propose compatible reviewed edits on an incoming revision or report the first conflict."""
+def ReconcileRevisions(base, reviewed, incoming, *, decisions: tuple[dict, ...] | list[dict] | None = None,
+                       node: str = "node", timeout: float = 60):
+    """Propose a detached merge. Supply current conflict receipts to choose between values."""
+    if decisions is not None and not isinstance(decisions, (list, tuple)):
+        _fail("decisions must be a sequence of current conflict choices")
     result = _kernel(dict(operation="reconcileRevisions", base=Open(base),
-                          reviewed=Open(reviewed), incoming=Open(incoming)), node, timeout)
+                          reviewed=Open(reviewed), incoming=Open(incoming),
+                          decisions=[] if decisions is None else decisions), node, timeout)
     if result["status"] == "ready":
         result["document"] = Open(result["document"])
     return result

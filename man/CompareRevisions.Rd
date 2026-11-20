@@ -4,7 +4,8 @@
 \title{Review native diagram revisions}
 \usage{
 CompareRevisions(before, after, node = "node", timeout = 60)
-ReconcileRevisions(base, reviewed, incoming, node = "node", timeout = 60)
+ReconcileRevisions(base, reviewed, incoming, node = "node", timeout = 60,
+  decisions = NULL)
 }
 \arguments{
   \item{before,after}{Native revisions of the same diagram, or paths accepted by \code{Open}.}
@@ -13,6 +14,8 @@ ReconcileRevisions(base, reviewed, incoming, node = "node", timeout = 60)
   \item{incoming}{Native revision on which to propose the reviewed edits.}
   \item{node}{Node.js 18 or later executable.}
   \item{timeout}{Positive process timeout in seconds.}
+  \item{decisions}{Optional list of current conflict receipts and a choice of
+    \code{"visual"} or \code{"source"}. Use \code{list(conflict = result$conflict, choice = "visual")} for each choice.}
 }
 \value{
 \code{CompareRevisions} returns a list of typed native additions, removals, field changes and reorders.

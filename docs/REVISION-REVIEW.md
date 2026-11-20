@@ -38,4 +38,28 @@ Concurrent connector endpoint and direction changes are reviewed together. A cha
 
 After accepting a refresh, retain both its incoming source diagram and its reviewed result. Use that pair as `base` and `reviewed` for the next source revision. This keeps review edits attached to their original provenance through repeated Save and Open.
 
+## Resolve competing field edits
+
+An overlapping edit reports the exact typed record, original value, reviewed value, incoming value and available `choices`. Review the current conflict, then retry with its receipt and a choice of `"visual"` for the reviewed value or `"source"` for the incoming value. Carry forward the earlier decisions if another conflict is returned. Python, R and MCP use the same decision records.
+
+```python
+incoming = Update(base, "review", label="Incoming label")
+reviewed = Update(base, "review", label="Approved label")
+first = ReconcileRevisions(base, reviewed, incoming)
+accepted = ReconcileRevisions(base, reviewed, incoming,
+    decisions=[{"conflict": first["conflict"], "choice": "visual"}])
+assert accepted["document"]["nodes"][0]["label"] == "Approved label"
+```
+
+```r
+incoming <- Update(base, "review", label = "Incoming label")
+reviewed <- Update(base, "review", label = "Approved label")
+first <- ReconcileRevisions(base, reviewed, incoming)
+accepted <- ReconcileRevisions(base, reviewed, incoming,
+  decisions = list(list(conflict = first$conflict, choice = "visual")))
+stopifnot(accepted$document$nodes[[1]]$label == "Approved label")
+```
+
+Up to 32 exact receipts can be supplied in one call. Changed alternatives require a current decision. An unused decision prevents a ready result. Independent incoming and reviewed changes still merge. Structural conflicts such as missing records, competing orders, connector endpoints or changed group frames have an empty `choices` list and need an explicit revision with the intended structure. Native validation still governs the detached proposal.
+
 The host chooses when to save an accepted proposal and must verify the current revision before persisting it. These operations read literal documents, require Node.js 18+, and leave all input objects and files untouched. Studio source rebuilds use the same native field operations and retain their existing dedicated canvas view decision.
