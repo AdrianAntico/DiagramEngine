@@ -2,7 +2,19 @@
 
 Diagram Studio is the Windows editor for DiagramEngine diagrams. Build with shapes, connectors, groups, ports, labels, and rich diagram content. Use **Diagram** for visual edits, **Code** for R or Python, **Split** to work with both, or **Compare** to place a reference beside the diagram.
 
-[See the Windows acceptance record](ACCEPTANCE.md) and [manual-authoring guide](MANUAL-AUTHORING.md). See [Layers and shape libraries](ADVANCED-AUTHORING.md) for organizing and editing complex diagrams.
+[Start from a Windows checkout](#start-from-a-windows-checkout) · [Try the one-week evaluation](EVALUATION.md) · [Manual authoring](MANUAL-AUTHORING.md) · [Layers and shape libraries](ADVANCED-AUTHORING.md) · [Windows acceptance](ACCEPTANCE.md)
+
+## Start from a Windows checkout
+
+From a private DiagramEngine checkout on Windows with Node.js 22.12 or newer and its bundled npm:
+
+```powershell
+node studio/start-windows.mjs
+```
+
+The first run installs the checkout's locked dependencies and pinned Electron runtime, builds Studio from the maintained editor assets, and opens it. It needs access to the npm registry and Electron release downloads when those files are absent from local caches. Later runs reuse the dependencies and rebuild Studio from the current files. Use a checkout with its own `node_modules` and `studio/dist` directories. The setup refuses linked directories, and npm can replace dependency folders during a lockfile install.
+
+The development launch keeps its recovery, appearance, and recent projects in a profile keyed to this checkout. Its path is printed on launch. To install and build without opening a window, add `--prepare-only`. For a standalone distributable folder, use the [portable build](#build-the-portable-folder).
 
 ## Night mode
 
@@ -12,13 +24,26 @@ Night mode is an editing-interface preference. To restyle the diagram itself, us
 
 ## Open, edit, and save
 
-1. Launch `DiagramEngine Studio.exe` from its portable folder. Start editing the sample diagram, or choose **File → New blank project**. An empty canvas offers **Start from template**. Use **File → New from sample** to return to an editable example.
+1. [Start Studio from a Windows checkout](#start-from-a-windows-checkout) or launch `DiagramEngine Studio.exe` from its portable folder. Start editing the sample diagram, or choose **File → New blank project**. An empty canvas offers **Start from template**. Use **File → New from sample** to return to an editable example.
 2. Choose a shape and select **Add node**. Use **Add connection** to choose endpoints and ports. Double-click a label to edit it or drag nodes to position them. Use **Properties** to edit the selected item, and **Arrange** and **Fit** to manage the canvas.
 3. Select shapes to apply **Quick styles**. Use **Copy appearance** on one shape or connection and **Apply appearance** on matching selections to reuse its styling.
 4. Use **Save project** to retain source, references, visual edits, and recent diagram and source history in a `.destudio` file. Choose **Open project** to resume. To start from native DiagramEngine JSON, use **File → Import diagram as new project**.
-5. Use **Export diagram** for native JSON, SVG, R, Python, Mermaid, Graphviz, draw.io, or editable PowerPoint. SVG publishes the visible layers without embedding the native document. The latter writes the deck and companion JSON files together and needs Python with DiagramEngine's slides dependencies.
+5. Use **Export diagram** for native JSON, SVG, R, Python, Mermaid, Graphviz, draw.io, or editable PowerPoint. SVG publishes the visible layers without embedding the native document. Editable PowerPoint writes the deck and companion JSON files together and needs Python with DiagramEngine's slides dependencies.
 
 The visual editor, save/reopen, and source generation work without R, Python, or Shiny installed. Running handwritten source needs the corresponding installed DiagramEngine package. **Build diagram** explicitly executes trusted source with your operating-system permissions. Studio can generate source from the current diagram and replay compatible visual overrides after a rebuild. Conflicts leave your prior diagram intact.
+
+### Set up Python for the evaluation
+
+From the same checkout, install DiagramEngine into a separate Python environment for source builds, local flowchart reconstruction, and editable PowerPoint. Use Python 3.10 or newer and replace the environment path below with a location outside the checkout.
+
+```powershell
+python -m venv C:/path/to/studio-python
+$env:DIAGRAMENGINE_PYTHON = "C:/path/to/studio-python/Scripts/python.exe"
+& $env:DIAGRAMENGINE_PYTHON -m pip install ".[reconstruction,slides]"
+node studio/start-windows.mjs
+```
+
+If you already have a matching DiagramEngine installation, set `DIAGRAMENGINE_PYTHON` to that interpreter and launch Studio. For R source builds, set `DIAGRAMENGINE_RSCRIPT` to the full path of an Rscript with DiagramEngine installed.
 
 ### Apply a visual design
 
