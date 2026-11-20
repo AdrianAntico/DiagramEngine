@@ -46,6 +46,8 @@ const referenceHash = "3dd644fe316a2caefc8b1b859abbd727dd3221a3d3d5498545c49ec5e
     await page.waitForFunction(() => document.querySelector("#diagram")?.diagramEngine?.flow);
     const original = (await inspector("#diagram")).document;
     await button("Compare").click();
+    const details = page.locator("#raster-connection-guide");
+    assert.ok(await details.isHidden());
     await button("Add files").click();
     await page.waitForFunction(() => document.querySelector("#reference-preview img")?.naturalWidth === 960);
     await page.getByText("Reconstruct from image", {exact:true}).click();
@@ -55,7 +57,6 @@ const referenceHash = "3dd644fe316a2caefc8b1b859abbd727dd3221a3d3d5498545c49ec5e
     const prior = await inspector(draft);
     assert.equal(prior.mode, "reader");
     assert.deepEqual(prior.document.nodes.map(node => node.label), ["", "", "", ""]);
-    const details = page.locator("#raster-connection-guide");
     assert.equal(await details.getAttribute("title"), "Reference SHA-256 " + referenceHash);
     await page.getByText("Confirm a connection on the reference", {exact:true}).press("Enter");
     const img = page.locator("#reference-preview img[data-pick-endpoint]");

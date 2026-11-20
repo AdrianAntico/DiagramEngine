@@ -186,6 +186,7 @@ main[data-mode=reference] #code-pane { display:none; }
 .reference-frame canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; pointer-events:none; }
 .reference-frame img[data-place-corner] { cursor:crosshair; }
 .reference-frame img[data-pick-endpoint] { cursor:crosshair; }
+#raster-connection-guide[hidden] { display:none; }
 #raster-connection-guide .reference-controls { margin:0; padding:0; }
 #raster-connection-status { min-height:1.25em; }
 #board-frame-confirmation { min-width:0; margin-top:10px; border:1px solid var(--border); border-radius:8px; }
