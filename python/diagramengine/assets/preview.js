@@ -1,4 +1,4 @@
-async ({minimum, nodeLabels, edgeLabels}) => {
+async ({minimum, nodeLabels, edgeLabels, edges}) => {
  const api = document.querySelector('[data-de-mount]').diagramEngine;
  await document.fonts.ready;
  const source = api.Export('svg');
@@ -280,6 +280,7 @@ async ({minimum, nodeLabels, edgeLabels}) => {
  }), {left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity});
  const view = svg.viewBox.baseVal;
  return {svg: source, scale: round(scale),
+  renderedRoutes: DiagramEngineRuntime.measureRenderedRoutes(edges, svg),
   viewBox: {x: view.x, y: view.y, width: view.width, height: view.height},
   occupiedFrameRatio: artwork.length ? round(Math.max(0, Math.min(1,
    (extrema.right - extrema.left) * (extrema.bottom - extrema.top) / (innerWidth * innerHeight)))) : 0,

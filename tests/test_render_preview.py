@@ -417,3 +417,93 @@ def test_rendered_caption_distance_identifies_its_own_connector(tmp_path):
     assert before["text"]["distantCaptions"] == 1 and after["text"]["distantCaptions"] == 0
     assert before["text"]["unassessedCaptionGaps"] == after["text"]["unassessedCaptionGaps"] == 0
     assert comparison["sameTopology"]
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_rendered_crossings_use_stroked_paths_and_typed_edge_names(tmp_path):
+    def node(id, x, y, side):
+        return de.Node(id, str(id), NodeParams=de.NodeParams(x=x, y=y, width=90, height=48),
+                       ports=[de.Port("anchor", side=side)])
+    nodes = [node(1, 0, 160, "right"), node("1", 450, 160, "left"),
+             node(2, 220, 0, "bottom"), node("2", 220, 320, "top")]
+    endpoints = de.EdgeParams(routing="orthogonal", source_port="anchor", target_port="anchor")
+    original = de.Diagram(nodes, [de.Edge(1, 1, "1", EdgeParams=endpoints),
+                                  de.Edge("1", 2, "2", EdgeParams=endpoints)], id="measured-route-ink")
+    hidden = de.Update(original, "1", kind="edge", EdgeStyleParams=de.EdgeStyleParams(opacity=0))
+    output = tmp_path / "route-comparison"
+    report = de.ComparePreviews({"Both strokes": original, "One stroke": hidden}, output,
+                                width=640, height=440, channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    both, one = report["candidates"]
+    assert both["routes"]["crossingPairs"] == one["routes"]["crossingPairs"] == 1
+    assert both["renderedRoutes"]["crossingPairs"] == 1
+    assert one["renderedRoutes"]["crossingPairs"] == 0
+    assert one["renderedRoutes"]["total"] == 2 and one["renderedRoutes"]["assessed"] == 1
+    actual = json.loads((output / both["artifacts"]["report"]["path"]).read_bytes())
+    crossing, = actual["renderedRoutes"]["crossingPairs"]
+    assert crossing["ids"] == [1, "1"] and len(crossing["points"]) == 1
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_layout_exploration_saves_exact_detached_renders_and_abstains_on_unsupported_ink(tmp_path):
+    original = de.Diagram([
+        de.Node(1, "Ingest", NodeParams=de.NodeParams(x=40, y=0), metadata={"signed": -0.0}),
+        de.Node("1", "Validate", NodeParams=de.NodeParams(x=1600, y=40)),
+        de.Node(3, "Publish", NodeParams=de.NodeParams(x=2100, y=0)),
+    ], [de.Edge(1, 1, "1"), de.Edge("1", "1", 3)], id="layout-options")
+    channel = os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"]
+    output = tmp_path / "options"
+    report = de.ExploreLayouts(original, output, reflow=True, width=850, height=440, channel=channel)
+    assert report["sameTopology"] and report["candidates"][0]["name"] == "Current"
+    assert len(report["candidates"]) >= 2
+    assert [a["name"] for a in report["layoutSearch"]["attempts"]] == [
+        "Protected layout", "Reflow", "Alternate direction"]
+    for index, entry in enumerate(report["candidates"], 1):
+        artifact = entry["artifacts"]["native"]
+        path = output / artifact["path"]
+        assert path == output / f"candidate-{index}" / "native.diagram.json"
+        assert sha256(path.read_bytes()).hexdigest() == artifact["sha256"] == entry["nativeSha256"]
+        value = de.Open(path)
+        assert [n["id"] for n in value["nodes"]] == [1, "1", 3]
+        assert math.copysign(1, value["nodes"][0]["metadata"]["signed"]) == -1
+        assert [(e["id"], e["source"], e["target"]) for e in value["edges"]] == [
+            (1, 1, "1"), ("1", "1", 3)]
+        preview = de.InspectPreview(output, candidate=entry["name"])
+        assert sha256(preview["png"]).hexdigest() == entry["artifacts"]["png"]["sha256"]
+    assert original["nodes"][1]["NodeParams"]["x"] == 1600
+
+    loop = de.Diagram(original["nodes"][:2], [de.Edge(1, 1, 1)], id="self-loop-review")
+    incomplete = de.ExploreLayouts(loop, tmp_path / "loops", width=600, height=350, channel=channel)
+    assert len(incomplete["candidates"]) == 1
+    assert incomplete["layoutSearch"]["attempts"][0]["status"] == "refused"
+    assert not incomplete["layoutSearch"]["baselineCoverageComplete"]
+    assert incomplete["layoutSearch"]["suggested"] is None
+
+
+def test_layout_recommendation_requires_no_measured_tradeoff():
+    from copy import deepcopy
+    from diagramengine.preview import _compare_layout_quality
+
+    base = {"name": "Current", "occupiedFrameRatio": .6,
+            "renderedRoutes": {"total": 5, "assessed": 5, "crossingPairs": 2, "sharedPairs": 1,
+                               "crossingSearchComplete": True, "sharedSearchComplete": True},
+            "routes": {"coverage": {"unassessed": 0}, "obstacleContacts": 0,
+                       "estimatedCaptionConflicts": 0, "captionSearchComplete": True},
+            "text": {"labels": 6, "clipped": 1, "small": 0, "covered": 0, "distantCaptions": 0,
+                     "splitWords": 0, "lowContrast": 0, "contrastUnassessed": 2, "wordSplitAssessed": 6,
+                     "smallestPx": 14, "occlusionSearchComplete": True, "unassessedClips": 0,
+                     "unassessedCaptionGaps": 0}}
+    improved = deepcopy(base)
+    improved["name"] = "Less overlap"
+    improved["renderedRoutes"]["sharedPairs"] = 0
+    tradeoff = deepcopy(improved)
+    tradeoff["name"] = "Less readable"
+    tradeoff["text"]["smallestPx"] = 13.5
+    missing = deepcopy(improved)
+    missing["name"] = "Missing coverage"
+    missing["renderedRoutes"]["assessed"] = 4
+    assert _compare_layout_quality([base, tradeoff, missing, improved]) == {
+        "supportedImprovements": ["Less overlap"], "suggested": "Less overlap",
+        "baselineCoverageComplete": True,
+    }

@@ -2,7 +2,7 @@
 import argparse,json,sys
 from pathlib import Path
 from typing import get_args
-from . import (Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPreview,ComparePreviews,
+from . import (Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPreview,ComparePreviews,ExploreLayouts,
                InspectPreview,ExportReviewedDiagram,FitLabels,
                ImportOpenAPI,ImportPDFNavigation,ImportPythonSource,ImportRPackageSource,ImportSQLiteSchema,ReconstructRaster,ReviewRoutes,
                SeparateCaptions,SeparateChannels,DependencyView)
@@ -34,6 +34,12 @@ def main():
     compare.add_argument('--minimum-label-size',type=float,default=12)
     compare.add_argument('--channel',choices=['chrome','msedge'])
     compare.add_argument('--reference',help='Optional local original raster to show beside the candidates')
+    explore=commands.add_parser('explore-layouts',help='Generate and compare editable layout proposals in a new directory')
+    explore.add_argument('input');explore.add_argument('output')
+    explore.add_argument('--width',type=int,default=1440);explore.add_argument('--height',type=int,default=900)
+    explore.add_argument('--minimum-label-size',type=float,default=12)
+    explore.add_argument('--channel',choices=['chrome','msedge'])
+    explore.add_argument('--reflow',action='store_true',help='Also try moving contents, rebuilding routes and an alternate direction')
     inspect_preview=commands.add_parser('inspect-preview',help='Read a saved fitted render or exact image region')
     inspect_preview.add_argument('review');inspect_preview.add_argument('--candidate')
     inspect_preview.add_argument('--reference',action='store_true')
@@ -154,6 +160,9 @@ def main():
             elif args.command=='preview':
                 result=RenderPreview(d,workspace_path(args.workspace,args.output),width=args.width,height=args.height,
                                      minimum_label_size=args.minimum_label_size,channel=args.channel,pdf=args.pdf)
+            elif args.command=='explore-layouts':
+                result=ExploreLayouts(d,workspace_path(args.workspace,args.output),width=args.width,height=args.height,
+                                      minimum_label_size=args.minimum_label_size,channel=args.channel,reflow=args.reflow)
             elif args.command=='export-reviewed':
                 options={} if args.formats is None else {'formats':args.formats}
                 result=ExportReviewedDiagram(d,workspace_path(args.workspace,args.review),

@@ -46,6 +46,33 @@ export function desktopPublicationSvg(diagram){
   edges:diagram.edges.filter(edge=>layers.edges.get(key(edge.id)).visible)}:diagram,false);
 }
 
+// Diagnose centerlines of the paths in the exact SVG used for the preview.
+export function measureRenderedRoutes(edges,drawing){
+ const document={edges};
+ const nativeEdges=new Map(edges.map(edge=>[key(edge.id),edge]));
+ const routes=[];
+ let painted=0;
+ for(const path of drawing.querySelectorAll('path[data-edge-id]')){
+  const id=JSON.parse(path.getAttribute('data-edge-id')),edge=nativeEdges.get(key(id));
+  const style=getComputedStyle(path);
+  if(!edge||style.stroke==='none'||parseFloat(style.strokeOpacity)===0||
+     parseFloat(style.strokeWidth)===0||parseFloat(style.opacity)===0||
+     style.visibility!=='visible'||style.display==='none')continue;
+  painted++;
+  if(routes.length<2000)routes.push({id,path:path.getAttribute('d')??'',selfLoop:key(edge.source)===key(edge.target)});
+ }
+ const crossings=routeCrossings(document,routes);
+ const processed=crossings.assessed+crossings.unassessed;
+ const overlaps=routeOverlaps(document,routes.slice(0,processed));
+ return {
+  total:edges.length,strokedPaths:painted,assessed:crossings.assessed,
+  unsupported:crossings.unassessed,omitted:painted-processed,
+  crossingPairs:crossings.pairs,sharedPairs:overlaps.pairs,
+  crossingSearchComplete:crossings.complete&&processed===painted,
+  sharedSearchComplete:overlaps.complete&&processed===painted,
+ };
+}
+
 const sides={left:Position.Left,right:Position.Right,top:Position.Top,bottom:Position.Bottom};
 
 const uuid=prefix=>prefix+'-'+crypto.randomUUID();

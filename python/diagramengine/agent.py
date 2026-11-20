@@ -388,6 +388,17 @@ def server(workspace):
         return preview_response(report,destination,include_png)
 
     @m.tool(structured_output=True)
+    async def diagram_explore_layouts(document: dict, output: str, width: StrictInt=1440, height: StrictInt=900,
+                                      minimum_label_size: StrictFloat|StrictInt=12, reflow: StrictBool=False,
+                                      channel: Literal['chrome','msedge']|None=None, include_png: StrictBool=False
+                                      )->Annotated[CallToolResult, dict[str,Any]]:
+        """Render detached layout options and keep editable candidates. Set reflow to try broader layout changes."""
+        destination=native_call(workspace_path,root,output)
+        report=await to_thread(native_call,de.ExploreLayouts,document,destination,width=width,height=height,
+                               minimum_label_size=minimum_label_size,reflow=reflow,channel=channel)
+        return preview_response(report,destination,include_png)
+
+    @m.tool(structured_output=True)
     async def diagram_inspect_preview(review: str, candidate: str|None=None, reference: StrictBool=False,
                                        region: Annotated[list[StrictInt],Field(min_length=4,max_length=4)]|None=None
                                        )->Annotated[CallToolResult,dict[str,Any]]:

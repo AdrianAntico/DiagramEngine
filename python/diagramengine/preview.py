@@ -8,7 +8,7 @@ from io import BytesIO
 import json
 from pathlib import Path
 
-from . import Open, Render, ReviewRoutes, _fail, _key
+from . import ArrangeForFrame, CompareRevisions, Open, Render, ReviewRoutes, _fail, _key
 
 
 _PREVIEW_URL = "https://diagramengine.invalid/preview"
@@ -106,6 +106,7 @@ def _render(browser, value, native, frame, minimum_label_size, measure, timeout_
             "minimum": minimum_label_size,
             "nodeLabels": [(node["id"], node["label"]) for node in value["nodes"] if node["label"]],
             "edgeLabels": [(edge["id"], edge["label"]) for edge in value["edges"] if edge["label"]],
+            "edges": [{field: edge[field] for field in ("id", "source", "target")} for edge in value["edges"]],
         })
         png = page.screenshot(animations="disabled")
         paper = None
@@ -194,6 +195,10 @@ def _routes(value):
     }
 
 
+def _rendered_route_summary(review):
+    return {**review, "crossingPairs": len(review["crossingPairs"]), "sharedPairs": len(review["sharedPairs"])}
+
+
 def _topology_hash(value):
     # Port placement and style can vary while the declared drawing stays whole.
     nodes = sorted(((n["id"], n["NodeParams"]["parent"]) for n in value["nodes"]),
@@ -269,7 +274,12 @@ def ComparePreviews(candidates: dict[str, dict], output, *, width: int = 1440, h
     a local raster reference to compare it alongside one to three candidates.
     """
     destination = _destination(output, width, height, minimum_label_size, channel, timeout)
-    minimum, maximum = (2, 4) if reference is None else (1, 3)
+    return _compare_previews(candidates, destination, width, height, minimum_label_size, channel, timeout, reference)
+
+
+def _compare_previews(candidates, destination, width, height, minimum_label_size, channel, timeout,
+                      reference=None, attempts=None):
+    minimum, maximum = ((1, 4) if attempts is not None else (2, 4)) if reference is None else (1, 3)
     if not isinstance(candidates, dict) or not minimum <= len(candidates) <= maximum:
         _fail("Compare two to four named native candidates" if reference is None else
               "Compare one to three named native candidates with a raster reference")
@@ -303,6 +313,10 @@ def ComparePreviews(candidates: dict[str, dict], output, *, width: int = 1440, h
                 folder = f"candidate-{index}"
                 report, artifacts = _render(browser, value, native, frame, minimum_label_size,
                                             measure, timeout * 1000)
+                if attempts is not None:
+                    report["artifacts"]["native"] = {"path": "native.diagram.json", "sha256": report["nativeSha256"]}
+                    artifacts["native.diagram.json"] = native
+                    artifacts["review.json"] = _json_bytes(report)
                 _mkdir(destination / folder, rollback)
                 _write_artifacts(destination / folder, artifacts, rollback)
                 pngs.append(artifacts["preview.png"])
@@ -320,6 +334,7 @@ def ComparePreviews(candidates: dict[str, dict], output, *, width: int = 1440, h
                     "findings": inline_findings,
                     "findingsOmitted": report["findingsOmitted"] + len(report["findings"]) - len(inline_findings),
                     "occupiedFrameRatio": report["occupiedFrameRatio"], "routes": _routes(value),
+                    "renderedRoutes": _rendered_route_summary(report["renderedRoutes"]),
                     "artifacts": {
                         key: {**artifact, "path": f"{folder}/{artifact['path']}"}
                         for key, artifact in report["artifacts"].items()
@@ -332,6 +347,8 @@ def ComparePreviews(candidates: dict[str, dict], output, *, width: int = 1440, h
                 "sameTopology": len({entry["topologySha256"] for entry in entries}) == 1,
                 "artifacts": {"png": {"path": "comparison.png", "sha256": sha256(sheet).hexdigest()}},
             }
+        if attempts is not None:
+            report["layoutSearch"] = {"attempts": attempts, **_compare_layout_quality(entries)}
         output_files = {"comparison.png": sheet}
         if reference_details:
             report["reference"] = reference_details
@@ -340,3 +357,107 @@ def ComparePreviews(candidates: dict[str, dict], output, *, width: int = 1440, h
         _write_artifacts(destination, output_files, rollback)
         rollback.pop_all()
     return report
+
+
+def _layout_changes_allowed(original, proposed, reflow, node, timeout):
+    for change in CompareRevisions(original, proposed, node=node, timeout=timeout):
+        kind, path = change["kind"], change.get("path")
+        before, after = change["before"], change["after"]
+        if kind == "document" and path in (
+                ["LayoutParams", "algorithm"], ["LayoutParams", "direction"], ["LayoutParams", "fit_groups"]):
+            continue
+        if kind == "nodes":
+            geometry = ("x", "y", "width", "height") if reflow else ("x", "y")
+            if path in (["NodeParams", field] for field in geometry):
+                continue
+            if path == ["ports"] and after[:len(before)] == before:
+                continue
+        if kind == "edges":
+            if path in (["EdgeParams", "source_port"], ["EdgeParams", "target_port"]) and before is None:
+                continue
+            if path == ["EdgeParams", "waypoints"] and (reflow or not before):
+                continue
+            if reflow and path in (["EdgeParams", "label_offset_x"], ["EdgeParams", "label_offset_y"]):
+                continue
+        return False
+    return True
+
+
+def _layout_quality(entry):
+    rendered, native, text = entry["renderedRoutes"], entry["routes"], entry["text"]
+    if (rendered["assessed"] != rendered["total"] or
+            not rendered["crossingSearchComplete"] or not rendered["sharedSearchComplete"] or
+            native["coverage"]["unassessed"] or not native["captionSearchComplete"] or
+            not text["occlusionSearchComplete"] or text["unassessedClips"] or text["unassessedCaptionGaps"]):
+        return None
+    return (
+        rendered["crossingPairs"], rendered["sharedPairs"], native["obstacleContacts"],
+        native["estimatedCaptionConflicts"], text["clipped"], text["small"], text["covered"],
+        text["distantCaptions"], text["splitWords"], text["lowContrast"], text["contrastUnassessed"],
+        -text["wordSplitAssessed"], -(text["smallestPx"] or 0), -entry["occupiedFrameRatio"],
+    )
+
+
+def _dominates(a, b):
+    return a is not None and b is not None and a != b and all(left <= right for left, right in zip(a, b))
+
+
+def _compare_layout_quality(entries):
+    current = entries[0]
+    base = _layout_quality(current)
+    improved = [
+        (entry["name"], metrics) for entry in entries[1:]
+        if entry["text"]["labels"] == current["text"]["labels"]
+        and _dominates(metrics := _layout_quality(entry), base)
+    ]
+    choices = [name for name, metrics in improved if not any(
+        other != name and _dominates(candidate, metrics) for other, candidate in improved)]
+    return {"supportedImprovements": choices, "suggested": choices[0] if len(choices) == 1 else None,
+            "baselineCoverageComplete": base is not None}
+
+
+def ExploreLayouts(document, output, *, width: int = 1440, height: int = 900,
+                   minimum_label_size: float = 12, reflow: bool = False, channel: str | None = None,
+                   node: str = "node", timeout: float = 30):
+    """Generate, render and save detached layout options for a native page.
+
+    Turn on reflow to permit resizing, route edits and an alternate direction.
+    A suggestion requires complete measured route coverage and no deterioration
+    among the checked render and native metrics. The input stays unchanged.
+    """
+    destination = _destination(output, width, height, minimum_label_size, channel, timeout)
+    if type(reflow) is not bool:
+        _fail("Layout exploration reflow must be boolean")
+    source, raw = _document(document)
+    if not 2 <= len(source["nodes"]) <= 75 or len(source["edges"]) > 150:
+        _fail("Explore layouts for 2 to 75 shapes and up to 150 connections. Compare larger views separately.")
+    if width * height * (4 if reflow else 2) > 12_000_000:
+        _fail("Layout exploration exceeds 12 million candidate pixels. Use a smaller frame.")
+    candidates = {"Current": source}
+    hashes = {sha256(raw).hexdigest()}
+    attempts = []
+    plans = [("Protected layout", source, False)]
+    if reflow:
+        alternate = {"LR": "TB", "RL": "BT", "TB": "LR", "BT": "RL"}[source["LayoutParams"]["direction"]]
+        plans += [("Reflow", source, True), ("Alternate direction", {
+            **source, "LayoutParams": {**source["LayoutParams"], "direction": alternate}
+        }, True)]
+    for name, seed, allow in plans:
+        try:
+            value, native = _document(ArrangeForFrame(seed, width, height, reflow=allow, node=node, timeout=timeout))
+            allowed = _layout_changes_allowed(source, value, allow, node, timeout)
+        except ValueError as error:
+            attempts.append({"name": name, "status": "refused", "reason": str(error)[:500]})
+            continue
+        if not allowed:
+            attempts.append({"name": name, "status": "refused", "reason": "Proposal changes protected native fields"})
+            continue
+        digest = sha256(native).hexdigest()
+        if digest in hashes:
+            attempts.append({"name": name, "status": "duplicate"})
+            continue
+        hashes.add(digest)
+        candidates[name] = value
+        attempts.append({"name": name, "status": "rendered"})
+    return _compare_previews(candidates, destination, width, height, minimum_label_size, channel,
+                             timeout, attempts=attempts)
