@@ -40,6 +40,8 @@ The [professional workflow qualification](../qualification/PRODUCT-READY-DEVELOP
 
 [Autonomous visual engineering at scale](../qualification/AUTONOMOUS-VISUAL-ENGINEERING-AT-SCALE.md) adds exact installed witnesses for K01, K03, K04, K06, K08, K10 and K11. The source-driven design loop now compares different channel and caption repairs and confirms complete rendered coverage. Python project views, source-assisted editable reconstruction, and native Office editing extend the observed workflows. Competitive qualification remains bounded to the reported cases.
 
+[Flagship capability qualification](../qualification/FLAGSHIP-CAPABILITY-BREAKTHROUGH-2026-11-20.md) adds measured raster-only link recovery, nested route refinement, editable publication layouts, fitted composition review, and a source refresh that retains reviewed visual edits. The existing scores remain in place.
+
 ## K01 · Image → editable diagram
 
 Reconstruct a visual reference as native, editable shapes and connections.
