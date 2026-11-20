@@ -150,6 +150,35 @@ class RasterClosedFlowchart(TestCase):
             })
         self.assertEqual(reconstruct(reviewed)["nodes"][0]["NodeContentParams"]["footer"], "Verified manually")
 
+    def test_flat_local_backing_requires_two_verifiable_light_ovals(self):
+        from PIL import Image, ImageDraw
+
+        for count, expected in ((1, 1), (2, 4)):
+            with self.subTest(count=count):
+                image = Image.new("RGB", (460, 330), "white")
+                pen = ImageDraw.Draw(image)
+                pen.rectangle((25, 25, 178, 304), fill="#d3d3d3")
+                for top in (65, 195)[:count]:
+                    pen.ellipse((61, top, 142, top + 49), fill="white")
+                pen.rectangle((247, 101, 393, 208), outline=INK, width=2)
+                stream = BytesIO()
+                image.save(stream, format="PNG")
+                with patch("diagramengine.raster_reconstruction._read_words", return_value=[]):
+                    observed, proposal = observe_image(stream.getvalue())
+                self.assertEqual(len(observed["regions"]), expected)
+                self.assertFalse(proposal["connections"])
+                if count == 2:
+                    group, *ovals = [region for region in observed["regions"]
+                                     if region.get("outline_preparation") == "local_flat_backing"]
+                    self.assertEqual(group["bounds"], [25, 25, 153, 279])
+                    self.assertEqual(group["fill_color"], "#d3d3d3")
+                    self.assertEqual([oval["bounds"] for oval in ovals], [[61, 65, 81, 49], [61, 195, 81, 49]])
+                    self.assertTrue(all(oval["containing_region"] == group["id"] and
+                                        oval["shape"] == "ellipse" and oval["fill_color"] == "#ffffff" for oval in ovals))
+                    native = reconstruct(proposal)
+                    children = [row for row in native["nodes"] if row["NodeParams"]["parent"] == group["id"]]
+                    self.assertEqual({n["id"] for n in children}, {o["id"] for o in ovals})
+
     def test_drawn_quadrilaterals_require_closed_boundaries_and_keep_attachments_unresolved(self):
         from PIL import Image, ImageDraw
 

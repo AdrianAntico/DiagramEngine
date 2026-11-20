@@ -563,6 +563,87 @@ def _solid_contours(rgb, luminance, existing, np):
     return result
 
 
+def _local_backing_contours(rgb, luminance, existing, np):
+    """Recover light filled ellipses on a measured flat, neutral backing."""
+    height, width = luminance.shape
+    corners = luminance[[0, 0, -1, -1], [0, -1, 0, -1]]
+    if corners.min() < 235 or np.ptp(corners) > 12:
+        return {}
+    neutral = np.ptp(rgb, axis=2) <= 10
+    sample = luminance[::3, ::3]
+    distinct = neutral[::3, ::3] & (sample >= 170) & (sample <= corners.min() - 28)
+    counts = np.bincount((sample[distinct] // 8).astype(int), minlength=32)
+    palette = sorted(np.flatnonzero(counts >= 120), key=lambda code: (-counts[code], code))[:2]
+
+    def bounds(component):
+        return (min(begin for _, begin, _ in component), component[0][0],
+                max(end for _, _, end in component) - 1, component[-1][0])
+
+    result = {}
+    panel_area_budget = height * width
+    for level in palette:
+        gray = neutral & (luminance >= 8 * level - 4) & (luminance <= 8 * level + 11)
+        for component in _components(_runs(row, np) for row in gray):
+            x, y, right, bottom = bounds(component)
+            if min(x, y) < 3 or right >= width - 3 or bottom >= height - 3:
+                continue
+            if right - x < 48 or bottom - y < 72:
+                continue
+            # Black paths can separate parts of the same colored panel into
+            # different components. Extend only along continuous flat rails.
+            while x > 3 and gray[y:bottom + 1, x - 1].mean() >= .9:
+                x -= 1
+            while right < width - 4 and gray[y:bottom + 1, right + 1].mean() >= .9:
+                right += 1
+            while y > 3 and gray[y - 1, x:right + 1].mean() >= .9:
+                y -= 1
+            while bottom < height - 4 and gray[bottom + 1, x:right + 1].mean() >= .9:
+                bottom += 1
+            box = (x, y, right, bottom)
+            if box in result or any(_overlap(box, other) and not _contains(box, other)
+                                    for other in (*existing, *result)):
+                continue
+            face = gray[y:bottom + 1, x:right + 1]
+            edges = (face[0], face[-1], face[:, 0], face[:, -1])
+            if face.mean() < .62 or any(edge.mean() < .9 for edge in edges):
+                continue
+            panel_area_budget -= face.size
+            if panel_area_budget < 0:
+                return result
+            light = luminance[y:bottom + 1, x:right + 1]
+            backing = float(np.median(light[face]))
+            # At every rim require a discrete transition out to lighter
+            # backing. Ignore the immediate anti-aliased fringe.
+            exterior = (luminance[y - 2, x:right + 1], luminance[bottom + 2, x:right + 1],
+                        luminance[y:bottom + 1, x - 2], luminance[y:bottom + 1, right + 2])
+            if any((side >= backing + 24).mean() < .88 for side in exterior):
+                continue
+            bright = light >= backing + 24
+            found = {}
+            for island in _components(_runs(row, np) for row in bright):
+                a, b, c, d = bounds(island)
+                w, h = c - a + 1, d - b + 1
+                outline = (x + a, y + b, x + c, y + d)
+                if w < 37 or h < 31 or max(w / h, h / w) > 5 or not _contains(box, outline, inset=4):
+                    continue
+                if any(_overlap(outline, other) for other in (*existing, *found)):
+                    continue
+                density = sum(end - begin for _, begin, end in island) / (w * h)
+                if not .62 <= density <= .81:
+                    continue
+                region = np.zeros((h, w), dtype=bool)
+                for row, begin, end in island:
+                    region[row - b, begin - a:end - a] = True
+                if _radial_profile(region, "ellipse", np) and _radial_profile(region.T, "ellipse", np):
+                    found[outline] = _Contour("ellipse")
+            if len(found) >= 2:
+                if len(existing) + len(result) + len(found) + 1 > 250:
+                    return result
+                result[box] = _Contour("rectangle")
+                result.update(found)
+    return result
+
+
 def _hex(pixels, np, inverted=False):
     channels = np.median(pixels.reshape(-1, 3), axis=0)
     if inverted:
@@ -1560,12 +1641,16 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
     ink = luminance < 155 if contrast is None else contrast >= 26
     record_rules = {}
     boxes = _rectangles(ink, np, record_rules)
-    repaired = {}
+    repaired, local = {}, {}
     if contrast is None:
         boxes = _faint_enclosures(boxes, luminance, np)
         detected = _enclosed_outlines(ink, boxes, np)
         solid = _solid_contours(rgb, luminance, (*boxes, *detected), np)
         detected.update(solid)
+        if not inverted:
+            local = _local_backing_contours(rgb, luminance, (*boxes, *detected), np)
+            solid.update(local)
+            detected.update(local)
     else:
         detected = _enclosed_outlines(ink, boxes, np)
         repaired = _paper_outlines(ink, contrast, boxes, detected, np, Image)
@@ -1585,6 +1670,8 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
             node["uncertainty"] += " Small gaps in the photographed outline required reviewable closure."
         if box in record_rules:
             node["uncertainty"] += " The frame contains measured horizontal rules. Review its compartment text."
+        if box in local:
+            node["uncertainty"] += " The shape uses a measured local fill boundary."
     if observations is not None:
         observations["regions"] = [{
             "id": node["id"], "bounds": [node[k] for k in ("x", "y", "width", "height")],
@@ -1595,6 +1682,7 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
             **({"outline_preparation": "bounded_gap_closure"} if boxes[i] in repaired else {}),
             **({"outline_preparation": "local_inward_notch"}
                if i in outlines and outlines[i].local_notch and boxes[i] not in repaired else {}),
+            **({"outline_preparation": "local_flat_backing"} if boxes[i] in local else {}),
             **({"horizontal_rules": [list(rule) for rule in record_rules[boxes[i]]]} if boxes[i] in record_rules else {}),
             **({"outline_fit": {"method": "closed-quadrilateral",
                                 "envelope_overlap": [round(value, 4) for value in outlines[i].sketch.overlap]}}
