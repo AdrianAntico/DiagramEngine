@@ -12,8 +12,8 @@ nodes <- list(Node(1L,"Prepare",NodeParams(x=0,y=0,width=110,height=60),
                    ports=list(Port("exit",side="right",offset=.4))),
               Node("1","Validate",NodeParams(x=500,y=350,width=110,height=60),
                    ports=list(Port("enter",side="left",offset=.6))),
-              Node("upper",NodeParams(x=200,y=0,width=240,height=70)),
-              Node("lower",NodeParams(x=150,y=345,width=230,height=70)))
+              Node("upper",NodeParams=NodeParams(x=200,y=0,width=240,height=70)),
+              Node("lower",NodeParams=NodeParams(x=150,y=345,width=230,height=70)))
 e <- Edge(1L,1L,"1","Reviewed route",EdgeParams(routing="orthogonal",source_port="exit",target_port="enter"),
           metadata=list(signed=-0.0))
 d <- Diagram(nodes,list(e));before <- serialize(d,NULL)
@@ -22,6 +22,17 @@ con <- unz(path,"ppt/slides/slide1.xml");open(con);x <- paste(readLines(con,warn
 stopifnot(grepl('prst="bentConnector5"',x,fixed=TRUE),
           grepl('<a:stCxn id="2" idx="4"/>',x,fixed=TRUE),grepl('<a:endCxn id="3" idx="4"/>',x,fixed=TRUE),
           identical(before,serialize(d,NULL)),1/d$edges[[1L]]$metadata$signed==-Inf)
+
+label <- "github.com/prometheus/client_golang"
+font <- NodeStyleParams(font_family="Arial",font_size=18,font_weight=700)
+nodes <- list(Node("wrap",label,NodeParams(x=0,y=0,width=318,height=75),font),
+              Node("wide",label,NodeParams(x=400,y=0,width=550,height=75),font))
+d <- Diagram(nodes);before <- serialize(d,NULL)
+path <- file.path(out,"native-path-label-r.pptx");Export(d,path)
+con <- unz(path,"ppt/slides/slide1.xml");open(con);x <- paste(readLines(con,warn=FALSE),collapse="");close(con)
+stopifnot(lengths(regmatches(x,gregexpr("<a:br/>",x,fixed=TRUE)))==1L,
+          grepl("github.com/prometheus/</a:t></a:r><a:br/>",x,fixed=TRUE),
+          grepl(paste0(label,"</a:t>"),x,fixed=TRUE),identical(before,serialize(d,NULL)))
 
 nodes <- list(Node(1L,"Prepare",NodeParams(x=0,y=200,width=120,height=80),
                    ports=list(Port("send",side="right",direction="output"))),

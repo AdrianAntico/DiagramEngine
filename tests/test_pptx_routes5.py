@@ -2,7 +2,7 @@ import tempfile, unittest, json
 from pathlib import Path
 from zipfile import ZipFile
 from xml.etree import ElementTree as ET
-from diagramengine import Diagram,Node,Edge,NodeParams,EdgeParams,LayoutParams,Port,Export,Import
+from diagramengine import Diagram,Node,Edge,NodeParams,NodeStyleParams,EdgeParams,LayoutParams,Port,Export,Import
 
 
 def test_native_elbow_keeps_attachment_sites_and_clears_two_blocked_leads(tmp_path):
@@ -38,6 +38,30 @@ def test_native_elbow_keeps_attachment_sites_and_clears_two_blocked_leads(tmp_pa
             archive = json.loads(ET.fromstring(zip_file.read("customXml/item1.xml")).text)
             assert json.dumps(archive["document"], sort_keys=True) == native
         assert json.dumps(document, sort_keys=True) == native
+
+
+def test_native_path_label_uses_editable_break_at_separator(tmp_path):
+    label = "github.com/prometheus/client_golang"
+    authored = "github.com/prometheus/\nclient_golang"
+    style = NodeStyleParams(font_family="Arial", font_size=18, font_weight=700)
+    nodes = [
+        Node("wrap", label, NodeParams=NodeParams(x=0, y=0, width=318, height=75), NodeStyleParams=style),
+        Node("wide", label, NodeParams=NodeParams(x=400, y=0, width=550, height=75), NodeStyleParams=style),
+        Node("authored", authored, NodeParams=NodeParams(x=0, y=100, width=318, height=75), NodeStyleParams=style),
+    ]
+    document = Diagram(nodes)
+    original = json.dumps(document, sort_keys=True)
+    target = tmp_path / "editable-path-name.pptx"
+    Export(document, target)
+    with ZipFile(target) as deck:
+        slide = ET.fromstring(deck.read("ppt/slides/slide1.xml"))
+        frames = slide.findall(".//{*}txBody")
+        assert [len(frame.findall(".//{*}br")) for frame in frames] == [1, 0, 0]
+        assert [len(frame.findall("{*}p")) for frame in frames] == [1, 1, 2]
+        assert [run.text for run in frames[0].findall(".//{*}t")] == ["github.com/prometheus/", "client_golang"]
+        archived = json.loads(ET.fromstring(deck.read("customXml/item1.xml")).text)["document"]
+        assert json.dumps(archived, sort_keys=True) == original
+    assert json.dumps(document, sort_keys=True) == original
 
 class NativeRoutes(unittest.TestCase):
  def test_radial_implicit_ports_face_each_other_without_changing_native_records(self):

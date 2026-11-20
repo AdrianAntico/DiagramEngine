@@ -286,12 +286,15 @@
  fill <- function(c,opacity=1)paste0('<a:solidFill>',color(c,opacity),'</a:solidFill>')
  first <- function(a,b)if(is.null(a))b else a
  font <- function(x)gsub("^['\"]|['\"]$","",trimws(strsplit(x,',',fixed=TRUE)[[1]][1]))
- text <- function(label,size,f,c,bold=FALSE,group=FALSE,opacity=1,highlight=NULL,angle=0,padding=TRUE,compartment=NULL) {
+ text <- function(label,size,f,c,bold=FALSE,group=FALSE,opacity=1,highlight=NULL,angle=0,padding=TRUE,compartment=NULL,soft_lines=NULL) {
   backing <- if(is.null(highlight))'' else paste0('<a:highlight>',color(highlight,opacity),'</a:highlight>')
   lines <- strsplit(paste0(label,'\n'),"\n",fixed=TRUE)[[1]];if(!length(lines))lines <- ""
   align <- paste0('<a:pPr algn="',if(group)'l' else 'ctr','"',
    if(is.null(compartment))'/>' else paste0('><a:lnSpc><a:spcPts val="',round(size*105),'"/></a:lnSpc></a:pPr>'))
-  runs <- paste0('<a:p>',align,'<a:r><a:rPr lang="en-US" sz="',round(size*75),'" b="',as.integer(bold),'">',fill(c,opacity),backing,'<a:latin typeface="',esc(font(f)),'"/><a:ea typeface="',esc(font(f)),'"/><a:cs typeface="',esc(font(f)),'"/></a:rPr><a:t xml:space="preserve">',esc(lines),'</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>',collapse='')
+  if(!is.null(soft_lines))lines <- soft_lines
+  runs <- paste0('<a:r><a:rPr lang="en-US" sz="',round(size*75),'" b="',as.integer(bold),'">',fill(c,opacity),backing,'<a:latin typeface="',esc(font(f)),'"/><a:ea typeface="',esc(font(f)),'"/><a:cs typeface="',esc(font(f)),'"/></a:rPr><a:t xml:space="preserve">',esc(lines),'</a:t></a:r>')
+  if(!is.null(soft_lines))runs <- paste0(runs,collapse='<a:br/>')
+  runs <- paste0('<a:p>',align,runs,'<a:endParaRPr lang="en-US"/></a:p>',collapse='')
   inset <- if(padding)' lIns="76200" rIns="76200" tIns="38100" bIns="38100"' else ' lIns="0" rIns="0" tIns="0" bIns="0"'
   if(!is.null(compartment)){
    inset <- sprintf(' lIns="%s" rIns="%s" tIns="%s" bIns="%s"',emu(compartment[1]),emu(compartment[1]),emu(compartment[2]),emu(compartment[3]))
@@ -352,6 +355,30 @@
  bpmn_labels <- setNames(lapply(d$nodes,.de_bpmn_label_frame),vapply(d$nodes,function(n).de_key(n$id),character(1)))
  nextid <- function(){id <- counter;counter <<- counter+1L;id}
  compact_arial_advances <- NULL
+ arial_advances <- function(){
+  if(is.null(compact_arial_advances)){
+   compact_arial_advances <<- unlist(lapply(.de_schema()$compactCardArial,function(group){
+    chars <- as.character(utf8ToInt(enc2utf8(group[[1L]])))
+    setNames(rep(group[[2L]],length(chars)),chars)
+   }))
+  }
+  compact_arial_advances
+ }
+ path_lines <- function(label,size,f,width,height){
+  if(!tolower(font(f)) %in% c("arial","inter","aptos","calibri","segoe ui") ||
+     nchar(label)<12L || nchar(label)>220L || height<size*2.7 ||
+     !grepl("\\A[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+){2,}\\z",label,perl=TRUE))return(NULL)
+  glyphs <- utf8ToInt(label)
+  widths <- arial_advances()[as.character(glyphs)]*size
+  total <- sum(widths)
+  if(!is.finite(total) || total<=width*1.10)return(NULL)
+  left <- cumsum(widths)
+  span <- pmax(left,total-left)
+  choices <- which(glyphs==47L & span<=width)
+  if(!length(choices))return(NULL)
+  split <- choices[which.min(span[choices])]
+  c(substr(label,1L,split),substr(label,split+1L,nchar(label)))
+ }
  compact_compartments <- function(n,values){
   s <- n$NodeStyleParams;g <- n$NodeParams
   if(!identical(tolower(trimws(first(s$font_family,""))),"arial")||length(values)<2L)return(NULL)
@@ -362,15 +389,10 @@
   x <- max(1,border);amount <- sum(count)*step+(length(values)-1L)*border
   pad <- min(8,(g$height-amount)/(2*length(values)))
   if(pad<1)return(NULL)
-  if(is.null(compact_arial_advances)){
-   compact_arial_advances <<- unlist(lapply(.de_schema()$compactCardArial,function(group){
-    chars <- as.character(utf8ToInt(enc2utf8(group[[1L]])))
-    setNames(rep(group[[2L]],length(chars)),chars)
-   }))
-  }
+  advances <- arial_advances()
   fits <- function(text){
    glyphs <- as.character(utf8ToInt(enc2utf8(text)))
-   units <- compact_arial_advances[glyphs]
+   units <- advances[glyphs]
    !anyNA(units)&&sum(units)*size<=g$width-2*x
   }
   if(!all(vapply(unlist(rows,use.names=FALSE),fits,logical(1))))return(NULL)
@@ -415,7 +437,13 @@
    marker <- '\u00d7'
   external <- bpmn_labels[[.de_key(n$id)]]
   label <- if(!is.null(external))marker else if(nzchar(marker))paste0(marker,if(nzchar(n$label))paste0('\n',n$label) else '') else n$label
-  txt <- text(label,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),s$font_weight>=600,group,s$opacity,highlight=backing,angle=if(group||nzchar(src))0 else s$label_angle)
+  face_font <- first(s$font_family,theme$font)
+  soft_lines <- NULL
+  if(g$shape %in% c("rectangle","roundrect") && n$NodeContentParams$kind=="plain" && s$label_angle==0 && !nzchar(src)){
+   corner <- if(g$shape=="roundrect")min(s$radius,g$width/2,g$height/2)*.58578 else 0
+   soft_lines <- path_lines(label,s$font_size,face_font,g$width-16-corner,g$height-8-corner)
+  }
+  txt <- text(label,s$font_size,face_font,first(s$color,theme$foreground),s$font_weight>=600,group,s$opacity,highlight=backing,angle=if(group||nzchar(src))0 else s$label_angle,soft_lines=soft_lines)
   result <- paste0('<p:sp>',nv('sp',id,paste0('DE node ',.de_key(n$id)),.de_json(n$id)),'<p:spPr>',props,'</p:spPr>',txt,'</p:sp>')
   if(!is.null(external)){
    labelid <- nextid()

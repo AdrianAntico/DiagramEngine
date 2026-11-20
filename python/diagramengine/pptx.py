@@ -102,12 +102,19 @@ def _stroke(first,last,opacity):
 def _fill(c,opacity=1):return '<a:solidFill>'+_color(c,opacity)+'</a:solidFill>'
 def _font(value):return (value or 'Arial').split(',')[0].strip().strip("'\"")
 def _text(label,size,font,color,bold=False,group=False,opacity=1,highlight=None,angle=0,padding=True,
-          compartment=None):
+          compartment=None, soft_lines=None):
     backing='' if highlight is None else '<a:highlight>'+_color(highlight,opacity)+'</a:highlight>'
     align='<a:pPr algn="'+('l' if group else 'ctr')+'"'
     align+=('/>' if compartment is None else
             '><a:lnSpc><a:spcPts val="'+str(round(size*105))+'"/></a:lnSpc></a:pPr>')
-    runs=''.join('<a:p>'+align+'<a:r><a:rPr lang="en-US" sz="'+str(round(size*75))+'" b="'+str(int(bold))+'">'+_fill(color,opacity)+backing+'<a:latin typeface='+quoteattr(_font(font))+'/><a:ea typeface='+quoteattr(_font(font))+'/><a:cs typeface='+quoteattr(_font(font))+'/></a:rPr><a:t xml:space="preserve">'+escape(line)+'</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>' for line in label.split('\n'))
+    face = quoteattr(_font(font))
+    props = (f'<a:rPr lang="en-US" sz="{round(size*75)}" b="{int(bold)}">' + _fill(color,opacity) + backing +
+             f'<a:latin typeface={face}/><a:ea typeface={face}/><a:cs typeface={face}/></a:rPr>')
+    def run(line):
+        return '<a:r>'+props+'<a:t xml:space="preserve">'+escape(line)+'</a:t></a:r>'
+    groups = [soft_lines] if soft_lines else [(line,) for line in label.split('\n')]
+    runs = ''.join('<a:p>'+align+'<a:br/>'.join(map(run,lines))+'<a:endParaRPr lang="en-US"/></a:p>'
+                   for lines in groups)
     inset='lIns="76200" rIns="76200" tIns="38100" bIns="38100"' if padding else 'lIns="0" rIns="0" tIns="0" bIns="0"'
     if compartment is not None:
         x,top,bottom=map(_emu,compartment)
@@ -301,6 +308,28 @@ def _compact_arial_advances():
             for character in characters}
 
 
+def _office_path_lines(label, size, font, width, height):
+    if (_font(font).lower() not in ('arial', 'inter', 'aptos', 'calibri', 'segoe ui') or
+            not 12 <= len(label) <= 220 or
+            not re.fullmatch(r'[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+){2,}', label) or
+            height < size * 2.7):
+        return None
+    advances = _compact_arial_advances()
+    widths = [advances.get(glyph, math.inf) * size for glyph in label]
+    total = sum(widths)
+    if not math.isfinite(total) or total <= width * 1.10:
+        return None
+    left, choices = 0, []
+    for i, width_px in enumerate(widths, 1):
+        left += width_px
+        if label[i - 1] == '/' and max(left, total - left) <= width:
+            choices.append((max(left, total - left), i))
+    if not choices:
+        return None
+    _, index = min(choices)
+    return label[:index], label[index:]
+
+
 def _compact_compartments(n, values):
     style, geometry = n["NodeStyleParams"], n["NodeParams"]
     if (style["font_family"] or "").strip().lower() != "arial" or len(values) < 2:
@@ -489,14 +518,14 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
     def _xfrm(x,y,w,h,extra=''):
         return '<a:xfrm'+extra+'><a:off x="'+_emu(x)+'" y="'+_emu(y)+'"/><a:ext cx="'+_emu(w)+'" cy="'+_emu(h)+'"/></a:xfrm>'
     def _text(label,size,font,color,bold=False,group=False,opacity=1,highlight=None,angle=0,padding=True,
-              compartment=None):
-        if scale==1:return base_text(label,size,font,color,bold,group,opacity,highlight=highlight,angle=angle,padding=padding,compartment=compartment)
+              compartment=None,soft_lines=None):
+        if scale==1:return base_text(label,size,font,color,bold,group,opacity,highlight=highlight,angle=angle,padding=padding,compartment=compartment,soft_lines=soft_lines)
         shown=size*scale
         if round(shown*75)<100:
             shown=100/75
             while round(shown*75)<100:shown+=1e-6
         inset=tuple(value*scale for value in compartment) if compartment is not None else None
-        return base_text(label,shown,font,color,bold,group,opacity,highlight=highlight,angle=angle,padding=padding,compartment=inset)
+        return base_text(label,shown,font,color,bold,group,opacity,highlight=highlight,angle=angle,padding=padding,compartment=inset,soft_lines=soft_lines)
     def nm(kind,ident=None,role=None):
         if naming=='legacy':
             if kind=='content':return 'DE '+role+' '+_key(ident)
@@ -563,7 +592,13 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
                 marker='\u00d7'
         if marker:
             label=marker+('\n'+label if label else '')
-        text=_text(label,s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600,group,s['opacity'],highlight=backing,angle=0 if group or src else s['label_angle'])
+        font = s['font_family'] or theme['font']
+        soft_lines = None
+        if g['shape'] in ('rectangle', 'roundrect') and n['NodeContentParams']['kind']=='plain' and not s['label_angle'] and not src:
+            corner = min(s['radius'], g['width']/2, g['height']/2) * .58578 if g['shape']=='roundrect' else 0
+            size = max(s['font_size'], 100/(scale*75))
+            soft_lines = _office_path_lines(label, size, font, g['width']-16/scale-corner, g['height']-8/scale-corner)
+        text=_text(label,s['font_size'],font,s['color'] or theme['foreground'],s['font_weight']>=600,group,s['opacity'],highlight=backing,angle=0 if group or src else s['label_angle'],soft_lines=soft_lines)
         result='<p:sp>'+_nv('sp',id,name,json.dumps(n['id'],ensure_ascii=True))+'<p:spPr>'+props+'</p:spPr>'+text+'</p:sp>'
         if external:
             lx,ly,lw,lh=external
