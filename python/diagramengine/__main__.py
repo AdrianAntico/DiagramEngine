@@ -4,10 +4,11 @@ from pathlib import Path
 from typing import get_args
 from . import (Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPreview,ComparePreviews,ExploreLayouts,
                InspectPreview,ExportReviewedDiagram,FitLabels,
-               ImportOpenAPI,ImportPDFNavigation,ImportPythonSource,ImportRPackageSource,ImportSQLiteSchema,ImportCompose,ImportNpmLock,ImportGoModule,ReconstructRaster,ReviewRoutes,
+               ImportOpenAPI,ImportPDFNavigation,ImportPythonSource,ImportPythonProject,ImportRPackageSource,ImportSQLiteSchema,ImportCompose,ImportNpmLock,ImportGoModule,ReconstructRaster,ReviewRoutes,
                SeparateCaptions,SeparateChannels,DependencyView)
 from .agent import workspace_path
 from .r_package_source import RDependencyField
+from .python_project_source import PythonProjectView
 
 def main():
     p=argparse.ArgumentParser(prog='python -m diagramengine');p.add_argument('--workspace',required=True,type=Path)
@@ -67,6 +68,10 @@ def main():
     python_source.add_argument('output');python_source.add_argument('--file',action='append',dest='files')
     python_source.add_argument('--id',default='python-source-imports')
     python_source.add_argument('--title',default='Python module imports')
+    python_project=commands.add_parser('import-python-project',help='Read literal local pyproject.toml declarations')
+    python_project.add_argument('input');python_project.add_argument('output')
+    python_project.add_argument('--view',choices=get_args(PythonProjectView),default='all')
+    python_project.add_argument('--id');python_project.add_argument('--title')
     r_source=commands.add_parser('import-r-package-source',help='Read declared dependencies from local R DESCRIPTION files')
     r_source.add_argument('input');r_source.add_argument('output')
     r_source.add_argument('--file',action='append',dest='files',help='Relative DESCRIPTION path (repeatable)')
@@ -145,6 +150,10 @@ def main():
             value=Import(source,args.format,page=args.page);Export(value,workspace_path(args.workspace,args.output),'json');result={'imported':True,'output':args.output}
         elif args.command=='import-python-source':
             value=ImportPythonSource(source,args.files,id=args.id,title=args.title)
+            Export(value,workspace_path(args.workspace,args.output),'json')
+            result={'imported':True,'output':args.output,'source':value['metadata']['source']}
+        elif args.command=='import-python-project':
+            value=ImportPythonProject(source,view=args.view,id=args.id,title=args.title)
             Export(value,workspace_path(args.workspace,args.output),'json')
             result={'imported':True,'output':args.output,'source':value['metadata']['source']}
         elif args.command=='import-r-package-source':

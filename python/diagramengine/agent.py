@@ -11,6 +11,7 @@ from importlib.metadata import version
 from importlib.resources import files
 import diagramengine as de
 from .r_package_source import RDependencyField
+from .python_project_source import PythonProjectView
 
 
 def workspace_path(root, path, *, allow_root=False):
@@ -463,6 +464,13 @@ def server(workspace):
         """Read literal imports beneath one local Python source root. Return a native module graph with exact source evidence."""
         source=native_call(workspace_path,root,source_root,allow_root=True)
         return native_call(de.ImportPythonSource,source,files,id=id,title=title)
+
+    @m.tool(structured_output=True)
+    def diagram_import_python_project(path: str, view: PythonProjectView='all',
+                                      id: str|StrictInt|None=None,
+                                      title: str|None=None)->dict[str,Any]:
+        """Read literal Python project requirements, groups, and entry points from local TOML."""
+        return native_call(de.ImportPythonProject,native_call(workspace_path,root,path),view=view,id=id,title=title)
 
     @m.tool(structured_output=True)
     def diagram_import_r_package_source(

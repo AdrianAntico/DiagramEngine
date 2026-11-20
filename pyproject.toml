@@ -14,6 +14,7 @@ slides = ["python-pptx>=1.0.2,<2"]
 reconstruction = ["Pillow>=10", "numpy>=1.24"]
 pdf = ["pypdf>=6.19,<8"]
 compose = ["PyYAML>=6.0.2,<7"]
+python-project = ["packaging>=23", "tomli>=2; python_version < '3.11'"]
 [tool.setuptools]
 package-dir = {"" = "python"}
 [tool.setuptools.package-data]
