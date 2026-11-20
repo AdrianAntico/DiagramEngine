@@ -1106,7 +1106,13 @@ const quickStyles=[
  {name:'Outline',fill:null,border_color:null,color:null}
 ];
 
-const viewingFrames={wide:{label:'Landscape 16:9',width:1080,height:608},standard:{label:'Standard 4:3',width:960,height:720},square:{label:'Square',width:800,height:800},portrait:{label:'Portrait page',width:794,height:1123}};
+const viewingFrames={
+ wide:{label:'Landscape 16:9',width:1080,height:608},
+ wide16x10:{label:'Landscape 16:10',width:1440,height:900},
+ standard:{label:'Standard 4:3',width:960,height:720},
+ square:{label:'Square',width:800,height:800},
+ portrait:{label:'Portrait page',width:794,height:1123},
+};
 function slideArtwork(diagram,frame=viewingFrames.wide){
  const markup=desktopPublicationSvg(diagram);
  const picture=new DOMParser().parseFromString(markup,'image/svg+xml');
