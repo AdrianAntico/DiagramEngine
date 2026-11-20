@@ -666,6 +666,32 @@ def test_rendered_route_totals_are_complete_when_crossing_details_are_sampled(tm
 
 @pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
                     reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_caption_route_search_preserves_coverage_when_its_witness_sample_fills(tmp_path):
+    def pin(identity, x, y, side):
+        return de.Node(identity, NodeParams=de.NodeParams(x=x, y=y, width=36, height=32),
+                       ports=[de.Port("terminal", side=side)])
+
+    def wire(identity, source, target, label=""):
+        return de.Edge(identity, source, target, label, de.EdgeParams(
+            routing="straight", source_port="terminal", target_port="terminal"))
+
+    nodes = [pin("left", 0, 200, "right"), pin("right", 410, 200, "left")]
+    edges = [wire("caption", "left", "right", "Declared revision")]
+    for i in range(15):
+        top, bottom = f"start-{i}", f"end-{i}"
+        nodes += [pin(top, 190 + 2*i, 0, "bottom"), pin(bottom, 190 + 2*i, 400, "top")]
+        edges.append(wire(i, top, bottom))
+    report = de.RenderPreview(de.Diagram(nodes, edges), tmp_path / "crowded-caption", width=700, height=650,
+                              channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    assert report["text"]["captionRouteSearchComplete"]
+    assert report["text"]["captionRouteConflicts"] == 1
+    finding = next(row for row in report["findings"] if row["id"] == "caption")
+    assert len(finding["interferingConnectors"]) == 12
+    assert finding["interferingConnectorsOmitted"] == 3
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
 def test_layout_exploration_keeps_locked_layer_shape_and_ancestor(tmp_path):
     metadata = {"diagramStudioLayers": [
         {"id": "base", "name": "Base", "visible": True, "locked": False},

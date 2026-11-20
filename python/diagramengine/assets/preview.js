@@ -330,23 +330,26 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
  };
  let captionRouteWork=0, captionRouteSearchComplete=true;
  const interferingRoutes = (owner, frame) => {
-  if (!frame) {captionRouteSearchComplete=false;return [];}
-  const id=owner.getAttribute('data-edge-label-id'), crossed=[];
+  const result = {witnesses: [], omitted: 0};
+  if (!frame) {captionRouteSearchComplete=false;return result;}
+  const id=owner.getAttribute('data-edge-label-id');
   linkPaths ??= [...paths].filter(stroked);
   for (const [other,path] of linkPaths) {
    if (other===id) continue;
-   if (++captionRouteWork>100000) {captionRouteSearchComplete=false;return crossed;}
+   if (++captionRouteWork>100000) {captionRouteSearchComplete=false;return result;}
    const points=linePoints(path);
    if (!points) {captionRouteSearchComplete=false;continue;}
    for (let i=1;i<points.length;i++) {
-    if (++captionRouteWork>100000) {captionRouteSearchComplete=false;return crossed;}
+    if (++captionRouteWork>100000) {captionRouteSearchComplete=false;return result;}
     if (!segmentIntersects(points[i-1],points[i],frame)) continue;
-    if (crossed.length>=12) {captionRouteSearchComplete=false;return crossed;}
-    crossed.push({id:JSON.parse(other),paintedAbove:paintOrder.get(path)>paintOrder.get(owner)});
+    // Bound reported identities separately from the geometry search.
+    if (result.witnesses.length<12) {
+     result.witnesses.push({id:JSON.parse(other),paintedAbove:paintOrder.get(path)>paintOrder.get(owner)});
+    } else result.omitted++;
     break;
    }
   }
-  return crossed;
+  return result;
  };
  const backingContrast = (owner, text, style, textBox, matrix) => {
   // One direct backing. The known native compartment group can contain
@@ -490,14 +493,14 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
   if (clipUnknown) unassessedClips++;
   const occluder = clippedHere || clipUnknown ? null : coveringCard(owner, textBounds, kind === 'edge' ? text : null);
   if (occluder) {covered++; issues.push('covered-text');}
-  let gap = null, interfering = [];
+  let gap = null, interfering = null;
   if (kind === 'edge') {
    const frame=captionFrame(owner);
    gap = captionGap(owner,frame);
    if (gap === null) unassessedCaptionGaps++;
    else if (gap > Math.max(24, sizePx * 2)) {distantCaptions++; issues.push('distant-caption');}
    interfering=interferingRoutes(owner,frame);
-   if (interfering.length) {captionRouteConflicts++;issues.push('interfering-connector');}
+   if (interfering.witnesses.length) {captionRouteConflicts++;issues.push('interfering-connector');}
   }
   const contrast = backingContrast(owner, text, style, textBox, matrix);
   if (contrast !== null) {
@@ -512,7 +515,8 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
    ...(contrast === null ? {} : {contrastRatio: round(contrast.ratio), backgroundLuminance: contrast.background,
     foregroundColor: contrast.color}),
    ...(occluder ? {occluder} : {}),
-   ...(interfering.length ? {interferingConnectors:interfering} : {}),
+   ...(interfering?.witnesses.length ? {interferingConnectors:interfering.witnesses} : {}),
+   ...(interfering?.omitted ? {interferingConnectorsOmitted:interfering.omitted} : {}),
    ...(gap === null ? {} : {captionGapLowerBoundPx: round(gap)}),
    ...(broken?.length ? {splitWords: broken} : {}),
    bounds: Object.fromEntries(Object.entries(textBounds).map(([key, value]) => [key, round(value)]))});
