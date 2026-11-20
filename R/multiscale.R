@@ -16,10 +16,11 @@ ComposePublication <- function(document, PublicationParams = DiagramEngine::Publ
 }
 
 RefreshPublication <- function(previous, incoming, reviewed = NULL, PublicationParams = NULL,
-                               node = "node", timeout = 120) {
+                               node = "node", timeout = 120, decisions = NULL) {
   frame <- if (is.null(PublicationParams)) NULL else .de_publication_frame(PublicationParams)
   info <- .de_kernel(list(operation = "refreshPublication", previous = Open(previous), incoming = Open(incoming),
-                          reviewed = if (is.null(reviewed)) NULL else Open(reviewed), frame = frame), node, timeout)
+                          reviewed = if (is.null(reviewed)) NULL else Open(reviewed), frame = frame,
+                          decisions = if (is.null(decisions)) list() else decisions), node, timeout)
   if (info$status == "ready") info$publication <- Open(info$publication)
   info
 }

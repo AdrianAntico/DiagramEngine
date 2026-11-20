@@ -20,8 +20,17 @@ stopifnot(is.infinite(1/Inspect(Open(saved)$pages[[length(book$pages)]],1L)$meta
 updated <- Update(draft,"next",label="Retain validated result")
 plan <- RefreshPublication(book,updated)
 stopifnot(plan$status=="ready",length(plan$publication$pages[[1L]]$metadata$publicationIndex$reusedPages)>0L)
-overlap <- RefreshPublication(book,updated,reviewed=Update(draft,"next",label="Reviewed instruction"))
+changed_review <- Update(draft,"next",label="Reviewed instruction")
+overlap <- RefreshPublication(book,updated,reviewed=changed_review)
 stopifnot(overlap$status=="conflict",is.null(overlap$publication))
+decision <- list(list(conflict=overlap$conflict, choice="visual"))
+resolved <- RefreshPublication(book,updated,reviewed=changed_review,decisions=decision)
+stopifnot(resolved$status=="ready",
+          Inspect(tail(resolved$publication$pages,1)[[1L]],"next")$label=="Reviewed instruction")
+Save(resolved$publication,saved)
+continued <- RefreshPublication(Open(saved),Update(updated,title="Following release"))
+stopifnot(continued$status=="ready",
+          Inspect(tail(continued$publication$pages,1)[[1L]],"next")$label=="Reviewed instruction")
 local_review <- Update(draft,1L,NodeStyleParams=NodeStyleParams(fill="#C2185B"))
 first_refresh <- RefreshPublication(book,updated,reviewed=local_review)
 stopifnot(first_refresh$status=="ready")

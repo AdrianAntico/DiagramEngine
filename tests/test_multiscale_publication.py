@@ -63,7 +63,7 @@ def test_hierarchy_typed_relationships_and_editable_export(tmp_path):
     assert namespace['diagram'] == book
 
 
-def test_refresh_reuses_untouched_views_and_refuses_conflicts():
+def test_refresh_reuses_untouched_views_and_refuses_conflicts(tmp_path):
     d = source()
     book = de.ComposePublication(d)
     original = deepcopy(book)
@@ -82,9 +82,26 @@ def test_refresh_reuses_untouched_views_and_refuses_conflicts():
     assert reconciled['status'] == 'ready'
     assert next(node for node in reconciled['publication']['pages'][-1]['nodes']
                 if node['id']==1)['NodeStyleParams']['fill'] == '#2C333B'
-    conflict = de.RefreshPublication(book, incoming, reviewed=de.Update(d,'sink',label='Archive validated samples'))
+    visual = de.Update(d,'sink',label='Archive validated samples')
+    conflict = de.RefreshPublication(book, incoming, reviewed=visual)
     assert conflict['status']=='conflict' and conflict['publication'] is None
     assert conflict['conflict']['operation']['id']=='sink'
+    decision = [{'conflict': conflict['conflict'], 'choice': 'visual'}]
+    resolved = de.RefreshPublication(book, incoming, reviewed=visual, decisions=decision)
+    assert resolved['status'] == 'ready'
+    assert de.Inspect(resolved['publication']['pages'][-1], 'sink')['label'] == 'Archive validated samples'
+    assert stable in resolved['publication']['pages'][0]['metadata']['publicationIndex']['reusedPages']
+    saved = tmp_path / 'reviewed-publication.diagram.json'
+    de.Save(resolved['publication'], saved)
+    reopened = de.Open(saved)
+    next_source = de.Update(incoming, title='Following source release')
+    continued = de.RefreshPublication(reopened, next_source)
+    assert continued['status'] == 'ready'
+    assert de.Inspect(continued['publication']['pages'][-1], 'sink')['label'] == 'Archive validated samples'
+    assert continued['publication']['pages'][-1]['title'] == 'Following source release'
+    stale = de.RefreshPublication(book, de.Update(incoming, 'sink', label='Later release'),
+                                  reviewed=visual, decisions=decision)
+    assert stale['status'] == 'conflict' and stale['publication'] is None
     assert book['pages'][-1] == original['pages'][-1]
     with pytest.raises(ValueError, match='max_pages'):
         de.ComposePublication(d,de.PublicationParams(max_pages=2))

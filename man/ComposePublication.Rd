@@ -11,7 +11,7 @@ ComposePublication(document, PublicationParams = DiagramEngine::PublicationParam
                    node = "node", timeout = 120)
 
 RefreshPublication(previous, incoming, reviewed = NULL, PublicationParams = NULL,
-                   node = "node", timeout = 120)
+                   node = "node", timeout = 120, decisions = NULL)
 }
 \arguments{
   \item{document}{One native diagram or a path accepted by \code{Open}.}
@@ -22,6 +22,7 @@ RefreshPublication(previous, incoming, reviewed = NULL, PublicationParams = NULL
   \item{previous}{The previous multi-scale publication.}
   \item{incoming}{The newly supplied native source diagram.}
   \item{reviewed}{Optional reviewed revision of the previous source.}
+  \item{decisions}{Optional current conflict receipts and choices, as in \code{ReconcileRevisions}.}
   \item{node}{Node.js 18 or later executable.}
   \item{timeout}{Positive host operation timeout in seconds.}
 }

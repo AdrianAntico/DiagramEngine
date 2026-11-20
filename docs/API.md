@@ -254,7 +254,7 @@ ComposePublication(document, PublicationParams: diagramengine.multiscale.Publica
 ## RefreshPublication
 
 ```python
-RefreshPublication(previous, incoming, *, reviewed=None, PublicationParams: diagramengine.multiscale.PublicationParams | None = None, node: str = 'node', timeout: float = 120)
+RefreshPublication(previous, incoming, *, reviewed=None, PublicationParams=None, decisions=None, node='node', timeout=120)
 ```
 
 ## ExportPublicationReview

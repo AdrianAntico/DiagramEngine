@@ -216,10 +216,10 @@ def server(workspace):
 
     @m.tool(structured_output=True)
     def diagram_refresh_publication(previous: dict, incoming: dict, reviewed: dict|None=None,
-                                    frame: FrameInput|None=None)->dict[str,Any]:
-        """Review an incoming source revision against the previous book. Preserve compatible author edits and report conflicts."""
+                                    frame: FrameInput|None=None, decisions: list[dict]|None=None)->dict[str,Any]:
+        """Review an incoming source revision and apply any choices bound to exact current conflicts."""
         return native_call(de.RefreshPublication, previous, incoming, reviewed=reviewed,
-                           PublicationParams=params('PublicationParams', frame))
+                           PublicationParams=params('PublicationParams', frame),decisions=decisions)
 
     @m.tool(structured_output=True)
     def diagram_export_publication_review(previous: dict, proposal: PublicationReviewInput, path: str)->dict[str,Any]:

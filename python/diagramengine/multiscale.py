@@ -29,12 +29,13 @@ def ComposePublication(document, PublicationParams: PublicationParams = Publicat
 
 
 def RefreshPublication(previous, incoming, *, reviewed=None, PublicationParams: PublicationParams | None = None,
+                       decisions: tuple[dict, ...] | list[dict] | None = None,
                        node: str = "node", timeout: float = 120):
     """Preview a source refresh and retain compatible reviewed original and view edits."""
     frame = None if PublicationParams is None else _publication_frame(PublicationParams)
     result = _kernel(dict(operation="refreshPublication", previous=Open(previous),
                           incoming=Open(incoming), reviewed=None if reviewed is None else Open(reviewed),
-                          frame=frame), node, timeout)
+                          frame=frame, decisions=[] if decisions is None else decisions), node, timeout)
     if result["status"] == "ready":
         result["publication"] = Open(result["publication"])
     return result

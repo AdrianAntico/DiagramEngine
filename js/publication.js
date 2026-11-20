@@ -637,14 +637,14 @@ function previousSource(appendix,receipt) {
  return base;
 }
 
-export function refreshPublication(previous,incoming,reviewed,frame) {
+export function refreshPublication(previous,incoming,reviewed,frame,decisions) {
  const index=previous?.pages?.[0]?.metadata?.publicationIndex;
  if(previous?.format!=='DiagramEngineDocument'||index?.version!==1) fail('Supply a native multi-scale publication');
  const original=previous.pages.find(page=>key(page.id)===key(index.source));
  if(!original) fail('Publication is missing its original diagram');
  const base=previousSource(original,index.sourceReceipt);
  incoming=validate(incoming);
- const proposed=reconcileRevisions(base,reviewed??original,incoming);
+ const proposed=reconcileRevisions(base,reviewed??original,incoming,decisions);
  const sourceChanges=compareRevisions(base,incoming);
  if(proposed.status==='conflict')
   return {status:'conflict',publication:null,sourceChanges,reviewedChanges:[],changedPages:[],removedPages:[],conflict:proposed.conflict};

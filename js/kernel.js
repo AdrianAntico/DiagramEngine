@@ -70,7 +70,7 @@ try{const request=parseData(readFileSync(0,'utf8'));let value;
  else if(request.operation==='traceBpmn')value=traceBpmn(request.document,request.start,request.decisions,request.task_times,request.max_events);
  else if(request.operation==='validateBpmn')value=validateBpmn(request.document);
  else if(request.operation==='composePublication')value=composePublication(request.document,request.frame);
- else if(request.operation==='refreshPublication')value=refreshPublication(request.previous,request.incoming,request.reviewed,request.frame);
+ else if(request.operation==='refreshPublication')value=refreshPublication(request.previous,request.incoming,request.reviewed,request.frame,request.decisions);
  else if(request.operation==='renamePort')value=renamePort(request.document,request.node_id,request.port_id,request.new_id);
  else if(request.operation==='analyzeDependencies')value=analyzeDependencies(request.document,request.edges,request.targets,request.prerequisite_end,request.structure);
  else if(request.operation==='dependencyView')value=dependencyView(request.document,request.edges,request.targets,request.id,request.title,request.direction,request.prerequisite_end);
