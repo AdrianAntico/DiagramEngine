@@ -369,7 +369,7 @@ Python `ComparePreviews(candidates, output, *, width=1440, height=900, minimum_l
 
 ## ExploreLayouts
 
-Python `ExploreLayouts(document, output, *, width=1440, height=900, minimum_label_size=12, reflow=False, channel=None, node="node", timeout=30)` renders and saves existing and proposed native layouts. MCP and the workspace CLI take native pages authored in R or Python. [Explore layouts](AGENT-VISUAL-REVIEW.md#explore-layouts-and-keep-editable-candidates)
+Python `ExploreLayouts(document, output, *, width=1440, height=900, minimum_label_size=12, reflow=False, polish=False, channel=None, node="node", timeout=30)` renders and saves existing and proposed native layouts. MCP and the workspace CLI take native pages authored in R or Python. [Explore layouts](AGENT-VISUAL-REVIEW.md#explore-layouts-and-keep-editable-candidates)
 
 ## InspectPreview
 

@@ -81,7 +81,8 @@ def _selection(folder, candidate):
             _fail("Choose a named comparison candidate")
         comparison = _comparison(folder)
         entries = comparison.get("candidates")
-        if not isinstance(entries, list) or not 1 <= len(entries) <= 4 or any(not isinstance(item, dict) for item in entries):
+        limit = 6 if isinstance(comparison.get("layoutSearch"), dict) else 4
+        if not isinstance(entries, list) or not 1 <= len(entries) <= limit or any(not isinstance(item, dict) for item in entries):
             _fail("Malformed comparison candidates")
         matches = [(index, entry) for index, entry in enumerate(entries, 1) if entry.get("name") == candidate]
         if len(matches) != 1:

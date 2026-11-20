@@ -40,6 +40,7 @@ def main():
     explore.add_argument('--minimum-label-size',type=float,default=12)
     explore.add_argument('--channel',choices=['chrome','msedge'])
     explore.add_argument('--reflow',action='store_true',help='Also try moving contents, rebuilding routes and an alternate direction')
+    explore.add_argument('--polish',action='store_true',help='Render and verify targeted contrast and caption repairs')
     inspect_preview=commands.add_parser('inspect-preview',help='Read a saved fitted render or exact image region')
     inspect_preview.add_argument('review');inspect_preview.add_argument('--candidate')
     inspect_preview.add_argument('--reference',action='store_true')
@@ -170,7 +171,8 @@ def main():
                                      minimum_label_size=args.minimum_label_size,channel=args.channel,pdf=args.pdf)
             elif args.command=='explore-layouts':
                 result=ExploreLayouts(d,workspace_path(args.workspace,args.output),width=args.width,height=args.height,
-                                      minimum_label_size=args.minimum_label_size,channel=args.channel,reflow=args.reflow)
+                                      minimum_label_size=args.minimum_label_size,channel=args.channel,
+                                      reflow=args.reflow,polish=args.polish)
             elif args.command=='export-reviewed':
                 options={} if args.formats is None else {'formats':args.formats}
                 result=ExportReviewedDiagram(d,workspace_path(args.workspace,args.review),

@@ -669,3 +669,40 @@ def test_caption_ink_is_independent_of_connector_and_survives_native_exports(tmp
         assert de.Open(json.loads(ET.fromstring(archive.read("customXml/item1.xml")).text)["document"]) == revised
         assert slide.find(".//{*}cxnSp//{*}stCxn") is not None
         assert slide.find(".//{*}cxnSp//{*}endCxn") is not None
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_layout_polish_repaints_measured_labels_without_changing_relationship_colors(tmp_path):
+    styles = de.NodeStyleParams(fill_stops=[[0, "#eae9d7", 1], [1, "#f6f7ed", 1]],
+                               color="#faf8e6", shadow=False)
+    source = de.Diagram(
+        [de.Node(1, "Early stage", de.NodeParams(x=0, y=0, width=195, height=100), styles),
+         de.Node("1", "Final stage", de.NodeParams(x=400, y=25, width=195, height=100), styles)],
+        [de.Edge("build", 1, "1", "Declared input", de.EdgeParams(routing="orthogonal"),
+                 de.EdgeStyleParams(color="#d4b943"), metadata={"sourceNumber": -0.0})],
+        ThemeParams=de.ThemeParams(node_background="#ffffff"),
+    )
+    root = tmp_path / "polish"
+    comparison = de.ExploreLayouts(source, root, polish=True, width=800, height=500,
+                                   minimum_label_size=4, channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    names = {entry["name"]: entry for entry in comparison["candidates"]}
+    clean = names["Text contrast"]
+    assert clean["refinement"]["verified"]
+    seed = names[clean["refinement"]["source"]]
+    assert seed["text"]["lowContrast"] == 3 and clean["text"]["lowContrast"] == 0
+    assert seed["renderedRoutes"] == clean["renderedRoutes"]
+    assert comparison["sameTopology"]
+    candidate = de.Open(root / clean["artifacts"]["native"]["path"])
+    predecessor = de.Open(root / seed["artifacts"]["native"]["path"])
+    diffs = de.CompareRevisions(predecessor, candidate)
+    assert {(change["kind"], type(change["id"]), change["id"], tuple(change["path"])) for change in diffs} == {
+        ("nodes", int, 1, ("NodeStyleParams", "color")),
+        ("nodes", str, "1", ("NodeStyleParams", "color")),
+        ("edges", str, "build", ("EdgeStyleParams", "label_color")),
+    }
+    assert de.Open(root / names["Current"]["artifacts"]["native"]["path"]) == source
+    png = de.InspectPreview(root, candidate="Text contrast")
+    delivery = de.ExportReviewedDiagram(candidate, root, tmp_path / "delivery", candidate="Text contrast",
+                                       expected_png_sha256=png["image"]["sourcePngSha256"], formats=("pptx",))
+    assert delivery["nativeSha256"] == clean["nativeSha256"]

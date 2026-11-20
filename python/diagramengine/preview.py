@@ -5,10 +5,11 @@ from hashlib import sha256
 from html import escape
 from importlib.resources import files
 from io import BytesIO
+from itertools import chain
 import json
 from pathlib import Path
 
-from . import Arrange, ArrangeForFrame, LayoutParams, Open, Render, ReviewRoutes, _fail, _kernel, _key
+from . import Arrange, ArrangeForFrame, LayoutParams, Open, Render, ReviewRoutes, SeparateCaptions, _fail, _kernel, _key
 
 
 _PREVIEW_URL = "https://diagramengine.invalid/preview"
@@ -278,7 +279,7 @@ def ComparePreviews(candidates: dict[str, dict], output, *, width: int = 1440, h
 
 
 def _compare_previews(candidates, destination, width, height, minimum_label_size, channel, timeout,
-                      reference=None, attempts=None):
+                      reference=None, attempts=None, *, polish=False, reflow=False, node="node"):
     minimum, maximum = ((1, 4) if attempts is not None else (2, 4)) if reference is None else (1, 3)
     if not isinstance(candidates, dict) or not minimum <= len(candidates) <= maximum:
         _fail("Compare two to four named native candidates" if reference is None else
@@ -298,9 +299,10 @@ def _compare_previews(candidates, destination, width, height, minimum_label_size
         prepared.append((name, value, native))
     frame = {"width": width, "height": height}
     measure = files(__package__).joinpath("assets/preview.js").read_text(encoding="utf-8")
-    entries = []
-    pngs = []
-    names = list(candidates)
+    entries, pngs, names = [], [], []
+    reviewed = {}
+    candidates_to_render = chain(prepared, _polish_rounds(
+        reviewed, attempts, reflow, node, timeout, width * height) if polish else ())
     reference_details = None
     if reference is not None:
         original, reference_details = _raster_reference(reference)
@@ -309,7 +311,8 @@ def _compare_previews(candidates, destination, width, height, minimum_label_size
     with ExitStack() as rollback:
         _mkdir(destination, rollback)
         with _browser(channel, timeout * 1000) as browser:
-            for index, (name, value, native) in enumerate(prepared, 1):
+            for index, (name, value, native) in enumerate(candidates_to_render, 1):
+                names.append(name)
                 folder = f"candidate-{index}"
                 report, artifacts = _render(browser, value, native, frame, minimum_label_size,
                                             measure, timeout * 1000)
@@ -326,7 +329,7 @@ def _compare_previews(candidates, destination, width, height, minimum_label_size
                     if isinstance(provenance, dict) and provenance.get("sha256") == reference_details["sourceSha256"]:
                         reference_details["matchingCandidates"].append(name)
                 inline_findings = report["findings"][:24]
-                entries.append({
+                entry = {
                     "name": name, "id": report["id"], "nativeSha256": report["nativeSha256"],
                     "topologySha256": _topology_hash(value),
                     "nodes": len(value["nodes"]),
@@ -339,7 +342,10 @@ def _compare_previews(candidates, destination, width, height, minimum_label_size
                         key: {**artifact, "path": f"{folder}/{artifact['path']}"}
                         for key, artifact in report["artifacts"].items()
                     },
-                })
+                }
+                entries.append(entry)
+                if polish:
+                    reviewed[name] = value, report, entry, len(native)
             sheet = _contact_sheet(browser, names, pngs, frame, timeout * 1000)
             report = {
                 "format": "DiagramEnginePreviewComparison", "version": 1, "browser": browser.version,
@@ -348,7 +354,8 @@ def _compare_previews(candidates, destination, width, height, minimum_label_size
                 "artifacts": {"png": {"path": "comparison.png", "sha256": sha256(sheet).hexdigest()}},
             }
         if attempts is not None:
-            report["layoutSearch"] = {"attempts": attempts, **_compare_layout_quality(entries)}
+            eligible = [entry for entry in entries if entry.get("refinement", {}).get("verified", True)]
+            report["layoutSearch"] = {"attempts": attempts, **_compare_layout_quality(eligible)}
         output_files = {"comparison.png": sheet}
         if reference_details:
             report["reference"] = reference_details
@@ -420,18 +427,114 @@ def _compare_layout_quality(entries):
             "baselineCoverageComplete": base is not None}
 
 
+def _contrast_revision(value, report):
+    by_object = {}
+    for finding in report["findings"]:
+        if "low-contrast-text" in finding["issues"] and finding["role"] != "port-label":
+            by_object.setdefault((finding["kind"], _key(finding["id"])), []).append(
+                finding["backgroundLuminance"])
+    draft = Open(value)
+    targets = []
+    for kind, record, field in (("node", "NodeStyleParams", "color"),
+                                 ("edge", "EdgeStyleParams", "label_color")):
+        for item in draft[kind + "s"]:
+            ranges = by_object.get((kind, _key(item["id"])))
+            if not ranges:
+                continue
+            dark = min((low + .05) / .05 for low, _ in ranges)
+            light = min(1.05 / (high + .05) for _, high in ranges)
+            if max(dark, light) < report["text"]["minimumContrast"]:
+                continue
+            item[record][field] = "#000000" if dark >= light else "#ffffff"
+            targets.append({"kind": kind, "id": item["id"]})
+    return draft, targets
+
+
+def _caption_revision(value, report, reflow, node, timeout):
+    distant = {_key(finding["id"]) for finding in report["findings"]
+               if finding["kind"] == "edge" and "distant-caption" in finding["issues"]}
+    identities = [edge["id"] for edge in value["edges"]
+                  if _key(edge["id"]) in distant and edge["EdgeParams"]["routing"] == "orthogonal"
+                  and (reflow or not any(edge["EdgeParams"][field] for field in
+                                         ("label_offset_x", "label_offset_y")))]
+    if not identities:
+        return value, []
+    separated = SeparateCaptions(value, identities, attach_to_route=True, node=node, timeout=timeout)
+    return separated["document"], [{"kind": "edge", "id": identity} for identity in identities]
+
+
+def _finding_set(report):
+    return {(entry["kind"], _key(entry["id"]), entry["role"], issue)
+            for entry in report["findings"] for issue in entry["issues"]}
+
+
+def _polish_rounds(reviewed, attempts, reflow, node, timeout, frame_pixels):
+    seed = _compare_layout_quality([record[2] for record in reviewed.values()])["suggested"] or "Current"
+    for name, operation in (("Text contrast", "contrast"), ("Caption placement", "captions")):
+        value, before, before_summary, _ = reviewed[seed]
+        attempt = {"name": name, "operation": operation, "source": seed}
+        attempts.append(attempt)
+        if not value["EditorParams"]["editable"]:
+            attempt.update(status="refused", reason="Editor is read-only")
+            continue
+        if before["findingsOmitted"]:
+            attempt.update(status="refused", reason="Source review omitted label findings")
+            continue
+        if len(reviewed) >= 6 or frame_pixels * (len(reviewed) + 1) > 12_000_000:
+            attempt.update(status="refused", reason="Comparison pixel budget")
+            continue
+        try:
+            if operation == "contrast":
+                draft, targets = _contrast_revision(value, before)
+            else:
+                draft, targets = _caption_revision(value, before, reflow, node, timeout)
+            if not targets:
+                attempt.update(status="no-target")
+                continue
+            candidate, native = _document(draft)
+            if sum(item[3] for item in reviewed.values()) + len(native) > 32 * 1024 * 1024:
+                attempt.update(status="refused", reason="Comparison native data budget")
+                continue
+            changes = _kernel({"operation": "compareRevisions", "before": value,
+                               "after": candidate, "protectLayers": True}, node, timeout)
+        except ValueError as error:
+            attempt.update(status="refused", reason=str(error)[:500])
+            continue
+        digest = sha256(native).hexdigest()
+        if not changes or any(item[2]["nativeSha256"] == digest for item in reviewed.values()):
+            attempt.update(status="duplicate")
+            continue
+        permitted = ({"nodes": [["NodeStyleParams", "color"]],
+                      "edges": [["EdgeStyleParams", "label_color"]]} if operation == "contrast"
+                     else {"edges": [["EdgeParams", "label_offset_x"], ["EdgeParams", "label_offset_y"]]})
+        if any(change.get("path") not in permitted.get(change["kind"], []) for change in changes):
+            attempt.update(status="refused", reason="Proposal changes protected native fields")
+            continue
+        attempt.update(status="rendered", targets=targets)
+        yield name, candidate, native
+        _, after, after_summary, _ = reviewed[name]
+        verified = (not after["findingsOmitted"] and after["text"]["labels"] == before["text"]["labels"]
+                    and _finding_set(after) <= _finding_set(before)
+                    and _dominates(_layout_quality(after_summary), _layout_quality(before_summary)))
+        after_summary["refinement"] = {"operation": operation, "source": seed, "verified": bool(verified)}
+        attempt["verified"] = bool(verified)
+        if verified:
+            seed = name
+
+
 def ExploreLayouts(document, output, *, width: int = 1440, height: int = 900,
-                   minimum_label_size: float = 12, reflow: bool = False, channel: str | None = None,
+                   minimum_label_size: float = 12, reflow: bool = False, polish: bool = False, channel: str | None = None,
                    node: str = "node", timeout: float = 30):
     """Generate, render and save detached layout options for a native page.
 
     Turn on reflow to permit resizing, route edits and an alternate direction.
+    Use polish to propose and re-render scoped contrast and caption repairs.
     A suggestion requires complete measured route coverage and no deterioration
     among the checked render and native metrics. The input stays unchanged.
     """
     destination = _destination(output, width, height, minimum_label_size, channel, timeout)
-    if type(reflow) is not bool:
-        _fail("Layout exploration reflow must be boolean")
+    if type(reflow) is not bool or type(polish) is not bool:
+        _fail("Layout exploration reflow and polish must be boolean")
     source, raw = _document(document)
     if not 2 <= len(source["nodes"]) <= 75 or len(source["edges"]) > 150:
         _fail("Explore layouts for 2 to 75 shapes and up to 150 connections. Compare larger views separately.")
@@ -476,4 +579,4 @@ def ExploreLayouts(document, output, *, width: int = 1440, height: int = 900,
         candidates[name] = value
         attempts.append({"name": name, "status": "rendered", "solver": solver})
     return _compare_previews(candidates, destination, width, height, minimum_label_size, channel,
-                             timeout, attempts=attempts)
+                             timeout, attempts=attempts, polish=polish, reflow=reflow, node=node)
