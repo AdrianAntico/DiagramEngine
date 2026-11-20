@@ -537,7 +537,7 @@ def test_rendered_route_totals_are_complete_when_crossing_details_are_sampled(tm
             ("v", [(220 + 38*i, 0, "bottom"), (220 + 38*i, 1220, "top")]),
         ]:
             ids = [f"{axis}-{i}-{end}" for end in ("from", "to")]
-            nodes += [de.Node(id, NodeParams=de.NodeParams(x=x, y=y, width=32, height=32),
+            nodes += [de.Node(id, NodeParams=de.NodeParams(x=x, y=y, width=36, height=32),
                               ports=[de.Port("pin", side=side)]) for id,(x,y,side) in zip(ids,points)]
             edges.append(de.Edge(f"{axis}-{i}", *ids, EdgeParams=de.EdgeParams(
                 routing="straight", source_port="pin", target_port="pin")))
