@@ -102,7 +102,11 @@ def _render(browser, value, native, frame, minimum_label_size, measure, timeout_
     )
     with _page(browser, frame, timeout_ms, content) as page:
         page.wait_for_function("Boolean(document.querySelector('[data-de-mount]')?.diagramEngine)")
-        rendered = page.evaluate(measure, minimum_label_size)
+        rendered = page.evaluate(measure, {
+            "minimum": minimum_label_size,
+            "nodeLabels": [(node["id"], node["label"]) for node in value["nodes"] if node["label"]],
+            "edgeLabels": [(edge["id"], edge["label"]) for edge in value["edges"] if edge["label"]],
+        })
         png = page.screenshot(animations="disabled")
         paper = None
         if pdf:

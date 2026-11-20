@@ -328,6 +328,26 @@ def test_preview_identifies_a_typed_label_covered_by_a_later_opaque_card(tmp_pat
 
 @pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
                     reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_preview_identifies_split_word_without_flagging_authored_lines(tmp_path):
+    style = de.NodeStyleParams(font_size=24, font_weight=700)
+    source = de.Diagram(
+        [de.Node(1, "Introduction\nPage 11", de.NodeParams(x=100, y=100, width=150, height=125), style),
+         de.Node("1", "Introduction\nPage 11", de.NodeParams(x=100, y=240, width=254, height=125), style)],
+        id="word-split",
+    )
+    revised = de.Update(source, 1, NodeParams=de.NodeParams(x=100, y=100, width=254, height=125))
+    result = de.ComparePreviews({"First": source, "Wider": revised}, tmp_path / "comparison",
+                                width=650, height=530, channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    before, after = result["candidates"]
+    assert before["text"]["clipped"] == after["text"]["clipped"] == 0
+    assert before["text"]["wordSplitAssessed"] == after["text"]["wordSplitAssessed"] == 2
+    assert [before["text"]["splitWords"], after["text"]["splitWords"]] == [1, 0]
+    finding, = (entry for entry in before["findings"] if "split-word" in entry["issues"])
+    assert finding["id"] == 1 and finding["splitWords"] == ["Introduction"]
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
 def test_review_can_include_original_raster_with_exact_source_binding(tmp_path):
     image = pytest.importorskip("PIL.Image")
     original = tmp_path / "original.png"

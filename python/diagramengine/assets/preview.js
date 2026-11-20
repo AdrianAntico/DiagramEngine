@@ -1,4 +1,4 @@
-async (minimum) => {
+async ({minimum, nodeLabels, edgeLabels}) => {
  const api = document.querySelector('[data-de-mount]').diagramEngine;
  await document.fonts.ready;
  const source = api.Export('svg');
@@ -177,13 +177,50 @@ async (minimum) => {
  };
  const findings = [];
  const minimumContrast = 4.5;
+ const authoredNodes = new Map(nodeLabels), authoredEdges = new Map(edgeLabels);
+ const wordSplits = (original, lines) => {
+  const tokens = original.match(/\S+/gu) ?? [];
+  const runs = lines.map(line => line.replace(/\s+/gu, ''));
+  if (tokens.join('') !== runs.join('')) return null;
+  const offsets = new Set();
+  let offset = 0;
+  for (const run of runs.slice(0, -1)) {
+   offset += run.length;
+   offsets.add(offset);
+  }
+  const words = [];
+  let start = 0;
+  const letter = /[\p{Script=Latin}\p{Mark}\d]/u;
+  for (const token of tokens) {
+   let index = start;
+   let prior = '';
+   for (const character of token) {
+    if (offsets.has(index) && letter.test(prior) && letter.test(character)) {
+     words.push(token.slice(0, 80));
+     break;
+    }
+    index += character.length;
+    prior = character;
+   }
+   if (words.length === 3) break;
+   start += token.length;
+  }
+  return words;
+ };
  let labels = 0, clipped = 0, small = 0, unassessedClips = 0, contrastAssessed = 0,
-  lowContrast = 0, distantCaptions = 0, unassessedCaptionGaps = 0, issueCount = 0, smallest = Infinity;
+  lowContrast = 0, distantCaptions = 0, unassessedCaptionGaps = 0, issueCount = 0, smallest = Infinity,
+  splitWords = 0, wordSplitAssessed = 0;
  for (const text of svg.querySelectorAll('text')) {
   const owner = text.closest('[data-node-id], [data-edge-label-id]');
-  const label = (text.children.length ? [...text.children].map(line => line.textContent).join(' ') :
-   text.textContent).trim().replace(/\s+/g, ' ');
+  const lines = text.children.length ? [...text.children].map(line => line.textContent) : [text.textContent];
+  const label = lines.join(' ').trim().replace(/\s+/g, ' ');
   if (!owner || !label || text.closest('[opacity="0"]')) continue;
+  const kind = owner.hasAttribute('data-node-id') ? 'node' : 'edge';
+  const id = JSON.parse(owner.getAttribute(kind === 'node' ? 'data-node-id' : 'data-edge-label-id'));
+  const role = kind === 'edge' ? 'caption' : text.getAttribute('data-content-role') ??
+   (owner.querySelector(':scope > text') === text ? 'label' : 'port-label');
+  const authored = kind === 'edge' ? authoredEdges.get(id) : role === 'label' ? authoredNodes.get(id) : undefined;
+  const broken = authored === undefined ? null : wordSplits(authored, lines);
   const matrix = text.getScreenCTM();
   const style = getComputedStyle(text);
   const sizePx = parseFloat(style.fontSize) * Math.hypot(matrix.c, matrix.d);
@@ -205,6 +242,10 @@ async (minimum) => {
   }
   if (clippedHere) {clipped++; issues.push('clipped-text');}
   if (sizePx < minimum) {small++; issues.push('small-text');}
+  if (broken !== null) {
+   wordSplitAssessed++;
+   if (broken.length) {splitWords++; issues.push('split-word');}
+  }
   if (clipUnknown) unassessedClips++;
   const occluder = clippedHere || clipUnknown ? null : coveringCard(owner, textBounds);
   if (occluder) {covered++; issues.push('covered-text');}
@@ -222,14 +263,11 @@ async (minimum) => {
   smallest = Math.min(smallest, sizePx);
   labels++;
   if (!issues.length || ++issueCount > 512) continue;
-  const kind = owner.hasAttribute('data-node-id') ? 'node' : 'edge';
-  const id = JSON.parse(owner.getAttribute(kind === 'node' ? 'data-node-id' : 'data-edge-label-id'));
-  const role = kind === 'edge' ? 'caption' : text.getAttribute('data-content-role') ??
-   (owner.querySelector(':scope > text') === text ? 'label' : 'port-label');
   findings.push({kind, id, role, text: label.slice(0, 180), sizePx: round(sizePx), issues,
    ...(contrast === null ? {} : {contrastRatio: round(contrast)}),
    ...(occluder ? {occluder} : {}),
    ...(gap === null ? {} : {captionGapLowerBoundPx: round(gap)}),
+   ...(broken?.length ? {splitWords: broken} : {}),
    bounds: Object.fromEntries(Object.entries(textBounds).map(([key, value]) => [key, round(value)]))});
  }
  const artwork = [...svg.children].filter(child =>
@@ -247,7 +285,7 @@ async (minimum) => {
    (extrema.right - extrema.left) * (extrema.bottom - extrema.top) / (innerWidth * innerHeight)))) : 0,
   text: {labels, clipped, small, covered, occlusionSearchComplete: occlusionComplete,
    distantCaptions, unassessedCaptionGaps,
-   smallestPx: labels ? round(smallest) : null, unassessedClips,
+   smallestPx: labels ? round(smallest) : null, unassessedClips, splitWords, wordSplitAssessed,
    minimumContrast, contrastAssessed, contrastUnassessed: labels - contrastAssessed, lowContrast},
   findings, findingsOmitted: issueCount - findings.length};
 }

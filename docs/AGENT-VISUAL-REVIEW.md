@@ -68,6 +68,8 @@ To compare a reconstruction with its original image, pass `reference="source.png
 
 Use `InspectPreview()` or `diagram_inspect_preview` after the contact sheet points you to a candidate. Choose it by name or request the original raster with `reference=True`. A standalone preview needs only its directory. The operation returns the saved image and its full review receipt without starting Chromium. Use a region in source pixel coordinates `(x, y, width, height)` to read small labels and close connector joins at the original scale. Crops preserve pixels and can cover up to 500,000 pixels. MCP sends PNG bytes inline up to 2 MiB. For a larger render, request a region or read the saved PNG on disk.
 
+The review identifies Latin words or numeric tokens split across visible lines in a native node title or connector caption. It compares the painted lines with the authored text, so an authored line break does not count. Check the `wordSplitAssessed` count before using this signal. It covers layout-induced splits in labels that match the SVG text and leaves compartment text and other scripts to visual review.
+
 ```python
 from diagramengine import ExportReviewedDiagram, InspectPreview
 
