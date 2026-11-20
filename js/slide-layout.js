@@ -284,27 +284,38 @@ function visualScore(p){
 
 function refineDenseAttachments(initial,frame,quality){
  const document=initial.document;
- if(quality.pairs<40||document.edges.some(edge=>edge.label||authoredRoute(edge))||
-    document.nodes.some(node=>node.ports.length||node.NodeParams.parent!==null||
-     !rectangularPortShapes.has(node.NodeParams.shape)))return initial;
+ const compound=document.nodes.some(node=>node.NodeParams.parent!==null);
+ const captions=document.edges.filter(edge=>edge.label).length;
+ if((compound?!quality.crossing&&!quality.overlap:quality.pairs<40)||
+    captions>(compound?12:0)||document.edges.some(edge=>compound?edge.EdgeParams.waypoints.length:authoredRoute(edge))||
+    document.nodes.some(node=>node.ports.length||!compound&&!rectangularPortShapes.has(node.NodeParams.shape)))return initial;
  const crowd=routeOverlaps(document,initial.routes,{fans:true});
  if(!crowd.complete||crowd.unassessed)return initial;
  const crossings=routeCrossings(document,initial.routes,{workLimit:250000,pairLimit:1200});
  const hits=new Map();
  for(const pair of crossings.pairs)for(const id of pair.ids)
   hits.set(id,(hits.get(id)||0)+pair.points.length);
- const mostCrossed=[...hits].sort((a,b)=>b[1]-a[1]).slice(0,18);
+ if(compound)for(const pair of crowd.pairs)for(const id of pair)
+  hits.set(id,(hits.get(id)||0)+1);
+ const targets=[...hits].sort((a,b)=>b[1]-a[1]).slice(0,compound?12:18);
  const index=new Map(document.nodes.map(node=>[key(node.id),node])),world=positions(document);
  const edges=new Map(document.edges.map(edge=>[key(edge.id),edge]));
  // These trials only add ports. Obstacles and lanes stay fixed, and the
  // route cache checks projected endpoint positions and sides for each path.
  const sharedRouting={world,context:routeContext(document)};
  let best=initial,score=quality,shared=crowd;
- for(const [id] of mostCrossed){
-  const basis=best.document;
-  const {ordinary,horizontal,vertical}=endpointSides(edges.get(key(id)),document,world,index);
+ for(const [id] of targets){
+  const basis=best.document,edge=edges.get(key(id));
+  // Nested terminals keep their world geometry. Only try attachments with
+  // exact cardinal positions, leaving any group heading or boundary alone.
+  if(compound&&(key(edge.source)===key(edge.target)||[edge.source,edge.target].some(id=>{
+   const shape=index.get(key(id)).NodeParams.shape;
+   return shape!=='diamond'&&!rectangularPortShapes.has(shape);
+  })))continue;
+  const {ordinary,horizontal,vertical}=endpointSides(edge,document,world,index);
   const pairs=[horizontal,vertical,[horizontal[0],ordinary[1]],[ordinary[0],horizontal[1]],
    [vertical[0],ordinary[1]],[ordinary[0],vertical[1]]];
+  if(compound)pairs.push(...opposingSides);
   const tested=new Set();
   for(const pair of pairs){
    const sides=pair.join('|');
@@ -313,13 +324,18 @@ function refineDenseAttachments(initial,frame,quality){
    const proposed=withAttachmentSides(basis,id,pair);
    if(!proposed)continue;
    try{
-    const placement=measurePlacement(proposed,frame,sharedRouting);
-    if(placement.scale<best.scale)continue;
+    const checked=captions?separateSlideCaptions(proposed):null;
+    if(checked&&(checked.remaining||!checked.routeReviewComplete))continue;
+    const placement=measurePlacement(checked?.document??proposed,frame,sharedRouting);
+    if(placement.scale<best.scale||placement.gaps.some((gap,i)=>gap*placement.scale>Math.max(8,best.gaps[i]*best.scale)))continue;
     const next=visualScore(placement);
-    if(!next||next.pairs>score.pairs||next.crossing>=score.crossing||next.overlap>score.overlap)continue;
-    const channels=routeOverlaps(proposed,placement.routes,{fans:true});
+    if(!next||next.pairs>score.pairs||next.crossing>score.crossing||next.overlap>score.overlap||
+       !compound&&next.crossing===score.crossing)continue;
+    const channels=routeOverlaps(placement.document,placement.routes,{fans:true});
     if(!channels.complete||channels.unassessed||channels.pairs.length>shared.pairs.length||
        channels.ink*placement.scale>shared.ink*best.scale)continue;
+    if(next.crossing===score.crossing&&next.overlap===score.overlap&&
+       channels.pairs.length===shared.pairs.length&&channels.ink*placement.scale===shared.ink*best.scale)continue;
     best=placement;score=next;shared=channels;
    }catch(error){
     if(!error.message.startsWith('DIAGRAMENGINE:'))throw error;

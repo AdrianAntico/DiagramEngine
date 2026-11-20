@@ -356,3 +356,62 @@ def test_reflow_compares_the_other_axis_for_a_small_branching_dependency_graph(t
     path = tmp_path / "laid-out-branching-dependencies.diagram.json"
     Save(proposal, path)
     assert Open(path) == proposal
+
+
+@pytest.mark.parametrize("captioned", [False, True], ids=["uncaptioned", "captioned"])
+def test_reflow_refines_nested_connector_sides_without_changing_relationships(tmp_path, captioned):
+    # Topology from Graphviz's public Clusters example, including feedback.
+    groups = [("cluster_0", "process #1", "#14778c"), ("cluster_1", "process #2", "#395a96")]
+    font = NodeStyleParams(font_family="Arial", font_size=18)
+    nodes = []
+    for i, (group, label, border) in enumerate(groups):
+        nodes.append(Node("g:"+group, label, NodeParams(
+            x=(i+1)*220, y=0, shape="group", width=195, height=274),
+            NodeStyleParams=NodeStyleParams(font_family="Arial", font_size=18, fill="#f1f5f9", border_color=border)))
+        nodes.extend(Node(f"n:{'ab'[i]}{j}", f"{'ab'[i]}{j}", NodeParams(
+            x=22, y=60+j*51, parent="g:"+group, width=98, height=36), NodeStyleParams=font)
+            for j in range(4))
+    nodes.extend([
+        Node("n:start", "start", NodeParams(x=20, y=80, width=98, height=36, shape="diamond"), NodeStyleParams=font),
+        Node("n:end", "end", NodeParams(x=20, y=280, width=98, height=36), NodeStyleParams=font),
+    ])
+    links = [(0, "a0", "a1"), (1, "a1", "a2"), (3, "a2", "a3"), (6, "b0", "b1"),
+             (7, "b1", "b2"), (9, "b2", "b3"), (11, "start", "a0"), (12, "start", "b0"),
+             (2, "a1", "b3"), (8, "b2", "a3"), (4, "a3", "a0"), (5, "a3", "end"), (10, "b3", "end")]
+    edges = [Edge(f"e:{i}", "n:"+source, "n:"+target, "Transfer" if i == 2 and captioned else "",
+                  EdgeParams=EdgeParams(routing="orthogonal", arrow_size=7),
+                  EdgeStyleParams=EdgeStyleParams(font_family="Arial", font_size=15, width=1.7),
+                  metadata={"typed": [1, "1"], "zero": -0.0, "ulp": math.nextafter(1., 2.)})
+             for i, source, target in links]
+    source = Diagram(nodes, edges, id="clustered-feedback", LayoutParams=LayoutParams(
+        direction="LR", header=38, padding=22, gap=22, rank_gap=30))
+    source_path = tmp_path / "source.diagram.json"
+    Save(source, source_path)
+
+    proposal = ArrangeForFrame(source, width=1600, height=900, reflow=True)
+    review = ReviewRoutes(proposal)
+    assert source == Open(source_path) and not any(n["ports"] for n in source["nodes"])
+    assert [(n["id"], n["label"], n["NodeParams"]["parent"], n["NodeStyleParams"]) for n in proposal["nodes"]] == [
+        (n["id"], n["label"], n["NodeParams"]["parent"], n["NodeStyleParams"]) for n in source["nodes"]
+    ]
+    assert [(e["id"], e["source"], e["target"], e["label"], e["metadata"]) for e in proposal["edges"]] == [
+        (e["id"], e["source"], e["target"], e["label"], e["metadata"]) for e in source["edges"]
+    ]
+    assert all(math.copysign(1, e["metadata"]["zero"]) == -1 for e in proposal["edges"])
+    assert all(route["collisions"] == 0 for route in review["routes"])
+    assert review["intersections"]["complete"] and review["overlaps"]["complete"]
+    if captioned:
+        assert review["captions"]["complete"] and not review["captions"]["problems"]
+    else:
+        assert sum(len(pair["points"]) for pair in review["intersections"]["pairs"]) <= 4
+        assert not review["overlaps"]["pairs"]
+        assert any(n["ports"] for n in proposal["nodes"])
+    assert not any(e["EdgeParams"]["waypoints"] for e in proposal["edges"])
+    port_ids = {node["id"]: {port["id"] for port in node["ports"]} for node in proposal["nodes"]}
+    for edge in proposal["edges"]:
+        for end in ("source", "target"):
+            port_id = edge["EdgeParams"][end+"_port"]
+            assert port_id is None or port_id in port_ids[edge[end]]
+    target_path = tmp_path / "proposal.diagram.json"
+    Save(proposal, target_path)
+    assert Open(target_path) == proposal
