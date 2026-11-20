@@ -55,7 +55,7 @@ function placeWing(items, sign, variant) {
 export function arrangeDependencyLanes(document, frame, {variant='lanes'}={}) {
  if (!['lanes','columns'].includes(variant)) return null;
  const {nodes,edges} = document;
- if (edges.length < 3 || edges.length > 32 || !edges.some(edge => edge.label) ||
+ if (edges.length < 2 || edges.length > 32 || !edges.some(edge => edge.label) ||
      !document.EditorParams.editable ||
      edges.some(edge => key(edge.source) === key(edge.target) || edge.EdgeParams.waypoints.length) ||
      nodes.some(node => node.NodeParams.parent !== null ||

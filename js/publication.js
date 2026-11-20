@@ -625,7 +625,7 @@ function dependencyAtlas(source, hierarchy, frame, nodes, identify, addPlan, nod
  })).filter(scope=>scope.members.length)??[];
  const sections=scopes.length&&scopes.length<=8?scopes:[{id:'dependencies',title:'Declared relationships',members:all}];
  const overview={id:overviewId,title:'Dependency overview',parent:null,kind:'overview',
-  entries:[nodes.get(hub)],links:[],edges:[],related:source.edges};
+  entries:[nodes.get(hub)],links:[],edges:[],related:source.edges,lanes:'lanes'};
  addPlan(overview);
  nodeHomes.set(hub,overviewId);
 

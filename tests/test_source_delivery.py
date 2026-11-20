@@ -142,6 +142,10 @@ def test_native_dependency_atlas_keeps_exact_attachments_and_refreshes():
                               "architecture": architecture}, "node", 30))
     assert _validate_book(book, original)["editableRelationships"] == 12
     assert any(edge["EdgeParams"]["waypoints"] for page in book["pages"][:-1] for edge in page["edges"])
+    overview = book["pages"][0]
+    assert overview["metadata"]["dependencyLaneVariant"] == "lanes"
+    assert len(overview["edges"]) == 2
+    assert all(edge["label"] == "6 links" and edge["EdgeParams"]["waypoints"] for edge in overview["edges"])
     refresh = de.RefreshPublication(book, original)
     assert refresh["status"] == "ready"
     index = refresh["publication"]["pages"][0]["metadata"]["publicationIndex"]
