@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import get_args
 from . import (Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPreview,ComparePreviews,ExploreLayouts,
                InspectPreview,ExportReviewedDiagram,FitLabels,
-               ImportOpenAPI,ImportPDFNavigation,ImportPythonSource,ImportRPackageSource,ImportSQLiteSchema,ImportCompose,ImportNpmLock,ReconstructRaster,ReviewRoutes,
+               ImportOpenAPI,ImportPDFNavigation,ImportPythonSource,ImportRPackageSource,ImportSQLiteSchema,ImportCompose,ImportNpmLock,ImportGoModule,ReconstructRaster,ReviewRoutes,
                SeparateCaptions,SeparateChannels,DependencyView)
 from .agent import workspace_path
 from .r_package_source import RDependencyField
@@ -100,6 +100,11 @@ def main():
     npm.add_argument('--exclude-optional',action='store_true',help='Hold recorded optional declarations for review')
     npm.add_argument('--include-dev',action='store_true',help='Include recorded development dependencies')
     npm.add_argument('--id',default='npm-lock-dependencies');npm.add_argument('--title')
+    go_module=commands.add_parser('import-go-module',help='Read observed relationships from a local go.mod or go.work')
+    go_module.add_argument('input');go_module.add_argument('output')
+    go_module.add_argument('--member',action='append',dest='members',help='Select a declared go.work directory (repeatable)')
+    go_module.add_argument('--exclude-indirect',action='store_true',help='Keep indirect declarations in review metadata')
+    go_module.add_argument('--id',default='go-module-dependencies');go_module.add_argument('--title')
     raster=commands.add_parser('reconstruct-raster',help='Save a native diagram from a prepared local raster')
     raster.add_argument('input');raster.add_argument('output')
     raster.add_argument('--mode',choices=['faithful','redesign'],default='faithful')
@@ -168,6 +173,11 @@ def main():
                                 include_optional=not args.exclude_optional,include_dev=args.include_dev)
             Export(value,workspace_path(args.workspace,args.output),'json')
             result={'imported':True,'output':args.output,'source':value['metadata']['npm_lock_source']}
+        elif args.command=='import-go-module':
+            value=ImportGoModule(source,members=args.members,include_indirect=not args.exclude_indirect,
+                                 id=args.id,title=args.title)
+            Export(value,workspace_path(args.workspace,args.output),'json')
+            result={'imported':True,'output':args.output,'source':value['metadata']['go_source']}
         elif args.command=='reconstruct-raster':
             result=ReconstructRaster(source,mode=args.mode,normalize_lighting=args.normalize_lighting)
             Export(result.pop('document'),workspace_path(args.workspace,args.output),'json')

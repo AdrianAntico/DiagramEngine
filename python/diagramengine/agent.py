@@ -513,6 +513,14 @@ def server(workspace):
                            include_optional=include_optional,include_dev=include_dev)
 
     @m.tool(structured_output=True)
+    def diagram_import_go_module(path: str, members: Annotated[list[StrictStr],Field(min_length=1,max_length=64)]|None=None,
+                                 include_indirect: StrictBool=True, id: str|StrictInt='go-module-dependencies',
+                                 title: str|None=None)->dict[str,Any]:
+        """Read local Go manifest declarations and selected workspace members with source evidence."""
+        return native_call(de.ImportGoModule,native_call(workspace_path,root,path),members=members,
+                           include_indirect=include_indirect,id=id,title=title)
+
+    @m.tool(structured_output=True)
     def diagram_reconstruct_raster(path: str, mode: Literal['faithful','redesign']='faithful',
                                    normalize_lighting: bool=False)->dict[str,Any]:
         """Recover supported raster geometry. Normalize lighting for dark ink photographed on paper or a whiteboard."""
