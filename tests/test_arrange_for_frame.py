@@ -402,10 +402,9 @@ def test_reflow_refines_nested_connector_sides_without_changing_relationships(tm
     assert review["intersections"]["complete"] and review["overlaps"]["complete"]
     if captioned:
         assert review["captions"]["complete"] and not review["captions"]["problems"]
-    else:
-        assert sum(len(pair["points"]) for pair in review["intersections"]["pairs"]) <= 4
-        assert not review["overlaps"]["pairs"]
-        assert any(n["ports"] for n in proposal["nodes"])
+    assert sum(len(pair["points"]) for pair in review["intersections"]["pairs"]) <= 4
+    assert not review["overlaps"]["pairs"]
+    assert any(n["ports"] for n in proposal["nodes"])
     assert not any(e["EdgeParams"]["waypoints"] for e in proposal["edges"])
     port_ids = {node["id"]: {port["id"] for port in node["ports"]} for node in proposal["nodes"]}
     for edge in proposal["edges"]:
