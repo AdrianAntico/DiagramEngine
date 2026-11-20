@@ -69,7 +69,7 @@ function offersDistinctPorts({nodes,edges},mixedShapes=false){
  }));
 }
 
-async function arrangeFlatLayout(document,makeSolver,frame,{spread=false,compact=false,balancedRanks=false}={}){
+async function arrangeFlatLayout(document,makeSolver,frame,{spread=false,compact=false,layering=null}={}){
  const {nodes,edges,LayoutParams:p}=document;
  const options={
   'elk.algorithm':'layered','elk.direction':directions[p.direction],'elk.edgeRouting':'ORTHOGONAL',
@@ -97,7 +97,7 @@ async function arrangeFlatLayout(document,makeSolver,frame,{spread=false,compact
    'elk.layered.compaction.postCompaction.strategy':'EDGE_LENGTH',
   });
  }
- if(balancedRanks)options['elk.layered.layering.strategy']='COFFMAN_GRAHAM';
+ if(layering)options['elk.layered.layering.strategy']=layering;
  const implicit=defaultSides(p.direction);
  // An ellipse exposes exact contour anchors. Diamond ports remain at their
  // cardinal positions to avoid placing terminals off the visible shape.
@@ -480,7 +480,7 @@ async function reflowForFrame(document,makeSolver,frame,considerSourcePlacement=
  }
  if(!candidates.length)fail('No clear reflow proposal: '+(errors[0]||'adjust the layout spacing'));
  let selected=refineCaptions(choosePlacement(candidates),frame),current=visualScore(selected);
- function consider(candidate){
+ function consider(candidate,compareFans=false){
   const px=selected.smallest*selected.scale;
   if(candidate.scale<selected.scale*.97||candidate.smallest*candidate.scale<Math.floor(px))return;
   const improved=refineCaptions(candidate,frame),next=visualScore(improved);
@@ -489,6 +489,12 @@ async function reflowForFrame(document,makeSolver,frame,considerSourcePlacement=
      next.detached>current.detached||next.worst>current.worst+1)return;
   if(next.pairs<current.pairs||next.crossing<current.crossing||next.overlap<current.overlap||
      next.detached<current.detached||next.worst<current.worst-2){
+   if(compareFans){
+    const before=routeOverlaps(selected.document,selected.routes,{fans:true});
+    const after=routeOverlaps(improved.document,improved.routes,{fans:true});
+    if(!before.complete||before.unassessed||!after.complete||after.unassessed||
+       after.pairs.length>before.pairs.length||after.ink*improved.scale>before.ink*selected.scale)return;
+   }
    selected=improved;current=next;
   }
  }
@@ -496,30 +502,37 @@ async function reflowForFrame(document,makeSolver,frame,considerSourcePlacement=
   // Compare editable solver routes against the selected reflow. Authored
   // waypoints, caption offsets, or ports keep the existing proposal path.
   if(offersDistinctPorts(document,true)&&!document.edges.some(authoredRoute)){
-   const before=selected;
-   const tryRouted=async (input,balancedRanks)=>{
+   const tryRouted=async (direction,layering=null)=>{
     try{
-     const placement=await arrangeFlatLayout(input,makeSolver,frame,{spread:true,compact:true,balancedRanks});
+     const input={...base,LayoutParams:{...base.LayoutParams,direction}};
+     const placement=await arrangeFlatLayout(input,makeSolver,frame,{spread:true,compact:true,layering});
      const candidate=measurePlacement(placement,frame);
      const floor=legibilityScaleFloor(selected);
-     if(candidate.scale>=floor)consider(candidate);
+     if(candidate.scale>=floor)consider(candidate,true);
      else if(candidate.scale>=floor*.9){
       const tightened=tightenEmptyStrips(placement);
       if(tightened){
        const measured=measurePlacement(tightened,frame);
-       if(measured.scale>=floor)consider(measured);
+       if(measured.scale>=floor)consider(measured,true);
       }
      }
     }catch(error){
      if(/cancelled/i.test(error.message))throw error;
     }
    };
-   await tryRouted(base,false);
-   if(current.pairs>=10&&base.edges.length>=base.nodes.length){
-    // Search one alternative layering for a dense graph, followed by one
-    // rotated route proposal if neither fits the requested presentation.
-    await tryRouted(base,true);
-    if(selected===before)await tryRouted({...base,LayoutParams:{...base.LayoutParams,direction:alternate}},false);
+   const preferred=base.LayoutParams.direction;
+   await tryRouted(preferred);
+   if(current.pairs)await tryRouted(alternate);
+   if(base.edges.length>=base.nodes.length){
+    // Placement and routing must be solved together. An alternate ranking
+    // can fit one flow axis but run out of space on the other.
+    for(const direction of [preferred,alternate]){
+     if(current.pairs<10)break;
+     await tryRouted(direction,'COFFMAN_GRAHAM');
+    }
+    // Longest-path layering produces a different cross-axis footprint.
+    // Apply the same frame and routing checks to its geometry.
+    if(current.pairs>=10)await tryRouted(alternate,'LONGEST_PATH');
    }
   }
   if(current.pairs&&!document.edges.some(authoredRoute)){

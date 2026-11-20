@@ -314,3 +314,45 @@ def test_dense_reflow_reduces_crossed_attachments_without_shrinking_cards(tmp_pa
     path = tmp_path / "reviewed-attachment-routes.diagram.json"
     Save(proposal, path)
     assert Open(path) == proposal
+
+
+def test_reflow_compares_the_other_axis_for_a_small_branching_dependency_graph(tmp_path):
+    ids = [1, "1", "fetch", "cache", "compile", "publish", "package", "metadata"]
+    labels = [
+        "Release pipeline\nEntry point", "Policy\nCompatibility review",
+        "Retrieve\nVersioned inputs", "Reusable\nCompilation cache",
+        "Native\nDistribution compilation", "Publish\nValidated artifact",
+        "Package\nCompiled components", "Distribution\nMetadata generation",
+    ]
+    widths = [202, 262, 270, 305, 348, 219, 339, 356]
+    links = [
+        (0, 1), (0, 2), (0, 3), (0, 4), (1, 5), (2, 6), (2, 7), (2, 3),
+        (2, 4), (4, 3), (4, 7), (4, 6), (3, 6), (7, 6), (6, 5),
+    ]
+    source = Diagram(
+        [Node(identity, label, NodeParams=NodeParams(width=width, height=33),
+              NodeStyleParams=NodeStyleParams(font_family="Arial", font_size=15))
+         for identity, label, width in zip(ids, labels, widths)],
+        [Edge(identity, ids[a], ids[b], EdgeParams=EdgeParams(routing="orthogonal", arrow_size=7),
+              EdgeStyleParams=EdgeStyleParams(font_family="Arial", font_size=12, width=1.5),
+              metadata={"zero": -0.0, "ulp": math.nextafter(1., 2.)})
+         for identity, (a, b) in zip([0, 1, 2, 3, 4, 7, 8, 5, 6, 10, 12, 11, 9, 14, 13], links)],
+        LayoutParams=LayoutParams(direction="LR"),
+    )
+    proposal = ArrangeForFrame(source, width=1440, height=900, reflow=True)
+    review = ReviewRoutes(proposal)
+    assert review["intersections"]["complete"] and len(review["intersections"]["pairs"]) == 1
+    assert review["overlaps"]["complete"] and not review["overlaps"]["pairs"]
+    assert all(route["collisions"] == 0 for route in review["routes"])
+    assert [(n["id"], n["label"], n["NodeStyleParams"]) for n in proposal["nodes"]] == [
+        (n["id"], n["label"], n["NodeStyleParams"]) for n in source["nodes"]
+    ]
+    assert [(e["id"], e["source"], e["target"], e["metadata"]) for e in proposal["edges"]] == [
+        (e["id"], e["source"], e["target"], e["metadata"]) for e in source["edges"]
+    ]
+    assert all(math.copysign(1, e["metadata"]["zero"]) == -1 for e in proposal["edges"])
+    assert proposal["LayoutParams"]["direction"] == "TB"
+    assert source["LayoutParams"]["direction"] == "LR" and not any(n["ports"] for n in source["nodes"])
+    path = tmp_path / "laid-out-branching-dependencies.diagram.json"
+    Save(proposal, path)
+    assert Open(path) == proposal
