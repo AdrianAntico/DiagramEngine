@@ -491,6 +491,8 @@ function arrangeReviewedPage(draft,frame,relationships,reviewed) {
 
 function arrangeEditorialPage(draft,frame,relationships,editorial,reviewed=null,lanes=null) {
  const arrange=(content,space)=>{
+  if(content.metadata.publicationRole==='dependency-directory')
+   return {page:validate(content),metrics:measure(content,space,relationships)};
   const candidate=lanes&&!reviewed?arrangeDependencyLanes(content,space,{variant:lanes}):null;
   return candidate?{page:candidate,metrics:measure(candidate,space,relationships),laneVariant:lanes}:
    arrangeReviewedPage(content,space,relationships,reviewed);
@@ -669,6 +671,32 @@ function dependencyAtlas(source, hierarchy, frame, nodes, identify, addPlan, nod
  overview.owners=ownerIndex(overview.entries);
 }
 
+function layoutDependencyDirectory(root, sections, frame, identify, design) {
+ const maximumLinks=Math.max(...sections.map(section=>section.links.length));
+ if(sections.length>16||maximumLinks>4||sections.some(section=>section.title.length>36))return;
+ const font=frame.minimum_label,headingWidth=Math.max(205,font*12),badgeWidth=Math.max(83,font*5.5);
+ const horizontal=12,height=Math.max(70,font*4.35),vertical=15;
+ const columnWidth=headingWidth+(badgeWidth+horizontal)*maximumLinks;
+ const columns=sections.length>=7&&frame.width>=2*columnWidth+92?2:1;
+ const rows=Math.ceil(sections.length/columns),width=columns*columnWidth+(columns-1)*44;
+ if(Math.min(frame.width/(width+128),frame.height/(rows*(height+vertical)+80))*(font+2)<font)return;
+ for(const [i,{title,count,links}] of sections.entries()) {
+  const x=Math.floor(i/rows)*(columnWidth+44),y=(i%rows)*(height+vertical);
+  const heading=viewCard(identify('catalog-heading',links[0].node.id),title+'\n'+count,0,font+3);
+  Object.assign(heading.NodeParams,{x,y,width:headingWidth,height});
+  Object.assign(heading.NodeStyleParams,{fill:design.node,color:design.foreground,
+   stroke:design.accent,font_weight:700});
+  root.entries.push({node:heading,members:[],synthetic:true});
+  for(const [j,{node,label}] of links.entries()) {
+   node.label=label;
+   Object.assign(node.NodeParams,{x:x+headingWidth+horizontal+j*(badgeWidth+horizontal),y:y+(height-48)/2,
+    width:badgeWidth,height:48});
+   Object.assign(node.NodeStyleParams,{font_size:font+2,font_weight:650,stroke:design.accent});
+  }
+ }
+ root.positioned=true;
+}
+
 function dependencyCatalog(source, frame, nodes, identify, addPlan, nodeHomes, edgeHomes, overviewId, variant) {
  if(source.edges.length<24||source.nodes.some(node=>node.NodeParams.parent!==null)||
     source.edges.some(edge=>edge.EdgeParams.direction!=='directed'||key(edge.source)===key(edge.target)))
@@ -688,13 +716,13 @@ function dependencyCatalog(source, frame, nodes, identify, addPlan, nodeHomes, e
  const root={id:overviewId,title:'Dependency directory',parent:null,kind:'overview',
   entries:[],links:[],edges:[],related:[]};
  addPlan(root);
- const sheets=[];
+ const sheets=[],sections=[];
  const capacity=Math.max(4,Math.min(24,Math.floor((frame.height-100)/
-  ((variant==='columns'?42:64)*frame.minimum_label/16))));
- const addSheet=(id, title, entries, records)=>{
+  ((variant==='columns'?40:64)*frame.minimum_label/16))));
+ const addSheet=(id, title, entries, records, corridors=false)=>{
   const sheet={id,title,parent:overviewId,kind:records.length?'relationships':'detail',entries,
    edges:records.map(edge=>publicationEdge(edge,frame)),links:[],related:[],
-   lanes:records.length?'catalog-'+variant:null};
+   lanes:corridors?'catalog-'+variant:null};
   addPlan(sheet);
   sheets.push(sheet);
   const card=viewCard(identify('catalog-link',id),title,records.length,frame.minimum_label+4);
@@ -705,9 +733,15 @@ function dependencyCatalog(source, frame, nodes, identify, addPlan, nodeHomes, e
    if(!nodeHomes.has(typed))nodeHomes.set(typed,id);
   }
   for(const edge of records)edgeHomes.set(key(edge.id),id);
+  return card;
  };
  const ordered=[...groups].sort((a,b)=>b[1].length-a[1].length);
+ const remaining=[];
  for(const [id,records] of ordered) {
+  if(records.length<=3) {
+   remaining.push(...records);
+   continue;
+  }
   const batches=[];
   let batch=[],members=new Set();
   for(const edge of records) {
@@ -724,23 +758,41 @@ function dependencyCatalog(source, frame, nodes, identify, addPlan, nodeHomes, e
   }
   if(batch.length)batches.push(batch);
   const hub=nodes.get(id),label=(anchor==='target'?'To ':'From ')+hub.title;
+  const section={title:label,count:records.length+' connections',links:[]};
+  sections.push(section);
+  let first=1;
   for(const [index,edges] of batches.entries()) {
    const title=batches.length===1?label:label+' · '+(index+1)+' of '+batches.length;
-   addSheet(identify('catalog-sheet',hub.node.id,edges[0].id),title,
-    [hub,...edges.map(edge=>nodes.get(key(edge[peer])))],edges);
+   const node=addSheet(identify('catalog-sheet',hub.node.id,edges[0].id),title,
+    [hub,...edges.map(edge=>nodes.get(key(edge[peer])))],edges,true);
+   section.links.push({node,label:first+'–'+(first+edges.length-1)});
+   first+=edges.length;
   }
  }
- const isolates=[...nodes.values()].filter(({node})=>!nodeHomes.has(key(node.id)));
+ const isolates=[...nodes].filter(([id])=>!sources.has(id)&&!targets.has(id)).map(([,entry])=>entry);
+ // Tiny groups rarely warrant separate pages. Keep the original attached
+ // edges together in a bounded secondary view, along with spare entities.
+ for(let start=0;start<remaining.length;start+=6) {
+  const records=remaining.slice(start,start+6);
+  const entered=[...new Set(records.flatMap(edge=>[key(edge.source),key(edge.target)]))];
+  const spare=isolates.splice(0,Math.min(4,Math.max(0,11-entered.length)));
+  const label=spare.length?'Other connections and unconnected entities':'Other connections';
+  const title=remaining.length<=6?label:label+' · '+(start+1)+'–'+(start+records.length);
+  const node=addSheet(identify('catalog-other',records[0].id),title,[...entered.map(id=>nodes.get(id)),...spare],records);
+  sections.push({title:'Other connections',count:records.length+' connections',links:[{node,label:'Open'}]});
+ }
  for(let start=0;start<isolates.length;start+=10) {
   const entries=isolates.slice(start,start+10),label='Unconnected entities';
   const title=isolates.length<=10?label:label+' · '+(start+1)+'–'+(start+entries.length);
-  addSheet(identify('catalog-isolates',entries[0].node.id),title,entries,[]);
+  const node=addSheet(identify('catalog-isolates',entries[0].node.id),title,entries,[]);
+  sections.push({title:label,count:entries.length+' entities',links:[{node,label:'Open'}]});
  }
  for(const sheet of sheets)
   sheet.links=sheet.entries.flatMap(({node})=>{
    const home=nodeHomes.get(key(node.id));
    return home===sheet.id?[]:[{node:node.id,page:home,target:node.id}];
   });
+ if(variant==='columns')layoutDependencyDirectory(root,sections,frame,identify,theme(source));
  root.owners=ownerIndex(root.entries);
 }
 
@@ -902,7 +954,7 @@ function planPublication(document, frame, hierarchy=null, architecture=null) {
    nodes:[...display,...editorial],edges:plan.kind==='relationships'?plan.edges:[...plan.edges,...summaryEdges(plan,edgeHomes,identify,frame)],
    ThemeParams:source.ThemeParams,LayoutParams:{...defaults('LayoutParams'),gap,rank_gap:rankGap,snap:false},
    EditorParams:source.EditorParams,InteractionParams:source.InteractionParams,
-   ViewportParams:defaults('ViewportParams'),metadata:{}};
+   ViewportParams:defaults('ViewportParams'),metadata:plan.positioned?{publicationRole:'dependency-directory'}:{}};
   const lanes=plan.lanes??(architecture?.kind==='dependency-pages'&&plan.kind!=='overview'?architecture.variant:null);
   return {draft,metadata,editorial,component:plan.component??null,lanes};
  });

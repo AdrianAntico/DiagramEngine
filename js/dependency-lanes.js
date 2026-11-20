@@ -86,7 +86,7 @@ export function arrangeDependencyLanes(document, frame, {variant='lanes'}={}) {
   wings[hubPort.side === 'left' ? 0 : 1].push({edge,node,role,port,caption,order});
  }
  const extents = wings.map((items, side) => placeWing(items, side === 0 ? -1 : 1,
-  catalog ? variant.slice(8) : variant, catalog ? 8 : rowClearance));
+  variant.replace('catalog-', ''), catalog ? 8 : rowClearance));
  const height = Math.max(center.height,...extents.map(extent => extent.height));
  center.x = 0;
  center.y = (height - center.height) / 2;
@@ -128,7 +128,9 @@ export function arrangeDependencyLanes(document, frame, {variant='lanes'}={}) {
   for (const bank of banks) {
    bank.sort((a,b) => Math.abs(b.leaf.y-b.central.y)-Math.abs(a.leaf.y-a.central.y) || a.order-b.order);
    for (const [rank,{edge,role,ports,central,leaf,caption}] of bank.entries()) {
-    const rail = central.x + sign * (16 + rank * extents[side].rails);
+    // Keep a compact catalog's common attachment lead inside the normal
+    // shared-port clearance while preserving distinct terminal rails.
+    const rail = central.x + sign * ((catalog ? 12 : 16) + rank * extents[side].rails);
     const points = [[rail,central.y]];
     if (central.y !== leaf.y) points.push([rail,leaf.y]);
     edge.EdgeParams.routing = 'orthogonal';

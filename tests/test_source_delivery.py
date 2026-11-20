@@ -175,6 +175,37 @@ def test_native_dependency_atlas_keeps_exact_attachments_and_refreshes():
     assert book["pages"][0]["metadata"]["publicationIndex"]["sourceArchitecture"] == architecture
 
 
+def test_multi_hub_dependency_catalog_keeps_exact_index_and_reuses_pages():
+    sources = [1, "1", *[f"service-{i}" for i in range(11)]]
+    hubs = ["storage", "queue"]
+    original = de.Diagram(
+        [*[de.Node(node, str(node)) for node in sources + hubs], de.Node("isolated", "Isolated service")],
+        [de.Edge(f"dependency-{i}-{j}", node, hub, label="healthy" if i % 2 else "",
+                 metadata={"exact": -0.0, "occurrence": [i, j]})
+         for j, hub in enumerate(hubs) for i, node in enumerate(sources)],
+        id="multihub-declarations",
+    )
+    frame = {"width": 1440, "height": 900, "minimum_label": 16, "max_pages": 160}
+    architecture = {"version": 1, "kind": "dependency-catalog", "variant": "columns"}
+    book = de.Open(de._kernel({"operation": "composeSourceArchitecture", "document": original,
+                              "plan": None, "frame": frame, "previous": None,
+                              "architecture": architecture}, "node", 30))
+    coverage = _validate_book(book, original)
+    assert coverage["editableRelationships"] == 26
+    assert coverage["typedEntities"] == 16
+    assert coverage["longestLinkPath"] == 1
+    assert book["pages"][0]["metadata"]["publicationRole"] == "dependency-directory"
+    relationship_pages = [page for page in book["pages"] if page["metadata"].get("dependencyLaneVariant")]
+    assert len(relationship_pages) == 2
+    assert all(page["metadata"]["dependencyLaneVariant"] == "catalog-columns" for page in relationship_pages)
+    assert all(edge["EdgeParams"]["waypoints"] for page in relationship_pages for edge in page["edges"])
+    revised = de.Update(original, "isolated", label="Still isolated")
+    refresh = de.RefreshPublication(book, revised)["publication"]
+    assert _validate_book(refresh, revised)["editableRelationships"] == 26
+    reused = refresh["pages"][0]["metadata"]["publicationIndex"]["reusedPages"]
+    assert all(page["id"] in reused for page in relationship_pages)
+
+
 @pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
                     reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
 def test_source_delivery_measures_whole_book_and_receipts(tmp_path):
