@@ -205,7 +205,8 @@ def _converted_edges(records, ports, redesign):
                 target_port=_port(ports[target], inferred[target], item.get("target_port"),
                                   item.get("target_anchor"), f"connections[{index}].target_port"),
             ),
-            EdgeStyleParams=EdgeStyleParams(color=item.get("color"), width=item.get("width", 2)),
+            EdgeStyleParams=EdgeStyleParams(color=item.get("color"), width=item.get("width", 2),
+                                           font_size=16 if redesign and item.get("label") else 12),
             metadata=_metadata(item),
         ))
     return edges
@@ -261,7 +262,7 @@ def _converted_nodes(records, positions, ports, redesign):
     return nodes
 
 
-def _redesign_anchors(document, declared):
+def _redesign_anchors(document, declared, feedback):
     """Face separated sibling endpoints after explicit reflow of inferred ports."""
     nodes = {node["id"]: node for node in document["nodes"]}
     by_port = {node["id"]: {port["id"]: port for port in node["ports"]} for node in document["nodes"]}
@@ -288,7 +289,8 @@ def _redesign_anchors(document, declared):
             params = edge["EdgeParams"]
             prior = by_port[endpoint].get(params[key])
             # A preview must not suggest a correction to a relationship already flagged for review.
-            if (_confirmed_route(edge) and sides and prior and prior["id"] not in declared[endpoint]
+            if (edge["id"] not in feedback and _confirmed_route(edge) and sides and prior
+                    and prior["id"] not in declared[endpoint]
                     and prior["side"] != sides[index]):
                 side = sides[index]
                 available = by_port[endpoint]
@@ -314,11 +316,67 @@ def _redesign_anchors(document, declared):
     return document
 
 
+def _redesign_reading_order(nodes, edges):
+    # A clear reading direction in the picture should survive redesign. Short,
+    # diagonal, self, and unconfirmed connections are weak layout evidence.
+    centers = {node["id"]: (node["x"] + node["width"] / 2, node["y"] + node["height"] / 2)
+               for node in nodes}
+    votes = dict.fromkeys(("LR", "RL", "TB", "BT"), 0)
+    confirmed = [edge for edge in edges if _confirmed_route(edge)]
+    for edge in confirmed:
+        if edge["EdgeParams"]["direction"] != "directed":
+            continue
+        if edge["source"] not in centers or edge["target"] not in centers:
+            continue
+        sx, sy = centers[edge["source"]]
+        tx, ty = centers[edge["target"]]
+        dx, dy = tx - sx, ty - sy
+        if abs(dx) >= max(24, abs(dy) * 1.4):
+            votes["LR" if dx > 0 else "RL"] += 1
+        elif abs(dy) >= max(24, abs(dx) * 1.4):
+            votes["TB" if dy > 0 else "BT"] += 1
+    first, second, *_ = sorted(votes, key=votes.get, reverse=True)
+    if votes[first] < max(3, 2 * votes[second]):
+        return "LR", confirmed
+
+    # Exclude an observed feedback edge from rank assignment only when
+    # the retained forward graph itself already connects its target to source.
+    # Every original edge remains in the native diagram and is routed later.
+    axis = 0 if first in ("LR", "RL") else 1
+    sign = 1 if first in ("LR", "TB") else -1
+    backward, next_nodes = [], {}
+    for edge in confirmed:
+        source, target = edge["source"], edge["target"]
+        if edge["EdgeParams"]["direction"] != "directed" or source not in centers or target not in centers:
+            continue
+        if sign * (centers[target][axis] - centers[source][axis]) < -24:
+            backward.append(edge)
+        else:
+            next_nodes.setdefault(source, []).append(target)
+
+    def feedback(source, target):
+        pending = [target]
+        seen = {target}
+        for node in pending:
+            for successor in next_nodes.get(node, ()):
+                if successor == source:
+                    return True
+                if successor not in seen:
+                    seen.add(successor)
+                    pending.append(successor)
+        return False
+
+    cyclic = {edge["id"] for edge in backward if feedback(edge["source"], edge["target"])}
+    return first, [edge for edge in confirmed if edge["id"] not in cyclic]
+
+
 def reconstruct(proposal: dict, mode: str = "faithful", *, node: str = "node") -> dict:
     """Create editable native shapes and attached connectors from a visual proposal.
 
     Proposal positions and connector waypoints use absolute image coordinates.
     Redesign uses the native ELK layout solver and drops pictured waypoints.
+    A clear reading direction informs ranking while observed feedback retains
+    connectivity without pulling the opening steps out of order.
     Interpretation notes persist in both modes. Neither mode asserts inferred
     semantics beyond the supplied visual relationship.
     """
@@ -342,7 +400,9 @@ def reconstruct(proposal: dict, mode: str = "faithful", *, node: str = "node") -
     theme = "ink" if background is not None and _luminance(background) < 0.18 else "paper"
     if redesign and theme == "paper":
         theme = "executive"
-    layout = LayoutParams(algorithm="elk-layered", direction="LR", gap=48, rank_gap=90, snap=False)
+    direction, rank_edges = _redesign_reading_order(records, edges) if redesign else ("LR", ())
+    layout = LayoutParams(algorithm="elk-layered", direction=direction, gap=48,
+                          rank_gap=52 if direction in ("TB", "BT") else 90, snap=False)
     proposal_hash = hashlib.sha256(json.dumps(proposal, sort_keys=True, ensure_ascii=True,
                                              separators=(",", ":")).encode("ascii")).hexdigest()
     result = Diagram(
@@ -356,9 +416,11 @@ def reconstruct(proposal: dict, mode: str = "faithful", *, node: str = "node") -
     # A visual guess must not set the rank of confirmed nodes in the redesigned layout.
     arranged = _kernel({
         "operation": "arrange",
-        "document": {**result, "edges": [edge for edge in edges if _confirmed_route(edge)]},
+        "document": {**result, "edges": rank_edges},
         "fit_labels": [item["id"] for item in records if item.get("content")],
     }, node=node, timeout=20)
     arranged_edges = {edge["id"]: edge for edge in arranged["edges"]}
     arranged["edges"] = [arranged_edges.get(edge["id"], edge) for edge in result["edges"]]
-    return Open(_redesign_anchors(arranged, declared))
+    ranked = {edge["id"] for edge in rank_edges}
+    feedback = {edge["id"] for edge in edges if _confirmed_route(edge) and edge["id"] not in ranked}
+    return Open(_redesign_anchors(arranged, declared, feedback))

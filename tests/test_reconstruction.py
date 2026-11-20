@@ -42,6 +42,37 @@ def technical_proposal():
 
 
 class ReconstructionTests(unittest.TestCase):
+    def test_redesign_keeps_confirmed_vertical_flow_and_attached_feedback(self):
+        proposal = {
+            "title": "Review and return",
+            "nodes": [{"id": name, "label": name, "x": 80, "y": 120 * index,
+                       "width": 105, "height": 56}
+                      for index, name in enumerate(("Start", "Record", "Review", "Accepted", "Done"))],
+            "connections": [{"id": f"forward-{index}", "source": source, "target": target,
+                             "direction": "directed"}
+                            for index, (source, target) in enumerate((
+                                ("Start", "Record"), ("Record", "Review"), ("Review", "Accepted"),
+                                ("Accepted", "Done")))],
+        }
+        proposal["connections"].append({
+            "id": "return", "source": "Review", "target": "Record", "direction": "directed",
+            "label": "Revise", "source_anchor": {"side": "left", "offset": 0.4},
+            "target_anchor": {"side": "left", "offset": 0.75},
+        })
+        redesign = reconstruct(proposal, "redesign")
+        faithful = reconstruct(proposal, "faithful")
+        self.assertEqual(redesign["LayoutParams"]["direction"], "TB")
+        positions = [node["NodeParams"]["y"] for node in redesign["nodes"]]
+        self.assertEqual(positions, sorted(set(positions)))
+        self.assertEqual([(edge["id"], edge["source"], edge["target"], edge["label"]) for edge in redesign["edges"]],
+                         [(edge["id"], edge["source"], edge["target"], edge["label"]) for edge in faithful["edges"]])
+        for end, offset in (("source", 0.4), ("target", 0.75)):
+            edge = redesign["edges"][-1]
+            port_id = edge["EdgeParams"][end + "_port"]
+            node = next(item for item in redesign["nodes"] if item["id"] == edge[end])
+            port = next(item for item in node["ports"] if item["id"] == port_id)
+            self.assertEqual((port["side"], port["offset"]), ("left", offset))
+
     def test_caption_review_preserves_confirmed_layout(self):
         supplied = reference_proposal()
         expected = reconstruct(supplied, "redesign")
