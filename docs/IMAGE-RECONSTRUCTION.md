@@ -50,6 +50,8 @@ When the readable oval labels are all decimal numbers, the local Windows OCR can
 
 When the offline preview detects zero connections, Studio prompts you to inspect the reference before applying. Choose **Actual size** to inspect source pixels in a scrollable image pane. Transparent references use a white backdrop in both Studio appearances. Choose **Edit preview**, then use **Add connection** to set the source and target for each relationship you confirm. This is an ordinary native edit with Undo. Apply brings the edited draft into the project and keeps the original reference.
 
+For an unrectified offline preview, open **Confirm a connection on the reference** to pick two measured regions visually or by keyboard. Studio highlights the chosen source and target on the source image, then opens the native connection editor with those typed endpoints. Create the connection only if you can confirm its direction from the image. Cancel leaves the draft intact. An added connection is a human edit with native Undo and does not become an automatically observed arrow.
+
 ## Read a photo with uneven lighting
 
 For dark ink photographed on light paper or a whiteboard, select **Normalize uneven lighting on paper or a whiteboard** under **Reconstruct from image** in Studio. Use **Generate preview**, inspect the outlines, and fix unresolved labels or relationships in **Edit preview** before applying.

@@ -336,6 +336,11 @@ function updateHandoffAvailability() {
 context.addEventListener("input", updateHandoffAvailability);
 const referencePreview = byId("reference-preview");
 const referenceActualSize = byId("reference-actual-size");
+const rasterGuide = byId("raster-connection-guide");
+const rasterSource = byId("raster-connection-source");
+const rasterTarget = byId("raster-connection-target");
+const reviewRasterConnection = byId("review-raster-connection");
+const rasterStatus = byId("raster-connection-status");
 
 function setReferenceActualSize(actual) {
   referenceActualSize.setAttribute("aria-pressed", String(actual));
@@ -366,7 +371,11 @@ function showReference() {
   referenceActualSize.hidden = content.tagName !== "IMG";
   if (referenceActualSize.hidden || referencePreview.dataset.referenceId !== ref?.id) setReferenceActualSize(false);
   referencePreview.dataset.referenceId = ref?.id ?? "";
-  referencePreview.replaceChildren(boardFrame ? overlayBoardFrame(content,boardFrame) : content);
+  const guide = reconstructionDraft?.referenceGuide;
+  const guideOpen = rasterGuide.open && !rasterGuide.hidden && guide?.referenceId === ref?.id &&
+    !(boardFrame && boardFrameTools.open);
+  referencePreview.replaceChildren(guideOpen && content.tagName === "IMG" ? overlayRasterEndpoints(content, guide)
+    : boardFrame ? overlayBoardFrame(content,boardFrame) : content);
   byId("remove-reference").disabled = !ref;
   updateReconstructionControls();
 }
@@ -792,17 +801,13 @@ function overlayBoardFrame(image,frame) {
     if (boardFrame !== frame || !boardFrameTools.open || reconstructionBusy || !image.naturalWidth) return;
     // object-fit:contain centers the encoded image inside this element.
     // The CSS disables EXIF orientation to match the backend's source pixels.
-    const bounds = image.getBoundingClientRect();
-    const displayScale = Math.min(bounds.width/width,bounds.height/height);
-    if (!(displayScale > 0)) return;
-    const x = (event.clientX - bounds.left - (bounds.width-width*displayScale)/2)/displayScale;
-    const y = (event.clientY - bounds.top - (bounds.height-height*displayScale)/2)/displayScale;
-    if (x < 0 || y < 0 || x > width || y > height) {
+    const point = referenceImagePoint(image, event, width, height);
+    if (!point) {
       boardFrameStatus.textContent = "Click inside the displayed image to place this corner.";
       return;
     }
     const index = boardFramePicker.selectedIndex;
-    for (const [axis,value] of [x,y].entries()) boardFrameCorners[index][axis].value = value.toFixed(3);
+    for (const [axis,value] of point.entries()) boardFrameCorners[index][axis].value = value.toFixed(3);
     boardFrameStatus.textContent = boardFramePicker.value + " corner placed.";
     boardFramePicker.selectedIndex = (index+1) % boardFrameCorners.length;
     drawBoardFrame(canvas,frame);
@@ -811,14 +816,146 @@ function overlayBoardFrame(image,frame) {
   return wrapper;
 }
 
+function referenceImagePoint(image, event, width, height) {
+  const bounds = image.getBoundingClientRect();
+  const scale = Math.min(bounds.width / width, bounds.height / height);
+  if (!(scale > 0)) return null;
+  const x = (event.clientX - bounds.left - (bounds.width - width * scale) / 2) / scale;
+  const y = (event.clientY - bounds.top - (bounds.height - height * scale) / 2) / scale;
+  return x >= 0 && y >= 0 && x <= width && y <= height ? [x, y] : null;
+}
+
+function pickRegion(select, guide) {
+  return select.value === "" ? null : guide.regions[Number(select.value)];
+}
+
+function redrawRasterGuide() {
+  const guide = reconstructionDraft?.referenceGuide;
+  const source = guide && pickRegion(rasterSource, guide), target = guide && pickRegion(rasterTarget, guide);
+  reviewRasterConnection.disabled = reconstructionBusy || !source || !target || source.id === target.id;
+  const caption = source && target && source.id === target.id ? "Choose two different regions."
+    : !source ? "Choose the source region." : !target ? "Choose the target region." : "Open the native connection editor to confirm.";
+  if (rasterStatus.textContent !== caption) rasterStatus.textContent = caption;
+  const overlay = referencePreview.querySelector("canvas[data-raster-endpoints]");
+  if (!overlay || !guide) return;
+  const context = overlay.getContext("2d");
+  context.clearRect(0, 0, overlay.width, overlay.height);
+  const {naturalWidth: width, naturalHeight: height} = overlay.previousElementSibling;
+  if (!width || !height) return;
+  const sx = overlay.width / width, sy = overlay.height / height;
+  for (const [region, label, color] of [[source, "Source", "#095583"], [target, "Target", "#9b4514"]]) {
+    if (!region) continue;
+    const {x, y, width, height} = region;
+    context.strokeStyle = color;
+    context.lineWidth = 3;
+    context.strokeRect(x * sx, y * sy, width * sx, height * sy);
+    context.font = "bold 15px system-ui";
+    context.textBaseline = "top";
+    const left = Math.min(x * sx, overlay.width - 58), top = Math.min(y * sy, overlay.height - 22);
+    context.fillStyle = color;
+    context.fillRect(left, top, 58, 22);
+    context.fillStyle = "#fff";
+    context.fillText(label, left + 4, top + 2);
+  }
+}
+
+function overlayRasterEndpoints(image, guide) {
+  const wrapper = document.createElement("div"), canvas = document.createElement("canvas");
+  wrapper.className = "reference-frame";
+  canvas.dataset.rasterEndpoints = "";
+  canvas.setAttribute("aria-hidden", "true");
+  image.dataset.pickEndpoint = "";
+  wrapper.append(image, canvas);
+  const size = () => {
+    const {naturalWidth: width, naturalHeight: height} = image;
+    if (!width || !height) return;
+    const scale = Math.min(1, 1100 / Math.max(width, height));
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    redrawRasterGuide();
+  };
+  image.addEventListener("load", size, {once: true});
+  if (image.complete) queueMicrotask(size);
+  image.onclick = event => {
+    if (reconstructionBusy || reconstructionDraft?.referenceGuide !== guide || !rasterGuide.open) return;
+    const point = referenceImagePoint(image, event, image.naturalWidth, image.naturalHeight);
+    if (!point) return;
+    const [x, y] = point;
+    const hits = guide.regions.flatMap((region, i) => {
+      const dx = 2 * (x - region.x) / region.width - 1, dy = 2 * (y - region.y) / region.height - 1;
+      const inside = region.shape === "ellipse" ? dx * dx + dy * dy <= 1
+        : region.shape === "diamond" ? Math.abs(dx) + Math.abs(dy) <= 1
+        : Math.max(Math.abs(dx), Math.abs(dy)) <= 1;
+      return inside ? [i] : [];
+    });
+    if (hits.length !== 1) {
+      rasterStatus.textContent = hits.length ? "More than one region is here. Choose from the lists."
+        : "No measured region at this point.";
+      return;
+    }
+    if (rasterSource.value !== "" && rasterTarget.value === "") rasterTarget.value = String(hits[0]);
+    else {
+      rasterSource.value = String(hits[0]);
+      rasterTarget.value = "";
+    }
+    redrawRasterGuide();
+  };
+  return wrapper;
+}
+
+function showRasterGuide(guide) {
+  rasterGuide.hidden = !guide || guide.regions.length < 2;
+  rasterGuide.title = guide ? "Reference SHA-256 " + guide.sha256 : "";
+  const regions = guide?.regions ?? [];
+  for (const [select, prompt] of [[rasterSource, "Choose source"], [rasterTarget, "Choose target"]]) {
+    select.replaceChildren(new Option(prompt, ""), ...regions.map((region, i) =>
+      new Option((region.label || "Region") + " · " + region.x + ", " + region.y, String(i))));
+  }
+  if (rasterGuide.hidden) rasterGuide.open = false;
+  redrawRasterGuide();
+}
+
+rasterGuide.ontoggle = showReference;
+rasterSource.onchange = rasterTarget.onchange = redrawRasterGuide;
+reviewRasterConnection.onclick = () => {
+  const draft = reconstructionDraft, preview = previewDiagram.diagramEngine;
+  const guide = draft?.referenceGuide;
+  if (!guide || guide.referenceId !== referenceList.value || !preview || reconstructionBusy) return;
+  const source = pickRegion(rasterSource, guide), target = pickRegion(rasterTarget, guide);
+  if (!source || !target || source.id === target.id) return;
+  try {
+    if (preview._layoutRunning()) throw Error("Wait for the draft layout to finish or cancel it first.");
+    const {nodes} = preview.Save();
+    if (!nodes.some(node => node.id === source.id) || !nodes.some(node => node.id === target.id))
+      throw Error("A selected region is absent from the current preview.");
+    draft.editing = true;
+    preview.Mode("author");
+    updateReconstructionEditControls();
+    if (review.open) refreshReconstructionNotes();
+    // Open the native dialog after the initiating keyboard or pointer event.
+    requestAnimationFrame(() => {
+      if (reconstructionDraft !== draft || previewDiagram.diagramEngine !== preview || reconstructionBusy) return;
+      try {
+        preview.Select([source.id, target.id], []);
+        const add = previewDiagram.querySelector('button[aria-label="Add connection"]');
+        if (!add || add.disabled) throw Error("Connection editing is disabled in the current preview.");
+        add.click();
+      } catch (error) { diagnostic(error); }
+    });
+  } catch (error) { diagnostic(error); }
+};
+
 function refreshBoardFrameOutline() {
-  const canvas = byId("reference-preview").querySelector(".reference-frame canvas");
+  const canvas = referencePreview.querySelector(".reference-frame canvas:not([data-raster-endpoints])");
   if (boardFrame && canvas) drawBoardFrame(canvas,boardFrame);
   updateReconstructionControls();
 }
 
 boardFramePanel.addEventListener("input", refreshBoardFrameOutline);
-boardFrameTools.addEventListener("toggle", updateReconstructionControls);
+boardFrameTools.addEventListener("toggle", () => {
+  if (boardFrame && rasterGuide.open) showReference();
+  else updateReconstructionControls();
+});
 
 function clearBoardFrame() {
   boardFrame = undefined;
@@ -862,9 +999,14 @@ function updateReconstructionEditControls() {
   if (needsConnectionReview) {
     const action = draft.editing ? "use Add connection" : "choose Edit preview";
     message = `No connections detected in the image. Compare the reference and ${action} to add any links you confirm.`;
+  } else if (draft?.rasterConnections > 0) {
+    const count = draft.rasterConnections;
+    message = count + (count === 1 ? " connection detected." : " connections detected.") +
+      " Compare the reference for any remaining links.";
   }
   summary.toggleAttribute("data-connection-review", needsConnectionReview);
   if (summary.textContent !== message) summary.textContent = message;
+  redrawRasterGuide();
 }
 function retainReconstructionPreview() {
   const draft = reconstructionDraft;
@@ -945,6 +1087,7 @@ function showProposalReferenceCheck(result) {
 function discardReconstruction(refresh = true) {
   showProposalReferenceCheck(null);
   reconstructionDraft = undefined;
+  showRasterGuide(null);
   previewDiagram.diagramEngine?.Destroy();
   previewPanel.hidden = true;
   byId("reconstruction-review-actions").hidden = true;
@@ -1098,6 +1241,7 @@ async function generateReconstruction(confirmed = null) {
       throw Error("The selected reference or interpreter changed. Generate a fresh preview.");
     reconstructionDraft = {...result, edits: new Map(), editing: false};
     showProposalReferenceCheck(result.referenceCheck);
+    showRasterGuide(result.referenceGuide);
     byId("reconstruction-review-actions").hidden = false;
     if (confirmed) byId("reconstruction-tools").open = true;
     await showReconstructionPreview();

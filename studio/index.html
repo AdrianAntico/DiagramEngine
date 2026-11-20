@@ -103,6 +103,16 @@
       <button type="button" id="reference-actual-size" aria-pressed="false" aria-controls="reference-preview" hidden>Actual size</button>
     </div>
     <div id="reference-preview"><p>Import an image or a source document to compare it with the editable diagram.</p></div>
+    <details id="raster-connection-guide" class="context-label" hidden>
+      <summary>Confirm a connection on the reference</summary>
+      <p>Click the source and then the arrow's target on the reference image, or choose both below.</p>
+      <div class="reference-controls">
+        <label>Source region <select id="raster-connection-source"></select></label>
+        <label>Target region <select id="raster-connection-target"></select></label>
+        <button type="button" id="review-raster-connection">Review connection</button>
+      </div>
+      <p id="raster-connection-status" role="status"></p>
+    </details>
     <details id="reconstruction-frame-tools" class="context-label">
       <summary>Correct a skewed board</summary>
       <button id="suggest-board-frame" type="button" disabled>Suggest board corners</button>

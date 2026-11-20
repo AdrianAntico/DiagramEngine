@@ -12,7 +12,7 @@ import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels,
 import {workspacePreferences} from "./workspace-preferences.mjs";
 import {designSettings} from "./design-profiles.mjs";
 import {assertLayerEdit,layerView} from "../js/desktop-layers.js";
-import {code,key,schema,validate} from "../js/model.js";
+import {code,key,positions,schema,validate} from "../js/model.js";
 
 const directory = dirname(fileURLToPath(import.meta.url));
 let window, file, current, subscription, timer, ready = false, changed = false, closing = false;
@@ -616,10 +616,23 @@ app.whenReady().then(async () => {
       if (!variants.faithful) throw Error("No valid faithful reconstruction was generated.");
       const id = randomUUID();
       stagedReconstruction = {id, expected, snapshot, variants};
+      let referenceGuide = null;
+      if (provider === "raster" && !framed) {
+        // Faithful geometry uses the source pixels, including nested regions.
+        const {base} = variants.faithful;
+        const origins = positions(base);
+        const regions = base.nodes.filter(node => node.NodeParams.shape !== "group").map(node => {
+          const {x, y} = origins.get(key(node.id));
+          const {width, height, shape} = node.NodeParams;
+          return {id: node.id, label: node.label, x, y, width, height, shape};
+        });
+        referenceGuide = {referenceId, sha256: createHash("sha256").update(Buffer.from(reference.content, "base64")).digest("hex"),
+          regions};
+      }
       return {id, faithful: stringifyData(variants.faithful.base),
         redesign: variants.redesign ? stringifyData(variants.redesign.base) : null,
         redesignError: result.redesign_error || "", referenceCheck: checkReference ? result.reference_check : null,
-        rasterConnections: provider === "raster" ? variants.faithful.base.edges.length : null};
+        rasterConnections: provider === "raster" ? variants.faithful.base.edges.length : null, referenceGuide};
     } finally {
       pendingReconstruction = false;
     }
