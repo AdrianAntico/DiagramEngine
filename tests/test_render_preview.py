@@ -950,3 +950,31 @@ def test_preview_finds_overlapping_peer_group_frames_without_flagging_containmen
     assert before["overlaps"][0]["ids"] == [1, "1"]
     assert before["overlaps"][0]["widthPx"] > 1
     assert not after["overlaps"]
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_composition_review_preserves_typed_peers_and_measures_spacing_and_hierarchy(tmp_path):
+    page = de.Diagram([
+        de.Node("group", "Acquisition", de.NodeParams(width=550, height=260, shape="group"),
+                de.NodeStyleParams(font_size=24, font_weight=700)),
+        de.Node(1, "Observe", de.NodeParams(x=40, y=75, width=145, height=60, parent="group")),
+        de.Node("1", "Validate", de.NodeParams(x=245, y=87, width=145, height=60, parent="group")),
+    ])
+    corrected = de.Update(page, "1", NodeParams=de.NodeParams(x=215, y=75, width=145, height=60, parent="group"))
+    output = tmp_path / "composition"
+    comparison = de.ComparePreviews({"Original":page, "Aligned":corrected}, output,
+                                    width=800, height=440, channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    a, b = (entry["composition"] for entry in comparison["candidates"])
+    assert a["coverage"] == b["coverage"] == {"total": 3, "assessed": 3, "complete": True}
+    assert a["siblingSpacing"]["complete"] and b["siblingSpacing"]["complete"]
+    first, second = (data["siblingSpacing"]["rows"] for data in (a, b))
+    assert first["tightest"]["ids"] == second["tightest"]["ids"] == [1, "1"]
+    assert first["tightest"]["parent"] == second["tightest"]["parent"] == "group"
+    assert first["alignedLeadingEdges"] == 0 and second["alignedLeadingEdges"] == 1
+    assert first["medianGapPx"] > second["medianGapPx"] > 0
+    assert a["groupInsets"][0]["insetsPx"]["right"] < b["groupInsets"][0]["insetsPx"]["right"]
+    assert b["typography"]["group-label"]["bold"] == 1
+    assert b["typography"]["group-label"]["minimumPx"] > b["typography"]["label"]["maximumPx"]
+    assert all(margin >= 0 for margin in b["canvasMarginsPx"].values())
+    assert de.InspectPreview(output, candidate="Aligned")["review"]["composition"] == b

@@ -30,6 +30,8 @@ The preview also flags `low-contrast-text` below a 4.5:1 foreground-to-backing r
 
 The preview runs headless in a fresh Chromium context and accepts one validated native diagram, with at most 2,500 shapes, 5,000 connectors, and 24 MiB of serialized native data. Embed raster artwork before previewing. The browser page's content policy and routed requests keep the supplied document local. Choose an individual page from a multi-page document.
 
+Use the `composition` receipt to compare space and hierarchy at the same fitted frame. It includes the drawing's four outer margins, observed label sizes and bold counts by role, and the direct-child insets of rectangular groups. A negative group inset indicates the measured child bounds extend beyond the frame. Row and column checks sample the first separated rectangular peer with at least half of the smaller cross-axis span in common. They report observed spacing and leading-edge offsets with typed identities. The receipt distinguishes incomplete coverage and omitted groups. Treat the results as context for inspecting the PNG. They leave intentional asymmetry, scene depth, non-rectangular objects and the final design decision to the reviewer.
+
 ## Refine and check again
 
 Review the PNG beside the receipt. Use `FitLabels(document, ids=[...])` to size specific native shapes, or explicitly adjust `NodeStyleParams`, `EdgeStyleParams`, and layout. `FitLabels` estimates detached text measures and can refuse a new group overlap. Run another preview at the same frame to verify the change before saving. Use the publication solver only when the user has approved the geometry changes it can make.

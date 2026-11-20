@@ -134,6 +134,74 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
   return {rx, ry};
  };
  const paintOrder = new Map([...svg.children].map((element, index) => [element, index]));
+ const compositionSpacing = () => {
+  const coverage = {total:parents.length, assessed:0, complete:false};
+  const result = {coverage, siblingSpacing:{complete:false, rows:null, columns:null},
+   groupInsets:[], groupInsetsOmitted:null};
+  if (parents.length>1000) return result;
+  const ancestry=new Map(parents), frameById=new Map(), children=new Map();
+  for (const [owner] of paintOrder) {
+   if (!owner.hasAttribute('data-node-id') || getComputedStyle(owner).opacity==='0') continue;
+   const id=JSON.parse(owner.getAttribute('data-node-id')), face=owner.firstElementChild;
+   if (face?.localName!=='rect') continue;
+   const matrix=face.getScreenCTM(), style=getComputedStyle(face);
+   if (!matrix || matrix.b!==0 || matrix.c!==0 || style.clipPath!=='none' ||
+       style.maskImage!=='none' || style.opacity==='0') continue;
+   const box=face.getBBox();
+   if (box.width<=0 || box.height<=0) continue;
+   const rect={id,...bounds(box,matrix)}, parent=ancestry.get(id);
+   frameById.set(id,rect);
+   if (!children.has(parent)) children.set(parent,[]);
+   children.get(parent).push(rect);
+  }
+  coverage.assessed=frameById.size;
+  coverage.complete=coverage.assessed===coverage.total;
+  const axes=[
+   {name:'rows',near:'left',far:'right',start:'top',end:'bottom'},
+   {name:'columns',near:'top',far:'bottom',start:'left',end:'right'},
+  ];
+  let checks=0;
+  for (const axis of axes) {
+   const {near,far,start,end}=axis, samples=[];
+   for (const [parent, peers] of children) {
+    const ordered=[...peers].sort((a,b)=>a[near]-b[near]);
+    for (let i=0;i<ordered.length-1;i++) {
+     const a=ordered[i];
+     for (let j=i+1;j<ordered.length;j++) {
+      if (++checks>50000) return result;
+      const b=ordered[j];
+      if (b[near]<a[far]) continue;
+      const overlap=Math.min(a[end],b[end])-Math.max(a[start],b[start]);
+      if (overlap < Math.min(a[end]-a[start],b[end]-b[start])/2) continue;
+      samples.push({parent,ids:[a.id,b.id],gapPx:round(b[near]-a[far]),leadingOffsetPx:round(Math.abs(a[start]-b[start]))});
+      break;
+     }
+    }
+   }
+   samples.sort((a,b)=>a.gapPx-b.gapPx);
+   result.siblingSpacing[axis.name]={pairs:samples.length,tightest:samples[0]??null,
+    medianGapPx:samples.length ? samples[Math.floor((samples.length-1)/2)].gapPx:null,
+    widest:samples[samples.length-1]??null,
+    alignedLeadingEdges:samples.filter(entry=>entry.leadingOffsetPx<=1).length};
+  }
+  result.siblingSpacing.complete=coverage.complete;
+  const childCounts=new Map();
+  for (const [,parent] of parents) childCounts.set(parent,(childCounts.get(parent)??0)+1);
+  for (const id of groups) {
+   if (result.groupInsets.length===32) break;
+   const frame=frameById.get(id), peers=children.get(id)??[], total=childCounts.get(id)??0;
+   if (!total) continue;
+   const insets=frame && peers.length===total ? {
+    left:round(Math.min(...peers.map(child=>child.left))-frame.left),
+    top:round(Math.min(...peers.map(child=>child.top))-frame.top),
+    right:round(frame.right-Math.max(...peers.map(child=>child.right))),
+    bottom:round(frame.bottom-Math.max(...peers.map(child=>child.bottom))),
+   } : null;
+   result.groupInsets.push({id,children:total,assessed:peers.length,insetsPx:insets});
+  }
+  result.groupInsetsOmitted=groups.filter(id=>childCounts.has(id)).length-result.groupInsets.length;
+  return result;
+ };
  const groupFrames = () => {
   const expected=new Set(groups), ancestry=new Map(parents), frames=[];
   let assessed=0;
@@ -444,6 +512,7 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
   }
   return words;
  };
+ const typography=new Map(), groupSet=new Set(groups);
  let labels = 0, clipped = 0, small = 0, unassessedClips = 0, contrastAssessed = 0,
   lowContrast = 0, distantCaptions = 0, unassessedCaptionGaps = 0, issueCount = 0, smallest = Infinity,
   splitWords = 0, wordSplitAssessed = 0, captionRouteConflicts = 0;
@@ -461,6 +530,13 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
   const matrix = text.getScreenCTM();
   const style = getComputedStyle(text);
   const sizePx = parseFloat(style.fontSize) * Math.hypot(matrix.c, matrix.d);
+  const typeRole=role==='label'&&groupSet.has(id)?'group-label':role;
+  const faces=typography.get(typeRole)??{minimum:Infinity,maximum:0,total:0,bold:0};
+  faces.minimum=Math.min(faces.minimum,sizePx);
+  faces.maximum=Math.max(faces.maximum,sizePx);
+  faces.total++;
+  if (Number(style.fontWeight)>=600) faces.bold++;
+  typography.set(typeRole,faces);
   const textBox = text.getBBox();
   const textBounds = bounds(textBox, matrix);
   const issues = [];
@@ -545,6 +621,16 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
   connectorInk: connectorInk(),
   captionPlates,
   groupFrames: groupFrames(),
+  composition: {
+   canvasMarginsPx: artwork.length ? {
+    left:round(extrema.left), top:round(extrema.top),
+    right:round(innerWidth-extrema.right), bottom:round(innerHeight-extrema.bottom),
+   } : null,
+   typography: Object.fromEntries([...typography].map(([role,face])=>[role,{
+    minimumPx:round(face.minimum),maximumPx:round(face.maximum),total:face.total,bold:face.bold,
+   }])),
+   ...compositionSpacing(),
+  },
   viewBox: {x: view.x, y: view.y, width: view.width, height: view.height},
   occupiedFrameRatio: artwork.length ? round(Math.max(0, Math.min(1,
    (extrema.right - extrema.left) * (extrema.bottom - extrema.top) / (innerWidth * innerHeight)))) : 0,

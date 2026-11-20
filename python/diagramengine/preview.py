@@ -351,6 +351,7 @@ def _compare_previews(candidates, destination, width, height, minimum_label_size
                     "renderedRoutes": _rendered_route_summary(report["renderedRoutes"]),
                     "connectorInk": report["connectorInk"],
                     "groupFrames": report["groupFrames"],
+                    "composition": report["composition"],
                     "artifacts": {
                         key: {**artifact, "path": f"{folder}/{artifact['path']}"}
                         for key, artifact in report["artifacts"].items()
