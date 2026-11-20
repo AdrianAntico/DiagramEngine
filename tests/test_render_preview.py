@@ -548,3 +548,28 @@ def test_rendered_route_totals_are_complete_when_crossing_details_are_sampled(tm
     assert report["crossingSearchComplete"] and report["assessed"] == 40
     assert report["crossingPairCount"] == report["crossingPointCount"] == 400
     assert len(report["crossingPairs"]) == 128 and report["crossingPairsOmitted"] == 272
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_layout_exploration_keeps_locked_layer_shape_and_ancestor(tmp_path):
+    metadata = {"diagramStudioLayers": [
+        {"id": "base", "name": "Base", "visible": True, "locked": False},
+        {"id": "hold", "name": "Reviewed", "visible": True, "locked": True},
+    ]}
+    original = de.Diagram([
+        de.Node("outer", "Reviewed section", NodeParams=de.NodeParams(shape="group", x=1200, y=30,
+                                                                         width=260, height=170)),
+        de.Node(1, "Fixed item", NodeParams=de.NodeParams(parent="outer", x=30, y=60),
+                metadata={"diagramStudioLayer": "hold"}),
+        de.Node("1", "Unrelated", NodeParams=de.NodeParams(x=0, y=0)),
+    ], id="layer-respect", metadata=metadata)
+    output = tmp_path / "protected"
+    result = de.ExploreLayouts(original, output, width=600, height=350, reflow=True,
+                               channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    assert [entry["name"] for entry in result["candidates"]] == ["Current"]
+    assert result["layoutSearch"]["suggested"] is None
+    assert any("unlock the affected layers" in attempt.get("reason", "")
+               for attempt in result["layoutSearch"]["attempts"])
+    native = output / result["candidates"][0]["artifacts"]["native"]["path"]
+    assert de.CompareRevisions(de.Open(native), original) == []

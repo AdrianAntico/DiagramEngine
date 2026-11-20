@@ -8,7 +8,7 @@ from io import BytesIO
 import json
 from pathlib import Path
 
-from . import Arrange, ArrangeForFrame, CompareRevisions, LayoutParams, Open, Render, ReviewRoutes, _fail, _key
+from . import Arrange, ArrangeForFrame, LayoutParams, Open, Render, ReviewRoutes, _fail, _kernel, _key
 
 
 _PREVIEW_URL = "https://diagramengine.invalid/preview"
@@ -360,7 +360,9 @@ def _compare_previews(candidates, destination, width, height, minimum_label_size
 
 
 def _layout_changes_allowed(original, proposed, reflow, node, timeout):
-    for change in CompareRevisions(original, proposed, node=node, timeout=timeout):
+    changes = _kernel({"operation": "compareRevisions", "before": original, "after": proposed,
+                       "protectLayers": True}, node, timeout)
+    for change in changes:
         kind, path = change["kind"], change.get("path")
         before, after = change["before"], change["after"]
         if kind == "document" and path in (

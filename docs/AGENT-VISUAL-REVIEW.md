@@ -66,7 +66,7 @@ To compare a reconstruction with its original image, pass `reference="source.png
 
 ## Explore layouts and keep editable candidates
 
-Use `ExploreLayouts(document, output)` in Python, `diagram_explore_layouts` in MCP, or the CLI to generate proposals, render them at the same frame, and write a native diagram with each preview. The proposal loop is headless. The current diagram always appears in the comparison. Protected layout uses the existing frame solver. Explicit `reflow=True` also tries reflow in the current and alternate reading directions. It can fall back to compound arrangement if frame reflow refuses and there are no pinned waypoints or caption offsets. Refused and identical proposals are recorded, so the current diagram may be the only rendered candidate.
+Use `ExploreLayouts(document, output)` in Python, `diagram_explore_layouts` in MCP, or the CLI to generate proposals, render them at the same frame, and write a native diagram with each preview. The proposal loop is headless. The current diagram always appears in the comparison. Protected layout uses the existing frame solver. Explicit `reflow=True` also tries reflow in the current and alternate reading directions. It can fall back to compound arrangement if frame reflow refuses and there are no pinned waypoints or caption offsets. Proposals respect the same locked and hidden layer protections as Studio, including ancestor movement. Refused and identical proposals are recorded, so the current diagram may be the only rendered candidate.
 
 ```powershell
 python -m diagramengine --workspace . explore-layouts architecture.diagram.json options --reflow --channel chrome
