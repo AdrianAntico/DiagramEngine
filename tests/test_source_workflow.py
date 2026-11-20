@@ -13,6 +13,7 @@ from zipfile import ZipFile
 import pytest
 
 import diagramengine as de
+from diagramengine.source_workflow import _provenance, _read_source
 
 
 def _manifest(path, version):
@@ -36,6 +37,15 @@ def test_publish_preflights_existing_directory_and_explicit_scope(tmp_path):
     with pytest.raises(ValueError, match="reviewed source diagram requires"):
         de.PublishSource(source, tmp_path / "invalid", reviewed=source, node="unavailable")
     assert sorted(item.name for item in tmp_path.iterdir()) == ["approved", "compose.json"]
+
+
+def test_go_receipt_uses_the_digest_from_the_parsed_input(tmp_path):
+    source = tmp_path / "go.mod"
+    source.write_bytes(b"module example.org/fixture\n\ngo 1.23\n\nrequire example.org/dependency v1.2.3\n")
+    kind, native = _read_source(source, "auto", None)
+    assert _provenance(native, kind) == {
+        "kind": "go-source", "sha256": sha256(source.read_bytes()).hexdigest(), "sourceFiles": 1,
+    }
 
 
 def _cli(tmp_path, *args, timeout=60):

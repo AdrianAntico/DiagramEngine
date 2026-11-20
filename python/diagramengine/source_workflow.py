@@ -49,13 +49,30 @@ def _read_source(path, kind, selection):
     if kind == "native":
         if selection is not None:
             _fail("Select the scope before saving a native source diagram")
-        return Open(path)
+        return kind, Open(path)
     importer, selector = _ADAPTERS[kind]
     if kind == "openapi" and selection is None:
         _fail("Choose OpenAPI operation IDs with selection")
     if selector is None and selection is not None:
         _fail("Select the Python project view through ImportPythonProject before publication")
-    return importer(path, **({selector: selection} if selection is not None else {}))
+    return kind, importer(path, **({selector: selection} if selection is not None else {}))
+
+
+def _provenance(ingested, kind):
+    metadata = ingested["metadata"]
+    declared = metadata.get("source")
+    if isinstance(declared, dict):
+        return {"kind": declared.get("kind") or declared.get("format") or kind,
+                "sha256": declared.get("sha256")}
+    go = metadata.get("go_source")
+    if isinstance(go, dict) and isinstance(go.get("source_sha256"), dict):
+        digests = go["source_sha256"]
+        return {"kind": "go-source", "sha256": digests.get(go.get("input")),
+                "sourceFiles": len(digests)}
+    npm = metadata.get("npm_lock_source")
+    if isinstance(npm, dict):
+        return {"kind": "npm-lock", "sha256": npm.get("sha256")}
+    return {"kind": kind, "sha256": None}
 
 
 def _deliver(stage, destination):
@@ -110,7 +127,7 @@ def PublishSource(
     destination = Path(output)
     if destination.exists() or destination.is_symlink() or not destination.parent.is_dir():
         _fail("Choose a new delivery directory under an existing parent")
-    native = _read_source(Path(source), source_kind, selection)
+    kind, native = _read_source(Path(source), source_kind, selection)
     if native["format"] != "DiagramEngine":
         _fail("Supply a single native source diagram, rather than an existing book")
     with TemporaryDirectory(prefix=".diagramengine-source-", dir=destination.parent) as temporary:
@@ -139,13 +156,10 @@ def PublishSource(
         if evidence:
             artifacts["rendered"] = "rendered"
         compact = _delivery_response(selected, artifacts["publication"], artifacts["review"])
-        declared = original.get("metadata", {}).get("source")
         receipt = {
             "format": "DiagramEngineSourcePublication", "version": 1, "artifacts": artifacts,
             "pages": compact["pages"], "review": compact["review"],
-            "source": {"id": original["id"], "title": original["title"],
-                       "kind": declared.get("kind") if isinstance(declared, dict) else None,
-                       "sha256": declared.get("sha256") if isinstance(declared, dict) else None},
+            "source": {"id": original["id"], "title": original["title"], **_provenance(native, kind)},
         }
         refresh = selected["review"].get("refresh")
         if refresh is not None:
