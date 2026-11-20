@@ -100,7 +100,7 @@
  paste0(out,collapse="")
 }
 .de_custom_geometry <- function(vertices,ports,outline,geometry_guides=character(),
-                                 text_rect=c("l","t","r","b"),normalized=TRUE){
+                                 text_rect=c("l","t","r","b"),normalized=TRUE,detail=""){
  angles <- c(top=16200000,left=10800000,bottom=5400000,right=0)
  positions <- lapply(names(angles),function(side).de_polygon_site(vertices,side))
  if(length(ports)){
@@ -117,8 +117,9 @@
  shape_guides <- sprintf('<a:gd name="%s" fmla="%s"/>',names(geometry_guides),geometry_guides)
  text <- sprintf('<a:rect l="%s" t="%s" r="%s" b="%s"/>',text_rect[1],text_rect[2],text_rect[3],text_rect[4])
  path_size <- if(normalized)' w="100000" h="100000"' else ''
+ detail_path <- if(nzchar(detail))paste0('<a:path',path_size,' fill="none">',detail,'</a:path>') else ''
  paste0('<a:custGeom><a:avLst/><a:gdLst>',paste0(c(shape_guides,guides),collapse=''),'</a:gdLst><a:ahLst/><a:cxnLst>',paste0(sites,collapse=''),
-  '</a:cxnLst>',text,'<a:pathLst><a:path',path_size,'>',outline,'</a:path></a:pathLst></a:custGeom>')
+  '</a:cxnLst>',text,'<a:pathLst><a:path',path_size,'>',outline,'</a:path>',detail_path,'</a:pathLst></a:custGeom>')
 }
 .de_polygon_geometry <- function(vertices,sector=NULL,path=NULL,ports=list()){
  if(!is.null(path))return(.de_custom_geometry(list(),ports,.de_editable_path(path)))
@@ -141,6 +142,12 @@
                    arc(0),line("cornerRadius","b"),arc(5400000),'<a:close/>')
  .de_custom_geometry(list(),ports,outline,geometry_guides=guides,
                       text_rect=c("textInset","textInset","textRight","textBottom"),normalized=FALSE)
+}
+.de_database_geometry <- function(ports){
+ # Keep the native browser silhouette and its fractional bounds anchors.
+ outline <- .de_editable_path('M 0 .18 C 0 -.06 1 -.06 1 .18 L 1 .82 C 1 1.06 0 1.06 0 .82 Z')
+ rim <- .de_editable_path('M 0 .18 C 0 .42 1 .42 1 .18')
+ .de_custom_geometry(list(),ports,outline,detail=rim)
 }
 .de_bpmn_label_frame <- function(node) {
  kind <- node$NodeContentParams$kind
@@ -227,7 +234,7 @@
  t <- d$ThemeParams;ink <- t$mode=='ink';preset <- .de_schema()$visualThemes[[t$mode]];theme <- list(accent=first(t$accent,first(preset$accent,if(ink)'#67d9dc' else '#087f8c')),background=first(t$background,first(preset$background,if(ink)'#10212c' else '#f4f7fb')),foreground=first(t$foreground,first(preset$foreground,if(ink)'#e8f1f7' else '#203448')),node=first(t$node_background,first(preset$node,if(ink)'#193441' else '#ffffff')),font=t$font_family)
  nodes <- new.env(hash=TRUE,parent=emptyenv());world <- new.env(hash=TRUE,parent=emptyenv());ids <- new.env(hash=TRUE,parent=emptyenv());media <- list();mapping <- list();counter <- length(d$nodes)+2L
  stencils <- .de_pptx_stencils()
- custom_shapes <- c("rectangle","roundrect","polygon",names(stencils))
+ custom_shapes <- c("rectangle","roundrect","polygon","database",names(stencils))
  custom_ports <- new.env(hash=TRUE,parent=emptyenv())
  for(i in seq_along(d$nodes)){
   n <- d$nodes[[i]];k <- .de_key(n$id);nodes[[k]] <- n;ids[[k]] <- i+1L
@@ -257,6 +264,7 @@
   if(length(ports)&&g$shape %in% names(stencils))geometry <- .de_polygon_geometry(stencils[[g$shape]],ports=ports)
   else if(length(ports)&&g$shape=='rectangle')geometry <- .de_polygon_geometry(list(c(0,0),c(1,0),c(1,1),c(0,1)),ports=ports)
   else if(length(ports)&&g$shape=='roundrect')geometry <- .de_roundrect_geometry(adjustment,ports)
+  else if(length(ports)&&g$shape=='database')geometry <- .de_database_geometry(ports)
   border <- if(s$border_width==0)'<a:ln><a:noFill/></a:ln>' else paste0('<a:ln w="',emu(s$border_width),'">',stroke(first(s$border_color,theme$accent),s$stroke_end,s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$border_style]],'"/></a:ln>')
   props <- paste0(xfrm(x,y,g$width,g$height),geometry,node_fill(s,theme$node),border)
   props <- paste0(props,effects(s,s$shadow))

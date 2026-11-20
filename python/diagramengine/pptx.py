@@ -204,7 +204,7 @@ def _editable_path(data):
 
 
 def _custom_geometry(vertices, ports, outline, *, geometry_guides=(),
-                     text_rect=("l", "t", "r", "b"), normalized=True):
+                     text_rect=("l", "t", "r", "b"), normalized=True, detail=""):
     sites = []
     guides = [f'<a:gd name="{name}" fmla="{formula}"/>' for name,formula in geometry_guides]
     angles = {'top':16200000,'left':10800000,'bottom':5400000,'right':0}
@@ -221,9 +221,10 @@ def _custom_geometry(vertices, ports, outline, *, geometry_guides=(),
         sites.append(f'<a:cxn ang="{angle}"><a:pos x="cx{i}" y="cy{i}"/></a:cxn>')
     left, top, right, bottom = text_rect
     path_size = ' w="100000" h="100000"' if normalized else ''
+    detail_path = f'<a:path{path_size} fill="none">{detail}</a:path>' if detail else ''
     return ('<a:custGeom><a:avLst/><a:gdLst>'+''.join(guides)+'</a:gdLst><a:ahLst/><a:cxnLst>'+''.join(sites)+
             f'</a:cxnLst><a:rect l="{left}" t="{top}" r="{right}" b="{bottom}"/>'
-            f'<a:pathLst><a:path{path_size}>'+outline+'</a:path></a:pathLst></a:custGeom>')
+            f'<a:pathLst><a:path{path_size}>'+outline+'</a:path>'+detail_path+'</a:pathLst></a:custGeom>')
 
 
 def _polygon_geometry(vertices, sector=None, path=None, ports=()):
@@ -256,6 +257,14 @@ def _roundrect_geometry(adjustment, ports):
             outline += f'<a:lnTo><a:pt x="{x}" y="{y}"/></a:lnTo>'
     return _custom_geometry((), ports, outline+'<a:close/>', geometry_guides=guides,
                             text_rect=("textInset", "textInset", "textRight", "textBottom"), normalized=False)
+
+
+def _database_geometry(ports):
+    # The browser cylinder uses a cap depth proportional to its height and
+    # puts connection sites on its bounds, including fractional offsets.
+    outline = _editable_path("M 0 .18 C 0 -.06 1 -.06 1 .18 L 1 .82 C 1 1.06 0 1.06 0 .82 Z")
+    rim = _editable_path("M 0 .18 C 0 .42 1 .42 1 .18")
+    return _custom_geometry((), ports, outline, detail=rim)
 
 
 def _sections(n):
@@ -334,7 +343,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
     theme={'accent':t['accent'] or preset.get('accent') or ('#67d9dc' if ink else '#087f8c'),'background':t['background'] or preset.get('background') or ('#10212c' if ink else '#f4f7fb'),'foreground':t['foreground'] or preset.get('foreground') or ('#e8f1f7' if ink else '#203448'),'node':t.get('node_background') or preset.get('node') or ('#193441' if ink else '#ffffff'),'font':t['font_family']}
     nodes={_key(n['id']):n for n in d['nodes']};world={}
     stencils = _stencil_vertices()
-    custom_shapes = {"rectangle", "roundrect", "polygon", *stencils}
+    custom_shapes = {"rectangle", "roundrect", "polygon", "database", *stencils}
     # Keep the four cardinals and append fractional sites in declared port order.
     custom_ports = {key:[p for p in n['ports'] if p['offset']!=.5] for key,n in nodes.items()
                     if n['NodeParams']['shape'] in custom_shapes and n['ports']}
@@ -363,6 +372,8 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
             geometry = _polygon_geometry([(0,0),(1,0),(1,1),(0,1)], ports=ports)
         elif ports and g['shape']=='roundrect':
             geometry = _roundrect_geometry(adjustment, ports)
+        elif ports and g['shape']=='database':
+            geometry = _database_geometry(ports)
         border='<a:ln><a:noFill/></a:ln>' if s['border_width']==0 else '<a:ln w="'+_emu(s['border_width'])+'">'+_stroke(s['border_color'] or theme['accent'],s['stroke_end'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['border_style']]+'"/></a:ln>'
         props=_xfrm(x,y,g['width'],g['height'])+geometry+_node_fill(s,theme['node'])+border
         props+=_effects(s,s['shadow'])

@@ -101,3 +101,50 @@ class EditableStencilPorts(unittest.TestCase):
         self.assertEqual(nodes["DE node s:ordinary-preset"].find(".//{*}prstGeom").get("prst"),
                          "flowChartInputOutput")
         self.assertEqual(edges["DE edge s:standard"].find(".//{*}stCxn").get("idx"), "5")
+
+    def test_database_sites_keep_separate_cylinder_connections(self):
+        cylinder = Node("data", "Game data\nJSON files", NodeParams=NodeParams(
+            shape="database", width=208, height=170, x=0, y=0),
+            ports=[Port("statistics", side="bottom", offset=.29),
+                   Port("merge", side="bottom", offset=.73),
+                   Port("sync", side="left", offset=.25)])
+        nodes = [cylinder, Node("midpoint", "Midpoint", NodeParams=NodeParams(shape="database", x=340, y=300))]
+        edges = []
+        for i, port in enumerate(("statistics", "merge")):
+            name = "output-" + port
+            nodes.append(Node(name, port, NodeParams=NodeParams(x=270 * i, y=210)))
+            edges.append(Edge(name, "data", name, EdgeParams=EdgeParams(source_port=port)))
+        edges.append(Edge("reverse", "midpoint", "data", EdgeParams=EdgeParams(target_port="sync")))
+        doc = Diagram(nodes, edges, id="editable-database-ports", metadata={"signed_zero": -0.0})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "database-ports.pptx"
+            Export(doc, path)
+            with ZipFile(path) as package:
+                slide = ET.fromstring(package.read("ppt/slides/slide1.xml"))
+                archived = json.loads(ET.fromstring(package.read("customXml/item1.xml")).text)
+        shapes, connections = _named(slide, "sp"), _named(slide, "cxnSp")
+        node = shapes["DE node s:data"]
+        geometry = node.find("./{*}spPr/{*}custGeom")
+        self.assertIsNotNone(geometry)
+        self.assertEqual([span.text for span in node.findall(".//{*}t")], ["Game data", "JSON files"])
+        body, rim = geometry.findall("./{*}pathLst/{*}path")
+        self.assertEqual(len(body.findall("./{*}cubicBezTo")), 2)
+        self.assertEqual(rim.get("fill"), "none")
+        self.assertEqual(len(rim.findall("./{*}cubicBezTo")), 1)
+        guides = {item.get("name"): item.get("fmla") for item in geometry.findall(".//{*}gd")}
+        sites = geometry.findall("./{*}cxnLst/{*}cxn")
+        node_id = node.find(".//{*}cNvPr").get("id")
+        for i, (edge_id, role, x, y) in enumerate((
+            ("output-statistics", "stCxn", 29000, 100000),
+            ("output-merge", "stCxn", 73000, 100000),
+            ("reverse", "endCxn", 0, 25000),
+        ), 4):
+            connection = connections["DE edge s:" + edge_id].find(".//{*}" + role)
+            self.assertEqual(connection.attrib, {"id": node_id, "idx": str(i)})
+            site = sites[i].find("{*}pos")
+            self.assertEqual(guides[site.get("x")], f"*/ w {x} 100000")
+            self.assertEqual(guides[site.get("y")], f"*/ h {y} 100000")
+        self.assertEqual(shapes["DE node s:midpoint"].find(".//{*}prstGeom").get("prst"), "can")
+        self.assertFalse(slide.findall(".//{*}pic"))
+        self.assertEqual(archived["document"], doc)
+        self.assertEqual(archived["document"]["metadata"]["signed_zero"].hex(), "-0x0.0p+0")
