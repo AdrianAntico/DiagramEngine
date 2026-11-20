@@ -1,4 +1,15 @@
-import {arrange,clone,defaultSides,defaults,validate} from './model';
+import {arrange,clone,defaultSides,defaults,edgePorts,key,positions,validate} from './model';
+
+function routeBank(terminals,railAt,vertical=false){
+ const down=[],up=[];
+ for(const terminal of terminals)(terminal.leaf<terminal.hub?down:up).push(terminal);
+ // Reverse rails returning towards earlier rows so they approach the hub
+ // in port order, using a separate turn for each relationship.
+ [...down,...up.reverse()].forEach(({edge,leaf,hub,role},i)=>{
+  const rail=railAt(i),points=vertical?[[leaf,rail],[hub,rail]]:[[rail,leaf],[rail,hub]];
+  edge.EdgeParams.waypoints=role==='source'?points.reverse():points;
+ });
+}
 
 // Fold a flat tree around its branching hub while keeping each connected
 // arm intact. The proposal uses ordinary shapes, ports and waypoints.
@@ -99,20 +110,76 @@ export function foldHubTree(document,frame){
    top+=part.height+gap;
   }
   terminals.sort((a,b)=>a.y-b.y);
-  const down=[],up=[];
-  terminals.forEach((terminal,i)=>{
+  const spokes=terminals.map((terminal,i)=>{
    const offset=.1+.8*(i+.5)/terminals.length;
    attach(terminal.bridge,terminal.role,outside,offset);
-   terminal.at=h.y+h.height*offset;
-   (terminal.y<terminal.at?down:up).push(terminal);
+   return {edge:terminal.bridge,role:terminal.role,leaf:terminal.y,hub:h.y+h.height*offset};
   });
-  // Approach from each bank in terminal order. Reverse rails returning
-  // upwards so each one can reach the terminal on its own track.
-  [...down,...up.reverse()].forEach(({bridge,y,at,role},i)=>{
-   const rail=west?h.x-14-i*railGap:h.x+h.width+14+i*railGap;
-   const points=[[rail,y],[rail,at]];
-   bridge.EdgeParams.waypoints=role==='source'?points.reverse():points;
-  });
+  routeBank(spokes,i=>west?h.x-14-i*railGap:h.x+h.width+14+i*railGap);
  }
  return validate(draft);
+}
+
+// Relationship pages can contain a single hub with explicit attachment
+// names inherited from the source. Place its arms against those terminals
+// without manufacturing ports or changing any supplied relationship.
+export function arrangeBoundStar(document){
+ const {nodes,edges}=document;
+ if(edges.length<3||edges.some(edge=>edge.label||edge.source===edge.target))return null;
+ const hub=[edges[0].source,edges[0].target].find(id=>edges.every(e=>e.source===id||e.target===id));
+ if(hub===undefined)return null;
+ const peers=edges.map(edge=>edge.source===hub?edge.target:edge.source);
+ if(new Set(peers).size!==edges.length||nodes.length>peers.length+2)return null;
+ const page=clone(document),index=new Map(page.nodes.map(node=>[node.id,node])),center=index.get(hub);
+ const counterpart={left:'right',right:'left',top:'bottom',bottom:'top'};
+ for(const direction of ['LR','RL','TB','BT']){
+  const vertical=direction==='TB'||direction==='BT',along=vertical?'y':'x',cross=vertical?'x':'y';
+  const length=vertical?'height':'width',breadth=vertical?'width':'height';
+  const groupSides=vertical?['top','bottom']:['left','right'],implicit=defaultSides(direction);
+  const banks=[[],[]];
+  const attachment=(node,edge,role)=>{
+   const name=edge.EdgeParams[role+'_port'];
+   return name===null?{side:implicit[role==='source'?0:1],offset:.5}:node.ports.find(port=>port.id===name);
+  };
+  let eligible=true;
+  for(const edge of page.edges){
+   const role=edge.source===hub?'source':'target',node=index.get(edge.source===hub?edge.target:edge.source);
+   const central=attachment(center,edge,role),outer=attachment(node,edge,role==='source'?'target':'source');
+   const bank=groupSides.indexOf(central.side);
+   if(bank<0||outer.side!==counterpart[central.side]){eligible=false;break;}
+   banks[bank].push({edge,node,role,offset:central.offset});
+  }
+  if(!eligible)continue;
+  const hubBox=center.NodeParams,railGap=Math.max(4,Math.ceil(Math.max(...edges.map(edge=>edge.EdgeStyleParams.width)))+2);
+  const rowGap=12,corridor=28+Math.max(...banks.map(bank=>bank.length))*railGap;
+  const extents=banks.map(bank=>bank.reduce((sum,point)=>sum+point.node.NodeParams[breadth]+rowGap,0));
+  const extent=Math.max(hubBox[breadth],...extents);
+  hubBox[along]=0;hubBox[cross]=(extent-hubBox[breadth])/2;
+  for(const [i,bank] of banks.entries()){
+   let cursor=(extent-extents[i])/2;
+   bank.sort((a,b)=>a.offset-b.offset);
+   for(const {node} of bank){
+    const g=node.NodeParams;
+    g[along]=i===0?-corridor-g[length]:corridor+hubBox[length];
+    g[cross]=cursor;cursor+=g[breadth]+rowGap;
+   }
+  }
+  const alone=page.nodes.find(node=>node.id!==hub&&!peers.includes(node.id));
+  if(alone){
+   alone.NodeParams[along]=(hubBox[length]-alone.NodeParams[length])/2;
+   alone.NodeParams[cross]=extent+rowGap;
+  }
+  page.LayoutParams={...page.LayoutParams,direction};
+  const world=positions(page);
+  for(const [i,bank] of banks.entries()){
+   const terminals=bank.map(({edge,role})=>{
+    const from=index.get(edge.source),to=index.get(edge.target);
+    const [start,end]=edgePorts(edge,from,world.get(key(from.id)),to,world.get(key(to.id)),page.LayoutParams);
+    return {edge,role,leaf:(role==='source'?end:start)[cross],hub:(role==='source'?start:end)[cross]};
+   });
+   routeBank(terminals,j=>i===0?-14-j*railGap:hubBox[length]+14+j*railGap,vertical);
+  }
+  return validate(page);
+ }
+ return null;
 }

@@ -158,15 +158,17 @@ export function routeOverlaps(document,routes,{fans=false}={}){
 
 // Crossings are review findings, not invented junctions or semantic errors.
 // Shared endpoint relationships and collinear channels are handled separately.
-export function routeCrossings(document,routes,{routeLimit=2000,segmentLimit=10000,workLimit=100000,pairLimit=200}={}){
+export function routeCrossings(document,routes,{routeLimit=2000,segmentLimit=10000,workLimit=100000,pairLimit=200,fans=false}={}){
  const edges=new Map(document.edges.map(edge=>[key(edge.id),edge]));
  const horizontal=[],vertical=[],pairs=new Map();
+ const terminals=fans?new Map():null;
  let unassessed=0,assessed=0,segments=0,checks=0,complete=true;
  for(const route of routes){
   if(assessed+unassessed>=routeLimit){complete=false;break;}
   const points=orthogonalPoints(route),edge=edges.get(key(route.id));
   if(!points||!edge){unassessed++;continue;}
   if(segments+points.length-1>segmentLimit){complete=false;break;}
+  if(terminals)terminals.set(edge,[[edge.source,points[0]],[edge.target,points.at(-1)]]);
   for(let i=1;i<points.length;i++){
    const a=points[i-1],b=points[i];
    if(a.x===b.x&&a.y!==b.y)vertical.push({edge,x:a.x,low:Math.min(a.y,b.y),high:Math.max(a.y,b.y)});
@@ -181,7 +183,9 @@ export function routeCrossings(document,routes,{routeLimit=2000,segmentLimit=100
   if(h.low>v.x)break;
   if(++checks>workLimit){complete=false;return finish();}
   if(h.high<v.x||h.y<v.low||h.y>v.high)continue;
-  if(shareEndpoint(v.edge,h.edge))continue;
+  if(v.edge===h.edge)continue;
+  if(shareEndpoint(v.edge,h.edge)&&(!terminals||terminals.get(v.edge).some(([id,point])=>
+   point.x===v.x&&point.y===h.y&&terminals.get(h.edge).some(([peer,other])=>peer===id&&other.x===v.x&&other.y===h.y))))continue;
   const ids=[v.edge.id,h.edge.id].sort((a,b)=>key(a).localeCompare(key(b))),token=JSON.stringify(ids);
   if(!pairs.has(token)){
    if(pairs.size>=pairLimit){complete=false;return finish();}

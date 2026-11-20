@@ -63,6 +63,54 @@ def test_hierarchy_typed_relationships_and_editable_export(tmp_path):
     assert namespace['diagram'] == book
 
 
+def test_relationship_sheet_routes_around_authored_hub_ports_and_reuses_review():
+    nodes = [
+        de.Node(name, name, de.NodeParams(shape="group", x=x, y=0, width=900, height=1100))
+        for name, x in (("prepare", 0), ("outputs", 986))
+    ]
+    ports = [de.Port("send", side="right", offset=.4, direction="output")]
+    ports += [de.Port(f"in-{i}", side="left", offset=.1 + i * .1, direction="input") for i in range(8)]
+    nodes.append(de.Node("hub", "Ar", de.NodeParams(shape="ellipse", parent="outputs", x=50, y=80,
+                                                   width=100, height=115), ports=ports))
+    nodes.append(de.Node("deliver", "Deploy report", de.NodeParams(parent="prepare", x=580, y=50,
+                                                                  width=220, height=58)))
+    edges = [de.Edge("delivery", "hub", "deliver",
+                     EdgeParams=de.EdgeParams(source_port="send", routing="orthogonal"))]
+    for i in (4, 7, 0, 5, 2, 6, 1, 3):
+        identity = "1" if i == 1 else 1 if i == 0 else f"source-{i}"
+        nodes.append(de.Node(identity, f"Supplied validation {i}",
+                             de.NodeParams(parent="prepare", x=50 + i % 3 * 240, y=120 + i // 3 * 205,
+                                           width=185 + i % 4 * 16, height=55),
+                             ports=[de.Port("send", side="right", direction="output")]))
+        edges.append(de.Edge(f"edge-{i}", identity, "hub",
+                             EdgeParams=de.EdgeParams(source_port="send", target_port=f"in-{i}", routing="orthogonal"),
+                             metadata={"small": math.nextafter(1., 2.), "zero": -0.0}))
+    original = de.Diagram(nodes, edges, id="approval-fan", title="Reviewed sources")
+    book = de.ComposePublication(original, de.PublicationParams(1440, 900, 16, 160))
+    relation = next(page for page in book["pages"] if page["metadata"].get("publication", {}).get("kind") == "relationships")
+    metrics = relation["metadata"]["publicationMetrics"]
+    assert metrics["crossingsWithFans"] == metrics["sharedPairs"] == metrics["collisions"] == 0
+    assert metrics["fit"] >= book["pages"][0]["metadata"]["publicationIndex"]["frame"]["minimum_label"]
+    assert len(relation["edges"]) == len(original["edges"])
+    for expected, actual in zip(original["edges"], relation["edges"]):
+        assert {**actual, "EdgeParams": {**actual["EdgeParams"], "waypoints": []}} == expected
+        assert len(actual["EdgeParams"]["waypoints"]) == 2
+    assert relation["nodes"][0]["ports"] == next(node["ports"] for node in original["nodes"] if node["id"] == "hub")
+    assert math.copysign(1, relation["edges"][1]["metadata"]["zero"]) == -1
+    assert not de.CompareRevisions(original, book["pages"][-1])
+
+    # A previously reviewed page keeps its layout when the new count is added.
+    del metrics["crossingsWithFans"]
+    refreshed = de.RefreshPublication(book, original)
+    assert refreshed["status"] == "ready"
+    pages = refreshed["publication"]["pages"]
+    reused = pages[0]["metadata"]["publicationIndex"]["reusedPages"]
+    page = next(item for item in pages if item["id"] == relation["id"])
+    assert relation["id"] in reused
+    assert page["nodes"] == relation["nodes"] and page["edges"] == relation["edges"]
+    assert page["metadata"]["publicationMetrics"]["crossingsWithFans"] == 0
+
+
 def test_refresh_reuses_untouched_views_and_refuses_conflicts(tmp_path):
     d = source()
     book = de.ComposePublication(d)

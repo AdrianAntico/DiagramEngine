@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {arrange, bpmnExternalLabel, clone, contentSections, defaults, edgePath, edgePorts, equalNative, fail, fitLabels, key, labelMeasure, newEdge, newNode,
  parseData, positions, routeCaptionGap, routeContext, schema, separateCaptions, stringifyData, theme, validate} from './model';
 import {routeCrossings, routeOverlaps} from './route-review';
+import {arrangeBoundStar} from './hub-layout';
 import {captionReview} from './caption-review';
 import {applyOperations, compareRevisions, equal, makeOperations, reconcileRevisions} from './revisions';
 
@@ -187,7 +188,7 @@ function publicationEdge(original,frame) {
  return edge;
 }
 
-function measure(page, frame) {
+function measure(page, frame, relationships=false) {
  const byId=new Map(page.nodes.map(node=>[key(node.id),node]));
  const world=positions(page),context=routeContext(page),font=theme(page).font,routes=[],captionGaps=[];
  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity,smallest=Infinity,collisions=0;
@@ -220,6 +221,7 @@ function measure(page, frame) {
  const width=right-left+padding,height=bottom-top+padding;
  const scale=Math.min(frame.width/width,frame.height/height);
  const crossings=routeCrossings(page,routes,{workLimit:150000,pairLimit:400});
+ const fanCrossings=relationships?routeCrossings(page,routes,{workLimit:150000,pairLimit:400,fans:true}):null;
  const overlaps=routeOverlaps(page,routes),crowd=routeOverlaps(page,routes,{fans:true});
  const count=crossings.pairs.reduce((sum,pair)=>sum+pair.points.length,0);
  const fit=Number.isFinite(smallest)?scale*smallest:null;
@@ -233,8 +235,10 @@ function measure(page, frame) {
  const readability=score+.004*crowd.ink*scale/Math.max(1,page.edges.length)+
   .3*detached/Math.max(1,captionGaps.length)+.0015*captionGap;
  return {fit,coverage,collisions,crossings:count,sharedPairs:crowd.pairs.length,
+  ...(fanCrossings?{crossingsWithFans:fanCrossings.pairs.reduce((sum,pair)=>sum+pair.points.length,0)}:{}),
   sharedInk:crowd.ink*scale,detachedCaptions:detached,maxCaptionGap:captionGap,
-  incomplete:!crossings.complete||!crowd.complete||crossings.unassessed>0||crowd.unassessed>0,score,readability};
+  incomplete:!crossings.complete||!crowd.complete||crossings.unassessed>0||crowd.unassessed>0||
+   Boolean(fanCrossings&&(!fanCrossings.complete||fanCrossings.unassessed)),score,readability};
 }
 
 function connectedOrder(page) {
@@ -315,7 +319,7 @@ function liftTypography(draft,frame,current,propose) {
  return best;
 }
 
-function arrangePage(draft,frame) {
+function arrangePage(draft,frame,relationships=false) {
  const initial=fitPublicationLabels(draft);
  const n=draft.nodes.length;
  const mean=field=>initial.nodes.reduce((sum,node)=>sum+node.NodeParams[field],0)/n;
@@ -332,7 +336,7 @@ function arrangePage(draft,frame) {
   const page=arrange({...prepared,nodes,LayoutParams:{...prepared.LayoutParams,...option}});
   // A visual grid order does not change the book's canonical record order.
   page.nodes.sort((a,b)=>rank.get(key(a.id))-rank.get(key(b.id)));
-  return {page,metrics:measure(page,frame),option,order};
+  return {page,metrics:measure(page,frame,relationships),option,order};
  };
  const candidates=options.map(option=>propose(option));
  const prior=candidates.reduce((best,next)=>next.metrics.score<best.metrics.score?next:best);
@@ -354,12 +358,24 @@ function arrangePage(draft,frame) {
  if(best.page.edges.some(edge=>edge.label)) {
   const captions=separateCaptions(best.page,null,{attachToRoute:true});
   if(captions.moved) {
-   const metrics=measure(captions.document,frame);
+   const metrics=measure(captions.document,frame,relationships);
    if(permitted({metrics})&&metrics.detachedCaptions<=best.metrics.detachedCaptions)
     best={...best,page:captions.document,metrics:{...metrics,captionConflicts:captions.remaining}};
   }
  }
- return liftTypography(draft,frame,best,propose);
+ best=liftTypography(draft,frame,best,propose);
+ if(relationships&&best.metrics.crossingsWithFans>0){
+  const page=arrangeBoundStar(best.page);
+  if(page){
+   const metrics=measure(page,frame,true);
+   if(!metrics.incomplete&&metrics.crossingsWithFans<best.metrics.crossingsWithFans&&
+      metrics.collisions<=best.metrics.collisions&&metrics.crossings<=best.metrics.crossings&&
+      metrics.sharedPairs<=best.metrics.sharedPairs&&metrics.sharedInk<=best.metrics.sharedInk&&
+      (metrics.fit??Infinity)>=Math.min(frame.minimum_label,best.metrics.fit??Infinity))
+    return {...best,page,metrics};
+  }
+ }
+ return best;
 }
 
 function relationshipBatches(edges,nodes,frame) {
@@ -654,6 +670,7 @@ export function composePublication(document, frame, previous=null) {
  const reused=[],retainedLayouts=[],rebuiltLayouts=[];
  const pages=drafts.map(({draft,metadata})=>{
   const fingerprint=digest({frame,draft}),old=prior.get(key(draft.id));
+  const relationships=metadata.publication.kind==='relationships';
   const appearance=page=>digest({theme:page.ThemeParams,layout:page.LayoutParams,
    styles:page.nodes.map(node=>[node.NodeParams,node.NodeStyleParams]),
    paths:page.edges.map(edge=>[edge.EdgeParams,edge.EdgeStyleParams])});
@@ -662,17 +679,18 @@ export function composePublication(document, frame, previous=null) {
   if (unchanged) {
    result=old;
    const priorMetrics=old.metadata.publicationMetrics;
-   metrics=Number.isFinite(priorMetrics?.sharedInk)&&old.metadata.publicationAppearance===appearance(old)?priorMetrics:null;
-   metrics??=measure(old,frame);
+   metrics=Number.isFinite(priorMetrics?.sharedInk)&&(!relationships||Number.isFinite(priorMetrics.crossingsWithFans))&&
+    old.metadata.publicationAppearance===appearance(old)?priorMetrics:null;
+   metrics??=measure(old,frame,relationships);
    if(equalNative(old.metadata.publication,metadata.publication)) reused.push(draft.id);
   } else {
    result=old&&carryReviewedLayout(old,previousDraft(old,draft),draft,frame);
    if(result) {
     retainedLayouts.push(draft.id);
-    metrics=measure(result,frame);
+    metrics=measure(result,frame,relationships);
    } else {
     if(old) rebuiltLayouts.push(draft.id);
-    ({page:result,metrics}=arrangePage(draft,frame));
+    ({page:result,metrics}=arrangePage(draft,frame,relationships));
    }
   }
   return validate({...result,metadata:{...result.metadata,...metadata,publicationLayout:fingerprint,
