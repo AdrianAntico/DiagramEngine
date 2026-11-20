@@ -53,3 +53,7 @@ A bounded attachment pass for dense non-stage layouts reduced crossed connector 
 A real Prometheus client_golang version update added a declared dependency and rebuilt its view. Surviving typed objects kept independently reviewed colors when their source had not changed the same paint fields. The native layout uses the rebuilt graph and records separately which visual changes carried forward. [Source refresh](../MULTISCALE-PUBLICATION.md)
 
 On the published Graphviz Clusters raster, local backing measurements recovered four white ovals and the gray process panel. The editable draft grew from seven to twelve objects and retained the prior verified relationship. Remaining labels, compound shapes and ambiguous curves require review. [Raster scope](../IMAGE-RECONSTRUCTION.md)
+
+The dense arrangement pass now reuses fixed obstacle geometry within a single search. Three alternating warm calls per installed version measured median public reflow time of 2.409 to 1.836 seconds on UNIX and 2.929 to 1.712 seconds on gprof. Saved proposals were byte-identical across the timing runs and the four additional controls. These measurements cover explicit arrangement on one host.
+
+Rendered SVG labels now prefer slash-delimited path segments when that fits the previous line and space limits. In the Prometheus publication, `client_golang`, `client_model`, and `go-cmp` stay whole. Native labels, typed identities, positions, and connector routes remain exact. Office and the live canvas use their own text layout.
