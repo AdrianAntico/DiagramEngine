@@ -1231,14 +1231,17 @@ def _paper_illumination(image, np, Image):
 
     # Work on a downsampled bright field so thin strokes and letters do not set
     # their own background. The result changes exposure, never pixel position.
-    luminance = ImageOps.grayscale(image)
     size = tuple(max(1, dimension // 8) for dimension in image.size)
-    field = luminance.resize(size, Image.Resampling.BOX)
+    field = image.resize(size, Image.Resampling.BOX)
     field = field.filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.GaussianBlur(2))
-    background = np.asarray(field.resize(image.size, Image.Resampling.BILINEAR), dtype=np.int16)
-    contrast = background - np.asarray(luminance)
-    rgb = np.asarray(image, dtype=np.int16)
-    corrected = np.clip(255 - 4 * (background[:, :, None] - rgb), 0, 255).astype(np.uint8)
+    background = field.resize(image.size, Image.Resampling.BILINEAR)
+    contrast = np.asarray(ImageOps.grayscale(background), dtype=np.int16) - np.asarray(ImageOps.grayscale(image))
+    corrected = np.asarray(background, dtype=np.int16) - np.asarray(image)
+    # Correct each color channel against the local paper white point. A
+    # warm photograph should not become filled with artificial yellow ink.
+    np.multiply(corrected, -4, out=corrected)
+    corrected += 255
+    corrected = np.clip(corrected, 0, 255).astype(np.uint8)
     return Image.fromarray(corrected), contrast
 
 
@@ -1307,7 +1310,9 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
             }
     rgb = np.asarray(flattened)
     corners = rgb[[0, 0, -1, -1], [0, -1, 0, -1]]
-    luminance = 0.2126 * rgb[:, :, 0] + 0.7152 * rgb[:, :, 1] + 0.0722 * rgb[:, :, 2]
+    luminance = None
+    if contrast is None:
+        luminance = 0.2126 * rgb[:, :, 0] + 0.7152 * rgb[:, :, 1] + 0.0722 * rgb[:, :, 2]
     inverted = contrast is None and np.median(corners) < 195
     if inverted:
         if not _dark_field(luminance, np):
