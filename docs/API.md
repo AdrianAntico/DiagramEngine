@@ -387,6 +387,10 @@ Export(document, path, format=None, mode='author', node='node', timeout=60)
 
 Host formats: JSON, HTML, editable PowerPoint (`pptx`), readable R/Python, Mermaid, Graphviz DOT and uncompressed draw.io XML. Browser-only SVG/PNG. **Print / PDF** opens a diagram-only preview from either HTML mode. Choose A4 or Letter and an orientation, then print or save as PDF through the browser. Arrange and interchange require Node.js 18+ on the host. R PowerPoint needs optional `zip`; see [PowerPoint fidelity](POWERPOINT.md).
 
+## Group and Ungroup
+
+Python and R expose `Group(document, ids, id, label="Group")` and `Ungroup(document, ids)`. Both use the same native operations as the Studio editor. Use `diagram_group` and `diagram_ungroup` over MCP. Select exact typed identities. Grouping keeps world positions and native connector geometry. Ungrouping refuses when a selected group has a direct connection. [Grouping and layer rules](GRAPH-AUTHORING.md#group-native-nodes)
+
 ## Align
 
 `Align(document, ids, mode, node="node", timeout=60)` aligns explicit nodes in R and Python using the same operation as **Align & layers** in the editor. Use a list to preserve mixed numeric and string identities. Available modes are left, right, top, bottom, center-x, center-y, distribute-x and distribute-y. Distribution requires at least three objects and room for equal gaps.

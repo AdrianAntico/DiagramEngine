@@ -19,7 +19,7 @@ import {composePublication,refreshPublication} from './publication';
 import {reviewRoutes,separateEditableCaptions} from './route-review';
 import {separateChannels} from './channel-refinement';
 import {assertLayerEdit} from './desktop-layers';
-import {align,copyFragment,fail,fitContainers,fitLabels,pasteFragment,stringifyData,validate,parseData} from './model';
+import {align,copyFragment,fail,fitContainers,fitLabels,group,pasteFragment,stringifyData,ungroup,validate,parseData} from './model';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 try{const request=parseData(readFileSync(0,'utf8'));let value;
  if(request.operation==='arrange'){
@@ -38,6 +38,14 @@ try{const request=parseData(readFileSync(0,'utf8'));let value;
   if(ids!==null&&(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'&&!Number.isSafeInteger(id))))
    fail('ids must be a sequence of typed group identities');
   value=fitContainers(document,ids);
+  assertLayerEdit(document,value);
+ }
+ else if(request.operation==='group'||request.operation==='ungroup'){
+  const document=validate(request.document),ids=request.ids;
+  if(!document.EditorParams.editable)fail('Editor is read-only');
+  if(!Array.isArray(ids)||!ids.length||ids.some(id=>typeof id!=='string'&&!Number.isSafeInteger(id)))
+   fail('Choose an explicit sequence of typed node identities');
+  value=request.operation==='group'?group(document,ids,request.id,request.label):ungroup(document,ids);
   assertLayerEdit(document,value);
  }
  else if(request.operation==='align')value=align(validate(request.document),request.ids,request.mode);

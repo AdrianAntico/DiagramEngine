@@ -34,7 +34,13 @@ For a flagged connection with authored waypoints, **Use automatic route** remove
 
 Studio's route review also lists named caption intersections. **Separate this caption** targets only its native offsets, preserving other captions and connection fields. Nearby obstacle boundaries are considered before coarse offsets, with a preference for available space inside the existing diagram. Locked/hidden layers refuse targeted repair and remain untouched by default separation. Review is bounded to 500 captions and 100,000 checks; incomplete results are marked. Mounted caption sizes are measured; unmounted sizes are estimated. This does not assess lines crossing text or guarantee publication readability. Use Fit to inspect the complete result. [Evidence and limitations](qualification/CORE-QUALITY.md).
 
-### Review and refine from R or Python
+### Group native nodes
+
+Use `Group(document, ids, id, label)` in R or Python to add a native container around the listed nodes. Supply the new group's identity. Siblings keep their common parent. `Ungroup(document, ids)` promotes surviving children to their nearest retained parent in one edit. Both operations keep world positions, named attachments and authored connector waypoints. Both validate protected layers and read-only state. Ungrouping a frame with direct connectors requires explicit reattachment or removal first, in code and in the editor.
+
+Use `diagram_group` and `diagram_ungroup` over MCP. Reopen the resulting native JSON in Studio or generate exact editable source with `Code`.
+
+## Review and refine from R or Python
 
 Use `ReviewRoutes(document)` before publication. `routes` contains canonical orthogonal path strings and obstacle collision counts. `coverage.complete` identifies whether all orthogonal paths fit the route prefix bound of 2,000. `coverage.unassessed` counts non-orthogonal edges and unprocessed routes. The intersection and collinear overlap reports also have separate work bounds and completeness fields. Intersections record typed edge identities and world-space points. An intersection does not declare a connection between wires. The review covers the entire authored document, including hidden layers.
 

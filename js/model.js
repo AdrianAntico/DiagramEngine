@@ -279,11 +279,16 @@ export function group(d,ids,id,label='Group'){
 }
 export function ungroup(d,ids){
  if(!Array.isArray(ids)||new Set(ids.map(key)).size!==ids.length||ids.some(id=>!d.nodes.some(n=>same(n.id,id))))fail('Choose distinct known node identities');
- const next=clone(d),world=positions(d),index=new Map(d.nodes.map(n=>[key(n.id),n])),groups=new Set(d.nodes.filter(n=>n.NodeParams.shape==='group'&&ids.some(id=>same(id,n.id))).map(n=>key(n.id)));
+ const selected=new Set(ids.map(key)),groups=new Set(d.nodes.filter(n=>n.NodeParams.shape==='group'&&selected.has(key(n.id))).map(n=>key(n.id)));
+ if(!groups.size)return d;
+ if(d.edges.some(edge=>groups.has(key(edge.source))||groups.has(key(edge.target))))
+  fail('Remove or reattach connections to the selected groups before ungrouping');
+ const next=clone(d),world=positions(d),index=new Map(d.nodes.map(n=>[key(n.id),n]));
  // Promote to the nearest surviving parent, including nested multi-ungroup.
  // Non-group selections retain the established no-op semantics.
  for(const n of next.nodes){let parent=n.NodeParams.parent;if(parent===null||!groups.has(key(parent)))continue;while(parent!==null&&groups.has(key(parent)))parent=index.get(key(parent)).NodeParams.parent;const origin=parent===null?{x:0,y:0}:world.get(key(parent)),at=world.get(key(n.id));Object.assign(n.NodeParams,{parent,x:at.x-origin.x,y:at.y-origin.y});}
- return remove(next,d.nodes.filter(n=>groups.has(key(n.id))).map(n=>n.id));
+ next.nodes=next.nodes.filter(n=>!groups.has(key(n.id)));
+ return validate(next);
 }
 export function duplicate(d,ids){const next=clone(d),selected=new Set(ids.map(key));let more=true;while(more){more=false;for(const n of d.nodes)if(n.NodeParams.parent!==null&&selected.has(key(n.NodeParams.parent))&&!selected.has(key(n.id))){selected.add(key(n.id));more=true;}}const map=new Map([...selected].map(k=>[k,'node-'+crypto.randomUUID()]));for(const n of d.nodes)if(map.has(key(n.id))){const copy=clone(n);copy.id=map.get(key(n.id));if(copy.NodeParams.parent!==null&&map.has(key(copy.NodeParams.parent)))copy.NodeParams.parent=map.get(key(copy.NodeParams.parent));else{copy.NodeParams.x+=24;copy.NodeParams.y+=24;}next.nodes.push(copy);}for(const e of d.edges)if(map.has(key(e.source))&&map.has(key(e.target))){const copy=clone(e);copy.id='edge-'+crypto.randomUUID();copy.source=map.get(key(e.source));copy.target=map.get(key(e.target));copy.EdgeParams.waypoints=copy.EdgeParams.waypoints.map(([x,y])=>[x+24,y+24]);next.edges.push(copy);}return validate(next);}
 const parentKey=n=>n.NodeParams.parent===null?null:key(n.NodeParams.parent);

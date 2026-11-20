@@ -543,7 +543,7 @@ Export <- function(document,path,format=NULL,mode="author",node="node",timeout=6
  else .de_fail("Export format is json, html, pptx, svg, python or r; PNG is a browser operation")
  writeLines(enc2utf8(raw),path,useBytes=TRUE);invisible(path)
 }
-Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"PptxFrameParams","SlideExportParams","SlideTargetParams","Node","Edge","Diagram","DiagramDocument","ComponentParams","SelectionBinding","CompositionParams","Composition","UpdateComponent","PreparePublication","ChartSeries","ChartSlideParams","TableSlideParams","TextSlideParams","ExportCompositionSlides","TypographyParams","DesignSpacingParams","DesignParams","Restyle","PublicationParams","ComposePublication","RefreshPublication","ExportPublicationReview","Update","Rename","RenamePort","Inspect","CompareRevisions","ReconcileRevisions","Save","Open","Code","Render","Assets","Export","Align","Arrange","ArrangeForFrame","FitLabels","FitContainers","ReviewRoutes","SeparateCaptions","SeparateChannels","InsertStep","ResizeNode","ReplaceShape","ReorderStep","MoveStep","MoveSection","Template","RadialInstrument","PolarPlacement","PolarReadingParams","PolarScaleParams","IsometricBlock","ProjectScene","ProjectionEmitterParams","ProjectionLightParams","ProjectionMaterialParams","ProjectionShadowParams","ProjectionParams","SpatialPart","SurfaceParams","EquipmentParams","CircuitParams","InstrumentParams","SurfacePort","SurfaceWaypoint","ProjectedRoute","SignalBundle","CopySection","PasteSection","RemoveStep","AddToSlide","Import","ValidateBpmn","BpmnDecision","BpmnTaskTime","TraceBpmn","AnalyzeDependencies","DependencyView");if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
+Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"PptxFrameParams","SlideExportParams","SlideTargetParams","Node","Edge","Diagram","DiagramDocument","ComponentParams","SelectionBinding","CompositionParams","Composition","UpdateComponent","PreparePublication","ChartSeries","ChartSlideParams","TableSlideParams","TextSlideParams","ExportCompositionSlides","TypographyParams","DesignSpacingParams","DesignParams","Restyle","PublicationParams","ComposePublication","RefreshPublication","ExportPublicationReview","Update","Rename","RenamePort","Inspect","CompareRevisions","ReconcileRevisions","Save","Open","Code","Render","Assets","Export","Group","Ungroup","Align","Arrange","ArrangeForFrame","FitLabels","FitContainers","ReviewRoutes","SeparateCaptions","SeparateChannels","InsertStep","ResizeNode","ReplaceShape","ReorderStep","MoveStep","MoveSection","Template","RadialInstrument","PolarPlacement","PolarReadingParams","PolarScaleParams","IsometricBlock","ProjectScene","ProjectionEmitterParams","ProjectionLightParams","ProjectionMaterialParams","ProjectionShadowParams","ProjectionParams","SpatialPart","SurfaceParams","EquipmentParams","CircuitParams","InstrumentParams","SurfacePort","SurfaceWaypoint","ProjectedRoute","SignalBundle","CopySection","PasteSection","RemoveStep","AddToSlide","Import","ValidateBpmn","BpmnDecision","BpmnTaskTime","TraceBpmn","AnalyzeDependencies","DependencyView");if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
 
 # One compiler for host layout and external formats; no second model or shell evaluation.
 .de_kernel <- function(request,node="node",timeout=60) {
@@ -562,6 +562,15 @@ Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"PptxFra
  status <- system2(executable,args=shQuote(system.file("assets/kernel.mjs",package="DiagramEngine",mustWork=TRUE)),stdin=input,stdout=output,stderr=errors,timeout=timeout)
  if(status!=0).de_fail(paste("Native operation refused:",paste(readLines(errors,warn=FALSE,encoding="UTF-8"),collapse=" ")))
  jsonlite::fromJSON(paste(readLines(output,warn=FALSE,encoding="UTF-8"),collapse="\n"),simplifyVector=FALSE)
+}
+Group <- function(document,ids,id,label="Group",node="node",timeout=60) {
+ if((!is.list(ids)&&!is.atomic(ids))||!is.null(dim(ids))).de_fail("ids must be an explicit sequence")
+ Open(.de_kernel(list(operation="group",document=Open(document),ids=unname(as.list(ids)),
+                     id=id,label=label),node,timeout))
+}
+Ungroup <- function(document,ids,node="node",timeout=60) {
+ if((!is.list(ids)&&!is.atomic(ids))||!is.null(dim(ids))).de_fail("ids must be an explicit sequence")
+ Open(.de_kernel(list(operation="ungroup",document=Open(document),ids=unname(as.list(ids))),node,timeout))
 }
 Align <- function(document,ids,mode,node="node",timeout=60) {
  if(!is.list(ids)&&!is.atomic(ids)).de_fail("ids must be an explicit sequence")

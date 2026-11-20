@@ -230,6 +230,17 @@ def server(workspace):
         return {'path':path,'exported':True}
 
     @m.tool(structured_output=True)
+    def diagram_group(document: dict, ids: list[str|StrictInt], id: str|StrictInt,
+                      label: str="Group")->dict[str,Any]:
+        """Group selected native nodes with a new typed group identity and preserve their existing positions."""
+        return native_call(de.Group,document,ids,id,label)
+
+    @m.tool(structured_output=True)
+    def diagram_ungroup(document: dict, ids: list[str|StrictInt])->dict[str,Any]:
+        """Remove selected group frames. Preserve children and refuse attached group connections."""
+        return native_call(de.Ungroup,document,ids)
+
+    @m.tool(structured_output=True)
     def diagram_align(document: dict, ids: list[str|StrictInt],
                       mode: Literal['left','right','top','bottom','center-x','center-y','distribute-x','distribute-y'])->dict[str,Any]:
         """Align or distribute typed nodes while respecting their existing group bounds."""
