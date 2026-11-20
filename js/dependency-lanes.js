@@ -130,7 +130,7 @@ export function arrangeDependencyLanes(document, frame, {variant='lanes'}={}) {
    for (const [rank,{edge,role,ports,central,leaf,caption}] of bank.entries()) {
     // Keep a compact catalog's common attachment lead inside the normal
     // shared-port clearance while preserving distinct terminal rails.
-    const rail = central.x + sign * ((catalog ? 12 : 16) + rank * extents[side].rails);
+    const rail = central.x + sign * ((catalog ? 9.5 : 16) + rank * extents[side].rails);
     const points = [[rail,central.y]];
     if (central.y !== leaf.y) points.push([rail,leaf.y]);
     edge.EdgeParams.routing = 'orthogonal';

@@ -696,7 +696,7 @@ function sharedDependencyProfiles(edges, anchor, peer, sections) {
   .sort((a,b)=>b.relationships.length-a.relationships.length).slice(0,2);
 }
 
-function layoutDependencyDirectory(root, sections, profiles, frame, identify, design) {
+function layoutDependencyDirectory(root, sections, profiles, anchor, frame, identify, design) {
  const maximumLinks=Math.max(...sections.map(section=>section.links.length));
  if(sections.length>16||maximumLinks>4||sections.some(section=>section.title.length>36))return;
  const font=frame.minimum_label,headingWidth=Math.max(205,font*12),badgeWidth=Math.max(83,font*5.5);
@@ -713,9 +713,11 @@ function layoutDependencyDirectory(root, sections, profiles, frame, identify, de
  if(!fits(width,indexHeight))return;
  if(top)for(const [i,profile] of profiles.entries()) {
   const y=i*step,heading=viewCard(identify('catalog-shared-profile',profile.members[0]),
-   profile.members.length+' entities\n'+profile.subjects.length+' shared endpoints',0,font+3);
+   profile.members.length+(anchor==='target'?' sources':' targets')+'\n'+
+   profile.subjects.length+(anchor==='target'?' shared targets':' shared sources'),0,font+3);
   Object.assign(heading.NodeParams,{x:0,y,width:headingWidth,height});
-  Object.assign(heading.NodeStyleParams,{fill:design.node,color:design.foreground,border_color:design.accent,border_width:2.5});
+  Object.assign(heading.NodeStyleParams,{fill:design.node,fill_end:design.accent,fill_end_opacity:.12,
+   color:design.foreground,border_color:design.accent,border_width:2.5});
   heading.metadata={publicationRole:'reference',source_entities:profile.members,source_connections:profile.relationships};
   root.entries.push({node:heading,members:[],synthetic:true});
   let x=headingWidth+horizontal;
@@ -843,7 +845,7 @@ function dependencyCatalog(source, frame, nodes, identify, addPlan, nodeHomes, e
    return home===sheet.id?[]:[{node:node.id,page:home,target:node.id}];
   });
  if(variant==='columns')layoutDependencyDirectory(root,sections,sharedDependencyProfiles(source.edges,anchor,peer,sections),
-  frame,identify,theme(source));
+  anchor,frame,identify,theme(source));
  root.owners=ownerIndex(root.entries);
 }
 
