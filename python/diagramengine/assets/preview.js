@@ -191,16 +191,46 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
   opaqueCards.push({owner, order, ...bounds(box, matrix), rx: corners.rx * matrix.a, ry: corners.ry * matrix.d});
  }
  let coverageChecks = 0, occlusionComplete = true, covered = 0;
- const coveringCard = (owner, box) => {
+ const covers = (card, box) => box.left >= card.left && box.right <= card.right &&
+  box.top >= card.top && box.bottom <= card.bottom &&
+  ((box.left >= card.left + card.rx && box.right <= card.right - card.rx) ||
+   (box.top >= card.top + card.ry && box.bottom <= card.bottom - card.ry));
+ const captionCharacters = text => {
+  const runs = text.children.length ? [...text.children] : [text];
+  const visible = [];
+  let total = 0;
+  for (const run of runs) {
+   const characters = run.textContent;
+   total += characters.length;
+   coverageChecks += characters.length;
+   if (run.getNumberOfChars() !== characters.length || total > 512 || coverageChecks > 100000) {
+    occlusionComplete = false;
+    return [];
+   }
+   const matrix = run.getScreenCTM();
+   for (let index=0; index<characters.length; index++) {
+    if (!/\s/u.test(characters[index])) visible.push(bounds(run.getExtentOfChar(index),matrix));
+   }
+  }
+  return visible;
+ };
+ const coveringCard = (owner, box, caption) => {
   const order = paintOrder.get(owner);
   if (order === undefined || box.right <= box.left || box.bottom <= box.top) return null;
+  let characters;
   for (let index = opaqueCards.length - 1; index >= 0; index--) {
    const card = opaqueCards[index];
    if (card.order <= order) return null;
    if (++coverageChecks > 100000) {occlusionComplete = false; return null;}
-   if (box.left < card.left || box.right > card.right || box.top < card.top || box.bottom > card.bottom) continue;
-   if ((box.left >= card.left + card.rx && box.right <= card.right - card.rx) ||
-       (box.top >= card.top + card.ry && box.bottom <= card.bottom - card.ry)) {
+   if (!meets(box,card)) continue;
+   const whole = covers(card,box);
+   if (!whole && caption) {
+    characters ??= captionCharacters(caption);
+    coverageChecks += characters.length;
+    if (coverageChecks > 100000) {occlusionComplete = false; return null;}
+   }
+   if (whole || characters?.some(glyph =>
+    glyph.right > glyph.left && glyph.bottom > glyph.top && covers(card,glyph))) {
     return {kind:'node', id:JSON.parse(card.owner.getAttribute('data-node-id'))};
    }
   }
@@ -347,7 +377,8 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
   if (!background) return null;
   const foreground = luminance(ink);
   const weakest = Math.min(background[1],Math.max(background[0],foreground));
-  return {ratio:(Math.max(foreground,weakest)+0.05)/(Math.min(foreground,weakest)+0.05), background};
+  const color = '#' + ink.map(value => Math.round(value * 255).toString(16).padStart(2,'0')).join('');
+  return {ratio:(Math.max(foreground,weakest)+0.05)/(Math.min(foreground,weakest)+0.05), background, color};
  };
  const findings = [];
  const minimumContrast = 4.5;
@@ -401,7 +432,7 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
   const textBox = text.getBBox();
   const textBounds = bounds(textBox, matrix);
   const issues = [];
-  let clipUnknown = false, clippedHere = false;
+  let clipUnknown = false, clippedHere = false, fittedHeight = null;
   for (let subject = text.closest('[clip-path]'); subject; subject = subject.parentElement?.closest('[clip-path]')) {
    const edge = clipRect(subject);
    if (!edge) {
@@ -410,9 +441,16 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
    }
    const clipMatrix = subject.getScreenCTM();
    const local = bounds(textBox, clipMatrix.inverse().multiply(matrix));
-   const overflow = Math.max(edge.x - local.left, edge.y - local.top,
-    local.right - edge.x - edge.width, local.bottom - edge.y - edge.height);
-   if (overflow * Math.hypot(clipMatrix.a, clipMatrix.b) > 0.75) clippedHere = true;
+   const horizontal = Math.max(edge.x - local.left, local.right - edge.x - edge.width);
+   const vertical = Math.max(edge.y - local.top, local.bottom - edge.y - edge.height);
+   const clipScale = Math.hypot(clipMatrix.a, clipMatrix.b);
+   if (Math.max(horizontal, vertical) * clipScale > 0.75) clippedHere = true;
+   if (role === 'label' && subject === text && !text.hasAttribute('transform') &&
+       owner.firstElementChild?.localName === 'rect' && horizontal <= 0 && vertical * clipScale > 0.75) {
+    // A simple native label moves by half the height change, while its
+    // available clip grows by the full change. Use paint, not an estimated font.
+    fittedHeight = Math.ceil(edge.height + 2 * edge.y + 2 * vertical + 4);
+   }
   }
   if (clippedHere) {clipped++; issues.push('clipped-text');}
   if (sizePx < minimum) {small++; issues.push('small-text');}
@@ -421,7 +459,7 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
    if (broken.length) {splitWords++; issues.push('split-word');}
   }
   if (clipUnknown) unassessedClips++;
-  const occluder = clippedHere || clipUnknown ? null : coveringCard(owner, textBounds);
+  const occluder = clippedHere || clipUnknown ? null : coveringCard(owner, textBounds, kind === 'edge' ? text : null);
   if (occluder) {covered++; issues.push('covered-text');}
   let gap = null, interfering = [];
   if (kind === 'edge') {
@@ -441,7 +479,9 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
   labels++;
   if (!issues.length || ++issueCount > 512) continue;
   findings.push({kind, id, role, text: label.slice(0, 180), sizePx: round(sizePx), issues,
-   ...(contrast === null ? {} : {contrastRatio: round(contrast.ratio), backgroundLuminance: contrast.background}),
+   ...(fittedHeight === null ? {} : {fittedNodeHeight: fittedHeight}),
+   ...(contrast === null ? {} : {contrastRatio: round(contrast.ratio), backgroundLuminance: contrast.background,
+    foregroundColor: contrast.color}),
    ...(occluder ? {occluder} : {}),
    ...(interfering.length ? {interferingConnectors:interfering} : {}),
    ...(gap === null ? {} : {captionGapLowerBoundPx: round(gap)}),
@@ -451,7 +491,17 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
  const artwork = [...svg.children].filter(child =>
   (child.hasAttribute('data-node-id') || child.hasAttribute('data-edge-id') ||
    child.hasAttribute('data-edge-label-id')) && child.getAttribute('opacity') !== '0')
-  .map(child => bounds(child.getBBox(), child.getScreenCTM()));
+  .flatMap(owner => owner.localName === 'g' && owner.childElementCount
+   ? [...owner.children].flatMap(child => {
+    const matrix = child.getScreenCTM();
+    const paint = bounds(child.getBBox(), matrix);
+    const clip = clipRect(child);
+    if (!clip) return [paint];
+    const limit = bounds(clip, matrix);
+    const shown = {left:Math.max(paint.left,limit.left), top:Math.max(paint.top,limit.top),
+     right:Math.min(paint.right,limit.right), bottom:Math.min(paint.bottom,limit.bottom)};
+    return shown.left <= shown.right && shown.top <= shown.bottom ? [shown] : [];
+   }) : [bounds(owner.getBBox(), owner.getScreenCTM())]);
  const extrema = artwork.reduce((box, item) => ({
   left: Math.min(box.left, item.left), top: Math.min(box.top, item.top),
   right: Math.max(box.right, item.right), bottom: Math.max(box.bottom, item.bottom)

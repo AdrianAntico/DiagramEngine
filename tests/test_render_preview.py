@@ -712,6 +712,51 @@ def test_layout_polish_repaints_measured_labels_without_changing_relationship_co
 
 @pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
                     reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_polish_fits_measured_card_and_keeps_native_accent_ink(tmp_path):
+    paper = de.NodeStyleParams(font_size=18, font_weight=600, color="#5a381a", shadow=False,
+                               fill_stops=[[0, "#eee5d0", 1], [1, "#f5efe0", 1]])
+    dark = de.NodeStyleParams(font_size=15, fill="#1a3543", color="#64a6be", shadow=False)
+    source = de.Diagram(
+        [de.Node(1, "Deduplicate concurrent requests\nStore verified package metadata\nRetain the literal install scope",
+                 de.NodeParams(x=30, y=45, width=285, height=46), paper, metadata={"signed": -0.0}),
+         de.Node("1", "Resolve recorded version", de.NodeParams(x=410, y=80, width=194, height=104), dark),
+         de.Node(3, "Place local package", de.NodeParams(x=410, y=228, width=194, height=104), dark)],
+        [de.Edge("1", 1, "1", "exact release", de.EdgeParams(routing="orthogonal"),
+                 de.EdgeStyleParams(color="#c49369")),
+         de.Edge(1, 1, 3, "recorded local scope", de.EdgeParams(routing="orthogonal"),
+                 de.EdgeStyleParams(color="#96729a"))],
+        ThemeParams=de.ThemeParams(font_family="Georgia", background="#f8f5e9", node_background="#f8f5e9"),
+        id="bounded-publication-fit",
+    )
+    output = tmp_path / "iterative"
+    result = de.ExploreLayouts(source, output, width=1150, height=680, minimum_label_size=10,
+                               reflow=True, polish=True, channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    entries = {entry["name"]: entry for entry in result["candidates"]}
+    current = entries["Current"]
+    fitted = entries["Fit clipped labels"]
+    toned = entries["Text contrast"]
+    assert (current["text"]["clipped"], fitted["text"]["clipped"], toned["text"]["clipped"]) == (1, 0, 0)
+    assert (current["text"]["covered"], fitted["text"]["covered"]) == (1, 0)
+    assert fitted["refinement"]["verified"] and toned["refinement"]["verified"]
+    assert current["text"]["lowContrast"] == 2 and toned["text"]["lowContrast"] == 0
+    hidden = next(f for f in current["findings"] if "covered-text" in f["issues"])
+    assert hidden["id"] == 1 and hidden["occluder"] == {"kind": "node", "id": "1"}
+    native = de.Open(output / toned["artifacts"]["native"]["path"])
+    assert math.copysign(1, native["nodes"][0]["metadata"]["signed"]) == -1
+    assert result["sameTopology"] and result["layoutSearch"]["suggested"] == "Text contrast"
+    changes = de.CompareRevisions(source, native)
+    assert [(entry["kind"], entry["id"], entry["path"]) for entry in changes] == [
+        ("nodes", 1, ["NodeParams", "height"]),
+        ("edges", "1", ["EdgeStyleParams", "label_color"]),
+        ("edges", 1, ["EdgeStyleParams", "label_color"]),
+    ]
+    assert all(edge["EdgeStyleParams"]["label_color"] not in (None, "#000000", "#ffffff") for edge in native["edges"])
+    last = result["candidates"][-1]
+    assert de.InspectPreview(output, candidate=last["name"])["review"]["nativeSha256"] == last["nativeSha256"]
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
 def test_preview_tracks_a_typed_connector_crossing_a_caption(tmp_path):
     nodes = [
         de.Node("a", "Start", de.NodeParams(x=20, y=150, width=100, height=75)),

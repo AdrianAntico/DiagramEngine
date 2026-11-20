@@ -9,7 +9,7 @@ import re
 from struct import unpack
 
 from . import Export, Save, _fail
-from .preview import _document, _json_bytes, _mkdir, _write_artifacts
+from .preview import _MAX_LAYOUT_CANDIDATES, _document, _json_bytes, _mkdir, _write_artifacts
 from .publication import sha256_stream
 
 
@@ -81,7 +81,7 @@ def _selection(folder, candidate):
             _fail("Choose a named comparison candidate")
         comparison = _comparison(folder)
         entries = comparison.get("candidates")
-        limit = 6 if isinstance(comparison.get("layoutSearch"), dict) else 4
+        limit = _MAX_LAYOUT_CANDIDATES if isinstance(comparison.get("layoutSearch"), dict) else 4
         if not isinstance(entries, list) or not 1 <= len(entries) <= limit or any(not isinstance(item, dict) for item in entries):
             _fail("Malformed comparison candidates")
         matches = [(index, entry) for index, entry in enumerate(entries, 1) if entry.get("name") == candidate]

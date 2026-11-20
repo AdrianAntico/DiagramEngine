@@ -9,10 +9,12 @@ from itertools import chain
 import json
 from pathlib import Path
 
-from . import Arrange, ArrangeForFrame, LayoutParams, Open, Render, ReviewRoutes, SeparateCaptions, _fail, _kernel, _key
+from . import Arrange, ArrangeForFrame, FitLabels, LayoutParams, Open, Render, ReviewRoutes, SeparateCaptions, _fail, _kernel, _key
+from .reconstruction import _luminance
 
 
 _PREVIEW_URL = "https://diagramengine.invalid/preview"
+_MAX_LAYOUT_CANDIDATES = 7
 
 
 def _destination(output, width, height, minimum_label_size, channel, timeout):
@@ -431,25 +433,54 @@ def _compare_layout_quality(entries):
             "baselineCoverageComplete": base is not None}
 
 
+def _contrast_tone(color, ranges, minimum):
+    channels = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
+    choices = []
+    for neutral in (0, 255):
+        def mix(step):
+            return [round(c + (neutral - c) * step / 255) for c in channels]
+
+        limit = (min((low + .05) / minimum - .05 for low, _ in ranges) if neutral == 0
+                 else max((high + .05) * minimum - .05 for _, high in ranges))
+        if not 0 <= limit <= 1:
+            continue
+        lower, upper = 0, 255
+        while lower < upper:
+            step = (lower + upper) // 2
+            tone = "#" + "".join(f"{c:02x}" for c in mix(step))
+            light = _luminance(tone)
+            if (light <= limit if neutral == 0 else light >= limit):
+                upper = step
+            else:
+                lower = step + 1
+        adjusted = mix(upper)
+        tone = "#" + "".join(f"{c:02x}" for c in adjusted)
+        shift = sum((a - b) ** 2 for a, b in zip(adjusted, channels))
+        choices.append((shift, tone))
+    return min(choices)[1] if choices else None
+
+
 def _contrast_revision(value, report):
     by_object = {}
     for finding in report["findings"]:
         if "low-contrast-text" in finding["issues"] and finding["role"] != "port-label":
-            by_object.setdefault((finding["kind"], _key(finding["id"])), []).append(
-                finding["backgroundLuminance"])
+            by_object.setdefault((finding["kind"], _key(finding["id"])), []).append(finding)
     draft = Open(value)
     targets = []
     for kind, record, field in (("node", "NodeStyleParams", "color"),
                                  ("edge", "EdgeStyleParams", "label_color")):
         for item in draft[kind + "s"]:
-            ranges = by_object.get((kind, _key(item["id"])))
-            if not ranges:
+            labels = by_object.get((kind, _key(item["id"])))
+            if not labels:
                 continue
-            dark = min((low + .05) / .05 for low, _ in ranges)
-            light = min(1.05 / (high + .05) for _, high in ranges)
-            if max(dark, light) < report["text"]["minimumContrast"]:
+            colors = {label["foregroundColor"] for label in labels}
+            if len(colors) != 1:
                 continue
-            item[record][field] = "#000000" if dark >= light else "#ffffff"
+            tone = _contrast_tone(colors.pop(), [label["backgroundLuminance"] for label in labels],
+                                  report["text"]["minimumContrast"])
+            if tone is None:
+                continue
+            item[record][field] = tone
             targets.append({"kind": kind, "id": item["id"]})
     return draft, targets
 
@@ -457,7 +488,7 @@ def _contrast_revision(value, report):
 def _caption_revision(value, report, reflow, node, timeout):
     attention = {_key(finding["id"]) for finding in report["findings"]
                  if finding["kind"] == "edge" and
-                 {"distant-caption", "interfering-connector"}.intersection(finding["issues"])}
+                 {"distant-caption", "interfering-connector", "covered-text"}.intersection(finding["issues"])}
     identities = [edge["id"] for edge in value["edges"]
                   if _key(edge["id"]) in attention and edge["EdgeParams"]["routing"] == "orthogonal"
                   and (reflow or not any(edge["EdgeParams"][field] for field in
@@ -468,6 +499,43 @@ def _caption_revision(value, report, reflow, node, timeout):
     return separated["document"], [{"kind": "edge", "id": identity} for identity in identities]
 
 
+def _fit_label_revision(value, report, node, timeout):
+    clipped = {_key(finding["id"]): finding for finding in report["findings"]
+               if finding["kind"] == "node" and finding["role"] != "port-label" and
+               "clipped-text" in finding["issues"]}
+    ids = [item["id"] for item in value["nodes"]
+           if _key(item["id"]) in clipped and item["NodeParams"]["shape"] != "group"]
+    if not ids:
+        return value, []
+    next_value = FitLabels(value, ids, node=node, timeout=timeout)
+    original = [item["NodeParams"] for item in value["nodes"]]
+    updated = [item["NodeParams"] for item in next_value["nodes"]]
+    by_id = {_key(item["id"]): item["NodeParams"] for item in next_value["nodes"]}
+    for identity in ids:
+        key = _key(identity)
+        box = by_id[key]
+        measured = clipped[key].get("fittedNodeHeight")
+        if measured is None or box["shape"] not in {"rectangle", "roundrect", "note"}:
+            continue
+        if box["parent"] is not None and box["y"] + measured > by_id[_key(box["parent"])]["height"]:
+            _fail("Measured label height would extend outside its parent frame")
+        box["height"] = max(box["height"], measured)
+
+    def overlap_area(a, b):
+        width = min(a["x"] + a["width"], b["x"] + b["width"]) - max(a["x"], b["x"])
+        height = min(a["y"] + a["height"], b["y"] + b["height"]) - max(a["y"], b["y"])
+        return max(width, 0) * max(height, 0)
+
+    for index, box in enumerate(updated):
+        if box == original[index]:
+            continue
+        if any(_key(box["parent"]) == _key(peer["parent"]) and other != index
+               and overlap_area(box, peer) > overlap_area(original[index], original[other])
+               for other, peer in enumerate(updated)):
+            _fail("Fitting clipped labels would increase overlap between peer shapes")
+    return next_value, [{"kind": "node", "id": identity} for identity in ids]
+
+
 def _finding_set(report):
     return {(entry["kind"], _key(entry["id"]), entry["role"], issue)
             for entry in report["findings"] for issue in entry["issues"]}
@@ -475,7 +543,15 @@ def _finding_set(report):
 
 def _polish_rounds(reviewed, attempts, reflow, node, timeout, frame_pixels):
     seed = _compare_layout_quality([record[2] for record in reviewed.values()])["suggested"] or "Current"
-    for name, operation in (("Text contrast", "contrast"), ("Caption placement", "captions")):
+    plans = [("Text contrast", "contrast"), ("Caption placement", "captions")]
+    if reflow:
+        plans.insert(0, ("Fit clipped labels", "fit-labels"))
+    permitted = {
+        "fit-labels": {"nodes": [["NodeParams", "width"], ["NodeParams", "height"]]},
+        "contrast": {"nodes": [["NodeStyleParams", "color"]], "edges": [["EdgeStyleParams", "label_color"]]},
+        "captions": {"edges": [["EdgeParams", "label_offset_x"], ["EdgeParams", "label_offset_y"]]},
+    }
+    for name, operation in plans:
         value, before, before_summary, _ = reviewed[seed]
         attempt = {"name": name, "operation": operation, "source": seed}
         attempts.append(attempt)
@@ -485,11 +561,13 @@ def _polish_rounds(reviewed, attempts, reflow, node, timeout, frame_pixels):
         if before["findingsOmitted"]:
             attempt.update(status="refused", reason="Source review omitted label findings")
             continue
-        if len(reviewed) >= 6 or frame_pixels * (len(reviewed) + 1) > 12_000_000:
+        if len(reviewed) >= _MAX_LAYOUT_CANDIDATES or frame_pixels * (len(reviewed) + 1) > 12_000_000:
             attempt.update(status="refused", reason="Comparison pixel budget")
             continue
         try:
-            if operation == "contrast":
+            if operation == "fit-labels":
+                draft, targets = _fit_label_revision(value, before, node, timeout)
+            elif operation == "contrast":
                 draft, targets = _contrast_revision(value, before)
             else:
                 draft, targets = _caption_revision(value, before, reflow, node, timeout)
@@ -509,10 +587,7 @@ def _polish_rounds(reviewed, attempts, reflow, node, timeout, frame_pixels):
         if not changes or any(item[2]["nativeSha256"] == digest for item in reviewed.values()):
             attempt.update(status="duplicate")
             continue
-        permitted = ({"nodes": [["NodeStyleParams", "color"]],
-                      "edges": [["EdgeStyleParams", "label_color"]]} if operation == "contrast"
-                     else {"edges": [["EdgeParams", "label_offset_x"], ["EdgeParams", "label_offset_y"]]})
-        if any(change.get("path") not in permitted.get(change["kind"], []) for change in changes):
+        if any(change.get("path") not in permitted[operation].get(change["kind"], []) for change in changes):
             attempt.update(status="refused", reason="Proposal changes protected native fields")
             continue
         attempt.update(status="rendered", targets=targets)
@@ -534,6 +609,7 @@ def ExploreLayouts(document, output, *, width: int = 1440, height: int = 900,
 
     Turn on reflow to permit resizing, route edits and an alternate direction.
     Use polish to propose and re-render scoped contrast and caption repairs.
+    With reflow, polish can also fit shapes around clipped text.
     A suggestion requires complete measured route coverage and no deterioration
     among the checked render and native metrics. The input stays unchanged.
     """
