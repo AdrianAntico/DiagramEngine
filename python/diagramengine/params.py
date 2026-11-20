@@ -82,6 +82,7 @@ class EdgeStyleParams:
     halo_color: str | None = None
     halo_radius: float = 0
     stroke_end: str | None = None
+    label_color: str | None = None
 
 @dataclass(frozen=True)
 class ImageParams:

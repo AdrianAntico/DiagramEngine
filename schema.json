@@ -432,6 +432,11 @@
         "type": "color",
         "default": null,
         "nullable": true
+      },
+      "label_color": {
+        "type": "color",
+        "default": null,
+        "nullable": true
       }
     },
     "ImageParams": {

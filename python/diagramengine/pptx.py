@@ -707,7 +707,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         result='<p:cxnSp>'+nv+'<p:spPr>'+props+'</p:spPr></p:cxnSp>'
         if e['label']:
             lx,ly,lw,lh=captions[_key(e['id'])]
-            labelid=nextid();mapping.append({'kind':'edge-label','id':e['id'],'object':labelid});result+='<p:sp>'+_nv('sp',labelid,nm('edge-label',e['id']))+'<p:spPr>'+_xfrm(lx-origin[0],ly-origin[1],lw,lh)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(e['label'],s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],opacity=s['opacity'],highlight=theme['node'])+'</p:sp>'
+            labelid=nextid();mapping.append({'kind':'edge-label','id':e['id'],'object':labelid});result+='<p:sp>'+_nv('sp',labelid,nm('edge-label',e['id']))+'<p:spPr>'+_xfrm(lx-origin[0],ly-origin[1],lw,lh)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(e['label'],s['font_size'],s['font_family'] or theme['font'],s['label_color'] or s['color'] or theme['foreground'],opacity=s['opacity'],highlight=theme['node'])+'</p:sp>'
         return result
     children_by_parent={}
     for n in sorted(d['nodes'],key=lambda n:n['NodeParams']['z_index']):

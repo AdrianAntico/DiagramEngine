@@ -607,3 +607,65 @@ def test_layout_exploration_keeps_locked_layer_shape_and_ancestor(tmp_path):
                for attempt in result["layoutSearch"]["attempts"])
     native = output / result["candidates"][0]["artifacts"]["native"]["path"]
     assert de.CompareRevisions(de.Open(native), original) == []
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_caption_ink_is_independent_of_connector_and_survives_native_exports(tmp_path):
+    from playwright.sync_api import expect, sync_playwright
+    from xml.etree import ElementTree as ET
+
+    source = de.Diagram(
+        [de.Node(1, "Read", de.NodeParams(x=30, y=50)),
+         de.Node("1", "Write", de.NodeParams(x=410, y=50))],
+        [de.Edge(1, 1, "1", "Prepared rows", de.EdgeParams(routing="straight"),
+                 de.EdgeStyleParams(color="#e8cc30"))], id="caption-ink",
+    )
+    old_wire = json.loads(json.dumps(source))
+    old_wire["edges"][0]["EdgeStyleParams"].pop("label_color")
+    assert de.Open(old_wire) == source
+    style = de.EdgeStyleParams(color="#e8cc30", label_color="#1c334a")
+    revised = de.Update(source, 1, kind="edge", EdgeStyleParams=style)
+    assert de.Inspect(source, 1, kind="edge")["EdgeStyleParams"]["label_color"] is None
+
+    html = tmp_path / "author.html"
+    de.Export(source, html)
+    with sync_playwright() as driver, driver.chromium.launch(
+        channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"], headless=True
+    ) as browser:
+        page = browser.new_page()
+        page.goto(html.as_uri())
+        caption = page.get_by_role("button", name="Connection caption: Prepared rows", exact=True)
+        path = page.locator(".react-flow__edge-path")
+        expect(caption).to_have_css("color", "rgb(232, 204, 48)")
+        expect(path).to_have_css("stroke", "rgb(232, 204, 48)")
+        result = page.evaluate("""style => {
+            const api = document.querySelector('[data-de-mount]').diagramEngine;
+            const prior = api.Inspect();
+            api.Update({target:1, kind:'edge', EdgeStyleParams:style}, prior.revision);
+            return {before:prior.engineId, after:api.Inspect()};
+        }""", revised["edges"][0]["EdgeStyleParams"])
+        assert result["before"] == result["after"]["engineId"]
+        assert de.Open(result["after"]["document"]) == revised
+        expect(caption).to_have_css("color", "rgb(28, 51, 74)")
+        expect(path).to_have_css("stroke", "rgb(232, 204, 48)")
+        page.get_by_role("button", name="Undo", exact=True).click()
+        expect(caption).to_have_css("color", "rgb(232, 204, 48)")
+
+    report = de.RenderPreview(revised, tmp_path / "review", width=720, height=350,
+                              channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    svg = ET.parse(tmp_path / "review" / "diagram.svg").getroot()
+    assert svg.find('.//{*}g[@data-edge-label-id="1"]/{*}text').attrib["fill"] == "#1c334a"
+    assert svg.find('.//{*}path[@data-edge-id="1"]').attrib["stroke"] == "#e8cc30"
+    assert report["text"]["lowContrast"] == 0
+    deck = tmp_path / "label.pptx"
+    de.Export(revised, deck)
+    with ZipFile(deck) as archive:
+        slide = ET.fromstring(archive.read("ppt/slides/slide1.xml"))
+        assert slide.find(".//{*}cxnSp/{*}spPr/{*}ln/{*}solidFill/{*}srgbClr").attrib["val"] == "E8CC30"
+        caption = next(shape for shape in slide.findall(".//{*}sp") if shape.find(".//{*}t") is not None
+                       and shape.find(".//{*}t").text == "Prepared rows")
+        assert caption.find(".//{*}rPr/{*}solidFill/{*}srgbClr").attrib["val"] == "1C334A"
+        assert de.Open(json.loads(ET.fromstring(archive.read("customXml/item1.xml")).text)["document"]) == revised
+        assert slide.find(".//{*}cxnSp//{*}stCxn") is not None
+        assert slide.find(".//{*}cxnSp//{*}endCxn") is not None

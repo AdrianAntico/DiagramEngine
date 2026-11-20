@@ -222,7 +222,7 @@ def _check_native_size(size):
 def _validate(d):
     return _validate_and_measure(d)[0]
 
-_VISUAL_FIELDS = {'NodeStyleParams': ['fill_end', 'fill_middle', 'fill_middle_position', 'fill_angle', 'fill_opacity', 'fill_end_opacity', 'glow_color', 'glow_radius', 'fill_kind', 'fill_stops',"pattern_path","pattern_size","pattern_color","pattern_opacity","mask_path","halo_color","halo_radius","shadow_x","shadow_y","shadow_radius","shadow_color","stroke_end","label_angle"], 'EdgeStyleParams': ['glow_color', 'glow_radius',"halo_color","halo_radius","stroke_end"]}
+_VISUAL_FIELDS = {'NodeStyleParams': ['fill_end', 'fill_middle', 'fill_middle_position', 'fill_angle', 'fill_opacity', 'fill_end_opacity', 'glow_color', 'glow_radius', 'fill_kind', 'fill_stops',"pattern_path","pattern_size","pattern_color","pattern_opacity","mask_path","halo_color","halo_radius","shadow_x","shadow_y","shadow_radius","shadow_color","stroke_end","label_angle"], 'EdgeStyleParams': ['glow_color', 'glow_radius',"halo_color","halo_radius","stroke_end","label_color"]}
 
 
 def _validate_and_measure(d,detach=False):

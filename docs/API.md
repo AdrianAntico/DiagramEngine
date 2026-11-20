@@ -60,7 +60,7 @@ EdgeParams(direction: Literal['directed', 'undirected', 'bidirectional'] = 'dire
 ## EdgeStyleParams
 
 ```python
-EdgeStyleParams(color: str | None = None, width: float = 2, dash: Literal['solid', 'dashed', 'dotted'] = 'solid', font_size: float = 12, font_family: str | None = None, opacity: float = 1, glow_color: str | None = None, glow_radius: float = 0, halo_color: str | None = None, halo_radius: float = 0, stroke_end: str | None = None) -> None
+EdgeStyleParams(color: str | None = None, width: float = 2, dash: Literal['solid', 'dashed', 'dotted'] = 'solid', font_size: float = 12, font_family: str | None = None, opacity: float = 1, glow_color: str | None = None, glow_radius: float = 0, halo_color: str | None = None, halo_radius: float = 0, stroke_end: str | None = None, label_color: str | None = None) -> None
 ```
 
 | Field | Type | Default | Choices / bounds |
@@ -71,6 +71,7 @@ EdgeStyleParams(color: str | None = None, width: float = 2, dash: Literal['solid
 | `font_size` | number | `12` | 6 / 60 |
 | `font_family` | font or null | `None` |  |
 | `opacity` | number | `1` | 0 / 1 |
+| `label_color` | color or null | `None` | Caption text only |
 
 ## ImageParams
 
