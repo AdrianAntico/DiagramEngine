@@ -12,6 +12,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import NamedTuple
 
+from .raster_diagonals import diagonal_oval_routes
 from .raster_routes import _components, caption_routes, outline_distances, orthogonal_routes, outside_shapes
 
 
@@ -1134,6 +1135,10 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
     for route, caption in caption_routes(words, boxes, excluded, free, rgb, np, runs, head, color):
         record("horizontal", route.layers, route.anchors, route.heads, route.color, route.width,
                route.path, caption=caption)
+    ovals = [i for i, shape in radial.items() if shape == "ellipse" and i not in containers]
+    for route, lengths in diagonal_oval_routes(boxes, ovals, free, ink, rgb, np, runs, color):
+        record("diagonal", route.layers, route.anchors, route.heads, route.color, route.width,
+               route.path, head_lengths=lengths)
     _annotate_branches(branches, unassigned)
     return connections
 
