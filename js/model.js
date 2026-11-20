@@ -1487,7 +1487,8 @@ function breakLabelWord(word,width,measure,segments,lastWord){
  const hard=[];
  const parts=[];
  const separable=/[/_-]/u.test(word);
- let line='',part='';
+ const pathParts=word.includes('/')?[]:null;
+ let line='',part='',pathPart='';
  for(const item of segments?segments.segment(word):Array.from(word)){
   const unit=typeof item==='string'?item:item.segment;
   if(line&&measure(line+unit)>width){hard.push(line);line=unit;}
@@ -1496,21 +1497,28 @@ function breakLabelWord(word,width,measure,segments,lastWord){
    part+=unit;
    if(unit==='/'||unit==='_'||unit==='-'){parts.push(part);part='';}
   }
+  if(pathParts){
+   pathPart+=unit;
+   if(unit==='/'){pathParts.push(pathPart);pathPart='';}
+  }
  }
  hard.push(line);
 
- // Paths and compound names read better at their authored separators.
- // Keep the established line count when the natural breaks use more room.
  if(part)parts.push(part);
- if(parts.length<2||parts.some(piece=>measure(piece)>width))return hard;
- const preferred=[];
- line=parts[0];
- for(const part of parts.slice(1)){
-  if(measure(line+part)>width){preferred.push(line);line=part;}
-  else line+=part;
- }
- preferred.push(line);
- return preferred.length<=hard.length&&(lastWord||measure(preferred.at(-1))<=measure(hard.at(-1)))?preferred:hard;
+ if(pathPart)pathParts.push(pathPart);
+ const tryBreak=pieces=>{
+  if(pieces.length<2||pieces.some(piece=>measure(piece)>width))return null;
+  const preferred=[];
+  let line=pieces[0];
+  for(const piece of pieces.slice(1)){
+   if(measure(line+piece)>width){preferred.push(line);line=piece;}
+   else line+=piece;
+  }
+  preferred.push(line);
+  return preferred.length<=hard.length&&(lastWord||measure(line)<=measure(hard.at(-1)))?preferred:null;
+ };
+ // Use path segments before compound separators when the same space suffices.
+ return (pathParts&&tryBreak(pathParts))||tryBreak(parts)||hard;
 }
 function wrapped(text,width,size,font,weight){
  const ctx=document.createElement('canvas').getContext('2d');

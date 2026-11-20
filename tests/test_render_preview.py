@@ -384,6 +384,30 @@ def test_preview_identifies_split_word_without_flagging_authored_lines(tmp_path)
 
 @pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
                     reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_preview_prefers_path_boundaries_within_label_space(tmp_path):
+    cases = {
+        "domain/path/client_model": ["domain/path/", "client_model"],
+        "host/engine-with-extremely-long-name": ["host/engine-with-", "extremely-long-name"],
+        "camera_capture_controller": ["camera_capture_", "controller"],
+        "domain/path/client_model final": ["domain/path/client_mo", "del final"],
+        "abcdefghij/klmnopqrst/0123456789/": ["abcdefghij/klmnopqrst", "/0123456789/"],
+    }
+    style = de.NodeStyleParams(font_family="monospace", font_size=20)
+    document = de.Diagram([
+        de.Node(index, label, de.NodeParams(x=20, y=20 + index * 84, width=255, height=66), style)
+        for index, label in enumerate(cases)
+    ])
+    out = tmp_path / "label-paths"
+    de.RenderPreview(document, out, width=600, height=600, channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    svg = ElementTree.parse(out / "diagram.svg")
+    rendered = {json.loads(group.attrib["data-node-id"]):
+                    [part.text for part in group.findall("./{*}text/{*}tspan")]
+                for group in svg.findall(".//{*}g[@data-node-id]")}
+    assert rendered == dict(enumerate(cases.values()))
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
 def test_review_can_include_original_raster_with_exact_source_binding(tmp_path):
     image = pytest.importorskip("PIL.Image")
     original = tmp_path / "original.png"
