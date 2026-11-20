@@ -1,4 +1,5 @@
 from contextlib import closing
+from itertools import combinations
 from hashlib import sha256
 import json
 import sqlite3
@@ -10,6 +11,27 @@ from zipfile import ZipFile
 import pytest
 
 from diagramengine import Code, Discover, Export, ImportSQLiteSchema, Open, Save
+
+
+def test_imported_schema_places_variable_size_cards_without_overlap(tmp_path):
+    path = tmp_path / "card-layout.sqlite"
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript(
+            'CREATE TABLE distant_child(id INTEGER PRIMARY KEY, distant_column_that_really_needs_space TEXT);'
+            'CREATE TABLE typed_key(id INTEGER PRIMARY KEY);'
+            'CREATE TABLE several_members(a, b, c, d, e, f, g, h, i, j, k, l);'
+            'CREATE TABLE wide_name_child(id INTEGER REFERENCES typed_key(id));'
+            'CREATE TABLE fifth(id INTEGER);'
+        )
+    document = ImportSQLiteSchema(path)
+    cards = [node["NodeParams"] for node in document["nodes"]]
+    for first, second in combinations(cards, 2):
+        assert (first["x"] + first["width"] <= second["x"] or
+                second["x"] + second["width"] <= first["x"] or
+                first["y"] + first["height"] <= second["y"] or
+                second["y"] + second["height"] <= first["y"])
+    assert len(document["edges"]) == 1
+    assert ImportSQLiteSchema(path) == document
 
 
 def source(tmp_path):

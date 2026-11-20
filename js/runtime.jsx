@@ -35,7 +35,7 @@ import {baseLayer,layersOf,placeOnLayer,layerView} from './desktop-layers';
 import {LayerPanel} from './LayerPanel';
 import {connectedShape,connectionSide} from './connected-shape';
 import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,replacementShapes,resizeNode,stepEndpoints} from './process-edit';
-import {schema,clone,key,fail,defaults,validate,carryMovedGroupRoutes,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,clearBoxPosition,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,sectionOwner,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,edgePorts,radialSides,portPoint,contouredStencil,labelMeasure,contentSections,connectionContext,code,svg,stencilPaths,gradientPaint,fillStops,glowStyle,scaleVector,starterPath} from './model';
+import {schema,clone,key,fail,defaults,validate,carryMovedGroupRoutes,moveOwnedNodes,moveOwnedViewport,parseJSON,parseData,projectionKey,nodeOrderKey,equalNative,stringifyData,newNode,newEdge,positions,clearBoxPosition,rename,update,remove,group,ungroup,duplicate,arrange,align,fitContainers,fitLabels,editSelection,sectionOwner,separateCaptions,copyFragment,pasteFragment,defaultSides,theme,edgePath,routeContext,edgePorts,radialSides,portPoint,contouredStencil,labelMeasure,contentSections,compartmentText,connectionContext,code,svg,stencilPaths,gradientPaint,fillStops,glowStyle,scaleVector,starterPath} from './model';
 
 export {validate,parseJSON,code,svg};
 
@@ -983,7 +983,24 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,editObject,reade
   if(endpointQuery)return items.filter(({kind,value})=>kind==='edge'&&
    [value.label,String(value.id),connectionEndpointLabel(value,nodes),location(kind,value.id)??'']
     .some(field=>field.toLowerCase().includes(endpointQuery)));
-  return text?items.filter(({kind,value})=>(value.label+' '+kind+' '+typeof value.id+' '+String(value.id)+' '+(location(kind,value.id)??'')).toLowerCase().includes(text)):items;
+  if(!text)return items;
+  const found=[];
+  for(const item of items){
+   const {kind,value}=item;
+   const identity=value.label+' '+kind+' '+typeof value.id+' '+String(value.id)+' '+(location(kind,value.id)??'');
+   if(identity.toLowerCase().includes(text)){found.push(item);continue;}
+   if(kind!=='node')continue;
+   for(const [role,body] of compartmentText(value)){
+    const offset=body.toLowerCase().indexOf(text);
+    if(offset<0)continue;
+    const from=Math.max(body.lastIndexOf('\n',offset-1)+1,offset-28);
+    const after=body.indexOf('\n',offset+text.length);
+    const to=Math.min(after===-1?body.length:after,offset+Math.max(96,text.length));
+    found.push({...item,compartment:{role,excerpt:body.slice(from,to).trim()}});
+    break;
+   }
+  }
+  return found;
  },[docked,items,query,names,layers,nodes]);
  const pages=Math.max(1,Math.ceil(matches.length/50)),current=Math.min(page,pages-1);
  const visible=matches.slice(current*50,(current+1)*50);
@@ -1032,7 +1049,7 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,editObject,reade
   (next<0?search.current:buttons[next])?.focus();
  };
  const content=open&&<div className="de-explorer-body">
-   <label>{docked?"Find by label, typed identity, or layer":"Find by label or typed identity"}<input ref={search} type="search" aria-label="Find diagram content" aria-describedby={docked?shortcuts:undefined} onKeyDown={handleSearch} placeholder={docked?"Label, typed ID, or layer":"Label, node, edge, number 1, string 1"} value={query} onChange={event=>{setQuery(event.target.value);setPage(0);}}/></label>
+   <label>{docked?"Find by label, details, typed identity, or layer":"Find by label, details, or typed identity"}<input ref={search} type="search" aria-label="Find diagram content" aria-describedby={docked?shortcuts:undefined} onKeyDown={handleSearch} placeholder={docked?"Label, details, typed ID, or layer":"Label, details, number 1, string 1"} value={query} onChange={event=>{setQuery(event.target.value);setPage(0);}}/></label>
    {scope&&<div className="de-explorer-paging">
     <span role="status">Within {scope.label||String(scope.id)}</span>
     {scope.NodeParams.parent!==null&&<button onClick={()=>changeScope(scope.NodeParams.parent)}>Search parent group</button>}
@@ -1044,7 +1061,7 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,editObject,reade
     <button disabled={!current} onClick={()=>setPage(current-1)}>Previous results</button>
     <button disabled={current>=pages-1} onClick={()=>setPage(current+1)}>Next results</button>
    </div>
-   <div ref={results} className="de-reader-list">{visible.map(({kind,value})=>{
+   <div ref={results} className="de-reader-list">{visible.map(({kind,value,compartment})=>{
     const label=kind==='edge'?connectionDisplayLabel(value,nodes):value.label||String(value.id);
     const unavailable=docked&&layers?.[kind+'s'].get(key(value.id))?.editable===false;
     return <article key={kind+key(value.id)}>
@@ -1061,6 +1078,7 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,editObject,reade
       aria-label={'Find inside '+label} onClick={()=>changeScope(value.id)}>Find inside</button>}
     </div>
     <small>{kind} / {typeof value.id} {String(value.id)}{location(kind,value.id)&&' · '+location(kind,value.id)}</small>
+    {compartment&&<small className="de-find-compartment">{compartment.role}: {compartment.excerpt}</small>}
     {kind==='edge'&&<div className="de-explorer-endpoints">{['source','target'].map(role=>{
      const id=value[role],label=nodes.get(key(id)).label,typed=typeof id+' '+String(id);
      const endpoint=role==='source'?'Source':'Target';

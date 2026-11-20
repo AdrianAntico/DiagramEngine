@@ -1825,11 +1825,16 @@ export function semanticNode(n){
  const c=n.NodeContentParams,k=c.kind,s=n.NodeParams.shape,bodies=['details','footer','stereotype'].some(v=>c[v]);if(k==='plain'&&bodies)fail('Technical content requires an explicit semantic kind');if(k!=='plain'){const duration=n.metadata?.bpmn?.timerDuration;if(duration!==undefined&&(k!=='bpmn-timer-catch'||!validBpmnTimerDuration(duration)))fail('BPMN timer requires a positive literal day/time duration');const wanted=['bpmn-start','bpmn-end','bpmn-timer-catch'].includes(k)?'ellipse':['bpmn-gateway','bpmn-parallel-gateway','bpmn-inclusive-gateway'].includes(k)?'diamond':null;if(wanted?s!==wanted:!['rectangle','roundrect'].includes(s))fail('Semantic kind is incompatible with node shape');if(wanted&&bodies)fail('Event and gateway bodies cannot contain compartments');if(['bpmn-start','bpmn-end','bpmn-timer-catch'].includes(k)&&n.NodeParams.width!==n.NodeParams.height)fail('BPMN events require equal width and height');}}
 export function semanticEdges(d){const starts=new Set(),ends=new Set();for(const n of d.nodes){const k=n.NodeContentParams.kind;if(k==='bpmn-start')starts.add(key(n.id));else if(k==='bpmn-end')ends.add(key(n.id));}if(!starts.size&&!ends.size)return;for(const e of d.edges){const a=key(e.source),b=key(e.target);if(ends.has(a)||starts.has(b)||(starts.has(a)||ends.has(b))&&e.EdgeParams.direction!=='directed')fail('BPMN end cannot have outgoing links; start cannot have incoming links');}}
 
-export function contentSections(n,t){
+export function compartmentText(n){
  const c=n.NodeContentParams;
  if(bpmnTaskTextOnly(n)||!['uml-class','uml-component','erd-entity','service','bpmn-task'].includes(c.kind))return [];
- const s=n.NodeStyleParams,g=n.NodeParams,size=s.font_size,font=s.font_family||t.font,w=g.width-24,
-  values=[['header',contentHeader(c,n.label)],...['details','footer'].filter(k=>c[k]).map(k=>[k,c[k]])];
+ return [['header',contentHeader(c,n.label)],...['details','footer'].filter(k=>c[k]).map(k=>[k,c[k]])];
+}
+
+export function contentSections(n,t){
+ const values=compartmentText(n);
+ if(!values.length)return [];
+ const s=n.NodeStyleParams,g=n.NodeParams,size=s.font_size,font=s.font_family||t.font,w=g.width-24;
  // Use the same bounded explicit-line fit in both native PowerPoint exporters.
  // An unwrapped ordinary layout must already exceed the frame before this
  // can change anything. Restrict estimates to an explicit portable face.

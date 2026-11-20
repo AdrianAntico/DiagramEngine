@@ -16,7 +16,7 @@ Export(diagram, "catalog.pptx")
 Export(diagram, "catalog.html", mode="reader")
 ```
 
-Omit the table list to see all ordinary tables in the main schema. To build a focused view, supply table names in the order you want in the native document. SQLite's ASCII case-insensitive lookup accepts an alternate spelling while preserving the catalog spelling. Running the importer again against a new snapshot keeps table IDs and unchanged endpoint-pair IDs stable. Import comparable snapshots under the same diagram ID for native revision review. A renamed table has a new ID.
+Omit the table list to see all ordinary tables in the main schema. To build a focused view, supply table names in the order you want in the native document. Imported table cards start in a size-aware grid. Use Arrange for a relationship-driven layout. In Studio, Find searches visible column and footer text as well as names and identities. SQLite's ASCII case-insensitive lookup accepts an alternate spelling while preserving the catalog spelling. Running the importer again against a new snapshot keeps table IDs and unchanged endpoint-pair IDs stable. Import comparable snapshots under the same diagram ID for native revision review. A renamed table has a new ID.
 
 The CLI accepts repeated `--table` flags. The stdio MCP tool is `diagram_import_sqlite_schema` with `path`, optional `tables`, `id`, and `title`. Use a workspace-relative input path. Existing native tools arrange, render, revise, and publish the result. R can open, edit, generate code for, and publish the same diagram. Source intake runs in Python.
 

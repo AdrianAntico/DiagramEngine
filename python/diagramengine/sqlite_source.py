@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 from contextlib import closing
 from hashlib import sha256
+from math import ceil, sqrt
 import json
 from os import fstat
 from pathlib import Path
@@ -181,6 +182,26 @@ def _resolve_key(members, target, catalog):
     return [parent_columns[_sqlite_name(column)] for column in declared], None
 
 
+def _space_table_cards(nodes):
+    # The constructor's general fallback grid assumes fixed-size shapes.
+    # Assign variable-size schema cards real space before they reach the editor.
+    if not nodes:
+        return
+    columns = ceil(sqrt(len(nodes)))
+    geometries = [node["NodeParams"] for node in nodes]
+    widths = [max(geometry["width"] for geometry in geometries[column::columns])
+              for column in range(columns)]
+    left = [0]
+    for width in widths[:-1]:
+        left.append(left[-1] + width + 58)
+    top = 0
+    for start in range(0, len(geometries), columns):
+        row = geometries[start:start + columns]
+        for column, geometry in enumerate(row):
+            geometry.update(x=left[column], y=top)
+        top += max(geometry["height"] for geometry in row) + 58
+
+
 def ImportSQLiteSchema(
     path: str | Path,
     tables: list[str] | tuple[str, ...] | None = None,
@@ -266,6 +287,7 @@ def ImportSQLiteSchema(
             metadata={"sqlite": {key: value for key, value in record.items() if key != "foreign_keys"},
                       "unresolved_foreign_keys": unresolved},
         ))
+    _space_table_cards(nodes)
     return Diagram(
         nodes, edges, id=id, title=title if title is not None else f"{source.stem} · SQLite schema",
         ThemeParams=ThemeParams(mode="minimal-technical", background="#F2F6F8"),
