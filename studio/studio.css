@@ -347,8 +347,8 @@ main[data-mode=reference] #code-pane { display:none; }
 #diagram .de-shape-favorite[aria-pressed=true] { color:var(--de-accent); }
 #diagram :is([data-de-layer-locked],[data-de-layer-locked] *) { pointer-events:none!important; }
 
-#commands-dialog { width:min(520px,calc(100vw - 32px)); max-height:calc(100vh - 24px); padding:20px; color:var(--ink); background:var(--panel); border:1px solid var(--border); border-radius:12px; }
-#commands-dialog h2 { margin:0 0 12px; font-size:1.15rem; }
+#commands-dialog, #reconstruction-label-dialog { width:min(520px,calc(100vw - 32px)); max-height:calc(100vh - 24px); padding:20px; color:var(--ink); background:var(--panel); border:1px solid var(--border); border-radius:12px; }
+#commands-dialog h2, #reconstruction-label-dialog h2 { margin:0 0 12px; font-size:1.15rem; }
 #command-search { width:100%; font:inherit; padding:8px 10px; color:var(--ink); background:var(--panel); border:1px solid var(--border); border-radius:6px; }
 #command-status { margin:10px 0 4px; color:var(--muted); font-size:.85rem; }
 #command-results { list-style:none; padding:2px; margin:0 0 12px; max-height:min(45vh,290px); overflow:auto; }
@@ -357,3 +357,8 @@ main[data-mode=reference] #code-pane { display:none; }
 #command-results small { color:var(--muted); }
 #reconstruction-notes button{max-width:100%;white-space:normal;text-align:left;overflow-wrap:anywhere}
 #reconstruction-notes p{overflow-wrap:anywhere}
+#reconstruction-label-evidence { margin:0 0 14px; color:var(--muted); overflow-wrap:anywhere; }
+#reconstruction-label-dialog textarea { display:block; width:100%; min-block-size:64px; margin-block:4px 14px; padding:8px 10px; font:inherit; resize:vertical; color:var(--ink); background:var(--panel); border:1px solid var(--border); border-radius:6px; }
+#reconstruction-label-problem:empty { display:none; }
+#reconstruction-label-dialog .dialog-actions { flex-wrap:wrap; }
+#reconstruction-notes .reference-controls { margin-block:6px 12px; }

@@ -211,6 +211,17 @@
     </div>
   </section>
 </main>
+<dialog id="reconstruction-label-dialog" aria-labelledby="reconstruction-label-heading">
+    <h2 id="reconstruction-label-heading">Correct reconstruction label</h2>
+    <p id="reconstruction-label-evidence"></p>
+    <label for="reconstruction-label-value">Corrected label</label>
+    <textarea id="reconstruction-label-value" rows="3" autofocus></textarea>
+    <p id="reconstruction-label-problem" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" id="cancel-reconstruction-label">Cancel</button>
+      <button type="button" id="save-reconstruction-label" class="accent" aria-keyshortcuts="Control+Enter Meta+Enter">Save label and resolve note</button>
+    </div>
+</dialog>
 <dialog id="commands-dialog" aria-labelledby="commands-heading">
   <h2 id="commands-heading">Commands</h2>
   <input id="command-search" type="text" role="combobox" aria-label="Find an available command"

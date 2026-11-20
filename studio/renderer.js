@@ -1141,6 +1141,85 @@ byId("apply-reconstruction").onclick = async () => {
 };
 const reconstructionNotesPerPage = 25;
 let reconstructionReviewId, reconstructionNotesPage = 0;
+const correctionDialog = byId("reconstruction-label-dialog");
+const correctionLabel = byId("reconstruction-label-value");
+const correctionProblem = byId("reconstruction-label-problem");
+let pendingLabelCorrection;
+
+function inspectReconstructionNote(entry) {
+  const {preview, diagramId, kind, id, note} = entry;
+  const api = preview || mount.diagramEngine;
+  if (preview && (previewDiagram.diagramEngine !== preview || !reconstructionDraft?.editing || reconstructionBusy))
+    throw Error("Open the draft for editing first.");
+  const state = api.Inspect();
+  const current = state.document[kind].find(item => item.id === id);
+  if (state.document.id !== diagramId || current?.metadata?.reconstructionUncertainty !== note)
+    throw Error("This review note changed. Reopen it and try again.");
+  if (state.mode !== "author" || !state.document.EditorParams.editable)
+    throw Error("The reconstruction is read-only.");
+  return {api, state, current};
+}
+
+function applyReconstructionNote(entry, label, expected) {
+  const {api, state, current} = inspectReconstructionNote(entry);
+  if (expected && (expected.api !== api || expected.token !== token ||
+      expected.project !== activeRevision || expected.label !== current.label))
+    throw Error("The diagram changed while the label was open. Cancel and reopen the review note.");
+  const type = entry.kind === "nodes" ? "node" : "edge";
+  if (entry.preview) {
+    const {reconstructionUncertainty, ...metadata} = current.metadata;
+    api.Update({target:entry.id, kind:type, metadata, ...(label === undefined ? {} : {label})}, state.revision);
+  } else api._resolveReconstructionNote(type, entry.id, entry.diagramId, entry.note, label);
+  refreshReconstructionNotes();
+}
+
+function focusReconstructionNote(action, index) {
+  const rows = byId("reconstruction-notes").querySelectorAll("[data-reconstruction-action='" + action + "']");
+  (rows[Math.min(index, rows.length - 1)] || review.querySelector("summary")).focus();
+}
+
+function openReconstructionCorrection(entry, button) {
+  try {
+    const {api, current} = inspectReconstructionNote(entry);
+    pendingLabelCorrection = {entry, button, api, token, project:activeRevision, label:current.label};
+    byId("reconstruction-label-evidence").textContent = entry.note;
+    correctionLabel.value = current.label;
+    correctionProblem.textContent = "";
+    correctionDialog.showModal();
+    correctionLabel.focus();
+    correctionLabel.select();
+  } catch (error) { diagnostic(error); }
+}
+
+function saveReconstructionCorrection() {
+  const pending = pendingLabelCorrection;
+  if (!pending) return;
+  try {
+    applyReconstructionNote(pending.entry, correctionLabel.value, pending);
+    closeReconstructionCorrection(true);
+  } catch (error) { correctionProblem.textContent = error.message; }
+}
+byId("save-reconstruction-label").onclick = saveReconstructionCorrection;
+correctionDialog.addEventListener("keydown", event => {
+  if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.isComposing) {
+    event.preventDefault();
+    saveReconstructionCorrection();
+  }
+});
+function closeReconstructionCorrection(saved = false) {
+  const pending = pendingLabelCorrection;
+  pendingLabelCorrection = undefined;
+  correctionDialog.close();
+  if (!pending) return;
+  const {entry, button} = pending;
+  if (!saved && button.isConnected) button.focus();
+  else focusReconstructionNote("correct", entry.index);
+}
+byId("cancel-reconstruction-label").onclick = () => closeReconstructionCorrection();
+correctionDialog.addEventListener("cancel", event => {
+  event.preventDefault();
+  closeReconstructionCorrection();
+});
 function showReconstructionNotes(diagram, preview = null) {
   const list = byId("reconstruction-notes");
   list.replaceChildren();
@@ -1165,9 +1244,9 @@ function showReconstructionNotes(diagram, preview = null) {
   byId("reconstruction-notes-range").textContent = lastPage ? `Notes ${start + 1}–${end} of ${notes.length}` : "";
   byId("reconstruction-notes-previous").disabled = reconstructionNotesPage === 0;
   byId("reconstruction-notes-next").disabled = reconstructionNotesPage === lastPage;
-  for (const {kind, object, note} of notes.slice(start, end)) {
+  for (const [index, {kind, object, note}] of notes.slice(start, end).entries()) {
     const item = document.createElement("li"), text = document.createElement("p");
-    const open = document.createElement("button"), resolve = document.createElement("button");
+    const open = document.createElement("button");
     const type = kind === "nodes" ? "Node" : "Connection";
     const label = object.label || String(object.id);
     open.textContent = type + ": " + label;
@@ -1185,28 +1264,29 @@ function showReconstructionNotes(diagram, preview = null) {
         await api.Fit(node ? [object.id] : [], node ? [] : [object.id]);
       } catch (error) { diagnostic(error); }
     };
-    resolve.textContent = "Resolve note";
-    resolve.setAttribute("aria-label", "Resolve note for " + label);
-    resolve.onclick = () => {
-      try {
-        const api = preview || mount.diagramEngine;
-        const type = kind === "nodes" ? "node" : "edge";
-        if (preview) {
-          if (previewDiagram.diagramEngine !== preview || !reconstructionDraft?.editing || reconstructionBusy)
-            throw Error("Open the draft for editing first.");
-          const snapshot = api.Save();
-          const current = snapshot[kind].find(item => item.id === object.id);
-          if (snapshot.id !== diagram.id || current?.metadata?.reconstructionUncertainty !== note)
-            throw Error("This review note changed.");
-          const {reconstructionUncertainty, ...metadata} = current.metadata;
-          api.Update({target:object.id, kind:type, metadata}, api.Inspect().revision);
-        } else api._resolveReconstructionNote(type, object.id, diagram.id, note);
-        refreshReconstructionNotes();
-        review.querySelector("summary").focus();
-      } catch (error) { diagnostic(error); }
-    };
     item.append(open, text);
-    if (!preview || reconstructionDraft?.editing) item.append(resolve);
+    if (!preview || reconstructionDraft?.editing) {
+      const entry = {preview, diagramId:diagram.id, kind, id:object.id, note, index};
+      const actions = document.createElement("div");
+      actions.className = "reference-controls";
+      const correct = document.createElement("button"), resolve = document.createElement("button");
+      correct.type = resolve.type = "button";
+      correct.textContent = "Correct label";
+      correct.dataset.reconstructionAction = "correct";
+      correct.setAttribute("aria-label", "Correct label for " + label);
+      correct.onclick = () => openReconstructionCorrection(entry, correct);
+      resolve.textContent = "Resolve note";
+      resolve.dataset.reconstructionAction = "resolve";
+      resolve.setAttribute("aria-label", "Resolve note for " + label);
+      resolve.onclick = () => {
+        try {
+          applyReconstructionNote(entry);
+          focusReconstructionNote("resolve", index);
+        } catch (error) { diagnostic(error); }
+      };
+      actions.append(correct, resolve);
+      item.append(actions);
+    }
     list.append(item);
   }
   if (!notes.length) {

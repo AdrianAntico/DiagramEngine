@@ -2839,7 +2839,7 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
   history:direction=>flushSync(()=>store.history(direction)),
   exportContent:format=>desktopWorkspace&&format==='svg'?desktopPublicationSvg(store.get()):api.Export(format)
  });
- if(desktopWorkspace)api._resolveReconstructionNote=(kind,id,documentId,note)=>{
+ if(desktopWorkspace)api._resolveReconstructionNote=(kind,id,documentId,note,label)=>{
   editable();
   const doc=store.get();
   const collection=kind==='node'?doc.nodes:kind==='edge'?doc.edges:[];
@@ -2848,7 +2848,8 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
    fail('This reconstruction note changed. Reopen the review and try again.');
   const metadata={...object.metadata};
   delete metadata.reconstructionUncertainty;
-  flushSync(()=>store.commit(update(doc,{target:id,kind,metadata}),'resolve reconstruction note'));
+  const patch={target:id,kind,metadata,...(label===undefined?{}:{label})};
+  flushSync(()=>store.commit(update(doc,patch),label===undefined?'resolve reconstruction note':'correct reconstruction label'));
  };
  root.diagramEngine=api;flushSync(()=>react.render(<ReactFlowProvider><App store={store} api={api} scope={scope} desktopWorkspace={desktopWorkspace} desktopRoot={desktopWorkspace?root:null}/></ReactFlowProvider>));return api;
 
