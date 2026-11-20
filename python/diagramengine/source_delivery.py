@@ -717,15 +717,18 @@ def SelectSourcePublication(
                 escalation = {"initial": diagnosis, "remaining": diagnosis, "trials": [],
                               "reason": transition["reason"] if transition else
                               "Refresh preserves the accepted native architecture"}
-            if selected is not before_redesign and settings.refinement_passes > len(refinements):
+            if needs_structure and settings.refinement_passes > len(refinements):
                 attempts_before = len(refinements)
-                improved, refined = _refine(renderer, book, selected, source, protected,
+                changed_architecture = selected is not before_redesign
+                seed_book, seed = (book, selected) if changed_architecture else _repair_seed(
+                    evaluated, book, selected, whole)
+                improved, refined = _refine(renderer, seed_book, seed, source, protected,
                                            settings.refinement_passes - attempts_before, node, refinements)
                 for attempt in refinements[attempts_before:]:
-                    attempt["phase"] = "after-redesign"
-                if refined is not selected:
-                    refined["decision"] = {**_admission(refined, selected, whole, local=True),
-                                           "repairOf": selected["id"]}
+                    attempt["phase"] = "after-redesign" if changed_architecture else "local-fallback"
+                if refined is not seed:
+                    refined["decision"] = {**_admission(refined, selected, whole, local=seed is selected),
+                                           "repairOf": seed["id"]}
                     candidates.append(refined)
                     if artifacts is not None:
                         captures.append((improved, refined))
