@@ -29,7 +29,7 @@ The MCP tool `diagram_import_pdf_navigation` returns the same native data inside
 The source reader runs in Python. R can open the native result and publish it without a PDF reader.
 
 ```r
-library(diagramengine)
+library(DiagramEngine)
 outline <- Open("outline.diagram.json")
 Save(outline, "outline-from-r.diagram.json")
 Export(outline, "outline-from-r.pptx")
