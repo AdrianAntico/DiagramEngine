@@ -109,7 +109,7 @@ def _contains(outer, inner, inset=3):
     return x + inset <= a and y + inset <= b and c + inset <= right and d + inset <= bottom
 
 
-def _rectangles(ink, np):
+def _rectangles(ink, np, record_rules=None):
     rows = {}
     for y, row in enumerate(ink):
         for start, stop in _runs(row, np):
@@ -152,7 +152,40 @@ def _rectangles(ink, np):
     for box in sorted(boxes, key=lambda b: (b[1], b[0], -b[3], -b[2])):
         if not any(max(abs(a - b) for a, b in zip(box, other)) <= 3 for other in distinct):
             distinct.append(box)
-    return distinct
+    return _shared_frame_rules(distinct, ink, np, record_rules)
+
+
+def _shared_frame_rules(boxes, ink, np, record_rules):
+    aligned = {}
+    for box in boxes:
+        aligned.setdefault((box[0], box[2]), []).append(box)
+    result = []
+    for (left, right), candidates in aligned.items():
+        rails = ink[:, left:left + 3].any(axis=1) & ink[:, right - 2:right + 1].any(axis=1)
+        measured, frames = set(), []
+        for begin, end in _runs(rails, np):
+            within = [box for box in candidates if begin <= box[1] < box[3] < end]
+            if not within:
+                continue
+            measured.update(within)
+            frames.append((min(box[1] for box in within), max(box[3] for box in within)))
+            strips = [(int(begin + start), int(begin + stop - 1))
+                      for start, stop in _runs(ink[begin:end, left + 2:right - 1].all(axis=1), np)]
+            if len(strips) >= 3:
+                top, bottom = strips[0][0], strips[-1][1]
+                if bottom - top <= 4000 and top <= frames[-1][0] and bottom >= frames[-1][1]:
+                    frame = (left, top, right, bottom)
+                    result.append(frame)
+                    if record_rules is not None:
+                        record_rules[frame] = strips[1:-1]
+                    continue
+            result.extend(within)
+        # A tolerant rectangle can span a narrow blank gap between aligned
+        # boxes. Separate independently closed frames across that gap.
+        for box in candidates:
+            if box not in measured and sum(box[1] <= bottom and top <= box[3] for top, bottom in frames) < 2:
+                result.append(box)
+    return sorted(result, key=lambda box: (box[1], box[0], -box[3], -box[2]))
 
 
 def _faint_enclosures(boxes, luminance, np):
@@ -1525,7 +1558,8 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
         if observations is not None:
             observations["analysis"] = {"polarity": "light_on_dark", "transform": "rgb_inversion"}
     ink = luminance < 155 if contrast is None else contrast >= 26
-    boxes = _rectangles(ink, np)
+    record_rules = {}
+    boxes = _rectangles(ink, np, record_rules)
     repaired = {}
     if contrast is None:
         boxes = _faint_enclosures(boxes, luminance, np)
@@ -1549,6 +1583,8 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
     for node, box in zip(nodes, boxes):
         if box in repaired:
             node["uncertainty"] += " Small gaps in the photographed outline required reviewable closure."
+        if box in record_rules:
+            node["uncertainty"] += " The frame contains measured horizontal rules. Review its compartment text."
     if observations is not None:
         observations["regions"] = [{
             "id": node["id"], "bounds": [node[k] for k in ("x", "y", "width", "height")],
@@ -1559,6 +1595,7 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
             **({"outline_preparation": "bounded_gap_closure"} if boxes[i] in repaired else {}),
             **({"outline_preparation": "local_inward_notch"}
                if i in outlines and outlines[i].local_notch and boxes[i] not in repaired else {}),
+            **({"horizontal_rules": [list(rule) for rule in record_rules[boxes[i]]]} if boxes[i] in record_rules else {}),
             **({"outline_fit": {"method": "closed-quadrilateral",
                                 "envelope_overlap": [round(value, 4) for value in outlines[i].sketch.overlap]}}
                if i in outlines and outlines[i].sketch is not None else {}),

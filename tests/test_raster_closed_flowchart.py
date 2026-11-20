@@ -71,6 +71,36 @@ class RasterClosedFlowchart(TestCase):
                 self.assertFalse(proposal["connections"])
                 self.assertFalse(any(mark.get("hollow_head") for mark in observations["strokes"]))
 
+    def test_shared_rails_collapse_divider_spans_without_joining_detached_boxes(self):
+        from PIL import Image, ImageDraw
+
+        image = Image.new("RGB", (460, 240), "white")
+        pen = ImageDraw.Draw(image)
+        pen.rectangle((35, 24, 175, 160), outline=INK, width=2)
+        for y in (49, 85, 121):
+            pen.line((35, y, 175, y), fill=INK, width=2)
+        # A box's upper rule may continue outside the two shared rails.
+        pen.line((25, 24, 35, 24), fill=INK)
+        # There is a two-pixel break between otherwise aligned rectangles.
+        for top, bottom in ((25, 91), (94, 159)):
+            pen.rectangle((241, top, 398, bottom), outline=INK, width=2)
+        words = [{"text": "Record", "x": 50, "y": 31, "w": 44, "h": 10, "line": 0},
+                 {"text": "Field", "x": 65, "y": 61, "w": 41, "h": 10, "line": 1}]
+        stream = BytesIO()
+        image.save(stream, format="PNG")
+        with patch("diagramengine.raster_reconstruction._read_words", return_value=words):
+            observations, proposal = observe_image(stream.getvalue())
+        record, first, second = observations["regions"]
+        self.assertEqual(record["bounds"], [35, 24, 140, 136])
+        self.assertEqual(record["horizontal_rules"], [[49, 50], [85, 86], [121, 122]])
+        self.assertEqual((first["bounds"], second["bounds"]), ([241, 25, 157, 66], [241, 94, 157, 65]))
+        self.assertTrue(all("horizontal_rules" not in node for node in (first, second)))
+        self.assertEqual([word["region"] for word in observations["text"]], [record["id"]] * 2)
+        self.assertEqual(proposal["nodes"][0]["label"], "Record\nField")
+        self.assertEqual(proposal["connections"], [])
+        self.assertEqual([node["id"] for node in reconstruct(proposal)["nodes"]],
+                         [region["id"] for region in observations["regions"]])
+
     def test_drawn_quadrilaterals_require_closed_boundaries_and_keep_attachments_unresolved(self):
         from PIL import Image, ImageDraw
 
