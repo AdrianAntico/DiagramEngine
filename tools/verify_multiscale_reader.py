@@ -158,6 +158,35 @@ def verify(evidence):
         expect(nav.get_by_text("Export and print", exact=True)).to_be_hidden()
         assert page.evaluate("document.querySelector('[data-de-page]').diagramEngine.Inspect().engineId") == engine
 
+        # A fit initiated by a publication link must follow a later change
+        # in available width. A viewer's explicit camera change must survive it.
+        opener.press("Enter")
+        search.fill('"1"')
+        panel.get_by_role("button", name='Review supplied results Component "1"', exact=False).press("Enter")
+        target_fits = """id => {
+          const node = [...document.querySelectorAll('[data-de-node]')].find(
+              item => item.dataset.deNode === JSON.stringify(id));
+          const target = node?.getBoundingClientRect();
+          const canvas = node?.closest('.react-flow')?.getBoundingClientRect();
+          return Boolean(target && canvas && target.left >= canvas.left && target.right <= canvas.right
+                  && target.top >= canvas.top && target.bottom <= canvas.bottom);
+        }"""
+        page.wait_for_function(target_fits, arg="1")
+        page.set_viewport_size({"width": 390, "height": 770})
+        page.wait_for_function(target_fits, arg="1")
+        assert current() == ("review", {"nodes": ["1"], "edges": []})
+        page.screenshot(path=evidence / "linked-fit-after-narrow-resize.png")
+        viewport = "() => document.querySelector('[data-de-page]').diagramEngine.flow.getViewport()"
+        before = page.evaluate(viewport)
+        page.locator(".react-flow__controls-zoomout").click()
+        page.wait_for_function(f"zoom => ({viewport})().zoom < zoom", arg=before["zoom"])
+        manual = page.evaluate(viewport)
+        page.set_viewport_size({"width": 1080, "height": 770})
+        expect(save).to_be_visible()
+        page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+        assert page.evaluate(viewport) == manual
+        assert page.evaluate("document.querySelector('[data-de-page]').diagramEngine.Inspect().engineId") == engine
+
         page.goto(invalid_html.resolve().as_uri())
         expect(panel).to_have_count(0)
         expect(section).to_have_count(0)
@@ -169,7 +198,8 @@ def verify(evidence):
                "typedNodeIds": [1, "1"], "typedEdgeId": 1,
                "relationshipTracing": ["source", "target", "cross-page"], "nativeSaveExact": True,
                "malformedIndexUsesOrdinaryReader": True, "pagedSearch": True,
-               "compactExportDisclosure": True, "retainedAfterResize": True}
+               "compactExportDisclosure": True, "retainedAfterResize": True,
+               "linkedFitSurvivesResize": True, "manualCameraPreserved": True}
     (evidence / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     print("Multi-scale hierarchy, typed search and tracing, and exact reader save passed.")
 

@@ -2951,7 +2951,7 @@ export function mountDocument(root,payload,{mode='author',review=null}={}){
    fail('This page identity is already used. Change it in Diagram properties before leaving the page.');
   book.pages[index]=page;
  };
- let detailPage=null,sectionLink=null,returnTo=0,navigation=0;
+ let detailPage=null,sectionLink=null,returnTo=0,navigation=0,automaticFit=null,fitAttempt=0;
  const publicationUi=publication?publicationPanel(publication,book.pages,make,
   (destination,selection)=>run(()=>navigatePublication(destination,selection))):null;
  const detailIndices=new Set(sections.values());
@@ -3036,11 +3036,18 @@ export function mountDocument(root,payload,{mode='author',review=null}={}){
   controls.set(label,el);
   container.append(el);
  };
- const fitPublication=(request,nodes=null,edges=[])=>editor.Fit(nodes,edges).catch(error=>{
-  if(destroyed||request!==navigation)return;
-  status.classList.remove('de-publication-announcement');
-  status.textContent=error.message;
- });
+ const fitPublication=(request,nodes=null,edges=[])=>{
+  const attempt=++fitAttempt;
+  automaticFit=null;
+  editor.Fit(nodes,edges).then(applied=>{
+   if(applied&&!destroyed&&request===navigation&&attempt===fitAttempt)
+    automaticFit={request,nodes,edges,width:root.clientWidth,viewport:editor.flow.getViewport()};
+  }).catch(error=>{
+   if(destroyed||request!==navigation||attempt!==fitAttempt)return;
+   status.classList.remove('de-publication-announcement');
+   status.textContent=error.message;
+  });
+ };
  function navigatePublication(destination,selection=null){
   const request=++navigation;
   capture();
@@ -3204,7 +3211,20 @@ export function mountDocument(root,payload,{mode='author',review=null}={}){
    downloads.open=!compact;
   };
   syncToolbar();
-  measureToolbar=new ResizeObserver(syncToolbar);
+  measureToolbar=new ResizeObserver(()=>{
+   syncToolbar();
+   const fit=automaticFit,width=root.clientWidth;
+   if(!fit||!width||width===fit.width)return;
+   const viewport=editor.flow?.getViewport();
+   if(!viewport)return;
+   const sameView=['x','y','zoom'].every(field=>viewport[field]===fit.viewport[field]);
+   const selection=fit.nodes===null?null:editor.Inspect().selection;
+   // A reader resize reuses the existing fit. Keep the reader's own pan,
+   // zoom, or later selection when it has taken over navigation.
+   if(sameView&&(!selection||(equalNative(selection.nodes,fit.nodes)&&equalNative(selection.edges,fit.edges))))
+    fitPublication(fit.request,fit.nodes,fit.edges);
+   else automaticFit=null;
+  });
   measureToolbar.observe(root);
  }
  button('Save document',()=>download('diagram-document.json',stringifyData(save(),2),'application/json'),exports);
