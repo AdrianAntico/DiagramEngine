@@ -111,6 +111,8 @@ Use `ImportCompose()` or `diagram_import_compose` to model local declared servic
 
 Use `ImportNpmLock()` or `diagram_import_npm_lock` to map local npm v2/v3 dependency records. Exact installed slot identities and unresolved declarations remain separate from executable module behavior. [npm lockfile workflow](NPM-LOCK-SOURCE.md)
 
+Use `ImportGoModule()` or `diagram_import_go_module` to map literal requirements in a local `go.mod` or selected members declared in `go.work`. Resolved build lists and replacement behavior are outside this view. [Go workspace workflow](GO-MODULE-SOURCE.md)
+
 Use `ImportPDFNavigation()` or `diagram_import_pdf_navigation` for a local prepared PDF. Choose an authored bookmark hierarchy or scoped internal link graph. Keep the original PDF hash, exact physical page destinations and annotation evidence beside the editable result. [PDF intake and examples](PDF-NAVIGATION.md)
 
 When the whole graph obscures the question, use `DependencyView()` or `diagram_dependency_view` to select the prerequisites or consumers of an exact module. The result retains its original links and required group frames. Render the whole source and focused view separately and keep both native files. [Scope and examples](DEPENDENCIES.md#derive-an-editable-view-around-a-module)

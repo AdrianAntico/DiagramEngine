@@ -10,6 +10,10 @@ The real update from minipass-fetch 4.0.1 to 5.0.0 retained the reviewed positio
 
 A versioned publication can keep reviewed positions, styles and explicit routes through compatible updates. The actual two-release review preserved the edited card position, border and manual route. Changes in topology, frame or label fit that require rebuilding are identified in the review. Same-ID stale prior books, changed proposal bytes and mixed receipts refuse before export. [Multi-scale refresh and exact review receipts](../MULTISCALE-PUBLICATION.md)
 
+Go workspace intake can scope the declared members without reading unselected directories. The Kubernetes 1.32.0 witness produced 18 nodes and 20 edges for two selected members out of 32, retaining 64 indirect requirements as evidence. Local replacement targets are observations. The importer leaves them unopened and never computes a build list. [Go workspace evidence and public APIs](../GO-MODULE-SOURCE.md)
+
+The three-pass visual review can remeasure actual label height, restore readable colored caption ink, and try separating captions from other routes. One deliberately tight publishing fixture lost one clipped card label, one partially covered caption and two low-contrast caption inks. It retained typed identities and scientific metadata. The separate caption move was withheld when it cleared a crossing at the cost of a distant caption. [Measured refinement contract](../AGENT-VISUAL-REVIEW.md#explore-layouts-and-keep-editable-candidates)
+
 ## Matched native layout comparisons
 
 DiagramEngine's installed Chrome renders and Graphviz DOT used a common 1440 × 900 viewing frame, the same structural inputs and normalized styling. Each count uses intersections between connectors that do not share an endpoint.
@@ -22,9 +26,13 @@ DiagramEngine's installed Chrome renders and Graphviz DOT used a common 1440 × 
 
 Ninja's attached native PowerPoint deck retained all 60 connectors with 26 explicit waypoint geometries represented as editable Office presets. A separate mounted Chrome check changed a generated Ninja waypoint with the keyboard and verified the changed path, Undo, Redo and exact native reopen on the same instance. The switch result improved over our baseline and still trails Graphviz in both crossings and text size. [Go source](https://graphviz.org/Gallery/directed/go-package.html) · [Ninja source](https://graphviz.org/Gallery/directed/ninja.html) · [Switch source](https://graphviz.org/Gallery/directed/switch.html)
 
+Ninja's two multi-scale relationship sheets now follow the native hub port order. Strict painted inter-spoke intersections fell from 32 and 22 to zero on both sheets. The minimum fitted text was 32.207 and 21.204 px afterward. The 18 connections kept both of their editable attachments, and the eight-page book kept its exact original appendix. [Relationship sheet behavior](../MULTISCALE-PUBLICATION.md)
+
 ## Raster review and native authoring
 
 The independently published four-node Patil cycle increased from two to four exact directed links and from three to four retained ovals. Three labels still need review. An additional bounded arrow-head rule recovered six verified links across three other published rasters while retaining earlier recovered records. This leaves two of five Luks arrows without automatic confirmation. The new Studio guide highlighted the measured endpoint regions on the actual reference. Pointer and keyboard selection populated the native dialog. Cancel preserved the draft, explicit Create recorded one edge, and Undo, Redo and Save preserved the reviewed edit and exact reference hash. The guide covers unrectified offline previews. [Raster scope and Studio workflow](../IMAGE-RECONSTRUCTION.md)
+
+Two Graphviz technical screenshots previously refused on duplicate identities from overlapping frame fragments. Editable native intake recovered 12 of 13 outer records from the Data Structures example and 7 of 9 objects from the UML class example. It reports 35 and 14 visible interior divider intervals for review. Compartment semantics and missing connections still require explicit interpretation. [Record outline intake](../IMAGE-RECONSTRUCTION.md)
 
 Group and Ungroup now use the same native transaction logic in R, Python, Studio and MCP. Grouping keeps typed identities, remaining attachments, metadata and authored waypoints. Placement is preserved through ordinary binary64 coordinate transforms, which can round subpixel coordinates. Studio Undo restores the previous native revision. Ungroup refuses to silently remove direct frame relationships. Protected layers and read-only documents refuse direct host edits. [Native grouping](../GRAPH-AUTHORING.md#group-native-nodes)
 
