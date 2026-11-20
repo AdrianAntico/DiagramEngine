@@ -48,3 +48,47 @@ class RasterIsolatedLabels(TestCase):
             self.assertLess(x + w, node["x"] + node["width"])
             self.assertLess(node["y"], y)
             self.assertLess(y + h, node["y"] + node["height"])
+
+    def test_digit_recovery_requires_agreement_and_preserves_only_source_ink(self):
+        from PIL import Image, ImageDraw, ImageFont
+
+        image = Image.new("RGB", (760, 134), "white")
+        pen = ImageDraw.Draw(image)
+        for center in (65, 190, 315, 440, 565, 690):
+            pen.ellipse((center - 43, 24, center + 43, 110), outline="black", width=2)
+            pen.rectangle((center - 7, 53, center + 7, 81), fill="black")
+        # A detached mark makes the last oval an unsafe single-glyph crop.
+        pen.rectangle((705, 61, 708, 66), fill="black")
+        stream = BytesIO()
+        image.save(stream, format="PNG")
+
+        def word(text, x, y, w, h, line):
+            return {"text": text, "x": x, "y": y, "w": w, "h": h, "line": line}
+
+        readings = []
+        for row, left, right in ((0, "5", "5"), (1, "3", "8"), (2, "1", "1"), (3, "8 LABEL", "8")):
+            for column, (glyph, helper) in enumerate(((left, "LABEL"), (right, "COPY"))):
+                x, y, line = column * 245 + 16, row * 70 + 14, row * 2 + column
+                readings.append(word(glyph, x, y, 18, 36, line))
+                if glyph != "8 LABEL":
+                    readings.append(word(helper, x + 38, y + 2, 110, 35, line))
+        font = ImageFont.load_default()
+        with patch("PIL.ImageFont.truetype", return_value=font), patch(
+                "diagramengine.raster_reconstruction._read_words",
+                side_effect=[[word("11", 56, 53, 18, 29, 7)], [], readings]) as read:
+            observed, proposal = observe_image(stream.getvalue())
+        self.assertEqual(read.call_count, 3)
+        self.assertEqual(read.call_args.args[0].size, (490, 280))
+        self.assertEqual([node["label"] for node in proposal["nodes"]], ["11", "5", "", "", "", ""])
+        self.assertEqual(proposal["connections"], [])
+        self.assertEqual(observed["text"][1], {
+            "text": "5", "bounds": [183, 53, 15, 29], "line": 8,
+            "region": proposal["nodes"][1]["id"], "ocr_preparation": "isolated_digit_context",
+        })
+
+        for first_pass in ([], [word("B", 56, 53, 18, 29, 7)]):
+            with self.subTest(first_pass=first_pass), patch(
+                    "diagramengine.raster_reconstruction._read_words", side_effect=[first_pass, []]) as read:
+                observed, proposal = observe_image(stream.getvalue())
+                self.assertEqual(read.call_count, 2)
+                self.assertTrue(all(not node["label"] for node in proposal["nodes"][1:]))

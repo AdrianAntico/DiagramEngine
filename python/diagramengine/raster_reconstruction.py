@@ -583,6 +583,75 @@ def _read_isolated_labels(image, candidates, ink, np):
                       "w": ww * sx, "h": wh * sy, "ocr_preparation": "isolated_region_scale"}
 
 
+def _read_isolated_digits(image, candidates, ink, np):
+    from PIL import Image, ImageDraw, ImageFont
+
+    # Windows OCR often drops a single character on its own. Read the same
+    # source pixels next to two separate words and demand agreement.
+    try:
+        font = ImageFont.truetype(str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "Fonts/times.ttf"), 42)
+    except OSError:
+        return
+    tiles = []
+    for index, (left, top, right, bottom) in candidates:
+        field = ink[top:bottom + 1, left:right + 1]
+        distances = outline_distances(field.shape, "ellipse", np)
+        ys, xs = np.nonzero(field & (distances < .64))
+        if not len(ys) or np.any(distances[ys, xs] >= .46):
+            continue
+        x0, x1 = int(xs.min()), int(xs.max()) + 1
+        y0, y1 = int(ys.min()), int(ys.max()) + 1
+        width, height = x1 - x0, y1 - y0
+        if height < 8 or not .38 <= width / height <= .90:
+            continue
+        glyph = field[y0:y1, x0:x1]
+        if len(_components((_runs(row, np) for row in glyph), diagonal=True)) != 1:
+            continue
+        bounds = (left + x0, top + y0, left + x1, top + y1)
+        crop = image.crop(bounds).resize((round(36 * width / height), 36), Image.Resampling.LANCZOS)
+        tiles.append((index, bounds, crop))
+        if len(tiles) == 24:
+            break
+    if not tiles:
+        return
+
+    words, tile_width, tile_height = ("LABEL", "COPY"), 245, 70
+    sheet = Image.new("RGB", (len(words) * tile_width, len(tiles) * tile_height), "white")
+    pen = ImageDraw.Draw(sheet)
+    for row, (_, _, crop) in enumerate(tiles):
+        for column, context in enumerate(words):
+            x, y = column * tile_width + 16, row * tile_height + 14
+            sheet.paste(crop, (x, y))
+            pen.text((x + crop.width + 19, y + 34), context, fill="black", font=font, anchor="ls")
+    cells = {}
+    for word in _read_words(sheet):
+        x, y, w, h = (word[key] for key in ("x", "y", "w", "h"))
+        row, column = int(y) // tile_height, int(x) // tile_width
+        if (0 <= row < len(tiles) and 0 <= column < len(words) and min(w, h) > 0
+                and x + w <= (column + 1) * tile_width and y + h <= (row + 1) * tile_height):
+            cells.setdefault((row, column), []).append(word)
+
+    for row, (index, (left, top, right, bottom), crop) in enumerate(tiles):
+        digits = []
+        for column, context in enumerate(words):
+            readings = sorted(cells.get((row, column), []), key=lambda word: word["x"])
+            if len(readings) != 2:
+                break
+            digit, scaffold = readings
+            x, y = column * tile_width + 16, row * tile_height + 14
+            if (len(digit["text"]) != 1 or digit["text"] not in "23456789" or scaffold["text"].upper() != context
+                    or digit["line"] != scaffold["line"] or scaffold["x"] < x + crop.width + 13
+                    or not (x - 1 <= digit["x"] and digit["x"] + digit["w"] <= x + crop.width + 1
+                            and y - 1 <= digit["y"] and digit["y"] + digit["h"] <= y + crop.height + 1)):
+                break
+            digits.append(digit["text"])
+        if len(digits) == len(words) and len(set(digits)) == 1:
+            yield index, {
+                "text": digits[0], "x": left, "y": top, "w": right - left, "h": bottom - top,
+                "ocr_preparation": "isolated_digit_context",
+            }
+
+
 def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *,
                     outlines=None, solid=None, inverted=False, image=None):
     outlines = outlines or {}
@@ -638,6 +707,14 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *,
         for i, word in _read_isolated_labels(image, pending, ink, np):
             word["line"] += line_start
             record_word(word, i)
+        ovals = [i for i in outlines if outlines[i].shape == "ellipse" and i not in containers]
+        unread = [(i, boxes[i]) for i in ovals if not assigned[i]]
+        oval_labels = [word["text"] for i in ovals for line in assigned[i].values() for word in line]
+        if unread and oval_labels and all(label.isascii() and label.isdecimal() for label in oval_labels):
+            line_start = 1 + max((line for region in assigned for line in region), default=line_start - 1)
+            for offset, (i, word) in enumerate(_read_isolated_digits(image, unread, ink, np)):
+                word["line"] = line_start + offset
+                record_word(word, i)
     nodes = []
     for i, (left, top, right, bottom) in enumerate(boxes):
         model = outlines.get(i, _RECTANGLE)

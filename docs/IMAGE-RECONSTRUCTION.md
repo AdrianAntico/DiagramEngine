@@ -42,6 +42,8 @@ Closed drawn boxes can qualify as editable quadrilaterals when four nearly perpe
 
 When the first local OCR reading misses an enclosed printed label, the reader can enlarge an isolated interior and map the resulting word bounds back to the source pixels. This pass checks unread rectangles, rounded rectangles and ovals whose central lettering and exclusion margins are visible. It leaves existing readings in place and cannot introduce connector captions. Its words have `ocr_preparation: "isolated_region_scale"` in the observation report. Check those labels against the reference before applying the draft.
 
+When the readable oval labels are all decimal numbers, the local Windows OCR can also retry a centered, single connected mark in an unread oval. Two different context words help the OCR read each crop. A reading qualifies only when both agree on the same digit from 2 through 9 and its bounds stay inside the source crop. The proposal preserves the original ink bounds and flags the reading for review as `ocr_preparation: "isolated_digit_context"`. The helper words are used only for OCR and never become diagram text or evidence.
+
 When the offline preview detects zero connections, Studio prompts you to inspect the reference before applying. Choose **Actual size** to inspect source pixels in a scrollable image pane. Transparent references use a white backdrop in both Studio appearances. Choose **Edit preview**, then use **Add connection** to set the source and target for each relationship you confirm. This is an ordinary native edit with Undo. Apply brings the edited draft into the project and keeps the original reference.
 
 ## Read a photo with uneven lighting
