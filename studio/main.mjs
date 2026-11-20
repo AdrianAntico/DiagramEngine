@@ -547,7 +547,8 @@ app.whenReady().then(async () => {
       return {id,report};
     } finally { pendingReconstruction = false; }
   }, false);
-  request("reconstructionPreview", async (expected, referenceId, provider, model, confirmed, checkReference = false) => {
+  request("reconstructionPreview", async (expected, referenceId, provider, model, confirmed, checkReference = false,
+                                           normalizeLighting = false) => {
     if (expected !== current.token) throw Error("The project changed before reconstruction.");
     if (pendingReconstruction || pendingOperator) throw Error("A local interpretation is already running.");
     if (!["raster", "ollama", "proposal"].includes(provider) ||
@@ -555,6 +556,8 @@ app.whenReady().then(async () => {
       throw Error("Choose a reconstruction provider and model.");
     if (typeof checkReference !== "boolean" || (checkReference && provider !== "proposal"))
       throw Error("Check against reference is available for imported proposals.");
+    if (typeof normalizeLighting !== "boolean" || (normalizeLighting && provider !== "raster"))
+      throw Error("Photo lighting normalization requires the offline reader.");
     const snapshot = current.value;
     const reference = snapshot.references.find(ref => ref.id === referenceId && ref.type.startsWith("image/"));
     if (!reference) throw Error("Select a PNG, JPEG or WebP reference in Compare.");
@@ -589,7 +592,7 @@ app.whenReady().then(async () => {
       }
       if (current.value !== snapshot || current.token !== expected) throw Error("The project changed before reconstruction.");
       const result = await reconstructionPreview({provider, reference, proposal, model: provider === "ollama" ? model : null,
-        frame:corners === undefined ? frame?.report : undefined, frameSize, checkReference,
+        frame:corners === undefined ? frame?.report : undefined, frameSize, checkReference, normalizeLighting,
         rectification:corners === undefined ? undefined : {corners, width:frameSize[0], height:frameSize[1]}});
       if (current.value !== snapshot || current.token !== expected)
         throw Error("The project changed while reconstructing. Generate a fresh preview.");

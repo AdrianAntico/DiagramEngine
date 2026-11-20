@@ -475,9 +475,11 @@ def server(workspace):
         return native_call(de.ImportSQLiteSchema,native_call(workspace_path,root,path),tables,id=id,title=title)
 
     @m.tool(structured_output=True)
-    def diagram_reconstruct_raster(path: str, mode: Literal['faithful','redesign']='faithful')->dict[str,Any]:
-        """Recover a local raster's supported native geometry and return independent image observations, including withheld paths."""
-        return native_call(de.ReconstructRaster,native_call(workspace_path,root,path),mode=mode)
+    def diagram_reconstruct_raster(path: str, mode: Literal['faithful','redesign']='faithful',
+                                   normalize_lighting: bool=False)->dict[str,Any]:
+        """Recover supported raster geometry. Normalize lighting for dark ink photographed on paper or a whiteboard."""
+        return native_call(de.ReconstructRaster,native_call(workspace_path,root,path),mode=mode,
+                           normalize_lighting=normalize_lighting)
 
     @m.tool(structured_output=True)
     def diagram_export(document: dict,path: str,format: Literal['html','pptx','json','python','r','mermaid','dot','drawio','bpmn'],mode: Literal['author','reader']='author')->dict[str,Any]:

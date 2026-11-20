@@ -42,6 +42,19 @@ Closed drawn boxes can qualify as editable quadrilaterals when four nearly perpe
 
 When the offline preview detects zero connections, Studio prompts you to inspect the reference before applying. Choose **Actual size** to inspect source pixels in a scrollable image pane. Transparent references use a white backdrop in both Studio appearances. Choose **Edit preview**, then use **Add connection** to set the source and target for each relationship you confirm. This is an ordinary native edit with Undo. Apply brings the edited draft into the project and keeps the original reference.
 
+## Read a photo with uneven lighting
+
+For dark ink photographed on light paper or a whiteboard, select **Normalize uneven lighting on paper or a whiteboard** under **Reconstruct from image** in Studio. Use **Generate preview**, inspect the outlines, and fix unresolved labels or relationships in **Edit preview** before applying.
+
+```powershell
+python -m diagramengine.vision preview board.jpg previews.json --provider raster --normalize-lighting
+python -m diagramengine.vision review board.jpg candidate.json reviewed.json --normalize-lighting
+```
+
+Python uses `ReconstructRaster("board.jpg", normalize_lighting=True)`, and the workspace CLI accepts `reconstruct-raster --normalize-lighting`. This option estimates a local light field for dark ink. It keeps source pixel positions and can be combined with a confirmed board frame to work in rectified pixels. The observation report and native preview record the original encoded image hash and normalized RGB hash. Original reference bytes stay intact.
+
+Small breaks can qualify for a fitted editable quadrilateral after each fitted side is compared with nearby ink from the unclosed image. These regions name the preparation in their observation and carry a note for review. Connector evidence still comes from unclosed ink. Complex freehand shapes, curved arrows, and handwritten text can remain unresolved. The review reports candidate labels that received no local OCR reading separately from position matches. Use the regular reader for digital diagrams and light ink on dark backgrounds.
+
 ## Rectify a skewed board
 
 In Studio's **Compare** view, use **Correct a skewed board ? Suggest board corners** on the selected raster. Review the outline over the original image and enter known working dimensions when available. **Confirm frame and preview** renders editable variants. **Apply preview** adopts a reviewed variant. The source image stays with the project. The native diagram and its generated Python preserve the source hash and actual working geometry.

@@ -85,6 +85,8 @@ def main():
     raster=commands.add_parser('reconstruct-raster',help='Save a native diagram from a prepared local raster')
     raster.add_argument('input');raster.add_argument('output')
     raster.add_argument('--mode',choices=['faithful','redesign'],default='faithful')
+    raster.add_argument('--normalize-lighting',action='store_true',
+                        help='Normalize photographed dark ink on light paper or whiteboard')
     view=commands.add_parser('dependency-view',help='Save an editable scope derived from declared dependency links')
     view.add_argument('input');view.add_argument('output');view.add_argument('--id',required=True)
     view.add_argument('--edges',required=True,type=json.loads,help='JSON array of declared edge identities')
@@ -140,7 +142,7 @@ def main():
             Export(value,workspace_path(args.workspace,args.output),'json')
             result={'imported':True,'output':args.output,'source':value['metadata']['source']}
         elif args.command=='reconstruct-raster':
-            result=ReconstructRaster(source,mode=args.mode)
+            result=ReconstructRaster(source,mode=args.mode,normalize_lighting=args.normalize_lighting)
             Export(result.pop('document'),workspace_path(args.workspace,args.output),'json')
             result['output']=args.output
         else:

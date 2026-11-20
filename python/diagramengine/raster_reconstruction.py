@@ -1226,7 +1226,61 @@ def _dark_field(luminance, np):
     return np.count_nonzero(luminance >= 110) >= 100
 
 
-def _read_raster(source, observations=None, rectification=None):
+def _paper_illumination(image, np, Image):
+    from PIL import ImageFilter, ImageOps
+
+    # Work on a downsampled bright field so thin strokes and letters do not set
+    # their own background. The result changes exposure, never pixel position.
+    luminance = ImageOps.grayscale(image)
+    size = tuple(max(1, dimension // 8) for dimension in image.size)
+    field = luminance.resize(size, Image.Resampling.BOX)
+    field = field.filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.GaussianBlur(2))
+    background = np.asarray(field.resize(image.size, Image.Resampling.BILINEAR), dtype=np.int16)
+    contrast = background - np.asarray(luminance)
+    rgb = np.asarray(image, dtype=np.int16)
+    corrected = np.clip(255 - 4 * (background[:, :, None] - rgb), 0, 255).astype(np.uint8)
+    return Image.fromarray(corrected), contrast
+
+
+def _observed_sides(points, nearby_ink, np):
+    # A gap repair may nominate a contour. All four fitted sides must still
+    # follow real ink independently to prevent an invented box from closing.
+    for (ax, ay), (bx, by) in zip(points, (*points[1:], points[0])):
+        samples = 1 + math.ceil(math.hypot(bx - ax, by - ay))
+        x = np.rint(np.linspace(ax, bx, samples)).astype(int)
+        y = np.rint(np.linspace(ay, by, samples)).astype(int)
+        observed = nearby_ink[y, x]
+        if observed.mean() < .90 or any(stop - start > 9 for start, stop in _runs(~observed, np)):
+            return False
+    return True
+
+
+def _paper_outlines(ink, contrast, boxes, detected, np, Image):
+    from PIL import ImageFilter
+
+    # Small breaks in thin photographed ink can make a closed drawn outline
+    # share its entire interior with the background. Use closing on two
+    # paint levels to nominate quadrilaterals, then verify their fitted sides
+    # on the unclosed field. Repaired ink is never provided to route tracing.
+    def monochrome(mask):
+        return Image.fromarray(mask).convert("L")
+
+    nearby = np.asarray(monochrome(ink).filter(ImageFilter.MaxFilter(11))) > 0
+    chosen = {}
+    for level, window in ((26, 3), (30, 5)):
+        closed = monochrome(contrast >= level).filter(ImageFilter.MaxFilter(window))
+        closed = np.asarray(closed.filter(ImageFilter.MinFilter(window))) > 0
+        for box, contour in _enclosed_outlines(closed, boxes, np).items():
+            if contour.sketch is None or any(_overlap(box, other) for other in (*boxes, *detected, *chosen)):
+                continue
+            if _observed_sides(contour.sketch.points, nearby, np):
+                chosen[box] = contour
+                if len(boxes) + len(detected) + len(chosen) > 250:
+                    raise ValueError("Screenshot has too many outline candidates for offline interpretation")
+    return chosen
+
+
+def _read_raster(source, observations=None, rectification=None, normalize_lighting=False):
     np, Image = _raster_dependencies()
     flattened, format_name = _decode_raster(source, Image)
     if observations is not None:
@@ -1240,10 +1294,21 @@ def _read_raster(source, observations=None, rectification=None):
                 "width": flattened.width, "height": flattened.height,
                 "working_rgb_sha256": sha256(flattened.tobytes()).hexdigest(),
             }
+    if type(normalize_lighting) is not bool:
+        raise ValueError("normalize_lighting must be a boolean")
+    contrast = None
+    if normalize_lighting:
+        flattened, contrast = _paper_illumination(flattened, np, Image)
+        if observations is not None:
+            observations["analysis"] = {
+                "polarity": "dark_on_light", "transform": "local_paper_illumination",
+                "coordinate_space": "rectified_pixels" if rectification is not None else "source_pixels",
+                "working_rgb_sha256": sha256(flattened.tobytes()).hexdigest(),
+            }
     rgb = np.asarray(flattened)
     corners = rgb[[0, 0, -1, -1], [0, -1, 0, -1]]
     luminance = 0.2126 * rgb[:, :, 0] + 0.7152 * rgb[:, :, 1] + 0.0722 * rgb[:, :, 2]
-    inverted = np.median(corners) < 195
+    inverted = contrast is None and np.median(corners) < 195
     if inverted:
         if not _dark_field(luminance, np):
             raise ValueError("Offline interpretation needs a light screenshot background or a consistent dark field")
@@ -1255,11 +1320,19 @@ def _read_raster(source, observations=None, rectification=None):
         flattened = Image.fromarray(rgb)
         if observations is not None:
             observations["analysis"] = {"polarity": "light_on_dark", "transform": "rgb_inversion"}
-    ink = luminance < 155
-    boxes = _faint_enclosures(_rectangles(ink, np), luminance, np)
-    detected = _enclosed_outlines(ink, boxes, np)
-    solid = _solid_contours(rgb, luminance, (*boxes, *detected), np)
-    detected.update(solid)
+    ink = luminance < 155 if contrast is None else contrast >= 26
+    boxes = _rectangles(ink, np)
+    repaired = {}
+    if contrast is None:
+        boxes = _faint_enclosures(boxes, luminance, np)
+        detected = _enclosed_outlines(ink, boxes, np)
+        solid = _solid_contours(rgb, luminance, (*boxes, *detected), np)
+        detected.update(solid)
+    else:
+        detected = _enclosed_outlines(ink, boxes, np)
+        repaired = _paper_outlines(ink, contrast, boxes, detected, np, Image)
+        detected.update(repaired)
+        solid = {}
     boxes = sorted((*boxes, *detected), key=lambda box: (box[1], box[0], -box[3], -box[2]))
     outlines = {i: detected[box] for i, box in enumerate(boxes) if box in detected}
     if not boxes:
@@ -1271,6 +1344,9 @@ def _read_raster(source, observations=None, rectification=None):
                                                    observations["text"] if observations is not None else None,
                                                    outlines=outlines, solid={i for i, box in enumerate(boxes) if box in solid},
                                                    inverted=inverted)
+    for node, box in zip(nodes, boxes):
+        if box in repaired:
+            node["uncertainty"] += " Small gaps in the photographed outline required reviewable closure."
     if observations is not None:
         observations["regions"] = [{
             "id": node["id"], "bounds": [node[k] for k in ("x", "y", "width", "height")],
@@ -1278,28 +1354,29 @@ def _read_raster(source, observations=None, rectification=None):
             "fill_color": node["fill"],
             **({"shape": node["shape"]} if node["shape"] in ("ellipse", "diamond", "roundrect", "polygon") else {}),
             **({"vertices": node["vertices"]} if "vertices" in node else {}),
+            **({"outline_preparation": "bounded_gap_closure"} if boxes[i] in repaired else {}),
             **({"outline_fit": {"method": "closed-quadrilateral",
                                 "envelope_overlap": [round(value, 4) for value in outlines[i].sketch.overlap]}}
                if i in outlines and outlines[i].sketch is not None else {}),
         } for i, node in enumerate(nodes)]
     return {
-        "title": "Reconstructed diagram", "background": _hex(corners, np),
+        "title": "Reconstructed diagram", "background": "#ffffff" if contrast is not None else _hex(corners, np),
         "nodes": nodes, "connections": _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np,
                                                     observations["strokes"] if observations is not None else None,
                                                     outlines=outlines, inverted=inverted),
     }
 
 
-def interpret_image(path, *, rectification=None):
+def interpret_image(path, *, rectification=None, normalize_lighting=False):
     """Read a bounded raster into a proposal with closed outlines, OCR and observed arrow routes."""
-    return _read_raster(path, rectification=rectification)
+    return _read_raster(path, rectification=rectification, normalize_lighting=normalize_lighting)
 
 
-def observe_image(image_bytes, *, rectification=None):
+def observe_image(image_bytes, *, rectification=None, normalize_lighting=False):
     """Return the bounded raster observations and their independent native proposal."""
     observations = {
         "reference": {"sha256": _image_digest(image_bytes)},
         "regions": [], "text": [], "strokes": [],
     }
-    proposal = _read_raster(BytesIO(image_bytes), observations, rectification)
+    proposal = _read_raster(BytesIO(image_bytes), observations, rectification, normalize_lighting)
     return observations, proposal

@@ -710,6 +710,7 @@ const reconstructionMode = byId("reconstruction-mode");
 const reconstructionProvider = byId("reconstruction-provider");
 const reconstructionModel = byId("reconstruction-model");
 const checkProposalReference = byId("check-proposal-reference");
+const normalizePhotoLighting = byId("normalize-photo-lighting");
 const referenceCheckResult = byId("proposal-reference-result");
 const previewPanel = byId("reconstruction-preview-panel");
 const previewDiagram = byId("reconstruction-preview-diagram");
@@ -831,6 +832,8 @@ function updateReconstructionControls() {
     (reconstructionProvider.value === "ollama" && !reconstructionModel.value);
   const raster = reconstructionProvider.value === "raster";
   const proposal = reconstructionProvider.value === "proposal";
+  byId("photo-lighting-control").hidden = !raster;
+  normalizePhotoLighting.disabled = reconstructionBusy || !compatible || !raster;
   byId("proposal-reference-control").hidden = !proposal;
   checkProposalReference.disabled = reconstructionBusy || !compatible || !proposal;
   byId("reconstruction-frame-tools").hidden = !raster;
@@ -1079,6 +1082,7 @@ async function generateReconstruction(confirmed = null) {
   if (reconstructionBusy) return;
   const referenceId = referenceList.value, provider = reconstructionProvider.value, model = reconstructionModel.value;
   const checkReference = provider === "proposal" && checkProposalReference.checked;
+  const normalizeLighting = provider === "raster" && normalizePhotoLighting.checked;
   reconstructionBusy = true;
   updateReconstructionControls();
   try {
@@ -1087,7 +1091,8 @@ async function generateReconstruction(confirmed = null) {
     await flushContext();
     discardReconstruction();
     status("Interpreting the selected reference…");
-    const result = await window.studio.reconstructionPreview(token, referenceId, provider, model, confirmed, checkReference);
+    const result = await window.studio.reconstructionPreview(token, referenceId, provider, model, confirmed,
+                                                               checkReference, normalizeLighting);
     if (!result) { status("Reconstruction canceled."); return; }
     if (referenceList.value !== referenceId || reconstructionProvider.value !== provider)
       throw Error("The selected reference or interpreter changed. Generate a fresh preview.");

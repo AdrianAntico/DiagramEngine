@@ -931,8 +931,13 @@ def __getattr__(name):
         return AddToSlide
     raise AttributeError(name)
 
-def ReconstructRaster(path: str | Path, mode: str = "faithful", *, node: str = "node"):
-    """Read bounded local raster evidence and return one editable native diagram."""
+def ReconstructRaster(path: str | Path, mode: str = "faithful", *, node: str = "node",
+                      normalize_lighting: bool = False):
+    """Read a local raster into an editable native diagram.
+
+    Select normalize_lighting for dark ink photographed on light paper or a
+    whiteboard. It corrects exposure without changing source coordinates.
+    """
     from .raster_reconstruction import observe_image
     from .reconstruction import reconstruct
     from .vision import _image
@@ -940,7 +945,7 @@ def ReconstructRaster(path: str | Path, mode: str = "faithful", *, node: str = "
     if mode not in ("faithful", "redesign"):
         _fail("Raster reconstruction mode must be faithful or redesign")
     try:
-        observations, proposal = observe_image(_image(path))
+        observations, proposal = observe_image(_image(path), normalize_lighting=normalize_lighting)
         document = reconstruct(proposal, mode, node=node)
     except ImportError:
         _fail("Install diagramengine[reconstruction] for local raster evidence")
@@ -950,7 +955,10 @@ def ReconstructRaster(path: str | Path, mode: str = "faithful", *, node: str = "
         if str(error).startswith("DIAGRAMENGINE:"):
             raise
         _fail(str(error))
-    document["metadata"]["reconstruction"]["reference"] = observations["reference"]
+    reconstruction = document["metadata"]["reconstruction"]
+    reconstruction["reference"] = observations["reference"]
+    if normalize_lighting:
+        reconstruction["analysis"] = observations["analysis"]
     return {"document": Open(document), "observations": observations}
 
 

@@ -169,7 +169,8 @@ export async function analyzeDiagramDependencies(document, request) {
   } finally { await rm(work, {recursive: true, force: true}); }
 }
 
-export async function reconstructionPreview({provider, reference, proposal, model, frame, frameSize, rectification, checkReference}) {
+export async function reconstructionPreview({provider, reference, proposal, model, frame, frameSize, rectification,
+                                             checkReference, normalizeLighting}) {
   const work = await mkdtemp(join(tmpdir(), "diagramengine-reconstruct-"));
   try {
     const input = join(work, "input" + (proposal ? ".json" : "." + reference.name.split(".").at(-1).toLowerCase()));
@@ -189,6 +190,7 @@ export async function reconstructionPreview({provider, reference, proposal, mode
       args.push("--review-image", referencePath);
     }
     if (model) args.push("--model=" + model);
+    if (normalizeLighting) args.push("--normalize-lighting");
     if (runningElectron && provider !== "frame") args.push("--node", process.execPath);
     if (frame) {
       const report = join(work,"board-frame.json");

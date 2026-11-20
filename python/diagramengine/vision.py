@@ -143,7 +143,8 @@ def _preview(proposal, node, *, observations=None, frame=None):
         if observations is not None:
             reconstruction = diagram["metadata"]["reconstruction"]
             reconstruction["reference"] = observations["reference"]
-            reconstruction["rectification"] = observations["rectification"]
+            reconstruction.update({field: observations[field] for field in ("rectification", "analysis")
+                                   if field in observations})
             if frame is not None:
                 reconstruction["suggested_size"] = {axis: frame["candidate"][axis] for axis in ("width", "height")}
         return {"diagram": diagram, "source": Code(diagram)}
@@ -190,6 +191,8 @@ def _preparation_options(command):
     preparation = command.add_mutually_exclusive_group()
     preparation.add_argument("--rectification", help="Board corners and working dimensions as JSON")
     preparation.add_argument("--confirm-frame", help="Apply a reviewed, source-bound board frame report")
+    command.add_argument("--normalize-lighting", action="store_true",
+                         help="Normalize photographed dark ink on light paper or whiteboard")
     command.add_argument("--frame-size", type=int, nargs=2, metavar=("WIDTH", "HEIGHT"),
                          help="Choose working dimensions for the confirmed frame")
 
@@ -197,10 +200,11 @@ def _preparation_options(command):
 def _read_preparation(args):
     if args.frame_size is not None and args.confirm_frame is None:
         raise ValueError("Use --frame-size with a confirmed frame")
+    if args.command == "preview" and args.provider != "raster" and (
+            args.rectification is not None or args.confirm_frame is not None or args.normalize_lighting):
+        raise ValueError("Image preparation is supported by the local raster provider")
     if args.rectification is None and args.confirm_frame is None:
         return None, None, None
-    if args.command == "preview" and args.provider != "raster":
-        raise ValueError("Rectification is supported by the local raster provider")
     if args.confirm_frame is not None:
         from .raster_reconstruction import confirmed_rectification
         image_bytes = _image(args.image if args.command == "review" else args.input)
@@ -254,13 +258,13 @@ def main():
                     from .image_review import review_image
                     result = review_image(image_bytes or _image(args.image),
                                           _decode(_bounded(args.candidate, _PROPOSAL_LIMIT)),
-                                          rectification=rectification)
+                                          rectification=rectification, normalize_lighting=args.normalize_lighting)
                     if args.epistemic_as_of is not None:
                         from .image_epistemic import project_image_evidence
                         result["epistemic"] = project_image_evidence(result["observations"], args.epistemic_as_of)
                     result["grounded_preview"] = _preview(
                         result["grounded_proposal"], args.node,
-                        observations=result["observations"] if rectification is not None else None,
+                        observations=result["observations"] if rectification is not None or args.normalize_lighting else None,
                         frame=frame_report,
                     )
                 elif args.review_image is not None:
@@ -269,9 +273,10 @@ def main():
                     proposal = _interpret(args.input, args.provider, args.model)
                     result = _preview(proposal, args.node)
                     result["reference_check"] = _proposal_reference_check(_bounded(args.review_image, _IMAGE_LIMIT), proposal)
-                elif rectification is not None:
+                elif rectification is not None or args.normalize_lighting:
                     from .raster_reconstruction import observe_image
-                    observations, proposal = observe_image(image_bytes or _image(args.input), rectification=rectification)
+                    observations, proposal = observe_image(image_bytes or _image(args.input), rectification=rectification,
+                                                           normalize_lighting=args.normalize_lighting)
                     result = _preview(proposal, args.node, observations=observations, frame=frame_report)
                     result["observations"] = observations
                 else:

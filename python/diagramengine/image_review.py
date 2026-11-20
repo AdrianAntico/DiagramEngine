@@ -77,6 +77,9 @@ def _match_regions(nodes, observations, proposal, finding):
         observed = observed_nodes[region]
         if observed["label"] and observed["label"] != candidate.get("label"):
             finding(path + "/label", "label_differs_from_local_ocr", [region])
+        elif (not observed["label"] and candidate.get("label") and
+              observations.get("analysis", {}).get("transform") == "local_paper_illumination"):
+            finding(path + "/label", "label_not_verified_by_local_ocr", [region])
         if observed["shape"] == "ellipse" and candidate.get("shape", "rectangle") != "ellipse":
             finding(path + "/shape", "shape_differs_from_observed_oval", [region])
     mapped = set(identities.values())
@@ -130,14 +133,14 @@ def _compare_relationships(connections, observations, proposal, identities, find
             finding(None, "observed_arrow_unmatched", [stroke["id"]])
 
 
-def review_image(image_bytes, candidate, *, rectification=None):
+def review_image(image_bytes, candidate, *, rectification=None, normalize_lighting=False):
     """Retain candidate and observations separately and prepare a raster-grounded proposal.
 
     Matching evaluates bounding footprints, observed ovals, and supported visible relationships.
     An absent observation leaves the candidate claim unresolved. Neither a match
     nor an OCR result is a general certificate of diagram correctness.
     """
-    observations, proposal = observe_image(image_bytes, rectification=rectification)
+    observations, proposal = observe_image(image_bytes, rectification=rectification, normalize_lighting=normalize_lighting)
     findings = []
 
     def finding(path, code, evidence=()):
