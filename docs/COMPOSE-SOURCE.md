@@ -25,3 +25,19 @@ python -m diagramengine --workspace . import-compose compose.yaml services.diagr
 ```
 
 Use `diagram_import_compose` from MCP with the same local file and optional service selection. The graph uses ordinary native IDs, so you can arrange it, apply a design system, render and inspect publication proposals, or reconcile compatible canvas edits with a changed source file. The YAML/JSON intake runs in Python. R can open the saved native diagram, inspect and change it, execute the generated R reconstruction, or export its editable PowerPoint.
+
+## Public source verification
+
+The installed Python workflow read the published Apache Airflow 3.1.5 Compose file and a pinned Docker Example Voting App Compose file. It generated candidates, rendered both at 1440 by 900 in Chrome, selected a measured improvement, and published the exact reviewed native diagram without manual diagram edits. [Airflow 3.1.5 manifest](https://airflow.apache.org/docs/apache-airflow/3.1.5/docker-compose.yaml) · [Docker Example Voting App manifest](https://github.com/dockersamples/example-voting-app/blob/63e9150ca17af4ed05880d4245e486481f73fcb4/docker-compose.yml)
+
+| View | Services / relationships | Smallest fitted label | Crossing pairs | Shared channels |
+| --- | ---: | ---: | ---: | --- |
+| Airflow overview | 10 / 23 | 12.14 px | 51 before and after | 94 to 1, including related edges |
+| Airflow worker prerequisites | 5 / 9 | 12.39 to 26.23 px | 7 to 3 | 2 to 0 unrelated pairs |
+| Voting app overview | 6 / 5 | 17.49 px | 0 before and after | 3 to 0, including related edges |
+
+The full Airflow overview still benefits from a focused worker view. Its distant captions dropped from five to one. The worker view retains two distant captions despite the larger text and lower crossing count. All three delivered renders had visible node text, no clipped or covered labels, and zero obstacle contacts. Generated R and Python reconstructed the native values exactly. Both PowerPoint implementations exported matching slide structures with all named shapes, captions and attached connectors. The reviewed PDF has selectable node text.
+
+![Airflow worker prerequisite view rendered from the installed native engine](qualification/agent-first/compose-airflow-worker.png)
+
+To reproduce the evidence, save the pinned files as `airflow-3.1.5.yaml` and `example-voting-app.yml` in one directory and run `python tools/verify_compose_source_workflow.py INPUT_DIRECTORY NEW_OUTPUT_DIRECTORY`. The driver checks both source digests and requires the installed preview, reconstruction and slides extras.

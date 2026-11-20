@@ -93,10 +93,21 @@ def deliver(document, output):
     assert not de.CompareRevisions(namespace["diagram"], document)
     with ZipFile(delivery / "diagram.pptx") as pptx:
         slide = ElementTree.fromstring(pptx.read("ppt/slides/slide1.xml"))
+    shapes = [shape.find(".//{*}cNvPr").attrib for shape in slide.findall(".//{*}sp")]
+    node_shapes = {shape["name"].removeprefix("DE node s:"): shape["id"] for shape in shapes
+                   if shape["name"].startswith("DE node s:")}
+    captions = {shape["name"].removeprefix("DE edge label s:") for shape in shapes
+                if shape["name"].startswith("DE edge label s:")}
+    assert set(node_shapes) == {node["id"] for node in document["nodes"]}
+    assert captions == {edge["id"] for edge in document["edges"] if edge["label"]}
     attached = slide.findall(".//{*}cxnSp")
+    links = {}
+    for connector in attached:
+        identity = connector.find(".//{*}cNvPr").get("name").removeprefix("DE edge s:")
+        links[identity] = (connector.find(".//{*}stCxn").get("id"), connector.find(".//{*}endCxn").get("id"))
     assert len(attached) == len(document["edges"])
-    assert all(edge.find(".//{*}stCxn") is not None and edge.find(".//{*}endCxn") is not None
-               for edge in attached)
+    assert links == {edge["id"]: (node_shapes[edge["source"]], node_shapes[edge["target"]])
+                     for edge in document["edges"]}
     return {"pngSha256": preview["artifacts"]["png"]["sha256"], "nativeSha256": preview["nativeSha256"],
             "officeAttachments": len(attached), "editableNodes": len(document["nodes"]), "text": preview["text"]}
 
