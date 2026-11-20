@@ -516,3 +516,26 @@ def test_layout_recommendation_requires_no_measured_tradeoff():
         "supportedImprovements": ["Less overlap"], "suggested": "Less overlap",
         "baselineCoverageComplete": True,
     }
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_rendered_route_totals_are_complete_when_crossing_details_are_sampled(tmp_path):
+    nodes, edges = [], []
+    for i in range(20):
+        for axis, points in [
+            ("h", [(0, 220 + 38*i, "right"), (1220, 220 + 38*i, "left")]),
+            ("v", [(220 + 38*i, 0, "bottom"), (220 + 38*i, 1220, "top")]),
+        ]:
+            ids = [f"{axis}-{i}-{end}" for end in ("from", "to")]
+            nodes += [de.Node(id, NodeParams=de.NodeParams(x=x, y=y, width=32, height=32),
+                              ports=[de.Port("pin", side=side)]) for id,(x,y,side) in zip(ids,points)]
+            edges.append(de.Edge(f"{axis}-{i}", *ids, EdgeParams=de.EdgeParams(
+                routing="straight", source_port="pin", target_port="pin")))
+    document = de.Diagram(nodes, edges, id="dense-painted-crossings")
+    result = de.RenderPreview(document, tmp_path/"measured", width=700, height=650,
+                              channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    report = result["renderedRoutes"]
+    assert report["crossingSearchComplete"] and report["assessed"] == 40
+    assert report["crossingPairCount"] == report["crossingPointCount"] == 400
+    assert len(report["crossingPairs"]) == 128 and report["crossingPairsOmitted"] == 272

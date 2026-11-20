@@ -61,13 +61,21 @@ export function measureRenderedRoutes(edges,drawing){
   painted++;
   if(routes.length<2000)routes.push({id,path:path.getAttribute('d')??'',selfLoop:key(edge.source)===key(edge.target)});
  }
- const crossings=routeCrossings(document,routes);
+ // Report a bounded sample while keeping measured totals for dense frame proposals.
+ const budget=edges.length<=150?{pairLimit:1200,workLimit:250000}:{};
+ const crossings=routeCrossings(document,routes,budget);
+ const crossingPairs=crossings.pairs.slice(0,128).map(({ids,points})=>({
+  ids,points:points.slice(0,8),...(points.length>8?{pointsOmitted:points.length-8}:{})
+ }));
+ const crossingPointCount=crossings.pairs.reduce((sum,pair)=>sum+pair.points.length,0);
  const processed=crossings.assessed+crossings.unassessed;
  const overlaps=routeOverlaps(document,routes.slice(0,processed));
  return {
   total:edges.length,strokedPaths:painted,assessed:crossings.assessed,
   unsupported:crossings.unassessed,omitted:painted-processed,
-  crossingPairs:crossings.pairs,sharedPairs:overlaps.pairs,
+  crossingPairs,sharedPairs:overlaps.pairs,crossingPointCount,
+  crossingPairCount:crossings.pairs.length,sharedPairCount:overlaps.pairs.length,
+  crossingPairsOmitted:crossings.pairs.length-crossingPairs.length,
   crossingSearchComplete:crossings.complete&&processed===painted,
   sharedSearchComplete:overlaps.complete&&processed===painted,
  };

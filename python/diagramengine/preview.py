@@ -196,7 +196,7 @@ def _routes(value):
 
 
 def _rendered_route_summary(review):
-    return {**review, "crossingPairs": len(review["crossingPairs"]), "sharedPairs": len(review["sharedPairs"])}
+    return {**review, "crossingPairs": review["crossingPairCount"], "sharedPairs": review["sharedPairCount"]}
 
 
 def _topology_hash(value):
