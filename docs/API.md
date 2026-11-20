@@ -559,6 +559,10 @@ Python `ImportPDFNavigation(path, *, mode="outline", pages=None, id="pdf-navigat
 
 Python `ImportCompose(path, services=None, *, id="compose-services", title=None)` imports declared relationships from a local Compose JSON or YAML file. YAML uses the optional Compose extra. The workspace CLI and MCP output native diagrams that open in R, Python and Studio. [Compose source semantics](COMPOSE-SOURCE.md)
 
+## ImportNpmLock
+
+Python `ImportNpmLock(path, package_paths=None, *, id="npm-lock-dependencies", title=None, include_optional=True, include_dev=False)` creates an editable diagram from a local npm v2/v3 lockfile. MCP and the workspace CLI preserve exact locations, declared relationship evidence and review observations. [npm lockfile workflow](NPM-LOCK-SOURCE.md)
+
 ## ReconstructRaster
 
 Python `ReconstructRaster(path, mode="faithful", *, node="node", normalize_lighting=False)` returns the editable native document and bounded source observations from a local raster. Use `mode="redesign"` to arrange confirmed relationships, or `normalize_lighting=True` to read dark ink under uneven paper illumination. [Review and source evidence](AGENT-VISUAL-REVIEW.md#begin-from-source-evidence)

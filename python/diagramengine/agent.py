@@ -494,6 +494,14 @@ def server(workspace):
         return native_call(de.ImportCompose,native_call(workspace_path,root,path),services,id=id,title=title)
 
     @m.tool(structured_output=True)
+    def diagram_import_npm_lock(path: str, package_paths: Annotated[list[StrictStr],Field(min_length=1,max_length=256)]|None=None,
+                                id: str|StrictInt='npm-lock-dependencies', title: str|None=None,
+                                include_optional: StrictBool=True, include_dev: StrictBool=False)->dict[str,Any]:
+        """Read declared npm v2/v3 relationships from a local file, with exact slots and review observations."""
+        return native_call(de.ImportNpmLock,native_call(workspace_path,root,path),package_paths,id=id,title=title,
+                           include_optional=include_optional,include_dev=include_dev)
+
+    @m.tool(structured_output=True)
     def diagram_reconstruct_raster(path: str, mode: Literal['faithful','redesign']='faithful',
                                    normalize_lighting: bool=False)->dict[str,Any]:
         """Recover supported raster geometry. Normalize lighting for dark ink photographed on paper or a whiteboard."""

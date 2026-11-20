@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import get_args
 from . import (Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPreview,ComparePreviews,ExploreLayouts,
                InspectPreview,ExportReviewedDiagram,FitLabels,
-               ImportOpenAPI,ImportPDFNavigation,ImportPythonSource,ImportRPackageSource,ImportSQLiteSchema,ImportCompose,ReconstructRaster,ReviewRoutes,
+               ImportOpenAPI,ImportPDFNavigation,ImportPythonSource,ImportRPackageSource,ImportSQLiteSchema,ImportCompose,ImportNpmLock,ReconstructRaster,ReviewRoutes,
                SeparateCaptions,SeparateChannels,DependencyView)
 from .agent import workspace_path
 from .r_package_source import RDependencyField
@@ -94,6 +94,12 @@ def main():
     compose.add_argument('input');compose.add_argument('output')
     compose.add_argument('--service',action='append',dest='services',help='Choose a service by name (repeatable)')
     compose.add_argument('--id',default='compose-services');compose.add_argument('--title')
+    npm=commands.add_parser('import-npm-lock',help='Read declared package relationships from a local npm lockfile')
+    npm.add_argument('input');npm.add_argument('output')
+    npm.add_argument('--package-path',action='append',dest='packages',help='Exact packages-map location (repeatable)')
+    npm.add_argument('--exclude-optional',action='store_true',help='Hold recorded optional declarations for review')
+    npm.add_argument('--include-dev',action='store_true',help='Include recorded development dependencies')
+    npm.add_argument('--id',default='npm-lock-dependencies');npm.add_argument('--title')
     raster=commands.add_parser('reconstruct-raster',help='Save a native diagram from a prepared local raster')
     raster.add_argument('input');raster.add_argument('output')
     raster.add_argument('--mode',choices=['faithful','redesign'],default='faithful')
@@ -157,6 +163,11 @@ def main():
             value=ImportCompose(source,args.services,id=args.id,title=args.title)
             Export(value,workspace_path(args.workspace,args.output),'json')
             result={'imported':True,'output':args.output,'source':value['metadata']['source']}
+        elif args.command=='import-npm-lock':
+            value=ImportNpmLock(source,args.packages,id=args.id,title=args.title,
+                                include_optional=not args.exclude_optional,include_dev=args.include_dev)
+            Export(value,workspace_path(args.workspace,args.output),'json')
+            result={'imported':True,'output':args.output,'source':value['metadata']['npm_lock_source']}
         elif args.command=='reconstruct-raster':
             result=ReconstructRaster(source,mode=args.mode,normalize_lighting=args.normalize_lighting)
             Export(result.pop('document'),workspace_path(args.workspace,args.output),'json')

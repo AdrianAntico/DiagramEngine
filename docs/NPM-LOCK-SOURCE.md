@@ -3,8 +3,7 @@
 `ImportNpmLock` turns a local npm version 2 or 3 lockfile into a native editable diagram. Start at the project root or select exact entries in the lockfile's `packages` map to examine a particular subsystem.
 
 ```python
-from diagramengine import Arrange, ReconcileRevisions, Save
-from diagramengine.npm_lock_source import ImportNpmLock
+from diagramengine import Arrange, ImportNpmLock, ReconcileRevisions, Save
 
 scope = ['node_modules/minipass-fetch', 'node_modules/minipass-pipeline']
 base = ImportNpmLock('before/package-lock.json', scope, title='npm CLI stream dependencies')
@@ -20,6 +19,8 @@ else:
 ```
 
 Omit `package_paths` to start with the project root. Use `include_dev=True` to include recorded development declarations and `include_optional=False` to omit optional connectors. Each option preserves excluded declarations in the source node's review metadata. Generated code, including `Code(reviewed, "r")`, reconstructs the native diagram. Lockfile parsing runs in Python.
+
+Use `diagram_import_npm_lock` over MCP or `import-npm-lock INPUT OUTPUT --package-path LOCATION` in the workspace CLI. Repeat `--package-path` to select more exact locations. Use `--include-dev` and `--exclude-optional` to set the declaration scope. Native output opens in Studio or installed R.
 
 ## Read the diagram
 
