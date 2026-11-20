@@ -38,6 +38,8 @@ The [professional workflow qualification](../qualification/PRODUCT-READY-DEVELOP
 
 [Repeatable visual engineering](../qualification/REPEATABLE-VISUAL-ENGINEERING.md) records installed agent design and publication, source-bound Compose intake, and editable PowerPoint routing evidence. The [source-bound visual engineering campaign](../qualification/OVERNIGHT-VISUAL-ENGINEERING.md) adds matched dense routing and full agent, refresh, raster and editable publication workflows. The established scores remain in place.
 
+[Autonomous visual engineering at scale](../qualification/AUTONOMOUS-VISUAL-ENGINEERING-AT-SCALE.md) adds exact installed witnesses for K01, K03, K04, K06, K08, K10 and K11. The source-driven design loop now compares different channel and caption repairs and confirms complete rendered coverage. Python project views, source-assisted editable reconstruction, and native Office editing extend the observed workflows. Competitive qualification remains bounded to the reported cases.
+
 ## K01 · Image → editable diagram
 
 Reconstruct a visual reference as native, editable shapes and connections.
