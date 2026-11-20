@@ -5,6 +5,7 @@ import {routeCrossings,routeOverlaps} from './route-review';
 const directions={LR:'RIGHT',RL:'LEFT',TB:'DOWN',BT:'UP'};
 const sides={left:'WEST',right:'EAST',top:'NORTH',bottom:'SOUTH'};
 const wireLimit=schema.params.EdgeParams.waypoints.max_items;
+const rectangularPortShapes=new Set(['rectangle','roundrect']);
 
 export async function arrangeForSlide(document,makeSolver,{width=1080,height=608,reflow=false,minimumFontSize=0}={}){
  if(!Number.isFinite(width)||!Number.isFinite(height)||width<160||height<160||width>4000||height>4000||typeof reflow!=='boolean')fail('Choose a viewing frame between 160 and 4000 pixels');
@@ -51,9 +52,11 @@ async function chooseFlatLayout(document,makeSolver,frame){
  return ordinary;
 }
 
-function offersDistinctPorts({nodes,edges}){
+function offersDistinctPorts({nodes,edges},mixedShapes=false){
  // Bounded solver proposals may assign automatic ports on flat rectangles.
- if(edges.length<2||edges.length>80||edges.some(edge=>edge.source===edge.target)||nodes.some(n=>n.ports.length||!['rectangle','roundrect'].includes(n.NodeParams.shape)))return false;
+ if(edges.length<2||edges.length>80||edges.some(edge=>edge.source===edge.target)||
+    nodes.some(n=>n.ports.length||(!rectangularPortShapes.has(n.NodeParams.shape)&&
+     !(mixedShapes&&['ellipse','diamond'].includes(n.NodeParams.shape)))))return false;
  const degree=new Set();
  return edges.some(edge=>['source','target'].some(role=>{
   const attachment=role+key(edge[role]);
@@ -63,7 +66,7 @@ function offersDistinctPorts({nodes,edges}){
  }));
 }
 
-async function arrangeFlatLayout(document,makeSolver,frame,{spread=false,compact=false}={}){
+async function arrangeFlatLayout(document,makeSolver,frame,{spread=false,compact=false,balancedRanks=false}={}){
  const {nodes,edges,LayoutParams:p}=document;
  const options={
   'elk.algorithm':'layered','elk.direction':directions[p.direction],'elk.edgeRouting':'ORTHOGONAL',
@@ -91,13 +94,17 @@ async function arrangeFlatLayout(document,makeSolver,frame,{spread=false,compact
    'elk.layered.compaction.postCompaction.strategy':'EDGE_LENGTH',
   });
  }
+ if(balancedRanks)options['elk.layered.layering.strategy']='COFFMAN_GRAHAM';
  const implicit=defaultSides(p.direction);
+ // An ellipse exposes exact contour anchors. Diamond ports remain at their
+ // cardinal positions to avoid placing terminals off the visible shape.
+ const shouldSpread=node=>spread&&node.NodeParams.shape!=='diamond';
  const children=nodes.map(node=>{
   const {width,height}=node.NodeParams;
   const portSpec=[...node.ports,
    {id:'@source',side:implicit[0],offset:.5},{id:'@target',side:implicit[1],offset:.5}];
-  return {id:key(node.id),width,height,layoutOptions:{'elk.portConstraints':spread?'FIXED_SIDE':'FIXED_POS'},
-   ports:spread?[]:portSpec.map(({id,side,offset})=>({
+  return {id:key(node.id),width,height,layoutOptions:{'elk.portConstraints':shouldSpread(node)?'FIXED_SIDE':'FIXED_POS'},
+   ports:shouldSpread(node)?[]:portSpec.map(({id,side,offset})=>({
     id:key(node.id)+'/'+id,width:0,height:0,
     x:side==='left'?0:side==='right'?width:width*offset,
     y:side==='top'?0:side==='bottom'?height:height*offset,
@@ -112,9 +119,10 @@ async function arrangeFlatLayout(document,makeSolver,frame,{spread=false,compact
   const connection={id:key(edge.id)};
   for(const [i,role] of ['source','target'].entries()){
    const node=key(edge[role]);
-   const id=spread?solverPort(edge,role):node+'/'+(p[role+'_port']??'@'+role);
+   const movable=spread&&childrenById.get(node).layoutOptions['elk.portConstraints']==='FIXED_SIDE';
+   const id=movable?solverPort(edge,role):node+'/'+(p[role+'_port']??'@'+role);
    connection[role+'s']=[id];
-   if(spread)childrenById.get(node).ports.push({id,width:0,height:0,
+   if(movable)childrenById.get(node).ports.push({id,width:0,height:0,
     layoutOptions:{'elk.port.side':sides[implicit[i]]}});
   }
   if(edge.label)connection.labels=[{text:edge.label,...labelMeasure(edge.label,style.font_size,style.font_family||font)}];
@@ -141,6 +149,7 @@ async function arrangeFlatLayout(document,makeSolver,frame,{spread=false,compact
   edge.EdgeParams.waypoints=bends.map(({x,y})=>[x,y]);
   if(spread)for(const [i,role] of ['source','target'].entries()){
    const node=draftNodes.get(key(edge[role])),side=implicit[i],g=node.NodeParams;
+   if(!shouldSpread(node))continue;
    const port=placed.get(key(node.id)).ports?.find(p=>p.id===solverPort(edge,role));
    const offset=side==='left'||side==='right'?port?.y/g.height:port?.x/g.width;
    if(!Number.isFinite(offset)||offset<0||offset>1)fail('Slide layout returned an incomplete port position');
@@ -311,6 +320,42 @@ function legibilityScaleFloor({scale,smallest}){
   :scale*.97;
 }
 
+function tightenEmptyStrips(document){
+ // Solver routes are editable waypoints. Translate the occupied bands
+ // together, leaving shape clearances and the ink around each turn intact.
+ // Captioned or grouped placements use the existing measured layout path.
+ if(document.edges.some(edge=>edge.label)||!document.edges.some(edge=>edge.EdgeParams.waypoints.length))
+  return null;
+ const axes=[['x','width'],['y','height']].map(([axis,extent],i)=>{
+  const occupied=document.nodes.map(({NodeParams:n})=>[n[axis]-8,n[axis]+n[extent]+8]);
+  for(const edge of document.edges){
+   const pad=edge.EdgeStyleParams.width/2+1;
+   for(const point of edge.EdgeParams.waypoints)occupied.push([point[i]-pad,point[i]+pad]);
+  }
+  occupied.sort(([a],[b])=>a-b);
+  const shifts=[];
+  let end=occupied[0][1],total=0;
+  for(const [left,right] of occupied){
+   const reduction=Math.min(24,Math.floor((left-end)/3));
+   if(reduction>0){
+    total+=reduction;
+    shifts.push([left,total]);
+   }
+   end=Math.max(end,right);
+  }
+  return shifts.reverse();
+ });
+ if(!axes.some(shifts=>shifts.length))return null;
+ const move=(value,i)=>{
+  const previous=axes[i].find(([start])=>start<=value);
+  return previous?value-previous[1]:value;
+ };
+ const draft=clone(document);
+ for(const {NodeParams:g} of draft.nodes)Object.assign(g,{x:move(g.x,0),y:move(g.y,1)});
+ for(const {EdgeParams:p} of draft.edges)p.waypoints=p.waypoints.map(([x,y])=>[move(x,0),move(y,1)]);
+ return draft;
+}
+
 function choosePlacement(candidates){
  candidates.sort((a,b)=>b.scale-a.scale);
  const largest=candidates[0],scaleFloor=legibilityScaleFloor(largest);
@@ -398,13 +443,31 @@ async function reflowForFrame(document,makeSolver,frame,considerSourcePlacement=
  if(current){
   // Compare editable solver routes against the selected reflow. Authored
   // waypoints, caption offsets, or ports keep the existing proposal path.
-  if(offersDistinctPorts(document)&&!document.edges.some(authoredRoute)){
-   try{
-    const placement=await arrangeFlatLayout(base,makeSolver,frame,{spread:true,compact:true});
-    const candidate=measurePlacement(placement,frame);
-    if(candidate.scale>=legibilityScaleFloor(selected))consider(candidate);
-   }catch(error){
-    if(/cancelled/i.test(error.message))throw error;
+  if(offersDistinctPorts(document,true)&&!document.edges.some(authoredRoute)){
+   const before=selected;
+   const tryRouted=async (input,balancedRanks)=>{
+    try{
+     const placement=await arrangeFlatLayout(input,makeSolver,frame,{spread:true,compact:true,balancedRanks});
+     const candidate=measurePlacement(placement,frame);
+     const floor=legibilityScaleFloor(selected);
+     if(candidate.scale>=floor)consider(candidate);
+     else if(candidate.scale>=floor*.9){
+      const tightened=tightenEmptyStrips(placement);
+      if(tightened){
+       const measured=measurePlacement(tightened,frame);
+       if(measured.scale>=floor)consider(measured);
+      }
+     }
+    }catch(error){
+     if(/cancelled/i.test(error.message))throw error;
+    }
+   };
+   await tryRouted(base,false);
+   if(current.pairs>=10&&base.edges.length>=base.nodes.length){
+    // Search one alternative layering for a dense graph, followed by one
+    // rotated route proposal if neither fits the requested presentation.
+    await tryRouted(base,true);
+    if(selected===before)await tryRouted({...base,LayoutParams:{...base.LayoutParams,direction:alternate}},false);
    }
   }
   // Reuse identical box slots, keeping the exact fitted type size while

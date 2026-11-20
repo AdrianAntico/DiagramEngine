@@ -1253,8 +1253,20 @@ function manualEdgePath(e,source,target,context){
  }
  let points=anchors,collisions=0,spanEnds=null;
  if(params.routing==='orthogonal'){
-  const stub=(at,pin)=>shift(at,directionVector(at.position),Math.min(16,distance(at,pin)/2));
-  const interior=[stub(source,anchors[1]),...anchors.slice(1,-1),stub(target,anchors.at(-2))];
+  const stub=(at,pin,id)=>{
+   const [dx,dy]=directionVector(at.position),ordinary=Math.min(16,distance(at,pin)/2);
+   const bounds=context?.rectById.get(key(id));
+   if(!bounds)return shift(at,[dx,dy],ordinary);
+   // An aligned departure can pass through the endpoint's own clearance.
+   // Stop marking it as an obstacle only until the connector clears the box.
+   const boundary=dx<0?bounds.x:dx>0?bounds.right:dy<0?bounds.y:bounds.bottom;
+   const aligned=dx?pin.y===at.y:pin.x===at.x,direction=dx||dy,axis=dx?'x':'y';
+   const clearance=(boundary-at[axis])*direction;
+   if(aligned&&clearance>ordinary&&(pin[axis]-boundary)*direction>=0)
+    return {...at,[axis]:boundary};
+   return shift(at,[dx,dy],ordinary);
+  };
+  const interior=[stub(source,anchors[1],e.source),...anchors.slice(1,-1),stub(target,anchors.at(-2),e.target)];
   const ignore=context?routeAncestorIds(e,context):null;
   const collisionsAt=(p,q,endpoint=null)=>{
    if(!context)return 0;

@@ -32,6 +32,23 @@ def prepared_diagram():
     return Diagram(nodes, edges, id="route-refinement", metadata={"author": ["review", 1, "1"]})
 
 
+def test_pinned_route_clears_its_contoured_departure_without_ignoring_other_obstacles():
+    origin = Node(1, "", NodeParams=NodeParams(x=0, y=0, width=100, height=100, shape="ellipse"),
+                  ports=[Port("send", side="right", offset=.85, direction="output")])
+    destination = Node("1", "", NodeParams=NodeParams(x=280, y=130, width=100, height=100),
+                       ports=[Port("receive", side="left", offset=.5, direction="input")])
+    edge = Edge("edited", 1, "1", EdgeParams=EdgeParams(routing="orthogonal",
+                source_port="send", target_port="receive", waypoints=[(116, 85), (116, 180)]))
+    free = Diagram([origin, destination], [edge])
+    reviewed = ReviewRoutes(free)["routes"][0]
+    assert reviewed["collisions"] == 0
+    assert reviewed["path"].startswith("M 85.")
+    assert "L 116,85 L 116,180" in reviewed["path"]
+
+    blocker = Node("unrelated", "", NodeParams=NodeParams(x=110, y=76, width=40, height=40))
+    assert ReviewRoutes(Diagram([origin, destination, blocker], [edge]))["routes"][0]["collisions"] > 0
+
+
 def test_native_review_then_repair_preserves_unrelated_records(tmp_path):
     original = prepared_diagram()
     untouched = deepcopy(original)

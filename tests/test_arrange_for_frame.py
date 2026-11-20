@@ -69,11 +69,14 @@ def test_protected_connected_frame_keeps_authored_ports_and_sizes(tmp_path):
 
 
 
-def test_reflow_compares_editable_routes_at_similar_fitted_scale():
+@pytest.mark.parametrize("mixed_shapes", [False, True], ids=["rectangular", "mixed"])
+def test_reflow_compares_editable_routes_at_similar_fitted_scale(mixed_shapes):
     labels = ["Load", "Check", "Configure", "Link", "Build", "Prepare", "Commit", "Publish"]
     links = [(0, 3), (0, 4), (1, 2), (1, 3), (2, 5), (3, 5), (3, 6), (4, 6), (5, 7), (6, 7)]
+    shapes = {0: "ellipse", 1: "ellipse", 3: "diamond"} if mixed_shapes else {}
+    height = 72 if mixed_shapes else 70
     source = Diagram(
-        [Node(i, label, NodeParams=NodeParams(width=170, height=70),
+        [Node(i, label, NodeParams=NodeParams(width=170, height=height, shape=shapes.get(i, "roundrect")),
               NodeStyleParams=NodeStyleParams(font_size=18)) for i, label in enumerate(labels)],
         [Edge(str(i), a, b, EdgeParams=EdgeParams(routing="orthogonal")) for i, (a, b) in enumerate(links)],
         LayoutParams=LayoutParams(algorithm="elk-layered", direction="LR", gap=30, rank_gap=84, snap=False),
@@ -92,9 +95,13 @@ def test_reflow_compares_editable_routes_at_similar_fitted_scale():
         assert (before["id"], before["label"], before["NodeStyleParams"]) == (
             after["id"], after["label"], after["NodeStyleParams"]
         )
-        assert after["NodeParams"]["width"] == 170 and after["NodeParams"]["height"] == 70
+        assert after["NodeParams"]["width"] == 170 and after["NodeParams"]["height"] == height
     assert any(node["ports"] for node in wide["nodes"])
     assert any(edge["EdgeParams"]["waypoints"] for edge in wide["edges"])
+    if mixed_shapes:
+        assert {node["id"] for node in wide["nodes"] if node["NodeParams"]["shape"] == "ellipse"} == {0, 1}
+        assert all(len(wide["nodes"][i]["ports"]) == 2 for i in (0, 1))
+        assert wide["nodes"][3]["ports"] == []
 
     narrow = ArrangeForFrame(source, width=750, height=800, reflow=True)
     assert not any(node["ports"] for node in narrow["nodes"])
@@ -102,7 +109,7 @@ def test_reflow_compares_editable_routes_at_similar_fitted_scale():
 
 
 
-def test_packed_reflow_uses_relationships_to_reduce_crossings_in_the_same_frame():
+def test_dense_reflow_uses_relationships_to_reduce_crossings_in_the_same_frame():
     links = [
         (0, 5), (0, 11), (0, 13), (1, 13), (1, 14), (2, 4), (2, 8), (2, 12),
         (2, 13), (2, 14), (2, 16), (3, 6), (3, 11), (4, 8), (5, 6), (5, 8),
@@ -122,7 +129,16 @@ def test_packed_reflow_uses_relationships_to_reduce_crossings_in_the_same_frame(
     assert len(review["intersections"]["pairs"]) < 93
     assert len(review["overlaps"]["pairs"]) <= 12
     assert all(route["collisions"] == 0 for route in review["routes"])
-    assert source["edges"] == result["edges"]
+    for before, after in zip(source["edges"], result["edges"]):
+        assert {k: v for k, v in before.items() if k != "EdgeParams"} == {
+            k: v for k, v in after.items() if k != "EdgeParams"
+        }
+        generated = {"waypoints", "source_port", "target_port"}
+        assert {k: v for k, v in before["EdgeParams"].items() if k not in generated} == {
+            k: v for k, v in after["EdgeParams"].items() if k not in generated
+        }
+        assert (before["EdgeParams"]["source_port"], before["EdgeParams"]["target_port"],
+                before["EdgeParams"]["waypoints"]) == (None, None, [])
     assert [n["id"] for n in result["nodes"]] == list(range(17))
     assert all((n["NodeParams"]["width"], n["NodeParams"]["height"]) == (140, 55) for n in result["nodes"])
 
