@@ -43,3 +43,13 @@ Connector captions have independent editable ink. In actual hidden PowerPoint 16
 The BPMN reader now shows differences in completed flow arrivals even when elapsed time, event count and successful endings agree. Two unchanged bpmn.io cases verified exclusive branch deltas and distinct waiting parallel inputs in installed R and Python. Chrome reopened a saved comparison at 390 px, rejected a changed delta, and retained the valid comparison. The trace remains a read-only evaluation of the supported declared process. [BPMN scenario comparison](../BPMN.md)
 
 These are bounded workflow and matched-comparison results. Broad professional readiness and universal image or layout superiority remain unqualified.
+
+## Continued visual engineering
+
+The Kubernetes workspace's rendered plate measurements let the caption pass clear all four distant version captions within the existing frame. The smallest fitted text remained 15.091 px. Only four captions changed offsets. All 20 routes and native PowerPoint attachments remained exact. The earlier crossing fixture still needs a suitable in-frame placement. [Rendered caption review](../AGENT-VISUAL-REVIEW.md#explore-layouts-and-keep-editable-candidates)
+
+A bounded attachment pass for dense non-stage layouts reduced crossed connector pairs from 75 to 51 on UNIX and from 342 to 281 on gprof. It preserved fitted text and the existing positions. Graphviz retained fewer crossed pairs on these two inputs. [Dense connector refinement](../GRAPH-AUTHORING.md)
+
+A real Prometheus client_golang version update added a declared dependency and rebuilt its view. Surviving typed objects kept independently reviewed colors when their source had not changed the same paint fields. The native layout uses the rebuilt graph and records separately which visual changes carried forward. [Source refresh](../MULTISCALE-PUBLICATION.md)
+
+On the published Graphviz Clusters raster, local backing measurements recovered four white ovals and the gray process panel. The editable draft grew from seven to twelve objects and retained the prior verified relationship. Remaining labels, compound shapes and ambiguous curves require review. [Raster scope](../IMAGE-RECONSTRUCTION.md)
