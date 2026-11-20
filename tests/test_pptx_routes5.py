@@ -63,6 +63,24 @@ def test_native_path_label_uses_editable_break_at_separator(tmp_path):
         assert json.dumps(archived, sort_keys=True) == original
     assert json.dumps(document, sort_keys=True) == original
 
+
+def test_automatic_elbow_preserves_preexisting_slide_limit(tmp_path):
+    right = [Port("right", side="right")]
+    nodes = [
+        Node("source", NodeParams=NodeParams(x=5216, y=0, width=100, height=60), ports=right),
+        Node("target", NodeParams=NodeParams(x=5200, y=140, width=100, height=60), ports=right),
+        Node("context", NodeParams=NodeParams(x=0, y=0, width=100, height=60)),
+    ]
+    edge = Edge("loop-back", "source", "target", EdgeParams=EdgeParams(
+        routing="orthogonal", source_port="right", target_port="right"))
+    path = tmp_path / "maximum-native-frame.pptx"
+    Export(Diagram(nodes, [edge]), path)
+    with ZipFile(path) as deck:
+        frame = ET.fromstring(deck.read("ppt/presentation.xml")).find(".//{*}sldSz")
+        assert int(frame.get("cx")) == 5376 * 9525
+        connector = ET.fromstring(deck.read("ppt/slides/slide1.xml")).find(".//{*}cxnSp")
+        assert connector.find(".//{*}stCxn").get("idx") == connector.find(".//{*}endCxn").get("idx") == "3"
+
 class NativeRoutes(unittest.TestCase):
  def test_radial_implicit_ports_face_each_other_without_changing_native_records(self):
   nodes = [Node('a', NodeParams=NodeParams(x=300, y=100, width=100, height=60),

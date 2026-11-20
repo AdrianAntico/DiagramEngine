@@ -34,6 +34,15 @@ stopifnot(lengths(regmatches(x,gregexpr("<a:br/>",x,fixed=TRUE)))==1L,
           grepl("github.com/prometheus/</a:t></a:r><a:br/>",x,fixed=TRUE),
           grepl(paste0(label,"</a:t>"),x,fixed=TRUE),identical(before,serialize(d,NULL)))
 
+right <- list(Port("right",side="right"))
+nodes <- list(Node("source",NodeParams=NodeParams(x=5216,y=0,width=100,height=60),ports=right),
+              Node("target",NodeParams=NodeParams(x=5200,y=140,width=100,height=60),ports=right),
+              Node("context",NodeParams=NodeParams(x=0,y=0,width=100,height=60)))
+edge <- Edge("loop-back","source","target",EdgeParams=EdgeParams(routing="orthogonal",source_port="right",target_port="right"))
+path <- file.path(out,"maximum-native-frame-r.pptx");Export(Diagram(nodes,list(edge)),path)
+con <- unz(path,"ppt/presentation.xml");open(con);x <- paste(readLines(con,warn=FALSE),collapse="");close(con)
+stopifnot(grepl('<p:sldSz cx="51206400"',x,fixed=TRUE))
+
 nodes <- list(Node(1L,"Prepare",NodeParams(x=0,y=200,width=120,height=80),
                    ports=list(Port("send",side="right",direction="output"))),
               Node("1","Verify",NodeParams(x=600,y=200,width=120,height=80),

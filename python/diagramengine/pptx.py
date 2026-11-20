@@ -507,7 +507,8 @@ def _office_elbow(start, end, source_box, target_box, obstacles):
     return best[1] if best is not None else None
 
 
-def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limit=True,stop_before_shapes=False):
+def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limit=True,stop_before_shapes=False,
+            _search_elbows=True):
     """Return spTree children, the object map and media for one diagram.
 
     scale 1, id_base 1 and legacy names are the qualified Export drawing.
@@ -809,7 +810,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
                                                 (last-start)/(end-start)*100000],center)
                 break
     elbows = {}
-    if len(nodes)<=75 and len(d['edges'])<=150:
+    if _search_elbows and len(nodes)<=75 and len(d['edges'])<=150:
         for e in d['edges']:
             identity = _key(e['id'])
             source, target = _key(e['source']), _key(e['target'])
@@ -874,7 +875,11 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
     w=max(96,max(rights,default=300)-minx+30)
     h=max(96,max(bottoms,default=180)-miny+30)
     span=max(w,h) if scale==1 else max(w,h)*scale
-    if enforce_limit and span>5376:raise ValueError('DIAGRAMENGINE: PowerPoint canvas exceeds 56 inches including captions; reduce manual coordinates/dimensions or caption offsets')
+    if enforce_limit and span>5376:
+        if elbows:
+            return drawing(d,scale=scale,id_base=id_base,naming=naming,component_id=component_id,
+                           enforce_limit=enforce_limit,stop_before_shapes=stop_before_shapes,_search_elbows=False)
+        raise ValueError('DIAGRAMENGINE: PowerPoint canvas exceeds 56 inches including captions; reduce manual coordinates/dimensions or caption offsets')
     if stop_before_shapes:
         return {'body':'','mapping':[],'media':{},'width':w,'height':h,'minx':minx,'miny':miny,'theme':theme}
     def edge(e,origin):

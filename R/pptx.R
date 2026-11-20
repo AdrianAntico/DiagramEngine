@@ -275,7 +275,7 @@
  best
 }
 
-.de_pptx <- function(d,path) {
+.de_pptx <- function(d,path,search_elbows=TRUE) {
  if(!requireNamespace("zip",quietly=TRUE)).de_fail("Install the optional zip package for PowerPoint export")
  labels <- c(d$title,vapply(d$nodes,function(n)n$label,character(1)),vapply(d$nodes,function(n)n$ImageParams$alt,character(1)),unlist(lapply(d$nodes,function(n)unlist(n$NodeContentParams[c("details","footer","stereotype")]))),vapply(d$edges,function(e)e$label,character(1)))
  if(any(grepl("[\\x01-\\x08\\x0b\\x0c\\x0e-\\x1f]",labels,perl=TRUE))).de_fail("PowerPoint labels must contain XML-compatible text")
@@ -624,7 +624,7 @@
   }
  }
  elbows <- new.env(hash=TRUE,parent=emptyenv())
- if(length(d$nodes)<=75L&&length(d$edges)<=150L){
+ if(search_elbows&&length(d$nodes)<=75L&&length(d$edges)<=150L){
   for(e in d$edges){
    identity <- .de_key(e$id);source <- .de_key(e$source);target <- .de_key(e$target)
    if(e$EdgeParams$routing!='orthogonal'||identity %in% names(manual)||!is.null(obstacle_routes[[identity]])||
@@ -680,7 +680,10 @@
  miny <- (if(length(tops))min(tops) else 0)-30
  w <- max(96,(if(length(rights))max(rights) else 300)-minx+30)
  h <- max(96,(if(length(bottoms))max(bottoms) else 180)-miny+30)
- if(max(w,h)>5376).de_fail('PowerPoint canvas exceeds 56 inches including captions; reduce manual coordinates/dimensions or caption offsets')
+ if(max(w,h)>5376){
+  if(length(elbows))return(.de_pptx(d,path,search_elbows=FALSE))
+  .de_fail('PowerPoint canvas exceeds 56 inches including captions; reduce manual coordinates/dimensions or caption offsets')
+ }
  edge <- function(e,origin){
   g <- e$EdgeParams;s <- e$EdgeStyleParams;a <- endpoint(e,'source');b <- endpoint(e,'target');id <- nextid();mapping[[length(mapping)+1L]] <<- list(kind='edge',id=e$id,object=id)
   route <- native_route(e)
