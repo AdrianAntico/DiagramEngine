@@ -48,11 +48,13 @@ def test_source_index_and_workspaces_preserve_typed_relationships(tmp_path):
     reviewed = {**leaf, "document": de.Update(leaf["document"], reviewed_node["id"], NodeStyleParams=new_style)}
     book = de.ComposeSourcePublication(source, plan, workspaces=[reviewed])
     assert not de.CompareRevisions(book["pages"][-1], source)
+    assert any(node["id"] == reviewed_node["id"] and node["NodeStyleParams"]["border_color"] == "#506C76"
+               for page in book["pages"][:-1] for node in page["nodes"])
     output = tmp_path / "technical-source.diagram.json"
     de.Save(book, output)
     assert de.Open(output) == book
     incoming = de.Update(source, "final", label="Publish approved source")
-    with pytest.raises(ValueError, match="source|plan"):
+    with pytest.raises(ValueError, match="Source hierarchy does not match"):
         de.SourceWorkspace(incoming, plan)
     refreshed = de.ComposeSourcePublication(incoming, de.DecomposeSource(incoming, options), previous=output)
     assert not de.CompareRevisions(refreshed["pages"][-1], incoming)
