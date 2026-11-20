@@ -29,6 +29,7 @@ class _Contour(NamedTuple):
     radius: int | None = None
     half_cap: float | None = None
     sketch: _SketchOutline | None = None
+    local_notch: bool = False
 
 
 _RECTANGLE = _Contour("rectangle")
@@ -181,7 +182,7 @@ def _overlap(first, second):
     return max(a, x) <= min(c, right) and max(b, y) <= min(d, bottom)
 
 
-def _radial_profile(region, shape, np):
+def _radial_profile(region, shape, np, *, local_notches=False):
     # Test both envelopes. Matching area or one section alone also admits
     # capsules, rounded rectangles and shapes with a missing quadrant.
     height, width = region.shape
@@ -191,8 +192,17 @@ def _radial_profile(region, shape, np):
     half_span = width / 2 * (1 - radial if shape == "diamond" else np.sqrt(1 - radial ** 2))
     middle = (width - 1) / 2
     edges = np.column_stack((region.argmax(axis=1), width - 1 - region[:, ::-1].argmax(axis=1)))
-    error = np.abs(edges[sample] - np.column_stack((middle - half_span, middle + half_span)))
-    return (error <= 2.5).mean() >= 0.96 and error.max() <= (5 if shape == "diamond" else 4)
+    error = edges[sample] - np.column_stack((middle - half_span, middle + half_span))
+    if (abs(error) <= 2.5).mean() < 0.96:
+        return False
+    if not local_notches:
+        return abs(error).max() <= (5 if shape == "diamond" else 4)
+    # In a closed ellipse, a contacting arrow tip can cut briefly into the
+    # light field. Keep its measured envelope only for short inward notches
+    # while retaining the full outward limit and both envelope fits.
+    inward = error * np.array([1, -1])
+    return inward.min() >= -4 and inward.max() <= 6 and all(
+        stop - start <= 4 for side in inward.T for start, stop in _runs(side > 4, np))
 
 
 def _outline_extents(region, ink, left, top, shape, np):
@@ -250,17 +260,19 @@ def _flat_profile(region, np):
 def _enclosed_outline(region, density, np):
     if 0.42 <= density <= 0.54:
         if _radial_profile(region, "diamond", np) and _radial_profile(region.T, "diamond", np):
-            return "diamond", None
+            return _Contour("diamond")
     if 0.55 <= density <= 0.82:
         if _radial_profile(region, "ellipse", np) and _radial_profile(region.T, "ellipse", np):
-            return "ellipse", None
+            return _Contour("ellipse")
+        if all(_radial_profile(axis, "ellipse", np, local_notches=True) for axis in (region, region.T)):
+            return _Contour("ellipse", local_notch=True)
     if density >= 0.85:
         if _flat_profile(region, np) and _flat_profile(region.T, np):
-            return "rectangle", None
+            return _RECTANGLE
         horizontal, vertical = _corner_radius(region, np), _corner_radius(region.T, np)
         if horizontal is not None and vertical is not None and abs(horizontal - vertical) <= 3:
-            return "roundrect", round((horizontal + vertical) / 2)
-    return None, None
+            return _Contour("roundrect", round((horizontal + vertical) / 2))
+    return None
 
 
 def _polygon_clearance(x, y, points, np):
@@ -384,15 +396,18 @@ def _enclosed_outlines(ink, boxes, np):
         region = np.zeros((height, width), dtype=bool)
         for y, begin, end in component:
             region[y - top, begin - left:end - left] = True
-        shape, radius = _enclosed_outline(region, density, np)
-        if shape is None and (sketch := _sketch_outline(region, ink, left, top, density, np)) is not None:
+        model = _enclosed_outline(region, density, np)
+        if model is None and (sketch := _sketch_outline(region, ink, left, top, density, np)) is not None:
             outline, measured = sketch
             if not any(_overlap(box, outline) and not _contains(box, outline) for box in boxes):
                 candidates[outline] = _Contour("polygon", sketch=measured)
                 if len(candidates) + len(boxes) > 250:
                     raise ValueError("Screenshot has too many outline candidates for offline interpretation")
             continue
-        if shape is None or (shape in ("ellipse", "diamond") and max(width / height, height / width) > 5):
+        if model is None:
+            continue
+        shape, radius = model.shape, model.radius
+        if shape in ("ellipse", "diamond") and max(width / height, height / width) > 5:
             continue
         xs = _outline_extents(region, ink, left, top, shape, np)
         ys = _outline_extents(region.T, ink.T, top, left, shape, np)
@@ -406,7 +421,8 @@ def _enclosed_outlines(ink, boxes, np):
         if radius is not None:
             radius = min(200, radius + round(np.median([left - xs[0], top - ys[0],
                                                        xs[1] - right, ys[1] - bottom])))
-        candidates[outline] = _Contour(shape, radius)
+            model = model._replace(radius=radius)
+        candidates[outline] = model
         if len(candidates) + len(boxes) > 250:
             raise ValueError("Screenshot has too many outline candidates for offline interpretation")
     return {outline: model for outline, model in candidates.items()
@@ -766,6 +782,8 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *,
             node["vertices"] = [[round((x - left) / (right - left), 8),
                                  round((y - top) / (bottom - top), 8)] for x, y in model.sketch.points]
             node["uncertainty"] += " Four sides approximate this closed drawn outline. Review ports and arrows separately."
+        if model.local_notch:
+            node["uncertainty"] += " The ellipse is fitted around a short inward notch in the enclosed field."
         if i in solid:
             node["border_width"] = 0
         if box_text:
@@ -1532,6 +1550,8 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
             **({"shape": node["shape"]} if node["shape"] in ("ellipse", "diamond", "roundrect", "polygon") else {}),
             **({"vertices": node["vertices"]} if "vertices" in node else {}),
             **({"outline_preparation": "bounded_gap_closure"} if boxes[i] in repaired else {}),
+            **({"outline_preparation": "local_inward_notch"}
+               if i in outlines and outlines[i].local_notch and boxes[i] not in repaired else {}),
             **({"outline_fit": {"method": "closed-quadrilateral",
                                 "envelope_overlap": [round(value, 4) for value in outlines[i].sketch.overlap]}}
                if i in outlines and outlines[i].sketch is not None else {}),

@@ -13,7 +13,7 @@ from diagramengine.reconstruction import reconstruct
 @skipUnless(find_spec("PIL") and find_spec("numpy"), "Offline raster needs Pillow and NumPy")
 class RasterDiagonalOvals(TestCase):
     @staticmethod
-    def fixture(kind, reverse=False):
+    def fixture(kind, reverse=False, *, tip_inset=0):
         from PIL import Image, ImageDraw
 
         image = Image.new("RGB", (535, 392), "white")
@@ -34,7 +34,7 @@ class RasterDiagonalOvals(TestCase):
         def point(distance, offset=0):
             return (round(x + distance * dx - offset * dy), round(y + distance * dy + offset * dx))
 
-        start, end = reach - 1, length - reach + 1
+        start, end = reach - 1, length - reach + 1 + tip_inset
         if kind == "gap":
             end -= 16
         base = end - 30
@@ -86,3 +86,18 @@ class RasterDiagonalOvals(TestCase):
                 observations, proposal = self.fixture(kind)
                 self.assertEqual(len(observations["regions"]), 2)
                 self.assertEqual(proposal["connections"], [])
+
+    def test_short_inward_notch_keeps_the_ellipse_under_review(self):
+        observations, proposal = self.fixture("arrow", tip_inset=6)
+        first, second = observations["regions"]
+        self.assertEqual(first["shape"], "ellipse")
+        self.assertNotIn("outline_preparation", first)
+        self.assertEqual(second["shape"], "ellipse")
+        self.assertEqual(second["outline_preparation"], "local_inward_notch")
+        self.assertIn("short inward notch", proposal["nodes"][1]["uncertainty"])
+        # A retained outline by itself cannot qualify an uncertain arrow.
+        self.assertEqual(proposal["connections"], [])
+
+        observations, proposal = self.fixture("arrow", tip_inset=12)
+        self.assertEqual(observations["regions"], [first])
+        self.assertEqual(proposal["connections"], [])
