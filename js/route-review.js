@@ -4,6 +4,7 @@ import {layerView} from './desktop-layers';
 
 const routeLimit=2000;
 const captionLimit=500;
+const shareEndpoint=(a,b)=>a.source===b.source||a.source===b.target||a.target===b.source||a.target===b.target;
 
 export function canonicalRoutes(document,limit=Infinity){
  const edges=document.edges.filter(edge=>edge.EdgeParams.routing==='orthogonal').slice(0,limit);
@@ -65,7 +66,6 @@ export function separateEditableCaptions(document,ids=null,{attachToRoute=false}
 }
 
 function orthogonalPoints(route){
- if(route.selfLoop)return null;
  const tokens=/[ML]\s*([-+.0-9e]+)[, ]+([-+.0-9e]+)/gi;
  const points=[...route.path.matchAll(tokens)].map(match=>({x:Number(match[1]),y:Number(match[2])}));
  return route.path.replace(tokens,'').trim()||points.length<2||points.some((p,i)=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||i&&p.x!==points[i-1].x&&p.y!==points[i-1].y)?null:points;
@@ -130,7 +130,7 @@ export function routeOverlaps(document,routes,{fans=false}={}){
    for(const prior of active){
     if(++checks>100000)return report(false);
     const a=prior.edge,b=next.edge;
-    if(a===b||!fans&&new Set([a.source,a.target,b.source,b.target].map(key)).size<4)continue;
+    if(a===b||!fans&&shareEndpoint(a,b))continue;
     const high=Math.min(prior.high,next.high),low=next.low;
     let overlap=high-low;
     if(fans){
@@ -181,7 +181,7 @@ export function routeCrossings(document,routes,{routeLimit=2000,segmentLimit=100
   if(h.low>v.x)break;
   if(++checks>workLimit){complete=false;return finish();}
   if(h.high<v.x||h.y<v.low||h.y>v.high)continue;
-  if(new Set([v.edge.source,v.edge.target,h.edge.source,h.edge.target].map(key)).size<4)continue;
+  if(shareEndpoint(v.edge,h.edge))continue;
   const ids=[v.edge.id,h.edge.id].sort((a,b)=>key(a).localeCompare(key(b))),token=JSON.stringify(ids);
   if(!pairs.has(token)){
    if(pairs.size>=pairLimit){complete=false;return finish();}

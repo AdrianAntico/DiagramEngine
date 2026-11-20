@@ -1,7 +1,7 @@
 import math
 
 import pytest
-from diagramengine import ArrangeForFrame, Diagram, Discover, Edge, EdgeParams, LayoutParams, Node, NodeParams, NodeStyleParams, Open, Port, ReviewRoutes, Save
+from diagramengine import ArrangeForFrame, Diagram, Discover, Edge, EdgeParams, LayoutParams, Node, NodeParams, NodeStyleParams, Open, Port, ReviewRoutes, Save, Update
 
 
 def test_native_frame_api_preserves_typed_content_and_reflows_for_readable_text(tmp_path):
@@ -99,3 +99,73 @@ def test_reflow_compares_editable_routes_at_similar_fitted_scale():
     narrow = ArrangeForFrame(source, width=750, height=800, reflow=True)
     assert not any(node["ports"] for node in narrow["nodes"])
     assert not any(node["ports"] for node in source["nodes"])
+
+
+
+def test_packed_reflow_uses_relationships_to_reduce_crossings_in_the_same_frame():
+    links = [
+        (0, 5), (0, 11), (0, 13), (1, 13), (1, 14), (2, 4), (2, 8), (2, 12),
+        (2, 13), (2, 14), (2, 16), (3, 6), (3, 11), (4, 8), (5, 6), (5, 8),
+        (5, 15), (6, 11), (6, 13), (6, 14), (6, 15), (6, 16), (7, 9), (7, 12),
+        (7, 13), (8, 10), (9, 14), (9, 15), (10, 14), (10, 15), (11, 12), (12, 16),
+    ]
+    layout = LayoutParams(algorithm="elk-layered", direction="LR", gap=24, rank_gap=57, snap=False)
+    source = Diagram(
+        [Node(i, f"Unit {i}", NodeParams=NodeParams(width=140, height=55),
+              NodeStyleParams=NodeStyleParams(font_size=16)) for i in range(17)],
+        [Edge(str(i), a, b, EdgeParams=EdgeParams(routing="orthogonal")) for i, (a, b) in enumerate(links)],
+        id="mixed-cases-17", LayoutParams=layout,
+    )
+    result = ArrangeForFrame(source, width=1000, height=680, reflow=True)
+    review = ReviewRoutes(result)
+    assert review["intersections"]["complete"] and review["overlaps"]["complete"]
+    assert len(review["intersections"]["pairs"]) < 93
+    assert len(review["overlaps"]["pairs"]) <= 12
+    assert all(route["collisions"] == 0 for route in review["routes"])
+    assert source["edges"] == result["edges"]
+    assert [n["id"] for n in result["nodes"]] == list(range(17))
+    assert all((n["NodeParams"]["width"], n["NodeParams"]["height"]) == (140, 55) for n in result["nodes"])
+
+
+def test_explicit_reflow_retains_and_assesses_automatic_orthogonal_self_loop(tmp_path):
+    source = Diagram(
+        [Node(1, "Acquire", NodeParams=NodeParams(width=120, height=70, shape="ellipse")),
+         Node("1", "Release", NodeParams=NodeParams(width=120, height=70, shape="ellipse")),
+         Node("review", "Review", NodeParams=NodeParams(width=120, height=70))],
+        [Edge("acquire", "review", 1, "Try", EdgeParams=EdgeParams(routing="orthogonal")),
+         Edge(1, 1, 1, "Retry", EdgeParams=EdgeParams(routing="orthogonal"), metadata={"zero": -0.0}),
+         Edge("1", 1, "1", "Success", EdgeParams=EdgeParams(routing="orthogonal"))],
+        id="reflow-with-loop",
+    )
+    untouched = tmp_path / "source.diagram.json"
+    Save(source, untouched)
+    with pytest.raises(ValueError, match="self-loops require explicit reflow"):
+        ArrangeForFrame(source, width=900, height=650)
+    result = ArrangeForFrame(source, width=900, height=650, reflow=True)
+    assert source == Open(untouched)
+    review = ReviewRoutes(result)
+    assert review["coverage"]["unassessed"] == 0
+    assert review["intersections"]["complete"] and review["intersections"]["unassessed"] == 0
+    assert not review["captions"]["problems"]
+    loop = next(route for route in review["routes"] if route["id"] == 1)
+    assert loop["selfLoop"] and loop["collisions"] == 0 and loop["path"].count(" L ") >= 4
+    assert [(edge["id"], edge["source"], edge["target"], edge["label"]) for edge in result["edges"]] == [
+        ("acquire", "review", 1, "Try"), (1, 1, 1, "Retry"), ("1", 1, "1", "Success"),
+    ]
+    assert math.copysign(1, result["edges"][1]["metadata"]["zero"]) == -1
+    assert not result["edges"][1]["EdgeParams"]["waypoints"]
+    moved_caption = Update(
+        result, target=1, kind="edge",
+        EdgeParams=EdgeParams(routing="orthogonal", label_offset_x=10),
+    )
+    replay = ArrangeForFrame(moved_caption, width=900, height=650, reflow=True)
+    assert replay["edges"][1]["source"] == replay["edges"][1]["target"] == 1
+    assert ReviewRoutes(replay)["coverage"]["unassessed"] == 0
+    manual_loop = Update(
+        result, target=1, kind="edge",
+        EdgeParams=EdgeParams(routing="orthogonal", waypoints=[(100, 150), (100, 200)]),
+    )
+    with pytest.raises(ValueError, match="Automatic orthogonal self-loops"):
+        ArrangeForFrame(manual_loop, width=900, height=650, reflow=True)
+    Save(result, tmp_path / "proposal.diagram.json")
+    assert Open(tmp_path / "proposal.diagram.json") == result

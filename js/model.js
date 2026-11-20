@@ -589,15 +589,15 @@ export function editSelection(d,ids,kind,patch){
  if(count!==set.size)fail('Unknown selection identity');return validate(next);
 }
 // Conservative straight segments of native orthogonal routes. Rounded bends
-// retain their corridor; curves/self-loops are intentionally not approximated.
+// retain their corridor. Curves require visual inspection.
 export function captionRouteObstacles(d,{world=positions(d),index=null,context=null,limit=500,segmentLimit=10000}={}){
  index??=new Map(d.nodes.map(node=>[key(node.id),node]));
- const eligible=d.edges.filter(edge=>edge.EdgeParams.routing==='orthogonal'&&!same(edge.source,edge.target));
+ const eligible=d.edges.filter(edge=>edge.EdgeParams.routing==='orthogonal');
  const boxes=[];let assessed=0;
  if(eligible.length)context??=routeContext(d);
  for(const edge of eligible.slice(0,limit)){
   const source=index.get(key(edge.source)),target=index.get(key(edge.target));
-  const route=edgePath(edge,...edgePorts(edge,source,world.get(key(source.id)),target,world.get(key(target.id)),d.LayoutParams),false,context)[3];
+  const route=edgePath(edge,...edgePorts(edge,source,world.get(key(source.id)),target,world.get(key(target.id)),d.LayoutParams),same(source.id,target.id),context)[3];
   if(!route?.points)continue;
   if(boxes.length+route.points.length-1>segmentLimit)break;
   const pad=Math.max(1,edge.EdgeStyleParams.width/2)+2;
@@ -1117,7 +1117,7 @@ export function routeContext(d,previous=null){
 }
 const directionVector=side=>side==='left'?[-1,0]:side==='right'?[1,0]:side==='top'?[0,-1]:[0,1];
 const loopSides=['top','right','bottom','left'];
-function selfLoopPath(e,source,target){
+function selfLoopPath(e,source,target,context){
  const {x,y,width,height}=source.owner;
  const start=loopSides.indexOf(source.position),end=loopSides.indexOf(target.position);
  const padding=Math.max(28,e.EdgeParams.arrow_size+10,e.EdgeStyleParams.width+8);
@@ -1152,29 +1152,54 @@ function selfLoopPath(e,source,target){
   return {points:[lead,onRail(start,outerA,stub),outerA,outerB,onRail(end,outerB,stub),tail],
    sides:[null,null,start,null,null]};
  };
- let walk;
- if(start===end)walk=sameSide;
- else {
-  const clockwise=across(1),counter=across(-1);
-  const step=total(clockwise.points)<=total(counter.points)?1:-1;
-  walk=()=>across(step);
+ const buildLoop=walk=>{
+  clearance.fill(padding);
+  const first=walk();
+  let captionSegment=0;
+  for(let i=1;i<first.sides.length;i++){
+   if(first.sides[i]!==null&&(first.sides[captionSegment]===null||
+     length(first.points[i],first.points[i+1])>length(first.points[captionSegment],first.points[captionSegment+1])))captionSegment=i;
+  }
+  if(e.label){
+   const side=first.sides[captionSegment],size=e.EdgeStyleParams.font_size;
+   const lines=wrapMeasured(e.label,220,text=>estimatedCompartmentWidth(text,size,400));
+   const half=side%2?Math.min(120,Math.max(...lines.map(line=>estimatedCompartmentWidth(line,size,400)))/2+8):
+    (lines.length*size*1.4+8)/2;
+   clearance[side]=Math.max(padding,half+12);
+  }
+  const {points:outside}=walk();
+  const a=outside[captionSegment],b=outside[captionSegment+1];
+  const points=[source,...outside,target].map(({x,y})=>({x,y}));
+  return {points,x:(a.x+b.x)/2,y:(a.y+b.y)/2,collisions:contacts(points)};
+ };
+ const checked=context&&e.EdgeParams.routing==='orthogonal';
+ const owner=key(e.source),ancestors=checked?routeAncestorIds(e,context):null;
+ const contacts=points=>{
+  if(!checked)return undefined;
+  const hits=new Set();
+  for(let i=1;i<points.length;i++){
+   const a=points[i-1],b=points[i];
+   if(!length(a,b))continue;
+   const bounds=routeTiles(Math.min(a.x,b.x),Math.min(a.y,b.y),Math.max(a.x,b.x),Math.max(a.y,b.y));
+   for(const box of context.query(bounds)){
+    if(box.id===owner||hits.has(box.id))continue;
+    const obstacle=ancestors.has(box.id)?context.headers.get(box.id):box;
+    if(obstacle&&segmentHits(a,b,obstacle))hits.add(box.id);
+   }
+  }
+  return hits.size;
+ };
+ let chosen;
+ if(start===end)chosen=buildLoop(sameSide);
+ else{
+  const step=total(across(1).points)<=total(across(-1).points)?1:-1;
+  chosen=buildLoop(()=>across(step));
+  if(chosen.collisions){
+   const alternative=buildLoop(()=>across(-step));
+   if(alternative.collisions<chosen.collisions)chosen=alternative;
+  }
  }
- const first=walk();
- let captionSegment=0;
- for(let i=1;i<first.sides.length;i++){
-  if(first.sides[i]!==null&&(first.sides[captionSegment]===null||
-    length(first.points[i],first.points[i+1])>length(first.points[captionSegment],first.points[captionSegment+1])))captionSegment=i;
- }
- if(e.label){
-  const side=first.sides[captionSegment],size=e.EdgeStyleParams.font_size;
-  const lines=wrapMeasured(e.label,220,text=>estimatedCompartmentWidth(text,size,400));
-  const half=side%2?Math.min(120,Math.max(...lines.map(line=>estimatedCompartmentWidth(line,size,400)))/2+8):
-   (lines.length*size*1.4+8)/2;
-  clearance[side]=Math.max(padding,half+12);
- }
- const {points:outside}=walk();
- const a=outside[captionSegment],b=outside[captionSegment+1];
- const points=[source,...outside,target].map(({x,y})=>({x,y}));
+ const {points}=chosen;
  const xy=p=>p.x+','+p.y;
  let path='M '+xy(points[0]);
  for(let i=1;i<points.length-1;i++){
@@ -1186,7 +1211,7 @@ function selfLoopPath(e,source,target){
   }else if(length(before,p))path+=' L '+xy(p);
  }
  path+=' L '+xy(points.at(-1));
- return [path,(a.x+b.x)/2,(a.y+b.y)/2,{points}];
+ return [path,chosen.x,chosen.y,{points,collisions:chosen.collisions}];
 }
 function routeChannelOffset(id){
  let hash=2166136261;
@@ -1264,7 +1289,7 @@ function manualEdgePath(e,source,target,context){
 }
 export function edgePath(e,source,target,sameNode=false,context=null,inside=null){
  if(e.EdgeParams.waypoints.length)return manualEdgePath(e,source,target,context);
- if(sameNode&&source.owner)return selfLoopPath(e,source,target);
+ if(sameNode&&source.owner)return selfLoopPath(e,source,target,context);
  if(!context||sameNode||e.EdgeParams.routing!=='orthogonal')return nativeEdgePath(e,source,target);
  return automaticOrthogonalPath(e,source,target,context,inside);
 }

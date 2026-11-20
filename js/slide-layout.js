@@ -19,8 +19,9 @@ export async function arrangeForSlide(document,makeSolver,{width=1080,height=608
  if(external.some(label=>!label.generated))fail('Slide layout cannot verify clearance for authored BPMN label bounds or native timer labels. The original was kept.');
  const check=draft=>external.length?measurePlacement(draft,frame).document:draft;
  const importedPolyline=e=>e.EdgeParams.routing==='straight'&&e.metadata.bpmn?.type==='sequenceFlow'&&typeof e.metadata.bpmn.diId==='string';
- if(edges.some(e=>e.source===e.target||e.EdgeParams.routing!=='orthogonal'&&!(reflow&&importedPolyline(e))))
-  fail('Slide layout requires orthogonal connections between distinct shapes');
+ if(edges.some(e=>e.EdgeParams.routing!=='orthogonal'&&!(reflow&&importedPolyline(e))||
+   e.source===e.target&&(!reflow||e.EdgeParams.routing!=='orthogonal'||e.EdgeParams.waypoints.length)))
+  fail('Slide layout requires orthogonal connections. Automatic orthogonal self-loops require explicit reflow.');
  if(reflow){
   const prepared=publicationTypography(document,minimumFontSize);
   for(const edge of prepared.edges)if(importedPolyline(edge))edge.EdgeParams.routing='orthogonal';
@@ -41,9 +42,9 @@ async function chooseFlatLayout(document,makeSolver,frame){
   const original=measurePlacement(ordinary,frame),alternative=measurePlacement(routed,frame);
   if(alternative.scale<original.scale)return ordinary;
   const before=visualScore(original),after=visualScore(alternative);
-  if(before&&after&&after.crossing<=before.crossing&&after.overlap<=before.overlap&&
+  if(before&&after&&after.pairs<=before.pairs&&after.crossing<=before.crossing&&after.overlap<=before.overlap&&
      after.detached<=before.detached&&after.worst<=before.worst&&
-     (after.crossing<before.crossing||after.overlap<before.overlap))return routed;
+     (after.pairs<before.pairs||after.crossing<before.crossing||after.overlap<before.overlap))return routed;
  }catch(error){
   if(/cancelled/i.test(error.message))throw error;
  }
@@ -52,7 +53,7 @@ async function chooseFlatLayout(document,makeSolver,frame){
 
 function offersDistinctPorts({nodes,edges}){
  // Bounded solver proposals may assign automatic ports on flat rectangles.
- if(edges.length<2||edges.length>80||nodes.some(n=>n.ports.length||!['rectangle','roundrect'].includes(n.NodeParams.shape)))return false;
+ if(edges.length<2||edges.length>80||edges.some(edge=>edge.source===edge.target)||nodes.some(n=>n.ports.length||!['rectangle','roundrect'].includes(n.NodeParams.shape)))return false;
  const degree=new Set();
  return edges.some(edge=>['source','target'].some(role=>{
   const attachment=role+key(edge[role]);
@@ -253,14 +254,52 @@ function withAttachmentSides(document,edgeId,pair){
 }
 
 function visualScore(p){
- const cross=routeCrossings(p.document,p.routes),overlap=routeOverlaps(p.document,p.routes);
+ // Frame proposals have at most 150 connections. Use a separate bounded
+ // score so the public review's reporting limit does not stop refinement.
+ const cross=routeCrossings(p.document,p.routes,{pairLimit:1200,workLimit:250000});
+ const overlap=routeOverlaps(p.document,p.routes);
  if(!cross.complete||cross.unassessed||!overlap.complete||overlap.unassessed)return null;
  return {
+  pairs:cross.pairs.length,
   crossing:cross.pairs.reduce((n,p)=>n+p.points.length,0),
   overlap:overlap.pairs.length,
   detached:p.gaps.filter(g=>g*p.scale>16).length,
   worst:Math.max(0,...p.gaps)*p.scale,
  };
+}
+
+function reorderPackedTracks(document,reverse){
+ const horizontal=['LR','RL'].includes(document.LayoutParams.direction);
+ const along=horizontal?'x':'y',cross=horizontal?'y':'x';
+ const draft=clone(document),tracks=new Map(),slots=new Map(),neighbors=new Map();
+ for(const {id,NodeParams:slot} of draft.nodes){
+  if(!tracks.has(slot[cross]))tracks.set(slot[cross],[]);
+  tracks.get(slot[cross]).push(id);
+  slots.set(id,slot);
+  neighbors.set(id,[]);
+ }
+ if(tracks.size<2||[...tracks.values()].filter(track=>track.length>1).length<2)return null;
+ for(const edge of draft.edges){
+  if(slots.get(edge.source)[cross]===slots.get(edge.target)[cross])continue;
+  neighbors.get(edge.source).push(edge.target);
+  neighbors.get(edge.target).push(edge.source);
+ }
+ const ordered=[...tracks].sort(([a],[b])=>(reverse?b-a:a-b));
+ let changed=false;
+ for(const [,ids] of ordered){
+  const positions=ids.map(id=>slots.get(id)[along]).sort((a,b)=>a-b);
+  const ranked=ids.map(id=>{
+   const targets=neighbors.get(id);
+   const prior=slots.get(id)[along];
+   const center=targets.length?targets.reduce((sum,to)=>sum+slots.get(to)[along],0)/targets.length:prior;
+   return {id,prior,center};
+  }).sort((a,b)=>a.center-b.center||a.prior-b.prior);
+  ranked.forEach(({id,prior},i)=>{
+   if(prior!==positions[i])changed=true;
+   slots.get(id)[along]=positions[i];
+  });
+ }
+ return changed?draft:null;
 }
 
 function legibilityScaleFloor({scale,smallest}){
@@ -344,9 +383,9 @@ async function reflowForFrame(document,makeSolver,frame,considerSourcePlacement=
   if(candidate.scale<selected.scale*.97||candidate.smallest*candidate.scale<Math.floor(px))return;
   const improved=refineCaptions(candidate,frame),next=visualScore(improved);
   if(!next||improved.gaps.some((gap,i)=>gap*improved.scale>Math.max(8,selected.gaps[i]*selected.scale+1))||
-     next.crossing>current.crossing||next.overlap>current.overlap||
+     next.pairs>current.pairs||next.crossing>current.crossing||next.overlap>current.overlap||
      next.detached>current.detached||next.worst>current.worst+1)return;
-  if(next.crossing<current.crossing||next.overlap<current.overlap||
+  if(next.pairs<current.pairs||next.crossing<current.crossing||next.overlap<current.overlap||
      next.detached<current.detached||next.worst<current.worst-2){
    selected=improved;current=next;
   }
@@ -361,6 +400,27 @@ async function reflowForFrame(document,makeSolver,frame,considerSourcePlacement=
     if(candidate.scale>=legibilityScaleFloor(selected))consider(candidate);
    }catch(error){
     if(/cancelled/i.test(error.message))throw error;
+   }
+  }
+  // Reuse identical box slots, keeping the exact fitted type size while
+  // arranging each track nearer to the shapes it actually connects to.
+  const packed=selected.document,first=packed.nodes[0].NodeParams;
+  if((current.crossing||current.overlap)&&!document.edges.some(authoredRoute)&&
+     !packed.edges.some(edge=>edge.label||edge.EdgeParams.waypoints.length)&&
+     packed.nodes.every(node=>{
+      const slot=node.NodeParams;
+      return slot.parent===null&&!node.ports.length&&['rectangle','roundrect'].includes(slot.shape)&&
+       slot.width===first.width&&slot.height===first.height;
+     })){
+   for(const reverse of [false,true]){
+    const draft=reorderPackedTracks(packed,reverse);
+    if(!draft)continue;
+    try{
+     const candidate=measurePlacement(draft,frame);
+     if(candidate.scale>=selected.scale)consider(candidate);
+    }catch(error){
+     if(!error.message.startsWith('DIAGRAMENGINE:'))throw error;
+    }
    }
   }
   const pinned=new Set(document.edges.filter(authoredRoute).map(edge=>key(edge.id)));

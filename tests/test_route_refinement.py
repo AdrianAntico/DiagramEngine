@@ -106,3 +106,24 @@ def test_opt_in_caption_association_keeps_routes_and_untargeted_content(tmp_path
     assert SeparateCaptions(path, [1], attach_to_route=True)["moved"] == 0
     with pytest.raises(ValueError, match="true or false for attach_to_route"):
         SeparateCaptions(source, [1], attach_to_route=1)
+
+
+
+def test_orthogonal_loop_routes_around_an_obstacle_and_counts_unrelated_crossings():
+    loop=Node(1, "Retry owner", NodeParams=NodeParams(x=120, y=100, width=120, height=70))
+    blocker=Node("1", "Other shape", NodeParams=NodeParams(x=165, y=190, width=70, height=40))
+    above=Node("top", NodeParams=NodeParams(x=70, y=15, width=64, height=35),
+               ports=[Port("down", side="bottom")])
+    below=Node("bottom", NodeParams=NodeParams(x=70, y=240, width=64, height=35),
+               ports=[Port("up", side="top")])
+    edges=[Edge(1, 1, 1, EdgeParams=EdgeParams(routing="orthogonal")),
+           Edge("1", "top", "bottom",
+                EdgeParams=EdgeParams(routing="orthogonal", source_port="down", target_port="up"))]
+    source=Diagram([loop, blocker, above, below], edges, id="loop-routing-obstacles")
+    review=ReviewRoutes(source)
+    assert review["routes"][0]["collisions"] == 0
+    assert ",72" in review["routes"][0]["path"]
+    assert review["intersections"]["pairs"] == [
+        {"ids": [1, "1"], "points": [{"x": 102, "y": 72}, {"x": 102, "y": 135}]},
+    ]
+    assert review["captions"]["routesAssessed"] == 0
