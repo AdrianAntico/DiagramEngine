@@ -143,4 +143,3 @@ def block_arrow_routes(boxes, excluded, dark, bright, rgb, backdrop, np, runs):
                    "tip_outline_pixels": int(abs(tip[2] - axis[-1]))}
         yield ("vertical" if vertical else "horizontal", (tail[0], tip[0]), (tail[1], tip[1]),
                rim_colors, metrics)
-

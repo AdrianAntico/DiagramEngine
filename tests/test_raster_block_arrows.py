@@ -72,4 +72,3 @@ def test_ocr_text_fit_keeps_long_labels_inside_color_canvas_rectangles(tmp_path,
     assert first["label"] == text
     assert first["NodeParams"]["width"] == 141
     assert first["NodeStyleParams"]["font_size"] < 15
-
