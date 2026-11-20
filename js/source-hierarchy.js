@@ -163,12 +163,16 @@ function dependencyNamespace(metadata){
   const parts=name.includes('/')?name.split('/'):name.split('.');
   if(parts.length>1&&parts.every(Boolean))return parts.slice(0,-1);
  }
- const directory=sourceDirectory(metadata);
+ const directory=sourceDirectory(metadata)?.filter(part=>part.trim());
  return directory?.length?directory:null;
 }
 
 function dependencyAnchor(part,kind,value){
  return {kind,value:createHash('sha256').update(JSON.stringify([part.anchor,value])).digest('hex')};
+}
+
+function dependencyLabel(label){
+ return label.length<=72?label:label.slice(0,47)+' … '+label.slice(-22);
 }
 
 function namespaceGroups(graph,part,capacity,limit){
@@ -198,7 +202,7 @@ function namespaceGroups(graph,part,capacity,limit){
    if(leading.length){
     const accepted=new Set(leading.map(([name])=>name)),other=[...unclassified];
     for(const [name,members] of ranked)if(!accepted.has(name))other.push(...members);
-    const groups=leading.map(([name,members])=>plainGroup(members,name,
+    const groups=leading.map(([name,members])=>plainGroup(members,dependencyLabel(name),
      dependencyAnchor(part,'dependency-namespace',name)));
     if(other.length)groups.push(plainGroup(other.sort((a,b)=>a-b),'Other namespaces',
      dependencyAnchor(part,'dependency-other','namespaces')));
@@ -209,7 +213,7 @@ function namespaceGroups(graph,part,capacity,limit){
  if(part.members.length<=capacity)return [];
  // Some declared scopes are indivisible by namespace. Keep neighboring
  // labels together in named reference ranges without inventing submodules.
- const nameOf=i=>graph.nodes[i].label||String(graph.nodes[i].id);
+ const nameOf=i=>graph.nodes[i].label.trim()||String(graph.nodes[i].id);
  const members=[...part.members].sort((a,b)=>stableByKey(nameOf(a).toLowerCase(),nameOf(b).toLowerCase())||a-b);
  const width=Math.ceil(members.length/Math.min(limit,Math.ceil(members.length/capacity)));
  const groups=[];
@@ -267,7 +271,7 @@ function redesignGroups(graph,part,method,capacity){
  const owner=graph.nodes[hub.hub];
  const context={anchor:{kind:'dependency-hub',value:owner.id}};
  const remaining=part.members.filter(i=>i!==hub.hub&&!hub.neighbors.has(i));
- const groups=[plainGroup([hub.hub],owner.label||String(owner.id),context.anchor)];
+ const groups=[plainGroup([hub.hub],dependencyLabel(owner.label.trim()||String(owner.id)),context.anchor)];
  if(method==='dependency-role'){
   const byRole=new Map();
   for(const [i,roles] of hub.neighbors)countBuckets(byRole,roles.size===1?[...roles][0]:'mixed',i);
