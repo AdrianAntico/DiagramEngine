@@ -519,7 +519,7 @@ function arrangeEditorialPage(draft,frame,relationships,editorial,reviewed=null,
  return {page,metrics:measure(page,frame,relationships),workspacePlacement,laneVariant};
 }
 
-function relationshipBatches(edges,nodes,frame) {
+function relationshipBatches(edges,nodes,frame,edgeLimit=Infinity) {
  if(!edges.length) return [];
  const records=edges.map((edge,i)=>({edge,i,a:key(edge.source),b:key(edge.target)}));
  function pack(order,lookback) {
@@ -529,6 +529,7 @@ function relationshipBatches(edges,nodes,frame) {
    const endpoints=a===b?[a]:[a,b];
    let best;
    for(const page of pages.slice(-lookback)) {
+    if(page.edges.length>=edgeLimit) continue;
     const added=endpoints.filter(id=>!page.nodes.has(id));
     const load=frameLoad([...page.nodes,...added].map(id=>nodes.get(id)),page.edges.length+1,frame);
     if(load>.87) continue;
@@ -599,7 +600,8 @@ function summaryEdges(plan, edgeHomes, identify, frame) {
 function checkArchitecture(value) {
  if(value===null)return null;
  if(!value||Object.keys(value).length!==3||value.version!==1||
-    !['dependency-pages','dependency-atlas','dependency-catalog'].includes(value.kind)||!['lanes','columns'].includes(value.variant))
+    !['dependency-pages','dependency-atlas','dependency-catalog','relationship-sheets'].includes(value.kind)||
+    !['lanes','columns'].includes(value.variant))
   fail('Invalid native publication architecture');
  return value;
 }
@@ -966,8 +968,9 @@ function planPublication(document, frame, hierarchy=null, architecture=null) {
    byPage.get(commonPage(a,b)).boundary.push(edge);
   }
  }
+ const edgeLimit=architecture?.kind==='relationship-sheets'?(architecture.variant==='columns'?24:16):Infinity;
  for(const plan of [...plans]) {
-  const batches=relationshipBatches(plan.boundary,nodes,bodyFrame);
+  const batches=relationshipBatches(plan.boundary,nodes,bodyFrame,edgeLimit);
   const related=batches.map((records,i)=>{
    const id=identify('relationships',plan.id,records[0].id),title='Relationships - '+plan.title+
     (batches.length>1?' ('+(i+1)+' of '+batches.length+')':'');
