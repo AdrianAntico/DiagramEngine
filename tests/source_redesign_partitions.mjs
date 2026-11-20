@@ -37,10 +37,19 @@ const diagram=(id,nodes,edges)=>validate({
 });
 const hub='map';
 const dependents=[1,'1',2,3,4,5,6,7,8,9,10,11];
-const source=diagram('original',[
- node(hub,'org.example/map'),
- ...dependents.map((id,i)=>node(id,i<6?'octo.example/sockets/pkg-'+i:'delta.org/storage/package-'+i)),
-],dependents.map((id,i)=>relationship(id,hub,id,i%2===0)));
+const owner=node(hub,'org.example/map');
+owner.ports=[{...defaults('Port'),id:'send',side:'right',direction:'output'}];
+const children=dependents.map((id,i)=>{
+ const child=node(id,i<6?'octo.example/sockets/pkg-'+i:'delta.org/storage/package-'+i);
+ child.ports=[{...defaults('Port'),id:'receive',side:'left',direction:'input'}];
+ return child;
+});
+const edges=dependents.map((id,i)=>{
+ const edge=relationship(id,hub,id,i%2===0);
+ Object.assign(edge.EdgeParams,{source_port:'send',target_port:'receive'});
+ return edge;
+});
+const source=diagram('original',[owner,...children],edges);
 const stored=structuredClone(source);
 const options={max_leaf_nodes:4,max_depth:5};
 const generated=sourceRedesignPlans(source,options);
@@ -67,6 +76,8 @@ for(const {strategy,plan} of generated.candidates){
   assert.deepEqual(homes[0].metadata,original.metadata);
   assert.equal(homes[0].target,original.target);
   assert.equal(homes[0].EdgeParams.direction,original.EdgeParams.direction);
+  assert.equal(homes[0].EdgeParams.source_port,original.EdgeParams.source_port);
+  assert.equal(homes[0].EdgeParams.target_port,original.EdgeParams.target_port);
  }
  const revised=refreshPublication(book,source,null,null,[]);
  assert.equal(revised.status,'ready');
