@@ -341,6 +341,7 @@ async function reflowForFrame(document,makeSolver,frame,considerSourcePlacement=
  const vertical=base.LayoutParams.direction==='TB'||base.LayoutParams.direction==='BT';
  const reverse=base.LayoutParams.direction==='RL'||base.LayoutParams.direction==='BT';
  const alternate=vertical?(reverse?'RL':'LR'):(reverse?'BT':'TB');
+ const hasFeedback=base.edges.some(edge=>edge.source===edge.target);
  const candidates=[],errors=[];
  function addPlacement(placement){
   try{
@@ -367,8 +368,12 @@ async function reflowForFrame(document,makeSolver,frame,considerSourcePlacement=
    // A blocked compact track must not discard an otherwise clear layout.
    const placements=[draft];
    if(roots.length>1){
-    try{placements.unshift(arrangeSlideBlocks(draft,frame,false));}
-    catch(error){errors.push(error.message);}
+    try{
+     // Keep the layered connection geometry together in components with
+     // feedback. Packing individual shapes can hide the loop hierarchy.
+     const packed=arrangeSlideBlocks(draft,frame,false,hasFeedback);
+     if(packed)placements.unshift(packed);
+    }catch(error){errors.push(error.message);}
    }
    for(const placement of placements)addPlacement(placement);
   }catch(error){
