@@ -22,6 +22,10 @@ Omit `package_paths` to start with the project root. Use `include_dev=True` to i
 
 Use `diagram_import_npm_lock` over MCP or `import-npm-lock INPUT OUTPUT --package-path LOCATION` in the workspace CLI. Repeat `--package-path` to select more exact locations. Use `--include-dev` and `--exclude-optional` to set the declaration scope. Native output opens in Studio or installed R.
 
+The [reproducible MCP workflow](../tools/verify_agent_npm_workflow.py) demonstrates both pinned releases below. Save the input files as `npm-11.6.2.json` and `npm-11.6.4.json` in a new workspace. Run the script against that directory with `diagramengine[agent,preview]` and installed Chrome. It compares two rendered designs, corrects text contrast and caption placement, retains reviewed native edits as the locked version changes, and exports the exact reviewed diagram.
+
+![Refreshed npm lockfile diagram rendered by the installed engine](images/overnight-npm-lock-publication.png)
+
 ## Read the diagram
 
 - Blue nodes are the selected roots. Green nodes are discovered dependencies. Each node shows the recorded name and version when available. Nested nodes also show their immediate containing package or workspace.

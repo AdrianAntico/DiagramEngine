@@ -118,7 +118,7 @@ def server(workspace):
         status=(Literal['ready','conflict'], ...), publication=(dict|None, ...),
         sourceChanges=(list[dict], ...), reviewedChanges=(list[dict], ...),
         changedPages=(list[StrictStr|StrictInt], ...), removedPages=(list[StrictStr|StrictInt], ...),
-        conflict=(dict|None, ...))
+        conflict=(dict|None, ...), reviewReceipt=(dict, ...))
     m=MCPServer('DiagramEngine',version=version('diagramengine'),instructions='Create typed nodes and edges, then a native diagram. Inspect before updating. All edits return native values; save explicitly. Arrange is explicit. No workflow execution or inferred scientific relationships. File paths are relative to the configured workspace.')
 
     @m.tool(structured_output=True)
