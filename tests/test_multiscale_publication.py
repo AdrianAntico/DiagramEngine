@@ -89,6 +89,9 @@ def test_editorial_options_refuse_unsupported_values_and_emit_only_requested_cop
         (de.PublicationEditorialParams(placement="below"), "placement"),
         (de.PublicationEditorialParams(context=" "), "1 to 450"),
         (de.PublicationEditorialParams(context="x" * 451), "1 to 450"),
+        (de.PublicationEditorialParams(context="field\n" * 64,
+                                        context_style=de.NodeStyleParams(font_size=60)),
+         "native panel height"),
         (de.PublicationEditorialParams(heading_style={"color": "#000000"}), "NodeStyleParams"),
     ):
         with pytest.raises(ValueError, match=reason):

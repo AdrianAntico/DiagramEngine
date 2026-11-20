@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {arrange, bpmnExternalLabel, clone, contentSections, defaults, edgePath, edgePorts, equalNative, fail, fitLabels, key, labelMeasure, newEdge, newNode,
+import {arrange, bpmnExternalLabel, clone, contentSections, defaults, edgePath, edgePorts, equalNative, estimatedPlainLabelHeight, fail, fitLabels, key, labelMeasure, newEdge, newNode,
  parseData, positions, routeCaptionGap, routeContext, schema, separateCaptions, stringifyData, theme, validate} from './model';
 import {routeCrossings, routeOverlaps} from './route-review';
 import {arrangeBoundStar} from './hub-layout';
@@ -430,6 +430,15 @@ function editorialPanels(page, editorial, rail, width, sideBySide, left, top) {
   return node;
  });
  const {nodes}=fitPublicationLabels({...page,nodes:panels,edges:[]});
+ for(const node of nodes) {
+  if(!node.label.includes('\n')) continue;
+  const box=node.NodeParams, style=node.NodeStyleParams;
+  box.height=Math.max(box.height,estimatedPlainLabelHeight(node.label,box.width-24,style.font_size,style.font_weight));
+  if(box.height>schema.params.NodeParams.height.max) {
+   if(sideBySide) return null;
+   fail('Publication editorial copy exceeds native panel height. Shorten the copy or use a smaller font');
+  }
+ }
  const maxHeight=Math.max(...nodes.map(node=>node.NodeParams.height));
  const combinedHeight=sideBySide?maxHeight:nodes.reduce((sum,node)=>sum+node.NodeParams.height,0)+headingGap*(nodes.length-1);
  const offsetX=rail?left-width-graphGap:left;
@@ -460,7 +469,7 @@ function arrangeEditorialPage(draft,frame,relationships,editorial) {
   const topOf=nodes=>Math.min(...nodes.map(node=>node.NodeParams.y));
   // Pair short heading and overview copy when wrapping does not erase the
   // height saved by putting them on the same row.
-  if(topOf(paired)>=topOf(panels)+28) panels=paired;
+  if(paired&&topOf(paired)>=topOf(panels)+28) panels=paired;
  }
  page.nodes.push(...panels);
  return {page,metrics:measure(page,frame,relationships)};

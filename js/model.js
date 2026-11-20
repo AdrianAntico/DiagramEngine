@@ -1538,6 +1538,10 @@ function estimatedCompartmentWidth(text,size,weight){
  }
  return units*size*(weight>=600?1.04:1);
 }
+export function estimatedPlainLabelHeight(text,width,size,weight){
+ const lines=wrapMeasured(text,width,value=>estimatedCompartmentWidth(value,size,weight));
+ return Math.ceil(lines.length*size*1.4+24);
+}
 function wrapMeasured(text,width,measure){
  const lines=[],segments=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
  for(const paragraph of text.split('\n')){

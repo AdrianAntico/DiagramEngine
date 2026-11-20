@@ -397,6 +397,26 @@ def test_caption_backing_over_node_labels_targets_the_right_native_record(tmp_pa
 
 @pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
                     reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_multiline_publication_panels_reserve_actual_paragraph_space(tmp_path):
+    original = de.Diagram([
+        de.Node(1, "Sensors", de.NodeParams(x=0, y=0, width=200, height=100)),
+        de.Node("1", "Equipment", de.NodeParams(x=450, y=0, width=200, height=100)),
+    ], [de.Edge(1, 1, "1", EdgeParams=de.EdgeParams(routing="orthogonal"))], title="Field acquisition")
+    copy = "Field review\nPrepared engineering inputs"
+    book = de.ComposePublication(original, de.PublicationParams(editorial=de.PublicationEditorialParams(
+        "banner", copy, context_style=de.NodeStyleParams(font_size=24, font_family="Arial"))))
+    overview = book["pages"][0]
+    context, = [n for n in overview["nodes"] if n["metadata"].get("publicationRole") == "editorial-context"]
+    assert context["label"] == copy
+    assert context["NodeParams"]["height"] >= 2 * 24 * 1.4 + 24
+    assert original == book["pages"][-1]
+    review = de.RenderPreview(overview, tmp_path / "editorial", width=1200, height=750,
+                              channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    assert review["text"]["clipped"] == 0
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
 def test_preview_identifies_split_word_without_flagging_authored_lines(tmp_path):
     style = de.NodeStyleParams(font_size=24, font_weight=700)
     source = de.Diagram(
