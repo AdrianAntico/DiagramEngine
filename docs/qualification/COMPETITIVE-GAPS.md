@@ -1,6 +1,6 @@
 # DiagramEngine competitive capability gaps
 
-The [capability roadmap](../roadmap/DIAGRAMENGINE-10-KILLER-CAPABILITIES.md) records current engineering scores and source-specific evidence. The comparison below uses published competitor documentation. It sets workflow benchmarks for DiagramEngine and makes no measured ranking.
+The [capability roadmap](../roadmap/DIAGRAMENGINE-10-KILLER-CAPABILITIES.md) records current engineering scores and source-specific evidence. The product survey sets workflow benchmarks from published competitor documentation. The [matched routing and authoring checks](#matched-routing-and-authoring-checks) record executed comparisons.
 
 ## Competitive workflows
 
@@ -14,6 +14,25 @@ The [capability roadmap](../roadmap/DIAGRAMENGINE-10-KILLER-CAPABILITIES.md) rec
 | Whimsical | An integrated agent builds and revises board diagrams. Its editor provides fast connector and alignment workflows. [Whimsical Agent](https://whimsical.com/learn/ai/whimsical-ai) · [Flowchart authoring](https://whimsical.com/learn/get-started/flowcharts) | Reduce the effort between a useful draft, manual correction and sharing. Verify native persistence and structured handoff as part of the same task. |
 | Eraser | It documents image-to-diagram, source-linked Git workflows and diagram operations through agent integrations. [Image-to-diagram](https://docs.eraser.io/image-import) · [Git sync](https://docs.eraser.io/git-sync) · [Agent integrations](https://docs.eraser.io/using-ai-agent-integrations) | Finish reconstruction and reviewed source refresh with explicit native identities, reproducible inputs and discoverable operations. |
 | ELK, yFiles and bpmn.io | ELK documents compound layered routing. yFiles documents edge-only routing with bundled and label-aware routes. bpmn.io provides an editor token-simulation extension. [ELK](https://eclipse.dev/elk/reference/algorithms/org-eclipse-elk-layered.html) · [EdgeRouter](https://docs.yworks.com/yfiles-html/dguide/polyline_router/) · [Token simulation](https://github.com/bpmn-io/bpmn-js-token-simulation) | Match difficult port and label placement problems and verify that simulation follows declared relationships. |
+
+## Matched routing and authoring checks
+
+The integrated runtime at `a96b711247bda3a8de2ecc11f25f6518aa2c3b69` adds a protected frame proposal for eligible connected rectangular diagrams. The previous protected host operation refused this dependency graph because its local ELK instance exposed no disposal method. A new proposal can use generated ports and native editable routes if it improves crossing or shared-channel evidence while preserving fitted scale and caption placement. Existing authored ports and waypoints retain their existing rules. [Frame authoring API](../GRAPH-AUTHORING.md)
+
+The same 37 packages and 52 declared dependencies were rendered at 1440 ? 900 in Arial. The measurements count pairs of unrelated connectors that cross and pairs that share part of a channel. Graphviz 16.1.0 used orthogonal DOT routing. Cases use the same nominal text and shape sizes.
+
+| Render | Crossing pairs | Shared pairs | Smallest fitted text |
+| --- | ---: | ---: | ---: |
+| Previous plain ELK | 52 | 9 | 11.705 px |
+| Previous explicit frame reflow | 147 | 1 | 13.787 px |
+| DiagramEngine protected proposal | 1 | 0 | 11.686 px |
+| Graphviz DOT | 1 | 0 | 9.537 px |
+
+Chrome flagged one tightly wrapped DiagramEngine label in the protected proposal. Its name and version remain visible in the render. Graphviz reported zero clipping flags. Both layouts still benefit from zoom at this scale. The comparison covers this graph at this viewport. Installed R and Python produce the same node and connector records, Save/Open content, generated-code reconstruction, and PowerPoint attachment structures. Hidden PowerPoint 16 moved and relabeled the root shape, reconnected an attached edge and saved both language exports. Fresh PowerPoint processes reopened all 52 attachments and the exact native companion in each deck. After editing, PowerPoint rerouted the reconnected edge through intermediate shapes.
+
+The offline image reader recovered six additional straight oblique arrows on three previously published raster diagrams. It preserved all previously recovered outlines and relationships. A fourth image with deliberate gaps at the endpoints still yields zero confirmed links. Curved routes and ambiguous crossings continue through review. Studio can correct a shape label or connection caption from an uncertainty note and resolve it in one undoable edit. Keyboard focus moves to the next note. [Graphviz automaton](https://graphviz.org/Gallery/directed/fsm.html) ? [R?ssel diagram](https://commons.wikimedia.org/wiki/File:Directed_acyclic_graph_2.svg) ? [Maat diagram](https://commons.wikimedia.org/wiki/File:Directed_acyclic_graph_3.svg) ? [Reconstruction guide](../IMAGE-RECONSTRUCTION.md)
+
+Competing shape updates from source and canvas now receive a single choice for the complete geometry. Hidden Studio sessions exercised the canvas and source choices, retained the mounted editor and independent edits, applied Undo and Redo, and reopened the native result. A changed project revision refused the pending decision. The R and Python tests also preserve typed identities, connector endpoints and signed zero. [Revision review contract](../REVISION-REVIEW.md) ? [Studio verification driver](../../studio/verify-source-review.cjs)
 
 ## Qualification gates
 
