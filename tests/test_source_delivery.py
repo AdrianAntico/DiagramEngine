@@ -1,0 +1,98 @@
+"""Select source publications using verified native browser output."""
+
+from copy import deepcopy
+from importlib.util import find_spec
+import json
+import math
+import os
+
+import pytest
+
+import diagramengine as de
+from diagramengine.source_delivery import (
+    SelectSourcePublication,
+    SourceDeliveryParams,
+    _difference,
+    _repair_seed,
+    _validate_book,
+)
+
+
+def source():
+    return de.Diagram(
+        [de.Node(1, "Gateway", de.NodeParams(x=10.0, y=0, width=190, height=64),
+                 metadata={"zero": -0.0, "ulp": math.nextafter(1.0, 2.0)}),
+         de.Node("1", "Search", de.NodeParams(x=300, y=0, width=165, height=64)),
+         de.Node("database", "Record store", de.NodeParams(x=610, y=0, width=180, height=64))],
+        [de.Edge(1, 1, "1", label="request"), de.Edge("1", "1", "database", label="query")],
+        id="request-path",
+    )
+
+
+def measurements(crossings=14, pages=5, smallest=16, complete=True):
+    return {
+        "pageCount": pages, "relationshipPages": 1, "overviewCrossings": 0,
+        "overviewMinimumPx": 22, "complete": complete, "crossingPairs": crossings,
+        "sharedPairs": 0, "crowdedChannelPairs": 0, "worstPageCrossings": crossings,
+        "structural": {"meanLinkSteps": 1.2},
+        "text": {"clipped": 0, "covered": 0, "lowContrast": 0, "unassessedClips": 0,
+                 "captionRouteConflicts": 0, "distantCaptions": 0, "splitWords": 0,
+                 "smallShare": .1, "smallestPx": smallest},
+    }
+
+
+def test_source_delivery_blocks_native_changes_and_unverified_tradeoffs(tmp_path):
+    original = source()
+    draft = de.ComposePublication(original)
+    assert _validate_book(draft, original)["editableRelationships"] == 2
+    corrupted = deepcopy(draft)
+    corrupted["pages"][-1]["nodes"][0]["metadata"]["zero"] = 0.0
+    with pytest.raises(ValueError, match="exact source appendix"):
+        _validate_book(corrupted, original)
+    changed = deepcopy(draft)
+    edge = next(edge for page in changed["pages"][:-1] for edge in page["edges"] if edge["id"] == 1)
+    edge["target"] = 1
+    with pytest.raises(ValueError, match="original relationship"):
+        _validate_book(changed, original)
+    with pytest.raises(ValueError, match="whole number"):
+        SelectSourcePublication(original, SourceDeliveryParams=SourceDeliveryParams(max_candidates=True))
+    with pytest.raises(ValueError, match="new directory"):
+        SelectSourcePublication(original, evidence=tmp_path)
+
+    baseline = measurements()
+    assert _difference(measurements(crossings=4, pages=8), baseline)["accepted"]
+    def rejection(**kwargs):
+        return _difference(measurements(crossings=4, **kwargs), baseline)
+
+    assert not rejection(pages=13)["accepted"]
+    assert not rejection(smallest=10)["accepted"]
+    assert not rejection(complete=False)["accepted"]
+    revised = measurements(crossings=3)
+    revised["text"]["captionRouteConflicts"] = 1
+    assert not _difference(revised, baseline)["accepted"]
+    whole = {"summary": baseline}
+    candidate = {"summary": revised}
+    assert _repair_seed([("alternative", candidate)], "whole", whole, whole) == ("alternative", candidate)
+    revised["text"]["covered"] = 1
+    assert _repair_seed([("alternative", candidate)], "whole", whole, whole) == ("whole", whole)
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_source_delivery_measures_whole_book_and_receipts(tmp_path):
+    original = source()
+    target = tmp_path / "review"
+    result = SelectSourcePublication(original, SourceDeliveryParams=SourceDeliveryParams(
+        max_candidates=3, refinement_passes=0, max_review_pages=24), evidence=target)
+    publication, review = result["publication"], result["review"]
+    assert review == json.loads((target / "review.json").read_text(encoding="utf-8"))
+    selected = next(item for item in review["candidates"] if item["id"] == review["selected"])
+    assert [row["id"] for row in selected["pages"]] == [page["id"] for page in publication["pages"][:-1]]
+    assert selected["summary"]["structural"]["allDerivedPagesReachable"]
+    assert selected["summary"]["structural"]["typedEntities"] == 3
+    assert review["uniquePageMeasurements"] <= 24
+    assert (target / selected["evidence"]["overview"]["png"]).read_bytes().startswith(b"\x89PNG")
+    assert math.copysign(1, publication["pages"][-1]["nodes"][0]["metadata"]["zero"]) == -1
+    assert publication["pages"][-1]["nodes"][0]["metadata"]["ulp"] == math.nextafter(1.0, 2.0)
+    assert {type(node["id"]) for node in publication["pages"][-1]["nodes"]} == {int, str}
+
