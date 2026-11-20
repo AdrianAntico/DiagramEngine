@@ -182,11 +182,15 @@ class _RenderedPages:
         meter = files(__package__).joinpath("assets/preview.js").read_text(encoding="utf-8")
         self.measure = _RENDER_PAGE.replace("__MEASURE__", meter)
 
-    def measure_page(self, value, *, snapshot=False):
+    @staticmethod
+    def paint_digest(value):
         # Publication receipts change independently of the exact native paint input.
         seed = {**value, "metadata": {k: v for k, v in value["metadata"].items()
                 if k not in ("publicationIndex", "publicationAppearance", "publicationLayout", "publicationMetrics")}}
-        digest = sha256(_native_bytes(seed)).hexdigest()
+        return sha256(_native_bytes(seed)).hexdigest()
+
+    def measure_page(self, value, *, snapshot=False, digest=None):
+        digest = self.paint_digest(value) if digest is None else digest
         if not snapshot and digest in self.cache:
             return self.cache[digest]
         if not snapshot and self.examined == self.maximum:
@@ -307,7 +311,12 @@ def _difference(candidate, current, *, local=False):
 def _candidate(renderer, book, source, identity, strategy):
     started = monotonic()
     structure = _validate_book(book, source)
-    rows = [renderer.measure_page(page) for page in book["pages"][:-1]]
+    signatures = [renderer.paint_digest(page) for page in book["pages"][:-1]]
+    required = len(set(signatures) - renderer.cache.keys())
+    left = renderer.maximum - renderer.examined
+    if required > left:
+        raise _BudgetExhausted(f"Complete book needs {required} new page measurements, with {left} remaining")
+    rows = [renderer.measure_page(page, digest=digest) for page, digest in zip(book["pages"][:-1], signatures)]
     return {"id": identity, "strategy": strategy, "status": "reviewed",
             "pages": rows, "summary": _summarize(rows, structure),
             "verificationSeconds": round(monotonic() - started, 3)}
