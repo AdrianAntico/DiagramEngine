@@ -364,6 +364,34 @@ def test_preview_identifies_a_typed_label_covered_by_a_later_opaque_card(tmp_pat
 
 @pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
                     reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_preview_identifies_caption_occlusion_under_opaque_native_gradients(tmp_path):
+    colors = [[0, "#d1ebf0", 1], [1, "#a5ccdd", 1]]
+    original = de.Diagram(
+        [de.Node("start", "Start", de.NodeParams(x=0, y=150, width=120, height=60)),
+         de.Node("finish", "Finish", de.NodeParams(x=740, y=150, width=120, height=60)),
+         de.Node("1", "Review", de.NodeParams(x=460, y=120, width=175, height=120, z_index=10),
+                 de.NodeStyleParams(fill_stops=colors, shadow=False))],
+        [de.Edge(1, "start", "finish", "Declared delivery window", de.EdgeParams(routing="straight"))],
+        id="gradient-caption-coverage",
+    )
+    radial = de.Update(original, "1", NodeStyleParams=de.NodeStyleParams(
+        fill_stops=colors, fill_kind="radial", shadow=False))
+    translucent = de.Update(original, "1", NodeStyleParams=de.NodeStyleParams(
+        fill_stops=[[0, "#d1ebf0", .75], [1, "#a5ccdd", 1]], shadow=False))
+    output = tmp_path / "gradient-coverage"
+    result = de.ComparePreviews(
+        {"Linear": original, "Radial": radial, "Translucent gradient": translucent}, output,
+        width=900, height=400, minimum_label_size=6, channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    assert [candidate["text"]["covered"] for candidate in result["candidates"]] == [1, 1, 0]
+    for candidate in result["candidates"][:2]:
+        report = json.loads((output / candidate["artifacts"]["report"]["path"]).read_bytes())
+        covered, = [finding for finding in report["findings"] if "covered-text" in finding["issues"]]
+        assert covered["kind"] == "edge" and covered["id"] == 1
+        assert covered["occluder"] == {"kind": "node", "id": "1"}
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
 def test_caption_backing_over_node_labels_targets_the_right_native_record(tmp_path):
     from diagramengine.preview import _caption_revision
 

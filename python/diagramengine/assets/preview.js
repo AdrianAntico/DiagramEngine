@@ -91,12 +91,15 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
   const pad = value => Math.max(0,Math.min(1,value));
   return [pad(Math.min(...samples)),pad(Math.max(...samples))];
  };
+ const gradientPaint = (rect, style) => {
+  if (!style.fill.startsWith('url(')) return null;
+  const paint = /^url\(#([^()]+)\)$/.exec(rect.getAttribute('fill') ?? '');
+  return paint && gradientStops(paint[1]);
+ };
  const backgroundRange = (rect, style, box, glyphs) => {
   const color = rgb(style.fill);
   if (color) return [luminance(color),luminance(color)];
-  if (!style.fill.startsWith('url(')) return null;
-  const paint = /^url\(#([^()]+)\)$/.exec(rect.getAttribute('fill') ?? '');
-  const data = paint && gradientStops(paint[1]);
+  const data = gradientPaint(rect, style);
   const range = data && gradientInterval(data.gradient,box,glyphs);
   if (!range) return null;
   const [first,last] = range;
@@ -251,7 +254,8 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
    [{id:JSON.parse(owner.getAttribute('data-edge-label-id')),width,height}]:[];
  }) : [];
  // A later opaque native card or caption plate can hide an otherwise fitted
- // label. Only the solid center strips of their rounded rectangles qualify.
+ // label. Only the center strips of their rounded rectangles qualify. A
+ // validated gradient with opaque stops remains opaque throughout that area.
  const opaqueBackings = [];
  for (const [owner, order] of paintOrder) {
   const attribute = owner.hasAttribute('data-node-id') ? 'data-node-id' : 'data-edge-label-id';
@@ -260,7 +264,8 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
   if (rect?.localName !== 'rect') continue;
   const groupStyle = getComputedStyle(owner), style = getComputedStyle(rect);
   if (!plainPaint(groupStyle) || !plainPaint(style) || groupStyle.clipPath !== 'none' ||
-      style.clipPath !== 'none' || style.visibility !== 'visible' || rgb(style.fill) === null) continue;
+      style.clipPath !== 'none' || style.visibility !== 'visible' ||
+      (rgb(style.fill) === null && gradientPaint(rect, style) === null)) continue;
   const matrix = rect.getScreenCTM();
   if (matrix.a <= 0 || matrix.d <= 0 || matrix.b !== 0 || matrix.c !== 0) continue;
   const box = rect.getBBox(), corners = roundedCorners(rect, box);
