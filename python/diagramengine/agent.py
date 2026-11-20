@@ -605,10 +605,10 @@ def server(workspace):
     @m.tool(structured_output=True)
     def diagram_import_openapi(path: str, operations: Annotated[list[StrictStr],Field(min_length=1,max_length=64)],
                                id: str|StrictInt='openapi-contract', title: str|None=None,
-                               include_inline: StrictBool=False)->dict[str,Any]:
-        """Create native local OpenAPI contract relationships. Include inline media schemas when requested."""
+                               include_inline: StrictBool=False, include_parameters: StrictBool=False)->dict[str,Any]:
+        """Create native local OpenAPI body contracts, with optional inline media and request parameters."""
         return native_call(de.ImportOpenAPI,native_call(workspace_path,root,path),operations,id=id,title=title,
-                           include_inline=include_inline)
+                           include_inline=include_inline,include_parameters=include_parameters)
 
     @m.tool(structured_output=True)
     def diagram_import_sqlite_schema(path: str, tables: Annotated[list[StrictStr],Field(min_length=1,max_length=64)]|None=None,

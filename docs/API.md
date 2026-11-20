@@ -557,7 +557,7 @@ Use `SourceDeliveryParams(max_candidates=4, refinement_passes=1, max_review_page
 
 ## ImportOpenAPI
 
-Python `ImportOpenAPI(path, operations, *, id="openapi-contract", title=None, include_inline=False)` reads request and response component references for the specified operation IDs in a local OpenAPI JSON file. Set `include_inline=True` to show inline payload contracts as separate editable nodes. [Contract intake and examples](DEPENDENCIES.md#from-an-openapi-contract-to-an-editable-diagram)
+Python `ImportOpenAPI(path, operations, *, id="openapi-contract", title=None, include_inline=False, include_parameters=False)` reads contract references for the specified operation IDs in a local OpenAPI JSON file. Set `include_inline=True` to show inline payload contracts as editable nodes and `include_parameters=True` to trace declared request parameters, inheritance and reusable definitions. [Contract intake and examples](DEPENDENCIES.md#from-an-openapi-contract-to-an-editable-diagram)
 
 ## ImportSQLiteSchema
 

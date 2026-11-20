@@ -110,6 +110,7 @@ def main():
     openapi.add_argument('--id',default='openapi-contract')
     openapi.add_argument('--title')
     openapi.add_argument('--include-inline',action='store_true',help='Add inline request and response payloads')
+    openapi.add_argument('--include-parameters',action='store_true',help='Add operation and inherited request parameters')
     sqlite_schema=commands.add_parser('import-sqlite-schema',help='Read declared tables and foreign keys from a prepared SQLite snapshot')
     sqlite_schema.add_argument('input');sqlite_schema.add_argument('output')
     sqlite_schema.add_argument('--table',action='append',dest='tables',help='Select a table by name (repeatable)')
@@ -222,7 +223,8 @@ def main():
             Export(value,workspace_path(args.workspace,args.output),'json')
             result={'imported':True,'output':args.output,'source':value['metadata']['source']}
         elif args.command=='import-openapi':
-            value=ImportOpenAPI(source,args.operations,id=args.id,title=args.title,include_inline=args.include_inline)
+            value=ImportOpenAPI(source,args.operations,id=args.id,title=args.title,include_inline=args.include_inline,
+                                include_parameters=args.include_parameters)
             Export(value,workspace_path(args.workspace,args.output),'json')
             result={'imported':True,'output':args.output,'source':value['metadata']['source']}
         elif args.command=='import-sqlite-schema':
