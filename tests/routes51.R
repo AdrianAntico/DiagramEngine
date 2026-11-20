@@ -43,6 +43,28 @@ path <- file.path(out,"maximum-native-frame-r.pptx");Export(Diagram(nodes,list(e
 con <- unz(path,"ppt/presentation.xml");open(con);x <- paste(readLines(con,warn=FALSE),collapse="");close(con)
 stopifnot(grepl('<p:sldSz cx="51206400"',x,fixed=TRUE))
 
+for(vertical in c(FALSE,TRUE)){
+ project <- function(x,y)if(vertical)c(y,x) else c(x,y)
+ card <- function(id,x,y,side){
+  p <- project(x,y)
+  Node(id,as.character(id),NodeParams(x=p[1],y=p[2],width=100,height=100),
+       ports=list(Port("terminal",side=side,offset=.4)))
+ }
+ nodes <- list(card(1L,0,0,if(vertical)"bottom" else "right"),
+               card("1",680,0,if(vertical)"top" else "left"))
+ pins <- list(project(190,40),project(190,-82),project(590,-82),project(590,40))
+ edge <- Edge("review",1L,"1","Approved route",EdgeParams(routing="straight",
+              source_port="terminal",target_port="terminal",waypoints=pins),
+              metadata=list(signed=-0.0,ulp=1.0000000000000002))
+ d <- Diagram(nodes,list(edge)); before <- serialize(d,NULL)
+ path <- file.path(out,paste0("authored-baseline-elbow-",vertical,"-r.pptx"));Export(d,path)
+ con <- unz(path,"ppt/slides/slide1.xml");open(con);x <- paste(readLines(con,warn=FALSE),collapse="");close(con)
+ stopifnot(grepl('prst="bentConnector5"',x,fixed=TRUE),
+           grepl('name="adj2" fmla="val -48800000"',x,fixed=TRUE),
+           grepl('<a:stCxn id="2" idx="4"/>',x,fixed=TRUE),grepl('<a:endCxn id="3" idx="4"/>',x,fixed=TRUE),
+           identical(before,serialize(d,NULL)),1/d$edges[[1L]]$metadata$signed==-Inf)
+}
+
 nodes <- list(Node(1L,"Prepare",NodeParams(x=0,y=200,width=120,height=80),
                    ports=list(Port("send",side="right",direction="output"))),
               Node("1","Verify",NodeParams(x=600,y=200,width=120,height=80),
