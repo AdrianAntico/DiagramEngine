@@ -34,6 +34,8 @@ The [professional workflow qualification](../qualification/PRODUCT-READY-DEVELOP
 
 [Source review through editable delivery](../qualification/MASTER-AUTONOMOUS-VISUAL-CREATION.md) adds rendered evidence for K01, K03, K04, K06, and K11 covering photographed ink, literal PDF navigation, retained caption placement, and revision-bound publication. Existing assessments remain in place.
 
+[Package delivery qualification](../qualification/PACKAGE-DELIVERY.md) records the installed regression baseline and subsequent real workflows across reconstruction, source reconciliation, editable publication and Studio authoring. It records evidence without changing the readiness ratings.
+
 ## K01 · Image → editable diagram
 
 Reconstruct a visual reference as native, editable shapes and connections.

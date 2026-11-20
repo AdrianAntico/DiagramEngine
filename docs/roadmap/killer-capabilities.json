@@ -29,6 +29,7 @@
       "dependencies": "Native DiagramEngine validation and layout, Studio project revisions, and a chosen interpreter. Offline raster recognition uses optional Pillow and NumPy. Windows OCR supplies editable labels where available.",
       "acceptance": "Reproduce several unseen images in both modes, preserve confirmed topology, expose unresolved interpretations, and verify native editing, reconstruction, reopening and publication.",
       "references": [
+        "docs/qualification/PACKAGE-DELIVERY.md",
         "docs/qualification/MASTER-AUTONOMOUS-VISUAL-CREATION.md",
         "studio/verify-reference-workspace.cjs",
         "examples/enterprise-ai-platform.py",
@@ -114,6 +115,7 @@
       "dependencies": "Native Save/Open and Code, K05 semantics, source adapters and stable identities.",
       "acceptance": "On each declared adapter, round-trip authored examples, preserve identities and values, and refuse ambiguous or unsupported reverse transformations.",
       "references": [
+        "docs/qualification/PACKAGE-DELIVERY.md",
         "docs/qualification/MASTER-AUTONOMOUS-VISUAL-CREATION.md",
         "docs/TECHNICAL-DIAGRAMMING.md",
         "tests/interchange6.mjs",
@@ -170,6 +172,7 @@
       "dependencies": "K03 composition, native SVG/HTML/Office writers, R/Python companions.",
       "acceptance": "Produce readable, editable matched outputs from varied graphs with explicit limitations and exact original appendices.",
       "references": [
+        "docs/qualification/PACKAGE-DELIVERY.md",
         "docs/qualification/MASTER-AUTONOMOUS-VISUAL-CREATION.md",
         "docs/POWERPOINT.md",
         "tests/test_overview_publication.py",
@@ -228,6 +231,7 @@
       "dependencies": "K04 adapters and K09 conflict-aware change review.",
       "acceptance": "Detect a source change, preview its effect, retain independent layout and styling, and refuse stale or conflicting updates without rewriting the project.",
       "references": [
+        "docs/qualification/PACKAGE-DELIVERY.md",
         "studio/README.md",
         "studio/project.mjs",
         "studio/tests.mjs",
@@ -255,6 +259,7 @@
       "dependencies": "Native identities, project history and validation.",
       "acceptance": "Review added, removed, changed and moved records across projects, merge compatible edits, and preserve explicit conflicts for the user.",
       "references": [
+        "docs/qualification/PACKAGE-DELIVERY.md",
         "studio/project.mjs",
         "studio/tests.mjs",
         "studio/README.md",
@@ -311,6 +316,7 @@
       "dependencies": "The DiagramEngine editor store and native operation contract, an optional trusted model host, and host-managed persistence. Guidance and dependency review are optional owner calls.",
       "acceptance": "A real local model completes representative typed tasks with no unintended edits. Users can inspect, approve, apply, undo, save, reopen and export. Stale and ambiguous requests refuse.",
       "references": [
+        "docs/qualification/PACKAGE-DELIVERY.md",
         "docs/qualification/MASTER-AUTONOMOUS-VISUAL-CREATION.md",
         "docs/OPERATOR.md",
         "studio/verify-operator.cjs",
