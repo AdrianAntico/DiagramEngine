@@ -373,6 +373,111 @@ def _json(value):
     if not _neg_zero(value):return raw
     return _json_signed(value)
 
+def _office_elbow(start, end, source_box, target_box, obstacles):
+    """Find an attached Office preset whose segments stay outside the cards."""
+    axis = int(start[2] in (0, 2))
+    cross = 1 - axis
+    a, b = (start[axis], start[cross]), (end[axis], end[cross])
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    if abs(dx) < .01 or abs(dy) < .01:
+        return None
+    source_sign = 1 if start[2] in (2, 3) else -1
+    target_sign = 1 if end[2] in (2, 3) else -1
+    perpendicular = (end[2] in (0, 2)) != bool(axis)
+    if not perpendicular and source_sign != target_sign and dx * source_sign <= 0:
+        return None  # The existing backward-opposed preset owns these detours.
+
+    def clear(p, q, leaving=False, arriving=False):
+        if p == q:
+            return False
+        horizontal = p[1] == q[1]
+        along = 0 if horizontal else 1
+        lo, hi = sorted((p[along], q[along]))
+        fixed = p[1 - along]
+
+        def hits(box):
+            left, right, top, bottom = box if horizontal else (box[2], box[3], box[0], box[1])
+            return top < fixed < bottom and left < hi and right > lo
+
+        return ((leaving or not hits(source_box)) and (arriving or not hits(target_box)) and
+                not any(hits(box) for box in obstacles))
+
+    nominal = (a[0] + b[0]) / 2
+    if not perpendicular and source_sign != target_sign and all(
+            clear(p, q, i == 0, i == 2)
+            for i, (p, q) in enumerate(zip((a, (nominal, a[1]), (nominal, b[1])),
+                                           ((nominal, a[1]), (nominal, b[1]), b)))):
+        return None  # Keep a clear ordinary three-leg route.
+
+    def boundary_values(dimension):
+        first = 2 * dimension
+        return {edge for box in (*obstacles, source_box, target_box)
+                for edge in (box[first] - .5, box[first + 1] + .5)}
+
+    lead = 14
+
+    def terminals(origin, direction, dimension):
+        offset = origin[dimension] + direction * lead
+        return sorted((point for point in (boundary_values(dimension) | {offset, nominal if dimension == 0 else (a[1] + b[1]) / 2})
+                       if (point - origin[dimension]) * direction >= lead),
+                      key=lambda value: (abs(value - origin[dimension]), value))[:16]
+
+    starts = [u for u in terminals(a, source_sign, 0) if clear(a, (u, a[1]), leaving=True)]
+    if perpendicular:
+        ends = [v for v in terminals(b, target_sign, 1) if clear((b[0], v), b, arriving=True)]
+    else:
+        ends = [t for t in terminals(b, target_sign, 0) if clear((t, b[1]), b, arriving=True)]
+    best = None
+
+    def consider(points, guides):
+        nonlocal best
+        if any(abs(value) > 2147483647 for value in guides):
+            return
+        lengths = [abs(p[0] - q[0]) + abs(p[1] - q[1]) for p, q in zip(points, points[1:])]
+        length = sum(lengths)
+        if best is not None and length >= best[0]:
+            return
+        midpoint = length / 2
+        for p, q, segment in zip(points, points[1:], lengths):
+            if midpoint <= segment:
+                ratio = midpoint / segment
+                center = (p[0] + ratio * (q[0] - p[0]), p[1] + ratio * (q[1] - p[1]))
+                break
+            midpoint -= segment
+        orient = (lambda pt: (pt[1], pt[0])) if axis else (lambda pt: pt)
+        best = (length, (f'bentConnector{len(lengths)}', guides, tuple(map(orient, points)), orient(center)))
+
+    if perpendicular:
+        corner = (b[0], a[1])
+        if (dx * source_sign > 0 and -dy * target_sign > 0 and
+                clear(a, corner, leaving=True) and clear(corner, b, arriving=True)):
+            consider((a, corner, b), ())
+        else:
+            for u in starts:
+                for v in ends:
+                    p, q, r = (u, a[1]), (u, v), (b[0], v)
+                    if clear(p, q) and clear(q, r):
+                        consider((a, p, q, r, b), ((u - a[0]) / dx * 100000, (v - a[1]) / dy * 100000))
+    else:
+        for u in starts:
+            if ((u - b[0]) * target_sign >= lead and
+                    clear((u, a[1]), (u, b[1])) and clear((u, b[1]), b, arriving=True)):
+                consider((a, (u, a[1]), (u, b[1]), b), ((u - a[0]) / dx * 100000,))
+        if best is None:
+            middle = (a[1] + b[1]) / 2
+            rails = boundary_values(1) | {middle, a[1] - lead, a[1] + lead, b[1] - lead, b[1] + lead}
+            for v in sorted(rails, key=lambda value: (abs(value - middle), value))[:24]:
+                reachable = [u for u in starts if clear((u, a[1]), (u, v))]
+                returning = [t for t in ends if clear((t, v), (t, b[1]))]
+                for u in reachable:
+                    for t in returning:
+                        if clear((u, v), (t, v)):
+                            consider((a, (u, a[1]), (u, v), (t, v), (t, b[1]), b),
+                                     ((u - a[0]) / dx * 100000, (v - a[1]) / dy * 100000,
+                                      (t - a[0]) / dx * 100000))
+    return best[1] if best is not None else None
+
+
 def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limit=True,stop_before_shapes=False):
     """Return spTree children, the object map and media for one diagram.
 
@@ -668,6 +773,27 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
                                                 adjustment,
                                                 (last-start)/(end-start)*100000],center)
                 break
+    elbows = {}
+    if len(nodes)<=75 and len(d['edges'])<=150:
+        for e in d['edges']:
+            identity = _key(e['id'])
+            source, target = _key(e['source']), _key(e['target'])
+            if (e['EdgeParams']['routing']!='orthogonal' or identity in manual or identity in obstacle_routes or
+                    source==target or any(nodes[k]['NodeParams']['shape'] not in ('rectangle','roundrect')
+                                          for k in (source, target))):
+                continue
+            a, b = endpoint(e,'source'), endpoint(e,'target')
+            axis = int(a[2] in (0, 2))
+            pad = max(8, e['EdgeStyleParams']['width']/2+4)
+
+            def bounds(item, margin):
+                (x, y), geometry = item
+                rect = (x-margin,x+geometry['width']+margin,y-margin,y+geometry['height']+margin)
+                return rect[2:]+rect[:2] if axis else rect
+
+            obstacles = [bounds(body,pad) for key,body in bodies.items() if key not in (source,target)]
+            if (route := _office_elbow(a,b,bounds(bodies[source],0),bounds(bodies[target],0),obstacles)) is not None:
+                elbows[identity] = route
     # Use the same Office caption rectangle for both canvas bounds and objects.
     # Conservative wrapping reserves readable height; Office retains editable text.
     def caption(e):
@@ -675,15 +801,16 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         width=max(200,size*2+16)
         lines=sum(max(1,math.ceil(len(line)*size/(width-16))) for line in e['label'].split('\n'))
         height=max(30,lines*size*1.4+8)
-        route=manual.get(_key(e['id']))
+        route=manual.get(_key(e['id'])) or elbows.get(_key(e['id']))
         clear=obstacle_routes.get(_key(e['id']))
         x,y=route[3] if route else clear[2] if clear else ((a[0]+b[0])/2,(a[1]+b[1])/2)
         return (x+g['label_offset_x']-width/2,y+g['label_offset_y']-height/2,width,height)
     captions={_key(e['id']):caption(e) for e in d['edges'] if e['label']}
     detours={};route_bounds=[]
     for e in d['edges']:
-        if manual.get(_key(e['id'])):
-            route_bounds.extend(manual[_key(e['id'])][2])
+        route=manual.get(_key(e['id'])) or elbows.get(_key(e['id']))
+        if route:
+            route_bounds.extend(route[2])
             continue
         if e['EdgeParams']['routing']!='orthogonal' or e['source']==e['target']:continue
         a=endpoint(e,'source');b=endpoint(e,'target');ns=[nodes[_key(e['source'])],nodes[_key(e['target'])]]
@@ -718,7 +845,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
     def edge(e,origin):
         g=e['EdgeParams'];s=e['EdgeStyleParams'];x1,y1,i1,site1=endpoint(e,'source');x2,y2,i2,site2=endpoint(e,'target');id=nextid();mapping.append({'kind':'edge','id':e['id'],'object':id})
         x=min(x1,x2)-origin[0];y=min(y1,y2)-origin[1];dx=max(abs(x2-x1),.01);dy=max(abs(y2-y1),.01)
-        route=manual.get(_key(e['id']))
+        route=manual.get(_key(e['id'])) or elbows.get(_key(e['id']))
         clear=obstacle_routes.get(_key(e['id']))
         if _key(e['id']) in manual:
             mapping[-1]['waypointGeometry']='native-orthogonal' if route else 'companion-only'

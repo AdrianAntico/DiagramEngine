@@ -4,6 +4,41 @@ from zipfile import ZipFile
 from xml.etree import ElementTree as ET
 from diagramengine import Diagram,Node,Edge,NodeParams,EdgeParams,LayoutParams,Port,Export,Import
 
+
+def test_native_elbow_keeps_attachment_sites_and_clears_two_blocked_leads(tmp_path):
+    source = Node(1, "Prepare", NodeParams=NodeParams(x=0, y=0, width=110, height=60),
+                  ports=[Port("exit", side="right", offset=.4)])
+    blockers = [
+        Node("upper", NodeParams=NodeParams(x=200, y=0, width=240, height=70)),
+        Node("lower", NodeParams=NodeParams(x=150, y=345, width=230, height=70)),
+    ]
+    for side, shape, preset, stop in [
+        ("left", blockers, "bentConnector5", "4"),
+        ("top", blockers[:1], "bentConnector4", "4"),
+        ("top", [], "bentConnector2", "4"),
+    ]:
+        target = Node("1", "Validate", NodeParams=NodeParams(x=500, y=350, width=110, height=60),
+                      ports=[Port("enter", side=side, offset=.6)])
+        edge = Edge(1, 1, "1", "Reviewed route", EdgeParams=EdgeParams(
+            routing="orthogonal", source_port="exit", target_port="enter"),
+                    metadata={"signed": -0.0, "ulp": 1.0000000000000002})
+        document = Diagram([source, target, *shape], [edge])
+        native = json.dumps(document, sort_keys=True)
+        filename = tmp_path / f"{preset}.pptx"
+        Export(document, filename)
+        with ZipFile(filename) as zip_file:
+            page = ET.fromstring(zip_file.read("ppt/slides/slide1.xml"))
+            route = page.find(".//{*}cxnSp")
+            geometry = route.find(".//{*}prstGeom")
+            assert geometry.get("prst") == preset
+            assert len(geometry.findall(".//{*}gd")) == int(preset[-1]) - 2
+            start, end = route.find(".//{*}stCxn"), route.find(".//{*}endCxn")
+            assert (start.get("id"), end.get("id")) == ("2", "3")
+            assert (start.get("idx"), end.get("idx")) == ("4", stop)
+            archive = json.loads(ET.fromstring(zip_file.read("customXml/item1.xml")).text)
+            assert json.dumps(archive["document"], sort_keys=True) == native
+        assert json.dumps(document, sort_keys=True) == native
+
 class NativeRoutes(unittest.TestCase):
  def test_radial_implicit_ports_face_each_other_without_changing_native_records(self):
   nodes = [Node('a', NodeParams=NodeParams(x=300, y=100, width=100, height=60),

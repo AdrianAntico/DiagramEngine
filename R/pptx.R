@@ -193,6 +193,88 @@
  c(x,y,caption_width,inferred_height)
 }
 
+.de_office_elbow <- function(start,end,source_box,target_box,obstacles) {
+ axis <- if(start[3] %in% c(0,2)) 2L else 1L;cross <- 3L-axis
+ a <- start[c(axis,cross)];b <- end[c(axis,cross)]
+ dx <- b[1]-a[1];dy <- b[2]-a[2]
+ if(abs(dx)<.01||abs(dy)<.01)return(NULL)
+ source_sign <- if(start[3] %in% c(2,3)) 1 else -1
+ target_sign <- if(end[3] %in% c(2,3)) 1 else -1
+ perpendicular <- (end[3] %in% c(0,2))!=(axis==2L)
+ if(!perpendicular&&source_sign!=target_sign&&dx*source_sign<=0)return(NULL)
+ clear <- function(p,q,leaving=FALSE,arriving=FALSE){
+  if(all(p==q))return(FALSE)
+  along <- if(p[2]==q[2]) 1L else 2L
+  i <- 2L*along-1L;j <- 4L-i
+  fixed <- p[3L-along];lo <- min(p[along],q[along]);hi <- max(p[along],q[along])
+  hits <- function(box)box[j]<fixed&&box[j+1L]>fixed&&box[i]<hi&&box[i+1L]>lo
+  (leaving||!hits(source_box))&&(arriving||!hits(target_box))&&
+   !any(obstacles[,j]<fixed & obstacles[,j+1L]>fixed & obstacles[,i]<hi & obstacles[,i+1L]>lo)
+ }
+ nominal <- (a[1]+b[1])/2
+ p <- c(nominal,a[2]);q <- c(nominal,b[2])
+ if(!perpendicular&&source_sign!=target_sign&&
+    clear(a,p,leaving=TRUE)&&clear(p,q)&&clear(q,b,arriving=TRUE))return(NULL)
+
+ boundary_values <- function(dimension){
+  first <- dimension*2L-1L
+  boxes <- rbind(obstacles,source_box,target_box)
+  unique(c(boxes[,first]-.5,boxes[,first+1L]+.5))
+ }
+ lead <- 14
+ terminals <- function(origin,direction,dimension){
+  center <- if(dimension==1L)nominal else (a[2]+b[2])/2
+  values <- unique(c(boundary_values(dimension),origin[dimension]+direction*lead,center))
+  values <- values[(values-origin[dimension])*direction>=lead]
+  head(values[order(abs(values-origin[dimension]),values)],16L)
+ }
+ starts <- Filter(function(u)clear(a,c(u,a[2]),leaving=TRUE),terminals(a,source_sign,1L))
+ ends <- if(perpendicular) {
+  Filter(function(v)clear(c(b[1],v),b,arriving=TRUE),terminals(b,target_sign,2L))
+ } else Filter(function(t)clear(c(t,b[2]),b,arriving=TRUE),terminals(b,target_sign,1L))
+ best <- NULL;best_length <- Inf
+ consider <- function(points,guides){
+  if(any(abs(guides)>2147483647))return(invisible(NULL))
+  lengths <- vapply(seq_len(length(points)-1L),function(i)sum(abs(points[[i+1L]]-points[[i]])),numeric(1))
+  length_sum <- sum(lengths)
+  if(length_sum>=best_length)return(invisible(NULL))
+  half <- length_sum/2;i <- which(cumsum(lengths)>=half)[1]
+  p <- points[[i]];q <- points[[i+1L]]
+  center <- p+(q-p)*(half-sum(lengths[seq_len(i-1L)]))/lengths[i]
+  if(axis==2L){points <- lapply(points,rev);center <- rev(center)}
+  best_length <<- length_sum
+  best <<- list(preset=paste0('bentConnector',length(lengths)),values=guides,points=points,center=center)
+ }
+ if(perpendicular){
+  corner <- c(b[1],a[2])
+  if(dx*source_sign>0&&-dy*target_sign>0&&clear(a,corner,leaving=TRUE)&&clear(corner,b,arriving=TRUE)){
+   consider(list(a,corner,b),numeric())
+  }else for(u in starts)for(v in ends){
+   p <- c(u,a[2]);q <- c(u,v);r <- c(b[1],v)
+   if(clear(p,q)&&clear(q,r))consider(list(a,p,q,r,b),c((u-a[1])/dx,(v-a[2])/dy)*100000)
+  }
+ }else{
+  for(u in starts){
+   p <- c(u,a[2]);q <- c(u,b[2])
+   if((u-b[1])*target_sign>=lead&&clear(p,q)&&clear(q,b,arriving=TRUE))
+    consider(list(a,p,q,b),(u-a[1])/dx*100000)
+  }
+  if(is.null(best)){
+   middle <- (a[2]+b[2])/2
+   rails <- unique(c(boundary_values(2L),middle,a[2]-lead,a[2]+lead,b[2]-lead,b[2]+lead))
+   for(v in head(rails[order(abs(rails-middle),rails)],24L)){
+    reachable <- Filter(function(u)clear(c(u,a[2]),c(u,v)),starts)
+    returning <- Filter(function(t)clear(c(t,v),c(t,b[2])),ends)
+    for(u in reachable)for(t in returning){
+     if(clear(c(u,v),c(t,v)))consider(list(a,c(u,a[2]),c(u,v),c(t,v),c(t,b[2]),b),
+      c((u-a[1])/dx,(v-a[2])/dy,(t-a[1])/dx)*100000)
+    }
+   }
+  }
+ }
+ best
+}
+
 .de_pptx <- function(d,path) {
  if(!requireNamespace("zip",quietly=TRUE)).de_fail("Install the optional zip package for PowerPoint export")
  labels <- c(d$title,vapply(d$nodes,function(n)n$label,character(1)),vapply(d$nodes,function(n)n$ImageParams$alt,character(1)),unlist(lapply(d$nodes,function(n)unlist(n$NodeContentParams[c("details","footer","stereotype")]))),vapply(d$edges,function(e)e$label,character(1)))
@@ -513,10 +595,31 @@
    }
   }
  }
+ elbows <- new.env(hash=TRUE,parent=emptyenv())
+ if(length(d$nodes)<=75L&&length(d$edges)<=150L){
+  for(e in d$edges){
+   identity <- .de_key(e$id);source <- .de_key(e$source);target <- .de_key(e$target)
+   if(e$EdgeParams$routing!='orthogonal'||identity %in% names(manual)||!is.null(obstacle_routes[[identity]])||
+      source==target||!all(c(nodes[[source]]$NodeParams$shape,nodes[[target]]$NodeParams$shape) %in% c('rectangle','roundrect')))next
+   a <- endpoint(e,'source');b <- endpoint(e,'target')
+   axis <- if(a[3] %in% c(0,2))2L else 1L;cross <- 3L-axis
+   pad <- max(8,e$EdgeStyleParams$width/2+4)
+   bounds <- function(n,margin){
+    xy <- position(n);size <- c(n$NodeParams$width,n$NodeParams$height)
+    c(xy[axis]-margin,xy[axis]+size[axis]+margin,xy[cross]-margin,xy[cross]+size[cross]+margin)
+   }
+   boxes <- t(vapply(bodies[!body_ids %in% c(source,target)],bounds,numeric(4),margin=pad))
+   elbows[[identity]] <- .de_office_elbow(a,b,bounds(nodes[[source]],0),bounds(nodes[[target]],0),boxes)
+  }
+ }
+ native_route <- function(e){
+  identity <- .de_key(e$id)
+  first(manual[[identity]],elbows[[identity]])
+ }
  # Canvas bounds and exported caption objects share the same native rectangle.
  caption <- function(e){a <- endpoint(e,'source');b <- endpoint(e,'target');g <- e$EdgeParams;size <- e$EdgeStyleParams$font_size;width <- max(200,size*2+16)
   lines <- strsplit(paste0(e$label,'\n'),'\n',fixed=TRUE)[[1]];height <- max(30,sum(pmax(1,ceiling(nchar(lines,type='chars')*size/(width-16))))*size*1.4+8)
-  route <- manual[[.de_key(e$id)]]
+  route <- native_route(e)
   clear <- obstacle_routes[[.de_key(e$id)]]
   xy <- if(!is.null(route))route$center else if(!is.null(clear))clear$center else (a[1:2]+b[1:2])/2
   c(xy[1]+g$label_offset_x-width/2,xy[2]+g$label_offset_y-height/2,width,height)}
@@ -529,7 +632,7 @@
  detours <- new.env(hash=TRUE,parent=emptyenv())
  extra <- lapply(as.list(obstacle_routes),function(route)route$center)
  for(e in d$edges){
-  route <- manual[[.de_key(e$id)]]
+  route <- native_route(e)
   if(!is.null(route)){extra <- c(extra,route$points);next}
   if(e$EdgeParams$routing!='orthogonal'||identical(e$source,e$target))next
   a <- endpoint(e,'source');b <- endpoint(e,'target');ns <- list(nodes[[.de_key(e$source)]],nodes[[.de_key(e$target)]])
@@ -552,7 +655,7 @@
  if(max(w,h)>5376).de_fail('PowerPoint canvas exceeds 56 inches including captions; reduce manual coordinates/dimensions or caption offsets')
  edge <- function(e,origin){
   g <- e$EdgeParams;s <- e$EdgeStyleParams;a <- endpoint(e,'source');b <- endpoint(e,'target');id <- nextid();mapping[[length(mapping)+1L]] <<- list(kind='edge',id=e$id,object=id)
-  route <- manual[[.de_key(e$id)]]
+  route <- native_route(e)
   clear <- obstacle_routes[[.de_key(e$id)]]
   if(length(g$waypoints))mapping[[length(mapping)]]$waypointGeometry <<- if(is.null(route))'companion-only' else 'native-orthogonal'
   x <- min(a[1],b[1])-origin[1];y <- min(a[2],b[2])-origin[2];dx <- max(abs(b[1]-a[1]),.01);dy <- max(abs(b[2]-a[2]),.01)
