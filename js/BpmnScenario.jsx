@@ -2,6 +2,7 @@ import React,{useEffect,useId,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {parseData} from './model';
 import {equal} from './revisions';
+import {compareFlowTraversals} from './bpmn-trace';
 
 const statusLabels={
  completed:'Completed',
@@ -39,6 +40,9 @@ function replayScenario(value,diagramId,trace){
  const baseline=replayReport(value.baseline,trace),report=replayReport(value.current,trace);
  if(baseline.result.status!=='completed'||report.result.status!=='completed')
   throw Error('A comparison requires two completed traces.');
+ if(Object.hasOwn(value,'flow_changes')&&!equal(value.flow_changes,
+    compareFlowTraversals(baseline.result.trace,report.result.trace)))
+  throw Error('The saved sequence flow changes differ from the replayed traces.');
  return {report,baseline};
 }
 
@@ -67,7 +71,30 @@ function comparisonInputs(baseline,current,nodesById,edgesById){
  return result;
 }
 
-function RunComparison({baseline,current,nodesById,edgesById}){
+function FlowChanges({changes,edgesById}){
+ const [page,setPage]=useState(0);
+ if(!changes.length)return <small>No sequence flow counts changed.</small>;
+ const lastPage=Math.ceil(changes.length/pageSize)-1;
+ const activePage=Math.min(page,lastPage),offset=activePage*pageSize;
+ return <details open>
+  <summary>Sequence flow changes ({changes.length})</summary>
+  <table className="de-scenario-events" aria-label="Sequence flow changes">
+   <thead><tr><th scope="col">Flow</th><th scope="col">Baseline</th><th scope="col">Current</th></tr></thead>
+   <tbody>{changes.slice(offset,offset+pageSize).map(({flow,baseline,current})=>{
+    const edge=edgesById.get(flow),name=flowName(edge);
+    return <tr key={flow}><th scope="row">{name===flow?flow:name+' ('+flow+')'}</th>
+     <td>{baseline}</td><td>{current}</td></tr>;
+   })}</tbody>
+  </table>
+  {lastPage>0&&<nav className="de-scenario-pagination" aria-label="Sequence flow change pages">
+   <button type="button" disabled={activePage===0} onClick={()=>setPage(activePage-1)}>Previous</button>
+   <span role="status">Flows {offset+1}–{Math.min(offset+pageSize,changes.length)} of {changes.length}</span>
+   <button type="button" disabled={activePage===lastPage} onClick={()=>setPage(activePage+1)}>Next</button>
+  </nav>}
+ </details>;
+}
+
+function RunComparison({baseline,current,nodesById,edgesById,flowChanges}){
  const [page,setPage]=useState(0);
  const changes=useMemo(()=>comparisonInputs(baseline.scenario,current.scenario,nodesById,edgesById),
   [baseline,current,nodesById,edgesById]);
@@ -87,6 +114,7 @@ function RunComparison({baseline,current,nodesById,edgesById}){
     <th scope="row">{label}</th><td>{before}</td><td>{after}</td><td>{after>before?'+':''}{after-before}</td>
    </tr>)}</tbody>
   </table>
+  <FlowChanges changes={flowChanges} edgesById={edgesById}/>
   {changes.length?<details>
    <summary>Supplied input differences ({changes.length})</summary>
    <table className="de-scenario-events" aria-label="Supplied input differences">
@@ -131,6 +159,7 @@ function Scenario({source,current,Dialog,trace,selectNode,canSelectNode,download
  const result=current?report?.result:null;
  const completed=result?.status==='completed';
  const comparison=baseline&&completed&&baseline!==report;
+ const flowChanges=comparison?compareFlowTraversals(baseline.result.trace,report.result.trace):[];
  const decision=result?.decision;
  const gateway=decision&&nodesById.get(decision.gateway);
  const inclusive=gateway?.NodeContentParams.kind==='bpmn-inclusive-gateway';
@@ -267,9 +296,11 @@ function Scenario({source,current,Dialog,trace,selectNode,canSelectNode,download
       {!comparison&&<small role="status">{baseline&&'Baseline · '+baseline.result.elapsed_ms+' ms'}</small>}
      </div>
      {comparison&&<>
-      <RunComparison baseline={baseline} current={report} nodesById={nodesById} edgesById={edgesById}/>
+      <RunComparison baseline={baseline} current={report} nodesById={nodesById} edgesById={edgesById}
+       flowChanges={flowChanges}/>
       <button type="button" onClick={()=>download({
        format:'DiagramEngineBpmnComparison',version:1,diagram_id:source.id,baseline,current:report,
+       flow_changes:flowChanges,
       },'bpmn-comparison.json')}>Download comparison</button>
      </>}
     </section>}

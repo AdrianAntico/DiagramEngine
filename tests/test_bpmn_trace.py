@@ -53,6 +53,24 @@ def test_trace_requires_explicit_decision_even_for_default():
         TraceBpmn(Update(graph,"window",BpmnParams=BpmnParams(duration="PT0.0001S")),**options("apply-route"))
 
 
+def test_opt_in_traversals_count_arrivals_not_scheduled_flows_or_completions():
+    graph = example["infrastructure_cutover"]()
+    ordinary = TraceBpmn(graph, **options("apply-route"))
+    report = TraceBpmn(graph, include_path=True, **options("apply-route"))
+    counts = {entry["flow"]: entry["count"] for entry in report.pop("flow_traversals")}
+    assert report == ordinary
+    assert counts["apply-route"] == counts["split-observe"] == 1
+    assert "hold-route" not in counts
+    for phase in ("timer_started", "task_started"):
+        event = next(item for item in report["trace"] if item["phase"] == phase)
+        assert counts[event["flow"]] == 1
+    partial = TraceBpmn(graph, max_events=1, include_path=True)
+    assert partial["status"] == "limit_reached" and partial["pending"]
+    assert partial["flow_traversals"] == []
+    with pytest.raises(ValueError, match="include_path must be boolean"):
+        TraceBpmn(graph, include_path=1)
+
+
 
 @pytest.mark.parametrize("kind", ["bpmn-gateway", "bpmn-inclusive-gateway"])
 def test_conditioned_merge_remains_valid_for_exchange_and_refuses_trace(kind, tmp_path):
@@ -101,6 +119,11 @@ def test_loop_uses_visit_number_and_stops_at_requested_event_limit():
     bounded=TraceBpmn(graph,decisions=chosen,max_events=3)
     assert len(bounded["trace"])==3 and len(bounded["pending"])==1
     assert bounded["status"]=="limit_reached" and bounded["ends"]==[]
+    more = (BpmnDecision("retry", ("repeat",), 1), BpmnDecision("retry", ("repeat",), 2),
+            BpmnDecision("retry", ("finished",), 3))
+    repeated = TraceBpmn(graph, decisions=more, include_path=True)
+    counts = {item["flow"]: item["count"] for item in repeated["flow_traversals"]}
+    assert counts == {"begin": 1, "repeat": 2, "again": 2, "finished": 1}
 
 
 def test_inclusive_split_and_multiple_starts_remain_explicit():

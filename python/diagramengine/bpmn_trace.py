@@ -24,7 +24,7 @@ class BpmnTaskTime:
 
 def TraceBpmn(document, *, start: str | None = None, decisions: tuple[BpmnDecision, ...] = (),
               task_times: tuple[BpmnTaskTime, ...] = (), max_events: int = 2000,
-              node: str = "node", timeout: float = 60):
+              node: str = "node", timeout: float = 60, include_path: bool = False):
     """Trace a bounded, read-only process scenario with a deterministic clock."""
 
     if not isinstance(decisions, (tuple, list)) or not all(isinstance(choice, BpmnDecision) for choice in decisions):
@@ -34,4 +34,4 @@ def TraceBpmn(document, *, start: str | None = None, decisions: tuple[BpmnDecisi
     return _kernel(dict(operation="traceBpmn", document=Open(document), start=start,
                         decisions=[asdict(choice) for choice in decisions],
                         task_times=[asdict(timing) for timing in task_times],
-                        max_events=max_events), node, timeout)
+                        max_events=max_events, include_path=include_path), node, timeout)

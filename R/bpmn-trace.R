@@ -9,7 +9,7 @@ BpmnTaskTime <- function(task, milliseconds) {
 }
 
 TraceBpmn <- function(document, start = NULL, decisions = list(), task_times = list(),
-                      max_events = 2000L, node = "node", timeout = 60) {
+                      max_events = 2000L, node = "node", timeout = 60, include_path = FALSE) {
   records <- function(values, cls) {
     if(!is.list(values)||!is.null(names(values))||!all(vapply(values,inherits,logical(1),cls)))
       .de_fail(paste("Supply an unnamed list of",cls,"values"))
@@ -18,5 +18,5 @@ TraceBpmn <- function(document, start = NULL, decisions = list(), task_times = l
   .de_kernel(list(operation="traceBpmn",document=Open(document),start=start,
                  decisions=records(decisions,"BpmnDecision"),
                  task_times=records(task_times,"BpmnTaskTime"),
-                 max_events=max_events),node,timeout)
+                 max_events=max_events,include_path=include_path),node,timeout)
 }

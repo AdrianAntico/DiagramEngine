@@ -7,6 +7,12 @@ if (length(args) == 0L) {
   phases <- vapply(trace$trace, function(event) event$phase, "")
   stopifnot(trace$status == "completed", trace$elapsed_ms == 3000L,
             all(c("parallel_split", "parallel_wait", "parallel_join") %in% phases))
+  with_path <- TraceBpmn(document, task_times = list(BpmnTaskTime("budget", 2000L), BpmnTaskTime("assess", 3000L)),
+                         include_path = TRUE)
+  stopifnot(length(with_path$flow_traversals) == length(document$edges),
+            all(vapply(with_path$flow_traversals, function(record) record$count == 1L, logical(1L))))
+  with_path$flow_traversals <- NULL
+  stopifnot(identical(with_path, trace))
   native <- tempfile(fileext = ".diagram.json")
 } else {
   stopifnot(length(args) == 2L)

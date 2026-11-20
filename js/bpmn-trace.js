@@ -153,9 +153,32 @@ function schedule() {
  };
 }
 
-export function traceBpmn(document,start,decisions,timings,maxEvents) {
+export function flowTraversals(trace) {
+ const counts=new Map();
+ for(const {flow,phase} of trace) {
+  // A task or timer completion repeats its incoming flow at the dwell end.
+  // Count the arrival once and leave pending tokens out of the receipt.
+  if(flow===null||phase==='task_completed'||phase==='timer_fired')continue;
+  counts.set(flow,(counts.get(flow)||0)+1);
+ }
+ return [...counts].map(([flow,count])=>({flow,count}));
+}
+
+export function compareFlowTraversals(baseline,current) {
+ const before=new Map(flowTraversals(baseline).map(({flow,count})=>[flow,count]));
+ const after=new Map(flowTraversals(current).map(({flow,count})=>[flow,count]));
+ const changes=[];
+ for(const flow of new Set([...before.keys(),...after.keys()])) {
+  const baseline=before.get(flow)||0,current=after.get(flow)||0;
+  if(baseline!==current)changes.push({flow,baseline,current});
+ }
+ return changes;
+}
+
+export function traceBpmn(document,start,decisions,timings,maxEvents,includePath=false) {
  if(!Number.isSafeInteger(maxEvents)||maxEvents<1||maxEvents>20000)
   problem('max_events must be between 1 and 20000');
+ if(typeof includePath!=='boolean')problem('include_path must be boolean');
  const model=bpmnModel(document),timers=supported(model);
  const {byJoin,bySplit}=structuredPairs(model);
  const {choices,durations}=indexScenario(model,decisions,timings);
@@ -254,5 +277,5 @@ export function traceBpmn(document,start,decisions,timings,maxEvents) {
  });
  if(status==='completed'&&waiting.length)status='deadlock';
  return {status,start,elapsed_ms:time,trace,ends,decision,waiting,pending:queue.pending(),
-  authored_decisions:decisions.length};
+  authored_decisions:decisions.length,...(includePath?{flow_traversals:flowTraversals(trace)}:{})};
 }

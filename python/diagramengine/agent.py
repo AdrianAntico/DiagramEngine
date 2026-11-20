@@ -445,9 +445,10 @@ def server(workspace):
 
     @m.tool(structured_output=True)
     def diagram_trace_bpmn(document: dict, start: str|None=None, decisions: list[DecisionInput]|None=None,
-                           task_times: list[TimingInput]|None=None, max_events: StrictInt=2000)->dict[str,Any]:
+                           task_times: list[TimingInput]|None=None, max_events: StrictInt=2000,
+                           include_path: StrictBool=False)->dict[str,Any]:
         """Trace explicit choices and task times on a logical clock. Never run tasks, evaluate conditions or edit the diagram."""
-        return native_call(de.TraceBpmn, document, start=start, max_events=max_events,
+        return native_call(de.TraceBpmn, document, start=start, max_events=max_events, include_path=include_path,
                            decisions=[params('BpmnDecision', item) for item in decisions or ()],
                            task_times=[params('BpmnTaskTime', item) for item in task_times or ()])
 

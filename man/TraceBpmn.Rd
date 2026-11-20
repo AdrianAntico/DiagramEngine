@@ -7,7 +7,7 @@
 BpmnDecision(gateway, flows, occurrence = 1L)
 BpmnTaskTime(task, milliseconds)
 TraceBpmn(document, start = NULL, decisions = list(), task_times = list(),
-          max_events = 2000L, node = "node", timeout = 60)
+          max_events = 2000L, node = "node", timeout = 60, include_path = FALSE)
 }
 \arguments{
   \item{gateway}{Identity of a branching exclusive or inclusive gateway.}
@@ -22,6 +22,7 @@ TraceBpmn(document, start = NULL, decisions = list(), task_times = list(),
   \item{max_events}{Processing limit between one and 20,000 events.}
   \item{node}{Path or name of the Node.js executable.}
   \item{timeout}{Native compiler timeout in seconds.}
+  \item{include_path}{Include observed sequence-flow arrival counts.}
 }
 \value{The outcome, exact logical clock, ordered trace, end events, unresolved decisions, waiting arrivals and pending events.}
 \description{Walk a validated BPMN process with a deterministic logical clock. The scenario supplies branch choices and task times. Supported parallel joins wait for one arrival on each required incoming flow. The trace reads the native diagram without running its tasks or evaluating its stored conditions.}
