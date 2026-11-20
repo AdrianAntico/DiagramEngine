@@ -1,7 +1,7 @@
 import math
 
 import pytest
-from diagramengine import ArrangeForFrame, Diagram, Discover, Edge, EdgeParams, Node, NodeParams, Open, Save
+from diagramengine import ArrangeForFrame, Diagram, Discover, Edge, EdgeParams, Node, NodeParams, Open, Port, ReviewRoutes, Save
 
 
 def test_native_frame_api_preserves_typed_content_and_reflows_for_readable_text(tmp_path):
@@ -38,3 +38,31 @@ def test_native_frame_packs_independent_panels():
     assert [node["id"] for node in packed["nodes"]] == [str(i) for i in range(5)]
     assert len({node["NodeParams"]["y"] for node in packed["nodes"]}) > 1
     assert packed["edges"] == []
+
+
+def test_protected_connected_frame_keeps_authored_ports_and_sizes(tmp_path):
+    source = Diagram([
+        Node(1, "Source", NodeParams=NodeParams(x=20, y=20, width=138, height=80),
+             ports=[Port("published", side="right", offset=.3, direction="output")]),
+        Node("1", "Store", NodeParams=NodeParams(x=400, y=20, width=138, height=80)),
+        Node("audit", "Audit", NodeParams=NodeParams(x=800, y=20, width=138, height=80)),
+    ], [
+        Edge("store", 1, "1", EdgeParams=EdgeParams(routing="orthogonal", source_port="published")),
+        Edge("review", "1", "audit", EdgeParams=EdgeParams(routing="orthogonal")),
+    ], id="connected-protected-frame", metadata={"zero": -0.0})
+    original = tmp_path / "original.diagram.json"
+    Save(source, original)
+    proposal = ArrangeForFrame(source, width=900, height=600)
+    assert source == Open(original)
+    assert math.copysign(1, proposal["metadata"]["zero"]) == -1
+    assert [node["ports"] for node in proposal["nodes"]] == [node["ports"] for node in source["nodes"]]
+    assert [(node["id"], node["NodeParams"]["width"], node["NodeParams"]["height"]) for node in proposal["nodes"]] == [
+        (1, 138, 80), ("1", 138, 80), ("audit", 138, 80),
+    ]
+    assert [(edge["source"], edge["target"], edge["EdgeParams"]["source_port"]) for edge in proposal["edges"]] == [
+        (1, "1", "published"), ("1", "audit", None),
+    ]
+    assert all(route["collisions"] == 0 for route in ReviewRoutes(proposal)["routes"])
+    result = tmp_path / "protected.diagram.json"
+    Save(proposal, result)
+    assert Open(result) == proposal

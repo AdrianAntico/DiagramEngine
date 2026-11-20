@@ -30,42 +30,92 @@ export async function arrangeForSlide(document,makeSolver,{width=1080,height=608
  const intact=arrangeSlideBlocks(document,frame,true,true);
  if(intact)return check(intact);
  if(nodes.some(n=>n.NodeParams.shape==='group')||edges.some(authoredRoute))return check(arrangeSlideBlocks(document,frame));
+ return check(await chooseFlatLayout(document,makeSolver,frame));
+}
+
+async function chooseFlatLayout(document,makeSolver,frame){
+ const ordinary=await arrangeFlatLayout(document,makeSolver,frame);
+ // Extra solver routing is bounded and may only assign automatic ports on
+ // rectangular shapes. A proposal with authored ports keeps ordinary routing.
+ const {nodes,edges}=document;
+ if(edges.length<2||edges.length>80||nodes.some(n=>n.ports.length||!['rectangle','roundrect'].includes(n.NodeParams.shape)))return ordinary;
+ const degree=new Set();
+ const sharesPort=edges.some(edge=>['source','target'].some(role=>{
+  const attachment=role+key(edge[role]);
+  if(degree.has(attachment))return true;
+  degree.add(attachment);
+  return false;
+ }));
+ if(!sharesPort)return ordinary;
+ try{
+  const routed=await arrangeFlatLayout(document,makeSolver,frame,true);
+  const original=measurePlacement(ordinary,frame),alternative=measurePlacement(routed,frame);
+  if(alternative.scale<original.scale)return ordinary;
+  const before=visualScore(original),after=visualScore(alternative);
+  if(before&&after&&after.crossing<=before.crossing&&after.overlap<=before.overlap&&
+     after.detached<=before.detached&&after.worst<=before.worst&&
+     (after.crossing<before.crossing||after.overlap<before.overlap))return routed;
+ }catch(error){
+  if(/cancelled/i.test(error.message))throw error;
+ }
+ return ordinary;
+}
+
+async function arrangeFlatLayout(document,makeSolver,frame,spread=false){
+ const {nodes,edges,LayoutParams:p}=document;
  const options={
   'elk.algorithm':'layered','elk.direction':directions[p.direction],'elk.edgeRouting':'ORTHOGONAL',
-  'elk.layered.wrapping.strategy':'SINGLE_EDGE','elk.aspectRatio':String(width/height),
+  'elk.layered.wrapping.strategy':'SINGLE_EDGE','elk.aspectRatio':String(frame.width/frame.height),
   'elk.spacing.nodeNode':String(p.gap),'elk.layered.spacing.nodeNodeBetweenLayers':String(p.rank_gap),
   'elk.randomSeed':'1','elk.layered.considerModelOrder.strategy':'NODES_AND_EDGES',
   'elk.layered.spacing.edgeNodeBetweenLayers':'24','elk.spacing.edgeNode':'24',
  };
+ if(spread)Object.assign(options,{
+  'elk.layered.considerModelOrder.strategy':'NONE',
+  'elk.layered.nodePlacement.strategy':'NETWORK_SIMPLEX',
+  'elk.layered.thoroughness':'24',
+  'elk.spacing.portPort':'6','elk.layered.spacing.edgeEdgeBetweenLayers':'12',
+ });
  const implicit=defaultSides(p.direction);
  const children=nodes.map(node=>{
   const {width,height}=node.NodeParams;
   const portSpec=[...node.ports,
    {id:'@source',side:implicit[0],offset:.5},{id:'@target',side:implicit[1],offset:.5}];
-  return {id:key(node.id),width,height,layoutOptions:{'elk.portConstraints':'FIXED_POS'},
-   ports:portSpec.map(({id,side,offset})=>({
+  return {id:key(node.id),width,height,layoutOptions:{'elk.portConstraints':spread?'FIXED_SIDE':'FIXED_POS'},
+   ports:spread?[]:portSpec.map(({id,side,offset})=>({
     id:key(node.id)+'/'+id,width:0,height:0,
     x:side==='left'?0:side==='right'?width:width*offset,
     y:side==='top'?0:side==='bottom'?height:height*offset,
     layoutOptions:{'elk.port.side':sides[side]},
    }))};
  });
+ const childrenById=spread?new Map(children.map(node=>[node.id,node])):null;
+ const solverPort=(edge,role)=>key(edge[role])+'/'+key(edge.id)+'/'+role;
  const font=theme(document).font;
  const connections=edges.map(edge=>{
   const p=edge.EdgeParams, style=edge.EdgeStyleParams;
-  const connection={id:key(edge.id),sources:[key(edge.source)+'/'+(p.source_port??'@source')],
-   targets:[key(edge.target)+'/'+(p.target_port??'@target')]};
+  const connection={id:key(edge.id)};
+  for(const [i,role] of ['source','target'].entries()){
+   const node=key(edge[role]);
+   const id=spread?solverPort(edge,role):node+'/'+(p[role+'_port']??'@'+role);
+   connection[role+'s']=[id];
+   if(spread)childrenById.get(node).ports.push({id,width:0,height:0,
+    layoutOptions:{'elk.port.side':sides[implicit[i]]}});
+  }
   if(edge.label)connection.labels=[{text:edge.label,...labelMeasure(edge.label,style.font_size,style.font_family||font)}];
   return connection;
  });
  const solver=makeSolver();
  let result;
  try{result=await solver.layout({id:'slide',layoutOptions:options,children,edges:connections});}
- finally{solver.dispose();}
+ finally{solver.dispose?.();}
  const draft=clone(document), placed=new Map(result.children?.map(node=>[node.id,node])), routes=new Map(result.edges?.map(edge=>[edge.id,edge]));
+ const draftNodes=spread?new Map(draft.nodes.map(node=>[key(node.id),node])):null;
  for(const node of draft.nodes){
   const placedNode=placed.get(key(node.id));
   if(!Number.isFinite(placedNode?.x)||!Number.isFinite(placedNode?.y))fail('Slide layout returned incomplete shape positions');
+  if(spread&&(placedNode.width!==node.NodeParams.width||placedNode.height!==node.NodeParams.height))
+   fail('Slide layout did not preserve shape dimensions');
   Object.assign(node.NodeParams,{x:placedNode.x,y:placedNode.y});
  }
  for(const edge of draft.edges){
@@ -74,6 +124,16 @@ export async function arrangeForSlide(document,makeSolver,{width=1080,height=608
   const bends=sections[0].bendPoints??[];
   if(bends.length>wireLimit)fail('Slide layout route exceeds the editable waypoint limit');
   edge.EdgeParams.waypoints=bends.map(({x,y})=>[x,y]);
+  if(spread)for(const [i,role] of ['source','target'].entries()){
+   const node=draftNodes.get(key(edge[role])),side=implicit[i],g=node.NodeParams;
+   const port=placed.get(key(node.id)).ports?.find(p=>p.id===solverPort(edge,role));
+   const offset=side==='left'||side==='right'?port?.y/g.height:port?.x/g.width;
+   if(!Number.isFinite(offset)||offset<0||offset>1)fail('Slide layout returned an incomplete port position');
+   if(offset===.5)continue;
+   const id='frame-'+(node.ports.length+1);
+   node.ports.push({...defaults('Port'),id,side,offset});
+   edge.EdgeParams[role+'_port']=id;
+  }
  }
  const world=positions(draft), context=routeContext(draft);
  for(const edge of draft.edges){
@@ -84,7 +144,7 @@ export async function arrangeForSlide(document,makeSolver,{width=1080,height=608
  }
  const captions=separateSlideCaptions(draft);
  if(captions.remaining)fail('Slide layout could not place every caption clearly');
- return check(validate(captions.document));
+ return validate(captions.document);
 }
 
 function publicationTypography(document,minimum){
