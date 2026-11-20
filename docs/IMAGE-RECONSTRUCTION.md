@@ -76,7 +76,7 @@ diagram = Update(result["document"], target=region["id"], label="I/O class",
 Save(diagram, "reviewed-uml.diagram.json")
 ```
 
-Use `NodeContentParams` in R or the visual inspector to edit the saved compartments. The edit keeps the measured outer bounds and the existing relationship set. Native text layout decides the new divider positions within the outer frame. Review readability at the intended output size. A frame with more than two dividers remains fully inspectable as source evidence. The native header, details, and footer cannot represent each of its separators independently.
+Use `NodeContentParams` in R or the visual inspector to edit the saved compartments. The edit keeps the measured outer bounds and the existing relationship set. Native text layout decides the new divider positions. The 74 px source frame in this example is too short to display the full compartments. Preserve the measured version and use `FitLabels` or supply larger geometry in a separate publication draft. Inspect the actual render and nearby objects before export. PowerPoint export refuses compartments that exceed their frame. A frame with more than two dividers remains fully inspectable as source evidence even when it cannot map to the three native text fields.
 
 ## Read a photo with uneven lighting
 
