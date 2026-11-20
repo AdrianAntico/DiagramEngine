@@ -2,7 +2,8 @@
 import argparse,json,sys
 from pathlib import Path
 from typing import get_args
-from . import (Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPreview,ComparePreviews,FitLabels,
+from . import (Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPreview,ComparePreviews,
+               InspectPreview,ExportReviewedDiagram,FitLabels,
                ImportOpenAPI,ImportPythonSource,ImportRPackageSource,ImportSQLiteSchema,ReconstructRaster,ReviewRoutes,
                SeparateCaptions,SeparateChannels,DependencyView)
 from .agent import workspace_path
@@ -33,6 +34,15 @@ def main():
     compare.add_argument('--minimum-label-size',type=float,default=12)
     compare.add_argument('--channel',choices=['chrome','msedge'])
     compare.add_argument('--reference',help='Optional local original raster to show beside the candidates')
+    inspect_preview=commands.add_parser('inspect-preview',help='Read a saved fitted render or exact image region')
+    inspect_preview.add_argument('review');inspect_preview.add_argument('--candidate')
+    inspect_preview.add_argument('--reference',action='store_true')
+    inspect_preview.add_argument('--region',nargs=4,type=int,metavar=('X','Y','WIDTH','HEIGHT'))
+    inspect_preview.add_argument('--image',help='Optional new path to write the exact PNG or region')
+    reviewed=commands.add_parser('export-reviewed',help='Export a native diagram matching its reviewed PNG')
+    reviewed.add_argument('input');reviewed.add_argument('review');reviewed.add_argument('output')
+    reviewed.add_argument('--png-sha256',required=True);reviewed.add_argument('--candidate')
+    reviewed.add_argument('--format',choices=['html','pptx','r','python'],action='append',dest='formats')
     fit=commands.add_parser('fit-labels',help='Fit native label geometry and save a detached proposal')
     fit.add_argument('input');fit.add_argument('output')
     fit.add_argument('--ids',type=json.loads,help='JSON array of typed identities; omit to fit all labels')
@@ -91,6 +101,14 @@ def main():
                                    minimum_label_size=args.minimum_label_size,channel=args.channel,
                                    reference=workspace_path(args.workspace,args.reference) if args.reference is not None else None)
             print(json.dumps(result,ensure_ascii=True,allow_nan=False));return
+        if args.command=='inspect-preview':
+            result=InspectPreview(workspace_path(args.workspace,args.review),candidate=args.candidate,
+                                  reference=args.reference,region=args.region)
+            png=result.pop('png')
+            if args.image is not None:
+                with workspace_path(args.workspace,args.image).open('xb') as file:
+                    file.write(png)
+            print(json.dumps(result,ensure_ascii=True,allow_nan=False));return
         source=workspace_path(args.workspace,args.input,
                               allow_root=args.command in ('import-python-source','import-r-package-source'))
         if args.command=='import':
@@ -124,6 +142,11 @@ def main():
             elif args.command=='preview':
                 result=RenderPreview(d,workspace_path(args.workspace,args.output),width=args.width,height=args.height,
                                      minimum_label_size=args.minimum_label_size,channel=args.channel,pdf=args.pdf)
+            elif args.command=='export-reviewed':
+                options={} if args.formats is None else {'formats':args.formats}
+                result=ExportReviewedDiagram(d,workspace_path(args.workspace,args.review),
+                                             workspace_path(args.workspace,args.output),
+                                             expected_png_sha256=args.png_sha256,candidate=args.candidate,**options)
             elif args.command=='fit-labels':
                 Export(FitLabels(d,args.ids),workspace_path(args.workspace,args.output),'json')
                 result={'fitted':True,'output':args.output}

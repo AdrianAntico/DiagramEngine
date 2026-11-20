@@ -64,6 +64,23 @@ The CLI accepts `compare-previews OUTPUT --candidate NAME FILE --candidate NAME 
 
 To compare a reconstruction with its original image, pass `reference="source.png"` and one to three native candidates. Use `--reference FILE` on the CLI or a workspace-relative `reference` in MCP. The contact sheet includes the source raster and the receipt records its original SHA-256, dimensions, and candidates that carry the same reconstruction hash. The saved reference PNG uses the same white-backed raster decoding as reconstruction. The original file stays unchanged. The reference uses the optional reconstruction extra and accepts single-frame PNG, JPEG or WebP within the existing 8 MiB and 4-million-pixel bounds.
 
+## Inspect a candidate at full resolution
+
+Use `InspectPreview()` or `diagram_inspect_preview` after the contact sheet points you to a candidate. Choose it by name or request the original raster with `reference=True`. A standalone preview needs only its directory. The operation returns the saved image and its full review receipt without starting Chromium. Use a region in source pixel coordinates `(x, y, width, height)` to read small labels and close connector joins at the original scale. Crops preserve pixels and can cover up to 500,000 pixels. MCP sends PNG bytes inline up to 2 MiB. For a larger render, request a region or read the saved PNG on disk.
+
+```python
+from diagramengine import ExportReviewedDiagram, InspectPreview
+
+evidence = InspectPreview("layout-review", candidate="Across", region=(480, 120, 500, 360))
+receipt = ExportReviewedDiagram(across, "layout-review", "architecture-delivery",
+                               candidate="Across",
+                               expected_png_sha256=evidence["image"]["sourcePngSha256"])
+```
+
+Pass the full-image digest `sourcePngSha256` even when reviewing a crop. `ExportReviewedDiagram()` and `diagram_export_reviewed` refuse a changed native document or preview digest before creating the output directory. The new directory contains the exact reviewed PNG, SVG and any existing PDF, the native document, and a receipt with the hashes of the exported files. By default it includes an interactive HTML reader, editable PowerPoint and R/Python source. Select a subset with `formats`. These use the existing native exporters, so PowerPoint typography and routing can differ from the reviewed browser render. The receipt ties together the files from a specific review. It does not authenticate the author or certify the visual result.
+
+The corresponding CLI commands are `inspect-preview REVIEW --candidate NAME --region X Y WIDTH HEIGHT --image FILE` and `export-reviewed INPUT REVIEW OUTPUT --candidate NAME --png-sha256 DIGEST`. The region and output image are optional. Run the CLI inside the declared workspace.
+
 ## Begin from source evidence
 
 Use `ImportPythonSource()` or `diagram_import_python_source` to create a native graph from statically declared Python imports. The CLI command is `import-python-source SOURCE_ROOT OUTPUT`. Preserve unlinked declarations alongside the graph and review their evidence before describing runtime behavior. [Static source scope](DEPENDENCIES.md#from-a-python-source-tree-to-an-editable-dependency-diagram)

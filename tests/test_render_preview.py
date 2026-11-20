@@ -4,12 +4,14 @@ from hashlib import sha256
 from base64 import b64decode
 import asyncio
 from importlib.util import find_spec
+from io import BytesIO
 import json
 import math
 import os
 import struct
 import sys
 from xml.etree import ElementTree
+from zipfile import ZipFile
 
 import pytest
 
@@ -217,6 +219,30 @@ def test_mcp_compares_real_renders_and_keeps_each_native_candidate(tmp_path):
                 "channel": os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"],
             })
             assert not result.is_error, result.content
+            reviewed = await client.call_tool("diagram_inspect_preview", {
+                "review": "compare", "candidate": "Fitted labels",
+            })
+            assert not reviewed.is_error, reviewed.content
+            crop = await client.call_tool("diagram_inspect_preview", {
+                "review": "compare", "candidate": "Fitted labels", "region": [15, 24, 240, 145],
+            })
+            assert not crop.is_error, crop.content
+            source_sha256 = crop.structured_content["image"]["sourcePngSha256"]
+            bad_crop = await client.call_tool("diagram_inspect_preview", {
+                "review": "compare", "candidate": "Fitted labels", "region": [15, 24, 520, 300],
+            })
+            assert bad_crop.is_error and "Region must fit" in str(bad_crop.content)
+            request = {"document": revised, "review": "compare", "candidate": "Fitted labels",
+                       "expected_png_sha256": source_sha256, "output": "delivery"}
+            stale = await client.call_tool("diagram_export_reviewed", {**request, "document": initial})
+            assert stale.is_error and "Native document changed" in str(stale.content)
+            wrong_pixels = await client.call_tool("diagram_export_reviewed", {
+                **request, "expected_png_sha256": "0" * 64,
+            })
+            assert wrong_pixels.is_error and "expected image digest" in str(wrong_pixels.content)
+            assert not (tmp_path / "delivery").exists()
+            exported = await client.call_tool("diagram_export_reviewed", request)
+            assert not exported.is_error, exported.content
         root = tmp_path / "compare"
         receipt = result.structured_content
         assert receipt == json.loads((root / "comparison.json").read_bytes())
@@ -244,6 +270,33 @@ def test_mcp_compares_real_renders_and_keeps_each_native_candidate(tmp_path):
             snapshot = de.Open(json.loads(metadata.text))
             assert snapshot == document
             assert math.copysign(1, snapshot["nodes"][0]["metadata"]["zero"]) == -1
+        full_image, = (block for block in reviewed.content if block.type == "image")
+        exact = b64decode(full_image.data, validate=True)
+        cropped_image, = (block for block in crop.content if block.type == "image")
+        region = b64decode(cropped_image.data, validate=True)
+        assert exact == (root / "candidate-2/preview.png").read_bytes()
+        assert source_sha256 == reviewed.structured_content["image"]["sha256"] == sha256(exact).hexdigest()
+        assert crop.structured_content["image"]["sha256"] == sha256(region).hexdigest()
+        assert crop.structured_content["image"]["region"] == {"x": 15, "y": 24, "width": 240, "height": 145}
+        from PIL import Image
+        with Image.open(BytesIO(exact)) as full, Image.open(BytesIO(region)) as small:
+            assert small.size == (240, 145)
+            assert small.tobytes() == full.crop((15, 24, 255, 169)).tobytes()
+        delivery = tmp_path / "delivery"
+        manifest = json.loads((delivery / "delivery.json").read_bytes())
+        assert manifest == exported.structured_content
+        assert manifest["nativeSha256"] == after["nativeSha256"]
+        assert manifest["previewSha256"] == source_sha256
+        for item in manifest["artifacts"]:
+            data = (delivery / item["path"]).read_bytes()
+            assert (len(data), sha256(data).hexdigest()) == (item["bytes"], item["sha256"])
+        for name in ("diagram.svg", "preview.png", "review.json"):
+            assert (delivery / name).read_bytes() == (root / "candidate-2" / name).read_bytes()
+        assert de.Open(delivery / "diagram.diagram.json") == revised
+        with ZipFile(delivery / "diagram.pptx") as slide:
+            xml = ElementTree.fromstring(slide.read("ppt/slides/slide1.xml"))
+            assert len(xml.findall(".//{*}cxnSp")) == 1
+            assert len(xml.findall(".//{*}stCxn")) == len(xml.findall(".//{*}endCxn")) == 1
 
     asyncio.run(verify())
 
@@ -291,6 +344,12 @@ def test_review_can_include_original_raster_with_exact_source_binding(tmp_path):
     assert sha256(artifact.read_bytes()).hexdigest() == evidence["artifact"]["sha256"]
     with image.open(artifact) as preserved:
         assert preserved.getpixel((35, 20)) == (33, 134, 155)
+    inspected = de.InspectPreview(tmp_path / "review", reference=True, region=(35, 20, 10, 15))
+    assert inspected["originalRaster"] and inspected["review"] == evidence
+    assert inspected["image"]["sourcePngSha256"] == evidence["artifact"]["sha256"]
+    with image.open(BytesIO(inspected["png"])) as region:
+        assert region.size == (10, 15)
+        assert region.getpixel((0, 0)) == (33, 134, 155)
     with image.open(tmp_path / "review" / "comparison.png") as panel:
         assert panel.getpixel((280, 150)) == (33, 134, 155)
     assert sha256(original.read_bytes()).hexdigest() == digest

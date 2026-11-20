@@ -366,6 +366,14 @@ Assets()
 
 Python `ComparePreviews(candidates, output, *, width=1440, height=900, minimum_label_size=12, channel=None, timeout=30, reference=None)` uses one headless browser to fit named native layouts at a common frame. It preserves every render, reports text and route evidence, and provides a labelled contact sheet with an optional original raster. [Agent comparison workflow](AGENT-VISUAL-REVIEW.md#compare-candidate-designs)
 
+## InspectPreview
+
+Python `InspectPreview(review, *, candidate=None, reference=False, region=None)` reads a saved browser preview or its exact pixel region, with the full review receipt and original PNG digest. [Full-resolution review](AGENT-VISUAL-REVIEW.md#inspect-a-candidate-at-full-resolution)
+
+## ExportReviewedDiagram
+
+Python `ExportReviewedDiagram(document, review, output, *, expected_png_sha256, candidate=None, formats=("html", "pptx", "r", "python"))` binds the native value and editable deliverables to the reviewed artwork. Both operations accept native R documents through the CLI and MCP. [Reviewed delivery](AGENT-VISUAL-REVIEW.md#inspect-a-candidate-at-full-resolution)
+
 ## Export
 
 ```python

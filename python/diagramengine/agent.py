@@ -387,6 +387,33 @@ def server(workspace):
         return preview_response(report,destination,include_png)
 
     @m.tool(structured_output=True)
+    async def diagram_inspect_preview(review: str, candidate: str|None=None, reference: StrictBool=False,
+                                       region: Annotated[list[StrictInt],Field(min_length=4,max_length=4)]|None=None
+                                       )->Annotated[CallToolResult,dict[str,Any]]:
+        """Read the actual saved render or a pixel-exact [x,y,width,height] region without a browser."""
+        path=native_call(workspace_path,root,review)
+        inspected=await to_thread(native_call,de.InspectPreview,path,candidate=candidate,reference=reference,region=region)
+        image=inspected.pop('png')
+        inspected['image']['inline']=len(image)<=2*1024*1024
+        content=[TextContent(type='text',text=json.dumps(inspected,ensure_ascii=False,allow_nan=False))]
+        if inspected['image']['inline']:
+            content.append(ImageContent(type='image',mime_type='image/png',data=b64encode(image).decode('ascii')))
+        else:
+            content.append(TextContent(type='text',text='This image exceeds 2 MiB. Request a region to read exact pixels.'))
+        return CallToolResult(content=content,structured_content=inspected)
+
+    @m.tool(structured_output=True)
+    async def diagram_export_reviewed(document: dict, review: str, output: str,
+                                      expected_png_sha256: str, candidate: str|None=None,
+                                      formats: list[Literal['html','pptx','r','python']]|None=None)->dict[str,Any]:
+        """Export only a verified native revision and its inspected full PNG into a new workspace directory."""
+        source=native_call(workspace_path,root,review)
+        destination=native_call(workspace_path,root,output)
+        options={} if formats is None else {'formats':formats}
+        return await to_thread(native_call,de.ExportReviewedDiagram,document,source,destination,
+                               expected_png_sha256=expected_png_sha256,candidate=candidate,**options)
+
+    @m.tool(structured_output=True)
     def diagram_validate_bpmn(document: dict)->dict[str,Any]:
         """Check the supported BPMN structure without executing or editing it."""
         from . import ValidateBpmn
