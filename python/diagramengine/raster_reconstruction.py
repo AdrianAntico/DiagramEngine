@@ -521,7 +521,69 @@ def _hex(pixels, np, inverted=False):
     return "#" + "".join(f"{x:02x}" for x in channels)
 
 
-def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, outlines=None, solid=None, inverted=False):
+def _read_isolated_labels(image, candidates, ink, np):
+    from PIL import Image, ImageOps
+
+    # Re-read only intact central paint enclosed by an otherwise unread
+    # outline. The contact sheet gives small glyphs room without moving the
+    # image's geometry or letting a crop supply new branch captions.
+    tiles = []
+    columns, tile_width, tile_height = 5, 208, 200
+    for index, (left, top, right, bottom), shape in candidates:
+        width, height = right - left, bottom - top
+        x0, x1 = (left + round(width * fraction) for fraction in (.22, .78))
+        y0, y1 = (top + round(height * fraction) for fraction in (.22, .78))
+        mask = ink[y0:y1, x0:x1]
+        ys, xs = np.nonzero(mask)
+        if not len(ys) or min(ys.min(), xs.min(), mask.shape[0] - 1 - ys.max(),
+                              mask.shape[1] - 1 - xs.max()) < 2:
+            continue
+        if shape == "ellipse":
+            field = ink[top:bottom + 1, left:right + 1]
+            interior = field & (outline_distances(field.shape, shape, np) < .64)
+            # An isolated first line does not qualify if other interior
+            # markings were dropped altogether from the reading crop.
+            if np.count_nonzero(interior) != np.count_nonzero(interior[y0 - top:y1 - top, x0 - left:x1 - left]):
+                continue
+        else:
+            inset_x, inset_y = max(3, round(width * .13)), max(3, round(height * .13))
+            interior = ink[top + inset_y:bottom - inset_y + 1, left + inset_x:right - inset_x + 1]
+            if np.count_nonzero(interior) != len(ys):
+                continue
+        glyph_height = int(ys.max() - ys.min()) + 1
+        crop = image.crop((x0, y0, x1, y1))
+        scale = min(6, 76 / glyph_height, 170 / max(crop.size))
+        if glyph_height < 5 or scale < 1.5:
+            continue
+        scaled = ImageOps.autocontrast(crop.convert("L"), cutoff=1).resize(
+            tuple(round(value * scale) for value in crop.size), Image.Resampling.LANCZOS)
+        column, row = len(tiles) % columns, len(tiles) // columns
+        tiles.append((index, x0, y0, crop.size, column * tile_width + 15, row * tile_height + 15, scaled))
+        if len(tiles) == 50:
+            break
+    if not tiles:
+        return
+
+    sheet = Image.new("RGB", (columns * tile_width, tile_height * (1 + (len(tiles) - 1) // columns)), "white")
+    for _, _, _, _, x, y, scaled in tiles:
+        sheet.paste(scaled, (x, y))
+    for word in _read_words(sheet):
+        wx, wy, ww, wh = (word[key] for key in ("x", "y", "w", "h"))
+        column, row = int(wx) // tile_width, int(wy) // tile_height
+        tile_index = row * columns + column
+        if not (0 <= column < columns and 0 <= tile_index < len(tiles) and min(ww, wh) > 0):
+            continue
+        index, x0, y0, (width, height), x, y, scaled = tiles[tile_index]
+        # Words assembled across two crops have no source-space reading.
+        if not (x <= wx and wx + ww <= x + scaled.width and y <= wy and wy + wh <= y + scaled.height):
+            continue
+        sx, sy = width / scaled.width, height / scaled.height
+        yield index, {**word, "x": x0 + (wx - x) * sx, "y": y0 + (wy - y) * sy,
+                      "w": ww * sx, "h": wh * sy, "ocr_preparation": "isolated_region_scale"}
+
+
+def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *,
+                    outlines=None, solid=None, inverted=False, image=None):
     outlines = outlines or {}
     solid = solid or set()
     ids = [f"node-{left}-{top}" for left, top, _, _ in boxes]
@@ -534,6 +596,21 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, outli
                            (boxes[i][3] - boxes[i][1])) if eligible else None)
     containers = {parent for parent in parents if parent is not None}
     assigned, unassigned = [{} for _ in boxes], []
+
+    def record_word(word, chosen):
+        if chosen is not None:
+            assigned[chosen].setdefault(word["line"], []).append(word)
+        else:
+            unassigned.append(word)
+        if text_observations is not None:
+            if len(text_observations) >= 5000:
+                raise ValueError("Screenshot has too many text observations for evidence review")
+            text_observations.append({
+                "text": word["text"], "bounds": [word[k] for k in ("x", "y", "w", "h")],
+                "line": word["line"], "region": ids[chosen] if chosen is not None else None,
+                **({"ocr_preparation": word["ocr_preparation"]} if "ocr_preparation" in word else {}),
+            })
+
     for word in words:
         x, y = word["x"] + word["w"] / 2, word["y"] + word["h"] / 2
         eligible = []
@@ -551,15 +628,15 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *, outli
                 continue
             eligible.append(i)
         chosen = min(eligible, key=lambda i: (boxes[i][2] - boxes[i][0]) * (boxes[i][3] - boxes[i][1])) if eligible else None
-        if chosen is not None:
-            assigned[chosen].setdefault(word["line"], []).append(word)
-        else:
-            unassigned.append(word)
-        if text_observations is not None:
-            text_observations.append({
-                "text": word["text"], "bounds": [word[k] for k in ("x", "y", "w", "h")],
-                "line": word["line"], "region": ids[chosen] if chosen is not None else None,
-            })
+        record_word(word, chosen)
+    if image is not None:
+        pending = ((i, box, outlines.get(i, _RECTANGLE).shape) for i, box in enumerate(boxes)
+                   if not assigned[i] and i not in containers and
+                   outlines.get(i, _RECTANGLE).shape in ("rectangle", "roundrect", "ellipse"))
+        line_start = 1 + max((word["line"] for word in words), default=-1)
+        for i, word in _read_isolated_labels(image, pending, ink, np):
+            word["line"] += line_start
+            record_word(word, i)
     nodes = []
     for i, (left, top, right, bottom) in enumerate(boxes):
         model = outlines.get(i, _RECTANGLE)
@@ -1343,12 +1420,10 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
     if not boxes:
         raise ValueError("No supported closed outlines were found. Choose another provider for this image")
     words = _read_words(flattened)
-    if observations is not None and len(words) > 5000:
-        raise ValueError("Screenshot has too many text observations for evidence review")
     nodes, containers, unassigned = _boxes_to_nodes(boxes, rgb, ink, words, np,
                                                    observations["text"] if observations is not None else None,
                                                    outlines=outlines, solid={i for i, box in enumerate(boxes) if box in solid},
-                                                   inverted=inverted)
+                                                   inverted=inverted, image=flattened if contrast is None else None)
     for node, box in zip(nodes, boxes):
         if box in repaired:
             node["uncertainty"] += " Small gaps in the photographed outline required reviewable closure."
