@@ -212,11 +212,13 @@ async function exportDialog() {
         const options = [["Cancel export", null], ["Single diagram", "single"]];
         if (section) options.push(["Overview and " + section + " details", "overview"]);
         options.push(["Multi-scale publication", "multiscale"]);
+        options.push(["Source hierarchy publication", "source-hierarchy"]);
         const {response} = await dialog.showMessageBox(window, {
           type: "question", buttons: options.map(([label]) => label), defaultId: 1, cancelId: 0,
           message: section ? "Choose the " + kinds[section] + " publication view" : "Choose the publication view",
           detail: (section ? "Overview and details uses one level of sections. " : "") +
             "Multi-scale publication organizes the diagram into linked levels of detail and relationship views. " +
+            "Source hierarchy publication evaluates subsystem boundaries and uses them when the native planner finds a useful split. " +
             "Multi-page exports include an HTML reader, native companions and the original diagram. Show all declared layers first.",
         });
         view = options[response]?.[1];

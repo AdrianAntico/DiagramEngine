@@ -316,16 +316,21 @@ const multiscalePowerPoint = `from pathlib import Path
 import sys
 from diagramengine import ComposePublication, Export
 
-source, output, node = sys.argv[1:]
-publication = ComposePublication(source, node=node)
+source, output, node, view = sys.argv[1:]
+if view == "source-hierarchy":
+    from diagramengine import ComposeSourcePublication, DecomposeSource, Open
+    diagram = Open(source)
+    publication = ComposeSourcePublication(diagram, DecomposeSource(diagram, node=node), node=node)
+else:
+    publication = ComposePublication(source, node=node)
 Export(publication, output, format="pptx")
 Export(publication, Path(output).with_suffix(".html"), mode="reader")
 `;
 
 export async function exportPowerPoint(value, output, interpreter, view = "single") {
-  if (!["single", "overview", "multiscale"].includes(view))
-    throw Error("Choose a single diagram, overview/detail or multi-scale publication.");
-  const multiscale = view === "multiscale";
+  if (!["single", "overview", "multiscale", "source-hierarchy"].includes(view))
+    throw Error("Choose a single diagram, overview/detail, multi-scale or source hierarchy publication.");
+  const multiscale = view === "multiscale" || view === "source-hierarchy";
   const companions = [".diagram.json", ".slides.json"];
   if (view !== "single") companions.push(".html");
   await publishPowerPoint(output, companions, async (work, staged) => {
@@ -335,7 +340,7 @@ export async function exportPowerPoint(value, output, interpreter, view = "singl
     const arguments_ = view === "overview"
       ? [fileURLToPath(new URL("./publication-views.py", import.meta.url)), input, staged]
       : ["-c", multiscale ? multiscalePowerPoint : single, input, staged];
-    if (multiscale) arguments_.push(process.execPath);
+    if (multiscale) arguments_.push(process.execPath, view);
     const options = {timeout: multiscale ? 180000 : 60000, windowsHide: true, maxBuffer: 1048576};
     // The packaged Electron executable can run the native compiler with its embedded Node.
     if (multiscale && process.versions.electron) options.env = {...process.env, ELECTRON_RUN_AS_NODE: "1"};
