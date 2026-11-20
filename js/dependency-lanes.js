@@ -3,6 +3,7 @@ import {clone, defaultSides, edgePath, edgePorts, key, labelMeasure, positions, 
 const rowClearance = 12;
 const terminalClearance = 22;
 const opposite = {left:'right', right:'left'};
+export const dependencyLaneVariants = ['lanes','columns','catalog-columns','catalog-lanes'];
 
 function cardPort(node, edge, role) {
  const name = edge.EdgeParams[role + '_port'];
@@ -19,7 +20,7 @@ function wingRows(items, variant) {
  return [ranked.slice(0,middle), ranked.slice(middle)].map(rows => rows.sort((a,b) => a.order - b.order));
 }
 
-function placeWing(items, sign, variant) {
+function placeWing(items, sign, variant, clearance) {
  if (!items.length) return {height:0};
  const rails = Math.max(2.5, ...items.map(item => item.edge.EdgeStyleParams.width + .5));
  const columns = wingRows(items, variant);
@@ -27,7 +28,7 @@ function placeWing(items, sign, variant) {
  const passingClearance = Math.max(...items.map(({node,port,caption}) => {
   const h = node.NodeParams.height;
   return Math.max(port.offset * h, (1-port.offset) * h, caption.height / 2);
- })) + rowClearance;
+ })) + clearance;
  for (const [column, rows] of columns.entries()) {
   const corridor = Math.ceil(Math.max(...rows.map(item => item.caption.width))) + 2 * terminalClearance;
   const cards = Math.max(...rows.map(item => item.node.NodeParams.width));
@@ -41,7 +42,7 @@ function placeWing(items, sign, variant) {
    const center = columns.length === 1 ? cursor + above : passingClearance * (1 + row * 2 + column);
    g.x = sign === 1 ? width : -width - g.width;
    g.y = center - item.port.offset * g.height;
-   cursor = center + below + rowClearance;
+   cursor = center + below + clearance;
    height = Math.max(height, center + below);
   }
   width += cards;
@@ -53,9 +54,10 @@ function placeWing(items, sign, variant) {
 // leaves. Use the native route and label model so SVG, the editor and Office
 // can all keep the same edge identities and attachment records.
 export function arrangeDependencyLanes(document, frame, {variant='lanes'}={}) {
- if (!['lanes','columns'].includes(variant)) return null;
+ if (!dependencyLaneVariants.includes(variant)) return null;
  const {nodes,edges} = document;
- if (edges.length < 2 || edges.length > 32 || !edges.some(edge => edge.label) ||
+ const catalog = variant.startsWith('catalog-');
+ if (edges.length < (catalog ? 1 : 2) || edges.length > 32 || (!catalog && !edges.some(edge => edge.label)) ||
      !document.EditorParams.editable ||
      edges.some(edge => key(edge.source) === key(edge.target) || edge.EdgeParams.waypoints.length) ||
      nodes.some(node => node.NodeParams.parent !== null ||
@@ -83,7 +85,8 @@ export function arrangeDependencyLanes(document, frame, {variant='lanes'}={}) {
   const caption = edge.label ? labelMeasure(edge.label,s.font_size,s.font_family || font) : {width:0,height:0};
   wings[hubPort.side === 'left' ? 0 : 1].push({edge,node,role,port,caption,order});
  }
- const extents = wings.map((items, side) => placeWing(items, side === 0 ? -1 : 1, variant));
+ const extents = wings.map((items, side) => placeWing(items, side === 0 ? -1 : 1,
+  catalog ? variant.slice(8) : variant, catalog ? 8 : rowClearance));
  const height = Math.max(center.height,...extents.map(extent => extent.height));
  center.x = 0;
  center.y = (height - center.height) / 2;

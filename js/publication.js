@@ -3,7 +3,7 @@ import {arrange, bpmnExternalLabel, clone, contentSections, defaults, edgePath, 
  parseData, positions, routeCaptionGap, routeContext, schema, separateCaptions, stringifyData, theme, validate} from './model';
 import {routeCrossings, routeOverlaps, separateEditableCaptions} from './route-review';
 import {arrangeBoundStar} from './hub-layout';
-import {arrangeDependencyLanes} from './dependency-lanes';
+import {arrangeDependencyLanes, dependencyLaneVariants} from './dependency-lanes';
 import {captionReview} from './caption-review';
 import {layerView} from './desktop-layers';
 import {applyOperations, compareRevisions, equal, makeOperations, reconcileRevisions} from './revisions';
@@ -597,7 +597,7 @@ function summaryEdges(plan, edgeHomes, identify, frame) {
 function checkArchitecture(value) {
  if(value===null)return null;
  if(!value||Object.keys(value).length!==3||value.version!==1||
-    !['dependency-pages','dependency-atlas'].includes(value.kind)||!['lanes','columns'].includes(value.variant))
+    !['dependency-pages','dependency-atlas','dependency-catalog'].includes(value.kind)||!['lanes','columns'].includes(value.variant))
   fail('Invalid native publication architecture');
  return value;
 }
@@ -667,6 +667,81 @@ function dependencyAtlas(source, hierarchy, frame, nodes, identify, addPlan, nod
   }
  }
  overview.owners=ownerIndex(overview.entries);
+}
+
+function dependencyCatalog(source, frame, nodes, identify, addPlan, nodeHomes, edgeHomes, overviewId, variant) {
+ if(source.edges.length<24||source.nodes.some(node=>node.NodeParams.parent!==null)||
+    source.edges.some(edge=>edge.EdgeParams.direction!=='directed'||key(edge.source)===key(edge.target)))
+  fail('Dependency catalog requires a flat graph with at least 24 directed connections and no loops');
+ const sources=new Set(source.edges.map(edge=>key(edge.source)));
+ const targets=new Set(source.edges.map(edge=>key(edge.target)));
+ const anchor=targets.size<=sources.size?'target':'source',peer=anchor==='target'?'source':'target';
+ const numberOfAnchors=Math.min(targets.size,sources.size);
+ if(numberOfAnchors<2||numberOfAnchors>Math.min(60,Math.ceil(source.edges.length/4)))
+  fail('Dependency catalog requires multiple shared connection endpoints');
+ const groups=new Map();
+ for(const edge of source.edges) {
+  const id=key(edge[anchor]);
+  if(!groups.has(id)) groups.set(id,[]);
+  groups.get(id).push(edge);
+ }
+ const root={id:overviewId,title:'Dependency directory',parent:null,kind:'overview',
+  entries:[],links:[],edges:[],related:[]};
+ addPlan(root);
+ const sheets=[];
+ const capacity=Math.max(4,Math.min(24,Math.floor((frame.height-100)/
+  ((variant==='columns'?42:64)*frame.minimum_label/16))));
+ const addSheet=(id, title, entries, records)=>{
+  const sheet={id,title,parent:overviewId,kind:records.length?'relationships':'detail',entries,
+   edges:records.map(edge=>publicationEdge(edge,frame)),links:[],related:[],
+   lanes:records.length?'catalog-'+variant:null};
+  addPlan(sheet);
+  sheets.push(sheet);
+  const card=viewCard(identify('catalog-link',id),title,records.length,frame.minimum_label+4);
+  root.entries.push({node:card,members:[],synthetic:true});
+  root.links.push({node:card.id,page:id});
+  for(const entry of entries) {
+   const typed=key(entry.node.id);
+   if(!nodeHomes.has(typed))nodeHomes.set(typed,id);
+  }
+  for(const edge of records)edgeHomes.set(key(edge.id),id);
+ };
+ const ordered=[...groups].sort((a,b)=>b[1].length-a[1].length);
+ for(const [id,records] of ordered) {
+  const batches=[];
+  let batch=[],members=new Set();
+  for(const edge of records) {
+   const endpoint=key(edge[peer]);
+   // Parallel declarations use independent sheets to keep their captions and
+   // attachment identities separate from another edge to the same peer.
+   if(batch.length>=capacity||members.has(endpoint)) {
+    batches.push(batch);
+    batch=[];
+    members=new Set();
+   }
+   batch.push(edge);
+   members.add(endpoint);
+  }
+  if(batch.length)batches.push(batch);
+  const hub=nodes.get(id),label=(anchor==='target'?'To ':'From ')+hub.title;
+  for(const [index,edges] of batches.entries()) {
+   const title=batches.length===1?label:label+' · '+(index+1)+' of '+batches.length;
+   addSheet(identify('catalog-sheet',hub.node.id,edges[0].id),title,
+    [hub,...edges.map(edge=>nodes.get(key(edge[peer])))],edges);
+  }
+ }
+ const isolates=[...nodes.values()].filter(({node})=>!nodeHomes.has(key(node.id)));
+ for(let start=0;start<isolates.length;start+=10) {
+  const entries=isolates.slice(start,start+10),label='Unconnected entities';
+  const title=isolates.length<=10?label:label+' · '+(start+1)+'–'+(start+entries.length);
+  addSheet(identify('catalog-isolates',entries[0].node.id),title,entries,[]);
+ }
+ for(const sheet of sheets)
+  sheet.links=sheet.entries.flatMap(({node})=>{
+   const home=nodeHomes.get(key(node.id));
+   return home===sheet.id?[]:[{node:node.id,page:home,target:node.id}];
+  });
+ root.owners=ownerIndex(root.entries);
 }
 
 function planPublication(document, frame, hierarchy=null, architecture=null) {
@@ -766,6 +841,8 @@ function planPublication(document, frame, hierarchy=null, architecture=null) {
  }
  if(architecture?.kind==='dependency-atlas')
   dependencyAtlas(source,hierarchy,bodyFrame,nodes,identify,addPlan,nodeHomes,edgeHomes,overviewId,architecture.variant);
+ else if(architecture?.kind==='dependency-catalog')
+  dependencyCatalog(source,bodyFrame,nodes,identify,addPlan,nodeHomes,edgeHomes,overviewId,architecture.variant);
  else {
  slice(roots,source.edges,overviewId,'Overview',null,'overview',hierarchy?.root.id??null);
 
@@ -851,7 +928,7 @@ function layoutInputs(page) {
 }
 
 const draftFingerprint=(frame,draft,lanes)=>digest(lanes?{frame,draft,lanes}:{frame,draft});
-const savedLanes=page=>['lanes','columns'].includes(page?.metadata?.dependencyLaneVariant)?page.metadata.dependencyLaneVariant:null;
+const savedLanes=page=>dependencyLaneVariants.includes(page?.metadata?.dependencyLaneVariant)?page.metadata.dependencyLaneVariant:null;
 
 function carryReviewedLayout(old, previousPlan, draft, frame) {
  const previousDraft=previousPlan?.draft;
@@ -1165,8 +1242,8 @@ export function refreshPublication(previous,incoming,reviewed,frame,decisions) {
   try{
    publication=composeSourceArchitecture(proposed.document,plan,selectedFrame,previous,index.sourceArchitecture);
   }catch(error){
-   if(!error.message.startsWith('DIAGRAMENGINE: Dependency atlas requires '))throw error;
-   // The incoming graph can cease to be a star. Return a new reviewable
+   if(!/^DIAGRAMENGINE: Dependency (atlas|catalog) requires /.test(error.message))throw error;
+   // The incoming graph can cease to fit the dependency architecture. Return a reviewable
    // book with the source intact, retaining compatible views through the
    // existing publisher and leaving the accepted input book untouched.
    publication=ordinary();

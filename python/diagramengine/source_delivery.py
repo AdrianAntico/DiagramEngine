@@ -518,7 +518,12 @@ def _redesign_proposals(source, renderer, node):
     scope, role = plans.get("dependency-scope"), plans.get("dependency-role")
     if scope is not None:
         yield "repartition-scopes", 3, scope, "dependency-pages", "columns"
-    if role is not None or scope is not None:
+    edges = source["edges"]
+    anchors = min(len({_key(edge[side]) for edge in edges}) for side in ("source", "target"))
+    if len(edges) >= 24 and 2 <= anchors <= min(60, math.ceil(len(edges) / 4)):
+        yield "dependency-catalog", 4, None, "dependency-catalog", "columns"
+        yield "wide-dependency-catalog", 5, None, "dependency-catalog", "lanes"
+    elif role is not None or scope is not None:
         chosen = role if role is not None else scope
         yield "dependency-atlas", 4, chosen, "dependency-atlas", "columns"
         yield "wide-dependency-atlas", 5, chosen, "dependency-atlas", "lanes"
