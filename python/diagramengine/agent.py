@@ -13,7 +13,7 @@ import diagramengine as de
 from .r_package_source import RDependencyField
 from .python_project_source import PythonProjectView
 from .source_hierarchy import _write_receipt
-from ._source_delivery_bridge import _new_publication_path, _save_selected_publication
+from ._source_delivery_bridge import _delivery_paths, _delivery_response, _save_selected_publication
 
 
 def workspace_path(root, path, *, allow_root=False):
@@ -300,9 +300,10 @@ def server(workspace):
                                                 previous: dict|str|None=None,
                                                 channel: Literal['chrome','msedge']|None=None,
                                                 evidence: str|None=None, output: str|None=None,
+                                                review_output: str|None=None,
                                                 timeout: bounded_number(0,120)=120)->dict[str,Any]:
-        """Compare rendered source publications. Return the selected native book and review, or save the book to a new workspace file."""
-        destination = None if output is None else native_call(_new_publication_path, source_location(output))
+        """Compare rendered publications. Save the book and full review to new files for a concise response."""
+        destination, review_path = native_call(_delivery_paths, source_location(output), source_location(review_output))
         settings = de.SourceDeliveryParams() if options is None else params('SourceDeliveryParams', options)
         selected = await to_thread(native_call, de.SelectSourcePublication, source_location(document),
                                    publication_frame(frame), settings,
@@ -310,8 +311,9 @@ def server(workspace):
                                    evidence=source_location(evidence), timeout=timeout)
         if destination is None:
             return selected
-        native_call(_save_selected_publication, destination, selected['publication'])
-        return {'output':output,'pages':len(selected['publication']['pages']),'review':selected['review']}
+        native_call(_save_selected_publication, destination, selected['publication'],
+                    review_path=review_path, review=selected['review'])
+        return _delivery_response(selected, output, review_output)
 
     @m.tool(structured_output=True)
     def diagram_refresh_publication(previous: dict, incoming: dict, reviewed: dict|None=None,

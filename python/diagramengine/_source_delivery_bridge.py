@@ -1,6 +1,8 @@
 """Native file boundary for the R source delivery adapter."""
 
 import argparse
+from contextlib import ExitStack
+import json
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -20,20 +22,60 @@ def _new_publication_path(path):
     return path
 
 
-def _save_selected_publication(path, document):
-    raw = _native_json(Open(document)).encode("utf-8")
-    with NamedTemporaryFile(dir=path.parent, prefix=".diagramengine-delivery-", delete=False) as stream:
-        temporary = Path(stream.name)
+def _delivery_paths(path, review_path):
+    if path is None and review_path is not None:
+        _fail("Review output requires a native publication output")
+    if path is not None:
+        _new_publication_path(path)
+    if review_path is not None:
+        if path == review_path:
+            _fail("Choose separate native publication and review files")
+        if not review_path.parent.is_dir() or review_path.exists() or review_path.is_symlink():
+            _fail("Use a new review file under an existing directory")
+    return path, review_path
+
+
+def _unlink_owned(path, temporary):
     try:
-        temporary.write_bytes(raw)
-        try:
-            os.link(temporary, path)
-        except FileExistsError:
-            _fail("The publication output already exists")
-        except OSError as error:
-            _fail("Could not publish the new native file: " + str(error))
-    finally:
-        temporary.unlink()
+        if path.samefile(temporary):
+            path.unlink()
+    except FileNotFoundError:
+        pass
+
+
+def _save_selected_publication(path, document, *, review_path=None, review=None):
+    files = [(path, _native_json(Open(document)).encode("utf-8"), "publication")]
+    if review_path is not None:
+        raw = (json.dumps(review, ensure_ascii=True, allow_nan=False) + "\n").encode("ascii")
+        files.insert(0, (review_path, raw, "review"))
+    with ExitStack() as temporaries, ExitStack() as rollback:
+        for destination, contents, kind in files:
+            with NamedTemporaryFile(dir=destination.parent, prefix=".diagramengine-delivery-", delete=False) as stream:
+                temporary = Path(stream.name)
+                temporaries.callback(temporary.unlink)
+                stream.write(contents)
+            try:
+                os.link(temporary, destination)
+            except FileExistsError:
+                _fail(f"The {kind} output already exists")
+            except OSError as error:
+                _fail(f"Could not publish the new {kind} file: {error}")
+            rollback.callback(_unlink_owned, destination, temporary)
+        rollback.pop_all()
+
+
+def _delivery_response(selected, output, review_output):
+    result = {"output": output, "pages": len(selected["publication"]["pages"]), "review": selected["review"]}
+    if review_output is None:
+        return result
+    review = selected["review"]
+    rendered = next(record for record in review["candidates"] if record["id"] == review["selected"])
+    result["review"] = {key: review[key] for key in ("format", "version", "selected", "selectionComplete",
+                        "selectionStatus", "findings", "uniquePageMeasurements", "elapsedSeconds")}
+    result["review"].update(selectedMetrics=rendered["summary"],
+                            candidates=[{key: record[key] for key in ("id", "status", "reason") if key in record}
+                                        for record in review["candidates"]])
+    return {**result, "reviewOutput": review_output}
 
 
 def _frame(value):

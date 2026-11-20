@@ -12,7 +12,7 @@ import pytest
 
 import diagramengine as de
 from diagramengine.__main__ import main
-from diagramengine._source_delivery_bridge import _frame, _save_selected_publication
+from diagramengine._source_delivery_bridge import _delivery_paths, _frame, _save_selected_publication
 from diagramengine.multiscale import _publication_frame
 
 
@@ -64,6 +64,32 @@ def test_delivery_cli_refuses_an_existing_book_before_rendering(tmp_path, monkey
     assert not (tmp_path / "unwritten").exists()
 
 
+def test_delivery_file_pair_refuses_existing_review_and_rolls_back_lost_book_race(tmp_path, monkeypatch):
+    book = tmp_path / "book.json"
+    review = tmp_path / "review.json"
+    review.write_text("earlier report", encoding="utf-8")
+    with pytest.raises(ValueError, match="new review file"):
+        _delivery_paths(book, review)
+    with pytest.raises(ValueError, match="separate"):
+        _delivery_paths(book, book)
+    assert review.read_text("utf-8") == "earlier report"
+    review.unlink()
+
+    link = os.link
+
+    def competing_link(source, destination):
+        if destination == book:
+            book.write_text("another writer's book", encoding="utf-8")
+        link(source, destination)
+
+    monkeypatch.setattr(os, "link", competing_link)
+    with pytest.raises(ValueError, match="publication output already exists"):
+        _save_selected_publication(book, de.DiagramDocument([_source()]), review_path=review,
+                                   review={"format": "test review"})
+    assert book.read_text("utf-8") == "another writer's book"
+    assert list(tmp_path.iterdir()) == [book]
+
+
 @pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
                     reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for browser verification")
 def test_delivery_cli_emits_actual_rendered_review_and_saves_native_book(tmp_path):
@@ -72,14 +98,18 @@ def test_delivery_cli_emits_actual_rendered_review_and_saves_native_book(tmp_pat
         [sys.executable, "-m", "diagramengine", "--workspace", str(tmp_path),
          "select-source-publication", "input.json", "reviewed.json", "--evidence", "review",
          "--max-candidates", "1", "--refinement-passes", "0", "--max-review-pages", "20",
-         "--redesign-trials", "0"],
+         "--redesign-trials", "0", "--review-output", "receipt.json"],
         capture_output=True, text=True, check=True, timeout=45,
     )
     receipt = json.loads(result.stdout)
     assert receipt["pages"] >= 2
     assert receipt["review"]["format"] == "DiagramEngineSourceDeliveryReview"
     assert receipt["review"]["selected"]
-    assert (tmp_path / "review").is_dir()
+    assert receipt["reviewOutput"] == "receipt.json"
+    full = json.loads((tmp_path / "receipt.json").read_text("utf-8"))
+    assert full == json.loads((tmp_path / "review" / "review.json").read_text("utf-8"))
+    assert any("pages" in candidate for candidate in full["candidates"])
+    assert all("pages" not in candidate for candidate in receipt["review"]["candidates"])
     _assert_original(tmp_path / "reviewed.json")
 
 
@@ -99,14 +129,16 @@ def test_delivery_mcp_discovers_quality_limits_and_saves_native_book(tmp_path):
         async with mcp.Client(stdio_client(params, errlog=sys.stderr), read_timeout_seconds=45) as client:
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
             schema = json.dumps(tools["diagram_select_source_publication"].input_schema)
-            assert all(name in schema for name in ("max_review_pages", "refinement_passes", "redesign_trials"))
+            assert all(name in schema for name in ("max_review_pages", "refinement_passes", "redesign_trials", "review_output"))
             result = await client.call_tool("diagram_select_source_publication", {
-                "document": "input.json", "output": "reviewed.json",
+                "document": "input.json", "output": "reviewed.json", "review_output": "receipt.json",
                 "options": {"max_candidates": 1, "refinement_passes": 0, "max_review_pages": 20,
                             "redesign_trials": 0},
             })
             assert not result.is_error, result.content
             assert result.structured_content["review"]["format"] == "DiagramEngineSourceDeliveryReview"
+            assert result.structured_content["reviewOutput"] == "receipt.json"
+            assert result.structured_content["review"]["selectedMetrics"]["structural"]["editableRelationships"] == 1
             assert "publication" not in result.structured_content
 
     asyncio.run(check())
