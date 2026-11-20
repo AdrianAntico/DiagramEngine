@@ -12,7 +12,7 @@ The [bilingual gallery](#current-gallery) includes the source for this architect
 
 Track the eleven strategic capabilities, current evidence and next engineering priorities in the [capability roadmap](docs/roadmap/DIAGRAMENGINE-10-KILLER-CAPABILITIES.md).
 
-Coding agents can extract static Python imports or inspect a local raster, render a native preview and revise flagged labels and routes through installed APIs. [Agent visual review](docs/AGENT-VISUAL-REVIEW.md)
+Coding agents can turn declared dependencies, PDF navigation, and reviewed image evidence into editable diagrams. Inspect full-resolution renders, refine native labels and routes, and export the exact reviewed revision. [Agent visual review](docs/AGENT-VISUAL-REVIEW.md) · [Rendered examples and verification](docs/qualification/MASTER-AUTONOMOUS-VISUAL-CREATION.md)
 
 Use **Diagram** to arrange and edit the diagram, **Code** to work with R or Python, and **Split** to see both. **Night mode** in the top bar darkens the editing interface and code without restyling the diagram. Studio saves the project, references, source, and visual edits together. Rebuilds replay compatible visual edits against the new source result. If the source and canvas change the same property differently, Studio reports the conflict.
 
