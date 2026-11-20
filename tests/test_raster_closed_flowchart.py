@@ -2,9 +2,12 @@
 
 from importlib.util import find_spec
 from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase, skipUnless
 from unittest.mock import patch
 
+from diagramengine import ReconstructRaster
 from diagramengine.image_review import review_image
 from diagramengine.raster_reconstruction import observe_image
 from diagramengine.reconstruction import reconstruct
@@ -69,8 +72,10 @@ class RasterClosedFlowchart(TestCase):
 
         image = Image.new("RGB", (320, 210), "white")
         pen = ImageDraw.Draw(image)
-        pen.polygon(((20, 69), (42, 55), (86, 59), (99, 67), (54, 77)), fill="#009c91")
-        pen.polygon(((211, 55), (260, 51), (266, 67), (251, 72), (206, 69)), fill="#63238e")
+        polygons = {"#009c91": ((20, 69), (42, 55), (86, 59), (99, 67), (54, 77)),
+                    "#63238e": ((211, 55), (260, 51), (266, 67), (251, 72), (206, 69))}
+        for fill, vertices in polygons.items():
+            pen.polygon(vertices, fill=fill)
         pen.text((44, 61), "A", fill="black")
         pen.line((96, 67, 196, 67), fill="black", width=2)
         pen.polygon(((196, 64), (207, 67), (196, 70)), fill="black")
@@ -79,25 +84,31 @@ class RasterClosedFlowchart(TestCase):
                     fill="#1d5bc8")
         stream = BytesIO()
         image.save(stream, format="PNG")
-        with patch("diagramengine.raster_reconstruction._read_words", return_value=[]):
-            evidence, proposal = observe_image(stream.getvalue())
+        with TemporaryDirectory() as folder, patch("diagramengine.raster_reconstruction._read_words", return_value=[]):
+            path = Path(folder) / "chromatic.png"
+            path.write_bytes(stream.getvalue())
+            result = ReconstructRaster(path)
 
+        evidence, native = result["observations"], result["document"]
         self.assertEqual(evidence["analysis"], {"coordinate_space": "source_pixels", "native_units_per_pixel": 2})
+        self.assertEqual(native["metadata"]["reconstruction"]["analysis"], evidence["analysis"])
         self.assertEqual(evidence["strokes"], [])
-        self.assertEqual(proposal["connections"], [])
-        native = reconstruct(proposal)
+        self.assertEqual(native["edges"], [])
         self.assertEqual(len(native["nodes"]), 2)
         for node, region in zip(native["nodes"], evidence["regions"]):
             self.assertEqual(node["id"], region["id"])
             self.assertEqual(region["outline_fit"]["method"], "flat-convex-polygon")
             self.assertGreaterEqual(region["outline_fit"]["rim_coverage"], .96)
             self.assertEqual(region["shape"], "polygon")
-            self.assertEqual(len(region["vertices"]), 5)
+            left, top, width, height = region["bounds"]
+            actual = [(left + x * width, top + y * height) for x, y in region["vertices"]]
+            for x, y in polygons[region["fill_color"]]:
+                self.assertLessEqual(min(max(abs(x - px), abs(y - py)) for px, py in actual), 3)
             self.assertEqual(node["NodeParams"]["vertices"], region["vertices"])
             self.assertEqual(node["NodeStyleParams"]["fill"], region["fill_color"])
             self.assertEqual([node["NodeParams"][property] for property in ("x", "y", "width", "height")],
                              [2 * size for size in region["bounds"]])
-        self.assertEqual({region["fill_color"] for region in evidence["regions"]}, {"#009c91", "#63238e"})
+        self.assertEqual({region["fill_color"] for region in evidence["regions"]}, set(polygons))
 
     def test_open_separated_crossed_and_flat_ended_heads_are_unresolved(self):
         for style in ("open", "separated", "crossing", "notched"):

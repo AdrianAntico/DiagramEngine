@@ -986,8 +986,9 @@ def ReconstructRaster(path: str | Path, mode: str = "faithful", *, node: str = "
         _fail(str(error))
     reconstruction = document["metadata"]["reconstruction"]
     reconstruction["reference"] = observations["reference"]
-    if normalize_lighting:
-        reconstruction["analysis"] = observations["analysis"]
+    analysis = observations.get("analysis", {})
+    if normalize_lighting or "native_units_per_pixel" in analysis:
+        reconstruction["analysis"] = analysis
     return {"document": Open(document), "observations": observations}
 
 
