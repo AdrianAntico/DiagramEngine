@@ -36,7 +36,7 @@ Studio's route review also lists named caption intersections. **Separate this ca
 
 ### Group native nodes
 
-Use `Group(document, ids, id, label)` in R or Python to add a native container around the listed nodes. Supply the new group's identity. Siblings keep their common parent. `Ungroup(document, ids)` promotes surviving children to their nearest retained parent in one edit. Both operations keep world positions, named attachments and authored connector waypoints. Both validate protected layers and read-only state. Ungrouping a frame with direct connectors requires explicit reattachment or removal first, in code and in the editor.
+Use `Group(document, ids, id, label)` in R or Python to add a native container around the listed nodes. Supply the new group's identity. Siblings keep their common parent. `Ungroup(document, ids)` promotes surviving children to their nearest retained parent in one edit. Both operations use world positions to preserve placement and keep named attachments and authored connector waypoints. Re-expressing coordinates in a different frame can round a subpixel binary64 coordinate or normalize signed zero. Use Studio Undo to restore the exact previous native revision. Both validate protected layers and read-only state. Ungrouping a frame with direct connectors requires explicit reattachment or removal first, in code and in the editor.
 
 Use `diagram_group` and `diagram_ungroup` over MCP. Reopen the resulting native JSON in Studio or generate exact editable source with `Code`.
 

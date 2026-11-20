@@ -143,11 +143,15 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
    if (!expected.has(id)) continue;
    if (getComputedStyle(owner).opacity === '0') {assessed++;continue;}
    const rect=owner.firstElementChild;
-   if (rect?.localName !== 'rect' || getComputedStyle(rect).clipPath !== 'none' ||
-       getComputedStyle(rect).maskImage !== 'none') continue;
+   if (rect?.localName !== 'rect') continue;
+   const style=getComputedStyle(rect);
+   if (style.clipPath!=='none'||style.maskImage!=='none') continue;
    const ancestors=new Set();
    for (let parent=ancestry.get(id);parent!==null&&parent!==undefined;parent=ancestry.get(parent)) ancestors.add(parent);
-   frames.push({id,ancestors,...bounds(rect.getBBox(),rect.getScreenCTM())});
+   const box=rect.getBBox(), stroke=style.stroke!=='none'&&parseFloat(style.strokeOpacity)>0?
+    parseFloat(style.strokeWidth)/2:0;
+   const envelope={x:box.x-stroke,y:box.y-stroke,width:box.width+2*stroke,height:box.height+2*stroke};
+   frames.push({id,ancestors,...bounds(envelope,rect.getScreenCTM())});
    assessed++;
   }
   frames.sort((a,b)=>a.left-b.left);

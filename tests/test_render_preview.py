@@ -750,10 +750,12 @@ def test_preview_tracks_a_typed_connector_crossing_a_caption(tmp_path):
 @pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
                     reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
 def test_preview_finds_overlapping_peer_group_frames_without_flagging_containment(tmp_path):
+    frame_style = de.NodeStyleParams(border_width=10, shadow=False)
     original = de.Diagram([
-        de.Node(1, "Sources", de.NodeParams(x=0,y=0,width=300,height=200,shape="group")),
+        de.Node(1, "Sources", de.NodeParams(x=0,y=0,width=300,height=200,shape="group"), frame_style),
         de.Node("nested", "Account detail", de.NodeParams(x=20,y=55,width=155,height=90,shape="group",parent=1)),
-        de.Node("1", "Report", de.NodeParams(x=240,y=40,width=210,height=160,shape="group")),
+        # Only the visible frame envelopes overlap in this case.
+        de.Node("1", "Report", de.NodeParams(x=296,y=40,width=210,height=160,shape="group"), frame_style),
     ], id="group-bounds")
     clear = de.Update(original, "1", NodeParams=de.NodeParams(x=350,y=40,width=210,height=160,shape="group"))
     compared = de.ComparePreviews({"Overlay":original, "Separate":clear}, tmp_path / "frames",

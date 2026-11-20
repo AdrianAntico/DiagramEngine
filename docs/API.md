@@ -389,7 +389,7 @@ Host formats: JSON, HTML, editable PowerPoint (`pptx`), readable R/Python, Merma
 
 ## Group and Ungroup
 
-Python and R expose `Group(document, ids, id, label="Group")` and `Ungroup(document, ids)`. Both use the same native operations as the Studio editor. Use `diagram_group` and `diagram_ungroup` over MCP. Select exact typed identities. Grouping keeps world positions and native connector geometry. Ungrouping refuses when a selected group has a direct connection. [Grouping and layer rules](GRAPH-AUTHORING.md#group-native-nodes)
+Python and R expose `Group(document, ids, id, label="Group")` and `Ungroup(document, ids)`. Both use the same native operations as the Studio editor. Use `diagram_group` and `diagram_ungroup` over MCP. Select exact typed identities. Grouping preserves placement through world-coordinate transforms and retains native connector geometry. Coordinate transforms use binary64 arithmetic. Ungrouping refuses when a selected group has a direct connection. [Grouping and layer rules](GRAPH-AUTHORING.md#group-native-nodes)
 
 ## Align
 
