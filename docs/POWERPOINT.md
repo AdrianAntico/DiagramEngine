@@ -56,7 +56,7 @@ Rounded rectangles with fractional ports use an editable custom shape. The four 
 
 Database cylinders with fractional ports use one editable shape with the browser's outline and cap rim. Each fractional port has its own native connection site and uses the same bounding-side coordinates as the diagram editor. Sites near the curved cap edges can sit slightly beyond the visible outline. A cylinder with only midpoint ports keeps the Office cylinder preset.
 
-Ellipses with fractional ports use two editable native elliptical arcs and connection sites on the same contour as the diagram editor. An ellipse with only midpoint ports keeps the Office ellipse preset.
+Ellipses with fractional ports use two editable native elliptical arcs and connection sites on the same contour as the diagram editor. An ellipse with only midpoint ports keeps the Office ellipse preset, whose four cardinal sites are interleaved with diagonal sites. Only the cardinal sites are used for those declared and implicit midpoint ports.
 
 In the matched Preparation witness, two declared outputs shared one Office attachment with the previous exporter. The new R and Python decks rendered their connector strokes at the independently specified rows, 55 and 131 px. A native resize and text edit followed by SaveAs and reopen retained both attachments and the exact archived DiagramEngine payload.
 

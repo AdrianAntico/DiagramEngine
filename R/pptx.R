@@ -338,8 +338,11 @@
   if(is.null(stencil)&&g$shape %in% c('path','sector','terminator','input-output','subprocess','internal-storage','preparation','off-page','cloud','manual-input','manual-operation'))offset <- .5
   delta <- switch(side,top=c(g$width*offset,0,0),right=c(g$width,g$height*offset,3),bottom=c(g$width*offset,g$height,2),left=c(0,g$height*offset,1))
   site <- delta[3]
-  if(g$shape=='ellipse')delta[1:2] <- .de_ellipse_site(side,offset)*c(g$width,g$height)
-  else if(g$shape=='polygon'||!is.null(stencil)){
+  if(g$shape=='ellipse'){
+   delta[1:2] <- .de_ellipse_site(side,offset)*c(g$width,g$height)
+   # The Office preset interleaves diagonal and cardinal sites.
+   if(!length(ports))site <- 2L*site
+  }else if(g$shape=='polygon'||!is.null(stencil)){
    vertices <- if(is.null(stencil))g$vertices else stencil
    delta[1:2] <- .de_polygon_site(vertices,side,offset)*c(g$width,g$height)
   }else if(g$shape=='input-output'){

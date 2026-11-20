@@ -463,7 +463,9 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
             offset=.5
         dx,dy,idx={'top':(g['width']*offset,0,0),'right':(g['width'],g['height']*offset,3),'bottom':(g['width']*offset,g['height'],2),'left':(0,g['height']*offset,1)}[side]
         if g['shape']=='ellipse':
-            u,v=_ellipse_site(side,offset);dx=u*g['width'];dy=v*g['height'];site=idx
+            u,v=_ellipse_site(side,offset);dx=u*g['width'];dy=v*g['height']
+            # The Office preset interleaves diagonal and cardinal sites.
+            site=idx if ports else 2*idx
         elif g['shape'] in ('sector','path'):
             site=idx
         elif g['shape']=='polygon' or stencil is not None:

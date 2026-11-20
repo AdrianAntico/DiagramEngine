@@ -180,5 +180,6 @@ class EditableStencilPorts(unittest.TestCase):
             self.assertEqual(guides[site.get("x")], f"*/ w {x} 100000")
             self.assertEqual(guides[site.get("y")], f"*/ h {y} 100000")
         self.assertEqual(shapes["DE node s:1"].find(".//{*}prstGeom").get("prst"), "ellipse")
-        self.assertEqual(connections["DE edge s:forward"].find(".//{*}endCxn").get("idx"), "1")
+        self.assertEqual(connections["DE edge s:forward"].find(".//{*}endCxn").get("idx"), "2")
+        self.assertEqual(connections["DE edge s:reverse"].find(".//{*}stCxn").get("idx"), "6")
         self.assertEqual(archived["document"], doc)
