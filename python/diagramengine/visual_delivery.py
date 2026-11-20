@@ -96,15 +96,20 @@ def _selection(folder, candidate):
             _fail("Candidate review no longer matches its comparison")
         candidate_artifacts = _artifacts(report)
         comparison_artifacts = _artifacts(comparison_entry)
-        for key in ("png", "svg", "pdf"):
+        for key in ("png", "svg", "pdf", "native"):
             artifact = candidate_artifacts.get(key)
             comparison_artifact = comparison_artifacts.get(key)
-            if key == "pdf" and artifact is None and comparison_artifact is None:
+            if key in ("pdf", "native") and artifact is None and comparison_artifact is None:
                 continue
             if not isinstance(artifact, dict) or (
                 {**artifact, "path": prefix + str(artifact.get("path"))} != comparison_artifact
             ):
                 _fail("Candidate artifacts no longer match their comparison")
+    native = _artifacts(report).get("native")
+    if native is not None:
+        if not isinstance(native, dict) or native.get("sha256") != report.get("nativeSha256"):
+            _fail("Candidate native artifact no longer matches its review")
+        _selected_artifact(folder, report, prefix, "native", "native.diagram.json")
     return report, raw, prefix
 
 

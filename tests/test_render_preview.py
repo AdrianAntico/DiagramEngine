@@ -473,6 +473,10 @@ def test_layout_exploration_saves_exact_detached_renders_and_abstains_on_unsuppo
         preview = de.InspectPreview(output, candidate=entry["name"])
         assert sha256(preview["png"]).hexdigest() == entry["artifacts"]["png"]["sha256"]
     assert original["nodes"][1]["NodeParams"]["x"] == 1600
+    original_artifact = output / report["candidates"][0]["artifacts"]["native"]["path"]
+    original_artifact.write_bytes(b"{}")
+    with pytest.raises(ValueError, match="Review artifact changed"):
+        de.InspectPreview(output, candidate="Current")
 
     curve = de.Diagram(original["nodes"][:2], [de.Edge(1, 1, "1",
         EdgeParams=de.EdgeParams(routing="curve"))], id="curve-review")
@@ -495,8 +499,10 @@ def test_layout_recommendation_requires_no_measured_tradeoff():
     from diagramengine.preview import _compare_layout_quality
 
     base = {"name": "Current", "occupiedFrameRatio": .6,
-            "renderedRoutes": {"total": 5, "assessed": 5, "crossingPairs": 2, "sharedPairs": 1,
-                               "crossingSearchComplete": True, "sharedSearchComplete": True},
+            "renderedRoutes": {"total": 5, "assessed": 5, "crossingPairs": 2, "crossingPointCount": 2,
+                               "sharedPairs": 1, "crowdedChannelPairCount": 1,
+                               "crossingSearchComplete": True, "sharedSearchComplete": True,
+                               "crowdedChannelSearchComplete": True},
             "routes": {"coverage": {"unassessed": 0}, "obstacleContacts": 0,
                        "estimatedCaptionConflicts": 0, "captionSearchComplete": True},
             "text": {"labels": 6, "clipped": 1, "small": 0, "covered": 0, "distantCaptions": 0,
@@ -509,10 +515,13 @@ def test_layout_recommendation_requires_no_measured_tradeoff():
     tradeoff = deepcopy(improved)
     tradeoff["name"] = "Less readable"
     tradeoff["text"]["smallestPx"] = 13.5
+    crowding = deepcopy(improved)
+    crowding["name"] = "Crowded fan"
+    crowding["renderedRoutes"]["crowdedChannelPairCount"] = 2
     missing = deepcopy(improved)
     missing["name"] = "Missing coverage"
     missing["renderedRoutes"]["assessed"] = 4
-    assert _compare_layout_quality([base, tradeoff, missing, improved]) == {
+    assert _compare_layout_quality([base, tradeoff, missing, crowding, improved]) == {
         "supportedImprovements": ["Less overlap"], "suggested": "Less overlap",
         "baselineCoverageComplete": True,
     }

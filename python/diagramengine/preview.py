@@ -387,11 +387,13 @@ def _layout_quality(entry):
     rendered, native, text = entry["renderedRoutes"], entry["routes"], entry["text"]
     if (rendered["assessed"] != rendered["total"] or
             not rendered["crossingSearchComplete"] or not rendered["sharedSearchComplete"] or
+            not rendered["crowdedChannelSearchComplete"] or
             native["coverage"]["unassessed"] or not native["captionSearchComplete"] or
             not text["occlusionSearchComplete"] or text["unassessedClips"] or text["unassessedCaptionGaps"]):
         return None
     return (
-        rendered["crossingPairs"], rendered["sharedPairs"], native["obstacleContacts"],
+        rendered["crossingPairs"], rendered["crossingPointCount"], rendered["sharedPairs"],
+        rendered["crowdedChannelPairCount"], native["obstacleContacts"],
         native["estimatedCaptionConflicts"], text["clipped"], text["small"], text["covered"],
         text["distantCaptions"], text["splitWords"], text["lowContrast"], text["contrastUnassessed"],
         -text["wordSplitAssessed"], -(text["smallestPx"] or 0), -entry["occupiedFrameRatio"],

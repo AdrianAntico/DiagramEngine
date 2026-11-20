@@ -69,13 +69,16 @@ export function measureRenderedRoutes(edges,drawing){
  }));
  const crossingPointCount=crossings.pairs.reduce((sum,pair)=>sum+pair.points.length,0);
  const processed=crossings.assessed+crossings.unassessed;
- const overlaps=routeOverlaps(document,routes.slice(0,processed));
+ const reviewed=routes.slice(0,processed);
+ const overlaps=routeOverlaps(document,reviewed),fanChannels=routeOverlaps(document,reviewed,{fans:true});
  return {
   total:edges.length,strokedPaths:painted,assessed:crossings.assessed,
   unsupported:crossings.unassessed,omitted:painted-processed,
   crossingPairs,sharedPairs:overlaps.pairs,crossingPointCount,
   crossingPairCount:crossings.pairs.length,sharedPairCount:overlaps.pairs.length,
   crossingPairsOmitted:crossings.pairs.length-crossingPairs.length,
+  crowdedChannelPairCount:fanChannels.pairs.length,
+  crowdedChannelSearchComplete:fanChannels.complete&&processed===painted,
   crossingSearchComplete:crossings.complete&&processed===painted,
   sharedSearchComplete:overlaps.complete&&processed===painted,
  };
