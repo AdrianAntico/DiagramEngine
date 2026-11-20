@@ -5,6 +5,7 @@ import {routeCrossings, routeOverlaps} from './route-review';
 import {arrangeBoundStar} from './hub-layout';
 import {captionReview} from './caption-review';
 import {applyOperations, compareRevisions, equal, makeOperations, reconcileRevisions} from './revisions';
+import {nativeFingerprint} from './native-fingerprint';
 
 const digest = value => createHash('sha256').update(stringifyData(value)).digest('hex').slice(0, 32);
 const frameFields = {width:[400,3840], height:[300,2160], minimum_label:[10,36], max_pages:[2,500]};
@@ -849,18 +850,6 @@ export function composePublication(document, frame, previous=null) {
   ...(retainedLayouts.length?{retainedLayouts}:{}),...(rebuiltLayouts.length?{rebuiltLayouts}:{}),
   ...(paintReview.length?{paintReview}:{})};
  return {format:'DiagramEngineDocument',version:1,title:source.title,pages:[...pages,source]};
-}
-
-// Record keys can arrive in a different order through another host. Arrays,
-// typed identities and exact binary64 values still participate in the receipt.
-function nativeFingerprint(document) {
- const canonical=value=>{
-  if(Array.isArray(value)) return value.map(canonical);
-  if(value!==null&&typeof value==='object')
-   return Object.fromEntries(Object.keys(value).sort().map(field=>[field,canonical(value[field])]));
-  return value;
- };
- return createHash('sha256').update(stringifyData(canonical(document))).digest('hex');
 }
 
 function previousSource(appendix,receipt) {
