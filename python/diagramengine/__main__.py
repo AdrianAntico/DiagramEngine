@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import get_args
 from . import (Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPreview,ComparePreviews,ExploreLayouts,
                InspectPreview,ExportReviewedDiagram,FitLabels,
-               ImportOpenAPI,ImportPDFNavigation,ImportPythonSource,ImportPythonProject,ImportRPackageSource,ImportSQLiteSchema,ImportCompose,ImportNpmLock,ImportGoModule,ReconstructRaster,ReviewRoutes,
+               ImportOpenAPI,ImportPDFNavigation,ImportPythonSource,ImportJavaScriptSource,ImportPythonProject,ImportRPackageSource,ImportSQLiteSchema,ImportCompose,ImportNpmLock,ImportGoModule,ReconstructRaster,ReviewRoutes,
                SeparateCaptions,SeparateChannels,DependencyView)
 from .agent import workspace_path
 from .r_package_source import RDependencyField
@@ -68,6 +68,12 @@ def main():
     python_source.add_argument('output');python_source.add_argument('--file',action='append',dest='files')
     python_source.add_argument('--id',default='python-source-imports')
     python_source.add_argument('--title',default='Python module imports')
+    javascript_source=commands.add_parser('import-javascript-source', help='Read local import and re-export declarations')
+    javascript_source.add_argument('input');javascript_source.add_argument('output')
+    javascript_source.add_argument('--file',action='append',dest='files',help='Relative source file (repeatable)')
+    javascript_source.add_argument('--resolution',choices=['explicit','typescript'],default='explicit')
+    javascript_source.add_argument('--id',default='javascript-source-imports')
+    javascript_source.add_argument('--title',default='JavaScript and TypeScript declarations')
     python_project=commands.add_parser('import-python-project',help='Read literal local pyproject.toml declarations')
     python_project.add_argument('input');python_project.add_argument('output')
     python_project.add_argument('--view',choices=get_args(PythonProjectView),default='all')
@@ -145,11 +151,15 @@ def main():
                     file.write(png)
             print(json.dumps(result,ensure_ascii=True,allow_nan=False));return
         source=workspace_path(args.workspace,args.input,
-                              allow_root=args.command in ('import-python-source','import-r-package-source'))
+                              allow_root=args.command in ('import-python-source','import-javascript-source','import-r-package-source'))
         if args.command=='import':
             value=Import(source,args.format,page=args.page);Export(value,workspace_path(args.workspace,args.output),'json');result={'imported':True,'output':args.output}
         elif args.command=='import-python-source':
             value=ImportPythonSource(source,args.files,id=args.id,title=args.title)
+            Export(value,workspace_path(args.workspace,args.output),'json')
+            result={'imported':True,'output':args.output,'source':value['metadata']['source']}
+        elif args.command=='import-javascript-source':
+            value=ImportJavaScriptSource(source,args.files,resolution=args.resolution,id=args.id,title=args.title)
             Export(value,workspace_path(args.workspace,args.output),'json')
             result={'imported':True,'output':args.output,'source':value['metadata']['source']}
         elif args.command=='import-python-project':

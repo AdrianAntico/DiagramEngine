@@ -482,6 +482,15 @@ def server(workspace):
         return native_call(de.ImportPythonSource,source,files,id=id,title=title)
 
     @m.tool(structured_output=True)
+    def diagram_import_javascript_source(source_root: str, files: list[str]|None=None,
+                                         resolution: Literal["explicit","typescript"]="explicit",
+                                         id: str|StrictInt="javascript-source-imports",
+                                         title: str="JavaScript and TypeScript declarations")->dict[str,Any]:
+        """Read static local import and re-export declarations, keeping unlinked evidence and exact byte ranges."""
+        source=native_call(workspace_path,root,source_root,allow_root=True)
+        return native_call(de.ImportJavaScriptSource,source,files,resolution=resolution,id=id,title=title)
+
+    @m.tool(structured_output=True)
     def diagram_import_python_project(path: str, view: PythonProjectView='all',
                                       id: str|StrictInt|None=None,
                                       title: str|None=None)->dict[str,Any]:

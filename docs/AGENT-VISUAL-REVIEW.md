@@ -109,6 +109,8 @@ The corresponding CLI commands are `inspect-preview REVIEW --candidate NAME --re
 
 Use `ImportPythonSource()` or `diagram_import_python_source` to create a native graph from statically declared Python imports. The CLI command is `import-python-source SOURCE_ROOT OUTPUT`. Preserve unlinked declarations alongside the graph and review their evidence before describing runtime behavior. [Static source scope](DEPENDENCIES.md#from-a-python-source-tree-to-an-editable-dependency-diagram)
 
+Use `ImportJavaScriptSource()` or `diagram_import_javascript_source` to map a selected JavaScript or TypeScript source scope. Follow evidence-bearing relative imports and re-exports, then open an entry-point view with `DependencyView`. Keep external, dynamic, unsupported, and ambiguous declarations available for review. [JavaScript and TypeScript source scope](JAVASCRIPT-SOURCE.md)
+
 Use `ImportPythonProject()` or `diagram_import_python_project` to visualize declared Python installation requirements, local developer groups and entry points. Review one scope or compose the focused native views into an editable publication. [Python project manifest views](PYTHON-PROJECT-SOURCE.md)
 
 Use `ImportOpenAPI()` or `diagram_import_openapi` to visualize the stated request and response contracts of exact operation IDs from a local OpenAPI JSON document. [OpenAPI intake and examples](DEPENDENCIES.md#from-an-openapi-contract-to-an-editable-diagram)
