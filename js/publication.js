@@ -712,11 +712,12 @@ function previousSource(appendix,receipt) {
 
 const reportFields=['status','sourceChanges','reviewedChanges','changedPages','removedPages','conflict'];
 const reportOf=value=>Object.fromEntries(reportFields.map(field=>[field,value[field]]));
-const resultFingerprint=(report,publication)=>nativeFingerprint({...report,publication});
+const resultFingerprint=(previousSha256,report,publication)=>nativeFingerprint({previousSha256,...report,publication});
 
 function bindReview(previous,proposal) {
- const reviewReceipt={version:1,previousSha256:nativeFingerprint(previous),
-  resultSha256:resultFingerprint(reportOf(proposal),proposal.publication)};
+ const previousSha256=nativeFingerprint(previous);
+ const reviewReceipt={version:1,previousSha256,
+  resultSha256:resultFingerprint(previousSha256,reportOf(proposal),proposal.publication)};
  return {...proposal,reviewReceipt};
 }
 
@@ -734,7 +735,7 @@ export function verifyPublicationReview(previous,proposal) {
  if(nativeFingerprint(previous)!==receipt.previousSha256)
   fail('Publication review receipt does not match the previous book');
  const report=reportOf(proposal);
- if(resultFingerprint(report,proposal.publication)!==receipt.resultSha256)
+ if(resultFingerprint(receipt.previousSha256,report,proposal.publication)!==receipt.resultSha256)
   fail('Publication review receipt does not match the proposed result');
  return report;
 }

@@ -483,6 +483,13 @@ def test_review_export_binds_exact_previous_book_and_conflict(tmp_path):
         de.ExportPublicationReview(stale, conflict, output)
     assert not output.exists()
 
+    other = de.RefreshPublication(stale, incoming, reviewed=reviewed)
+    spliced = deepcopy(conflict)
+    spliced["reviewReceipt"]["previousSha256"] = other["reviewReceipt"]["previousSha256"]
+    with pytest.raises(ValueError, match="does not match the proposed result"):
+        de.ExportPublicationReview(stale, spliced, output)
+    assert not output.exists()
+
     altered = deepcopy(conflict)
     altered["conflict"]["incoming"] = "Different proposed value"
     with pytest.raises(ValueError, match="does not match the proposed result"):
