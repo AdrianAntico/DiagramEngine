@@ -52,6 +52,14 @@ When the first local OCR reading misses an enclosed printed label, the reader ca
 
 When the readable oval labels are all decimal numbers, the local Windows OCR can also retry a centered, single connected mark in an unread oval. Two different context words help the OCR read each crop. A reading qualifies only when both agree on the same digit from 2 through 9 and its bounds stay inside the source crop. The proposal preserves the original ink bounds and flags the reading for review as `ocr_preparation: "isolated_digit_context"`. The helper words are used only for OCR and never become diagram text or evidence.
 
+On uniform light digital images, a connected chromatic fill can qualify as an editable convex polygon. The reader
+checks the observed inner rim and filled interior separately, so central lettering can interrupt the fill. Each region
+records the normalized vertices, measured fill and coverage under the `flat-convex-polygon` outline fit. A draft made
+entirely from these outlines can use uniform native scaling to meet the minimum editable shape size. The observation
+coordinates still refer to the original source pixels, and the report records the `native_units_per_pixel` factor.
+OCR can read an enlarged copy with its word boxes mapped back to the original image. Labels remain reviewable, and the
+offline connector detector leaves attachments to these fitted polygons unresolved.
+
 When the offline preview detects zero connections, Studio prompts you to inspect the reference before applying. Choose **Actual size** to inspect source pixels in a scrollable image pane. Transparent references use a white backdrop in both Studio appearances. Choose **Edit preview**, then use **Add connection** to set the source and target for each relationship you confirm. This is an ordinary native edit with Undo. Apply brings the edited draft into the project and keeps the original reference.
 
 For an unrectified offline preview, open **Confirm a connection on the reference** to pick two measured regions visually or by keyboard. Studio highlights the chosen source and target on the source image, then opens the native connection editor with those typed endpoints. Create the connection only if you can confirm its direction from the image. Cancel leaves the draft intact. An added connection is a human edit with native Undo and does not become an automatically observed arrow.

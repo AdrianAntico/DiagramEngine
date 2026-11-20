@@ -24,12 +24,26 @@ class _SketchOutline(NamedTuple):
     overlap: tuple
 
 
+class _FlatPolygon(NamedTuple):
+    points: tuple
+    fill: tuple
+    coverage: float
+    rim_coverage: float
+
+
 class _Contour(NamedTuple):
     shape: str
     radius: int | None = None
     half_cap: float | None = None
     sketch: _SketchOutline | None = None
     local_notch: bool = False
+    polygon: _FlatPolygon | None = None
+
+    @property
+    def points(self):
+        if self.polygon is not None:
+            return self.polygon.points
+        return self.sketch.points if self.sketch is not None else None
 
 
 _RECTANGLE = _Contour("rectangle")
@@ -563,6 +577,106 @@ def _solid_contours(rgb, luminance, existing, np):
     return result
 
 
+def _painted_hull(component):
+    points = sorted({(x, y) for y, begin, end in component for x in (begin, end - 1)})
+
+    def half(sequence):
+        chain = []
+        for x, y in sequence:
+            while len(chain) >= 2:
+                (ax, ay), (bx, by) = chain[-2:]
+                if (bx - ax) * (y - ay) > (by - ay) * (x - ax):
+                    break
+                chain.pop()
+            chain.append((x, y))
+        return chain[:-1]
+
+    hull = half(points) + half(reversed(points))
+    # Pixel stair steps add near-collinear vertices. Remove only subpixel
+    # deviations before comparing the fitted interior with the source paint.
+    def deviation(index):
+        (x, y), (ax, ay), (bx, by) = hull[index], hull[index - 1], hull[(index + 1) % len(hull)]
+        dx, dy = bx - ax, by - ay
+        return abs(dx * (y - ay) - dy * (x - ax)) / math.hypot(dx, dy)
+
+    while len(hull) > 3:
+        index = min(range(len(hull)), key=deviation)
+        if deviation(index) > 1.1:
+            break
+        hull.pop(index)
+    return tuple(hull)
+
+
+def _flat_polygons(rgb, existing, np):
+    # Coarse color bins nominate connected islands in a uniform light field.
+    # The measured polygon and its fill still come from the full-resolution
+    # paint. A native edge is never inferred at one of these outlines.
+    corners = rgb[[0, 0, -1, -1], [0, -1, 0, -1]].astype(np.int16)
+    if corners.min() < 220 or np.ptp(corners, axis=0).max() > 16:
+        return {}
+    sample = rgb[::2, ::2].astype(np.int16)
+    background = np.median(corners, axis=0)
+    distinct = (np.ptp(sample, axis=2) >= 18) & (np.max(abs(sample - background), axis=2) >= 24)
+    colors = sample[distinct] // 16
+    if not len(colors):
+        return {}
+    counts = np.bincount(colors[:, 0] * 256 + colors[:, 1] * 16 + colors[:, 2])
+    palette = sorted(np.flatnonzero(counts >= 18), key=lambda code: (-counts[code], code))[:56]
+    result = {}
+    budget = rgb.shape[0] * rgb.shape[1]
+    minimum_width, minimum_height = (36, 30) if existing else (12, 8)
+    for code in palette:
+        levels = (code // 256, code // 16 % 16, code % 16)
+        field = np.ones(rgb.shape[:2], dtype=bool)
+        for channel, level in zip(rgb.transpose(2, 0, 1), levels):
+            field &= (channel >= int(level) * 16) & (channel <= int(level) * 16 + 15)
+        for component in _components(_runs(row, np) for row in field):
+            left, top = min(begin for _, begin, _ in component), component[0][0]
+            right, bottom = max(end for _, _, end in component) - 1, component[-1][0]
+            width, height = right - left, bottom - top
+            if not (minimum_width <= width <= 1000 and minimum_height <= height <= 1000):
+                continue
+            if max(width / height, height / width) > 7 or min(left, top) < 2:
+                continue
+            if right >= rgb.shape[1] - 2 or bottom >= rgb.shape[0] - 2:
+                continue
+            box = (left, top, right, bottom)
+            if any(_overlap(box, other) for other in existing):
+                continue
+            if any(box[:2] == other[:2] or max(abs(a - b) for a, b in zip(box, other)) <= 4 for other in result):
+                continue
+            budget -= (width + 1) * (height + 1)
+            if budget < 0 or len(existing) + len(result) >= 250:
+                return result
+            area = sum(end - begin for _, begin, end in component)
+            if area < .3 * (width + 1) * (height + 1):
+                continue
+            points = _painted_hull(component)
+            if not 3 <= len(points) <= 10:
+                continue
+            ys, xs = np.ogrid[top:bottom + 1, left:right + 1]
+            clearance = _polygon_clearance(xs, ys, points, np)
+            region = np.zeros(clearance.shape, dtype=bool)
+            for y, begin, end in component:
+                region[y - top, begin - left:end - left] = True
+            # Internal lettering can interrupt the paint. Independently
+            # check the narrow inner rim to rule out hulls spanning bites,
+            # branches, an open border, or missing corners.
+            interior = clearance >= 1
+            rim = interior & (clearance <= 3)
+            if not rim.any():
+                continue
+            coverage = float((region & interior).sum() / interior.sum())
+            rim_coverage = float((region & rim).sum() / rim.sum())
+            if coverage < .78 or rim_coverage < .96:
+                continue
+            if (region & (clearance >= -1)).sum() < .97 * area:
+                continue
+            fill = tuple(np.median(rgb[top:bottom + 1, left:right + 1][region], axis=0).astype(int))
+            result[box] = _Contour("polygon", polygon=_FlatPolygon(points, fill, coverage, rim_coverage))
+    return result
+
+
 def _local_backing_contours(rgb, luminance, existing, np):
     """Recover light filled ellipses on a measured flat, neutral backing."""
     height, width = luminance.shape
@@ -783,7 +897,7 @@ def _read_isolated_digits(image, candidates, ink, np):
 
 
 def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *,
-                    outlines=None, solid=None, inverted=False, image=None):
+                    outlines=None, solid=None, inverted=False, image=None, native_scale=1):
     outlines = outlines or {}
     solid = solid or set()
     ids = [f"node-{left}-{top}" for left, top, _, _ in boxes]
@@ -824,7 +938,7 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *,
                     (shape == "diamond" and dx + dy > 0.93) or
                     (half_cap is not None and
                      _capsule_distance((x - a) / (c - a), (y - b) / (d - b), half_cap, np) > .93) or
-                    (model.sketch is not None and _polygon_clearance(x, y, model.sketch.points, np) < 1)):
+                    (model.points is not None and _polygon_clearance(x, y, model.points, np) < 1)):
                 continue
             eligible.append(i)
         chosen = min(eligible, key=lambda i: (boxes[i][2] - boxes[i][0]) * (boxes[i][3] - boxes[i][1])) if eligible else None
@@ -849,7 +963,9 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *,
     for i, (left, top, right, bottom) in enumerate(boxes):
         model = outlines.get(i, _RECTANGLE)
         shape, radius, half_cap = model.shape, model.radius, model.half_cap
-        if model.sketch is not None:
+        if model.polygon is not None:
+            light = border = np.asarray(model.polygon.fill).reshape(1, 3)
+        elif model.sketch is not None:
             region = rgb[top:bottom + 1, left:right + 1]
             mask = ink[top:bottom + 1, left:right + 1]
             y, x = np.ogrid[top:bottom + 1, left:right + 1]
@@ -892,30 +1008,38 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *,
         if half_cap is not None:
             node["vertices"] = _capsule_vertices(half_cap)
             node["uncertainty"] += " The measured capsule uses a sampled editable outline."
-        if model.sketch is not None:
+        if model.points is not None:
             node["vertices"] = [[round((x - left) / (right - left), 8),
-                                 round((y - top) / (bottom - top), 8)] for x, y in model.sketch.points]
+                                 round((y - top) / (bottom - top), 8)] for x, y in model.points]
+        if model.sketch is not None:
             node["uncertainty"] += " Four sides approximate this closed drawn outline. Review ports and arrows separately."
+        if model.polygon is not None:
+            node["uncertainty"] += " The filled polygon follows its measured color boundary. Review ports and arrows separately."
         if model.local_notch:
             node["uncertainty"] += " The ellipse is fitted around a short inward notch in the enclosed field."
         if i in solid:
             node["border_width"] = 0
         if box_text:
-            size = min(36, np.median([word["h"] for word in box_text]) / 0.77)
+            size = min(36, native_scale * np.median([word["h"] for word in box_text]) / 0.77)
             if i in outlines and shape != "ellipse" and i not in containers:
                 # Keep the measured outline. Reserve the native label's padding
                 # and the smaller label area inside a decision diamond.
                 lines = label.split("\n")
-                width = node["width"] * (0.7 if shape in ("diamond", "polygon") else 1) - 24
+                width = native_scale * node["width"] * (0.7 if shape in ("diamond", "polygon") else 1) - 24
                 size = min(size, width / (0.62 * max(1, max(map(len, lines)))),
-                           (node["height"] - 24) / (1.4 * len(lines)))
+                           (native_scale * node["height"] - 24) / (1.4 * len(lines)))
             node["font_size"] = float(round(max(10, size), 1))
             text_ink = []
             for word in box_text:
                 x, y = max(left + 3, int(word["x"])), max(top + 3, int(word["y"]))
                 stop_x = min(right - 2, int(word["x"] + word["w"]) + 1)
                 stop_y = min(bottom - 2, int(word["y"] + word["h"]) + 1)
-                ink_pixels = rgb[y:stop_y, x:stop_x][ink[y:stop_y, x:stop_x]]
+                pixels = rgb[y:stop_y, x:stop_x]
+                mask = ink[y:stop_y, x:stop_x]
+                if model.polygon is not None:
+                    different = np.max(abs(pixels.astype(np.int16) - model.polygon.fill), axis=2) >= 24
+                    mask = mask & different
+                ink_pixels = pixels[mask]
                 if len(ink_pixels):
                     text_ink.append(ink_pixels)
             if text_ink:
@@ -1236,7 +1360,9 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                  *, outlines=None, inverted=False):
     radial = {i: model.shape for i, model in (outlines or {}).items() if model.shape in ("ellipse", "diamond")}
     cardinal = set(radial) | {i for i, model in (outlines or {}).items() if model.half_cap is not None}
-    sketches = {i for i, model in (outlines or {}).items() if model.sketch is not None}
+    sketches = {i for i, model in (outlines or {}).items() if model.points is not None}
+    if len(containers | sketches) == len(boxes):
+        return []
     connections = []
     branches = []
     recorded = set()
@@ -1641,7 +1767,8 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
     ink = luminance < 155 if contrast is None else contrast >= 26
     record_rules = {}
     boxes = _rectangles(ink, np, record_rules)
-    repaired, local = {}, {}
+    repaired, local, polygons = {}, {}, {}
+    native_scale = 1
     if contrast is None:
         boxes = _faint_enclosures(boxes, luminance, np)
         detected = _enclosed_outlines(ink, boxes, np)
@@ -1651,6 +1778,14 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
             local = _local_backing_contours(rgb, luminance, (*boxes, *detected), np)
             solid.update(local)
             detected.update(local)
+            if rectification is None:
+                polygons = _flat_polygons(rgb, (*boxes, *detected), np)
+                if polygons and not (boxes or detected):
+                    native_scale = math.ceil(max(max(36 / (right - left), 30 / (bottom - top))
+                                                 for left, top, right, bottom in polygons))
+                    native_scale = max(native_scale, 1)
+                solid.update(polygons)
+                detected.update(polygons)
     else:
         detected = _enclosed_outlines(ink, boxes, np)
         repaired = _paper_outlines(ink, contrast, boxes, detected, np, Image)
@@ -1660,11 +1795,20 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
     outlines = {i: detected[box] for i, box in enumerate(boxes) if box in detected}
     if not boxes:
         raise ValueError("No supported closed outlines were found. Choose another provider for this image")
-    words = _read_words(flattened)
+    if native_scale > 1 and flattened.width * flattened.height * native_scale ** 2 <= 4_000_000:
+        # The original low-resolution lettering stays the authority. OCR
+        # reads an enlarged copy and returns its boxes in source coordinates.
+        enlarged = flattened.resize((flattened.width * native_scale, flattened.height * native_scale),
+                                    Image.Resampling.LANCZOS)
+        words = [{**word, **{key: word[key] / native_scale for key in ("x", "y", "w", "h")},
+                  "ocr_preparation": "uniform_raster_enlargement"} for word in _read_words(enlarged)]
+    else:
+        words = _read_words(flattened)
     nodes, containers, unassigned = _boxes_to_nodes(boxes, rgb, ink, words, np,
                                                    observations["text"] if observations is not None else None,
                                                    outlines=outlines, solid={i for i, box in enumerate(boxes) if box in solid},
-                                                   inverted=inverted, image=flattened if contrast is None else None)
+                                                   inverted=inverted, image=flattened if contrast is None else None,
+                                                   native_scale=native_scale)
     for node, box in zip(nodes, boxes):
         if box in repaired:
             node["uncertainty"] += " Small gaps in the photographed outline required reviewable closure."
@@ -1673,6 +1817,10 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
         if box in local:
             node["uncertainty"] += " The shape uses a measured local fill boundary."
     if observations is not None:
+        if native_scale > 1:
+            observations["analysis"] = {
+                "coordinate_space": "source_pixels", "native_units_per_pixel": native_scale,
+            }
         observations["regions"] = [{
             "id": node["id"], "bounds": [node[k] for k in ("x", "y", "width", "height")],
             "containing_region": node.get("parent"), "stroke_color": node["border_color"],
@@ -1684,15 +1832,26 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
                if i in outlines and outlines[i].local_notch and boxes[i] not in repaired else {}),
             **({"outline_preparation": "local_flat_backing"} if boxes[i] in local else {}),
             **({"horizontal_rules": [list(rule) for rule in record_rules[boxes[i]]]} if boxes[i] in record_rules else {}),
+            **({"outline_fit": {"method": "flat-convex-polygon",
+                                "fill_coverage": round(polygons[boxes[i]].polygon.coverage, 4),
+                                "rim_coverage": round(polygons[boxes[i]].polygon.rim_coverage, 4)}}
+               if boxes[i] in polygons else {}),
             **({"outline_fit": {"method": "closed-quadrilateral",
                                 "envelope_overlap": [round(value, 4) for value in outlines[i].sketch.overlap]}}
                if i in outlines and outlines[i].sketch is not None else {}),
         } for i, node in enumerate(nodes)]
+    connections = _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np,
+                               observations["strokes"] if observations is not None else None,
+                               outlines=outlines, inverted=inverted)
+    # Only a polygon-only fallback can need scaling, and those shapes do
+    # not qualify for any existing endpoint recognizer.
+    if native_scale > 1:
+        for node in nodes:
+            for key in ("x", "y", "width", "height"):
+                node[key] *= native_scale
     return {
         "title": "Reconstructed diagram", "background": "#ffffff" if contrast is not None else _hex(corners, np),
-        "nodes": nodes, "connections": _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np,
-                                                    observations["strokes"] if observations is not None else None,
-                                                    outlines=outlines, inverted=inverted),
+        "nodes": nodes, "connections": connections,
     }
 
 
