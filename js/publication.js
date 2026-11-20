@@ -492,11 +492,11 @@ function arrangeReviewedPage(draft,frame,relationships,reviewed) {
 function arrangeEditorialPage(draft,frame,relationships,editorial,reviewed=null,lanes=null) {
  const arrange=(content,space)=>{
   const candidate=lanes&&!reviewed?arrangeDependencyLanes(content,space,{variant:lanes}):null;
-  return candidate?{page:candidate,metrics:measure(candidate,space,relationships)}:
+  return candidate?{page:candidate,metrics:measure(candidate,space,relationships),laneVariant:lanes}:
    arrangeReviewedPage(content,space,relationships,reviewed);
  };
  if(!editorial.length) return arrange(draft,frame);
- const {page,workspacePlacement}=arrange({...draft,nodes:draft.nodes.slice(0,-editorial.length)},
+ const {page,workspacePlacement,laneVariant}=arrange({...draft,nodes:draft.nodes.slice(0,-editorial.length)},
   graphFrame(frame,editorial.length===2));
  const extents={};
  measure(page,frame,relationships,extents);
@@ -514,7 +514,7 @@ function arrangeEditorialPage(draft,frame,relationships,editorial,reviewed=null,
   if(paired&&topOf(paired)>=topOf(panels)+28) panels=paired;
  }
  page.nodes.push(...panels);
- return {page,metrics:measure(page,frame,relationships),workspacePlacement};
+ return {page,metrics:measure(page,frame,relationships),workspacePlacement,laneVariant};
 }
 
 function relationshipBatches(edges,nodes,frame) {
@@ -850,8 +850,12 @@ function layoutInputs(page) {
    source_connections:edge.metadata.source_connections??null}}))};
 }
 
-function carryReviewedLayout(old, previousDraft, draft, frame) {
- if(!previousDraft||old.metadata.publicationLayout!==digest({frame,draft:previousDraft})||
+const draftFingerprint=(frame,draft,lanes)=>digest(lanes?{frame,draft,lanes}:{frame,draft});
+const savedLanes=page=>['lanes','columns'].includes(page?.metadata?.dependencyLaneVariant)?page.metadata.dependencyLaneVariant:null;
+
+function carryReviewedLayout(old, previousPlan, draft, frame) {
+ const previousDraft=previousPlan?.draft;
+ if(!previousDraft||old.metadata.publicationLayout!==draftFingerprint(frame,previousDraft,previousPlan.lanes)||
     !equal(pageContent(old),pageContent(previousDraft))||
     !equal(layoutInputs(previousDraft),layoutInputs(draft))) return null;
  const nodes=old.nodes.map((node,i)=>({...node,label:draft.nodes[i].label,metadata:draft.nodes[i].metadata}));
@@ -894,8 +898,9 @@ function paintSubject(record,kind) {
 
 // Replay explicit paint edits against the same drawn subjects after the new
 // layout is established. Generator-owned dimensions, text and paths stay fresh.
-function carryReviewedPaint(old, previousDraft, draft, result, frame) {
- if(!previousDraft||old.metadata.publicationLayout!==digest({frame,draft:previousDraft})||
+function carryReviewedPaint(old, previousPlan, draft, result, frame) {
+ const previousDraft=previousPlan?.draft;
+ if(!previousDraft||old.metadata.publicationLayout!==draftFingerprint(frame,previousDraft,previousPlan.lanes)||
     !equal(pageContent(old),pageContent(previousDraft))) return null;
  const retained=[],sourceOverlaps=[];
  for(const [kind,{params,groups}] of Object.entries(reviewedPaint)) {
@@ -952,7 +957,7 @@ export function composePublication(document, frame, previous=null, hierarchy=nul
   if(oldInputs===null) {
    try {
     const historical=oldHierarchy?verifySourceHierarchy(oldSource,oldHierarchy,true):null;
-    oldInputs=new Map(planPublication(oldSource,frame,historical,oldArchitecture).drafts.map(({draft})=>[key(draft.id),draft]));
+    oldInputs=new Map(planPublication(oldSource,frame,historical,oldArchitecture).drafts.map(plan=>[key(plan.draft.id),plan]));
    } catch(error) {
     if(!/^DIAGRAMENGINE: (Publication exceeds max_pages|Show every declared Studio layer|Source hierarchy does not match)/.test(error.message)) throw error;
     oldInputs=new Map();
@@ -962,10 +967,10 @@ export function composePublication(document, frame, previous=null, hierarchy=nul
  };
  const reused=[],retainedLayouts=[],rebuiltLayouts=[],paintReview=[],workspaceReview=[];
  const pages=drafts.map(({draft,metadata,editorial,component,lanes})=>{
-  const fingerprint=digest(lanes?{frame,draft,lanes}:{frame,draft}),old=prior.get(key(draft.id));
+  const fingerprint=draftFingerprint(frame,draft,lanes),old=prior.get(key(draft.id));
   const relationships=metadata.publication.kind==='relationships';
   const unchanged=old?.metadata.publicationLayout===fingerprint && equal(pageContent(old),pageContent(draft));
-  let result,metrics;
+  let result,metrics,laneVariant=null;
   const reviewed=workspaces.get(component);
   if(reviewed) {
    const arranged=arrangeEditorialPage(draft,frame,relationships,editorial,reviewed);
@@ -973,6 +978,7 @@ export function composePublication(document, frame, previous=null, hierarchy=nul
    workspaceReview.push({component,page:draft.id,placement:arranged.workspacePlacement});
   } else if (unchanged) {
    result=old;
+   laneVariant=savedLanes(old);
    const priorMetrics=old.metadata.publicationMetrics;
    metrics=Number.isFinite(priorMetrics?.sharedInk)&&(!relationships||Number.isFinite(priorMetrics.crossingsWithFans))&&
     old.metadata.publicationAppearance===publicationAppearance(old)?priorMetrics:null;
@@ -980,18 +986,20 @@ export function composePublication(document, frame, previous=null, hierarchy=nul
    if(equalNative(old.metadata.publication,metadata.publication)) reused.push(draft.id);
   } else {
    const oldDraft=old&&previousDraft(draft);
-   result=old&&carryReviewedLayout(old,oldDraft,draft,frame);
+   result=old&&oldDraft?.lanes===lanes&&carryReviewedLayout(old,oldDraft,draft,frame);
    if(result) {
     retainedLayouts.push(draft.id);
+    laneVariant=savedLanes(old);
     metrics=measure(result,frame,relationships);
    } else {
     if(old) rebuiltLayouts.push(draft.id);
-    ({page:result,metrics}=arrangeEditorialPage(draft,frame,relationships,editorial,null,lanes));
+    ({page:result,metrics,laneVariant}=arrangeEditorialPage(draft,frame,relationships,editorial,null,lanes??savedLanes(old)));
     const paint=old&&carryReviewedPaint(old,oldDraft,draft,result,frame);
     if(paint) paintReview.push(paint);
    }
   }
-  return validate({...result,metadata:{...result.metadata,...metadata,publicationLayout:fingerprint,
+  const {dependencyLaneVariant,...retained}=result.metadata;
+  return validate({...result,metadata:{...retained,...metadata,...(laneVariant?{dependencyLaneVariant:laneVariant}:{}),publicationLayout:fingerprint,
    publicationAppearance:publicationAppearance(result),publicationMetrics:metrics}});
  });
  if(workspaceReview.length!==workspaces.size) fail('Reviewed source leaf has no matching publication page');
@@ -1037,7 +1045,7 @@ export function recomposeDependencyPages(publication,ids,variant) {
   if(publicationAppearance(result)===publicationAppearance(page))return page;
   changed.push(page.id);
   return validate({...result,metadata:{...page.metadata,
-   publicationAppearance:publicationAppearance(result),publicationMetrics:metrics}});
+   publicationAppearance:publicationAppearance(result),publicationMetrics:metrics,dependencyLaneVariant:variant}});
  });
  return {publication:{...publication,pages},changed};
 }
@@ -1150,10 +1158,25 @@ export function refreshPublication(previous,incoming,reviewed,frame,decisions) {
    changedPages:[],removedPages:[],conflict:proposed.conflict});
  const selectedFrame=frame??index.frame;
  const plan=index.sourceHierarchy?decomposeSource(proposed.document,index.sourceHierarchy.options):null;
- const publication=index.sourceArchitecture
-  ?composeSourceArchitecture(proposed.document,plan,selectedFrame,previous,index.sourceArchitecture)
-  :plan?composeSourcePublication(proposed.document,plan,selectedFrame,previous)
-   :composePublication(proposed.document,selectedFrame,previous);
+ const ordinary=()=>plan?composeSourcePublication(proposed.document,plan,selectedFrame,previous):
+  composePublication(proposed.document,selectedFrame,previous);
+ let publication;
+ if(index.sourceArchitecture){
+  try{
+   publication=composeSourceArchitecture(proposed.document,plan,selectedFrame,previous,index.sourceArchitecture);
+  }catch(error){
+   if(!error.message.startsWith('DIAGRAMENGINE: Dependency atlas requires '))throw error;
+   // The incoming graph can cease to be a star. Return a new reviewable
+   // book with the source intact, retaining compatible views through the
+   // existing publisher and leaving the accepted input book untouched.
+   publication=ordinary();
+   const page=publication.pages[0],publicationIndex=page.metadata.publicationIndex;
+   const architectureReview={status:'needs-review',previous:clone(index.sourceArchitecture),
+    reason:error.message.replace(/^DIAGRAMENGINE: /,'')};
+   publication.pages[0]=validate({...page,metadata:{...page.metadata,
+    publicationIndex:{...publicationIndex,architectureReview}}});
+  }
+ }else publication=ordinary();
  const overview=publication.pages[0],publicationIndex=overview.metadata.publicationIndex;
  if(proposed.changes.length) {
   const restore=makeOperations(proposed.document,incoming);

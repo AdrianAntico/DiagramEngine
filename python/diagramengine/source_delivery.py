@@ -690,7 +690,9 @@ def SelectSourcePublication(
                     captures.append((proposal, candidate))
                 if candidate["decision"]["accepted"]:
                     book, selected = proposal, candidate
-            if settings.refinement_passes:
+            needs_structure = (previous is None and settings.redesign_trials and
+                               _design_diagnosis(book, selected)["class"] == "structural")
+            if settings.refinement_passes and not needs_structure:
                 seed_book, seed = _repair_seed(evaluated, book, selected, whole)
                 repaired_book, refined = _refine(
                     renderer, seed_book, seed, source, protected, settings.refinement_passes, node, refinements,
@@ -703,6 +705,7 @@ def SelectSourcePublication(
                         captures.append((repaired_book, refined))
                     if refined["decision"]["accepted"]:
                         book, selected = repaired_book, refined
+            before_redesign = selected
             if previous is None:
                 book, selected, escalation = _redesign(
                     renderer, source, book, selected, whole, settings, node, candidates,
@@ -710,11 +713,32 @@ def SelectSourcePublication(
                 )
             else:
                 diagnosis = _design_diagnosis(book, selected)
+                transition = book["pages"][0]["metadata"]["publicationIndex"].get("architectureReview")
                 escalation = {"initial": diagnosis, "remaining": diagnosis, "trials": [],
-                              "reason": "Refresh preserves the accepted native architecture"}
+                              "reason": transition["reason"] if transition else
+                              "Refresh preserves the accepted native architecture"}
+            if selected is not before_redesign and settings.refinement_passes > len(refinements):
+                attempts_before = len(refinements)
+                improved, refined = _refine(renderer, book, selected, source, protected,
+                                           settings.refinement_passes - attempts_before, node, refinements)
+                for attempt in refinements[attempts_before:]:
+                    attempt["phase"] = "after-redesign"
+                if refined is not selected:
+                    refined["decision"] = {**_admission(refined, selected, whole, local=True),
+                                           "repairOf": selected["id"]}
+                    candidates.append(refined)
+                    if artifacts is not None:
+                        captures.append((improved, refined))
+                    if refined["decision"]["accepted"]:
+                        book, selected = improved, refined
+                        escalation["remaining"] = _design_diagnosis(book, selected)
             for proposal, record in captures:
                 _sample(renderer, proposal, record, artifacts)
             findings = _delivery_findings(selected["summary"])
+            transition = book["pages"][0]["metadata"]["publicationIndex"].get("architectureReview")
+            if transition:
+                findings.append({"metric": "architectureChanged", "count": 1,
+                                 "message": "The source changed topology. Review the replacement publication layout."})
             review = {
                 "format": "DiagramEngineSourceDeliveryReview", "version": 1, "selected": selected["id"],
                 "selectionComplete": selected["summary"]["complete"], "browser": browser.version,

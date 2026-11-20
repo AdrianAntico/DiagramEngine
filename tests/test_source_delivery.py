@@ -128,7 +128,9 @@ def test_native_dependency_atlas_keeps_exact_attachments_and_refreshes():
          *[de.Node(str(i), f"Dependency {i}", metadata={"module": f"pkg.example/component-{i}"},
                    ports=[de.Port("in", side="left", direction="input")]) for i in range(12)]],
         [de.Edge(i, 1, str(i), label=f"2.{i}.0", EdgeParams=de.EdgeParams(source_port="out", target_port="in"),
-                 metadata={"declarations": [{"indirect": bool(i % 2)}], "zero": -0.0}) for i in range(12)],
+                 metadata={"relationship": "require",
+                           "declarations": [{"directive": "require", "indirect": bool(i % 2)}],
+                           "zero": -0.0}) for i in range(12)],
         id="dependency-atlas-acceptance",
     )
     verdict = de._kernel({"operation": "sourceRedesignPlans", "document": original}, "node", 30)
@@ -145,6 +147,28 @@ def test_native_dependency_atlas_keeps_exact_attachments_and_refreshes():
     index = refresh["publication"]["pages"][0]["metadata"]["publicationIndex"]
     assert index["sourceArchitecture"] == architecture
     assert len(index["reusedPages"]) == len(book["pages"]) - 1
+    painted = deepcopy(book)
+    page_number = next(i for i, page in enumerate(painted["pages"][:-1])
+                       if {"2", "4"}.issubset({node["id"] for node in page["nodes"]}))
+    page = painted["pages"][page_number]
+    node = next(item for item in page["nodes"] if item["id"] == "4")
+    style = de.NodeStyleParams(**{**node["NodeStyleParams"], "fill": "#8193aa"})
+    painted["pages"][page_number] = de.Update(page, "4", NodeStyleParams=style)
+    before_node = next(item for item in original["nodes"] if item["id"] == "2")
+    updated = de.Update(original, "2", metadata={**before_node["metadata"], "extra": "reviewed provenance"})
+    refresh = de.RefreshPublication(painted, updated)
+    book_with_update = refresh["publication"]
+    updated_page = next(item for item in book_with_update["pages"] if item["id"] == page["id"])
+    assert next(item for item in updated_page["nodes"] if item["id"] == "4")["NodeStyleParams"]["fill"] == "#8193aa"
+    assert updated_page["metadata"]["dependencyLaneVariant"] == "lanes"
+    assert _validate_book(book_with_update, updated)["editableRelationships"] == 12
+    changed = de.Update(original, edges=[de.Edge(99, "0", "1", label="Peer dependency")])
+    refresh = de.RefreshPublication(book, changed)
+    published = refresh["publication"]
+    assert _validate_book(published, changed)["editableRelationships"] == 13
+    index = published["pages"][0]["metadata"]["publicationIndex"]
+    assert index["architectureReview"]["status"] == "needs-review"
+    assert book["pages"][0]["metadata"]["publicationIndex"]["sourceArchitecture"] == architecture
 
 
 @pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
