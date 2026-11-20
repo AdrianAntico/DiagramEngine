@@ -681,10 +681,12 @@ def server(workspace):
         """Export native editable or presentation artifacts. SVG/PNG require the actual browser renderer; no simulated export."""
         source = source_location(document)
         destination = workspace_path(root,path)
+        outputs = [destination]
+        if format == 'pptx':
+            for suffix in ('.diagram.json', '.slides.json'):
+                sidecar = destination.with_suffix(suffix)
+                outputs.append(native_call(workspace_path, root, sidecar.relative_to(root).as_posix()))
         if isinstance(source, Path):
-            outputs = [destination]
-            if format == 'pptx':
-                outputs.extend(destination.with_suffix(suffix) for suffix in ('.diagram.json', '.slides.json'))
             for output in outputs:
                 if output == source or (output.exists() and source.exists() and output.samefile(source)):
                     raise ToolError('DIAGRAMENGINE: Use a separate export path so the native input stays intact')

@@ -39,7 +39,7 @@ test("Open loads native diagrams into an unsaved project while normal project lo
     const reopened = await load(namedLikeManifest, {allowNative: true, manifestFallback: true});
     assert.ok(reopened.token);
     assert.deepEqual(effective(reopened.value), base);
-    await writeFile(native, '{"name":"npm-project","lockfileVersion":3,"packages":{}}');
+    await writeFile(native, '\ufeff{"name":"npm-project","lockfileVersion":3,"packages":{}}');
     assert.equal(await load(native, {allowNative: true, manifestFallback: true}), null);
     await writeFile(native, '{"format":"DiagramEngineDocument","pages":[]}');
     await assert.rejects(load(native, {allowNative: true}), /multi-page publication/);

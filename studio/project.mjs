@@ -263,8 +263,8 @@ export async function recoveryTarget(recovery) {
     return null;
   }
 }
-function decodeProject(bytes) {
-  return parseData(new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(bytes));
+function decodeProject(bytes, manifestFallback = false) {
+  return parseData(new TextDecoder("utf-8", {fatal: true, ignoreBOM: !manifestFallback}).decode(bytes));
 }
 
 export function fromNativeDiagram(diagram) {
@@ -275,7 +275,7 @@ export function fromNativeDiagram(diagram) {
 
 export async function load(path, {allowNative = false, manifestFallback = false} = {}) {
   const bytes = await readBoundedFile(path, maxProjectBytes, "Project");
-  const value = decodeProject(bytes);
+  const value = decodeProject(bytes, manifestFallback);
   if (allowNative) {
     if (value?.format === "DiagramEngine") return {value: fromNativeDiagram(value), token: null};
     if (value?.format === "DiagramEngineDocument")
