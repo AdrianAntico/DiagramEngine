@@ -17,6 +17,7 @@ for name,signature in de.Discover().items():
     if name in ('ReviewRoutes','SeparateCaptions'):lines+=['Use the shared native route review or propose caption-offset corrections from a detached document. See [the agent workflow and review bounds](GRAPH-AUTHORING.md#review-and-refine-from-r-or-python).','']
     if name=='SeparateChannels':lines+=['Propose spaced automatic attachments after bounded native route review. See [the agent workflow and review bounds](GRAPH-AUTHORING.md#review-and-refine-from-r-or-python).','']
     if name in ('RenderPreview','ComparePreviews','ExploreLayouts','InspectPreview','ExportReviewedDiagram','FitLabels','FitContainers','ReconstructRaster','ImportPythonSource','ImportOpenAPI','DependencyView'):lines+=['See [agent visual review and source evidence](AGENT-VISUAL-REVIEW.md).','']
+    if name=='ImportCompose':lines+=['See [local Compose intake and source evidence](COMPOSE-SOURCE.md).','']
     if name=='RenamePort':lines+=['Edit a named port ID on one typed node and update its matching connection endpoints atomically. Port constraints, connector identities and authored geometry are preserved. See [keyboard connection editing](GRAPH-AUTHORING.md#edit-connections-from-the-keyboard).','']
     if name in ('TraceBpmn','BpmnDecision','BpmnTaskTime'):lines+=['See the [supported trace semantics and examples](BPMN.md#trace-a-supplied-scenario).','']
     if name=='TypographyParams':lines+=['Set a font scale and optional families for headings, body labels and annotations. See [design systems](DESIGN-SYSTEMS.md).','']

@@ -105,6 +105,8 @@ Use `ImportRPackageSource()` or `diagram_import_r_package_source` to map declare
 
 Use `ImportSQLiteSchema()` or `diagram_import_sqlite_schema` to import an editable schema from a prepared SQLite database. The graph keeps known compound relationships and records excluded or unresolved declarations in native metadata. [SQLite intake and examples](SQLITE-SCHEMA.md)
 
+Use `ImportCompose()` or `diagram_import_compose` to model local declared service references. The graph keeps source pointers and observations about declarations outside the selected view. [Compose source workflow](COMPOSE-SOURCE.md)
+
 Use `ImportPDFNavigation()` or `diagram_import_pdf_navigation` for a local prepared PDF. Choose an authored bookmark hierarchy or scoped internal link graph. Keep the original PDF hash, exact physical page destinations and annotation evidence beside the editable result. [PDF intake and examples](PDF-NAVIGATION.md)
 
 When the whole graph obscures the question, use `DependencyView()` or `diagram_dependency_view` to select the prerequisites or consumers of an exact module. The result retains its original links and required group frames. Render the whole source and focused view separately and keep both native files. [Scope and examples](DEPENDENCIES.md#derive-an-editable-view-around-a-module)

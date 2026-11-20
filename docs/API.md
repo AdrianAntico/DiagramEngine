@@ -554,6 +554,10 @@ Python `ImportRPackageSource(source_root, files=None, *, fields=None, include_un
 
 Python `ImportPDFNavigation(path, *, mode="outline", pages=None, id="pdf-navigation", title=None)` maps a local PDF's declared bookmark hierarchy or exact internal link targets to editable native diagrams. The CLI and MCP accept the same physical-page scopes. R can consume and publish the native document. [PDF source contract and examples](PDF-NAVIGATION.md)
 
+## ImportCompose
+
+Python `ImportCompose(path, services=None, *, id="compose-services", title=None)` imports declared relationships from a local Compose JSON or YAML file. YAML uses the optional Compose extra. The workspace CLI and MCP output native diagrams that open in R, Python and Studio. [Compose source semantics](COMPOSE-SOURCE.md)
+
 ## ReconstructRaster
 
 Python `ReconstructRaster(path, mode="faithful", *, node="node", normalize_lighting=False)` returns the editable native document and bounded source observations from a local raster. Use `mode="redesign"` to arrange confirmed relationships, or `normalize_lighting=True` to read dark ink under uneven paper illumination. [Review and source evidence](AGENT-VISUAL-REVIEW.md#begin-from-source-evidence)

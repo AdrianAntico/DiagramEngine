@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import get_args
 from . import (Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPreview,ComparePreviews,ExploreLayouts,
                InspectPreview,ExportReviewedDiagram,FitLabels,
-               ImportOpenAPI,ImportPDFNavigation,ImportPythonSource,ImportRPackageSource,ImportSQLiteSchema,ReconstructRaster,ReviewRoutes,
+               ImportOpenAPI,ImportPDFNavigation,ImportPythonSource,ImportRPackageSource,ImportSQLiteSchema,ImportCompose,ReconstructRaster,ReviewRoutes,
                SeparateCaptions,SeparateChannels,DependencyView)
 from .agent import workspace_path
 from .r_package_source import RDependencyField
@@ -89,6 +89,10 @@ def main():
     sqlite_schema.add_argument('--table',action='append',dest='tables',help='Select a table by name (repeatable)')
     sqlite_schema.add_argument('--id',default='sqlite-schema')
     sqlite_schema.add_argument('--title')
+    compose=commands.add_parser('import-compose',help='Read declared service references from a local Compose file')
+    compose.add_argument('input');compose.add_argument('output')
+    compose.add_argument('--service',action='append',dest='services',help='Choose a service by name (repeatable)')
+    compose.add_argument('--id',default='compose-services');compose.add_argument('--title')
     raster=commands.add_parser('reconstruct-raster',help='Save a native diagram from a prepared local raster')
     raster.add_argument('input');raster.add_argument('output')
     raster.add_argument('--mode',choices=['faithful','redesign'],default='faithful')
@@ -146,6 +150,10 @@ def main():
             result={'imported':True,'output':args.output,'source':value['metadata']['source']}
         elif args.command=='import-sqlite-schema':
             value=ImportSQLiteSchema(source,args.tables,id=args.id,title=args.title)
+            Export(value,workspace_path(args.workspace,args.output),'json')
+            result={'imported':True,'output':args.output,'source':value['metadata']['source']}
+        elif args.command=='import-compose':
+            value=ImportCompose(source,args.services,id=args.id,title=args.title)
             Export(value,workspace_path(args.workspace,args.output),'json')
             result={'imported':True,'output':args.output,'source':value['metadata']['source']}
         elif args.command=='reconstruct-raster':

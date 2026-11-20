@@ -487,6 +487,12 @@ def server(workspace):
         return native_call(de.ImportSQLiteSchema,native_call(workspace_path,root,path),tables,id=id,title=title)
 
     @m.tool(structured_output=True)
+    def diagram_import_compose(path: str, services: Annotated[list[StrictStr],Field(min_length=1,max_length=128)]|None=None,
+                               id: str|StrictInt='compose-services', title: str|None=None)->dict[str,Any]:
+        """Read literal Compose service references and source locations from a local file."""
+        return native_call(de.ImportCompose,native_call(workspace_path,root,path),services,id=id,title=title)
+
+    @m.tool(structured_output=True)
     def diagram_reconstruct_raster(path: str, mode: Literal['faithful','redesign']='faithful',
                                    normalize_lighting: bool=False)->dict[str,Any]:
         """Recover supported raster geometry. Normalize lighting for dark ink photographed on paper or a whiteboard."""
