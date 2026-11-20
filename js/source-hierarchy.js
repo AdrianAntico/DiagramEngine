@@ -362,20 +362,35 @@ function materialize(graph,part,isRoot=false){
   relationships:{internal:part.internal.map(i=>graph.links[i].edge.id),boundary:part.boundary.map(i=>graph.links[i].edge.id)}};
 }
 
-export function decomposeSource(document,options={}){
- const value=validate(document),policy=normalize(options),graph=makeGraph(value);
+function partitionChoices(graph,policy){
  const baseline=makePlan(graph,'whole',policy);
- const original={strategy:'whole',plan:baseline,statistics:describe(graph,baseline,policy),reason:null};
- const choices=[original];
+ const choices=[{strategy:'whole',plan:baseline,statistics:describe(graph,baseline,policy),reason:null}];
+ if(policy.strategy==='whole')return choices;
  for(const strategy of methods){
-  if(policy.strategy==='whole')break;
   const plan=makePlan(graph,strategy,policy),statistics=describe(graph,plan,policy);
   choices.push({strategy,plan,statistics,reason:offer(plan,statistics,policy)});
  }
+ return choices;
+}
+
+function planReceipt(graph,sourceFingerprint,policy,choices,selected,reason){
+ return {format:'DiagramEngineSourceDecomposition',version:1,documentId:graph.id,sourceFingerprint,
+  options:policy,strategy:selected.strategy,status:selected.strategy==='whole'?'whole':'decomposed',reason,
+  root:materialize(graph,selected.plan,true),statistics:selected.statistics,
+  candidates:choices.map(choice=>({strategy:choice.strategy,statistics:choice.statistics,
+   eligible:choice.reason===null,reason:choice.reason,selected:choice===selected}))};
+}
+
+function adaptiveChoice(choices){
+ return choices.reduce((best,candidate)=>candidate.reason===null&&candidate.statistics.score>best.statistics.score?candidate:best);
+}
+
+export function decomposeSource(document,options={}){
+ const value=validate(document),policy=normalize(options),graph=makeGraph(value);
+ const choices=partitionChoices(graph,policy),original=choices[0];
  let selected=original,reason='Whole-source strategy requested';
  if(policy.strategy==='adaptive'){
-  for(const candidate of choices.slice(1))
-   if(candidate.reason===null&&candidate.statistics.score>selected.statistics.score)selected=candidate;
+  selected=adaptiveChoice(choices);
   reason=selected===original?(graph.nodes.length<=policy.max_leaf_nodes?
    'Whole source already fits the local size target':'No candidate demonstrated enough cohesion and local work reduction'):
    'The selected candidate improves estimated local work while retaining most relationships within components';
@@ -386,9 +401,40 @@ export function decomposeSource(document,options={}){
    reason=candidate.reason??'Explicit strategy selected';
   }else reason=candidate.reason;
  }
- return {format:'DiagramEngineSourceDecomposition',version:1,documentId:value.id,sourceFingerprint:nativeFingerprint(value),
-  options:policy,strategy:selected.strategy,status:selected===original?'whole':'decomposed',reason,
-  root:materialize(graph,selected.plan,true),statistics:selected.statistics,
-  candidates:choices.map(choice=>({strategy:choice.strategy,statistics:choice.statistics,
-   eligible:choice.reason===null,reason:choice.reason,selected:choice===selected}))};
+ return planReceipt(graph,nativeFingerprint(value),policy,choices,selected,reason);
+}
+
+// A structural preference is a useful starting point for rendering, not a
+// reason to rule out a composition with a different organization.
+export function sourceDeliveryPlans(document){
+ const value=validate(document),graph=makeGraph(value),policy=normalize({});
+ const choices=partitionChoices(graph,policy),original=choices[0],adaptive=adaptiveChoice(choices);
+ const index=buildSourceIndex(value);
+ const signatures=new Map(),candidates=[],screened=[];
+ const shape=part=>[part.label,part.children.length?part.children.map(shape):part.members];
+ const admit=choice=>{
+  const {strategy,plan,reason}=choice;
+  if(choice!==original&&!plan.children.length){
+   screened.push({strategy,reason});
+   return;
+  }
+  const signature=JSON.stringify(shape(plan)),duplicate=signatures.get(signature);
+  if(duplicate){
+   screened.push({strategy,reason:'Same recursively grouped membership and page labels',equivalentTo:duplicate});
+   return;
+  }
+  signatures.set(signature,strategy);
+  candidates.push({strategy,plan:planReceipt(graph,index.sourceFingerprint,{...policy,strategy},choices,choice,
+   reason??(choice===original?'Whole-source baseline':'Candidate for rendered comparison'))});
+ };
+ admit(original);
+ if(adaptive!==original)admit(adaptive);
+ const remaining=choices.filter(choice=>choice!==original&&choice!==adaptive)
+  .sort((a,b)=>b.statistics.score-a.statistics.score||a.statistics.cutEdges-b.statistics.cutEdges);
+ // Include a cohesion-based community option when genuinely distinct. Its
+ // visual result can differ from the human-authored containment candidate.
+ const community=remaining.find(choice=>choice.strategy==='community');
+ if(community)admit(community);
+ for(const choice of remaining)if(choice!==community)admit(choice);
+ return {index,candidates,screened,structuralStrategy:adaptive.strategy};
 }

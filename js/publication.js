@@ -1,9 +1,10 @@
 import {createHash} from 'node:crypto';
 import {arrange, bpmnExternalLabel, clone, contentSections, defaults, edgePath, edgePorts, equalNative, estimatedPlainLabelHeight, fail, fitLabels, key, labelMeasure, newEdge, newNode,
  parseData, positions, routeCaptionGap, routeContext, schema, separateCaptions, stringifyData, theme, validate} from './model';
-import {routeCrossings, routeOverlaps} from './route-review';
+import {routeCrossings, routeOverlaps, separateEditableCaptions} from './route-review';
 import {arrangeBoundStar} from './hub-layout';
 import {captionReview} from './caption-review';
+import {layerView} from './desktop-layers';
 import {applyOperations, compareRevisions, equal, makeOperations, reconcileRevisions} from './revisions';
 import {nativeFingerprint} from './native-fingerprint';
 import {decomposeSource} from './source-hierarchy';
@@ -835,6 +836,12 @@ function carryReviewedPaint(old, previousDraft, draft, result, frame) {
  return retained.length||sourceOverlaps.length?{page:draft.id,retained,sourceOverlaps}:null;
 }
 
+function publicationAppearance(page) {
+ return digest({theme:page.ThemeParams,layout:page.LayoutParams,
+  styles:page.nodes.map(node=>[node.NodeParams,node.NodeStyleParams]),
+  paths:page.edges.map(edge=>[edge.EdgeParams,edge.EdgeStyleParams])});
+}
+
 export function composePublication(document, frame, previous=null, hierarchy=null, workspaces=new Map()) {
  const {source,index,drafts}=planPublication(document,frame,hierarchy);
  const prior=new Map();
@@ -868,9 +875,6 @@ export function composePublication(document, frame, previous=null, hierarchy=nul
  const pages=drafts.map(({draft,metadata,editorial,component})=>{
   const fingerprint=digest({frame,draft}),old=prior.get(key(draft.id));
   const relationships=metadata.publication.kind==='relationships';
-  const appearance=page=>digest({theme:page.ThemeParams,layout:page.LayoutParams,
-   styles:page.nodes.map(node=>[node.NodeParams,node.NodeStyleParams]),
-   paths:page.edges.map(edge=>[edge.EdgeParams,edge.EdgeStyleParams])});
   const unchanged=old?.metadata.publicationLayout===fingerprint && equal(pageContent(old),pageContent(draft));
   let result,metrics;
   const reviewed=workspaces.get(component);
@@ -882,7 +886,7 @@ export function composePublication(document, frame, previous=null, hierarchy=nul
    result=old;
    const priorMetrics=old.metadata.publicationMetrics;
    metrics=Number.isFinite(priorMetrics?.sharedInk)&&(!relationships||Number.isFinite(priorMetrics.crossingsWithFans))&&
-    old.metadata.publicationAppearance===appearance(old)?priorMetrics:null;
+    old.metadata.publicationAppearance===publicationAppearance(old)?priorMetrics:null;
    metrics??=measure(old,frame,relationships);
    if(equalNative(old.metadata.publication,metadata.publication)) reused.push(draft.id);
   } else {
@@ -899,7 +903,7 @@ export function composePublication(document, frame, previous=null, hierarchy=nul
    }
   }
   return validate({...result,metadata:{...result.metadata,...metadata,publicationLayout:fingerprint,
-   publicationAppearance:appearance(result),publicationMetrics:metrics}});
+   publicationAppearance:publicationAppearance(result),publicationMetrics:metrics}});
  });
  if(workspaceReview.length!==workspaces.size) fail('Reviewed source leaf has no matching publication page');
  pages[0].metadata.publicationIndex={...index,reusedPages:reused,frame:clone(frame),
@@ -913,6 +917,55 @@ export function composeSourcePublication(document,plan,frame,previous=null,works
  const reviewed=reviewedSourceWorkspaces(source,hierarchy,workspaces);
  return composePublication(source,frame??previous?.pages?.[0]?.metadata?.publicationIndex?.frame,
   previous,hierarchy,reviewed);
+}
+
+export function refineSourceDeliveryPage(document,frame,{kind='captions',ids=null,measurements=null}={}) {
+ const page=validate(document),role=page.metadata.publication?.kind;
+ if(!['overview','subsystem','detail','relationships'].includes(role)||typeof page.metadata.publicationLayout!=='string')
+  fail('Refinement requires a derived source publication page');
+ checkFrame(frame);
+ if(!['captions','typography'].includes(kind)) fail('Choose captions or typography refinement');
+ const unchanged=reason=>({page,changedIds:[],reason});
+ if(!page.EditorParams.editable) return unchanged('The page is read-only');
+ const layers=layerView(page),relationships=role==='relationships';
+ let next,changedIds;
+ if(kind==='captions'){
+  const eligible=page.edges.filter(edge=>edge.label&&layers?.edges.get(key(edge.id))?.editable!==false);
+  const intended=ids===null?eligible.map(edge=>edge.id):ids;
+  if(!Array.isArray(intended)||intended.length>48) return unchanged('Caption trial exceeds its scope');
+  const byId=new Set(eligible.map(edge=>key(edge.id)));
+  const selected=intended.filter(id=>byId.has(key(id)));
+  if(!selected.length) return unchanged('There are no eligible connection captions');
+  const result=separateEditableCaptions(page,selected,{attachToRoute:true,measurements:measurements?.captions??null,
+   viewBox:measurements?.viewBox??null});
+  next=result.document;
+  changedIds=page.edges.filter((edge,i)=>{
+   const before=edge.EdgeParams,after=next.edges[i].EdgeParams;
+   return before.label_offset_x!==after.label_offset_x||before.label_offset_y!==after.label_offset_y;
+  }).map(edge=>edge.id);
+ }else{
+  if(page.nodes.length>32||page.edges.length>64||layers)
+   return unchanged('Typography trial exceeds its scope or the page has protected layers');
+  const enlarge=style=>({...style,font_size:Math.max(style.font_size,Math.min(42,Math.ceil(style.font_size*1.15)))});
+  const nodes=page.nodes.map(node=>node.label?{...node,NodeStyleParams:enlarge(node.NodeStyleParams)}:node);
+  const edges=page.edges.map(edge=>edge.label?{...edge,EdgeStyleParams:enlarge(edge.EdgeStyleParams)}:edge);
+  changedIds=[...nodes.filter((node,i)=>node.NodeStyleParams.font_size!==page.nodes[i].NodeStyleParams.font_size).map(node=>node.id),
+   ...edges.filter((edge,i)=>edge.EdgeStyleParams.font_size!==page.edges[i].EdgeStyleParams.font_size).map(edge=>edge.id)];
+  if(!changedIds.length) return unchanged('There are no labels within the typography trial range');
+  const draft={...page,nodes,edges};
+  const editorial=frame.editorial?nodes.filter(node=>['editorial-heading','editorial-context'].includes(node.metadata.publicationRole)):[];
+  try{
+   next=editorial.length?arrangeEditorialPage(draft,frame,relationships,editorial).page:
+    arrangePage(draft,frame,relationships,true).page;
+  }catch(error){
+   if(!/^DIAGRAMENGINE: Invalid NodeParams\.(?:width|height)$/.test(error.message)) throw error;
+   return unchanged('Larger labels exceed the frame geometry limits');
+  }
+ }
+ if(!changedIds.length) return unchanged('There is no eligible placement improvement');
+ const metadata={...next.metadata,publicationAppearance:publicationAppearance(next),
+  publicationMetrics:measure(next,frame,relationships)};
+ return {page:validate({...next,metadata}),changedIds,reason:null};
 }
 
 function previousSource(appendix,receipt) {

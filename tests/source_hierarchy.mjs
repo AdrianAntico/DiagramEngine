@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
-const contents="export {defaults,newEdge,newNode,key,validate} from './js/model';export * from './js/source-hierarchy';";
+const contents="export {defaults,newEdge,newNode,key,validate} from './js/model';export * from './js/source-hierarchy';export {composePublication,refineSourceDeliveryPage} from './js/publication';";
 const bundle=await build({stdin:{contents,resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
 const temp=await mkdtemp(join(tmpdir(),'de-source-hierarchy-')),modulePath=join(temp,'model.mjs');
 await writeFile(modulePath,bundle.outputFiles[0].text);
@@ -13,7 +13,8 @@ let engine;
 try {engine=await import(pathToFileURL(modulePath));}
 finally {await rm(temp,{recursive:true});}
 
-const {buildSourceIndex,decomposeSource,sourceHierarchyFingerprint,defaults,key,newNode,newEdge,validate}=engine;
+const {buildSourceIndex,decomposeSource,sourceHierarchyFingerprint,sourceDeliveryPlans,
+ composePublication,refineSourceDeliveryPage,defaults,key,newNode,newEdge,validate}=engine;
 const sorted=ids=>ids.toSorted((a,b)=>key(a)<key(b)?-1:key(a)>key(b)?1:0);
 const node=(id,parent=null,metadata={})=>{
  const item=newNode(id,'Entity '+id,0,0);
@@ -76,6 +77,35 @@ const authored=diagram([
 ],{published:{ulp:1.0000000000000002,sign:-0},source:{kind:'test-source',sha256:'fixture'}});
 const original=structuredClone(authored);
 const index=buildSourceIndex(authored);
+
+const delivery=sourceDeliveryPlans(authored);
+assert.equal(delivery.candidates[0].strategy,'whole');
+assert.ok(delivery.candidates.some(choice=>choice.strategy==='community'));
+assert.equal(delivery.index.sourceFingerprint,index.sourceFingerprint);
+for(const {strategy,plan} of delivery.candidates){
+ assert.equal(plan.strategy,strategy);
+ assert.equal(plan.sourceFingerprint,index.sourceFingerprint);
+ checkPartition(plan,authored);
+}
+assert.deepEqual(sourceDeliveryPlans(authored),delivery);
+const unpartitioned=sourceDeliveryPlans(diagram([node('only')],[]));
+assert.deepEqual(unpartitioned.candidates.map(choice=>choice.strategy),['whole']);
+assert.equal(unpartitioned.screened.length,4);
+
+const baseline=diagram([node(1),node('1')],[edge('case',1,'1','directed',{value:1.0000000000000002})]);
+const frame={width:900,height:550,minimum_label:16,max_pages:20};
+const book=composePublication(baseline,frame);
+const published=book.pages[0];
+const result=refineSourceDeliveryPage(published,frame,{kind:'typography'});
+assert.ok(result.changedIds.length);
+assert.notEqual(result.page.metadata.publicationAppearance,published.metadata.publicationAppearance);
+assert.equal(result.page.metadata.publicationLayout,published.metadata.publicationLayout);
+assert.deepEqual(result.page.metadata.publication,published.metadata.publication);
+assert.deepEqual(result.page.edges.map(({id,source,target,metadata})=>({id,source,target,metadata})),
+ published.edges.map(({id,source,target,metadata})=>({id,source,target,metadata})));
+assert.equal(refineSourceDeliveryPage(published,frame).reason,'There are no eligible connection captions');
+assert.throws(()=>refineSourceDeliveryPage(baseline,frame),/derived source publication/);
+
 assert.equal(index.sourceFingerprint,sourceHierarchyFingerprint(authored));
 assert.deepEqual(index.statistics.relationshipBasis,{declared:1,inferred:1,native:2});
 assert.deepEqual(index.entities.find(item=>item.id===1).interfaces,[{
