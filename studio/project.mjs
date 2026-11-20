@@ -273,7 +273,7 @@ export function fromNativeDiagram(diagram) {
     source: "", base, operations: [], references: [], context: ""});
 }
 
-export async function load(path, {allowNative = false} = {}) {
+export async function load(path, {allowNative = false, manifestFallback = false} = {}) {
   const bytes = await readBoundedFile(path, maxProjectBytes, "Project");
   const value = decodeProject(bytes);
   if (allowNative) {
@@ -281,6 +281,7 @@ export async function load(path, {allowNative = false} = {}) {
     if (value?.format === "DiagramEngineDocument")
       throw Error("This file is a multi-page publication. Open the companion HTML to browse it, or open source.diagram.json to edit the source in Studio.");
   }
+  if (manifestFallback && value?.format !== format) return null;
   return {value: check(value), token: token(bytes)};
 }
 

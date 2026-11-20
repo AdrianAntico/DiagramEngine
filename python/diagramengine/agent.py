@@ -679,7 +679,16 @@ def server(workspace):
     @m.tool(structured_output=True)
     def diagram_export(document: dict|str,path: str,format: Literal['html','pptx','json','python','r','mermaid','dot','drawio','bpmn'],mode: Literal['author','reader']='author')->dict[str,Any]:
         """Export native editable or presentation artifacts. SVG/PNG require the actual browser renderer; no simulated export."""
-        native_call(de.Export,source_location(document),workspace_path(root,path),format,mode)
+        source = source_location(document)
+        destination = workspace_path(root,path)
+        if isinstance(source, Path):
+            outputs = [destination]
+            if format == 'pptx':
+                outputs.extend(destination.with_suffix(suffix) for suffix in ('.diagram.json', '.slides.json'))
+            for output in outputs:
+                if output == source or (output.exists() and source.exists() and output.samefile(source)):
+                    raise ToolError('DIAGRAMENGINE: Use a separate export path so the native input stays intact')
+        native_call(de.Export,source,destination,format,mode)
         return {'path':path,'format':format,'exported':True}
     async def strict_arguments(ctx,call_next):
         # The SDK's default function adapter can coerce or ignore extra arguments.

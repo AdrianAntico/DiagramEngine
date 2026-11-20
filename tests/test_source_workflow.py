@@ -44,8 +44,16 @@ def test_go_receipt_uses_the_digest_from_the_parsed_input(tmp_path):
     source.write_bytes(b"module example.org/fixture\n\ngo 1.23\n\nrequire example.org/dependency v1.2.3\n")
     kind, native = _read_source(source, "auto", None)
     assert _provenance(native, kind) == {
-        "kind": "go-source", "sha256": sha256(source.read_bytes()).hexdigest(), "sourceFiles": 1,
+        "kind": "go-source", "sha256": sha256(source.read_bytes()).hexdigest(), "sourceFiles": 1, "authority": "parsed",
     }
+
+
+def test_native_provenance_is_bounded_and_remains_supplied():
+    forged = {"metadata": {"source": {"kind": [], "format": "native-author",
+                                     "sha256": {"nested": "not a digest"}}}}
+    assert _provenance(forged, "native") == {"kind": "native-author", "sha256": None, "authority": "supplied"}
+    forged = {"metadata": {"go_source": {"source_sha256": {"go.mod": "a" * 64}, "input": []}}}
+    assert _provenance(forged, "native") == {"kind": "native", "sha256": None, "authority": "supplied"}
 
 
 def _cli(tmp_path, *args, timeout=60):
@@ -108,6 +116,16 @@ def test_cli_to_mcp_reviewed_refresh_preserves_exact_source_and_native_exports(t
                 "document": "refresh/publication.diagram.json", "language": "r", "output": "fresh.R",
             })
             assert program.structured_content == {"language": "r", "output": "fresh.R"}
+            native = tmp_path / "refresh" / "publication.diagram.json"
+            original = native.read_bytes()
+            for path, output_format in (("refresh/publication.diagram.json", "html"),
+                                        ("refresh/publication.pptx", "pptx")):
+                protected = await client.call_tool("diagram_export", {
+                    "document": "refresh/publication.diagram.json", "path": path, "format": output_format,
+                })
+                assert protected.is_error
+                assert native.read_bytes() == original
+            assert not (tmp_path / "refresh" / "publication.pptx").exists()
             rejected = await client.call_tool("diagram_export", {
                 "document": "../outside.diagram.json", "path": "escape.html", "format": "html",
             })

@@ -2,6 +2,7 @@
 
 from contextlib import ExitStack
 from pathlib import Path
+import re
 from shutil import copyfileobj
 from tempfile import TemporaryDirectory
 from typing import Literal, get_args
@@ -61,18 +62,27 @@ def _read_source(path, kind, selection):
 def _provenance(ingested, kind):
     metadata = ingested["metadata"]
     declared = metadata.get("source")
+    result = {"kind": kind, "sha256": None, "authority": "supplied" if kind == "native" else "parsed"}
+
+    def digest(value):
+        return value.lower() if isinstance(value, str) and re.fullmatch(r"[0-9a-fA-F]{64}", value) else None
+
     if isinstance(declared, dict):
-        return {"kind": declared.get("kind") or declared.get("format") or kind,
-                "sha256": declared.get("sha256")}
+        for label in (declared.get("kind"), declared.get("format")):
+            if isinstance(label, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}", label):
+                result["kind"] = label
+                break
+        result["sha256"] = digest(declared.get("sha256"))
+        return result
     go = metadata.get("go_source")
-    if isinstance(go, dict) and isinstance(go.get("source_sha256"), dict):
+    if isinstance(go, dict) and isinstance(go.get("source_sha256"), dict) and isinstance(go.get("input"), str):
         digests = go["source_sha256"]
-        return {"kind": "go-source", "sha256": digests.get(go.get("input")),
+        return {**result, "kind": "go-source", "sha256": digest(digests.get(go["input"])),
                 "sourceFiles": len(digests)}
     npm = metadata.get("npm_lock_source")
     if isinstance(npm, dict):
-        return {"kind": "npm-lock", "sha256": npm.get("sha256")}
-    return {"kind": kind, "sha256": None}
+        return {**result, "kind": "npm-lock", "sha256": digest(npm.get("sha256"))}
+    return result
 
 
 def _deliver(stage, destination):
@@ -159,7 +169,7 @@ def PublishSource(
         receipt = {
             "format": "DiagramEngineSourcePublication", "version": 1, "artifacts": artifacts,
             "pages": compact["pages"], "review": compact["review"],
-            "source": {"id": original["id"], "title": original["title"], **_provenance(native, kind)},
+            "source": {"id": original["id"], "title": original["title"][:180], **_provenance(native, kind)},
         }
         refresh = selected["review"].get("refresh")
         if refresh is not None:

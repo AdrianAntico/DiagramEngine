@@ -152,15 +152,18 @@ async function confirmLeave() {
   return answer.response === 2;
 }
 async function openPath(target) {
-  const source = isTechnicalSource(target);
-  if (!source && [".mod", ".toml"].includes(extname(target).toLowerCase()))
+  const manifest = isTechnicalSource(target);
+  const extension = extname(target).toLowerCase();
+  if (!manifest && [".mod", ".toml"].includes(extension))
     throw Error("Choose go.mod or pyproject.toml to open a Go or Python manifest.");
-  const loaded = source
-    ? {value: fromNativeDiagram(await readTechnicalSource(target)), token: null}
-    : await load(target, {allowNative: true}).catch(error => {
+  // A JSON project keeps its format even when its basename looks like a lockfile.
+  let loaded = !manifest || extension === ".json"
+    ? await load(target, {allowNative: true, manifestFallback: manifest}).catch(error => {
       if (error.message !== "Invalid Studio project") throw error;
       throw Error("Choose a Studio project, a native DiagramEngine diagram, or a supported manifest.");
-    });
+    }) : null;
+  const source = loaded === null;
+  if (source) loaded = {value: fromNativeDiagram(await readTechnicalSource(target)), token: null};
   const sameFile = file && resolve(target).toLowerCase() === resolve(file).toLowerCase();
   if (!await confirmLeave()) return false;
   if (loaded.token === null) {
