@@ -93,6 +93,8 @@ def test_plan_and_review_can_pass_through_workspace_cli(tmp_path):
 
 def test_installed_mcp_discovers_and_runs_source_hierarchy(tmp_path):
     mcp = pytest.importorskip("mcp")
+    from mcp.client.stdio import stdio_client
+
     source = fixture()
     de.Save(source, tmp_path / "source.json")
 
@@ -102,7 +104,7 @@ def test_installed_mcp_discovers_and_runs_source_hierarchy(tmp_path):
             args=["-m", "diagramengine", "--workspace", str(tmp_path), "mcp"],
             env=dict(os.environ),
         )
-        async with mcp.Client(params) as client:
+        async with mcp.Client(stdio_client(params, errlog=sys.stderr), read_timeout_seconds=30) as client:
             async def call(name, **args):
                 result = await client.call_tool(name, args)
                 assert not result.is_error, (name, result.content)
