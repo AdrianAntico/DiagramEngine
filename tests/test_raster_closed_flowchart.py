@@ -79,7 +79,7 @@ class RasterClosedFlowchart(TestCase):
         for fill, vertices in polygons.items():
             pen.polygon(vertices, fill=fill)
         pen.text((44, 61), "A", fill="black")
-        pen.line((96, 67, 196, 67), fill="black", width=2)
+        pen.line((96, 67, 185, 67), fill="black", width=2)
         pen.polygon(((196, 64), (207, 67), (196, 70)), fill="black")
         # A concavity with colored rails must not produce a filled convex node.
         pen.polygon(((42, 120), (116, 120), (116, 131), (74, 131), (74, 156), (42, 156)),
@@ -118,6 +118,73 @@ class RasterClosedFlowchart(TestCase):
             self.assertEqual([node["NodeParams"][property] for property in ("x", "y", "width", "height")],
                              [2 * size for size in region["bounds"]])
         self.assertEqual({region["fill_color"] for region in evidence["regions"]}, set(polygons))
+
+    def test_contoured_arrows_preserve_ink_direction_and_scaled_waypoints(self):
+        from PIL import Image, ImageDraw
+
+        def sample(kind, mirror):
+            scale = 4
+            image = Image.new("RGB", (420 * scale, 232 * scale), "white")
+            pen = ImageDraw.Draw(image)
+
+            def pixels(points):
+                return [(round(x * scale), round(y * scale)) for x, y in points]
+
+            pen.polygon(pixels(((25, 91), (38, 78), (96, 79), (106, 88), (106, 99), (78, 104), (26, 101))),
+                        fill="#009c91")
+            pen.polygon(pixels(((310, 95), (340, 89), (385, 91), (396, 108), (377, 117), (321, 116), (310, 111))),
+                        fill="#63238e")
+            shaft = [(x, 93 + 8*t + 55*t*(1-t)) for x in range(105, 306) for t in ((x-105)/205,)]
+            if kind == "gap":
+                pen.line(pixels(shaft[:88]), "black", width=scale)
+                pen.line(pixels(shaft[96:]), "black", width=scale)
+            else:
+                pen.line(pixels(shaft), "black", width=scale)
+            if kind == "headless":
+                pen.line(pixels((shaft[-1], (311, 101))), "black", width=scale)
+            else:
+                tip = (308, 101) if kind == "detached" else (313, 101)
+                head = pixels(((305, 98.4), tip, (305, 105.6)))
+                if kind == "hollow":
+                    pen.line(head + [head[0]], fill="black", width=scale)
+                else:
+                    pen.polygon(head, fill="black")
+            if kind == "crossing":
+                pen.line(pixels(((195, 55), (196, 175))), "black", width=scale)
+            if kind == "branch":
+                pen.polygon(pixels(((140, 188), (168, 169), (219, 166), (234, 183), (188, 194))),
+                            fill="#dc6e2f")
+                pen.line(pixels(((200, 110), (202, 169))), "black", width=scale)
+            image = image.resize((420, 232), Image.Resampling.LANCZOS)
+            if mirror:
+                image = image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            stream = BytesIO()
+            image.save(stream, format="PNG")
+            with patch("diagramengine.raster_reconstruction._read_words", return_value=[]):
+                return observe_image(stream.getvalue())
+
+        for mirror in (False, True):
+            with self.subTest(mirror=mirror):
+                observations, proposal = sample("directed", mirror)
+                edge, = proposal["connections"]
+                regions = {node["fill_color"]: node["id"] for node in observations["regions"]}
+                self.assertEqual((edge["source"], edge["target"]), (regions["#009c91"], regions["#63238e"]))
+                mark, = observations["strokes"]
+                self.assertEqual(mark["head_preparation"], "connected_convex_taper")
+                self.assertEqual(mark["proposal_connection"], edge["id"])
+                scale = observations["analysis"]["native_units_per_pixel"]
+                measured = mark["path"][1:-1]
+                if mark["ends"][0]["arrowhead"]:
+                    measured = measured[::-1]
+                self.assertGreater(len(measured), 2)
+                self.assertEqual(edge["waypoints"], [[x*scale, y*scale] for x, y in measured])
+                self.assertEqual(reconstruct(proposal)["edges"][0]["EdgeParams"]["waypoints"], edge["waypoints"])
+
+        for kind in ("headless", "hollow", "gap", "detached", "crossing", "branch"):
+            with self.subTest(kind=kind):
+                observations, proposal = sample(kind, False)
+                self.assertGreaterEqual(len(observations["regions"]), 2)
+                self.assertEqual(proposal["connections"], [])
 
     def test_open_separated_crossed_and_flat_ended_heads_are_unresolved(self):
         for style in ("open", "separated", "crossing", "notched"):

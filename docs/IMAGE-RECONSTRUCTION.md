@@ -57,8 +57,13 @@ checks the observed inner rim and filled interior separately, so central letteri
 records the normalized vertices, measured fill and coverage under the `flat-convex-polygon` outline fit. A draft made
 entirely from these outlines can use uniform native scaling to meet the minimum editable shape size. The observation
 coordinates still refer to the original source pixels, and the report records the `native_units_per_pixel` factor.
-OCR can read an enlarged copy with its word boxes mapped back to the original image. Labels remain reviewable, and the
-offline connector detector leaves attachments to these fitted polygons unresolved.
+OCR can read an enlarged copy with its word boxes mapped back to the original image. Labels remain reviewable.
+
+When every measured outline uses this convex fit, the raster reader can follow a thin neutral stroke between two
+unique painted contour contacts. A single compact filled taper must establish direction. The fitted source-pixel
+path is recorded as `connected_convex_taper`. The editable connection uses measured ports and native waypoints
+at the same scale as the nodes. Review the proposed direction and endpoints. Detached tips, open or multiple heads,
+gaps, shared branches, and intersecting or folding paths remain unresolved by this reader.
 
 When the offline preview detects zero connections, Studio prompts you to inspect the reference before applying. Choose **Actual size** to inspect source pixels in a scrollable image pane. Transparent references use a white backdrop in both Studio appearances. Choose **Edit preview**, then use **Add connection** to set the source and target for each relationship you confirm. This is an ordinary native edit with Undo. Apply brings the edited draft into the project and keeps the original reference.
 

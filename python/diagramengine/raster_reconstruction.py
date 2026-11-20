@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 from typing import NamedTuple
 
 from .raster_diagonals import curved_oval_routes, diagonal_oval_routes
+from .raster_polygon_routes import polygon_arrow_routes
 from .raster_routes import _components, caption_routes, outline_distances, orthogonal_routes, outside_shapes
 
 
@@ -610,7 +611,7 @@ def _painted_hull(component):
 def _flat_polygons(rgb, existing, np):
     # Coarse color bins nominate connected islands in a uniform light field.
     # The measured polygon and its fill still come from the full-resolution
-    # paint. A native edge is never inferred at one of these outlines.
+    # paint. Connections require independently measured stroke evidence.
     corners = rgb[[0, 0, -1, -1], [0, -1, 0, -1]].astype(np.int16)
     if corners.min() < 220 or np.ptp(corners, axis=0).max() > 16:
         return {}
@@ -1361,8 +1362,6 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
     radial = {i: model.shape for i, model in (outlines or {}).items() if model.shape in ("ellipse", "diamond")}
     cardinal = set(radial) | {i for i, model in (outlines or {}).items() if model.half_cap is not None}
     sketches = {i for i, model in (outlines or {}).items() if model.points is not None}
-    if len(containers | sketches) == len(boxes):
-        return []
     connections = []
     branches = []
     recorded = set()
@@ -1426,7 +1425,9 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
             edge["uncertainty"] = "Review this color-separated crossing and both attachments."
         if contact is not None:
             edge["uncertainty"] = "Review the connector's one-pixel antialiased contact."
-        if head_preparation is not None:
+        if head_preparation == "connected_convex_taper":
+            edge["uncertainty"] = "Review the measured filled head and contacts on the two convex outlines."
+        elif head_preparation is not None:
             edge["uncertainty"] = "Review the filled head and curved shaft fitted on separate axes."
         if hollow is not None:
             originating = layers[1] if heads[0] else layers[0]
@@ -1441,6 +1442,17 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
         recorded.add(key)
         if len(connections) > 500:
             raise ValueError("Screenshot has too many connector candidates for offline interpretation")
+
+    if len(containers | sketches) == len(boxes):
+        polygons = {i: np.array(model.polygon.points) for i, model in (outlines or {}).items()
+                    if model.polygon is not None and i not in containers}
+        if len(polygons) == len(boxes):
+            for route, length in polygon_arrow_routes(polygons, rgb, np,
+                                                     lambda row: _runs(row, np), lambda pixels: _hex(pixels, np)):
+                head_lengths = [length if head else None for head in route.heads]
+                record("curved", route.layers, route.anchors, route.heads, route.color, route.width,
+                       route.path, head_lengths=head_lengths, head_preparation="connected_convex_taper")
+        return connections
 
     leaves = [(i, box) for i, box in enumerate(boxes) if i not in containers and i not in sketches]
     free = outside_shapes(ink, boxes, containers, np, cardinal=radial)
@@ -1843,12 +1855,16 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
     connections = _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np,
                                observations["strokes"] if observations is not None else None,
                                outlines=outlines, inverted=inverted)
-    # Only a polygon-only fallback can need scaling, and those shapes do
-    # not qualify for any existing endpoint recognizer.
+    # Keep evidence in source pixels and apply the same conversion to every
+    # native position and measured connector belonging to the draft.
     if native_scale > 1:
         for node in nodes:
             for key in ("x", "y", "width", "height"):
                 node[key] *= native_scale
+        for edge in connections:
+            edge["width"] *= native_scale
+            if "waypoints" in edge:
+                edge["waypoints"] = [[x * native_scale, y * native_scale] for x, y in edge["waypoints"]]
     return {
         "title": "Reconstructed diagram", "background": "#ffffff" if contrast is not None else _hex(corners, np),
         "nodes": nodes, "connections": connections,
