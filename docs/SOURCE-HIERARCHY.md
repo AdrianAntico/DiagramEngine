@@ -57,4 +57,6 @@ Omit `--review` for ordinary first composition. Select a leaf for reviews, and e
 
 The matching MCP operations are `diagram_source_index`, `diagram_decompose_source`, `diagram_source_workspace` and `diagram_compose_source_publication`. Existing render, compare, save, and export tools apply to the resulting native diagrams. The operations are stateless. The caller keeps the source, plans under review and accepted native artifacts.
 
+MCP accepts a native value or a workspace-relative file in `document`, `plan`, and `previous` when applicable. Use `output` to save the index or plan as JSON, or the workspace diagram or book as a native file. For a saved workspace the result includes the original boundary and fingerprint plus the file in `document`. Pass that receipt with the edited file to compose. This lets an agent work on one component without repeatedly inserting the entire source graph into its context.
+
 Review the rendered overview and relationship sheets at the intended publication dimensions. A good local layout can need reflow to fit the selected frame, and a small or densely cross-connected graph may read better as a whole. [Native multi-scale publication](MULTISCALE-PUBLICATION.md)

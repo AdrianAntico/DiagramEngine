@@ -92,6 +92,7 @@ def test_plan_and_review_can_pass_through_workspace_cli(tmp_path):
 def test_installed_mcp_discovers_and_runs_source_hierarchy(tmp_path):
     mcp = pytest.importorskip("mcp")
     source = fixture()
+    de.Save(source, tmp_path / "source.json")
 
     async def run():
         params = mcp.StdioServerParameters(
@@ -114,6 +115,20 @@ def test_installed_mcp_discovers_and_runs_source_hierarchy(tmp_path):
             assert scoped["component"] == plan["root"]["id"]
             book = await call("diagram_compose_source_publication", document=source, plan=plan)
             assert not de.CompareRevisions(book["pages"][-1], source)
+            authored = await call("diagram_decompose_source", document="source.json",
+                                  options={"strategy": "authored", "max_leaf_nodes": 3}, output="plan.json")
+            on_disk = json.loads((tmp_path / authored["output"]).read_text("utf-8"))
+            child = on_disk["root"]["children"][0]
+            while child["children"]:
+                child = child["children"][0]
+            local = await call("diagram_source_workspace", document="source.json", plan="plan.json",
+                               component=child["id"], output="local.json")
+            assert local["document"] == "local.json"
+            assert de.Open(tmp_path / "local.json")["nodes"]
+            result = await call("diagram_compose_source_publication", document="source.json", plan="plan.json",
+                                workspaces=[local], output="book.json")
+            saved = de.Open(tmp_path / result["output"])
+            assert not de.CompareRevisions(saved["pages"][-1], source)
 
     asyncio.run(run())
 

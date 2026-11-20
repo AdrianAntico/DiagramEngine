@@ -12,6 +12,7 @@ from importlib.resources import files
 import diagramengine as de
 from .r_package_source import RDependencyField
 from .python_project_source import PythonProjectView
+from .source_hierarchy import _write_receipt
 
 
 def workspace_path(root, path, *, allow_root=False):
@@ -109,7 +110,7 @@ def server(workspace):
     SourceOptionsInput = config_input(de.SourceDecompositionParams)
     SourceWorkspaceInput = create_model('SourceWorkspaceInput',
         __config__=ConfigDict(extra='forbid', strict=True),
-        document=(dict, ...), component=(StrictStr, ...), boundary=(dict | list, ...), fingerprint=(StrictStr, ...))
+        document=(dict | StrictStr, ...), component=(StrictStr, ...), boundary=(dict | list, ...), fingerprint=(StrictStr, ...))
 
     def publication_frame(value):
         if value is None:
@@ -235,29 +236,56 @@ def server(workspace):
             return native_call(de.ComposePublication, document)
         return native_call(de.ComposePublication, document, settings)
 
-    @m.tool(structured_output=True)
-    def diagram_source_index(document: dict)->dict[str,Any]:
-        """Read typed source entities, relationship evidence, and authored containment."""
-        return native_call(de.SourceIndex, document)
+    def source_location(value):
+        return native_call(workspace_path, root, value) if isinstance(value, str) else value
+
+    def source_plan(value):
+        return native_call(de._read_native, source_location(value)) if isinstance(value, str) else value
 
     @m.tool(structured_output=True)
-    def diagram_decompose_source(document: dict, options: SourceOptionsInput|None=None)->dict[str,Any]:
-        """Compare candidate partition strategies and return a source-bound hierarchy."""
-        return native_call(de.DecomposeSource, document, params('SourceDecompositionParams', options)
-                           if options is not None else de.SourceDecompositionParams())
+    def diagram_source_index(document: dict|str, output: str|None=None)->dict[str,Any]:
+        """Read source evidence from a native diagram or workspace file. Optionally save the index as JSON."""
+        index = native_call(de.SourceIndex, source_location(document))
+        if output is None:
+            return index
+        _write_receipt(source_location(output), index)
+        return {'output':output,'entities':len(index['entities']),'relationships':len(index['relationships'])}
 
     @m.tool(structured_output=True)
-    def diagram_source_workspace(document: dict, plan: dict, component: str|None=None)->dict[str,Any]:
-        """Extract an editable component, its boundary evidence, and its receipt."""
-        return native_call(de.SourceWorkspace, document, plan, component)
+    def diagram_decompose_source(document: dict|str, options: SourceOptionsInput|None=None,
+                                 output: str|None=None)->dict[str,Any]:
+        """Plan a native hierarchy. Optionally save it as workspace JSON and return its root and status."""
+        settings = params('SourceDecompositionParams', options) if options is not None else de.SourceDecompositionParams()
+        plan = native_call(de.DecomposeSource, source_location(document), settings)
+        if output is None:
+            return plan
+        _write_receipt(source_location(output), plan)
+        return {'output':output,'status':plan['status'],'component':plan['root']['id']}
 
     @m.tool(structured_output=True)
-    def diagram_compose_source_publication(document: dict, plan: dict, frame: FrameInput|None=None,
-                                            previous: dict|None=None,
-                                            workspaces: list[SourceWorkspaceInput]|None=None)->dict[str,Any]:
-        """Assemble linked native pages. Supply current reviewed leaf receipts or a prior native book."""
-        return native_call(de.ComposeSourcePublication, document, plan, publication_frame(frame), previous=previous,
-                           workspaces=None if workspaces is None else [value.model_dump() for value in workspaces])
+    def diagram_source_workspace(document: dict|str, plan: dict|str, component: str|None=None,
+                                 output: str|None=None)->dict[str,Any]:
+        """Extract boundary evidence and a local native diagram, optionally saving the diagram to a workspace file."""
+        scope = native_call(de.SourceWorkspace, source_location(document), source_plan(plan), component)
+        if output is None:
+            return scope
+        native_call(de.Save, scope['document'], source_location(output))
+        return {**scope,'document':output}
+
+    @m.tool(structured_output=True)
+    def diagram_compose_source_publication(document: dict|str, plan: dict|str, frame: FrameInput|None=None,
+                                            previous: dict|str|None=None,
+                                            workspaces: list[SourceWorkspaceInput]|None=None,
+                                            output: str|None=None)->dict[str,Any]:
+        """Assemble linked native pages from a plan, optionally saving the book to a workspace file."""
+        reviewed = [{**value.model_dump(), 'document':native_call(de.Open, source_location(value.document))}
+                    for value in workspaces or ()]
+        book = native_call(de.ComposeSourcePublication, source_location(document), source_plan(plan),
+                           publication_frame(frame), previous=source_location(previous), workspaces=reviewed)
+        if output is None:
+            return book
+        native_call(de.Save, book, source_location(output))
+        return {'output':output,'pages':len(book['pages'])}
 
     @m.tool(structured_output=True)
     def diagram_refresh_publication(previous: dict, incoming: dict, reviewed: dict|None=None,

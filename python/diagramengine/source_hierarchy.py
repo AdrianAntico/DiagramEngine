@@ -1,6 +1,7 @@
 """Discover, decompose, and publish one native source graph."""
 
 from dataclasses import asdict, dataclass
+import json
 from typing import Literal, TypedDict
 
 from . import Open, _fail, _kernel
@@ -30,6 +31,12 @@ def _options(settings):
     if not isinstance(settings, SourceDecompositionParams):
         _fail("Use the named SourceDecompositionParams constructor")
     return asdict(settings)
+
+
+def _write_receipt(path, value):
+    with path.open("w", encoding="utf-8") as stream:
+        json.dump(value, stream, ensure_ascii=True, allow_nan=False)
+        stream.write("\n")
 
 
 def SourceIndex(document, *, node: str = "node", timeout: float = 60) -> dict:

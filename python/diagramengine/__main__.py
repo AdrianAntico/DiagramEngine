@@ -11,13 +11,7 @@ from . import (Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPrevie
 from .agent import workspace_path
 from .r_package_source import RDependencyField
 from .python_project_source import PythonProjectView
-from .source_hierarchy import SourceStrategy
-
-
-def _write_json(path, value):
-    with path.open('w', encoding='utf8') as stream:
-        json.dump(value, stream, ensure_ascii=True, allow_nan=False)
-        stream.write('\n')
+from .source_hierarchy import SourceStrategy, _write_receipt
 
 
 def _source_publication_options(args):
@@ -277,14 +271,14 @@ def main():
             elif args.command=='decompose-source':
                 settings=SourceDecompositionParams(args.strategy,args.max_leaf_nodes,args.max_depth)
                 plan=DecomposeSource(d,settings)
-                _write_json(workspace_path(args.workspace,args.output),plan)
+                _write_receipt(workspace_path(args.workspace,args.output),plan)
                 result={'status':plan['status'],'output':args.output,'component':plan['root']['id']}
             elif args.command=='source-workspace':
                 plan=_read_native(workspace_path(args.workspace,args.plan))
                 result=SourceWorkspace(d,plan,args.component)
                 native=result.pop('document')
                 if args.receipt is not None:
-                    _write_json(workspace_path(args.workspace,args.receipt),result)
+                    _write_receipt(workspace_path(args.workspace,args.receipt),result)
                 Export(native,workspace_path(args.workspace,args.output),'json')
                 result['output']=args.output
             elif args.command=='compose-source-publication':
