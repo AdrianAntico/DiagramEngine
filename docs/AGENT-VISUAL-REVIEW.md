@@ -99,6 +99,8 @@ When the whole graph obscures the question, use `DependencyView()` or `diagram_d
 
 Use `ReconstructRaster(path, mode="faithful")` or `diagram_reconstruct_raster` to turn a supported local raster into native shapes and return the observed evidence separately. The CLI `reconstruct-raster INPUT OUTPUT --mode redesign` saves the native diagram and returns the source observations on standard output. A headless stroke can remain an observation without creating a connection. [Raster scope](IMAGE-RECONSTRUCTION.md)
 
+For unevenly lit paper or whiteboard photos, pass `normalize_lighting=True` to Python or MCP, or `--normalize-lighting` on the CLI. Review any uncertain outline closures against the source image. Lighting normalization preserves source coordinates and does not confirm handwritten labels or ambiguous arrows.
+
 Use `ReviewRoutes()` or `diagram_review_routes` for native connector geometry and estimated caption conflicts. `SeparateCaptions()` and `diagram_separate_captions` propose explicit connector-caption offsets without replacing their routes. Both operations are available directly in R and Python and through the CLI. Review the rendered result after applying a proposal. [Route review scope](GRAPH-AUTHORING.md#review-and-refine-from-r-or-python)
 
 For distant captions, opt in with `attach_to_route` or CLI `separate-captions --attach-to-route`. Review the new placement at the intended frame. Unselected captions, authored ports and connector paths are preserved.

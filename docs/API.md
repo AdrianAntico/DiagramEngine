@@ -443,7 +443,7 @@ Use the shared native route review or propose caption-offset corrections from a 
 ## SeparateCaptions
 
 ```python
-SeparateCaptions(document, ids: list[str | int] | tuple[str | int, ...] | None = None, *, node: str = 'node', timeout: float = 60)
+SeparateCaptions(document, ids: list[str | int] | tuple[str | int, ...] | None = None, *, attach_to_route: bool = False, node: str = 'node', timeout: float = 60)
 ```
 
 Use the shared native route review or propose caption-offset corrections from a detached document. See [the agent workflow and review bounds](GRAPH-AUTHORING.md#review-and-refine-from-r-or-python).
@@ -552,7 +552,7 @@ Python `ImportPDFNavigation(path, *, mode="outline", pages=None, id="pdf-navigat
 
 ## ReconstructRaster
 
-Python `ReconstructRaster(path, mode="faithful", *, node="node")` returns the editable native document and bounded source observations from a local raster. Use `mode="redesign"` to let the existing solver arrange confirmed relationships. [Review and source evidence](AGENT-VISUAL-REVIEW.md#begin-from-source-evidence)
+Python `ReconstructRaster(path, mode="faithful", *, node="node", normalize_lighting=False)` returns the editable native document and bounded source observations from a local raster. Use `mode="redesign"` to arrange confirmed relationships, or `normalize_lighting=True` to read dark ink under uneven paper illumination. [Review and source evidence](AGENT-VISUAL-REVIEW.md#begin-from-source-evidence)
 
 ## AnalyzeDependencies
 

@@ -32,6 +32,8 @@ See [competitive workflow benchmarks and qualification gates](../qualification/C
 
 The [professional workflow qualification](../qualification/PRODUCT-READY-DEVELOPMENT.md) records the latest installed evidence and remaining scope.
 
+[Source review through editable delivery](../qualification/MASTER-AUTONOMOUS-VISUAL-CREATION.md) adds rendered evidence for K01, K03, K04, K06, and K11 covering photographed ink, literal PDF navigation, retained caption placement, and revision-bound publication. Existing assessments remain in place.
+
 ## K01 · Image → editable diagram
 
 Reconstruct a visual reference as native, editable shapes and connections.

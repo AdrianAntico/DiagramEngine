@@ -16,6 +16,7 @@ from zipfile import ZipFile
 import diagramengine as de
 from mcp import Client, StdioServerParameters
 from PIL import Image
+from playwright.async_api import async_playwright
 
 
 PDF_SHA256 = "6f9af488b84b5af4c1aaba961d7ddf04ee39b636f31f0a80ccc8260c21e59fc6"
@@ -38,6 +39,54 @@ def picture(response):
 
 def relationships(document):
     return [(edge["id"], edge["source"], edge["target"], edge["metadata"]) for edge in document["edges"]]
+
+
+async def edit_delivery(native, root):
+    target = next(node for node in native["nodes"] if node["metadata"]["pdf_bookmark"]["path"] == [1])
+    revised = "Introduction (review draft)\nPage 11"
+    bundle = root / "delivery/diagram.diagram.json"
+    before = bundle.read_bytes()
+    async with async_playwright() as driver:
+        browser = await driver.chromium.launch(channel="chrome", headless=True)
+        try:
+            context = await browser.new_context(viewport={"width": 1400, "height": 920})
+            context.set_default_timeout(12000)
+            url = "https://diagramengine.invalid/author"
+            content = "<!doctype html><meta charset=utf-8><title>Native PDF authoring</title>" + str(
+                de.Render(de.Open(bundle), mode="author"))
+
+            async def serve(route):
+                if route.request.is_navigation_request() and route.request.url == url:
+                    await route.fulfill(content_type="text/html; charset=utf-8", body=content)
+                else:
+                    await route.abort()
+
+            await context.route("**/*", serve)
+            page = await context.new_page()
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            await page.goto(url, wait_until="load")
+            try:
+                await page.wait_for_function("Boolean(document.querySelector('[data-de-mount]')?.diagramEngine)")
+            except Exception as error:
+                raise AssertionError(f"Installed author mount failed: {errors}") from error
+            await page.locator("[data-de-node]").filter(has_text="Introduction").dblclick()
+            await page.get_by_role("textbox", name="Direct label").fill(revised)
+            await page.get_by_role("button", name="Save label", exact=True).click()
+            snapshot = "() => document.querySelector('[data-de-mount]').diagramEngine.Save()"
+            edited = de.Open(await page.evaluate(snapshot))
+            assert edited == de.Update(native, target["id"], label=revised)
+            await page.get_by_role("button", name="Undo", exact=True).click()
+            assert de.Open(await page.evaluate(snapshot)) == native
+            await page.get_by_role("button", name="Redo", exact=True).click()
+            assert de.Open(await page.evaluate(snapshot)) == edited
+            await context.close()
+        finally:
+            await browser.close()
+    path = root / "author-draft.diagram.json"
+    de.Save(edited, path)
+    assert de.Open(path) == edited and bundle.read_bytes() == before
+    return target["id"]
 
 
 async def prepare(call, root):
@@ -92,19 +141,27 @@ async def refine(call, root):
     revised = (await call("diagram_arrange", document=revised, LayoutParams={
         **initial["LayoutParams"], "direction": "TB", "gap": 30, "rank_gap": 106,
     })).structured_content
-    assert relationships(initial) == relationships(revised)
-    assert [(n["id"], n["label"], n["metadata"]) for n in initial["nodes"]] == [
-        (n["id"], n["label"], n["metadata"]) for n in revised["nodes"]
-    ]
-    assert initial["metadata"]["source"] == revised["metadata"]["source"]
+    lanes = (await call("diagram_arrange", document=revised, LayoutParams={
+        **initial["LayoutParams"], "direction": "LR", "gap": 26, "rank_gap": 115,
+    })).structured_content
+    versions = {"First ink proof": initial, "Wider title cards": revised, "Chapter lanes": lanes}
     (root / "refined").mkdir()
-    await call("diagram_save", document=initial, path="refined/candidate-1.diagram.json")
-    await call("diagram_save", document=revised, path="refined/candidate-2.diagram.json")
+    for index, document in enumerate(versions.values(), 1):
+        assert relationships(initial) == relationships(document)
+        assert [(n["id"], n["label"], n["metadata"]) for n in initial["nodes"]] == [
+            (n["id"], n["label"], n["metadata"]) for n in document["nodes"]
+        ]
+        assert initial["metadata"]["source"] == document["metadata"]["source"]
+        await call("diagram_save", document=document, path=f"refined/candidate-{index}.diagram.json")
     comparison = await call("diagram_compare_previews",
-                            candidates={"First ink proof": initial, "Wider title cards": revised},
+                            candidates=versions,
                             output="refined/comparison", channel="chrome", include_png=True, **FRAME)
     assert comparison.structured_content["sameTopology"]
     assert picture(comparison) == (root / "refined/comparison/comparison.png").read_bytes()
+    first, wider, chapter_lanes = comparison.structured_content["candidates"]
+    assert first["text"]["splitWords"] == 1
+    for entry in (wider, chapter_lanes):
+        assert all(entry["text"][key] == 0 for key in ("splitWords", "clipped", "small", "covered", "lowContrast"))
     return comparison.structured_content
 
 
@@ -149,9 +206,11 @@ async def deliver(call, root, candidate, region):
         connectors = slide.findall(".//{*}cxnSp")
         assert len(connectors) == len(native["edges"])
         assert all(link.find(".//{*}stCxn") is not None and link.find(".//{*}endCxn") is not None for link in connectors)
+    edited = await edit_delivery(native, root)
     evidence = {"sourceSha256": PDF_SHA256, "pages": PAGES, "reviewed": reviewed, "region": inspection["image"],
                 "delivery": result, "attachedOfficeConnectors": len(connectors),
-                "bookmarkProofs": len(native["nodes"]), "pythonReconstruction": True, "staleRevisionRefused": True}
+                "bookmarkProofs": len(native["nodes"]), "pythonReconstruction": True, "staleRevisionRefused": True,
+                "browserEdit": {"id": edited, "undoRedo": True, "reopenedDraft": True}}
     (root / "qualification.json").write_text(json.dumps(evidence, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return evidence
 
