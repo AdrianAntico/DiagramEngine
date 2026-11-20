@@ -36,6 +36,8 @@ The [professional workflow qualification](../qualification/PRODUCT-READY-DEVELOP
 
 [Package delivery qualification](../qualification/PACKAGE-DELIVERY.md) records the installed regression baseline and subsequent real workflows across reconstruction, source reconciliation, editable publication and Studio authoring. It records evidence without changing the readiness ratings.
 
+[Repeatable visual engineering](../qualification/REPEATABLE-VISUAL-ENGINEERING.md) records installed agent design and publication, source-bound Compose intake, and editable PowerPoint routing evidence. The established scores remain in place.
+
 ## K01 · Image → editable diagram
 
 Reconstruct a visual reference as native, editable shapes and connections.
