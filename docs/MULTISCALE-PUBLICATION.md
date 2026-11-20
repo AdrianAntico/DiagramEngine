@@ -24,6 +24,8 @@ Export(book, "system-publication.pptx")
 
 Open the HTML reader to select an overview card, follow its link and return to the parent. Search the publication for an original label or typed ID. Selecting a component exposes its declared relationships, including the original source, target and named ports. **Original graph** opens the editable source appendix. **Print document** produces a linked vector PDF in browsers that honor named print pages and internal destinations. **Download page SVG** exports the displayed page. The published geometry is editable in the native document and PowerPoint.
 
+A generated overview with the default camera fits when the reader opens. An authored initial camera remains available. On narrow hosts, **Export and print** groups the document controls. Opening a search result brings focus to the diagram, with related objects available in the adjacent disclosure. These reader interactions leave the saved page geometry and camera intact.
+
 ## How composition works
 
 Authored groups determine the primary boundaries. When a view has too much projected shape and connector load, the planner compares spatial and connectivity orders and picks a cut based on estimated label space and the relationships that would cross it. View layout compares grid and ranked candidates using fitted text, connector crossings and obstacles, and page usage. Caption assistance applies when it can retain fitted text. The visual model uses the supplied relationship directions. It draws no inferred precedence or causality.

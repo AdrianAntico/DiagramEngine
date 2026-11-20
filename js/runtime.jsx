@@ -2565,7 +2565,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
 
  {/* Geometry changes refresh visible paths without reinstalling the full
      React Flow edge collection and its connection indexes. */}
- <svg aria-hidden="true" width="0" height="0" style={{position:"absolute",pointerEvents:"none"}}><defs><Marker id={scope+"-default-arrow"} shape={schema.params.EdgeParams.arrowhead.default} color={stableTheme.accent} size={schema.params.EdgeParams.arrow_size.default}/></defs></svg><RoutingContext.Provider value={routing}><ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onInit={flow=>{api.flow=flow;}} defaultViewport={d.ViewportParams} viewport={viewport} onMoveStart={flowEvents.onMoveStart} onMoveEnd={flowEvents.onMoveEnd} onViewportChange={v=>{if(reader){store.view(v);return;}const current=store.get(),next=moveOwnedViewport(current,v);if(next!==current)store.live(next);}}
+ <svg aria-hidden="true" width="0" height="0" style={{position:"absolute",pointerEvents:"none"}}><defs><Marker id={scope+"-default-arrow"} shape={schema.params.EdgeParams.arrowhead.default} color={stableTheme.accent} size={schema.params.EdgeParams.arrow_size.default}/></defs></svg><RoutingContext.Provider value={routing}><ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onInit={flow=>{api.flow=flow;api._afterFlowInit?.();}} defaultViewport={d.ViewportParams} viewport={viewport} onMoveStart={flowEvents.onMoveStart} onMoveEnd={flowEvents.onMoveEnd} onViewportChange={v=>{if(reader){store.view(v);return;}const current=store.get(),next=moveOwnedViewport(current,v);if(next!==current)store.live(next);}}
 
  onNodesChange={flowEvents.onNodesChange}
 
@@ -2935,6 +2935,8 @@ export function mountDocument(root,payload,{mode='author',review=null}={}){
  }
  const make=(tag,text)=>{const node=root.ownerDocument.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
  const bar=make('nav'),heading=make('strong'),field=make('label','Page '),pages=make('select'),status=make('span'),canvas=make('div');
+ const downloads=publication?make('details'):null,exports=downloads?make('div'):bar;
+ let compact=null,measureToolbar;
  canvas.setAttribute('data-de-page','');
  bar.className='de-document-toolbar';
  bar.setAttribute('aria-label','Diagram document');
@@ -3027,13 +3029,18 @@ export function mountDocument(root,payload,{mode='author',review=null}={}){
   status.classList.remove('de-publication-announcement');
   try{status.textContent='';fn();}catch(error){status.textContent=error.message;pages.selectedIndex=index;}
  };
- const button=(label,action)=>{
+ const button=(label,action,container=bar)=>{
   const el=make('button',label);
   el.type='button';
   el.addEventListener('click',()=>run(action));
   controls.set(label,el);
-  bar.append(el);
+  container.append(el);
  };
+ const fitPublication=(request,nodes=null,edges=[])=>editor.Fit(nodes,edges).catch(error=>{
+  if(destroyed||request!==navigation)return;
+  status.classList.remove('de-publication-announcement');
+  status.textContent=error.message;
+ });
  function navigatePublication(destination,selection=null){
   const request=++navigation;
   capture();
@@ -3041,16 +3048,13 @@ export function mountDocument(root,payload,{mode='author',review=null}={}){
   openPage(destination);
   publicationUi.closeFinder();
   const nodes=selection?.kind==='node'?[selection.id]:[],edges=selection?.kind==='edge'?[selection.id]:[];
-  if(selection){editor.Select(nodes,edges);publicationUi.inspect(nodes,edges,true);}
+  if(selection){editor.Select(nodes,edges);publicationUi.inspect(nodes,edges,!compact);}
   else editor.Select();
-  pages.focus();
+  if(selection&&compact&&editor._canvas)editor._canvas.focus({preventScroll:true});
+  else pages.focus();
   status.classList.add('de-publication-announcement');
   status.textContent='Opened '+book.pages[index].title;
-  editor.Fit(selection?nodes:null,edges).catch(error=>{
-   if(destroyed||request!==navigation)return;
-   status.classList.remove('de-publication-announcement');
-   status.textContent=error.message;
-  });
+  fitPublication(request,selection?nodes:null,edges);
  }
  pages.addEventListener('change',()=>run(()=>{
   const destination=pages.selectedIndex;
@@ -3184,12 +3188,30 @@ export function mountDocument(root,payload,{mode='author',review=null}={}){
   bar.append(input);
  }
  const save=()=>{capture();return clone(book);};
- button('Save document',()=>download('diagram-document.json',stringifyData(save(),2),'application/json'));
- button('Print document',()=>{capture();printPreview(book);});
+ if(downloads){
+  const summary=make('summary','Export and print');
+  downloads.className='de-publication-downloads';
+  downloads.append(summary,exports);
+  bar.append(downloads);
+  const syncToolbar=()=>{
+   const narrow=root.clientWidth<620;
+   if(narrow===compact)return;
+   compact=narrow;
+   bar.toggleAttribute('data-compact',compact);
+   if(compact&&exports.contains(root.ownerDocument.activeElement))summary.focus();
+   else if(!compact&&summary===root.ownerDocument.activeElement)pages.focus();
+   downloads.open=!compact;
+  };
+  syncToolbar();
+  measureToolbar=new ResizeObserver(syncToolbar);
+  measureToolbar.observe(root);
+ }
+ button('Save document',()=>download('diagram-document.json',stringifyData(save(),2),'application/json'),exports);
+ button('Print document',()=>{capture();printPreview(book);},exports);
  if(publication)button('Download page SVG',()=>{
   capture();
   download('page-'+String(index+1).padStart(4,'0')+'.svg',svg(book.pages[index]),'image/svg+xml');
- });
+ },exports);
  bar.append(status);
  root.append(bar);
  const reviewPanel=publicationReview(review,publication,book.pages,make,
@@ -3197,7 +3219,18 @@ export function mountDocument(root,payload,{mode='author',review=null}={}){
  if(reviewPanel)root.append(reviewPanel);
  if(publicationUi)root.append(publicationUi.panel);
  root.append(canvas);
- try{editor=mount(canvas,book.pages[0],{mode});refresh();}
- catch(error){root.replaceChildren();throw error;}
- return {Save:save,Destroy:()=>{if(destroyed)return;destroyed=true;editor.Destroy();bar.remove();reviewPanel?.remove();publicationUi?.panel.remove();canvas.remove();}};
+ try{
+  editor=mount(canvas,book.pages[0],{mode});
+  refresh();
+  if(publication&&equalNative(book.pages[0].ViewportParams,defaults('ViewportParams'))){
+   const fitOverview=()=>{
+    delete editor._afterFlowInit;
+    if(!destroyed&&navigation===0)fitPublication(navigation);
+   };
+   if(editor.flow)fitOverview();
+   else editor._afterFlowInit=fitOverview;
+  }
+ }
+ catch(error){measureToolbar?.disconnect();root.replaceChildren();throw error;}
+ return {Save:save,Destroy:()=>{if(destroyed)return;destroyed=true;measureToolbar?.disconnect();editor.Destroy();bar.remove();reviewPanel?.remove();publicationUi?.panel.remove();canvas.remove();}};
 }

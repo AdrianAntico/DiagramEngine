@@ -96,6 +96,8 @@ def verify(evidence):
         page.set_viewport_size({"width": 390, "height": 770})
         panel.get_by_role("button", name="Target at port inlet", exact=False).press("Enter")
         assert current() == ("review", {"nodes": ["1"], "edges": []})
+        expect(page.get_by_role("region", name="Diagram canvas")).to_be_focused()
+        panel.get_by_text("Relationships for Review supplied results (1)", exact=True).press("Enter")
         expect(panel.get_by_role("button", name="Declared handoff", exact=False)).to_contain_text("Incoming")
         assert not page.evaluate("document.documentElement.scrollWidth > innerWidth")
         page.screenshot(path=evidence / "relationship-phone.png")
@@ -132,12 +134,21 @@ def verify(evidence):
         matches.get_by_role("button", name="Diagnostic record 17", exact=False).press("Enter")
         assert current() == ("source", {"nodes": ["record-17"], "edges": []})
 
+        save = nav.get_by_role("button", name="Save document")
+        expect(save).to_be_hidden()
+        nav.get_by_text("Export and print", exact=True).press("Enter")
+        expect(save).to_be_visible()
         with page.expect_download() as saved:
-            nav.get_by_role("button", name="Save document").press("Enter")
+            save.press("Enter")
         saved.value.save_as(evidence / "reopened.diagram.json")
         reopened = Open(evidence / "reopened.diagram.json")
         assert reopened == book
         assert math.copysign(1, reopened["pages"][-1]["nodes"][0]["metadata"]["reading"]) == -1
+        engine = page.evaluate("document.querySelector('[data-de-page]').diagramEngine.Inspect().engineId")
+        page.set_viewport_size({"width": 1080, "height": 770})
+        expect(save).to_be_visible()
+        expect(nav.get_by_text("Export and print", exact=True)).to_be_hidden()
+        assert page.evaluate("document.querySelector('[data-de-page]').diagramEngine.Inspect().engineId") == engine
 
         page.goto(invalid_html.resolve().as_uri())
         expect(panel).to_have_count(0)
@@ -149,7 +160,8 @@ def verify(evidence):
     receipt = {"production": "installed reader runtime", "viewportWidths": [1080, 390],
                "typedNodeIds": [1, "1"], "typedEdgeId": 1,
                "relationshipTracing": ["source", "target", "cross-page"], "nativeSaveExact": True,
-               "malformedIndexUsesOrdinaryReader": True, "pagedSearch": True}
+               "malformedIndexUsesOrdinaryReader": True, "pagedSearch": True,
+               "compactExportDisclosure": True, "retainedAfterResize": True}
     (evidence / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     print("Multi-scale hierarchy, typed search and tracing, and exact reader save passed.")
 
