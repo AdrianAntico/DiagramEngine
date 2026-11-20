@@ -2,7 +2,7 @@ import {execFile} from "node:child_process";
 import {createHash} from "node:crypto";
 import {promisify} from "node:util";
 import {copyFile, mkdtemp, readFile, writeFile, rm, lstat, link, unlink} from "node:fs/promises";
-import {join, basename, dirname} from "node:path";
+import {join, basename, dirname, isAbsolute} from "node:path";
 import {constants, existsSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {fileURLToPath} from "node:url";
@@ -62,6 +62,42 @@ function runInterpreter(language, args, options, executable = resolveInterpreter
 
 export function requireBuildSource(value) {
   if (!value.source.trim()) throw Error("Write source and assign the result to diagram before building.");
+}
+
+const sourceNames = new Set(["go.mod", "pyproject.toml", "package-lock.json", "npm-shrinkwrap.json"]);
+
+export const isTechnicalSource = path => sourceNames.has(basename(path).toLowerCase());
+
+const sourceIntake = String.raw`from pathlib import Path
+import sys
+from diagramengine import Save
+from diagramengine.source_workflow import _read_source
+
+_, diagram = _read_source(Path(sys.argv[1]), "auto", None)
+Save(diagram, sys.argv[2])
+`;
+
+export async function readTechnicalSource(path) {
+  if (!isTechnicalSource(path) || !isAbsolute(path) || /^[/\\]{2}/.test(path))
+    throw Error("Choose a local go.mod, pyproject.toml, package-lock.json or npm-shrinkwrap.json.");
+  const work = await mkdtemp(join(tmpdir(), "diagramengine-source-open-"));
+  try {
+    const output = join(work, "source.diagram.json");
+    try {
+      await runInterpreter("python", ["-c", sourceIntake, path, output],
+        {cwd: work, timeout: 20000, maxBuffer: 1024 * 1024, windowsHide: true});
+    } catch (error) {
+      const reason = error.stderr?.trim().split(/\r?\n/).at(-1);
+      if (error.code === "ENOENT" || /No module named ['"]diagramengine|cannot import name '_read_source'|Python was not found/i.test(reason ?? ""))
+        throw Error("Opening a manifest needs a Python environment with this version of DiagramEngine. Set DIAGRAMENGINE_PYTHON to its interpreter.");
+      if (error.killed) throw Error("The manifest import exceeded 20 seconds. Choose a smaller manifest.");
+      throw Error(reason?.replace(/^\w*Error: (?:DIAGRAMENGINE: )?/, "") || error.message);
+    }
+    const bytes = await readBoundedFile(output, 32 * 1024 * 1024, "Editable source diagram");
+    return parseData(new TextDecoder("utf-8", {fatal: true}).decode(bytes));
+  } finally {
+    await rm(work, {recursive: true, force: true});
+  }
 }
 
 async function runDiagramTool(module, args, options) {

@@ -8,7 +8,7 @@ import {readFile, writeFile, mkdir, rename, unlink} from "node:fs/promises";
 import {applyRevision, projectHistory, projectSnapshot, project, fromNativeDiagram, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile, reviewBuild, chooseBuildConflict} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {readReference} from "./references.mjs";
-import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, operatorProposal, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies} from "./runner.mjs";
+import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, operatorProposal, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource} from "./runner.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
 import {designSettings} from "./design-profiles.mjs";
 import {assertLayerEdit,layerView} from "../js/desktop-layers.js";
@@ -152,23 +152,31 @@ async function confirmLeave() {
   return answer.response === 2;
 }
 async function openPath(target) {
-  const loaded = await load(target, {allowNative: true}).catch(error => {
-    if (error.message !== "Invalid Studio project") throw error;
-    throw Error("Choose a Studio project or a native DiagramEngine diagram.");
-  });
+  const source = isTechnicalSource(target);
+  if (!source && [".mod", ".toml"].includes(extname(target).toLowerCase()))
+    throw Error("Choose go.mod or pyproject.toml to open a Go or Python manifest.");
+  const loaded = source
+    ? {value: fromNativeDiagram(await readTechnicalSource(target)), token: null}
+    : await load(target, {allowNative: true}).catch(error => {
+      if (error.message !== "Invalid Studio project") throw error;
+      throw Error("Choose a Studio project, a native DiagramEngine diagram, or a supported manifest.");
+    });
   const sameFile = file && resolve(target).toLowerCase() === resolve(file).toLowerCase();
   if (!await confirmLeave()) return false;
   if (loaded.token === null) {
     await assign(null, loaded, {restore: true});
-    return "diagram";
+    return source ? "source" : "diagram";
   }
   await assign(target, sameFile ? await load(target) : loaded);
   return true;
 }
 async function openProject() {
   const answer = await dialog.showOpenDialog(window, {
-    title: "Open a Studio project or native diagram", properties: ["openFile"],
-    filters: [{name: "Studio project or DiagramEngine diagram", extensions: ["json", "destudio"]}],
+    title: "Open a Studio project, native diagram, or Go, Python, or npm manifest", properties: ["openFile"],
+    filters: [
+      {name: "Projects, diagrams, and manifests", extensions: ["json", "destudio", "mod", "toml"]},
+      {name: "Go and Python manifests", extensions: ["mod", "toml"]},
+    ],
   });
   return answer.canceled ? false : openPath(answer.filePaths[0]);
 }

@@ -244,12 +244,13 @@ async function projectAction(name, recentPath) {
   projectActionPending = true;
   byId("workspace-alert").textContent = "";
   const building = name === "build" || name === "review-build";
+  const lockWorkspace = building || name === "open";
   const workspace = byId("workspace");
-  const buildButton = byId(name);
-  if (building) {
-    if (workspace.contains(document.activeElement)) buildButton.focus();
+  const actionButton = byId(name);
+  if (lockWorkspace) {
+    if (workspace.contains(document.activeElement)) actionButton.focus();
     workspace.inert = true;
-    buildButton.setAttribute("aria-disabled", "true");
+    actionButton.setAttribute("aria-disabled", "true");
   }
   try {
     await flushSource();
@@ -260,9 +261,11 @@ async function projectAction(name, recentPath) {
     const done = await window.studio[building ? "build" : name](...args);
     if (name === "export" && done) status("Diagram exported.");
     if ((name === "new" || name === "newSample") && done) showDiagram();
-    if ((name === "importDiagram" && done) || (name === "open" && done === "diagram")) {
+    if ((name === "importDiagram" && done) || (name === "open" && ["diagram", "source"].includes(done))) {
       showDiagram();
-      status("Diagram imported into a new project. Choose Save project to keep it.");
+      status(done === "source"
+        ? "Manifest opened as an editable diagram. Choose Save project to keep it."
+        : "Diagram imported into a new project. Choose Save project to keep it.");
     }
     if (building) {
       if (done?.review) {
@@ -275,9 +278,9 @@ async function projectAction(name, recentPath) {
     }
   } catch (error) { diagnostic(error); }
   finally {
-    if (building) {
+    if (lockWorkspace) {
       workspace.inert = false;
-      buildButton.removeAttribute("aria-disabled");
+      actionButton.removeAttribute("aria-disabled");
     }
     projectActionPending = false;
   }

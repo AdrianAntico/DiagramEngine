@@ -8,6 +8,16 @@ import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {project, save, load, projectHistory, saveProjectEdit, saveWithHistory, applyRevision, effective, makeOperations, rebuilt, reviewBuild, chooseBuildConflict, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check} from "./dist/project.mjs";
 
+test("Manifest open recognizes exact technical files and refuses unrelated or remote paths", async () => {
+  const {isTechnicalSource, readTechnicalSource} = await import("./dist/runner.mjs");
+  for (const file of ["go.mod", "pyproject.toml", "package-lock.json", "npm-shrinkwrap.json"])
+    assert.ok(isTechnicalSource(join(tmpdir(), file)));
+  for (const file of ["go.work", "openapi.json", "requirements.toml", "sample.mod", "diagram.json"])
+    assert.equal(isTechnicalSource(join(tmpdir(), file)), false);
+  await assert.rejects(readTechnicalSource("go.mod"), /Choose a local/);
+  await assert.rejects(readTechnicalSource("//remote/share/go.mod"), /Choose a local/);
+});
+
 test("Open loads native diagrams into an unsaved project while normal project loading stays strict", async () => {
   const folder = await mkdtemp(join(tmpdir(), "de-native-open-"));
   try {

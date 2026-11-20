@@ -32,14 +32,20 @@ Night mode is an editing-interface preference. To restyle the diagram itself, us
 
 The visual editor, save/reopen, and source generation work without R, Python, or Shiny installed. Running handwritten source needs the corresponding installed DiagramEngine package. **Build diagram** explicitly executes trusted source with your operating-system permissions. Studio can generate source from the current diagram and replay compatible visual overrides after a rebuild. Conflicts leave your prior diagram intact.
 
+### Open a technical manifest
+
+Choose **Open project** (Ctrl+O) and select a local `go.mod`, `pyproject.toml`, `package-lock.json` or `npm-shrinkwrap.json`. Studio opens an editable draft from the declarations using the installed DiagramEngine Python importer. Go requirements, Python requirements and entry points, and npm lockfile relationships retain their source identities and evidence. Studio reads the manifest as data. It leaves the input file unchanged and runs no build, installer, or code from that file. Use **Save project** to keep the draft as a Studio project or **Export diagram** to publish it.
+
+Use a matching Python installation, with `diagramengine[python-project]` for Python manifests. Opening uses the importers' default views and input limits. For selected Go workspace members, large npm lockfiles that need an explicit package scope, and other technical sources, use the [source publication workflow](../docs/SOURCE-HIERARCHY.md#publish-directly-from-a-local-source) and open its `source.diagram.json` companion.
+
 ### Set up Python for the evaluation
 
-From the same checkout, install DiagramEngine into a separate Python environment for source builds, local flowchart reconstruction, and editable PowerPoint. Use Python 3.10 or newer and replace the environment path below with a location outside the checkout.
+From the same checkout, install DiagramEngine into a separate Python environment for source builds, manifest import, local flowchart reconstruction, and editable PowerPoint. Use Python 3.10 or newer and replace the environment path below with a location outside the checkout.
 
 ```powershell
 python -m venv C:/path/to/studio-python
 $env:DIAGRAMENGINE_PYTHON = "C:/path/to/studio-python/Scripts/python.exe"
-& $env:DIAGRAMENGINE_PYTHON -m pip install ".[reconstruction,slides]"
+& $env:DIAGRAMENGINE_PYTHON -m pip install ".[python-project,reconstruction,slides]"
 node studio/start-windows.mjs
 ```
 
