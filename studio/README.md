@@ -152,6 +152,8 @@ node studio/build-windows.mjs C:/path/to/new/DiagramStudio C:/path/to/runtime --
 
 Omit `--python-only` to include the available bundled languages. For interpreters installed separately, set `DIAGRAMENGINE_PYTHON` or `DIAGRAMENGINE_RSCRIPT` to the full executable path. The optional `install-studio.cmd` copies the portable folder to a new per-user install folder. `studio-cli.cmd` provides project and agent commands.
 
+When building R or Python source with a bundled interpreter, Studio can run automatic layout and other DiagramEngine kernel operations with Electron's included Node runtime. A system Node installation is optional for this workflow. Source execution still requires the usual explicit confirmation.
+
 ## Integration and verification
 
 - [Browser host contract](HOST.md)

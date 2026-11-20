@@ -549,9 +549,16 @@ Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"PptxFra
 .de_kernel <- function(request,node="node",timeout=60) {
  if(!is.character(node)||length(node)!=1L||is.na(node)||!nzchar(node)).de_fail("node must name a Node.js18+ executable")
  if(!is.numeric(timeout)||length(timeout)!=1L||!is.finite(timeout)||timeout<=0).de_fail("timeout must be positive seconds")
- executable <- Sys.which(node);if(!nzchar(executable)).de_fail("This operation requires Node.js18+; set node to its executable path")
+ studio_node <- if(identical(node,"node"))Sys.getenv("DIAGRAMENGINE_STUDIO_NODE") else ""
+ executable <- Sys.which(if(nzchar(studio_node))studio_node else node)
+ if(!nzchar(executable)).de_fail("This operation requires Node.js18+; set node to its executable path")
  input <- tempfile();output <- tempfile();errors <- tempfile();on.exit(unlink(c(input,output,errors)),add=TRUE)
  writeLines(enc2utf8(.de_json(request)),input,useBytes=TRUE)
+ if(nzchar(studio_node)){
+  previous <- Sys.getenv("ELECTRON_RUN_AS_NODE",unset=NA_character_)
+  on.exit(if(is.na(previous))Sys.unsetenv("ELECTRON_RUN_AS_NODE") else Sys.setenv(ELECTRON_RUN_AS_NODE=previous),add=TRUE)
+  Sys.setenv(ELECTRON_RUN_AS_NODE="1")
+ }
  status <- system2(executable,args=shQuote(system.file("assets/kernel.mjs",package="DiagramEngine",mustWork=TRUE)),stdin=input,stdout=output,stderr=errors,timeout=timeout)
  if(status!=0).de_fail(paste("Native operation refused:",paste(readLines(errors,warn=FALSE,encoding="UTF-8"),collapse=" ")))
  jsonlite::fromJSON(paste(readLines(output,warn=FALSE,encoding="UTF-8"),collapse="\n"),simplifyVector=FALSE)

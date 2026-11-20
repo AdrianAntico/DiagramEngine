@@ -650,14 +650,20 @@ def Export(document,path,format=None,mode="author",node="node",timeout=60,PptxFr
     else:_fail('Export format is json, html, pptx, svg, python or r; PNG is a browser operation')
     Path(path).write_text(raw,encoding='utf8');return str(path)
 def _kernel(request, node="node", timeout=60):
-    import subprocess, shutil
+    import os, subprocess, shutil
     if type(node) is not str or not node:_fail('node must name a Node.js18+ executable')
     if type(timeout) not in (int,float) or not math.isfinite(timeout) or timeout<=0:_fail('timeout must be positive seconds')
-    executable=shutil.which(node)
+    studio_node = os.environ.get("DIAGRAMENGINE_STUDIO_NODE") if node == "node" else None
+    executable=shutil.which(studio_node or node)
     if executable is None:_fail('This operation requires Node.js18+; set node to its executable path')
+    options = {}
+    if studio_node:
+        options["env"] = {**os.environ, "ELECTRON_RUN_AS_NODE": "1"}
+        if os.name == "nt":
+            options["creationflags"] = subprocess.CREATE_NO_WINDOW
     payload=json.dumps(request,allow_nan=False)
     try:
-        result=subprocess.run([executable,str(files(__package__).joinpath('assets/kernel.mjs'))],input=payload,capture_output=True,text=True,encoding='utf8',timeout=timeout)
+        result=subprocess.run([executable,str(files(__package__).joinpath('assets/kernel.mjs'))],input=payload,capture_output=True,text=True,encoding='utf8',timeout=timeout,**options)
     except (OSError,subprocess.TimeoutExpired) as e:_fail('Native process failed: '+str(e))
     if result.returncode:_fail('Native operation refused: '+result.stderr[:2000])
     return json.loads(result.stdout)

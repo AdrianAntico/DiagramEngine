@@ -53,6 +53,8 @@ function runInterpreter(language, args, options, executable = resolveInterpreter
   env.R_LIBS_USER = "NULL";
   if (python) env.DIAGRAMENGINE_PYTHON = python;
   env.PYTHONNOUSERSITE = "1";
+  if (process.versions.electron || process.env.ELECTRON_RUN_AS_NODE === "1")
+    env.DIAGRAMENGINE_STUDIO_NODE = process.execPath;
   const isolated = language === "python" ? (args[0] === "-I" ? args : ["-I", ...args]) :
     args[0] === "--vanilla" ? args : ["--vanilla", ...args];
   return run(executable, isolated, {...options, env});
