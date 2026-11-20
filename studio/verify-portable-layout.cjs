@@ -44,7 +44,7 @@ for (const [language, source] of Object.entries(sources)) {
   assert.throws(() => command("build", project), /--trust-source/);
   command("build", project, "--trust-source");
   command("validate", project);
-  const saved = JSON.parse(readFileSync(project, "utf8"));
+  const saved = JSON.parse(readFileSync(join(project, "studio.json"), "utf8"));
   assert.equal(saved.source, source);
   const diagram = saved.base;
   assert.notDeepEqual(diagram.nodes.map(node => [node.NodeParams.x, node.NodeParams.y]),
