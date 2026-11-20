@@ -7,11 +7,13 @@ from . import (Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPrevie
                ImportOpenAPI,ImportPDFNavigation,ImportPythonSource,ImportJavaScriptSource,ImportPythonProject,ImportRPackageSource,ImportSQLiteSchema,ImportCompose,ImportNpmLock,ImportGoModule,ReconstructRaster,ReviewRoutes,
                SeparateCaptions,SeparateChannels,DependencyView,
                ComposeSourcePublication,DecomposeSource,PublicationEditorialParams,PublicationParams,
+               SelectSourcePublication,SourceDeliveryParams,
                SourceDecompositionParams,SourceIndex,SourceWorkspace,_read_native)
 from .agent import workspace_path
 from .r_package_source import RDependencyField
 from .python_project_source import PythonProjectView
 from .source_hierarchy import SourceStrategy, _write_receipt
+from ._source_delivery_bridge import _new_publication_path, _save_selected_publication
 
 
 def _source_publication_options(args):
@@ -158,6 +160,18 @@ def main():
     composition.add_argument('--width',type=int);composition.add_argument('--height',type=int)
     composition.add_argument('--minimum-label',type=int);composition.add_argument('--max-pages',type=int)
     composition.add_argument('--editorial',choices=('banner','rail'));composition.add_argument('--context')
+    delivery=commands.add_parser('select-source-publication',help='Review rendered source publications and save the selected native book')
+    delivery.add_argument('input');delivery.add_argument('output',help='New native publication file')
+    delivery.add_argument('--previous',help='Preserve compatible review work and the strategy of a prior native book')
+    delivery.add_argument('--evidence',help='New directory for rendered review artifacts')
+    delivery.add_argument('--max-candidates',type=int,default=4)
+    delivery.add_argument('--refinement-passes',type=int,default=1)
+    delivery.add_argument('--max-review-pages',type=int,default=200)
+    delivery.add_argument('--timeout',type=float,default=120)
+    delivery.add_argument('--channel',choices=['chrome','msedge'])
+    delivery.add_argument('--width',type=int);delivery.add_argument('--height',type=int)
+    delivery.add_argument('--minimum-label',type=int);delivery.add_argument('--max-pages',type=int)
+    delivery.add_argument('--editorial',choices=('banner','rail'));delivery.add_argument('--context')
     args=p.parse_args()
     try:
         if args.command=='mcp':
@@ -290,6 +304,15 @@ def main():
                                                      workspaces=workspaces)
                 Export(publication,workspace_path(args.workspace,args.output),'json')
                 result={'output':args.output,'pages':len(publication['pages'])}
+            elif args.command=='select-source-publication':
+                destination=_new_publication_path(workspace_path(args.workspace,args.output))
+                previous=None if args.previous is None else workspace_path(args.workspace,args.previous)
+                evidence=None if args.evidence is None else workspace_path(args.workspace,args.evidence)
+                settings=SourceDeliveryParams(args.max_candidates,args.refinement_passes,args.max_review_pages)
+                selected=SelectSourcePublication(d,_source_publication_options(args),settings,previous,
+                                                 channel=args.channel,evidence=evidence,timeout=args.timeout)
+                _save_selected_publication(destination,selected['publication'])
+                result={'output':args.output,'pages':len(selected['publication']['pages']),'review':selected['review']}
             elif args.command=='arrange':
                 value=Arrange(d,LayoutParams=LayoutParams(algorithm=args.algorithm,direction=args.direction));Export(value,workspace_path(args.workspace,args.output),'json');result={'arranged':True,'output':args.output}
             else:Export(d,workspace_path(args.workspace,args.output),args.format);result={'exported':True,'output':args.output}

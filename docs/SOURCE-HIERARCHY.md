@@ -62,3 +62,47 @@ MCP accepts a native value or a workspace-relative file in `document`, `plan`, a
 Studio's **Source hierarchy publication** export uses the adaptive policy on the current native diagram. It writes an editable PowerPoint, a linked HTML reader, the native publication, and slide metadata through the standard staged export. The linked reader can follow overview cards to component pages and trace original relationships to either endpoint.
 
 Review the rendered overview and relationship sheets at the intended dimensions. The adaptive score estimates local work and cohesion. It can miss a stronger layout, so compare candidate outputs for a consequential publication. `whole` skips semantic prepartitioning and still uses the existing publisher's frame-aware page grouping. [Native multi-scale publication](MULTISCALE-PUBLICATION.md) · [Five-source qualification](qualification/HIERARCHICAL-SOURCE-INTELLIGENCE.md)
+
+## Select a quality-reviewed publication
+
+Use `SelectSourcePublication` to compare whole-source and hierarchical alternatives at the intended publication size. It returns an editable `publication` and a separate `review` with the candidate decisions and rendered findings. Use `SourceDeliveryParams` to bound candidates, refinement passes and page trials. A larger trial budget can let the operation compare more alternatives or finish reviewing a long book.
+
+```python
+from diagramengine import PublicationParams, Save, SelectSourcePublication, SourceDeliveryParams
+
+selected = SelectSourcePublication(
+    "source.diagram.json",
+    PublicationParams(width=1440, height=900),
+    SourceDeliveryParams(max_candidates=4, refinement_passes=1, max_review_pages=200),
+    channel="chrome",
+    evidence="publication-evidence",
+)
+Save(selected["publication"], "selected.diagram.json")
+print(selected["review"]["selected"])
+```
+
+```r
+library(DiagramEngine)
+
+selected <- SelectSourcePublication(
+  "source.diagram.json",
+  PublicationParams(width = 1440L, height = 900L),
+  SourceDeliveryParams(max_candidates = 4L, refinement_passes = 1L, max_review_pages = 200L),
+  channel = "chrome",
+  evidence = "publication-evidence"
+)
+Save(selected$publication, "selected.diagram.json")
+print(selected$review$selected)
+```
+
+Both examples use the installed `diagramengine[preview]` package and headless Chrome. Use `"msedge"` for installed Edge. With no channel argument the operation uses `DIAGRAMENGINE_PREVIEW_CHANNEL` when set, or Playwright's installed Chromium. R uses that same Python implementation through its native file interface. Set `DIAGRAMENGINE_PYTHON` to the interpreter for the preview environment. The source indexing, decomposition and ordinary composition operations have their existing requirements.
+
+Use a new evidence directory under an existing parent. After reviewing the selected output, supply it as `previous` when assessing an incoming source revision. That uses the existing native reconciliation and keeps the prior strategy rather than comparing new partition boundaries.
+
+```text
+python -m diagramengine --workspace . select-source-publication source.diagram.json selected.diagram.json --channel chrome --evidence publication-evidence
+```
+
+The CLI saves a new native file and prints the decision report. MCP exposes `diagram_select_source_publication` with optional `output` and `evidence` workspace paths. Supply `output` to save the book and receive its file name, page count and review. Use the returned book or saved native file for HTML or editable PowerPoint publication.
+
+In Studio, choose **Quality-reviewed publication** under **Editable PowerPoint**. It stages the deck, native book, slide metadata, linked reader and `.review.json` together. Its Python environment needs both preview and slide dependencies. Studio uses headless Chrome by default. Set `DIAGRAMENGINE_PREVIEW_CHANNEL` to `msedge` to use Edge. [Studio publication](../studio/README.md#publish-grouped-diagrams)

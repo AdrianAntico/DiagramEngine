@@ -566,10 +566,28 @@ test("Multi-scale and source hierarchy PowerPoint preflight all companion paths"
     const deck = join(folder, "book.pptx"), html = join(folder, "book.html");
     await writeFile(html, "another writer");
     await assert.rejects(exportPowerPoint(project(), deck, undefined, "unknown"), /Choose a single diagram/);
-    for (const view of ["multiscale", "source-hierarchy"])
+    for (const view of ["multiscale", "source-hierarchy", "source-delivery"])
       await assert.rejects(exportPowerPoint(project(), deck, undefined, view), /already exists: book\.html/);
     assert.deepEqual(await readdir(folder), ["book.html"]);
     assert.equal(await readFile(html, "utf8"), "another writer");
+  } finally {
+    await rm(folder, {recursive: true, force: true});
+  }
+});
+
+test("Quality-reviewed PowerPoint requires a fresh decision-report path", async () => {
+  const {readFile, readdir, writeFile} = await import("node:fs/promises");
+  const {exportPowerPoint} = await import("./dist/runner.mjs");
+  const folder = await mkdtemp(join(tmpdir(), "diagramengine-delivery-preflight-"));
+  try {
+    const existing = join(folder, "book.review.json");
+    await writeFile(existing, "Reviewed by the caller.");
+    await assert.rejects(
+      exportPowerPoint(project(), join(folder, "book.pptx"), undefined, "source-delivery"),
+      /already exists: book\.review\.json/,
+    );
+    assert.deepEqual(await readdir(folder), ["book.review.json"]);
+    assert.equal(await readFile(existing, "utf8"), "Reviewed by the caller.");
   } finally {
     await rm(folder, {recursive: true, force: true});
   }

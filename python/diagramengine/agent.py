@@ -13,6 +13,7 @@ import diagramengine as de
 from .r_package_source import RDependencyField
 from .python_project_source import PythonProjectView
 from .source_hierarchy import _write_receipt
+from ._source_delivery_bridge import _new_publication_path, _save_selected_publication
 
 
 def workspace_path(root, path, *, allow_root=False):
@@ -108,6 +109,11 @@ def server(workspace):
     })
     FrameInput = config_input(de.PublicationParams, {'editorial': EditorialInput | None})
     SourceOptionsInput = config_input(de.SourceDecompositionParams)
+    SourceDeliveryInput = config_input(de.SourceDeliveryParams, {
+        'max_candidates': Annotated[StrictInt, Field(ge=1, le=5)],
+        'refinement_passes': Annotated[StrictInt, Field(ge=0, le=3)],
+        'max_review_pages': Annotated[StrictInt, Field(ge=1, le=500)],
+    })
     SourceWorkspaceInput = create_model('SourceWorkspaceInput',
         __config__=ConfigDict(extra='forbid', strict=True),
         document=(dict | StrictStr, ...), component=(StrictStr, ...), boundary=(dict | list, ...), fingerprint=(StrictStr, ...))
@@ -286,6 +292,24 @@ def server(workspace):
             return book
         native_call(de.Save, book, source_location(output))
         return {'output':output,'pages':len(book['pages'])}
+
+    @m.tool(structured_output=True)
+    async def diagram_select_source_publication(document: dict|str, frame: FrameInput|None=None,
+                                                options: SourceDeliveryInput|None=None,
+                                                previous: dict|str|None=None,
+                                                channel: Literal['chrome','msedge']|None=None,
+                                                evidence: str|None=None, output: str|None=None,
+                                                timeout: bounded_number(0,120)=120)->dict[str,Any]:
+        """Compare rendered source publications. Return the selected native book and review, or save the book to a new workspace file."""
+        destination = None if output is None else native_call(_new_publication_path, source_location(output))
+        selected = await to_thread(native_call, de.SelectSourcePublication, source_location(document),
+                                   publication_frame(frame), params('SourceDeliveryParams', options),
+                                   source_location(previous), channel=channel,
+                                   evidence=source_location(evidence), timeout=timeout)
+        if destination is None:
+            return selected
+        native_call(_save_selected_publication, destination, selected['publication'])
+        return {'output':output,'pages':len(selected['publication']['pages']),'review':selected['review']}
 
     @m.tool(structured_output=True)
     def diagram_refresh_publication(previous: dict, incoming: dict, reviewed: dict|None=None,

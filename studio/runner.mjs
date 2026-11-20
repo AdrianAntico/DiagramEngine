@@ -312,12 +312,21 @@ export async function publishPowerPoint(output, companionSuffixes, render) {
   }
 }
 
-const multiscalePowerPoint = `from pathlib import Path
+const multiscalePowerPoint = `import json
+import os
+from pathlib import Path
 import sys
 from diagramengine import ComposePublication, Export
 
 source, output, node, view = sys.argv[1:]
-if view == "source-hierarchy":
+if view == "source-delivery":
+    from diagramengine import SelectSourcePublication
+    result = SelectSourcePublication(source, node=node, channel=os.environ.get(
+        "DIAGRAMENGINE_PREVIEW_CHANNEL", "chrome"))
+    publication = result["publication"]
+    review = json.dumps(result["review"], ensure_ascii=True, allow_nan=False)
+    Path(output).with_suffix(".review.json").write_text(review + "\\n", encoding="utf-8")
+elif view == "source-hierarchy":
     from diagramengine import ComposeSourcePublication, DecomposeSource, Open
     diagram = Open(source)
     publication = ComposeSourcePublication(diagram, DecomposeSource(diagram, node=node), node=node)
@@ -328,11 +337,13 @@ Export(publication, Path(output).with_suffix(".html"), mode="reader")
 `;
 
 export async function exportPowerPoint(value, output, interpreter, view = "single") {
-  if (!["single", "overview", "multiscale", "source-hierarchy"].includes(view))
-    throw Error("Choose a single diagram, overview/detail, multi-scale or source hierarchy publication.");
-  const multiscale = view === "multiscale" || view === "source-hierarchy";
+  if (!["single", "overview", "multiscale", "source-hierarchy", "source-delivery"].includes(view))
+    throw Error("Choose a single diagram, overview/detail, multi-scale, source hierarchy or quality-reviewed publication.");
+  const qualityReview = view === "source-delivery";
+  const multiscale = view === "multiscale" || view === "source-hierarchy" || qualityReview;
   const companions = [".diagram.json", ".slides.json"];
   if (view !== "single") companions.push(".html");
+  if (qualityReview) companions.push(".review.json");
   await publishPowerPoint(output, companions, async (work, staged) => {
     const input = join(work, "diagram.json");
     await writeFile(input, stringifyData(effective(value)));
@@ -341,7 +352,8 @@ export async function exportPowerPoint(value, output, interpreter, view = "singl
       ? [fileURLToPath(new URL("./publication-views.py", import.meta.url)), input, staged]
       : ["-c", multiscale ? multiscalePowerPoint : single, input, staged];
     if (multiscale) arguments_.push(process.execPath, view);
-    const options = {timeout: multiscale ? 180000 : 60000, windowsHide: true, maxBuffer: 1048576};
+    const options = {timeout: qualityReview ? 240000 : multiscale ? 180000 : 60000,
+      windowsHide: true, maxBuffer: 1048576};
     // The packaged Electron executable can run the native compiler with its embedded Node.
     if (multiscale && process.versions.electron) options.env = {...process.env, ELECTRON_RUN_AS_NODE: "1"};
     try {

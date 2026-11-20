@@ -30,3 +30,18 @@ operations <- c("SourceIndex","SourceDecompositionParams","DecomposeSource","Sou
 stopifnot(all(operations %in% names(Discover())))
 unlink(path)
 cat("R source index, workspace, composition, typed identities and signed-zero save/reopen passed\n")
+
+delivery <- c("SourceDeliveryParams", "SelectSourcePublication")
+stopifnot(all(delivery %in% names(Discover())),
+          identical(names(formals(SourceDeliveryParams)), c("max_candidates", "refinement_passes", "max_review_pages")))
+if (identical(Sys.getenv("DIAGRAMENGINE_TEST_SOURCE_DELIVERY"), "1")) {
+  selected <- SelectSourcePublication(source,
+    PublicationParams(editorial = PublicationEditorialParams(context = "Preserve exact source",
+                                                             heading_style = NodeStyleParams(font_size = 24))),
+    SourceDeliveryParams(1L, 0L, 20L))
+  original <- tail(selected$publication$pages, 1L)[[1L]]
+  stopifnot(identical(selected$review$format, "DiagramEngineSourceDeliveryReview"),
+            length(CompareRevisions(source, original)) == 0L,
+            1 / Inspect(original, 1L)$metadata$value == -Inf)
+  cat("R quality-reviewed source delivery, typed editorial and exact original passed\n")
+}

@@ -551,6 +551,10 @@ Python `ImportJavaScriptSource(source_root, files=None, *, resolution="explicit"
 
 R and Python expose a typed source index and decomposition plan from one native source diagram. Set the strategy and depth with `SourceDecompositionParams`. Extract a component for local review, or assemble the complete hierarchy into a linked native book. The same operations are discoverable through CLI and MCP. [Source hierarchy workflow](SOURCE-HIERARCHY.md)
 
+## SourceDeliveryParams and SelectSourcePublication
+
+Use `SourceDeliveryParams(max_candidates=4, refinement_passes=1, max_review_pages=200)` with `SelectSourcePublication` to compare native publications using rendered evidence. The operation accepts a source diagram, optional `PublicationParams`, the search settings and an optional previous native publication. The named browser controls are `channel`, `evidence`, `node` and `timeout`. It returns the selected native `publication` and its separate `review`. [Quality-reviewed publication in R, Python, CLI, MCP and Studio](SOURCE-HIERARCHY.md#select-a-quality-reviewed-publication)
+
 ## ImportOpenAPI
 
 Python `ImportOpenAPI(path, operations, *, id="openapi-contract", title=None, include_inline=False)` reads request and response component references for the specified operation IDs in a local OpenAPI JSON file. Set `include_inline=True` to show inline payload contracts as separate editable nodes. [Contract intake and examples](DEPENDENCIES.md#from-an-openapi-contract-to-an-editable-diagram)
