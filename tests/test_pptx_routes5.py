@@ -2,6 +2,7 @@ import tempfile, unittest, json
 from pathlib import Path
 from zipfile import ZipFile
 from xml.etree import ElementTree as ET
+import pytest
 from diagramengine import Diagram,Node,Edge,NodeParams,NodeStyleParams,EdgeParams,LayoutParams,Port,Export,Import
 
 
@@ -80,6 +81,41 @@ def test_automatic_elbow_preserves_preexisting_slide_limit(tmp_path):
         assert int(frame.get("cx")) == 5376 * 9525
         connector = ET.fromstring(deck.read("ppt/slides/slide1.xml")).find(".//{*}cxnSp")
         assert connector.find(".//{*}stCxn").get("idx") == connector.find(".//{*}endCxn").get("idx") == "3"
+
+
+@pytest.mark.parametrize("vertical", [False, True])
+def test_authored_elbow_returns_to_its_endpoint_baseline(tmp_path, vertical):
+    def project(x, y):
+        return (y, x) if vertical else (x, y)
+
+    def card(identity, x, y, side):
+        nx, ny = project(x, y)
+        return Node(identity, str(identity), NodeParams=NodeParams(x=nx, y=ny, width=100, height=100),
+                    ports=[Port("terminal", side=side, offset=.4)])
+
+    nodes = [card(1, 0, 0, "bottom" if vertical else "right"),
+             card("1", 680, 0, "top" if vertical else "left")]
+    pins = [project(x, y) for x, y in [(190, 40), (190, -82), (590, -82), (590, 40)]]
+    edge = Edge("review", 1, "1", "Approved route", EdgeParams=EdgeParams(
+        routing="straight", source_port="terminal", target_port="terminal", waypoints=pins),
+        metadata={"signed": -0.0, "ulp": 1.0000000000000002})
+    document = Diagram(nodes, [edge])
+    initial = json.dumps(document, sort_keys=True)
+    path = tmp_path / "authored-baseline-elbow.pptx"
+    Export(document, path)
+    with ZipFile(path) as deck:
+        connector = ET.fromstring(deck.read("ppt/slides/slide1.xml")).find(".//{*}cxnSp")
+        geometry = connector.find(".//{*}prstGeom")
+        guides = {g.get("name"): int(g.get("fmla").split()[1]) for g in geometry.findall(".//{*}gd")}
+        assert geometry.get("prst") == "bentConnector5"
+        assert guides == {"adj1": 15517, "adj2": -48800000, "adj3": 84483}
+        transform = connector.find(".//{*}xfrm")
+        assert transform.get("rot") == ("5400000" if vertical else None)
+        assert transform.find("{*}ext").get("cy") == "2381"
+        assert connector.find(".//{*}stCxn").get("idx") == connector.find(".//{*}endCxn").get("idx") == "4"
+        archived = json.loads(ET.fromstring(deck.read("customXml/item1.xml")).text)["document"]
+        assert json.dumps(archived, sort_keys=True) == initial
+    assert json.dumps(document, sort_keys=True) == initial
 
 class NativeRoutes(unittest.TestCase):
  def test_radial_implicit_ports_face_each_other_without_changing_native_records(self):

@@ -680,7 +680,10 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
             return None
         a,b=endpoint(e,'source'),endpoint(e,'target')
         axis=1 if a[2] in (0,2) else 0
-        if min(abs(a[i]-b[i]) for i in (0,1))<.01:
+        cross=1-axis
+        spans=[b[i]-a[i] for i in (0,1)]
+        flat=spans[cross]==0
+        if abs(spans[axis])<.01 or (not flat and abs(spans[cross])<.01):
             return None
         directions=((0,-1),(-1,0),(0,1),(1,0))
         def stub(at,pin):
@@ -710,12 +713,18 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         target_axis = 1 if b[2] in (0,2) else 0
         if not 2 <= legs <= 5 or (axis + legs - 1) % 2 != target_axis:
             return None
+        if flat:
+            if legs!=5:
+                return None
+            # The two cross-axis legs can leave the endpoint line and return.
+            # PowerPoint needs a small nonzero transform extent for that guide.
+            spans[cross]=.25
         for i,(p,q) in enumerate(zip(corners,corners[1:])):
             cross=1-(axis+i)%2
             if p[cross]!=q[cross]:
                 return None
         def adj(p,i):
-            return (p[i]-a[i])/(b[i]-a[i])*100000
+            return (p[i]-a[i])/spans[i]*100000
         # Office fixes the last elbow from the endpoints. Earlier turns each
         # have one editable guide, alternating along the two local axes.
         preset = f'bentConnector{legs}'
@@ -889,7 +898,9 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         clear=obstacle_routes.get(_key(e['id']))
         if _key(e['id']) in manual:
             mapping[-1]['waypointGeometry']='native-orthogonal' if route else 'companion-only'
-        if _key(e['id']) in detours or (clear and clear[0]=='bentConnector5'):
+        flat_manual = (route and route[0]=='bentConnector5' and
+                       (x1==x2 if i1 in (0,2) else y1==y2))
+        if flat_manual or _key(e['id']) in detours or (clear and clear[0]=='bentConnector5'):
             if i1 in (0,2):dx=max(dx,.25)
             else:dy=max(dy,.25)
         nv='<p:nvCxnSpPr><p:cNvPr id="'+str(id)+'" name='+quoteattr(nm('edge',e['id']))+'/><p:cNvCxnSpPr><a:stCxn id="'+str(ids[_key(e['source'])])+'" idx="'+str(site1)+'"/><a:endCxn id="'+str(ids[_key(e['target'])])+'" idx="'+str(site2)+'"/></p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr>'

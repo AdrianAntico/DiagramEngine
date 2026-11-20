@@ -510,7 +510,8 @@
   g <- e$EdgeParams
   if(g$routing=='curve'||!length(g$waypoints))return(NULL)
   a <- endpoint(e,'source');b <- endpoint(e,'target');axis <- if(a[3] %in% c(0,2))2L else 1L
-  if(min(abs(a[1:2]-b[1:2]))<.01)return(NULL)
+  cross <- 3L-axis;spans <- b[1:2]-a[1:2];flat <- spans[cross]==0
+  if(abs(spans[axis])<.01||(!flat&&abs(spans[cross])<.01))return(NULL)
   distance <- function(p,q)sqrt(sum((p-q)^2))
   stub <- function(at,pin){
    direction <- list(c(0,-1),c(-1,0),c(0,1),c(1,0))[[at[3]+1]]
@@ -542,13 +543,18 @@
   legs <- n-1L
   target_axis <- if(b[3] %in% c(0,2))2L else 1L
   if(legs<2L||legs>5L||(if(legs%%2L)axis else 3L-axis)!=target_axis)return(NULL)
+  if(flat){
+   if(legs!=5L)return(NULL)
+   # Keep the guide usable when the authored route returns to its baseline.
+   spans[cross] <- .25
+  }
   lengths <- numeric(n-1L)
   for(i in seq_len(n-1L)){
    j <- if(i%%2L)axis else 3L-axis
    if(corners[[i]][3L-j]!=corners[[i+1L]][3L-j])return(NULL)
    lengths[i] <- distance(corners[[i]],corners[[i+1L]])
   }
-  adj <- function(p,i)(p[i]-a[i])/(b[i]-a[i])*100000
+  adj <- function(p,i)(p[i]-a[i])/spans[i]*100000
   # Office derives the final elbow from the two endpoints.
   values <- vapply(seq_len(legs-2L),function(i)adj(corners[[i+1L]],if(i%%2L)axis else 3L-axis),numeric(1))
   if(any(abs(values)>2147483647))return(NULL)
@@ -690,7 +696,9 @@
   clear <- obstacle_routes[[.de_key(e$id)]]
   if(length(g$waypoints))mapping[[length(mapping)]]$waypointGeometry <<- if(is.null(route))'companion-only' else 'native-orthogonal'
   x <- min(a[1],b[1])-origin[1];y <- min(a[2],b[2])-origin[2];dx <- max(abs(b[1]-a[1]),.01);dy <- max(abs(b[2]-a[2]),.01)
-  if(!is.null(detours[[.de_key(e$id)]])||(!is.null(clear)&&clear$preset=='bentConnector5')){if(a[3] %in% c(0,2))dx <- max(dx,.25) else dy <- max(dy,.25)}
+  flat_manual <- !is.null(route)&&route$preset=='bentConnector5'&&
+   (if(a[3] %in% c(0,2))a[1]==b[1] else a[2]==b[2])
+  if(flat_manual||!is.null(detours[[.de_key(e$id)]])||(!is.null(clear)&&clear$preset=='bentConnector5')){if(a[3] %in% c(0,2))dx <- max(dx,.25) else dy <- max(dy,.25)}
   cnv <- paste0('<p:nvCxnSpPr><p:cNvPr id="',id,'" name="',esc(paste0('DE edge ',.de_key(e$id))),'"/><p:cNvCxnSpPr><a:stCxn id="',ids[[.de_key(e$source)]],'" idx="',a[4],'"/><a:endCxn id="',ids[[.de_key(e$target)]],'" idx="',b[4],'"/></p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr>')
   arrow <- c(triangle='triangle',arrow='arrow',circle='oval',none='none')[[g$arrowhead]];size <- if(g$arrow_size<7)'sm' else if(g$arrow_size>10)'lg' else 'med'
   markers <- paste0('<a:headEnd type="',if(g$direction=='bidirectional')arrow else 'none','" w="',size,'" len="',size,'"/><a:tailEnd type="',if(g$direction!='undirected')arrow else 'none','" w="',size,'" len="',size,'"/>')
