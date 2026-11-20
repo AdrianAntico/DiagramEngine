@@ -1,5 +1,35 @@
 library(DiagramEngine)
 out <- Sys.getenv('DIAGRAMENGINE_EVIDENCE');stopifnot(dir.exists(out))
+sites <- list(LR=c(3L,1L),RL=c(1L,3L),TB=c(2L,0L),BT=c(0L,2L))
+for(direction in names(sites))for(blocked in c(FALSE,TRUE)){
+ horizontal <- direction %in% c('LR','RL')
+ card <- function(id,primary,cross){
+  if(direction %in% c('RL','BT'))primary <- 500-primary
+  point <- if(horizontal)c(primary,cross) else c(cross,primary)
+  Node(id,as.character(id),NodeParams=NodeParams(x=point[1],y=point[2],width=100,height=60))
+ }
+ nodes <- list(card(1L,500,240),card('1',0,0),card('Intermediate module',220,if(blocked)120 else 500))
+ edge <- Edge('dependency',1L,'1',EdgeParams=EdgeParams(routing='orthogonal'),metadata=list(signed=-0.0,ulp=1.0000000000000002))
+ doc <- Diagram(nodes,list(edge),LayoutParams=LayoutParams(direction=direction))
+ before <- serialize(doc,NULL);path <- file.path(out,paste0('backward-',direction,'-',blocked,'-r.pptx'))
+ Export(doc,path)
+ con <- unz(path,'ppt/slides/slide1.xml');open(con);x <- paste(readLines(con,warn=FALSE),collapse='');close(con)
+ guides <- regmatches(x,gregexpr('name="adj[1-3]" fmla="val [-0-9]+"',x))[[1L]]
+ values <- as.numeric(sub('.*val ([-0-9]+)"','\\1',guides))
+ stopifnot(length(values)==3L,values[1]<0,values[3]>100000,
+           grepl('prst="bentConnector5"',x,fixed=TRUE),
+           grepl(sprintf('<a:stCxn id="2" idx="%d"/>',sites[[direction]][1L]),x,fixed=TRUE),
+           grepl(sprintf('<a:endCxn id="3" idx="%d"/>',sites[[direction]][2L]),x,fixed=TRUE),
+           !grepl('<p:pic>',x,fixed=TRUE),identical(before,serialize(doc,NULL)),
+           1/doc$edges[[1L]]$metadata$signed==-Inf,doc$edges[[1L]]$metadata$ulp==1.0000000000000002)
+ if(blocked){
+  middle_cross <- if(horizontal)270 else 290
+  middle_cross <- middle_cross-240*values[2]/100000
+  stopifnot(middle_cross<=112||middle_cross>=if(horizontal)188 else 228)
+ }else stopifnot(values[2]==50000)
+}
+cat('8 native backward obstacle R cases passed\n')
+
 fixtures <- list(list('LR',c(400,20),c(20,20)),list('RL',c(20,20),c(400,20)),list('TB',c(20,400),c(20,20)),list('BT',c(20,20),c(20,400)),list('TB',c(220,400),c(20,20)),list('BT',c(20,20),c(220,400)))
 for(i in seq_along(fixtures)){
  f <- fixtures[[i]];d <- Diagram(list(Node('a',NodeParams=NodeParams(x=f[[2]][1],y=f[[2]][2])),Node('b',NodeParams=NodeParams(x=f[[3]][1],y=f[[3]][2]))),list(Edge('e','a','b',EdgeParams=EdgeParams(routing='orthogonal'))),LayoutParams=LayoutParams(direction=f[[1]]));before <- serialize(d,NULL);path <- file.path(out,paste0('route51-r-',i,'.pptx'));Export(d,path)

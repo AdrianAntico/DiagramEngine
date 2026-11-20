@@ -6,6 +6,46 @@ import pytest
 from diagramengine import Diagram,Node,Edge,NodeParams,NodeStyleParams,EdgeParams,LayoutParams,Port,Export,Import
 
 
+@pytest.mark.parametrize("direction,sites", [
+    ("LR", ("3", "1")), ("RL", ("1", "3")), ("TB", ("2", "0")), ("BT", ("0", "2")),
+])
+@pytest.mark.parametrize("blocked", [False, True])
+def test_backward_elbow_retains_attachments_and_avoids_intermediate_cards(tmp_path, direction, sites, blocked):
+    def card(identity, primary, cross):
+        if direction in ("RL", "BT"):
+            primary = 500 - primary
+        x, y = (primary, cross) if direction in ("LR", "RL") else (cross, primary)
+        return Node(identity, str(identity), NodeParams=NodeParams(x=x, y=y, width=100, height=60))
+
+    nodes = [card(1, 500, 240), card("1", 0, 0), card("Intermediate module", 220, 120 if blocked else 500)]
+    edge = Edge("dependency", 1, "1", EdgeParams=EdgeParams(routing="orthogonal"),
+                metadata={"signed": -0.0, "ulp": 1.0000000000000002})
+    doc = Diagram(nodes, [edge], LayoutParams=LayoutParams(direction=direction))
+    before = json.dumps(doc, sort_keys=True)
+    path = tmp_path / "backward.pptx"
+    Export(doc, path)
+    with ZipFile(path) as deck:
+        slide = ET.fromstring(deck.read("ppt/slides/slide1.xml"))
+        connector, = slide.findall(".//{*}cxnSp")
+        geometry = connector.find(".//{*}prstGeom")
+        assert geometry.get("prst") == "bentConnector5"
+        first, middle, last = (int(g.get("fmla").split()[1]) for g in geometry.findall(".//{*}gd"))
+        assert first < 0 and last > 100000
+        if blocked:
+            cross_start = 270 if direction in ("LR", "RL") else 290
+            middle_cross = cross_start - 240 * middle / 100000
+            obstacle_end = 180 if direction in ("LR", "RL") else 220
+            assert middle_cross <= 112 or middle_cross >= obstacle_end + 8
+        else:
+            assert middle == 50000
+        assert tuple(connector.find(".//{*}" + name).get("idx") for name in ("stCxn", "endCxn")) == sites
+        assert tuple(connector.find(".//{*}" + name).get("id") for name in ("stCxn", "endCxn")) == ("2", "3")
+        assert not slide.findall(".//{*}pic")
+        archived = json.loads(ET.fromstring(deck.read("customXml/item1.xml")).text)["document"]
+        assert json.dumps(archived, sort_keys=True) == before
+    assert json.dumps(doc, sort_keys=True) == before
+
+
 def test_native_elbow_keeps_attachment_sites_and_clears_two_blocked_leads(tmp_path):
     source = Node(1, "Prepare", NodeParams=NodeParams(x=0, y=0, width=110, height=60),
                   ports=[Port("exit", side="right", offset=.4)])

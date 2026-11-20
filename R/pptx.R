@@ -193,6 +193,8 @@
  c(x,y,caption_width,inferred_height)
 }
 
+.de_office_backward_lead <- 30
+
 .de_office_elbow <- function(start,end,source_box,target_box,obstacles) {
  axis <- if(start[3] %in% c(0,2)) 2L else 1L;cross <- 3L-axis
  a <- start[c(axis,cross)];b <- end[c(axis,cross)]
@@ -201,7 +203,7 @@
  source_sign <- if(start[3] %in% c(2,3)) 1 else -1
  target_sign <- if(end[3] %in% c(2,3)) 1 else -1
  perpendicular <- (end[3] %in% c(0,2))!=(axis==2L)
- if(!perpendicular&&source_sign!=target_sign&&dx*source_sign<=0)return(NULL)
+ backward <- !perpendicular&&source_sign!=target_sign&&dx*source_sign<0
  clear <- function(p,q,leaving=FALSE,arriving=FALSE){
   if(all(p==q))return(FALSE)
   along <- if(p[2]==q[2]) 1L else 2L
@@ -212,9 +214,17 @@
    !any(obstacles[,j]<fixed & obstacles[,j+1L]>fixed & obstacles[,i]<hi & obstacles[,i+1L]>lo)
  }
  nominal <- (a[1]+b[1])/2
- p <- c(nominal,a[2]);q <- c(nominal,b[2])
- if(!perpendicular&&source_sign!=target_sign&&
-    clear(a,p,leaving=TRUE)&&clear(p,q)&&clear(q,b,arriving=TRUE))return(NULL)
+ if(backward){
+  if(abs(dy)<1)return(NULL) # Preserve the separate near-level connector path.
+  lead_a <- a[1]+source_sign*.de_office_backward_lead
+  lead_b <- b[1]+target_sign*.de_office_backward_lead
+  midpoint <- (a[2]+b[2])/2
+  path <- list(a,c(lead_a,a[2]),c(lead_a,midpoint),c(lead_b,midpoint),c(lead_b,b[2]),b)
+  if(all(vapply(seq_len(5L),function(i)clear(path[[i]],path[[i+1L]],i==1L,i==5L),logical(1))))return(NULL)
+ }else if(!perpendicular&&source_sign!=target_sign){
+  p <- c(nominal,a[2]);q <- c(nominal,b[2])
+  if(clear(a,p,leaving=TRUE)&&clear(p,q)&&clear(q,b,arriving=TRUE))return(NULL)
+ }
 
  boundary_values <- function(dimension){
   first <- dimension*2L-1L
@@ -711,7 +721,7 @@
   horizontal <- (a[3]==3&&b[3]==1&&b[1]<=a[1])||(a[3]==1&&b[3]==3&&b[1]>=a[1])
   vertical <- (a[3]==2&&b[3]==0&&b[2]<=a[2])||(a[3]==0&&b[3]==2&&b[2]>=a[2])
   if(g$routing %in% c('orthogonal','curve')&&!identical(e$source,e$target)&&(horizontal||vertical)){
-   preset <- if(g$routing=='orthogonal')'bentConnector5' else 'curvedConnector5';length <- if(vertical)dy else dx;cross <- if(vertical)dx else dy;stub <- 30/length*100000;middle <- if(!is.null(detours[[.de_key(e$id)]]))-detours[[.de_key(e$id)]]/cross*100000 else 50000
+   preset <- if(g$routing=='orthogonal')'bentConnector5' else 'curvedConnector5';length <- if(vertical)dy else dx;cross <- if(vertical)dx else dy;stub <- .de_office_backward_lead/length*100000;middle <- if(!is.null(detours[[.de_key(e$id)]]))-detours[[.de_key(e$id)]]/cross*100000 else 50000
    adjust <- paste0('<a:avLst>',paste0('<a:gd name="',c('adj1','adj2','adj3'),'" fmla="val ',sprintf('%.0f',round(c(-stub,middle,100000+stub))),'"/>',collapse=''),'</a:avLst>')
   }
   if(!is.null(route)){

@@ -9,6 +9,7 @@ A='http://schemas.openxmlformats.org/drawingml/2006/main'
 P='http://schemas.openxmlformats.org/presentationml/2006/main'
 R='http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 HEADER='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+_BACKWARD_LEAD = 30
 def _key(x):return ('s:' if isinstance(x,str) else 'n:')+(x if isinstance(x,str) else str(int(x)))
 def _emu(x):return str(round(x*9525))
 
@@ -413,8 +414,7 @@ def _office_elbow(start, end, source_box, target_box, obstacles):
     source_sign = 1 if start[2] in (2, 3) else -1
     target_sign = 1 if end[2] in (2, 3) else -1
     perpendicular = (end[2] in (0, 2)) != bool(axis)
-    if not perpendicular and source_sign != target_sign and dx * source_sign <= 0:
-        return None  # The existing backward-opposed preset owns these detours.
+    backward = not perpendicular and source_sign != target_sign and dx * source_sign < 0
 
     def clear(p, q, leaving=False, arriving=False):
         if p == q:
@@ -432,7 +432,15 @@ def _office_elbow(start, end, source_box, target_box, obstacles):
                 not any(hits(box) for box in obstacles))
 
     nominal = (a[0] + b[0]) / 2
-    if not perpendicular and source_sign != target_sign and all(
+    if backward:
+        if abs(dy) < 1:
+            return None  # Preserve the separate near-level connector path.
+        lead_a, lead_b = a[0] + source_sign * _BACKWARD_LEAD, b[0] + target_sign * _BACKWARD_LEAD
+        midpoint = (a[1] + b[1]) / 2
+        default = (a, (lead_a, a[1]), (lead_a, midpoint), (lead_b, midpoint), (lead_b, b[1]), b)
+        if all(clear(p, q, i == 0, i == 4) for i, (p, q) in enumerate(zip(default, default[1:]))):
+            return None
+    elif not perpendicular and source_sign != target_sign and all(
             clear(p, q, i == 0, i == 2)
             for i, (p, q) in enumerate(zip((a, (nominal, a[1]), (nominal, b[1])),
                                            ((nominal, a[1]), (nominal, b[1]), b)))):
@@ -861,8 +869,8 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         a=endpoint(e,'source');b=endpoint(e,'target');ns=[nodes[_key(e['source'])],nodes[_key(e['target'])]]
         horizontal=(a[2]==3 and b[2]==1 and b[0]<=a[0]) or (a[2]==1 and b[2]==3 and b[0]>=a[0])
         vertical=(a[2]==2 and b[2]==0 and b[1]<=a[1]) or (a[2]==0 and b[2]==2 and b[1]>=a[1])
-        if horizontal:route_bounds.extend([(a[0]+(30 if a[2]==3 else -30),a[1]),(b[0]+(30 if b[2]==3 else -30),b[1])])
-        elif vertical:route_bounds.extend([(a[0],a[1]+(30 if a[2]==2 else -30)),(b[0],b[1]+(30 if b[2]==2 else -30))])
+        if horizontal:route_bounds.extend([(a[0]+(_BACKWARD_LEAD if a[2]==3 else -_BACKWARD_LEAD),a[1]),(b[0]+(_BACKWARD_LEAD if b[2]==3 else -_BACKWARD_LEAD),b[1])])
+        elif vertical:route_bounds.extend([(a[0],a[1]+(_BACKWARD_LEAD if a[2]==2 else -_BACKWARD_LEAD)),(b[0],b[1]+(_BACKWARD_LEAD if b[2]==2 else -_BACKWARD_LEAD))])
         if horizontal and abs(b[1]-a[1])<1:
             coordinate=max(position(n)[1]+n['NodeParams']['height'] for n in ns)+30 if b[1]<a[1] else min(position(n)[1] for n in ns)-30
             detours[_key(e['id'])]=(abs(coordinate-a[1]),((a[0]+b[0])/2,coordinate))
@@ -920,7 +928,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         backward_horizontal=(i1==3 and i2==1 and x2<=x1) or (i1==1 and i2==3 and x2>=x1)
         backward_vertical=(i1==2 and i2==0 and y2<=y1) or (i1==0 and i2==2 and y2>=y1)
         if g['routing'] in ('orthogonal','curve') and e['source']!=e['target'] and (backward_horizontal or backward_vertical):
-            preset='bentConnector5' if g['routing']=='orthogonal' else 'curvedConnector5';length,cross=(dy,dx) if backward_vertical else (dx,dy);stub=30/length*100000
+            preset='bentConnector5' if g['routing']=='orthogonal' else 'curvedConnector5';length,cross=(dy,dx) if backward_vertical else (dx,dy);stub=_BACKWARD_LEAD/length*100000
             middle=-detours[_key(e['id'])][0]/cross*100000 if _key(e['id']) in detours else 50000
             adjust='<a:avLst>'+''.join('<a:gd name="'+name+'" fmla="val '+str(round(value))+'"/>' for name,value in [('adj1',-stub),('adj2',middle),('adj3',100000+stub)])+'</a:avLst>'
         if route:
