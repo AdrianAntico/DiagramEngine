@@ -1,9 +1,9 @@
 import {defaults, equalNative, fail, key, positions, validate} from './model';
 import {nativeFingerprint} from './native-fingerprint';
 import {assertLayerEdit, layerView} from './desktop-layers';
+import {supportsSourceDecompositionStrategy} from './source-hierarchy';
 
 const planFormat='DiagramEngineSourceDecomposition';
-const strategies=new Set(['adaptive','whole','authored','source','community','scc']);
 const identity=id=>typeof id==='string'||Number.isSafeInteger(id);
 const sameIds=(candidate,actual)=>Array.isArray(candidate)&&candidate.length===actual.size&&
  candidate.every(id=>identity(id)&&actual.has(key(id)))&&new Set(candidate.map(key)).size===actual.size;
@@ -16,7 +16,7 @@ export function verifySourceHierarchy(source, plan, stored=false) {
     plan.sourceFingerprint!==nativeFingerprint(source))
   fail('Source hierarchy does not match the current native document');
  const options=plan.options;
- if(!options||!strategies.has(options.strategy)||
+ if(!options||!supportsSourceDecompositionStrategy(options.strategy)||
     !Number.isInteger(options.max_leaf_nodes)||options.max_leaf_nodes<2||options.max_leaf_nodes>75||
     !Number.isInteger(options.max_depth)||options.max_depth<1||options.max_depth>8||
     !['whole','decomposed'].includes(plan.status))

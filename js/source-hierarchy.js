@@ -3,7 +3,8 @@ import {clone,fail,key,validate} from './model';
 import {nativeFingerprint} from './native-fingerprint';
 
 const methods=['authored','source','scc','community'];
-const strategies=['adaptive','whole',...methods];
+const redesignMethods=['dependency-scope','dependency-role'];
+const strategies=['adaptive','whole',...methods,...redesignMethods];
 const declaredKinds=new Set([
  'python-module-import','javascript-module-declaration','sqlite-foreign-key','compose-declared-service-relationship',
  'openapi-inline-body','openapi-local-component-reference','r-description-declaration','pdf-bookmark-hierarchy',
@@ -17,6 +18,8 @@ const rootPointers=['source','source_sha256','npm_lock_source','go_source','arro
  'source_commit','source_tree','relationship_scope'];
 const stableByKey=(a,b)=>a===b?0:a<b?-1:1;
 const sorted=(items,field)=>items.map(item=>[key(item[field]),item]).sort((a,b)=>stableByKey(a[0],b[0])).map(([,item])=>item);
+
+export const supportsSourceDecompositionStrategy=strategy=>strategies.includes(strategy);
 
 function pointerFields(metadata,include){
  return Object.fromEntries(include.filter(field=>Object.hasOwn(metadata,field)).map(field=>[field,clone(metadata[field])]));
@@ -76,7 +79,7 @@ function normalize(options){
      !['strategy','max_leaf_nodes','max_depth'].includes(field)||d.get||d.set))
   fail('Choose named source decomposition options');
  const {strategy='adaptive',max_leaf_nodes=24,max_depth=4}=options;
- if(!strategies.includes(strategy))fail('Unknown source decomposition strategy');
+ if(!supportsSourceDecompositionStrategy(strategy))fail('Unknown source decomposition strategy');
  if(!Number.isInteger(max_leaf_nodes)||max_leaf_nodes<2||max_leaf_nodes>75)
   fail('Source decomposition max_leaf_nodes must be 2 to 75');
  if(!Number.isInteger(max_depth)||max_depth<1||max_depth>8)
@@ -152,6 +155,138 @@ function sourceGroups(graph,part){
   plainGroup(members,directory==='.'?'Source root':directory,{kind:'source-directory',value:directory}));
  if(unplaced.length)result.push(plainGroup(unplaced,'Entities without a source directory'));
  return result;
+}
+
+function dependencyNamespace(metadata){
+ const name=metadata.module??metadata.package;
+ if(typeof name==='string'&&/^[@\w][\w@./-]*$/u.test(name)){
+  const parts=name.includes('/')?name.split('/'):name.split('.');
+  if(parts.length>1&&parts.every(Boolean))return parts.slice(0,-1);
+ }
+ const directory=sourceDirectory(metadata);
+ return directory?.length?directory:null;
+}
+
+function dependencyAnchor(part,kind,value){
+ return {kind,value:createHash('sha256').update(JSON.stringify([part.anchor,value])).digest('hex')};
+}
+
+function namespaceGroups(graph,part,capacity,limit){
+ const {namespaces}=graph,names=part.members.filter(i=>namespaces[i]!==null);
+ const scopes=new Map(),unclassified=[];
+ if(names.length){
+  const first=namespaces[names[0]];
+  let common=first.length;
+  for(const i of names){
+   const path=namespaces[i];
+   common=Math.min(common,path.length);
+   let equal=0;
+   while(equal<common&&path[equal]===first[equal])equal++;
+   common=equal;
+  }
+  for(const i of part.members){
+   const path=namespaces[i];
+   if(path===null)unclassified.push(i);
+   else countBuckets(scopes,path.slice(0,common+1).join('/'),i);
+  }
+  const ranked=[...scopes].sort(([a,left],[b,right])=>right.length-left.length||stableByKey(a,b));
+  if(ranked.length+(unclassified.length?1:0)>1){
+   // Keep established names at the front. A long tail of singleton
+   // namespaces belongs in a bounded peer group, not one page per owner.
+   const leading=ranked.length+(unclassified.length?1:0)<=limit?ranked:
+    ranked.filter(([,members])=>members.length>1).slice(0,limit-1);
+   if(leading.length){
+    const accepted=new Set(leading.map(([name])=>name)),other=[...unclassified];
+    for(const [name,members] of ranked)if(!accepted.has(name))other.push(...members);
+    const groups=leading.map(([name,members])=>plainGroup(members,name,
+     dependencyAnchor(part,'dependency-namespace',name)));
+    if(other.length)groups.push(plainGroup(other.sort((a,b)=>a-b),'Other namespaces',
+     dependencyAnchor(part,'dependency-other','namespaces')));
+    return groups;
+   }
+  }
+ }
+ if(part.members.length<=capacity)return [];
+ // Some declared scopes are indivisible by namespace. Keep neighboring
+ // labels together in named reference ranges without inventing submodules.
+ const nameOf=i=>graph.nodes[i].label||String(graph.nodes[i].id);
+ const members=[...part.members].sort((a,b)=>stableByKey(nameOf(a).toLowerCase(),nameOf(b).toLowerCase())||a-b);
+ const width=Math.ceil(members.length/Math.min(limit,Math.ceil(members.length/capacity)));
+ const groups=[];
+ for(let i=0;i<members.length;i+=width){
+  const band=members.slice(i,i+width),head=nameOf(band[0]),tail=nameOf(band.at(-1));
+  const label=head===tail?head.slice(0,56):head.slice(0,28)+' … '+tail.slice(0,28);
+  groups.push(plainGroup(band.sort((a,b)=>a-b),label,
+   dependencyAnchor(part,'dependency-range',graph.nodes[members[i]].id)));
+ }
+ return groups;
+}
+
+const roleLabels=Object.freeze({
+ direct:'Direct requirements',indirect:'Indirect requirements',
+ outgoing:'Outgoing dependencies',incoming:'Incoming dependencies',
+ bidirectional:'Bidirectional connections',undirected:'Undirected connections',mixed:'Mixed connections',
+});
+
+function dependencyRole(edge,fromHub){
+ const declarations=edge.metadata.declarations;
+ if(fromHub&&edge.metadata.relationship==='require'&&Array.isArray(declarations)&&declarations.length&&
+    declarations.every(item=>item?.directive==='require'&&typeof item.indirect==='boolean')){
+  if(declarations.every(item=>item.indirect))return 'indirect';
+  if(declarations.every(item=>!item.indirect))return 'direct';
+  return 'mixed';
+ }
+ return edge.EdgeParams.direction==='directed'?(fromHub?'outgoing':'incoming'):edge.EdgeParams.direction;
+}
+
+function dominantDependency(graph,part){
+ const neighbors=new Map();
+ for(const index of part.internal){
+  const {edge,source,target}=graph.links[index];
+  if(source===target)continue;
+  for(const [at,other,fromHub] of [[source,target,true],[target,source,false]]){
+   if(!neighbors.has(at))neighbors.set(at,new Map());
+   const links=neighbors.get(at);
+   if(!links.has(other))links.set(other,new Set());
+   links.get(other).add(dependencyRole(edge,fromHub));
+  }
+ }
+ let hub=null,degree=Math.max(8,Math.ceil((part.members.length-1)*.5))-1;
+ for(const [i,links] of neighbors){
+  if(links.size>degree||links.size===degree&&hub!==null&&i<hub){hub=i;degree=links.size;}
+ }
+ return hub===null?null:{hub,neighbors:neighbors.get(hub)};
+}
+
+function redesignGroups(graph,part,method,capacity){
+ const authored=authoredGroups(graph,part);
+ if(authored.length>1)return authored;
+ const hub=dominantDependency(graph,part);
+ if(!hub)return part.members.length>capacity&&part.anchor?.kind.startsWith('dependency-')?
+  namespaceGroups(graph,part,capacity,6):[];
+ const owner=graph.nodes[hub.hub];
+ const context={anchor:{kind:'dependency-hub',value:owner.id}};
+ const remaining=part.members.filter(i=>i!==hub.hub&&!hub.neighbors.has(i));
+ const groups=[plainGroup([hub.hub],owner.label||String(owner.id),context.anchor)];
+ if(method==='dependency-role'){
+  const byRole=new Map();
+  for(const [i,roles] of hub.neighbors)countBuckets(byRole,roles.size===1?[...roles][0]:'mixed',i);
+  if(byRole.size>1){
+   for(const role of Object.keys(roleLabels)){
+    const members=byRole.get(role);
+    if(members)groups.push(plainGroup(members.sort((a,b)=>a-b),roleLabels[role],
+     dependencyAnchor(context,'dependency-role',role)));
+   }
+  }
+ }
+ if(groups.length===1){
+  const members=[...hub.neighbors.keys()].sort((a,b)=>a-b);
+  const scopes=namespaceGroups(graph,{...context,members},capacity,remaining.length?4:5);
+  if(scopes.length>1)groups.push(...scopes);
+  else groups.push(plainGroup(members,'Connected entities',dependencyAnchor(context,'dependency-neighbors','all')));
+ }
+ if(remaining.length)groups.push(plainGroup(remaining,'Other source entities',dependencyAnchor(context,'dependency-other','source')));
+ return groups;
 }
 
 function strongComponents(members,links){
@@ -295,18 +430,19 @@ function makePlan(graph,method,options){
  function divide(part,depth){
   const next={...part,strategy:'whole',children:[]};
   if(method==='whole'||part.members.length<2||depth>=options.max_depth)return next;
-  const authored=method==='authored',source=method==='source';
-  if(depth&&part.members.length<=options.max_leaf_nodes&&!authored&&!source)return next;
+  const authored=method==='authored',source=method==='source',redesign=redesignMethods.includes(method);
+  if(depth&&part.members.length<=options.max_leaf_nodes&&!authored&&!source&&!redesign)return next;
   const target=Math.max(2,part.members.length<=options.max_leaf_nodes?Math.ceil(part.members.length/2):
    Math.max(options.max_leaf_nodes,Math.ceil(part.members.length/6)));
-  const groups=authored?authoredGroups(graph,part):source?sourceGroups(graph,part):dependencyGroups(graph,part,method,target);
+  const groups=authored?authoredGroups(graph,part):source?sourceGroups(graph,part):
+   redesign?redesignGroups(graph,part,method,options.max_leaf_nodes):dependencyGroups(graph,part,method,target);
   if(groups.length<2)return next;
   // A source-directory anchor repeated below itself would reuse a part ID.
   // The direct residual members use their exact membership instead.
   for(const group of groups){
    if(group.anchor?.kind==='source-directory'&&group.anchor.value===part.anchor?.value)group.anchor=null;
   }
-  groups.sort((a,b)=>a.members[0]-b.members[0]);
+  if(!redesign)groups.sort((a,b)=>a.members[0]-b.members[0]);
   next.strategy=method;
   next.children=childEdges(graph,part,groups).map(group=>divide(group,depth+1));
   return next;
@@ -366,9 +502,11 @@ function partitionChoices(graph,policy){
  const baseline=makePlan(graph,'whole',policy);
  const choices=[{strategy:'whole',plan:baseline,statistics:describe(graph,baseline,policy),reason:null}];
  if(policy.strategy==='whole')return choices;
- for(const strategy of methods){
+ const requested=redesignMethods.includes(policy.strategy)?[policy.strategy]:methods;
+ for(const strategy of requested){
   const plan=makePlan(graph,strategy,policy),statistics=describe(graph,plan,policy);
-  choices.push({strategy,plan,statistics,reason:offer(plan,statistics,policy)});
+  choices.push({strategy,plan,statistics,reason:redesignMethods.includes(strategy)?
+   (hasDependencyScope(plan)?null:'No dependency hub could be separated'):offer(plan,statistics,policy)});
  }
  return choices;
 }
@@ -387,6 +525,7 @@ function adaptiveChoice(choices){
 
 export function decomposeSource(document,options={}){
  const value=validate(document),policy=normalize(options),graph=makeGraph(value);
+ if(redesignMethods.includes(policy.strategy))graph.namespaces=graph.nodes.map(node=>dependencyNamespace(node.metadata));
  const choices=partitionChoices(graph,policy),original=choices[0];
  let selected=original,reason='Whole-source strategy requested';
  if(policy.strategy==='adaptive'){
@@ -396,12 +535,43 @@ export function decomposeSource(document,options={}){
    'The selected candidate improves estimated local work while retaining most relationships within components';
  }else if(policy.strategy!=='whole'){
   const candidate=choices.find(choice=>choice.strategy===policy.strategy);
-  if(candidate.plan.children.length){
+  if(candidate.plan.children.length&&(!redesignMethods.includes(candidate.strategy)||candidate.reason===null)){
    selected=candidate;
    reason=candidate.reason??'Explicit strategy selected';
   }else reason=candidate.reason;
  }
  return planReceipt(graph,nativeFingerprint(value),policy,choices,selected,reason);
+}
+
+const hasDependencyScope=part=>part.anchor?.kind==='dependency-hub'||part.children.some(hasDependencyScope);
+
+// These alternatives are offered only to the rendered redesign workflow.
+// A star can have every edge across partition boundaries and still benefit
+// from linked scopes, so the legacy cut-ratio gate does not decide here.
+export function sourceRedesignPlans(document,options={}){
+ const value=validate(document),policy=normalize(options),graph=makeGraph(value);
+ if(policy.strategy!=='adaptive')fail('Source redesign compares its own dependency strategies');
+ graph.namespaces=graph.nodes.map(node=>dependencyNamespace(node.metadata));
+ const sourceFingerprint=nativeFingerprint(value),candidates=[],screened=[],seen=new Map();
+ const membership=part=>part.children.length?
+  part.children.map(membership).sort((a,b)=>stableByKey(JSON.stringify(a),JSON.stringify(b))):
+  [...part.members].sort((a,b)=>a-b);
+ for(const strategy of redesignMethods){
+  const settings={...policy,strategy},choices=partitionChoices(graph,settings),choice=choices[1];
+  if(choice.reason){
+   screened.push({strategy,reason:choice.reason});
+   continue;
+  }
+  const signature=JSON.stringify(membership(choice.plan));
+  if(seen.has(signature)){
+   screened.push({strategy,reason:'Equivalent recursive dependency scopes',equivalentTo:seen.get(signature)});
+   continue;
+  }
+  seen.set(signature,strategy);
+  candidates.push({strategy,plan:planReceipt(graph,sourceFingerprint,settings,choices,choice,
+   strategy==='dependency-scope'?'Dependency hub organized by source namespace':'Dependency hub organized by declared relationship role')});
+ }
+ return {candidates,screened};
 }
 
 // A structural preference is a useful starting point for rendering, not a
