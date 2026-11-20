@@ -279,19 +279,20 @@ def test_adjacent_stage_reflow_preserves_badges_and_typed_switch_fabric(directio
     assert Open(path) == result
 
 
-def test_dense_reflow_reduces_crossed_attachments_without_shrinking_cards(tmp_path):
+@pytest.mark.parametrize("size,crossing_limit", [(30, 39), (38, 51)], ids=["dense", "dense-revisit"])
+def test_dense_reflow_reduces_crossed_attachments_without_shrinking_cards(tmp_path, size, crossing_limit):
     nodes = [
         Node(i, f"Stage {i}", NodeParams=NodeParams(width=145, height=54),
              NodeStyleParams=NodeStyleParams(font_size=16),
              metadata={"zero": -0.0, "ulp": math.nextafter(1., 2.)})
-        for i in range(30)
+        for i in range(size)
     ]
     links = []
-    for i in range(29):
+    for i in range(size-1):
         links.append((i, i + 1))
-        if i + 9 < 30 and i % 2 == 0:
+        if i + 9 < size and i % 2 == 0:
             links.append((i, i + 7 + i % 3))
-        if i + 13 < 30 and i % 3 == 0:
+        if i + 13 < size and i % 3 == 0:
             links.append((i, i + 12))
     source = Diagram(nodes, [
         Edge(f"transfer-{i}", a, b, EdgeParams=EdgeParams(routing="orthogonal"),
@@ -301,7 +302,7 @@ def test_dense_reflow_reduces_crossed_attachments_without_shrinking_cards(tmp_pa
         ThemeParams=ThemeParams(font_family="Arial"))
     proposal = ArrangeForFrame(source, width=1440, height=900, reflow=True)
     review = ReviewRoutes(proposal)
-    assert review["intersections"]["complete"] and len(review["intersections"]["pairs"]) <= 39
+    assert review["intersections"]["complete"] and len(review["intersections"]["pairs"]) <= crossing_limit
     assert review["overlaps"]["complete"] and not review["overlaps"]["pairs"]
     assert all(route["collisions"] == 0 for route in review["routes"])
     assert any(node["ports"] for node in proposal["nodes"])
@@ -402,15 +403,18 @@ def test_reflow_refines_nested_connector_sides_without_changing_relationships(tm
     assert review["intersections"]["complete"] and review["overlaps"]["complete"]
     if captioned:
         assert review["captions"]["complete"] and not review["captions"]["problems"]
-    assert sum(len(pair["points"]) for pair in review["intersections"]["pairs"]) <= 4
+    assert sum(len(pair["points"]) for pair in review["intersections"]["pairs"]) == 2
     assert not review["overlaps"]["pairs"]
     assert any(n["ports"] for n in proposal["nodes"])
     assert not any(e["EdgeParams"]["waypoints"] for e in proposal["edges"])
     port_ids = {node["id"]: {port["id"] for port in node["ports"]} for node in proposal["nodes"]}
+    used = {node["id"]: set() for node in proposal["nodes"]}
     for edge in proposal["edges"]:
         for end in ("source", "target"):
             port_id = edge["EdgeParams"][end+"_port"]
-            assert port_id is None or port_id in port_ids[edge[end]]
+            if port_id is not None:
+                used[edge[end]].add(port_id)
+    assert used == port_ids
     target_path = tmp_path / "proposal.diagram.json"
     Save(proposal, target_path)
     assert Open(target_path) == proposal

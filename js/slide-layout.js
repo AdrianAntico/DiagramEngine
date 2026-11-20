@@ -247,24 +247,51 @@ function measurePlacement(document,frame,sharedRouting=null){
 }
 
 const opposingSides=[['left','right'],['right','left'],['top','bottom'],['bottom','top']];
-function withAttachmentSides(document,edgeId,pair){
- const draft=clone(document);
- const edge=draft.edges.find(edge=>edge.id===edgeId);
- const ordinary=defaultSides(draft.LayoutParams.direction);
+const terminalPairs=Object.keys(sides).flatMap(source=>Object.keys(sides).map(target=>[source,target]));
+
+function withAttachmentSides(document,edgeId,pair,revisit=false){
+ const edge=document.edges.find(edge=>edge.id===edgeId),params={...edge.EdgeParams};
+ const ordinary=defaultSides(document.LayoutParams.direction),replacements=new Map();
  let changed=false;
  for(const [i,role] of ['source','target'].entries()){
   const field=role+'_port',side=pair[i];
-  if(edge.EdgeParams[field]!==null||ordinary[i]===side)continue;
-  const node=draft.nodes.find(node=>node.id===edge[role]);
-  const id='reflow-'+side,used=new Set(node.ports.map(port=>port.id));
-  let name=id,suffix=1;
-  while(used.has(name))name=id+'-'+suffix++;
-  node.ports.push({...defaults('Port'),id:name,side});
-  edge.EdgeParams[field]=name;
+  if(!revisit&&params[field]!==null)continue;
+  const node=replacements.get(edge[role])??document.nodes.find(node=>node.id===edge[role]);
+  const declared=node.ports.find(port=>port.id===params[field]);
+  if((declared?.side??ordinary[i])===side)continue;
+  if(revisit&&ordinary[i]===side){
+   params[field]=null;
+  }else{
+   const reusable=revisit&&node.ports.find(port=>port.side===side&&port.offset===.5);
+   if(reusable)params[field]=reusable.id;
+   else{
+    const id='reflow-'+side,used=new Set(node.ports.map(port=>port.id));
+    let name=id,suffix=1;
+    while(used.has(name))name=id+'-'+suffix++;
+    replacements.set(node.id,{...node,ports:[...node.ports,{...defaults('Port'),id:name,side}]});
+    params[field]=name;
+   }
+  }
   changed=true;
  }
- if(changed){edge.EdgeParams.label_offset_x=0;edge.EdgeParams.label_offset_y=0;}
- return changed?draft:null;
+ if(!changed)return null;
+ const patch={...edge,EdgeParams:{...params,label_offset_x:0,label_offset_y:0}};
+ return {...document,nodes:replacements.size?document.nodes.map(node=>replacements.get(node.id)??node):document.nodes,
+  edges:document.edges.map(other=>other===edge?patch:other)};
+}
+
+function trimUnusedReflowPorts(document){
+ const used=new Map();
+ for(const edge of document.edges)for(const role of ['source','target']){
+  const id=edge.EdgeParams[role+'_port'],node=edge[role];
+  if(id===null)continue;
+  if(!used.has(node))used.set(node,new Set());
+  used.get(node).add(id);
+ }
+ return {...document,nodes:document.nodes.map(node=>{
+  const ports=node.ports.filter(port=>used.get(node.id)?.has(port.id));
+  return ports.length===node.ports.length?node:{...node,ports};
+ })};
 }
 
 function visualScore(p){
@@ -291,56 +318,70 @@ function refineDenseAttachments(initial,frame,quality){
     document.nodes.some(node=>node.ports.length||!compound&&!rectangularPortShapes.has(node.NodeParams.shape)))return initial;
  const crowd=routeOverlaps(document,initial.routes,{fans:true});
  if(!crowd.complete||crowd.unassessed)return initial;
- const crossings=routeCrossings(document,initial.routes,{workLimit:250000,pairLimit:1200});
- const hits=new Map();
- for(const pair of crossings.pairs)for(const id of pair.ids)
-  hits.set(id,(hits.get(id)||0)+pair.points.length);
- if(compound)for(const pair of crowd.pairs)for(const id of pair)
-  hits.set(id,(hits.get(id)||0)+1);
- const targets=[...hits].sort((a,b)=>b[1]-a[1]).slice(0,compound?12:18);
  const index=new Map(document.nodes.map(node=>[key(node.id),node])),world=positions(document);
  const edges=new Map(document.edges.map(edge=>[key(edge.id),edge]));
- // These trials only add ports. Obstacles and lanes stay fixed, and the
- // route cache checks projected endpoint positions and sides for each path.
+ // Node geometry, routing obstacles and lane definitions stay fixed. The route
+ // cache checks endpoint coordinates and sides for every path.
  const sharedRouting={world,context:routeContext(document)};
  let best=initial,score=quality,shared=crowd;
- for(const [id] of targets){
-  const basis=best.document,edge=edges.get(key(id));
-  // Nested terminals keep their world geometry. Only try attachments with
-  // exact cardinal positions, leaving any group heading or boundary alone.
-  if(compound&&(key(edge.source)===key(edge.target)||[edge.source,edge.target].some(id=>{
-   const shape=index.get(key(id)).NodeParams.shape;
-   return shape!=='diamond'&&!rectangularPortShapes.has(shape);
-  })))continue;
-  const {ordinary,horizontal,vertical}=endpointSides(edge,document,world,index);
-  const pairs=[horizontal,vertical,[horizontal[0],ordinary[1]],[ordinary[0],horizontal[1]],
-   [vertical[0],ordinary[1]],[ordinary[0],vertical[1]]];
-  if(compound)pairs.push(...opposingSides);
-  const tested=new Set();
-  for(const pair of pairs){
-   const sides=pair.join('|');
-   if(tested.has(sides))continue;
-   tested.add(sides);
-   const proposed=withAttachmentSides(basis,id,pair);
-   if(!proposed)continue;
-   try{
-    const checked=captions?separateSlideCaptions(proposed):null;
-    if(checked&&(checked.remaining||!checked.routeReviewComplete))continue;
-    const placement=measurePlacement(checked?.document??proposed,frame,sharedRouting);
-    if(placement.scale<best.scale||placement.gaps.some((gap,i)=>gap*placement.scale>Math.max(8,best.gaps[i]*best.scale)))continue;
-    const next=visualScore(placement);
-    if(!next||next.pairs>score.pairs||next.crossing>score.crossing||next.overlap>score.overlap||
-       !compound&&next.crossing===score.crossing)continue;
-    const channels=routeOverlaps(placement.document,placement.routes,{fans:true});
-    if(!channels.complete||channels.unassessed||channels.pairs.length>shared.pairs.length||
-       channels.ink*placement.scale>shared.ink*best.scale)continue;
-    if(next.crossing===score.crossing&&next.overlap===score.overlap&&
-       channels.pairs.length===shared.pairs.length&&channels.ink*placement.scale===shared.ink*best.scale)continue;
-    best=placement;score=next;shared=channels;
-   }catch(error){
-    if(!error.message.startsWith('DIAGRAMENGINE:'))throw error;
+
+ function search(limit,revisit=false){
+  const crossings=routeCrossings(best.document,best.routes,{workLimit:250000,pairLimit:1200});
+  const hits=new Map();
+  for(const pair of crossings.pairs)for(const id of pair.ids)
+   hits.set(id,(hits.get(id)||0)+pair.points.length);
+  if(compound||revisit)for(const pair of shared.pairs)for(const id of pair)
+   hits.set(id,(hits.get(id)||0)+1);
+  let changed=false;
+  for(const [id] of [...hits].sort((a,b)=>b[1]-a[1]).slice(0,limit)){
+   const start=best,basis=start.document,edge=edges.get(key(id));
+   // These shapes have exact cardinal ports. Group boundaries, loops and
+   // any authored terminal configuration stay on the ordinary route path.
+   if((revisit||compound)&&(key(edge.source)===key(edge.target)||[edge.source,edge.target].some(id=>{
+    const shape=index.get(key(id)).NodeParams.shape;
+    return shape!=='diamond'&&!rectangularPortShapes.has(shape);
+   })))continue;
+   const {ordinary,horizontal,vertical}=endpointSides(edge,document,world,index);
+   const pairs=revisit?terminalPairs:[horizontal,vertical,[horizontal[0],ordinary[1]],[ordinary[0],horizontal[1]],
+    [vertical[0],ordinary[1]],[ordinary[0],vertical[1]],...(compound?opposingSides:[])];
+   const tested=new Set();
+   for(const pair of pairs){
+    const token=pair.join('|');
+    if(tested.has(token))continue;
+    tested.add(token);
+    const proposed=withAttachmentSides(basis,id,pair,revisit);
+    if(!proposed)continue;
+    try{
+     const checked=captions?separateSlideCaptions(proposed):null;
+     if(checked&&(checked.remaining||!checked.routeReviewComplete))continue;
+     const placement=measurePlacement(checked?.document??proposed,frame,sharedRouting);
+     if(placement.scale<best.scale||placement.gaps.some((gap,i)=>gap*placement.scale>Math.max(8,best.gaps[i]*best.scale)))continue;
+     const next=visualScore(placement);
+     if(!next||next.pairs>score.pairs||next.crossing>score.crossing||next.overlap>score.overlap||
+        !compound&&!revisit&&next.crossing===score.crossing)continue;
+     const channels=routeOverlaps(placement.document,placement.routes,{fans:true});
+     if(!channels.complete||channels.unassessed||channels.pairs.length>shared.pairs.length||
+        channels.ink*placement.scale>shared.ink*best.scale)continue;
+     if(next.crossing===score.crossing&&next.overlap===score.overlap&&
+        channels.pairs.length===shared.pairs.length&&channels.ink*placement.scale===shared.ink*best.scale)continue;
+     best=placement;score=next;shared=channels;
+    }catch(error){
+     if(!error.message.startsWith('DIAGRAMENGINE:'))throw error;
+    }
    }
+   changed||=start!==best;
   }
+  return changed;
+ }
+ search(compound?12:18);
+ // One repaired connector can expose a different crowded channel. Re-rank
+ // from the retained native routes and revisit earlier automatic attachments.
+ // Bound the additional work for small compound and dense flat publications.
+ const retry=compound?(score.pairs||score.overlap?captions?6:10:0):
+  (document.edges.length>=60&&score.pairs>=40?20:0);
+ if(retry&&search(retry,true)){
+  search(retry,true);
+  best={...best,document:trimUnusedReflowPorts(best.document)};
  }
  return best;
 }
