@@ -542,7 +542,8 @@ def test_layout_recommendation_requires_no_measured_tradeoff():
             "text": {"labels": 6, "clipped": 1, "small": 0, "covered": 0, "distantCaptions": 0,
                      "splitWords": 0, "lowContrast": 0, "contrastUnassessed": 2, "wordSplitAssessed": 6,
                      "smallestPx": 14, "occlusionSearchComplete": True, "unassessedClips": 0,
-                     "unassessedCaptionGaps": 0}}
+                     "unassessedCaptionGaps": 0, "captionRouteConflicts": 0,
+                     "captionRouteSearchComplete": True}}
     improved = deepcopy(base)
     improved["name"] = "Less overlap"
     improved["renderedRoutes"]["sharedPairs"] = 0
@@ -706,3 +707,40 @@ def test_layout_polish_repaints_measured_labels_without_changing_relationship_co
     delivery = de.ExportReviewedDiagram(candidate, root, tmp_path / "delivery", candidate="Text contrast",
                                        expected_png_sha256=png["image"]["sourcePngSha256"], formats=("pptx",))
     assert delivery["nativeSha256"] == clean["nativeSha256"]
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_preview_tracks_a_typed_connector_crossing_a_caption(tmp_path):
+    nodes = [
+        de.Node("a", "Start", de.NodeParams(x=20, y=150, width=100, height=75)),
+        de.Node("b", "Done", de.NodeParams(x=520, y=150, width=100, height=75)),
+        de.Node("c", "Other input", de.NodeParams(x=270, y=15, width=100, height=70)),
+        de.Node("d", "Other output", de.NodeParams(x=270, y=305, width=100, height=70)),
+    ]
+    source = de.Diagram(
+        nodes, [
+            de.Edge(1, "a", "b", "Declared processing", de.EdgeParams(routing="orthogonal")),
+            de.Edge("1", "c", "d", EdgeParams=de.EdgeParams(routing="straight", z_index=1),
+                    EdgeStyleParams=de.EdgeStyleParams(color="#127b99")),
+        ], id="crossed-caption",
+    )
+    # The vertical relationship has named endpoints to ensure it crosses the
+    # other edge's text plate rather than approaching from a sideways default.
+    source = de.Update(source, "c", ports=[de.Port("end", side="bottom")])
+    source = de.Update(source, "d", ports=[de.Port("start", side="top")])
+    source = de.Update(source, "1", kind="edge",
+                       EdgeParams=de.EdgeParams(routing="straight", z_index=1,
+                                                source_port="end", target_port="start"))
+    moved = de.Update(source, 1, kind="edge",
+                      EdgeParams=de.EdgeParams(routing="orthogonal", label_offset_x=-100))
+    options = {"width":800,"height":480,"minimum_label_size":4,
+               "channel":os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"]}
+    trial = de.ComparePreviews({"Original":source, "Moved":moved}, tmp_path / "comparison", **options)
+    before, after = trial["candidates"]
+    assert before["text"]["captionRouteSearchComplete"] and after["text"]["captionRouteSearchComplete"]
+    assert before["text"]["captionRouteConflicts"] == 1
+    assert after["text"]["captionRouteConflicts"] == 0
+    incident, = [item for item in before["findings"] if "interfering-connector" in item["issues"]]
+    assert type(incident["id"]) is int and incident["id"] == 1
+    assert incident["interferingConnectors"] == [{"id":"1", "paintedAbove":True}]

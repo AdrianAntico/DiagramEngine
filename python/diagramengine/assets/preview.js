@@ -168,37 +168,87 @@ async ({minimum, nodeLabels, edgeLabels, edges}) => {
   return null;
  };
  const meets = (a, b) => a.left <= b.right && a.right >= b.left && a.top <= b.bottom && a.bottom >= b.top;
- const captionGap = owner => {
-  const path = paths.get(owner.getAttribute('data-edge-label-id'));
-  const plate = owner.firstElementChild, geometry = path?.getAttribute('d');
-  if (plate?.localName !== 'rect' || !geometry || geometry.length > 16000) return null;
+ const segmentCache = new Map();
+ const linePoints = path => {
+  if (segmentCache.has(path)) return segmentCache.get(path);
+  const geometry = path?.getAttribute('d');
+  if (!geometry || geometry.length > 16000) return null;
   const commands = /([ML])\s*([-+.0-9eE]+)[, ]+([-+.0-9eE]+)/g;
   if (geometry.replace(commands, '').trim()) return null;
-  const points = [...geometry.matchAll(commands)];
-  if (points.length < 2 || points.length > 513 || points[0][1] !== 'M' ||
-      points.slice(1).some(point => point[1] !== 'L')) return null;
-  const matrix = path.getScreenCTM(), frame = bounds(plate.getBBox(), plate.getScreenCTM());
+  const coordinates = [...geometry.matchAll(commands)];
+  if (coordinates.length < 2 || coordinates.length > 513 || coordinates[0][1] !== 'M' ||
+      coordinates.slice(1).some(point => point[1] !== 'L')) return null;
+  const matrix = path.getScreenCTM();
+  const points = coordinates.map(([, , x, y]) => new DOMPoint(Number(x),Number(y)).matrixTransform(matrix));
+  if (points.some(point => !Number.isFinite(point.x) || !Number.isFinite(point.y))) return null;
+  segmentCache.set(path,points);
+  return points;
+ };
+ const captionFrame = owner => {
+  const plate = owner.firstElementChild;
+  return plate?.localName === 'rect' ? bounds(plate.getBBox(),plate.getScreenCTM()) : null;
+ };
+ const captionGap = (owner, frame) => {
+  const points = linePoints(paths.get(owner.getAttribute('data-edge-label-id')));
+  if (!frame || !points) return null;
   const x = (frame.left + frame.right) / 2, y = (frame.top + frame.bottom) / 2;
   const radius = Math.hypot(frame.right-frame.left,frame.bottom-frame.top) / 2;
-  let previous, nearest = Infinity;
-  for (const [, , rawX, rawY] of points) {
-   const point = new DOMPoint(Number(rawX), Number(rawY)).matrixTransform(matrix);
-   if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
-   if (previous) {
-    const dx = point.x - previous.x, dy = point.y - previous.y, length2 = dx*dx + dy*dy;
-    if (!dx || !dy) {
-     const gapX = Math.max(0,frame.left-Math.max(previous.x,point.x),Math.min(previous.x,point.x)-frame.right);
-     const gapY = Math.max(0,frame.top-Math.max(previous.y,point.y),Math.min(previous.y,point.y)-frame.bottom);
-     nearest = Math.min(nearest,Math.hypot(gapX,gapY));
-    } else {
-     const t = Math.max(0,Math.min(1,((x-previous.x)*dx+(y-previous.y)*dy)/length2));
-     // The circumscribed plate radius gives a lower bound for diagonal legs.
-     nearest = Math.min(nearest,Math.max(0,Math.hypot(x-previous.x-t*dx,y-previous.y-t*dy)-radius));
-    }
+  let nearest = Infinity;
+  for (let i=1;i<points.length;i++) {
+   const previous=points[i-1], point=points[i];
+   const dx = point.x - previous.x, dy = point.y - previous.y, length2 = dx*dx + dy*dy;
+   if (!dx || !dy) {
+    const gapX = Math.max(0,frame.left-Math.max(previous.x,point.x),Math.min(previous.x,point.x)-frame.right);
+    const gapY = Math.max(0,frame.top-Math.max(previous.y,point.y),Math.min(previous.y,point.y)-frame.bottom);
+    nearest = Math.min(nearest,Math.hypot(gapX,gapY));
+   } else {
+    const t = Math.max(0,Math.min(1,((x-previous.x)*dx+(y-previous.y)*dy)/length2));
+    // The circumscribed plate radius gives a lower bound for diagonal legs.
+    nearest = Math.min(nearest,Math.max(0,Math.hypot(x-previous.x-t*dx,y-previous.y-t*dy)-radius));
    }
-   previous = point;
   }
   return nearest;
+ };
+ const stroked = ([,path]) => {
+  const s=getComputedStyle(path);
+  return s.visibility==='visible' && s.display!=='none' && s.stroke!=='none' &&
+   parseFloat(s.opacity)>0 && parseFloat(s.strokeOpacity)>0 && parseFloat(s.strokeWidth)>0;
+ };
+ let linkPaths;
+ const segmentIntersects = (a, b, box) => {
+  if (a.x===b.x && a.y===b.y) return false;
+  let start=0, end=1;
+  for (const [first,last,low,high] of [[a.x,b.x,box.left,box.right],[a.y,b.y,box.top,box.bottom]]) {
+   const change=last-first;
+   if (!change) {
+    if(first<=low||first>=high) return false;
+   } else {
+    const t0=(low-first)/change,t1=(high-first)/change;
+    start=Math.max(start,Math.min(t0,t1));end=Math.min(end,Math.max(t0,t1));
+    if (start>=end) return false;
+   }
+  }
+  return true;
+ };
+ let captionRouteWork=0, captionRouteSearchComplete=true;
+ const interferingRoutes = (owner, frame) => {
+  if (!frame) {captionRouteSearchComplete=false;return [];}
+  const id=owner.getAttribute('data-edge-label-id'), crossed=[];
+  linkPaths ??= [...paths].filter(stroked);
+  for (const [other,path] of linkPaths) {
+   if (other===id) continue;
+   if (++captionRouteWork>100000) {captionRouteSearchComplete=false;return crossed;}
+   const points=linePoints(path);
+   if (!points) {captionRouteSearchComplete=false;continue;}
+   for (let i=1;i<points.length;i++) {
+    if (++captionRouteWork>100000) {captionRouteSearchComplete=false;return crossed;}
+    if (!segmentIntersects(points[i-1],points[i],frame)) continue;
+    if (crossed.length>=12) {captionRouteSearchComplete=false;return crossed;}
+    crossed.push({id:JSON.parse(other),paintedAbove:paintOrder.get(path)>paintOrder.get(owner)});
+    break;
+   }
+  }
+  return crossed;
  };
  const backingContrast = (owner, text, style, textBox, matrix) => {
   // One direct backing. The known native compartment group can contain
@@ -294,7 +344,7 @@ async ({minimum, nodeLabels, edgeLabels, edges}) => {
  };
  let labels = 0, clipped = 0, small = 0, unassessedClips = 0, contrastAssessed = 0,
   lowContrast = 0, distantCaptions = 0, unassessedCaptionGaps = 0, issueCount = 0, smallest = Infinity,
-  splitWords = 0, wordSplitAssessed = 0;
+  splitWords = 0, wordSplitAssessed = 0, captionRouteConflicts = 0;
  for (const text of svg.querySelectorAll('text')) {
   const owner = text.closest('[data-node-id], [data-edge-label-id]');
   const lines = text.children.length ? [...text.children].map(line => line.textContent) : [text.textContent];
@@ -334,11 +384,14 @@ async ({minimum, nodeLabels, edgeLabels, edges}) => {
   if (clipUnknown) unassessedClips++;
   const occluder = clippedHere || clipUnknown ? null : coveringCard(owner, textBounds);
   if (occluder) {covered++; issues.push('covered-text');}
-  let gap = null;
-  if (owner.hasAttribute('data-edge-label-id')) {
-   gap = captionGap(owner);
+  let gap = null, interfering = [];
+  if (kind === 'edge') {
+   const frame=captionFrame(owner);
+   gap = captionGap(owner,frame);
    if (gap === null) unassessedCaptionGaps++;
    else if (gap > Math.max(24, sizePx * 2)) {distantCaptions++; issues.push('distant-caption');}
+   interfering=interferingRoutes(owner,frame);
+   if (interfering.length) {captionRouteConflicts++;issues.push('interfering-connector');}
   }
   const contrast = backingContrast(owner, text, style, textBox, matrix);
   if (contrast !== null) {
@@ -351,6 +404,7 @@ async ({minimum, nodeLabels, edgeLabels, edges}) => {
   findings.push({kind, id, role, text: label.slice(0, 180), sizePx: round(sizePx), issues,
    ...(contrast === null ? {} : {contrastRatio: round(contrast.ratio), backgroundLuminance: contrast.background}),
    ...(occluder ? {occluder} : {}),
+   ...(interfering.length ? {interferingConnectors:interfering} : {}),
    ...(gap === null ? {} : {captionGapLowerBoundPx: round(gap)}),
    ...(broken?.length ? {splitWords: broken} : {}),
    bounds: Object.fromEntries(Object.entries(textBounds).map(([key, value]) => [key, round(value)]))});
@@ -370,7 +424,7 @@ async ({minimum, nodeLabels, edgeLabels, edges}) => {
   occupiedFrameRatio: artwork.length ? round(Math.max(0, Math.min(1,
    (extrema.right - extrema.left) * (extrema.bottom - extrema.top) / (innerWidth * innerHeight)))) : 0,
   text: {labels, clipped, small, covered, occlusionSearchComplete: occlusionComplete,
-   distantCaptions, unassessedCaptionGaps,
+   distantCaptions, unassessedCaptionGaps, captionRouteConflicts, captionRouteSearchComplete,
    smallestPx: labels ? round(smallest) : null, unassessedClips, splitWords, wordSplitAssessed,
    minimumContrast, contrastAssessed, contrastUnassessed: labels - contrastAssessed, lowContrast},
   findings, findingsOmitted: issueCount - findings.length};

@@ -398,13 +398,14 @@ def _layout_quality(entry):
             not rendered["crossingSearchComplete"] or not rendered["sharedSearchComplete"] or
             not rendered["crowdedChannelSearchComplete"] or
             native["coverage"]["unassessed"] or not native["captionSearchComplete"] or
-            not text["occlusionSearchComplete"] or text["unassessedClips"] or text["unassessedCaptionGaps"]):
+            not text["occlusionSearchComplete"] or not text["captionRouteSearchComplete"] or
+            text["unassessedClips"] or text["unassessedCaptionGaps"]):
         return None
     return (
         rendered["crossingPairs"], rendered["crossingPointCount"], rendered["sharedPairs"],
         rendered["crowdedChannelPairCount"], native["obstacleContacts"],
         native["estimatedCaptionConflicts"], text["clipped"], text["small"], text["covered"],
-        text["distantCaptions"], text["splitWords"], text["lowContrast"], text["contrastUnassessed"],
+        text["distantCaptions"], text["captionRouteConflicts"], text["splitWords"], text["lowContrast"], text["contrastUnassessed"],
         -text["wordSplitAssessed"], -(text["smallestPx"] or 0), -entry["occupiedFrameRatio"],
     )
 
@@ -451,10 +452,11 @@ def _contrast_revision(value, report):
 
 
 def _caption_revision(value, report, reflow, node, timeout):
-    distant = {_key(finding["id"]) for finding in report["findings"]
-               if finding["kind"] == "edge" and "distant-caption" in finding["issues"]}
+    attention = {_key(finding["id"]) for finding in report["findings"]
+                 if finding["kind"] == "edge" and
+                 {"distant-caption", "interfering-connector"}.intersection(finding["issues"])}
     identities = [edge["id"] for edge in value["edges"]
-                  if _key(edge["id"]) in distant and edge["EdgeParams"]["routing"] == "orthogonal"
+                  if _key(edge["id"]) in attention and edge["EdgeParams"]["routing"] == "orthogonal"
                   and (reflow or not any(edge["EdgeParams"][field] for field in
                                          ("label_offset_x", "label_offset_y")))]
     if not identities:
