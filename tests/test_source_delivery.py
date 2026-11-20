@@ -195,6 +195,10 @@ def test_multi_hub_dependency_catalog_keeps_exact_index_and_reuses_pages():
     assert coverage["typedEntities"] == 16
     assert coverage["longestLinkPath"] == 1
     assert book["pages"][0]["metadata"]["publicationRole"] == "dependency-directory"
+    profiles = [node["metadata"] for node in book["pages"][0]["nodes"] if "source_entities" in node["metadata"]]
+    assert sorted(len(profile["source_entities"]) for profile in profiles) == [6, 7]
+    assert {edge for profile in profiles for edge in profile["source_connections"]} == {
+        edge["id"] for edge in original["edges"]}
     relationship_pages = [page for page in book["pages"] if page["metadata"].get("dependencyLaneVariant")]
     assert len(relationship_pages) == 2
     assert all(page["metadata"]["dependencyLaneVariant"] == "catalog-columns" for page in relationship_pages)

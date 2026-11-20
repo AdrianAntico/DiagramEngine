@@ -67,7 +67,7 @@ Review the rendered overview and relationship sheets at the intended dimensions.
 
 Use `SelectSourcePublication` to compare whole-source and hierarchical alternatives at the intended publication size. It returns an editable `publication` and a separate `review` with the candidate decisions and rendered findings. When `selectionStatus` is `needs-review`, check the remaining `findings` before delivery. Use `SourceDeliveryParams` to bound candidates, refinement passes and page trials. A larger trial budget can let the operation compare more alternatives or finish reviewing a long book.
 
-When the rendered review finds recurring caption collisions, crowded dependency routes or severely compressed type, the selector can reflow the affected pages, repartition declared dependency scopes, or compare compact and wide dependency atlases. Atlas pages show the original captioned connectors in their own relationship lanes and link back to the exact source. The evidence records the diagnosed defects, attempted architecture, measured pages and reasons for refusing alternatives. `redesign_trials` defaults to four. Set it to zero to use the existing candidate comparison and local refinements alone. [Structural redesign and delivery checks](qualification/STRUCTURAL-SOURCE-REDESIGN.md)
+When the rendered review finds recurring caption collisions, crowded dependency routes or severely compressed type, the selector can reflow the affected pages, repartition declared dependency scopes, or compare alternate dependency atlases and linked directories. A directory groups exact relationships by shared endpoints and can summarize repeated connection profiles. The detail pages show the original editable connectors and link back to the exact source. The evidence records the diagnosed defects, attempted architecture, measured pages and reasons for refusing alternatives. `redesign_trials` defaults to four. Set it to zero to use the existing candidate comparison and local refinements alone. [Structural redesign and delivery checks](qualification/STRUCTURAL-SOURCE-REDESIGN.md)
 
 ```python
 from diagramengine import PublicationParams, Save, SelectSourcePublication, SourceDeliveryParams
@@ -101,7 +101,7 @@ Both examples use the installed `diagramengine[preview]` package and headless Ch
 
 Use a new evidence directory under an existing parent. After reviewing the selected output, supply it as `previous` when assessing an incoming source revision. That uses the existing native reconciliation and keeps the prior strategy rather than comparing new partition boundaries.
 
-If a new source relationship makes an accepted atlas ineligible, refresh proposes an ordinary native book and reports `architectureChanged`. Review the replacement layout before publishing it. The previous book remains available for comparison.
+If a source change makes an accepted atlas or directory ineligible, refresh proposes an ordinary native book and reports `architectureChanged`. Review the replacement layout before publishing it. The previous book remains available for comparison.
 
 ```text
 python -m diagramengine --workspace . select-source-publication source.diagram.json selected.diagram.json --channel chrome --evidence publication-evidence
