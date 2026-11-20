@@ -1,10 +1,11 @@
 library(DiagramEngine)
 args <- commandArgs(trailingOnly=TRUE)
 target <- if(length(args))args[[1]] else tempfile(fileext=".pptx")
+fixtures <- if(length(args)>1L)args[[2]] else file.path("tests","fixtures","picture-fit")
 files <- c("landscape.png","landscape.png","portrait.jpg","portrait.jpg")
 fits <- rep(c("contain","cover"),2L)
 nodes <- lapply(seq_along(files),function(i) {
-  path <- file.path("tests","fixtures","picture-fit",files[i])
+  path <- file.path(fixtures,files[i])
   mime <- if(endsWith(path,".png"))"png" else "jpeg"
   src <- paste0("data:image/",mime,";base64,",jsonlite::base64_enc(readBin(path,"raw",file.size(path))))
   Node(paste(mime,fits[i],sep="-"), NodeParams=NodeParams(x=(i-1)*150,y=0,width=120,height=120,shape="image"),

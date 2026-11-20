@@ -14,15 +14,16 @@ TESTS = ROOT / "tests"
 
 # A producer may also assert Python behavior before writing a cross-host witness.
 SELF_PREPARED = {
-    "authoring2", "bpmn_timer", "codegen3", "codegen8", "export4", "named_components", "native",
+    "analytical_composition", "authoring2", "bpmn_timer", "bpmn_trace", "codegen3", "codegen8",
+    "dependencies", "design-system", "export4", "multiscale", "named_components", "native",
     "performance_pptx", "ports7", "radial_layout", "reader51", "retained8",
-    "routes5", "routes51", "serialization6", "waypoints",
+    "revisions", "routes5", "routes51", "serialization6", "typography-system", "waypoints",
 }
 DIRECT_ARGUMENT = {
     "a11y_ports_fixture", "bounded_alignment", "deployment_stencils", "flowchart_stencils",
     "lane_compaction", "process_excellence8", "process_insert", "process_professional9",
     "process_professional10", "product_completion11", "regional_layout", "resize_room",
-    "section_completion11", "sections_professional10",
+    "section_completion11", "sections_professional10", "pptx_perpendicular_ports", "quiet_ports_fixture",
 }
 SAME_NAME_PRODUCER = {
     "bounded_alignment", "branch_batch_fixture", "caption_footprint_fixture",
@@ -30,7 +31,8 @@ SAME_NAME_PRODUCER = {
     "cross_branch_fixture", "deployment_stencils", "flowchart_stencils", "multi_drag_fixture",
     "multiple_replacements_fixture", "nonadjacent_fixture", "process_excellence8",
     "process_professional9", "process_professional10", "product_completion11",
-    "professional_editor_fixture", "regional_layout", "resize_room", "section_completion11",
+    "professional_editor_fixture", "publication_typed_compartments_fixture", "quiet_ports_fixture",
+    "regional_layout", "resize_room", "section_completion11",
     "section_routes", "sections_professional10", "stencil_coverage_fixture",
 }
 SPECIAL_PRODUCERS = {
@@ -41,6 +43,7 @@ FROZEN_INPUTS = {
     "bounded_alignment": ("alignment.json",),
     "lane_compaction": ("compact-before.json", "compact-after.json"),
 }
+SLIDE_FILES = {"pptx_compartments", "pptx_picture_fit", "pptx_rectangle_ports"}
 SLIDES = TESTS / "slides_conformance.py"
 
 
@@ -83,8 +86,8 @@ def main():
     if args.python_library:
         env["PYTHONPATH"] = str(args.python_library.resolve())
     drivers = {path.stem: path for path in TESTS.glob("*.R")}
-    known = SELF_PREPARED | DIRECT_ARGUMENT | SAME_NAME_PRODUCER | SPECIAL_PRODUCERS.keys() | {
-        "shape_discovery_fixture", "slides_conformance",
+    known = SELF_PREPARED | DIRECT_ARGUMENT | SAME_NAME_PRODUCER | SPECIAL_PRODUCERS.keys() | SLIDE_FILES | {
+        "publication_origin", "shape_discovery_fixture", "slides_conformance",
     }
     if set(drivers) != known:
         parser.error(f"unclassified or missing R drivers: {sorted(set(drivers) ^ known)}")
@@ -115,12 +118,21 @@ def main():
         if producer:
             producer_args = ([case] if name in DIRECT_ARGUMENT or name in {"content6", "layout6"}
                              else ["candidate"] if name == "compound_arrangement_fixture" else [])
+            if name == "publication_typed_compartments_fixture":
+                producer_args = [case / "python"]
             steps.append(run([sys.executable, producer, *producer_args], case, case_env,
                              case / "fixture.log", args.timeout))
         if not steps or steps[-1]["exit_code"] == 0:
+            r_args = [case] if name in DIRECT_ARGUMENT else []
+            if name in SLIDE_FILES:
+                r_args = [case / (name + ".pptx")]
+                if name == "pptx_picture_fit":
+                    r_args.append(TESTS / "fixtures" / "picture-fit")
+            if name == "publication_typed_compartments_fixture":
+                r_args = [case / "python", case / "r"]
             command = ([sys.executable, SLIDES, "-v", "SlideContract.test_r_parity"]
                        if name == "slides_conformance" else
-                       [rscript, "--vanilla", script, *([case] if name in DIRECT_ARGUMENT else [])])
+                       [rscript, "--vanilla", script, *r_args])
             steps.append(run(command, case, case_env, case / "test.log", args.timeout))
         status = "pass" if steps[-1]["exit_code"] == 0 else "fail"
         category = ("browser_fixture" if name.endswith("_fixture") else
