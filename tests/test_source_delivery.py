@@ -14,6 +14,7 @@ from diagramengine.source_delivery import (
     SourceDeliveryParams,
     _admission,
     _delivery_findings,
+    _design_diagnosis,
     _difference,
     _repair_seed,
     _validate_book,
@@ -99,6 +100,51 @@ def test_source_delivery_keeps_minor_wrapping_visible_and_preserves_material_gat
     assert not _admission(candidate, incumbent, baseline)["accepted"]
     candidate["summary"]["complete"] = False
     assert _delivery_findings(candidate["summary"])[0]["metric"] == "coverage"
+
+
+def test_structural_diagnosis_distinguishes_crowded_pages_from_a_local_caption():
+    page = {"edges": [{"source": 1, "target": str(i)} for i in range(12)]}
+    book = {"pages": [page, {}]}
+    row = {"id": "detail", "kind": "relationships",
+           "text": {"labels": 24, "captionRouteConflicts": 8, "covered": 0, "small": 0},
+           "renderedRoutes": {"strokedPaths": 12, "crowdedChannelPairCount": 28, "crossingPairCount": 0}}
+    summary = measurements()
+    summary["structural"]["longestLinkPath"] = 1
+    record = {"pages": [row], "summary": summary}
+    diagnosis = _design_diagnosis(book, record)
+    assert diagnosis["class"] == "structural"
+    assert diagnosis["pages"][0]["maximumDegree"] == 12
+    assert len(diagnosis["pages"][0]["reasons"]) == 2
+
+    row["text"]["captionRouteConflicts"] = 1
+    row["renderedRoutes"]["crowdedChannelPairCount"] = 0
+    summary["text"]["captionRouteConflicts"] = 1
+    assert _design_diagnosis(book, record) == {"class": "local", "pages": [], "organization": []}
+
+
+def test_native_dependency_atlas_keeps_exact_attachments_and_refreshes():
+    original = de.Diagram(
+        [de.Node(1, "Source", ports=[de.Port("out", side="right", direction="output")]),
+         *[de.Node(str(i), f"Dependency {i}", metadata={"module": f"pkg.example/component-{i}"},
+                   ports=[de.Port("in", side="left", direction="input")]) for i in range(12)]],
+        [de.Edge(i, 1, str(i), label=f"2.{i}.0", EdgeParams=de.EdgeParams(source_port="out", target_port="in"),
+                 metadata={"declarations": [{"indirect": bool(i % 2)}], "zero": -0.0}) for i in range(12)],
+        id="dependency-atlas-acceptance",
+    )
+    verdict = de._kernel({"operation": "sourceRedesignPlans", "document": original}, "node", 30)
+    plan = next(item["plan"] for item in verdict["candidates"] if item["strategy"] == "dependency-role")
+    frame = {"width": 1440, "height": 900, "minimum_label": 16, "max_pages": 160}
+    architecture = {"version": 1, "kind": "dependency-atlas", "variant": "lanes"}
+    book = de.Open(de._kernel({"operation": "composeSourceArchitecture", "document": original,
+                              "plan": plan, "frame": frame, "previous": None,
+                              "architecture": architecture}, "node", 30))
+    assert _validate_book(book, original)["editableRelationships"] == 12
+    assert any(edge["EdgeParams"]["waypoints"] for page in book["pages"][:-1] for edge in page["edges"])
+    refresh = de.RefreshPublication(book, original)
+    assert refresh["status"] == "ready"
+    index = refresh["publication"]["pages"][0]["metadata"]["publicationIndex"]
+    assert index["sourceArchitecture"] == architecture
+    assert len(index["reusedPages"]) == len(book["pages"]) - 1
 
 
 @pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),

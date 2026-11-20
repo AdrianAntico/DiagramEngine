@@ -478,6 +478,7 @@ def _refine(renderer, book, current, source, protected, passes, node, review):
 def _design_diagnosis(book, record):
     """Distinguish repeated congestion and density from isolated paint defects."""
     pages = []
+    repeated_hubs = Counter()
     for page, row in zip(book["pages"][:-1], record["pages"], strict=True):
         text, routes = row["text"], row["renderedRoutes"]
         conflicts = text["captionRouteConflicts"] + text["covered"]
@@ -485,6 +486,8 @@ def _design_diagnosis(book, record):
         degrees = Counter(_key(edge[end]) for edge in page["edges"] for end in ("source", "target")
                           if _key(edge["source"]) != _key(edge["target"]))
         maximum_degree = max(degrees.values(), default=0)
+        if row["kind"] == "relationships" and maximum_degree >= max(6, len(page["edges"]) * .65):
+            repeated_hubs.update([degrees.most_common(1)[0][0]])
         reasons = []
         if conflicts >= max(3, math.ceil(labels * .16)):
             reasons.append("caption corridors are overloaded")
@@ -498,24 +501,27 @@ def _design_diagnosis(book, record):
             pages.append({"id": row["id"], "kind": row["kind"], "reasons": reasons,
                           "conflicts": conflicts, "maximumDegree": maximum_degree,
                           "crowdedPairs": routes["crowdedChannelPairCount"], "belowSize": text["small"]})
-    if pages:
-        return {"class": "structural", "pages": pages}
-    return {"class": "local" if _delivery_findings(record["summary"]) else "clear", "pages": []}
+    organization = []
+    if (record["summary"]["structural"]["longestLinkPath"] >= 4 and
+            max(repeated_hubs.values(), default=0) >= 6):
+        organization.append("the same dependency interface recurs across chained relationship pages")
+    status = "structural" if pages or organization else "local" if _delivery_findings(record["summary"]) else "clear"
+    return {"class": status, "pages": pages, "organization": organization}
 
 
 def _redesign_proposals(source, renderer, node):
-    yield "component-columns", 2, None, None
+    yield "component-columns", 2, None, None, "columns"
     request = {"operation": "sourceRedesignPlans", "document": source,
                "options": {"max_leaf_nodes": 24, "max_depth": 4}}
     partitions = _kernel(request, node, _remaining(renderer.deadline))["candidates"]
     plans = {entry["strategy"]: entry["plan"] for entry in partitions}
     scope, role = plans.get("dependency-scope"), plans.get("dependency-role")
     if scope is not None:
-        yield "repartition-scopes", 3, scope, "dependency-pages"
+        yield "repartition-scopes", 3, scope, "dependency-pages", "columns"
     if role is not None or scope is not None:
-        yield "dependency-atlas", 4, role if role is not None else scope, "dependency-atlas"
-    if role is not None and scope is not None:
-        yield "dependency-scope-atlas", 5, scope, "dependency-atlas"
+        chosen = role if role is not None else scope
+        yield "dependency-atlas", 4, chosen, "dependency-atlas", "columns"
+        yield "wide-dependency-atlas", 5, chosen, "dependency-atlas", "lanes"
 
 
 def _redesign(renderer, source, book, selected, whole, settings, node, candidates, captures):
@@ -525,9 +531,12 @@ def _redesign(renderer, source, book, selected, whole, settings, node, candidate
         return book, selected, history
     attempted = 0
     try:
-        for name, level, plan, architecture in _redesign_proposals(source, renderer, node):
-            if attempted >= settings.redesign_trials or history["remaining"]["class"] != "structural":
+        proposals = _redesign_proposals(source, renderer, node)
+        while attempted < settings.redesign_trials and history["remaining"]["class"] == "structural":
+            proposal_spec = next(proposals, None)
+            if proposal_spec is None:
                 break
+            name, level, plan, architecture, variant = proposal_spec
             attempted += 1
             scope = [row["id"] for row in history["remaining"]["pages"]]
             trial = {"id": name, "level": level, "observedPages": scope, "status": "refused"}
@@ -536,8 +545,11 @@ def _redesign(renderer, source, book, selected, whole, settings, node, candidate
             before = renderer.examined
             try:
                 if level == 2:
+                    if not scope:
+                        trial.update(status="unchanged", reason="The remaining defect concerns book navigation")
+                        continue
                     request = {"operation": "recomposeDependencyPages", "publication": book,
-                               "ids": scope, "variant": "columns"}
+                               "ids": scope, "variant": variant}
                     change = _kernel(request, node, _remaining(renderer.deadline))
                     if not change["changed"]:
                         trial.update(status="unchanged", reason="No damaged page admitted dependency corridors")
@@ -547,7 +559,7 @@ def _redesign(renderer, source, book, selected, whole, settings, node, candidate
                 else:
                     request = {"operation": "composeSourceArchitecture", "document": source, "plan": plan,
                                "previous": book, "frame": renderer.frame,
-                               "architecture": {"version": 1, "kind": architecture, "variant": "columns"}}
+                               "architecture": {"version": 1, "kind": architecture, "variant": variant}}
                     proposal = Open(_kernel(request, node, _remaining(renderer.deadline)))
                 generation_seconds = monotonic() - started
                 candidate = _candidate(renderer, proposal, source, name, name)
