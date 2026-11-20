@@ -8,7 +8,7 @@ from io import BytesIO
 import json
 from pathlib import Path
 
-from . import Arrange, ArrangeForFrame, CompareRevisions, Open, Render, ReviewRoutes, _fail, _key
+from . import Arrange, ArrangeForFrame, CompareRevisions, LayoutParams, Open, Render, ReviewRoutes, _fail, _key
 
 
 _PREVIEW_URL = "https://diagramengine.invalid/preview"
@@ -370,7 +370,7 @@ def _layout_changes_allowed(original, proposed, reflow, node, timeout):
             geometry = ("x", "y", "width", "height") if reflow else ("x", "y")
             if path in (["NodeParams", field] for field in geometry):
                 continue
-            if path == ["ports"] and after[:len(before)] == before:
+            if path == ["ports"] and _json_bytes(after[:len(before)]) == _json_bytes(before):
                 continue
         if kind == "edges":
             if path in (["EdgeParams", "source_port"], ["EdgeParams", "target_port"]) and before is None:
@@ -454,7 +454,7 @@ def ExploreLayouts(document, output, *, width: int = 1440, height: int = 900,
                                     edge["EdgeParams"]["label_offset_y"] for edge in seed["edges"]):
                     raise
                 solver = "elk-layered"
-                proposal = Arrange(seed, LayoutParams={**seed["LayoutParams"], "algorithm": solver},
+                proposal = Arrange(seed, LayoutParams=LayoutParams(**{**seed["LayoutParams"], "algorithm": solver}),
                                    node=node, timeout=timeout)
             value, native = _document(proposal)
             allowed = _layout_changes_allowed(source, value, allow, node, timeout)
