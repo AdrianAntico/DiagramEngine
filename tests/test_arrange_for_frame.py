@@ -185,3 +185,50 @@ def test_explicit_reflow_retains_and_assesses_automatic_orthogonal_self_loop(tmp
         ArrangeForFrame(manual_loop, width=900, height=650, reflow=True)
     Save(result, tmp_path / "proposal.diagram.json")
     assert Open(tmp_path / "proposal.diagram.json") == result
+
+
+def test_hub_reflow_packs_intact_mixed_width_arms_into_readable_banks(tmp_path):
+    nodes = [
+        Node(1, "Collect", NodeParams=NodeParams(width=100, height=60, shape="ellipse")),
+        Node("1", "Publish", NodeParams=NodeParams(width=90, height=46)),
+        Node("verify", "Review recorded result", NodeParams=NodeParams(width=240, height=60)),
+    ]
+    edges = [
+        Edge(1, 1, "1", EdgeParams=EdgeParams(routing="orthogonal"),
+             metadata={"zero": -0.0, "ulp": math.nextafter(1.0, 2.0)}),
+        Edge("1", "1", "verify", EdgeParams=EdgeParams(routing="orthogonal", direction="bidirectional")),
+    ]
+    for i in range(20):
+        previous = f"source-{i}"
+        nodes.append(Node(previous, f"Source for stage {i}",
+                          NodeParams=NodeParams(width=142 + i % 5 * 14, height=46 + i % 5 * 3)))
+        if i in (2, 19):
+            for phase in range(3):
+                name = f"prepare-{i}-{phase}"
+                nodes.append(Node(name, f"Intermediate {i} / {phase}", NodeParams=NodeParams(width=135, height=56)))
+                edges.append(Edge(name, previous, name, EdgeParams=EdgeParams(routing="orthogonal")))
+                previous = name
+        item = f"item-{i}"
+        nodes.append(Node(item, f"Item {i}", NodeParams=NodeParams(width=112 + i % 4 * 12, height=50)))
+        edges.append(Edge(item, previous, item, EdgeParams=EdgeParams(routing="orthogonal")))
+        direction = "undirected" if i % 3 == 0 else "directed"
+        edges.append(Edge(f"bridge-{i}", item, 1, EdgeParams=EdgeParams(routing="orthogonal", direction=direction)))
+    source = Diagram(nodes, edges, LayoutParams=LayoutParams(algorithm="elk-layered", direction="LR",
+                                                             rank_gap=55, gap=25, snap=False))
+    result = ArrangeForFrame(source, width=1440, height=900, reflow=True)
+    view = ReviewRoutes(result)
+    assert view["intersections"]["complete"] and view["overlaps"]["complete"]
+    assert not view["intersections"]["pairs"] and not view["overlaps"]["pairs"]
+    assert all(route["collisions"] == 0 for route in view["routes"])
+    assert {port["side"] for port in result["nodes"][0]["ports"]} == {"left", "right"}
+    assert len([e for e in result["edges"] if e["EdgeParams"]["waypoints"]]) >= 20
+    assert [(n["id"], n["label"]) for n in result["nodes"]] == [(n["id"], n["label"]) for n in source["nodes"]]
+    assert [(e["id"], e["source"], e["target"], e["EdgeParams"]["direction"], e["metadata"])
+            for e in result["edges"]] == [
+        (e["id"], e["source"], e["target"], e["EdgeParams"]["direction"], e["metadata"]) for e in source["edges"]
+    ]
+    assert math.copysign(1, result["edges"][0]["metadata"]["zero"]) == -1
+    assert not any(n["ports"] for n in source["nodes"])
+    path = tmp_path / "folded.diagram.json"
+    Save(result, path)
+    assert Open(path) == result

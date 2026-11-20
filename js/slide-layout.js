@@ -1,5 +1,6 @@
 import {bpmnExternalLabel,bpmnLabelObstacles,clone,defaultSides,defaults,edgePath,edgePorts,fail,fitContainers,fitLabels,key,positions,routeCaptionGap,routeContext,schema,sectionOwner,separateCaptions,theme,labelMeasure,translateWaypoints,validate} from './model';
 import {arrangeGraph} from './layout';
+import {foldHubTree} from './hub-layout';
 import {routeCrossings,routeOverlaps} from './route-review';
 
 const directions={LR:'RIGHT',RL:'LEFT',TB:'DOWN',BT:'UP'};
@@ -468,6 +469,17 @@ async function reflowForFrame(document,makeSolver,frame,considerSourcePlacement=
     // rotated route proposal if neither fits the requested presentation.
     await tryRouted(base,true);
     if(selected===before)await tryRouted({...base,LayoutParams:{...base.LayoutParams,direction:alternate}},false);
+   }
+  }
+  if(current.pairs&&!document.edges.some(authoredRoute)){
+   try{
+    const folded=foldHubTree(base,frame);
+    if(folded){
+     const candidate=measurePlacement(folded,frame);
+     if(candidate.scale>=selected.scale)consider(candidate);
+    }
+   }catch(error){
+    if(!error.message.startsWith('DIAGRAMENGINE:'))throw error;
    }
   }
   // Reuse identical box slots, keeping the exact fitted type size while
