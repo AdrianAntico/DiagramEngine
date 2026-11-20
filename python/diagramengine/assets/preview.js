@@ -36,14 +36,95 @@ async ({minimum, nodeLabels, edgeLabels, edges}) => {
   const rect = clip?.children.length === 1 ? clip.firstElementChild : null;
   return rect?.localName === 'rect' ? rect.getBBox() : null;
  };
- const luminance = fill => {
+ const rgb = fill => {
   const color = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(fill);
-  if (!color) return null;
-  const linear = color.slice(1).map(channel => {
-   const value = Number(channel) / 255;
-   return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  return color ? color.slice(1).map(c => Number(c) / 255) : null;
+ };
+ const weights = [0.2126, 0.7152, 0.0722];
+ const linear = value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+ const luminance = color => color.reduce((sum, c, i) => sum + weights[i] * linear(c), 0);
+ const gradientCache = new Map();
+ const gradientStops = id => {
+  if (gradientCache.has(id)) return gradientCache.get(id);
+  const gradient = document.getElementById(id);
+  if (!['linearGradient','radialGradient'].includes(gradient?.localName) ||
+      gradient.children.length < 2 || gradient.children.length > 16 ||
+      (gradient.hasAttribute('gradientUnits') && gradient.getAttribute('gradientUnits') !== 'objectBoundingBox') ||
+      gradient.hasAttribute('gradientTransform') || gradient.hasAttribute('spreadMethod') ||
+      gradient.hasAttribute('href') || gradient.hasAttribute('xlink:href') ||
+      getComputedStyle(gradient).colorInterpolation.toLowerCase() !== 'srgb') return null;
+  const stops = [];
+  for (const stop of gradient.children) {
+   if (stop.localName !== 'stop' || !/^\d*\.?\d+(?:e[+-]?\d+)?$/i.test(stop.getAttribute('offset') ?? '')) return null;
+   const style = getComputedStyle(stop), color = rgb(style.stopColor), offset = Number(stop.getAttribute('offset'));
+   if (!color || style.stopOpacity !== '1' || offset < 0 || offset > 1 ||
+       (stops.length && offset <= stops.at(-1).offset)) return null;
+   stops.push({offset,color});
+  }
+  const result = {gradient,stops};
+  gradientCache.set(id,result);
+  return result;
+ };
+ // The fill is evaluated over the label's measured rectangle. Native SVG
+ // uses the rectangle's object-bounding-box coordinates for these gradients.
+ const gradientInterval = (gradient, box, glyphs) => {
+  const x0 = (glyphs.left-box.x)/box.width, x1 = (glyphs.right-box.x)/box.width;
+  const y0 = (glyphs.top-box.y)/box.height, y1 = (glyphs.bottom-box.y)/box.height;
+  const corners = [[x0,y0],[x0,y1],[x1,y0],[x1,y1]];
+  const fraction = name => {
+   const value = gradient.getAttribute(name);
+   return value === null || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) ? NaN : Number(value);
+  };
+  let samples;
+  if (gradient.localName === 'linearGradient') {
+   const [ax,ay,bx,by] = ['x1','y1','x2','y2'].map(fraction), dx = bx-ax, dy = by-ay;
+   const denominator = dx*dx+dy*dy;
+   samples = corners.map(([x,y]) => ((x-ax)*dx+(y-ay)*dy)/denominator);
+  } else {
+   if (gradient.hasAttribute('fx') || gradient.hasAttribute('fy') || gradient.hasAttribute('fr')) return null;
+   const [cx,cy,r] = ['cx','cy','r'].map(fraction);
+   if (r <= 0) return null;
+   const nx = Math.max(x0,Math.min(x1,cx)), ny = Math.max(y0,Math.min(y1,cy));
+   samples = [[nx,ny],...corners].map(([x,y]) => Math.hypot(x-cx,y-cy)/r);
+  }
+  if (samples.some(value => !Number.isFinite(value))) return null;
+  const pad = value => Math.max(0,Math.min(1,value));
+  return [pad(Math.min(...samples)),pad(Math.max(...samples))];
+ };
+ const backgroundRange = (rect, style, box, glyphs) => {
+  const color = rgb(style.fill);
+  if (color) return [luminance(color),luminance(color)];
+  if (!style.fill.startsWith('url(')) return null;
+  const paint = /^url\(#([^()]+)\)$/.exec(rect.getAttribute('fill') ?? '');
+  const data = paint && gradientStops(paint[1]);
+  const range = data && gradientInterval(data.gradient,box,glyphs);
+  if (!range) return null;
+  const [first,last] = range;
+  const stops = [{offset:0,color:data.stops[0].color},...data.stops,
+   {offset:1,color:data.stops.at(-1).color}];
+  let minimum = Infinity, maximum = -Infinity;
+  for (let i=1;i<stops.length;i++) {
+   const a=stops[i-1], b=stops[i], span=b.offset-a.offset;
+   if (!span || first>b.offset || last<a.offset) continue;
+   let left=(Math.max(first,a.offset)-a.offset)/span, right=(Math.min(last,b.offset)-a.offset)/span;
+   const at = t => a.color.map((c,j) => c+(b.color[j]-c)*t);
+   const light = t => luminance(at(t));
+   // sRGB luminance is convex along an interpolation segment. Endpoints
+   // bound the maximum. Find a possible interior minimum for mixed colors.
+   const slope = t => at(t).reduce((sum,c,j) => sum+weights[j]*(b.color[j]-a.color[j])*
+    (c<=0.04045 ? 1/12.92 : (2.4/1.055)*((c+0.055)/1.055)**1.4),0);
+   const start=light(left), end=light(right);
+   maximum=Math.max(maximum,start,end);
+   if (slope(left)<0 && slope(right)>0) {
+    for (let step=0;step<20;step++) {
+     const middle=(left+right)/2;
+     if (slope(middle)<0) left=middle;
+     else right=middle;
+    }
+    minimum=Math.min(minimum,light((left+right)/2));
+   } else minimum=Math.min(minimum,start,end);
+  }
+  return Number.isFinite(minimum) ? [minimum,maximum] : null;
  };
  const plainPaint = style => style.opacity === '1' && style.fillOpacity === '1' &&
   style.filter === 'none' && style.maskImage === 'none' && style.mixBlendMode === 'normal';
@@ -64,7 +145,7 @@ async ({minimum, nodeLabels, edgeLabels, edges}) => {
   if (rect?.localName !== 'rect') continue;
   const groupStyle = getComputedStyle(owner), style = getComputedStyle(rect);
   if (!plainPaint(groupStyle) || !plainPaint(style) || groupStyle.clipPath !== 'none' ||
-      style.clipPath !== 'none' || style.visibility !== 'visible' || luminance(style.fill) === null) continue;
+      style.clipPath !== 'none' || style.visibility !== 'visible' || rgb(style.fill) === null) continue;
   const matrix = rect.getScreenCTM();
   if (matrix.a <= 0 || matrix.d <= 0 || matrix.b !== 0 || matrix.c !== 0) continue;
   const box = rect.getBBox(), corners = roundedCorners(rect, box);
@@ -119,7 +200,7 @@ async ({minimum, nodeLabels, edgeLabels, edges}) => {
   }
   return nearest;
  };
- const solidContrast = (owner, text, style, textBox, matrix) => {
+ const backingContrast = (owner, text, style, textBox, matrix) => {
   // One direct backing. The known native compartment group can contain
   // flat text and dividers, each of which must clear the tested glyph box.
   const rect = owner.firstElementChild;
@@ -136,8 +217,8 @@ async ({minimum, nodeLabels, edgeLabels, edges}) => {
   }
   const backing = getComputedStyle(rect);
   if (!plainPaint(backing) || backing.clipPath !== 'none') return null;
-  const foreground = luminance(style.fill), background = luminance(backing.fill);
-  if (foreground === null || background === null) return null;
+  const ink = rgb(style.fill);
+  if (!ink) return null;
 
   const intoBacking = rect.getScreenCTM().inverse();
   const glyphs = bounds(textBox, intoBacking.multiply(matrix));
@@ -173,7 +254,11 @@ async ({minimum, nodeLabels, edgeLabels, edges}) => {
    const area = bounds(marking.getBBox(), intoBacking.multiply(marking.getScreenCTM()));
    if (meets(area, glyphs)) return null;
   }
-  return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+  const background = backgroundRange(rect,backing,box,glyphs);
+  if (!background) return null;
+  const foreground = luminance(ink);
+  const weakest = Math.min(background[1],Math.max(background[0],foreground));
+  return {ratio:(Math.max(foreground,weakest)+0.05)/(Math.min(foreground,weakest)+0.05), background};
  };
  const findings = [];
  const minimumContrast = 4.5;
@@ -255,16 +340,16 @@ async ({minimum, nodeLabels, edgeLabels, edges}) => {
    if (gap === null) unassessedCaptionGaps++;
    else if (gap > Math.max(24, sizePx * 2)) {distantCaptions++; issues.push('distant-caption');}
   }
-  const contrast = solidContrast(owner, text, style, textBox, matrix);
+  const contrast = backingContrast(owner, text, style, textBox, matrix);
   if (contrast !== null) {
    contrastAssessed++;
-   if (contrast < minimumContrast) {lowContrast++; issues.push('low-contrast-text');}
+   if (contrast.ratio < minimumContrast) {lowContrast++; issues.push('low-contrast-text');}
   }
   smallest = Math.min(smallest, sizePx);
   labels++;
   if (!issues.length || ++issueCount > 512) continue;
   findings.push({kind, id, role, text: label.slice(0, 180), sizePx: round(sizePx), issues,
-   ...(contrast === null ? {} : {contrastRatio: round(contrast)}),
+   ...(contrast === null ? {} : {contrastRatio: round(contrast.ratio), backgroundLuminance: contrast.background}),
    ...(occluder ? {occluder} : {}),
    ...(gap === null ? {} : {captionGapLowerBoundPx: round(gap)}),
    ...(broken?.length ? {splitWords: broken} : {}),

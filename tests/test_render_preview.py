@@ -133,7 +133,7 @@ def test_slanted_rectangular_polygon_keeps_authored_label_lines(tmp_path):
                     reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
 def test_solid_text_contrast_findings_clear_after_native_style_edits(tmp_path):
     solid = de.NodeStyleParams(fill="#ffffff", color="#ffffff", shadow=False)
-    gradient = de.NodeStyleParams(fill_stops=[[0, "#ffffff", 1], [1, "#eeeeee", 1]],
+    gradient = de.NodeStyleParams(fill_stops=[[0, "#ffffff", 1], [1, "#eeeeee", .75]],
                                   color="#ffffff", shadow=False)
     original = de.Diagram(
         [de.Node(1, "Solid backing", de.NodeParams(x=20, y=50, width=184, height=74), solid,
@@ -169,6 +169,40 @@ def test_solid_text_contrast_findings_clear_after_native_style_edits(tmp_path):
     assert (styled["edges"][0]["source"], styled["edges"][0]["target"]) == (1, "1")
     assert original["nodes"][0]["NodeStyleParams"]["color"] == "#ffffff"
 
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_native_gradient_label_contrast_uses_the_painted_region(tmp_path):
+    light = [[0, "#000000", 1], [.34, "#ededed", 1], [1, "#ffffff", 1]]
+    radial = [[0, "#f3f4f5", 1], [.5, "#eeeeee", 1], [1, "#111111", 1]]
+    mixed = [[0, "#ff0000", 1], [1, "#00ff00", 1]]
+    nodes = [
+        de.Node(1, "Native label", NodeParams=de.NodeParams(x=0, y=0, width=270, height=85),
+                NodeStyleParams=de.NodeStyleParams(fill_stops=light, fill_angle=0,
+                                                    color="#ffffff", shadow=False)),
+        de.Node("1", "Radial label", NodeParams=de.NodeParams(x=300, y=0, width=270, height=85),
+                NodeStyleParams=de.NodeStyleParams(fill_stops=radial, fill_kind="radial",
+                                                    color="#ffffff", shadow=False)),
+        de.Node("mixed", "Cross tone", NodeParams=de.NodeParams(x=0, y=115, width=270, height=85),
+                NodeStyleParams=de.NodeStyleParams(fill_stops=mixed, fill_angle=0,
+                                                    color="#747474", shadow=False)),
+        de.Node("transparent", "Alpha excluded", NodeParams=de.NodeParams(x=300, y=115, width=270, height=85),
+                NodeStyleParams=de.NodeStyleParams(fill_stops=[[0, "#f3f4f5", .5], [1, "#eeeeee", 1]],
+                                                    color="#ffffff", shadow=False)),
+    ]
+    original = de.Diagram(nodes, id="native-gradients")
+    report = de.RenderPreview(original, tmp_path / "gradient", width=950, height=425,
+                              minimum_label_size=4, channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    assert report["text"]["contrastAssessed"] == 3
+    assert report["text"]["contrastUnassessed"] == 1
+    assert report["text"]["lowContrast"] == 3
+    findings = {entry["id"]: entry for entry in report["findings"]}
+    assert set(findings) == {1, "1", "mixed"}
+    assert all("low-contrast-text" in finding["issues"] for finding in findings.values())
+    assert findings[1]["backgroundLuminance"][0] > .83
+    assert findings["1"]["backgroundLuminance"][0] > .84
+    assert findings["mixed"]["contrastRatio"] < 1.5
 
 @pytest.mark.skipif(not find_spec("playwright") or not find_spec("mcp") or
                     not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"), reason="preview and MCP verification dependencies")
