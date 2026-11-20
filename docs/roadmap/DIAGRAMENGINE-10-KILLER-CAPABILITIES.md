@@ -46,6 +46,8 @@ The [professional workflow qualification](../qualification/PRODUCT-READY-DEVELOP
 
 [Quality-reviewed source delivery](../qualification/QUALITY-REVIEWED-SOURCE-DELIVERY.md) compares whole native books using Chromium-rendered evidence and rechecks targeted repairs before changing the selected publication. It adds a measurable first-delivery workflow to K03, K06, K08 and K11.
 
+[Structural source redesign](../qualification/STRUCTURAL-SOURCE-REDESIGN.md) extends K03 and K06 to multi-hub directed dependencies. The Sentry comparison cleared caption and route conflicts with all 234 original connectors intact. It used 19 derived pages versus 15 before redesign. Authored compound graphs still need broader qualification. [OpenAPI parameter intake](../DEPENDENCIES.md#from-an-openapi-contract-to-an-editable-diagram) and [raster reconstruction](../IMAGE-RECONSTRUCTION.md#what-the-interpreters-can-read) extend K01, K04, and K05. The readiness scores remain unchanged.
+
 [Flagship product maturity qualification](../qualification/FLAGSHIP-PRODUCT-MATURITY-2026-11-20.md) records static JavaScript and TypeScript intake, multiple verified source views, improved dense routing and raster recovery, protected caption refinement, and native Office fidelity. The assigned scores remain in place.
 
 ## K01 · Image → editable diagram

@@ -817,6 +817,8 @@ svg.react-flow__connectionline {
 .de-publication-item small{color:#425a71}
 .de-publication-paging{grid-column:1/-1;display:flex;gap:.45rem;flex-wrap:wrap;align-items:center}
 .de-publication-paging button:disabled{opacity:.55;cursor:default}
+[data-de-page] .de-reader .de-edge-label[data-de-selected]{
+ outline:2px solid var(--de-selection);outline-offset:2px;scroll-margin-block:10px}
 
 /* Quiet default anchors retain their boxes so routes and drag targets stay exact. */
 .de-app .react-flow__node [data-de-implicit-port]{opacity:0}
