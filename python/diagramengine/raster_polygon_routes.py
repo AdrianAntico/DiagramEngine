@@ -49,7 +49,38 @@ def _compact_taper(width, count, shaft, np):
     return base if width[base+1:window].min() <= shaft + 1 else None
 
 
-def _painted_trace(points, affiliations, identities, np):
+def _wing_supported_taper(width, count, centers, shaft, np):
+    # Tiny oblique heads can have only one full-width slice. Confirm that
+    # both wings extend beyond the incoming shaft, projected back from the
+    # unbranched paint immediately behind the head.
+    terminal = min(10, len(width) // 3)
+    if terminal < 6:
+        return None
+    behind = slice(terminal - 1, terminal + 7)
+    sample = np.arange(len(width))[behind]
+    slope, intercept = np.polyfit(sample, centers[behind], 1)
+    axis = intercept + slope * np.arange(terminal)
+    normal = math.hypot(1, slope)
+    left = (axis - centers[:terminal] + width[:terminal] / 2) / normal
+    right = (centers[:terminal] + width[:terminal] / 2 - axis) / normal
+    wing = shaft / (2 * normal) + .75
+    if abs(slope) > 1.3 or min(left[0], right[0]) < -1 or width[0] > shaft + 1.2:
+        return None
+    for base in range(1, min(terminal - 2, 6)):
+        if min(left[base], right[base]) <= wing or width[base] < max(width[0] + 2, shaft + 2):
+            continue
+        if np.min(count[:base+1] / width[:base+1]) < .80 or (np.diff(width[:base+1]) < -1).any():
+            continue
+        if (width[base:terminal] <= shaft + 1).sum() < 2:
+            continue
+        if width[base+2:terminal].max() > max(shaft + 1, width[base] - 1):
+            continue
+        if (width[:base+2] >= shaft + 1).sum() >= 2:
+            return base
+    return None
+
+
+def _painted_trace(points, affiliations, identities, np, *, look_for_wings=False):
     contacts = [points[affiliations == i+1] for i in identities]
     first, last = (samples.mean(axis=0) for samples in contacts)
     axis = int(abs(last - first).argmax())
@@ -77,6 +108,10 @@ def _painted_trace(points, affiliations, identities, np):
         return None
     heads = (_compact_taper(width, count, shaft, np),
              _compact_taper(width[::-1], count[::-1], shaft, np))
+    wings = look_for_wings and heads == (None, None)
+    if wings:
+        heads = (_wing_supported_taper(width, count, centers, shaft, np),
+                 _wing_supported_taper(width[::-1], count[::-1], centers[::-1], shaft, np))
     if (heads[0] is None) == (heads[1] is None):
         return None
     length = heads[0] if heads[0] is not None else heads[1]
@@ -86,7 +121,7 @@ def _painted_trace(points, affiliations, identities, np):
     trace = np.empty((len(count), 2))
     trace[:, axis] = np.arange(start, stop+1)
     trace[:, 1-axis] = centers
-    return identities, trace, (heads[0] is not None, heads[1] is not None), shaft, length + 1
+    return identities, trace, (heads[0] is not None, heads[1] is not None), shaft, length + 1, wings
 
 
 def _outline_port(point, vertices, rgb, background, np):
@@ -139,18 +174,7 @@ def _simplified(trace, np):
     return trace[sorted(keep)]
 
 
-def polygon_arrow_routes(contours, rgb, np, runs, color):
-    """Yield source-space traces with two unique filled outline contacts."""
-    if len(contours) < 2:
-        return
-    shape = rgb.shape[:2]
-    # This narrow reader measures light, nearly neutral backgrounds and
-    # antialiased compact shafts in the original raster. Never close gaps.
-    backdrop = np.median(rgb[[0, 0, -1, -1], [0, -1, 0, -1]], axis=0)
-    if backdrop.min() < 220 or np.ptp(backdrop) > 12:
-        return
-    covered, contact = _contour_contacts(contours, shape, np)
-    free = (rgb.max(axis=2) < backdrop.min() - 19) & (np.ptp(rgb, axis=2) <= 15) & ~covered
+def _band_routes(free, contact, contours, rgb, backdrop, np, runs, color, *, look_for_wings):
     for part in _components((runs(row) for row in free), diagonal=True):
         area = sum(end - start for _, start, end in part)
         if not 18 <= area <= 4000:
@@ -160,10 +184,11 @@ def polygon_arrow_routes(contours, rgb, np, runs, color):
         identities = sorted(set(affiliation) - {0})
         if len(identities) != 2 or identities[0] < 0:
             continue
-        fit = _painted_trace(points, affiliation, [i-1 for i in identities], np)
+        fit = _painted_trace(points, affiliation, [i-1 for i in identities], np,
+                             look_for_wings=look_for_wings)
         if fit is None:
             continue
-        layers, trace, heads, width, taper_length = fit
+        layers, trace, heads, width, taper_length, wings = fit
         ports = [_outline_port(point, contours[i], rgb, backdrop, np)
                  for i, point in zip(layers, trace[[0, -1]])]
         if any(port is None for port in ports):
@@ -177,4 +202,53 @@ def polygon_arrow_routes(contours, rgb, np, runs, color):
         path[0], path[-1] = (port[1] for port in ports)
         paint = rgb[points[:, 1], points[:, 0]]
         dark = paint[paint.max(axis=1) <= np.quantile(paint.max(axis=1), .2)]
-        yield _Route(tuple(layers), anchors, heads, color(dark), max(1, round(width)), path.tolist()), taper_length
+        route = _Route(tuple(layers), anchors, heads, color(dark), max(1, round(width)), path.tolist())
+        yield route, taper_length, wings
+
+
+def polygon_arrow_routes(contours, rgb, np, runs, color, *, framed=()):
+    """Yield source-space traces with two unique filled outline contacts."""
+    if len(contours) < 2:
+        return
+    shape = rgb.shape[:2]
+    backdrop = np.median(rgb[[0, 0, -1, -1], [0, -1, 0, -1]], axis=0)
+    if backdrop.min() < 220 or np.ptp(backdrop) > 12:
+        return
+    covered, contact = _contour_contacts(contours, shape, np)
+    neutral = (np.ptp(rgb, axis=2) <= 15) & ~covered
+    levels = rgb.max(axis=2)
+    observed = set()
+    framed = set(framed)
+    primary = neutral & (levels < backdrop.min() - 19)
+    secondary, wing_routes = [], []
+    # Commit the original wide-contrast read first so added evidence does
+    # not change identities of already recovered links in the same image.
+    for route, length, wings in _band_routes(primary, contact, contours, rgb, backdrop, np, runs,
+                                             color, look_for_wings=True):
+        if wings:
+            wing_routes.append((route, length))
+            continue
+        identity = frozenset(route.layers)
+        observed.add(identity)
+        if framed & identity:
+            secondary.append((route, length, "connected_convex_taper"))
+        else:
+            yield route, length, "connected_convex_taper"
+    yield from secondary
+
+    for route, length in wing_routes:
+        identity = frozenset(route.layers)
+        if identity not in observed:
+            observed.add(identity)
+            yield route, length, "wing_supported_convex_taper"
+
+    # Also search the measured dark core. At high contrast an antialiased
+    # fringe can connect nearby strokes that have separate core paths.
+    free = neutral & (levels < backdrop.min() - 45)
+    for route, length, wings in _band_routes(free, contact, contours, rgb, backdrop, np, runs,
+                                            color, look_for_wings=True):
+        identity = frozenset(route.layers)
+        if identity not in observed:
+            observed.add(identity)
+            method = "wing_supported_convex_taper" if wings else "dark_core_convex_taper"
+            yield route, length, method

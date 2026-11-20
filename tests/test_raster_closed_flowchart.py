@@ -149,8 +149,9 @@ class RasterClosedFlowchart(TestCase):
                     pen.line(head + [head[0]], fill="black", width=scale)
                 else:
                     pen.polygon(head, fill="black")
-            if kind == "crossing":
-                pen.line(pixels(((195, 55), (196, 175))), "black", width=scale)
+            if kind in ("crossing", "faint crossing"):
+                ink = "#dadada" if kind == "faint crossing" else "black"
+                pen.line(pixels(((195, 55), (195, 175))), ink, width=scale)
             if kind == "branch":
                 pen.polygon(pixels(((140, 188), (168, 169), (219, 166), (234, 183), (188, 194))),
                             fill="#dc6e2f")
@@ -180,11 +181,54 @@ class RasterClosedFlowchart(TestCase):
                 self.assertEqual(edge["waypoints"], [[x*scale, y*scale] for x, y in measured])
                 self.assertEqual(reconstruct(proposal)["edges"][0]["EdgeParams"]["waypoints"], edge["waypoints"])
 
+        observations, proposal = sample("faint crossing", False)
+        edge, = proposal["connections"]
+        mark, = observations["strokes"]
+        self.assertEqual(mark["head_preparation"], "dark_core_convex_taper")
+        self.assertEqual(mark["proposal_connection"], edge["id"])
+
         for kind in ("headless", "hollow", "gap", "detached", "crossing", "branch"):
             with self.subTest(kind=kind):
                 observations, proposal = sample(kind, False)
                 self.assertGreaterEqual(len(observations["regions"]), 2)
                 self.assertEqual(proposal["connections"], [])
+
+    def test_neutral_double_frame_keeps_rail_evidence_and_measured_attachment(self):
+        from PIL import Image, ImageDraw
+
+        for closed in (True, False):
+            with self.subTest(closed=closed):
+                image = Image.new("RGB", (420, 205), "white")
+                pen = ImageDraw.Draw(image)
+                pen.polygon(((25, 92), (42, 78), (96, 79), (106, 87),
+                             (106, 100), (78, 105), (26, 101)), fill="#009c91")
+                pen.rectangle((279, 83, 307, 104), outline="#898989")
+                pen.rectangle((281, 85, 305, 102), fill="#d3d3d3", outline="#818181")
+                if not closed:
+                    pen.line((279, 83, 296, 83), fill="white")
+                pen.rectangle((190, 142, 227, 156), fill="#d3d3d3")
+                pen.line((105, 93, 274, 93), fill="#252525", width=2)
+                pen.polygon(((273, 90), (280, 93), (273, 97)), fill="#252525")
+                stream = BytesIO()
+                image.save(stream, format="PNG")
+                with patch("diagramengine.raster_reconstruction._read_words", return_value=[]):
+                    observations, proposal = observe_image(stream.getvalue())
+                if not closed:
+                    self.assertEqual(len(observations["regions"]), 1)
+                    self.assertFalse(proposal["connections"])
+                    continue
+                color, frame = sorted(observations["regions"], key=lambda r: r["bounds"][0])
+                self.assertEqual(frame["bounds"], [279, 83, 28, 21])
+                self.assertEqual(frame["outline_fit"]["method"], "neutral-double-frame")
+                self.assertEqual(frame["outline_fit"]["interior_bounds"], [282, 86, 22, 15])
+                self.assertEqual(frame["outline_fit"]["separated_sides"], 4)
+                edge, = proposal["connections"]
+                self.assertEqual((edge["source"], edge["target"]), (color["id"], frame["id"]))
+                native = reconstruct(proposal)
+                target = next(node for node in native["nodes"] if node["id"] == frame["id"])
+                self.assertTrue(target["ports"])
+                self.assertGreater(target["NodeStyleParams"]["border_width"], 0)
+                self.assertEqual(target["NodeStyleParams"]["fill"], "#d3d3d3")
 
     def test_open_separated_crossed_and_flat_ended_heads_are_unresolved(self):
         for style in ("open", "separated", "crossing", "notched"):

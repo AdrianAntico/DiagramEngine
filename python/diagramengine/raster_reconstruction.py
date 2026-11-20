@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 from typing import NamedTuple
 
 from .raster_diagonals import curved_oval_routes, diagonal_oval_routes
+from .raster_neutral_frames import _Frame, neutral_frames
 from .raster_polygon_routes import polygon_arrow_routes
 from .raster_routes import _components, caption_routes, outline_distances, orthogonal_routes, outside_shapes
 
@@ -30,6 +31,7 @@ class _FlatPolygon(NamedTuple):
     fill: tuple
     coverage: float
     rim_coverage: float
+    frame: _Frame | None = None
 
 
 class _Contour(NamedTuple):
@@ -678,6 +680,15 @@ def _flat_polygons(rgb, existing, np):
     return result
 
 
+def _polygon_fit(polygon):
+    fit = {"method": "flat-convex-polygon", "fill_coverage": round(polygon.coverage, 4),
+           "rim_coverage": round(polygon.rim_coverage, 4)}
+    if polygon.frame is not None:
+        fit.update(method="neutral-double-frame", interior_bounds=list(polygon.frame.interior),
+                   separated_sides=polygon.frame.separated_sides)
+    return fit
+
+
 def _local_backing_contours(rgb, luminance, existing, np):
     """Recover light filled ellipses on a measured flat, neutral backing."""
     height, width = luminance.shape
@@ -1020,6 +1031,10 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *,
             node["uncertainty"] += " The ellipse is fitted around a short inward notch in the enclosed field."
         if i in solid:
             node["border_width"] = 0
+        if model.polygon is not None and model.polygon.frame is not None:
+            node["border_width"] = native_scale
+            node["border_color"] = _hex(np.asarray([model.polygon.frame.border]), np)
+            node["uncertainty"] += " The editable outline follows the outer rail. Review the interior double framing."
         if box_text:
             size = min(36, native_scale * np.median([word["h"] for word in box_text]) / 0.77)
             if i in outlines and shape != "ellipse" and i not in containers:
@@ -1425,7 +1440,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
             edge["uncertainty"] = "Review this color-separated crossing and both attachments."
         if contact is not None:
             edge["uncertainty"] = "Review the connector's one-pixel antialiased contact."
-        if head_preparation == "connected_convex_taper":
+        if head_preparation in ("connected_convex_taper", "wing_supported_convex_taper", "dark_core_convex_taper"):
             edge["uncertainty"] = "Review the measured filled head and contacts on the two convex outlines."
         elif head_preparation is not None:
             edge["uncertainty"] = "Review the filled head and curved shaft fitted on separate axes."
@@ -1447,11 +1462,13 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
         polygons = {i: np.array(model.polygon.points) for i, model in (outlines or {}).items()
                     if model.polygon is not None and i not in containers}
         if len(polygons) == len(boxes):
-            for route, length in polygon_arrow_routes(polygons, rgb, np,
-                                                     lambda row: _runs(row, np), lambda pixels: _hex(pixels, np)):
+            framed = {i for i, model in outlines.items() if model.polygon.frame is not None}
+            routes = polygon_arrow_routes(polygons, rgb, np, lambda row: _runs(row, np),
+                                          lambda pixels: _hex(pixels, np), framed=framed)
+            for route, length, method in routes:
                 head_lengths = [length if head else None for head in route.heads]
                 record("curved", route.layers, route.anchors, route.heads, route.color, route.width,
-                       route.path, head_lengths=head_lengths, head_preparation="connected_convex_taper")
+                       route.path, head_lengths=head_lengths, head_preparation=method)
         return connections
 
     leaves = [(i, box) for i, box in enumerate(boxes) if i not in containers and i not in sketches]
@@ -1793,6 +1810,15 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
             if rectification is None:
                 polygons = _flat_polygons(rgb, (*boxes, *detected), np)
                 if polygons and not (boxes or detected):
+                    for frame in neutral_frames(rgb, np, lambda row: _runs(row, np)):
+                        if len(polygons) >= 250:
+                            break
+                        if any(_overlap(frame.box, other) for other in polygons):
+                            continue
+                        left, top, right, bottom = frame.box
+                        points = ((left, top), (right, top), (right, bottom), (left, bottom))
+                        polygon = _FlatPolygon(points, frame.fill, frame.fill_coverage, frame.rim_coverage, frame)
+                        polygons[frame.box] = _Contour("polygon", polygon=polygon)
                     native_scale = math.ceil(max(max(36 / (right - left), 30 / (bottom - top))
                                                  for left, top, right, bottom in polygons))
                     native_scale = max(native_scale, 1)
@@ -1844,10 +1870,7 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
                if i in outlines and outlines[i].local_notch and boxes[i] not in repaired else {}),
             **({"outline_preparation": "local_flat_backing"} if boxes[i] in local else {}),
             **({"horizontal_rules": [list(rule) for rule in record_rules[boxes[i]]]} if boxes[i] in record_rules else {}),
-            **({"outline_fit": {"method": "flat-convex-polygon",
-                                "fill_coverage": round(polygons[boxes[i]].polygon.coverage, 4),
-                                "rim_coverage": round(polygons[boxes[i]].polygon.rim_coverage, 4)}}
-               if boxes[i] in polygons else {}),
+            **({"outline_fit": _polygon_fit(polygons[boxes[i]].polygon)} if boxes[i] in polygons else {}),
             **({"outline_fit": {"method": "closed-quadrilateral",
                                 "envelope_overlap": [round(value, 4) for value in outlines[i].sketch.overlap]}}
                if i in outlines and outlines[i].sketch is not None else {}),
