@@ -52,6 +52,8 @@ Give two to four named native values to `ComparePreviews()` or `diagram_compare_
 
 Use `FitContainers(document, ids)` or `diagram_fit_containers` to apply Studio's detached group-fit operation before comparing. It fits authored children and preserves their world positions. Review the routes when choosing group padding for publication. [Installed four-candidate workflow](qualification/AUTONOMOUS-VISUAL-ENGINEERING.md)
 
+`ExploreLayouts()` and the corresponding MCP tool list measured gains and regressions under `layoutSearch.tradeoffs`. For example, a route refinement can remove a shared channel while using less of the presentation frame. Both measurements are shown with their actual before and after values. A trade-off remains available for explicit review, while the automatic suggestion still requires verified improvement without any measured regression.
+
 ```python
 from diagramengine import Arrange, ComparePreviews, LayoutParams, Open
 

@@ -368,8 +368,7 @@ def _compare_previews(candidates, destination, width, height, minimum_label_size
                 "artifacts": {"png": {"path": "comparison.png", "sha256": sha256(sheet).hexdigest()}},
             }
         if attempts is not None:
-            eligible = [entry for entry in entries if entry.get("refinement", {}).get("verified", True)]
-            report["layoutSearch"] = {"attempts": attempts, **_compare_layout_quality(eligible)}
+            report["layoutSearch"] = {"attempts": attempts, **_compare_layout_quality(entries)}
         output_files = {"comparison.png": sheet}
         if reference_details:
             report["reference"] = reference_details
@@ -415,32 +414,61 @@ def _layout_quality(entry):
             not text["occlusionSearchComplete"] or not text["captionRouteSearchComplete"] or
             text["unassessedClips"] or text["unassessedCaptionGaps"]):
         return None
-    return (
-        rendered["crossingPairs"], rendered["crossingPointCount"], rendered["sharedPairs"],
-        rendered["crowdedChannelPairCount"], native["obstacleContacts"], entry["groupFrames"]["overlapPairs"],
-        native.get("measuredCaptionConflicts", native["estimatedCaptionConflicts"]),
-        text["clipped"], text["small"], text["covered"],
-        text["distantCaptions"], text["captionRouteConflicts"], text["splitWords"], text["lowContrast"], text["contrastUnassessed"],
-        -text["wordSplitAssessed"], -(text["smallestPx"] or 0), -entry["occupiedFrameRatio"],
-    )
+    return {
+        "crossingPairs": rendered["crossingPairs"],
+        "crossingPointCount": rendered["crossingPointCount"],
+        "sharedRoutePairs": rendered["sharedPairs"],
+        "crowdedChannelPairs": rendered["crowdedChannelPairCount"],
+        "obstacleContacts": native["obstacleContacts"],
+        "overlappingGroupPairs": entry["groupFrames"]["overlapPairs"],
+        "nativeCaptionConflicts": native.get("measuredCaptionConflicts", native["estimatedCaptionConflicts"]),
+        "clippedLabels": text["clipped"],
+        "smallLabels": text["small"],
+        "coveredLabels": text["covered"],
+        "distantCaptions": text["distantCaptions"],
+        "captionRouteConflicts": text["captionRouteConflicts"],
+        "splitWords": text["splitWords"],
+        "lowContrastLabels": text["lowContrast"],
+        "unassessedContrast": text["contrastUnassessed"],
+        "assessedWordSplits": -text["wordSplitAssessed"],
+        "smallestLabelPx": -(text["smallestPx"] or 0),
+        "occupiedFrameRatio": -entry["occupiedFrameRatio"],
+    }
 
 
 def _dominates(a, b):
-    return a is not None and b is not None and a != b and all(left <= right for left, right in zip(a, b))
+    return a is not None and b is not None and a != b and all(value <= b[name] for name, value in a.items())
 
 
 def _compare_layout_quality(entries):
     current = entries[0]
     base = _layout_quality(current)
-    improved = [
-        (entry["name"], metrics) for entry in entries[1:]
-        if entry["text"]["labels"] == current["text"]["labels"]
-        and _dominates(metrics := _layout_quality(entry), base)
-    ]
+    improved, tradeoffs = [], []
+    for entry in entries[1:]:
+        if base is None or entry["text"]["labels"] != current["text"]["labels"]:
+            continue
+        metrics = _layout_quality(entry)
+        if metrics is None:
+            continue
+        name = entry["name"]
+        if _dominates(metrics, base):
+            if entry.get("refinement", {}).get("verified", True):
+                improved.append((name, metrics))
+            continue
+        gains, losses = [], []
+        for metric, value in metrics.items():
+            original = base[metric]
+            if original == value:
+                continue
+            sign = -1 if metric in ("assessedWordSplits", "smallestLabelPx", "occupiedFrameRatio") else 1
+            (gains if value < original else losses).append(
+                {"metric": metric, "before": sign * original, "after": sign * value})
+        if gains and losses:
+            tradeoffs.append({"name": name, "improved": gains, "regressed": losses})
     choices = [name for name, metrics in improved if not any(
         other != name and _dominates(candidate, metrics) for other, candidate in improved)]
     return {"supportedImprovements": choices, "suggested": choices[0] if len(choices) == 1 else None,
-            "baselineCoverageComplete": base is not None}
+            "baselineCoverageComplete": base is not None, "tradeoffs": tradeoffs}
 
 
 def _contrast_tone(color, ranges, minimum):

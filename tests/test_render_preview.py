@@ -642,6 +642,12 @@ def test_layout_recommendation_requires_no_measured_tradeoff():
     assert _compare_layout_quality([base, tradeoff, missing, crowding, improved]) == {
         "supportedImprovements": ["Less overlap"], "suggested": "Less overlap",
         "baselineCoverageComplete": True,
+        "tradeoffs": [
+            {"name": "Less readable", "improved": [{"metric": "sharedRoutePairs", "before": 1, "after": 0}],
+             "regressed": [{"metric": "smallestLabelPx", "before": 14, "after": 13.5}]},
+            {"name": "Crowded fan", "improved": [{"metric": "sharedRoutePairs", "before": 1, "after": 0}],
+             "regressed": [{"metric": "crowdedChannelPairs", "before": 1, "after": 2}]},
+        ],
     }
 
 
@@ -667,6 +673,9 @@ def test_channel_reflow_is_rendered_and_withheld_when_it_loses_frame_occupancy(t
         "operation": "channel-reflow", "source": "Reflow", "comparedWith": "Current", "verified": False,
     }
     assert result["sameTopology"] and reflow["name"] not in result["layoutSearch"]["supportedImprovements"]
+    tradeoff = next(item for item in result["layoutSearch"]["tradeoffs"] if item["name"] == reflow["name"])
+    assert {"metric": "occupiedFrameRatio", "before": current["occupiedFrameRatio"],
+            "after": reflow["occupiedFrameRatio"]} in tradeoff["regressed"]
     installed = de.Open(out / reflow["artifacts"]["native"]["path"])
     assert [(e["id"], e["source"], e["target"], e["label"]) for e in installed["edges"]] == [
         (e["id"], e["source"], e["target"], e["label"]) for e in document["edges"]
