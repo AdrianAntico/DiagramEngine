@@ -108,6 +108,8 @@ def _render(browser, value, native, frame, minimum_label_size, measure, timeout_
             "nodeLabels": [(node["id"], node["label"]) for node in value["nodes"] if node["label"]],
             "edgeLabels": [(edge["id"], edge["label"]) for edge in value["edges"] if edge["label"]],
             "edges": [{field: edge[field] for field in ("id", "source", "target")} for edge in value["edges"]],
+            "parents": [(node["id"], node["NodeParams"]["parent"]) for node in value["nodes"]],
+            "groups": [node["id"] for node in value["nodes"] if node["NodeParams"]["shape"] == "group"],
         })
         png = page.screenshot(animations="disabled")
         paper = None
@@ -338,6 +340,7 @@ def _compare_previews(candidates, destination, width, height, minimum_label_size
                     "findingsOmitted": report["findingsOmitted"] + len(report["findings"]) - len(inline_findings),
                     "occupiedFrameRatio": report["occupiedFrameRatio"], "routes": _routes(value),
                     "renderedRoutes": _rendered_route_summary(report["renderedRoutes"]),
+                    "groupFrames": report["groupFrames"],
                     "artifacts": {
                         key: {**artifact, "path": f"{folder}/{artifact['path']}"}
                         for key, artifact in report["artifacts"].items()
@@ -394,7 +397,7 @@ def _layout_changes_allowed(original, proposed, reflow, node, timeout):
 
 def _layout_quality(entry):
     rendered, native, text = entry["renderedRoutes"], entry["routes"], entry["text"]
-    if (rendered["assessed"] != rendered["total"] or
+    if (not entry["groupFrames"]["complete"] or rendered["assessed"] != rendered["total"] or
             not rendered["crossingSearchComplete"] or not rendered["sharedSearchComplete"] or
             not rendered["crowdedChannelSearchComplete"] or
             native["coverage"]["unassessed"] or not native["captionSearchComplete"] or
@@ -403,7 +406,7 @@ def _layout_quality(entry):
         return None
     return (
         rendered["crossingPairs"], rendered["crossingPointCount"], rendered["sharedPairs"],
-        rendered["crowdedChannelPairCount"], native["obstacleContacts"],
+        rendered["crowdedChannelPairCount"], native["obstacleContacts"], entry["groupFrames"]["overlapPairs"],
         native["estimatedCaptionConflicts"], text["clipped"], text["small"], text["covered"],
         text["distantCaptions"], text["captionRouteConflicts"], text["splitWords"], text["lowContrast"], text["contrastUnassessed"],
         -text["wordSplitAssessed"], -(text["smallestPx"] or 0), -entry["occupiedFrameRatio"],

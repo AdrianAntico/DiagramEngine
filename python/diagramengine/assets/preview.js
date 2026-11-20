@@ -1,4 +1,4 @@
-async ({minimum, nodeLabels, edgeLabels, edges}) => {
+async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
  const api = document.querySelector('[data-de-mount]').diagramEngine;
  await document.fonts.ready;
  const source = api.Export('svg');
@@ -134,6 +134,41 @@ async ({minimum, nodeLabels, edgeLabels, edges}) => {
   return {rx, ry};
  };
  const paintOrder = new Map([...svg.children].map((element, index) => [element, index]));
+ const groupFrames = () => {
+  const expected=new Set(groups), ancestry=new Map(parents), frames=[];
+  let assessed=0;
+  for (const [owner] of paintOrder) {
+   if (!owner.hasAttribute('data-node-id')) continue;
+   const id=JSON.parse(owner.getAttribute('data-node-id'));
+   if (!expected.has(id)) continue;
+   if (getComputedStyle(owner).opacity === '0') {assessed++;continue;}
+   const rect=owner.firstElementChild;
+   if (rect?.localName !== 'rect' || getComputedStyle(rect).clipPath !== 'none' ||
+       getComputedStyle(rect).maskImage !== 'none') continue;
+   const ancestors=new Set();
+   for (let parent=ancestry.get(id);parent!==null&&parent!==undefined;parent=ancestry.get(parent)) ancestors.add(parent);
+   frames.push({id,ancestors,...bounds(rect.getBBox(),rect.getScreenCTM())});
+   assessed++;
+  }
+  frames.sort((a,b)=>a.left-b.left);
+  const overlaps=[];
+  let pairs=0,checks=0;
+  for (let i=0;i<frames.length;i++) {
+   const a=frames[i];
+   for (let j=i+1;j<frames.length;j++) {
+    const b=frames[j];
+    if (b.left>=a.right) break;
+    if (++checks>100000) return {total:groups.length,assessed,complete:false,overlapPairs:pairs,overlaps};
+    if (a.ancestors.has(b.id)||b.ancestors.has(a.id)) continue;
+    const width=Math.min(a.right,b.right)-b.left;
+    const height=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);
+    if (width<=1||height<=1) continue;
+    pairs++;
+    if (overlaps.length<48) overlaps.push({ids:[a.id,b.id],widthPx:round(width),heightPx:round(height)});
+   }
+  }
+  return {total:groups.length,assessed,complete:assessed===groups.length,overlapPairs:pairs,overlaps};
+ };
  const paths = new Map([...svg.querySelectorAll('path[data-edge-id]')]
   .map(path => [path.getAttribute('data-edge-id'), path]));
  // A native opaque card can bury a label while its glyph box and contrast
@@ -420,6 +455,7 @@ async ({minimum, nodeLabels, edgeLabels, edges}) => {
  const view = svg.viewBox.baseVal;
  return {svg: source, scale: round(scale),
   renderedRoutes: DiagramEngineRuntime.measureRenderedRoutes(edges, svg),
+  groupFrames: groupFrames(),
   viewBox: {x: view.x, y: view.y, width: view.width, height: view.height},
   occupiedFrameRatio: artwork.length ? round(Math.max(0, Math.min(1,
    (extrema.right - extrema.left) * (extrema.bottom - extrema.top) / (innerWidth * innerHeight)))) : 0,

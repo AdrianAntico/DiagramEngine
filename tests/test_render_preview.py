@@ -533,6 +533,7 @@ def test_layout_recommendation_requires_no_measured_tradeoff():
     from diagramengine.preview import _compare_layout_quality
 
     base = {"name": "Current", "occupiedFrameRatio": .6,
+            "groupFrames": {"complete": True, "overlapPairs": 0},
             "renderedRoutes": {"total": 5, "assessed": 5, "crossingPairs": 2, "crossingPointCount": 2,
                                "sharedPairs": 1, "crowdedChannelPairCount": 1,
                                "crossingSearchComplete": True, "sharedSearchComplete": True,
@@ -744,3 +745,23 @@ def test_preview_tracks_a_typed_connector_crossing_a_caption(tmp_path):
     incident, = [item for item in before["findings"] if "interfering-connector" in item["issues"]]
     assert type(incident["id"]) is int and incident["id"] == 1
     assert incident["interferingConnectors"] == [{"id":"1", "paintedAbove":True}]
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_preview_finds_overlapping_peer_group_frames_without_flagging_containment(tmp_path):
+    original = de.Diagram([
+        de.Node(1, "Sources", de.NodeParams(x=0,y=0,width=300,height=200,shape="group")),
+        de.Node("nested", "Account detail", de.NodeParams(x=20,y=55,width=155,height=90,shape="group",parent=1)),
+        de.Node("1", "Report", de.NodeParams(x=240,y=40,width=210,height=160,shape="group")),
+    ], id="group-bounds")
+    clear = de.Update(original, "1", NodeParams=de.NodeParams(x=350,y=40,width=210,height=160,shape="group"))
+    compared = de.ComparePreviews({"Overlay":original, "Separate":clear}, tmp_path / "frames",
+                                   width=830,height=420,channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    before,after = (item["groupFrames"] for item in compared["candidates"])
+    assert before["complete"] and after["complete"]
+    assert before["assessed"] == after["assessed"] == 3
+    assert before["overlapPairs"] == 1 and after["overlapPairs"] == 0
+    assert before["overlaps"][0]["ids"] == [1, "1"]
+    assert before["overlaps"][0]["widthPx"] > 1
+    assert not after["overlaps"]
