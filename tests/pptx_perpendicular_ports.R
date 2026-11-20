@@ -32,3 +32,25 @@ for (legs in c(4L,2L)) {
     grepl(paste0('fmla="val ',value,'"'),xml,fixed=TRUE),logical(1))))
   else stopifnot(lengths(regmatches(xml,gregexpr(paste0(preset,"<a:avLst/>"),xml,fixed=TRUE)))==2L)
 }
+
+card <- function(id,label,x,y,ports=list(),width=100,height=60) {
+  Node(id,label,NodeParams=NodeParams(x=x,y=y,width=width,height=height),ports=ports)
+}
+offset <- Diagram(list(
+  card(1,"Intake",0,50,list(Port("send",side="right"))),
+  card("1","Warehouse",400,190,list(Port("receive",side="left"))),
+  card("control","Replica",215,115,width=70,height=70),
+  card("collect","Collect",610,0,list(Port("send",side="bottom"))),
+  card("archive","Archive",750,360,list(Port("receive",side="top"))),
+  card("record","Audit",695,175,width=70,height=70)
+),list(
+  Edge(1,1,"1",EdgeParams=EdgeParams(routing="orthogonal",source_port="send",target_port="receive"),
+       EdgeStyleParams=EdgeStyleParams(color="#D12765",width=4)),
+  Edge("1","collect","archive",EdgeParams=EdgeParams(routing="orthogonal",source_port="send",target_port="receive"),
+       EdgeStyleParams=EdgeStyleParams(color="#126AB0",width=4))
+),id="offset-corridors")
+path <- file.path(out,"r-offset-corridors.pptx")
+Export(offset,path)
+xml <- paste(readLines(unz(path,"ppt/slides/slide1.xml"),warn=FALSE),collapse="")
+needle <- '<a:prstGeom prst="bentConnector3"><a:avLst><a:gd name="adj1" fmla="val 35500"/>'
+stopifnot(lengths(regmatches(xml,gregexpr(needle,xml,fixed=TRUE)))==2L)

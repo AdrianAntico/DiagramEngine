@@ -418,7 +418,7 @@
    a <- endpoint(e,"source");b <- endpoint(e,"target")
    axis <- if(a[3] %in% c(0,2))2L else 1L;cross <- 3L-axis
    start <- a[axis];end <- b[axis];lower <- min(start,end);upper <- max(start,end)
-   if(a[cross]!=b[cross]||upper-lower<16)next
+   if(upper-lower<16)next
    expected <- if(axis==2L)c(2,0) else c(3,1)
    if(start>end)expected <- rev(expected)
    if(any(c(a[3],b[3])!=expected))next
@@ -430,6 +430,29 @@
    },numeric(4)))
    boxes <- boxes[boxes[,1]<upper&boxes[,2]>lower,,drop=FALSE]
    middle <- a[cross]
+   if(middle!=b[cross]){
+    # Translate the default three-leg elbow only if it touches another shape.
+    if(abs(middle-b[cross])<.01||!nrow(boxes))next
+    destination <- b[cross]
+    low <- min(middle,destination);high <- max(middle,destination)
+    default <- (start+end)/2
+    blocked <- function(turn){
+     first <- sort(c(start,turn));last <- sort(c(turn,end))
+     any((boxes[,3]<=middle&boxes[,4]>=middle&boxes[,1]<first[2]&boxes[,2]>first[1]) |
+         (boxes[,3]<=destination&boxes[,4]>=destination&boxes[,1]<last[2]&boxes[,2]>last[1]) |
+         (boxes[,1]<=turn&boxes[,2]>=turn&boxes[,3]<high&boxes[,4]>low))
+    }
+    if(!blocked(default))next
+    turns <- unique(c(boxes[,1]-.5,boxes[,2]+.5))
+    for(turn in turns[order(abs(turns-default),turns)]){
+     if(turn<lower+4||turn>upper-4||blocked(turn))next
+     at <- (middle+destination)/2
+     center <- if(axis==1L)c(turn,at) else c(at,turn)
+     obstacle_routes[[.de_key(e$id)]] <- list(preset='bentConnector3',values=(turn-start)/(end-start)*100000,center=center)
+     break
+    }
+    next
+   }
    blockers <- boxes[boxes[,3]<=middle&boxes[,4]>=middle,,drop=FALSE]
    if(!nrow(blockers))next
    left <- lower+min(16,(min(blockers[,1])-lower)/2)
@@ -445,7 +468,7 @@
     bends <- if(start<end)c(left,right) else c(right,left)
     center <- if(axis==1L)c((start+end)/2,at) else c(at,(start+end)/2)
     values <- (bends-start)/(end-start)*100000
-    obstacle_routes[[.de_key(e$id)]] <- list(values=c(values[1],adjustment,values[2]),center=center)
+    obstacle_routes[[.de_key(e$id)]] <- list(preset='bentConnector5',values=c(values[1],adjustment,values[2]),center=center)
     break
    }
   }
@@ -493,7 +516,7 @@
   clear <- obstacle_routes[[.de_key(e$id)]]
   if(length(g$waypoints))mapping[[length(mapping)]]$waypointGeometry <<- if(is.null(route))'companion-only' else 'native-orthogonal'
   x <- min(a[1],b[1])-origin[1];y <- min(a[2],b[2])-origin[2];dx <- max(abs(b[1]-a[1]),.01);dy <- max(abs(b[2]-a[2]),.01)
-  if(!is.null(detours[[.de_key(e$id)]])||!is.null(clear)){if(a[3] %in% c(0,2))dx <- max(dx,.25) else dy <- max(dy,.25)}
+  if(!is.null(detours[[.de_key(e$id)]])||(!is.null(clear)&&clear$preset=='bentConnector5')){if(a[3] %in% c(0,2))dx <- max(dx,.25) else dy <- max(dy,.25)}
   cnv <- paste0('<p:nvCxnSpPr><p:cNvPr id="',id,'" name="',esc(paste0('DE edge ',.de_key(e$id))),'"/><p:cNvCxnSpPr><a:stCxn id="',ids[[.de_key(e$source)]],'" idx="',a[4],'"/><a:endCxn id="',ids[[.de_key(e$target)]],'" idx="',b[4],'"/></p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr>')
   arrow <- c(triangle='triangle',arrow='arrow',circle='oval',none='none')[[g$arrowhead]];size <- if(g$arrow_size<7)'sm' else if(g$arrow_size>10)'lg' else 'med'
   markers <- paste0('<a:headEnd type="',if(g$direction=='bidirectional')arrow else 'none','" w="',size,'" len="',size,'"/><a:tailEnd type="',if(g$direction!='undirected')arrow else 'none','" w="',size,'" len="',size,'"/>')
@@ -513,7 +536,7 @@
    preset <- route$preset
    adjust <- if(length(route$values))paste0('<a:avLst>',paste0('<a:gd name="adj',seq_along(route$values),'" fmla="val ',sprintf('%.0f',round(route$values)),'"/>',collapse=''),'</a:avLst>') else '<a:avLst/>'
   }else if(!is.null(clear)){
-   preset <- 'bentConnector5'
+   preset <- clear$preset
    adjust <- paste0('<a:avLst>',paste0('<a:gd name="adj',seq_along(clear$values),'" fmla="val ',sprintf('%.0f',round(clear$values)),'"/>',collapse=''),'</a:avLst>')
   }
   props <- paste0(transform,'<a:prstGeom prst="',preset,'">',adjust,'</a:prstGeom><a:ln w="',emu(s$width),'">',stroke(first(s$color,theme$accent),s$stroke_end,s$opacity),'<a:prstDash val="',c(solid='solid',dashed='dash',dotted='dot')[[s$dash]],'"/>',markers,'</a:ln>',effects(s))

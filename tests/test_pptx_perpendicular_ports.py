@@ -50,6 +50,28 @@ def blocked_corridors():
     ], id="blocked-corridors")
 
 
+
+def offset_corridors():
+    def card(identity, label, x, y, ports=(), width=100, height=60):
+        return Node(identity, label, NodeParams=NodeParams(x=x, y=y, width=width, height=height), ports=ports)
+
+    return Diagram([
+        card(1, "Intake", 0, 50, [Port("send", side="right")]),
+        card("1", "Warehouse", 400, 190, [Port("receive", side="left")]),
+        card("control", "Replica", 215, 115, width=70, height=70),
+        card("collect", "Collect", 610, 0, [Port("send", side="bottom")]),
+        card("archive", "Archive", 750, 360, [Port("receive", side="top")]),
+        card("record", "Audit", 695, 175, width=70, height=70),
+    ], [
+        Edge(1, 1, "1",
+             EdgeParams=EdgeParams(routing="orthogonal", source_port="send", target_port="receive"),
+             EdgeStyleParams=EdgeStyleParams(color="#D12765", width=4)),
+        Edge("1", "collect", "archive",
+             EdgeParams=EdgeParams(routing="orthogonal", source_port="send", target_port="receive"),
+             EdgeStyleParams=EdgeStyleParams(color="#126AB0", width=4)),
+    ], id="offset-corridors")
+
+
 class PerpendicularPorts(unittest.TestCase):
     def test_automatic_collisions_use_editable_elbows(self):
         doc = blocked_corridors()
@@ -68,6 +90,37 @@ class PerpendicularPorts(unittest.TestCase):
                                        for tag in ("stCxn", "endCxn")), sites)
                 self.assertEqual(tuple(int(guide.get("fmla").split()[1])
                                        for guide in edge.findall(".//{*}gd")), guides)
+
+    def test_offset_elbows_clear_shapes_in_both_directions(self):
+        for reverse in (False, True):
+            for blocked in (False, True):
+                with self.subTest(reverse=reverse, blocked=blocked), tempfile.TemporaryDirectory() as folder:
+                    doc = offset_corridors()
+                    if reverse:
+                        for node in doc["nodes"]:
+                            node["NodeParams"]["x"] = 1200 - node["NodeParams"]["x"] - node["NodeParams"]["width"]
+                            node["NodeParams"]["y"] = 800 - node["NodeParams"]["y"] - node["NodeParams"]["height"]
+                            for port in node["ports"]:
+                                port["side"] = {"right": "left", "left": "right",
+                                                "top": "bottom", "bottom": "top"}[port["side"]]
+                    if not blocked:
+                        doc["nodes"][2]["NodeParams"]["y"] = 500
+                        doc["nodes"][5]["NodeParams"]["x"] = 1400
+                    path = Path(folder) / "corridors.pptx"
+                    Export(doc, path)
+                    with ZipFile(path) as archive:
+                        slide = ET.fromstring(archive.read("ppt/slides/slide1.xml"))
+                        payload = json.loads(ET.fromstring(archive.read("customXml/item1.xml")).text)
+                    self.assertEqual(payload["document"], doc)
+                    items = slide.findall(".//{*}cxnSp")
+                    self.assertEqual([item["id"] for item in payload["objects"] if item["kind"] == "edge"], [1, "1"])
+                    for item, sites in zip(items, ([(1, 3), (0, 2)] if reverse else [(3, 1), (2, 0)])):
+                        geometry = item.find(".//{*}prstGeom")
+                        self.assertEqual(geometry.get("prst"), "bentConnector3")
+                        self.assertEqual([guide.get("fmla") for guide in geometry.findall(".//{*}gd")],
+                                         ["val 64500" if reverse else "val 35500"] if blocked else [])
+                        self.assertEqual(tuple(int(item.find(".//{*}" + tag).get("idx"))
+                                               for tag in ("stCxn", "endCxn")), sites)
 
     def test_native_waypoints_and_connections(self):
         doc = review_diagram()
