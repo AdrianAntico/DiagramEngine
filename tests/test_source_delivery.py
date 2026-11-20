@@ -94,8 +94,15 @@ def test_source_delivery_keeps_minor_wrapping_visible_and_preserves_material_gat
     accepted = _admission(candidate, incumbent, baseline)
     assert accepted["accepted"]
     assert accepted["permittedTradeoffs"]
+    baseline["summary"]["text"]["splitWords"] = 0
+    against_whole = _admission(candidate, baseline, baseline)
+    assert against_whole["accepted"] and against_whole["baseline"]["permittedTradeoffs"]
+    assert _admission(candidate, incumbent, baseline)["accepted"]
     assert not _admission(candidate, incumbent, baseline, local=True)["accepted"]
     assert [finding["metric"] for finding in _delivery_findings(candidate["summary"])] == ["splitWords"]
+    too_many_wraps = deepcopy(candidate)
+    too_many_wraps["summary"]["text"]["splitWords"] = 3
+    assert not _admission(too_many_wraps, baseline, baseline)["accepted"]
     candidate["summary"]["text"]["covered"] = 1
     assert not _admission(candidate, incumbent, baseline)["accepted"]
     candidate["summary"]["complete"] = False

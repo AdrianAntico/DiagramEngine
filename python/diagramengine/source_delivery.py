@@ -336,27 +336,30 @@ def _difference(candidate, current, *, local=False):
     }
 
 
+def _admission_comparison(summary, reference, *, local=False):
+    result = {**_difference(summary, reference, local=local), "permittedTradeoffs": []}
+    if local or result["vetoes"] != ["more splitWords"]:
+        return result
+    # Permit at most two additional wrapped words when the type remains
+    # comfortably readable and the architecture materially improves routes.
+    gains = set(result["gains"])
+    route_gains = {"fewer crossingPairs", "fewer sharedPairs", "fewer crowdedChannelPairs"}
+    minimum = summary["text"]["smallestPx"]
+    if (summary["text"]["splitWords"] <= reference["text"]["splitWords"] + 2 and
+            minimum is not None and minimum >= summary["minimumLabelPx"] and
+            summary["pageCount"] <= reference["pageCount"] and
+            "more readable fitted text" in gains and gains & route_gains):
+        result.update(accepted=True, vetoes=[],
+                      permittedTradeoffs=["Wrapped words in exchange for readable type and clearer routes"])
+    return result
+
+
 def _admission(candidate, incumbent, baseline, *, local=False):
-    comparison = _difference(candidate["summary"], incumbent["summary"], local=local)
-    origin = comparison if incumbent is baseline else _difference(candidate["summary"], baseline["summary"])
-    allowed = comparison["accepted"]
-    tradeoff = []
-    if not local and origin["accepted"] and comparison["vetoes"] == ["more splitWords"]:
-        # A source filename can wrap while remaining readable at the
-        # requested size. Permit that trade only for clear gains in both
-        # text readability and route tracing, without adding pages.
-        summary = candidate["summary"]
-        gains = set(comparison["gains"])
-        route_gains = {"fewer crossingPairs", "fewer sharedPairs", "fewer crowdedChannelPairs"}
-        minimum = summary["text"]["smallestPx"]
-        if (minimum is not None and minimum >= summary["minimumLabelPx"] and
-                summary["pageCount"] <= incumbent["summary"]["pageCount"] and
-                "more readable fitted text" in gains and gains & route_gains):
-            allowed = True
-            tradeoff.append("Wrapped words in exchange for readable type and clearer routes")
-    return {**comparison, "vetoes": [] if tradeoff else comparison["vetoes"],
-            "comparedWith": incumbent["id"], "baseline": origin,
-            "accepted": allowed and origin["accepted"], "permittedTradeoffs": tradeoff}
+    summary = candidate["summary"]
+    comparison = _admission_comparison(summary, incumbent["summary"], local=local)
+    origin = comparison if incumbent is baseline else _admission_comparison(summary, baseline["summary"])
+    return {**comparison, "comparedWith": incumbent["id"], "baseline": origin,
+            "accepted": comparison["accepted"] and origin["accepted"]}
 
 
 def _candidate(renderer, book, source, identity, strategy):
