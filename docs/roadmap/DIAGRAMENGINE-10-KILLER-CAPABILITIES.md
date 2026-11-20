@@ -50,6 +50,8 @@ The [professional workflow qualification](../qualification/PRODUCT-READY-DEVELOP
 
 [Flagship product maturity qualification](../qualification/FLAGSHIP-PRODUCT-MATURITY-2026-11-20.md) records static JavaScript and TypeScript intake, multiple verified source views, improved dense routing and raster recovery, protected caption refinement, and native Office fidelity. The assigned scores remain in place.
 
+[Commercial workflow qualification](../qualification/COMMERCIAL-WORKFLOWS.md) records the file-first agent workflow, held-out native source refresh, installed Studio evidence, and matched competitor limits.
+
 ## K01 · Image → editable diagram
 
 Reconstruct a visual reference as native, editable shapes and connections.

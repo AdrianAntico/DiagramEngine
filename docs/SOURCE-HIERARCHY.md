@@ -115,6 +115,17 @@ In Studio, choose **Quality-reviewed publication** under **Editable PowerPoint**
 
 Start from a saved manifest or one editable diagram. Python, CLI and MCP use the same importers and headless rendered review. No inference server or hosted account is required.
 
+For a first run, save the following declarations as compose.yaml. This is input to the parser. You do not need Docker or the listed images.
+
+```yaml
+services:
+  gateway:
+    image: example/gateway:1
+    depends_on: [database]
+  database:
+    image: postgres:17
+```
+
 ```python
 from diagramengine import PublicationParams, PublishSource
 
@@ -146,4 +157,4 @@ python -m diagramengine --workspace . publish-source compose.yaml architecture-n
 
 The refresh uses native three-way reconciliation. It retains eligible edits and page layouts and records source changes, reviewed changes, and affected pages in `review.json`. If the same field changed incompatibly, use `RefreshPublication` with the previous book, the newly imported source and the reviewed diagram. When the rendered receipt reports `needs-review`, inspect the affected pages before sharing a publication. Earlier output stays available.
 
-For MCP, pass the same values as workspace-relative `source`, `output`, `previous` and `reviewed` to `diagram_publish_source`. Then pass the saved workspace path straight to `diagram_export` or `diagram_code`. Set `output` on `diagram_code` to receive a file reference. `diagram_render_preview` accepts a saved single diagram path, such as the source appendix, for one-page review. The MCP tools keep large native graph payloads on disk. [Workspace and workflow guidance](AGENT-VISUAL-REVIEW.md)
+For MCP, pass the same values as workspace-relative `source`, `output`, `previous` and `reviewed` to `diagram_publish_source`. Then pass the saved workspace path straight to `diagram_export` or `diagram_code`. Set `output` on `diagram_code` to receive a file reference. `diagram_render_preview` accepts a saved single diagram path, such as the source appendix, for one-page review. The MCP tools keep large native graph payloads on disk. Use an export path separate from the input and its PowerPoint companion paths. Source fingerprints reported for prepared native input are supplied metadata. Fingerprints for supported manifest intake come from the parsed input. [Workspace and workflow guidance](AGENT-VISUAL-REVIEW.md)
