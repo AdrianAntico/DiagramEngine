@@ -23,8 +23,9 @@ class _Route(NamedTuple):
     crossing: tuple | None = None
 
 
-def _components(rows):
-    """Four-connected components of interval runs, without a per-pixel graph."""
+def _components(rows, *, diagonal=False):
+    """Connected components of interval runs, without a per-pixel graph."""
+    touch = int(diagonal)
     runs, roots, previous = [], [], []
 
     def root(index):
@@ -44,11 +45,11 @@ def _components(rows):
             runs.append((y, begin, end))
             roots.append(index)
             current.append(index)
-            while left < len(previous) and runs[previous[left]][2] <= begin:
+            while left < len(previous) and runs[previous[left]][2] + touch <= begin:
                 left += 1
             for prior in range(left, len(previous)):
                 neighbor = previous[prior]
-                if runs[neighbor][1] >= end:
+                if runs[neighbor][1] - touch >= end:
                     break
                 roots[root(neighbor)] = root(index)
         previous = current

@@ -12,7 +12,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import NamedTuple
 
-from .raster_diagonals import diagonal_oval_routes
+from .raster_diagonals import curved_oval_routes, diagonal_oval_routes
 from .raster_routes import _components, caption_routes, outline_distances, orthogonal_routes, outside_shapes
 
 
@@ -1039,6 +1039,12 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                         for node_id, anchor in zip((first, second), anchors))
         if (caption is not None or hollow is not None) and key in recorded:
             return
+        if axis == "curved" and any(
+                all(any(region == prior_region and side == prior_side and abs(offset - prior_offset) <= .035
+                        for prior_region, prior_side, prior_offset in claimed)
+                    for region, side, offset in key)
+                for claimed in recorded):
+            return
         connection_id = f"connection-{len(connections) + 1}" if any(heads) else None
         stroke = None
         if stroke_observations is not None:
@@ -1073,7 +1079,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
         edge = {
             "id": connection_id, "source": first, "target": second,
             "direction": "bidirectional" if all(heads) else "directed",
-            "routing": "orthogonal" if path is not None and len(path) > 2 else "straight",
+            "routing": "orthogonal" if axis != "curved" and path is not None and len(path) > 2 else "straight",
             "arrowhead": "triangle",
             "source_anchor": anchors[0], "target_anchor": anchors[1], "color": color, "width": width,
         }
@@ -1136,9 +1142,10 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
         record("horizontal", route.layers, route.anchors, route.heads, route.color, route.width,
                route.path, caption=caption)
     ovals = [i for i, shape in radial.items() if shape == "ellipse" and i not in containers]
-    for route, lengths in diagonal_oval_routes(boxes, ovals, free, ink, rgb, np, runs, color):
-        record("diagonal", route.layers, route.anchors, route.heads, route.color, route.width,
-               route.path, head_lengths=lengths)
+    for axis, trace in (("diagonal", diagonal_oval_routes), ("curved", curved_oval_routes)):
+        for route, lengths in trace(boxes, ovals, free, ink, rgb, np, runs, color):
+            record(axis, route.layers, route.anchors, route.heads, route.color, route.width,
+                   route.path, head_lengths=lengths)
     _annotate_branches(branches, unassigned)
     return connections
 
