@@ -10,7 +10,7 @@ class PowerPoint(unittest.TestCase):
   text=NodeContentParams(kind='uml-class',details='+ property\n...',footer='+ method\n...')
   def card(height,content=text):
    return Diagram([Node('io','I/O class',NodeParams=NodeParams(x=0,y=0,width=59,height=height),
-                        NodeStyleParams=style,NodeContentParams=content)])
+                        NodeStyleParams=style,NodeContentParams=content)],id='compact-card-fixture')
   ns={'p':'http://schemas.openxmlformats.org/presentationml/2006/main',
       'a':'http://schemas.openxmlformats.org/drawingml/2006/main'}
   with tempfile.TemporaryDirectory() as folder:
@@ -26,8 +26,9 @@ class PowerPoint(unittest.TestCase):
     self.assertEqual({run.get('sz') for run in slide.findall('.//a:rPr',ns)},{'675'})
     self.assertEqual(original,card(height))
     path.unlink()
-   for height,content in ((54,text),(74,NodeContentParams(kind='uml-class',
-                          details='A deliberately overlong authored line',footer='+ method\n...'))):
+   unsupported=(NodeContentParams(kind='uml-class',details=value+'\n...',footer='+ method\n...')
+                for value in ('A deliberately overlong authored line','QQQQQQQQ','\u00c6'))
+   for height,content in ((54,text),*((74,value) for value in unsupported)):
     with self.assertRaisesRegex(ValueError,'Technical compartments exceed node height'):
      Export(card(height,content),path)
     self.assertFalse(path.exists())

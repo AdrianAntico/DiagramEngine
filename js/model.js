@@ -1819,8 +1819,7 @@ export function contentSections(n,t){
    ordinary=lines.reduce((sum,rows,i)=>sum+Math.max(i?0:40,rows.length*step+16),0),
    padX=Math.max(1,s.border_width),amount=(lines.flat().length*step+(values.length-1)*s.border_width),
    padY=Math.min(8,(g.height-amount)/(2*values.length));
-  if(ordinary>g.height+.01&&padY>=1&&lines.every((rows,i)=>rows.every(line=>
-    /^[\x20-\x7e\xa0-\xff]*$/.test(line)&&estimatedCompartmentWidth(line,size,i?400:s.font_weight)<=g.width-2*padX))){
+  if(ordinary>g.height+.01&&padY>=1&&compactLinesFit(lines,g.width-2*padX,size,s.font_weight)){
    let y=0;
    return values.map(([role,text],i)=>{
     const divider=i?s.border_width:0,height=lines[i].length*step+2*padY+divider;
@@ -1839,6 +1838,22 @@ export function contentSections(n,t){
  });
 }
 
+// Portable Arial regular/bold envelope shared with the two native exports.
+const compactCardAdvances=new Map(schema.compactCardArial.flatMap(([characters,advance])=>
+ [...characters].map(character=>[character,advance])));
+function compactLinesFit(lines,width,size,weight){
+ if(!lines.every(rows=>rows.every(line=>[...line].reduce((sum,character)=>
+  sum+(compactCardAdvances.get(character)??Infinity),0)*size<=width)))return false;
+ if(typeof document==='undefined')return true;
+ const context=document.createElement('canvas').getContext('2d');
+ return lines.every((rows,i)=>{
+  context.font=(i?400:weight)+' '+size+'px Arial';
+  return rows.every(line=>{
+   const measured=context.measureText(line);
+   return Math.max(measured.width,measured.actualBoundingBoxRight)+Math.max(0,measured.actualBoundingBoxLeft)<=width;
+  });
+ });
+}
 
 export function connectionContext(d,index=null){index=index||new Map(d.nodes.map(n=>[key(n.id),n]));const ports=new Map(),connections=new Map();for(const n of d.nodes)for(const p of n.ports)ports.set(key(n.id)+'/'+p.id,p);if(ports.size)for(const e of d.edges){const touched=new Set();for(const role of ['source','target']){const name=e.EdgeParams[role+'_port'];if(name!==null)touched.add(key(e[role])+'/'+name);}for(const k of touched){if(!connections.has(k))connections.set(k,new Set());connections.get(k).add(key(e.id));}}
  const error=(source,target,sourcePort=null,targetPort=null,ignoreEdge=null)=>{if(!index.has(key(source))||!index.has(key(target)))return 'Unknown connection endpoint';const chosen=[];for(const [role,id,name]of [['source',source,sourcePort],['target',target,targetPort]]){let p=null;if(name!==null){const k=key(id)+'/'+name;p=ports.get(k);if(!p||p.direction===(role==='source'?'input':'output'))return 'Unknown or incompatible endpoint port';const used=connections.get(k),count=(used?.size||0)-(ignoreEdge!==null&&used?.has(key(ignoreEdge))?1:0);if(p.max_connections!==null&&count+1>p.max_connections)return 'Port capacity exceeded: '+name;}chosen.push(p);}if(chosen[0]?.value_type&&chosen[1]?.value_type&&chosen[0].value_type!==chosen[1].value_type)return 'Declared port value types must match';return null;};return{index,ports,connections,error};}

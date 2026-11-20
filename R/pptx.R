@@ -269,6 +269,7 @@
  for(n in d$nodes)position(n)
  bpmn_labels <- setNames(lapply(d$nodes,.de_bpmn_label_frame),vapply(d$nodes,function(n).de_key(n$id),character(1)))
  nextid <- function(){id <- counter;counter <<- counter+1L;id}
+ compact_arial_advances <- NULL
  compact_compartments <- function(n,values){
   s <- n$NodeStyleParams;g <- n$NodeParams
   if(!identical(tolower(trimws(first(s$font_family,""))),"arial")||length(values)<2L)return(NULL)
@@ -279,18 +280,18 @@
   x <- max(1,border);amount <- sum(count)*step+(length(values)-1L)*border
   pad <- min(8,(g$height-amount)/(2*length(values)))
   if(pad<1)return(NULL)
-  fits <- function(text,weight){
-   glyphs <- utf8ToInt(enc2utf8(text))
-   if(any(glyphs<32L|(glyphs>126L&glyphs<160L)|glyphs>255L))return(FALSE)
-   units <- rep(.62,length(glyphs))
-   units[(glyphs>=65L&glyphs<=90L)|(glyphs>=48L&glyphs<=57L)] <- .73
-   units[glyphs %in% utf8ToInt("MW@%&")] <- 1
-   units[glyphs %in% utf8ToInt("mw")] <- .9
-   units[glyphs %in% utf8ToInt(" \u00a0ilI.,:;!|'\u0060")] <- .4
-   sum(units)*size*(if(weight>=600)1.04 else 1)<=g$width-2*x
+  if(is.null(compact_arial_advances)){
+   compact_arial_advances <<- unlist(lapply(.de_schema()$compactCardArial,function(group){
+    chars <- as.character(utf8ToInt(enc2utf8(group[[1L]])))
+    setNames(rep(group[[2L]],length(chars)),chars)
+   }))
   }
-  if(!all(vapply(seq_along(rows),function(i)all(vapply(rows[[i]],fits,logical(1),
-     weight=if(i==1L)s$font_weight else 400)),logical(1))))return(NULL)
+  fits <- function(text){
+   glyphs <- as.character(utf8ToInt(enc2utf8(text)))
+   units <- compact_arial_advances[glyphs]
+   !anyNA(units)&&sum(units)*size<=g$width-2*x
+  }
+  if(!all(vapply(unlist(rows,use.names=FALSE),fits,logical(1))))return(NULL)
   out <- list();y <- 0
   for(i in seq_along(values)){
    divider <- if(i==1L)0 else border

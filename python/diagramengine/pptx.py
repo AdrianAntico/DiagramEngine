@@ -294,6 +294,13 @@ def _ellipse_geometry(ports):
                             normalized=False, site_at=_ellipse_site)
 
 
+@lru_cache(maxsize=1)
+def _compact_arial_advances():
+    from . import _SCHEMA
+    return {character: advance for characters, advance in _SCHEMA["compactCardArial"]
+            for character in characters}
+
+
 def _compact_compartments(n, values):
     style, geometry = n["NodeStyleParams"], n["NodeParams"]
     if (style["font_family"] or "").strip().lower() != "arial" or len(values) < 2:
@@ -309,22 +316,10 @@ def _compact_compartments(n, values):
     pad = min(8, (geometry["height"] - amount) / (2 * len(values)))
     if pad < 1:
         return None
-    # Same conservative supported-glyph estimate as the browser model.
-    def units(char):
-        if char in " \u00a0ilI.,:;!|'\x60":
-            return .4
-        if char in "MW@%&":
-            return 1
-        if char in "mw":
-            return .9
-        return .73 if char.isascii() and (char.isupper() or char.isdigit()) else .62
-    for i, rows in enumerate(lines):
-        scale = size * (1.04 if i == 0 and style["font_weight"] >= 600 else 1)
-        for line in rows:
-            if not re.fullmatch(r"[\x20-\x7e\xa0-\xff]*", line):
-                return None
-            if sum(map(units, line)) * scale > geometry["width"] - 2 * x:
-                return None
+    advances = _compact_arial_advances()
+    if any(sum(advances.get(character, math.inf) for character in line) * size > geometry["width"] - 2 * x
+           for rows in lines for line in rows):
+        return None
     parts, y = [], 0
     for i, ((role, text), rows) in enumerate(zip(values, lines)):
         divider = border if i else 0

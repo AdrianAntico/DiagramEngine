@@ -6,6 +6,22 @@
     "edges": 20000,
     "native_json_units": 20000000
   },
+  "compactCardArial": [
+    ["'", 0.3],
+    [" ,./I\\il|", 0.35],
+    ["!()-:;[]\u0060jt", 0.4],
+    ["*fr{}", 0.45],
+    ["\"z", 0.55],
+    ["0123456789#$+<=>J^_aceksvxy~\u00ab\u00bb", 0.65],
+    ["?FLTZbdghnopqu", 0.7],
+    ["EPSVXY", 0.75],
+    ["&ABCDHKNRU", 0.8],
+    ["GOQw", 0.9],
+    ["M", 0.95],
+    ["%m", 1],
+    ["W", 1.05],
+    ["@", 1.15]
+  ],
   "params": {
     "NodeParams": {
       "x": {
