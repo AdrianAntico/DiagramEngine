@@ -1,7 +1,7 @@
 import math
 
 import pytest
-from diagramengine import ArrangeForFrame, Diagram, Discover, Edge, EdgeParams, LayoutParams, Node, NodeParams, NodeStyleParams, Open, Port, ReviewRoutes, Save, Update
+from diagramengine import ArrangeForFrame, Diagram, Discover, Edge, EdgeParams, EdgeStyleParams, LayoutParams, Node, NodeParams, NodeStyleParams, Open, Port, ReviewRoutes, Save, ThemeParams, Update
 
 
 def test_native_frame_api_preserves_typed_content_and_reflows_for_readable_text(tmp_path):
@@ -230,5 +230,50 @@ def test_hub_reflow_packs_intact_mixed_width_arms_into_readable_banks(tmp_path):
     assert math.copysign(1, result["edges"][0]["metadata"]["zero"]) == -1
     assert not any(n["ports"] for n in source["nodes"])
     path = tmp_path / "folded.diagram.json"
+    Save(result, path)
+    assert Open(path) == result
+
+
+@pytest.mark.parametrize(("direction", "along"), [("LR", "x"), ("BT", "y")])
+def test_adjacent_stage_reflow_preserves_badges_and_typed_switch_fabric(direction, along, tmp_path):
+    levels = []
+    for level in range(8):
+        shape = "diamond" if level in (2, 4, 6) else "ellipse"
+        levels.append([
+            Node(row if level == 0 else str(row) if level == 1 else f"{level}-{row}",
+                 str(row) if level in (0, 7) else "abcdefghABCDEFGH"[(row + level) % 16],
+                 NodeParams(width=48, height=40, shape=shape),
+                 NodeStyleParams=NodeStyleParams(font_size=16),
+                 metadata={"zero": -0.0, "ulp": math.nextafter(1., 2.)})
+            for row in range(8)
+        ])
+    edges = []
+    for level in range(7):
+        for row in range(8):
+            targets = (row, row ^ (1 << (level // 2))) if level % 2 else (row,)
+            for target in targets:
+                edges.append(Edge(f"{level}:{row}:{target}", levels[level][row]["id"], levels[level + 1][target]["id"],
+                                  EdgeParams=EdgeParams(routing="orthogonal", direction="undirected"),
+                                  EdgeStyleParams=EdgeStyleParams(width=1.5)))
+    original = Diagram([node for stage in levels for node in stage], edges, id="staged-network",
+                       ThemeParams=ThemeParams(font_family="Arial"),
+                       LayoutParams=LayoutParams(direction=direction, gap=24, rank_gap=57, snap=False))
+    result = ArrangeForFrame(original, width=1440, height=900, reflow=True)
+    assert result["LayoutParams"] == original["LayoutParams"]
+    assert all((n["NodeParams"]["width"], n["NodeParams"]["height"]) == (48, 40) for n in result["nodes"])
+    assert all(math.copysign(1, n["metadata"]["zero"]) == -1 for n in result["nodes"])
+    assert [(n["id"], n["label"], n["metadata"]) for n in result["nodes"]] == [
+        (n["id"], n["label"], n["metadata"]) for n in original["nodes"]]
+    assert [(e["id"], e["source"], e["target"], e["EdgeParams"]["direction"]) for e in result["edges"]] == [
+        (e["id"], e["source"], e["target"], e["EdgeParams"]["direction"]) for e in original["edges"]]
+    columns = [result["nodes"][i]["NodeParams"][along] for i in range(0, 64, 8)]
+    assert len(set(columns)) == 8 and columns == sorted(columns, reverse=direction == "BT")
+    review = ReviewRoutes(result)
+    assert review["intersections"]["complete"] and len(review["intersections"]["pairs"]) <= 20
+    assert review["overlaps"]["complete"] and len(review["overlaps"]["pairs"]) <= 1
+    assert not any(route["collisions"] for route in review["routes"])
+    assert any(e["EdgeParams"]["waypoints"] for e in result["edges"])
+    assert not any(n["ports"] for n in original["nodes"])
+    path = tmp_path / "staged-output.diagram.json"
     Save(result, path)
     assert Open(path) == result

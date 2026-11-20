@@ -48,7 +48,7 @@ function trace(seeds, adjacency, otherEnd, allowed) {
  return paths;
 }
 
-function topologicalOrder(required, incoming, outgoing) {
+export function topologicalOrder(required, incoming, outgoing) {
  const indegrees = new Map(required.map(node => [node, incoming.get(node)?.length ?? 0]));
  const order = required.filter(node => indegrees.get(node) === 0);
  for (let i = 0; i < order.length; i++) {

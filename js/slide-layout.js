@@ -1,6 +1,7 @@
 import {bpmnExternalLabel,bpmnLabelObstacles,clone,defaultSides,defaults,edgePath,edgePorts,fail,fitContainers,fitLabels,key,positions,routeCaptionGap,routeContext,schema,sectionOwner,separateCaptions,theme,labelMeasure,translateWaypoints,validate} from './model';
 import {arrangeGraph} from './layout';
 import {foldHubTree} from './hub-layout';
+import {arrangeAdjacentStages} from './stage-layout';
 import {routeCrossings,routeOverlaps} from './route-review';
 
 const directions={LR:'RIGHT',RL:'LEFT',TB:'DOWN',BT:'UP'};
@@ -27,7 +28,7 @@ export async function arrangeForSlide(document,makeSolver,{width=1080,height=608
  if(reflow){
   const prepared=publicationTypography(document,minimumFontSize);
   for(const edge of prepared.edges)if(importedPolyline(edge))edge.EdgeParams.routing='orthogonal';
-  return reflowForFrame(prepared,makeSolver,frame,Boolean(external.length));
+  return reflowForFrame(prepared,makeSolver,frame,Boolean(external.length),minimumFontSize===0?document:null);
  }
  // Pack independent sections intact before considering any route changes.
  const intact=arrangeSlideBlocks(document,frame,true,true);
@@ -379,7 +380,7 @@ function choosePlacement(candidates){
  return best;
 }
 
-async function reflowForFrame(document,makeSolver,frame,considerSourcePlacement=false){
+async function reflowForFrame(document,makeSolver,frame,considerSourcePlacement=false,authored=null){
  // Reflow is separately authorized by the preview checkbox. It deliberately
  // replaces placement and pins in the proposal; the actual source stays intact.
  const base=clone(document);
@@ -501,6 +502,20 @@ async function reflowForFrame(document,makeSolver,frame,considerSourcePlacement=
     }catch(error){
      if(!error.message.startsWith('DIAGRAMENGINE:'))throw error;
     }
+   }
+  }
+  if(current.pairs>=10&&authored){
+   try{
+    const staged=arrangeAdjacentStages(authored);
+    if(staged){
+     const candidate=measurePlacement(staged,frame);
+     const before=routeOverlaps(selected.document,selected.routes,{fans:true});
+     const after=routeOverlaps(candidate.document,candidate.routes,{fans:true});
+     if(candidate.scale>=selected.scale&&before.complete&&after.complete&&!before.unassessed&&!after.unassessed&&
+        after.pairs.length<=before.pairs.length&&after.ink*candidate.scale<=before.ink*selected.scale)consider(candidate);
+    }
+   }catch(error){
+    if(!error.message.startsWith('DIAGRAMENGINE:'))throw error;
    }
   }
   const pinned=new Set(document.edges.filter(authoredRoute).map(edge=>key(edge.id)));
