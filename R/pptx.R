@@ -204,11 +204,17 @@
  fill <- function(c,opacity=1)paste0('<a:solidFill>',color(c,opacity),'</a:solidFill>')
  first <- function(a,b)if(is.null(a))b else a
  font <- function(x)gsub("^['\"]|['\"]$","",trimws(strsplit(x,',',fixed=TRUE)[[1]][1]))
- text <- function(label,size,f,c,bold=FALSE,group=FALSE,opacity=1,highlight=NULL,angle=0,padding=TRUE) {
+ text <- function(label,size,f,c,bold=FALSE,group=FALSE,opacity=1,highlight=NULL,angle=0,padding=TRUE,compartment=NULL) {
   backing <- if(is.null(highlight))'' else paste0('<a:highlight>',color(highlight,opacity),'</a:highlight>')
   lines <- strsplit(paste0(label,'\n'),"\n",fixed=TRUE)[[1]];if(!length(lines))lines <- ""
-  runs <- paste0('<a:p><a:pPr algn="',if(group)'l' else 'ctr','"/><a:r><a:rPr lang="en-US" sz="',round(size*75),'" b="',as.integer(bold),'">',fill(c,opacity),backing,'<a:latin typeface="',esc(font(f)),'"/><a:ea typeface="',esc(font(f)),'"/><a:cs typeface="',esc(font(f)),'"/></a:rPr><a:t xml:space="preserve">',esc(lines),'</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>',collapse='')
+  align <- paste0('<a:pPr algn="',if(group)'l' else 'ctr','"',
+   if(is.null(compartment))'/>' else paste0('><a:lnSpc><a:spcPts val="',round(size*105),'"/></a:lnSpc></a:pPr>'))
+  runs <- paste0('<a:p>',align,'<a:r><a:rPr lang="en-US" sz="',round(size*75),'" b="',as.integer(bold),'">',fill(c,opacity),backing,'<a:latin typeface="',esc(font(f)),'"/><a:ea typeface="',esc(font(f)),'"/><a:cs typeface="',esc(font(f)),'"/></a:rPr><a:t xml:space="preserve">',esc(lines),'</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>',collapse='')
   inset <- if(padding)' lIns="76200" rIns="76200" tIns="38100" bIns="38100"' else ' lIns="0" rIns="0" tIns="0" bIns="0"'
+  if(!is.null(compartment)){
+   inset <- sprintf(' lIns="%s" rIns="%s" tIns="%s" bIns="%s"',emu(compartment[1]),emu(compartment[1]),emu(compartment[2]),emu(compartment[3]))
+   return(paste0('<p:txBody><a:bodyPr wrap="none"',inset,' anchor="t"><a:noAutofit/></a:bodyPr><a:lstStyle/>',runs,'</p:txBody>'))
+  }
   paste0('<p:txBody><a:bodyPr',if(angle!=0)sprintf(' rot="%.0f"',round(angle*60000)),' wrap="square"',inset,' anchor="',if(group||!padding)'t' else 'ctr','"><a:normAutofit/></a:bodyPr><a:lstStyle/>',runs,'</p:txBody>')
  }
  nv <- function(tag,id,name,descr=''){sub <- if(tag=='cxnSp')'Cxn' else if(tag=='grpSp')'Grp' else '';paste0('<p:nv',sub,'SpPr><p:cNvPr id="',id,'" name="',esc(name),'" descr="',esc(descr),'"/><p:cNv',sub,'SpPr/><p:nvPr/></p:nv',sub,'SpPr>')}
@@ -263,10 +269,43 @@
  for(n in d$nodes)position(n)
  bpmn_labels <- setNames(lapply(d$nodes,.de_bpmn_label_frame),vapply(d$nodes,function(n).de_key(n$id),character(1)))
  nextid <- function(){id <- counter;counter <<- counter+1L;id}
+ compact_compartments <- function(n,values){
+  s <- n$NodeStyleParams;g <- n$NodeParams
+  if(!identical(tolower(trimws(first(s$font_family,""))),"arial")||length(values)<2L)return(NULL)
+  size <- s$font_size;step <- size*1.4; border <- s$border_width
+  rows <- strsplit(paste0(unlist(values,use.names=FALSE),"\n"),"\n",fixed=TRUE)
+  count <- lengths(rows);ordinary <- sum(pmax(c(40,rep(0,length(values)-1L)),count*step+16))
+  if(ordinary<=g$height+.01)return(NULL)
+  x <- max(1,border);amount <- sum(count)*step+(length(values)-1L)*border
+  pad <- min(8,(g$height-amount)/(2*length(values)))
+  if(pad<1)return(NULL)
+  fits <- function(text,weight){
+   glyphs <- utf8ToInt(enc2utf8(text))
+   if(any(glyphs<32L|(glyphs>126L&glyphs<160L)|glyphs>255L))return(FALSE)
+   units <- rep(.62,length(glyphs))
+   units[(glyphs>=65L&glyphs<=90L)|(glyphs>=48L&glyphs<=57L)] <- .73
+   units[glyphs %in% utf8ToInt("MW@%&")] <- 1
+   units[glyphs %in% utf8ToInt("mw")] <- .9
+   units[glyphs %in% utf8ToInt(" \u00a0ilI.,:;!|'\u0060")] <- .4
+   sum(units)*size*(if(weight>=600)1.04 else 1)<=g$width-2*x
+  }
+  if(!all(vapply(seq_along(rows),function(i)all(vapply(rows[[i]],fits,logical(1),
+     weight=if(i==1L)s$font_weight else 400)),logical(1))))return(NULL)
+  out <- list();y <- 0
+  for(i in seq_along(values)){
+   divider <- if(i==1L)0 else border
+   height <- count[i]*step+2*pad+divider
+   out[[i]] <- list(role=names(values)[i],text=values[[i]],y=y,height=height,compartment=c(x,pad+divider,pad))
+   y <- y+height
+  }
+  out
+ }
  sections <- function(n){
   c <- n$NodeContentParams;size <- n$NodeStyleParams$font_size
   if(!c$kind %in% c("uml-class","uml-component","erd-entity","service","bpmn-task"))return(list())
   values <- list(header=.de_content_header(c,n$label));for(k in c("details","footer"))if(nzchar(c[[k]]))values[[k]] <- c[[k]]
+  compact <- compact_compartments(n,values)
+  if(!is.null(compact))return(compact)
   y <- 0;out <- list();for(role in names(values)){body <- values[[role]];lines <- sum(pmax(1,ceiling(nchar(strsplit(paste0(body,"\n"),"\n",fixed=TRUE)[[1]],type="chars")*size*.65/(n$NodeParams$width-24))));h <- max(if(role=="header")40 else 0,lines*size*1.4+16);out[[length(out)+1L]] <- list(role=role,text=body,y=y,height=h);y <- y+h};out
  }
  shape <- function(n,x,y,id,group=FALSE){
@@ -309,7 +348,7 @@
    if(sum(vapply(parts,`[[`,numeric(1),"height"))>g$height+.01).de_fail("Technical compartments exceed node height; enlarge node or use browser Fit labels before PowerPoint export")
    result <- sub(txt,"",result,fixed=TRUE)
    for(v in parts){contentid <- nextid();mapping[[length(mapping)+1L]] <<- list(kind='node-content',id=n$id,role=v$role,object=contentid)
-    result <- paste0(result,'<p:sp>',nv('sp',contentid,paste0('DE ',v$role,' ',.de_key(n$id))),'<p:spPr>',xfrm(x,y+v$y,g$width,v$height),'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>',text(v$text,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),if(v$role=='header')s$font_weight>=600 else FALSE,v$role!='header',s$opacity),'</p:sp>')
+    result <- paste0(result,'<p:sp>',nv('sp',contentid,paste0('DE ',v$role,' ',.de_key(n$id))),'<p:spPr>',xfrm(x,y+v$y,g$width,v$height),'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>',text(v$text,s$font_size,first(s$font_family,theme$font),first(s$color,theme$foreground),if(v$role=='header')s$font_weight>=600 else FALSE,v$role!='header',s$opacity,compartment=v$compartment),'</p:sp>')
     if(v$y>0)result <- paste0(result,'<p:sp>',nv('sp',nextid(),paste0('DE compartment divider ',v$role,' ',.de_key(n$id))),'<p:spPr>',xfrm(x,y+v$y,g$width,0),'<a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="',emu(s$border_width),'">',fill(first(s$border_color,theme$accent),s$opacity),'</a:ln></p:spPr></p:sp>')
    }
   }

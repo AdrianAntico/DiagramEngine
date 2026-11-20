@@ -1729,7 +1729,7 @@ export function svg(d,includeMetadata=true){validate(d);const routing=d.edges.so
   shape+=`<rect data-image-label-background="" x="${(g.width-width)/2}" y="${(g.height-height)/2}" width="${width}" height="${height}" rx="4" fill="${s.fill||t.node}" clip-path="url(#${clip})"/>`;
  }
  if(external){minX=Math.min(minX,p.x+external.x-40);minY=Math.min(minY,p.y+external.y-40);maxX=Math.max(maxX,p.x+external.x+external.width+40);maxY=Math.max(maxY,p.y+external.y+lines.length*size*1.4+40);}
- const sections=contentSections(n,t);if(sections.length)defs.push(`<clipPath id="${clip}-body"><rect x="0" y="0" width="${g.width}" height="${g.height}"/></clipPath>`);const content=sections.map((v,j)=>`${j?`<line x1="0" y1="${v.y}" x2="${g.width}" y2="${v.y}" stroke="${s.border_color||t.accent}" stroke-width="${s.border_width}"/>`:''}<text data-content-role="${v.role}" text-anchor="${v.role==='header'?'middle':'start'}" font-family="${escape(font)}" font-size="${size}" font-weight="${v.role==='header'?s.font_weight:400}" fill="${s.color||t.foreground}">${v.lines.map((line,i)=>`<tspan x="${v.role==='header'?g.width/2:12}" y="${v.y+8+size+i*size*1.4}">${escape(line)}</tspan>`).join('')}</text>`).join('');const label=lines.map((line,i)=>`<tspan x="${external?external.x+external.width/2:isGroup?14:g.width/2}" y="${start+i*size*1.4}">${escape(line)}</tspan>`).join('');body.push(`<g data-node-id="${escape(JSON.stringify(n.id))}" transform="translate(${p.x} ${p.y})" opacity="${s.opacity}">${shape}<text ${s.label_angle&&!external&&!isGroup&&!sections.length?`transform="rotate(${s.label_angle} ${g.width/2} ${g.height/2})"`:''} ${external?'':'clip-path="url(#'+clip+')"'} text-anchor="${isGroup?'start':'middle'}" font-family="${escape(font)}" font-size="${size}" font-weight="${s.font_weight}" fill="${s.color||t.foreground}">${sections.length?'':label}</text>${sections.length?`<g clip-path="url(#${clip}-body)">${content}</g>`:''}${n.ports.map(q=>{const a=port(n,{x:0,y:0},q.id,'source');return `<circle cx="${a.x}" cy="${a.y}" r="3" fill="${t.accent}"/><text x="${a.x+(q.side==='right'?-7:7)}" y="${a.y-5}" text-anchor="${q.side==='right'?'end':'start'}" font-size="9" font-family="${escape(font)}" fill="${t.muted}">${escape(q.label)}</text>`;}).join('')}</g>`);
+ const sections=contentSections(n,t);if(sections.length)defs.push(`<clipPath id="${clip}-body"><rect x="0" y="0" width="${g.width}" height="${g.height}"/></clipPath>`);const content=sections.map((v,j)=>`${j?`<line x1="0" y1="${v.y}" x2="${g.width}" y2="${v.y}" stroke="${s.border_color||t.accent}" stroke-width="${s.border_width}"/>`:''}<text data-content-role="${v.role}" text-anchor="${v.role==='header'?'middle':'start'}" font-family="${escape(font)}" font-size="${size}" font-weight="${v.role==='header'?s.font_weight:400}" fill="${s.color||t.foreground}">${v.lines.map((line,i)=>`<tspan x="${v.role==='header'?g.width/2:(v.padding?.x??12)}" y="${v.y+(v.padding?.top??8)+size+i*size*1.4}">${escape(line)}</tspan>`).join('')}</text>`).join('');const label=lines.map((line,i)=>`<tspan x="${external?external.x+external.width/2:isGroup?14:g.width/2}" y="${start+i*size*1.4}">${escape(line)}</tspan>`).join('');body.push(`<g data-node-id="${escape(JSON.stringify(n.id))}" transform="translate(${p.x} ${p.y})" opacity="${s.opacity}">${shape}<text ${s.label_angle&&!external&&!isGroup&&!sections.length?`transform="rotate(${s.label_angle} ${g.width/2} ${g.height/2})"`:''} ${external?'':'clip-path="url(#'+clip+')"'} text-anchor="${isGroup?'start':'middle'}" font-family="${escape(font)}" font-size="${size}" font-weight="${s.font_weight}" fill="${s.color||t.foreground}">${sections.length?'':label}</text>${sections.length?`<g clip-path="url(#${clip}-body)">${content}</g>`:''}${n.ports.map(q=>{const a=port(n,{x:0,y:0},q.id,'source');return `<circle cx="${a.x}" cy="${a.y}" r="3" fill="${t.accent}"/><text x="${a.x+(q.side==='right'?-7:7)}" y="${a.y-5}" text-anchor="${q.side==='right'?'end':'start'}" font-size="9" font-family="${escape(font)}" fill="${t.muted}">${escape(q.label)}</text>`;}).join('')}</g>`);
  }}return `<svg xmlns="http://www.w3.org/2000/svg" width="${maxX-minX}" height="${maxY-minY}" viewBox="${minX} ${minY} ${maxX-minX} ${maxY-minY}" style="background:${t.background}" role="img"><title>${escape(d.title)}</title>${includeMetadata?'<metadata>'+escape(stringifyData(d))+'</metadata>':''}<defs>${defs.join('')}</defs>${body.join('')}</svg>`;
 }
 
@@ -1809,8 +1809,26 @@ export function semanticEdges(d){const starts=new Set(),ends=new Set();for(const
 export function contentSections(n,t){
  const c=n.NodeContentParams;
  if(bpmnTaskTextOnly(n)||!['uml-class','uml-component','erd-entity','service','bpmn-task'].includes(c.kind))return [];
- const size=n.NodeStyleParams.font_size,font=n.NodeStyleParams.font_family||t.font,w=n.NodeParams.width-24,
+ const s=n.NodeStyleParams,g=n.NodeParams,size=s.font_size,font=s.font_family||t.font,w=g.width-24,
   values=[['header',contentHeader(c,n.label)],...['details','footer'].filter(k=>c[k]).map(k=>[k,c[k]])];
+ // Use the same bounded explicit-line fit in both native PowerPoint exporters.
+ // An unwrapped ordinary layout must already exceed the frame before this
+ // can change anything. Restrict estimates to an explicit portable face.
+ if(s.font_family?.trim().toLowerCase()==='arial'&&values.length>1){
+  const step=size*1.4,lines=values.map(([,text])=>text.split('\n')),
+   ordinary=lines.reduce((sum,rows,i)=>sum+Math.max(i?0:40,rows.length*step+16),0),
+   padX=Math.max(1,s.border_width),amount=(lines.flat().length*step+(values.length-1)*s.border_width),
+   padY=Math.min(8,(g.height-amount)/(2*values.length));
+  if(ordinary>g.height+.01&&padY>=1&&lines.every((rows,i)=>rows.every(line=>
+    /^[\x20-\x7e\xa0-\xff]*$/.test(line)&&estimatedCompartmentWidth(line,size,i?400:s.font_weight)<=g.width-2*padX))){
+   let y=0;
+   return values.map(([role,text],i)=>{
+    const divider=i?s.border_width:0,height=lines[i].length*step+2*padY+divider;
+    const part={role,text,lines:lines[i],y,height,padding:{x:padX,top:padY+divider,bottom:padY}};
+    y+=height;return part;
+   });
+  }
+ }
  let y=0;
  return values.map(([role,text])=>{
   const weight=role==='header'?n.NodeStyleParams.font_weight:400,

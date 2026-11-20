@@ -5,6 +5,33 @@ import xml.etree.ElementTree as E
 from diagramengine import *
 
 class PowerPoint(unittest.TestCase):
+ def test_bounded_compartment_padding_keeps_font_and_refuses_unfittable_text(self):
+  style=NodeStyleParams(font_family='Arial',font_size=9,border_width=1)
+  text=NodeContentParams(kind='uml-class',details='+ property\n...',footer='+ method\n...')
+  def card(height,content=text):
+   return Diagram([Node('io','I/O class',NodeParams=NodeParams(x=0,y=0,width=59,height=height),
+                        NodeStyleParams=style,NodeContentParams=content)])
+  ns={'p':'http://schemas.openxmlformats.org/presentationml/2006/main',
+      'a':'http://schemas.openxmlformats.org/drawingml/2006/main'}
+  with tempfile.TemporaryDirectory() as folder:
+   path=Path(folder)/'compartments.pptx'
+   for height,mode in ((74,'noAutofit'),(180,'normAutofit')):
+    original=card(height)
+    Export(original,path)
+    with ZipFile(path) as archive:
+     slide=E.fromstring(archive.read('ppt/slides/slide1.xml'))
+    body=slide.findall('.//p:txBody',ns)
+    self.assertEqual(len(body),3)
+    self.assertTrue(all(item.find('a:bodyPr/a:'+mode,ns) is not None for item in body))
+    self.assertEqual({run.get('sz') for run in slide.findall('.//a:rPr',ns)},{'675'})
+    self.assertEqual(original,card(height))
+    path.unlink()
+   for height,content in ((54,text),(74,NodeContentParams(kind='uml-class',
+                          details='A deliberately overlong authored line',footer='+ method\n...'))):
+    with self.assertRaisesRegex(ValueError,'Technical compartments exceed node height'):
+     Export(card(height,content),path)
+    self.assertFalse(path.exists())
+
  def test_compartment_dividers_have_distinct_typed_names(self):
   from diagramengine.pptx import drawing
   card=NodeContentParams(kind='service',details='Review record',footer='Signed')

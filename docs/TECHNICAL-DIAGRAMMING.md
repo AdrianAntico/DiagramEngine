@@ -16,6 +16,8 @@ BPMN start/end/gateway kinds validate their declared shapes; events require equa
 
 When NodeParams is omitted, the host provides initial semantic shape and bounded text-dependent sizing, using only that node's literal content. Gateway defaults are square. Explicit geometry is preserved. Browser **Fit labels** explicitly enlarges compartments. Tiny authored nodes can clip; PowerPoint refuses a technical body that exceeds its estimated node height rather than silently dropping it. Font wrapping can differ between browsers and Office. Native version4 adds NodeContentParams; older documents gain only plain-content defaults.
 
+When the ordinary compartment spacing cannot fit a short card, an explicitly authored `font_family="Arial"` allows smaller insets if each supplied line fits at its authored size and the compact line boxes fit inside the frame. The conservative check covers printable ASCII and Latin-1 text. The browser, SVG and both native PowerPoint exporters use the same compact band positions. This fit leaves the font size, frame, text and native relationship data intact. If the fit cannot be established, enlarge the frame explicitly and check the export.
+
 Prepared data.table/Polars node tables accept the explicit `kind`, `details`, `footer`, and `stereotype` columns alongside existing geometry columns. Extra columns remain supplied metadata. These four names are reserved technical-content fields in 6.0; use the metadata column for literal properties with those names. No relationships or types are inferred.
 
 ## Interchange

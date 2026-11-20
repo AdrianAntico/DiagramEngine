@@ -101,10 +101,18 @@ def _stroke(first,last,opacity):
 
 def _fill(c,opacity=1):return '<a:solidFill>'+_color(c,opacity)+'</a:solidFill>'
 def _font(value):return (value or 'Arial').split(',')[0].strip().strip("'\"")
-def _text(label,size,font,color,bold=False,group=False,opacity=1,highlight=None,angle=0,padding=True):
+def _text(label,size,font,color,bold=False,group=False,opacity=1,highlight=None,angle=0,padding=True,
+          compartment=None):
     backing='' if highlight is None else '<a:highlight>'+_color(highlight,opacity)+'</a:highlight>'
-    runs=''.join('<a:p><a:pPr algn="'+('l' if group else 'ctr')+'"/><a:r><a:rPr lang="en-US" sz="'+str(round(size*75))+'" b="'+str(int(bold))+'">'+_fill(color,opacity)+backing+'<a:latin typeface='+quoteattr(_font(font))+'/><a:ea typeface='+quoteattr(_font(font))+'/><a:cs typeface='+quoteattr(_font(font))+'/></a:rPr><a:t xml:space="preserve">'+escape(line)+'</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>' for line in label.split('\n'))
+    align='<a:pPr algn="'+('l' if group else 'ctr')+'"'
+    align+=('/>' if compartment is None else
+            '><a:lnSpc><a:spcPts val="'+str(round(size*105))+'"/></a:lnSpc></a:pPr>')
+    runs=''.join('<a:p>'+align+'<a:r><a:rPr lang="en-US" sz="'+str(round(size*75))+'" b="'+str(int(bold))+'">'+_fill(color,opacity)+backing+'<a:latin typeface='+quoteattr(_font(font))+'/><a:ea typeface='+quoteattr(_font(font))+'/><a:cs typeface='+quoteattr(_font(font))+'/></a:rPr><a:t xml:space="preserve">'+escape(line)+'</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>' for line in label.split('\n'))
     inset='lIns="76200" rIns="76200" tIns="38100" bIns="38100"' if padding else 'lIns="0" rIns="0" tIns="0" bIns="0"'
+    if compartment is not None:
+        x,top,bottom=map(_emu,compartment)
+        inset=f'lIns="{x}" rIns="{x}" tIns="{top}" bIns="{bottom}"'
+        return '<p:txBody><a:bodyPr wrap="none" '+inset+' anchor="t"><a:noAutofit/></a:bodyPr><a:lstStyle/>'+runs+'</p:txBody>'
     return '<p:txBody><a:bodyPr'+(f' rot="{round(angle*60000)}"' if angle else '')+' wrap="square" '+inset+' anchor="'+('t' if group or not padding else 'ctr')+'"><a:normAutofit/></a:bodyPr><a:lstStyle/>'+runs+'</p:txBody>'
 
 
@@ -286,16 +294,59 @@ def _ellipse_geometry(ports):
                             normalized=False, site_at=_ellipse_site)
 
 
+def _compact_compartments(n, values):
+    style, geometry = n["NodeStyleParams"], n["NodeParams"]
+    if (style["font_family"] or "").strip().lower() != "arial" or len(values) < 2:
+        return None
+    size = style["font_size"]
+    step, border = size * 1.4, style["border_width"]
+    lines = [text.split("\n") for _, text in values]
+    ordinary = sum(max(0 if i else 40, len(rows) * step + 16) for i, rows in enumerate(lines))
+    if ordinary <= geometry["height"] + .01:
+        return None
+    x = max(1, border)
+    amount = sum(map(len, lines)) * step + (len(values) - 1) * border
+    pad = min(8, (geometry["height"] - amount) / (2 * len(values)))
+    if pad < 1:
+        return None
+    # Same conservative supported-glyph estimate as the browser model.
+    def units(char):
+        if char in " \u00a0ilI.,:;!|'\x60":
+            return .4
+        if char in "MW@%&":
+            return 1
+        if char in "mw":
+            return .9
+        return .73 if char.isascii() and (char.isupper() or char.isdigit()) else .62
+    for i, rows in enumerate(lines):
+        scale = size * (1.04 if i == 0 and style["font_weight"] >= 600 else 1)
+        for line in rows:
+            if not re.fullmatch(r"[\x20-\x7e\xa0-\xff]*", line):
+                return None
+            if sum(map(units, line)) * scale > geometry["width"] - 2 * x:
+                return None
+    parts, y = [], 0
+    for i, ((role, text), rows) in enumerate(zip(values, lines)):
+        divider = border if i else 0
+        height = len(rows) * step + 2 * pad + divider
+        parts.append((role, text, y, height, (x, pad + divider, pad)))
+        y += height
+    return parts
+
+
 def _sections(n):
     from . import _content_header
     c=n['NodeContentParams'];size=n['NodeStyleParams']['font_size']
     if c['kind'] not in ('uml-class','uml-component','erd-entity','service','bpmn-task'):return []
     values=[('header',_content_header(c,n['label']))]+[(k,c[k]) for k in ('details','footer') if c[k]]
+    compact = _compact_compartments(n, values)
+    if compact is not None:
+        return compact
     result=[];y=0
     for role,text in values:
         lines=sum(max(1,math.ceil(len(line)*size*.65/(n['NodeParams']['width']-24))) for line in text.split('\n'))
         height=max(40 if role=='header' else 0,lines*size*1.4+16)
-        result.append((role,text,y,height));y+=height
+        result.append((role,text,y,height,None));y+=height
     return result
 
 def _nv(tag,id,name,descr=''):
@@ -337,13 +388,15 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         return str(round(x*9525 if scale==1 else x*scale*9525))
     def _xfrm(x,y,w,h,extra=''):
         return '<a:xfrm'+extra+'><a:off x="'+_emu(x)+'" y="'+_emu(y)+'"/><a:ext cx="'+_emu(w)+'" cy="'+_emu(h)+'"/></a:xfrm>'
-    def _text(label,size,font,color,bold=False,group=False,opacity=1,highlight=None,angle=0,padding=True):
-        if scale==1:return base_text(label,size,font,color,bold,group,opacity,highlight=highlight,angle=angle,padding=padding)
+    def _text(label,size,font,color,bold=False,group=False,opacity=1,highlight=None,angle=0,padding=True,
+              compartment=None):
+        if scale==1:return base_text(label,size,font,color,bold,group,opacity,highlight=highlight,angle=angle,padding=padding,compartment=compartment)
         shown=size*scale
         if round(shown*75)<100:
             shown=100/75
             while round(shown*75)<100:shown+=1e-6
-        return base_text(label,shown,font,color,bold,group,opacity,highlight=highlight,angle=angle,padding=padding)
+        inset=tuple(value*scale for value in compartment) if compartment is not None else None
+        return base_text(label,shown,font,color,bold,group,opacity,highlight=highlight,angle=angle,padding=padding,compartment=inset)
     def nm(kind,ident=None,role=None):
         if naming=='legacy':
             if kind=='content':return 'DE '+role+' '+_key(ident)
@@ -421,9 +474,9 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         if sections:
             if sum(v[3] for v in sections)>g['height']+.01:raise ValueError('DIAGRAMENGINE: Technical compartments exceed node height; enlarge node or use browser Fit labels before PowerPoint export')
             result=result.replace(text,'',1)
-            for role,body,top,height in sections:
+            for role,body,top,height,inset in sections:
                 contentid=nextid();mapping.append({'kind':'node-content','id':n['id'],'role':role,'object':contentid})
-                result+='<p:sp>'+_nv('sp',contentid,nm('content',n['id'],role))+'<p:spPr>'+_xfrm(x,y+top,g['width'],height)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(body,s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600 if role=='header' else False,role!='header',s['opacity'])+'</p:sp>'
+                result+='<p:sp>'+_nv('sp',contentid,nm('content',n['id'],role))+'<p:spPr>'+_xfrm(x,y+top,g['width'],height)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(body,s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600 if role=='header' else False,role!='header',s['opacity'],compartment=inset)+'</p:sp>'
                 if top:
                     result+='<p:sp>'+_nv('sp',nextid(),nm('divider',n['id'],role))+'<p:spPr>'+_xfrm(x,y+top,g['width'],0)+'<a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="'+_emu(s['border_width'])+'">'+_fill(s['border_color'] or theme['accent'],s['opacity'])+'</a:ln></p:spPr></p:sp>'
         if src and g['shape']=='image':
