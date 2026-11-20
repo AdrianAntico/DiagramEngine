@@ -364,6 +364,39 @@ def test_preview_identifies_a_typed_label_covered_by_a_later_opaque_card(tmp_pat
 
 @pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
                     reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_caption_backing_over_node_labels_targets_the_right_native_record(tmp_path):
+    from diagramengine.preview import _caption_revision
+
+    source = de.Diagram(
+        [de.Node("request", "Request", de.NodeParams(x=0, y=160, width=120, height=60)),
+         de.Node("deploy", "Deploy", de.NodeParams(x=700, y=160, width=120, height=60)),
+         de.Node(1, "SLO", de.NodeParams(x=310, y=67, width=200, height=56))],
+        [de.Edge("1", "request", "deploy", "Deployment window",
+                 de.EdgeParams(routing="orthogonal", z_index=5, label_offset_y=-95),
+                 metadata={"signed": -0.0, "ulp": 1.0000000000000002})],
+    )
+    settings = dict(width=900, height=400, channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"])
+    original = de.RenderPreview(source, tmp_path / "original", **settings)
+    cover, = [finding for finding in original["findings"] if "covered-text" in finding["issues"]]
+    assert cover["kind"] == "node" and cover["id"] == 1
+    assert cover["occluder"] == {"kind": "edge", "id": "1"}
+    kept, protected = _caption_revision(source, original, False, "node", 30)
+    assert kept == source and not protected
+    updated, targets = _caption_revision(source, original, True, "node", 30)
+    assert targets == [{"kind": "edge", "id": "1"}]
+    after = de.RenderPreview(updated, tmp_path / "corrected", **settings)
+    assert original["text"]["covered"] == 1 and after["text"]["covered"] == 0
+    assert original["renderedRoutes"] == after["renderedRoutes"]
+    assert original["viewBox"] == after["viewBox"]
+    changes = de.CompareRevisions(source, updated)
+    assert changes and all(change["id"] == "1" and change["path"] in (
+        ["EdgeParams", "label_offset_x"], ["EdgeParams", "label_offset_y"]) for change in changes)
+    assert math.copysign(1, updated["edges"][0]["metadata"]["signed"]) == -1
+    assert updated["edges"][0]["metadata"]["ulp"] == 1.0000000000000002
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
 def test_preview_identifies_split_word_without_flagging_authored_lines(tmp_path):
     style = de.NodeStyleParams(font_size=24, font_weight=700)
     source = de.Diagram(

@@ -496,9 +496,16 @@ def _contrast_revision(value, report):
 
 
 def _caption_revision(value, report, reflow, node, timeout):
-    attention = {_key(finding["id"]) for finding in report["findings"]
-                 if finding["kind"] == "edge" and
-                 {"distant-caption", "interfering-connector", "covered-text"}.intersection(finding["issues"])}
+    attention = set()
+    for finding in report["findings"]:
+        issues = set(finding["issues"])
+        occluder = finding.get("occluder", {})
+        if "covered-text" in issues and occluder.get("kind") == "edge":
+            attention.add(_key(occluder["id"]))
+        if (finding["kind"] == "edge" and
+                (issues & {"distant-caption", "interfering-connector"} or
+                 "covered-text" in issues and occluder.get("kind") == "node")):
+            attention.add(_key(finding["id"]))
     identities = [edge["id"] for edge in value["edges"]
                   if _key(edge["id"]) in attention and edge["EdgeParams"]["routing"] == "orthogonal"
                   and (reflow or not any(edge["EdgeParams"][field] for field in

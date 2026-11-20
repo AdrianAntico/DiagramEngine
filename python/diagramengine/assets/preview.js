@@ -250,11 +250,12 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
   return width>0&&width<=240&&height>0&&height<=4096?
    [{id:JSON.parse(owner.getAttribute('data-edge-label-id')),width,height}]:[];
  }) : [];
- // A native opaque card can bury a label while its glyph box and contrast
- // still pass. Only the solid center strips of later rectangles qualify.
- const opaqueCards = [];
+ // A later opaque native card or caption plate can hide an otherwise fitted
+ // label. Only the solid center strips of their rounded rectangles qualify.
+ const opaqueBackings = [];
  for (const [owner, order] of paintOrder) {
-  if (!owner.hasAttribute('data-node-id')) continue;
+  const attribute = owner.hasAttribute('data-node-id') ? 'data-node-id' : 'data-edge-label-id';
+  if (!owner.hasAttribute(attribute)) continue;
   const rect = owner.firstElementChild;
   if (rect?.localName !== 'rect') continue;
   const groupStyle = getComputedStyle(owner), style = getComputedStyle(rect);
@@ -263,14 +264,16 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
   const matrix = rect.getScreenCTM();
   if (matrix.a <= 0 || matrix.d <= 0 || matrix.b !== 0 || matrix.c !== 0) continue;
   const box = rect.getBBox(), corners = roundedCorners(rect, box);
-  opaqueCards.push({owner, order, ...bounds(box, matrix), rx: corners.rx * matrix.a, ry: corners.ry * matrix.d});
+  const kind = attribute === 'data-node-id' ? 'node' : 'edge';
+  opaqueBackings.push({kind, id:JSON.parse(owner.getAttribute(attribute)),
+   order, ...bounds(box, matrix), rx: corners.rx * matrix.a, ry: corners.ry * matrix.d});
  }
  let coverageChecks = 0, occlusionComplete = true, covered = 0;
  const covers = (card, box) => box.left >= card.left && box.right <= card.right &&
   box.top >= card.top && box.bottom <= card.bottom &&
   ((box.left >= card.left + card.rx && box.right <= card.right - card.rx) ||
    (box.top >= card.top + card.ry && box.bottom <= card.bottom - card.ry));
- const captionCharacters = text => {
+ const labelCharacters = text => {
   const runs = text.children.length ? [...text.children] : [text];
   const visible = [];
   let total = 0;
@@ -289,24 +292,24 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
   }
   return visible;
  };
- const coveringCard = (owner, box, caption) => {
+ const coveringBacking = (owner, box, text, kind) => {
   const order = paintOrder.get(owner);
   if (order === undefined || box.right <= box.left || box.bottom <= box.top) return null;
   let characters;
-  for (let index = opaqueCards.length - 1; index >= 0; index--) {
-   const card = opaqueCards[index];
+  for (let index = opaqueBackings.length - 1; index >= 0; index--) {
+   const card = opaqueBackings[index];
    if (card.order <= order) return null;
    if (++coverageChecks > 100000) {occlusionComplete = false; return null;}
    if (!meets(box,card)) continue;
    const whole = covers(card,box);
-   if (!whole && caption) {
-    characters ??= captionCharacters(caption);
+   if (!whole && (kind === 'edge' || card.kind === 'edge')) {
+    characters ??= labelCharacters(text);
     coverageChecks += characters.length;
     if (coverageChecks > 100000) {occlusionComplete = false; return null;}
    }
-   if (whole || characters?.some(glyph =>
-    glyph.right > glyph.left && glyph.bottom > glyph.top && covers(card,glyph))) {
-    return {kind:'node', id:JSON.parse(card.owner.getAttribute('data-node-id'))};
+   if (whole || ((kind === 'edge' || card.kind === 'edge') && characters?.some(glyph =>
+    glyph.right > glyph.left && glyph.bottom > glyph.top && covers(card,glyph)))) {
+    return {kind:card.kind, id:card.id};
    }
   }
   return null;
@@ -567,7 +570,7 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
    if (broken.length) {splitWords++; issues.push('split-word');}
   }
   if (clipUnknown) unassessedClips++;
-  const occluder = clippedHere || clipUnknown ? null : coveringCard(owner, textBounds, kind === 'edge' ? text : null);
+  const occluder = clippedHere || clipUnknown ? null : coveringBacking(owner, textBounds, text, kind);
   if (occluder) {covered++; issues.push('covered-text');}
   let gap = null, interfering = null;
   if (kind === 'edge') {
