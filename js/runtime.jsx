@@ -877,7 +877,7 @@ function RouteProblems({report,state,layers,reveal,restore,separate,recheck,dism
    report.problems.length+' of '+report.count+' orthogonal connections '+(report.problems.length===1?'needs':'need')+' route review.'}</p>
   <p>{report.crossings} {report.crossings===1?'connection crosses':'connections cross'} shape obstacles; {report.overlaps.pairs.length} disjoint connection {report.overlaps.pairs.length===1?'pair shares':'pairs share'} straight channels.</p>
   <p>{report.intersections.pairs.length} unrelated connection pairs intersect. Crossings may be intentional; they do not create connections.</p>
-  <p>Review curves, self-loops, shared-endpoint relationships and overall readability visually.</p>
+  <p>Review curves, shared-endpoint relationships and overall readability visually.</p>
   {!report.overlaps.complete&&<p role="status">The overlap review reached its search limit. Additional shared channels may remain.</p>}
   {!report.intersections.complete&&<p role="status">The crossing review reached its search limit. Additional intersections may remain.</p>}
   <div className="de-explorer-paging"><button onClick={recheck}>Check routes again</button><button onClick={dismiss}>Close route review</button></div>
@@ -918,7 +918,7 @@ function CaptionProblems({report,state,layers,reveal,separate}){
   <h4>Caption placement</h4>
   <p>{review.problems.length} captions intersect shapes, group headings, other captions or unrelated connector corridors. {review.assessed} of {review.count} captions assessed.</p>
   {!review.complete&&<p role="status">Caption review reached its work limit. Additional conflicts may remain.</p>}
-  <p>Uses mounted caption measurements where available and conservative orthogonal-route corridors ({review.routesAssessed} of {review.routesCount} routes). Own connectors, curves and self-loops are excluded. Publication readability is not assessed.</p>
+  <p>Uses mounted caption measurements where available and conservative orthogonal-route corridors ({review.routesAssessed} of {review.routesCount} routes). Own connectors and curves are excluded. Publication readability is not assessed.</p>
   <ol start={current*25+1}>{review.problems.slice(current*25,(current+1)*25).map(problem=>{
    const edge=edges.get(key(problem.id)),available=layers?.edges.get(key(edge.id))?.editable!==false;
    return <li key={key(edge.id)}>
@@ -1193,7 +1193,7 @@ function SlidePreview({preview,stale,apply,cancel,configure}){
     )}
    </div>
    {preview.problem&&<p role="status">{preview.problem}</p>}
-   <p>Crossing counts compare unrelated orthogonal routes; shared endpoints, curves and self-loops are excluded. Crossings may be intentional.</p>
+   <p>Crossing counts compare unrelated orthogonal routes; shared endpoints and curves are excluded. Crossings may be intentional.</p>
    {preview.after&&preview.after.crossings.pairs.length>preview.before.crossings.pairs.length&&<p role="status">The proposal has more connector crossings. Review clarity before applying.</p>}
    {preview.after?.labelPx!==null&&preview.after?.labelPx<16&&
     <p>Some labels may still be hard to read at this size. Check the exported figure at its intended display size.</p>}

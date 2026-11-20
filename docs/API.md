@@ -596,7 +596,7 @@ Group retains a common parent lane; Ungroup handles nested selected groups while
 
 Browser `component.Layout(ids=null, fixed=[])` extends the existing explicit layout transaction. Fixed IDs must be distinct known siblings in the selected set. With `ids=null`, their whole sibling set is arranged. Anchor NodeParams stay exact, including nested group context; unrelated nodes and supplied metadata remain unchanged. Selected descendants of fixed groups remain in their authored context. Invalid mixed-parent anchors refuse. `Undo`/`Redo` apply normally. Use `FitContainers` explicitly if new sibling bounds exceed an authored container.
 
-`component.Routing()` is a read-only diagnostic returning each orthogonal edge's typed `id`, SVG `path`, `collisions`, and `selfLoop`. The count is intersecting segment/obstacle pairs, not distinct obstacles. Self-loop assessment is `null`, not a success claim. It does not mutate native data, selection or history. The folded **Align & layers** menu exposes both route checking and **Arrange around selection**. See [bounded routing](GRAPH-AUTHORING.md).
+`component.Routing()` is a read-only diagnostic returning each orthogonal edge's typed `id`, SVG `path`, `collisions`, and `selfLoop`. The count is intersecting segment/obstacle pairs, not distinct obstacles. Automatic orthogonal self-loops are included when their routes can be assessed. It does not mutate native data, selection or history. The folded **Align & layers** menu exposes both route checking and **Arrange around selection**. See [bounded routing](GRAPH-AUTHORING.md).
 
 
 ## Technical diagrams and explicit compound layout in 6.0
