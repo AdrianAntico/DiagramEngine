@@ -473,8 +473,9 @@ def test_layout_exploration_saves_exact_detached_renders_and_abstains_on_unsuppo
         assert sha256(preview["png"]).hexdigest() == entry["artifacts"]["png"]["sha256"]
     assert original["nodes"][1]["NodeParams"]["x"] == 1600
 
-    loop = de.Diagram(original["nodes"][:2], [de.Edge(1, 1, 1)], id="self-loop-review")
-    incomplete = de.ExploreLayouts(loop, tmp_path / "loops", width=600, height=350, channel=channel)
+    curve = de.Diagram(original["nodes"][:2], [de.Edge(1, 1, "1",
+        EdgeParams=de.EdgeParams(routing="curve"))], id="curve-review")
+    incomplete = de.ExploreLayouts(curve, tmp_path / "curves", width=600, height=350, channel=channel)
     assert len(incomplete["candidates"]) == 1
     assert incomplete["layoutSearch"]["attempts"][0]["status"] == "refused"
     assert not incomplete["layoutSearch"]["baselineCoverageComplete"]
