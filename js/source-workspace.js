@@ -1,12 +1,13 @@
 import {defaults, equalNative, fail, key, positions, validate} from './model';
 import {nativeFingerprint} from './native-fingerprint';
-import {assertLayerEdit} from './desktop-layers';
+import {assertLayerEdit, layerView} from './desktop-layers';
 
 const planFormat='DiagramEngineSourceDecomposition';
 const strategies=new Set(['adaptive','whole','authored','source','community','scc']);
 const identity=id=>typeof id==='string'||Number.isSafeInteger(id);
 const sameIds=(candidate,actual)=>Array.isArray(candidate)&&candidate.length===actual.size&&
  candidate.every(id=>identity(id)&&actual.has(key(id)))&&new Set(candidate.map(key)).size===actual.size;
+const sameContent=(a,b)=>equalNative(a,b)||nativeFingerprint(a)===nativeFingerprint(b);
 
 // A plan proposes component boundaries only. Canonical records and their
 // owning relationships are read from the bound source.
@@ -31,7 +32,7 @@ export function verifySourceHierarchy(source, plan, stored=false) {
  function visit(part,depth) {
   if(!part||typeof part.id!=='string'||!part.id.trim()||part.id.length>160||parts.has(part.id)||
      typeof part.label!=='string'||!part.label.trim()||!Array.isArray(part.children)||
-     depth>options.max_depth||parts.size>=2*nodes.size)
+     depth>options.max_depth||parts.size>=Math.max(1,2*nodes.size))
    fail('Invalid component identity or hierarchy depth');
   const normalized={id:part.id,label:part.label,children:[],members:new Set()};
   parts.set(part.id,normalized);
@@ -44,7 +45,7 @@ export function verifySourceHierarchy(source, plan, stored=false) {
    normalized.children.push(next);
   }
   if(!normalized.children.length){
-   if(!Array.isArray(part.nodeIds)||!part.nodeIds.length||
+   if(!Array.isArray(part.nodeIds)||(!part.nodeIds.length&&(depth!==0||nodes.size!==0))||
       part.nodeIds.some(id=>!identity(id)||!nodes.has(key(id)))) fail('Unknown source entity in component');
    normalized.members=new Set(part.nodeIds.map(key));
    if(normalized.members.size!==part.nodeIds.length) fail('Duplicate source entity in component');
@@ -86,6 +87,9 @@ function localWorkspace(source,hierarchy,part) {
   const node=hierarchy.nodes.get(id);
   const parent=node.NodeParams.parent;
   if(parent===null||!outside(parent)) return node;
+  const protectedLayers=hierarchy.layerFlags??=layerView(source)??false;
+  if(protectedLayers&&protectedLayers.nodes.get(id).editable===false)
+   fail('Show and unlock the affected layers before opening this component across its parent boundary');
   externalParents.push({id:node.id,parent});
   const world=hierarchy.world??=positions(source);
   return {...node,NodeParams:{...node.NodeParams,...world.get(key(node.id)),parent:null}};
@@ -128,18 +132,21 @@ export function reviewedSourceWorkspaces(source,hierarchy,workspaces) {
   const part=hierarchy.parts.get(item?.component);
   if(!part||part.children.length||reviewed.has(part.id)) fail('Choose distinct source leaf workspaces');
   const current=localWorkspace(source,hierarchy,part);
-  if(item.fingerprint!==current.fingerprint||!equalNative(item.boundary,current.boundary))
+  if(item.fingerprint!==current.fingerprint||!Array.isArray(item.boundary)||!sameContent(item.boundary,current.boundary))
    fail('Source workspace is stale or its boundary receipt has changed');
   const edited=validate(item.document);
   const {nodes,edges,LayoutParams,...header}=edited;
   const {nodes:beforeNodes,edges:beforeEdges,LayoutParams:beforeLayout,...before}=current.document;
-  if(!equalNative(header,before)||!equalNative(nodes.map(nodeContent),beforeNodes.map(nodeContent))||
-     !equalNative(edges.map(edgeContent),beforeEdges.map(edgeContent)))
+  if(!sameContent(header,before)||!sameContent(nodes.map(nodeContent),beforeNodes.map(nodeContent))||
+     !sameContent(edges.map(edgeContent),beforeEdges.map(edgeContent)))
    fail('Reviewed workspaces can change presentation while preserving original records and interfaces');
-  if(!source.EditorParams.editable&&!equalNative(edited,current.document))
+  if(!source.EditorParams.editable&&!sameContent(edited,current.document))
    fail('Editor is read-only');
-  assertLayerEdit(current.document,edited);
-  reviewed.set(part.id,edited);
+  const normalized={...before,LayoutParams,
+   nodes:nodes.map((node,i)=>sameContent(node,beforeNodes[i])?beforeNodes[i]:node),
+   edges:edges.map((edge,i)=>sameContent(edge,beforeEdges[i])?beforeEdges[i]:edge)};
+  assertLayerEdit(current.document,normalized);
+  reviewed.set(part.id,normalized);
  }
  return reviewed;
 }

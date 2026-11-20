@@ -558,7 +558,7 @@ test("Grouped publication requires its reader and preserves a competing HTML art
   }finally{await rm(folder,{recursive:true,force:true});}
 });
 
-test("Multi-scale PowerPoint preflights all companion paths", async () => {
+test("Multi-scale and source hierarchy PowerPoint preflight all companion paths", async () => {
   const {readFile, readdir, writeFile} = await import("node:fs/promises");
   const {exportPowerPoint} = await import("./dist/runner.mjs");
   const folder = await mkdtemp(join(tmpdir(), "diagramengine-multiscale-preflight-"));
@@ -566,7 +566,8 @@ test("Multi-scale PowerPoint preflights all companion paths", async () => {
     const deck = join(folder, "book.pptx"), html = join(folder, "book.html");
     await writeFile(html, "another writer");
     await assert.rejects(exportPowerPoint(project(), deck, undefined, "unknown"), /Choose a single diagram/);
-    await assert.rejects(exportPowerPoint(project(), deck, undefined, "multiscale"), /already exists: book\.html/);
+    for (const view of ["multiscale", "source-hierarchy"])
+      await assert.rejects(exportPowerPoint(project(), deck, undefined, view), /already exists: book\.html/);
     assert.deepEqual(await readdir(folder), ["book.html"]);
     assert.equal(await readFile(html, "utf8"), "another writer");
   } finally {

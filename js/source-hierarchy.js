@@ -12,8 +12,9 @@ const declaredKinds=new Set([
 const nodePointers=['source','source_path','source_directory','source_pointer','source_sha256','source_dialect',
  'module','package','path','kind','method','operation_id','pdf_bookmark','pdf_page','r_package'];
 const edgePointers=['kind','source','source_path','source_pointer','relationship','field','description','sqlite',
- 'evidence_status','inferred','child_path','source_page','target_page'];
-const rootPointers=['source','source_sha256','npm_lock_source','go_source','arrow_meaning'];
+ 'evidence_status','inferred','child_path','source_page','target_page','relation'];
+const rootPointers=['source','source_sha256','npm_lock_source','go_source','arrow_meaning','origin','sha256',
+ 'source_commit','source_tree','relationship_scope'];
 const stableByKey=(a,b)=>a===b?0:a<b?-1:1;
 const sorted=(items,field)=>items.map(item=>[key(item[field]),item]).sort((a,b)=>stableByKey(a[0],b[0])).map(([,item])=>item);
 
@@ -61,8 +62,10 @@ export function buildSourceIndex(document){
    sourcePort:p.source_port,targetPort:p.target_port,provenance};
  });
  const roots=entities.filter(entity=>entity.parent===null).map(entity=>entity.id);
+ const provenance=pointerFields(value.metadata,rootPointers);
+ if(Array.isArray(value.metadata.locks))provenance.lockCount=value.metadata.locks.length;
  return {format:'DiagramEngineSourceIndex',version:1,documentId:value.id,sourceFingerprint:nativeFingerprint(value),
-  entities,relationships,roots,provenance:pointerFields(value.metadata,rootPointers),
+  entities,relationships,roots,provenance,
   statistics:{nodes:entities.length,edges:relationships.length,roots:roots.length,
    groups:entities.filter(entity=>entity.shape==='group').length,relationshipBasis:basisCounts}};
 }
