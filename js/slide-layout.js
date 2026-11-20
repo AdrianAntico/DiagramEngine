@@ -196,8 +196,8 @@ const authoredRoute=edge=>{
  return p.waypoints.length||p.label_offset_x!==0||p.label_offset_y!==0;
 };
 
-function slideEdgeGeometry(edge,world,context,layout){
- const from=context.index.get(key(edge.source)),to=context.index.get(key(edge.target));
+function slideEdgeGeometry(edge,world,context,layout,index=context.index){
+ const from=index.get(key(edge.source)),to=index.get(key(edge.target));
  return edgePath(edge,...edgePorts(edge,from,world.get(key(from.id)),to,world.get(key(to.id)),layout),false,context);
 }
 
@@ -207,8 +207,10 @@ function separateSlideCaptions(document,ids=null,options={}){
  return separateCaptions(document,ids,{...options,fixedLabels});
 }
 
-function measurePlacement(document,frame){
- const world=positions(document),context=routeContext(document),font=theme(document).font;
+function measurePlacement(document,frame,sharedRouting=null){
+ const world=sharedRouting?.world??positions(document),context=sharedRouting?.context??routeContext(document);
+ const index=sharedRouting?new Map(document.nodes.map(node=>[key(node.id),node])):context.index;
+ const font=theme(document).font;
  const routes=[],gaps=[],fixed=bpmnLabelObstacles(document,world,font),obstacles=[];
  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity,smallest=Infinity;
  const include=(x,y,width=0,height=0)=>{left=Math.min(left,x-40);top=Math.min(top,y-40);right=Math.max(right,x+width+40);bottom=Math.max(bottom,y+height+40);};
@@ -225,7 +227,7 @@ function measurePlacement(document,frame){
   obstacles.push(label);include(label.x,label.y,label.width,label.height);
  }
  for(const edge of document.edges){
-  const [path,x,y,route]=slideEdgeGeometry(edge,world,context,document.LayoutParams);
+  const [path,x,y,route]=slideEdgeGeometry(edge,world,context,document.LayoutParams,index);
   if(route?.collisions!==0)fail('Reflow could not clear every connector from shapes');
   if(fixed.some(label=>routeCaptionGap(label,route.points)<Math.max(1,edge.EdgeStyleParams.width/2)+2))
    fail('Slide layout could not keep every route clear of BPMN labels');
@@ -294,6 +296,9 @@ function refineDenseAttachments(initial,frame,quality){
  const mostCrossed=[...hits].sort((a,b)=>b[1]-a[1]).slice(0,18);
  const index=new Map(document.nodes.map(node=>[key(node.id),node])),world=positions(document);
  const edges=new Map(document.edges.map(edge=>[key(edge.id),edge]));
+ // These trials only add ports. Obstacles and lanes stay fixed, and the
+ // route cache checks projected endpoint positions and sides for each path.
+ const sharedRouting={world,context:routeContext(document)};
  let best=initial,score=quality,shared=crowd;
  for(const [id] of mostCrossed){
   const basis=best.document;
@@ -308,7 +313,7 @@ function refineDenseAttachments(initial,frame,quality){
    const proposed=withAttachmentSides(basis,id,pair);
    if(!proposed)continue;
    try{
-    const placement=measurePlacement(proposed,frame);
+    const placement=measurePlacement(proposed,frame,sharedRouting);
     if(placement.scale<best.scale)continue;
     const next=visualScore(placement);
     if(!next||next.pairs>score.pairs||next.crossing>=score.crossing||next.overlap>score.overlap)continue;
