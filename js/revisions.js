@@ -283,20 +283,21 @@ export function reconcileRevisions(base, reviewed, incoming, decisions = []) {
   let nodeIndex;
   const resolveField = err => {
     const {kind, path, id} = err.operation;
-    if (kind === "edges" && edgeRelationship.some(field => equal(field, path))) return null;
-    if (kind === "nodes" && nodeFrame.some(field => equal(field, path))) {
-      if (path[1] === "parent") return null;
+    if (["label", "title", "metadata", "NodeStyleParams", "EdgeStyleParams"].includes(path[0]))
+      return decide(err);
+    if (kind === "nodes" && path[0] === "NodeParams" && ["x", "y"].includes(path[1])) {
       nodeIndex ??= [base, reviewed, incoming].map(value => new Map(value.nodes.map(node => [key(node.id), node])));
       const parents = nodeIndex.map(index => index.get(key(id))?.NodeParams.parent);
-      if (!parents.every(parent => equal(parent, parents[0]))) return null;
+      if (parents.every(parent => equal(parent, parents[0]))) return decide(err);
     }
-    return decide(err);
+    return null;
   };
   try {
     const document = replayOperations(base, reviewed, incoming, operations, resolveMetadata, resolveField);
     if (used.size !== decisions.length) return {
       status: "conflict", document: null, changes: [],
-      conflict: {reason: "stale_decision", message: "A supplied decision does not match a current conflict"},
+      conflict: {reason: "stale_decision", message: "A supplied decision does not match a current conflict",
+        unused_decisions: decisions.flatMap((_, index) => used.has(index) ? [] : [index + 1])},
     };
     return {status: "ready", document, changes: compareRevisions(incoming, document), conflict: null};
   } catch (error) {

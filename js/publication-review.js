@@ -29,9 +29,9 @@ export function publicationReview(payload, publication, pages, make, navigate) {
  const exactValues=values=>{
   const list=make('dl');
   list.className='de-publication-values';
-  for(const [label,value] of values) {
+  for(const [label,value,present=true] of values) {
    const column=make('div');
-   column.append(make('dt',label),make('dd',stringifyData(value)));
+   column.append(make('dt',label),make('dd',present?stringifyData(value):'Absent'));
    list.append(column);
   }
   return list;
@@ -54,10 +54,16 @@ export function publicationReview(payload, publication, pages, make, navigate) {
   if(conflict.operation) {
    const action=focusChange(conflict.operation);
    if(action) notice.append(action);
-   notice.append(exactValues([
-    ['Saved base',conflict.operation.before],['Reviewed edit',conflict.operation.after],
-    ['Incoming source',conflict.incoming],
-   ]));
+   const authored=[['Saved base',conflict.operation.before],['Reviewed edit',conflict.operation.after],
+    ['Incoming source',conflict.incoming,conflict.incoming_present!==false]];
+   if(typeof conflict.metadata_key==='string') {
+    const field=conflict.metadata_key;
+    const alternatives=authored.map(([label,record])=>{
+     const present=record!==null&&typeof record==='object'&&Object.hasOwn(record,field);
+     return [label,present?record[field]:null,present];
+    });
+    notice.append(exactValues(alternatives));
+   } else notice.append(exactValues(authored));
   }
   reveal.append(notice);
  }

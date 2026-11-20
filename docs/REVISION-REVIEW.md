@@ -60,6 +60,6 @@ accepted <- ReconcileRevisions(base, reviewed, incoming,
 stopifnot(accepted$document$nodes[[1]]$label == "Approved label")
 ```
 
-Up to 32 exact receipts can be supplied in one call. Changed alternatives require a current decision. An unused decision prevents a ready result. Independent incoming and reviewed changes still merge. Structural conflicts such as missing records, competing orders, connector endpoints or changed group frames have an empty `choices` list and need an explicit revision with the intended structure. Native validation still governs the detached proposal.
+Up to 32 exact receipts can be supplied in one call. Changed alternatives require a current decision. A `stale_decision` refusal identifies unused decisions by one-based list position. Independent incoming and reviewed changes still merge. Choices are available for titles, labels, styles, metadata and positions within the same unchanged parent. Structural conflicts such as missing records, competing orders, connector endpoints, shape changes or changed group frames have an empty `choices` list and need an explicit revision with the intended structure. Native validation still governs the detached proposal.
 
 The host chooses when to save an accepted proposal and must verify the current revision before persisting it. These operations read literal documents, require Node.js 18+, and leave all input objects and files untouched. Studio source rebuilds use the same native field operations and retain their existing dedicated canvas view decision.

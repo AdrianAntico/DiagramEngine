@@ -109,6 +109,7 @@ class RevisionReview(unittest.TestCase):
         applied = ReconcileRevisions(base, visual, visual, decisions=decisions)
         self.assertEqual(applied["status"], "conflict")
         self.assertEqual(applied["conflict"]["reason"], "stale_decision")
+        self.assertEqual(applied["conflict"]["unused_decisions"], [1, 2, 3])
         with self.assertRaisesRegex(ValueError, "Duplicate reconciliation decision"):
             ReconcileRevisions(base, visual, incoming, decisions=[decisions[0]] * 2)
 
@@ -123,6 +124,10 @@ class RevisionReview(unittest.TestCase):
         visual = Update(self.base, "archive", label="Keep reviewed")
         source = Update(self.base, remove_nodes=["archive"])
         self.assertEqual(ReconcileRevisions(self.base, visual, source)["conflict"]["choices"], [])
+        polygon = Update(self.base, 1, NodeParams=NodeParams(shape="polygon",
+                         vertices=[(0, 0), (1, 0), (0.5, 1)]))
+        ellipse = Update(self.base, 1, NodeParams=NodeParams(shape="ellipse"))
+        self.assertEqual(ReconcileRevisions(self.base, polygon, ellipse)["conflict"]["choices"], [])
 
     def test_order_conflict_and_root_identity(self):
         reviewed = Open(self.base)
