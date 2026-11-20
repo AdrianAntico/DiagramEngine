@@ -18,11 +18,11 @@
   <nav aria-label="Project actions" class="file-actions">
     <button id="project-more" popovertarget="project-menu">File</button>
     <div id="project-menu" popover aria-label="Project file actions">
-      <button id="new" popovertarget="project-menu" popovertargetaction="hide">New blank project</button>
-      <button id="newSample" popovertarget="project-menu" popovertargetaction="hide">New from sample</button>
-      <button id="saveAs" popovertarget="project-menu" popovertargetaction="hide">Save project as…</button>
-      <button id="importDiagram" popovertarget="project-menu" popovertargetaction="hide">Import diagram as new project…</button>
-      <button id="import-reference" popovertarget="project-menu" popovertargetaction="hide">Import reference</button>
+      <button id="new" data-studio-command="Project" popovertarget="project-menu" popovertargetaction="hide">New blank project</button>
+      <button id="newSample" data-studio-command="Project" popovertarget="project-menu" popovertargetaction="hide">New from sample</button>
+      <button id="saveAs" data-studio-command="Project" popovertarget="project-menu" popovertargetaction="hide">Save project as…</button>
+      <button id="importDiagram" data-studio-command="Project" popovertarget="project-menu" popovertargetaction="hide">Import diagram as new project…</button>
+      <button id="import-reference" data-studio-command="Project" popovertarget="project-menu" popovertargetaction="hide">Import reference</button>
       <label class="recent">Recent <select id="recent"><option value="">Choose a project</option></select></label>
     </div>
     <button id="open" data-studio-command="Project" title="Open Studio project (Ctrl+O)">Open project</button>
@@ -46,7 +46,7 @@
     <button data-mode="reference" title="Compare the diagram with a reference file" aria-pressed="false">Compare</button>
   </nav>
   <div class="workspace-actions">
-    <button id="build">Build diagram</button>
+    <button id="build" data-studio-command="Source" data-studio-command-code>Build diagram</button>
     <button id="project-undo" data-studio-command="Project" type="button" aria-label="Undo project edit" disabled>Undo</button>
     <button id="project-redo" data-studio-command="Project" type="button" aria-label="Redo project edit" disabled>Redo</button>
     <button id="visual-design" data-studio-command="Appearance" type="button">Visual design</button>
@@ -56,7 +56,7 @@
 </div>
 <main id="workspace" tabindex="-1" aria-label="Diagram workspace" data-mode="visual">
   <section id="code-pane" aria-label="Source editor">
-    <div class="pane-header"><label>Language <select id="language"><option value="python">Python</option><option value="r">R</option></select></label><button id="import-source">Open source file</button><button id="generate">Generate from diagram</button><button id="review-build" data-studio-command="Source">Review build</button></div>
+    <div class="pane-header"><label>Language <select id="language"><option value="python">Python</option><option value="r">R</option></select></label><button id="import-source" data-studio-command="Source" data-studio-command-code>Open source file</button><button id="generate" data-studio-command="Source" data-studio-command-code>Generate from diagram</button><button id="review-build" data-studio-command="Source" data-studio-command-code>Review build</button></div>
     <details id="operator-panel">
       <summary>Assistant edits</summary>
       <details id="operator-local">

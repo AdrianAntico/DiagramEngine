@@ -1,11 +1,17 @@
 
 const labelOf = button => button.getAttribute("aria-label") || button.textContent.trim();
 
-function available(button) {
+function commandSurface(button) {
   if (!button.isConnected || button.disabled || button.getAttribute("aria-disabled") === "true" ||
-      button.closest("[hidden], [inert]")) return false;
+      button.closest("[hidden], [inert]")) return null;
   const disclosure = button.closest("details:not([open])");
-  return Boolean((disclosure || button).getClientRects().length);
+  if ((disclosure || button).getClientRects().length) return {disclosure};
+  if (button.closest("#project-menu")) return {focus: document.getElementById("project-more")};
+  if (button.hasAttribute("data-studio-command-code")) {
+    const reveal = document.querySelector('.tabs button[data-mode="code"]');
+    if (reveal?.getClientRects().length) return {reveal};
+  }
+  return null;
 }
 
 export function bindCommands(dialog, trigger, diagram, busy) {
@@ -40,7 +46,7 @@ export function bindCommands(dialog, trigger, diagram, busy) {
     const prefix = terms.join(" ");
     options = stale ? [] : [...document.querySelectorAll("button[data-studio-command]")].filter(button => {
       const name = (labelOf(button) + " " + button.dataset.studioCommand).toLowerCase();
-      return available(button) && terms.every(term => name.includes(term));
+      return commandSurface(button) && terms.every(term => name.includes(term));
     }).sort((a, b) => {
       const rank = button => prefix && labelOf(button).toLowerCase() === prefix ? 0 :
         labelOf(button).toLowerCase().startsWith(prefix) ? 1 : 2;
@@ -59,14 +65,15 @@ export function bindCommands(dialog, trigger, diagram, busy) {
       status.textContent = "Studio is finishing a project operation.";
       return;
     }
-    if (!available(action)) {
+    const surface = commandSurface(action);
+    if (!surface) {
       refresh();
       return;
     }
     dialog.close();
-    const disclosure = action.closest("details:not([open])");
-    if (disclosure) disclosure.open = true;
-    action.focus({preventScroll:true});
+    if (surface.reveal) surface.reveal.click();
+    if (surface.disclosure) surface.disclosure.open = true;
+    (surface.focus || action).focus({preventScroll:true});
     action.click();
   };
 

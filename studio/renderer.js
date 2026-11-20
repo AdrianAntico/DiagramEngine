@@ -50,7 +50,7 @@ function setSource(text) {
 const language = byId("language");
 const mount = byId("diagram");
 const invalidateCommands = bindCommands(byId("commands-dialog"), byId("commands"), mount,
-  () => projectActionPending || historyPending);
+  () => !mount.diagramEngine || projectActionPending || historyPending);
 document.querySelector(".skip-workspace").addEventListener("click", event => {
   event.preventDefault();
   byId("workspace").focus();
