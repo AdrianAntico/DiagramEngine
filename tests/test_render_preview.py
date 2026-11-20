@@ -174,11 +174,12 @@ def test_solid_text_contrast_findings_clear_after_native_style_edits(tmp_path):
                     not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"), reason="preview and MCP verification dependencies")
 def test_mcp_returns_the_rendered_image_with_its_receipt(tmp_path):
     from mcp import Client, StdioServerParameters
+    from mcp.client.stdio import stdio_client
 
     async def verify():
         settings = StdioServerParameters(command=sys.executable,
             args=["-m", "diagramengine", "--workspace", str(tmp_path), "mcp"], env=dict(os.environ))
-        async with Client(settings) as client:
+        async with Client(stdio_client(settings, errlog=sys.stderr)) as client:
             tool = next(tool for tool in (await client.list_tools()).tools if tool.name == "diagram_render_preview")
             assert tool.input_schema["properties"]["include_png"]["type"] == "boolean"
             assert tool.output_schema["type"] == "object"
@@ -201,6 +202,7 @@ def test_mcp_returns_the_rendered_image_with_its_receipt(tmp_path):
                     not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"), reason="preview and MCP verification dependencies")
 def test_mcp_compares_real_renders_and_keeps_each_native_candidate(tmp_path):
     from mcp import Client, StdioServerParameters
+    from mcp.client.stdio import stdio_client
 
     initial = prepared()
     revised = de.FitLabels(initial, [1])
@@ -210,7 +212,7 @@ def test_mcp_compares_real_renders_and_keeps_each_native_candidate(tmp_path):
     async def verify():
         settings = StdioServerParameters(command=sys.executable,
             args=["-m", "diagramengine", "--workspace", str(tmp_path), "mcp"], env=dict(os.environ))
-        async with Client(settings) as client:
+        async with Client(stdio_client(settings, errlog=sys.stderr)) as client:
             tool = next(tool for tool in (await client.list_tools()).tools if tool.name == "diagram_compare_previews")
             assert tool.input_schema["properties"]["candidates"]["minProperties"] == 1
             result = await client.call_tool("diagram_compare_previews", {

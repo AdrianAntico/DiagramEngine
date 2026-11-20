@@ -11,12 +11,13 @@ import pytest
 def test_native_arrays_remain_typed_in_actual_mcp_stdio(tmp_path, capfd):
     pytest.importorskip("mcp")
     from mcp import Client, StdioServerParameters
+    from mcp.client.stdio import stdio_client
 
     async def verify():
         server = StdioServerParameters(command=sys.executable, args=[
             "-m", "diagramengine", "--workspace", str(tmp_path), "mcp",
         ], env=dict(os.environ))
-        async with Client(server, read_timeout_seconds=30) as client:
+        async with Client(stdio_client(server, errlog=sys.stderr), read_timeout_seconds=30) as client:
             async def call(name, args, error=None):
                 response = await client.call_tool(name, args)
                 if error is not None:

@@ -98,12 +98,13 @@ def test_fit_respects_native_edit_protection():
 def test_fit_reuses_the_native_operation_over_mcp(tmp_path):
     pytest.importorskip("mcp")
     from mcp import Client, StdioServerParameters
+    from mcp.client.stdio import stdio_client
 
     async def verify():
         params = StdioServerParameters(command=sys.executable, args=[
             "-m", "diagramengine", "--workspace", str(tmp_path), "mcp",
         ], env=dict(os.environ))
-        async with Client(params) as client:
+        async with Client(stdio_client(params, errlog=sys.stderr)) as client:
             tool = next(item for item in (await client.list_tools()).tools if item.name == "diagram_fit_containers")
             assert "ids" in tool.input_schema["properties"]
             original = containers()

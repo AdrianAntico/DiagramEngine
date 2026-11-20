@@ -124,12 +124,13 @@ def test_local_side_search_shortens_reciprocal_returns():
 def test_channel_proposal_through_actual_mcp_stdio(tmp_path):
     pytest.importorskip("mcp")
     from mcp import Client, StdioServerParameters
+    from mcp.client.stdio import stdio_client
 
     async def verify():
         params = StdioServerParameters(command=sys.executable, args=[
             "-m", "diagramengine", "--workspace", str(tmp_path), "mcp",
         ], env=dict(os.environ))
-        async with Client(params, read_timeout_seconds=30) as client:
+        async with Client(stdio_client(params, errlog=sys.stderr), read_timeout_seconds=30) as client:
             tools = {item.name: item.input_schema for item in (await client.list_tools()).tools}
             assert "ids" in tools["diagram_separate_channels"]["required"]
             document = channel_fixture()
