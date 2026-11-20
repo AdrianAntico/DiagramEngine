@@ -5,6 +5,18 @@ import math
 from .raster_routes import _components, _Route
 
 
+def _pixel_profile(along, across, np):
+    start = float(along.min())
+    bands = np.rint(along - start).astype(int)
+    counts = np.bincount(bands)
+    if not counts.all():
+        return None
+    lower, upper = np.full(len(counts), np.inf), np.full(len(counts), -np.inf)
+    np.minimum.at(lower, bands, across)
+    np.maximum.at(upper, bands, across)
+    return upper - lower + 1, (upper + lower) / 2, counts
+
+
 def _envelopes(points, np, *, oblique):
     origin = points.mean(axis=0)
     centered = points - origin
@@ -20,16 +32,10 @@ def _envelopes(points, np, *, oblique):
     if stop - start < 39:
         return None
 
-    bands = np.rint(along - start).astype(int)
-    counts = np.bincount(bands)
-    if not counts.all():
+    profile = _pixel_profile(along, across, np)
+    if profile is None:
         return None
-    lower, upper = np.full(len(counts), np.inf), np.full(len(counts), -np.inf)
-    np.minimum.at(lower, bands, across)
-    np.maximum.at(upper, bands, across)
-    widths = upper - lower + 1
-    centers = (upper + lower) / 2
-    return origin, direction, normal, start, stop, widths, centers, counts
+    return origin, direction, normal, start, stop, *profile
 
 
 def _arrow_sections(widths, np, runs):
@@ -173,6 +179,48 @@ def diagonal_oval_routes(boxes, ovals, free, ink, rgb, np, runs, color):
         yield route, [head_length, None] if has_start else [None, head_length]
 
 
+def _separate_head(points, origin, direction, normal, positions, widths, centers, curve, shaft, has_start, np):
+    base = int(widths.argmax())
+    # A wide head can contribute enough ink to rotate the axis of the whole
+    # arrow. Its straight tip then disagrees with the curved shaft continued
+    # past the joint. Fit the center of the broad, filled triangle separately.
+    if base < 24:
+        return None
+    middle = slice(base // 5, 4 * base // 5)
+    line = np.polynomial.Polynomial.fit(positions[middle], centers[middle], 1)
+    join = float(positions[base])
+    slope = float(line.deriv()(join))
+    if abs(line(join) - curve(join)) > 1.5 or abs(slope - curve.deriv()(join)) > .20:
+        return None
+    local_axis = direction + slope * normal
+    local_axis /= np.linalg.norm(local_axis)
+    local_normal = np.array((-local_axis[1], local_axis[0]))
+    in_head = (points - origin) @ direction
+    in_head = (in_head >= positions.min() - 1) & (in_head <= positions.max() + 1)
+    centered = points[in_head] - (origin + join * direction + line(join) * normal)
+    profile = _pixel_profile(centered @ local_axis, centered @ local_normal, np)
+    if profile is None:
+        return None
+    taper, offsets, counts = profile
+    if not has_start:
+        taper, offsets, counts = taper[::-1], offsets[::-1], counts[::-1]
+    if float(taper.max()) <= 3 * shaft or not _filled_taper(
+            taper, offsets, counts, len(taper), 2.5, np, bent_tail=True):
+        return None
+    return join, line, len(taper)
+
+
+def _curve_position(positions, curve, head, has_start, np):
+    if head is None:
+        return curve(positions)
+    join, line, _ = head
+    # Blend only through the narrow shaft join. The measured head remains
+    # straight and the shaft retains its own fitted centerline.
+    shaft_side = positions - join if has_start else join - positions
+    weight = np.clip(shaft_side / 3, 0, 1)
+    return line(positions) * (1 - weight) + curve(positions) * weight
+
+
 def _curve_profile(points, np, runs):
     envelopes = _envelopes(points, np, oblique=False)
     if envelopes is None:
@@ -187,22 +235,28 @@ def _curve_profile(points, np, runs):
     # bends and the apparent centerline of merged or branching strokes.
     curve = np.polynomial.Polynomial.fit(positions[body], centers[body], 2)
     fitted = curve(positions)
-    bow = abs(fitted - np.linspace(fitted[0], fitted[-1], len(fitted))).max()
-    if not 2.5 <= bow <= min(35, .20 * (stop - start)):
-        return None
     if abs(fitted[body] - centers[body]).max() > 1.6 or abs(curve.deriv()([start, stop])).max() > .95:
         return None
-    if not _filled_taper(widths[head], centers[head] - fitted[head], counts[head], head_length, 3, np, bent_tail=True):
+    bow = abs(fitted - np.linspace(fitted[0], fitted[-1], len(fitted))).max()
+    if bow > min(35, .20 * (stop - start)):
         return None
+    separate = None
+    if bow < 2.5 or not _filled_taper(
+            widths[head], centers[head] - fitted[head], counts[head], head_length, 3, np, bent_tail=True):
+        separate = _separate_head(points, origin, direction, normal, positions[head], widths[head],
+                                  centers[head], curve, shaft, has_start, np)
+        if separate is None:
+            return None
+        head_length = separate[2]
     # Check actual marked pixels near the model, including where the shaft
     # joins the base of the head. A sparse envelope is not enough.
     centered = points - origin
     along = centered @ direction
-    ink_near_curve = abs(centered @ normal - curve(along)) <= max(1.5, shaft / 2)
+    ink_near_curve = abs(centered @ normal - _curve_position(along, curve, separate, has_start, np)) <= max(1.5, shaft / 2)
     covered = np.bincount(np.rint(along[ink_near_curve] - start).astype(int), minlength=len(widths))
     if not covered.all():
         return None
-    return origin, direction, normal, start, stop, shaft, has_start, head_length, curve, float(bow)
+    return origin, direction, normal, start, stop, shaft, has_start, head_length, curve, float(bow), separate
 
 
 def _curved_contact(point, tangent, outbound, boxes, ovals, ink, np):
@@ -219,10 +273,18 @@ def _curved_contact(point, tangent, outbound, boxes, ovals, ink, np):
 
 
 def _curve_route(boxes, ovals, profile, ink, np):
-    origin, direction, normal, start, stop, _, _, _, curve, bow = profile
+    origin, direction, normal, start, stop, _, has_start, _, curve, bow, separate = profile
     tips = np.array([start, stop])
-    points = origin + tips[:, None] * direction + curve(tips)[:, None] * normal
-    tangents = direction + curve.deriv()(tips)[:, None] * normal
+    def points_at(positions):
+        offsets = _curve_position(positions, curve, separate, has_start, np)
+        return origin + positions[:, None] * direction + offsets[:, None] * normal
+
+    points = points_at(tips)
+    slopes = curve.deriv()(tips)
+    if separate is not None:
+        tip = 0 if has_start else 1
+        slopes[tip] = separate[1].deriv()(tips[tip])
+    tangents = direction + slopes[:, None] * normal
     tangents /= np.linalg.norm(tangents, axis=1)[:, None]
     first = _curved_contact(points[0], tangents[0], True, boxes, ovals, ink, np)
     last = _curved_contact(points[1], tangents[1], False, boxes, ovals, ink, np)
@@ -230,7 +292,7 @@ def _curve_route(boxes, ovals, profile, ink, np):
         return None
     layers = (first[0], last[0])
     check = np.linspace(start, stop, math.ceil(stop - start) + 1)
-    x, y = (origin + check[:, None] * direction + curve(check)[:, None] * normal).T
+    x, y = points_at(check).T
     for i in ovals:
         if i in layers:
             continue
@@ -241,7 +303,10 @@ def _curve_route(boxes, ovals, profile, ink, np):
     # count. Retain that centerline with ordinary editable waypoints.
     segments = max(4, math.ceil(math.sqrt(bow / .25)))
     middle = np.linspace(start, stop, segments + 1)[1:-1]
-    path = [first[1], *(origin + middle[:, None] * direction + curve(middle)[:, None] * normal), last[1]]
+    if separate is not None:
+        join = separate[0]
+        middle = np.sort(np.append(middle[abs(middle - join) >= 2], join))
+    path = [first[1], *points_at(middle), last[1]]
     anchors = tuple(_surface_anchor(point, boxes[i]) for i, point in (first, last))
     return layers, anchors, [[float(x), float(y)] for x, y in path]
 
@@ -249,6 +314,7 @@ def _curve_route(boxes, ovals, profile, ink, np):
 def curved_oval_routes(boxes, ovals, free, ink, rgb, np, runs, color):
     if len(ovals) < 2:
         return
+    deferred = []
     # Touching pixel corners count as connected. No gaps are filled.
     for component in _components((runs(line) for line in free), diagonal=True):
         area = sum(stop - start for _, start, stop in component)
@@ -261,7 +327,13 @@ def curved_oval_routes(boxes, ovals, free, ink, rgb, np, runs, color):
         if profile is None or (hits := _curve_route(boxes, ovals, profile, ink, np)) is None:
             continue
         layers, anchors, path = hits
-        _, _, _, _, _, shaft, has_start, head_length, _, _ = profile
+        _, _, _, _, _, shaft, has_start, head_length, _, _, separate = profile
         route = _Route(layers, anchors, (has_start, not has_start),
                        color(rgb[points[:, 1], points[:, 0]]), max(1, round(shaft)), path)
-        yield route, [head_length, None] if has_start else [None, head_length]
+        lengths = [head_length, None] if has_start else [None, head_length]
+        result = route, lengths, separate is not None
+        if separate is None:
+            yield result
+        else:
+            deferred.append(result)
+    yield from deferred

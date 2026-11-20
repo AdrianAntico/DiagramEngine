@@ -1128,7 +1128,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
     recorded = set()
 
     def record(axis, layers, anchors, heads, color, width, path=None, crossing=None, caption=None,
-               head_lengths=None, contact=None, hollow=None):
+               head_lengths=None, contact=None, hollow=None, head_preparation=None):
         first, second = (nodes[i]["id"] for i in layers)
         key = frozenset((node_id, anchor["side"], anchor["offset"])
                         for node_id, anchor in zip((first, second), anchors))
@@ -1159,6 +1159,8 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                 stroke["caption"] = caption
             if head_lengths is not None:
                 stroke["arrowhead_lengths"] = head_lengths
+            if head_preparation is not None:
+                stroke["head_preparation"] = head_preparation
             if contact is not None:
                 stroke["tip_contact"] = contact
             if hollow is not None:
@@ -1184,6 +1186,8 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
             edge["uncertainty"] = "Review this color-separated crossing and both attachments."
         if contact is not None:
             edge["uncertainty"] = "Review the connector's one-pixel antialiased contact."
+        if head_preparation is not None:
+            edge["uncertainty"] = "Review the filled head and curved shaft fitted on separate axes."
         if hollow is not None:
             originating = layers[1] if heads[0] else layers[0]
             if nodes[originating]["shape"] == "diamond":
@@ -1237,10 +1241,13 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
         record("horizontal", route.layers, route.anchors, route.heads, route.color, route.width,
                route.path, caption=caption)
     ovals = [i for i, shape in radial.items() if shape == "ellipse" and i not in containers]
-    for axis, trace in (("diagonal", diagonal_oval_routes), ("curved", curved_oval_routes)):
-        for route, lengths in trace(boxes, ovals, free, ink, rgb, np, runs, color):
-            record(axis, route.layers, route.anchors, route.heads, route.color, route.width,
-                   route.path, head_lengths=lengths)
+    for route, lengths in diagonal_oval_routes(boxes, ovals, free, ink, rgb, np, runs, color):
+        record("diagonal", route.layers, route.anchors, route.heads, route.color, route.width,
+               route.path, head_lengths=lengths)
+    for route, lengths, separate in curved_oval_routes(boxes, ovals, free, ink, rgb, np, runs, color):
+        record("curved", route.layers, route.anchors, route.heads, route.color, route.width,
+               route.path, head_lengths=lengths,
+               head_preparation="separate_taper_axis" if separate else None)
     _annotate_branches(branches, unassigned)
     return connections
 

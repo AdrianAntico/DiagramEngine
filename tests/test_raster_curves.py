@@ -13,7 +13,7 @@ from diagramengine.reconstruction import reconstruct
 @skipUnless(find_spec("PIL") and find_spec("numpy"), "Offline raster needs Pillow and NumPy")
 class RasterCurvedOvals(TestCase):
     @staticmethod
-    def fixture(kind="curved", reverse=False):
+    def fixture(kind="curved", reverse=False, *, wide_head=False):
         from PIL import Image, ImageDraw
 
         image = Image.new("RGB", (550, 310), "white")
@@ -40,9 +40,9 @@ class RasterCurvedOvals(TestCase):
             pen.line(points, "black", width=3)
         if kind != "headless":
             tip_x, tip_y = points[-1]
-            base_x, base_y = points[-24]
+            base_x, base_y = points[-36] if wide_head else points[-24]
             dx, dy = tip_x - base_x, tip_y - base_y
-            ratio = 13 / math.hypot(dx, dy)
+            ratio = (17 if wide_head else 13) / math.hypot(dx, dy)
             head = [(round(base_x - dy*ratio), round(base_y + dx*ratio)), (tip_x, tip_y),
                     (round(base_x + dy*ratio), round(base_y - dx*ratio))]
             pen.polygon(head, outline="black", width=2, fill=None if kind == "hollow" else "black")
@@ -76,5 +76,23 @@ class RasterCurvedOvals(TestCase):
         for kind in ("gap", "shaft_gap", "headless", "hollow", "crossing", "compound"):
             with self.subTest(kind=kind):
                 evidence, proposal = self.fixture(kind)
+                self.assertEqual(len(evidence["regions"]), 2)
+                self.assertEqual(proposal["connections"], [])
+
+    def test_wide_head_axis_is_measured_separately_without_bridging_or_guessing(self):
+        for reverse in (False, True):
+            with self.subTest(reverse=reverse):
+                evidence, proposal = self.fixture(reverse=reverse, wide_head=True)
+                connection, = proposal["connections"]
+                stroke, = evidence["strokes"]
+                regions = [node["id"] for node in proposal["nodes"]]
+                self.assertEqual([connection["source"], connection["target"]],
+                                 regions[::-1] if reverse else regions)
+                self.assertEqual(stroke["head_preparation"], "separate_taper_axis")
+                self.assertEqual(stroke["proposal_connection"], connection["id"])
+                self.assertIn("separate axes", connection["uncertainty"])
+        for kind in ("gap", "shaft_gap", "hollow", "crossing", "compound"):
+            with self.subTest(kind=kind):
+                evidence, proposal = self.fixture(kind, wide_head=True)
                 self.assertEqual(len(evidence["regions"]), 2)
                 self.assertEqual(proposal["connections"], [])
