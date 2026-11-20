@@ -555,6 +555,10 @@ R and Python expose a typed source index and decomposition plan from one native 
 
 Use `SourceDeliveryParams(max_candidates=4, refinement_passes=1, max_review_pages=200)` with `SelectSourcePublication` to compare native publications using rendered evidence. The operation accepts a source diagram, optional `PublicationParams`, the search settings and an optional previous native publication. The named browser controls are `channel`, `evidence`, `node` and `timeout`. It returns the selected native `publication` and its separate `review`. [Quality-reviewed publication in R, Python, CLI, MCP and Studio](SOURCE-HIERARCHY.md#select-a-quality-reviewed-publication)
 
+## PublishSource
+
+Python `PublishSource(source, output, PublicationParams=None, SourceDeliveryParams=None, *, source_kind="auto", selection=None, previous=None, reviewed=None, powerpoint=False, code=False, evidence=False, channel=None, node="node", timeout=120)` delivers a local technical source as a native book, linked reader, and rendered review. It also saves the exact source diagram for Studio and returns a compact receipt. The same workflow is available as CLI `publish-source` and MCP `diagram_publish_source`. R can edit and reconstruct the saved artifacts, and use `SelectSourcePublication` to review a prepared native source. [File-first publishing and refresh](SOURCE-HIERARCHY.md#publish-directly-from-a-local-source)
+
 ## ImportOpenAPI
 
 Python `ImportOpenAPI(path, operations, *, id="openapi-contract", title=None, include_inline=False, include_parameters=False)` reads contract references for the specified operation IDs in a local OpenAPI JSON file. Set `include_inline=True` to show inline payload contracts as editable nodes and `include_parameters=True` to trace declared request parameters, inheritance and reusable definitions. [Contract intake and examples](DEPENDENCIES.md#from-an-openapi-contract-to-an-editable-diagram)

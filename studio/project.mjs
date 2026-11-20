@@ -267,9 +267,21 @@ function decodeProject(bytes) {
   return parseData(new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(bytes));
 }
 
-export async function load(path) {
+export function fromNativeDiagram(diagram) {
+  const base = validate(diagram);
+  return check({format, version: 1, revision: randomUUID(), title: base.title, language: "python",
+    source: "", base, operations: [], references: [], context: ""});
+}
+
+export async function load(path, {allowNative = false} = {}) {
   const bytes = await readBoundedFile(path, maxProjectBytes, "Project");
-  return {value: check(decodeProject(bytes)), token: token(bytes)};
+  const value = decodeProject(bytes);
+  if (allowNative) {
+    if (value?.format === "DiagramEngine") return {value: fromNativeDiagram(value), token: null};
+    if (value?.format === "DiagramEngineDocument")
+      throw Error("This file is a multi-page publication. Open the companion HTML to browse it, or open source.diagram.json to edit the source in Studio.");
+  }
+  return {value: check(value), token: token(bytes)};
 }
 
 export async function loadRecovery(path) {

@@ -614,6 +614,7 @@ def SelectSourcePublication(
     SourceDeliveryParams: SourceDeliveryParams | None = None,
     previous=None,
     *,
+    reviewed=None,
     channel: str | None = None,
     evidence: str | Path | None = None,
     node: str = "node",
@@ -622,7 +623,10 @@ def SelectSourcePublication(
     """Compare fully rendered native books and return an editable publication and review.
 
     Existing publications retain the saved strategy and eligible reviewed presentation on refresh.
+    Optionally supply a separately edited copy of the original diagram with previous.
     """
+    if reviewed is not None and previous is None:
+        _fail("A reviewed source diagram requires a previous publication")
     settings = _DEFAULT_DELIVERY if SourceDeliveryParams is None else SourceDeliveryParams
     channel, destination = _settings(settings, channel, evidence, timeout)
     started = monotonic()
@@ -631,6 +635,7 @@ def SelectSourcePublication(
     if source["format"] != "DiagramEngine":
         _fail("Supply one native source diagram for publication review")
     protected = set()
+    refresh_report = None
     try:
         generation_start = monotonic()
         if previous is None:
@@ -645,11 +650,12 @@ def SelectSourcePublication(
             baseline_id, strategy = "whole", "whole"
         else:
             previous = Open(previous)
-            refresh = RefreshPublication(previous, source, PublicationParams=PublicationParams,
+            refresh = RefreshPublication(previous, source, reviewed=reviewed, PublicationParams=PublicationParams,
                                          node=node, timeout=_remaining(deadline))
             if refresh["status"] != "ready":
                 _fail("Resolve the source and reviewed publication conflict with RefreshPublication before automatic review")
             baseline = refresh["publication"]
+            refresh_report = {key: value for key, value in refresh.items() if key != "publication"}
             baseline_seconds = monotonic() - generation_start
             source = baseline["pages"][-1]  # Exact reconciled source, including accepted original edits.
             plan_set = {"index": _kernel({"operation": "sourceIndex", "document": source}, node, _remaining(deadline)),
@@ -773,6 +779,8 @@ def SelectSourcePublication(
                 "candidates": candidates, "refinement": refinements, "redesign": escalation,
                 "uniquePageMeasurements": renderer.examined, "elapsedSeconds": round(monotonic() - started, 3),
             }
+            if refresh_report is not None:
+                review["refresh"] = refresh_report
     except _BudgetExhausted as error:
         _fail(str(error))
     if destination is not None:

@@ -260,7 +260,7 @@ async function projectAction(name, recentPath) {
     const done = await window.studio[building ? "build" : name](...args);
     if (name === "export" && done) status("Diagram exported.");
     if ((name === "new" || name === "newSample") && done) showDiagram();
-    if (name === "importDiagram" && done) {
+    if ((name === "importDiagram" && done) || (name === "open" && done === "diagram")) {
       showDiagram();
       status("Diagram imported into a new project. Choose Save project to keep it.");
     }

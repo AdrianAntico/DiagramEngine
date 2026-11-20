@@ -2,11 +2,34 @@ import test from "node:test";
 import {extractDiagramGoal} from "./operator-goals.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
 import assert from "node:assert/strict";
-import {mkdtemp, readFile, rm} from "node:fs/promises";
+import {mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {project, save, load, projectHistory, saveProjectEdit, saveWithHistory, applyRevision, effective, makeOperations, rebuilt, reviewBuild, chooseBuildConflict, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check} from "./dist/project.mjs";
+
+test("Open loads native diagrams into an unsaved project while normal project loading stays strict", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "de-native-open-"));
+  try {
+    const native = join(folder, "source.diagram.json");
+    const base = project("Review the source").base;
+    base.nodes[0].metadata = {exact: -0};
+    const raw = JSON.stringify(base).replace('"exact":0', '"exact":-0.0');
+    await writeFile(native, raw);
+    await assert.rejects(load(native), /Invalid Studio project/);
+    const draft = await load(native, {allowNative: true});
+    assert.equal(draft.token, null);
+    assert.equal(draft.value.title, base.title);
+    assert.deepEqual(effective(draft.value), base);
+    await save(join(folder, "local.destudio"), draft.value);
+    assert.ok((await load(join(folder, "local.destudio"))).token);
+    assert.equal(await readFile(native, "utf8"), raw);
+    await writeFile(native, '{"format":"DiagramEngineDocument","pages":[]}');
+    await assert.rejects(load(native, {allowNative: true}), /multi-page publication/);
+  } finally {
+    await rm(folder, {recursive: true, force: true});
+  }
+});
 
 test("Explicit requests preserve typed targets and leave unsupported clauses for review", () => {
   const records = [{kind:"node",label:"A",id:1},{kind:"node",label:"B",id:"1"}];

@@ -13,6 +13,7 @@ import diagramengine as de
 from .r_package_source import RDependencyField
 from .python_project_source import PythonProjectView
 from .source_hierarchy import _write_receipt
+from .source_workflow import SourceKind
 from ._source_delivery_bridge import _delivery_paths, _delivery_response, _save_selected_publication
 
 
@@ -298,6 +299,7 @@ def server(workspace):
     async def diagram_select_source_publication(document: dict|str, frame: FrameInput|None=None,
                                                 options: SourceDeliveryInput|None=None,
                                                 previous: dict|str|None=None,
+                                                reviewed: dict|str|None=None,
                                                 channel: Literal['chrome','msedge']|None=None,
                                                 evidence: str|None=None, output: str|None=None,
                                                 review_output: str|None=None,
@@ -307,7 +309,7 @@ def server(workspace):
         settings = de.SourceDeliveryParams() if options is None else params('SourceDeliveryParams', options)
         selected = await to_thread(native_call, de.SelectSourcePublication, source_location(document),
                                    publication_frame(frame), settings,
-                                   source_location(previous), channel=channel,
+                                   source_location(previous), reviewed=source_location(reviewed), channel=channel,
                                    evidence=source_location(evidence), timeout=timeout)
         if destination is None:
             return selected
@@ -316,18 +318,38 @@ def server(workspace):
         return _delivery_response(selected, output, review_output)
 
     @m.tool(structured_output=True)
-    def diagram_refresh_publication(previous: dict, incoming: dict, reviewed: dict|None=None,
+    async def diagram_publish_source(source: str, output: str, source_kind: SourceKind='auto',
+                                     selection: list[StrictStr]|None=None, previous: str|None=None,
+                                     reviewed: str|None=None,
+                                     frame: FrameInput|None=None, options: SourceDeliveryInput|None=None,
+                                     powerpoint: StrictBool=False, code: StrictBool=False,
+                                     evidence: StrictBool=False, channel: Literal['chrome','msedge']|None=None,
+                                     timeout: bounded_number(0,120)=120)->dict[str,Any]:
+        """Import one local technical source, review actual renders and save a linked editable publication.
+
+        The response is compact. Read review.json for the full rendered findings.
+        """
+        result = await to_thread(native_call, de.PublishSource, source_location(source), source_location(output),
+                                 publication_frame(frame), params('SourceDeliveryParams', options),
+                                 source_kind=source_kind, selection=selection, previous=source_location(previous),
+                                 reviewed=source_location(reviewed),
+                                 powerpoint=powerpoint, code=code, evidence=evidence, channel=channel, timeout=timeout)
+        return {**result, 'output':output}
+
+    @m.tool(structured_output=True)
+    def diagram_refresh_publication(previous: dict|str, incoming: dict|str, reviewed: dict|str|None=None,
                                     frame: FrameInput|None=None, decisions: list[dict]|None=None)->dict[str,Any]:
         """Review an incoming source revision and apply any choices bound to exact current conflicts."""
-        return native_call(de.RefreshPublication, previous, incoming, reviewed=reviewed,
+        return native_call(de.RefreshPublication, source_location(previous), source_location(incoming),
+                           reviewed=source_location(reviewed),
                            PublicationParams=publication_frame(frame),decisions=decisions)
 
     @m.tool(structured_output=True)
-    def diagram_export_publication_review(previous: dict, proposal: PublicationReviewInput, path: str)->dict[str,Any]:
+    def diagram_export_publication_review(previous: dict|str, proposal: PublicationReviewInput, path: str)->dict[str,Any]:
         """Export a standalone reader showing an explicit publication refresh proposal or its unresolved conflict."""
         if (proposal.status == 'ready') != (proposal.publication is not None):
             raise ToolError('DIAGRAMENGINE: A ready review requires a detached native publication value')
-        native_call(de.ExportPublicationReview, previous, proposal.model_dump(), workspace_path(root, path))
+        native_call(de.ExportPublicationReview, source_location(previous), proposal.model_dump(), workspace_path(root, path))
         return {'path':path,'exported':True}
 
     @m.tool(structured_output=True)
@@ -443,9 +465,18 @@ def server(workspace):
         return native_call(de.RemoveStep,document,node_id,compact=compact)
 
     @m.tool(structured_output=True)
-    def diagram_code(document: dict,language: Literal['python','r']='python',mode: Literal['concise','complete']='concise')->dict[str,Any]:
-        """Generate readable public source that reconstructs the exact native diagram."""
-        return {'language':language,'code':native_call(de.Code,document,language,mode)}
+    def diagram_code(document: dict|str,language: Literal['python','r']='python',
+                     mode: Literal['concise','complete']='concise',output: str|None=None)->dict[str,Any]:
+        """Generate exact public reconstruction code. Supply output to save code without inlining it."""
+        code = native_call(de.Code,source_location(document),language,mode)
+        if output is None:
+            return {'language':language,'code':code}
+        try:
+            with source_location(output).open('x',encoding='utf-8',newline='\n') as file:
+                file.write(code)
+        except OSError as error:
+            raise ToolError('DIAGRAMENGINE: Choose a new code file under an existing workspace directory') from error
+        return {'language':language,'output':output}
 
     @m.tool(structured_output=True)
     def diagram_save(document: dict,path: str)->dict[str,Any]:
@@ -474,14 +505,14 @@ def server(workspace):
         return CallToolResult(content=content,structured_content=report)
 
     @m.tool(structured_output=True)
-    async def diagram_render_preview(document: dict, output: str, width: StrictInt=1440, height: StrictInt=900,
+    async def diagram_render_preview(document: dict|str, output: str, width: StrictInt=1440, height: StrictInt=900,
                                      minimum_label_size: StrictFloat|StrictInt=12,
                                      channel: Literal['chrome','msedge']|None=None,
                                      pdf: StrictBool=False, include_png: StrictBool=False
                                      )->Annotated[CallToolResult, dict[str,Any]]:
         """Write fitted artwork and findings. Request include_png to receive the actual image in the MCP response."""
         destination=native_call(workspace_path,root,output)
-        report=await to_thread(native_call,de.RenderPreview,document,destination,width=width,height=height,
+        report=await to_thread(native_call,de.RenderPreview,source_location(document),destination,width=width,height=height,
                                minimum_label_size=minimum_label_size,channel=channel,pdf=pdf)
         return preview_response(report,destination,include_png)
 
@@ -528,14 +559,14 @@ def server(workspace):
         return CallToolResult(content=content,structured_content=inspected)
 
     @m.tool(structured_output=True)
-    async def diagram_export_reviewed(document: dict, review: str, output: str,
+    async def diagram_export_reviewed(document: dict|str, review: str, output: str,
                                       expected_png_sha256: str, candidate: str|None=None,
                                       formats: list[Literal['html','pptx','r','python']]|None=None)->dict[str,Any]:
         """Export only a verified native revision and its inspected full PNG into a new workspace directory."""
         source=native_call(workspace_path,root,review)
         destination=native_call(workspace_path,root,output)
         options={} if formats is None else {'formats':formats}
-        return await to_thread(native_call,de.ExportReviewedDiagram,document,source,destination,
+        return await to_thread(native_call,de.ExportReviewedDiagram,source_location(document),source,destination,
                                expected_png_sha256=expected_png_sha256,candidate=candidate,**options)
 
     @m.tool(structured_output=True)
@@ -646,9 +677,9 @@ def server(workspace):
                            normalize_lighting=normalize_lighting)
 
     @m.tool(structured_output=True)
-    def diagram_export(document: dict,path: str,format: Literal['html','pptx','json','python','r','mermaid','dot','drawio','bpmn'],mode: Literal['author','reader']='author')->dict[str,Any]:
+    def diagram_export(document: dict|str,path: str,format: Literal['html','pptx','json','python','r','mermaid','dot','drawio','bpmn'],mode: Literal['author','reader']='author')->dict[str,Any]:
         """Export native editable or presentation artifacts. SVG/PNG require the actual browser renderer; no simulated export."""
-        native_call(de.Export,document,workspace_path(root,path),format,mode)
+        native_call(de.Export,source_location(document),workspace_path(root,path),format,mode)
         return {'path':path,'format':format,'exported':True}
     async def strict_arguments(ctx,call_next):
         # The SDK's default function adapter can coerce or ignore extra arguments.

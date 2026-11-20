@@ -110,3 +110,40 @@ python -m diagramengine --workspace . select-source-publication source.diagram.j
 The CLI saves a new native file and prints the decision report. MCP exposes `diagram_select_source_publication` with optional `output` and `evidence` workspace paths. Supply `output` to save the book and receive its file name, page count and review. For large books, add `--review-output decision.json` in the CLI or `review_output: "decision.json"` in MCP with `output`. The full page evidence goes to that new file. The response includes the decision, findings and selected metrics. Use the returned book or saved native file for HTML or editable PowerPoint publication.
 
 In Studio, choose **Quality-reviewed publication** under **Editable PowerPoint**. It stages the deck, native book, slide metadata, linked reader and `.review.json` together. Studio shows any remaining material findings before you share the export. Its Python environment needs both preview and slide dependencies. Studio uses headless Chrome by default. Set `DIAGRAMENGINE_PREVIEW_CHANNEL` to `msedge` to use Edge. [Studio publication](../studio/README.md#publish-grouped-diagrams)
+
+## Publish directly from a local source
+
+Start from a saved manifest or one editable diagram. Python, CLI and MCP use the same importers and headless rendered review. No inference server or hosted account is required.
+
+```python
+from diagramengine import PublicationParams, PublishSource
+
+receipt = PublishSource(
+    "compose.yaml",
+    "architecture-review",
+    PublicationParams(width=1440, height=900),
+    powerpoint=True,
+    code=True,
+    evidence=True,
+    channel="chrome",
+)
+print(receipt["review"]["selectionStatus"], receipt["review"]["findings"])
+```
+
+```text
+python -m diagramengine --workspace . publish-source compose.yaml architecture-review --channel chrome --powerpoint --code --evidence
+```
+
+Alongside the editable `publication.diagram.json` and navigable `publication.html`, the output contains `source.diagram.json` for Studio, `review.json` with per-page findings and `delivery.json` with the artifact names and compact decision. `--powerpoint` adds a deck of native shapes, labels and connectors. `--code` adds Python and R reconstruction programs for the book. `--evidence` retains render samples. Use a new output directory under an existing parent. The installed Python package needs its `preview` extra, Node.js 18 or newer and a supported browser. Compose YAML needs the `compose` extra. Editable Office output needs `slides`. Python project declarations need `python-project`.
+
+Conventional Docker Compose filenames, `go.mod`, `go.work`, `package-lock.json`, `npm-shrinkwrap.json`, `pyproject.toml`, `openapi.json`, SQLite extensions and `*.diagram.json` are recognized automatically. For other names, select the source kind with `--source-kind`. Use `--select` once per service, Go workspace member, npm package path, table or OpenAPI operation ID. OpenAPI always requires explicit operation IDs. For Python, JavaScript or R repository source inspection and other adapter-specific settings, first use the relevant importer and save its result as native diagram JSON.
+
+To revise a source diagram visually, choose **Open project** in Studio and select `source.diagram.json`. Save a separate Studio project and use **Export diagram ? Diagram JSON** for reviewed native edits. Publish the next revision of the same logical source with the earlier book and the reviewed source file:
+
+```text
+python -m diagramengine --workspace . publish-source compose.yaml architecture-next --previous architecture-review/publication.diagram.json --reviewed reviewed.diagram.json --channel chrome
+```
+
+The refresh uses native three-way reconciliation. It retains eligible edits and page layouts and records source changes, reviewed changes, and affected pages in `review.json`. If the same field changed incompatibly, use `RefreshPublication` with the previous book, the newly imported source and the reviewed diagram. When the rendered receipt reports `needs-review`, inspect the affected pages before sharing a publication. Earlier output stays available.
+
+For MCP, pass the same values as workspace-relative `source`, `output`, `previous` and `reviewed` to `diagram_publish_source`. Then pass the saved workspace path straight to `diagram_export` or `diagram_code`. Set `output` on `diagram_code` to receive a file reference. `diagram_render_preview` accepts a saved single diagram path, such as the source appendix, for one-page review. The MCP tools keep large native graph payloads on disk. [Workspace and workflow guidance](AGENT-VISUAL-REVIEW.md)

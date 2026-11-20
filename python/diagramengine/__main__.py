@@ -7,12 +7,13 @@ from . import (Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPrevie
                ImportOpenAPI,ImportPDFNavigation,ImportPythonSource,ImportJavaScriptSource,ImportPythonProject,ImportRPackageSource,ImportSQLiteSchema,ImportCompose,ImportNpmLock,ImportGoModule,ReconstructRaster,ReviewRoutes,
                SeparateCaptions,SeparateChannels,DependencyView,
                ComposeSourcePublication,DecomposeSource,PublicationEditorialParams,PublicationParams,
-               SelectSourcePublication,SourceDeliveryParams,
+               PublishSource,SelectSourcePublication,SourceDeliveryParams,
                SourceDecompositionParams,SourceIndex,SourceWorkspace,_read_native)
 from .agent import workspace_path
 from .r_package_source import RDependencyField
 from .python_project_source import PythonProjectView
 from .source_hierarchy import SourceStrategy, _write_receipt
+from .source_workflow import SourceKind
 from ._source_delivery_bridge import _delivery_paths, _delivery_response, _save_selected_publication
 
 
@@ -163,18 +164,27 @@ def main():
     composition.add_argument('--editorial',choices=('banner','rail'));composition.add_argument('--context')
     delivery=commands.add_parser('select-source-publication',help='Review rendered source publications and save the selected native book')
     delivery.add_argument('input');delivery.add_argument('output',help='New native publication file')
-    delivery.add_argument('--previous',help='Preserve compatible review work and the strategy of a prior native book')
     delivery.add_argument('--evidence',help='New directory for rendered review artifacts')
     delivery.add_argument('--review-output',help='Save full page receipts to a new file and print a concise result')
-    delivery.add_argument('--max-candidates',type=int,default=4)
-    delivery.add_argument('--refinement-passes',type=int,default=1)
-    delivery.add_argument('--max-review-pages',type=int,default=200)
-    delivery.add_argument('--redesign-trials',type=int,default=4,help='Limit structural redesign attempts after rendered review')
-    delivery.add_argument('--timeout',type=float,default=120)
-    delivery.add_argument('--channel',choices=['chrome','msedge'])
-    delivery.add_argument('--width',type=int);delivery.add_argument('--height',type=int)
-    delivery.add_argument('--minimum-label',type=int);delivery.add_argument('--max-pages',type=int)
-    delivery.add_argument('--editorial',choices=('banner','rail'));delivery.add_argument('--context')
+    publish=commands.add_parser('publish-source',help='Publish a local technical source as an editable book and linked reader')
+    publish.add_argument('input');publish.add_argument('output',help='New workspace directory')
+    publish.add_argument('--source-kind',choices=get_args(SourceKind),default='auto')
+    publish.add_argument('--select',action='append',help='Exact source name to include. Repeat to include several.')
+    publish.add_argument('--powerpoint',action='store_true',help='Export an editable native PowerPoint deck')
+    publish.add_argument('--code',action='store_true',help='Export exact reconstruction programs in Python and R')
+    publish.add_argument('--evidence',action='store_true',help='Save rendered candidate artwork')
+    for parser in (delivery, publish):
+        parser.add_argument('--previous',help='Preserve compatible review work and the strategy of a prior native book')
+        parser.add_argument('--reviewed',help='Edited native source diagram for reconciliation with --previous')
+        parser.add_argument('--max-candidates',type=int,default=4)
+        parser.add_argument('--refinement-passes',type=int,default=1)
+        parser.add_argument('--max-review-pages',type=int,default=200)
+        parser.add_argument('--redesign-trials',type=int,default=4,help='Limit structural redesign attempts after rendered review')
+        parser.add_argument('--timeout',type=float,default=120)
+        parser.add_argument('--channel',choices=['chrome','msedge'])
+        parser.add_argument('--width',type=int);parser.add_argument('--height',type=int)
+        parser.add_argument('--minimum-label',type=int);parser.add_argument('--max-pages',type=int)
+        parser.add_argument('--editorial',choices=('banner','rail'));parser.add_argument('--context')
     args=p.parse_args()
     try:
         if args.command=='mcp':
@@ -199,6 +209,16 @@ def main():
             print(json.dumps(result,ensure_ascii=True,allow_nan=False));return
         source=workspace_path(args.workspace,args.input,
                               allow_root=args.command in ('import-python-source','import-javascript-source','import-r-package-source'))
+        if args.command=='publish-source':
+            destination=workspace_path(args.workspace,args.output)
+            previous=None if args.previous is None else workspace_path(args.workspace,args.previous)
+            settings=SourceDeliveryParams(args.max_candidates,args.refinement_passes,args.max_review_pages,args.redesign_trials)
+            reviewed=None if args.reviewed is None else workspace_path(args.workspace,args.reviewed)
+            result=PublishSource(source,destination,_source_publication_options(args),settings,
+                                 source_kind=args.source_kind,selection=args.select,previous=previous,reviewed=reviewed,
+                                 powerpoint=args.powerpoint,code=args.code,evidence=args.evidence,
+                                 channel=args.channel,timeout=args.timeout)
+            print(json.dumps({**result,'output':args.output},ensure_ascii=True,allow_nan=False));return
         if args.command=='import':
             value=Import(source,args.format,page=args.page);Export(value,workspace_path(args.workspace,args.output),'json');result={'imported':True,'output':args.output}
         elif args.command=='import-python-source':
@@ -314,8 +334,9 @@ def main():
                 previous=None if args.previous is None else workspace_path(args.workspace,args.previous)
                 evidence=None if args.evidence is None else workspace_path(args.workspace,args.evidence)
                 settings=SourceDeliveryParams(args.max_candidates,args.refinement_passes,args.max_review_pages,args.redesign_trials)
+                reviewed=None if args.reviewed is None else workspace_path(args.workspace,args.reviewed)
                 selected=SelectSourcePublication(d,_source_publication_options(args),settings,previous,
-                                                 channel=args.channel,evidence=evidence,timeout=args.timeout)
+                                                 reviewed=reviewed,channel=args.channel,evidence=evidence,timeout=args.timeout)
                 _save_selected_publication(destination,selected['publication'],
                     review_path=review_path,review=selected['review'])
                 result=_delivery_response(selected,args.output,args.review_output)

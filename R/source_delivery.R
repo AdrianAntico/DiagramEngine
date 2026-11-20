@@ -7,7 +7,9 @@ SourceDeliveryParams <- function(max_candidates = 4L, refinement_passes = 1L, ma
 
 SelectSourcePublication <- function(document, PublicationParams = NULL, SourceDeliveryParams = NULL,
                                     previous = NULL, channel = NULL, evidence = NULL,
-                                    node = "node", timeout = 120) {
+                                    node = "node", timeout = 120, reviewed = NULL) {
+  if (!is.null(reviewed) && is.null(previous))
+    .de_fail("A reviewed source diagram requires a previous publication")
   settings <- SourceDeliveryParams
   if (is.null(settings)) settings <- DiagramEngine::SourceDeliveryParams()
   if (!inherits(settings, "diagramengine_source_delivery_params") ||
@@ -28,6 +30,7 @@ SelectSourcePublication <- function(document, PublicationParams = NULL, SourceDe
   on.exit(unlink(folder, recursive = TRUE), add = TRUE)
   source <- file.path(folder, "source.diagram.json")
   prior <- if (is.null(previous)) NULL else file.path(folder, "previous.diagram.json")
+  amended <- if (is.null(reviewed)) NULL else file.path(folder, "reviewed.diagram.json")
   request <- file.path(folder, "request.json")
   publication <- file.path(folder, "publication.diagram.json")
   review <- file.path(folder, "review.json")
@@ -35,8 +38,9 @@ SelectSourcePublication <- function(document, PublicationParams = NULL, SourceDe
   errors <- file.path(folder, "stderr")
   Save(document, source)
   if (!is.null(prior)) Save(previous, prior)
+  if (!is.null(amended)) Save(reviewed, amended)
   writeLines(enc2utf8(.de_json(list(frame = frame, options = unclass(settings), previous = prior,
-                                  channel = channel, evidence = evidence, node = node, timeout = timeout))),
+                                  reviewed = amended, channel = channel, evidence = evidence, node = node, timeout = timeout))),
              request, useBytes = TRUE)
   status <- system2(python, shQuote(c("-m", "diagramengine._source_delivery_bridge",
                                       source, request, publication, review)),

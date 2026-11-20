@@ -5,7 +5,7 @@ import {createHash, randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {watch} from "node:fs";
 import {readFile, writeFile, mkdir, rename, unlink} from "node:fs/promises";
-import {applyRevision, projectHistory, projectSnapshot, project, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile, reviewBuild, chooseBuildConflict} from "./project.mjs";
+import {applyRevision, projectHistory, projectSnapshot, project, fromNativeDiagram, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile, reviewBuild, chooseBuildConflict} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {readReference} from "./references.mjs";
 import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, operatorProposal, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies} from "./runner.mjs";
@@ -152,17 +152,25 @@ async function confirmLeave() {
   return answer.response === 2;
 }
 async function openPath(target) {
-  const loaded = await load(target).catch(error => {
+  const loaded = await load(target, {allowNative: true}).catch(error => {
     if (error.message !== "Invalid Studio project") throw error;
-    throw Error("This file could not be opened as a Studio project. For diagram JSON, choose File, then Import diagram as new project.");
+    throw Error("Choose a Studio project or a native DiagramEngine diagram.");
   });
   const sameFile = file && resolve(target).toLowerCase() === resolve(file).toLowerCase();
-  if (await confirmLeave()) await assign(target, sameFile ? await load(target) : loaded);
+  if (!await confirmLeave()) return false;
+  if (loaded.token === null) {
+    await assign(null, loaded, {restore: true});
+    return "diagram";
+  }
+  await assign(target, sameFile ? await load(target) : loaded);
+  return true;
 }
 async function openProject() {
-  const answer = await dialog.showOpenDialog(window, {properties: ["openFile"],
-    filters: [{name: "Studio project", extensions: ["json", "destudio"]}]});
-  if (!answer.canceled) await openPath(answer.filePaths[0]);
+  const answer = await dialog.showOpenDialog(window, {
+    title: "Open a Studio project or native diagram", properties: ["openFile"],
+    filters: [{name: "Studio project or DiagramEngine diagram", extensions: ["json", "destudio"]}],
+  });
+  return answer.canceled ? false : openPath(answer.filePaths[0]);
 }
 async function saveProject(forceDialog = false) {
   let path = file;
@@ -283,9 +291,9 @@ function publicationSection({nodes, edges}) {
 async function openNativeDiagram(raw) {
   const base = parseData(raw);
   if (base?.format === "DiagramEngineStudio") throw Error("This file is a Studio project. Choose Open project to open it.");
-  const value = replaceDiagram(project(), base);
+  const value = fromNativeDiagram(base);
   if (!await confirmLeave()) return false;
-  await assign(null, {value: {...value, title: value.base.title}, token: null}, {restore: true});
+  await assign(null, {value, token: null}, {restore: true});
   return true;
 }
 async function importDiagram() {
