@@ -1,6 +1,6 @@
 # Preview a slide layout
 
-Open **Align & layers** and select **Preview slide layout**. The preview fits the current and proposed SVGs to the same 1080 × 608 pixel frame. The label estimate comes from the smallest nonempty SVG text and the scale needed to fit the frame. It does not measure contrast, projection distance, or the accessibility of the drawing.
+Open **Align & layers** and select **Preview slide layout**. The preview fits the current and proposed SVGs to the selected viewing frame. It defaults to Landscape 16:9 at 1080 × 608. Choose Landscape 16:10 at 1440 × 900 for a taller widescreen composition. Other choices are 4:3, square and portrait. The label estimate comes from the smallest nonempty SVG text and the scale needed to fit the frame. It does not measure contrast, projection distance, or the accessibility of the drawing.
 
 Choose **Apply slide layout** to commit positions, editable connector waypoints, and any necessary caption offsets together. **Keep current layout** leaves the native document unchanged. Keyboard focus starts on **Keep current layout**. Tab moves between the actions and Escape closes the preview. Closing the preview returns focus to its toolbar button. Undo restores the original layout. Export, Save, and Open do not request a reflow. Viewport movement can finish while the preview is open. Apply remains available when only the camera changes. Editing diagram content or opening a document invalidates the preview.
 
