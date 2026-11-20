@@ -20,7 +20,7 @@ The directory must be new. The native source stays unchanged. The PNG uses the i
 
 Set `pdf=True` or add `--pdf` on the CLI to publish a single PDF page from the same SVG at the requested frame. Chromium retains vector paths and selectable text and rounds physical paper dimensions. It embeds inline photographs and can rasterize areas with filter effects such as shadows. Keep the companion native document for full editing.
 
-The receipt records observed browser text sizes, possible clipping against rectangular clip paths, and the fraction of the frame occupied by the drawing's bounding rectangle. The fitted label threshold is supplied by the caller. Findings use the original typed identity, so `1` and `"1"` remain distinct. The report bounds the finding list and includes the count omitted. Glyph boxes estimate clipping. The receipt does not measure individual visible pixels, general masks, connector crossings, or aesthetic quality.
+The receipt records observed browser text sizes, possible clipping against rectangular clip paths, and the fraction of the frame occupied by the drawing's bounding rectangle. The fitted label threshold is supplied by the caller. Findings use the original typed identity, so `1` and `"1"` remain distinct. The report bounds the finding list and includes the count omitted. Glyph boxes estimate clipping. The receipt measures stroked connector centerlines in the SVG used to produce the PNG. It reports typed crossing and shared-channel pairs, assessed paths, unsupported paths and whether searches reached their limits. Zero reported pairs only covers the assessed paths. Glyph boxes, centerlines and fill colors do not establish general mask coverage or aesthetic quality.
 
 The preview also flags `low-contrast-text` below a 4.5:1 foreground-to-backing ratio for a label or caption fully inside one opaque, solid rectangular fill. Native technical compartments qualify when other text and horizontal dividers stay clear of the glyph area. Unlabelled port markers outside that area also permit the estimate. Gradients, transparency, masks, filters, port labels, outside labels and ambiguous backings remain unassessed. The receipt distinguishes assessed from unassessed labels. This is a rendered fill-color estimate.
 
@@ -63,6 +63,18 @@ report = ComparePreviews({"Across": across, "Down": down}, "layout-review",
 The CLI accepts `compare-previews OUTPUT --candidate NAME FILE --candidate NAME FILE` inside the explicit workspace. The output directory is new. The batch bounds total native input to 32 MiB and rendered input to 12 million pixels. Each candidate includes up to 24 typed findings in the comparison receipt. The individual review file holds the full preview report. Review both the renders and fit measurements, including route coverage. `sameTopology` checks the typed node and edge identities, parent groups, endpoints and edge directions across candidates. Compare each candidate's native hash or use revision review for other changes. Adopting a candidate is a separate native save.
 
 To compare a reconstruction with its original image, pass `reference="source.png"` and one to three native candidates. Use `--reference FILE` on the CLI or a workspace-relative `reference` in MCP. The contact sheet includes the source raster and the receipt records its original SHA-256, dimensions, and candidates that carry the same reconstruction hash. The saved reference PNG uses the same white-backed raster decoding as reconstruction. The original file stays unchanged. The reference uses the optional reconstruction extra and accepts single-frame PNG, JPEG or WebP within the existing 8 MiB and 4-million-pixel bounds.
+
+## Explore layouts and keep editable candidates
+
+Use `ExploreLayouts(document, output)` in Python, `diagram_explore_layouts` in MCP, or the CLI to generate proposals, render them at the same frame, and write a native diagram with each preview. The proposal loop is headless. The current diagram always appears in the comparison. Protected layout uses the existing frame solver. Explicit `reflow=True` also tries reflow in the current and alternate reading directions. It can fall back to compound arrangement if frame reflow refuses and there are no pinned waypoints or caption offsets. Refused and identical proposals are recorded, so the current diagram may be the only rendered candidate.
+
+```powershell
+python -m diagramengine --workspace . explore-layouts architecture.diagram.json options --reflow --channel chrome
+```
+
+The receipt reports a suggestion only if one eligible alternative improves at least one checked metric without worsening any other. Comparisons check fitted size, label findings, frame occupancy, measured crossings and shared channels, and the detached native route diagnostics. Missing supported route coverage or an incomplete search withholds a suggestion. Design choices such as contrast over gradients and curved routes still require inspection. Use the saved PNG, region inspection and native file for the next refinement. Select a native candidate and its full PNG hash explicitly when publishing with `ExportReviewedDiagram`.
+
+The planner is intended for a native page with 2–75 nodes and at most 150 connections. Larger diagrams can be scoped with `DependencyView` or `ComposePublication` before reviewing their pages. R-authored native pages work through the CLI or MCP. Neither the planner nor the review modifies the input.
 
 ## Inspect a candidate at full resolution
 
