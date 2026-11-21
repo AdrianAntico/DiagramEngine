@@ -162,3 +162,7 @@ def test_cli_outputs_compact_exact_native_handoff(tmp_path):
     assert Open(tmp_path / "jobs.diagram.json") == expected
     book = ComposePublication(expected)
     assert Open(book)["pages"][-1] == expected
+    before = path.read_bytes()
+    collision = subprocess.run([*cmd[:-3], path.name, "--job", "publish"], capture_output=True, text=True, timeout=30)
+    assert collision.returncode and "separate from the workflow input" in collision.stderr
+    assert path.read_bytes() == before

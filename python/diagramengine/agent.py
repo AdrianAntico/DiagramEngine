@@ -14,6 +14,7 @@ from .r_package_source import RDependencyField
 from .python_project_source import PythonProjectView
 from .source_hierarchy import _write_receipt
 from .source_workflow import SourceKind
+from .github_actions_source import _save_workflow_import
 from ._source_delivery_bridge import _delivery_paths, _delivery_response, _save_selected_publication
 
 
@@ -669,9 +670,15 @@ def server(workspace):
 
     @m.tool(structured_output=True)
     def diagram_import_github_workflow(path: str, jobs: Annotated[list[StrictStr],Field(min_length=1,max_length=256)]|None=None,
-                                      id: str|StrictInt|None=None, title: str|None=None)->dict[str,Any]:
-        """Read a local Actions workflow. A job selection includes its declared prerequisites."""
-        return native_call(de.ImportGitHubWorkflow,native_call(workspace_path,root,path),jobs,id=id,title=title)
+                                      id: str|StrictInt|None=None, title: str|None=None,
+                                      output: str|None=None)->dict[str,Any]:
+        """Read a local Actions workflow with its prerequisites. Set output for a compact native handoff."""
+        source = native_call(workspace_path, root, path)
+        document = native_call(de.ImportGitHubWorkflow, source, jobs, id=id, title=title)
+        if output is None:
+            return document
+        target = native_call(workspace_path, root, output)
+        return native_call(_save_workflow_import, document, source, target, output)
 
     @m.tool(structured_output=True)
     def diagram_import_npm_lock(path: str, package_paths: Annotated[list[StrictStr],Field(min_length=1,max_length=256)]|None=None,

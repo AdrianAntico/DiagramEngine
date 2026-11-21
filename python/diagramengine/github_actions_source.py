@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import stat
 
-from . import Diagram, Edge, Node, _fail
+from . import Diagram, Edge, Node, Save, _fail
 from .compose_source import _Input, _pointer
 from .params import EdgeParams, EdgeStyleParams, LayoutParams, NodeParams, NodeStyleParams
 
@@ -182,6 +182,17 @@ def _require_compatible_actions(prior, incoming):
         return {node["id"] for node in doc["nodes"] if node["metadata"].get("kind") == "github-actions-job"}
     if not jobs(prior) & jobs(incoming):
         _fail("No shared GitHub Actions job identifies a compatible workflow refresh")
+
+
+def _save_workflow_import(document, source, path, output):
+    if source == path or (path.exists() and source.samefile(path)):
+        _fail("Choose a diagram output separate from the workflow input")
+    Save(document, path)
+    metadata = document["metadata"]["source"]
+    return {"imported": True, "output": output,
+            "source": {key: metadata[key] for key in ("format", "file", "sha256")},
+            "jobs": sum(node["metadata"]["kind"] == "github-actions-job" for node in document["nodes"]),
+            "connections": len(document["edges"])}
 
 
 def ImportGitHubWorkflow(path: str | Path, jobs: list[str] | tuple[str, ...] | None = None, *,

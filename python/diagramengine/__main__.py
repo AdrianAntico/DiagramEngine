@@ -14,7 +14,7 @@ from .r_package_source import RDependencyField
 from .python_project_source import PythonProjectView
 from .source_hierarchy import SourceStrategy, _write_receipt
 from .source_workflow import SourceKind
-from .github_actions_source import ImportGitHubWorkflow
+from .github_actions_source import ImportGitHubWorkflow, _save_workflow_import
 from ._source_delivery_bridge import _delivery_paths, _delivery_response, _save_selected_publication
 
 
@@ -285,12 +285,7 @@ def main():
             result={'imported':True,'output':args.output,'source':value['metadata']['npm_lock_source']}
         elif args.command=='import-github-workflow':
             value=ImportGitHubWorkflow(source,args.jobs,id=args.id,title=args.title)
-            Export(value,workspace_path(args.workspace,args.output),'json')
-            metadata=value['metadata']['source']
-            result={'imported':True,'output':args.output,
-                    'source':{key:metadata[key] for key in ('format','file','sha256')},
-                    'jobs':sum(node['metadata']['kind']=='github-actions-job' for node in value['nodes']),
-                    'connections':len(value['edges'])}
+            result=_save_workflow_import(value,source,workspace_path(args.workspace,args.output),args.output)
         elif args.command=='import-go-module':
             value=ImportGoModule(source,members=args.members,include_indirect=not args.exclude_indirect,
                                  id=args.id,title=args.title)
