@@ -223,5 +223,12 @@ def refine_record_labels(image, boxes, rules, nodes, words, np):
         if not any("selected" in row for row in rows):
             continue
         node["label"] = merge_record_lines(rows, page_by_box[box])[:500]
+        lines = node["label"].split("\n")
+        # Faithful keeps the measured frame dimensions. Reserve the native
+        # label box's 12 px inset on each side and its ordinary line spacing.
+        font = min(node.get("font_size", 14),
+                   (node["width"] - 24) / (.68 * max(1, max(map(len, lines)))),
+                   (node["height"] - 24) / (1.4 * len(lines)))
+        node["font_size"] = max(6, round(font, 1))
         node["uncertainty"] = "Review the text read from local OCR, including measured record rows."
     return records

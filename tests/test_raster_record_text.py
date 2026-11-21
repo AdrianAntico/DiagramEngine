@@ -35,6 +35,7 @@ class RasterRecordText(unittest.TestCase):
             observations, draft = observe_image(stream.getvalue())
             record = observations["regions"][0]["record_text"]
             self.assertEqual(draft["nodes"][0]["label"], "I/O\nread rate\nRead")
+            self.assertGreaterEqual(draft["nodes"][0]["font_size"], 6)
             self.assertEqual(record["bands"][0]["text"], "l0")
             self.assertEqual(record["bands"][0]["draft_text"], "I/O")
             self.assertEqual(record["crop_rows"][0]["bounds"], [37, 29, 29, 9])
