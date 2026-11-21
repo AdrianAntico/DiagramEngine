@@ -63,6 +63,8 @@ The Commands palette now includes project actions from the closed File menu and 
 
 The uncertainty review now offers **Correct label** for a shape label or connection caption. The label and its matching note change in one undoable edit. Keyboard focus advances to the next note. In the hidden Electron witness, the earlier route took two draft history entries and returned focus to the review heading. The correction retained the draft engine and its typed IDs, then applied a separate caption repair in the adopted project with Undo/Redo and exact fresh-process reopening. Use `studio/verify-reconstruction-correction.cjs` with the prepared artifact-release proposal. The change covers human review of supplied uncertainty records.
 
+**Reattach connection** opens the native attachment editor for a recorded structural uncertainty. Applying new attachments resolves the note in the same undoable edit. The test cancels once, then changes the native destination, preserves the connection identity and authored waypoints, exercises Undo/Redo, and checks save/reopen in a fresh hidden Electron process. Set `DIAGRAMENGINE_RECONSTRUCTION_REATTACH=1` when replaying the same driver.
+
 ## Adaptive editing
 
 The packaged Studio uses one preview to stage native exact requests, route explicitly configured local interpretation, or ask which selected record is intended. The matched installed Chrome comparison measured two exact edits and one correct clarification with zero model calls. Fixed Mistral produced one exact edit and made five calls. The current editor records actual observed checks and uses one selected provider. Measured multi-provider adaptation outside controlled batch evidence remains open. [Adaptive qualification](../docs/qualification/ADAPTIVE-STUDIO.md)

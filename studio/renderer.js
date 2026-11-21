@@ -1402,6 +1402,22 @@ function openReconstructionCorrection(entry, button) {
   } catch (error) { diagnostic(error); }
 }
 
+function openReconstructionReattachment(entry, button) {
+  try {
+    const {api} = inspectReconstructionNote(entry);
+    api._reviewReattachment(entry.id,entry.diagramId,entry.note,saved => {
+      if ((entry.preview ? previewDiagram : mount).diagramEngine !== api) return;
+      if (!entry.preview) document.querySelector('button[data-mode="reference"]').click();
+      if (!saved && button.isConnected) button.focus();
+      else {
+        refreshReconstructionNotes();
+        focusReconstructionNote("reattach", entry.index);
+      }
+    });
+    if (!entry.preview) showDiagram();
+  } catch (error) { diagnostic(error); }
+}
+
 function saveReconstructionCorrection() {
   const pending = pendingLabelCorrection;
   if (!pending) return;
@@ -1495,7 +1511,17 @@ function showReconstructionNotes(diagram, preview = null) {
           focusReconstructionNote("resolve", index);
         } catch (error) { diagnostic(error); }
       };
-      actions.append(correct, resolve);
+      actions.append(correct);
+      if (kind === "edges" && object.metadata.reconstructionReviewScope !== "caption") {
+        const reattach = document.createElement("button");
+        reattach.type = "button";
+        reattach.textContent = "Reattach connection";
+        reattach.dataset.reconstructionAction = "reattach";
+        reattach.setAttribute("aria-label", "Reattach connection for " + label);
+        reattach.onclick = () => openReconstructionReattachment(entry, reattach);
+        actions.append(reattach);
+      }
+      actions.append(resolve);
       item.append(actions);
     }
     list.append(item);

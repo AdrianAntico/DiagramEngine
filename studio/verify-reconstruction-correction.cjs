@@ -5,6 +5,7 @@ const {_electron} = require(process.env.DIAGRAMENGINE_PLAYWRIGHT || "playwright"
 
 const [studio, evidence, reference, original, mode = "candidate"] = process.argv.slice(2);
 const executable = process.env.DIAGRAMENGINE_STUDIO_ELECTRON;
+const reattachment = process.env.DIAGRAMENGINE_RECONSTRUCTION_REATTACH === "1";
 if (!studio || !evidence || !reference || !original || !executable || !["baseline","candidate"].includes(mode))
   throw Error("Use STUDIO EVIDENCE REFERENCE ARTIFACT_RELEASE_PROPOSAL baseline|candidate with DIAGRAMENGINE_STUDIO_ELECTRON");
 
@@ -91,6 +92,7 @@ async function enterReview(page, button) {
   const proposal = join(folder,"review-proposal.json");
   const source = JSON.parse(await readFile(original,"utf8"));
   source.connections.find(edge => edge.id === "manifest").caption_uncertainty = "Review the exact wording of the manifest link.";
+  if (reattachment) source.connections.find(edge => edge.id === "accepted").uncertainty = "Confirm the destination against the reference.";
   await writeFile(proposal,JSON.stringify(source,null,2));
   const paths = {reference:resolve(reference), proposal, saved};
   const result = {mode};
@@ -175,6 +177,36 @@ async function enterReview(page, button) {
     await button("Redo project edit").click();
     await page.waitForFunction(() => document.querySelector("#status").textContent === "Project edit redone.");
     assert.deepEqual((await snapshot(active)).document,persisted);
+    if (reattachment) {
+      const open = page.getByRole("button", {name:"Reattach connection for Accept",exact:true});
+      const dialog = page.getByRole("dialog",{name:"Reattach connection"});
+      await open.press("Enter");
+      await dialog.getByRole("button",{name:"Cancel reattachment"}).press("Enter");
+      await dialog.waitFor({state:"hidden"});
+      await page.waitForFunction(() => document.activeElement.getAttribute("aria-label") === "Reattach connection for Accept");
+      assert.deepEqual((await snapshot(active)).document,persisted);
+      await open.press("Enter");
+      await dialog.getByRole("combobox",{name:"Connection target",exact:true}).selectOption({label:"Quarantine release / string hold"});
+      await dialog.getByRole("combobox",{name:"Connection target port",exact:true}).selectOption("");
+      await capture("reattach-uncertain-connection");
+      await dialog.getByRole("button",{name:"Apply attachments and resolve note",exact:true}).press("Enter");
+      await dialog.waitFor({state:"hidden"});
+      await page.getByText("No uncertainty notes in the current diagram.",{exact:true}).waitFor();
+      const expected = structuredClone(persisted);
+      const edge = expected.edges.find(item => item.id === "accepted");
+      edge.target = "hold";
+      edge.EdgeParams.target_port = null;
+      delete edge.metadata.reconstructionUncertainty;
+      assert.deepEqual((await snapshot(active)).document,expected);
+      await button("Undo project edit").click();
+      await page.waitForFunction(() => document.querySelector("#status").textContent === "Project edit undone.");
+      assert.deepEqual((await snapshot(active)).document,persisted);
+      await button("Redo project edit").click();
+      await page.waitForFunction(() => document.querySelector("#status").textContent === "Project edit redone.");
+      assert.deepEqual((await snapshot(active)).document,expected);
+      persisted = expected;
+      result.nativeReattachment = true;
+    }
     await button("Save project").click();
     await page.waitForFunction(() => document.querySelector("#project-save-state").textContent === "Saved");
     result.draftUndoEntries = 1;

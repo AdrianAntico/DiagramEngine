@@ -1872,7 +1872,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   source_port:portName(value.sourceHandle,'source'),target_port:portName(value.targetHandle,'target')
  });
  const connectionError=(value,ignoreEdge=null,planned=null)=>endpointError(nativeEndpoints(value),ignoreEdge,planned);
- const reattachConnection=(id,endpoints)=>{
+ const reattachConnection=(id,endpoints,reviewNote=null)=>{
   const error=endpointError(endpoints,id);
   if(error)fail(error);
   const current=store.get(),edge=current.edges.find(e=>e.id===id);
@@ -1880,8 +1880,10 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   if(!edge||!from||!to)fail('Connection changed during editing; select current endpoints');
   const {source_port,target_port}=endpoints;
   if(edge.source===from.id&&edge.target===to.id&&edge.EdgeParams.source_port===source_port&&edge.EdgeParams.target_port===target_port)return;
-  store.commit(update(current,{target:id,kind:'edge',source_id:from.id,target_id:to.id,
-   EdgeParams:{...edge.EdgeParams,source_port,target_port}}),'reconnect');
+  const patch={target:id,kind:'edge',source_id:from.id,target_id:to.id,
+   EdgeParams:{...edge.EdgeParams,source_port,target_port}};
+  if(reviewNote!==null)patch.metadata=resolvedReconstructionMetadata(edge,reviewNote);
+  store.commit(update(current,patch),reviewNote===null?'reconnect':'reattach reconstructed connection');
  };
 
 
@@ -2178,19 +2180,31 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  const connectionNodes=canvasLayers?d.nodes.filter(n=>canvasLayers.nodes.get(key(n.id))?.editable):d.nodes;
  const canReattach=id=>editable&&d.InteractionParams.connectable&&state.layers?.edges.get(key(id))?.editable!==false;
  const selectedConnection=selectedNodes.length===0&&selectedEdges.length===1?selectedEdges[0]:null;
- const beginReattachment=(id,invoker)=>{
+ const beginReattachment=(id,invoker,review=null)=>{
   const {doc,openVersion}=store.snapshot(),edge=doc.edges.find(item=>item.id===id);
-  if(!edge||!canReattach(id))return;
+  if(!edge||!canReattach(id))return false;
   const {source_port,target_port}=edge.EdgeParams;
   const original={source:key(edge.source),target:key(edge.target),source_port,target_port};
   reattachmentFocus.current=invoker;
-  setReattachment({edge,source:doc,openVersion,original,draft:original,error:null});
+  setReattachment({edge,source:doc,openVersion,original,draft:original,error:null,review});
+  return true;
  };
- const closeReattachment=()=>{
+ api._reviewReattachment=(id,diagramId,note,onClose)=>{
+  const doc=store.get(),edge=doc.edges.find(item=>item.id===id);
+  if(doc.id!==diagramId)fail('Open the current reconstruction review again.');
+  resolvedReconstructionMetadata(edge,note);
+  flushSync(()=>{
+   if(!beginReattachment(id,null,{note,onClose}))
+    fail('The connection cannot be edited. Show and unlock its layer and enable connection editing.');
+  });
+ };
+ const closeReattachment=(saved=false)=>{
   const invoker=reattachmentFocus.current;
+  const review=reattachment?.review;
   reattachmentFocus.current=null;
   setReattachment(null);
   requestAnimationFrame(()=>{
+   if(review){review.onClose(saved===true);return;}
    const target=invoker?.isConnected&&!invoker.disabled?invoker:api._canvas;
    target?.focus({preventScroll:true});
   });
@@ -2203,10 +2217,10 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   try{
    if(!matchesEditSource(reattachment,store.snapshot()))fail('Diagram changed; reopen Reattach connection.');
    if(reattachmentPending)fail('Choose an attachment for each changed endpoint.');
-   reattachConnection(reattachment.edge.id,reattachment.draft);
+   reattachConnection(reattachment.edge.id,reattachment.draft,reattachment.review?.note??null);
    store.select([],[reattachment.edge.id]);
    setActive({kind:'edge',key:key(reattachment.edge.id)});
-   closeReattachment();
+   closeReattachment(true);
   }catch(error){setReattachment(current=>current?{...current,error:error.message}:current);}
  };
  const reportConnectionEnd=(final,edgeId=null)=>{
@@ -2834,6 +2848,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   <div className="de-authoring-fields">
    <p><strong>{reattachment.edge.label||'Unlabeled connection'}</strong>{' / '}
     {typeof reattachment.edge.id} {String(reattachment.edge.id)}</p>
+   {reattachment.review&&<p>{reattachment.review.note}</p>}
    <ConnectionEndpoints nodes={connectionNodes} draft={reattachment.draft} requireAttachment
     onChange={values=>setReattachment({...reattachment,draft:{...reattachment.draft,...values},error:null})}/>
    <p>The connection keeps its label, appearance and waypoints.</p>
@@ -2842,7 +2857,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   <footer>
    <button onClick={closeReattachment}>Cancel reattachment</button>
    <button className="de-primary" disabled={!!reattachmentProblem||equalNative(reattachment.original,reattachment.draft)}
-    onClick={finishReattachment}>Apply attachments</button>
+    onClick={finishReattachment}>{reattachment.review?'Apply attachments and resolve note':'Apply attachments'}</button>
   </footer>
  </AuthoringDialog>}
 
@@ -2931,6 +2946,13 @@ export async function mountPacked(root,payload,options){
 
 const destroyedOperation=()=>fail('Component was destroyed');
 const destroyedNoop=()=>{};
+function resolvedReconstructionMetadata(object,note){
+ if(typeof note!=='string'||!note.trim()||object?.metadata.reconstructionUncertainty!==note)
+  fail('This reconstruction note changed. Reopen the review and try again.');
+ const {reconstructionUncertainty,...metadata}=object.metadata;
+ return metadata;
+}
+
 function retireHandle(api){
  // Hosts can retain a handle after teardown. Drop every callback and object
  // that could otherwise retain the unmounted React tree or native graph.
@@ -3036,10 +3058,9 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
   const doc=store.get();
   const collection=kind==='node'?doc.nodes:kind==='edge'?doc.edges:[];
   const object=collection.find(item=>item.id===id);
-  if(doc.id!==documentId||typeof note!=='string'||!note.trim()||object?.metadata.reconstructionUncertainty!==note)
+  if(doc.id!==documentId)
    fail('This reconstruction note changed. Reopen the review and try again.');
-  const metadata={...object.metadata};
-  delete metadata.reconstructionUncertainty;
+  const metadata=resolvedReconstructionMetadata(object,note);
   const patch={target:id,kind,metadata,...(label===undefined?{}:{label})};
   flushSync(()=>store.commit(update(doc,patch),label===undefined?'resolve reconstruction note':'correct reconstruction label'));
  };
