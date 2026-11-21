@@ -96,6 +96,11 @@ For an unrectified offline preview, open **Confirm a connection on the reference
 
 `ReconstructRaster` includes `record_text.bands` on regions with measured separator rules. Each band gives its interior `bounds`, reading-order `text`, and zero-based `word_indices` into `observations.text`. Only complete word rectangles entirely inside a band contribute to its text. Words overlapping a rule or extending beyond the frame stay in `record_text.unresolved_word_indices`. Empty text means the band received no eligible OCR text.
 
+The reader also prepares individual rows inside measured compartments. Source-pixel crop bounds, alternative readings, and the selected draft reading appear in `record_text.crop_rows`. A regional `draft_text` entry combines selected crops and remaining eligible page readings in source order. The original page text and word indices stay in the receipt. Tiny marks, conflicting local readings, and isolated colored header symbols remain reviewable evidence. Detected symbols are not decoded as text. A faint frame can qualify when its independent side rails and horizontal rules close within the measured corner pixels.
+
+Windows uses the installed OCR languages and tests two grayscale crop sizes. For an additional offline reading, install `diagramengine[reconstruction-ocr]` where a Tesseract binding is available, provide the language data locally, and set `DIAGRAMENGINE_TESSDATA` to its absolute directory. `DIAGRAMENGINE_TESSLANG` defaults to `eng`. The reader does not download OCR data. High-scoring Tesseract rows and lower-scoring rows with a corroborating Windows reading can enter the editable draft. All rows require review for spelling and exact punctuation. Crop recovery works only within detected record frames and does not assign semantics or automatically create native technical cards.
+
+
 The initial reconstruction keeps the outer geometry with an editable plain label. When you confirm which native kind and literal text the reference depicts, change that node with the existing typed content controls. This example reads the public [Graphviz UML Class diagram demo by Costa Shulyupin](https://graphviz.org/Gallery/directed/UML_Class_diagram.html). Save its original PNG as `UML_Class_diagram.png`.
 
 ```python

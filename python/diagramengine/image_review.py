@@ -58,10 +58,13 @@ def _compare_record_text(candidate, region, path, finding):
     fields = [("label", candidate.get("label", "")),
               ("content/details", content.get("details", "")),
               ("content/footer", content.get("footer", ""))]
+    if any(row.get("status") == "unresolved" for row in record.get("crop_rows", ())):
+        finding(path + "/content", "record_has_unresolved_crop_rows", evidence)
     for (field, value), band in zip(fields, bands):
-        if band["text"] and band["text"] != value:
+        observed = band.get("draft_text", band["text"])
+        if observed and observed != value:
             finding(path + "/" + field, "compartment_text_differs_from_local_ocr", evidence)
-        elif not band["text"] and value:
+        elif not observed and value:
             finding(path + "/" + field, "compartment_text_not_verified_by_local_ocr", evidence)
     if content.get("stereotype"):
         finding(path + "/content/stereotype", "compartment_text_not_verified_by_local_ocr", evidence)

@@ -1,24 +1,22 @@
 """Optional local interpreter for flowcharts with closed basic outlines."""
 
-import base64
-import json
 import math
 import os
-import subprocess
 from itertools import combinations
 from io import BytesIO
 from hashlib import sha256
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import NamedTuple
 
 from .raster_block_arrows import block_arrow_routes, chromatic_backdrop
 from .raster_diagonals import curved_oval_routes, diagonal_oval_routes
 from .raster_hollow_dashes import hollow_dashed_routes
 from .raster_neutral_frames import _Frame, neutral_frames
+from .raster_ocr import read_windows_words as _read_words
 from .raster_open_routes import open_head_routes, same_stroke
 from .raster_dash_paths import dashed_path_routes
 from .raster_polygon_routes import polygon_arrow_routes
+from .raster_record_text import faint_record_frames, merge_record_lines, refine_record_labels
 from .raster_routes import _components, caption_routes, outline_distances, orthogonal_routes, outside_shapes
 
 
@@ -54,69 +52,6 @@ class _Contour(NamedTuple):
 
 
 _RECTANGLE = _Contour("rectangle")
-
-
-# Windows OCR returns words with pixel bounds. Use the installed profile's OCR
-# languages and never send an image to a remote service.
-_WINDOWS_OCR = r"""
-$ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-Add-Type -AssemblyName System.Runtime.WindowsRuntime
-$null = [Windows.Storage.StorageFile, Windows.Storage, ContentType=WindowsRuntime]
-$null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics.Imaging, ContentType=WindowsRuntime]
-$null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType=WindowsRuntime]
-$null = [Windows.Media.Ocr.OcrResult, Windows.Foundation, ContentType=WindowsRuntime]
-$asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
-  $_.Name -eq 'AsTask' -and $_.IsGenericMethodDefinition -and
-  $_.GetGenericArguments().Count -eq 1 -and $_.GetParameters().Count -eq 1
-} | Select-Object -First 1
-function Wait-WinRt($op, $type) {
-  $task = $asTask.MakeGenericMethod($type).Invoke($null, @($op))
-  $task.GetAwaiter().GetResult()
-}
-$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
-if ($null -eq $engine) { throw 'No Windows OCR language is installed' }
-$file = Wait-WinRt ([Windows.Storage.StorageFile]::GetFileFromPathAsync($env:DIAGRAMENGINE_OCR_IMAGE)) ([Windows.Storage.StorageFile])
-$stream = Wait-WinRt ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
-try {
-  $decoder = Wait-WinRt ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
-  $bitmap = Wait-WinRt ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
-  try {
-    $result = Wait-WinRt ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
-    $i = 0
-    $words = foreach ($line in $result.Lines) {
-      foreach ($word in $line.Words) {
-        $b = $word.BoundingRect
-        @{text=$word.Text; x=$b.X; y=$b.Y; w=$b.Width; h=$b.Height; line=$i}
-      }
-      $i++
-    }
-    ConvertTo-Json -InputObject @($words) -Compress
-  } finally { $bitmap.Dispose() }
-} finally { $stream.Dispose() }
-"""
-
-
-def _read_words(image):
-    if os.name != "nt":
-        return []
-    powershell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / (
-        "System32/WindowsPowerShell/v1.0/powershell.exe"
-    )
-    script = base64.b64encode(_WINDOWS_OCR.encode("utf-16-le")).decode("ascii")
-    try:
-        with TemporaryDirectory(prefix="diagramengine-ocr-") as folder:
-            image_path = Path(folder) / "reference.png"
-            image.save(image_path)
-            result = subprocess.run(
-                [str(powershell), "-NoProfile", "-NonInteractive", "-EncodedCommand", script],
-                env={**os.environ, "DIAGRAMENGINE_OCR_IMAGE": str(image_path)},
-                timeout=15, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                check=True, creationflags=subprocess.CREATE_NO_WINDOW,
-            )
-            return json.loads(result.stdout.decode("utf-8"))
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return []
 
 
 def _runs(row, np):
@@ -2019,6 +1954,12 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
                                         "backdrop_color": _hex(backdrop[0].reshape(1, 3), np)}
     record_rules = {}
     boxes = _rectangles(ink, np, record_rules)
+    faint_records = {}
+    if not record_rules and contrast is None and backdrop is None and not inverted and luminance.size <= 4_000_000:
+        faint_records = {box: rules for box, rules in faint_record_frames(luminance, _runs, np).items()
+                         if not any(_overlap(box, other) for other in boxes)}
+        record_rules.update(faint_records)
+        boxes.extend(faint_records)
     repaired, local, polygons = {}, {}, {}
     native_scale = 1
     if backdrop is not None:
@@ -2076,6 +2017,7 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
                                                    outlines=outlines, solid={i for i, box in enumerate(boxes) if box in solid},
                                                    inverted=inverted, image=flattened if contrast is None else None,
                                                    native_scale=native_scale)
+    record_text = refine_record_labels(flattened, boxes, record_rules, nodes, words, np)
     for node, box in zip(nodes, boxes):
         if box in repaired:
             node["uncertainty"] += " Small gaps in the photographed outline required reviewable closure."
@@ -2095,10 +2037,12 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
             **({"shape": node["shape"]} if node["shape"] in ("ellipse", "diamond", "roundrect", "polygon") else {}),
             **({"vertices": node["vertices"]} if "vertices" in node else {}),
             **({"outline_preparation": "bounded_gap_closure"} if boxes[i] in repaired else {}),
+            **({"outline_preparation": "faint_record_rails"} if boxes[i] in faint_records else {}),
             **({"outline_preparation": "local_inward_notch"}
                if i in outlines and outlines[i].local_notch and boxes[i] not in repaired else {}),
             **({"outline_preparation": "local_flat_backing"} if boxes[i] in local else {}),
             **({"horizontal_rules": [list(rule) for rule in record_rules[boxes[i]]]} if boxes[i] in record_rules else {}),
+            **({"record_crop_rows": record_text[node["id"]]} if node["id"] in record_text else {}),
             **({"outline_fit": _polygon_fit(polygons[boxes[i]].polygon)} if boxes[i] in polygons else {}),
             **({"outline_fit": {"method": "closed-quadrilateral",
                                 "envelope_overlap": [round(value, 4) for value in outlines[i].sketch.overlap]}}
@@ -2155,16 +2099,25 @@ def _observe_record_text(regions, text):
                     break
             else:
                 unresolved.append(index)
-        for band in bands:
+        crops = region.pop("record_crop_rows", [])
+        for band_index, band in enumerate(bands):
             lines = {}
             for index in band["word_indices"]:
                 lines.setdefault(text[index]["line"], []).append(index)
             ordered_lines = sorted(lines.values(), key=lambda line: min(text[index]["bounds"][1] for index in line))
-            band["text"] = "\n".join(
-                " ".join(text[index]["text"] for index in sorted(line, key=lambda index: text[index]["bounds"][0]))
+            page_lines = [
+                (min(text[i]["bounds"][1] for i in line),
+                 max(text[i]["bounds"][1] + text[i]["bounds"][3] for i in line),
+                 " ".join(text[i]["text"] for i in sorted(line, key=lambda i: text[i]["bounds"][0])))
                 for line in ordered_lines
-            )
+            ]
+            band["text"] = "\n".join(value for _, _, value in page_lines)
+            band_crops = [row for row in crops if row["band"] == band_index]
+            if any("selected" in row for row in band_crops):
+                band["draft_text"] = merge_record_lines(band_crops, page_lines)
         region["record_text"] = {"bands": bands, "unresolved_word_indices": unresolved}
+        if crops:
+            region["record_text"]["crop_rows"] = crops
 
 
 def observe_image(image_bytes, *, rectification=None, normalize_lighting=False):
