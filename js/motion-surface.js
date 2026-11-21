@@ -1,0 +1,238 @@
+import {edgePath, edgePorts, key, positions, stencilPaths, svg, theme} from './model';
+
+const identity=[1,0,0,1,0,0];
+const ns='http://www.w3.org/2000/svg';
+const moving=new Set(['x','y','width','height','rotation','scale','vertices','visible','opacity']);
+
+function multiply([a,b,c,d,x,y],[e,f,g,h,u,v]) {
+ return [a*e+c*f,b*e+d*f,a*g+c*h,b*g+d*h,a*u+c*v+x,b*u+d*v+y];
+}
+
+function localTransform(node,coords) {
+ const {x,y,width,height}=node.NodeParams;
+ const w=coords.width??width,h=coords.height??height;
+ const radians=((coords.rotation??0)%360)*Math.PI/180;
+ const scale=coords.scale??1,c=Math.cos(radians)*scale,s=Math.sin(radians)*scale;
+ return {rigid:[c,s,-s,c,(coords.x??x)+w/2-c*w/2+s*h/2,(coords.y??y)+h/2-s*w/2-c*h/2],
+  ratio:[w/width,0,0,h/height,0,0]};
+}
+
+function endpoint(value,shape) {
+ const [a,b,c,d,x,y]=shape.matrix;
+ const vector=value.position==='left'?[-1,0]:value.position==='right'?[1,0]:value.position==='top'?[0,-1]:[0,1];
+ const u=a*vector[0]+c*vector[1],v=b*vector[0]+d*vector[1];
+ return {x:x+a*value.x+c*value.y,y:y+b*value.x+d*value.y,
+  position:Math.abs(u)>Math.abs(v)?u<0?'left':'right':v<0?'top':'bottom'};
+}
+
+function centered(shape,node) {
+ const {width,height}=node.NodeParams;
+ return endpoint({x:width/2,y:height/2,position:'right'},shape);
+}
+
+function ellipsePort(shape,node,worldVector) {
+ const [a,b,c,d]=shape.matrix,{width,height}=node.NodeParams;
+ const determinant=a*d-b*c;
+ const dx=(d*worldVector.x-c*worldVector.y)/determinant;
+ const dy=(a*worldVector.y-b*worldVector.x)/determinant;
+ const distance=Math.hypot(dx/(width/2),dy/(height/2));
+ if(!distance)return null;
+ return endpoint({x:width/2+dx/distance,y:height/2+dy/distance,
+  position:Math.abs(dx)>Math.abs(dy)?dx<0?'left':'right':dy<0?'top':'bottom'},shape);
+}
+
+function visibility(element,shown,alpha) {
+ element.toggleAttribute('data-motion-hidden',!shown);
+ if(shown)element.removeAttribute('display');
+ else element.setAttribute('display','none');
+ element.setAttribute('opacity',alpha);
+}
+
+function edgeCaption(root,path,record,design) {
+ let caption=root.get('data-edge-label-id').get(key(record.id));
+ if(!caption){
+  caption=document.createElementNS(ns,'g');
+  caption.setAttribute('data-edge-label-id',JSON.stringify(record.id));
+  const plate=document.createElementNS(ns,'rect'),label=document.createElementNS(ns,'text');
+  plate.setAttribute('rx',5);
+  plate.setAttribute('fill',design.node);
+  plate.setAttribute('stroke',design.grid);
+  label.setAttribute('text-anchor','middle');
+  label.setAttribute('font-size',record.EdgeStyleParams.font_size);
+  label.setAttribute('font-family',record.EdgeStyleParams.font_family||design.font);
+  label.setAttribute('fill',record.EdgeStyleParams.label_color||record.EdgeStyleParams.color||design.accent);
+  caption.append(plate,label);
+  path.after(caption);
+ }
+ const plate=caption.querySelector('rect'),label=caption.querySelector('text');
+ const rect={x:Number(plate.getAttribute('x')),y:Number(plate.getAttribute('y')),
+  width:Number(plate.getAttribute('width')),height:Number(plate.getAttribute('height'))};
+ return {caption,plate,label,rect};
+}
+
+function setLabel(label,contents,x,y) {
+ if(label.textContent===contents&&label.children.length===0)return;
+ label.textContent=contents;
+ label.setAttribute('x',x);
+ label.setAttribute('y',y);
+}
+
+function changeRecords(receipt) {
+ const changes={node:new Map(),edge:new Map()};
+ for(const {kind,target,property,value,label} of receipt.changes){
+  const group=changes[kind],id=key(target);
+  if(!group.has(id))group.set(id,{});
+  group.get(id)[property==='value'?'label':property]=property==='value'?label:value;
+ }
+ return changes;
+}
+
+export function prepareMotionSurface(container,source,plan) {
+ const template=document.createElement('template');
+ template.innerHTML=svg(source,false);
+ const picture=template.content.firstElementChild;
+ container.replaceChildren(picture);
+ picture.removeAttribute('width');
+ picture.removeAttribute('height');
+ const staticViewBox=picture.getAttribute('viewBox');
+ const elements=new Map(['data-node-id','data-edge-id','data-edge-label-id'].map(attribute=>[
+  attribute,new Map([...picture.querySelectorAll('['+attribute+']')].map(element=>[
+   key(JSON.parse(element.getAttribute(attribute))),element]))]));
+ const nodes=new Map(source.nodes.map(record=>[key(record.id),record])),world=positions(source);
+ const children=new Map();
+ for(const record of nodes.values()){
+  if(record.NodeParams.parent===null)continue;
+  const parent=key(record.NodeParams.parent);
+  if(!children.has(parent))children.set(parent,[]);
+  children.get(parent).push(key(record.id));
+ }
+ const changed=new Set(plan.tracks.filter(track=>track.kind==='node').map(track=>key(track.target)));
+ const spatial=new Set(plan.tracks.filter(track=>track.kind==='node'&&moving.has(track.property)).map(track=>key(track.target)));
+ for(const id of spatial)for(const child of children.get(id)??[])spatial.add(child);
+ const nodeEdits=new Map([...new Set([...changed,...spatial])].map(id=>{
+  const element=elements.get('data-node-id').get(id),record=nodes.get(id);
+  return [id,{element,record,
+   shape:element.querySelector('path[fill],rect[fill],ellipse[fill],polygon[fill]'),
+   label:element.querySelector(':scope > text')}];
+ }));
+ const edgeTracks=new Set(plan.tracks.filter(track=>track.kind==='edge').map(track=>key(track.target)));
+ const design=theme(source);
+ const edgeEdits=source.edges.filter(edge=>spatial.has(key(edge.source))||spatial.has(key(edge.target))||
+  edgeTracks.has(key(edge.id))).map(record=>{
+  const id=key(record.id),path=elements.get('data-edge-id').get(id);
+  const markerId=(path.getAttribute('marker-end')??'').slice(5,-1);
+  const marker=markerId?picture.querySelector('#'+markerId)?.firstElementChild:null;
+  const wantsLabel=record.label||plan.tracks.some(track=>track.kind==='edge'&&key(track.target)===id&&
+   (track.property==='label'||track.property==='value'));
+  return {id,record,path,marker,caption:wantsLabel?edgeCaption(elements,path,record,design):null};
+ });
+ const render=receipt=>{
+  const changes=changeRecords(receipt),geometry=new Map();
+  function pose(id){
+   if(geometry.has(id))return geometry.get(id);
+   const record=nodes.get(id),props=changes.node.get(id)??{};
+   let result;
+   if(spatial.has(id)){
+    const parent=record.NodeParams.parent;
+    const above=parent===null?{rigid:identity,visible:true,opacity:1}:pose(key(parent));
+    const local=localTransform(record,props),rigid=multiply(above.rigid,local.rigid);
+    result={rigid,matrix:multiply(rigid,local.ratio),visible:above.visible&&(props.visible??true),
+     opacity:above.opacity*(props.opacity??record.NodeStyleParams.opacity)};
+   }else{
+    const {x,y}=world.get(id);
+    const rigid=[1,0,0,1,x,y];
+    result={rigid,matrix:rigid,visible:true,opacity:record.NodeStyleParams.opacity};
+   }
+   geometry.set(id,result);
+   return result;
+  }
+  for(const [id,{element,record,shape,label}] of nodeEdits){
+   const props=changes.node.get(id)??{},position=pose(id),g=record.NodeParams;
+   if(spatial.has(id)){
+    element.setAttribute('transform','matrix('+position.matrix.join(' ')+')');
+    visibility(element,position.visible,position.opacity);
+   }
+   if(props.fill!==undefined)shape?.setAttribute('fill',props.fill);
+   if(props.stroke!==undefined)shape?.setAttribute('stroke',props.stroke);
+   if(props.vertices!==undefined){
+    const outline=stencilPaths({...g,vertices:props.vertices},record.NodeStyleParams.border_width/2);
+    if(outline?.body)shape?.setAttribute('d',outline.body);
+   }
+   if(props.label!==undefined)setLabel(label,props.label,g.width/2,g.height/2+record.NodeStyleParams.font_size*.34);
+  }
+  for(const {id,record,path,marker,caption} of edgeEdits){
+   const props=changes.edge.get(id)??{},from=key(record.source),to=key(record.target);
+   const a=pose(from),b=pose(to);
+   const vertexNode=identity=>{
+    const n=nodes.get(identity),vertices=changes.node.get(identity)?.vertices;
+    return vertices===undefined?n:{...n,NodeParams:{...n.NodeParams,vertices}};
+   };
+   const edge=props.waypoints===undefined?record:{...record,EdgeParams:{...record.EdgeParams,waypoints:props.waypoints}};
+   const fromNode=vertexNode(from),toNode=vertexNode(to);
+   const [, , , , ax,ay]=a.rigid,[, , , , bx,by]=b.rigid;
+   const [localA,localB]=edgePorts(edge,fromNode,{x:ax,y:ay},toNode,{x:bx,y:by},source.LayoutParams);
+   let sourcePort=endpoint({...localA,x:localA.x-ax,y:localA.y-ay},a);
+   let targetPort=endpoint({...localB,x:localB.x-bx,y:localB.y-by},b);
+   if(from!==to&&edge.EdgeParams.routing==='straight'&&!edge.EdgeParams.waypoints.length){
+    const ac=centered(a,fromNode),bc=centered(b,toNode);
+    if(edge.EdgeParams.source_port===null&&fromNode.NodeParams.shape==='ellipse')
+     sourcePort=ellipsePort(a,fromNode,{x:bc.x-ac.x,y:bc.y-ac.y})??sourcePort;
+    if(edge.EdgeParams.target_port===null&&toNode.NodeParams.shape==='ellipse')
+     targetPort=ellipsePort(b,toNode,{x:ac.x-bc.x,y:ac.y-bc.y})??targetPort;
+   }
+   if(from===to){
+    const g=nodes.get(from).NodeParams;
+    const corners=[{x:0,y:0},{x:g.width,y:0},{x:g.width,y:g.height},{x:0,y:g.height}].map(p=>endpoint(p,a));
+    const xs=corners.map(p=>p.x),ys=corners.map(p=>p.y);
+    sourcePort.owner={x:Math.min(...xs),y:Math.min(...ys),
+     width:Math.max(...xs)-Math.min(...xs),height:Math.max(...ys)-Math.min(...ys)};
+   }
+   const reroute=spatial.has(from)||spatial.has(to)||props.waypoints!==undefined;
+   const [route,x,y]=reroute?edgePath(edge,sourcePort,targetPort,from===to):[];
+   if(reroute)path.setAttribute('d',route);
+   const alpha=props.opacity??record.EdgeStyleParams.opacity,shown=(props.visible??true)&&a.visible&&b.visible;
+   visibility(path,shown,alpha);
+   if(props.stroke!==undefined){
+    path.setAttribute('stroke',props.stroke);
+    for(const attribute of ['stroke','fill'])
+     if(marker?.hasAttribute(attribute)&&marker.getAttribute(attribute)!=='none')marker.setAttribute(attribute,props.stroke);
+   }
+   if(caption){
+    const {caption:group,plate,label,rect}=caption;
+    const visible=shown&&(props.label??record.label)!=='';
+    visibility(group,visible,alpha);
+    const textX=rect.x+rect.width/2,textY=rect.y+rect.height/2;
+    const centerX=reroute?x+record.EdgeParams.label_offset_x:textX;
+    const centerY=reroute?y+record.EdgeParams.label_offset_y:textY;
+    group.setAttribute('transform','translate('+(centerX-textX)+' '+(centerY-textY)+')');
+    if(props.label!==undefined){
+     const font=record.EdgeStyleParams.font_size,width=Math.max(18,14+[...props.label].length*font*.66);
+     plate.setAttribute('x',textX-width/2);
+     plate.setAttribute('y',textY-font*.85);
+     plate.setAttribute('width',width);
+     plate.setAttribute('height',font*1.7);
+     setLabel(label,props.label,textX,textY+font*.34);
+    }
+   }
+  }
+  picture.dataset.motionTime=String(receipt.time);
+ };
+ const fit=()=>{
+  const box=picture.getBBox();
+  if(box.width&&box.height)picture.setAttribute('viewBox',[box.x-32,box.y-32,box.width+64,box.height+64].join(' '));
+ };
+ const zoom=factor=>{
+  const {x,y,width,height}=picture.viewBox.baseVal;
+  const [, , startWidth]=staticViewBox.split(' ').map(Number);
+  const wide=Math.min(startWidth*4,Math.max(startWidth/16,width*factor));
+  const tall=height*wide/width;
+  picture.setAttribute('viewBox',[x+(width-wide)/2,y+(height-tall)/2,wide,tall].join(' '));
+ };
+ const pan=(dx,dy)=>{
+  const {x,y,width,height}=picture.viewBox.baseVal,viewport=picture.getBoundingClientRect();
+  if(!viewport.width||!viewport.height)return;
+  const units=Math.max(width/viewport.width,height/viewport.height);
+  picture.setAttribute('viewBox',[x+dx*units,y+dy*units,width,height].join(' '));
+ };
+ return {render,fit,zoom,pan,reset:()=>picture.setAttribute('viewBox',staticViewBox)};
+}

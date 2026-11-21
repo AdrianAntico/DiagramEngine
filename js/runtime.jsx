@@ -11,6 +11,9 @@ import {importInterchange,exportInterchange} from './interchange';
 import {validateBpmn} from './bpmn';
 import {traceBpmn} from './bpmn-trace';
 import {BpmnScenario} from './BpmnScenario';
+import {MotionPlayer} from './MotionPlayer';
+import {MotionEditor} from './MotionEditor';
+import {compileMotion,motionField,sampleMotion} from './motion';
 import {projectScene} from './projection';
 import {bpmnExternalLabel,bpmnGatewayMarker,bpmnTaskTextOnly} from './model';
 import {importVsdx,vsdxLimit,vsdxPageNames} from './vsdx';
@@ -2601,13 +2604,34 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    ?<SelectionInspector key={selectedNodes.map(key).join(',')+'|'+selectedEdges.map(key).join(',')} store={store} setActive={setActive}/>
    :<Inspector key={currentActive.kind+':'+currentActive.key} store={store} active={currentActive.kind==='selection'?{kind:'diagram',key:''}:currentActive} setActive={setActive} desktopWorkspace={desktopWorkspace} findEditFocus={findEditFocus}/>):null;
  const named=(label,disabled=false,extra)=>({"aria-label":label,"aria-disabled":Boolean(disabled),disabled:Boolean(disabled),...(extra||{})});
+ const [motionPreview,setMotionPreview]=useState(null);
+ const [motionEdit,setMotionEdit]=useState(null);
+ const motionControl=useRef(null);
+ const motionEditControl=useRef(null);
+ const closeMotion=()=>{
+  setMotionPreview(null);
+  requestAnimationFrame(()=>motionControl.current?.focus({preventScroll:true}));
+ };
+ const closeMotionEditor=()=>{
+  setMotionEdit(null);
+  requestAnimationFrame(()=>motionEditControl.current?.focus({preventScroll:true}));
+ };
  return <div className={"de-app"+(reader?" de-reader":"")+(desktopWorkspace?" de-desktop-workspace":"")} data-mode={state.mode} data-theme={d.ThemeParams.mode} data-canvas-state={canvasReady?"complete":"preparing"} data-route-state={preparingRoutes?"preparing":routingSource!==d?"preview":"settled"} style={{'--de-bg':t.background,'--de-ink':t.foreground,'--de-muted':t.muted,'--de-accent':t.accent,'--de-node':t.node,'--de-line':t.grid,'--de-selection':t.selection,fontFamily:t.font,height:d.EditorParams.height}} onPointerDownCapture={e=>{captionFocus.current=null;if(!e.target.closest('.de-context-menu'))setContextMenu(null);}} onFocusCapture={e=>{if(!e.target.hasAttribute('data-edge-caption'))captionFocus.current=null;}} onKeyDown={e=>{if(focusWorkspace(e)||e.target.closest('input,textarea,select,[contenteditable]'))return;if(['Enter',' '].includes(e.key)&&e.target.closest('button,a[href],summary'))return;const command=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();if(editable&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))){keyboardContext(e);return;}if(desktopWorkspace&&editable&&!e.defaultPrevented&&!e.nativeEvent.isComposing&&api._canvas?.contains(e.target)&&!e.target.closest('dialog[open],.de-context-menu')&&!command&&!e.altKey&&!e.shiftKey&&e.key==='F2'&&selectedNodes.length+selectedEdges.length===1){e.preventDefault();labelEdit(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0]);return;}if(command&&k==='c'&&selectedNodes.length){e.preventDefault();copySelection();}else if(command&&k==='v'&&editable){e.preventDefault();pasteSelection();}else if(command&&k==='x'&&editable&&selectedNodes.length){e.preventDefault();copySelection();run(()=>store.commit(remove(store.get(),selectedNodes),'cut'));}else if(command&&k==='d'&&editable&&selectedNodes.length){e.preventDefault();run(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'));}else if(command&&k==='g'&&editable){e.preventDefault();run(()=>e.shiftKey?store.commit(ungroup(store.get(),selectedNodes),'ungroup'):store.commit(group(store.get(),selectedNodes,uuid('group')),'group'));}else if(command&&k==='a'&&d.InteractionParams.selection){e.preventDefault();store.select(d.nodes.filter(n=>n.NodeParams.parent===null).map(n=>n.id));}else if(command&&k==='z'&&editable){e.preventDefault();run(()=>store.history(e.shiftKey?'redo':'undo'));}else if((e.key==='Delete'||e.key==='Backspace')&&editable){e.preventDefault();run(()=>store.commit(remove(store.get(),selectedNodes,selectedEdges),'delete'));}else if(e.key==='Escape'){store.select();setEditing(null);setConnecting(null);}else if(e.key==='Enter'&&editable){e.preventDefault();if(selectedNodes.length===1)labelEdit('node',selectedNodes[0]);else if(selectedEdges.length===1)labelEdit('edge',selectedEdges[0]);}else if(!command&&k==='f'){e.preventDefault();run(()=>selectedNodes.length||selectedEdges.length?fitContent(selectedNodes,selectedEdges):fitContent());}else if(e.key==='Home'){e.preventDefault();fitContent();}}}>
 
- <header className="de-header"><div><span className="de-eyebrow">{reader?"DIAGRAMENGINE / EXPLORE":"DIAGRAMENGINE / VISUAL AUTHORING"}</span><h2>{d.title}</h2></div><div><button {...named("Focus selection",!selectedNodes.length&&!selectedEdges.length,{title:"Focus selected nodes or connections (F); Home fits the whole diagram"})} onClick={()=>run(()=>fitContent(selectedNodes,selectedEdges))}>Focus selection</button><BpmnScenario diagram={d} openVersion={state.openVersion} Dialog={AuthoringDialog} trace={api.TraceBpmn}
+ <header className="de-header"><div><span className="de-eyebrow">{reader?"DIAGRAMENGINE / EXPLORE":"DIAGRAMENGINE / VISUAL AUTHORING"}</span><h2>{d.title}</h2></div><div>{d.metadata[motionField]&&<button type="button" ref={motionControl} data-studio-command="Diagram" onClick={()=>setMotionPreview(store.get())}>Motion</button>}{editable&&<button type="button" ref={motionEditControl} data-studio-command="Diagram" onClick={()=>setMotionEdit(store.snapshot())}>Edit motion</button>}<button {...named("Focus selection",!selectedNodes.length&&!selectedEdges.length,{title:"Focus selected nodes or connections (F); Home fits the whole diagram"})} onClick={()=>run(()=>fitContent(selectedNodes,selectedEdges))}>Focus selection</button><BpmnScenario diagram={d} openVersion={state.openVersion} Dialog={AuthoringDialog} trace={api.TraceBpmn}
    selectNode={id=>{api.Select([id]);setActive({kind:'node',key:key(id)});}}
    canSelectNode={id=>canvasLayers?.nodes.get(key(id))?.editable!==false}
    download={(report,filename='bpmn-scenario.json')=>download(filename,stringifyData(report,2),'application/json')}/>{<button {...named("Print / PDF")} onClick={()=>run(()=>printPreview(store.get()))}>Print / PDF</button>}{reader?<><button data-studio-command="Diagram" {...named("Fit")} onClick={()=>run(fitContent)}>Fit</button><button {...named("Home")} onClick={()=>run(()=>api.Home())}>Home</button></>:<><button {...named("Undo",!editable||!state.undo)} onClick={()=>run(()=>store.history('undo'))}>Undo</button><button {...named("Redo",!editable||!state.redo)} onClick={()=>run(()=>store.history('redo'))}>Redo</button>{!desktopWorkspace&&<button {...named("Properties",false,{"aria-expanded":inspectorVisible,"aria-pressed":inspectorVisible,title:"Show or hide diagram properties"})} onClick={()=>{if(compact){if(!store.get().EditorParams.inspector)run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector'));setInspectorOpen(!inspectorVisible);}else run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:!store.get().EditorParams.inspector}},'inspector'));}}>Properties</button>}<button {...named("Save")} onClick={()=>run(()=>exportFile('json'))}>Save</button><button {...named("Open")} onClick={()=>file.current.click()}>Open</button></>}</div></header>
 
+ {motionPreview&&<AuthoringDialog label="Motion preview" className="de-motion-dialog" cancel={closeMotion}>
+  <header><strong>Motion preview</strong><button type="button" onClick={closeMotion}>Close motion</button></header>
+  <MotionPlayer document={motionPreview} api={api}/>
+ </AuthoringDialog>}
+ {motionEdit&&<AuthoringDialog label="Edit motion" className="de-motion-dialog" cancel={closeMotionEditor}>
+  <header><strong>Edit motion</strong></header>
+  <MotionEditor document={motionEdit.doc} selection={motionEdit.selection} onCancel={closeMotionEditor}
+   onSave={timeline=>{api.WithMotion(timeline,motionEdit.revision);closeMotionEditor();}}/>
+ </AuthoringDialog>}
  {desktopWorkspace&&!reader&&<div className="de-dock-controls">
   <div role="tablist" aria-label="Authoring panels" onKeyDown={dockKeyDown}>
    {panels.map(([key,label])=><button type="button" role="tab" key={key} data-dock-tab={key}
@@ -3048,6 +3072,21 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
 
  api._openPage=value=>flushSync(()=>store.open(value,true));
  api._setPageTitle=title=>flushSync(()=>store.pageTitle(title));
+ api.EvaluateMotion=(time,parameters={},signals={})=>sampleMotion(compileMotion(store.get()),time,parameters,signals);
+ api.WithMotion=(timeline,expectedRevision=null)=>{
+  editable();
+  if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');
+  const doc=store.get(),metadata={...doc.metadata};
+  if(timeline===null)delete metadata[motionField];
+  else {
+   const detached=clone(timeline);
+   sampleMotion(compileMotion(doc,detached),0);
+   metadata[motionField]=detached;
+  }
+  let result;
+  flushSync(()=>{result=store.commit({...doc,metadata},'edit motion timeline');});
+  return result;
+ };
  api.Operator=createOperator(store,{engineId:scope,desktopWorkspace,
   commit:document=>{let result;flushSync(()=>{result=store.commit(document,'operator plan');});return result;},
   history:direction=>flushSync(()=>store.history(direction)),

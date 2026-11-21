@@ -408,6 +408,11 @@ def Rename(document,target,new_id,kind='node'):
         for edge in d['edges']:
             for role in ['source','target']:
                 if _key(edge[role])==_key(target):edge[role]=new_id
+    motion = d["metadata"].get("diagramEngineMotion")
+    if motion is not None:
+        for track in motion["tracks"]:
+            if track["kind"] == kind and _key(track["target"]) == _key(target):
+                track["target"] = new_id
     return _validate(d)
 def _native_json(value):
     return json.dumps(value,ensure_ascii=False,allow_nan=False,separators=(',',':'))+'\n'
@@ -1020,6 +1025,8 @@ from .source_workflow import PublishSource
 from .visual_delivery import InspectPreview, ExportReviewedDiagram
 from .publication import PreparePublication
 from .analytical_slides import ChartSeries, ChartSlideParams, TableSlideParams, TextSlideParams, ExportCompositionSlides
+from .motion import (EvaluateMotion, ExportMotion, MotionEvent, MotionExpression, MotionKeyframe, MotionSignal,
+                     MotionTimeline, MotionTrack, MotionVariable, SampleMotionSignal, WithMotion, motion_exports)
 
 
 def Discover(operation=None):
@@ -1027,9 +1034,12 @@ def Discover(operation=None):
         from .slides import AddToSlide
         globals()['AddToSlide'] = AddToSlide
     names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','ComponentParams','SelectionBinding','CompositionParams','Composition','UpdateComponent','PreparePublication','ChartSeries','ChartSlideParams','TableSlideParams','TextSlideParams','ExportCompositionSlides','TypographyParams','DesignSpacingParams','DesignParams','Restyle','PublicationParams','PublicationEditorialParams','ComposePublication','RefreshPublication','ExportPublicationReview','SourceIndex','SourceDecompositionParams','DecomposeSource','SourceWorkspace','ComposeSourcePublication','SourceDeliveryParams','SelectSourcePublication','PublishSource','Update','Rename','RenamePort','Inspect','CompareRevisions','ReconcileRevisions','Save','Open','Code','Render','RenderPreview','ComparePreviews','ExploreLayouts','InspectPreview','ExportReviewedDiagram','Assets','Export','Group','Ungroup','Align','Arrange','ArrangeForFrame','FitLabels','FitContainers','ReviewRoutes','SeparateCaptions','SeparateChannels','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','BpmnDecision','BpmnTaskTime','TraceBpmn','AnalyzeDependencies','DependencyView','ImportPythonSource','ImportJavaScriptSource','ImportPythonProject','ImportRPackageSource','ImportPDFNavigation','ImportOpenAPI','ImportSQLiteSchema','ImportCompose','ImportKubernetes','ImportGitHubWorkflow','ImportNpmLock','ImportGoModule','ReconstructRaster']
+    names.extend(motion_exports)
     if operation is not None and operation not in names:_fail('Unknown public operation')
     return {n:str(inspect.signature(globals()[n])) for n in names if operation is None or n==operation}
 __all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','ComponentParams','SelectionBinding','CompositionParams','Composition','UpdateComponent','PreparePublication','ChartSeries','ChartSlideParams','TableSlideParams','TextSlideParams','ExportCompositionSlides','TypographyParams','DesignSpacingParams','DesignParams','Restyle','PublicationParams','PublicationEditorialParams','ComposePublication','RefreshPublication','ExportPublicationReview','SourceIndex','SourceDecompositionParams','DecomposeSource','SourceWorkspace','ComposeSourcePublication','SourceDeliveryParams','SelectSourcePublication','PublishSource','Update','Rename','RenamePort','Inspect','CompareRevisions','ReconcileRevisions','Save','Open','Code','Render','RenderPreview','ComparePreviews','ExploreLayouts','InspectPreview','ExportReviewedDiagram','Assets','Export','Group','Ungroup','Align','Arrange','ArrangeForFrame','FitLabels','FitContainers','ReviewRoutes','SeparateCaptions','SeparateChannels','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','BpmnDecision','BpmnTaskTime','TraceBpmn','AnalyzeDependencies','DependencyView','ImportPythonSource','ImportJavaScriptSource','ImportPythonProject','ImportRPackageSource','ImportPDFNavigation','ImportOpenAPI','ImportSQLiteSchema','ImportCompose','ImportKubernetes','ImportGitHubWorkflow','ImportNpmLock','ImportGoModule','ReconstructRaster','Discover']
+
+__all__.extend(motion_exports)
 
 # Semantic kinds add explicit, bounded structural meaning; no workflow execution.
 def _semantic_node(n):

@@ -12,6 +12,8 @@ On Windows, double-click **Start Diagram Studio.cmd** at the checkout root to op
 
 ## Work in Studio
 
+Use **Edit motion** to animate native parts, or open **Motion** to inspect and play a saved timeline. The installed examples include a mechanically verified single cylinder, an LS1 V8, and a measured four-bar linkage. [Native motion in R, Python, Studio, and HTML](docs/MOTION.md)
+
 Track the eleven strategic capabilities, current evidence and next engineering priorities in the [capability roadmap](docs/roadmap/DIAGRAMENGINE-10-KILLER-CAPABILITIES.md).
 
 Coding agents can turn declared dependencies, PDF navigation, and reviewed image evidence into editable diagrams. Inspect full-resolution renders, refine native labels and routes, and export the exact reviewed revision. [Agent visual review](docs/AGENT-VISUAL-REVIEW.md) · [Rendered examples and verification](docs/qualification/MASTER-AUTONOMOUS-VISUAL-CREATION.md)
