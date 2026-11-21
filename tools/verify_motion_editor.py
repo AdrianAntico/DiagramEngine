@@ -93,6 +93,11 @@ def check(folder, channel):
         transfer.value.save_as(path)
         content = path.read_text(encoding="utf-8")
         assert 'data-motion-time="0.75"' in content and "0.60 MW" in content
+        player.locator("summary", has_text="Simulation parameters").click()
+        mount.evaluate("(root) => root.diagramEngine.SeekMotion(1, {reserve: 0.8})")
+        assert float(player.get_by_label("reserve").input_value()) == .8
+        assert "0.80 MW" in player.locator("svg[data-motion-time]").text_content()
+        assert mount.evaluate(getter)["parameters"][0]["value"] == .6
         player.get_by_role("button", name="Close motion", exact=True).click()
         player.wait_for(state="hidden")
         page.get_by_role("button", name="Edit motion", exact=True).click()

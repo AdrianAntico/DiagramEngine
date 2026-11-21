@@ -218,3 +218,57 @@ def test_browser_keeps_morphing_ports_and_new_edge_readouts_on_their_geometry(tm
         assert values["port"] == values["attached"] == 259
         assert values["readout"] == "42 kPa"
         assert values["center"] == values["midpoint"] == 450
+
+
+@pytest.mark.skipif(find_spec("playwright") is None or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="requires opted-in installed headless browser")
+def test_nested_motion_rotates_named_ports_and_retains_authored_routes(tmp_path):
+    from playwright.sync_api import sync_playwright
+
+    diagram = de.Diagram([
+        de.Node("rig", "Rig", de.NodeParams(x=100, y=80, width=280, height=190, shape="group")),
+        de.Node(2, "Carriage", de.NodeParams(x=20, y=25, width=150, height=100, shape="group", parent="rig")),
+        de.Node("2", "Instrument", de.NodeParams(x=12, y=17, width=80, height=50, parent=2),
+                ports=[de.Port("out", side="right", offset=.25, direction="output")]),
+        de.Node("meter", "Meter", de.NodeParams(x=720, y=190, width=160, height=92),
+                ports=[de.Port("in", side="left", offset=.75, direction="input")]),
+    ], [de.Edge("flow", "2", "meter", EdgeParams=de.EdgeParams(
+        routing="orthogonal", source_port="out", target_port="in", waypoints=[(490, 210)]))])
+    tracks = [
+        de.MotionTrack("node", "rig", "rotation", [de.MotionKeyframe(0, 0), de.MotionKeyframe(1, 90)]),
+        de.MotionTrack("node", "rig", "scale", [de.MotionKeyframe(0, 1), de.MotionKeyframe(1, 1.5)]),
+        de.MotionTrack("node", 2, "rotation", [de.MotionKeyframe(0, 0), de.MotionKeyframe(1, -30)]),
+        de.MotionTrack("node", 2, "y", [de.MotionKeyframe(0, 25), de.MotionKeyframe(1, 45)]),
+        de.MotionTrack("edge", "flow", "waypoints",
+                       [de.MotionKeyframe(0, [(490, 210)]), de.MotionKeyframe(1, [(530, 244)])]),
+    ]
+    animated = de.WithMotion(diagram, de.MotionTimeline(1, tracks))
+    assert de.Open(de.Save(animated, tmp_path / "native.diagram.json")) == animated
+    output = Path(de.Export(animated, tmp_path / "rig.html", mode="reader"))
+
+    def transform(point, origin, center, angle, scale):
+        vector = complex(*point)-complex(*center)
+        rotation = complex(math.cos(math.radians(angle)), math.sin(math.radians(angle)))
+        result = complex(*origin)+complex(*center)+scale*rotation*vector
+        return result.real, result.imag
+
+    with sync_playwright() as playwright, playwright.chromium.launch(
+            headless=True, channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"]) as browser:
+        page = browser.new_page(viewport={"width": 1100, "height": 850})
+        page.goto(output.as_uri())
+        page.get_by_role("button", name="Motion", exact=True).click()
+        mount = page.locator("[data-de-mount]")
+        page.wait_for_function("Boolean(document.querySelector('[data-de-mount]').diagramEngine.SeekMotion)")
+        for time in (0, .5, 1):
+            mount.evaluate("(root,time) => root.diagramEngine.SeekMotion(time)", time)
+            inner = transform((12 + 80, 17 + .25*50), (20, 25+20*time), (75, 50), -30*time, 1)
+            expected = transform(inner, (100, 80), (140, 95), 90*time, 1+.5*time)
+            data = page.locator("svg[data-motion-time]").evaluate("""svg => {
+                const path = svg.querySelector('[data-edge-id]');
+                const first = path.getPointAtLength(0), last = path.getPointAtLength(path.getTotalLength());
+                return {source:[first.x,first.y], target:[last.x,last.y], data:path.getAttribute('d')};
+            }""")
+            assert data["source"] == pytest.approx(expected, abs=.001)
+            assert data["target"] == pytest.approx([720, 259], abs=.001)
+            assert f"{490+40*time:g},{210+34*time:g}" in data["data"]
+        assert mount.evaluate("(root) => root.diagramEngine.Save()") == animated

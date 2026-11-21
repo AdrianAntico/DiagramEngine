@@ -12,6 +12,7 @@ export function MotionPlayer({document,api,downloadFrame}) {
  const [summary,setSummary]=useState('');
  const [settings,setSettings]=useState(null);
  const parameters=useRef({}),signals=useRef({});
+ const parameterFields=useRef(new Map());
 
  const pause=()=>{
   playing.current=false;
@@ -63,6 +64,7 @@ export function MotionPlayer({document,api,downloadFrame}) {
     parameters.current={...parameterValues};
     signals.current={...signalValues};
     draw(receipt,true);
+    for(const [name,input] of parameterFields.current)input.value=receipt.parameters[name];
     return receipt;
    };
    api.MotionFrameSVG=view.snapshot;
@@ -168,6 +170,12 @@ export function MotionPlayer({document,api,downloadFrame}) {
    <div>{settings.parameters.map(variable=><label key={variable.name}>
     {variable.label||variable.name}{variable.unit?' ('+variable.unit+')':''}
     <input type="number" min={variable.minimum} max={variable.maximum} step="any" defaultValue={variable.value}
+     ref={input=>{
+      if(input){
+       parameterFields.current.set(variable.name,input);
+       input.value=parameters.current[variable.name]??variable.value;
+      }else parameterFields.current.delete(variable.name);
+     }}
      onChange={event=>{
       const next=event.currentTarget.valueAsNumber;
       if(!Number.isFinite(next)||next<variable.minimum||next>variable.maximum)return;
