@@ -1,6 +1,14 @@
 # One week with Diagram Studio
 
-[Open Studio on Windows](README.md#start-from-a-windows-checkout) and choose an output folder outside the checkout. Start with the built-in sample. The default checkout launcher installs the Python tools for source, reconstruction, visual design, and PowerPoint. Search Commands for 'technical manifest' to open a local dependency declaration and 'editable PowerPoint' to reach export. [Connect a coding agent](README.md#set-up-python-for-the-evaluation). Keep the same input and intended outcome if you repeat a task in another editor.
+Double-click **Start Diagram Studio.cmd** at the checkout root, or run `node studio/start-windows.mjs`. Choose an output folder outside the checkout. Start with the built-in sample. The launcher installs the checkout-matched Python tools for source, reconstruction, visual design, and PowerPoint. Search Commands for **technical manifest** to open a dependency declaration and **editable PowerPoint** to reach export. [Windows setup](README.md#start-from-a-windows-checkout)
+
+Use these prepared inputs during the week:
+
+| Start with | Try it in Studio |
+| --- | --- |
+| **Built-in approval flow** | Use **File → New from sample** for an editable flow, or **File → New blank project** to start with an empty canvas. |
+| **Field observation service** | Use **Open project** to select the [first manifest](pilot/release-1/go.mod). Save a project in your output folder and export an editable PowerPoint. The [second manifest](pilot/release-2/go.mod) supports the source-refresh exercise below. These files contain illustrative declarations only. |
+| **Flowchart image** | Open [the prepared reference](../tests/fixtures/reconstruction-flowchart.png) in **Compare → Reconstruct from image**. Check each label and connector before applying the native result. |
 
 | Day | Task | What to verify |
 | --- | --- | --- |
@@ -12,8 +20,16 @@
 | 6 | Export a previously edited diagram as **Editable PowerPoint**. In PowerPoint, move a node, edit a label, and save and reopen a copy of the deck. | Check that the objects are independently editable and examine whether the intended connectors remain attached. Keep the original `.destudio` and the generated companions. [Editable PowerPoint](../docs/POWERPOINT.md) |
 | 7 | Choose a small real project or a familiar system. Give your coding agent a scoped source folder and an architecture question. Ask it for an editable diagram, native source, and a presentation or SVG. Adopt, verify, revise, and share the result. | Ask a reader to identify one component and explain one relationship from the deliverable. Change an input source and note how much reviewed layout and styling you can retain. [Agent visual review](../docs/AGENT-VISUAL-REVIEW.md) |
 
-For a repeatable source exercise, choose **Open source file** in the Code workspace and build the [flowchart stencil example](../examples/flowchart-stencils.py). Use the [overview and detail example](../examples/overview-detail-publication.py) with a saved native JSON diagram to exercise publication, or use the [Enterprise AI platform example](../examples/enterprise-ai-platform.py) as a larger source and publication trial.
+Choose **Open source file** in the Code workspace and build the [flowchart stencil example](../examples/flowchart-stencils.py) for a repeatable code-editing exercise. The [Enterprise AI platform](../examples/enterprise-ai-platform.json) is a larger editable input for publication and agent-assisted reconstruction.
 
-For the source-refresh trial, follow the [file-first publishing walkthrough](../docs/SOURCE-HIERARCHY.md#publish-directly-from-a-local-source). Inspect a conflicting review, download one decision, and reopen the accepted publication. Compare links in the HTML reader, PDF and SVG pages.
+## Try a source refresh with your coding agent
 
-For each task, record the version, input, time to the first useful result, and first place you hesitated. Save a before/after file or screenshot for anything that failed. Note if your outcome required help or a workaround. A completed task and the effort it took are separate observations.
+Copy the two pilot manifest folders into your output folder and give your coding agent access to that folder. For MCP, [connect the managed tools](README.md#set-up-python-for-the-evaluation). You can ask:
+
+> Publish editable architecture documentation from `release-1/go.mod`. Open the linked reader and show me the original editable source diagram. Keep the native publication and the provenance receipt. Then refresh it against `release-2/go.mod` in a separate output folder. Show which declared dependencies were added, changed, and removed. Preserve my unrelated edits and give me any conflicts to review.
+
+Before the refresh, change the fill of an unchanged dependency in Studio and export the reviewed source as Diagram JSON. The second release upgrades Viper from 1.19.0 to 1.20.1, adds YAML, and removes Sync. Check the reviewed fill, the new declarations, and the linked reader. To exercise a conflict, also edit the `v1.19.0` connector caption pointing into Viper in your reviewed source. The incoming release changes that same caption. The [file-first walkthrough](../docs/SOURCE-HIERARCHY.md#publish-directly-from-a-local-source) lists the workflow through the public API and CLI.
+
+## Capture the first point of friction
+
+Fill out one [observation card](pilot/OBSERVATION.md) when you hesitate, need help, or hit an error. A version, input, goal, and the last action before the issue are enough. If you repeat a task elsewhere, keep the same input and intended outcome.

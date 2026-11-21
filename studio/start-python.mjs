@@ -6,6 +6,7 @@ import {dirname, isAbsolute, join, relative, sep} from "node:path";
 
 const extras = "agent,compose,preview,python-project,reconstruction,slides";
 const timeout = 240_000;
+const healthTimeout = 30_000;
 const missing = async (path, read) => {
   try { return await read(path); }
   catch (error) {
@@ -20,9 +21,9 @@ function isolatedEnv(env = process.env) {
     !/^PYTHON|^VIRTUAL_ENV$|^PYLAUNCHER_ALLOW_INSTALL$/i.test(name)));
 }
 
-function probe(executable, args, source) {
+function probe(executable, args, source, limit = 12000) {
   return spawnSync(executable, args, {
-    cwd: source, timeout: 12000, windowsHide: true, encoding: "utf8", env: isolatedEnv(),
+    cwd: source, timeout: limit, windowsHide: true, encoding: "utf8", env: isolatedEnv(),
   });
 }
 
@@ -30,13 +31,15 @@ function findPython(source) {
   // Skip Windows Store execution aliases. A missing interpreter should
   // return to the terminal without opening Store or starting a download.
   const located = spawnSync("where.exe", ["python.exe"], {timeout: 4000, windowsHide: true, encoding: "utf8"});
-  const executables = (located.stdout || "").split(/\r?\n/).filter(path =>
-    isAbsolute(path) && !/[\\/]Microsoft[\\/]WindowsApps[\\/]/i.test(path));
-  const candidates = [...executables.map(path => [path, []]),
-    [join(process.env.WINDIR || "C:\\Windows", "py.exe"), ["-3"]]];
-  const snippet = "import sys; assert sys.version_info >= (3, 11); print(sys.executable); print(sys.version.split()[0])";
-  for (const [executable, prefix] of candidates) {
-    const result = probe(executable, [...prefix, "-I", "-c", snippet], source);
+  const launcher = join(process.env.WINDIR || "C:\\Windows", "py.exe");
+  // Listing registered interpreters does not ask py.exe to select or install one.
+  const registered = probe(launcher, ["--list-paths"], source);
+  const candidates = [...(located.stdout || "").split(/\r?\n/),
+    ...(registered.stdout || "").split(/\r?\n/).map(line => line.match(/^\s*-\S+\s+(?:\*\s+)?(.+)$/)?.[1])]
+    .filter(path => path && isAbsolute(path) && !/[\\/]Microsoft[\\/]WindowsApps[\\/]/i.test(path));
+  const snippet = "import ensurepip, sys, venv; assert sys.version_info >= (3, 11); print(sys.executable); print(sys.version.split()[0])";
+  for (const executable of new Set(candidates)) {
+    const result = probe(executable, ["-I", "-B", "-c", snippet], source);
     if (result.status !== 0) continue;
     const [path, version] = result.stdout.trim().split(/\r?\n/);
     if (isAbsolute(path) && version) return {path, version};
@@ -97,43 +100,87 @@ function run(title, executable, args, cwd, hint) {
 }
 
 const toolingProbe = String.raw`
+from importlib import import_module
+from importlib.metadata import version
 from importlib.resources import files
-from importlib.util import find_spec
 from pathlib import Path
 import sys
+try:
+    import tomllib
+except ModuleNotFoundError:
+    import tomli as tomllib
 from diagramengine import PublishSource
 from diagramengine.source_workflow import _read_source
-for module in ("mcp", "numpy", "packaging", "PIL", "playwright", "pptx", "yaml"):
-    if find_spec(module) is None:
-        raise ImportError("The Studio tools need " + module)
-root = Path(sys.argv[1]) / "inst" / "assets"
+from packaging.requirements import Requirement
+checkout = Path(sys.argv[1])
+declarations = tomllib.loads((checkout / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+for extra in sys.argv[2].split(","):
+    for declaration in declarations["optional-dependencies"][extra]:
+        requirement = Requirement(declaration)
+        if requirement.marker and not requirement.marker.evaluate({"extra": extra}):
+            continue
+        installed_version = version(requirement.name)
+        if not requirement.specifier.contains(installed_version, prereleases=True):
+            raise ValueError(f"The Studio tools need {requirement}; found {installed_version}")
+for module in ("mcp", "numpy", "PIL.Image", "playwright.sync_api", "pptx", "yaml"):
+    import_module(module)
+root = checkout / "inst" / "assets"
 for name in ("runtime.js", "style.css", "schema.json", "kernel.mjs"):
     if files("diagramengine").joinpath("assets", name).read_bytes() != (root / name).read_bytes():
         raise ValueError("The installed DiagramEngine asset differs from this checkout: " + name)
+expected = checkout / "python" / "diagramengine"
+installed = files("diagramengine")
+for source in expected.rglob("*"):
+    relative = source.relative_to(expected)
+    if "__pycache__" in relative.parts or source.suffix == ".pyc" or not source.is_file():
+        continue
+    selected = installed.joinpath(*relative.parts)
+    if not selected.is_file() or selected.read_bytes() != source.read_bytes():
+        raise ValueError("The installed DiagramEngine package differs from this checkout: " + str(relative))
 `;
 
-export async function preparePython(root, cache, {editorOnly = false} = {}) {
+function toolingProblem(executable, root) {
+  const result = probe(executable, ["-I", "-B", "-c", toolingProbe, root, extras], root, healthTimeout);
+  if (result.status === 0) return null;
+  if (result.error?.code === "ETIMEDOUT") return "Python tool verification timed out after " + healthTimeout / 1000 + " seconds";
+  return result.stderr?.trim().split(/\r?\n/).at(-1) ||
+    result.error?.message || "Python exited with " + (result.status ?? result.signal);
+}
+
+export async function selectPython(root, {editorOnly = false} = {}) {
   const override = process.env.DIAGRAMENGINE_PYTHON;
   if (editorOnly) return null;
   if (override) {
-    if (!isAbsolute(override) || probe(override, ["-I", "-c", toolingProbe, root], root).status !== 0)
-      throw Error("The configured DIAGRAMENGINE_PYTHON could not load the Studio tools. " +
+    const cause = isAbsolute(override) ? toolingProblem(override, root) : "Use the full interpreter path";
+    if (cause) {
+      throw Error("The configured DIAGRAMENGINE_PYTHON could not load the Studio tools. " + cause + ". " +
         "Install this checkout with its agent, compose, preview, python-project, reconstruction and slides extras " +
         "in that environment, unset the override for managed setup, or use --editor-only.");
-    console.log("Using the configured Python tools: " + override);
-    return {executable: override, managed: false};
+    }
+    return {path: override, managed: false};
   }
-
   const base = findPython(root);
-  const {fingerprint, files} = await packageSnapshot(root, base);
-  const store = join(cache, "Python");
-  const environment = join(store, fingerprint.slice(0, 24));
+  return {...base, managed: true, snapshot: await packageSnapshot(root, base)};
+}
+
+export async function preparePython(root, localData, base) {
+  if (!base) return null;
+  if (!base.managed) {
+    console.log("Using the configured Python tools: " + base.path);
+    return {executable: base.path, managed: false};
+  }
+  const {fingerprint, files} = base.snapshot;
+  // Windows native imports have shorter path limits than ordinary reads.
+  // Keep one checkout-bound hash rather than nesting under the profile hash.
+  const store = join(localData, "DiagramTools");
+  const identity = createHash("sha256").update(root.toLowerCase()).update("\0").update(fingerprint).digest("hex");
+  const environment = join(store, identity.slice(0, 20));
   await requireManagedDirectory(store);
   await requireManagedDirectory(environment);
   const executable = join(environment, "Scripts", "python.exe");
   const marker = join(environment, ".diagramengine-studio-tools");
   const installed = await missing(marker, path => readFile(path, "utf8"));
-  if (installed === fingerprint && probe(executable, ["-I", "-c", toolingProbe, root], root).status === 0) {
+  if (installed === fingerprint && !toolingProblem(executable, root)) {
     console.log("Using checkout-matched Python tools: " + executable);
     return {executable, managed: true};
   }
@@ -153,8 +200,9 @@ export async function preparePython(root, cache, {editorOnly = false} = {}) {
       ["-I", "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--prefer-binary",
         "--only-binary=:all:", "--retries", "1", "--timeout", "20", stage + "[" + extras + "]"],
       stage, "Check the Python package index and disk space, rerun setup, or use --editor-only.");
-    if (probe(executable, ["-I", "-c", toolingProbe, root], stage).status !== 0)
-      throw Error("The prepared Python tools did not load. Check the installation, or use --editor-only.");
+    const cause = toolingProblem(executable, root);
+    if (cause)
+      throw Error("The prepared Python tools did not load. " + cause + ". Check the installation, or use --editor-only.");
     await writeFile(marker, fingerprint);
   } finally {
     const check = await missing(stage, realpath);

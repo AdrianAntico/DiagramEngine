@@ -8,13 +8,17 @@ Diagram Studio is the Windows editor for DiagramEngine diagrams. Build with shap
 
 From a private DiagramEngine checkout on Windows with Node.js 22.12 or newer, its bundled npm, and Python 3.11 or newer:
 
+Double-click **Start Diagram Studio.cmd** in the repository folder, or run the same setup from a terminal:
+
 ```powershell
 node studio/start-windows.mjs
 ```
 
 The first run installs the checkout's Node lockfiles and pinned Electron, builds Studio, and installs the matching DiagramEngine Python package into a private virtual environment. This enables technical manifest import, Python source builds, visual design, reconstruction, editable PowerPoint, rendered review, and MCP without manually configuring Python libraries. Cold setup may need the npm registry, Electron release downloads, and the Python package index. Access to an installed Chrome or Edge browser enables quality-reviewed publication.
 
-The checkout has its own Studio profile for recovery, appearance, and recent projects. The launcher prints the profile and Python paths. Later runs reuse a healthy Python environment for identical package bytes and reuse locked Node dependencies. Use a checkout with its own `node_modules` and `studio/dist` directories. Add `--prepare-only` to prepare without a window, or `--editor-only` to skip Python provisioning. The editor-only launch can create, edit, save, reopen, and export native JSON, SVG, and source. For a distributable folder, see the [portable build](#build-the-portable-folder).
+The checkout has its own Studio profile for recovery, appearance, and recent projects. The launcher prints the profile and Python paths. The managed Python environment stays in a short per-user path to support Windows native libraries. Later runs reuse a healthy environment for identical package bytes and reuse locked Node dependencies. Use a checkout with its own writable `node_modules` and `studio/dist` directories.
+
+Add `--check-only` to check Node, Python, paired checkout assets and browser discovery before downloading or building. Add `--prepare-only` to install without opening a window, or `--editor-only` to skip managed Python setup. The editor-only launch can create, edit, save, reopen, and export native JSON, SVG, and source. If you set `DIAGRAMENGINE_PYTHON`, setup checks that the installed Python package matches the current checkout. For a distributable folder, see the [portable build](#build-the-portable-folder).
 
 ## Night mode
 

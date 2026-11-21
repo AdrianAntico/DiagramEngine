@@ -1,12 +1,12 @@
 import {spawn, spawnSync} from "node:child_process";
 import {createHash} from "node:crypto";
-import {lstat, mkdir, open, readFile, realpath, unlink, writeFile} from "node:fs/promises";
+import {lstat, mkdir, open, readFile, realpath, stat, unlink, writeFile} from "node:fs/promises";
 import {homedir} from "node:os";
 import {dirname, join, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
-import {preparePython, previewChannel, studioEnvironment} from "./start-python.mjs";
+import {preparePython, previewChannel, selectPython, studioEnvironment} from "./start-python.mjs";
 
-const usage = "From a DiagramEngine checkout, run node studio/start-windows.mjs [--prepare-only] [--editor-only] on Windows.";
+const usage = "From a DiagramEngine checkout, run node studio/start-windows.mjs [--check-only | --prepare-only] [--editor-only] on Windows.";
 const node = process.execPath;
 const [major, minor] = process.versions.node.split(".").map(Number);
 const installTimeout = 150_000;
@@ -55,7 +55,7 @@ async function prepareDependencies(name, cwd, npm, sentinel) {
     console.log("Using locked " + name + " dependencies");
     return;
   }
-  const remedy = "Check access to the npm registry and available disk space, then rerun setup.";
+  const remedy = "Check access to the npm registry and available disk space, and use a writable checkout before rerunning setup.";
   // esbuild resolves its locked platform binary. Install Electron explicitly
   // below so dependency lifecycle scripts do not provision a second runtime.
   run("Installing locked " + name + " dependencies",
@@ -95,7 +95,9 @@ async function main(args) {
   }
   const flags = new Set(args);
   if (process.platform !== "win32" || flags.size !== args.length ||
-      args.some(name => !["--prepare-only", "--editor-only"].includes(name))) throw Error(usage);
+      (flags.has("--check-only") && flags.has("--prepare-only")) ||
+      args.some(name => !["--check-only", "--prepare-only", "--editor-only"].includes(name))) throw Error(usage);
+  const checkOnly = flags.has("--check-only");
   const prepareOnly = flags.has("--prepare-only");
   if (major < 22 || (major === 22 && minor < 12)) {
     throw Error("Studio setup needs Node.js 22.12.0 or newer with npm. Update Node.js, then rerun setup.");
@@ -108,9 +110,32 @@ async function main(args) {
     await requireFile(join(root, "inst", "assets", name),
       "The checkout is missing the maintained asset " + name + ". Restore inst/assets from the repository before setup.");
   }
-  const cache = join(process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local"), "Diagram Studio Development",
+  const localData = resolve(process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local"));
+  const cache = join(localData, "Diagram Studio Development",
     createHash("sha256").update(root.toLowerCase()).digest("hex").slice(0, 20));
   const profile = resolve(process.env.DIAGRAMENGINE_STUDIO_PROFILE || join(cache, "Profile"));
+  const profileEntry = await ifPresent(() => stat(profile));
+  if (profileEntry && !profileEntry.isDirectory())
+    throw Error("The development profile is a file: " + profile +
+      ". Choose a writable directory for DIAGRAMENGINE_STUDIO_PROFILE.");
+  // npm ci replaces node_modules in its working directory. Refuse links so
+  // the install and the build cannot write into another checkout.
+  for (const path of [join(root, "node_modules"), join(studio, "node_modules"), join(studio, "dist"), cache]) {
+    await requireLocalDirectory(path);
+  }
+  // Refuse an incompatible interpreter or mismatched package before acquiring
+  // dependencies. Check-only can report setup requirements without writing files.
+  const base = await selectPython(root, {editorOnly: flags.has("--editor-only")});
+  const channel = await previewChannel();
+  if (checkOnly) {
+    console.log("Node.js and npm: " + node);
+    console.log(base ? "Python " + (base.managed ? "base interpreter: " : "tools: ") + base.path :
+      "Editor-only setup skips Python provisioning.");
+    console.log(channel ? "Rendered publication browser: " + channel : "Rendered publication browser: install Chrome or Edge.");
+    console.log("Development profile: " + profile);
+    console.log("Setup preflight passed. Run without --check-only to install or open Diagram Studio.");
+    return;
+  }
   await mkdir(cache, {recursive: true});
   const lock = join(cache, "setup.lock");
   const lease = await acquireSetupLock(lock);
@@ -119,11 +144,6 @@ async function main(args) {
   let python;
   try {
     await lease.writeFile(String(process.pid));
-    // npm ci replaces node_modules in its working directory. Refuse links so
-    // the install and the build cannot write into another checkout.
-    for (const path of [join(root, "node_modules"), join(studio, "node_modules"), join(studio, "dist")]) {
-      await requireLocalDirectory(path);
-    }
     await prepareDependencies("editor", root, npm, "node_modules/esbuild/bin/esbuild");
     await prepareDependencies("Studio", studio, npm, "node_modules/electron/install.js");
     await requireLocalDirectory(electronDirectory);
@@ -136,12 +156,11 @@ async function main(args) {
     await requireFile(executable, "Electron setup did not install the Windows executable. Rerun setup after checking the download.");
     run("Building Diagram Studio", [join(studio, "build.mjs")], studio, 45_000,
       "Check the build errors above and rerun from a complete DiagramEngine checkout.");
-    python = await preparePython(root, cache, {editorOnly: flags.has("--editor-only")});
+    python = await preparePython(root, localData, base);
   } finally {
     await lease.close();
     await unlink(lock);
   }
-  const channel = await previewChannel();
   console.log("Development profile: " + profile);
   if (python && !channel)
     console.log("Rendered publication review needs an installed Chrome or Edge browser.");
@@ -151,5 +170,7 @@ async function main(args) {
 
 main(process.argv.slice(2)).catch(error => {
   console.error("Diagram Studio setup: " + error.message);
+  if (error.code === "EACCES" || error.code === "EPERM")
+    console.error("Use a checkout and profile writable by your Windows account. Close any tool that is locking the named path and rerun.");
   process.exitCode = 1;
 });
