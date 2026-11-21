@@ -128,3 +128,14 @@ The trusted Studio bridge now validates a dark/light appearance request and appl
 ### Explicit publication typography
 
 The separately enabled text-size proposal uses existing native label fitting and style fields. Installed Python/R browser checks cover nested groups, organization and ERD compartments with exact non-authorized fields, retained editors, actual Apply, Undo/Redo and native reopen. Final nested portrait output measures 20.8 fitted px at a 24 native px minimum, versus 14.1 px with layout-only reflow. Hidden Studio additionally verifies protected defaults, reset-to-authored sizes, stale refusal, project save/reopen and a 420-by-650 dialog with accessible footer. Thirty-two installed Python tests, 31 R native assertions and 17 Studio tests pass; dependencies are reused. See [the evidence and limitations](../docs/qualification/CORE-QUALITY.md). Native PowerPoint structure is checked for the new proposal; no new Office application or manual editing claim is made.
+
+### Reattaching an existing connection
+
+After building the JavaScript runtime and Studio, create a grouped typed-port fixture with an installed DiagramEngine Python package and run the Windows Electron check:
+
+```powershell
+python studio/fixtures/reattach-metrology.py EXTERNAL_EVIDENCE/metrology-before.json
+node studio/verify-reattach.cjs CHECKOUT EXTERNAL_EVIDENCE EXTERNAL_EVIDENCE/metrology-before.json
+```
+
+Set `DIAGRAMENGINE_PLAYWRIGHT` to an installed Playwright module and `DIAGRAMENGINE_PYTHON` to the interpreter used for the fixture with DiagramEngine's slides dependencies. The run checks Commands and keyboard context access, dock-independent editing, typed-ID selection, port capacity and layer guards, cancellation, undo/redo, fresh-process project reopening, and SVG, source and editable PowerPoint exports. All owned test windows stay hidden. Pass `baseline` as the fourth argument to run the matched Properties workflow against the predecessor checkout.

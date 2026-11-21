@@ -846,3 +846,13 @@ svg.react-flow__connectionline {
 .de-publication-review details button {margin:.2rem}
 .de-publication-review ul {margin:.2rem 0 .45rem;padding-inline-start:1.45rem}
 .de-publication-review li {overflow-wrap:anywhere}
+
+/* Keep the named attachment within reach without placing a badge over the shape's title. */
+.de-desktop-workspace .de-port-label{
+ visibility:hidden;z-index:5;padding:2px 5px;border-radius:4px;box-shadow:0 0 0 1px var(--de-line);
+}
+.de-desktop-workspace .react-flow__handle:hover+.de-port-label{visibility:visible}
+.de-desktop-workspace .de-port-left{left:auto;right:calc(100% + 8px);transform:translateY(calc(-100% - 6px))}
+.de-desktop-workspace .de-port-right{right:auto;left:calc(100% + 8px);transform:translateY(calc(-100% - 6px))}
+.de-desktop-workspace .de-port-top{top:auto;bottom:calc(100% + 8px);transform:translateX(6px)}
+.de-desktop-workspace .de-port-bottom{bottom:auto;top:calc(100% + 8px);transform:translateX(6px)}

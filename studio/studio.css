@@ -298,6 +298,10 @@ main[data-mode=reference] #code-pane { display:none; }
 @container (max-width: 248px) {
   #diagram .de-desktop-workspace .de-field { grid-template-columns: minmax(0,1fr); gap: 3px; }
 }
+#diagram .de-desktop-workspace .de-reattach .de-field { grid-template-columns: minmax(72px,.55fr) minmax(0,2fr); }
+@media (max-width: 450px) {
+  #diagram .de-desktop-workspace .de-reattach .de-field { grid-template-columns: minmax(0,1fr); gap:3px; }
+}
 #diagram .de-desktop-workspace .de-field select { width: 100%; }
 #diagram .de-desktop-workspace .de-inspector :is(textarea,input:not([type=checkbox])) { max-width: 100%; }
 

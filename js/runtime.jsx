@@ -513,6 +513,25 @@ function AttachmentField({label,name,ports,value,onChange}){
  </div>;
 }
 
+function ConnectionEndpoints({nodes,draft,onChange,targetRef=null,requireAttachment=false}){
+ return ['source','target'].map(role=>{
+  const node=nodes.find(n=>key(n.id)===draft[role]);
+  const label=role==='source'?'Source':'Target',port=role+'_port';
+  const choices=(node?.ports??[]).filter(item=>item.direction!==(role==='source'?'input':'output'));
+  return <React.Fragment key={role}>
+   <label className="de-field de-connection-endpoint"><span>{label}</span>
+    <select ref={role==='target'?targetRef:null} aria-label={'Connection '+role}
+     value={draft[role]} onChange={event=>onChange({[role]:event.target.value,[port]:requireAttachment&&draft[port]!==null?undefined:null})}>
+     {!node&&<option value={draft[role]} disabled>Endpoint unavailable</option>}
+     {nodes.map(n=><option key={key(n.id)} value={key(n.id)}>{n.label||String(n.id)} / {typeof n.id} {String(n.id)}</option>)}
+    </select>
+   </label>
+   <AttachmentField label={label+' port'} name={'Connection '+role+' port'} ports={choices}
+    value={draft[port]} onChange={value=>onChange({[port]:value})}/>
+  </React.Fragment>;
+ });
+}
+
 function Field({name,spec,value,onChange,doc,element}){const label=name.replaceAll('_',' '),nullable=spec.nullable;let control;
 
  if(['source_port','target_port'].includes(name)&&element){
@@ -1837,7 +1856,33 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
 
  const rules=useMemo(()=>{const prior=portCache.current,same=prior&&prior.nodes.length===d.nodes.length&&prior.edges.length===d.edges.length&&d.nodes.every((n,i)=>n.id===prior.nodes[i].id&&n.ports===prior.nodes[i].ports)&&d.edges.every((e,i)=>e.id===prior.edges[i].id&&e.source===prior.edges[i].source&&e.target===prior.edges[i].target&&e.EdgeParams.source_port===prior.edges[i].EdgeParams.source_port&&e.EdgeParams.target_port===prior.edges[i].EdgeParams.target_port);const value=same?prior.value:connectionContext(d);portCache.current={document:d,nodes:d.nodes,edges:d.edges,value};return value;},[nodeProjection,edgeProjection]);
  const portName=(value,role)=>!value||value==='p-__'+role||value.startsWith('a-')?null:value.startsWith('p-')?value.slice(2):value;
- const connectionError=(value,ignoreEdge=null,planned=null)=>{const current=store.get();if(store.snapshot().mode!=='author'||!current.EditorParams.editable||!current.InteractionParams.connectable)return 'Connection editing is disabled';const context=planned??(portCache.current&&projectionKey(portCache.current.nodes)===projectionKey(current.nodes)&&projectionKey(portCache.current.edges)===projectionKey(current.edges)?rules:connectionContext(current)),from=context.index.get(value.source),to=context.index.get(value.target);if(!from||!to)return 'Choose current connection endpoints';const layers=store.snapshot().layers;if(layers&&(layers.nodes.get(value.source)?.editable===false||layers.nodes.get(value.target)?.editable===false||ignoreEdge!==null&&layers.edges.get(key(ignoreEdge))?.editable===false))return 'Show and unlock the affected layers first';return context.error(from.id,to.id,portName(value.sourceHandle,'source'),portName(value.targetHandle,'target'),ignoreEdge);};
+ const endpointError=(value,ignoreEdge=null,planned=null)=>{
+  const {doc:current,layers,mode}=store.snapshot();
+  if(mode!=='author'||!current.EditorParams.editable||!current.InteractionParams.connectable)return 'Connection editing is disabled';
+  const context=planned??(portCache.current&&projectionKey(portCache.current.nodes)===projectionKey(current.nodes)&&
+   projectionKey(portCache.current.edges)===projectionKey(current.edges)?rules:connectionContext(current));
+  const from=context.index.get(value.source),to=context.index.get(value.target);
+  if(!from||!to)return 'Choose current connection endpoints';
+  if(layers&&(layers.nodes.get(value.source)?.editable===false||layers.nodes.get(value.target)?.editable===false||
+   ignoreEdge!==null&&layers.edges.get(key(ignoreEdge))?.editable===false))return 'Show and unlock the affected layers first';
+  return context.error(from.id,to.id,value.source_port,value.target_port,ignoreEdge);
+ };
+ const nativeEndpoints=value=>({
+  source:value.source,target:value.target,
+  source_port:portName(value.sourceHandle,'source'),target_port:portName(value.targetHandle,'target')
+ });
+ const connectionError=(value,ignoreEdge=null,planned=null)=>endpointError(nativeEndpoints(value),ignoreEdge,planned);
+ const reattachConnection=(id,endpoints)=>{
+  const error=endpointError(endpoints,id);
+  if(error)fail(error);
+  const current=store.get(),edge=current.edges.find(e=>e.id===id);
+  const from=current.nodes.find(n=>key(n.id)===endpoints.source),to=current.nodes.find(n=>key(n.id)===endpoints.target);
+  if(!edge||!from||!to)fail('Connection changed during editing; select current endpoints');
+  const {source_port,target_port}=endpoints;
+  if(edge.source===from.id&&edge.target===to.id&&edge.EdgeParams.source_port===source_port&&edge.EdgeParams.target_port===target_port)return;
+  store.commit(update(current,{target:id,kind:'edge',source_id:from.id,target_id:to.id,
+   EdgeParams:{...edge.EdgeParams,source_port,target_port}}),'reconnect');
+ };
 
 
  const stagedConnections=connecting?.staged;
@@ -1851,9 +1896,8 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   [d,stagedConnections,replacingConnections]);
  const staleConnection=connecting&&connecting.revision!==state.revision;
  const connectionDraftActive=connecting&&(!stagedConnections?.length||connecting.draftChanged);
- const connectionProblem=connecting?(staleConnection?'Diagram changed; reopen connection dialog':connectionDraftActive?connectionError({
-  source:connecting.source,target:connecting.target,sourceHandle:connecting.source_port?'p-'+connecting.source_port:'p-__source',
-  targetHandle:connecting.target_port?'p-'+connecting.target_port:'p-__target'},null,plannedRules):null):null;
+ const connectionProblem=connecting?(staleConnection?'Diagram changed; reopen connection dialog':connectionDraftActive?
+  endpointError(connecting,null,plannedRules):null):null;
  const labelInvoker=(kind,id,field=null)=>{
   const target=api._canvas?.querySelector('.react-flow__'+kind+'[data-id="'+key(id)+'"]');
   if(field)return target?.querySelector('[data-content-role="'+field+'"]')||target;
@@ -2122,6 +2166,8 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   api._canvas.focus();
  };
  const [transfer,setTransfer]=useState(null);
+ const [reattachment,setReattachment]=useState(null);
+ const reattachmentFocus=useRef(null);
  const connectionTrigger=useRef(null),connectionTarget=useRef(null);
  const closeConnection=()=>{
   setConnecting(null);
@@ -2130,6 +2176,39 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   });
  };
  const connectionNodes=canvasLayers?d.nodes.filter(n=>canvasLayers.nodes.get(key(n.id))?.editable):d.nodes;
+ const canReattach=id=>editable&&d.InteractionParams.connectable&&state.layers?.edges.get(key(id))?.editable!==false;
+ const selectedConnection=selectedNodes.length===0&&selectedEdges.length===1?selectedEdges[0]:null;
+ const beginReattachment=(id,invoker)=>{
+  const {doc,openVersion}=store.snapshot(),edge=doc.edges.find(item=>item.id===id);
+  if(!edge||!canReattach(id))return;
+  const {source_port,target_port}=edge.EdgeParams;
+  const original={source:key(edge.source),target:key(edge.target),source_port,target_port};
+  reattachmentFocus.current=invoker;
+  setReattachment({edge,source:doc,openVersion,original,draft:original,error:null});
+ };
+ const closeReattachment=()=>{
+  const invoker=reattachmentFocus.current;
+  reattachmentFocus.current=null;
+  setReattachment(null);
+  requestAnimationFrame(()=>{
+   const target=invoker?.isConnected&&!invoker.disabled?invoker:api._canvas;
+   target?.focus({preventScroll:true});
+  });
+ };
+ const reattachmentStale=reattachment&&!matchesEditSource(reattachment,state);
+ const reattachmentPending=reattachment&&['source_port','target_port'].some(name=>reattachment.draft[name]===undefined);
+ const reattachmentProblem=reattachment&&(reattachmentStale?'Diagram changed; reopen Reattach connection.':
+  reattachmentPending?'Choose an attachment for each changed endpoint.':endpointError(reattachment.draft,reattachment.edge.id));
+ const finishReattachment=()=>{
+  try{
+   if(!matchesEditSource(reattachment,store.snapshot()))fail('Diagram changed; reopen Reattach connection.');
+   if(reattachmentPending)fail('Choose an attachment for each changed endpoint.');
+   reattachConnection(reattachment.edge.id,reattachment.draft);
+   store.select([],[reattachment.edge.id]);
+   setActive({kind:'edge',key:key(reattachment.edge.id)});
+   closeReattachment();
+  }catch(error){setReattachment(current=>current?{...current,error:error.message}:current);}
+ };
  const reportConnectionEnd=(final,edgeId=null)=>{
   if(!desktopWorkspace||final.isValid===true||!final.fromHandle||!final.toHandle)return;
   const from=final.fromHandle,to=final.toHandle;
@@ -2230,6 +2309,8 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  ...(contextGroup?[{label:'Edit group contents',action:()=>contextRun(()=>editGroupContents(contextMenu.id))}]:[]),
  ...(contextMenu.kind==='node'?[...(canConnectShape?[{label:'Add named connected shape',action:()=>contextRun(addNamedConnectedShape)}]:[]),
  {label:'Copy selection',action:()=>contextRun(copySelection)},{label:'Duplicate selection',action:()=>contextRun(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'))}]:[]),
+ ...(desktopWorkspace&&contextMenu.kind==='edge'&&canReattach(contextMenu.id)?[
+ {label:'Reattach connection',action:()=>contextRun(()=>beginReattachment(contextMenu.id,contextMenu.focus))}]:[]),
  ...(contextMenu.kind==='edge'?[{label:contextMenu.keyboard?'Add waypoint':'Add waypoint here',action:()=>contextRun(()=>{
   const edge=store.get().edges.find(e=>key(e.id)===key(contextMenu.id));
   addEdgeWaypoint(store,edge,contextMenu.keyboard?null:api.flow.screenToFlowPosition({x:contextMenu.x,y:contextMenu.y}));
@@ -2588,7 +2669,10 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  <button data-studio-command="Selection" onClick={()=>setStyleDialog({openVersion:state.openVersion,revision:state.revision,kind:styleKind,ids:styleIds})}>Quick styles</button>
  <button disabled={styleIds.length!==1} onClick={copyAppearance}>Copy appearance</button>
  <button disabled={!styleSample} onClick={()=>applyAppearance(styleSample.patch,'apply appearance')}>Apply appearance</button>
- </>}{editable&&selectedNodes.length>0&&!selectedEdges.length&&
+ </>}{desktopWorkspace&&selectedConnection!==null&&canReattach(selectedConnection)&&
+ <button data-studio-command="Selection" data-studio-command-aliases="move change source target port endpoint reconnect"
+  onClick={event=>beginReattachment(selectedConnection,event.currentTarget)}>Reattach connection</button>}
+ {editable&&selectedNodes.length>0&&!selectedEdges.length&&
  <button {...named("Move section to group")} onClick={beginSectionTransfer}>Move section to group</button>}{replaceable&&<label>Change shape <select aria-label="Change shape" value={selectedShape.NodeParams.shape}
  onChange={event=>run(()=>api.ReplaceShape(selectedShape.id,event.target.value,store.getRevision()))}>
  {replacementShapes.map(value=><option key={value} value={value}>{elementName(value)}</option>)}</select></label>}{selectedNodes.length===1&&selectedEdges.length===0&&canRemoveStep(selectedNodes[0])&&<><button {...named("Remove step and reconnect")} onClick={()=>run(()=>removeSelectedStep(selectedNodes[0]))}>Remove step and reconnect</button><button {...named("Move to another connection")} onClick={()=>beginTransfer(selectedNodes[0])}>Move to another connection</button><button {...named("Move step earlier")} onClick={()=>run(()=>moveSelectedStep(selectedNodes[0],'earlier'))}>Move step earlier</button><button {...named("Move step later")} onClick={()=>run(()=>moveSelectedStep(selectedNodes[0],'later'))}>Move step later</button></>}{selectedNodes.length===0&&selectedEdges.length===1&&canInsert(selectedEdges[0])&&<><button {...named("Insert step")} onClick={()=>run(()=>insertSelectedStep(selectedEdges[0]))}>Insert step</button><button {...named("Insert step and make room")} onClick={()=>run(()=>insertSelectedStep(selectedEdges[0],true))}>Insert step and make room</button></>}{selectedNodes.length>0&&<><label>Fill <input type="color" aria-label="Selection fill" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.fill||t.node} onChange={e=>quickStyle('fill',e.target.value,'node')}/></label><label>Border <input type="color" aria-label="Selection border" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.border_color||t.accent} onChange={e=>quickStyle('border_color',e.target.value,'node')}/></label></>}{selectedEdges.length>0&&<label>Line <input type="color" aria-label="Selection line" disabled={!editable} value={d.edges.find(n=>key(n.id)===key(selectedEdges[0]))?.EdgeStyleParams.color||t.accent} onChange={e=>quickStyle('color',e.target.value,'edge')}/></label>}</>}</div>}
@@ -2620,7 +2704,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  isValidConnection={flowEvents.isValidConnection} onConnect={flowEvents.onConnect}
  onConnectEnd={(_,final)=>{if(reconnecting.current===null)reportConnectionEnd(final);}} onReconnectStart={(_,edge)=>{reconnecting.current=edge.data.edge.id;}} onReconnectEnd={(_event,edge,_side,final)=>{reportConnectionEnd(final,edge.data.edge.id);reconnecting.current=null;}}
 
- onReconnect={(old,v)=>run(()=>{const error=connectionError(v,old.data.edge.id);if(error)fail(error);const current=store.get();if(store.snapshot().mode!=='author'||!current.EditorParams.editable||!current.InteractionParams.connectable)fail('Connection editing is disabled');const from=current.nodes.find(n=>key(n.id)===v.source),to=current.nodes.find(n=>key(n.id)===v.target),e=current.edges.find(e=>key(e.id)===old.id);if(!from||!to||!e)fail('Connection changed during editing; select current endpoints');store.commit(update(store.get(),{target:e.id,kind:'edge',source_id:from.id,target_id:to.id,EdgeParams:{...e.EdgeParams,source_port:portName(v.sourceHandle,'source'),target_port:portName(v.targetHandle,'target')}}),'reconnect');})}
+ onReconnect={(old,value)=>run(()=>reattachConnection(old.data.edge.id,nativeEndpoints(value)))}
 
  nodesDraggable={editable} nodesConnectable={editable&&d.InteractionParams.connectable} edgesReconnectable={editable&&d.InteractionParams.connectable} connectionMode={ConnectionMode.Loose} elementsSelectable={d.InteractionParams.selection} panOnDrag={d.InteractionParams.pan?(reader?[0,1,2]:[1,2]):false} selectionOnDrag={!reader&&d.InteractionParams.selection} multiSelectionKeyCode={['Control','Meta','Shift']} deleteKeyCode={null} minZoom={d.InteractionParams.min_zoom} maxZoom={d.InteractionParams.max_zoom} snapToGrid={d.LayoutParams.snap} snapGrid={snapGrid} zIndexMode={canvasLayers?'manual':'basic'} onlyRenderVisibleElements proOptions={{hideAttribution:false}}>
 
@@ -2721,7 +2805,10 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  </AuthoringDialog>}
 
  {!reader&&contextMenu&&<ContextActions at={contextMenu} items={contextItems} onClose={closeContext}/>}
- {!reader&&connecting&&<AuthoringDialog label="Create connection" cancel={closeConnection}><header><strong>Create a declared connection</strong></header><div className="de-authoring-fields">{['source','target'].map(role=>{const n=d.nodes.find(n=>key(n.id)===connecting[role]);return <React.Fragment key={role}><label className="de-field de-connection-endpoint"><span>{role==='source'?'Source':'Target'}</span><select ref={role==='target'?connectionTarget:null} autoFocus={role==='source'} aria-label={'Connection '+role} value={connecting[role]} onChange={e=>changeConnection({[role]:e.target.value,[role+'_port']:null})}>{connectionNodes.map(n=><option key={key(n.id)} value={key(n.id)}>{n.label||String(n.id)} / {typeof n.id} {String(n.id)}</option>)}</select></label><AttachmentField label={role==='source'?'Source port':'Target port'} name={'Connection '+role+' port'} ports={(n?.ports||[]).filter(port=>port.direction!==(role==='source'?'input':'output'))} value={connecting[role+'_port']??null} onChange={value=>changeConnection({[role+'_port']:value})}/></React.Fragment>;})}<label className="de-field"><span>Label</span><input aria-label="Connection label" value={connecting.label} onChange={e=>changeConnection({label:e.target.value})}/></label><label className="de-field"><span>Routing</span><select aria-label="Connection routing" value={connecting.routing} onChange={e=>changeConnection({routing:e.target.value})}>{schema.params.EdgeParams.routing.choices.map(r=><option key={r}>{r}</option>)}</select></label><p>Named port types must match when both are declared. Stage each connection to apply a branch or join as one edit.</p>
+ {!reader&&connecting&&<AuthoringDialog label="Create connection" cancel={closeConnection} initialFocus={'[aria-label="Connection source"]'}>
+ <header><strong>Create a declared connection</strong></header><div className="de-authoring-fields">
+ <ConnectionEndpoints nodes={connectionNodes} draft={connecting} onChange={changeConnection} targetRef={connectionTarget}/>
+ <label className="de-field"><span>Label</span><input aria-label="Connection label" value={connecting.label} onChange={e=>changeConnection({label:e.target.value})}/></label><label className="de-field"><span>Routing</span><select aria-label="Connection routing" value={connecting.routing} onChange={e=>changeConnection({routing:e.target.value})}>{schema.params.EdgeParams.routing.choices.map(r=><option key={r}>{r}</option>)}</select></label><p>Named port types must match when both are declared. Stage each connection to apply a branch or join as one edit.</p>
   {originalConnections.length>0&&<label className="de-field"><span>{replacementLabel}<br/><small>{originalConnections.map(e=>(e.label?e.label+' / ':'')+typeof e.id+' '+String(e.id)).join(', ')}</small></span><input type="checkbox" aria-label={replacementLabel} checked={connecting.replace} onChange={e=>setConnecting({...connecting,replace:e.target.checked,error:null})}/></label>}
  {stagedConnections.length>0&&<ol aria-label="Staged connections">{stagedConnections.map((edge,index)=>{
   const from=d.nodes.find(n=>key(n.id)===key(edge.source)),to=d.nodes.find(n=>key(n.id)===key(edge.target));
@@ -2738,6 +2825,24 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    {stagedConnections.length?'Create '+stagedConnections.length+' staged '+(stagedConnections.length===1?'connection':'connections'):'Create connection'}
   </button>
  </footer></AuthoringDialog>}
+
+ {!reader&&reattachment&&<AuthoringDialog label="Reattach connection" className="de-reattach" cancel={closeReattachment}
+  initialFocus={'[aria-label="Connection source"]'}>
+  <header><strong>Reattach connection</strong></header>
+  <div className="de-authoring-fields">
+   <p><strong>{reattachment.edge.label||'Unlabeled connection'}</strong>{' / '}
+    {typeof reattachment.edge.id} {String(reattachment.edge.id)}</p>
+   <ConnectionEndpoints nodes={connectionNodes} draft={reattachment.draft} requireAttachment
+    onChange={values=>setReattachment({...reattachment,draft:{...reattachment.draft,...values},error:null})}/>
+   <p>The connection keeps its label, appearance and waypoints.</p>
+   {(reattachmentProblem||reattachment.error)&&<p role="alert">{reattachmentProblem||reattachment.error}</p>}
+  </div>
+  <footer>
+   <button onClick={closeReattachment}>Cancel reattachment</button>
+   <button className="de-primary" disabled={!!reattachmentProblem||equalNative(reattachment.original,reattachment.draft)}
+    onClick={finishReattachment}>Apply attachments</button>
+  </footer>
+ </AuthoringDialog>}
 
  {!reader&&slidePreview&&<SlidePreview preview={slidePreview} stale={slideIsStale} configure={startSlidePreview}
   cancel={closeSlidePreview} apply={()=>run(()=>{
