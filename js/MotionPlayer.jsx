@@ -1,13 +1,15 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {compileMotion,sampleMotion} from './motion';
+import {compileMotion,motionRate,sampleMotion} from './motion';
 import {prepareMotionSurface} from './motion-surface';
 
 export function MotionPlayer({document,api,downloadFrame}) {
  const surface=useRef(null),slider=useRef(null),liveTime=useRef(null),engine=useRef(null);
  const drag=useRef(null);
  const moment=useRef(0),rate=useRef(1),frame=useRef(0),playing=useRef(false);
+ const wall=useRef(null),hasProblem=useRef(false);
  const [running,setRunning]=useState(false);
  const [speed,setSpeed]=useState(1);
+ const [clockSpeed,setClockSpeed]=useState(null);
  const [problem,setProblem]=useState('');
  const [summary,setSummary]=useState('');
  const [settings,setSettings]=useState(null);
@@ -16,6 +18,7 @@ export function MotionPlayer({document,api,downloadFrame}) {
 
  const pause=()=>{
   playing.current=false;
+  wall.current=null;
   cancelAnimationFrame(frame.current);
   setRunning(false);
  };
@@ -27,8 +30,12 @@ export function MotionPlayer({document,api,downloadFrame}) {
   slider.current.value=String(time);
   slider.current.setAttribute('aria-valuetext',formatted+' seconds');
   liveTime.current.textContent=formatted+' s';
-  if(announce)setSummary(snapshot.events.at(-1)?.label||'');
-  setProblem('');
+  if(announce){
+   setSummary(snapshot.events.at(-1)?.label||'');
+   const clock=engine.current.plan.definition.clock;
+   if(clock)setClockSpeed(snapshot.parameters[clock.parameter]);
+  }
+  if(hasProblem.current){hasProblem.current=false;setProblem('');}
  }
 
  function seek(time,announce=false) {
@@ -39,6 +46,7 @@ export function MotionPlayer({document,api,downloadFrame}) {
    return true;
   }catch(error){
    pause();
+   hasProblem.current=true;
    setProblem(error.message);
    return false;
   }
@@ -69,9 +77,10 @@ export function MotionPlayer({document,api,downloadFrame}) {
    };
    api.MotionFrameSVG=view.snapshot;
    window.document.addEventListener('visibilitychange',pauseWhenHidden);
-  }catch(error){setProblem(error.message);}
+  }catch(error){hasProblem.current=true;setProblem(error.message);}
   return ()=>{
    playing.current=false;
+   wall.current=null;
    cancelAnimationFrame(frame.current);
    engine.current=null;
    window.document.removeEventListener('visibilitychange',pauseWhenHidden);
@@ -80,22 +89,34 @@ export function MotionPlayer({document,api,downloadFrame}) {
   };
  },[document,api]);
 
+ function advance(now) {
+  if(!playing.current||!engine.current||wall.current===null)return;
+  const elapsed=Math.max(0,now-wall.current)*.001;
+  wall.current=Math.max(now,wall.current);
+  const {plan}=engine.current,{duration,loop}=plan.definition;
+  const delta=elapsed*motionRate(plan,parameters.current,rate.current);
+  if(!delta)return;
+  const at=moment.current+delta;
+  if(!loop&&at>=duration){pause();seek(duration,true);return;}
+  seek(loop?at%duration:at);
+ }
+
+ function changeSpeed(value) {
+  if(!(value>=.01&&value<=16))return;
+  advance(performance.now());
+  rate.current=value;
+ }
+
  function play() {
   if(!engine.current)return;
-  if(playing.current){pause();return;}
-  const {duration,loop}=engine.current.plan.definition;
-  if(moment.current>=duration&&!seek(0,true))return;
+  if(playing.current){advance(performance.now());pause();return;}
+  if(moment.current>=engine.current.plan.definition.duration&&!seek(0,true))return;
   playing.current=true;
+  wall.current=performance.now();
   setRunning(true);
-  let previous=performance.now();
   const tick=now=>{
-   if(!playing.current||!engine.current)return;
-   const elapsed=(now-previous)*.001*rate.current;
-   previous=now;
-   const at=moment.current+elapsed;
-   if(!seek(loop?at%duration:Math.min(at,duration)))return;
-   if(!loop&&at>=duration){pause();seek(duration,true);return;}
-   frame.current=requestAnimationFrame(tick);
+   advance(now);
+   if(playing.current)frame.current=requestAnimationFrame(tick);
   };
   frame.current=requestAnimationFrame(tick);
  }
@@ -110,6 +131,8 @@ export function MotionPlayer({document,api,downloadFrame}) {
   seek(Math.max(0,Math.min(duration,nextFrame/fps)),true);
  }
 
+ const clock=settings?.clock;
+ const tooFast=clock&&Number(speed)*clockSpeed/clock.reference/60>settings.duration/16;
  return <section className="de-motion-player" aria-label="Motion playback">
   <div className="de-motion-picture" ref={surface} tabIndex={0} role="region" aria-label="Animated diagram"
    onKeyDown={event=>{
@@ -134,12 +157,18 @@ export function MotionPlayer({document,api,downloadFrame}) {
    <button type="button" onClick={play} disabled={!settings}>{running?'Pause':'Play'}</button>
    <button type="button" onClick={()=>step(-1)} disabled={!settings}>Previous frame</button>
    <button type="button" onClick={()=>step(1)} disabled={!settings}>Next frame</button>
-   <label>Speed
+   {clock&&<div className="de-motion-presets" role="group" aria-label="Playback rate presets">
+    {[[.025,'Inspect 1/40×'],[.1,'Slow 1/10×'],[1,'Real time 1×']].map(([value,title])=>
+     <button key={value} type="button" aria-pressed={Number(speed)===value} onClick={()=>{
+      changeSpeed(value);setSpeed(value);
+     }}>{title}</button>)}
+   </div>}
+   <label>{clock?'Playback rate':'Speed'}
     <input type="number" min=".01" max="16" step="any" value={speed}
      onChange={event=>{
       const next=event.currentTarget.valueAsNumber;
       setSpeed(event.currentTarget.value);
-      if(next>=.01&&next<=16)rate.current=next;
+      changeSpeed(next);
      }}
      onBlur={()=>setSpeed(rate.current)}/>
    </label>
@@ -152,7 +181,10 @@ export function MotionPlayer({document,api,downloadFrame}) {
     downloadFrame(engine.current.view.snapshot());
    }} disabled={!settings}>Download SVG frame</button>
   </div>
-  <label className="de-motion-seek">Time
+  {clock&&<p className="de-motion-rate-help">{tooFast?
+   'Fast motion can appear to jump at 60 Hz. Use a slower rate to inspect the mechanism.':
+   'Reference time follows the mechanism. Playback rate controls how fast you see it.'}</p>}
+  <label className="de-motion-seek">{clock?'Reference time':'Time'}
    <input ref={slider} type="range" min={0} max={1} step="any" defaultValue={0}
     disabled={!settings} onInput={event=>{pause();seek(event.currentTarget.valueAsNumber,true);}}/>
    <span ref={liveTime}>0.000 s</span>
@@ -179,6 +211,7 @@ export function MotionPlayer({document,api,downloadFrame}) {
      onChange={event=>{
       const next=event.currentTarget.valueAsNumber;
       if(!Number.isFinite(next)||next<variable.minimum||next>variable.maximum)return;
+      advance(performance.now());
       const prior=parameters.current;
       parameters.current={...prior,[variable.name]:next};
       if(!seek(moment.current,true))parameters.current=prior;

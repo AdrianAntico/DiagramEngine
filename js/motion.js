@@ -96,6 +96,53 @@ function camLift(angle,opening,duration,peak,period) {
  return peak*rise*rise;
 }
 
+const poseComponents = new Set(['x','y','rotation']);
+const fourBarComponents = new Set(['crank_pin_x','crank_pin_y','rocker_pin_x','rocker_pin_y',
+ 'coupler_angle','rocker_angle']);
+
+function rigidPose(component,originX,originY,angle,offsetX,offsetY,localAngle) {
+ if(component==='rotation')return angle+localAngle;
+ const sine=Math.sin(angle),cosine=Math.cos(angle);
+ return component==='x'?originX+(offsetX*cosine-offsetY*sine):originY+(offsetX*sine+offsetY*cosine);
+}
+
+const jointOperations = new Map([
+ ['fixed-joint',[6,rigidPose]],
+ ['revolute-joint',[5,(component,angle,x,y,dx,dy)=>rigidPose(component,x,y,angle,dx,dy,0)]],
+ ['prismatic-joint',[4,(component,distance,angle,x,y)=>rigidPose(component,x,y,angle,distance,0,0)]],
+]);
+
+function fourBar(component,assembly,angle,ground,crank,coupler,rocker) {
+ const lengths=[ground,crank,coupler,rocker];
+ if(lengths.some(length=>length<=0))refuse('four-bar needs four positive link lengths');
+ // Use ratios within the triangle to avoid squaring supplied link lengths.
+ const scale=Math.max(...lengths);
+ const [g,c,b,r]=lengths.map(length=>length/scale);
+ if(!g||!c||!b||!r)refuse('four-bar link proportions exceed numeric resolution');
+ const crankX=c*Math.cos(angle),crankY=c*Math.sin(angle);
+ const dx=g-crankX,dy=-crankY,distance=Math.hypot(dx,dy);
+ if(!distance)refuse('four-bar crank pin and rocker pivot coincide');
+ const sum=b+r;
+ // Calculate the signed length difference before normalization to retain near-equal lengths.
+ const outer=distance/sum,inner=((coupler-rocker)/scale)/distance;
+ const tolerance=4*Number.EPSILON;
+ if(outer>1+tolerance||Math.abs(inner)>1+tolerance)refuse('four-bar cannot close at this crank angle');
+ const chordRatio=Math.min(1,outer),skew=Math.max(-1,Math.min(1,inner));
+ const along=(distance+skew*sum)/2;
+ const height=(assembly==='open'?1:-1)*sum/2*
+  Math.sqrt((1-chordRatio)*(1+chordRatio)*(1-skew)*(1+skew));
+ const ux=dx/distance,uy=dy/distance;
+ const couplerX=along*ux-height*uy,couplerY=along*uy+height*ux;
+ switch(component){
+ case 'crank_pin_x':return crankX*scale;
+ case 'crank_pin_y':return crankY*scale;
+ case 'rocker_pin_x':return (crankX+couplerX)*scale;
+ case 'rocker_pin_y':return (crankY+couplerY)*scale;
+ case 'coupler_angle':return Math.atan2(couplerY,couplerX);
+ case 'rocker_angle':return Math.atan2((along-distance)*uy+height*ux,(along-distance)*ux-height*uy);
+ }
+}
+
 function compileExpression(value,parameters,signals,events,limit,depth=0) {
  if(++limit.count>8192||depth>22)refuse('expression exceeds the supported complexity');
  if(typeof value==='number'){finite(value);return ()=>value;}
@@ -114,6 +161,12 @@ function compileExpression(value,parameters,signals,events,limit,depth=0) {
   return context=>context.time>=event.time;
  }
  const compile=item=>compileExpression(item,parameters,signals,events,limit,depth+1);
+ if(operation==='points'&&args.length<=64&&args.length%2===0){
+  const inputs=args.map(compile);
+  return context=>Array.from({length:inputs.length/2},(_,index)=>[
+   finite(inputs[2*index](context)),finite(inputs[2*index+1](context)),
+  ]);
+ }
  if(operation==='if'&&args.length===3){
   const [condition,yes,no]=args.map(compile);
   return context=>{
@@ -129,6 +182,16 @@ function compileExpression(value,parameters,signals,events,limit,depth=0) {
  if(operation==='cam-lift'&&args.length===5){
   const inputs=args.map(compile);
   return context=>finite(camLift(...inputs.map(input=>finite(input(context)))));
+ }
+ const joint=jointOperations.get(operation);
+ if(joint&&args.length===joint[0]+1&&poseComponents.has(args[0])){
+  const [component,...operands]=args,inputs=operands.map(compile);
+  return context=>finite(joint[1](component,...inputs.map(input=>finite(input(context)))));
+ }
+ if(operation==='four-bar'&&args.length===7&&fourBarComponents.has(args[0])&&
+    (args[1]==='open'||args[1]==='crossed')){
+  const [component,assembly,...operands]=args,inputs=operands.map(compile);
+  return context=>finite(fourBar(component,assembly,...inputs.map(input=>finite(input(context)))));
  }
  const contract=mathOperations.get(operation);
  if(!contract||args.length!==contract[0])refuse('unknown operation or argument count for '+operation);
@@ -253,8 +316,9 @@ function compileTrack(track,index,targets,duration,parameters,signals,events,bud
 }
 
 export function compileMotion(document,definition=document.metadata[motionField]) {
- fields(definition,['version','duration','fps','rate','loop','parameters','signals','tracks','events'],
-  'requires a typed versioned timeline');
+ const timelineFields=['version','duration','fps','rate','loop','parameters','signals','tracks','events'];
+ if(definition&&Object.hasOwn(definition,'clock'))timelineFields.push('clock');
+ fields(definition,timelineFields,'requires a typed versioned timeline');
  if(definition.version!==1)refuse('timeline version is unsupported');
  const duration=bounded(definition.duration,.001,timeLimit,'duration must be between 0.001 and 86,400 seconds');
  if(!Number.isInteger(definition.fps)||definition.fps<1||definition.fps>120)
@@ -262,6 +326,15 @@ export function compileMotion(document,definition=document.metadata[motionField]
  bounded(definition.rate,.01,16,'playback rate must be between 0.01 and 16');
  if(typeof definition.loop!=='boolean')refuse('loop must be Boolean');
  const parameters=compileVariables(definition.parameters);
+ const clock=definition.clock;
+ if(clock!==undefined){
+  fields(clock,['parameter','reference'],'clock needs a speed parameter and its reference value');
+  const variable=parameters.get(name(clock.parameter));
+  if(!variable)refuse('clock speed parameter must be declared');
+  bounded(clock.reference,.000001,1e9,'clock reference must be between 0.000001 and one billion');
+  if(variable.minimum<0||variable.maximum/clock.reference>1e6)
+   refuse('clock speed range must be nonnegative and at most one million times the reference');
+ }
  const signals=new Map(),budget={samples:0,count:0};
  for(const signal of sequence(definition.signals,64,'has too many external signals')){
   fields(signal,['name','keyframes','interpolation'],'signal record is incomplete');
@@ -286,6 +359,15 @@ export function compileMotion(document,definition=document.metadata[motionField]
   compileTrack(track,index,targets,duration,parameters,signals,eventIndex,budget));
  if(!tracks.length&&!events.length)refuse('requires at least one track or event');
  return {definition,parameters,signals,tracks,events};
+}
+
+// The authored coordinate stays the same when a speed changes. Only future
+// wall-clock intervals use the newly selected playback rate.
+export function motionRate(plan,overrides,rate) {
+ const clock=plan.definition.clock;
+ if(!clock)return rate;
+ const variable=plan.parameters.get(clock.parameter);
+ return rate*(Object.hasOwn(overrides,clock.parameter)?overrides[clock.parameter]:variable.value)/clock.reference;
 }
 
 function supplied(overrides,declared,description) {

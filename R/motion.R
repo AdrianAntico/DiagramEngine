@@ -1,6 +1,7 @@
-.de_motion_names <- c("MotionKeyframe", "MotionVariable", "MotionSignal", "MotionEvent", "MotionExpression",
+.de_motion_names <- c("MotionClock", "MotionPlaybackSegment", "MotionKeyframe", "MotionVariable", "MotionSignal", "MotionEvent", "MotionExpression",
                       "MotionTrack", "MotionTimeline", "WithMotion", "EvaluateMotion", "SampleMotionSignal",
-                      "ExportMotion", "SliderCrank", "CamLift")
+                      "ExportMotion", "SliderCrank", "CamLift", "FixedJoint", "RevoluteJoint",
+                      "PrismaticJoint", "FourBar")
 
 MotionKeyframe <- function(time, value) list(time = time, value = value)
 
@@ -26,17 +27,44 @@ CamLift <- function(angle, opening, duration, peak, period = 2 * pi) {
   MotionExpression("cam-lift", angle, opening, duration, peak, period)
 }
 
+FixedJoint <- function(parent_x, parent_y, parent_angle, offset_x, offset_y,
+                       local_angle = 0, component = "x") {
+  MotionExpression("fixed-joint", component, parent_x, parent_y, parent_angle, offset_x, offset_y, local_angle)
+}
+
+RevoluteJoint <- function(angle, anchor_x, anchor_y, offset_x = 0, offset_y = 0, component = "x") {
+  MotionExpression("revolute-joint", component, angle, anchor_x, anchor_y, offset_x, offset_y)
+}
+
+PrismaticJoint <- function(displacement, axis_angle, anchor_x, anchor_y, component = "x") {
+  MotionExpression("prismatic-joint", component, displacement, axis_angle, anchor_x, anchor_y)
+}
+
+FourBar <- function(angle, ground_length, crank_length, coupler_length, rocker_length,
+                    assembly = "open", component = "rocker_pin_x") {
+  MotionExpression("four-bar", component, assembly, angle, ground_length, crank_length,
+                   coupler_length, rocker_length)
+}
+
 MotionTrack <- function(kind, target, property, keyframes = list(), expression = NULL,
                         interpolation = "linear", prefix = "", suffix = "", decimals = 0L) {
   list(kind = kind, target = target, property = property, keyframes = unname(keyframes),
        expression = expression, interpolation = interpolation, prefix = prefix, suffix = suffix, decimals = decimals)
 }
 
+MotionClock <- function(parameter, reference) {
+  structure(list(parameter = parameter, reference = reference), class = "diagramengine_motion_clock")
+}
+
 MotionTimeline <- function(duration, tracks = list(), parameters = list(), signals = list(), events = list(),
-                           fps = 60L, rate = 1, loop = FALSE) {
-  structure(list(version = 1L, duration = duration, tracks = unname(tracks), parameters = unname(parameters),
-                 signals = unname(signals), events = unname(events), fps = fps, rate = rate, loop = loop),
-            class = "diagramengine_motion_timeline")
+                           fps = 60L, rate = 1, loop = FALSE, clock = NULL) {
+  value <- list(version = 1L, duration = duration, tracks = unname(tracks), parameters = unname(parameters),
+                signals = unname(signals), events = unname(events), fps = fps, rate = rate, loop = loop)
+  if (!is.null(clock)) {
+    if (!inherits(clock, "diagramengine_motion_clock")) .de_fail("Use the named MotionClock constructor")
+    value$clock <- unclass(clock)
+  }
+  structure(value, class = "diagramengine_motion_timeline")
 }
 
 WithMotion <- function(document, MotionTimeline, node = "node", timeout = 60) {
@@ -62,11 +90,20 @@ SampleMotionSignal <- function(name, times, fun, interpolation = "linear") {
   MotionSignal(name, lapply(times, function(time) MotionKeyframe(time, fun(time))), interpolation)
 }
 
+MotionPlaybackSegment <- function(seconds, rate = 1, parameters = NULL) {
+  structure(list(seconds = seconds, rate = rate, parameters = parameters), class = "diagramengine_motion_segment")
+}
+
 ExportMotion <- function(document, path, format = NULL, start = 0, stop = NULL, fps = NULL,
                          width = 1280L, height = 720L, parameters = NULL, signals = NULL,
-                         channel = NULL, ffmpeg = NULL, timeout = 60) {
-  if (!is.numeric(timeout) || length(timeout) != 1L || !is.finite(timeout) || timeout <= 0 || timeout > 120)
-    .de_fail("Motion export timeout must be positive and at most 120 seconds")
+                         channel = NULL, ffmpeg = NULL, timeout = 60, playback = NULL) {
+  if (!is.numeric(timeout) || length(timeout) != 1L || !is.finite(timeout) || timeout <= 0 || timeout > 240)
+    .de_fail("Motion export timeout must be positive and at most 240 seconds")
+  if (!is.null(playback)) {
+    if (!is.list(playback) || !all(vapply(playback, inherits, logical(1), "diagramengine_motion_segment")))
+      .de_fail("Use a list of named MotionPlaybackSegment constructors")
+    playback <- lapply(unname(playback), unclass)
+  }
   python <- Sys.getenv("DIAGRAMENGINE_PYTHON", unset = "")
   if (!nzchar(python)) python <- Sys.which("python3")
   if (!nzchar(python)) python <- Sys.which("python")
@@ -76,7 +113,7 @@ ExportMotion <- function(document, path, format = NULL, start = 0, stop = NULL, 
   Save(document, input)
   options <- list(path = path, format = format, start = start, stop = stop, fps = fps, width = width,
                   height = height, parameters = parameters, signals = signals, channel = channel,
-                  ffmpeg = ffmpeg, timeout = timeout)
+                  ffmpeg = ffmpeg, timeout = timeout, playback = playback)
   writeLines(enc2utf8(.de_json(options)), request, useBytes = TRUE)
   status <- system2(python, shQuote(c("-m", "diagramengine._motion_export_bridge", input, request)),
                     stdout = output, stderr = output, timeout = ceiling(timeout) + 10)

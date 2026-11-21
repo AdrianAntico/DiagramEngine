@@ -53,8 +53,10 @@ function timelineFrom(draft) {
     minimum: number(parameter.minimum, "Parameter minimum"), maximum: number(parameter.maximum, "Parameter maximum"),
   }));
   const events = draft.events.map(({rowKey, ...event}) => ({...event, time: number(event.time, "Cue time")}));
-  return {...draft, tracks, parameters, events, duration: number(draft.duration, "Duration"),
-    fps: number(draft.fps, "Frames per second"), rate: number(draft.rate, "Playback rate")};
+  const {clock, ...rest} = draft;
+  return {...rest, tracks, parameters, events, duration: number(draft.duration, "Duration"),
+    fps: number(draft.fps, "Frames per second"), rate: number(draft.rate, "Playback rate"),
+    ...(clock?.parameter ? {clock: {...clock, reference: number(clock.reference, "Clock reference")}} : {})};
 }
 
 function color(value, fallback) {
@@ -214,10 +216,11 @@ export function MotionEditor({document, onSave, onCancel, selection}) {
     if (duration <= 0) throw Error("Set a positive duration before adding a track.");
     const {kind, item} = target;
     const value = initialValue(kind, item, property), expressionDriven = driver === "expression";
+    const expression = geometry.has(property) ? ["points", ...value.flat()] : value;
     const rowKey = nextKey.current++;
     change({tracks: [...draft.tracks, {kind, target: item.id, property, rowKey, expressionDriven,
       keyframes: expressionDriven ? [] : [{time: 0, value, rowKey: 0}, {time: duration, value, rowKey: 1}],
-      expression: expressionDriven ? value : null, interpolation: stepped.has(property) ? "step" : "linear",
+      expression: expressionDriven ? expression : null, interpolation: stepped.has(property) ? "step" : "linear",
       prefix: "", suffix: "", decimals: 0,
     }]});
     newTrackFocus.current = true;
@@ -243,6 +246,20 @@ export function MotionEditor({document, onSave, onCancel, selection}) {
           <label className="de-motion-check"><input type="checkbox" checked={draft.loop}
             onChange={event => change({loop: event.target.checked})}/>Loop</label>
         </div>
+        {(draft.parameters.length > 0 || draft.clock?.parameter) && <div className="de-motion-grid">
+          <label>Clock speed parameter<select value={draft.clock?.parameter ?? ""}
+            onChange={event => change({clock: event.target.value
+              ? {parameter: event.target.value, reference: draft.clock?.reference ?? 1} : undefined})}>
+            <option value="">Fixed timeline speed</option>
+            {draft.clock?.parameter && !draft.parameters.some(parameter => parameter.name === draft.clock.parameter) &&
+              <option value={draft.clock.parameter}>Missing parameter ({draft.clock.parameter})</option>}
+            {draft.parameters.map(parameter => <option key={parameter.rowKey} value={parameter.name}>
+              {parameter.label || parameter.name}
+            </option>)}
+          </select></label>
+          {draft.clock?.parameter && <Input label="Clock reference" value={draft.clock.reference}
+            onChange={reference => change({clock: {...draft.clock, reference}})} numeric/>}
+        </div>}
         <fieldset className="de-motion-new">
           <legend>Add a motion track</legend>
           {targets.size > 50 && <Input label="Find node or connection" value={search} onChange={setSearch}/>}
@@ -258,11 +275,11 @@ export function MotionEditor({document, onSave, onCancel, selection}) {
             </select></label>
             <label>Source<select value={driver} onChange={event => setDriver(event.target.value)}>
               <option value="keyframes">Keyframes</option>
-              <option value="expression" disabled={property && geometry.has(property)}>Expression</option>
+              <option value="expression">Expression</option>
             </select></label>
           </div>
-          <button type="button" ref={addButton} disabled={!property || draft.tracks.length >= 256 ||
-            driver === "expression" && geometry.has(property)} onClick={() => act(newTrack)}>Add track</button>
+          <button type="button" ref={addButton} disabled={!property || draft.tracks.length >= 256}
+            onClick={() => act(newTrack)}>Add track</button>
         </fieldset>
         {draft.tracks.map((track, index) => {
           const item = targets.get(typedKey(track.kind, track.target))?.item;

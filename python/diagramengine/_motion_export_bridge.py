@@ -3,12 +3,14 @@ import json
 from pathlib import Path
 import sys
 
-from . import ExportMotion
+from . import ExportMotion, MotionPlaybackSegment
 
 
 def main():
     document, request = sys.argv[1:]
     options = json.loads(Path(request).read_text(encoding="utf-8"))
+    if options.get("playback") is not None:
+        options["playback"] = [MotionPlaybackSegment(**segment) for segment in options["playback"]]
     ExportMotion(document, **options)
 
 

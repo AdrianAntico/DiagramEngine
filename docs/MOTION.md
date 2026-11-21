@@ -36,23 +36,42 @@ Use a named `MotionVariable` for a bounded control, `MotionSignal` for prepared 
 
 Parameter overrides apply to the preview. Set a new default in **Edit motion** to persist it.
 
-Expression operations are `time`, `parameter`, `signal`, `event`, `add`, `sub`, `mul`, `div`, `neg`, `sin`, `cos`, `sqrt`, `atan2`, `abs`, `floor`, `min`, `max`, `mod`, `lt`, `lte`, and `if`. `SliderCrank` provides named rigid mechanism channels in consistent length units. `CamLift` provides a periodic smooth lift with a declared opening and peak. Trigonometry and mechanism inputs use radians. A rotation track consumes degrees about the shape's current box center. Positions are absolute within the parent coordinate system, with positive Y down. Uniform scale and rotation propagate through nested groups. Named connector sites follow their source geometry. Animated orthogonal paths use a bounded local route, so rerouting around arbitrary moving obstacles can still need a manually authored waypoint track.
+Bind a `MotionClock("rpm", reference=15)` to a declared nonnegative `MotionVariable` when that parameter controls the rate of a mechanism. Author its geometry in reference seconds. At the reference value one elapsed second advances the timeline by one second at 1× playback. Live changes affect future elapsed intervals and preserve the current pose. Seek and frame stepping always use reference time. A repeating timeline should cover a full authored cycle, including its slowest periodic mechanism. **Inspect 1/40×**, **Slow 1/10×**, and **Real time 1×** expose the difference between physical RPM and presentation speed. At real-time high RPM, a 60 Hz display can show very different orientations in consecutive images. Use slow motion to inspect joints.
 
-Node tracks cover position, width, height, rotation, scale, opacity, fill, stroke, text, numeric readout, visibility, and polygon vertices. Edge tracks cover opacity, stroke, text, numeric readout, visibility, and explicit waypoints. Text and Boolean keyframes use step interpolation. Geometry arrays require matching point counts for linear interpolation. A numeric readout can specify a prefix, suffix, and decimal count. The timeline preserves its finite numeric values and typed identities through native Save/Open and generated R/Python code. Removing a tracked object through ordinary visual Delete also removes its tracks, in the same undoable edit.
+Expression operations are `time`, `parameter`, `signal`, `event`, `add`, `sub`, `mul`, `div`, `neg`, `sin`, `cos`, `sqrt`, `atan2`, `abs`, `floor`, `min`, `max`, `mod`, `lt`, `lte`, and `if`.
+
+Node tracks cover position, width, height, rotation, scale, opacity, fill, stroke, text, numeric readout, visibility, and polygon vertices. Edge tracks cover opacity, stroke, text, numeric readout, visibility, and explicit waypoints. Text and Boolean keyframes use step interpolation. Geometry arrays require matching point counts for linear interpolation. Use the `points` expression with alternating X and Y expressions to generate up to 32 continuous point pairs. Polygons need at least three vertices. Polygon coordinates must stay normalized to the shape's width and height and enclose a nonzero area at each sampled time. A numeric readout can specify a prefix, suffix, and decimal count. The timeline preserves its finite numeric values and typed identities through native Save/Open and generated R/Python code. Removing a tracked object through ordinary visual Delete also removes its tracks, in the same undoable edit.
+
+## Compose mechanical joints
+
+The joint constructors return native scalar expressions. Each argument can be a literal or another expression.
+
+| Constructor | Constraint |
+| --- | --- |
+| `FixedJoint` | A rigid local offset and orientation follow the supplied parent origin and angle. Compose these expressions for an articulated hierarchy. |
+| `RevoluteJoint` | A fixed-length local offset rotates about a declared pivot. |
+| `PrismaticJoint` | A signed displacement extends along a declared axis through a fixed anchor. |
+| `SliderCrank` | An idealized rigid connecting rod joins the crank pin and piston on a fixed axis. |
+| `FourBar` | Two fixed pivots and three moving links obey their supplied lengths. Select the open or crossed circle intersection explicitly. |
+| `CamLift` | A periodic follower lift follows the declared opening interval and peak lift. |
+
+The three joint constructors expose `x`, `y`, or `rotation`. `FourBar` exposes `crank_pin_x`, `crank_pin_y`, `rocker_pin_x`, `rocker_pin_y`, `coupler_angle`, or `rocker_angle`. Its fixed pivots are at (0, 0) and (ground length, 0). The open assembly uses the left-hand normal to the vector from the crank pin to the rocker's fixed pivot. The crossed assembly uses the opposite normal. Both branches meet at a tangent. Coincident centers or an infeasible set of link lengths at the sampled angle refuse with a motion error. The constructors solve prescribed planar kinematics. Loads, contacts, and joint dynamics are outside their scope.
+
+All mechanism inputs and angular results use radians and all distances for a given linkage use the same units. A node's rotation track takes degrees about its current box center. Convert a joint position into the node's top-left coordinates and a joint angle into degrees when wiring a motion track. Positions are absolute in the parent coordinate frame, with positive Y down on screen. Uniform scale and rotation propagate through nested groups. Named connector sites follow their geometry. Animated orthogonal paths use a bounded local route. Arbitrary moving obstacles can still need an authored waypoint track.
 
 ## Publish and reuse
 
 - **Native project or JSON** keeps the authored diagram, original editable objects, and its full timeline.
 - **Standalone HTML** keeps interactive playback. Author mode also includes timeline editing. Use the existing `Export` operation.
 - **SVG, PNG, or PDF** can publish any sampled pose through `ExportMotion`. In the motion player, **Download SVG frame** captures the reviewed pose and view directly. SVG and PDF retain vector geometry and text where the underlying objects are vector. Standard exports of the authored diagram use its static geometry.
-- **MP4** samples a specified time range and rate through `ExportMotion`. It uses optional FFmpeg with libx264 and supports at most 480 frames and 180 megapixels per export. Use a short range for a small evidence clip. Video and static frames carry no editable motion controls.
+- **MP4** samples a reference range or a list of `MotionPlaybackSegment(seconds, rate, parameters)` intervals through `ExportMotion`. Intervals carry the phase forward through rate and parameter changes. The supported limit is 1,440 frames and 2.8 gigapixels with optional FFmpeg and libx264. Video and static frames carry no editable motion controls.
 - **PowerPoint** keeps editable static nodes and supported attached connectors through the standard export. Timeline playback stays in the native document and HTML reader.
 
 Frame and video exports need the installed Python preview environment and a configured headless browser. R uses the same exporter through `DIAGRAMENGINE_PYTHON`. An animated native PDF or PowerPoint playback format is outside the supported contract.
 
 ## Engineering examples
 
-[Rendered V8 and reproducible qualification](qualification/NATIVE-MOTION-AND-VISUAL-ENGINEERING.md)
+[Mechanical motion audit, rendered V8 cutaway and reproducible film](qualification/MECHANICAL-MOTION.md)
 
 - [Single-cylinder and LS1 V8 studies](ENGINE-MOTION-EXAMPLES.md) use independently verified rigid slider-crank geometry and four-stroke phases. Gas and valve effects illustrate timing.
 - [Four-bar linkage](../examples/four-bar-motion.py) follows the published dimensions from the University of Almería. It accepts a prepared encoder series or a live encoder observation and preserves native links and joints. [Independent geometry and browser verifier](../tools/verify_four_bar_motion.py)

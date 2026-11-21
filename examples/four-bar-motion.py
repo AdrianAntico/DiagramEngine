@@ -5,8 +5,8 @@ from math import pi
 from pathlib import Path
 
 from diagramengine import (
-    Code, Diagram, Edge, EdgeParams, EdgeStyleParams, EditorParams, Export, MotionEvent,
-    MotionExpression, MotionKeyframe, MotionSignal, MotionTimeline, MotionTrack, MotionVariable,
+    Code, Diagram, Edge, EdgeParams, EdgeStyleParams, EditorParams, Export, FixedJoint, FourBar,
+    MotionEvent, MotionExpression, MotionKeyframe, MotionSignal, MotionTimeline, MotionTrack, MotionVariable,
     Node, NodeParams, NodeStyleParams, Save, ThemeParams, WithMotion,
 )
 
@@ -33,23 +33,15 @@ PROBE_COLOR = "#345E39"
 
 
 def linkage_coordinates(angle):
-    """Build the open assembly's circle-intersection equations."""
-    op = MotionExpression
-    ax = op("mul", CRANK, op("cos", angle))
-    ay = op("mul", CRANK, op("sin", angle))
-    dx, dy = op("sub", GROUND, ax), op("neg", ay)
-    distance_squared = op("add", op("mul", dx, dx), op("mul", dy, dy))
-    along = op("div", op("add", distance_squared, COUPLER ** 2 - ROCKER ** 2),
-               op("mul", 2., distance_squared))
-    across = op("sqrt", op("sub", op("div", COUPLER ** 2, distance_squared), op("mul", along, along)))
-    bx = op("sub", op("add", ax, op("mul", along, dx)), op("mul", across, dy))
-    by = op("add", op("add", ay, op("mul", along, dy)), op("mul", across, dx))
-    coupler_angle = op("atan2", op("sub", by, ay), op("sub", bx, ax))
-    probe_angle = op("add", coupler_angle, pi / 6)
-    cx = op("add", ax, op("mul", PROBE, op("cos", probe_angle)))
-    cy = op("add", ay, op("mul", PROBE, op("sin", probe_angle)))
-    rocker_angle = op("atan2", by, op("sub", bx, GROUND))
-    return {"A": (ax, ay), "B": (bx, by), "C": (cx, cy)}, rocker_angle
+    """Solve the native open assembly and attach a probe to its coupler frame."""
+    def channel(component):
+        return FourBar(angle, GROUND, CRANK, COUPLER, ROCKER, component=component)
+
+    ax, ay = channel("crank_pin_x"), channel("crank_pin_y")
+    probe_angle = MotionExpression("add", channel("coupler_angle"), pi / 6)
+    probe = tuple(FixedJoint(ax, ay, probe_angle, PROBE, 0, component=axis) for axis in ("x", "y"))
+    return {"A": (ax, ay), "B": (channel("rocker_pin_x"), channel("rocker_pin_y")),
+            "C": probe}, channel("rocker_angle")
 
 
 def linkage_motion():

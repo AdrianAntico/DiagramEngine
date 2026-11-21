@@ -6,12 +6,18 @@
 \alias{MotionExpression}
 \alias{MotionTrack}
 \alias{MotionTimeline}
+\alias{MotionClock}
+\alias{MotionPlaybackSegment}
 \alias{WithMotion}
 \alias{EvaluateMotion}
 \alias{SampleMotionSignal}
 \alias{ExportMotion}
 \alias{SliderCrank}
 \alias{CamLift}
+\alias{FixedJoint}
+\alias{RevoluteJoint}
+\alias{PrismaticJoint}
+\alias{FourBar}
 \title{Author and sample native diagram motion}
 \description{Attach a data-only timeline to a native diagram. The same timeline drives arbitrary-time
 evaluation, playback in Diagram Studio and standalone HTML, and deterministic frame exports.}
@@ -23,17 +29,25 @@ MotionEvent(name, time, label = "")
 MotionExpression(operation, ...)
 SliderCrank(angle, crank_radius, rod_length, component = "piston_displacement")
 CamLift(angle, opening, duration, peak, period = 2 * pi)
+FixedJoint(parent_x, parent_y, parent_angle, offset_x, offset_y,
+           local_angle = 0, component = "x")
+RevoluteJoint(angle, anchor_x, anchor_y, offset_x = 0, offset_y = 0, component = "x")
+PrismaticJoint(displacement, axis_angle, anchor_x, anchor_y, component = "x")
+FourBar(angle, ground_length, crank_length, coupler_length, rocker_length,
+        assembly = "open", component = "rocker_pin_x")
 MotionTrack(kind, target, property, keyframes = list(), expression = NULL,
             interpolation = "linear", prefix = "", suffix = "", decimals = 0L)
+MotionClock(parameter, reference)
+MotionPlaybackSegment(seconds, rate = 1, parameters = NULL)
 MotionTimeline(duration, tracks = list(), parameters = list(), signals = list(),
-               events = list(), fps = 60L, rate = 1, loop = FALSE)
+               events = list(), fps = 60L, rate = 1, loop = FALSE, clock = NULL)
 WithMotion(document, MotionTimeline, node = "node", timeout = 60)
 EvaluateMotion(document, time, parameters = NULL, signals = NULL,
                node = "node", timeout = 60)
 SampleMotionSignal(name, times, fun, interpolation = "linear")
 ExportMotion(document, path, format = NULL, start = 0, stop = NULL, fps = NULL,
              width = 1280L, height = 720L, parameters = NULL, signals = NULL,
-             channel = NULL, ffmpeg = NULL, timeout = 60)
+             channel = NULL, ffmpeg = NULL, timeout = 60, playback = NULL)
 }
 \arguments{
  \item{time, times, duration, start, stop}{Time values in seconds. For \code{CamLift}, duration is the opening interval in radians.}
@@ -43,16 +57,31 @@ ExportMotion(document, path, format = NULL, start = 0, stop = NULL, fps = NULL,
  \item{keyframes}{Ordered list of \code{MotionKeyframe} records.}
  \item{interpolation}{\code{"linear"} or \code{"step"}. Text and visibility keyframes require step interpolation.}
  \item{operation, ...}{Allowlisted expression operator and its operands.}
- \item{angle, opening, period}{Angles in radians.}
+ \item{angle, opening, period, parent_angle, local_angle, axis_angle}{Angles in radians.}
  \item{crank_radius, rod_length, peak}{Consistent length units for the crank, rod and peak follower lift.}
- \item{component}{Slider-crank result. Use \code{"pin_lateral"}, \code{"pin_axial"}, \code{"piston_axial"},
- \code{"piston_displacement"}, \code{"rod_angle"}, or \code{"rod_axial"}. The rod angle is in radians.}
+ \item{parent_x, parent_y, anchor_x, anchor_y}{Supplied parent or anchor coordinates.}
+ \item{offset_x, offset_y}{Rigid offset in the local joint coordinates.}
+ \item{displacement}{Signed travel along the supplied prismatic axis.}
+ \item{ground_length, crank_length, coupler_length, rocker_length}{Positive four-bar link lengths in consistent units.}
+ \item{assembly}{Use \code{"open"} for the left-hand normal of the crank-to-rocker-pivot vector
+ and \code{"crossed"} for the opposite side. An unreachable geometry or coincident centers refuse.}
+ \item{component}{Use \code{"x"}, \code{"y"}, or \code{"rotation"} for a fixed, revolute, or prismatic
+ joint. For a four-bar, use \code{"crank_pin_x"}, \code{"crank_pin_y"}, \code{"rocker_pin_x"},
+ \code{"rocker_pin_y"}, \code{"coupler_angle"}, or \code{"rocker_angle"}. For a slider-crank use
+ \code{"pin_lateral"}, \code{"pin_axial"}, \code{"piston_axial"}, \code{"piston_displacement"},
+ \code{"rod_angle"}, or \code{"rod_axial"}. Result angles are in radians.}
  \item{kind, target, property}{Object kind, original typed identity, and the property to sample.}
  \item{expression}{A literal or an expression built with \code{MotionExpression}.}
  \item{prefix, suffix, decimals}{Formatting applied to a numeric \code{"value"} indicator.}
  \item{tracks, events}{Lists of tracks and data-only timeline cues.}
  \item{parameters, signals}{Declarations in \code{MotionTimeline} and named overrides when evaluating or exporting.}
  \item{fps, rate, loop}{Frame step rate, initial playback speed, and repeat behavior. In MP4 export, \code{fps} sets the output sampling rate.}
+ \item{parameter, reference, clock}{A named nonnegative speed parameter, its positive reference
+ value and the optional \code{MotionClock} binding. The clock affects future playback time and does
+ not change an explicitly sampled pose.}
+ \item{seconds, playback}{An interval in display seconds and an optional list of
+ \code{MotionPlaybackSegment} intervals for MP4. The intervals retain phase and may override parameters.
+ Omit \code{stop} for scheduled playback.}
  \item{document}{One editable native diagram page.}
  \item{MotionTimeline}{A named timeline, or \code{NULL} to remove the timeline.}
  \item{node, timeout}{Node.js executable and operation time budget in seconds.}

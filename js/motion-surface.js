@@ -41,11 +41,17 @@ function ellipsePort(shape,node,worldVector) {
   position:Math.abs(dx)>Math.abs(dy)?dx<0?'left':'right':dy<0?'top':'bottom'},shape);
 }
 
+function attribute(element,name,value) {
+ const text=String(value);
+ if(element.getAttribute(name)!==text)element.setAttribute(name,text);
+}
+
 function visibility(element,shown,alpha) {
  element.toggleAttribute('data-motion-hidden',!shown);
- if(shown)element.removeAttribute('display');
- else element.setAttribute('display','none');
- element.setAttribute('opacity',alpha);
+ if(shown){
+  if(element.hasAttribute('display'))element.removeAttribute('display');
+ }else attribute(element,'display','none');
+ attribute(element,'opacity',alpha);
 }
 
 function edgeCaption(root,path,record,design) {
@@ -153,21 +159,21 @@ export function prepareMotionSurface(container,source,plan) {
   for(const [id,{element,record,shape,label,portElements}] of nodeEdits){
    const props=changes.node.get(id)??{},position=pose(id),g=record.NodeParams;
    if(spatial.has(id)){
-    element.setAttribute('transform','matrix('+position.matrix.join(' ')+')');
+    attribute(element,'transform','matrix('+position.matrix.join(' ')+')');
     visibility(element,position.visible,position.opacity);
    }
-   if(props.fill!==undefined)shape?.setAttribute('fill',props.fill);
-   if(props.stroke!==undefined)shape?.setAttribute('stroke',props.stroke);
+   if(shape&&props.fill!==undefined)attribute(shape,'fill',props.fill);
+   if(shape&&props.stroke!==undefined)attribute(shape,'stroke',props.stroke);
    if(props.vertices!==undefined){
     const geometry={...g,vertices:props.vertices};
     const outline=stencilPaths(geometry,record.NodeStyleParams.border_width/2);
-    if(outline?.body)shape?.setAttribute('d',outline.body);
+    if(shape&&outline?.body)attribute(shape,'d',outline.body);
     for(const [i,port] of record.ports.entries()){
      const at=portPoint(geometry,port.side,port.offset),[dot,text]=portElements.slice(i*2,i*2+2);
-     dot.setAttribute('cx',at.x);
-     dot.setAttribute('cy',at.y);
-     text.setAttribute('x',at.x+(port.side==='right'?-7:7));
-     text.setAttribute('y',at.y-5);
+     attribute(dot,'cx',at.x);
+     attribute(dot,'cy',at.y);
+     attribute(text,'x',at.x+(port.side==='right'?-7:7));
+     attribute(text,'y',at.y-5);
     }
    }
    if(props.label!==undefined)setLabel(label,props.label,g.width/2,g.height/2+record.NodeStyleParams.font_size*.34);
@@ -201,13 +207,13 @@ export function prepareMotionSurface(container,source,plan) {
    }
    const reroute=spatial.has(from)||spatial.has(to)||props.waypoints!==undefined;
    const [route,x,y]=reroute?edgePath(edge,sourcePort,targetPort,from===to):[];
-   if(reroute)path.setAttribute('d',route);
+   if(reroute)attribute(path,'d',route);
    const alpha=props.opacity??record.EdgeStyleParams.opacity,shown=(props.visible??true)&&a.visible&&b.visible;
    visibility(path,shown,alpha);
    if(props.stroke!==undefined){
-    path.setAttribute('stroke',props.stroke);
-    for(const attribute of ['stroke','fill'])
-     if(marker?.hasAttribute(attribute)&&marker.getAttribute(attribute)!=='none')marker.setAttribute(attribute,props.stroke);
+    attribute(path,'stroke',props.stroke);
+    for(const color of ['stroke','fill'])
+     if(marker?.hasAttribute(color)&&marker.getAttribute(color)!=='none')attribute(marker,color,props.stroke);
    }
    if(caption){
     const {caption:group,plate,label,rect}=caption;
@@ -216,13 +222,13 @@ export function prepareMotionSurface(container,source,plan) {
     const textX=rect.x+rect.width/2,textY=rect.y+rect.height/2;
     const centerX=reroute?x+record.EdgeParams.label_offset_x:textX;
     const centerY=reroute?y+record.EdgeParams.label_offset_y:textY;
-    group.setAttribute('transform','translate('+(centerX-textX)+' '+(centerY-textY)+')');
+    attribute(group,'transform','translate('+(centerX-textX)+' '+(centerY-textY)+')');
     if(props.label!==undefined){
      const font=record.EdgeStyleParams.font_size,width=Math.max(18,14+[...props.label].length*font*.66);
-     plate.setAttribute('x',textX-width/2);
-     plate.setAttribute('y',textY-font*.85);
-     plate.setAttribute('width',width);
-     plate.setAttribute('height',font*1.7);
+     attribute(plate,'x',textX-width/2);
+     attribute(plate,'y',textY-font*.85);
+     attribute(plate,'width',width);
+     attribute(plate,'height',font*1.7);
      setLabel(label,props.label,textX,textY+font*.34);
     }
    }

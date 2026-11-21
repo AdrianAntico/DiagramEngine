@@ -563,7 +563,7 @@ Use `SourceDeliveryParams(max_candidates=4, refinement_passes=1, max_review_page
 
 ## MotionTimeline, WithMotion, EvaluateMotion and ExportMotion
 
-Attach `MotionTimeline` to an existing page with `WithMotion`. Build tracks using `MotionTrack`, `MotionKeyframe`, `MotionExpression`, `SliderCrank`, or `CamLift`. The sample operation returns typed object changes at a specified time, using declared parameter or signal values. Export the complete motion as native JSON or standalone HTML, or use `ExportMotion` to get a sampled SVG, PNG, PDF, or MP4. Studio's authoring and playback controls use those same records. [Native motion API and examples](MOTION.md)
+Attach `MotionTimeline` to an existing page with `WithMotion`. Build tracks with `MotionTrack`, `MotionKeyframe`, and `MotionExpression`. Construct planar mechanisms with `FixedJoint`, `RevoluteJoint`, `PrismaticJoint`, `SliderCrank`, `FourBar`, and `CamLift`. Use `MotionClock` to bind transport to a live speed parameter while preserving the current pose. `EvaluateMotion` returns typed object changes at a specified reference time. Export the motion as native JSON or standalone HTML, or use `ExportMotion` to write SVG, PNG, PDF, or MP4. `MotionPlaybackSegment` schedules rate and parameter changes in an MP4. Studio's authoring and playback controls use the same records. [Native motion API and examples](MOTION.md)
 
 ## PublishSource
 
