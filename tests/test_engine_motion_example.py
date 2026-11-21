@@ -1,0 +1,155 @@
+"""Validate the mechanical flagships independently of the expression formulas."""
+
+from math import atan2, cos, hypot, radians, sin
+from pathlib import Path
+import json
+import os
+import runpy
+import subprocess
+
+import pytest
+
+from diagramengine import Code, EvaluateMotion, Open, Save
+
+
+@pytest.fixture(scope="module")
+def studies():
+    script = Path(__file__).parents[1] / "examples" / "engine-motion.py"
+    example = runpy.run_path(str(script))
+    return {name: example[name]() for name in ("single_cylinder", "ls1_v8")}
+
+
+def pose(document, time, speed=15):
+    receipt = EvaluateMotion(document, time, parameters={"rpm": speed})
+    return {(change["target"], change["property"]): change for change in receipt["changes"]}
+
+
+def value(sample, identity, prop):
+    return sample[identity, prop]["value"]
+
+
+def nodes_by_id(document):
+    return {node["id"]: node["NodeParams"] for node in document["nodes"]}
+
+
+def mechanism(sample, layout, name, scale):
+    """Recover joint centres from the editable geometry boxes and narrow paths."""
+    shaft = layout[f"{name}.shaft"]
+    crank = (
+        value(sample, f"{name}.crankpin", "x") + 6 * scale,
+        value(sample, f"{name}.crankpin", "y") + 6 * scale,
+    )
+    piston = (shaft["x"] + 6 * scale, value(sample, f"{name}.piston", "y") + 23.1 * scale)
+    return (shaft["x"] + 6 * scale, shaft["y"] + 6 * scale), crank, piston
+
+
+def check_fixed_bearings(sample, first, layout, name, scale):
+    axis, crank, piston = mechanism(sample, layout, name, scale)
+    assert hypot(crank[0] - axis[0], crank[1] - axis[1]) / scale == pytest.approx(46, abs=1e-10)
+    assert hypot(crank[0] - piston[0], crank[1] - piston[1]) / scale == pytest.approx(154.8892, abs=1e-10)
+    assert piston[0] == axis[0] and piston[1] < crank[1]
+
+    rod_record = layout[f"{name}.rod"]
+    center = (value(sample, f"{name}.rod", "x") + rod_record["width"] / 2,
+              value(sample, f"{name}.rod", "y") + rod_record["height"] / 2)
+    _, rest_crank, rest_piston = mechanism(first, layout, name, scale)
+    angle = atan2(rest_crank[1] - rest_piston[1], rest_crank[0] - rest_piston[0])
+    angle += radians(value(sample, f"{name}.rod", "rotation"))
+    radius = 154.8892 * scale / 2
+    dx, dy = radius * cos(angle), radius * sin(angle)
+    assert (center[0] + dx, center[1] + dy) == pytest.approx(crank, abs=1e-10)
+    assert (center[0] - dx, center[1] - dy) == pytest.approx(piston, abs=1e-10)
+    return piston[1]
+
+
+def test_single_cylinder_geometry_valves_and_crank_speed(studies):
+    doc = studies["single_cylinder"]
+    layout = nodes_by_id(doc)
+    first = pose(doc, 0)
+    top = check_fixed_bearings(first, first, layout, "mono", 1.16)
+    positions = []
+    phases = ("Intake", "Compression", "Power", "Exhaust")
+    for time in (0, .19, 1, 2, 2.43, 3, 4, 5, 6, 7, 7.94, 8):
+        sample = pose(doc, time)
+        positions.append(check_fixed_bearings(sample, first, layout, "mono", 1.16))
+        assert value(sample, "live.stroke", "label") == phases[int(time // 2) % 4]
+        assert value(sample, "live.angle", "value") == pytest.approx(90 * time % 720, abs=1e-10)
+        assert value(sample, "live.travel", "value") == pytest.approx((positions[-1] - top) / 1.16, abs=1e-9)
+        active_intake = 0 < time < 2
+        active_exhaust = 6 < time < 8
+        for name, active in [("mono.intake", active_intake), ("mono.exhaust", active_exhaust)]:
+            lift = value(sample, name, "y") - layout[name]["y"]
+            assert (lift > 1e-10) == active
+            assert 0 <= lift <= 1.16 * 9 + 1e-10
+    assert (max(positions) - min(positions)) / 1.16 == pytest.approx(92, abs=1e-10)
+    assert positions[0] == positions[-1]
+    assert value(pose(doc, 1, speed=30), "live.angle", "value") == 180
+    assert value(pose(doc, 1, speed=5), "live.angle", "value") == 30
+
+
+def test_ls1_bank_pairing_and_actual_firing_order(studies):
+    doc = studies["ls1_v8"]
+    layout = nodes_by_id(doc)
+    first = pose(doc, 0)
+    # From Chevrolet's 2001 Corvette owner manual. Each sample arrives after
+    # ignition by 18 degrees, so no assertion depends on a threshold tie.
+    order = (1, 8, 7, 2, 6, 5, 4, 3)
+    for index, firing in enumerate(order):
+        sample = pose(doc, index + .2)
+        active = [number for number in order if value(sample, f"event.{number}.lamp", "fill") == "#ffba68"]
+        assert active == [firing]
+        assert value(sample, f"c{firing}.stroke", "label") == "Power"
+        for number in order:
+            check_fixed_bearings(sample, first, layout, f"c{number}", .48)
+
+        # Rod journals are shared in odd/even pairs. The exposed bank-local
+        # axes are separated by 90 degrees, which makes successive phases
+        # quarter-turn offsets on every shared journal.
+        for odd, even in ((1, 2), (3, 4), (5, 6), (7, 8)):
+            oa, ok, _ = mechanism(sample, layout, f"c{odd}", .48)
+            ea, ek, _ = mechanism(sample, layout, f"c{even}", .48)
+            ux, uy = ok[0] - oa[0], ok[1] - oa[1]
+            vx, vy = ek[0] - ea[0], ek[1] - ea[1]
+            assert ux * vx + uy * vy == pytest.approx(0, abs=1e-9)
+            assert ux * vy - uy * vx > 0
+    assert pose(doc, 8) == first
+
+
+def test_v8_saved_native_and_generated_sources_preserve_motion(studies, tmp_path):
+    document = studies["ls1_v8"]
+    path = tmp_path / "eight.diagram.json"
+    Save(document, path)
+    assert Open(path) == document
+    code = Code(document, language="python")
+    scope = {}
+    exec(compile(code, "<generated LS1>", "exec"), scope)
+    assert scope["diagram"] == document
+    assert pose(scope["diagram"], 5.5) == pose(document, 5.5)
+
+    r_library = os.environ.get("DIAGRAMENGINE_R_LIBRARY")
+    if r_library:
+        rscript = os.environ.get("DIAGRAMENGINE_RSCRIPT", "Rscript")
+        source, result = tmp_path / "v8.R", tmp_path / "receipt.json"
+        reconstructed = tmp_path / "reconstructed.diagram.json"
+        source.write_text(
+            "args <- commandArgs(TRUE)\n.libPaths(c(args[1], .libPaths()))\n"
+            "library(DiagramEngine)\n"
+            + Code(document, language="r")
+            + '\nstopifnot(isTRUE(all.equal(diagram, Open(args[2]), tolerance = 0)))\n'
+              'Save(diagram, args[4])\n'
+              'result <- EvaluateMotion(diagram, 5.5)\n'
+              'jsonlite::write_json(result, args[3], auto_unbox = TRUE, digits = NA)\n',
+            encoding="utf-8",
+        )
+        subprocess.run([rscript, "--vanilla", str(source), r_library, str(path), str(result), str(reconstructed)],
+                       check=True, timeout=30)
+        assert Open(reconstructed) == document
+        r_receipt = json.loads(result.read_text(encoding="utf-8"))
+        r_pose = {(change["target"], change["property"]): change for change in r_receipt["changes"]}
+        expected = pose(document, 5.5)
+        assert r_pose.keys() == expected.keys()
+        for key, change in r_pose.items():
+            if type(change["value"]) in (int, float):
+                assert change["value"] == pytest.approx(expected[key]["value"], abs=1e-10)
+            else:
+                assert change["value"] == expected[key]["value"]
