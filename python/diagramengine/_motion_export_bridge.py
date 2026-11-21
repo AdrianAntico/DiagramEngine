@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import sys
 
-from . import ExportMotion, MotionPlaybackSegment
+from . import ExportMotion, MotionExposure, MotionPlaybackSegment
 
 
 def main():
@@ -11,6 +11,8 @@ def main():
     options = json.loads(Path(request).read_text(encoding="utf-8"))
     if options.get("playback") is not None:
         options["playback"] = [MotionPlaybackSegment(**segment) for segment in options["playback"]]
+    if options.get("exposure") is not None:
+        options["exposure"] = MotionExposure(**options["exposure"])
     ExportMotion(document, **options)
 
 

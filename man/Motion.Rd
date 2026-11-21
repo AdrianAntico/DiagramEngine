@@ -8,6 +8,7 @@
 \alias{MotionTimeline}
 \alias{MotionClock}
 \alias{MotionPlaybackSegment}
+\alias{MotionExposure}
 \alias{WithMotion}
 \alias{EvaluateMotion}
 \alias{SampleMotionSignal}
@@ -39,6 +40,7 @@ MotionTrack(kind, target, property, keyframes = list(), expression = NULL,
             interpolation = "linear", prefix = "", suffix = "", decimals = 0L)
 MotionClock(parameter, reference)
 MotionPlaybackSegment(seconds, rate = 1, parameters = NULL)
+MotionExposure(shutter = .5, samples = 5L, sharp_text = TRUE)
 MotionTimeline(duration, tracks = list(), parameters = list(), signals = list(),
                events = list(), fps = 60L, rate = 1, loop = FALSE, clock = NULL)
 WithMotion(document, MotionTimeline, node = "node", timeout = 60)
@@ -47,7 +49,8 @@ EvaluateMotion(document, time, parameters = NULL, signals = NULL,
 SampleMotionSignal(name, times, fun, interpolation = "linear")
 ExportMotion(document, path, format = NULL, start = 0, stop = NULL, fps = NULL,
              width = 1280L, height = 720L, parameters = NULL, signals = NULL,
-             channel = NULL, ffmpeg = NULL, timeout = 60, playback = NULL)
+             channel = NULL, ffmpeg = NULL, timeout = 60, playback = NULL,
+             exposure = NULL)
 }
 \arguments{
  \item{time, times, duration, start, stop}{Time values in seconds. For \code{CamLift}, duration is the opening interval in radians.}
@@ -82,6 +85,9 @@ ExportMotion(document, path, format = NULL, start = 0, stop = NULL, fps = NULL,
  \item{seconds, playback}{An interval in display seconds and an optional list of
  \code{MotionPlaybackSegment} intervals for MP4. The intervals retain phase and may override parameters.
  Omit \code{stop} for scheduled playback.}
+ \item{shutter, samples, sharp_text, exposure}{Optional \code{MotionExposure} for MP4. The shutter
+ is a fraction in (0, 1] of the output frame period, and samples is an integer from two to eight.
+ Sharp text draws SVG text at the nominal sample time.}
  \item{document}{One editable native diagram page.}
  \item{MotionTimeline}{A named timeline, or \code{NULL} to remove the timeline.}
  \item{node, timeout}{Node.js executable and operation time budget in seconds.}

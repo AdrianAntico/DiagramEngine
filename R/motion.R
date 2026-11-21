@@ -1,4 +1,4 @@
-.de_motion_names <- c("MotionClock", "MotionPlaybackSegment", "MotionKeyframe", "MotionVariable", "MotionSignal", "MotionEvent", "MotionExpression",
+.de_motion_names <- c("MotionClock", "MotionPlaybackSegment", "MotionExposure", "MotionKeyframe", "MotionVariable", "MotionSignal", "MotionEvent", "MotionExpression",
                       "MotionTrack", "MotionTimeline", "WithMotion", "EvaluateMotion", "SampleMotionSignal",
                       "ExportMotion", "SliderCrank", "CamLift", "FixedJoint", "RevoluteJoint",
                       "PrismaticJoint", "FourBar")
@@ -94,9 +94,14 @@ MotionPlaybackSegment <- function(seconds, rate = 1, parameters = NULL) {
   structure(list(seconds = seconds, rate = rate, parameters = parameters), class = "diagramengine_motion_segment")
 }
 
+MotionExposure <- function(shutter = .5, samples = 5L, sharp_text = TRUE) {
+  structure(list(shutter = shutter, samples = samples, sharp_text = sharp_text),
+            class = "diagramengine_motion_exposure")
+}
+
 ExportMotion <- function(document, path, format = NULL, start = 0, stop = NULL, fps = NULL,
                          width = 1280L, height = 720L, parameters = NULL, signals = NULL,
-                         channel = NULL, ffmpeg = NULL, timeout = 60, playback = NULL) {
+                         channel = NULL, ffmpeg = NULL, timeout = 60, playback = NULL, exposure = NULL) {
   if (!is.numeric(timeout) || length(timeout) != 1L || !is.finite(timeout) || timeout <= 0 || timeout > 240)
     .de_fail("Motion export timeout must be positive and at most 240 seconds")
   if (!is.null(playback)) {
@@ -104,6 +109,8 @@ ExportMotion <- function(document, path, format = NULL, start = 0, stop = NULL, 
       .de_fail("Use a list of named MotionPlaybackSegment constructors")
     playback <- lapply(unname(playback), unclass)
   }
+  if (!is.null(exposure) && !inherits(exposure, "diagramengine_motion_exposure"))
+    .de_fail("Use the named MotionExposure constructor")
   python <- Sys.getenv("DIAGRAMENGINE_PYTHON", unset = "")
   if (!nzchar(python)) python <- Sys.which("python3")
   if (!nzchar(python)) python <- Sys.which("python")
@@ -113,7 +120,7 @@ ExportMotion <- function(document, path, format = NULL, start = 0, stop = NULL, 
   Save(document, input)
   options <- list(path = path, format = format, start = start, stop = stop, fps = fps, width = width,
                   height = height, parameters = parameters, signals = signals, channel = channel,
-                  ffmpeg = ffmpeg, timeout = timeout, playback = playback)
+                  ffmpeg = ffmpeg, timeout = timeout, playback = playback, exposure = unclass(exposure))
   writeLines(enc2utf8(.de_json(options)), request, useBytes = TRUE)
   status <- system2(python, shQuote(c("-m", "diagramengine._motion_export_bridge", input, request)),
                     stdout = output, stderr = output, timeout = ceiling(timeout) + 10)

@@ -1032,7 +1032,7 @@ from .source_workflow import PublishSource
 from .visual_delivery import InspectPreview, ExportReviewedDiagram
 from .publication import PreparePublication
 from .analytical_slides import ChartSeries, ChartSlideParams, TableSlideParams, TextSlideParams, ExportCompositionSlides
-from .motion import (CamLift, MotionClock, MotionPlaybackSegment, EvaluateMotion, ExportMotion, FixedJoint, FourBar, MotionEvent,
+from .motion import (CamLift, MotionClock, MotionPlaybackSegment, MotionExposure, EvaluateMotion, ExportMotion, FixedJoint, FourBar, MotionEvent,
                      MotionExpression, MotionKeyframe, MotionSignal, MotionTimeline, MotionTrack,
                      MotionVariable, PrismaticJoint, RevoluteJoint, SampleMotionSignal, SliderCrank,
                      WithMotion, motion_exports)

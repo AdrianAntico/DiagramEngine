@@ -1,5 +1,6 @@
 """Author deterministic motion on the same native DiagramEngine document."""
 from dataclasses import asdict, dataclass
+from bisect import bisect_right
 from base64 import b64decode
 from contextlib import contextmanager
 from html import escape
@@ -135,6 +136,14 @@ class MotionPlaybackSegment:
 
 
 @dataclass(frozen=True)
+class MotionExposure:
+    """Sample an interval around each video frame, with optional sharp text."""
+    shutter: float = .5
+    samples: int = 5
+    sharp_text: bool = True
+
+
+@dataclass(frozen=True)
 class MotionTimeline:
     """A deterministic timeline in seconds with authored tracks and data."""
     duration: float
@@ -193,22 +202,54 @@ _SNAPSHOT = """({time, parameters, signals, width, height}) => {
     return api.MotionFrameSVG(width, height);
 }"""
 
-_PREPARE_RASTER = """({width, height}) => {
+_PREPARE_RASTER = """({width, height, exposed}) => {
     const api = document.querySelector('[data-de-mount]').diagramEngine;
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
     const surface = canvas.getContext('2d', {alpha: false});
+    const scratch = exposed ? document.createElement('canvas') : null;
+    if (scratch) {
+        scratch.width = width;
+        scratch.height = height;
+    }
+    const plate = scratch?.getContext('2d', {alpha: false});
     const picture = new Image();
-    window.diagramEngineCapture = async ({time, parameters, signals, mime}) => {
+    const isolateText = 'svg{background:transparent!important} ' +
+        ':is(path,rect,circle,ellipse,polygon,polyline,line,image,use):not(defs *){visibility:hidden!important}';
+    async function render([time, parameters], signals, css = '') {
         api.SeekMotion(time, parameters, signals);
-        const svg = api.MotionFrameSVG(width, height);
+        let svg = api.MotionFrameSVG(width, height);
+        if (css) {
+            const root = svg.indexOf('>')+1;
+            svg = svg.slice(0, root) + '<style>' + css + '</style>' + svg.slice(root);
+        }
         picture.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
         await picture.decode();
-        surface.fillStyle = '#ffffff';
-        surface.fillRect(0, 0, width, height);
-        surface.drawImage(picture, 0, 0, width, height);
-        return canvas.toDataURL(mime, 0.96).split(',', 2)[1];
+    }
+    function opaque(context) {
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, width, height);
+        context.drawImage(picture, 0, 0, width, height);
+    }
+    window.diagramEngineCapture = async ({samples, center, signals, mime}) => {
+        if (samples.length===1 && !center) {
+            await render(samples[0], signals);
+            opaque(surface);
+        } else {
+            for (let i=0; i<samples.length; i++) {
+                await render(samples[i], signals, center ? 'text{visibility:hidden!important}' : '');
+                opaque(plate);
+                surface.globalAlpha = 1/(i+1);
+                surface.drawImage(scratch, 0, 0);
+            }
+            surface.globalAlpha = 1;
+            if (center) {
+                await render(center, signals, isolateText);
+                surface.drawImage(picture, 0, 0);
+            }
+        }
+        return canvas.toDataURL(mime, .96).split(',', 2)[1];
     };
 }"""
 
@@ -285,17 +326,33 @@ def _video_segments(motion, start, playback, parameters):
     return planned, elapsed
 
 
-def _scheduled_frames(motion, planned, fps, count):
+def _schedule_sampler(motion, planned):
     duration = motion["duration"]
     loop = motion["loop"]
-    segment = 0
-    for i in range(count):
-        elapsed = i/fps
-        while segment+1 < len(planned) and elapsed >= planned[segment][1]:
-            segment += 1
-        begin, _, phase, scale, values = planned[segment]
+    starts = [item[0] for item in planned]
+
+    def sample(elapsed):
+        begin, _, phase, scale, values = planned[bisect_right(starts, elapsed)-1]
         time = phase+(elapsed-begin)*scale
-        yield (time % duration if loop else min(time, duration)), values
+        return (time % duration if loop else min(time, duration)), values
+
+    return sample
+
+
+def _scheduled_frames(motion, planned, fps, count):
+    sample = _schedule_sampler(motion, planned)
+    return (sample(i/fps) for i in range(count))
+
+
+def _exposed_frames(sample, seconds, fps, count, exposure):
+    for i in range(count):
+        center_time = i/fps
+        span = exposure.shutter/fps
+        lower = max(0., center_time-span/2)
+        upper = min(seconds, center_time+span/2)
+        delta = (upper-lower)/exposure.samples
+        samples = [sample(lower+(j+.5)*delta) for j in range(exposure.samples)]
+        yield samples, sample(center_time) if exposure.sharp_text else None
 
 
 def ExportMotion(document, path, *, format: Literal["svg", "png", "pdf", "mp4"] | None = None,
@@ -303,8 +360,9 @@ def ExportMotion(document, path, *, format: Literal["svg", "png", "pdf", "mp4"] 
                  width: int = 1280, height: int = 720, parameters: dict[str, float] | None = None,
                  signals: dict[str, float] | None = None, channel: str | None = None,
                  ffmpeg: str | None = None, timeout: float = 60,
-                 playback: tuple[MotionPlaybackSegment, ...] | list[MotionPlaybackSegment] | None = None):
-    """Export one displayed frame or an MP4 from a reference range or playback schedule."""
+                 playback: tuple[MotionPlaybackSegment, ...] | list[MotionPlaybackSegment] | None = None,
+                 exposure: MotionExposure | None = None):
+    """Export a sampled still frame or MP4 with optional subframe exposure."""
     from .preview import _browser, _document, _page
 
     value, _ = _document(document)
@@ -324,6 +382,11 @@ def ExportMotion(document, path, *, format: Literal["svg", "png", "pdf", "mp4"] 
         _fail("Motion export uses Playwright Chromium, Chrome or Edge")
     arguments = {"parameters": {} if parameters is None else parameters, "signals": {} if signals is None else signals}
     if fmt == "mp4":
+        if exposure is not None and (not isinstance(exposure, MotionExposure) or
+                type(exposure.shutter) not in (int, float) or not 0 < exposure.shutter <= 1 or
+                type(exposure.samples) is not int or not 2 <= exposure.samples <= 8 or
+                type(exposure.sharp_text) is not bool):
+            _fail("MotionExposure needs a shutter fraction in (0, 1], two to eight samples and Boolean sharp_text")
         rate = min(motion["fps"], 30) if fps is None else fps
         if type(rate) is not int or not 1 <= rate <= 60 or width % 2 or height % 2:
             _fail("MP4 requires 1 to 60 fps and even dimensions")
@@ -331,21 +394,28 @@ def ExportMotion(document, path, *, format: Literal["svg", "png", "pdf", "mp4"] 
             last = motion["duration"] if stop is None else stop
             if type(last) not in (int, float) or not start < last <= motion["duration"]:
                 _fail("MP4 requires an increasing time range within the timeline")
-            count = math.ceil((last-start)*rate)
-            frames = ((start+i/rate, arguments["parameters"]) for i in range(count))
+            seconds = last-start
+            transport = {**motion, "loop": False}
+            planned = [(0., seconds, start, 1., arguments["parameters"])]
         else:
             if stop is not None:
                 _fail("MP4 playback schedules set their own length. Omit stop.")
             planned, seconds = _video_segments(motion, start, playback, arguments["parameters"])
-            count = math.ceil(seconds*rate)
-            frames = _scheduled_frames(motion, planned, rate, count)
-        if count > 1440 or count*width*height > 2_800_000_000:
-            _fail("MP4 exceeds the 1,440-frame or 2.8-gigapixel export budget. Use a shorter range or smaller frame.")
+            transport = motion
+        count = math.ceil(seconds*rate)
+        passes = 1 if exposure is None else exposure.samples+int(exposure.sharp_text)
+        if count > 1440 or count*width*height*passes > 2_800_000_000:
+            _fail("MP4 exceeds the 1,440-frame or 2.8-gigapixel render budget including subframes. "
+                  "Use a shorter range, smaller frame or fewer exposure samples.")
+        if exposure is None:
+            frames = (([pose], None) for pose in _scheduled_frames(transport, planned, rate, count))
+        else:
+            frames = _exposed_frames(_schedule_sampler(transport, planned), seconds, rate, count, exposure)
         executable = shutil.which("ffmpeg" if ffmpeg is None else ffmpeg)
         if executable is None:
             _fail("MP4 export requires FFmpeg with libx264. Supply the executable through ffmpeg.")
-    elif stop is not None or fps is not None or ffmpeg is not None or playback is not None:
-        _fail("stop, fps and ffmpeg and playback apply only to MP4")
+    elif any(value is not None for value in (stop, fps, ffmpeg, playback, exposure)):
+        _fail("stop, fps, ffmpeg, playback and exposure apply only to MP4")
     dimensions = {"width": width, "height": height}
     budget = monotonic()+timeout
     with TemporaryDirectory(prefix="diagramengine-render-", dir=destination.parent) as folder:
@@ -360,20 +430,21 @@ def ExportMotion(document, path, *, format: Literal["svg", "png", "pdf", "mp4"] 
                         _fail("Motion export exceeded its time budget")
                     return page.evaluate(_SNAPSHOT, {**arguments, **dimensions, "time": time})
 
-                def raster(time, overrides, mime):
+                def raster(samples, center, mime):
                     if monotonic() >= budget:
                         _fail("Motion export exceeded its time budget")
                     data = page.evaluate("options => window.diagramEngineCapture(options)",
-                                         {**arguments, "time": time, "parameters": overrides, "mime": mime})
+                                         {"samples": samples, "center": center, "signals": arguments["signals"],
+                                          "mime": mime})
                     return b64decode(data)
 
                 if fmt in ("png", "mp4"):
-                    page.evaluate(_PREPARE_RASTER, dimensions)
+                    page.evaluate(_PREPARE_RASTER, {**dimensions, "exposed": exposure is not None})
 
                 if fmt == "svg":
                     target.write_text(snapshot(start), encoding="utf-8")
                 elif fmt == "png":
-                    target.write_bytes(raster(start, arguments["parameters"], "image/png"))
+                    target.write_bytes(raster([(start, arguments["parameters"])], None, "image/png"))
                 elif fmt == "pdf":
                     image = snapshot(start)
                     page.set_content('<style>html,body{margin:0}svg{display:block;width:100%;height:100%}</style>'+image)
@@ -381,15 +452,15 @@ def ExportMotion(document, path, *, format: Literal["svg", "png", "pdf", "mp4"] 
                 else:
                     try:
                         with _mp4_encoder(executable, target, rate, budget) as pipe:
-                            for time, overrides in frames:
-                                pipe.write(raster(time, overrides, "image/jpeg"))
+                            for samples, center in frames:
+                                pipe.write(raster(samples, center, "image/jpeg"))
                     except (OSError, subprocess.TimeoutExpired) as error:
                         _fail("MP4 encoder failed: " + str(error))
         target.replace(destination)
     return str(destination)
 
 
-motion_exports = ("MotionClock", "MotionPlaybackSegment", "MotionKeyframe", "MotionVariable", "MotionSignal", "MotionEvent", "MotionExpression",
+motion_exports = ("MotionClock", "MotionPlaybackSegment", "MotionExposure", "MotionKeyframe", "MotionVariable", "MotionSignal", "MotionEvent", "MotionExpression",
                   "MotionTrack", "MotionTimeline", "WithMotion", "EvaluateMotion", "SampleMotionSignal",
                   "ExportMotion", "SliderCrank", "CamLift", "FixedJoint", "RevoluteJoint",
                   "PrismaticJoint", "FourBar")
