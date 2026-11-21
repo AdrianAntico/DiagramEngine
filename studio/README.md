@@ -42,13 +42,13 @@ The visual editor, save/reopen, and source generation work without R, Python, or
 
 ### Open a technical manifest
 
-Choose **File → Open repository** to select a local checkout and see which supported manifests are present at its root. Choose one when several are available. You can also use **Open project** (Ctrl+O) with a local `go.mod`, `go.work`, `pyproject.toml`, `package-lock.json` or `npm-shrinkwrap.json`.
+Choose **File → Open repository** to select a local checkout and see which supported manifests are present at its root. Choose one when several are available. You can also use **Open project** (Ctrl+O) with a local `go.mod`, `go.work`, `pyproject.toml`, `package-lock.json`, `npm-shrinkwrap.json`, `kubernetes.yaml`, `kubernetes.yml`, `kubernetes.json`, or `kubernetes-manifests.yaml` or `.yml`.
 
 Studio opens an editable draft from those declarations. For ordinary-sized graphs it tries native layouts and measures label and connector clarity in a local browser before adopting an improvement. It retains the parsed draft when review is unavailable or no candidate qualifies. If a full fit would make dense labels too small, Studio can start near the project root. Use **Fit** to see the whole diagram. The input file remains unchanged. Every retained node and connector still represents the original declaration with its source identity and evidence. The file is read as data without running build commands or project code.
 
 Use **Save project** to keep the draft. For dense graphs, **Export diagram** can produce a deeper reviewed publication when that export option is available. For a named Go module, Python project, or npm root, use **Review updated manifest** to select the new source. Studio checks that it describes the same project, puts source changes before generated positional changes, and keeps compatible canvas edits through one undoable update. Competing edits have the same choices as a [source build](#review-a-source-build).
 
-Use a matching Python installation, with `diagramengine[python-project]` for Python manifests. Repository opening uses the importers' default views and input limits. For Go workspace refresh, selected Go workspace members, large npm lockfiles that need an explicit package scope, and other technical sources, use the [source publication workflow](../docs/SOURCE-HIERARCHY.md#publish-directly-from-a-local-source) and open its `source.diagram.json` companion.
+Use a matching Python installation, with `diagramengine[python-project]` for Python manifests and `diagramengine[kubernetes]` for Kubernetes YAML. Repository opening uses the importers' default views and input limits. Use the [source publication workflow](../docs/SOURCE-HIERARCHY.md#publish-directly-from-a-local-source) to refresh Kubernetes or Go workspace publications and to select the source scope. Studio can open the resulting `source.diagram.json` companion or the complete publication.
 
 ### Set up Python for the evaluation
 

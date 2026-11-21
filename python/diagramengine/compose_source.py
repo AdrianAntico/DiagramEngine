@@ -34,24 +34,26 @@ class _Entry:
     line: int | None = None
 
 
-def _json_object(items):
+def _json_object(items, subject="Compose"):
     result = {}
     for name, value in items:
         if name in result:
-            _fail("Compose JSON contains duplicate mapping keys")
+            _fail(f"{subject} JSON contains duplicate mapping keys")
         result[name] = value
     return result
 
 
-def _invalid_json_constant(_):
-    _fail("Compose JSON must use standard finite numbers")
+def _invalid_json_constant(_, subject="Compose"):
+    _fail(f"{subject} JSON must use standard finite numbers")
 
 
-def _yaml_root(text):
+def _yaml_root(text, subject="Compose", stream=False):
     try:
         import yaml
     except ImportError:
-        _fail("Install diagramengine[compose] to read Compose YAML, or supply a Compose JSON file")
+        if subject == "Compose":
+            _fail("Install diagramengine[compose] to read Compose YAML, or supply a Compose JSON file")
+        _fail(f"Install diagramengine[{subject.lower()}] to read {subject} YAML, or supply a {subject} JSON file")
 
     class BoundedLoader(yaml.BaseLoader):
         depth = 0
@@ -61,7 +63,7 @@ def _yaml_root(text):
             self.depth += 1
             self.events += 1
             if self.depth > _MAX_DEPTH or self.events > _MAX_NODES:
-                _fail("Compose YAML exceeds the nesting or syntax size limit")
+                _fail(f"{subject} YAML exceeds the nesting or syntax size limit")
             try:
                 return super().compose_node(parent, index)
             finally:
@@ -70,27 +72,43 @@ def _yaml_root(text):
     BoundedLoader.add_implicit_resolver(_TAG + "merge", re.compile(r"^<<$"), ["<"])
     BoundedLoader.add_implicit_resolver(_TAG + "bool",
         re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$"), list("tTfF"))
+    if stream:
+        BoundedLoader.add_implicit_resolver(_TAG + "int",
+            re.compile(r"^(?:0|[1-9][0-9]{0,8})$"), list("0123456789"))
     try:
+        if stream:
+            documents = []
+            for document in yaml.compose_all(text, Loader=BoundedLoader):
+                if len(documents) >= 512:
+                    _fail(f"{subject} YAML exceeds 512 documents")
+                documents.append(document)
+            return documents, yaml.nodes
         return yaml.compose(text, Loader=BoundedLoader), yaml.nodes
     except (yaml.YAMLError, RecursionError):
-        _fail("Use one valid UTF-8 Compose YAML document with resolved local aliases")
+        if not stream:
+            _fail(f"Use one valid UTF-8 {subject} YAML document with resolved local aliases")
+        _fail(f"Use valid UTF-8 {subject} YAML with resolved local aliases")
 
 
 class _Input:
     """Read only selected syntax nodes. YAML aliases never construct objects."""
 
-    def __init__(self, text, json_input):
+    def __init__(self, text, json_input, *, subject="Compose", stream=False):
+        self._subject = subject
+        self._stream = stream
         self._maps = {}
         self._active = set()
         self._entry_count = 0
         if json_input:
             try:
-                self.root = json.loads(text, object_pairs_hook=_json_object, parse_constant=_invalid_json_constant)
+                parsed = json.loads(text, object_pairs_hook=lambda entries: _json_object(entries, subject),
+                                    parse_constant=lambda value: _invalid_json_constant(value, subject))
+                self.root = [parsed] if stream else parsed
             except (json.JSONDecodeError, RecursionError, OverflowError):
-                _fail("Use a valid UTF-8 Compose JSON document")
+                _fail(f"Use a valid UTF-8 {subject} JSON document")
             self._yaml = None
         else:
-            self.root, self._yaml = _yaml_root(text)
+            self.root, self._yaml = _yaml_root(text, subject, stream)
 
     def scalar(self, value):
         if self._yaml is None:
@@ -100,17 +118,19 @@ class _Input:
                 return value.value
             if value.tag == _TAG + "bool" and value.value.lower() in ("true", "false"):
                 return value.value.lower() == "true"
+            if self._stream and value.tag == _TAG + "int" and re.fullmatch(r"(?:0|[1-9][0-9]{0,8})", value.value):
+                return int(value.value)
         return None
 
     def sequence(self, value):
         if self._yaml is None:
             if isinstance(value, list):
                 if len(value) > _MAX_MAP:
-                    _fail("Compose sequence exceeds the entry limit")
+                    _fail(f"{self._subject} sequence exceeds the entry limit")
                 return [_Entry(item) for item in value]
         elif isinstance(value, self._yaml.SequenceNode) and value.tag == _TAG + "seq":
             if len(value.value) > _MAX_MAP:
-                _fail("Compose sequence exceeds the entry limit")
+                _fail(f"{self._subject} sequence exceeds the entry limit")
             return [_Entry(item, item.start_mark.line + 1) for item in value.value]
         return None
 
@@ -119,14 +139,14 @@ class _Input:
             if not isinstance(value, dict):
                 return None
             if len(value) > _MAX_MAP:
-                _fail("Compose mapping exceeds the entry limit")
+                _fail(f"{self._subject} mapping exceeds the entry limit")
             return {key: _Entry(item) for key, item in value.items()}
         if not isinstance(value, self._yaml.MappingNode) or value.tag != _TAG + "map":
             return None
         if value in self._maps:
             return self._maps[value]
         if value in self._active or len(self._active) >= _MAX_DEPTH:
-            _fail("Compose YAML contains a recursive or excessively deep mapping merge")
+            _fail(f"{self._subject} YAML contains a recursive or excessively deep mapping merge")
         self._active.add(value)
         try:
             own = {}
@@ -134,14 +154,14 @@ class _Input:
             for key, item in value.value:
                 if key.tag == _TAG + "merge":
                     if inherited is not None:
-                        _fail("Compose YAML contains duplicate mapping keys")
+                        _fail(f"{self._subject} YAML contains duplicate mapping keys")
                     inherited = item
                     continue
                 name = self.scalar(key)
                 if not isinstance(name, str):
-                    _fail("Compose mappings must use literal text keys")
+                    _fail(f"{self._subject} mappings must use literal text keys")
                 if name in own:
-                    _fail("Compose YAML contains duplicate mapping keys")
+                    _fail(f"{self._subject} YAML contains duplicate mapping keys")
                 own[name] = _Entry(item, key.start_mark.line + 1)
             fields = {}
             if inherited is not None:
@@ -152,14 +172,14 @@ class _Input:
                 for member in reversed(members):
                     merged = self.mapping(member.value)
                     if merged is None:
-                        _fail("Compose YAML merge values must be mappings")
+                        _fail(f"{self._subject} YAML merge values must be mappings")
                     fields.update(merged)
                     if len(fields) > _MAX_MAP:
-                        _fail("Compose mapping exceeds the entry limit")
+                        _fail(f"{self._subject} mapping exceeds the entry limit")
             fields.update(own)
             self._entry_count += len(fields)
             if len(fields) > _MAX_MAP or self._entry_count > _MAX_NODES:
-                _fail("Compose YAML exceeds the mapping expansion limit")
+                _fail(f"{self._subject} YAML exceeds the mapping expansion limit")
             self._maps[value] = fields
             return fields
         finally:

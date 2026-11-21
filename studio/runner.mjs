@@ -65,7 +65,9 @@ export function requireBuildSource(value) {
 }
 
 const sourceNames = new Map([["go.mod", "go"], ["go.work", "go-workspace"], ["pyproject.toml", "python"],
-  ["package-lock.json", "npm"], ["npm-shrinkwrap.json", "npm"]]);
+  ["package-lock.json", "npm"], ["npm-shrinkwrap.json", "npm"],
+  ["kubernetes.yaml", "kubernetes"], ["kubernetes.yml", "kubernetes"], ["kubernetes.json", "kubernetes"],
+  ["kubernetes-manifests.yaml", "kubernetes"], ["kubernetes-manifests.yml", "kubernetes"]]);
 
 export const isTechnicalSource = path => sourceNames.has(basename(path).toLowerCase());
 
@@ -113,7 +115,7 @@ export function technicalSourceIdentity({metadata, nodes}) {
 
 export async function readTechnicalSource(path, {compose = true} = {}) {
   if (!isTechnicalSource(path) || !localPath(path) || !(await lstat(path)).isFile())
-    throw Error("Choose a local go.mod, go.work, pyproject.toml, package-lock.json or npm-shrinkwrap.json.");
+    throw Error("Choose a local Go, Python, npm, or Kubernetes manifest with a supported filename.");
   const work = await mkdtemp(join(tmpdir(), "diagramengine-source-open-"));
   const decode = async (name, title) => {
     const bytes = await readBoundedFile(join(work, name), 32 * 1024 * 1024, title);

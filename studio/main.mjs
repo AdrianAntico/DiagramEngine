@@ -171,8 +171,8 @@ function firstSourceView(diagram, layout) {
 async function openPath(target) {
   const manifest = isTechnicalSource(target);
   const extension = extname(target).toLowerCase();
-  if (!manifest && [".mod", ".work", ".toml"].includes(extension))
-    throw Error("Choose go.mod, go.work or pyproject.toml to open a Go or Python manifest.");
+  if (!manifest && [".mod", ".work", ".toml", ".yaml", ".yml"].includes(extension))
+    throw Error("Choose a supported manifest filename, such as go.mod, pyproject.toml or kubernetes.yaml.");
   projectProgress("Opening " + basename(target) + " ...");
   // A JSON project keeps its format even when its basename looks like a lockfile.
   let loaded = !manifest || extension === ".json"
@@ -197,13 +197,13 @@ async function openPath(target) {
   return true;
 }
 const manifestFilters = [
-  {name: "Go, Python and npm manifests", extensions: ["mod", "work", "toml", "json"]},
+  {name: "Go, Python, npm and Kubernetes manifests", extensions: ["mod", "work", "toml", "json", "yaml", "yml"]},
 ];
 async function openProject() {
   const answer = await dialog.showOpenDialog(window, {
-    title: "Open a Studio project, native diagram, or Go, Python, or npm manifest", properties: ["openFile"],
+    title: "Open a Studio project, native diagram, or manifest", properties: ["openFile"],
     filters: [
-      {name: "Projects, diagrams, and manifests", extensions: ["json", "destudio", "mod", "work", "toml"]},
+      {name: "Projects, diagrams, and manifests", extensions: ["json", "destudio", "mod", "work", "toml", "yaml", "yml"]},
       ...manifestFilters,
     ],
   });
@@ -216,7 +216,7 @@ async function openRepository() {
   if (answer.canceled) return false;
   const files = await repositoryManifests(answer.filePaths[0]);
   if (!files.length)
-    throw Error("This folder has no supported manifest at its root. Choose a folder containing go.mod, go.work, pyproject.toml or an npm lockfile.");
+    throw Error("This folder has no supported manifest at its root. Choose a folder with a Go, Python, npm, or Kubernetes manifest.");
   if (files.length === 1) return openPath(files[0]);
   const choice = await dialog.showMessageBox(window, {
     type: "question", buttons: ["Cancel", ...files.map(path => basename(path))],

@@ -584,6 +584,10 @@ Python `ImportPDFNavigation(path, *, mode="outline", pages=None, id="pdf-navigat
 
 Python `ImportCompose(path, services=None, *, id="compose-services", title=None)` imports declared relationships from a local Compose JSON or YAML file. YAML uses the optional Compose extra. The workspace CLI and MCP output native diagrams that open in R, Python and Studio. [Compose source semantics](COMPOSE-SOURCE.md)
 
+## ImportKubernetes
+
+`ImportKubernetes(path, namespaces=None, *, id="kubernetes-manifests", title=None)` recovers declared workload, Service and Ingress relationships from prepared JSON or YAML. R offers the same arguments with `NULL` defaults and uses the installed Python adapter for source intake. Use the `kubernetes` extra for YAML. [Kubernetes source semantics and refresh](KUBERNETES-SOURCE.md)
+
 ## ImportNpmLock
 
 Python `ImportNpmLock(path, package_paths=None, *, id="npm-lock-dependencies", title=None, include_optional=True, include_dev=False)` creates an editable diagram from a local npm v2/v3 lockfile. MCP and the workspace CLI preserve exact locations, declared relationship evidence and review observations. [npm lockfile workflow](NPM-LOCK-SOURCE.md)

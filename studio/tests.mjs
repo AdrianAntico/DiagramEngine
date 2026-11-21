@@ -37,7 +37,8 @@ test("Checkout startup isolates managed tools and finds Chrome or Edge without l
 
 test("Manifest open recognizes exact technical files and refuses unrelated or remote paths", async () => {
   const {isTechnicalSource, readTechnicalSource, repositoryManifests, matchesTechnicalSource} = await import("./dist/runner.mjs");
-  for (const file of ["go.mod", "go.work", "pyproject.toml", "package-lock.json", "npm-shrinkwrap.json"])
+  for (const file of ["go.mod", "go.work", "pyproject.toml", "package-lock.json", "npm-shrinkwrap.json",
+    "kubernetes.yaml", "KUBERNETES-MANIFESTS.YML", "kubernetes.json"])
     assert.ok(isTechnicalSource(join(tmpdir(), file)));
   for (const file of ["openapi.json", "requirements.toml", "sample.mod", "diagram.json"])
     assert.equal(isTechnicalSource(join(tmpdir(), file)), false);

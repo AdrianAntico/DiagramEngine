@@ -123,6 +123,8 @@ Use `ImportSQLiteSchema()` or `diagram_import_sqlite_schema` to import an editab
 
 Use `ImportCompose()` or `diagram_import_compose` to model local declared service references. The graph keeps source pointers and observations about declarations outside the selected view. [Compose source workflow](COMPOSE-SOURCE.md)
 
+Use `diagram_publish_source` with `source_kind: "kubernetes"` for a prepared manifest and an optional exact namespace selection. The compact receipt links the editable source, publication and full review. Use `diagram_import_kubernetes` when the task calls for inspecting topology and field evidence before publishing. [Kubernetes source workflow](KUBERNETES-SOURCE.md)
+
 Use `ImportNpmLock()` or `diagram_import_npm_lock` to map local npm v2/v3 dependency records. Exact installed slot identities and unresolved declarations remain separate from executable module behavior. [npm lockfile workflow](NPM-LOCK-SOURCE.md)
 
 Use `ImportGoModule()` or `diagram_import_go_module` to map literal requirements in a local `go.mod` or selected members declared in `go.work`. Resolved build lists and replacement behavior are outside this view. [Go workspace workflow](GO-MODULE-SOURCE.md)

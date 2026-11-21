@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from typing import Literal, get_args
 
 from . import (
-    Export, ImportCompose, ImportGoModule, ImportNpmLock, ImportOpenAPI,
+    Export, ImportCompose, ImportGoModule, ImportKubernetes, ImportNpmLock, ImportOpenAPI,
     ImportPythonProject, ImportSQLiteSchema, Open, PublicationParams, Save,
     SelectSourcePublication, SourceDeliveryParams, _fail,
 )
@@ -18,17 +18,20 @@ from .preview import _json_bytes, _mkdir
 from ._publication_vectors import export_publication_vectors
 from .source_delivery import _DEFAULT_DELIVERY, _SourceRefreshConflict, _settings
 
-SourceKind = Literal["auto", "native", "compose", "go", "npm", "python-project", "sqlite", "openapi"]
+SourceKind = Literal["auto", "native", "compose", "go", "npm", "python-project", "sqlite", "openapi", "kubernetes"]
 _NAMED_SOURCES = {
     "compose.yaml": "compose", "compose.yml": "compose", "compose.json": "compose",
     "docker-compose.yaml": "compose", "docker-compose.yml": "compose", "docker-compose.json": "compose",
     "go.mod": "go", "go.work": "go", "package-lock.json": "npm", "npm-shrinkwrap.json": "npm",
     "pyproject.toml": "python-project", "openapi.json": "openapi",
+    "kubernetes.yaml": "kubernetes", "kubernetes.yml": "kubernetes", "kubernetes.json": "kubernetes",
+    "kubernetes-manifests.yaml": "kubernetes", "kubernetes-manifests.yml": "kubernetes",
 }
 _ADAPTERS = {
     "compose": (ImportCompose, "services"), "go": (ImportGoModule, "members"),
     "npm": (ImportNpmLock, "package_paths"), "python-project": (ImportPythonProject, None),
     "sqlite": (ImportSQLiteSchema, "tables"), "openapi": (ImportOpenAPI, "operations"),
+    "kubernetes": (ImportKubernetes, "namespaces"),
 }
 
 
@@ -86,6 +89,26 @@ def _provenance(ingested, kind):
     if isinstance(npm, dict):
         return {**result, "kind": "npm-lock", "sha256": digest(npm.get("sha256"))}
     return result
+
+
+def _kubernetes_prior(previous, source):
+    book = Open(previous)
+    if book["format"] != "DiagramEngineDocument" or not book["pages"]:
+        _fail("Refresh Kubernetes from its earlier editable publication")
+    before = book["pages"][-1]
+    info = before["metadata"].get("source")
+    if (not isinstance(info, dict) or info.get("format") != "kubernetes-manifest" or
+            info.get("namespaces") != source["metadata"]["source"]["namespaces"]):
+        _fail("Refresh Kubernetes with an earlier Kubernetes publication using the same namespace selection")
+
+    def resources(diagram):
+        return {node["id"] for node in diagram["nodes"]
+                if isinstance(record := node["metadata"].get("source"), dict) and record.get("kind") in
+                ("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob", "Service", "Ingress")}
+
+    if not resources(before) & resources(source):
+        _fail("No shared Kubernetes workload, Service or Ingress identifies this as a compatible refresh")
+    return book
 
 
 def _deliver(stage, destination):
@@ -158,7 +181,7 @@ def PublishSource(
 
     Auto detection recognizes conventional filenames. For other names set
     source_kind explicitly. selection limits Compose services, Go workspace members,
-    npm package paths, SQLite tables, or OpenAPI operation IDs. Other importers
+    npm package paths, SQLite tables, OpenAPI operation IDs, or Kubernetes namespaces. Other importers
     and customized adapter settings can produce a native source with Save.
 
     A ready delivery saves the editable book, linked HTML reader, full rendered
@@ -179,6 +202,8 @@ def PublishSource(
     kind, native = _read_source(Path(source), source_kind, selection)
     if native["format"] != "DiagramEngine":
         _fail("Supply a single native source diagram, rather than an existing book")
+    if kind == "kubernetes" and previous is not None:
+        previous = _kubernetes_prior(previous, native)
     provenance = {"id": native["id"], "title": native["title"][:180], **_provenance(native, kind)}
     with TemporaryDirectory(prefix=".diagramengine-source-", dir=destination.parent) as temporary:
         stage = Path(temporary)

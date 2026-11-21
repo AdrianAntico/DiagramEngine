@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import get_args
 from . import (Open,Inspect,Arrange,LayoutParams,Import,Export,Code,RenderPreview,ComparePreviews,ExploreLayouts,
                InspectPreview,ExportReviewedDiagram,FitLabels,
-               ImportOpenAPI,ImportPDFNavigation,ImportPythonSource,ImportJavaScriptSource,ImportPythonProject,ImportRPackageSource,ImportSQLiteSchema,ImportCompose,ImportNpmLock,ImportGoModule,ReconstructRaster,ReviewRoutes,
+               ImportOpenAPI,ImportPDFNavigation,ImportPythonSource,ImportJavaScriptSource,ImportPythonProject,ImportRPackageSource,ImportSQLiteSchema,ImportCompose,ImportKubernetes,ImportNpmLock,ImportGoModule,ReconstructRaster,ReviewRoutes,
                SeparateCaptions,SeparateChannels,DependencyView,
                ComposeSourcePublication,DecomposeSource,PublicationEditorialParams,PublicationParams,
                PublishSource,SelectSourcePublication,SourceDeliveryParams,
@@ -121,6 +121,10 @@ def main():
     compose.add_argument('input');compose.add_argument('output')
     compose.add_argument('--service',action='append',dest='services',help='Choose a service by name (repeatable)')
     compose.add_argument('--id',default='compose-services');compose.add_argument('--title')
+    kubernetes=commands.add_parser('import-kubernetes',help='Read local Kubernetes manifest declarations')
+    kubernetes.add_argument('input');kubernetes.add_argument('output')
+    kubernetes.add_argument('--namespace',dest='namespaces',action='append',help='Limit to this literal namespace. Repeat to include several.')
+    kubernetes.add_argument('--id',default='kubernetes-manifests');kubernetes.add_argument('--title')
     npm=commands.add_parser('import-npm-lock',help='Read declared package relationships from a local npm lockfile')
     npm.add_argument('input');npm.add_argument('output')
     npm.add_argument('--package-path',action='append',dest='packages',help='Exact packages-map location (repeatable)')
@@ -260,6 +264,12 @@ def main():
             value=ImportCompose(source,args.services,id=args.id,title=args.title)
             Export(value,workspace_path(args.workspace,args.output),'json')
             result={'imported':True,'output':args.output,'source':value['metadata']['source']}
+        elif args.command=='import-kubernetes':
+            value=ImportKubernetes(source,args.namespaces,id=args.id,title=args.title)
+            Export(value,workspace_path(args.workspace,args.output),'json')
+            metadata=value['metadata']['source']
+            result={'imported':True,'output':args.output,'source':{k:v for k,v in metadata.items() if k!='observations'},
+                    'observations':len(metadata['observations'])}
         elif args.command=='import-npm-lock':
             value=ImportNpmLock(source,args.packages,id=args.id,title=args.title,
                                 include_optional=not args.exclude_optional,include_dev=args.include_dev)

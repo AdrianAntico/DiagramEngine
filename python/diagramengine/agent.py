@@ -662,6 +662,12 @@ def server(workspace):
         return native_call(de.ImportCompose,native_call(workspace_path,root,path),services,id=id,title=title)
 
     @m.tool(structured_output=True)
+    def diagram_import_kubernetes(path: str, namespaces: Annotated[list[StrictStr],Field(min_length=1,max_length=64)]|None=None,
+                                  id: str|StrictInt='kubernetes-manifests', title: str|None=None)->dict[str,Any]:
+        """Read declared resources, selectors and relationships from prepared local Kubernetes manifests."""
+        return native_call(de.ImportKubernetes,native_call(workspace_path,root,path),namespaces,id=id,title=title)
+
+    @m.tool(structured_output=True)
     def diagram_import_npm_lock(path: str, package_paths: Annotated[list[StrictStr],Field(min_length=1,max_length=256)]|None=None,
                                 id: str|StrictInt='npm-lock-dependencies', title: str|None=None,
                                 include_optional: StrictBool=True, include_dev: StrictBool=False)->dict[str,Any]:
