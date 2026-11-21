@@ -63,7 +63,8 @@ def _capture_page():
         <title>DiagramEngine reconstruction rendering</title>
         <style>
         body { margin:0; overflow:hidden; }
-        #native-engine { position:fixed; inset:0; visibility:hidden; pointer-events:none; }
+        /* React Flow sets its own visibility on measured nodes. */
+        #native-engine { position:fixed; inset:0; opacity:0; pointer-events:none; }
         #capture svg { display:block; }
         </style>"""
         + str(Assets()) + '<div id="native-engine" aria-hidden="true"></div><div id="capture"></div>'

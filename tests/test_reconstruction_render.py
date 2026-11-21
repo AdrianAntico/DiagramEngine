@@ -66,3 +66,23 @@ def test_reconstruction_renders_native_colors_geometry_and_edges_at_source_scale
     assert scaled.getpixel((45, 40)) == background
     assert original["nodes"][0]["NodeParams"]["y"] == 28
     assert moved["edges"] == original["edges"]
+
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
+def test_native_capture_masks_the_react_flow_mount():
+    from PIL import Image
+
+    document = Diagram(
+        nodes=[Node("requests", "Collect requests",
+                    NodeParams=NodeParams(x=46, y=60, width=204, height=94, shape="rectangle"),
+                    NodeStyleParams=NodeStyleParams(fill="#edf6ff", shadow=False))],
+        ThemeParams=ThemeParams(background="#ffffff"),
+    )
+    frame = {"width": 935, "height": 475}
+    with reconstruction_renderer(channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"]) as render:
+        png = Image.open(BytesIO(render(document, frame))).convert("RGB")
+    assert png.getpixel((60, 70)) == (237, 246, 255)
+    # Reader toolbar offset previously leaked a second React Flow box here.
+    assert png.getpixel((60, 202)) == (255, 255, 255)
