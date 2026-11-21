@@ -141,6 +141,7 @@ class MotionExposure:
     shutter: float = .5
     samples: int = 5
     sharp_text: bool = True
+    hold_cues: bool = False
 
 
 @dataclass(frozen=True)
@@ -217,8 +218,9 @@ _PREPARE_RASTER = """({width, height, exposed}) => {
     const picture = new Image();
     const isolateText = 'svg{background:transparent!important} ' +
         ':is(path,rect,circle,ellipse,polygon,polyline,line,image,use):not(defs *){visibility:hidden!important}';
-    async function render([time, parameters], signals, css = '') {
-        api.SeekMotion(time, parameters, signals);
+    async function render([time, parameters], signals, css = '', held = null) {
+        if (held) api._motionExposureFrame(time, parameters, signals, held);
+        else api.SeekMotion(time, parameters, signals);
         let svg = api.MotionFrameSVG(width, height);
         if (css) {
             const root = svg.indexOf('>')+1;
@@ -232,19 +234,20 @@ _PREPARE_RASTER = """({width, height, exposed}) => {
         context.fillRect(0, 0, width, height);
         context.drawImage(picture, 0, 0, width, height);
     }
-    window.diagramEngineCapture = async ({samples, center, signals, mime}) => {
+    window.diagramEngineCapture = async ({samples, center, signals, mime, sharpText, holdCues}) => {
         if (samples.length===1 && !center) {
             await render(samples[0], signals);
             opaque(surface);
         } else {
+            const held = holdCues ? api._motionExposureFrame(center[0], center[1], signals, null, false) : null;
             for (let i=0; i<samples.length; i++) {
-                await render(samples[i], signals, center ? 'text{visibility:hidden!important}' : '');
+                await render(samples[i], signals, sharpText ? 'text{visibility:hidden!important}' : '', held);
                 opaque(plate);
                 surface.globalAlpha = 1/(i+1);
                 surface.drawImage(scratch, 0, 0);
             }
             surface.globalAlpha = 1;
-            if (center) {
+            if (sharpText) {
                 await render(center, signals, isolateText);
                 surface.drawImage(picture, 0, 0);
             }
@@ -352,7 +355,7 @@ def _exposed_frames(sample, seconds, fps, count, exposure):
         upper = min(seconds, center_time+span/2)
         delta = (upper-lower)/exposure.samples
         samples = [sample(lower+(j+.5)*delta) for j in range(exposure.samples)]
-        yield samples, sample(center_time) if exposure.sharp_text else None
+        yield samples, sample(center_time) if exposure.sharp_text or exposure.hold_cues else None
 
 
 def ExportMotion(document, path, *, format: Literal["svg", "png", "pdf", "mp4"] | None = None,
@@ -385,8 +388,8 @@ def ExportMotion(document, path, *, format: Literal["svg", "png", "pdf", "mp4"] 
         if exposure is not None and (not isinstance(exposure, MotionExposure) or
                 type(exposure.shutter) not in (int, float) or not 0 < exposure.shutter <= 1 or
                 type(exposure.samples) is not int or not 2 <= exposure.samples <= 8 or
-                type(exposure.sharp_text) is not bool):
-            _fail("MotionExposure needs a shutter fraction in (0, 1], two to eight samples and Boolean sharp_text")
+                type(exposure.sharp_text) is not bool or type(exposure.hold_cues) is not bool):
+            _fail("MotionExposure needs a shutter fraction in (0, 1], two to eight samples and Boolean cue/text options")
         rate = min(motion["fps"], 30) if fps is None else fps
         if type(rate) is not int or not 1 <= rate <= 60 or width % 2 or height % 2:
             _fail("MP4 requires 1 to 60 fps and even dimensions")
@@ -435,7 +438,8 @@ def ExportMotion(document, path, *, format: Literal["svg", "png", "pdf", "mp4"] 
                         _fail("Motion export exceeded its time budget")
                     data = page.evaluate("options => window.diagramEngineCapture(options)",
                                          {"samples": samples, "center": center, "signals": arguments["signals"],
-                                          "mime": mime})
+                                          "sharpText": exposure is not None and exposure.sharp_text,
+                                          "holdCues": exposure is not None and exposure.hold_cues, "mime": mime})
                     return b64decode(data)
 
                 if fmt in ("png", "mp4"):

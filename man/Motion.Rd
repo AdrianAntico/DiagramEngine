@@ -40,7 +40,7 @@ MotionTrack(kind, target, property, keyframes = list(), expression = NULL,
             interpolation = "linear", prefix = "", suffix = "", decimals = 0L)
 MotionClock(parameter, reference)
 MotionPlaybackSegment(seconds, rate = 1, parameters = NULL)
-MotionExposure(shutter = .5, samples = 5L, sharp_text = TRUE)
+MotionExposure(shutter = .5, samples = 5L, sharp_text = TRUE, hold_cues = FALSE)
 MotionTimeline(duration, tracks = list(), parameters = list(), signals = list(),
                events = list(), fps = 60L, rate = 1, loop = FALSE, clock = NULL)
 WithMotion(document, MotionTimeline, node = "node", timeout = 60)
@@ -85,9 +85,10 @@ ExportMotion(document, path, format = NULL, start = 0, stop = NULL, fps = NULL,
  \item{seconds, playback}{An interval in display seconds and an optional list of
  \code{MotionPlaybackSegment} intervals for MP4. The intervals retain phase and may override parameters.
  Omit \code{stop} for scheduled playback.}
- \item{shutter, samples, sharp_text, exposure}{Optional \code{MotionExposure} for MP4. The shutter
+ \item{shutter, samples, sharp_text, hold_cues, exposure}{Optional \code{MotionExposure} for MP4. The shutter
  is a fraction in (0, 1] of the output frame period, and samples is an integer from two to eight.
- Sharp text draws SVG text at the nominal sample time.}
+ Sharp text draws SVG text at the nominal sample time. Holding cues uses nominal-time fill, stroke,
+ and visibility changes for each subframe.}
  \item{document}{One editable native diagram page.}
  \item{MotionTimeline}{A named timeline, or \code{NULL} to remove the timeline.}
  \item{node, timeout}{Node.js executable and operation time budget in seconds.}

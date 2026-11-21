@@ -22,6 +22,8 @@ function gesture(pointers) {
   span:Math.hypot(second.x-first.x,second.y-first.y)};
 }
 
+const cueProperties=new Set(['fill','stroke','visible']);
+
 export function MotionPlayer({document,api,downloadFrame}) {
  const surface=useRef(null),slider=useRef(null),liveTime=useRef(null),engine=useRef(null);
  const pointers=useRef(new Map());
@@ -138,6 +140,15 @@ export function MotionPlayer({document,api,downloadFrame}) {
    };
    api.UpdateMotionInputs=updateInputs;
    api.MotionFrameSVG=view.snapshot;
+   api._motionExposureFrame=(time,values,inputs,held=null,paint=true)=>{
+    const sample=sampleMotion(plan,time,values,inputs);
+    if(paint){
+     if(held)sample.changes=sample.changes.map((change,index)=>
+      cueProperties.has(change.property)?held.changes[index]:change);
+     view.render(sample);
+    }
+    return sample;
+   };
    window.document.addEventListener('visibilitychange',pauseWhenHidden);
   }catch(error){hasProblem.current=true;setProblem(error.message);}
   return ()=>{
@@ -150,6 +161,7 @@ export function MotionPlayer({document,api,downloadFrame}) {
    delete api.SeekMotion;
    delete api.UpdateMotionInputs;
    delete api.MotionFrameSVG;
+   delete api._motionExposureFrame;
   };
  },[document,api]);
 

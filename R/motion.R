@@ -94,8 +94,8 @@ MotionPlaybackSegment <- function(seconds, rate = 1, parameters = NULL) {
   structure(list(seconds = seconds, rate = rate, parameters = parameters), class = "diagramengine_motion_segment")
 }
 
-MotionExposure <- function(shutter = .5, samples = 5L, sharp_text = TRUE) {
-  structure(list(shutter = shutter, samples = samples, sharp_text = sharp_text),
+MotionExposure <- function(shutter = .5, samples = 5L, sharp_text = TRUE, hold_cues = FALSE) {
+  structure(list(shutter = shutter, samples = samples, sharp_text = sharp_text, hold_cues = hold_cues),
             class = "diagramengine_motion_exposure")
 }
 

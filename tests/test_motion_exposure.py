@@ -17,13 +17,18 @@ def scene():
                                          border_width=0, shadow=False))
     disk = de.Node("disk", "", NodeParams=de.NodeParams(x=40, y=127, width=44, height=44, shape="ellipse"),
         NodeStyleParams=de.NodeStyleParams(fill="#ea2931", border_width=0, shadow=False))
+    lamp = de.Node("lamp", "", NodeParams=de.NodeParams(x=342, y=39, width=40, height=36),
+        NodeStyleParams=de.NodeStyleParams(fill="#e7492a", border_width=0, shadow=False))
     tracks = [
+        de.MotionTrack("node", "lamp", "fill",
+                       [de.MotionKeyframe(0, "#e7492a"), de.MotionKeyframe(.2, "#179b58")],
+                       interpolation="step"),
         de.MotionTrack("node", "disk", "x", [de.MotionKeyframe(0, 40), de.MotionKeyframe(.5, 306)]),
         de.MotionTrack("node", "readout", "label",
                        [de.MotionKeyframe(0, "MEASURE A"), de.MotionKeyframe(.2, "MEASURE B")],
                        interpolation="step"),
     ]
-    return de.WithMotion(de.Diagram([paper, label, disk], id="exposure-test"),
+    return de.WithMotion(de.Diagram([paper, label, disk, lamp], id="exposure-test"),
                          de.MotionTimeline(.6, tracks))
 
 
@@ -55,7 +60,7 @@ def test_exposure_refusals_are_preflight(tmp_path):
     assert not list(tmp_path.iterdir())
 
 
-def test_decoded_exposure_spreads_motion_and_keeps_center_text(tmp_path):
+def test_decoded_exposure_spreads_motion_and_keeps_requested_center_cues(tmp_path):
     ffmpeg = shutil.which(os.getenv("DIAGRAMENGINE_TEST_FFMPEG", "ffmpeg"))
     if ffmpeg is None:
         pytest.skip("FFmpeg with libx264 is required for the decoded video witness")
@@ -64,10 +69,12 @@ def test_decoded_exposure_spreads_motion_and_keeps_center_text(tmp_path):
     width, height = 320, 180
     normal = tmp_path / "normal.mp4"
     exposed = tmp_path / "exposed.mp4"
+    held = tmp_path / "held.mp4"
     arguments = {"width": width, "height": height, "fps": 10, "ffmpeg": ffmpeg, "timeout": 35,
                  "channel": os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL", "chrome")}
     de.ExportMotion(native, normal, **arguments)
     de.ExportMotion(native, exposed, exposure=de.MotionExposure(shutter=1), **arguments)
+    de.ExportMotion(native, held, exposure=de.MotionExposure(shutter=1, hold_cues=True), **arguments)
 
     def frame(path):
         raw = subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-threads", "1",
@@ -75,7 +82,7 @@ def test_decoded_exposure_spreads_motion_and_keeps_center_text(tmp_path):
             "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"], check=True,
             capture_output=True, timeout=10, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
         assert len(raw) == width*height*3
-        chroma, text = set(), set()
+        chroma, text, green = set(), set(), set()
         for y in range(height):
             for x in range(width):
                 i = 3*(y*width+x)
@@ -84,9 +91,16 @@ def test_decoded_exposure_spreads_motion_and_keeps_center_text(tmp_path):
                     chroma.add(x)
                 if y<78 and max(r,g,b)<105:
                     text.add((x,y))
-        return chroma, text
+                if y<78 and g-r>80 and g-b>40:
+                    green.add((x,y))
+        return chroma, text, green
 
-    sharp_disk, sharp_text = frame(normal)
-    blurred_disk, center_text = frame(exposed)
+    sharp_disk, sharp_text, sharp_cue = frame(normal)
+    blurred_disk, center_text, averaged_cue = frame(exposed)
+    held_disk, held_text, held_cue = frame(held)
     assert len(blurred_disk) >= 1.55*len(sharp_disk) > 30
+    assert len(held_disk) >= 1.55*len(sharp_disk)
     assert len(center_text & sharp_text)/len(center_text | sharp_text) > .92
+    assert len(held_text & sharp_text)/len(held_text | sharp_text) > .92
+    assert not averaged_cue
+    assert len(held_cue & sharp_cue)/len(held_cue | sharp_cue) > .9
