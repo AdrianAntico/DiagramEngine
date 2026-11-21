@@ -217,6 +217,7 @@ document.querySelector(".tabs").addEventListener("keydown", event => {
   controls[next].focus();
 });
 let projectActionPending = false;
+window.studio.onProjectProgress(message => { if (projectActionPending) status(message); });
 const sourceReview = bindSourceReview({nativeJSON, receive, status, diagnostic});
 const designReview = bindDesignReview({mount, receive, status, diagnostic, prepare: async () => {
   await flushSource();
@@ -240,28 +241,35 @@ byId("visual-design").onclick = () => {
 };
 async function projectAction(name, recentPath) {
   if (!["new", "newSample", "open", "close", "save", "saveAs", "export", "build", "review-build", "openRecent", "importDiagram"].includes(name)) return;
-  if (projectActionPending || document.querySelector("dialog[open]")) return;
+  if (projectActionPending || historyPending || document.querySelector("dialog[open]")) return;
   projectActionPending = true;
   byId("workspace-alert").textContent = "";
   const building = name === "build" || name === "review-build";
-  const lockWorkspace = building || name === "open";
+  const opening = ["open", "openRecent", "importDiagram"].includes(name);
+  const exporting = name === "export";
+  const lockWorkspace = building || opening || exporting;
   const workspace = byId("workspace");
-  const actionButton = byId(name);
+  const actionButton = opening ? byId("open") : byId(name);
+  const controls = lockWorkspace ? [actionButton, byId("project-undo"), byId("project-redo")] : [];
   if (lockWorkspace) {
-    if (workspace.contains(document.activeElement)) actionButton.focus();
+    if (workspace.contains(document.activeElement)) actionButton.focus({preventScroll:true});
     workspace.inert = true;
-    actionButton.setAttribute("aria-disabled", "true");
+    workspace.setAttribute("aria-busy", "true");
+    for (const control of controls) control.setAttribute("aria-disabled", "true");
   }
   try {
     await flushSource();
     await flushVisual();
     await flushContext();
     if (building) status("Building diagram. The editor will unlock when the build finishes.");
+    if (opening) status("Choose a project, diagram or technical manifest to open.");
+    if (exporting) status("Choose where to export the diagram.");
     const args = building ? [name === "review-build"] : name === "close" ? [token] : name === "openRecent" ? [recentPath] : [];
     const done = await window.studio[building ? "build" : name](...args);
-    if (name === "export" && done) status("Diagram exported.");
+    if (exporting) status(done ? "Diagram exported." : "Export cancelled.");
+    if (opening && !done) status("Open cancelled.");
     if ((name === "new" || name === "newSample") && done) showDiagram();
-    if ((name === "importDiagram" && done) || (name === "open" && ["diagram", "source"].includes(done))) {
+    if ((name === "importDiagram" && done) || (opening && ["diagram", "source"].includes(done))) {
       showDiagram();
       status(done === "source"
         ? "Manifest opened as an editable diagram. Choose Save project to keep it."
@@ -280,7 +288,8 @@ async function projectAction(name, recentPath) {
   finally {
     if (lockWorkspace) {
       workspace.inert = false;
-      actionButton.removeAttribute("aria-disabled");
+      workspace.removeAttribute("aria-busy");
+      for (const control of controls) control.removeAttribute("aria-disabled");
     }
     projectActionPending = false;
   }
@@ -1468,7 +1477,7 @@ function setHistoryControls({undo, redo}) {
 }
 window.studio.onHistory(setHistoryControls);
 async function restoreHistory(direction) {
-  if (historyPending || byId("project-" + direction).disabled) return;
+  if (historyPending || projectActionPending || byId("project-" + direction).disabled) return;
   historyPending = true;
   try {
     const expected = token;

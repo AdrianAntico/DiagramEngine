@@ -54,6 +54,7 @@ function response() {
     diagram: stringifyData(effective(current.value)), dirty: changed, ...historyStatus()};
 }
 function emit(opened = false) { window.webContents.send("studio:project", {...response(), opened}); }
+function projectProgress(message) { window.webContents.send("studio:project-progress", message); }
 async function checkpoint(value = current.value) {
   await mkdir(dirname(recoveryPath()), {recursive: true});
   if (changed || value !== current.value)
@@ -156,6 +157,7 @@ async function openPath(target) {
   const extension = extname(target).toLowerCase();
   if (!manifest && [".mod", ".toml"].includes(extension))
     throw Error("Choose go.mod or pyproject.toml to open a Go or Python manifest.");
+  projectProgress("Opening " + basename(target) + " ...");
   // A JSON project keeps its format even when its basename looks like a lockfile.
   let loaded = !manifest || extension === ".json"
     ? await load(target, {allowNative: true, manifestFallback: manifest}).catch(error => {
@@ -163,7 +165,10 @@ async function openPath(target) {
       throw Error("Choose a Studio project, a native DiagramEngine diagram, or a supported manifest.");
     }) : null;
   const source = loaded === null;
-  if (source) loaded = {value: fromNativeDiagram(await readTechnicalSource(target)), token: null};
+  if (source) {
+    projectProgress("Reading technical declarations from " + basename(target) + " ...");
+    loaded = {value: fromNativeDiagram(await readTechnicalSource(target)), token: null};
+  }
   const sameFile = file && resolve(target).toLowerCase() === resolve(file).toLowerCase();
   if (!await confirmLeave()) return false;
   if (loaded.token === null) {
@@ -245,6 +250,9 @@ async function exportDialog() {
         view = options[response]?.[1];
         if (!view) return false;
       }
+      projectProgress(view === "source-delivery"
+        ? "Reviewing rendered pages and preparing editable PowerPoint ..."
+        : "Preparing editable PowerPoint ...");
       const review = await exportPowerPoint(current.value, answer.filePath, undefined, view);
       if (review?.findings.length) {
         const reminders = review.findings.slice(0, 4).map(item => item.message).join("\n");
@@ -255,8 +263,11 @@ async function exportDialog() {
         });
       }
     }
-    else if (ext === "svg") await exportSvg(answer.filePath);
-    else await exportProject(current.value, answer.filePath, ext === "mmd" ? "mermaid" : ext === "py" ? "python" : ext);
+    else {
+      projectProgress("Exporting " + basename(answer.filePath) + " ...");
+      if (ext === "svg") await exportSvg(answer.filePath);
+      else await exportProject(current.value, answer.filePath, ext === "mmd" ? "mermaid" : ext === "py" ? "python" : ext);
+    }
     return true;
   }
   return false;
@@ -773,7 +784,7 @@ app.whenReady().then(async () => {
   request("recent", recent);
   request("openRecent", async path => {
     if (!(await recent()).includes(path)) throw Error("Project is outside the recent list");
-    await openPath(path);
+    return openPath(path);
   });
   request("importSource", async expected => {
     if (expected !== current.token) throw Error("Project changed before importing source.");

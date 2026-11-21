@@ -4,8 +4,9 @@ import {lstat, mkdir, open, readFile, realpath, unlink, writeFile} from "node:fs
 import {homedir} from "node:os";
 import {dirname, join, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
+import {preparePython, previewChannel, studioEnvironment} from "./start-python.mjs";
 
-const usage = "From a DiagramEngine checkout, run node studio/start-windows.mjs [--prepare-only] on Windows.";
+const usage = "From a DiagramEngine checkout, run node studio/start-windows.mjs [--prepare-only] [--editor-only] on Windows.";
 const node = process.execPath;
 const [major, minor] = process.versions.node.split(".").map(Number);
 const installTimeout = 150_000;
@@ -76,10 +77,7 @@ async function acquireSetupLock(path) {
   }
 }
 
-async function launch(executable, studio, profile) {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
-    !/^(ELECTRON_RUN_AS_NODE|DIAGRAMENGINE_STUDIO_PROFILE)$/i.test(name)));
-  env.DIAGRAMENGINE_STUDIO_PROFILE = profile;
+async function launch(executable, studio, env) {
   await new Promise((onClose, onError) => {
     const child = spawn(executable, [studio], {cwd: studio, env, stdio: "inherit", windowsHide: true});
     child.once("error", onError);
@@ -95,8 +93,10 @@ async function main(args) {
     console.log(usage);
     return;
   }
-  const prepareOnly = args.length === 1 && args[0] === "--prepare-only";
-  if (process.platform !== "win32" || (args.length && !prepareOnly)) throw Error(usage);
+  const flags = new Set(args);
+  if (process.platform !== "win32" || flags.size !== args.length ||
+      args.some(name => !["--prepare-only", "--editor-only"].includes(name))) throw Error(usage);
+  const prepareOnly = flags.has("--prepare-only");
   if (major < 22 || (major === 22 && minor < 12)) {
     throw Error("Studio setup needs Node.js 22.12.0 or newer with npm. Update Node.js, then rerun setup.");
   }
@@ -116,6 +116,7 @@ async function main(args) {
   const lease = await acquireSetupLock(lock);
   const electronDirectory = join(studio, "node_modules", "electron");
   const executable = join(electronDirectory, "dist", "electron.exe");
+  let python;
   try {
     await lease.writeFile(String(process.pid));
     // npm ci replaces node_modules in its working directory. Refuse links so
@@ -135,13 +136,17 @@ async function main(args) {
     await requireFile(executable, "Electron setup did not install the Windows executable. Rerun setup after checking the download.");
     run("Building Diagram Studio", [join(studio, "build.mjs")], studio, 45_000,
       "Check the build errors above and rerun from a complete DiagramEngine checkout.");
+    python = await preparePython(root, cache, {editorOnly: flags.has("--editor-only")});
   } finally {
     await lease.close();
     await unlink(lock);
   }
+  const channel = await previewChannel();
   console.log("Development profile: " + profile);
+  if (python && !channel)
+    console.log("Rendered publication review needs an installed Chrome or Edge browser.");
   if (prepareOnly) console.log("Diagram Studio is ready. Rerun without --prepare-only to open it.");
-  else await launch(executable, studio, profile);
+  else await launch(executable, studio, studioEnvironment(profile, python, channel));
 }
 
 main(process.argv.slice(2)).catch(error => {

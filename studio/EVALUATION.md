@@ -1,6 +1,6 @@
 # One week with Diagram Studio
 
-[Open Studio on Windows](README.md#start-from-a-windows-checkout) and choose an output folder outside the checkout. Start with the built-in sample. [Set up Python](README.md#set-up-python-for-the-evaluation) for the source, reconstruction, visual design, and PowerPoint exercises. Keep the same input and intended outcome if you repeat a task in another editor.
+[Open Studio on Windows](README.md#start-from-a-windows-checkout) and choose an output folder outside the checkout. Start with the built-in sample. The default checkout launcher installs the Python tools for source, reconstruction, visual design, and PowerPoint. Search Commands for 'technical manifest' to open a local dependency declaration and 'editable PowerPoint' to reach export. [Connect a coding agent](README.md#set-up-python-for-the-evaluation). Keep the same input and intended outcome if you repeat a task in another editor.
 
 | Day | Task | What to verify |
 | --- | --- | --- |

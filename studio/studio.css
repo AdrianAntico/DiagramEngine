@@ -13,6 +13,7 @@ button,select { font: inherit; border: 1px solid #b8cada; background: #fff; colo
 button { cursor: pointer; }
 button:where(:not(.de-app *, .accent)):enabled:hover { background: var(--inset); color: var(--ink); }
 button:where(:not(.de-app *)):disabled { opacity:.52; cursor:default; }
+:is(.top,.workspace-actions) button[aria-disabled=true] { opacity:.58; cursor:wait; }
 button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible { outline: 3px solid #318ca2; outline-offset: 2px; }
 button.accent { background: #075e65; color: #fff; border-color: #075e65; }
 button.accent:enabled:hover { background: #094951; }

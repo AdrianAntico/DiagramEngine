@@ -1,12 +1,39 @@
 import test from "node:test";
 import {extractDiagramGoal} from "./operator-goals.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
+import {previewChannel, studioEnvironment} from "./start-python.mjs";
 import assert from "node:assert/strict";
-import {mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
+import {mkdir, mkdtemp, readFile, realpath, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {project, save, load, projectHistory, saveProjectEdit, saveWithHistory, applyRevision, effective, makeOperations, rebuilt, reviewBuild, chooseBuildConflict, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check} from "./dist/project.mjs";
+
+test("Checkout startup isolates managed tools and finds Chrome or Edge without launching a browser", async () => {
+  const original = {ELECTRON_RUN_AS_NODE: "1", diagramengine_studio_profile: "old",
+    diagramengine_python: "old-python", PYTHONPATH: "old-package", PATH: "system"};
+  assert.deepEqual(studioEnvironment("profile", {executable:"venv", managed:true}, "chrome", original),
+    {PATH:"system", DIAGRAMENGINE_STUDIO_PROFILE:"profile", DIAGRAMENGINE_PYTHON:"venv",
+      DIAGRAMENGINE_PREVIEW_CHANNEL:"chrome"});
+  assert.equal(studioEnvironment("profile", null, null, original).diagramengine_python, "old-python");
+  const temp = await realpath(tmpdir());
+  const folder = await mkdtemp(join(temp, "de-browser-channel-"));
+  try {
+    const env = {ProgramFiles:folder};
+    assert.equal(await previewChannel(env), null);
+    const edge = join(folder, "Microsoft", "Edge", "Application");
+    await mkdir(edge,{recursive:true});
+    await writeFile(join(edge,"msedge.exe"),"");
+    assert.equal(await previewChannel(env), "msedge");
+    const chrome = join(folder, "Google", "Chrome", "Application");
+    await mkdir(chrome,{recursive:true});
+    await writeFile(join(chrome,"chrome.exe"),"");
+    assert.equal(await previewChannel(env), "chrome");
+    assert.equal(await previewChannel({...env,DIAGRAMENGINE_PREVIEW_CHANNEL:"msedge"}), "msedge");
+  } finally {
+    await rm(folder,{recursive:true,force:true});
+  }
+});
 
 test("Manifest open recognizes exact technical files and refuses unrelated or remote paths", async () => {
   const {isTechnicalSource, readTechnicalSource} = await import("./dist/runner.mjs");

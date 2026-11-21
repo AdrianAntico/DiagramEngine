@@ -6,15 +6,15 @@ Diagram Studio is the Windows editor for DiagramEngine diagrams. Build with shap
 
 ## Start from a Windows checkout
 
-From a private DiagramEngine checkout on Windows with Node.js 22.12 or newer and its bundled npm:
+From a private DiagramEngine checkout on Windows with Node.js 22.12 or newer, its bundled npm, and Python 3.11 or newer:
 
 ```powershell
 node studio/start-windows.mjs
 ```
 
-The first run installs the checkout's locked dependencies and pinned Electron runtime, builds Studio from the maintained editor assets, and opens it. It needs access to the npm registry and Electron release downloads when those files are absent from local caches. Later runs reuse the dependencies and rebuild Studio from the current files. Use a checkout with its own `node_modules` and `studio/dist` directories. The setup refuses linked directories, and npm can replace dependency folders during a lockfile install.
+The first run installs the checkout's Node lockfiles and pinned Electron, builds Studio, and installs the matching DiagramEngine Python package into a private virtual environment. This enables technical manifest import, Python source builds, visual design, reconstruction, editable PowerPoint, rendered review, and MCP without manually configuring Python libraries. Cold setup may need the npm registry, Electron release downloads, and the Python package index. Access to an installed Chrome or Edge browser enables quality-reviewed publication.
 
-The development launch keeps its recovery, appearance, and recent projects in a profile keyed to this checkout. Its path is printed on launch. To install and build without opening a window, add `--prepare-only`. For a standalone distributable folder, use the [portable build](#build-the-portable-folder).
+The checkout has its own Studio profile for recovery, appearance, and recent projects. The launcher prints the profile and Python paths. Later runs reuse a healthy Python environment for identical package bytes and reuse locked Node dependencies. Use a checkout with its own `node_modules` and `studio/dist` directories. Add `--prepare-only` to prepare without a window, or `--editor-only` to skip Python provisioning. The editor-only launch can create, edit, save, reopen, and export native JSON, SVG, and source. For a distributable folder, see the [portable build](#build-the-portable-folder).
 
 ## Night mode
 
@@ -30,6 +30,8 @@ Night mode is an editing-interface preference. To restyle the diagram itself, us
 4. Use **Save project** to retain source, references, visual edits, and recent diagram and source history in a `.destudio` file. Choose **Open project** to resume. To start from a native DiagramEngine file, select it using **Open project**. Studio opens a new draft and preserves the original diagram file.
 5. Use **Export diagram** for native JSON, SVG, R, Python, Mermaid, Graphviz, draw.io, or editable PowerPoint. SVG publishes the visible layers without embedding the native document. Editable PowerPoint writes the deck and companion JSON files together and needs Python with DiagramEngine's slides dependencies.
 
+Use **Commands** (Ctrl+Shift+P) and search for `technical manifest` or `editable PowerPoint` to find the respective Open or Export action. Studio announces active source reading or publication in its status bar. Editing resumes when the action finishes or is cancelled.
+
 The visual editor, save/reopen, and source generation work without R, Python, or Shiny installed. Running handwritten source needs the corresponding installed DiagramEngine package. **Build diagram** explicitly executes trusted source with your operating-system permissions. Studio can generate source from the current diagram and replay compatible visual overrides after a rebuild. Conflicts leave your prior diagram intact.
 
 ### Open a technical manifest
@@ -40,16 +42,13 @@ Use a matching Python installation, with `diagramengine[python-project]` for Pyt
 
 ### Set up Python for the evaluation
 
-From the same checkout, install DiagramEngine into a separate Python environment for source builds, manifest import, local flowchart reconstruction, and editable PowerPoint. Use Python 3.10 or newer and replace the environment path below with a location outside the checkout.
+The default checkout launcher sets up Python for the complete evaluation. To use your own interpreter, install the matching checkout and extras into that environment, then set DIAGRAMENGINE_PYTHON to its full executable path. Set DIAGRAMENGINE_RSCRIPT to a full Rscript path with DiagramEngine installed for R source builds.
+
+To connect a coding agent, point its stdio configuration at the Python executable printed by setup, with these arguments. Choose an explicit workspace that contains the inputs the tools should access.
 
 ```powershell
-python -m venv C:/path/to/studio-python
-$env:DIAGRAMENGINE_PYTHON = "C:/path/to/studio-python/Scripts/python.exe"
-& $env:DIAGRAMENGINE_PYTHON -m pip install ".[python-project,reconstruction,slides]"
-node studio/start-windows.mjs
+& "C:/path/printed/by/setup/python.exe" -m diagramengine --workspace "C:/path/to/workspace" mcp
 ```
-
-If you already have a matching DiagramEngine installation, set `DIAGRAMENGINE_PYTHON` to that interpreter and launch Studio. For R source builds, set `DIAGRAMENGINE_RSCRIPT` to the full path of an Rscript with DiagramEngine installed.
 
 ### Apply a visual design
 

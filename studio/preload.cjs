@@ -21,5 +21,5 @@ contextBridge.exposeInMainWorld("studio", {
   export: invoke("export"), saveComponent: invoke("saveComponent"), build: invoke("build"), buildReview: invoke("buildReview"), source: invoke("source"), importSource: invoke("importSource"),
   openDiagram: invoke("openDiagram"), viewport: invoke("viewport"), visual: invoke("visual"), removeOverride: invoke("removeOverride"), clearOverrides: invoke("clearOverrides"),
   onCommand: on("command"),
-  onProject: on("project"), onSaved: on("saved"), onConflict: on("conflict"),
+  onProject: on("project"), onProjectProgress: on("project-progress"), onSaved: on("saved"), onConflict: on("conflict"),
 });

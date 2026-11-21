@@ -45,7 +45,8 @@ export function bindCommands(dialog, trigger, diagram, busy) {
     const terms = search.value.toLowerCase().trim().split(/\s+/);
     const prefix = terms.join(" ");
     options = stale ? [] : [...document.querySelectorAll("button[data-studio-command]")].filter(button => {
-      const name = (labelOf(button) + " " + button.dataset.studioCommand).toLowerCase();
+      const name = [labelOf(button), button.dataset.studioCommand, button.dataset.studioCommandAliases]
+        .filter(Boolean).join(" ").toLowerCase();
       return commandSurface(button) && terms.every(term => name.includes(term));
     }).sort((a, b) => {
       const rank = button => prefix && labelOf(button).toLowerCase() === prefix ? 0 :
