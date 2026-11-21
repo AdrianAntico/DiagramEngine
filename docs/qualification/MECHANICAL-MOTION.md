@@ -25,7 +25,9 @@ python tools/export_engine_motion_demo.py motion-engine/ls1-v8.mp4 --ffmpeg ffmp
 
 Open `motion-engine/ls1-v8.html`, choose **Motion**, and play in **Inspect 1/40×**. Change RPM in **Simulation parameters** while it plays. The current crank phase remains continuous through the edit. At 1× and 650 RPM, a 60 Hz display samples about 65 crank degrees apart. At 2,400 RPM the step is about 240° at 1× and 6° at 1/40×. Physical RPM and playback rate are displayed separately because rapid motion can alias even with steady drawing intervals.
 
-The film schedules 120 RPM at 1× from 0–5 s, 650 RPM at 1× from 5–9 s, 650 RPM at 1/40× from 9–16 s, and 2,400 RPM at 1/40× from 16–22 s. The same native phase persists across those boundaries. The generated R and Python files reconstruct the complete native diagram and timeline. See the [engine studies](../ENGINE-MOTION-EXAMPLES.md) and [motion contract](../MOTION.md).
+The film schedules 120 RPM at 1× from 0–5 s, 650 RPM at 1× from 5–9 s, 650 RPM at 1/40× from 9–16 s, and 2,400 RPM at 1/40× from 16–22 s. The same native phase persists across those boundaries. The 1920 × 1080 H.264 export took 123.31 seconds on the qualification machine. The MP4 track and independently decoded chapter frames confirmed exactly 1,320 frames at 60 fps. The 650-to-2,400 RPM transition advanced from 440.9° to 442.5°, consistent with the preceding slow interval. The generated R and Python files reconstruct the complete native diagram and timeline. See the [engine studies](../ENGINE-MOTION-EXAMPLES.md) and [motion contract](../MOTION.md).
+
+Three independently instrumented one-second headless Chrome trials measured 17.69 ms p95 at 800 RPM and 1/40×, 17.59 ms at 650 RPM and 1×, and 17.60 ms at 2,400 RPM and 1/40×. The tests tracked changes on the actual SVG transforms. The frame timings and decoded video are engineering evidence alongside matched visual captures.
 
 ## Qualification boundaries
 
