@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const {selectFinding, openReconstructionTools} = require("./verify-review-navigation.cjs");
 const {mkdir, mkdtemp, writeFile} = require("node:fs/promises");
 const {join, resolve} = require("node:path");
 const {pathToFileURL} = require("node:url");
@@ -63,7 +64,7 @@ if (!input) throw Error("Use node studio/verify-reconstruction-draft.cjs ELECTRO
     await click("Add files");
     await page.locator("#reference-preview img").waitFor();
     const original = await inspect(active);
-    await page.getByText("Reconstruct from image",{exact:true}).click();
+    await openReconstructionTools(page);
     await page.locator("#reconstruction-provider").selectOption("proposal");
     await click("Generate preview");
     await page.locator(draft + " .react-flow__node").filter({hasText:"Verify digesl"}).waitFor();
@@ -75,7 +76,7 @@ if (!input) throw Error("Use node studio/verify-reconstruction-draft.cjs ELECTRO
     assert.equal(draftEditor.mode,"author");
     assert.equal(draftEditor.engineId,faithful.engineId);
     await editLabel("Verify digest");
-    await page.getByText("Review uncertain objects",{exact:true}).click();
+    await selectFinding(page, "labels", "Verify digest");
     await click("Resolve note for Verify digest");
     const edited = await inspect(draft);
     assert.equal(label(edited.document),"Verify digest");

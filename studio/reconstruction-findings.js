@@ -1,0 +1,92 @@
+export const findingGroups = {
+  relationships: "Connections",
+  objects: "Shapes and groups",
+  labels: "Labels",
+  appearance: "Appearance",
+};
+
+const observations = {
+  grouping_differs: ["objects", "Check the object's group"],
+  region_unmatched: ["objects", "Check for a missing shape"],
+  outline_bounds_differ: ["objects", "Check the shape's position or size"],
+  shape_differs: ["objects", "Check the shape's outline"],
+  extra_rendered_region: ["objects", "Check for an extra shape"],
+  rendered_text_differs: ["labels", "Check the recognized text"],
+  source_text_unresolved: ["labels", "Read the unclear source text"],
+  glyph_footprint_differs: ["labels", "Check the text size and line breaks"],
+  connection_caption_differs: ["labels", "Check the connection label"],
+  connection_direction_differs: ["relationships", "Check the connection direction"],
+  connection_unmatched: ["relationships", "Check for a missing connection"],
+  arrowhead_differs: ["relationships", "Check the arrowhead"],
+  arrow_span_differs: ["relationships", "Check the arrowhead size"],
+  extra_rendered_connection: ["relationships", "Check for an extra connection"],
+  source_stroke_unresolved: ["relationships", "Check the unrecognized line"],
+  fill_color_differs: ["appearance", "Check the fill color"],
+  stroke_color_differs: ["appearance", "Check the outline color"],
+};
+
+function objectGroup(kind, metadata) {
+  if (kind === "edges") return metadata.reconstructionReviewScope === "caption" ? "labels" : "relationships";
+  return "labels";
+}
+
+function observationBounds(evidence) {
+  if (Array.isArray(evidence?.bounds) && evidence.bounds.length === 4 &&
+      evidence.bounds.every(Number.isFinite) && evidence.bounds[2] > 0 && evidence.bounds[3] > 0) return evidence.bounds;
+  const path = evidence?.stroke?.path;
+  if (!Array.isArray(path) || !path.length || !path.every(point => Array.isArray(point) &&
+      point.length === 2 && point.every(Number.isFinite))) return null;
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const [x, y] of path) {
+    left = Math.min(left, x);
+    top = Math.min(top, y);
+    right = Math.max(right, x);
+    bottom = Math.max(bottom, y);
+  }
+  return [left, top, Math.max(1, right - left), Math.max(1, bottom - top)];
+}
+
+export function collectReconstructionFindings(diagram) {
+  const findings = new Map(), reviewed = new Set();
+  const objects = {nodes: new Map(), edges: new Map()};
+  const report = diagram?.metadata?.reconstruction?.optimization;
+  const ledger = Array.isArray(report?.ledger) ? report.ledger : [];
+  const counts = Object.fromEntries(Object.keys(findingGroups).map(group => [group, 0]));
+  const add = (key, group, kind, object) => {
+    if (!findings.has(key)) findings.set(key, {key, group, kind, object, observations: []});
+    return findings.get(key);
+  };
+  for (const kind of ["nodes", "edges"]) {
+    for (const object of diagram?.[kind] ?? []) {
+      objects[kind].set(object.id, object);
+      const metadata = object.metadata ?? {}, note = metadata.reconstructionUncertainty;
+      if (!note && !metadata.reconstructionReviewHistory?.length) continue;
+      const group = objectGroup(kind, metadata);
+      const key = JSON.stringify([group, kind, object.id]);
+      if (typeof note === "string" && note.trim() && note.length <= 600)
+        add(key, group, kind, object).note = note;
+      else if (Array.isArray(metadata.reconstructionReviewHistory) &&
+               metadata.reconstructionReviewHistory.some(entry => ["accepted", "label", "connection"].includes(entry?.resolution)))
+        reviewed.add(key);
+    }
+  }
+  for (const [index, item] of ledger.entries()) {
+    if (!Object.hasOwn(observations, item?.code)) continue;
+    const [group, text] = observations[item.code];
+    const kind = item.target?.kind === "node" ? "nodes" : item.target?.kind === "edge" ? "edges" : null;
+    const object = objects[kind]?.get(item.target.id);
+    const key = kind ? JSON.stringify([group, kind, item.target.id]) : JSON.stringify([group, index]);
+    if (reviewed.has(key)) continue;
+    const finding = add(key, group, kind, object);
+    if (!finding.observations.includes(text)) finding.observations.push(text);
+    finding.sourceBounds ??= observationBounds(item.source_evidence);
+  }
+  const ordered = [];
+  for (const group of Object.keys(findingGroups)) {
+    const section = [...findings.values()].filter(finding => finding.group === group);
+    section.sort((a, b) => Number(Boolean(b.note)) - Number(Boolean(a.note)));
+    counts[group] = section.length;
+    ordered.push(...section);
+  }
+  return {findings: ordered, counts, report, observationCount: ledger.length};
+}

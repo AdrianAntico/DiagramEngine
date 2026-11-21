@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {collectReconstructionFindings} from "./reconstruction-findings.js";
+
+const node = (id, metadata = {}) => ({id, label: "Shape " + id, metadata});
+const edge = (id, metadata = {}) => ({id, label: "Link " + id, metadata});
+const note = reconstructionUncertainty => ({reconstructionUncertainty});
+const issue = (code, kind, id, source_evidence) => ({code, target:kind ? {kind, id} : null, source_evidence});
+const document = (nodes, edges, ledger) => ({nodes, edges, metadata:{reconstruction:{optimization:{ledger}}}});
+
+test("all 32 typed notes remain individually reviewable and are grouped by consequence", () => {
+  const nodes = [node(1, note("Numeric one")),node("1",note("String one")),
+    ...Array.from({length:25}, (_, index) => node(index + 2,note("Read the label")))];
+  const edges = [edge(1,note("Confirm endpoints")),edge("1",{...note("Read the edge text"),reconstructionReviewScope:"caption"}),
+    ...Array.from({length:3}, (_, index) => edge(index + 2,note("Confirm endpoints")))];
+  const {findings, counts} = collectReconstructionFindings(document(nodes,edges,[]));
+  assert.equal(findings.length,32);
+  assert.equal(new Set(findings.map(item => item.key)).size,32);
+  assert.deepEqual(counts,{relationships:4,objects:0,labels:28,appearance:0});
+  assert.equal(findings[0].object.id,1);
+  assert.deepEqual(findings.filter(item => item.kind==="nodes").slice(0,2).map(item=>item.object.id),[1,"1"]);
+});
+
+test("conversion observations enrich one card without reviving accepted labels", () => {
+  const history = {reconstructionReviewHistory:[{note:"Check text",resolution:"label"}]};
+  const nodes = [node(1,history),node("1",note("Check source text"))];
+  const ledger = [issue("rendered_text_differs","node",1,{}),
+    issue("rendered_text_differs","node","1",{bounds:[8,10,24,30]}),
+    issue("glyph_footprint_differs","node","1",{}),
+    issue("outline_bounds_differ","node",1,{}),
+    issue("source_stroke_unresolved",null,null,{stroke:{path:[[9,5],[12,5]]}}),
+    issue("feedback_coverage_limit",null,null,{})];
+  const {findings, counts, observationCount} = collectReconstructionFindings(document(nodes,[],ledger));
+  assert.equal(observationCount,6);
+  assert.deepEqual(counts,{relationships:1,objects:1,labels:1,appearance:0});
+  assert.equal(findings[0].object,undefined);
+  assert.deepEqual(findings[0].sourceBounds,[9,5,3,1]);
+  assert.equal(findings[1].object.id,1);
+  assert.deepEqual(findings[2].sourceBounds,[8,10,24,30]);
+  assert.equal(findings[2].note,"Check source text");
+  assert.equal(findings[2].observations.length,2);
+});

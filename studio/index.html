@@ -198,19 +198,23 @@
         </details>
       </details>
     </details>
-    <details id="conversion-findings" class="context-label" hidden>
-      <summary>Conversion findings</summary>
-      <p id="conversion-summary"></p>
-      <ul id="conversion-issues"></ul>
-    </details>
-    <details id="reconstruction-review" class="context-label">
-      <summary>Review uncertain objects</summary>
-      <div id="reconstruction-note-pages" class="reference-controls" hidden>
-        <button id="reconstruction-notes-previous">Previous notes</button>
-        <span id="reconstruction-notes-range" role="status" tabindex="-1"></span>
-        <button id="reconstruction-notes-next">Next notes</button>
+    <details id="reconstruction-review" class="context-label" hidden>
+      <summary>Review findings <span id="reconstruction-review-summary"></span></summary>
+      <div id="reconstruction-review-body">
+        <label for="reconstruction-review-filter">Show findings</label>
+        <select id="reconstruction-review-filter"></select>
+        <p id="reconstruction-notes-range" role="status" tabindex="-1"></p>
+        <ul id="reconstruction-notes"></ul>
+        <div id="reconstruction-note-pages">
+          <button type="button" id="reconstruction-notes-previous" aria-label="Previous finding">Previous</button>
+          <button type="button" id="reconstruction-notes-next" aria-label="Next finding">Next</button>
+        </div>
+        <button type="button" id="reconstruction-show-deferred" hidden></button>
       </div>
-      <ul id="reconstruction-notes"></ul>
+      <details id="conversion-findings" hidden>
+        <summary>About the image comparison</summary>
+        <p id="conversion-summary"></p>
+      </details>
     </details>
     <details id="reference-handoff" class="context-label">
       <summary>Coding agent handoff</summary>

@@ -11,6 +11,7 @@ import {bindCommands} from "./commands.js";
 import {editingContext, proposeEdits, previewExactRequest, verifyPreviewIntent} from "./operator-assist.mjs";
 import {extractDiagramGoal} from "./operator-goals.mjs";
 import {reviewedReconstructionMetadata} from "../js/reconstruction-review.js";
+import {collectReconstructionFindings, findingGroups} from "./reconstruction-findings.js";
 
 const byId = id => document.getElementById(id);
 const syntax = new Compartment();
@@ -174,11 +175,8 @@ async function receive(state) {
     activeDiagram = incoming.id;
     activeRevision = p.revision;
     setReferences(p.references, contextDraft);
-    showConversionFindings(previewDiagram.diagramEngine?.Save() ?? incoming);
-    if (byId("reconstruction-review").open) {
-      const preview = previewDiagram.diagramEngine;
-      showReconstructionNotes(preview ? preview.Save() : incoming, preview);
-    }
+    const preview = previewDiagram.diagramEngine;
+    showReconstructionNotes(preview ? preview.Save() : incoming, preview, state.token);
     lastContext = p.context;
     setHistoryControls(state);
     file = state.file;
@@ -211,7 +209,10 @@ mount.addEventListener("diagramengine:change", ({detail}) => {
     queue(async () => {
       if (await window.studio.viewport(detail.viewport, expected, starterRevision)) showSaveState(true);
     }).catch(diagnostic);
-  } else flushVisual().catch(diagnostic);
+  } else {
+    if (!previewDiagram.diagramEngine && byId("workspace").dataset.mode === "reference") refreshReconstructionNotes();
+    flushVisual().catch(diagnostic);
+  }
 });
 language.addEventListener("change", () => {
   editor.dispatch({effects: syntax.reconfigure(highlight(language.value))});
@@ -1288,67 +1289,6 @@ function showProposalReferenceCheck(result) {
   }));
 }
 
-const conversionIssueNames = {
-  region_unmatched: "Source shape not found in the draft",
-  grouping_differs: "Grouping differs from the reference",
-  outline_bounds_differ: "Shape placement or size differs",
-  shape_differs: "Shape outline differs",
-  rendered_text_differs: "Rendered label differs",
-  source_text_unresolved: "Source label needs review",
-  fill_color_differs: "Fill color differs",
-  stroke_color_differs: "Stroke color differs",
-  extra_rendered_region: "Extra shape in the draft",
-  connection_direction_differs: "Connection direction differs",
-  connection_unmatched: "Source connection not found in the draft",
-  arrowhead_differs: "Arrowhead differs",
-  connection_caption_differs: "Connection caption differs",
-  extra_rendered_connection: "Extra connection in the draft",
-  source_stroke_unresolved: "A source line needs review",
-  feedback_unavailable: "The local image comparison was unavailable",
-  feedback_coverage_limit: "Some regions exceeded the local comparison limit",
-  trial_unavailable: "A candidate could not be compared",
-};
-
-function showConversionFindings(diagram, api = previewDiagram.diagramEngine ?? mount.diagramEngine) {
-  const panel = byId("conversion-findings");
-  const report = diagram?.metadata?.reconstruction?.optimization;
-  panel.hidden = !report || typeof report !== "object" || Array.isArray(report);
-  if (panel.hidden) return;
-  const evaluated = report.evaluated, accepted = report.accepted;
-  const counts = Number.isSafeInteger(evaluated) && Number.isSafeInteger(accepted)
-    ? ` Compared ${evaluated} candidate edits and kept ${accepted}.` : "";
-  byId("conversion-summary").textContent = "Recorded when the image was converted." + counts;
-  const ledger = Array.isArray(report.ledger) ? report.ledger : [];
-  const items = ledger.slice(0, 24).filter(item => typeof item?.code === "string").map(({code, target}) => {
-    const row = document.createElement("li");
-    const message = conversionIssueNames[code] ?? "An observation needs review";
-    const object = (target?.kind === "node" ? diagram.nodes : target?.kind === "edge" ? diagram.edges : [])
-      .find(item => item.id === target.id);
-    if (object) {
-      const locate = document.createElement("button");
-      locate.type = "button";
-      locate.textContent = object.label || String(object.id);
-      locate.onclick = async () => {
-        if (!api || api.Save().id !== diagram.id) return;
-        const nodes = target.kind === "node" ? [object.id] : [];
-        const edges = target.kind === "edge" ? [object.id] : [];
-        try {
-          api.Select(nodes, edges);
-          await api.Fit(nodes, edges, true);
-        } catch (error) { diagnostic(error); }
-      };
-      row.append(message + " ", locate);
-    } else row.textContent = message;
-    return row;
-  });
-  if (!items.length) {
-    const row = document.createElement("li");
-    row.textContent = "The comparison did not identify additional differences in the regions it assessed.";
-    items.push(row);
-  }
-  byId("conversion-issues").replaceChildren(...items);
-}
-
 function discardReconstruction(refresh = true) {
   showProposalReferenceCheck(null);
   reconstructionDraft = undefined;
@@ -1356,9 +1296,8 @@ function discardReconstruction(refresh = true) {
   previewDiagram.diagramEngine?.Destroy();
   previewPanel.hidden = true;
   byId("reconstruction-review-actions").hidden = true;
-  showConversionFindings(mount.diagramEngine?.Save());
   updateReconstructionEditControls();
-  if (refresh && review.open && mount.diagramEngine) showReconstructionNotes(mount.diagramEngine.Save());
+  if (refresh && mount.diagramEngine) showReconstructionNotes(mount.diagramEngine.Save());
 }
 async function showReconstructionPreview() {
   const draft = reconstructionDraft;
@@ -1370,7 +1309,7 @@ async function showReconstructionPreview() {
   if (!raw) {
     previewPanel.hidden = true;
     updateReconstructionEditControls();
-    if (review.open) showReconstructionNotes(mount.diagramEngine.Save());
+    showReconstructionNotes(mount.diagramEngine.Save());
     diagnostic(Error(reconstructionDraft.redesignError || "Professional Redesign is unavailable for this proposal."));
     return;
   }
@@ -1381,8 +1320,7 @@ async function showReconstructionPreview() {
   if (retained) preview.Open(raw);
   draft.reuse = false;
   draft.changed = false;
-  showConversionFindings(preview.Save(), preview);
-  if (review.open) showReconstructionNotes(preview.Save(), preview);
+  showReconstructionNotes(preview.Save(), preview);
   updateReconstructionEditControls();
   // A newly mounted reader can render before its own camera is initialized.
   // Fit through that camera after its surface has a measured viewport.
@@ -1436,7 +1374,7 @@ previewDiagram.addEventListener("diagramengine:change", event => {
   if (!reconstructionDraft || event.target !== previewDiagram || event.detail?.reason === "viewport") return;
   reconstructionDraft.changed = true;
   updateReconstructionEditControls();
-  if (review.open) refreshReconstructionNotes();
+  refreshReconstructionNotes();
 });
 reconstructionProvider.onchange = () => {
   clearBoardFrame();
@@ -1656,8 +1594,15 @@ byId("apply-reconstruction").onclick = async () => {
     updateReconstructionControls();
   }
 };
-const reconstructionNotesPerPage = 25;
-let reconstructionReviewId, reconstructionNotesPage = 0;
+const reviewFilter = byId("reconstruction-review-filter");
+const reviewSummary = byId("reconstruction-review-summary");
+const reviewRange = byId("reconstruction-notes-range");
+const reviewNext = byId("reconstruction-notes-next");
+const reviewPrevious = byId("reconstruction-notes-previous");
+const reviewDeferred = byId("reconstruction-show-deferred");
+const openReview = byId("open-reconstruction-review");
+const deferredFindings = new Set();
+let reviewSession, selectedFinding, reviewIndex = 0, visibleFindings = [];
 const correctionDialog = byId("reconstruction-label-dialog");
 const correctionLabel = byId("reconstruction-label-value");
 const correctionProblem = byId("reconstruction-label-problem");
@@ -1690,11 +1635,10 @@ function applyReconstructionNote(entry, label, expected) {
   refreshReconstructionNotes();
 }
 
-function focusReconstructionNote(action, index) {
-  const selector = action === "resolve" ? "[data-reconstruction-action='resolve']" :
-    "[data-reconstruction-action='correct'], [data-reconstruction-action='connection']";
-  const rows = byId("reconstruction-notes").querySelectorAll(selector);
-  (rows[Math.min(index, rows.length - 1)] || review.querySelector("summary")).focus();
+function focusReconstructionNote(action) {
+  const preferred = byId("reconstruction-notes").querySelector(`[data-reconstruction-action="${action}"]`);
+  const fallback = byId("reconstruction-notes").querySelector("button[data-reconstruction-action]");
+  (preferred || fallback || (visibleFindings.length ? reviewRange : review.querySelector("summary"))).focus();
 }
 
 function openReconstructionCorrection(entry, button) {
@@ -1718,7 +1662,7 @@ function openReconstructionConnectionReview(entry, button) {
       if (!saved && button.isConnected) button.focus();
       else {
         refreshReconstructionNotes();
-        focusReconstructionNote("connection", entry.index);
+        focusReconstructionNote("connection");
       }
     });
   } catch (error) { diagnostic(error); }
@@ -1744,106 +1688,245 @@ function closeReconstructionCorrection(saved = false) {
   pendingLabelCorrection = undefined;
   correctionDialog.close();
   if (!pending) return;
-  const {entry, button} = pending;
+  const {button} = pending;
   if (!saved && button.isConnected) button.focus();
-  else focusReconstructionNote("correct", entry.index);
+  else focusReconstructionNote("correct");
 }
 byId("cancel-reconstruction-label").onclick = () => closeReconstructionCorrection();
 correctionDialog.addEventListener("cancel", event => {
   event.preventDefault();
   closeReconstructionCorrection();
 });
-function showReconstructionNotes(diagram, preview = null) {
-  const list = byId("reconstruction-notes");
-  list.replaceChildren();
-  const reviewId = preview || diagram.id;
-  if (reconstructionReviewId !== reviewId) {
-    reconstructionReviewId = reviewId;
-    reconstructionNotesPage = 0;
+function reviewElement(tag, text, className) {
+  const element = document.createElement(tag);
+  if (text) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+function reviewButton(text, action, click, name = text) {
+  const button = reviewElement("button", text);
+  button.type = "button";
+  button.dataset.reconstructionAction = action;
+  button.setAttribute("aria-label", name);
+  button.onclick = click;
+  return button;
+}
+
+function appendSourceContext(card, bounds, preview) {
+  // Only the direct draft carries a source binding in original image pixels.
+  const guide = preview && reconstructionDraft?.direct && reconstructionDraft.referenceGuide;
+  if (!bounds || guide?.referenceId !== referenceList.value) return;
+  const source = referencePreview.querySelector("img");
+  if (!source?.complete || !source.naturalWidth) return;
+  const [x, y, width, height] = bounds;
+  if (x < 0 || y < 0 || x + width > source.naturalWidth || y + height > source.naturalHeight) return;
+  const left = Math.max(0, Math.floor(x - 12)), right = Math.min(source.naturalWidth, Math.ceil(x + width + 12));
+  const top = Math.max(0, Math.floor(y - 12)), bottom = Math.min(source.naturalHeight, Math.ceil(y + height + 12));
+  const scale = Math.min(1, 320 / (right - left), 140 / (bottom - top));
+  const canvas = reviewElement("canvas");
+  canvas.width = Math.max(1, Math.round((right - left) * scale));
+  canvas.height = Math.max(1, Math.round((bottom - top) * scale));
+  canvas.setAttribute("role", "img");
+  canvas.setAttribute("aria-label", "Area of the original image for this finding");
+  const context = canvas.getContext("2d");
+  if (!context) return;
+  context.drawImage(source, left, top, right - left, bottom - top, 0, 0, canvas.width, canvas.height);
+  const figure = reviewElement("figure", null, "reconstruction-source-area");
+  figure.append(reviewElement("figcaption", "In the original"), canvas);
+  card.append(figure);
+}
+
+async function locateReconstructionFinding(finding, diagramId, preview) {
+  const api = preview || mount.diagramEngine;
+  if (!api || (preview && previewDiagram.diagramEngine !== preview) || api.Inspect().document.id !== diagramId)
+    throw Error("Open the current reconstruction review again.");
+  if (!finding.object) return null;
+  showCompare();
+  const id = finding.object.id, isNode = finding.kind === "nodes";
+  const nodes = isNode ? [id] : [], edges = isNode ? [] : [id];
+  api.Select(nodes, edges);
+  if (!api.Inspect().selection[finding.kind].includes(id))
+    throw Error("Show and unlock this object's layer to focus it.");
+  await api.Fit(nodes, edges, true);
+  return api;
+}
+
+function reviewFindingCard(finding, diagram, preview) {
+  const {kind, object, note, observations} = finding;
+  const label = object?.label || (object && String(object.id));
+  const card = reviewElement("li");
+  const title = label || observations[0] || findingGroups[finding.group];
+  card.append(reviewElement("h3", title));
+  if (note) card.append(reviewElement("p", note));
+  if (!note && observations.length && object) card.append(reviewElement("p", observations[0] + "."));
+  const additional = observations.slice(note ? 0 : 1);
+  if (additional.length) {
+    const evidence = reviewElement("details");
+    evidence.append(reviewElement("summary", "Comparison observations"));
+    const list = reviewElement("ul");
+    list.append(...additional.map(text => reviewElement("li", text)));
+    evidence.append(list);
+    card.append(evidence);
   }
-  const notes = [];
-  for (const kind of ["nodes", "edges"]) {
-    for (const object of diagram[kind]) {
-      const note = object.metadata?.reconstructionUncertainty;
-      if (typeof note !== "string" || !note.trim() || note.length > 600) continue;
-      notes.push({kind, object, note});
-    }
-  }
-  const lastPage = Math.max(0, Math.ceil(notes.length / reconstructionNotesPerPage) - 1);
-  reconstructionNotesPage = Math.min(reconstructionNotesPage, lastPage);
-  const start = reconstructionNotesPage * reconstructionNotesPerPage;
-  const end = Math.min(start + reconstructionNotesPerPage, notes.length);
-  byId("reconstruction-note-pages").hidden = lastPage === 0;
-  byId("reconstruction-notes-range").textContent = lastPage ? `Notes ${start + 1}–${end} of ${notes.length}` : "";
-  byId("reconstruction-notes-previous").disabled = reconstructionNotesPage === 0;
-  byId("reconstruction-notes-next").disabled = reconstructionNotesPage === lastPage;
-  for (const [index, {kind, object, note}] of notes.slice(start, end).entries()) {
-    const item = document.createElement("li"), text = document.createElement("p");
-    const open = document.createElement("button");
-    const type = kind === "nodes" ? "Node" : "Connection";
-    const label = object.label || String(object.id);
-    open.textContent = type + ": " + label;
-    open.title = type + " ID: " + JSON.stringify(object.id);
-    text.textContent = note;
-    open.onclick = async () => {
-      try {
-        const api = preview || mount.diagramEngine;
-        if (api.Save().id !== diagram.id) throw Error("Open the current reconstruction review again.");
-        const node = kind === "nodes";
-        api.Select(node ? [object.id] : [], node ? [] : [object.id]);
-        if (!api.Inspect().selection[kind].includes(object.id))
-          throw Error("Show and unlock this object's layer to focus it.");
-        if (!preview) showDiagram();
-        await api.Fit(node ? [object.id] : [], node ? [] : [object.id]);
-      } catch (error) { diagnostic(error); }
-    };
-    item.append(open, text);
+  appendSourceContext(card, finding.sourceBounds, preview);
+  const actions = reviewElement("div", null, "reconstruction-finding-actions");
+  const locate = () => locateReconstructionFinding(finding, diagram.id, preview);
+  if (object) {
+    const focus = reviewButton("Focus in diagram", "focus", () => locate().catch(diagnostic), "Focus in diagram for " + label);
+    focus.title = (kind === "nodes" ? "Shape" : "Connection") + " ID " + JSON.stringify(object.id);
+    actions.append(focus);
     if (!preview || reconstructionDraft?.editing) {
-      const entry = {preview, diagramId:diagram.id, kind, id:object.id, note, index};
-      const actions = document.createElement("div");
-      actions.className = "reference-controls";
-      const geometry = kind === "edges" && object.metadata.reconstructionReviewScope !== "caption";
-      const correct = document.createElement("button"), resolve = document.createElement("button");
-      correct.type = resolve.type = "button";
-      correct.textContent = geometry ? "Review connection" : "Correct label";
-      correct.dataset.reconstructionAction = geometry ? "connection" : "correct";
-      correct.setAttribute("aria-label", correct.textContent + " for " + label);
-      correct.onclick = () => (geometry ? openReconstructionConnectionReview : openReconstructionCorrection)(entry, correct);
-      resolve.textContent = "Resolve note";
-      resolve.dataset.reconstructionAction = "resolve";
-      resolve.setAttribute("aria-label", "Resolve note for " + label);
-      resolve.onclick = () => {
-        try {
-          applyReconstructionNote(entry);
-          focusReconstructionNote("resolve", index);
-        } catch (error) { diagnostic(error); }
-      };
-      actions.append(correct);
-      actions.append(resolve);
-      item.append(actions);
+      if (note) {
+        const entry = {preview, diagramId:diagram.id, kind, id:object.id, note};
+        const connection = kind === "edges" && object.metadata.reconstructionReviewScope !== "caption";
+        const correct = reviewButton(connection ? "Edit connection" : "Edit label", connection ? "connection" : "correct", () =>
+          (connection ? openReconstructionConnectionReview : openReconstructionCorrection)(entry, correct),
+          (connection ? "Review connection for " : "Correct label for ") + label);
+        const resolve = reviewButton("Looks right", "resolve", () => {
+          try {
+            applyReconstructionNote(entry);
+            focusReconstructionNote("resolve");
+          } catch (error) { diagnostic(error); }
+        }, "Resolve note for " + label);
+        actions.prepend(correct, resolve);
+      } else {
+        actions.prepend(reviewButton(finding.group === "labels" ? "Edit label" : "Edit in diagram", "edit", async () => {
+          try {
+            const api = await locate();
+            if (!api || api.Inspect().mode !== "author") return;
+            const canvas = preview ? previewDiagram : mount;
+            const selector = finding.group === "labels" ? 'button[aria-label="Edit label"]' :
+              preview ? 'button[aria-label="Properties"]' : '[data-dock-tab="properties"]';
+            const edit = canvas.querySelector(selector + ":not([disabled])");
+            if (!edit) {
+              api._canvas?.focus({preventScroll:true});
+              return;
+            }
+            if (edit.getAttribute("aria-expanded") !== "true" && edit.getAttribute("aria-selected") !== "true") edit.click();
+            if (finding.group !== "labels")
+              canvas.querySelector(".de-inspector")?.querySelector("button, input, select, textarea")?.focus();
+          } catch (error) { diagnostic(error); }
+        }));
+      }
     }
-    list.append(item);
   }
-  if (!notes.length) {
-    const item = document.createElement("li");
-    item.textContent = "No uncertainty notes in the current diagram.";
-    list.append(item);
-  }
-}
-for (const [id, delta] of [["reconstruction-notes-previous", -1], ["reconstruction-notes-next", 1]]) {
-  byId(id).addEventListener("click", event => {
-    reconstructionNotesPage += delta;
-    refreshReconstructionNotes();
-    if (event.currentTarget.disabled) byId("reconstruction-notes-range").focus();
+  const defer = reviewButton("Review later", "defer", () => {
+    deferredFindings.add(finding.key);
+    const next = refreshReconstructionNotes()?.finding;
+    if (next?.object) locateReconstructionFinding(next, diagram.id, preview).catch(diagnostic);
+    if (visibleFindings.length) focusReconstructionNote("defer");
+    else reviewDeferred.focus();
   });
+  actions.append(defer);
+  card.append(actions);
+  return card;
 }
+
+function showReconstructionNotes(diagram, preview = null, projectSession = token) {
+  const scope = preview ? reconstructionDraft?.id ?? preview : projectSession;
+  if (reviewSession?.scope !== scope || reviewSession?.id !== diagram.id || reviewSession?.preview !== Boolean(preview)) {
+    reviewSession = {scope, id:diagram.id, preview:Boolean(preview)};
+    selectedFinding = undefined;
+    reviewIndex = 0;
+    deferredFindings.clear();
+    reviewFilter.value = "all";
+  }
+  const {findings, report, observationCount} = collectReconstructionFindings(diagram);
+  const waiting = findings.filter(finding => deferredFindings.has(finding.key)).length;
+  const remaining = findings.filter(finding => !deferredFindings.has(finding.key));
+  const filter = reviewFilter.value;
+  const options = [new Option(`All findings (${remaining.length})`, "all")];
+  for (const [group, name] of Object.entries(findingGroups)) {
+    const count = remaining.filter(item => item.group === group).length;
+    if (count) options.push(new Option(`${name} (${count})`, group));
+  }
+  if (!reviewFilter.options.length || Array.from(reviewFilter.options).some((option, index) =>
+      options[index]?.text !== option.text || options[index]?.value !== option.value) ||
+      options.length !== reviewFilter.options.length) reviewFilter.replaceChildren(...options);
+  reviewFilter.value = remaining.some(item => item.group === filter) ? filter : "all";
+  visibleFindings = remaining.filter(item => reviewFilter.value === "all" || reviewFilter.value === item.group);
+  const selectedIndex = visibleFindings.findIndex(item => item.key === selectedFinding);
+  reviewIndex = selectedIndex < 0 ? Math.max(0, Math.min(reviewIndex, visibleFindings.length - 1)) : selectedIndex;
+  const finding = visibleFindings[reviewIndex];
+  selectedFinding = finding?.key;
+
+  const summary = findings.length ? `${remaining.length} to review${waiting ? ` ? ${waiting} deferred` : ""}` : "No open findings";
+  reviewSummary.textContent = summary;
+  const comparisons = byId("conversion-findings");
+  comparisons.hidden = !report;
+  if (report) {
+    const comparison = Number.isSafeInteger(report.evaluated) && Number.isSafeInteger(report.accepted) ?
+      `Compared ${report.evaluated} candidate edits and kept ${report.accepted}.` : "";
+    const retained = Number.isSafeInteger(report.issue_count) && report.issue_count > observationCount ?
+      ` The project stores ${observationCount} of ${report.issue_count} initial observations.` : "";
+    byId("conversion-summary").textContent = `Recorded at conversion. ${comparison}${retained}`;
+  }
+  review.hidden = !findings.length && !report && !review.open;
+  if (openReview) {
+    openReview.hidden = !preview || !findings.length;
+    openReview.textContent = `Review findings (${remaining.length})`;
+    openReview.setAttribute("aria-expanded", String(review.open));
+  }
+  if (review.open) {
+    const list = byId("reconstruction-notes");
+    const hadFocus = list.contains(document.activeElement) && document.activeElement.dataset.reconstructionAction;
+    reviewFilter.hidden = !remaining.length;
+    reviewFilter.labels[0].hidden = reviewFilter.hidden;
+    reviewPrevious.disabled = reviewIndex <= 0;
+    reviewNext.disabled = reviewIndex >= visibleFindings.length - 1;
+    byId("reconstruction-note-pages").hidden = visibleFindings.length < 2;
+    reviewDeferred.hidden = waiting === 0;
+    reviewDeferred.textContent = `Return ${waiting} deferred ${waiting === 1 ? "finding" : "findings"} to review`;
+    reviewRange.textContent = finding ?
+      `${reviewIndex + 1} of ${visibleFindings.length} ? ${findingGroups[finding.group]}` :
+      waiting ? "All remaining findings are deferred." : "No open findings.";
+    list.replaceChildren(...(finding ? [reviewFindingCard(finding, diagram, preview)] : []));
+    if (hadFocus) focusReconstructionNote(hadFocus);
+  }
+  return {finding, diagramId:diagram.id, preview};
+}
+
 function refreshReconstructionNotes() {
   const preview = previewDiagram.diagramEngine;
-  if (preview || mount.diagramEngine) showReconstructionNotes((preview || mount.diagramEngine).Save(), preview);
+  const api = preview || mount.diagramEngine;
+  if (api) return showReconstructionNotes(api.Save(), preview);
 }
-review.addEventListener("toggle", event => {
-  if (event.currentTarget.open) refreshReconstructionNotes();
+
+function focusSelectedReview() {
+  const state = refreshReconstructionNotes();
+  if (state?.finding?.object) locateReconstructionFinding(state.finding, state.diagramId, state.preview).catch(diagnostic);
+}
+
+for (const [button, delta] of [[reviewPrevious, -1], [reviewNext, 1]]) {
+  button.addEventListener("click", () => {
+    selectedFinding = undefined;
+    reviewIndex += delta;
+    focusSelectedReview();
+    if (button.disabled) reviewRange.focus();
+  });
+}
+reviewFilter.addEventListener("change", () => {
+  selectedFinding = undefined;
+  reviewIndex = 0;
+  focusSelectedReview();
 });
+reviewDeferred.addEventListener("click", () => {
+  deferredFindings.clear();
+  focusSelectedReview();
+  (reviewFilter.hidden ? reviewRange : reviewFilter).focus();
+});
+if (openReview) openReview.addEventListener("click", () => {
+  showCompare();
+  review.open = true;
+  focusSelectedReview();
+  (reviewFilter.hidden ? review.querySelector("summary") : reviewFilter).focus();
+});
+review.addEventListener("toggle", () => {
+  openReview?.setAttribute("aria-expanded", String(review.open));
+  if (review.open) refreshReconstructionNotes();
+});
+
 function showDiagram() {
   const visual = document.querySelector('button[data-mode="visual"]');
   visual.click();

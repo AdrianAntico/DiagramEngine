@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const {join, resolve} = require("node:path");
+const {openFindings, selectFinding, openReconstructionTools} = require("./verify-review-navigation.cjs");
 const {mkdtemp, readdir, readFile, writeFile} = require("node:fs/promises");
 const {_electron} = require(process.env.DIAGRAMENGINE_PLAYWRIGHT || "playwright");
 
@@ -39,8 +40,7 @@ if (!candidate) throw Error("Use node studio/verify-reference-workspace.cjs PORT
     });
     const review = process.env.DIAGRAMENGINE_VERIFY_RECONSTRUCTION_REVIEW === "1";
     if (review) {
-      await page.locator("#reference-advanced > summary").click();
-      await page.locator("#reconstruction-tools > summary").click();
+      await openReconstructionTools(page);
       await page.getByLabel("Reconstruction mode").selectOption("redesign");
     }
     await button("Prepare agent handoff").click();
@@ -94,14 +94,19 @@ if (!candidate) throw Error("Use node studio/verify-reference-workspace.cjs PORT
       const nodeLabel = item.label || String(item.id);
       const reviewedEdge = source.edges.find(edge=>edge.metadata?.reconstructionUncertainty);
       const noteCount = [...source.nodes,...source.edges].filter(object=>object.metadata?.reconstructionUncertainty).length;
-      await page.getByText("Review uncertain objects",{exact:true}).press("Enter");
-      const nodeRow = page.locator("#reconstruction-notes li").filter({hasText:item.metadata.reconstructionUncertainty});
-      await nodeRow.getByRole("button",{name:"Node: "+nodeLabel,exact:true}).press("Enter");
+      const panel = await openFindings(page);
+      assert.equal(await panel.locator("#reconstruction-review-summary").textContent(), noteCount + " to review");
+      const nodeRow = await selectFinding(page, "labels", nodeLabel);
+      await nodeRow.getByRole("button",{name:"Focus in diagram for "+nodeLabel,exact:true}).press("Enter");
       assert.equal(await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Inspect().selection.nodes[0]),item.id);
       const focused=await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save());
       assert.deepEqual(focused.nodes,source.nodes);
       assert.deepEqual(focused.edges,source.edges);
-      await button("Compare").click();
+      assert.equal(await page.locator("#workspace").getAttribute("data-mode"), "reference");
+      await nodeRow.getByRole("button", {name:"Review later", exact:true}).press("Enter");
+      assert.equal(await panel.locator("#reconstruction-review-summary").textContent(), (noteCount - 1) + " to review ? 1 deferred");
+      await panel.getByRole("button", {name:"Return 1 deferred finding to review"}).press("Enter");
+      assert.equal(await panel.locator("#reconstruction-review-summary").textContent(), noteCount + " to review");
       const project = join(folder,"review.destudio");
       await app.evaluate(({dialog},file)=>{
         dialog.showSaveDialog=async()=>({canceled:false,filePath:file});
@@ -115,8 +120,9 @@ if (!candidate) throw Error("Use node studio/verify-reference-workspace.cjs PORT
       const reopened=await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save());
       assert.deepEqual(reopened.nodes,source.nodes);
       assert.deepEqual(reopened.edges,source.edges);
-      await nodeRow.getByRole("button",{name:"Resolve note for "+nodeLabel,exact:true}).press("Enter");
-      await nodeRow.waitFor({state:"detached"});
+      const nodeCard = await selectFinding(page, "labels", nodeLabel);
+      await nodeCard.getByRole("button",{name:"Resolve note for "+nodeLabel,exact:true}).press("Enter");
+      await nodeCard.getByRole("heading",{name:nodeLabel,exact:true}).waitFor({state:"detached"});
       const resolved=await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save());
       const expected=structuredClone(source.nodes);
       const expectedNote=expected.find(node=>node.id===item.id).metadata;
@@ -125,24 +131,19 @@ if (!candidate) throw Error("Use node studio/verify-reference-workspace.cjs PORT
       assert.deepEqual(resolved.nodes,expected);
       assert.deepEqual(resolved.edges,source.edges);
       await button("Undo project edit").click();
-      await nodeRow.waitFor();
+      await selectFinding(page, "labels", nodeLabel);
       assert.deepEqual((await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save())).nodes,source.nodes);
       if (reviewedEdge) {
         assert.ok(noteCount > 100);
-        let pages = 0;
-        while (await button("Next notes").isEnabled()) {
-          await button("Next notes").press("Enter");
-          assert.ok(++pages <= Math.floor((noteCount - 1) / 25));
-        }
         const label = reviewedEdge.label || String(reviewedEdge.id);
-        const row = page.locator("#reconstruction-notes li")
-          .filter({hasText:reviewedEdge.metadata.reconstructionUncertainty});
-        await row.getByRole("button",{name:"Connection: "+label,exact:true}).press("Enter");
+        const group = reviewedEdge.metadata.reconstructionReviewScope === "caption" ? "labels" : "relationships";
+        const row = await selectFinding(page, group, label);
+        await row.getByRole("button",{name:"Focus in diagram for "+label,exact:true}).press("Enter");
         const capture = ()=>page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save());
         assert.deepEqual(await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Inspect().selection.edges),[reviewedEdge.id]);
-        await button("Compare").click();
+        assert.equal(await page.locator("#workspace").getAttribute("data-mode"), "reference");
         await row.getByRole("button",{name:"Resolve note for "+label,exact:true}).press("Enter");
-        await row.waitFor({state:"detached"});
+        await row.getByRole("heading",{name:label,exact:true}).waitFor({state:"detached"});
         const expectedEdges = structuredClone(source.edges);
         const expectedEdgeNote=expectedEdges.find(edge=>edge.id===reviewedEdge.id).metadata;
         expectedEdgeNote.reconstructionReviewHistory=[{note:expectedEdgeNote.reconstructionUncertainty,resolution:"accepted"}];

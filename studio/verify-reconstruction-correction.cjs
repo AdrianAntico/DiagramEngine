@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const {mkdir, mkdtemp, readFile, writeFile} = require("node:fs/promises");
 const {join, resolve} = require("node:path");
+const {openFindings, selectFinding, openReconstructionTools} = require("./verify-review-navigation.cjs");
 const {_electron} = require(process.env.DIAGRAMENGINE_PLAYWRIGHT || "playwright");
 
 const [studio, evidence, reference, original, mode = "candidate"] = process.argv.slice(2);
@@ -85,9 +86,12 @@ function archiveNote(item, resolution) {
 }
 
 async function enterReview(page, button) {
-  await button("Compare").click();
-  const heading = page.getByText("Review uncertain objects",{exact:true});
-  if (await heading.evaluate(summary => !summary.parentElement.open)) await heading.click();
+  if (await page.locator("#workspace").getAttribute("data-mode") !== "reference") await button("Compare").click();
+  if (mode === "candidate") await openFindings(page);
+  else {
+    const heading = page.getByText("Review uncertain objects",{exact:true});
+    if (await heading.evaluate(summary => !summary.open)) await heading.click();
+  }
 }
 
 (async () => {
@@ -112,7 +116,7 @@ async function enterReview(page, button) {
     await button("Add files").click();
     await page.locator("#reference-preview img").waitFor();
     const untouched = await snapshot(active);
-    await page.getByText("Reconstruct from image",{exact:true}).click();
+    await openReconstructionTools(page);
     await page.locator("#reconstruction-provider").selectOption("proposal");
     await button("Generate preview").click();
     await page.waitForFunction(selector => document.querySelector(selector).diagramEngine?.Inspect().mode === "reader",draft);
@@ -120,6 +124,7 @@ async function enterReview(page, button) {
     await button("Edit preview").click();
     await page.waitForFunction(selector => document.querySelector(selector).diagramEngine?.Inspect().mode === "author",draft);
     await enterReview(page,button);
+    if (mode === "candidate") await selectFinding(page, "labels", "Verify digesl");
     await noteButton(page,"Verify digesl").waitFor();
     const directlyEditable = await correctButton(page,"Verify digesl").count();
     if (mode === "current-baseline") {
@@ -177,6 +182,7 @@ async function enterReview(page, button) {
     await page.waitForFunction(() => document.activeElement.getAttribute("aria-label") === "Correct label for Read manifest");
 
     await page.locator(draft).getByRole("button",{name:"Undo",exact:true}).click();
+    await selectFinding(page, "labels", "Verify digesl");
     await correctButton(page,"Verify digesl").waitFor();
     assert.deepEqual(withoutView((await snapshot(draft)).document),withoutView(initial.document));
     await page.locator(draft).getByRole("button",{name:"Redo",exact:true}).click();
@@ -187,6 +193,7 @@ async function enterReview(page, button) {
     const adopted = (await snapshot(active)).document;
     assert.deepEqual(withoutView(adopted),expectedLabel(initial.document,"nodes",1,corrected));
     await enterReview(page,button);
+    await selectFinding(page, "labels", "Read manifest");
     await correctButton(page,"Read manifest").press("Enter");
     await text.fill(caption);
     await capture("correct-connection-caption");
@@ -202,6 +209,7 @@ async function enterReview(page, button) {
     await page.waitForFunction(() => document.querySelector("#status").textContent === "Project edit redone.");
     assert.deepEqual((await snapshot(active)).document,persisted);
     if (connection) {
+      await selectFinding(page, "relationships", "Accept");
       const open = page.getByRole("button", {name:"Review connection for Accept",exact:true});
       const dialog = page.getByRole("dialog",{name:"Review connection"});
       const control = name => dialog.getByRole("combobox",{name,exact:true});
@@ -225,7 +233,7 @@ async function enterReview(page, button) {
       await capture("review-connection");
       await apply.press("Enter");
       await dialog.waitFor({state:"hidden"});
-      await page.getByText("No uncertainty notes in the current diagram.",{exact:true}).waitFor();
+      await page.getByText("No open findings.",{exact:true}).waitFor();
       const expected = structuredClone(persisted);
       const edge = expected.edges.find(item => item.id === "accepted");
       [edge.source,edge.target] = [edge.target,edge.source];
@@ -268,8 +276,8 @@ async function enterReview(page, button) {
       await button("Open project").click();
       await page.waitForFunction(() => document.querySelector("#project-save-state").textContent === "Saved");
       assert.deepEqual((await snapshot(active)).document,persisted);
-      await enterReview(page,button);
-      await page.getByText("No uncertainty notes in the current diagram.",{exact:true}).waitFor();
+      await button("Compare").click();
+      await page.locator("#reconstruction-review").waitFor({state:"hidden"});
     });
     result.freshReopen = true;
   }

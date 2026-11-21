@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const {selectFinding, openReconstructionTools} = require("./verify-review-navigation.cjs");
 const {join, resolve} = require("node:path");
 const {mkdtemp, readFile, writeFile} = require("node:fs/promises");
 const {_electron} = require(process.env.DIAGRAMENGINE_PLAYWRIGHT || "playwright");
@@ -34,9 +35,7 @@ if (!reference) throw Error("Use node studio/verify-image-reconstruction.cjs POR
     await button("Compare").click();
     await button("Add files").click();
     await page.locator("#reference-preview img").waitFor();
-    if (!await page.locator("#reference-advanced").evaluate(details => details.open))
-      await page.locator("#reference-advanced > summary").click();
-    await page.getByText("Reconstruct from image", {exact: true}).click();
+    await openReconstructionTools(page);
     await button("Generate preview").click();
     const reader = "#reconstruction-preview-diagram";
     await page.waitForFunction(selector => Boolean(document.querySelector(selector).diagramEngine), reader);
@@ -99,8 +98,8 @@ if (!reference) throw Error("Use node studio/verify-image-reconstruction.cjs POR
     const branch = routes.find(route => route.id === redesign.edges[2].id);
     assert.equal(branch.collisions, 0);
     await capture("redesign-preview");
-    await page.getByText("Review uncertain objects", {exact: true}).click();
-    await button("Node: Collect requests").press("Enter");
+    await selectFinding(page, "labels", "Collect requests");
+    await button("Focus in diagram for Collect requests").press("Enter");
     assert.deepEqual(await page.$eval(reader, element => element.diagramEngine.Inspect().selection.nodes), [redesign.nodes[0].id]);
     await button("Apply preview").click();
     await page.waitForFunction(() => document.querySelector("#workspace-alert").textContent ||
@@ -112,6 +111,7 @@ if (!reference) throw Error("Use node studio/verify-image-reconstruction.cjs POR
     assert.deepEqual(await read("#diagram"), previous);
     await button("Redo project edit").click();
     await page.waitForFunction(id => document.querySelector("#diagram").diagramEngine.Save().id === id, redesign.id);
+    await selectFinding(page, "labels", "Collect requests");
     await button("Resolve note for Collect requests").press("Enter");
     await page.waitForFunction(() => !document.querySelector("#diagram").diagramEngine.Save().nodes[0].metadata.reconstructionUncertainty);
     const corrected = await read("#diagram");
