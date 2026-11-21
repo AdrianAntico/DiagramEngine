@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {checkReferences, readClipboardReference} from "./references.mjs";
 
 const png = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==", "base64",
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=", "base64",
 );
 
 function clipboardImage(blob = new Blob([png]), types = ["image/png"]) {
