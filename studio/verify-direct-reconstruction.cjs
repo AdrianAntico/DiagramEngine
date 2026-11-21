@@ -83,6 +83,7 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
     const started = Date.now();
     await button("Convert image").click();
     await page.getByRole("heading", {name:"Editable reconstruction"}).waitFor();
+    const firstDraftTimeMs = Date.now() - started;
     await page.waitForFunction(selector => document.querySelector(selector).diagramEngine?.Inspect().mode === "author", draft);
     await page.waitForFunction(() => !document.querySelector("#apply-reconstruction").disabled);
     assert.ok(await page.evaluate(() => window.conversionPhases.has("initial")));
@@ -182,16 +183,24 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
       (!document.querySelector("#reconstruction-preview-panel").hidden &&
         document.querySelector("#reconstruction-preview-title").textContent === "Editable reconstruction"));
     const denseError = await reopened.locator("#conversion-error").textContent();
-    if (denseError) assert.match(denseError, /current diagram/);
-    else await reopened.waitForFunction(() => !document.querySelector("#apply-reconstruction").disabled);
+    let denseGraph = null;
+    if (denseError) {
+      assert.match(denseError, /current diagram/);
+      assert.notEqual(process.env.DIAGRAMENGINE_EXPECT_DENSE_PARTIAL, "1");
+    } else {
+      await reopened.waitForFunction(() => !document.querySelector("#apply-reconstruction").disabled);
+      const partial = await reopened.$eval(draft, root => root.diagramEngine.Save());
+      denseGraph = {nodes:partial.nodes.length, edges:partial.edges.length};
+      assert.ok(denseGraph.nodes > 0);
+    }
     assert.equal(JSON.parse((await reopened.evaluate(() => window.studio.state())).project).references.length, 3);
     assert.deepEqual(await freshDoc(), applied);
     assert.equal(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isVisible()), false);
     assert.deepEqual(errors, []);
-    const result = {draftTimeMs, nativeNodes:labels.length, directedEdges:reconstructed.edges.length,
+    const result = {firstDraftTimeMs, draftTimeMs, nativeNodes:labels.length, directedEdges:reconstructed.edges.length,
       progress:true, stoppedWithDraft:true, osDropThroughChromium:true, editableNodeAndConnector:true,
       modalCalls:0, undoRedo:true, freshProcessReopen:true,
-      denseInputFeedback:denseError || "Editable draft available", hidden:true};
+      denseInputFeedback:denseError || "Editable draft available", denseGraph, hidden:true};
     await writeFile(join(folder, "result.json"), JSON.stringify(result, null, 2));
     console.log(JSON.stringify({folder, ...result}, null, 2));
   } finally {

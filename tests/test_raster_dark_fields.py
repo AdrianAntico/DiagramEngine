@@ -92,6 +92,39 @@ class DarkRasterFields(unittest.TestCase):
             _, ambiguous = observe_image(png(image))
             self.assertEqual(ambiguous["connections"], [])
 
+    def test_dominant_dark_field_can_have_bright_perimeter_detail(self):
+        from PIL import ImageDraw
+
+        image = dark_release()
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((35, 0, 170, 9), fill="#ceeaf6")
+        draw.rectangle((0, 35, 9, 98), fill="#61ead7")
+        with patch("diagramengine.raster_reconstruction._read_words", return_value=[]):
+            evidence, proposal = observe_image(png(image))
+        self.assertEqual(evidence["analysis"]["polarity"], "light_on_dark")
+        self.assertEqual(len(proposal["nodes"]), 5)
+        self.assertEqual(len(proposal["connections"]), 2)
+        self.assertEqual(proposal["background"], "#10151f")
+
+    def test_confirms_dim_chromatic_closed_rails_without_joining_a_gap(self):
+        from PIL import Image, ImageDraw
+
+        image = Image.new("RGB", (510, 340), "#10151f")
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((252, 80, 435, 150), fill="#1c2f42", outline="#8aaec7", width=3)
+        draw.rectangle((35, 80, 187, 150), outline="#25496b", width=3)
+        draw.rectangle((35, 220, 187, 290), outline="#25496b", width=3)
+        draw.rectangle((95, 216, 115, 228), fill="#10151f")
+        with patch("diagramengine.raster_reconstruction._read_words", return_value=[]):
+            evidence, proposal = observe_image(png(image))
+        self.assertEqual(len(proposal["nodes"]), 2)
+        self.assertEqual(proposal["connections"], [])
+        faint, = (region for region in evidence["regions"]
+                  if region.get("outline_preparation") == "local_chromatic_rim")
+        x, y, width, height = faint["bounds"]
+        self.assertTrue(32 <= x <= 38 and 77 <= y <= 83)
+        self.assertTrue(147 <= width <= 155 and 65 <= height <= 75)
+
     def test_mixed_perimeter_is_not_inverted_as_a_uniform_dark_field(self):
         from PIL import ImageDraw
 

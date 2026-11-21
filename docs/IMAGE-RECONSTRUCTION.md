@@ -2,6 +2,8 @@
 
 Diagram Studio separates image interpretation, validated reconstruction and editing. The offline flowchart reader, a local Ollama vision model, and a structured proposal file all use the same conversion to native nodes, groups, ports and edges.
 
+Studio can paste a reference and refine an editable draft locally with image feedback. The [incremental workflow](INCREMENTAL-RECONSTRUCTION.md) describes the progress, cancellation, evidence and CLI contract.
+
 ## Interpret and preview from the command line
 
 Install DiagramEngine with its optional `reconstruction` dependencies for the offline reader. The Ollama and proposal-file paths use the standard library and DiagramEngine. Arrange requires a compatible Node runtime.

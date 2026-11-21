@@ -11,6 +11,7 @@ from PIL import Image, ImageDraw
 from diagramengine.image_review import review_image
 from diagramengine.raster_reconstruction import observe_image, _runs
 from diagramengine.raster_record_text import _header_badge, _review_row, faint_record_frames
+from diagramengine.reconstruction import reconstruct
 
 
 class RasterRecordText(unittest.TestCase):
@@ -70,6 +71,29 @@ class RasterRecordText(unittest.TestCase):
         self.assertIn("compact title", native["uncertainty"])
         self.assertEqual(region["compact_title_rows"][0]["selected"], "Config")
         self.assertEqual(observed["text"][0]["text"], "Conft")
+
+    def test_small_chromatic_card_uses_agreeing_rows_and_retains_alternatives(self):
+        image = Image.new("RGB", (530, 260), "#10151f")
+        pen = ImageDraw.Draw(image)
+        pen.rectangle((255, 90, 440, 170), outline="#9bbcd3", width=3)
+        pen.rectangle((35, 90, 188, 170), outline="#25496b", width=3)
+        for top in (109, 130, 150):
+            for x in (85, 92, 99, 106):
+                pen.rectangle((x, top, x + 3, top + 6), fill="#eceff4")
+        stream = BytesIO()
+        image.save(stream, format="PNG")
+        windows = ["Job queue", "Job queue", "Pending", "Pending", "Read", "Reed"]
+        with (patch("diagramengine.raster_reconstruction._read_words", return_value=[]),
+              patch("diagramengine.raster_record_text._read_windows_rows", return_value=windows),
+              patch("diagramengine.raster_record_text._read_tesseract_rows", return_value=None)):
+            observations, draft = observe_image(stream.getvalue())
+        region, = [r for r in observations["regions"] if r.get("outline_preparation") == "local_chromatic_rim"]
+        card, = [n for n in draft["nodes"] if n["id"] == region["id"]]
+        self.assertEqual(card["label"], "Job queue\nPending")
+        self.assertEqual(next(n["label"] for n in reconstruct(draft)["nodes"] if n["id"] == card["id"]), card["label"])
+        self.assertEqual(region["compact_title_rows"][2]["status"], "unresolved")
+        self.assertEqual([a["text"] for a in region["compact_title_rows"][2]["alternatives"]], ["Read", "Reed"])
+        self.assertEqual(draft["connections"], [])
 
     def test_disagreeing_low_confidence_reading_abstains(self):
         row = {}

@@ -28,7 +28,7 @@ Studio can publish grouped diagrams as an editable PowerPoint overview, group de
 
 ### Reconstruct a reference
 
-In **Compare**, paste a copied image or add a file, then choose **Convert image**. The offline reader turns supported flowcharts into editable drafts. Review labels and connection directions against the original, then choose **Use this diagram** to apply the draft as an undoable edit. Studio also accepts validated proposals and returned native diagrams for references that require another interpreter. [Reconstruction workflow and supported inputs](studio/README.md#reconstruct-from-a-reference)
+Paste an image in Studio or drop one into **Compare**, then choose **Convert image**. Studio shows an editable draft and checks local corrections against actual DiagramEngine renders. Use **Stop and edit draft** to keep the best result so far. Review the original image beside the draft, then choose **Use this diagram** to apply it as an undoable edit. [Reconstruction workflow and supported inputs](studio/README.md#reconstruct-from-a-reference)
 
 ![Supplied ChatGPT architecture image beside its editable native DiagramEngine reconstruction](docs/images/chatgpt-to-native-80.png)
 

@@ -235,6 +235,17 @@ def main():
     _preparation_options(review)
     review.add_argument("--epistemic-as-of", help="Caller-declared time with UTC offset for optional EpistemicIntelligence episodes")
     review.add_argument("--node", default="node", help="Node executable used by native Arrange")
+    optimize = commands.add_parser("optimize", help="Refine an editable reconstruction using local image feedback")
+    optimize.add_argument("input", help="Original PNG, JPEG or WebP")
+    optimize.add_argument("output", help="New file for the best native diagram and editable Python source")
+    optimize.add_argument("--progress", help="New file for newline-delimited progress and retained candidates")
+    optimize.add_argument("--evidence", help="New directory for original bytes, native candidates, renders and diagnostics")
+    optimize.add_argument("--cancel-file", help="Stop at the next safe point when this local marker appears")
+    optimize.add_argument("--max-trials", type=int, default=6, help="Limit candidate renders after the initial diagram")
+    optimize.add_argument("--max-seconds", type=float, default=20, help="Stop refinement trials at the elapsed job budget")
+    optimize.add_argument("--browser", choices=["chrome", "msedge"], help="Choose an installed headless browser")
+    optimize.add_argument("--node", default="node", help="Node executable used by native construction")
+    _preparation_options(optimize)
     frame = commands.add_parser("frame", help="Suggest a board frame for review without rectifying it")
     frame.add_argument("input")
     frame.add_argument("output", help="New report file")
@@ -244,6 +255,14 @@ def main():
             print(json.dumps(proposal_schema()))
         elif args.command == "models":
             print(json.dumps(ollama_models()))
+        elif args.command == "optimize":
+            from .reconstruction_job import deliver_reconstruction
+            rectification, image_bytes, _ = _read_preparation(args)
+            deliver_reconstruction(image_bytes or _image(args.input), output=args.output,
+                                   progress=args.progress, evidence=args.evidence, cancel_file=args.cancel_file,
+                                   node=args.node, channel=args.browser, max_trials=args.max_trials,
+                                   max_seconds=args.max_seconds, rectification=rectification,
+                                   normalize_lighting=args.normalize_lighting)
         else:
             if args.command == "frame":
                 from .raster_reconstruction import suggest_rectification

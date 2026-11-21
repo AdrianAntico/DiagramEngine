@@ -188,23 +188,24 @@ def merge_record_lines(rows, page_lines):
                   if text and all(max(top, lo) >= min(bottom, hi) for lo, hi in interval))
     return "\n".join(text for _, text in sorted(result))
 
-def refine_record_labels(image, boxes, rules, nodes, words, np, *, native_scale=1):
+def refine_record_labels(image, boxes, rules, nodes, words, np, *, native_scale=1, local_cards=()):
     """Keep local crop readings separate from page OCR and connector evidence."""
     compact_titles = native_scale > 1 and bool(environ.get("DIAGRAMENGINE_TESSDATA"))
-    if not rules and not compact_titles:
+    if not rules and not compact_titles and not local_cards:
         return {}
     records = {}
     pending = []
     for box, node in zip(boxes, nodes):
-        if node["shape"] != "rectangle":
+        local_card = box in local_cards and node["shape"] in ("rectangle", "roundrect", "polygon")
+        if node["shape"] != "rectangle" and not local_card:
             continue
         dividers = rules.get(box, ())
-        if not dividers:
+        if not dividers and not local_card:
             left, top, right, bottom = box
             if not compact_titles or not (19 <= right - left <= 45 and 19 <= bottom - top < 35):
                 continue
         crops = list(_line_crops(image, box, dividers, np))
-        if not dividers and len(crops) != 1:
+        if not dividers and (not 1 <= len(crops) <= (4 if local_card else 1)):
             continue
         rows = []
         for band, bounds, crop in crops:
@@ -241,7 +242,11 @@ def refine_record_labels(image, boxes, rules, nodes, words, np, *, native_scale=
         font = min(36, measured_font,
                    (node["width"] * native_scale - 24) / (.68 * max(1, max(map(len, lines)))),
                    (node["height"] * native_scale - 24) / (1.4 * len(lines)))
-        node["font_size"] = max(6, round(font, 1))
-        node["uncertainty"] = ("Review the text read from local OCR, including measured record rows."
-                               if box in rules else "Review the compact title read from a local OCR crop.")
+        node["font_size"] = max(6, round(float(font), 1))
+        if box in rules:
+            node["uncertainty"] = "Review the text read from local OCR, including measured record rows."
+        elif box in local_cards:
+            node["uncertainty"] = "Review the text read from enlarged local OCR crops."
+        else:
+            node["uncertainty"] = "Review the compact title read from a local OCR crop."
     return records

@@ -1854,10 +1854,56 @@ def _dark_field(luminance, np):
     sides = (luminance[:margin], luminance[-margin:],
              luminance[:, :margin], luminance[:, -margin:])
     ranges = [np.percentile(side, (10, 90)) for side in sides]
-    if max(high for _, high in ranges) > 65 or (
-            max(high for _, high in ranges) - min(low for low, _ in ranges) > 30):
-        return False
+    highs = [high for _, high in ranges]
+    low = min(low for low, _ in ranges)
+    if max(highs) > 65 or max(highs) - low > 30:
+        # Titles and illuminated rails can cross a narrow perimeter strip.
+        # Require a common dark field on every side and across the image
+        # before treating the brighter strip pixels as foreground evidence.
+        shoulders = [np.percentile(side, 75) for side in sides]
+        if (max(shoulders) > 45 or max(shoulders) - low > 30 or
+                np.count_nonzero(luminance <= 55) < .75 * luminance.size):
+            return False
     return np.count_nonzero(luminance >= 110) >= 100
+
+
+def _supplement_dark_outlines(image, rgb, original, known, np):
+    # Inversion made bright strokes dark. Compare each tinted pixel with
+    # its neighborhood so a dim rail can still close an observed interior.
+    # Do not promote the supplemental mask into connector evidence.
+    from PIL import ImageFilter
+
+    if original.size > 4_000_000 or len(known) >= 250:
+        return {}, original
+    local = np.asarray(image.filter(ImageFilter.BoxBlur(6)), dtype=np.int16)
+    difference = np.max(local - rgb, axis=2)
+    chroma = (np.ptp(rgb, axis=2) >= 28) & (rgb.min(axis=2) <= 210)
+    permissive = original | (chroma & (difference >= 12))
+    strict = original | (chroma & (difference >= 19))
+    try:
+        loose_outlines = _enclosed_outlines(permissive, (), np, compact=True)
+        tight_outlines = _enclosed_outlines(strict, (), np, compact=True)
+    except ValueError:
+        return {}, original
+
+    recovered = {}
+    for box, contour in tight_outlines.items():
+        # Two distinct thresholds must independently delimit the same figure.
+        # Existing detections remain authoritative at their measured bounds.
+        if sum(max(abs(a-b) for a,b in zip(box, other)) <= 4 for other in loose_outlines) != 1:
+            continue
+        conflicts = any(
+            max(abs(a-b) for a,b in zip(box, other)) <= 5 or
+            (_overlap(box, other) and not _contains(box, other, inset=6)
+             and not _contains(other, box, inset=6))
+            for other in (*known, *recovered)
+        )
+        if conflicts:
+            continue
+        recovered[box] = contour
+        if len(known) + len(recovered) == 250:
+            break
+    return recovered, strict if recovered else original
 
 
 def _paper_illumination(image, np, Image):
@@ -1977,7 +2023,8 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
         record_rules.update(faint_records)
         boxes.extend(faint_records)
     repaired, local, polygons = {}, {}, {}
-    color_frames = []
+    color_frames, dark_outlines, dark_containers = [], {}, set()
+    node_ink = ink
     native_scale = 1
     if backdrop is not None:
         detected = _enclosed_outlines(ink, boxes, np)
@@ -1995,7 +2042,20 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
         detected = _enclosed_outlines(ink, boxes, np, compact=True)
         solid = _solid_contours(rgb, luminance, (*boxes, *detected), np)
         detected.update(solid)
-        if not inverted:
+        if inverted:
+            dark_outlines, node_ink = _supplement_dark_outlines(flattened, rgb, ink, (*boxes, *detected), np)
+            detected.update(dark_outlines)
+            for box, contour in tuple(detected.items()):
+                if contour.sketch is None or sum(_contains(box, child) for child in dark_outlines) < 2:
+                    continue
+                points = contour.sketch.points
+                # Four fitted axes with independent enclosed children supply
+                # evidence of a container even if the corners were softly lit.
+                if all(abs(a[axis] - b[axis]) <= max(3, .02 * abs(a[1-axis] - b[1-axis]))
+                       for axis, (a, b) in zip((1,0,1,0), zip(points, (*points[1:], points[0])))):
+                    detected[box] = _RECTANGLE
+                    dark_containers.add(box)
+        else:
             local = _local_backing_contours(rgb, luminance, (*boxes, *detected), np)
             solid.update(local)
             detected.update(local)
@@ -2065,12 +2125,14 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
         else:
             labels.append(word)
     words = labels
-    nodes, containers, unassigned = _boxes_to_nodes(boxes, rgb, ink, words, np,
+    nodes, containers, unassigned = _boxes_to_nodes(boxes, rgb, node_ink, words, np,
                                                    observations["text"] if observations is not None else None,
                                                    outlines=outlines, solid={i for i, box in enumerate(boxes) if box in solid},
                                                    inverted=inverted, image=flattened if contrast is None else None,
                                                    native_scale=native_scale)
-    record_text = refine_record_labels(flattened, boxes, record_rules, nodes, words, np, native_scale=native_scale)
+    local_cards = {box for box in dark_outlines if 32 <= box[2] - box[0] <= 280 and 32 <= box[3] - box[1] <= 105}
+    record_text = refine_record_labels(flattened, boxes, record_rules, nodes, words, np,
+                                      native_scale=native_scale, local_cards=local_cards)
     group_titles = read_frame_titles(flattened, color_frames, boxes, nodes, np)
     for node, box in zip(nodes, boxes):
         if box in repaired:
@@ -2079,6 +2141,8 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
             node["uncertainty"] += " The frame contains measured horizontal rules. Review its compartment text."
         if box in local:
             node["uncertainty"] += " The shape uses a measured local fill boundary."
+        if box in dark_outlines:
+            node["uncertainty"] += " Review this dim colored outline and its contents."
     if observations is not None:
         if polygons or native_scale > 1:
             analysis = observations.setdefault("analysis", {})
@@ -2098,6 +2162,9 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
             **({"outline_preparation": "bounded_gap_closure"} if boxes[i] in repaired else {}),
             **({"outline_preparation": "faint_record_rails"} if boxes[i] in faint_records else {}),
             **({"outline_preparation": "chromatic_frame_rails"} if boxes[i] in color_frames else {}),
+            **({"outline_preparation": "local_chromatic_rim"} if boxes[i] in dark_outlines else {}),
+            **({"container_preparation": "axis_aligned_rails_and_enclosed_regions"}
+               if boxes[i] in dark_containers else {}),
             **({"group_title": group_titles[node["id"]]} if node["id"] in group_titles else {}),
             **({"outline_preparation": "local_inward_notch"}
                if i in outlines and outlines[i].local_notch and boxes[i] not in repaired else {}),
