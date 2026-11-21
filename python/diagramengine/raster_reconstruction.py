@@ -2044,7 +2044,7 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
                                                    outlines=outlines, solid={i for i, box in enumerate(boxes) if box in solid},
                                                    inverted=inverted, image=flattened if contrast is None else None,
                                                    native_scale=native_scale)
-    record_text = refine_record_labels(flattened, boxes, record_rules, nodes, words, np)
+    record_text = refine_record_labels(flattened, boxes, record_rules, nodes, words, np, native_scale=native_scale)
     for node, box in zip(nodes, boxes):
         if box in repaired:
             node["uncertainty"] += " Small gaps in the photographed outline required reviewable closure."

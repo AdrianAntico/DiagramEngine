@@ -186,7 +186,7 @@ def merge_record_lines(rows, page_lines):
                   if text and all(max(top, lo) >= min(bottom, hi) for lo, hi in interval))
     return "\n".join(text for _, text in sorted(result))
 
-def refine_record_labels(image, boxes, rules, nodes, words, np):
+def refine_record_labels(image, boxes, rules, nodes, words, np, *, native_scale=1):
     """Keep local crop readings separate from page OCR and connector evidence."""
     if not rules:
         return {}
@@ -226,9 +226,10 @@ def refine_record_labels(image, boxes, rules, nodes, words, np):
         lines = node["label"].split("\n")
         # Faithful keeps the measured frame dimensions. Reserve the native
         # label box's 12 px inset on each side and its ordinary line spacing.
-        font = min(node.get("font_size", 14),
-                   (node["width"] - 24) / (.68 * max(1, max(map(len, lines)))),
-                   (node["height"] - 24) / (1.4 * len(lines)))
+        measured_font = native_scale * np.median([row["bounds"][3] for row in rows if "selected" in row]) / .77
+        font = min(36, measured_font,
+                   (node["width"] * native_scale - 24) / (.68 * max(1, max(map(len, lines)))),
+                   (node["height"] * native_scale - 24) / (1.4 * len(lines)))
         node["font_size"] = max(6, round(font, 1))
         node["uncertainty"] = "Review the text read from local OCR, including measured record rows."
     return records
