@@ -105,6 +105,14 @@ def _chain(first, entering, links, np):
     return indices, gaps
 
 
+def _clear_join(before, after, ink, np):
+    axis = after - before
+    length = float(np.linalg.norm(axis))
+    steps = np.arange(1.35, length - 1.30, .65)
+    samples = np.rint(before + steps[:, None] * (axis / length)).astype(int)
+    return not ink[samples[:, 1], samples[:, 0]].any()
+
+
 def _terminal(points, last, end, boxes, leaves, ovals, ink, rgb, np):
     outbound = _outward(last, end)
     point = last.ends[end]
@@ -218,6 +226,9 @@ def dashed_path_routes(boxes, leaves, ovals, containers, cardinal, ink, rgb, np,
                 continue
             dash_steps = [point for part, entering in indices
                           for point in (dashes[part].ends[entering], dashes[part].ends[1 - entering])]
+            if any(not _clear_join(before, after, ink, np)
+                   for before, after in zip(dash_steps[1::2], dash_steps[2::2])):
+                continue
             path = _simplify(np.vstack((start[1], dash_steps, stop[1])), np)
             if path is None or len(path) <= 2:
                 continue

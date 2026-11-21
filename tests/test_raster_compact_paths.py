@@ -99,6 +99,8 @@ class RasterCompactPaths(TestCase):
                                              (tip[0] + 7, tip[1] - 8))], fill="black")
         elif mode != "headless":
             stroke(((tip[0] - 8, tip[1] - 15), tip, (tip[0] + 8, tip[1] - 15)))
+        if mode == "crossing":
+            stroke(((93, 100), (111, 79)))
         return image.resize((340, 265), Image.Resampling.LANCZOS)
 
     def test_disconnected_dashes_and_attached_open_head(self):
@@ -113,7 +115,7 @@ class RasterCompactPaths(TestCase):
         self.assertEqual(native["EdgeStyleParams"]["dash"], "dashed")
 
     def test_refuses_fragment_chain_with_detached_or_unresolved_terminal(self):
-        for mode in ("detached", "diamond", "headless", "broken"):
+        for mode in ("detached", "diamond", "headless", "broken", "crossing"):
             with self.subTest(mode=mode):
                 _, proposal = self.observe(self.dashed_reference(mode))
                 self.assertEqual(proposal["connections"], [])
