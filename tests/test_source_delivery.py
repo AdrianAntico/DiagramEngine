@@ -160,6 +160,30 @@ def test_flow_places_native_relationships_forward_and_refuses_cycles():
         de._kernel({**request, "document": cyclic})
 
 
+def test_flow_compacts_plain_cards_within_a_labelled_branch():
+    links = [("collect", "analyze", ""), ("analyze", "check_integrity", ""),
+             ("check_integrity", "save", "Checks passed"), ("save", "report", ""),
+             ("check_integrity", "describe_integrity", "Review required"),
+             ("describe_integrity", "notify", ""), ("notify", "report", "")]
+    ids = dict.fromkeys(id for start, end, _ in links for id in (start, end))
+    nodes = [de.Node(id, id, NodeParams=de.NodeParams(width=172, height=86)) for id in ids]
+    edges = [de.Edge(i, start, end, label) for i, (start, end, label) in enumerate(links)]
+    source = de.Diagram(nodes, edges, id="branch-review")
+    book = de.ComposePublication(source)
+    result = de.Open(de._kernel(dict(operation="composeSourceArchitecture", document=source, plan=None,
+        previous=book, frame=book["pages"][0]["metadata"]["publicationIndex"]["frame"],
+        architecture=dict(kind="dependency-flow", variant="columns", version=1))))
+    assert result["pages"][-1] == source
+    overview = result["pages"][0]
+    placed = {node["id"]: node["NodeParams"] for node in overview["nodes"]}
+    assert placed["collect"]["width"] < 172
+    assert placed["collect"]["height"] < 86
+    assert {edge["id"]: (edge["source"], edge["target"], edge["label"]) for edge in overview["edges"]} == {
+        edge["id"]: (edge["source"], edge["target"], edge["label"]) for edge in source["edges"]
+    }
+    assert _validate_book(result, source)["forwardOverviewRelationships"] == len(edges)
+
+
 def test_flow_objective_keeps_the_quality_gate_and_preserves_direction():
     baseline = {"id": "whole", "summary": measurements()}
     baseline["summary"]["structural"].update(directedRelationships=7, forwardOverviewRelationships=4)

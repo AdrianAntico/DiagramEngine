@@ -671,13 +671,37 @@ function dependencyStages(source) {
 
 function arrangeDependencyFlow(draft,frame,stages) {
  const fitted=fitPublicationLabels(draft);
- const directionCandidates=['LR','TB'].map(direction=>{
+ const directionCandidates=['LR','TB'].flatMap(direction=>[false,true].map(compact=>{
   const page=clone(fitted), index=new Map(page.nodes.map(node=>[key(node.id),node]));
   const [axis,span,cross,depth]=direction==='LR'?['x','width','y','height']:['y','height','x','width'];
-  const gutter=28;
+  const gutter=compact?Math.max(22,Math.ceil(frame.minimum_label*1.375)):28;
+  const design=theme(page),font=design.font;
+  // Only plain labels can give up unused source dimensions on this derived page.
+  // Stencil, image, clipping, section and port geometry use their original footprints.
+  if(compact)for(const node of page.nodes){
+   const shape=node.NodeParams,style=node.NodeStyleParams;
+   if(!['rect','roundrect'].includes(shape.shape)||node.ports.length||
+      contentSections(node,design).length||style.label_angle||node.ImageParams.src||
+      shape.clip_path||style.mask_path||shape.width<=24||!node.label)continue;
+   const label=labelMeasure(node.label,style.font_size,style.font_family||font,style.font_weight);
+   const width=Math.min(shape.width,Math.ceil(Math.max(5*style.font_size,label.width+24)));
+   const fittedLabel=labelMeasure(node.label,style.font_size,style.font_family||font,
+    style.font_weight,width-24);
+   const height=Math.ceil(fittedLabel.height+24);
+   if(height<=shape.height)Object.assign(shape,{width,height});
+  }
   Object.assign(page.LayoutParams,{algorithm:'grid',direction});
   const columns=stages.map(stage=>stage.map(id=>index.get(id).NodeParams));
   const sizes=columns.map(column=>column.reduce((sum,shape)=>sum+shape[depth],gutter*(column.length-1)));
+  const spacing=Array.from({length:columns.length},()=>compact?Math.max(32,2*frame.minimum_label):rankGap);
+  if(compact){
+   const rank=new Map(stages.flatMap((stage,i)=>stage.map(id=>[id,i])));
+   for(const edge of page.edges)if(edge.label){
+    const style=edge.EdgeStyleParams,caption=labelMeasure(edge.label,style.font_size,style.font_family||font);
+    const from=rank.get(key(edge.source)),to=rank.get(key(edge.target));
+    if(to===from+1)spacing[from]=Math.max(spacing[from],Math.ceil(caption[span]+18));
+   }
+  }
   const depthLimit=Math.max(...sizes);
   let at=0;
   for(const [i,column] of columns.entries()){
@@ -688,14 +712,16 @@ function arrangeDependencyFlow(draft,frame,stages) {
     shape[cross]=cursor;
     cursor+=shape[depth]+gutter;
    }
-   at+=width+rankGap;
+   at+=width+spacing[i];
   }
   const captions=separateCaptions(page,null,{attachToRoute:true});
   const arranged=captions.document;
   const metrics=measure(arranged,frame);
   return {page:arranged,metrics};
- });
- return directionCandidates.reduce((earlier,next)=>next.metrics.score<earlier.metrics.score?next:earlier);
+ }));
+ return directionCandidates.reduce((earlier,next)=>
+  (earlier.metrics.incomplete||!next.metrics.incomplete)&&next.metrics.readability<earlier.metrics.readability
+   ?next:earlier);
 }
 
 function dependencyAtlas(source, hierarchy, frame, nodes, identify, addPlan, nodeHomes, edgeHomes, overviewId, architecture, design) {
