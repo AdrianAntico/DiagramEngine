@@ -273,3 +273,16 @@ def test_cli_to_mcp_reviewed_refresh_preserves_exact_source_and_native_exports(t
         assert de.Open(book_path)["pages"][-1] == exact
         page.goto((tmp_path / "refresh" / "publication.html").as_uri())
         assert page.get_by_role("region", name="Publication review").count() == 0
+
+
+def test_first_source_view_requires_measured_improvement_when_route_crowding_is_capped():
+    from diagramengine._source_open import _TEXT_HARMS, _improves
+
+    original = dict.fromkeys(_TEXT_HARMS, 0)
+    original.update(labels=75, covered=5, captionRouteConflicts=36, small=75, minimum=3.9,
+                    crossings=0, shared=0, crowded=200, crowdingComplete=False)
+    improved = {**original, "covered": 0, "captionRouteConflicts": 0, "minimum": 5.1}
+    assert _improves(original, improved)
+    assert not _improves(original, {**original, "minimum": 5.1})
+    assert not _improves(original, {**improved, "clipped": 1})
+    assert not _improves(original, {**improved, "labels": 74})

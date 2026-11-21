@@ -81,7 +81,7 @@ def _compose(source, channel, timeout=15):
         best, selected = source, before
         direction = source["LayoutParams"]["direction"]
         alternate = {"LR": "TB", "RL": "BT", "TB": "LR", "BT": "RL"}[direction]
-        plans = ((direction, 20), (direction, 0), (alternate, 20))
+        plans = ((direction, 24), (direction, 0), (alternate, 20))
         seen = {native}
         for layout_direction, font in plans:
             if deadline - monotonic() < 2.5:
