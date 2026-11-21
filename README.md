@@ -12,7 +12,7 @@ On Windows, double-click **Start Diagram Studio.cmd** at the checkout root to op
 
 ## Work in Studio
 
-Use **Edit motion** to animate native parts, or open **Motion** to inspect and play a saved timeline. The installed examples include a mechanically verified single cylinder, an LS1 V8, and a measured four-bar linkage. [Native motion in R, Python, Studio, and HTML](docs/MOTION.md)
+Use **Edit motion** to animate native parts, or open **Motion** to inspect and play a saved timeline. The editable LS1 cutaway links eight pistons to four shared crankpins. Change RPM during playback, slow the same mechanism down to inspect it, or seek directly to a reference time. The installed examples also include a single cylinder and a measured four-bar linkage. [Native motion in R, Python, Studio, and HTML](docs/MOTION.md)
 
 Track the eleven strategic capabilities, current evidence and next engineering priorities in the [capability roadmap](docs/roadmap/DIAGRAMENGINE-10-KILLER-CAPABILITIES.md).
 
