@@ -163,8 +163,10 @@ def PublishSource(
 
     A ready delivery saves the editable book, linked HTML reader, full rendered
     review and a delivery receipt. Optional PowerPoint, vector PDF and SVG pages,
-    and code export the same native book. Pass the previous editable book to retain its accepted architecture
-    and eligible reviewed edits. Supply a separately edited source diagram as
+    and code export the same native book. Pass the previous editable book to
+    retain its accepted architecture and eligible reviewed edits. A refresh
+    saves a browser review of the changed pages in the delivered edition.
+    Supply a separately edited source diagram as
     reviewed. Conflicts return status="conflict" with a standalone review and
     native choice files when a resolution is supported. Pass a decoded choice
     file as decisions and use a new output directory to resume.
@@ -190,6 +192,13 @@ def PublishSource(
             receipt = _conflict_delivery(stage, native, error.previous, error.proposal, provenance, error.choices, node)
         else:
             receipt = _publish_selected(stage, selected, provenance, powerpoint, code, evidence)
+            if previous is not None:
+                review = selected["review"]
+                proposal = {**review["refresh"], "publication": selected["publication"]}
+                review_path = "refresh-review.html"
+                _write_publication_review(previous, proposal, stage / review_path, render_review=review,
+                                          node=node, timeout=timeout)
+                receipt["artifacts"]["refreshReview"] = review_path
             if vector:
                 browser_channel, _ = _settings(_DEFAULT_DELIVERY if SourceDeliveryParams is None else SourceDeliveryParams, channel, None, timeout)
                 reader = stage / receipt["artifacts"]["reader"]

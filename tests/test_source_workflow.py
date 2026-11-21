@@ -222,6 +222,7 @@ def test_cli_to_mcp_reviewed_refresh_preserves_exact_source_and_native_exports(t
             assert captured["refresh"]["sourceChanges"] > 0
             assert captured["refresh"]["reviewedChanges"] > 0
             assert captured["review"]["selected"] == "retained-policy"
+            assert captured["artifacts"]["refreshReview"] == "refresh-review.html"
             exported = await client.call_tool("diagram_export", {
                 "document": "refresh/publication.diagram.json", "path": "reader.html", "format": "html", "mode": "reader",
             })
@@ -254,3 +255,21 @@ def test_cli_to_mcp_reviewed_refresh_preserves_exact_source_and_native_exports(t
     full = json.loads((tmp_path / "refresh" / "review.json").read_text("utf-8"))
     assert full["refresh"]["reviewReceipt"]["version"] == 1
     assert (tmp_path / "fresh.R").read_text("utf-8").startswith("library(DiagramEngine)")
+
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as playwright, playwright.chromium.launch(
+            channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"], headless=True) as browser:
+        page = browser.new_page()
+        page.goto((tmp_path / "refresh" / "refresh-review.html").as_uri())
+        panel = page.get_by_role("region", name="Publication review")
+        panel.get_by_text("Replayed review edits (1)", exact=True).click()
+        panel.get_by_text("Content nodes Reviewed label /", exact=False).click()
+        assert panel.get_by_text('"Reviewed label"', exact=True).is_visible()
+        assert not panel.get_by_role("button", name="Previous changes").is_visible()
+        panel.get_by_role("button", name="Locate", exact=False).click()
+        selection = page.locator(".react-flow__node.selected")
+        selection.get_by_text("Reviewed label", exact=True).wait_for()
+        assert de.Open(book_path)["pages"][-1] == exact
+        page.goto((tmp_path / "refresh" / "publication.html").as_uri())
+        assert page.get_by_role("region", name="Publication review").count() == 0

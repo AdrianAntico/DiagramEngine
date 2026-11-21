@@ -332,8 +332,9 @@ def server(workspace):
                                      timeout: bounded_number(0,120)=120)->dict[str,Any]:
         """Import one local technical source, review actual renders and save a linked editable publication.
 
-        The response is compact. A conflict writes review.html and supported choices. Pass the
-        workspace-relative choice file as decisions and a fresh output directory to continue.
+        With a previous book, open refreshReview to inspect the ready edition's changes.
+        A conflict writes review.html and supported choices. Pass the workspace-relative
+        choice file as decisions and a fresh output directory to continue.
         """
         result = await to_thread(native_call, de.PublishSource, source_location(source), source_location(output),
                                  publication_frame(frame), params('SourceDeliveryParams', options),

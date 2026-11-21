@@ -648,7 +648,7 @@ def SelectSourcePublication(
     if source["format"] != "DiagramEngine":
         _fail("Supply one native source diagram for publication review")
     protected = set()
-    refresh_report = None
+    refresh = None
     try:
         generation_start = monotonic()
         if previous is None:
@@ -671,7 +671,6 @@ def SelectSourcePublication(
                            "inputs": refresh["choiceInputs"], "decisions": list(prior or ())}
                 raise _SourceRefreshConflict(previous, refresh, choices)
             baseline = refresh["publication"]
-            refresh_report = {key: value for key, value in refresh.items() if key != "publication"}
             baseline_seconds = monotonic() - generation_start
             source = baseline["pages"][-1]  # Exact reconciled source, including accepted original edits.
             plan_set = {"index": _kernel({"operation": "sourceIndex", "document": source}, node, _remaining(deadline)),
@@ -779,6 +778,14 @@ def SelectSourcePublication(
                     if refined["decision"]["accepted"]:
                         book, selected = improved, refined
                         escalation["remaining"] = _design_diagnosis(book, selected)
+            refresh_report = None
+            if refresh is not None:
+                refresh_report = {key: value for key, value in refresh.items() if key != "publication"}
+                if book is not baseline:
+                    refresh_report["reviewReceipt"] = _kernel({
+                        "operation": "finalizePublicationReview", "previous": previous,
+                        "proposal": refresh, "selected": book,
+                    }, node, _remaining(deadline))
             for proposal, record in captures:
                 _sample(renderer, proposal, record, artifacts)
             findings = _delivery_findings(selected["summary"])

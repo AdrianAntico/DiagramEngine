@@ -630,6 +630,48 @@ def test_review_export_binds_exact_previous_book_and_conflict(tmp_path):
     assert not output.exists()
 
 
+def test_refresh_rebinds_only_rendered_presentation_on_new_pages(tmp_path):
+    original = source()
+    previous = de.ComposePublication(original)
+    incoming = de.Update(original, nodes=[
+        de.Node("operators", "Downstream operators", de.NodeParams(shape="group")),
+        de.Node("monitor", "Monitor readings", de.NodeParams(parent="operators")),
+    ])
+    proposal = de.RefreshPublication(previous, incoming)
+    previous_ids = {page["id"] for page in previous["pages"]}
+    final = deepcopy(proposal["publication"])
+    index = next(i for i, page in enumerate(final["pages"]) if page["id"] not in previous_ids)
+    frame = final["pages"][0]["metadata"]["publicationIndex"]["frame"]
+    trial = de._kernel(dict(operation="refineSourceDeliveryPage", page=final["pages"][index],
+                            frame=frame, kind="typography"), "node")
+    assert trial["changedIds"]
+    final["pages"][index] = trial["page"]
+
+    def bind(candidate):
+        return de._kernel(dict(operation="finalizePublicationReview", previous=previous,
+                               proposal=proposal, selected=candidate), "node")
+
+    with pytest.raises(ValueError, match="does not match the proposed result"):
+        de.ExportPublicationReview(previous, {**proposal, "publication": final}, tmp_path / "stale.html")
+    rebound = {**proposal, "publication": final, "reviewReceipt": bind(final)}
+    assert rebound["reviewReceipt"]["resultSha256"] != proposal["reviewReceipt"]["resultSha256"]
+    de.ExportPublicationReview(previous, rebound, tmp_path / "fresh.html")
+    original_equal(final["pages"][-1], incoming)
+    new_page = final["pages"][index]
+    report = de._kernel(dict(operation="verifyPublicationReview", previous=previous, proposal=rebound), "node")
+    assert report["newPages"] == [new_page["id"]]
+    removed = de.RefreshPublication(final, original)
+    report = de._kernel(dict(operation="verifyPublicationReview", previous=final, proposal=removed), "node")
+    assert report["removedPageTitles"] == [{"id": new_page["id"], "title": new_page["title"]}]
+
+    for i, modification in ((index, "changed declared label"), (0, "changed protected page"),
+                            (len(final["pages"]) - 1, "changed source archive")):
+        invalid = deepcopy(final)
+        invalid["pages"][i]["nodes"][0]["label"] = modification
+        with pytest.raises(ValueError, match="changed the reviewed publication structure or protected pages"):
+            bind(invalid)
+
+
 def test_rebuilt_publication_replays_compatible_paint_through_typed_topology_change(tmp_path):
     original = de.Diagram(
         [de.Node("root", "Source records"), de.Node(1, "Calibration"), de.Node("1", "Inspection")],

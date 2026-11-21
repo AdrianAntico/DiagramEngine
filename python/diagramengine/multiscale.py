@@ -71,19 +71,26 @@ def ExportPublicationReview(previous, proposal, path):
 
 
 def _write_publication_review(previous, proposal, path, *, decision_files=None, choice_bundle=None,
-                              choice_note=None, node="node"):
+                              choice_note=None, render_review=None, node="node", timeout=120):
     import html
     from pathlib import Path
 
     from . import _render_native
 
     before = Open(previous)
-    report = _kernel(dict(operation="verifyPublicationReview", previous=before, proposal=proposal), node)
+    report = _kernel(dict(operation="verifyPublicationReview", previous=before, proposal=proposal), node, timeout)
     if decision_files:
         report["decisionFiles"] = decision_files
         report["choiceBundle"] = choice_bundle
     if choice_note:
         report["choiceNote"] = choice_note
+    if render_review is not None:
+        chosen = next(candidate for candidate in render_review["candidates"]
+                      if candidate["id"] == render_review["selected"])
+        findings_by_page = [{"id": page["id"], "labels": len(page["findings"]) + page["findingsOmitted"]}
+                            for page in chosen["pages"] if page["findings"] or page["findingsOmitted"]]
+        report["renderReview"] = {"selectionStatus": render_review["selectionStatus"],
+                                  "findings": render_review["findings"], "pages": findings_by_page}
     book = Open(proposal.get("publication")) if report["status"] == "ready" else before
     markup = _render_native(book, True, "reader", standalone=True, review=report)
     output = ('<!doctype html><html lang="en"><meta charset="utf-8">'

@@ -841,5 +841,8 @@ svg.react-flow__connectionline {
  padding:.6rem .75rem; border-radius:.4rem; border:1px solid #c6d4e4; background:#f4f7fa;
 }
 .de-publication-review details {margin-block:.35rem}
-.de-publication-review details > div {display:grid;gap:.25rem}
+.de-publication-review details > div:not(.de-publication-paging) {display:grid;gap:.25rem}
+.de-publication-review .de-publication-paging[hidden] {display:none}
 .de-publication-review details button {margin:.2rem}
+.de-publication-review ul {margin:.2rem 0 .45rem;padding-inline-start:1.45rem}
+.de-publication-review li {overflow-wrap:anywhere}

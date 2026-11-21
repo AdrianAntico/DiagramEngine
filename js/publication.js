@@ -1337,7 +1337,35 @@ export function verifyPublicationReview(previous,proposal) {
  const report=reportOf(proposal);
  if(resultFingerprint(receipt.previousSha256,report,proposal.publication)!==receipt.resultSha256)
   fail('Publication review receipt does not match the proposed result');
- return report;
+ const pages=(report.status==='ready'?proposal.publication:previous).pages;
+ const titles=new Map(previous.pages.map(page=>[key(page.id),page.title]));
+ return {...report,
+  newPages:pages.filter(page=>!titles.has(key(page.id))).map(page=>page.id),
+  removedPageTitles:report.removedPages.map(id=>({id,title:titles.get(key(id))}))};
+}
+
+export function finalizePublicationReview(previous,proposal,selected) {
+ verifyPublicationReview(previous,proposal);
+ const refuse=()=>fail('Rendered refinement changed the reviewed publication structure or protected pages');
+ if(proposal.status!=='ready'||!Array.isArray(selected?.pages)) refuse();
+ const {pages:before,...prior}=proposal.publication,{pages:after,...incoming}=selected;
+ if(!equal(prior,incoming)||before.length!==after.length) refuse();
+ const saved=new Set(previous.pages.map(page=>key(page.id)));
+ const approved={
+  document:{LayoutParams:['algorithm','columns','direction'],metadata:['publicationAppearance','publicationMetrics']},
+  nodes:{NodeParams:['x','y','width','height'],NodeStyleParams:['font_size']},
+  edges:{EdgeParams:['label_offset_x','label_offset_y'],EdgeStyleParams:['font_size']},
+ };
+ for(const [i,page] of before.entries()){
+  const refined=after[i];
+  if(equal(page,refined)) continue;
+  if(!Object.is(page.id,refined?.id)||i===before.length-1||saved.has(key(page.id))) refuse();
+  const present=makeOperations(page,refined).every(({kind,path})=>
+   path.length>=2&&Object.hasOwn(approved,kind)&&Object.hasOwn(approved[kind],path[0])&&
+   approved[kind][path[0]].includes(path[1]));
+  if(!present) refuse();
+ }
+ return bindReview(previous,{...reportOf(proposal),publication:selected}).reviewReceipt;
 }
 
 export function refreshPublication(previous,incoming,reviewed,frame,decisions) {
