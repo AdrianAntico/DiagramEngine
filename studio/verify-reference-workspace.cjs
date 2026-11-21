@@ -86,7 +86,9 @@ if (!candidate) throw Error("Use node studio/verify-reference-workspace.cjs PORT
       await nodeRow.waitFor({state:"detached"});
       const resolved=await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save());
       const expected=structuredClone(source.nodes);
-      delete expected.find(node=>node.id===item.id).metadata.reconstructionUncertainty;
+      const expectedNote=expected.find(node=>node.id===item.id).metadata;
+      expectedNote.reconstructionReviewHistory=[{note:expectedNote.reconstructionUncertainty,resolution:"accepted"}];
+      delete expectedNote.reconstructionUncertainty;
       assert.deepEqual(resolved.nodes,expected);
       assert.deepEqual(resolved.edges,source.edges);
       await button("Undo project edit").click();
@@ -109,7 +111,9 @@ if (!candidate) throw Error("Use node studio/verify-reference-workspace.cjs PORT
         await row.getByRole("button",{name:"Resolve note for "+label,exact:true}).press("Enter");
         await row.waitFor({state:"detached"});
         const expectedEdges = structuredClone(source.edges);
-        delete expectedEdges.find(edge=>edge.id===reviewedEdge.id).metadata.reconstructionUncertainty;
+        const expectedEdgeNote=expectedEdges.find(edge=>edge.id===reviewedEdge.id).metadata;
+        expectedEdgeNote.reconstructionReviewHistory=[{note:expectedEdgeNote.reconstructionUncertainty,resolution:"accepted"}];
+        delete expectedEdgeNote.reconstructionUncertainty;
         const resolvedEdge = await capture();
         assert.deepEqual(resolvedEdge.nodes,source.nodes);
         assert.deepEqual(resolvedEdge.edges,expectedEdges);

@@ -10,6 +10,7 @@ import {bindWorkspace} from "./workspace-layout.js";
 import {bindCommands} from "./commands.js";
 import {editingContext, proposeEdits, previewExactRequest, verifyPreviewIntent} from "./operator-assist.mjs";
 import {extractDiagramGoal} from "./operator-goals.mjs";
+import {reviewedReconstructionMetadata} from "../js/reconstruction-review.js";
 
 const byId = id => document.getElementById(id);
 const syntax = new Compartment();
@@ -1378,14 +1379,16 @@ function applyReconstructionNote(entry, label, expected) {
     throw Error("The diagram changed while the label was open. Cancel and reopen the review note.");
   const type = entry.kind === "nodes" ? "node" : "edge";
   if (entry.preview) {
-    const {reconstructionUncertainty, ...metadata} = current.metadata;
+    const metadata = reviewedReconstructionMetadata(current, entry.note, label === undefined ? "accepted" : "label");
     api.Update({target:entry.id, kind:type, metadata, ...(label === undefined ? {} : {label})}, state.revision);
   } else api._resolveReconstructionNote(type, entry.id, entry.diagramId, entry.note, label);
   refreshReconstructionNotes();
 }
 
 function focusReconstructionNote(action, index) {
-  const rows = byId("reconstruction-notes").querySelectorAll("[data-reconstruction-action='" + action + "']");
+  const selector = action === "resolve" ? "[data-reconstruction-action='resolve']" :
+    "[data-reconstruction-action='correct'], [data-reconstruction-action='connection']";
+  const rows = byId("reconstruction-notes").querySelectorAll(selector);
   (rows[Math.min(index, rows.length - 1)] || review.querySelector("summary")).focus();
 }
 
@@ -1402,19 +1405,17 @@ function openReconstructionCorrection(entry, button) {
   } catch (error) { diagnostic(error); }
 }
 
-function openReconstructionReattachment(entry, button) {
+function openReconstructionConnectionReview(entry, button) {
   try {
     const {api} = inspectReconstructionNote(entry);
-    api._reviewReattachment(entry.id,entry.diagramId,entry.note,saved => {
+    api._reviewConnection(entry.id,entry.diagramId,entry.note,saved => {
       if ((entry.preview ? previewDiagram : mount).diagramEngine !== api) return;
-      if (!entry.preview) document.querySelector('button[data-mode="reference"]').click();
       if (!saved && button.isConnected) button.focus();
       else {
         refreshReconstructionNotes();
-        focusReconstructionNote("reattach", entry.index);
+        focusReconstructionNote("connection", entry.index);
       }
     });
-    if (!entry.preview) showDiagram();
   } catch (error) { diagnostic(error); }
 }
 
@@ -1496,12 +1497,13 @@ function showReconstructionNotes(diagram, preview = null) {
       const entry = {preview, diagramId:diagram.id, kind, id:object.id, note, index};
       const actions = document.createElement("div");
       actions.className = "reference-controls";
+      const geometry = kind === "edges" && object.metadata.reconstructionReviewScope !== "caption";
       const correct = document.createElement("button"), resolve = document.createElement("button");
       correct.type = resolve.type = "button";
-      correct.textContent = "Correct label";
-      correct.dataset.reconstructionAction = "correct";
-      correct.setAttribute("aria-label", "Correct label for " + label);
-      correct.onclick = () => openReconstructionCorrection(entry, correct);
+      correct.textContent = geometry ? "Review connection" : "Correct label";
+      correct.dataset.reconstructionAction = geometry ? "connection" : "correct";
+      correct.setAttribute("aria-label", correct.textContent + " for " + label);
+      correct.onclick = () => (geometry ? openReconstructionConnectionReview : openReconstructionCorrection)(entry, correct);
       resolve.textContent = "Resolve note";
       resolve.dataset.reconstructionAction = "resolve";
       resolve.setAttribute("aria-label", "Resolve note for " + label);
@@ -1512,15 +1514,6 @@ function showReconstructionNotes(diagram, preview = null) {
         } catch (error) { diagnostic(error); }
       };
       actions.append(correct);
-      if (kind === "edges" && object.metadata.reconstructionReviewScope !== "caption") {
-        const reattach = document.createElement("button");
-        reattach.type = "button";
-        reattach.textContent = "Reattach connection";
-        reattach.dataset.reconstructionAction = "reattach";
-        reattach.setAttribute("aria-label", "Reattach connection for " + label);
-        reattach.onclick = () => openReconstructionReattachment(entry, reattach);
-        actions.append(reattach);
-      }
       actions.append(resolve);
       item.append(actions);
     }

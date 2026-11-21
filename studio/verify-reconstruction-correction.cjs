@@ -5,9 +5,9 @@ const {_electron} = require(process.env.DIAGRAMENGINE_PLAYWRIGHT || "playwright"
 
 const [studio, evidence, reference, original, mode = "candidate"] = process.argv.slice(2);
 const executable = process.env.DIAGRAMENGINE_STUDIO_ELECTRON;
-const reattachment = process.env.DIAGRAMENGINE_RECONSTRUCTION_REATTACH === "1";
-if (!studio || !evidence || !reference || !original || !executable || !["baseline","candidate"].includes(mode))
-  throw Error("Use STUDIO EVIDENCE REFERENCE ARTIFACT_RELEASE_PROPOSAL baseline|candidate with DIAGRAMENGINE_STUDIO_ELECTRON");
+const connection = mode !== "baseline" || process.env.DIAGRAMENGINE_RECONSTRUCTION_REATTACH === "1";
+if (!studio || !evidence || !reference || !original || !executable || !["baseline","current-baseline","candidate"].includes(mode))
+  throw Error("Use STUDIO EVIDENCE REFERENCE ARTIFACT_RELEASE_PROPOSAL baseline|current-baseline|candidate with DIAGRAMENGINE_STUDIO_ELECTRON");
 
 const active = "#diagram", draft = "#reconstruction-preview-diagram";
 const withoutView = ({ViewportParams, ...diagram}) => diagram;
@@ -75,8 +75,13 @@ function expectedLabel(before, collection, id, label) {
   const expected = structuredClone(before);
   const item = expected[collection].find(record => record.id === id);
   item.label = label;
-  delete item.metadata.reconstructionUncertainty;
+  archiveNote(item, "label");
   return withoutView(expected);
+}
+
+function archiveNote(item, resolution) {
+  const {reconstructionUncertainty:note, reconstructionReviewHistory:history = [], ...metadata} = item.metadata;
+  item.metadata = {...metadata, reconstructionReviewHistory:[...history, {note, resolution}]};
 }
 
 async function enterReview(page, button) {
@@ -92,7 +97,11 @@ async function enterReview(page, button) {
   const proposal = join(folder,"review-proposal.json");
   const source = JSON.parse(await readFile(original,"utf8"));
   source.connections.find(edge => edge.id === "manifest").caption_uncertainty = "Review the exact wording of the manifest link.";
-  if (reattachment) source.connections.find(edge => edge.id === "accepted").uncertainty = "Confirm the destination against the reference.";
+  if (connection) {
+    const edge = source.connections.find(item => item.id === "accepted");
+    edge.uncertainty = "Confirm the endpoints and arrowheads against the reference.";
+    edge.waypoints.unshift([345.00000000000006, 280]);
+  }
   await writeFile(proposal,JSON.stringify(source,null,2));
   const paths = {reference:resolve(reference), proposal, saved};
   const result = {mode};
@@ -113,6 +122,21 @@ async function enterReview(page, button) {
     await enterReview(page,button);
     await noteButton(page,"Verify digesl").waitFor();
     const directlyEditable = await correctButton(page,"Verify digesl").count();
+    if (mode === "current-baseline") {
+      const open = page.getByRole("button",{name:"Reattach connection for Accept",exact:true});
+      const dialog = page.getByRole("dialog",{name:"Reattach connection",exact:true});
+      await open.press("Enter");
+      await dialog.waitFor();
+      assert.equal(await dialog.getByRole("combobox",{name:"Direction",exact:true}).count(),0);
+      assert.equal(await dialog.getByRole("combobox",{name:"Arrowhead",exact:true}).count(),0);
+      assert.equal(await dialog.getByRole("button",{name:"Reverse endpoints",exact:true}).count(),0);
+      assert.equal(await dialog.getByRole("button",{name:"Apply attachments and resolve note",exact:true}).isDisabled(),true);
+      assert.deepEqual(withoutView((await snapshot(draft)).document),withoutView(initial.document));
+      assert.equal((await snapshot(draft)).history.undo,0);
+      await capture("before-connection-review");
+      result.reviewableFields = ["source","source port","target","target port"];
+      return;
+    }
     if (mode === "baseline") {
       assert.equal(directlyEditable, 0);
       await capture("before-note-review");
@@ -177,26 +201,40 @@ async function enterReview(page, button) {
     await button("Redo project edit").click();
     await page.waitForFunction(() => document.querySelector("#status").textContent === "Project edit redone.");
     assert.deepEqual((await snapshot(active)).document,persisted);
-    if (reattachment) {
-      const open = page.getByRole("button", {name:"Reattach connection for Accept",exact:true});
-      const dialog = page.getByRole("dialog",{name:"Reattach connection"});
+    if (connection) {
+      const open = page.getByRole("button", {name:"Review connection for Accept",exact:true});
+      const dialog = page.getByRole("dialog",{name:"Review connection"});
+      const control = name => dialog.getByRole("combobox",{name,exact:true});
+      const apply = dialog.getByRole("button",{name:"Apply correction and resolve note",exact:true});
       await open.press("Enter");
-      await dialog.getByRole("button",{name:"Cancel reattachment"}).press("Enter");
+      await dialog.getByRole("button",{name:"Cancel review"}).press("Enter");
       await dialog.waitFor({state:"hidden"});
-      await page.waitForFunction(() => document.activeElement.getAttribute("aria-label") === "Reattach connection for Accept");
+      await page.waitForFunction(() => document.activeElement.getAttribute("aria-label") === "Review connection for Accept");
       assert.deepEqual((await snapshot(active)).document,persisted);
       await open.press("Enter");
-      await dialog.getByRole("combobox",{name:"Connection target",exact:true}).selectOption({label:"Quarantine release / string hold"});
-      await dialog.getByRole("combobox",{name:"Connection target port",exact:true}).selectOption("");
-      await capture("reattach-uncertain-connection");
-      await dialog.getByRole("button",{name:"Apply attachments and resolve note",exact:true}).press("Enter");
+      assert.equal(await page.locator("#workspace").getAttribute("data-mode"),"reference");
+      assert.equal(await page.locator("#reference-preview img").isVisible(),true);
+      assert.equal(await apply.isDisabled(),true);
+      await control("Direction").selectOption("undirected");
+      assert.equal(await control("Arrowhead").isDisabled(),true);
+      assert.equal(await apply.isEnabled(),true);
+      await control("Direction").selectOption("bidirectional");
+      await control("Arrowhead").selectOption("arrow");
+      await dialog.getByRole("button",{name:"Reverse endpoints",exact:true}).press("Enter");
+      await dialog.getByRole("textbox",{name:"Connection caption"}).fill("Peer attestation");
+      await capture("review-connection");
+      await apply.press("Enter");
       await dialog.waitFor({state:"hidden"});
       await page.getByText("No uncertainty notes in the current diagram.",{exact:true}).waitFor();
       const expected = structuredClone(persisted);
       const edge = expected.edges.find(item => item.id === "accepted");
-      edge.target = "hold";
-      edge.EdgeParams.target_port = null;
-      delete edge.metadata.reconstructionUncertainty;
+      [edge.source,edge.target] = [edge.target,edge.source];
+      [edge.EdgeParams.source_port,edge.EdgeParams.target_port] = [edge.EdgeParams.target_port,edge.EdgeParams.source_port];
+      edge.EdgeParams.waypoints.reverse();
+      edge.EdgeParams.direction = "bidirectional";
+      edge.EdgeParams.arrowhead = "arrow";
+      edge.label = "Peer attestation";
+      archiveNote(edge, "connection");
       assert.deepEqual((await snapshot(active)).document,expected);
       await button("Undo project edit").click();
       await page.waitForFunction(() => document.querySelector("#status").textContent === "Project edit undone.");
@@ -205,8 +243,18 @@ async function enterReview(page, button) {
       await page.waitForFunction(() => document.querySelector("#status").textContent === "Project edit redone.");
       assert.deepEqual((await snapshot(active)).document,expected);
       persisted = expected;
-      result.nativeReattachment = true;
+      const svg = await page.$eval(active, element => element.diagramEngine.Export("svg"));
+      const exportedPath = svg.match(/<path\b[^>]*data-edge-id="&quot;accepted&quot;"[^>]*>/)?.[0];
+      assert.match(exportedPath,/marker-start=/);
+      assert.match(exportedPath,/marker-end=/);
+      assert.ok(svg.includes("Peer attestation"));
+      await writeFile(join(folder,"corrected-native.svg"),svg);
+      await capture("resolved-connection");
+      result.connectionReview = {reviewableFields:["source","source port","target","target port","direction","arrowhead","caption"],
+        retainedIdentity:edge.id,direction:edge.EdgeParams.direction,arrowhead:edge.EdgeParams.arrowhead,
+        waypoints:edge.EdgeParams.waypoints,evidence:edge.metadata.reconstructionReviewHistory,svgMarkers:2};
     }
+    await writeFile(join(folder,"corrected-native.json"),JSON.stringify(persisted,null,2));
     await button("Save project").click();
     await page.waitForFunction(() => document.querySelector("#project-save-state").textContent === "Saved");
     result.draftUndoEntries = 1;

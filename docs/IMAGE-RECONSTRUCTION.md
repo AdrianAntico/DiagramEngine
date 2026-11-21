@@ -30,7 +30,7 @@ A structured proposal can supply a native technical card with `content` (`kind`,
 
 A `roundrect` can also supply a measured corner `radius` in source pixels. Both editable variants carry that radius in the native node style.
 
-Use `caption_uncertainty` when the supplied edge label alone needs review. The observed connection still participates in Redesign. General `uncertainty` remains the field for a note that applies to the relationship as a whole.
+Use `caption_uncertainty` when the supplied edge label alone needs review. The observed connection still participates in Redesign. General `uncertainty` remains the field for a note that applies to the relationship as a whole. In Studio, **Review connection** edits the native endpoints, ports, direction, arrowhead, and caption in one undoable action. The original note and its disposition remain in the object's `reconstructionReviewHistory` metadata after the note leaves the review queue.
 
 A structured connection can set `dash` to `solid`, `dashed` or `dotted`. Both drafts retain the native line style. Use the separate `direction` field to describe a relationship.
 

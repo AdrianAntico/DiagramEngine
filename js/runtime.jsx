@@ -22,6 +22,7 @@ import React,{memo,createContext,useContext,useMemo,useCallback,useEffect,useId,
 import {arrangeGraph} from './layout';
 import {arrangeForSlide} from './slide-layout';
 import {matchesEditSource} from './edit-source';
+import {reviewedReconstructionMetadata} from './reconstruction-review';
 import {canonicalRoutes,routeOverlaps,routeCrossings} from './route-review';
 import {captionReview} from './caption-review';
 
@@ -497,9 +498,9 @@ function PortSummary({port,id}){
  </p>;
 }
 
-function AttachmentField({label,name,ports,value,onChange}){
+function AttachmentField({label,name,ports,value,onChange,showSummary=true}){
  const descriptionId=React.useId();
- const port=ports.find(item=>item.id===value);
+ const port=showSummary?ports.find(item=>item.id===value):null;
  return <div className="de-field de-attachment-field">
   <label htmlFor={descriptionId+'-select'}>{label}</label>
   <div>
@@ -515,7 +516,7 @@ function AttachmentField({label,name,ports,value,onChange}){
  </div>;
 }
 
-function ConnectionEndpoints({nodes,draft,onChange,targetRef=null,requireAttachment=false}){
+function ConnectionEndpoints({nodes,draft,onChange,targetRef=null,requireAttachment=false,showPortSummaries=true}){
  return ['source','target'].map(role=>{
   const node=nodes.find(n=>key(n.id)===draft[role]);
   const label=role==='source'?'Source':'Target',port=role+'_port';
@@ -529,7 +530,7 @@ function ConnectionEndpoints({nodes,draft,onChange,targetRef=null,requireAttachm
     </select>
    </label>
    <AttachmentField label={label+' port'} name={'Connection '+role+' port'} ports={choices}
-    value={draft[port]} onChange={value=>onChange({[port]:value})}/>
+    value={draft[port]} showSummary={showPortSummaries} onChange={value=>onChange({[port]:value})}/>
   </React.Fragment>;
  });
 }
@@ -1881,11 +1882,19 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   const from=current.nodes.find(n=>key(n.id)===endpoints.source),to=current.nodes.find(n=>key(n.id)===endpoints.target);
   if(!edge||!from||!to)fail('Connection changed during editing; select current endpoints');
   const {source_port,target_port}=endpoints;
-  if(edge.source===from.id&&edge.target===to.id&&edge.EdgeParams.source_port===source_port&&edge.EdgeParams.target_port===target_port)return;
+  if(reviewNote===null&&edge.source===from.id&&edge.target===to.id&&
+   edge.EdgeParams.source_port===source_port&&edge.EdgeParams.target_port===target_port)return;
   const patch={target:id,kind:'edge',source_id:from.id,target_id:to.id,
    EdgeParams:{...edge.EdgeParams,source_port,target_port}};
-  if(reviewNote!==null)patch.metadata=resolvedReconstructionMetadata(edge,reviewNote);
-  store.commit(update(current,patch),reviewNote===null?'reconnect':'reattach reconstructed connection');
+  if(reviewNote!==null){
+   const {direction,arrowhead,label}=endpoints;
+   const reversed=edge.source!==edge.target&&edge.source===to.id&&edge.target===from.id;
+   patch.label=label;
+   patch.EdgeParams={...patch.EdgeParams,direction,arrowhead,
+    waypoints:reversed?[...edge.EdgeParams.waypoints].reverse():edge.EdgeParams.waypoints};
+   patch.metadata=reviewedReconstructionMetadata(edge,reviewNote,'connection');
+  }
+  store.commit(update(current,patch),reviewNote===null?'reconnect':'correct reconstructed connection');
  };
 
 
@@ -2185,16 +2194,17 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  const beginReattachment=(id,invoker,review=null)=>{
   const {doc,openVersion}=store.snapshot(),edge=doc.edges.find(item=>item.id===id);
   if(!edge||!canReattach(id))return false;
-  const {source_port,target_port}=edge.EdgeParams;
-  const original={source:key(edge.source),target:key(edge.target),source_port,target_port};
+  const {source_port,target_port,direction,arrowhead}=edge.EdgeParams;
+  const original={source:key(edge.source),target:key(edge.target),source_port,target_port,
+   ...(review?{direction,arrowhead,label:edge.label}:{})};
   reattachmentFocus.current=invoker;
   setReattachment({edge,source:doc,openVersion,original,draft:original,error:null,review});
   return true;
  };
- api._reviewReattachment=(id,diagramId,note,onClose)=>{
+ api._reviewConnection=(id,diagramId,note,onClose)=>{
   const doc=store.get(),edge=doc.edges.find(item=>item.id===id);
   if(doc.id!==diagramId)fail('Open the current reconstruction review again.');
-  resolvedReconstructionMetadata(edge,note);
+  reviewedReconstructionMetadata(edge,note,'connection');
   flushSync(()=>{
    if(!beginReattachment(id,null,{note,onClose}))
     fail('The connection cannot be edited. Show and unlock its layer and enable connection editing.');
@@ -2211,13 +2221,26 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    target?.focus({preventScroll:true});
   });
  };
+ const changeReattachment=values=>setReattachment(current=>({...current,draft:{...current.draft,...values},error:null}));
+ const reverseReviewEndpoints=()=>{
+  const {source,target,source_port,target_port}=reattachment.draft;
+  const compatible=(endpoint,port,forbidden)=>{
+   if(port===null)return null;
+   return connectionNodes.find(node=>key(node.id)===endpoint)?.ports
+    .some(candidate=>candidate.id===port&&candidate.direction!==forbidden)?port:undefined;
+  };
+  changeReattachment({source:target,target:source,source_port:compatible(target,target_port,'input'),
+   target_port:compatible(source,source_port,'output')});
+ };
+ const reattachmentTitle=reattachment?.review?'Review connection':'Reattach connection';
+ const reattachmentChanged='Diagram changed. Reopen '+reattachmentTitle+' to continue.';
  const reattachmentStale=reattachment&&!matchesEditSource(reattachment,state);
  const reattachmentPending=reattachment&&['source_port','target_port'].some(name=>reattachment.draft[name]===undefined);
- const reattachmentProblem=reattachment&&(reattachmentStale?'Diagram changed; reopen Reattach connection.':
+ const reattachmentProblem=reattachment&&(reattachmentStale?reattachmentChanged:
   reattachmentPending?'Choose an attachment for each changed endpoint.':endpointError(reattachment.draft,reattachment.edge.id));
  const finishReattachment=()=>{
   try{
-   if(!matchesEditSource(reattachment,store.snapshot()))fail('Diagram changed; reopen Reattach connection.');
+   if(!matchesEditSource(reattachment,store.snapshot()))fail(reattachmentChanged);
    if(reattachmentPending)fail('Choose an attachment for each changed endpoint.');
    reattachConnection(reattachment.edge.id,reattachment.draft,reattachment.review?.note??null);
    store.select([],[reattachment.edge.id]);
@@ -2846,22 +2869,44 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   </button>
  </footer></AuthoringDialog>}
 
- {!reader&&reattachment&&<AuthoringDialog label="Reattach connection" className="de-reattach" cancel={closeReattachment}
+ {!reader&&reattachment&&<AuthoringDialog label={reattachmentTitle} className="de-reattach" cancel={closeReattachment}
   initialFocus={'[aria-label="Connection source"]'}>
-  <header><strong>Reattach connection</strong></header>
+  <header><strong>{reattachmentTitle}</strong></header>
   <div className="de-authoring-fields">
    <p><strong>{reattachment.edge.label||'Unlabeled connection'}</strong>{' / '}
     {typeof reattachment.edge.id} {String(reattachment.edge.id)}</p>
    {reattachment.review&&<p>{reattachment.review.note}</p>}
    <ConnectionEndpoints nodes={connectionNodes} draft={reattachment.draft} requireAttachment
-    onChange={values=>setReattachment({...reattachment,draft:{...reattachment.draft,...values},error:null})}/>
-   <p>The connection keeps its label, appearance and waypoints.</p>
+    showPortSummaries={!reattachment.review} onChange={changeReattachment}/>
+   {reattachment.review?<React.Fragment>
+    <button type="button" onClick={reverseReviewEndpoints}>Reverse endpoints</button>
+    <label className="de-field"><span>Direction</span>
+     <select value={reattachment.draft.direction} onChange={event=>changeReattachment({direction:event.target.value})}>
+      <option value="directed">Source to target</option>
+      <option value="bidirectional">Both directions</option>
+      <option value="undirected">Undirected</option>
+     </select>
+    </label>
+    <label className="de-field"><span>Arrowhead</span>
+     <select value={reattachment.draft.arrowhead} disabled={reattachment.draft.direction==='undirected'}
+      onChange={event=>changeReattachment({arrowhead:event.target.value})}>
+      <option value="triangle">Filled triangle</option>
+      <option value="arrow">Open arrow</option>
+      <option value="circle">Circle</option>
+      <option value="none">No marker</option>
+     </select>
+    </label>
+    <label className="de-field"><span>Connection caption</span>
+     <textarea value={reattachment.draft.label} rows={2} onChange={event=>changeReattachment({label:event.target.value})}/>
+    </label>
+    <p>The connection keeps its style. Reversing its endpoints reverses the order of its route waypoints.</p>
+   </React.Fragment>:<p>The connection keeps its label, appearance and waypoints.</p>}
    {(reattachmentProblem||reattachment.error)&&<p role="alert">{reattachmentProblem||reattachment.error}</p>}
   </div>
   <footer>
-   <button onClick={closeReattachment}>Cancel reattachment</button>
+   <button onClick={closeReattachment}>{reattachment.review?'Cancel review':'Cancel reattachment'}</button>
    <button className="de-primary" disabled={!!reattachmentProblem||equalNative(reattachment.original,reattachment.draft)}
-    onClick={finishReattachment}>{reattachment.review?'Apply attachments and resolve note':'Apply attachments'}</button>
+    onClick={finishReattachment}>{reattachment.review?'Apply correction and resolve note':'Apply attachments'}</button>
   </footer>
  </AuthoringDialog>}
 
@@ -2950,12 +2995,6 @@ export async function mountPacked(root,payload,options){
 
 const destroyedOperation=()=>fail('Component was destroyed');
 const destroyedNoop=()=>{};
-function resolvedReconstructionMetadata(object,note){
- if(typeof note!=='string'||!note.trim()||object?.metadata.reconstructionUncertainty!==note)
-  fail('This reconstruction note changed. Reopen the review and try again.');
- const {reconstructionUncertainty,...metadata}=object.metadata;
- return metadata;
-}
 
 function retireHandle(api){
  // Hosts can retain a handle after teardown. Drop every callback and object
@@ -3066,7 +3105,7 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
   const object=collection.find(item=>item.id===id);
   if(doc.id!==documentId)
    fail('This reconstruction note changed. Reopen the review and try again.');
-  const metadata=resolvedReconstructionMetadata(object,note);
+  const metadata=reviewedReconstructionMetadata(object,note,label===undefined?'accepted':'label');
   const patch={target:id,kind,metadata,...(label===undefined?{}:{label})};
   flushSync(()=>store.commit(update(doc,patch),label===undefined?'resolve reconstruction note':'correct reconstruction label'));
  };
