@@ -703,8 +703,10 @@ app.whenReady().then(async () => {
     } finally { pendingReconstruction = false; }
   }, false);
   request("reconstructionPreview", async (expected, referenceId, provider, model, confirmed, checkReference = false,
-                                           normalizeLighting = false) => {
+                                           normalizeLighting = false, direct = false) => {
     if (expected !== current.token) throw Error("The project changed before reconstruction.");
+    if (typeof direct !== "boolean" || (direct && provider !== "raster"))
+      throw Error("Direct image conversion requires the offline reader.");
     if (pendingReconstruction || pendingOperator) throw Error("A local interpretation is already running.");
     if (!["raster", "ollama", "proposal"].includes(provider) ||
         (provider === "ollama" && (typeof model !== "string" || !/^[a-zA-Z0-9_./:-]{1,160}$/.test(model))))
@@ -760,7 +762,7 @@ app.whenReady().then(async () => {
       }
       if (!variants.faithful) throw Error("No valid faithful reconstruction was generated.");
       const id = randomUUID();
-      stagedReconstruction = {id, expected, snapshot, variants};
+      stagedReconstruction = {id, expected, snapshot, variants, direct};
       let referenceGuide = null;
       if (provider === "raster" && !framed) {
         // Faithful geometry uses the source pixels, including nested regions.
@@ -807,10 +809,12 @@ app.whenReady().then(async () => {
       }
     }
     const replacement = replaceDiagram({...stage.snapshot, operations: []}, base, source, "python");
-    const confirmation = await dialog.showMessageBox(window, {type: "question", cancelId: 0, defaultId: 0,
-      buttons: ["Cancel", "Apply reconstruction"], message: "Replace the diagram with this reconstruction?",
-      detail: "This replaces the diagram, source and visual overrides. References are kept. Use Undo to restore the prior project state."});
-    if (confirmation.response !== 1) return false;
+    if (!stage.direct) {
+      const confirmation = await dialog.showMessageBox(window, {type: "question", cancelId: 0, defaultId: 0,
+        buttons: ["Cancel", "Apply reconstruction"], message: "Replace the diagram with this reconstruction?",
+        detail: "This replaces the diagram, source and visual overrides. References are kept. Use Undo to restore the prior project state."});
+      if (confirmation.response !== 1) return false;
+    }
     requireCurrent();
     await retainRevision(replacement, "build");
     stagedReconstruction = undefined;

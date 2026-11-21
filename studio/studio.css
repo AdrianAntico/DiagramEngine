@@ -56,8 +56,8 @@ footer { justify-content: space-between; padding-block: 7px; background: #f8fbfd
 :root[data-appearance=dark] { color-scheme: dark; --work-bg:#111b28; --panel:#182637; --chrome:#152233; --border:#36495e; --ink:#e2ecf5; --inset:#24374d; --muted:#9fb2c8; }
 :root { background:var(--work-bg); color:var(--ink); }
 .project,footer { background:var(--chrome); border-color:var(--border); }
-.top button:not(.accent),.project button:not(.accent),#reference-pane button,#code-pane button,.top select,.project select,#reference-pane select,#code-pane select { background:var(--panel); color:var(--ink); border-color:var(--border); }
-.top button:not(.accent):hover,.project button:not(.accent):hover,#reference-pane button:hover,#code-pane button:hover,.tabs button[aria-pressed=true] { background:var(--inset); }
+.top button:not(.accent),.project button:not(.accent),#reference-pane button:not(.accent),#code-pane button,.top select,.project select,#reference-pane select,#code-pane select { background:var(--panel); color:var(--ink); border-color:var(--border); }
+.top button:not(.accent):hover,.project button:not(.accent):hover,#reference-pane button:not(.accent):hover,#code-pane button:hover,.tabs button[aria-pressed=true] { background:var(--inset); }
 .workspace-actions { display:flex; gap:5px; align-items:center; }
 .file-actions { flex-wrap:wrap; justify-content:flex-end; }
 #theme[aria-pressed=true] { background:var(--inset); border-color:#54c6cd; }
@@ -157,7 +157,12 @@ main[data-mode=reference] #code-pane { display:none; }
 #reference-pane .pane-header { justify-content:space-between; border-bottom:1px solid var(--border); }
 .reference-controls { padding:12px 14px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
 .reference-controls[hidden] { display:none; }
-#reconstruction-models { padding:0; }
+#reconstruction-models, #reference-handoff .reference-controls { padding-inline:0; }
+.reference-intake { padding-bottom:0; }
+#conversion-help { color:var(--muted); }
+#conversion-status:empty, #conversion-error:empty { display:none; }
+#conversion-error { border-inline-start:3px solid #b8792b; padding-inline-start:8px; }
+#reconstruction-apply-help { font-size:13px; color:var(--muted); }
 #operator-panel { padding:12px 14px; border-bottom:1px solid var(--border); }
 #operator-panel label { display:block; margin-top:10px; }
 #operator-plan { display:block; width:100%; margin:4px 0 8px; font-family:ui-monospace,monospace; }

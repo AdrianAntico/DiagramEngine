@@ -23,6 +23,7 @@
       <button id="openRepository" data-studio-command="Project" data-studio-command-aliases="import repository folder manifest dependencies architecture" popovertarget="project-menu" popovertargetaction="hide">Open repository…</button>
       <button id="saveAs" data-studio-command="Project" popovertarget="project-menu" popovertargetaction="hide">Save project as…</button>
       <button id="importDiagram" data-studio-command="Project" popovertarget="project-menu" popovertargetaction="hide">Import diagram as new project…</button>
+      <button id="paste-reference-menu" data-studio-command="Project" popovertarget="project-menu" popovertargetaction="hide">Paste reference image</button>
       <button id="import-reference" data-studio-command="Project" popovertarget="project-menu" popovertargetaction="hide">Import reference</button>
       <label class="recent">Recent <select id="recent"><option value="">Choose a project</option></select></label>
     </div>
@@ -98,13 +99,21 @@
     <details><summary id="overrides">Visual overrides</summary><p>These operations run after the handwritten source builds.</p><pre id="operations"></pre><label>Override <select id="override-list"></select></label> <button id="remove-override">Remove selected override</button> <button id="clear">Discard all overrides</button></details>
   </section>
   <section id="reference-pane" aria-labelledby="reference-heading">
-    <div class="pane-header"><h2 id="reference-heading">Reference</h2><button id="add-reference">Add files</button></div>
+    <div class="pane-header"><h2 id="reference-heading">Reference</h2></div>
+    <div class="reference-controls reference-intake">
+      <button type="button" id="paste-reference" aria-keyshortcuts="Control+V Meta+V">Paste image</button>
+      <button id="add-reference">Add files</button>
+      <button type="button" id="convert-image" class="accent" disabled aria-describedby="conversion-help">Convert image</button>
+    </div>
+    <p id="conversion-help" class="context-label">Converts supported flowcharts into editable diagrams on this computer.</p>
+    <p id="conversion-status" class="context-label" role="status"></p>
+    <p id="conversion-error" class="context-label" role="alert"></p>
     <div class="reference-controls">
       <label>File <select id="reference-list"></select></label>
       <button id="remove-reference">Remove file</button>
       <button type="button" id="reference-actual-size" aria-pressed="false" aria-controls="reference-preview" hidden>Actual size</button>
     </div>
-    <div id="reference-preview"><p>Import an image or a source document to compare it with the editable diagram.</p></div>
+    <div id="reference-preview"><p>Paste an image or add a file to see it here.</p></div>
     <details id="raster-connection-guide" class="context-label" hidden>
       <summary>Confirm a connection on the reference</summary>
       <p>Click the source and then the arrow's target on the reference image, or choose both below.</p>
@@ -146,19 +155,12 @@
         </div>
       </fieldset>
     </details>
-    <label class="context-label" for="reference-context">Context for your coding agent</label>
-    <textarea id="reference-context" aria-describedby="reference-next" rows="4" maxlength="100000" placeholder="What should the reconstruction preserve? What remains uncertain?"></textarea>
-    <p id="reference-next" class="context-label">Add a reference or describe the diagram. Then prepare a folder for your coding agent.</p>
-    <div class="reference-controls">
+    <details id="reconstruction-tools" class="context-label">
+      <summary>Reconstruct from image</summary>
       <label>Reconstruction mode <select id="reconstruction-mode">
         <option value="faithful">Faithful Reconstruction</option>
         <option value="redesign">Professional Redesign</option>
       </select></label>
-      <button id="handoff" class="accent" disabled>Prepare agent handoff</button>
-      <button id="adopt">Adopt result</button>
-    </div>
-    <details id="reconstruction-tools" class="context-label">
-      <summary>Reconstruct from image</summary>
       <div class="reference-controls">
         <label>Interpretation <select id="reconstruction-provider">
           <option value="raster">Offline flowchart reader</option>
@@ -184,10 +186,6 @@
         <p>The check uses the original proposal in source image pixels. Preview edits and redesigns are separate.</p>
         <ul id="proposal-reference-issues"></ul>
       </details>
-      <div id="reconstruction-review-actions" class="reference-controls" hidden>
-        <button id="apply-reconstruction" class="accent">Apply preview</button>
-        <button id="discard-reconstruction">Discard preview</button>
-      </div>
     </details>
     <details id="reconstruction-review" class="context-label">
       <summary>Review uncertain objects</summary>
@@ -198,11 +196,20 @@
       </div>
       <ul id="reconstruction-notes"></ul>
     </details>
-    <div id="handoff-result" class="context-label" hidden>
-      <label for="handoff-location">Handoff folder</label>
-      <input id="handoff-location" type="text" readonly>
-      <p>Give this folder to your coding agent. Choose Adopt result when it returns native diagram JSON.</p>
-    </div>
+    <details id="reference-handoff" class="context-label">
+      <summary>Coding agent handoff</summary>
+      <label for="reference-context">Context for your coding agent</label>
+      <textarea id="reference-context" rows="4" maxlength="100000" placeholder="What should the reconstruction preserve? What remains uncertain?"></textarea>
+      <div class="reference-controls">
+        <button id="handoff" disabled>Prepare agent handoff</button>
+        <button id="adopt">Adopt result</button>
+      </div>
+      <div id="handoff-result" hidden>
+        <label for="handoff-location">Handoff folder</label>
+        <input id="handoff-location" type="text" readonly>
+        <p>Give this folder to your coding agent. Choose Adopt result when it returns native diagram JSON.</p>
+      </div>
+    </details>
   </section>
   <div id="workspace-divider" role="separator" tabindex="0" aria-orientation="vertical"
     aria-label="Resize workspace panes" aria-controls="code-pane" aria-valuemin="5" aria-valuemax="95" aria-valuenow="35"
@@ -211,14 +218,17 @@
     <div id="diagram"></div>
     <div id="reconstruction-preview-panel" hidden>
       <div class="pane-header reconstruction-preview-header">
-        <div><h2 id="reconstruction-preview-title"></h2>
+        <div><h2 id="reconstruction-preview-title" tabindex="-1"></h2>
           <p id="reconstruction-edit-status" role="status"></p>
         </div>
-        <div class="reference-controls">
+        <div id="reconstruction-review-actions" class="reference-controls" hidden>
+          <button id="apply-reconstruction" class="accent" aria-describedby="reconstruction-apply-help">Apply preview</button>
+          <button id="discard-reconstruction">Discard preview</button>
           <button type="button" id="edit-reconstruction">Edit preview</button>
           <button type="button" id="reset-reconstruction-edits" hidden>Reset preview edits</button>
         </div>
       </div>
+      <p id="reconstruction-apply-help" class="context-label">Using this diagram replaces the current diagram and source. Undo restores them.</p>
       <div id="reconstruction-preview-diagram"></div>
     </div>
   </section>

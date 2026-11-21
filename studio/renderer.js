@@ -167,6 +167,7 @@ async function receive(state) {
     if (!sameWorkspace) {
       if (reconstructionDraft) discardReconstruction(false);
       clearBoardFrame();
+      referenceFeedback();
     }
     if (file !== state.file || incoming.id !== activeDiagram) byId("handoff-result").hidden = true;
     activeDiagram = incoming.id;
@@ -429,7 +430,7 @@ referenceActualSize.onclick = () => setReferenceActualSize(!referencePreview.has
 function showReference() {
   const ref = references.find(item => item.id === referenceList.value);
   const content = document.createElement(!ref ? "p" : ref.type === "text/plain" ? "pre" : "img");
-  if (!ref) content.textContent = "Import an image or source document to compare it with the editable diagram.";
+  if (!ref) content.textContent = "Paste an image or add a file to see it here.";
   else if (ref.type === "text/plain") content.textContent = ref.content;
   else {
     content.alt = ref.name;
@@ -457,6 +458,7 @@ function setReferences(items, description) {
   updateHandoffAvailability();
 }
 referenceList.onchange = () => {
+  referenceFeedback();
   clearBoardFrame();
   if (reconstructionDraft) discardReconstruction();
   showReference();
@@ -754,17 +756,83 @@ byId("remove-reference").onclick = () => {
   const id = referenceList.value, expected = token;
   queue(() => window.studio.removeReference(id, expected)).catch(diagnostic);
 };
+function showCompare() {
+  const compare = document.querySelector('button[data-mode="reference"]');
+  if (compare.getAttribute("aria-pressed") !== "true") compare.click();
+}
+function referenceFeedback(message = "", error = "") {
+  byId("conversion-status").textContent = message;
+  byId("conversion-error").textContent = error;
+}
+function selectImportedReference(id) {
+  if (!references.some(ref => ref.id === id)) return;
+  referenceList.value = id;
+  referenceList.onchange();
+}
 for (const id of ["import-reference", "add-reference"]) byId(id).onclick = async () => {
   try {
     await pending;
-    document.querySelector('button[data-mode="reference"]').click();
+    const existing = new Set(references.map(ref => ref.id));
+    showCompare();
     const count = await window.studio.references(token);
     if (count) {
-      context.focus();
-      status(count === 1 ? "Reference imported." : count + " references imported.");
+      const added = references.filter(ref => !existing.has(ref.id));
+      const primary = added.find(ref => ref.type.startsWith("image/")) ?? added[0];
+      if (primary) {
+        selectImportedReference(primary.id);
+        (byId("convert-image").disabled ? referenceList : byId("convert-image")).focus();
+      }
+      referenceFeedback(count === 1 ? "Reference imported." : count + " references imported.");
     }
   } catch (error) { diagnostic(error); }
 };
+let pastingReference = false;
+async function pasteReference(shortcut = false) {
+  if (pastingReference || reconstructionBusy) return;
+  pastingReference = true;
+  updateReconstructionControls();
+  let imported;
+  try {
+    await pending;
+    const added = await window.studio.pasteReference(token, shortcut);
+    if (!added) {
+      if (!shortcut) {
+        showCompare();
+        referenceFeedback("", "Copy an image to the clipboard, then choose Paste image.");
+      }
+      return false;
+    }
+    showCompare();
+    selectImportedReference(added.id);
+    imported = true;
+    referenceFeedback("Image pasted.");
+  } catch (error) {
+    showCompare();
+    referenceFeedback("", operatorMessage(error));
+  } finally {
+    pastingReference = false;
+    updateReconstructionControls();
+    if (imported) byId("convert-image").focus();
+  }
+}
+for (const id of ["paste-reference", "paste-reference-menu"])
+  byId(id).onclick = () => pasteReference();
+document.addEventListener("keydown", event => {
+  if (!event.isTrusted || event.defaultPrevented || event.isComposing || event.repeat ||
+      !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "v" ||
+      event.target.closest("input, textarea, select, [contenteditable], dialog[open]") ||
+      document.querySelector("dialog[open]")) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const target = event.target, revision = activeRevision, project = token;
+  pasteReference(true).then(pasted => {
+    if (pasted === false && target.isConnected && project === token && revision === activeRevision) {
+      // The canvas owns DiagramEngine fragments. Replay its shortcut when the clipboard holds no image.
+      target.dispatchEvent(new KeyboardEvent("keydown", {key:event.key, code:event.code,
+        ctrlKey:event.ctrlKey, metaKey:event.metaKey, bubbles:true, cancelable:true}));
+    }
+  });
+}, true);
 for (const task of ["handoff", "adopt"]) byId(task).onclick = async () => {
   try {
     await flushSource();
@@ -1033,6 +1101,8 @@ function clearBoardFrame() {
 function updateReconstructionControls() {
   const compatible = references.some(ref => ref.id === referenceList.value && ref.type.startsWith("image/"));
   reconstructionMode.disabled = reconstructionBusy;
+  byId("convert-image").disabled = reconstructionBusy || pastingReference || !compatible;
+  byId("paste-reference").disabled = byId("paste-reference-menu").disabled = reconstructionBusy || pastingReference;
   byId("generate-reconstruction").disabled = reconstructionBusy || !compatible ||
     (reconstructionProvider.value === "ollama" && !reconstructionModel.value);
   const raster = reconstructionProvider.value === "raster";
@@ -1060,6 +1130,9 @@ function updateReconstructionEditControls() {
   editPreview.textContent = draft?.editing ? "Finish editing" : "Edit preview";
   resetPreview.hidden = !changed;
   resetPreview.disabled = reconstructionBusy;
+  byId("apply-reconstruction").textContent = draft?.direct ? "Use this diagram" : "Apply preview";
+  byId("apply-reconstruction").disabled = reconstructionBusy || !draft?.[reconstructionMode.value];
+  byId("discard-reconstruction").disabled = reconstructionBusy;
   const summary = byId("reconstruction-edit-status");
   const needsConnectionReview = draft?.rasterConnections === 0;
   let message = draft?.editing ? "Edit this draft, then apply it to your project."
@@ -1177,7 +1250,8 @@ async function showReconstructionPreview() {
     return;
   }
   previewPanel.hidden = false;
-  byId("reconstruction-preview-title").textContent = reconstructionMode.selectedOptions[0].textContent + " preview";
+  byId("reconstruction-preview-title").textContent = draft.direct ? "Editable reconstruction" :
+    reconstructionMode.selectedOptions[0].textContent + " preview";
   const preview = DiagramEngineRuntime.mount(previewDiagram, raw, {mode: "reader"});
   draft.changed = false;
   if (review.open) showReconstructionNotes(preview.Save(), preview);
@@ -1199,8 +1273,12 @@ async function showReconstructionPreview() {
       if (previewDiagram.diagramEngine !== preview) return;
     }
     updateReconstructionEditControls();
-    status(fitted ? "Preview ready. Review or edit it before applying." :
-      "Preview ready. Use Fit if the whole diagram is outside the view.");
+    const message = fitted ? "Preview ready. Review or edit it before applying." :
+      "Preview ready. Use Fit if the whole diagram is outside the view.";
+    if (draft.direct) {
+      referenceFeedback("Editable draft ready. Compare it with the original and check the labels and connections.");
+      byId("reconstruction-preview-title").focus();
+    } else status(message);
   }
 }
 editPreview.onclick = async () => {
@@ -1289,8 +1367,12 @@ byId("suggest-board-frame").onclick = async () => {
     boardFrameStatus.textContent = operatorMessage(error);
   } finally { reconstructionBusy = false; updateReconstructionControls(); }
 };
-async function generateReconstruction(confirmed = null) {
-  if (reconstructionBusy) return;
+async function generateReconstruction(confirmed = null, direct = false) {
+  if (reconstructionBusy || pastingReference) return;
+  if (direct && reconstructionProvider.value !== "raster") {
+    reconstructionProvider.value = "raster";
+    reconstructionProvider.onchange();
+  }
   const referenceId = referenceList.value, provider = reconstructionProvider.value, model = reconstructionModel.value;
   const checkReference = provider === "proposal" && checkProposalReference.checked;
   const normalizeLighting = provider === "raster" && normalizePhotoLighting.checked;
@@ -1301,21 +1383,27 @@ async function generateReconstruction(confirmed = null) {
     await flushVisual();
     await flushContext();
     discardReconstruction();
+    referenceFeedback(direct ? "Converting image on this computer…" : "");
     status("Interpreting the selected reference…");
     const result = await window.studio.reconstructionPreview(token, referenceId, provider, model, confirmed,
-                                                               checkReference, normalizeLighting);
+                                                               checkReference, normalizeLighting, direct);
     if (!result) { status("Reconstruction canceled."); return; }
     if (referenceList.value !== referenceId || reconstructionProvider.value !== provider)
       throw Error("The selected reference or interpreter changed. Generate a fresh preview.");
-    reconstructionDraft = {...result, edits: new Map(), editing: false};
+    reconstructionDraft = {...result, edits: new Map(), editing: direct, direct};
     showProposalReferenceCheck(result.referenceCheck);
     showRasterGuide(result.referenceGuide);
     byId("reconstruction-review-actions").hidden = false;
     if (confirmed) byId("reconstruction-tools").open = true;
     await showReconstructionPreview();
-  } catch (error) { diagnostic(error); }
-  finally { reconstructionBusy = false; updateReconstructionControls(); }
+  } catch (error) {
+    if (direct) {
+      status("");
+      referenceFeedback("", operatorMessage(error) + " Your reference and current diagram are still open.");
+    } else diagnostic(error);
+  } finally { reconstructionBusy = false; updateReconstructionControls(); }
 }
+byId("convert-image").onclick = () => generateReconstruction(null, true);
 byId("generate-reconstruction").onclick = () => generateReconstruction();
 byId("confirm-board-frame").onclick = () => {
   if (!boardFrame) return;
@@ -1324,7 +1412,11 @@ byId("confirm-board-frame").onclick = () => {
   const manual = sameSuggestedCorners(corners,boardFrame.report) ? {} : {corners};
   generateReconstruction({id:boardFrame.id,size,...manual});
 };
-byId("discard-reconstruction").onclick = () => { discardReconstruction(); status("Preview discarded."); };
+byId("discard-reconstruction").onclick = () => {
+  discardReconstruction();
+  referenceFeedback("Preview discarded.");
+  byId("convert-image").focus();
+};
 byId("apply-reconstruction").onclick = async () => {
   if (!reconstructionDraft || reconstructionBusy) return;
   const draft = reconstructionDraft, mode = reconstructionMode.value;
@@ -1341,7 +1433,9 @@ byId("apply-reconstruction").onclick = async () => {
     await flushContext();
     if (await window.studio.applyReconstruction(draft.id, mode, edited)) {
       discardReconstruction();
+      referenceFeedback();
       status("Reconstruction applied. Save the project to keep it.");
+      if (draft.direct) showDiagram();
     }
   } catch (error) { diagnostic(error); }
   finally {

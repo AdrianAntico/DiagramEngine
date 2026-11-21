@@ -28,7 +28,7 @@ Studio can publish grouped diagrams as an editable PowerPoint overview, group de
 
 ### Reconstruct a reference
 
-For clean flowcharts, **Compare → Reconstruct from image** reads closed boxes, diamonds and ovals, supported arrows, and labels locally. Preview faithful geometry and a redesigned layout, review uncertain objects, and apply one version as an undoable edit. Studio also accepts a validated proposal from an image interpreter or a receipt-checked native reconstruction from your coding agent. [Reconstruction workflow and supported inputs](studio/README.md#reconstruct-from-a-reference)
+In **Compare**, paste a copied image or add a file, then choose **Convert image**. The offline reader turns supported flowcharts into editable drafts. Review labels and connection directions against the original, then choose **Use this diagram** to apply the draft as an undoable edit. Studio also accepts validated proposals and returned native diagrams for references that require another interpreter. [Reconstruction workflow and supported inputs](studio/README.md#reconstruct-from-a-reference)
 
 ![Supplied ChatGPT architecture image beside its editable native DiagramEngine reconstruction](docs/images/chatgpt-to-native-80.png)
 
