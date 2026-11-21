@@ -12,71 +12,44 @@ export function bindWorkspace({workspace, diagram, buttons, editor, initial, per
   const split = workspace.querySelector("#workspace-divider");
   const compact = matchMedia("(max-width: 820px)");
   const restored = new WeakSet();
-  let pending, dragging;
+  let dragging;
   const visual = diagram.closest("#visual-pane");
+  const preview = visual.querySelector("#reconstruction-preview-diagram");
+  if (preview) {
+    preview.dataset.studioPanel = "closed";
+    preview.addEventListener("diagramengine:workspace-panel", event => {
+      const next = workspacePreferences({dock:event.detail}).dock;
+      if (next) preview.dataset.studioPanel = next;
+    });
+  }
   const primaryPane = () => workspace.dataset.mode === "reference" ? "reference-pane" : "code-pane";
   const axis = () => compact.matches ? "y" : "x";
   const paneKey = () => workspace.dataset.mode + (compact.matches ? "Height" : "Width");
-
-  const frame = new ResizeObserver(scheduleMeasure);
-  frame.observe(workspace);
-  const observed = new Set();
-  function scheduleMeasure() {
-    if (pending === undefined) pending = requestAnimationFrame(measure);
-  }
-  function measure() {
-    pending = undefined;
-    const app = diagram.querySelector(".de-desktop-workspace");
-    const chrome = app ? [...app.children].filter(child => !child.classList.contains("de-workspace") &&
-      !["absolute", "fixed"].includes(getComputedStyle(child).position) && child.tagName !== "DIALOG") : [];
-    for (const child of observed) if (!chrome.includes(child)) {
-      frame.unobserve(child);
-      observed.delete(child);
-    }
-    for (const child of chrome) if (!observed.has(child)) {
-      observed.add(child);
-      frame.observe(child);
-    }
-    const height = workspace.clientHeight;
-    workspace.style.setProperty("--workspace-height", height + "px");
-    // The canvas gets the available viewport below the current editor controls.
-    // A tall inspector grows the workspace without making the canvas as tall as the form.
-    const stackedSplit = compact.matches && ["split", "reference"].includes(workspace.dataset.mode);
-    if (stackedSplit) workspace.style.setProperty("--workspace-leading-block",
-      Math.round(height * settings[paneKey()] / 100) + "px");
-    const leading = stackedSplit ? document.getElementById(primaryPane()).getBoundingClientRect().height : 0;
-    const gap = stackedSplit ? split.getBoundingClientRect().height : 0;
-    const panelHeight = height - leading - gap;
-    const style = getComputedStyle(visual);
-    const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
-    const outer = app ? app.offsetHeight - app.clientHeight : 0;
-    const controls = chrome.reduce((total, item) => total + item.getBoundingClientRect().height, 0);
-    visual.style.setProperty("--canvas-space", Math.max(0, Math.floor(panelHeight - padding - outer - controls)) + "px");
-    syncDivider();
-  }
+  const maximum = element => isProperties(element) ? 95 : compact.matches ? 52 : 65;
+  const valueFor = element => Math.min(maximum(element), settings[settingFor(element)]);
 
   function syncDivider() {
-    const divider = diagram.querySelector(".de-properties-divider");
-    if (!divider) return;
-    divider.setAttribute("aria-valuenow", String(settings[settingFor(divider)]));
+    for (const divider of visual.querySelectorAll(".de-properties-divider")) {
+      divider.setAttribute("aria-valuenow", String(valueFor(divider)));
+    }
   }
   function position() {
     const key = paneKey();
     if (key in settings) {
-      workspace.style.setProperty("--workspace-leading", settings[key] + "%");
+      workspace.style.setProperty("--workspace-leading", valueFor(split) + "%");
       split.setAttribute("aria-controls", primaryPane());
       split.setAttribute("aria-orientation", compact.matches ? "horizontal" : "vertical");
-      split.setAttribute("aria-valuenow", String(settings[key]));
+      split.setAttribute("aria-valuemax", String(maximum(split)));
+      split.setAttribute("aria-valuenow", String(valueFor(split)));
     }
     visual.style.setProperty("--properties-size", settings.properties + "%");
     visual.style.setProperty("--dock-height", settings.propertiesHeight + "%");
     syncDivider();
-    scheduleMeasure();
     editor.requestMeasure();
   }
 
   function restoreSections() {
-    diagram.querySelectorAll("details[data-workspace-section]").forEach(section => {
+    visual.querySelectorAll("details[data-workspace-section]").forEach(section => {
       if (restored.has(section)) return;
       restored.add(section);
       const key = section.dataset.workspaceSection;
@@ -85,13 +58,10 @@ export function bindWorkspace({workspace, diagram, buttons, editor, initial, per
     syncDivider();
   }
   const topology = new MutationObserver(records => {
-    if (records.some(record => !record.target.closest?.(".de-canvas"))) {
-      scheduleMeasure();
-      restoreSections();
-    }
+    if (records.some(record => !record.target.closest?.(".de-canvas"))) restoreSections();
   });
-  topology.observe(diagram, {subtree: true, childList: true, attributes:true, attributeFilter:["data-dock"]});
-  diagram.addEventListener("toggle", event => {
+  topology.observe(visual, {subtree: true, childList: true, attributes:true, attributeFilter:["data-dock"]});
+  visual.addEventListener("toggle", event => {
     const key = event.target.dataset?.workspaceSection;
     if (!key || settings.sections[key] === event.target.open) return;
     settings.sections[key] = event.target.open;
@@ -115,7 +85,7 @@ export function bindWorkspace({workspace, diagram, buttons, editor, initial, per
   function resize(element, value, save = false) {
     const key = settingFor(element);
     if (!Object.hasOwn(settings, key)) return;
-    const next = Math.max(5, Math.min(95, Math.round(value)));
+    const next = Math.max(5, Math.min(maximum(element), Math.round(value)));
     if (next === settings[key]) return;
     settings[key] = next;
     position();
@@ -125,13 +95,13 @@ export function bindWorkspace({workspace, diagram, buttons, editor, initial, per
     const element = event.target;
     if (!isDivider(element)) return;
     const horizontal = isProperties(element) ? !bottom(element) : axis() === "x";
-    const key = settingFor(element);
+    const value = valueFor(element);
     const magnitude = event.shiftKey ? 10 : 2;
     const direction = isProperties(element) ? -1 : 1;
     if (event.key === "Home") resize(element, 5, true);
-    else if (event.key === "End") resize(element, 95, true);
-    else if (event.key === (horizontal ? "ArrowLeft" : "ArrowUp")) resize(element, settings[key] - magnitude * direction, true);
-    else if (event.key === (horizontal ? "ArrowRight" : "ArrowDown")) resize(element, settings[key] + magnitude * direction, true);
+    else if (event.key === "End") resize(element, maximum(element), true);
+    else if (event.key === (horizontal ? "ArrowLeft" : "ArrowUp")) resize(element, value - magnitude * direction, true);
+    else if (event.key === (horizontal ? "ArrowRight" : "ArrowDown")) resize(element, value + magnitude * direction, true);
     else return;
     event.preventDefault();
     event.stopPropagation();
