@@ -2,7 +2,7 @@
 import {createHash} from "node:crypto";
 import {lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
-import {dirname, isAbsolute, join, relative, sep} from "node:path";
+import {basename, dirname, isAbsolute, join, relative, sep} from "node:path";
 
 const extras = "agent,compose,preview,python-project,reconstruction,slides";
 const timeout = 240_000;
@@ -30,13 +30,20 @@ function probe(executable, args, source, limit = 12000) {
 function findPython(source) {
   // Skip Windows Store execution aliases. A missing interpreter should
   // return to the terminal without opening Store or starting a download.
-  const located = spawnSync("where.exe", ["python.exe"], {timeout: 4000, windowsHide: true, encoding: "utf8"});
-  const launcher = join(process.env.WINDIR || "C:\\Windows", "py.exe");
-  // Listing registered interpreters does not ask py.exe to select or install one.
-  const registered = probe(launcher, ["--list-paths"], source);
-  const candidates = [...(located.stdout || "").split(/\r?\n/),
-    ...(registered.stdout || "").split(/\r?\n/).map(line => line.match(/^\s*-\S+\s+(?:\*\s+)?(.+)$/)?.[1])]
-    .filter(path => path && isAbsolute(path) && !/[\\/]Microsoft[\\/]WindowsApps[\\/]/i.test(path));
+  const storeAlias = /[\\/]Microsoft[\\/]WindowsApps[\\/]/i;
+  const located = spawnSync("where.exe", ["python.exe", "py.exe", "pymanager.exe"],
+    {timeout: 4000, windowsHide: true, encoding: "utf8"});
+  const paths = (located.stdout || "").split(/\r?\n/).filter(isAbsolute);
+  const launchers = [join(process.env.WINDIR || "C:\\Windows", "py.exe"),
+    ...paths.filter(path => basename(path).toLowerCase() === "pymanager.exe" ||
+      (basename(path).toLowerCase() === "py.exe" && !storeAlias.test(path)))];
+  // The installer manager and the legacy launcher both support this listing
+  // command. It does not select a runtime or request an installation.
+  const registrations = [...new Set(launchers)].flatMap(launcher =>
+    (probe(launcher, ["--list-paths"], source).stdout || "").split(/\r?\n/)
+      .map(line => line.match(/^\s*-\S+\s+(?:\*\s+)?(.+)$/)?.[1]));
+  const candidates = [...paths.filter(path => basename(path).toLowerCase() === "python.exe"), ...registrations]
+    .filter(path => path && isAbsolute(path) && !storeAlias.test(path));
   const snippet = "import ensurepip, sys, venv; assert sys.version_info >= (3, 11); print(sys.executable); print(sys.version.split()[0])";
   for (const executable of new Set(candidates)) {
     const result = probe(executable, ["-I", "-B", "-c", snippet], source);
