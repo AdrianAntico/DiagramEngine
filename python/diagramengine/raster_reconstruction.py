@@ -2011,12 +2011,18 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
         repaired = _paper_outlines(ink, contrast, boxes, detected, np, Image)
         detected.update(repaired)
         solid = {}
+    badges = {}
     if contrast is None:
-        # A small peripheral oval inside a leaf quadrilateral can be found
-        # by both outline and fill detection. It is a mark on the leaf.
+        # Outline and fill detectors can both find a peripheral badge. Keep
+        # the source evidence without promoting it to an independent node.
         quadrilaterals = [box for box, model in detected.items() if model.sketch is not None]
-        detected = {box: model for box, model in detected.items() if model.shape != "ellipse"
-                    or not any(_peripheral_badge(box, outer) for outer in quadrilaterals)}
+        for inner, model in list(detected.items()):
+            if model.shape != "ellipse":
+                continue
+            owners = [outer for outer in quadrilaterals if _peripheral_badge(inner, outer)]
+            if len(owners) == 1:
+                badges[inner] = {"parent": owners[0], "text": []}
+                del detected[inner]
     boxes = sorted((*boxes, *detected), key=lambda box: (box[1], box[0], -box[3], -box[2]))
     outlines = {i: detected.get(box, _RECTANGLE) for i, box in enumerate(boxes)
                 if backdrop is not None or box in detected}
@@ -2039,6 +2045,16 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
                           "ocr_preparation": "uniform_raster_enlargement"})
     else:
         words = _read_words(flattened)
+    labels = []
+    for word in words:
+        x, y = word["x"] + word["w"] / 2, word["y"] + word["h"] / 2
+        marks = [mark for (left, top, right, bottom), mark in badges.items()
+                 if left <= x <= right and top <= y <= bottom]
+        if len(marks) == 1:
+            marks[0]["text"].append({"text": word["text"], "bounds": [word[k] for k in ("x", "y", "w", "h")]})
+        else:
+            labels.append(word)
+    words = labels
     nodes, containers, unassigned = _boxes_to_nodes(boxes, rgb, ink, words, np,
                                                    observations["text"] if observations is not None else None,
                                                    outlines=outlines, solid={i for i, box in enumerate(boxes) if box in solid},
@@ -2057,6 +2073,11 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
             analysis = observations.setdefault("analysis", {})
             analysis.setdefault("coordinate_space", "rectified_pixels" if rectification is not None else "source_pixels")
             analysis["native_units_per_pixel"] = native_scale
+        symbol_evidence = {}
+        for (left, top, right, bottom), mark in badges.items():
+            symbol_evidence.setdefault(mark["parent"], []).append({
+                "bounds": [left, top, right - left, bottom - top], "text_readings": mark["text"],
+            })
         observations["regions"] = [{
             "id": node["id"], "bounds": [node[k] for k in ("x", "y", "width", "height")],
             "containing_region": node.get("parent"), "stroke_color": node["border_color"],
@@ -2069,6 +2090,7 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
                if i in outlines and outlines[i].local_notch and boxes[i] not in repaired else {}),
             **({"outline_preparation": "local_flat_backing"} if boxes[i] in local else {}),
             **({"horizontal_rules": [list(rule) for rule in record_rules[boxes[i]]]} if boxes[i] in record_rules else {}),
+            **({"interior_badges": symbol_evidence[boxes[i]]} if boxes[i] in symbol_evidence else {}),
             **({"record_crop_rows": record_text[node["id"]]} if node["id"] in record_text else {}),
             **({"outline_fit": _polygon_fit(polygons[boxes[i]].polygon)} if boxes[i] in polygons else {}),
             **({"outline_fit": {"method": "closed-quadrilateral",

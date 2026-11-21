@@ -110,7 +110,10 @@ def _clear_join(before, after, ink, np):
     length = float(np.linalg.norm(axis))
     steps = np.arange(1.35, length - 1.30, .65)
     samples = np.rint(before + steps[:, None] * (axis / length)).astype(int)
-    return not ink[samples[:, 1], samples[:, 0]].any()
+    x, y = samples.T
+    if ((x < 0) | (x >= ink.shape[1]) | (y < 0) | (y >= ink.shape[0])).any():
+        return False
+    return not ink[y, x].any()
 
 
 def _terminal(points, last, end, boxes, leaves, ovals, ink, rgb, np):

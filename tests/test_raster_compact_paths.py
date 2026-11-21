@@ -55,6 +55,24 @@ class RasterCompactPaths(TestCase):
         self.assertEqual(len(evidence["regions"]), 1)
         self.assertEqual(len(proposal["nodes"]), 1)
 
+    def test_peripheral_badge_ink_is_reviewable_outside_the_leaf_label(self):
+        from PIL import Image, ImageDraw
+
+        image = Image.new("RGB", (230, 150), "white")
+        pen = ImageDraw.Draw(image)
+        pen.polygon(((20, 26), (182, 20), (185, 116), (22, 122)), outline="black", width=1)
+        pen.ellipse((29, 34, 70, 75), outline="black", fill="#cdebd2", width=2)
+        stream = BytesIO()
+        image.save(stream, "PNG")
+        words = [{"text": "C", "x": 45, "y": 47, "w": 8, "h": 11, "line": 0},
+                 {"text": "Storage", "x": 82, "y": 46, "w": 38, "h": 11, "line": 0}]
+        with patch("diagramengine.raster_reconstruction._read_words", return_value=words):
+            evidence, proposal = observe_image(stream.getvalue())
+        region, = evidence["regions"]
+        node, = proposal["nodes"]
+        self.assertEqual(node["label"], "Storage")
+        self.assertEqual(region["interior_badges"][0]["text_readings"][0]["text"], "C")
+
     def test_source_pixel_text_bounds_remain_usable_by_routing(self):
         from PIL import Image, ImageDraw
 
