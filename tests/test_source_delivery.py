@@ -61,7 +61,7 @@ def test_source_delivery_blocks_native_changes_and_unverified_tradeoffs(tmp_path
         _validate_book(changed, original)
     with pytest.raises(ValueError, match="whole number"):
         SelectSourcePublication(original, SourceDeliveryParams=SourceDeliveryParams(max_candidates=True))
-    with pytest.raises(ValueError, match="objective must be balanced, briefing or trace"):
+    with pytest.raises(ValueError, match="objective must be balanced, briefing, trace or flow"):
         SelectSourcePublication(original, SourceDeliveryParams=SourceDeliveryParams(objective="other"))
     with pytest.raises(ValueError, match="new directory"):
         SelectSourcePublication(original, evidence=tmp_path)
@@ -131,6 +131,46 @@ def test_reading_objectives_can_change_selection_without_waiving_quality():
         assert not _admission(candidate, baseline, baseline, objective=objective)["accepted"]
     candidate["summary"]["text"]["covered"] = 0
     assert not _admission(baseline, candidate, candidate, objective="trace")["accepted"]
+
+
+def test_flow_places_native_relationships_forward_and_refuses_cycles():
+    upper = de.Port("receives", label="Input", side="left", direction="input")
+    nodes = [de.Node(id, label, ports=[upper] if id == "merge" else [])
+             for id, label in ((1, "Intake"), ("1", "Distribute"), ("a", "Normalize"),
+                               ("b", "Cross-check"), ("merge", "Reconcile"), ("out", "Publish"))]
+    edges = [de.Edge(id, origin, target, EdgeParams=de.EdgeParams(
+        target_port="receives" if target == "merge" else None))
+        for id, origin, target in ((1, 1, "1"), ("1", "1", "a"), ("b", "1", "b"),
+                                   ("merge-a", "a", "merge"), ("merge-b", "b", "merge"),
+                                   ("finish", "merge", "out"))]
+    original = de.Diagram(nodes, edges, id="ordered-review", metadata={"zero": -0.0})
+    ordinary = de.ComposePublication(original)
+    request = dict(operation="composeSourceArchitecture", document=original, plan=None,
+                   previous=ordinary, frame=ordinary["pages"][0]["metadata"]["publicationIndex"]["frame"],
+                   architecture=dict(kind="dependency-flow", variant="columns", version=1))
+    ordered = de.Open(de._kernel(request))
+    measured = _validate_book(ordered, original)
+    assert len(ordered["pages"]) == 2
+    assert measured["directedRelationships"] == measured["forwardOverviewRelationships"] == 6
+    assert measured["exactAppendix"] and measured["editableRelationships"] == 6
+    assert math.copysign(1.0, ordered["pages"][-1]["metadata"]["zero"]) == -1
+    assert ordered == de._kernel(request)
+    cyclic = de.Diagram(nodes, [*edges, de.Edge("cycle", "out", 1)], id=original["id"])
+    with pytest.raises(ValueError, match="no directed cycles"):
+        de._kernel({**request, "document": cyclic})
+
+
+def test_flow_objective_keeps_the_quality_gate_and_preserves_direction():
+    baseline = {"id": "whole", "summary": measurements()}
+    baseline["summary"]["structural"].update(directedRelationships=7, forwardOverviewRelationships=4)
+    candidate = deepcopy(baseline)
+    candidate["summary"]["structural"]["forwardOverviewRelationships"] = 7
+    decision = _admission(candidate, baseline, baseline, objective="flow")
+    assert decision["accepted"]
+    assert decision["objectiveComparison"]["deltas"]["forwardOverviewRelationships"] == 3
+    assert not _admission(baseline, candidate, candidate, objective="flow")["accepted"]
+    candidate["summary"]["text"]["covered"] = 1
+    assert not _admission(candidate, baseline, baseline, objective="flow")["accepted"]
 
 
 def test_structural_diagnosis_distinguishes_crowded_pages_from_a_local_caption():

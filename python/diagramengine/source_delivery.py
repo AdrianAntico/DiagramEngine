@@ -27,7 +27,7 @@ class SourceDeliveryParams:
     refinement_passes: int = 1
     max_review_pages: int = 200
     redesign_trials: int = 4
-    objective: Literal["balanced", "briefing", "trace"] = "balanced"
+    objective: Literal["balanced", "briefing", "trace", "flow"] = "balanced"
 
 
 _DEFAULT_DELIVERY = SourceDeliveryParams()
@@ -45,8 +45,8 @@ def _settings(settings, channel, evidence, timeout):
         value = getattr(settings, name)
         if type(value) is not int or not low <= value <= high:
             _fail(f"{name} must be a whole number between {low} and {high}")
-    if type(settings.objective) is not str or settings.objective not in ("balanced", "briefing", "trace"):
-        _fail("Source delivery objective must be balanced, briefing or trace")
+    if type(settings.objective) is not str or settings.objective not in ("balanced", "briefing", "trace", "flow"):
+        _fail("Source delivery objective must be balanced, briefing, trace or flow")
     if (type(timeout) not in (float, int) or not math.isfinite(timeout) or not 0 < timeout <= 120):
         _fail("Source delivery timeout must be positive and at most 120 seconds")
     if channel is None:
@@ -154,13 +154,33 @@ def _validate_book(book, source):
         _fail("Candidate has a page unreachable from its overview links")
     depth = [steps[home] for home in (*homes.values(), *node_homes.values())]
     relationship_steps = [steps[home] for home in homes.values()]
+    directed = {identity for identity, edge in originals.items() if edge["EdgeParams"]["direction"] == "directed"}
+    forward = _forward_overview(pages[0], directed)
     return {
         "exactAppendix": True, "typedEntities": len(node_homes), "editableRelationships": len(found),
         "allDerivedPagesReachable": True, "longestLinkPath": max(steps.values()),
         "meanLinkSteps": round(sum(depth) / max(1, len(depth)), 3),
         "meanRelationshipLinkSteps": round(sum(relationship_steps) / max(1, len(relationship_steps)), 3),
         "relationshipsWithinOneLink": sum(distance <= 1 for distance in relationship_steps),
+        "directedRelationships": len(directed), "forwardOverviewRelationships": len(forward),
     }
+
+
+def _forward_overview(page, directed):
+    direction = page["LayoutParams"]["direction"]
+    axis, size = ("x", "width") if direction in ("LR", "RL") else ("y", "height")
+    sign = 1 if direction in ("LR", "TB") else -1
+    centers = {_key(node["id"]): node["NodeParams"][axis] + node["NodeParams"][size] / 2
+               for node in page["nodes"]}
+    represented = set()
+    for edge in page["edges"]:
+        if (edge["EdgeParams"]["direction"] != "directed" or
+                edge["EdgeParams"]["arrowhead"] == "none" or edge["EdgeStyleParams"]["opacity"] == 0 or
+                sign * (centers[_key(edge["target"])] - centers[_key(edge["source"])]) <= 0):
+            continue
+        records = edge["metadata"].get("source_connections", [edge["id"]])
+        represented.update(_key(identity) for identity in records if _key(identity) in directed)
+    return represented
 
 
 _RENDER_PAGE = """async ({native, inputs, timeout}) => {
@@ -376,7 +396,7 @@ def _objective_comparison(result, summary, reference, objective):
                     (minimum_delta >= .8 and undersize_delta <= .01))
         declined = undersize_delta > .03 or minimum_delta < -.55
         gain, loss = "more readable briefing overview", "briefing overview became harder to read"
-    else:
+    elif objective == "trace":
         old, new = reference["structural"], summary["structural"]
         steps_delta = round(new["meanRelationshipLinkSteps"] - old["meanRelationshipLinkSteps"], 3)
         direct_delta = new["relationshipsWithinOneLink"] - old["relationshipsWithinOneLink"]
@@ -386,6 +406,14 @@ def _objective_comparison(result, summary, reference, objective):
                     (share_delta >= .1 and steps_delta <= .05))
         declined = steps_delta > .15 or share_delta < -.05
         gain, loss = "shorter navigation to original relationships", "original relationships became harder to reach"
+    else:
+        old, new = reference["structural"], summary["structural"]
+        forward_delta = new["forwardOverviewRelationships"] - old["forwardOverviewRelationships"]
+        share_delta = forward_delta / max(1, old["directedRelationships"])
+        measurements = {"forwardOverviewRelationships": forward_delta, "forwardOverviewShare": round(share_delta, 3)}
+        improved = share_delta >= .15
+        declined = share_delta < -.05
+        gain, loss = "more source relationships read forward in the overview", "fewer source relationships read forward"
     result["objectiveComparison"] = {"objective": objective, "deltas": measurements}
     if improved and not declined:
         result["gains"].append(gain)
@@ -561,6 +589,8 @@ def _redesign_proposals(source, diagnosis, renderer, node, objective):
     component = "component-columns", 2, None, None, "columns"
     if objective == "balanced":
         yield component
+    if objective == "flow":
+        yield "dependency-flow", 4, None, "dependency-flow", "columns"
     request = {"operation": "sourceRedesignPlans", "document": source,
                "options": {"max_leaf_nodes": 24, "max_depth": 4}}
     partitions = _kernel(request, node, _remaining(renderer.deadline))["candidates"]

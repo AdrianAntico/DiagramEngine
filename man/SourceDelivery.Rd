@@ -22,7 +22,7 @@ SelectSourcePublication(document, PublicationParams = NULL, SourceDeliveryParams
   \item{refinement_passes}{Maximum targeted refinement passes from 0 through 3.}
   \item{max_review_pages}{Maximum rendered page trials from 1 through 500.}
   \item{redesign_trials}{Maximum structural redesign attempts from 0 through 4. Zero skips structural redesign trials.}
-  \item{objective}{\code{"balanced"} uses the general visual review. \code{"briefing"} favors readable opening views at the requested size. \code{"trace"} favors shorter native navigation to original editable relationships. Exactness and rendered quality checks apply to all objectives.}
+  \item{objective}{\code{"balanced"} uses the general visual review. \code{"briefing"} favors readable opening views at the requested size. \code{"trace"} favors shorter navigation to editable relationships. \code{"flow"} favors an overview that displays declared directed relationships in order. Exactness and rendered quality checks apply to all objectives.}
   \item{channel}{Headless browser channel. Use \code{"chrome"}, \code{"msedge"}, or \code{NULL} for the configured or installed Playwright browser.}
   \item{evidence}{Optional new directory under an existing parent for review artifacts.}
   \item{node}{Node.js 18 or later executable.}

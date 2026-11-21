@@ -291,11 +291,11 @@ async function exportDialog() {
       let objective = "balanced";
       if (view === "source-delivery") {
         const {response} = await dialog.showMessageBox(window, {
-          type: "question", buttons: ["Cancel", "Balanced", "Briefing", "Relationship tracing"],
+          type: "question", buttons: ["Cancel", "Balanced", "Briefing", "Relationship tracing", "Dependency flow"],
           defaultId: 1, cancelId: 0, message: "What should the publication emphasize?",
-          detail: "Briefing prioritizes readability on the opening page. Relationship tracing prioritizes fewer page links to reach editable connector detail.",
+          detail: "Briefing favors opening-page readability. Relationship tracing shortens navigation to editable details. Dependency flow explains declared direction between stages.",
         });
-        objective = [null, "balanced", "briefing", "trace"][response];
+        objective = [null, "balanced", "briefing", "trace", "flow"][response];
         if (!objective) return false;
       }
       projectProgress(view === "source-delivery"

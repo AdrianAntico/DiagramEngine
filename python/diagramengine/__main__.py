@@ -186,8 +186,8 @@ def main():
         parser.add_argument('--refinement-passes',type=int,default=1)
         parser.add_argument('--max-review-pages',type=int,default=200)
         parser.add_argument('--redesign-trials',type=int,default=4,help='Limit structural redesign attempts after rendered review')
-        parser.add_argument('--objective',choices=('balanced','briefing','trace'),default='balanced',
-                            help='Balance the review, favor the opening view, or shorten relationship navigation')
+        parser.add_argument('--objective',choices=('balanced','briefing','trace','flow'),default='balanced',
+                            help='Balance review, favor the opening view, shorten navigation, or explain ordered flow')
         parser.add_argument('--timeout',type=float,default=120)
         parser.add_argument('--channel',choices=['chrome','msedge'])
         parser.add_argument('--width',type=int);parser.add_argument('--height',type=int)

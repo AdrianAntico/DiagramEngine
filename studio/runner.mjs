@@ -432,7 +432,7 @@ export async function exportPowerPoint(value, output, interpreter, view = "singl
   if (!["single", "overview", "multiscale", "source-hierarchy", "source-delivery"].includes(view))
     throw Error("Choose a single diagram, overview/detail, multi-scale, source hierarchy or quality-reviewed publication.");
   const qualityReview = view === "source-delivery";
-  if (!["balanced", "briefing", "trace"].includes(objective) || (!qualityReview && objective !== "balanced"))
+  if (!["balanced", "briefing", "trace", "flow"].includes(objective) || (!qualityReview && objective !== "balanced"))
     throw Error("Choose a publication objective for quality-reviewed export.");
   const multiscale = view === "multiscale" || view === "source-hierarchy" || qualityReview;
   const companions = [".diagram.json", ".slides.json"];
