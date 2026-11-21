@@ -14,4 +14,6 @@
 
 For a repeatable source exercise, choose **Open source file** in the Code workspace and build the [flowchart stencil example](../examples/flowchart-stencils.py). Use the [overview and detail example](../examples/overview-detail-publication.py) with a saved native JSON diagram to exercise publication, or use the [Enterprise AI platform example](../examples/enterprise-ai-platform.py) as a larger source and publication trial.
 
+For the source-refresh trial, follow the [file-first publishing walkthrough](../docs/SOURCE-HIERARCHY.md#publish-directly-from-a-local-source). Inspect a conflicting review, download one decision, and reopen the accepted publication. Compare links in the HTML reader, PDF and SVG pages.
+
 For each task, record the version, input, time to the first useful result, and first place you hesitated. Save a before/after file or screenshot for anything that failed. Note if your outcome required help or a workaround. A completed task and the effort it took are separate observations.

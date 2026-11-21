@@ -52,6 +52,8 @@ The [professional workflow qualification](../qualification/PRODUCT-READY-DEVELOP
 
 [Commercial workflow qualification](../qualification/COMMERCIAL-WORKFLOWS.md) records the file-first agent workflow, held-out native source refresh, installed Studio evidence, and matched competitor limits.
 
+[Product excellence qualification](../qualification/PRODUCT-EXCELLENCE.md) records Windows setup, new static comparisons, downloaded source-conflict choices, linked vector exports and actual Office editing.
+
 ## K01 · Image → editable diagram
 
 Reconstruct a visual reference as native, editable shapes and connections.
