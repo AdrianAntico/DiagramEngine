@@ -671,13 +671,37 @@
    elbows[[identity]] <- .de_office_elbow(a,b,bounds(nodes[[source]],0),bounds(nodes[[target]],0),boxes)
   }
  }
+ caption_size <- function(e){
+  size <- e$EdgeStyleParams$font_size;width <- max(200,size*2+16)
+  lines <- strsplit(paste0(e$label,'\n'),'\n',fixed=TRUE)[[1]]
+  c(width,max(30,sum(pmax(1,ceiling(nchar(lines,type='chars')*size/(width-16))))*size*1.4+8))
+ }
+ exterior_loops <- new.env(hash=TRUE,parent=emptyenv())
+ if(search_elbows)for(e in d$edges){
+  g <- e$EdgeParams
+  if(g$routing!='orthogonal'||length(g$waypoints)||.de_key(e$source)!=.de_key(e$target))next
+  if(!nodes[[.de_key(e$source)]]$NodeParams$shape %in% c('rectangle','roundrect'))next
+  a <- endpoint(e,'source');b <- endpoint(e,'target')
+  axis <- if(a[3] %in% c(0,2))2L else 1L;cross <- 3L-axis
+  padding <- max(28,g$arrow_size+10,e$EdgeStyleParams$width+8)
+  if(a[3]!=b[3]||a[axis]!=b[axis]||abs(a[cross]-b[cross])<padding)next
+  depth <- if(nzchar(e$label))max(padding,caption_size(e)[axis]/2+12) else padding
+  adjustment <- depth/.25*100000
+  if(adjustment>2147483647)next
+  direction <- if(a[3] %in% c(2,3))1 else -1
+  rail <- a[axis]+direction*depth
+  first_point <- a[1:2];last_point <- b[1:2]
+  first_point[axis] <- last_point[axis] <- rail
+  exterior_loops[[.de_key(e$id)]] <- list(preset='bentConnector3',values=direction*adjustment,
+   points=list(first_point,last_point),center=(first_point+last_point)/2)
+ }
  native_route <- function(e){
   identity <- .de_key(e$id)
-  first(manual[[identity]],elbows[[identity]])
+  first(manual[[identity]],first(elbows[[identity]],exterior_loops[[identity]]))
  }
  # Canvas bounds and exported caption objects share the same native rectangle.
- caption <- function(e){a <- endpoint(e,'source');b <- endpoint(e,'target');g <- e$EdgeParams;size <- e$EdgeStyleParams$font_size;width <- max(200,size*2+16)
-  lines <- strsplit(paste0(e$label,'\n'),'\n',fixed=TRUE)[[1]];height <- max(30,sum(pmax(1,ceiling(nchar(lines,type='chars')*size/(width-16))))*size*1.4+8)
+ caption <- function(e){a <- endpoint(e,'source');b <- endpoint(e,'target');g <- e$EdgeParams
+  size <- caption_size(e);width <- size[1];height <- size[2]
   route <- native_route(e)
   clear <- obstacle_routes[[.de_key(e$id)]]
   xy <- if(!is.null(route))route$center else if(!is.null(clear))clear$center else (a[1:2]+b[1:2])/2
@@ -712,7 +736,7 @@
  w <- max(96,(if(length(rights))max(rights) else 300)-minx+30)
  h <- max(96,(if(length(bottoms))max(bottoms) else 180)-miny+30)
  if(max(w,h)>5376){
-  if(length(elbows))return(.de_pptx(d,path,search_elbows=FALSE))
+  if(length(elbows)||length(exterior_loops))return(.de_pptx(d,path,search_elbows=FALSE))
   .de_fail('PowerPoint canvas exceeds 56 inches including captions; reduce manual coordinates/dimensions or caption offsets')
  }
  edge <- function(e,origin){
@@ -724,6 +748,8 @@
   flat_manual <- !is.null(route)&&route$preset=='bentConnector5'&&
    (if(a[3] %in% c(0,2))a[1]==b[1] else a[2]==b[2])
   if(flat_manual||!is.null(detours[[.de_key(e$id)]])||(!is.null(clear)&&clear$preset=='bentConnector5')){if(a[3] %in% c(0,2))dx <- max(dx,.25) else dy <- max(dy,.25)}
+  # Keep a nonzero normal extent for the exterior return guide.
+  if(!is.null(exterior_loops[[.de_key(e$id)]])){if(a[3] %in% c(0,2))dy <- .25 else dx <- .25}
   cnv <- paste0('<p:nvCxnSpPr><p:cNvPr id="',id,'" name="',esc(paste0('DE edge ',.de_key(e$id))),'"/><p:cNvCxnSpPr><a:stCxn id="',ids[[.de_key(e$source)]],'" idx="',a[4],'"/><a:endCxn id="',ids[[.de_key(e$target)]],'" idx="',b[4],'"/></p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr>')
   arrow <- c(triangle='triangle',arrow='arrow',circle='oval',none='none')[[g$arrowhead]];size <- if(g$arrow_size<7)'sm' else if(g$arrow_size>10)'lg' else 'med'
   markers <- paste0('<a:headEnd type="',if(g$direction=='bidirectional')arrow else 'none','" w="',size,'" len="',size,'"/><a:tailEnd type="',if(g$direction!='undirected')arrow else 'none','" w="',size,'" len="',size,'"/>')

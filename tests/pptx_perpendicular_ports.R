@@ -54,3 +54,20 @@ Export(offset,path)
 xml <- paste(readLines(unz(path,"ppt/slides/slide1.xml"),warn=FALSE),collapse="")
 needle <- '<a:prstGeom prst="bentConnector3"><a:avLst><a:gd name="adj1" fmla="val 35500"/>'
 stopifnot(lengths(regmatches(xml,gregexpr(needle,xml,fixed=TRUE)))==2L)
+
+sides <- c("top","left","bottom","right")
+loops <- Diagram(Map(function(side,x,y){
+  card(side,side,x,y,list(Port("out",side=side,offset=.75),Port("back",side=side,offset=.25)),
+       width=180,height=120)
+},sides,c(360,0,360,720),c(0,180,400,180)), lapply(sides,function(side){
+  Edge(side,side,side,EdgeParams=EdgeParams(routing="orthogonal",source_port="out",target_port="back"))
+}))
+path <- file.path(out,"r-exterior-loops.pptx")
+Export(loops,path)
+xml <- paste(readLines(unz(path,"ppt/slides/slide1.xml"),warn=FALSE),collapse="")
+presentation <- paste(readLines(unz(path,"ppt/presentation.xml"),warn=FALSE),collapse="")
+count <- function(pattern)lengths(regmatches(xml,gregexpr(pattern,xml,fixed=TRUE)))
+stopifnot(count('name="adj1" fmla="val -11200000"')==2L,
+          count('name="adj1" fmla="val 11200000"')==2L,
+          count('<a:ext cx="2381"')==4L,
+          grepl('<p:sldSz cx="9677400" cy="6057900"',presentation,fixed=TRUE))

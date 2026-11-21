@@ -849,21 +849,55 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
             obstacles = [bounds(body,pad) for key,body in bodies.items() if key not in (source,target)]
             if (route := _office_elbow(a,b,bounds(bodies[source],0),bounds(bodies[target],0),obstacles)) is not None:
                 elbows[identity] = route
+    def caption_size(e):
+        size=e['EdgeStyleParams']['font_size']
+        width=max(200,size*2+16)
+        lines=sum(max(1,math.ceil(len(line)*size/(width-16))) for line in e['label'].split('\n'))
+        return width,max(30,lines*size*1.4+8)
+
+    exterior_loops = {}
+    if _search_elbows:
+        for e in d['edges']:
+            g=e['EdgeParams']
+            if g['routing']!='orthogonal' or g['waypoints'] or _key(e['source'])!=_key(e['target']):
+                continue
+            node=nodes[_key(e['source'])]
+            if node['NodeParams']['shape'] not in ('rectangle','roundrect'):
+                continue
+            a,b=endpoint(e,'source'),endpoint(e,'target')
+            axis=int(a[2] in (0,2))
+            cross=1-axis
+            padding=max(28,g['arrow_size']+10,e['EdgeStyleParams']['width']+8)
+            if a[2]!=b[2] or a[axis]!=b[axis] or abs(a[cross]-b[cross])<padding:
+                continue
+            depth=max(padding,caption_size(e)[axis]/2+12) if e['label'] else padding
+            adjustment=depth/.25*100000
+            if adjustment>2147483647:
+                continue
+            direction=1 if a[2] in (2,3) else -1
+            rail=a[axis]+direction*depth
+            first,last=list(a[:2]),list(b[:2])
+            first[axis]=last[axis]=rail
+            center=tuple((x+y)/2 for x,y in zip(first,last))
+            exterior_loops[_key(e['id'])]=('bentConnector3',[direction*adjustment],(first,last),center)
+
+    def native_route(e):
+        identity=_key(e['id'])
+        return manual.get(identity) or elbows.get(identity) or exterior_loops.get(identity)
+
     # Use the same Office caption rectangle for both canvas bounds and objects.
     # Conservative wrapping reserves readable height; Office retains editable text.
     def caption(e):
-        a=endpoint(e,'source');b=endpoint(e,'target');g=e['EdgeParams'];size=e['EdgeStyleParams']['font_size']
-        width=max(200,size*2+16)
-        lines=sum(max(1,math.ceil(len(line)*size/(width-16))) for line in e['label'].split('\n'))
-        height=max(30,lines*size*1.4+8)
-        route=manual.get(_key(e['id'])) or elbows.get(_key(e['id']))
+        a=endpoint(e,'source');b=endpoint(e,'target');g=e['EdgeParams']
+        width,height=caption_size(e)
+        route=native_route(e)
         clear=obstacle_routes.get(_key(e['id']))
         x,y=route[3] if route else clear[2] if clear else ((a[0]+b[0])/2,(a[1]+b[1])/2)
         return (x+g['label_offset_x']-width/2,y+g['label_offset_y']-height/2,width,height)
     captions={_key(e['id']):caption(e) for e in d['edges'] if e['label']}
     detours={};route_bounds=[]
     for e in d['edges']:
-        route=manual.get(_key(e['id'])) or elbows.get(_key(e['id']))
+        route=native_route(e)
         if route:
             route_bounds.extend(route[2])
             continue
@@ -895,7 +929,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
     h=max(96,max(bottoms,default=180)-miny+30)
     span=max(w,h) if scale==1 else max(w,h)*scale
     if enforce_limit and span>5376:
-        if elbows:
+        if elbows or exterior_loops:
             return drawing(d,scale=scale,id_base=id_base,naming=naming,component_id=component_id,
                            enforce_limit=enforce_limit,stop_before_shapes=stop_before_shapes,_search_elbows=False)
         raise ValueError('DIAGRAMENGINE: PowerPoint canvas exceeds 56 inches including captions; reduce manual coordinates/dimensions or caption offsets')
@@ -904,7 +938,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
     def edge(e,origin):
         g=e['EdgeParams'];s=e['EdgeStyleParams'];x1,y1,i1,site1=endpoint(e,'source');x2,y2,i2,site2=endpoint(e,'target');id=nextid();mapping.append({'kind':'edge','id':e['id'],'object':id})
         x=min(x1,x2)-origin[0];y=min(y1,y2)-origin[1];dx=max(abs(x2-x1),.01);dy=max(abs(y2-y1),.01)
-        route=manual.get(_key(e['id'])) or elbows.get(_key(e['id']))
+        route=native_route(e)
         clear=obstacle_routes.get(_key(e['id']))
         if _key(e['id']) in manual:
             mapping[-1]['waypointGeometry']='native-orthogonal' if route else 'companion-only'
@@ -913,6 +947,10 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         if flat_manual or _key(e['id']) in detours or (clear and clear[0]=='bentConnector5'):
             if i1 in (0,2):dx=max(dx,.25)
             else:dy=max(dy,.25)
+        # A same-side loop needs normal extent for its out-and-back guide.
+        if _key(e['id']) in exterior_loops:
+            if i1 in (0,2):dy=.25
+            else:dx=.25
         nv='<p:nvCxnSpPr><p:cNvPr id="'+str(id)+'" name='+quoteattr(nm('edge',e['id']))+'/><p:cNvCxnSpPr><a:stCxn id="'+str(ids[_key(e['source'])])+'" idx="'+str(site1)+'"/><a:endCxn id="'+str(ids[_key(e['target'])])+'" idx="'+str(site2)+'"/></p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr>'
         arrow={'triangle':'triangle','arrow':'arrow','circle':'oval','none':'none'}[g['arrowhead']]
         markers='';size='sm' if g['arrow_size']<7 else 'lg' if g['arrow_size']>10 else 'med'

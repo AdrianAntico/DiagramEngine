@@ -5,6 +5,42 @@ import xml.etree.ElementTree as E
 from diagramengine import *
 
 class PowerPoint(unittest.TestCase):
+ def test_automatic_same_side_loops_have_exterior_native_elbows(self):
+  ns={'p':'http://schemas.openxmlformats.org/presentationml/2006/main',
+      'a':'http://schemas.openxmlformats.org/drawingml/2006/main'}
+  positions={'top':(360,0), 'left':(0,180), 'bottom':(360,400), 'right':(720,180)}
+  document=Diagram([
+   Node(side,side,NodeParams=NodeParams(x=x,y=y,width=180,height=120),
+        ports=[Port('out',side=side,offset=.75),Port('back',side=side,offset=.25)])
+   for side,(x,y) in positions.items()
+  ],[
+   Edge(side,side,side,EdgeParams=EdgeParams(routing='orthogonal',source_port='out',target_port='back'))
+   for side in positions
+  ])
+  with tempfile.TemporaryDirectory() as folder:
+   path=Path(folder)/'loops.pptx'
+   Export(document,path)
+   with ZipFile(path) as package:
+    slide=E.fromstring(package.read('ppt/slides/slide1.xml'))
+    presentation=E.fromstring(package.read('ppt/presentation.xml'))
+    archived=json.loads(E.fromstring(package.read('customXml/item1.xml')).text)['document']
+  self.assertEqual(document,archived)
+  bounds=presentation.find('p:sldSz',ns)
+  self.assertEqual((int(bounds.get('cx')),int(bounds.get('cy'))),(1016*9525,636*9525))
+  connectors=slide.findall('.//p:cxnSp',ns)
+  self.assertEqual(len(connectors),4)
+  for connector,side in zip(connectors,positions):
+   attachments=connector.find('p:nvCxnSpPr/p:cNvCxnSpPr',ns)
+   start,end=(attachments.find('a:'+role+'Cxn',ns) for role in ('st','end'))
+   self.assertEqual(start.get('id'),end.get('id'))
+   self.assertNotEqual(start.get('idx'),end.get('idx'))
+   geometry=connector.find('p:spPr/a:prstGeom',ns)
+   self.assertEqual(geometry.get('prst'),'bentConnector3')
+   expected_guide=-11200000 if side in ('top','left') else 11200000
+   self.assertEqual(geometry.find('a:avLst/a:gd',ns).get('fmla'),f'val {expected_guide}')
+   normal_extent=connector.find('p:spPr/a:xfrm/a:ext',ns).get('cx')
+   self.assertEqual(int(normal_extent),2381)
+
  def test_bounded_compartment_padding_keeps_font_and_refuses_unfittable_text(self):
   style=NodeStyleParams(font_family='Arial',font_size=9,border_width=1)
   text=NodeContentParams(kind='uml-class',details='+ property\n...',footer='+ method\n...')
