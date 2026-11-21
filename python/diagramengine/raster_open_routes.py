@@ -3,6 +3,7 @@
 import math
 
 from .raster_diagonals import _contact_painted, _oval_intersection, _surface_anchor
+from .raster_obscured_head import recover_obscured_head
 from .raster_routes import _Route, _components
 
 
@@ -304,4 +305,11 @@ def open_head_routes(boxes, leaves, ovals, free, ink, rgb, np, runs, color):
         if result is not None:
             layers, anchors, heads, shaft, path, shape = result
             yield _Route(layers, anchors, tuple(bool(length) for length in heads),
-                         color(rgb[points[:, 1], points[:, 0]]), max(1, round(shaft)), path), heads, shape
+                         color(rgb[points[:, 1], points[:, 0]]), max(1, round(shaft)), path), heads, shape, None
+        else:
+            recovered = recover_obscured_head(points, boxes, leaves, ovals, ink, np, runs)
+            if recovered is not None:
+                layers, anchors, heads, path, stroke = recovered
+                route = _Route(layers, anchors, tuple(bool(length) for length in heads),
+                               color(rgb[stroke[:, 1], stroke[:, 0]]), 1, path)
+                yield route, heads, "hollow_triangle", "sealed_cavity_and_narrow_shaft"

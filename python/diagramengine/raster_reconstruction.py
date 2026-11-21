@@ -1598,10 +1598,10 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                                                      or i in ovals or i in flat_sketches)]
 
     def record_measured_routes(free):
-        for route, heads, shape in open_head_routes(
+        for route, heads, shape, preparation in open_head_routes(
                 boxes, measured_contacts, ovals, free, ink, rgb, np, runs, color):
             record("curved", route.layers, route.anchors, route.heads, route.color, route.width,
-                   route.path, measured_head=(heads, shape))
+                   route.path, measured_head=(heads, shape), head_preparation=preparation)
         for route, heads, shape, dashes in dashed_path_routes(
                 boxes, measured_contacts, ovals, containers, radial, ink, rgb, np, runs, color, inverted):
             record("curved", route.layers, route.anchors, route.heads, route.color, route.width,
