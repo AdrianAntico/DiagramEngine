@@ -65,6 +65,7 @@ export function publicationReview(payload, publication, pages, make, navigate, d
     notice.append(exactValues(alternatives));
    } else notice.append(exactValues(authored));
   }
+  if(review.choiceNote)notice.append(make('p',review.choiceNote));
   if(Array.isArray(review.decisionFiles)&&review.decisionFiles.length){
    const actions=make('div');
    actions.className='de-publication-paging';
@@ -72,9 +73,9 @@ export function publicationReview(payload, publication, pages, make, navigate, d
     if(!['use-incoming.json','keep-reviewed.json'].includes(file?.path)||!conflict.choices?.includes(file.choice)) continue;
     const button=make('button',file.label);
     button.type='button';
-    button.addEventListener('click',()=>download(file.path,stringifyData([
-     ...review.decisions,{choice:file.choice,conflict},
-    ],2)+'\n','application/json'));
+    button.addEventListener('click',()=>download(file.path,stringifyData({
+     ...review.choiceBundle,decisions:[...review.choiceBundle.decisions,{choice:file.choice,conflict}],
+    },2)+'\n','application/json'));
     actions.append(button);
    }
    notice.append(make('p','Download one choice. Run Publish source again with that decision file and a new output folder.'),actions);

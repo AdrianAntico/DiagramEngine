@@ -53,7 +53,7 @@ def ComposePublication(document, PublicationParams: PublicationParams = Publicat
 
 
 def RefreshPublication(previous, incoming, *, reviewed=None, PublicationParams: PublicationParams | None = None,
-                       decisions: tuple[dict, ...] | list[dict] | None = None,
+                       decisions: dict | tuple[dict, ...] | list[dict] | None = None,
                        node: str = "node", timeout: float = 120):
     """Preview a source refresh and retain compatible reviewed original and view edits."""
     frame = None if PublicationParams is None else _publication_frame(PublicationParams)
@@ -70,7 +70,8 @@ def ExportPublicationReview(previous, proposal, path):
     return _write_publication_review(previous, proposal, path)
 
 
-def _write_publication_review(previous, proposal, path, *, decision_files=None, decisions=None, node="node"):
+def _write_publication_review(previous, proposal, path, *, decision_files=None, choice_bundle=None,
+                              choice_note=None, node="node"):
     import html
     from pathlib import Path
 
@@ -80,7 +81,9 @@ def _write_publication_review(previous, proposal, path, *, decision_files=None, 
     report = _kernel(dict(operation="verifyPublicationReview", previous=before, proposal=proposal), node)
     if decision_files:
         report["decisionFiles"] = decision_files
-        report["decisions"] = decisions or []
+        report["choiceBundle"] = choice_bundle
+    if choice_note:
+        report["choiceNote"] = choice_note
     book = Open(proposal.get("publication")) if report["status"] == "ready" else before
     markup = _render_native(book, True, "reader", standalone=True, review=report)
     output = ('<!doctype html><html lang="en"><meta charset="utf-8">'

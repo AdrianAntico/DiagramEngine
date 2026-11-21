@@ -47,9 +47,20 @@ def export_publication_vectors(book, reader, output, frame, channel, timeout):
                                 "sha256": sha256(svg).hexdigest()})
             if figures.count() != len(records):
                 _fail("The print view page count differs from the native book")
-            remaining()
+            preview.emulate_media(media="print")
             preview.set_default_timeout(remaining())
+            preview.evaluate("document.fonts.ready")
+            overflow = preview.locator("main").evaluate_all("""sheets => sheets.findIndex(sheet => {
+                const page = sheet.getBoundingClientRect();
+                const drawing = sheet.querySelector('svg').getBoundingClientRect();
+                return drawing.height < 48 || drawing.bottom > page.bottom + 1 ||
+                    sheet.scrollHeight > sheet.clientHeight + 1;
+            })""")
+            if overflow >= 0:
+                _fail(f"Print heading leaves insufficient room on page {overflow + 1}. Shorten the page title or print separately.")
+            remaining()
             pdf = preview.pdf(prefer_css_page_size=True, print_background=True)
+            remaining()
             version = browser.version
     (output / "publication.pdf").write_bytes(pdf)
     (papers / "manifest.json").write_bytes(_json_bytes({

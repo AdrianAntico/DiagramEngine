@@ -105,26 +105,34 @@ def _deliver(stage, destination):
         rollback.pop_all()
 
 
-def _conflict_delivery(stage, source, previous, proposal, provenance, decisions, node):
+def _conflict_delivery(stage, source, previous, proposal, provenance, bundle, node):
     conflict = proposal["conflict"]
     files = {"incoming": "incoming.diagram.json", "review": "review.json", "reader": "review.html",
              "receipt": "delivery.json"}
     choices = []
-    for choice in conflict.get("choices", ()):
+    prior = bundle["decisions"]
+    note = None
+    if len(prior) >= 32:
+        note = "This refresh exceeds 32 decisions. Review a smaller set of changes."
+    elif conflict["reason"] == "stale_decision":
+        note = "Run without the prior decisions to review the current conflicts."
+    for choice in () if note else conflict.get("choices", ()):
         path, label = {
             "source": ("use-incoming.json", "Use incoming source"),
             "visual": ("keep-reviewed.json", "Keep reviewed edit"),
         }[choice]
-        (stage / path).write_bytes(_json_bytes([*(decisions or ()), {"choice": choice, "conflict": conflict}]))
+        (stage / path).write_bytes(_json_bytes({**bundle, "decisions": [
+            *prior, {"choice": choice, "conflict": conflict},
+        ]}))
         choices.append({"choice": choice, "label": label, "path": path})
     Save(source, stage / files["incoming"])
     (stage / files["review"]).write_bytes(_json_bytes(proposal))
     _write_publication_review(previous, proposal, stage / files["reader"], decision_files=choices,
-                              decisions=decisions, node=node)
+                              choice_bundle=bundle, choice_note=note, node=node)
     return {"format": "DiagramEngineSourcePublication", "version": 1, "status": "conflict",
             "artifacts": files, "source": provenance,
             "conflict": {"reason": conflict["reason"], "choices": choices,
-                         "reconciliationReceipt": proposal["reviewReceipt"]}}
+                         "note": note, "reconciliationReceipt": proposal["reviewReceipt"]}}
 
 
 def PublishSource(
@@ -137,7 +145,7 @@ def PublishSource(
     selection: list[str] | tuple[str, ...] | None = None,
     previous: str | Path | None = None,
     reviewed: str | Path | None = None,
-    decisions: list[dict] | tuple[dict, ...] | None = None,
+    decisions: dict | list[dict] | tuple[dict, ...] | None = None,
     powerpoint: bool = False,
     vector: bool = False,
     code: bool = False,
@@ -158,8 +166,8 @@ def PublishSource(
     and code export the same native book. Pass the previous editable book to retain its accepted architecture
     and eligible reviewed edits. Supply a separately edited source diagram as
     reviewed. Conflicts return status="conflict" with a standalone review and
-    native choice files when a resolution is supported. Pass one choice file's
-    decoded list as decisions and use a new output directory to resume.
+    native choice files when a resolution is supported. Pass a decoded choice
+    file as decisions and use a new output directory to resume.
     """
     if any(type(value) is not bool for value in (powerpoint, vector, code, evidence)):
         _fail("powerpoint, vector, code and evidence must be boolean")
@@ -179,7 +187,7 @@ def PublishSource(
                 evidence=stage / "rendered" if evidence else None, node=node, timeout=timeout,
             )
         except _SourceRefreshConflict as error:
-            receipt = _conflict_delivery(stage, native, error.previous, error.proposal, provenance, decisions, node)
+            receipt = _conflict_delivery(stage, native, error.previous, error.proposal, provenance, error.choices, node)
         else:
             receipt = _publish_selected(stage, selected, provenance, powerpoint, code, evidence)
             if vector:

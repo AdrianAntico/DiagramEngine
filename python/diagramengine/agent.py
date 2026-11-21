@@ -300,7 +300,7 @@ def server(workspace):
                                                 options: SourceDeliveryInput|None=None,
                                                 previous: dict|str|None=None,
                                                 reviewed: dict|str|None=None,
-                                                decisions: list[dict]|str|None=None,
+                                                decisions: dict|list[dict]|str|None=None,
                                                 channel: Literal['chrome','msedge']|None=None,
                                                 evidence: str|None=None, output: str|None=None,
                                                 review_output: str|None=None,
@@ -325,7 +325,7 @@ def server(workspace):
     @m.tool(structured_output=True)
     async def diagram_publish_source(source: str, output: str, source_kind: SourceKind='auto',
                                      selection: list[StrictStr]|None=None, previous: str|None=None,
-                                     reviewed: str|None=None, decisions: list[dict]|str|None=None,
+                                     reviewed: str|None=None, decisions: dict|list[dict]|str|None=None,
                                      frame: FrameInput|None=None, options: SourceDeliveryInput|None=None,
                                      powerpoint: StrictBool=False, vector: StrictBool=False, code: StrictBool=False,
                                      evidence: StrictBool=False, channel: Literal['chrome','msedge']|None=None,

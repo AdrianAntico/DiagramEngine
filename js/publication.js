@@ -1347,11 +1347,22 @@ export function refreshPublication(previous,incoming,reviewed,frame,decisions) {
  if(!original) fail('Publication is missing its original diagram');
  const base=previousSource(original,index.sourceReceipt);
  incoming=validate(incoming);
+ reviewed=reviewed==null?null:validate(reviewed);
+ const choiceInputs=()=>({previous:nativeFingerprint(previous),incoming:nativeFingerprint(incoming),
+  reviewed:reviewed===null?null:nativeFingerprint(reviewed)});
+ if(decisions&&!Array.isArray(decisions)){
+  if(Object.keys(decisions).length!==4||decisions.format!=='DiagramEnginePublicationChoices'||
+     decisions.version!==1||!Array.isArray(decisions.decisions))
+   fail('Supply a valid publication choice file or a list of native decisions');
+  if(!equalNative(decisions.inputs,choiceInputs()))
+   fail('Publication choice file belongs to a different source or review. Run without decisions to review this revision.');
+  decisions=decisions.decisions;
+ }
  const proposed=reconcileRevisions(base,reviewed??original,incoming,decisions);
  const sourceChanges=compareRevisions(base,incoming);
  if(proposed.status==='conflict')
-  return bindReview(previous,{status:'conflict',publication:null,sourceChanges,reviewedChanges:[],
-   changedPages:[],removedPages:[],conflict:proposed.conflict});
+  return {...bindReview(previous,{status:'conflict',publication:null,sourceChanges,reviewedChanges:[],
+   changedPages:[],removedPages:[],conflict:proposed.conflict}),choiceInputs:choiceInputs()};
  const selectedFrame=frame??index.frame;
  const plan=index.sourceHierarchy?decomposeSource(proposed.document,index.sourceHierarchy.options):null;
  const ordinary=()=>plan?composeSourcePublication(proposed.document,plan,selectedFrame,previous):

@@ -610,10 +610,11 @@ def _redesign(renderer, source, book, selected, whole, settings, node, candidate
 
 
 class _SourceRefreshConflict(ValueError):
-    def __init__(self, previous, proposal):
+    def __init__(self, previous, proposal, choices):
         super().__init__("DIAGRAMENGINE: Resolve the source and reviewed publication conflict with RefreshPublication before automatic review")
         self.previous = previous
         self.proposal = proposal
+        self.choices = choices
 
 
 def SelectSourcePublication(
@@ -623,7 +624,7 @@ def SelectSourcePublication(
     previous=None,
     *,
     reviewed=None,
-    decisions: list[dict] | tuple[dict, ...] | None = None,
+    decisions: dict | list[dict] | tuple[dict, ...] | None = None,
     channel: str | None = None,
     evidence: str | Path | None = None,
     node: str = "node",
@@ -665,7 +666,10 @@ def SelectSourcePublication(
             refresh = RefreshPublication(previous, source, reviewed=reviewed, PublicationParams=PublicationParams,
                                          decisions=decisions, node=node, timeout=_remaining(deadline))
             if refresh["status"] != "ready":
-                raise _SourceRefreshConflict(previous, refresh)
+                prior = decisions["decisions"] if isinstance(decisions, dict) else decisions
+                choices = {"format": "DiagramEnginePublicationChoices", "version": 1,
+                           "inputs": refresh["choiceInputs"], "decisions": list(prior or ())}
+                raise _SourceRefreshConflict(previous, refresh, choices)
             baseline = refresh["publication"]
             refresh_report = {key: value for key, value in refresh.items() if key != "publication"}
             baseline_seconds = monotonic() - generation_start

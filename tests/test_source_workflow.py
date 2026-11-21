@@ -90,15 +90,21 @@ def test_conflicted_cli_delivers_review_and_can_collect_successive_choices(tmp_p
     }
     assert de.Open(tmp_path / "first" / "incoming.diagram.json") == de.Open(source)
     decision = json.loads((tmp_path / "first" / "keep-reviewed.json").read_text("utf-8"))
-    assert len(decision) == 1
+    assert len(decision["decisions"]) == 1
     next_dir = tmp_path / "second"
     second = de.PublishSource(source, next_dir, previous=base, reviewed=reviewed, decisions=decision)
     assert second["status"] == "conflict"
     both = json.loads((next_dir / "use-incoming.json").read_text("utf-8"))
-    assert both[:1] == decision
-    assert both[0]["conflict"]["operation"]["id"] != both[1]["conflict"]["operation"]["id"]
+    assert both["inputs"] == decision["inputs"]
+    assert both["decisions"][:1] == decision["decisions"]
+    assert both["decisions"][0]["conflict"]["operation"]["id"] != both["decisions"][1]["conflict"]["operation"]["id"]
     assert base.read_bytes() == prior
-    proposal = de.RefreshPublication(base, source, reviewed=reviewed, decisions=both)
+    revised = tmp_path / "revised.diagram.json"
+    de.Save(de.Update(de.Open(source), 1, label="Later input"), revised)
+    with pytest.raises(ValueError, match="different source or review"):
+        de.PublishSource(revised, tmp_path / "stale", previous=base, reviewed=reviewed, decisions=decision)
+    assert not (tmp_path / "stale").exists()
+    proposal = de.RefreshPublication(base, source, reviewed=reviewed, decisions=both["decisions"])
     assert proposal["status"] == "ready"
     original = proposal["publication"]["pages"][-1]
     assert original["edges"] == de.Open(source)["edges"]
@@ -131,6 +137,19 @@ def test_browser_download_replays_exact_conflict_and_reviewed_receipt(tmp_path):
                                 SourceDeliveryParams=de.SourceDeliveryParams(1, 0, 20, 0))
     assert delivery["status"] == "ready"
     assert delivery["refresh"]["reviewedChanges"] == 1
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for browser verification")
+def test_vector_delivery_refuses_a_print_heading_that_would_add_pages(tmp_path):
+    source = tmp_path / "source.diagram.json"
+    diagram = de.Diagram([de.Node("input", "Input")], [],
+                         title="A native title can be long. " * 420, id="oversized-print-heading")
+    de.Save(diagram, source)
+    output = tmp_path / "invalid-print"
+    with pytest.raises(ValueError, match="Print heading leaves insufficient room"):
+        de.PublishSource(source, output, vector=True, SourceDeliveryParams=de.SourceDeliveryParams(1, 0, 20, 0))
+    assert not output.exists()
 
 
 def _cli(tmp_path, *args, timeout=60):
