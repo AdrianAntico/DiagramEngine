@@ -45,6 +45,8 @@ A five-region payment flowchart with real Windows OCR recovered all five labels 
 
 Hidden Studio recovered the same five labels and four relationships. The reviewer used the uncertainty list to edit one dashed connector and cancel a second edit. Both editable connectors and the exact reference bytes survived a fresh-process reopen. Faithful and redesign previews carry the source-image digest, dimensions, and format into native Save/Open and generated source.
 
+Applying immediately after locating a review item exposed a deferred React Flow camera callback after teardown. The runtime now detaches its event handlers on unmount. A standalone Chrome regression reproduced the exception before the fix and verifies quiet teardown and strict refusal of calls on a retired public handle.
+
 ## Understand the competitive evidence
 
 The local single-page comparison rendered the same 35 Online Boutique nodes and 23 typed directed relationships in DiagramEngine, Graphviz, PlantUML, Mermaid, and D2. All passed rendered identity and endpoint checks and had zero unrelated crossing pairs in the frozen comparison. At 1440 × 900 with the same inset the ordinary DiagramEngine layout fitted to 6.91 px minimum type. Graphviz reached 15.49 px, PlantUML 12.17 px, Mermaid 10.20 px, and D2 6.86 px. The source publication above uses multiple linked pages and serves a different reading task. The experiment covers these actual renderer versions and this topology. Commercial UX, human adoption, and broader one-page layout quality remain open.

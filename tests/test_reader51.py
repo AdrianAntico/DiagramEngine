@@ -1,6 +1,9 @@
 ﻿import unittest,tempfile,copy,inspect
 from pathlib import Path
 from diagramengine import Diagram,Node,Render,Export,Open,Save,Code,Discover
+from importlib.util import find_spec
+import os
+import pytest
 class ReaderMode(unittest.TestCase):
  def test_reader_presentation_keeps_native_value(self):
   d=Diagram([Node(1,'Supplied value',metadata={'ulp':1.0000000000000002,'zero':'-0'})]);before=copy.deepcopy(d)
@@ -36,3 +39,33 @@ class ReaderMode(unittest.TestCase):
   for v in ['read',None,1,{},[]]:
    with self.assertRaises((ValueError,TypeError)):Render(d,mode=v)
   with self.assertRaises(ValueError):Export(d,'reader.json',mode='reader')
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for browser verification")
+def test_reader_retirement_cancels_delayed_pan_zoom_end(tmp_path):
+    from playwright.sync_api import sync_playwright
+
+    reader = tmp_path / "reader.html"
+    Export(Diagram([Node(1, "Supplied value")]), reader, mode="reader")
+    with sync_playwright() as playwright, playwright.chromium.launch(
+            channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"], headless=True) as browser:
+        page = browser.new_page()
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(reader.as_uri())
+        page.wait_for_function("document.querySelector('[data-de-mount]').diagramEngine?.flow?.viewportInitialized")
+        applied = page.evaluate("""async () => {
+            const root = document.querySelector('[data-de-mount]');
+            const handle = root.diagramEngine;
+            await handle.flow.setViewport({x: 27, y: 40, zoom: 1.25});
+            if (handle.flow.getViewport().zoom !== 1.25) return false;
+            handle.Destroy();
+            try { handle.Save(); }
+            catch (error) { return !root.diagramEngine && /destroyed/.test(error.message); }
+            return false;
+        }""")
+        # React Flow delivers the gesture's end asynchronously.
+        page.evaluate("new Promise(resolve => setTimeout(resolve, 200))")
+        assert applied
+        assert not errors

@@ -2578,6 +2578,8 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  isValidConnection:v=>(!desktopWorkspace||!!insertionLayer||reconnecting.current!==null)&&!connectionError(v,reconnecting.current),
  onConnect:v=>run(()=>{if(desktopWorkspace&&!insertionLayer)fail('Choose a visible, unlocked layer before adding connections');const error=connectionError(v);if(error)fail(error);const current=store.get(),from=current.nodes.find(n=>key(n.id)===v.source),to=current.nodes.find(n=>key(n.id)===v.target),edge=newEdge(uuid('edge'),from.id,to.id,portName(v.sourceHandle,'source'),portName(v.targetHandle,'target'));store.commit({...current,edges:[...current.edges,insertionLayer?placeOnLayer(edge,insertionLayer.id):edge]},'connect');})};
  useLayoutEffect(()=>{eventHandlers.current=currentHandlers;});
+ // React Flow can finish a pan or zoom after the reader has unmounted.
+ useLayoutEffect(()=>()=>{eventHandlers.current=null;},[]);
  const flowEvents=useMemo(()=>Object.fromEntries(Object.keys(currentHandlers).map(name=>[name,(...args)=>eventHandlers.current?.[name](...args)])),[]);
  const snapGrid=useMemo(()=>[d.LayoutParams.grid,d.LayoutParams.grid],[d.LayoutParams.grid]);
 
