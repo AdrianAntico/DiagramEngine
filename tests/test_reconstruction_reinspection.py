@@ -88,3 +88,11 @@ def test_one_local_patch_keeps_existing_ports_and_unrelated_native_nodes(monkeyp
     assert added["source"] == source and added["EdgeParams"]["direction"] == "directed"
     assert added["EdgeStyleParams"]["width"] == 1
     assert added["EdgeStyleParams"]["color"] == confirmed["origin"]["color"]
+
+
+def test_rechecks_leave_shafts_near_ocr_text_unresolved(monkeypatch):
+    monkeypatch.setattr("diagramengine.raster_reconstruction._read_words", lambda _: [])
+    pixels, evidence, proposal = _faint_flowchart()
+    evidence["text"].append({"text": "approval", "bounds": [161, 47, 16, 10], "line": 0, "region": None})
+    confirmed = reader.reinspect_faint_connections(pixels, evidence, proposal, lambda: False)
+    assert [item["origin"]["id"] for item in confirmed] == ["stroke-2", "stroke-3"]

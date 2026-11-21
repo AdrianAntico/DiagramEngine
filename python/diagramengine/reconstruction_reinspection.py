@@ -27,8 +27,37 @@ def _region_pairs(reference, rendered):
             if (actual := choose(peers)) is not None and choose(reverse[actual]) == source}
 
 
+def _near_unassigned_text(stroke, boxes, words):
+    horizontal = stroke["axis"] == "horizontal"
+    endpoints = []
+    for end in stroke["ends"]:
+        x, y, width, height = boxes[end["region"]]
+        anchor = end["anchor"]
+        side, offset = anchor["side"], anchor["offset"]
+        if horizontal:
+            if side not in ("left", "right"):
+                return True
+            endpoints.append((x + (width if side == "right" else 0), y + height * offset))
+        else:
+            if side not in ("top", "bottom"):
+                return True
+            endpoints.append((y + (height if side == "bottom" else 0), x + width * offset))
+    (first, near), (last, far) = endpoints
+    left, right = sorted((first, last))
+    top, bottom = min(near, far) - 8, max(near, far) + 8
+    for word in words:
+        x, y, width, height = word["bounds"]
+        if not horizontal:
+            x, y, width, height = y, x, height, width
+        if x < right and x + width > left and y < bottom and y + height > top:
+            return True
+    return False
+
+
 def _shafts(observations, proposal, max_width):
     nodes = {node["id"]: node for node in proposal["nodes"]}
+    boxes = {region["id"]: region["bounds"] for region in observations["regions"]}
+    words = [word for word in observations["text"] if word.get("region") is None]
     admitted_pairs = {frozenset((edge["source"], edge["target"])) for edge in proposal["connections"]}
     result = defaultdict(list)
     for stroke in observations["strokes"]:
@@ -40,7 +69,8 @@ def _shafts(observations, proposal, max_width):
         if (len(pair) != 2 or pair in admitted_pairs or
                 any(end["arrowhead"] or nodes[end["region"]]["shape"] == "group" for end in stroke["ends"])):
             continue
-        result[pair].append(stroke)
+        if not _near_unassigned_text(stroke, boxes, words):
+            result[pair].append(stroke)
     # Without separate proof for each shaft, parallel paths stay unresolved.
     return {pair: strokes[0] for pair, strokes in result.items() if len(strokes) == 1}
 
