@@ -215,7 +215,7 @@ async function enterReview(page, button) {
     assert.deepEqual(withoutView(persisted),expectedLabel(adopted,"edges","manifest",caption));
     await button("Undo project edit").click();
     await page.waitForFunction(() => document.querySelector("#status").textContent === "Project edit undone.");
-    assert.deepEqual((await snapshot(active)).document,adopted);
+    assert.deepEqual((await snapshot(active)).document,{...adopted, ViewportParams:persisted.ViewportParams});
     await button("Redo project edit").click();
     await page.waitForFunction(() => document.querySelector("#status").textContent === "Project edit redone.");
     assert.deepEqual((await snapshot(active)).document,persisted);
@@ -229,7 +229,9 @@ async function enterReview(page, button) {
       await dialog.getByRole("button",{name:"Cancel review"}).press("Enter");
       await dialog.waitFor({state:"hidden"});
       await page.waitForFunction(() => document.activeElement.getAttribute("aria-label") === "Review connection for Accept");
-      assert.deepEqual((await snapshot(active)).document,persisted);
+      const focused = (await snapshot(active)).document;
+      assert.deepEqual(withoutView(focused),withoutView(persisted));
+      persisted = {...persisted, ViewportParams:focused.ViewportParams};
       await open.press("Enter");
       assert.equal(await page.locator("#workspace").getAttribute("data-mode"),"reference");
       assert.equal(await page.locator("#reference-preview img").isVisible(),true);

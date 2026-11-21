@@ -1,5 +1,7 @@
 # Professional workspace
 
+The [Windows workspace overhaul](../docs/qualification/STUDIO-WORKSPACE-OVERHAUL.md) documents the scroll failure, the repaired Compare workflow, and the packaged tests.
+
 The authoring dock uses one resizable area for Layers, Shape library, Find, and Properties. It sits beside the drawing in a wide view and below it in a narrow view. Its panels scroll separately. Properties stays mounted through a panel switch so an unapplied edit survives while the selection is still current. The canvas and its native editor stay mounted. A bounded workspace keeps the source, code, and Properties scroll positions separate from the canvas. Changing a divider or window size preserves the camera. Use **Fit** or pan when you want to reframe the drawing.
 
 Select a tab with the pointer or use Left/Right and Home/End from the focused tab. Use Hide panel to recover the full canvas. The dock divider accepts pointer dragging and arrow keys. Studio remembers the active tab and the separate wide and narrow proportions. Split and Compare retain separate proportions for their code and reference panes.

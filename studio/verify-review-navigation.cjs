@@ -14,9 +14,9 @@ async function selectFinding(page, group, name) {
   const card = review.locator("#reconstruction-notes > li");
   const previous = review.getByRole("button", {name:"Previous finding"});
   const next = review.getByRole("button", {name:"Next finding"});
-  while (await previous.isEnabled()) await previous.press("Enter");
+  while (await previous.count() && await previous.isEnabled()) await previous.press("Enter");
   while (await card.locator("h3").textContent() !== name) {
-    assert.ok(await next.isEnabled(), "Could not find review item " + name);
+    assert.ok(await next.count() && await next.isEnabled(), "Could not find review item " + name);
     await next.press("Enter");
   }
   assert.equal(await card.count(), 1);

@@ -33,7 +33,7 @@ if(!release||!evidence)throw Error('Use PORTABLE EXTERNAL_EVIDENCE');
   assert.equal(await app.evaluate(({nativeTheme})=>nativeTheme.themeSource),'dark');
   const colors=await page.evaluate(()=>{
    const lum=rgb=>{const v=rgb.match(/[\d.]+/g).slice(0,3).map(x=>{x=Number(x)/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;});return .2126*v[0]+.7152*v[1]+.0722*v[2];};
-   const selectors=['.project','#code-pane','.cm-editor','.cm-gutters','#diagram .de-header','#diagram .de-properties'];
+   const selectors=['.project','#code-pane','.cm-editor','.cm-gutters','#diagram .de-tools','#diagram .de-properties'];
    return selectors.map(selector=>{const style=getComputedStyle(document.querySelector(selector)),a=lum(style.color),b=lum(style.backgroundColor);return {selector,foreground:style.color,background:style.backgroundColor,contrast:(Math.max(a,b)+.05)/(Math.min(a,b)+.05),dark:lum(style.backgroundColor)<.1};});
   });
   for(const row of colors){assert.ok(row.dark,row.selector+' remains light');assert.ok(row.contrast>=4.5,JSON.stringify(row));}
@@ -49,6 +49,7 @@ if(!release||!evidence)throw Error('Use PORTABLE EXTERNAL_EVIDENCE');
   assert.deepEqual(await page.evaluate(()=>({native:document.querySelector('#diagram').diagramEngine.Code('python'),source:document.querySelector('.cm-content').textContent})),before);
   const early=await page.evaluate(()=>Boolean(document.querySelector('script[src="appearance-init.js"]').compareDocumentPosition(document.querySelector('link[rel=stylesheet]'))&Node.DOCUMENT_POSITION_FOLLOWING));assert.ok(early);
   await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(420,650));
+  await page.waitForFunction(()=>Math.abs(innerWidth-420)<=2);
   const narrow=await page.evaluate(()=>{const b=document.querySelector('#theme').getBoundingClientRect();return {overflow:document.documentElement.scrollWidth-innerWidth,buttonVisible:b.left>=0&&b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight};});
   assert.ok(narrow.overflow<=1&&narrow.buttonVisible,JSON.stringify(narrow));
   const receipt={folder,topBar:true,keyboardToggle:true,commandDiscovery:true,nativeAppearance,invalidAppearanceRefused:true,sourceAndNativeUnchanged:true,projectRevisionUnchanged:true,projectStaysClean:true,persistedAcrossProcess:true,earlyInitialization:true,colors,hover,narrow,allWindowsHidden:await hidden()};

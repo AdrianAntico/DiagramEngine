@@ -2,8 +2,8 @@
 :root { color-scheme: light; font-family: "Segoe UI", sans-serif; color: #13293b; background: #edf3f8; }
 body { height: 100dvh; margin: 0; display: grid; grid-template-rows: auto auto minmax(0,1fr) auto; overflow: clip; }
 h1 { font-size: 17px; margin: 0; font-weight: 650; }
-.top,.project,.pane-header,footer { display: flex; align-items: center; gap: 12px; padding: 8px 18px; }
-.top { background: #0e1d2d; color: #f4f9fc; justify-content: space-between; }
+header.top,.project,.pane-header,footer { display: flex; align-items: center; gap: 12px; padding: 8px 18px; }
+header.top { background: #0e1d2d; color: #f4f9fc; justify-content: space-between; }
 .skip-workspace { position:fixed; top:8px; left:12px; z-index:20; translate:0 calc(-100% - 16px); padding:8px 12px; border-radius:6px; color:#102c43; background:#fff; }
 .skip-workspace:focus { translate:none; outline:3px solid #318ca2; }
 #workspace:focus-visible { outline:2px solid #318ca2; outline-offset:-2px; }
@@ -14,7 +14,7 @@ button,select { font: inherit; border: 1px solid #b8cada; background: #fff; colo
 button { cursor: pointer; }
 button:where(:not(.de-app *, .accent)):enabled:hover { background: var(--inset); color: var(--ink); }
 button:where(:not(.de-app *)):disabled { opacity:.52; cursor:default; }
-:is(.top,.workspace-actions) button[aria-disabled=true] { opacity:.58; cursor:wait; }
+:is(header.top,.workspace-actions) button[aria-disabled=true] { opacity:.58; cursor:wait; }
 button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible { outline: 3px solid #318ca2; outline-offset: 2px; }
 button.accent { background: #075e65; color: #fff; border-color: #075e65; }
 button.accent:enabled:hover { background: #094951; }
@@ -74,8 +74,8 @@ footer { justify-content: space-between; padding-block: 7px; background: #f8fbfd
 :root[data-appearance=dark] { color-scheme: dark; --work-bg:#111b28; --panel:#182637; --chrome:#152233; --border:#36495e; --ink:#e2ecf5; --inset:#24374d; --muted:#9fb2c8; }
 :root { background:var(--work-bg); color:var(--ink); }
 .project,footer { background:var(--chrome); border-color:var(--border); }
-.top button:not(.accent),.project button:not(.accent),#reference-pane button:not(.accent),#code-pane button,.top select,.project select,#reference-pane select,#code-pane select { background:var(--panel); color:var(--ink); border-color:var(--border); }
-.top button:not(.accent):hover,.project button:not(.accent):hover,#reference-pane button:not(.accent):hover,#code-pane button:hover,.tabs button[aria-pressed=true] { background:var(--inset); }
+header.top button:not(.accent),.project button:not(.accent),#reference-pane button:not(.accent),#code-pane button,header.top select,.project select,#reference-pane select,#code-pane select { background:var(--panel); color:var(--ink); border-color:var(--border); }
+header.top button:not(.accent):hover,.project button:not(.accent):hover,#reference-pane button:not(.accent):hover,#code-pane button:hover,.tabs button[aria-pressed=true] { background:var(--inset); }
 .workspace-actions { display:flex; gap:5px; align-items:center; }
 .file-actions { flex-wrap:wrap; justify-content:flex-end; }
 .compact-label { display:none; }
@@ -241,7 +241,7 @@ main[data-mode=reference] #code-pane { display:none; }
 }
 :root[data-appearance=dark] :is(#diagram,#reconstruction-preview-diagram) :is(.de-header,.de-tools,.de-context,.de-properties,.de-authoring-dialog) .de-primary { color:#102c43; }
 @media(max-width:1000px) {
- .top,.project { flex-wrap:wrap; gap:8px; padding:8px 12px; }
+ header.top,.project { flex-wrap:wrap; gap:8px; padding:8px 12px; }
  .recent select { max-width:min(40vw, 260px); }
 }
 @media(prefers-reduced-motion:reduce) {
@@ -346,13 +346,13 @@ main[data-mode=reference] #code-pane { display:none; }
 }
 
 @media (max-width: 600px) {
-  .top .brand h1 {
+  header.top .brand h1 {
     position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
   }
-  .top .wide-label { display:none; }
-  .top .compact-label { display:inline; }
-  .top .file-actions { flex:1; gap:4px; }
-  .top .file-actions > button { padding-inline:8px; }
+  header.top .wide-label { display:none; }
+  header.top .compact-label { display:inline; }
+  header.top .file-actions { flex:1; gap:4px; }
+  header.top .file-actions > button { padding-inline:8px; }
   #workspace[data-mode=reference] {
     grid-template-columns: minmax(0,1fr);
     grid-template-rows: minmax(0,min(var(--workspace-leading,28%),max(0px,calc(100% - 340px)))) 10px minmax(0,1fr);

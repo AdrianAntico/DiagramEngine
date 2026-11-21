@@ -124,6 +124,23 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
       const node = document.querySelector(draft).diagramEngine.Save().nodes.find(node => node.id === initial.id);
       return node.NodeParams.x !== initial.NodeParams.x && node.NodeParams.y !== initial.NodeParams.y;
     }, {draft, initial:reconstructed.nodes[0]});
+    await first.click();
+    const topHandle = first.locator(".react-flow__resize-control.handle.top.left");
+    await topHandle.waitFor();
+    assert.ok(await topHandle.evaluate(handle => {
+      const style = getComputedStyle(handle);
+      return parseFloat(style.paddingTop) === 0 && parseFloat(style.paddingLeft) === 0;
+    }), "Studio header CSS must not style the canvas resize handles.");
+    const handle = await first.locator(".react-flow__resize-control.handle.bottom.right").boundingBox();
+    assert.ok(handle?.width && handle.height);
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + handle.width / 2 + 20, handle.y + handle.height / 2 + 14, {steps:4});
+    await page.mouse.up();
+    await page.waitForFunction(({draft, initial}) => {
+      const node = document.querySelector(draft).diagramEngine.Save().nodes.find(node => node.id === initial.id);
+      return node.NodeParams.width > initial.NodeParams.width && node.NodeParams.height > initial.NodeParams.height;
+    }, {draft, initial:reconstructed.nodes[0]});
     await first.dblclick();
     const editor = page.getByRole("dialog", {name:"Edit node label"});
     await editor.getByRole("textbox", {name:"Direct label"}).fill("Collect and verify requests");
@@ -282,7 +299,8 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
         await reopened.locator(pane).waitFor();
         assert.deepEqual(await freshDoc(),applied);
       }
-      assert.deepEqual(await reopened.$eval(draft, root => root.diagramEngine.Save()),partial);
+      assert.deepEqual(await reopened.$eval(draft, root => root.diagramEngine.Save()),
+        {...partial, ViewportParams:before.viewport});
       const draftScope = reopened.locator(draft);
       await draftScope.getByRole("button", {name:"Fit",exact:true}).click();
       await reopened.waitForFunction(selector => Array.from(document.querySelectorAll(selector + " .react-flow__node"))
