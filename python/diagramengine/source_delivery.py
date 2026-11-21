@@ -503,8 +503,10 @@ def _sample(renderer, book, record, artifacts):
         }
 
 
-def _refine(renderer, book, current, source, protected, passes, node, review):
-    frame = book["pages"][0]["metadata"]["publicationIndex"]["frame"]
+def _refine(renderer, book, current, source, protected, passes, node, review, *, objective="balanced"):
+    publication_index = book["pages"][0]["metadata"]["publicationIndex"]
+    frame = publication_index["frame"]
+    relationship_homes = Counter(_key(edge["page"]) for edge in publication_index["edges"])
     attempted = set()
     for _ in range(passes):
         eligible = []
@@ -513,10 +515,19 @@ def _refine(renderer, book, current, source, protected, passes, node, review):
                 continue
             text = row["text"]
             caption_problem = text["captionRouteConflicts"] + text["distantCaptions"]
+            obstruction = text["clipped"] + text["covered"]
             typography_problem = text["small"] + text["splitWords"]
-            if caption_problem or typography_problem:
-                eligible.append(((text["clipped"] + text["covered"], caption_problem, typography_problem,
-                                  _busy_page(row)), index, "captions" if caption_problem else "typography"))
+            if caption_problem or typography_problem or obstruction:
+                # Match the limited render budget to the intended reading task.
+                objective_page = (
+                    objective == "briefing" and index == 0 or
+                    objective == "trace" and relationship_homes[_key(row["id"])] > 0
+                )
+                kind = "captions" if caption_problem else "typography"
+                if objective == "briefing" and index == 0 and (text["covered"] or text["splitWords"]):
+                    kind = "opening-clearance"
+                eligible.append(((objective_page, obstruction, caption_problem, typography_problem,
+                                  _busy_page(row)), index, kind))
         if not eligible:
             break
         _, index, kind = max(eligible)
@@ -528,6 +539,17 @@ def _refine(renderer, book, current, source, protected, passes, node, review):
         operation = {"operation": "refineSourceDeliveryPage", "page": page, "frame": frame, "kind": kind}
         if kind == "captions" and row["captionPlates"]:
             operation["measurements"] = {"captions": row["captionPlates"], "viewBox": row["viewBox"]}
+        if kind == "opening-clearance":
+            covered = {_key(item["id"]) for item in row["findings"]
+                       if item["kind"] == "edge" and "covered-text" in item["issues"]}
+            operation["measurements"] = {
+                "captions": [item for item in row["captionPlates"] if _key(item["id"]) in covered],
+                "splitNodes": [item["id"] for item in row["findings"]
+                               if item["kind"] == "node" and "split-word" in item["issues"]],
+            }
+            if not any(operation["measurements"].values()):
+                attempt.update(status="no-change", reason="No measured caption cover or split node label")
+                continue
         try:
             trial = _kernel(operation, node, _remaining(renderer.deadline))
             if not trial["changedIds"]:
@@ -541,7 +563,8 @@ def _refine(renderer, book, current, source, protected, passes, node, review):
             continue
         rows = [*current["pages"][:index], updated, *current["pages"][index + 1:]]
         summary = _summarize(rows, structure, frame["minimum_label"])
-        result = _difference(summary, current["summary"], local=True)
+        result = _objective_comparison(_difference(summary, current["summary"], local=True),
+                                       summary, current["summary"], objective)
         attempt.update(status="retained" if result["accepted"] else "rejected",
                        after=updated, changedIds=trial["changedIds"], decision=result)
         if result["accepted"]:
@@ -826,6 +849,7 @@ def SelectSourcePublication(
                 seed_book, seed = _repair_seed(evaluated, book, selected, whole)
                 repaired_book, refined = _refine(
                     renderer, seed_book, seed, source, protected, settings.refinement_passes, node, refinements,
+                    objective=settings.objective,
                 )
                 if refined is not seed:
                     refined["decision"] = {**_admission(refined, selected, whole, local=seed is selected,
@@ -854,7 +878,8 @@ def SelectSourcePublication(
                 seed_book, seed = (book, selected) if changed_architecture else _repair_seed(
                     evaluated, book, selected, whole)
                 improved, refined = _refine(renderer, seed_book, seed, source, protected,
-                                           settings.refinement_passes - attempts_before, node, refinements)
+                                           settings.refinement_passes - attempts_before, node, refinements,
+                                           objective=settings.objective)
                 for attempt in refinements[attempts_before:]:
                     attempt["phase"] = "after-redesign" if changed_architecture else "local-fallback"
                 if refined is not seed:

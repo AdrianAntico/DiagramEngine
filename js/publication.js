@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {arrange, bpmnExternalLabel, clone, contentSections, defaults, edgePath, edgePorts, equalNative, estimatedPlainLabelHeight, fail, fitLabels, key, labelMeasure, newEdge, newNode,
+import {arrange, bpmnExternalLabel, clone, contentSections, defaults, edgePath, edgePorts, equalNative, estimatedCompartmentWidth, estimatedPlainLabelHeight, fail, fitLabels, key, labelMeasure, newEdge, newNode,
  parseData, positions, routeCaptionGap, routeContext, schema, separateCaptions, stringifyData, theme, validate} from './model';
 import {routeCrossings, routeOverlaps, separateEditableCaptions} from './route-review';
 import {arrangeBoundStar} from './hub-layout';
@@ -1430,12 +1430,36 @@ export function recomposeDependencyPages(publication,ids,variant) {
  return {publication:{...publication,pages},changed};
 }
 
+function briefingClearance(page,frame,measurements) {
+ const {captions,splitNodes}=measurements??{};
+ if(!Array.isArray(captions)||captions.length>64||!Array.isArray(splitNodes)||splitNodes.length>32||
+    splitNodes.some(id=>typeof id!=='string'&&!Number.isSafeInteger(id))||
+    captions.some(plate=>!plate||!Number.isFinite(plate.width)||plate.width<=0||plate.width>240||
+     !Number.isFinite(plate.height)||plate.height<=0||plate.height>4096))
+  fail('Use measured opening-page caption and label evidence');
+ const split=new Set(splitNodes.map(key));
+ const nodes=page.nodes.map(node=>{
+  if(!split.has(key(node.id)))return node;
+  const {font_size:size,font_weight:weight}=node.NodeStyleParams;
+  const longest=Math.max(...node.label.split(/\s+/u).map(word=>estimatedCompartmentWidth(word,size,weight)));
+  const width=Math.max(node.NodeParams.width,Math.min(Math.floor(frame.width*.5),Math.ceil(longest+24)));
+  return {...node,NodeParams:{...node.NodeParams,width}};
+ });
+ const spacing=Math.max(0,...captions.map(plate=>Math.ceil(plate.width+24)));
+ const vertical=Math.max(0,...captions.map(plate=>Math.ceil(plate.height+24)));
+ const LayoutParams={...page.LayoutParams,gap:Math.max(page.LayoutParams.gap,spacing),
+  rank_gap:Math.max(page.LayoutParams.rank_gap,spacing,Math.min(180,vertical))};
+ const draft={...page,nodes,LayoutParams};
+ const editorial=frame.editorial?nodes.filter(node=>['editorial-heading','editorial-context'].includes(node.metadata.publicationRole)):[];
+ return editorial.length?arrangeEditorialPage(draft,frame,false,editorial).page:arrangePage(draft,frame,false,true).page;
+}
+
 export function refineSourceDeliveryPage(document,frame,{kind='captions',ids=null,measurements=null}={}) {
  const page=validate(document),role=page.metadata.publication?.kind;
  if(!['overview','subsystem','detail','relationships'].includes(role)||typeof page.metadata.publicationLayout!=='string')
   fail('Refinement requires a derived source publication page');
  checkFrame(frame);
- if(!['captions','typography'].includes(kind)) fail('Choose captions or typography refinement');
+ if(!['captions','typography','opening-clearance'].includes(kind)) fail('Choose a supported publication refinement');
  const unchanged=reason=>({page,changedIds:[],reason});
  if(!page.EditorParams.editable) return unchanged('The page is read-only');
  const layers=layerView(page),relationships=role==='relationships';
@@ -1454,6 +1478,13 @@ export function refineSourceDeliveryPage(document,frame,{kind='captions',ids=nul
    const before=edge.EdgeParams,after=next.edges[i].EdgeParams;
    return before.label_offset_x!==after.label_offset_x||before.label_offset_y!==after.label_offset_y;
   }).map(edge=>edge.id);
+ }else if(kind==='opening-clearance'){
+  if(role!=='overview'||page.nodes.length>32||page.edges.length>64||layers||
+     page.metadata.dependencyLaneVariant||page.metadata.publicationRole==='dependency-directory')
+   return unchanged('Opening-page spacing trial exceeds its scope or the page has protected placement');
+  next=briefingClearance(page,frame,measurements);
+  changedIds=[...next.nodes.filter((node,i)=>!equalNative(node.NodeParams,page.nodes[i].NodeParams)).map(node=>node.id),
+   ...next.edges.filter((edge,i)=>!equalNative(edge.EdgeParams,page.edges[i].EdgeParams)).map(edge=>edge.id)];
  }else{
   if(page.nodes.length>32||page.edges.length>64||layers)
    return unchanged('Typography trial exceeds its scope or the page has protected layers');

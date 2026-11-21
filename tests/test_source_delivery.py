@@ -5,6 +5,8 @@ from importlib.util import find_spec
 import json
 import math
 import os
+from time import monotonic
+from types import SimpleNamespace
 
 import pytest
 
@@ -17,6 +19,7 @@ from diagramengine.source_delivery import (
     _design_diagnosis,
     _difference,
     _repair_seed,
+    _refine,
     _validate_book,
 )
 
@@ -131,6 +134,47 @@ def test_reading_objectives_can_change_selection_without_waiving_quality():
         assert not _admission(candidate, baseline, baseline, objective=objective)["accepted"]
     candidate["summary"]["text"]["covered"] = 0
     assert not _admission(baseline, candidate, candidate, objective="trace")["accepted"]
+
+
+def test_local_refinement_targets_the_publication_objective(monkeypatch):
+    plate = {"id": "summary-link", "width": 88, "height": 22}
+    overview = {
+        "id": "overview",
+        "text": {"covered": 1, "clipped": 0, "small": 0, "splitWords": 1,
+                 "captionRouteConflicts": 0, "distantCaptions": 0},
+        "renderedRoutes": {"crossingPairCount": 0, "crowdedChannelPairCount": 0},
+        "captionPlates": [plate],
+        "findings": [{"kind": "edge", "id": "summary-link", "issues": ["covered-text"]},
+                     {"kind": "node", "id": "section-a", "issues": ["split-word"]}],
+    }
+    details = {**overview, "id": "details", "text": {**overview["text"], "clipped": 8, "covered": 0}}
+    connectors = {**overview, "id": "relationships",
+                  "text": {**overview["text"], "clipped": 1, "covered": 0, "splitWords": 0}}
+    original = source()
+    book = {"pages": [
+        {"id": "overview", "metadata": {"publicationIndex": {
+            "frame": {}, "edges": [{"id": 1, "page": "relationships"}]}}},
+        {"id": "details"}, {"id": "relationships"}, original,
+    ]}
+    current = {"pages": [overview, details, connectors]}
+    requests = []
+
+    def kernel(request, *_):
+        requests.append(request)
+        return {"changedIds": []}
+
+    monkeypatch.setattr("diagramengine.source_delivery._kernel", kernel)
+    for objective, page, kind in (("briefing", "overview", "opening-clearance"),
+                                  ("trace", "relationships", "typography"),
+                                  ("balanced", "details", "typography")):
+        report = []
+        renderer = SimpleNamespace(deadline=monotonic() + 5)
+        assert _refine(renderer, book, current, original, set(), 1, "node", report,
+                       objective=objective) == (book, current)
+        assert (report[0]["page"], report[0]["kind"]) == (page, kind)
+
+    assert requests[0]["measurements"] == {"captions": [plate], "splitNodes": ["section-a"]}
+    assert requests[1]["page"]["id"] == "relationships"
 
 
 def test_flow_places_native_relationships_forward_and_refuses_cycles():
