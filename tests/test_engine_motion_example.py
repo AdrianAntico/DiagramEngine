@@ -83,8 +83,14 @@ def test_single_cylinder_geometry_valves_and_crank_speed(studies):
             assert 0 <= lift <= 1.16 * 9 + 1e-10
     assert (max(positions) - min(positions)) / 1.16 == pytest.approx(92, abs=1e-10)
     assert positions[0] == positions[-1]
-    assert value(pose(doc, 1, speed=30), "live.angle", "value") == 180
-    assert value(pose(doc, 1, speed=5), "live.angle", "value") == 30
+    held = pose(doc, 1)
+    for rpm in (5, 37, 650, 2400):
+        edited = pose(doc, 1, speed=rpm)
+        assert {key: change for key, change in edited.items() if key != ("live.rpm", "value")} == {
+            key: change for key, change in held.items() if key != ("live.rpm", "value")
+        }
+        assert value(edited, "live.rpm", "value") == rpm
+        assert value(pose(doc, 8, speed=rpm), "live.angle", "value") == 0
 
 
 def center(record):

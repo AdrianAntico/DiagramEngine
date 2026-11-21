@@ -148,7 +148,7 @@ def chassis(nodes, identity, width, height, eyebrow, headline, subtitle):
 
 
 def crank_degrees():
-    return expr("mul", expr("mul", 6, expr("parameter", "rpm")), expr("time"))
+    return expr("mul", 6 * SPEED, expr("time"))
 
 
 def valve_lift(phase, start, maximum):
@@ -236,7 +236,7 @@ def cylinder(nodes, tracks, name, cx, cy, scale, phase, initial_phase, *, detail
 def timeline(nodes, tracks, identity, title,
              specification=(BORE_MM, STROKE_MM, ROD_MM, COMPRESSION_RATIO), detailed=False):
     bore, stroke, rod, compression = specification
-    parameters = [MotionVariable("rpm", SPEED, 5, 60, "Engine speed", "rpm")]
+    parameters = [MotionVariable("rpm", SPEED, 5, 6500, "Engine speed", "rpm")]
     if detailed:
         parameters.append(MotionVariable("cam-offset", 0, -30, 30, "Valve timing offset", "crank degrees"))
     return WithMotion(
@@ -246,7 +246,8 @@ def timeline(nodes, tracks, identity, title,
                 EditorParams=EditorParams(inspector=False, height=800),
                 metadata={"mechanics": "rigid planar slider-crank", "bore_mm": bore, "stroke_mm": stroke,
                           "rod_center_distance_mm": rod, "compression_ratio": compression}),
-        MotionTimeline(DURATION, tracks, parameters=parameters, fps=60, loop=True),
+        MotionTimeline(DURATION, tracks, parameters=parameters, fps=60, loop=True,
+                       clock=MotionClock("rpm", reference=SPEED)),
     )
 
 
@@ -668,7 +669,7 @@ def ls1_v8(bore_mm=BORE_MM, stroke_mm=STROKE_MM, rod_mm=ROD_MM,
 
     # Timelines retain a precise two-revolution reference window. The
     # browser's RPM clock decides how quickly it travels through that window.
-    crank = expr("mul", 90, expr("time"))
+    crank = crank_degrees()
     fire = phase_at(crank, 0)
     build_bedplate(nodes, SECTION_CENTERS, SECTION_SCALE, throw, rod, clearance)
     for journal, center in enumerate(SECTION_CENTERS, 1):
