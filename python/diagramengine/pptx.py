@@ -254,6 +254,15 @@ def _polygon_geometry(vertices, sector=None, path=None, ports=()):
     return _custom_geometry(vertices, ports, outline)
 
 
+_ROUTE_JOINT_GEOMETRY = (
+    '<a:custGeom><a:gdLst><a:gd name="cx" fmla="*/ w 1 2"/><a:gd name="cy" fmla="*/ h 1 2"/></a:gdLst>'
+    '<a:cxnLst><a:cxn ang="0"><a:pos x="cx" y="cy"/></a:cxn></a:cxnLst>'
+    '<a:pathLst><a:path w="100000" h="100000"><a:moveTo><a:pt x="0" y="0"/></a:moveTo>'
+    '<a:lnTo><a:pt x="100000" y="0"/></a:lnTo><a:lnTo><a:pt x="100000" y="100000"/></a:lnTo>'
+    '<a:lnTo><a:pt x="0" y="100000"/></a:lnTo><a:close/></a:path></a:pathLst></a:custGeom>'
+)
+
+
 def _roundrect_geometry(adjustment, ports):
     if not adjustment:
         return _polygon_geometry([(0,0),(1,0),(1,1),(0,1)], ports=ports)
@@ -541,7 +550,10 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         if naming=='legacy':
             if kind=='content':return 'DE '+role+' '+_key(ident)
             if kind=='divider':return 'DE compartment divider '+role+' '+_key(ident)
-            return {'node':'DE node ','group':'DE group ','edge':'DE edge ','edge-label':'DE edge label ','image':'DE image ','image-label':'DE image label ','node-label':'DE BPMN label '}[kind]+_key(ident)
+            prefix = {'node':'DE node ','group':'DE group ','edge':'DE edge ','edge-label':'DE edge label ',
+                      'edge-part':'DE route segment ','edge-joint':'DE route joint ',
+                      'image':'DE image ','image-label':'DE image label ','node-label':'DE BPMN label '}[kind]
+            return prefix+_key(ident)
         cid=d['id'] if component_id is None else component_id
         base='DiagramEngine:'+str(cid)+':'
         if kind=='content':return base+'node-content:'+role+':'+_key(ident)
@@ -693,8 +705,6 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         cross=1-axis
         spans=[b[i]-a[i] for i in (0,1)]
         flat=spans[cross]==0
-        if abs(spans[axis])<.01 or (not flat and abs(spans[cross])<.01):
-            return None
         directions=((0,-1),(-1,0),(0,1),(1,0))
         def stub(at,pin):
             distance=min(16,math.hypot(at[0]-pin[0],at[1]-pin[1])/2)
@@ -719,30 +729,42 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
                     corners[-1]=p
                     continue
             corners.append(p)
-        legs = len(corners) - 1
+        segments = list(zip(corners, corners[1:]))
+        legs = len(segments)
+        style = e['EdgeStyleParams']
+        # Office only accepts preset connectors. A bounded, unadorned route
+        # can use native line pieces whose joints share an exact connection site.
+        chain = (6 <= legs <= 24 and params['routing']=='orthogonal' and e['source']!=e['target']
+                 and style['dash']=='solid' and style['opacity']==1 and not style['stroke_end']
+                 and not (style['glow_color'] and style['glow_radius'] or style['halo_color'] and style['halo_radius']))
         target_axis = 1 if b[2] in (0,2) else 0
-        if not 2 <= legs <= 5 or (axis + legs - 1) % 2 != target_axis:
+        if not (chain or 2 <= legs <= 5) or (axis + legs - 1) % 2 != target_axis:
             return None
-        if flat:
-            if legs!=5:
-                return None
-            # The two cross-axis legs can leave the endpoint line and return.
-            # PowerPoint needs a small nonzero transform extent for that guide.
-            spans[cross]=.25
-        for i,(p,q) in enumerate(zip(corners,corners[1:])):
+        if not chain and (abs(spans[axis])<.01 or (not flat and abs(spans[cross])<.01)):
+            return None
+        for i,(p,q) in enumerate(segments):
             cross=1-(axis+i)%2
-            if p[cross]!=q[cross]:
+            if p[cross]!=q[cross] or chain and abs(p[1-cross]-q[1-cross])<.01:
                 return None
-        def adj(p,i):
-            return (p[i]-a[i])/spans[i]*100000
-        # Office fixes the last elbow from the endpoints. Earlier turns each
-        # have one editable guide, alternating along the two local axes.
-        preset = f'bentConnector{legs}'
-        values = [adj(corners[i+1], (axis+i)%2) for i in range(legs-2)]
-        if any(abs(value)>2147483647 for value in values):
-            return None
-        half=sum(math.dist(p,q) for p,q in zip(corners,corners[1:]))/2
-        for p,q in zip(corners,corners[1:]):
+        if chain:
+            preset, values = 'chain', []
+        else:
+            if flat:
+                if legs!=5:
+                    return None
+                # The two cross-axis legs can leave the endpoint line and
+                # return. PowerPoint needs a nonzero extent for that guide.
+                spans[1-axis]=.25
+            # Office fixes the last elbow from the endpoints. Earlier turns
+            # each have one editable guide, alternating along the two axes.
+            preset = f'bentConnector{legs}'
+            def adj(point, coordinate):
+                return (point[coordinate]-a[coordinate])/spans[coordinate]*100000
+            values = [adj(corners[i+1], (axis+i)%2) for i in range(legs-2)]
+            if any(abs(value)>2147483647 for value in values):
+                return None
+        half=sum(math.dist(p,q) for p,q in segments)/2
+        for p,q in segments:
             length=math.dist(p,q)
             if half<=length:
                 center=tuple(p[i]+(q[i]-p[i])*half/length for i in (0,1))
@@ -935,11 +957,63 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         raise ValueError('DIAGRAMENGINE: PowerPoint canvas exceeds 56 inches including captions; reduce manual coordinates/dimensions or caption offsets')
     if stop_before_shapes:
         return {'body':'','mapping':[],'media':{},'width':w,'height':h,'minx':minx,'miny':miny,'theme':theme}
+    def connector(id,name,source,source_site,target,target_site):
+        return ('<p:nvCxnSpPr><p:cNvPr id="'+str(id)+'" name='+quoteattr(name)+'/><p:cNvCxnSpPr>'
+                '<a:stCxn id="'+str(source)+'" idx="'+str(source_site)+'"/>'
+                '<a:endCxn id="'+str(target)+'" idx="'+str(target_site)+'"/></p:cNvCxnSpPr>'
+                '<p:nvPr/></p:nvCxnSpPr>')
+    def edge_markers(g, first=True, last=True):
+        arrow={'triangle':'triangle','arrow':'arrow','circle':'oval','none':'none'}[g['arrowhead']]
+        size='sm' if g['arrow_size']<7 else 'lg' if g['arrow_size']>10 else 'med'
+        return ''.join(f'<a:{part} type="{arrow if on else "none"}" w="{size}" len="{size}"/>'
+                       for part,on in [('headEnd',first and g['direction']=='bidirectional'),
+                                       ('tailEnd',last and g['direction']!='undirected')])
+    def edge_caption(e,origin):
+        if not e['label']:
+            return ''
+        s=e['EdgeStyleParams']
+        lx,ly,lw,lh=captions[_key(e['id'])]
+        labelid=nextid();mapping.append({'kind':'edge-label','id':e['id'],'object':labelid})
+        return ('<p:sp>'+_nv('sp',labelid,nm('edge-label',e['id']))+'<p:spPr>'
+                +_xfrm(lx-origin[0],ly-origin[1],lw,lh)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+                '<a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'
+                +_text(e['label'],s['font_size'],s['font_family'] or theme['font'],
+                       s['label_color'] or s['color'] or theme['foreground'],opacity=s['opacity'],
+                       highlight=theme['node'])+'</p:sp>')
+    def route_chain(e,origin,points,primary,source_site,target_site):
+        s=e['EdgeStyleParams'];g=e['EdgeParams']
+        endpoints=[(ids[_key(e['source'])],source_site)]
+        parts=[]
+        for ordinal,(x,y) in enumerate(points[1:-1],1):
+            joint=nextid()
+            endpoints.append((joint,0))
+            mapping.append({'kind':'edge-joint','id':e['id'],'object':joint,'joint':ordinal})
+            name=nm('edge-joint',e['id'])+':'+str(ordinal)
+            parts.append('<p:sp>'+_nv('sp',joint,name)+'<p:spPr>'
+                         +_xfrm(x-origin[0]-1,y-origin[1]-1,2,2)+_ROUTE_JOINT_GEOMETRY
+                         +'<a:noFill/><a:ln><a:noFill/></a:ln></p:spPr></p:sp>')
+        endpoints.append((ids[_key(e['target'])],target_site))
+        for ordinal,((x,y),(u,v)) in enumerate(zip(points,points[1:]),1):
+            first,last=ordinal==1,ordinal==len(points)-1
+            segment=primary if first else nextid()
+            name=nm('edge',e['id']) if first else nm('edge-part',e['id'])+':'+str(ordinal)
+            if not first:
+                mapping.append({'kind':'edge-part','id':e['id'],'object':segment,'segment':ordinal})
+            nv=connector(segment,name,*endpoints[ordinal-1],*endpoints[ordinal])
+            flips=(' flipH="1"' if u<x else '')+(' flipV="1"' if v<y else '')
+            transform=_xfrm(min(x,u)-origin[0],min(y,v)-origin[1],abs(u-x),abs(v-y),flips)
+            parts.append('<p:cxnSp>'+nv+'<p:spPr>'+transform+'<a:prstGeom prst="line"><a:avLst/></a:prstGeom>'
+                         '<a:ln w="'+_emu(s['width'])+'" cap="rnd">'+_fill(s['color'] or theme['accent'])
+                         +'<a:prstDash val="solid"/>'+edge_markers(g,first,last)+'</a:ln></p:spPr></p:cxnSp>')
+        return ''.join(parts)
     def edge(e,origin):
         g=e['EdgeParams'];s=e['EdgeStyleParams'];x1,y1,i1,site1=endpoint(e,'source');x2,y2,i2,site2=endpoint(e,'target');id=nextid();mapping.append({'kind':'edge','id':e['id'],'object':id})
         x=min(x1,x2)-origin[0];y=min(y1,y2)-origin[1];dx=max(abs(x2-x1),.01);dy=max(abs(y2-y1),.01)
         route=native_route(e)
         clear=obstacle_routes.get(_key(e['id']))
+        if route and route[0]=='chain':
+            mapping[-1].update(waypointGeometry='native-chain',routeSegments=len(route[2])-1)
+            return route_chain(e,origin,route[2],id,site1,site2)+edge_caption(e,origin)
         if _key(e['id']) in manual:
             mapping[-1]['waypointGeometry']='native-orthogonal' if route else 'companion-only'
         flat_manual = (route and route[0]=='bentConnector5' and
@@ -951,10 +1025,8 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         if _key(e['id']) in exterior_loops:
             if i1 in (0,2):dy=.25
             else:dx=.25
-        nv='<p:nvCxnSpPr><p:cNvPr id="'+str(id)+'" name='+quoteattr(nm('edge',e['id']))+'/><p:cNvCxnSpPr><a:stCxn id="'+str(ids[_key(e['source'])])+'" idx="'+str(site1)+'"/><a:endCxn id="'+str(ids[_key(e['target'])])+'" idx="'+str(site2)+'"/></p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr>'
-        arrow={'triangle':'triangle','arrow':'arrow','circle':'oval','none':'none'}[g['arrowhead']]
-        markers='';size='sm' if g['arrow_size']<7 else 'lg' if g['arrow_size']>10 else 'med'
-        for part,on in [('headEnd',g['direction']=='bidirectional'),('tailEnd',g['direction']!='undirected')]:markers+='<a:'+part+' type="'+(arrow if on else 'none')+'" w="'+size+'" len="'+size+'"/>'
+        nv=connector(id,nm('edge',e['id']),ids[_key(e['source'])],site1,ids[_key(e['target'])],site2)
+        markers=edge_markers(g)
         # A clockwise quarter turn takes local +x down the slide and local +y
         # left. Apply flips before rotation so the path starts at its source.
         if i1 in (0,2) and (route or g['routing']!='straight'):
@@ -979,10 +1051,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
             adjust='<a:avLst>'+''.join(f'<a:gd name="adj{i}" fmla="val {round(value)}"/>' for i,value in enumerate(values,1))+'</a:avLst>'
         props=transform+'<a:prstGeom prst="'+preset+'">'+adjust+'</a:prstGeom><a:ln w="'+_emu(s['width'])+'">'+_stroke(s['color'] or theme['accent'],s['stroke_end'],s['opacity'])+'<a:prstDash val="'+{'solid':'solid','dashed':'dash','dotted':'dot'}[s['dash']]+'"/>'+markers+'</a:ln>'+_effects(s)
         result='<p:cxnSp>'+nv+'<p:spPr>'+props+'</p:spPr></p:cxnSp>'
-        if e['label']:
-            lx,ly,lw,lh=captions[_key(e['id'])]
-            labelid=nextid();mapping.append({'kind':'edge-label','id':e['id'],'object':labelid});result+='<p:sp>'+_nv('sp',labelid,nm('edge-label',e['id']))+'<p:spPr>'+_xfrm(lx-origin[0],ly-origin[1],lw,lh)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(e['label'],s['font_size'],s['font_family'] or theme['font'],s['label_color'] or s['color'] or theme['foreground'],opacity=s['opacity'],highlight=theme['node'])+'</p:sp>'
-        return result
+        return result+edge_caption(e,origin)
     children_by_parent={}
     for n in sorted(d['nodes'],key=lambda n:n['NodeParams']['z_index']):
         parent=n['NodeParams']['parent']
@@ -1019,7 +1088,7 @@ def export_pptx(d,path):
     rootnv=_nv('grpSp',1,'')+'<p:grpSpPr/>'
     parts['ppt/slides/slide1.xml']=HEADER+f'<p:sld xmlns:a="{A}" xmlns:r="{R}" xmlns:p="{P}"><p:cSld name='+quoteattr(d['title'])+'><p:bg><p:bgPr>'+_fill(theme['background'])+'<a:effectLst/></p:bgPr></p:bg><p:spTree>'+rootnv+body+'</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>'
     parts['ppt/presentation.xml']=HEADER+f'<p:presentation xmlns:a="{A}" xmlns:r="{R}" xmlns:p="{P}"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst><p:sldSz cx="'+_emu(w)+'" cy="'+_emu(h)+'" type="custom"/><p:notesSz cx="6858000" cy="9144000"/><p:custDataLst><p:custData r:id="rId3"/></p:custDataLst></p:presentation>'
-    payload={'document':d,'objects':mapping,'units':'diagram pixels at 96dpi; 9525 EMU/pixel','limitations':'PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; waypoints in representable orthogonal routes use editable presets; other pins stay in the companion; unsupported shape port offsets may use native midpoint sites'}
+    payload={'document':d,'objects':mapping,'units':'diagram pixels at 96dpi; 9525 EMU/pixel','limitations':'PowerPoint edits are not imported; native connector routing/font metrics may differ; edge labels independent; representable orthogonal routes use editable presets or attached connector chains; other pins stay in the companion; unsupported shape port offsets may use native midpoint sites'}
     parts['customXml/item1.xml']=HEADER+'<diagramengine xmlns="https://diagramengine.local/pptx/v1">'+escape(_json(payload))+'</diagramengine>'
     overrides=['/ppt/presentation.xml','/ppt/slideMasters/slideMaster1.xml','/ppt/slideLayouts/slideLayout1.xml','/ppt/slides/slide1.xml','/ppt/theme/theme1.xml']
     types=['presentation','slideMaster','slideLayout','slide','theme'];content=['application/vnd.openxmlformats-officedocument.presentationml.'+v+'+xml' for v in types];content[0]='application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml';content[-1]='application/vnd.openxmlformats-officedocument.theme+xml'

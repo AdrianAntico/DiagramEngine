@@ -172,7 +172,7 @@ def _not_represented(document, options, mapping):
     if options.caption:
         items.append('caption (diagrams have no caption separate from the title)')
     if any(item.get('waypointGeometry') == 'companion-only' for item in mapping):
-        items.append('manual waypoints outside the supported two- to five-leg orthogonal presets (kept in the native companion)')
+        items.append('manual waypoints outside the supported orthogonal presets and attached chains (kept in the native companion)')
     return items
 
 

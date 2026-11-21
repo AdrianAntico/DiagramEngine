@@ -21,7 +21,9 @@ def inspect(path,expected=None):
   for obj in payload['objects']:assert str(obj['object']) in shapeids
   for cxn in tree.findall('.//p:cxnSp',NS):
    for end in cxn.findall('.//a:stCxn',NS)+cxn.findall('.//a:endCxn',NS):assert end.get('id') in shapeids
-  assert len(tree.findall('.//p:cxnSp',NS))==len(payload['document']['edges'])
+  connectors=len(tree.findall('.//p:cxnSp',NS))
+  assert connectors==sum(obj['kind'] in ('edge','edge-part') for obj in payload['objects'])
+  assert sum(obj['kind']=='edge' for obj in payload['objects'])==len(payload['document']['edges'])
   assert len([v for v in shapeids.values() if v.startswith('DE node ')])==len(payload['document']['nodes'])
   groups=len(tree.findall('.//p:grpSp',NS));assert groups==sum(n['NodeParams']['shape']=='group' or n.get('NodeContentParams',{}).get('kind','plain') in ('uml-class','uml-component','erd-entity','service','bpmn-task') for n in payload['document']['nodes'])
   for kind in ['group','content-group']:
@@ -29,7 +31,7 @@ def inspect(path,expected=None):
    assert {o['id'] for o in payload['objects'] if o['kind']==kind}==expected_ids
   for numeric in tree.findall('.//a:off',NS)+tree.findall('.//a:ext',NS)+tree.findall('.//a:alpha',NS):
    for value in numeric.attrib.values():int(value)
-  return {'nativeNodes':len(payload['document']['nodes']),'nativeConnectors':len(payload['document']['edges']),'nestedGroups':groups,'objectMappings':len(payload['objects']),'exactNativeDocument':expected is not None,'slideXML':E.canonicalize(z.read('ppt/slides/slide1.xml'))}
+  return {'nativeNodes':len(payload['document']['nodes']),'nativeConnectors':connectors,'logicalEdges':len(payload['document']['edges']),'nestedGroups':groups,'objectMappings':len(payload['objects']),'exactNativeDocument':expected is not None,'slideXML':E.canonicalize(z.read('ppt/slides/slide1.xml'))}
 if __name__=='__main__':
  fixture=json.loads(Path(sys.argv[1]).read_text(encoding='utf8'));results={}
  for f in sys.argv[2:]:
