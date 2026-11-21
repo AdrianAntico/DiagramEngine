@@ -1897,7 +1897,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   store.select([node.id]);
   setActive({kind:'node',key:key(node.id)});
  };
- const createNode=(type,screen=null)=>run(()=>{
+ const createNode=(type,screen=null,label=null,created=null)=>run(()=>{
   if(!editable)return;
   if(desktopWorkspace&&!insertionLayer)fail('Choose a visible, unlocked layer before adding shapes');
   const rect=api._canvas.getBoundingClientRect();
@@ -1910,6 +1910,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   }).sort((a,b)=>a.NodeParams.width*a.NodeParams.height-b.NodeParams.width*b.NodeParams.height);
   const parent=groups[0],origin=parent?world.get(key(parent.id)):{x:0,y:0};
   const n=paletteNode(type,point.x-origin.x-90,point.y-origin.y-45);
+  if(label!==null)n.label=label;
   const box=n.NodeParams,layout=next.LayoutParams;
   if(parent)box.parent=parent.id;
   if(!screen){box.x=point.x-origin.x-box.width/2;box.y=point.y-origin.y-box.height/2;}
@@ -1940,6 +1941,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   next.nodes.push(insertionLayer?placeOnLayer(n,insertionLayer.id):n);
   store.commit(next,'create '+type);
   finishCreation(n,type);
+  created?.();
  });
  const [chosenPort,setChosenPort]=useState(null),[connectedDraft,setConnectedDraft]=useState(null);
  const connectedSource=desktopWorkspace&&selectedNodes.length===1&&!selectedEdges.length?
@@ -1948,19 +1950,36 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  const output=outputs.length===1?outputs[0]:outputs.find(port=>chosenPort?.source===connectedSource.id&&chosenPort.port===port.id);
  const canConnectShape=!!(connectedSource&&editable&&insertionLayer&&d.InteractionParams.connectable&&
   (!connectedSource.ports.length||output));
+ const canStartDiagram=desktopWorkspace&&editable&&insertionLayer&&d.nodes.length===0;
+ const addFirstShape=()=>{
+  if(!canStartDiagram||connectedDraft)return;
+  setConnectedDraft({label:'',source:null,type:shape,layer:insertionLayer.id,
+   revision:store.getRevision(),openVersion:store.snapshot().openVersion,invoker:document.activeElement});
+ };
  const addNamedConnectedShape=()=>{
   if(!canConnectShape||connectedDraft)return;
   setConnectedDraft({label:'',source:connectedSource.id,type:shape,port:output?.id??null,
    layer:insertionLayer.id,revision:store.getRevision(),openVersion:store.snapshot().openVersion,
    invoker:document.activeElement});
  };
- const connectedDraftStale=connectedDraft&&(connectedDraft.source!==connectedSource?.id||
-  connectedDraft.type!==shape||connectedDraft.port!==(output?.id??null)||connectedDraft.layer!==insertionLayer?.id||
-  connectedDraft.revision!==state.revision||connectedDraft.openVersion!==state.openVersion||!canConnectShape);
+ const firstShape=connectedDraft?.source===null;
+ const connectedDraftStale=connectedDraft&&(connectedDraft.type!==shape||
+  connectedDraft.layer!==insertionLayer?.id||connectedDraft.revision!==state.revision||
+  connectedDraft.openVersion!==state.openVersion||(firstShape?!canStartDiagram:!canConnectShape||
+  connectedDraft.source!==connectedSource?.id||connectedDraft.port!==(output?.id??null)));
  const closeNamedConnection=()=>{
   const invoker=connectedDraft.invoker;
   setConnectedDraft(null);
   requestAnimationFrame(()=>{if(document.activeElement===document.body)(invoker?.isConnected?invoker:api._canvas)?.focus({preventScroll:true});});
+ };
+ const commitNamedShape=()=>{
+  if(connectedDraftStale||!connectedDraft.label.trim())return;
+  if(firstShape){
+   createNode(shape,null,connectedDraft.label,()=>{
+    closeNamedConnection();
+    requestAnimationFrame(()=>api._canvas?.focus({preventScroll:true}));
+   });
+  }else addConnectedShape(connectedDraft.label);
  };
  const addConnectedShape=(label=null)=>run(()=>{
   if(!canConnectShape)return;
@@ -2580,6 +2599,10 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   if(target!==event.currentTarget&&(!target.classList.contains('react-flow__node')||target.dataset.id!==key(connectedSource.id)))return;
   event.preventDefault();event.stopPropagation();addNamedConnectedShape();
  }} onDragOver={e=>{if(editable&&e.dataTransfer.types.includes('application/x-diagramengine-shape')){e.preventDefault();e.dataTransfer.dropEffect='copy';}}} onDrop={e=>{const type=e.dataTransfer.getData('application/x-diagramengine-shape');if(type){e.preventDefault();createNode(type,{x:e.clientX,y:e.clientY});}}}>
+ {canStartDiagram&&<div className="de-empty-illustration">
+  <button type="button" className="de-primary" onClick={addFirstShape}>Add first shape</button>
+  <p>Give the shape a label, then use Shift + Enter to connect the next shape.</p>
+ </div>}
 
  {/* Geometry changes refresh visible paths without reinstalling the full
      React Flow edge collection and its connection indexes. */}
@@ -2724,22 +2747,22 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    closeSlidePreview();
    requestAnimationFrame(()=>run(()=>fitContent()));
   })}/>}
- {!reader&&connectedDraft&&<AuthoringDialog label="Add named connected shape" cancel={closeNamedConnection}
+ {!reader&&connectedDraft&&<AuthoringDialog label={firstShape?'Add first shape':'Add named connected shape'} cancel={closeNamedConnection}
   onKeyDown={event=>{
    if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&!connectedDraftStale&&connectedDraft.label.trim()){
-    event.preventDefault();addConnectedShape(connectedDraft.label);
+    event.preventDefault();commitNamedShape();
    }
   }}>
-  <header><strong>Add named connected shape</strong><span>Ctrl/Cmd + Enter to add</span></header>
+  <header><strong>{firstShape?'Add first shape':'Add named connected shape'}</strong><span>Ctrl/Cmd + Enter to add</span></header>
   <div className="de-authoring-fields">
-   <label className="de-field"><span>Shape label</span><textarea aria-label="Connected shape label" autoFocus
+   <label className="de-field"><span>Shape label</span><textarea aria-label={firstShape?'First shape label':'Connected shape label'} autoFocus
     value={connectedDraft.label} onChange={event=>setConnectedDraft({...connectedDraft,label:event.target.value})}/></label>
    {connectedDraftStale&&<p role="alert">Diagram or selection changed. Close this dialog and try again.</p>}
   </div>
   <footer>
    <button onClick={closeNamedConnection}>Cancel</button>
    <button className="de-primary" disabled={connectedDraftStale||!connectedDraft.label.trim()}
-    onClick={()=>addConnectedShape(connectedDraft.label)}>Add shape and connection</button>
+    onClick={commitNamedShape}>{firstShape?'Add shape':'Add shape and connection'}</button>
   </footer>
  </AuthoringDialog>}
  {!reader&&editing&&<AuthoringDialog label={editing.field?'Edit '+editing.field+' compartment':'Edit '+editing.kind+' label'} cancel={closeLabel} onKeyDown={labelKeyDown}><header><strong>{editing.field?'Edit '+editing.field+' compartment':'Edit '+editing.kind+' label'}</strong><span>Ctrl/Cmd + Enter to save</span></header><div className="de-authoring-fields"><textarea aria-label={editing.field?'Direct '+editing.field:'Direct label'} autoFocus value={editing.label} onChange={e=>setEditing({...editing,label:e.target.value})}/>{labelProblem&&<p role="alert">{labelProblem}</p>}</div><footer><button onClick={closeLabel}>{editing.field?'Cancel content':'Cancel label'}</button><button className="de-primary" disabled={!editable||!!labelProblem} onClick={saveLabel}>{editing.field?'Save content':'Save label'}</button></footer></AuthoringDialog>}

@@ -20,6 +20,7 @@
     <div id="project-menu" popover aria-label="Project file actions">
       <button id="new" data-studio-command="Project" popovertarget="project-menu" popovertargetaction="hide">New blank project</button>
       <button id="newSample" data-studio-command="Project" popovertarget="project-menu" popovertargetaction="hide">New from sample</button>
+      <button id="openRepository" data-studio-command="Project" data-studio-command-aliases="import repository folder manifest dependencies architecture" popovertarget="project-menu" popovertargetaction="hide">Open repository…</button>
       <button id="saveAs" data-studio-command="Project" popovertarget="project-menu" popovertargetaction="hide">Save project as…</button>
       <button id="importDiagram" data-studio-command="Project" popovertarget="project-menu" popovertargetaction="hide">Import diagram as new project…</button>
       <button id="import-reference" data-studio-command="Project" popovertarget="project-menu" popovertargetaction="hide">Import reference</button>
@@ -47,6 +48,7 @@
   </nav>
   <div class="workspace-actions">
     <button id="build" data-studio-command="Source" data-studio-command-code>Build diagram</button>
+    <button id="refreshManifest" data-studio-command="Source" data-studio-command-aliases="refresh source update technical manifest compare" hidden>Review updated manifest</button>
     <button id="project-undo" data-studio-command="Project" type="button" aria-label="Undo project edit" disabled>Undo</button>
     <button id="project-redo" data-studio-command="Project" type="button" aria-label="Redo project edit" disabled>Redo</button>
     <button id="visual-design" data-studio-command="Appearance" type="button">Visual design</button>

@@ -25,7 +25,7 @@ Night mode is an editing-interface preference. To restyle the diagram itself, us
 ## Open, edit, and save
 
 1. [Start Studio from a Windows checkout](#start-from-a-windows-checkout) or launch `DiagramEngine Studio.exe` from its portable folder. Start editing the sample diagram, or choose **File → New blank project**. An empty canvas offers **Start from template**. Use **File → New from sample** to return to an editable example.
-2. Choose a shape and select **Add node**. Use **Add connection** to choose endpoints and ports. Double-click a label to edit it or drag nodes to position them. Use **Properties** to edit the selected item, and **Arrange** and **Fit** to manage the canvas.
+2. On an empty canvas choose **Add first shape** and give it a label. With that shape focused, **Shift+Enter** adds the next named shape and its connection together. Use **Add connection** to choose endpoints and ports separately. Double-click a label to edit it or drag nodes to position them. **Properties**, **Arrange**, and **Fit** work on the same editable canvas.
 3. Select shapes to apply **Quick styles**. Use **Copy appearance** on one shape or connection and **Apply appearance** on matching selections to reuse its styling.
 4. Use **Save project** to retain source, references, visual edits, and recent diagram and source history in a `.destudio` file. Choose **Open project** to resume. To start from a native DiagramEngine file, select it using **Open project**. Studio opens a new draft and preserves the original diagram file.
 5. Use **Export diagram** for native JSON, SVG, R, Python, Mermaid, Graphviz, draw.io, or editable PowerPoint. SVG publishes the visible layers without embedding the native document. Editable PowerPoint writes the deck and companion JSON files together and needs Python with DiagramEngine's slides dependencies.
@@ -36,9 +36,13 @@ The visual editor, save/reopen, and source generation work without R, Python, or
 
 ### Open a technical manifest
 
-Choose **Open project** (Ctrl+O) and select a local `go.mod`, `pyproject.toml`, `package-lock.json` or `npm-shrinkwrap.json`. Studio opens an editable draft from the declarations using the installed DiagramEngine Python importer. Go requirements, Python requirements and entry points, and npm lockfile relationships retain their source identities and evidence. Studio reads the manifest as data. It leaves the input file unchanged and runs no build, installer, or code from that file. Use **Save project** to keep the draft as a Studio project or **Export diagram** to publish it.
+Choose **File → Open repository** to select a local checkout and see which supported manifests are present at its root. Choose one when several are available. You can also use **Open project** (Ctrl+O) with a local `go.mod`, `go.work`, `pyproject.toml`, `package-lock.json` or `npm-shrinkwrap.json`.
 
-Use a matching Python installation, with `diagramengine[python-project]` for Python manifests. Opening uses the importers' default views and input limits. For selected Go workspace members, large npm lockfiles that need an explicit package scope, and other technical sources, use the [source publication workflow](../docs/SOURCE-HIERARCHY.md#publish-directly-from-a-local-source) and open its `source.diagram.json` companion.
+Studio opens an editable draft from those declarations. For ordinary-sized graphs it tries native layouts and measures label and connector clarity in a local browser before adopting an improvement. It retains the parsed draft when review is unavailable or no candidate qualifies. If a full fit would make dense labels too small, Studio can start near the project root. Use **Fit** to see the whole diagram. The input file remains unchanged. Every retained node and connector still represents the original declaration with its source identity and evidence. The file is read as data without running build commands or project code.
+
+Use **Save project** to keep the draft. For dense graphs, **Export diagram** can produce a deeper reviewed publication when that export option is available. For a named Go module, Python project, or npm root, use **Review updated manifest** to select the new source. Studio checks that it describes the same project, puts source changes before generated positional changes, and keeps compatible canvas edits through one undoable update. Competing edits have the same choices as a [source build](#review-a-source-build).
+
+Use a matching Python installation, with `diagramengine[python-project]` for Python manifests. Repository opening uses the importers' default views and input limits. For Go workspace refresh, selected Go workspace members, large npm lockfiles that need an explicit package scope, and other technical sources, use the [source publication workflow](../docs/SOURCE-HIERARCHY.md#publish-directly-from-a-local-source) and open its `source.diagram.json` companion.
 
 ### Set up Python for the evaluation
 

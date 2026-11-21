@@ -100,8 +100,13 @@ function nativeJSON(value) {
     ([key, item]) => JSON.stringify(key) + ":" + nativeJSON(item)).join(",") + "}";
   return JSON.stringify(value);
 }
+let hasManifestSource = false;
+function manifestRefreshAvailability() {
+  byId("refreshManifest").hidden = !hasManifestSource || Boolean(sourceText().trim());
+}
 function flushSource() {
   const text = sourceText().replaceAll("\n", sourceEnding), lang = language.value, expected = token;
+  manifestRefreshAvailability();
   return queue(async () => {
     if (text === lastSource && lang === lastLanguage) return;
     const changed = await window.studio.source(lang, text, expected);
@@ -155,6 +160,8 @@ async function receive(state) {
       lastSource = sourceText().replaceAll("\n", sourceEnding);
       language.value = lastLanguage = p.language;
     }
+    hasManifestSource = state.hasManifestSource;
+    manifestRefreshAvailability();
     const contextDraft = sameWorkspace && context.value !== lastContext ? context.value : p.context;
     if (!sameWorkspace) {
       if (reconstructionDraft) discardReconstruction(false);
@@ -193,12 +200,12 @@ mount.addEventListener("diagramengine:change", ({detail}) => {
   }
   if (importingDiagram) return;
   if (detail?.reason === "viewport" && detail.viewport) {
-    const expected = token;
+    const expected = token, initial = fittingStarter;
+    const starterRevision = initial && initial.revision === activeRevision &&
+      (!initial.viewport || sameCamera(initial.viewport, detail.viewport)) ? initial.revision : undefined;
+    fittingStarter = undefined;
     queue(async () => {
-      if (await window.studio.viewport(detail.viewport, expected)) {
-        showSaveState(true);
-        status("View saved to recovery");
-      }
+      if (await window.studio.viewport(detail.viewport, expected, starterRevision)) showSaveState(true);
     }).catch(diagnostic);
   } else flushVisual().catch(diagnostic);
 });
@@ -239,15 +246,45 @@ byId("dependencies").onclick = () => {
 byId("visual-design").onclick = () => {
   if (!projectActionPending && !historyPending && !document.querySelector("dialog[open]")) designReview();
 };
+let fittingStarter;
+const sameCamera = (a, b) => a.x === b.x && a.y === b.y && a.zoom === b.zoom;
+async function fitOpenedCanvas(starter = false, focus = null) {
+  const diagram = mount.diagramEngine;
+  if (!diagram) return;
+  const revision = activeRevision;
+  const initial = starter ? {revision, viewport:null} : null;
+  if (initial) fittingStarter = initial;
+  try {
+    for (let frame = 0; frame < 8; frame++) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      if (revision !== activeRevision) return;
+      const surface = mount.querySelector(".react-flow");
+      if (!diagram.flow?.viewportInitialized || !surface?.clientWidth || !surface.clientHeight) continue;
+      const before = diagram.flow.getViewport();
+      const didFit = focus ? await diagram.Fit(focus.nodes, focus.edges, true) : await diagram.Fit();
+      if (!didFit) continue;
+      if (initial) {
+        const after = diagram.flow.getViewport();
+        if (!sameCamera(before, after)) initial.viewport = after;
+      }
+      await pending;
+      return true;
+    }
+  } finally {
+    if (initial && fittingStarter === initial && !initial.viewport) fittingStarter = undefined;
+  }
+}
 async function projectAction(name, recentPath) {
-  if (!["new", "newSample", "open", "close", "save", "saveAs", "export", "build", "review-build", "openRecent", "importDiagram"].includes(name)) return;
+  if (!["new", "newSample", "open", "close", "save", "saveAs", "export", "build", "review-build",
+    "openRecent", "openRepository", "refreshManifest", "importDiagram"].includes(name)) return;
   if (projectActionPending || historyPending || document.querySelector("dialog[open]")) return;
   projectActionPending = true;
   byId("workspace-alert").textContent = "";
   const building = name === "build" || name === "review-build";
-  const opening = ["open", "openRecent", "importDiagram"].includes(name);
+  const opening = ["open", "openRecent", "openRepository", "importDiagram"].includes(name);
+  const refreshing = name === "refreshManifest";
   const exporting = name === "export";
-  const lockWorkspace = building || opening || exporting;
+  const lockWorkspace = building || opening || exporting || refreshing;
   const workspace = byId("workspace");
   const actionButton = opening ? byId("open") : byId(name);
   const controls = lockWorkspace ? [actionButton, byId("project-undo"), byId("project-redo")] : [];
@@ -262,18 +299,30 @@ async function projectAction(name, recentPath) {
     await flushVisual();
     await flushContext();
     if (building) status("Building diagram. The editor will unlock when the build finishes.");
-    if (opening) status("Choose a project, diagram or technical manifest to open.");
+    if (opening) status(name === "openRepository" ? "Choose a local repository folder." :
+      "Choose a project, diagram or technical manifest to open.");
+    if (refreshing) status("Choose the updated manifest.");
     if (exporting) status("Choose where to export the diagram.");
     const args = building ? [name === "review-build"] : name === "close" ? [token] : name === "openRecent" ? [recentPath] : [];
     const done = await window.studio[building ? "build" : name](...args);
     if (exporting) status(done ? "Diagram exported." : "Export cancelled.");
     if (opening && !done) status("Open cancelled.");
-    if ((name === "new" || name === "newSample") && done) showDiagram();
-    if ((name === "importDiagram" && done) || (opening && ["diagram", "source"].includes(done))) {
+    if ((name === "new" || name === "newSample") && done) {
       showDiagram();
-      status(done === "source"
-        ? "Manifest opened as an editable diagram. Choose Save project to keep it."
-        : "Diagram imported into a new project. Choose Save project to keep it.");
+      if (name === "newSample") await fitOpenedCanvas(true);
+    }
+    if ((name === "importDiagram" && done) || (opening && (done === "diagram" || done?.manifest))) {
+      showDiagram();
+      if (done?.manifest) {
+        const focused = (done.focus || done.reason !== "scope") && await fitOpenedCanvas(false, done.focus) && done.focus;
+        const description = "Opened " + done.manifest + (done.layout === "composed" ?
+          " with a visually checked layout." : " as an editable diagram.");
+        const hint = focused ? " Starting near the project root. Use Fit to see the whole diagram." :
+          (done.reason === "scope" || done.after?.small > 0) ?
+          " For dense diagrams, Export diagram offers a reviewed multi-page publication." :
+          done.reason === "review-unavailable" ? " Layout review was unavailable. Use Arrange to adjust the imported layout." : "";
+        status(description + " Choose Save project to keep it." + hint);
+      } else status("Diagram imported into a new project. Choose Save project to keep it.");
     }
     if (building) {
       if (done?.review) {
@@ -283,6 +332,11 @@ async function projectAction(name, recentPath) {
         if (done) await receive(done);
         status(done ? "Build complete. Save to keep the new diagram." : "Build cancelled.");
       }
+    }
+    if (refreshing) {
+      if (done?.review) sourceReview(done.review);
+      status(done === "unchanged" ? "The selected manifest matches your current source." :
+        done ? "Review the manifest update before applying it." : "Manifest refresh cancelled.");
     }
   } catch (error) { diagnostic(error); }
   finally {
@@ -294,7 +348,8 @@ async function projectAction(name, recentPath) {
     projectActionPending = false;
   }
 }
-for (const name of ["new", "newSample", "open", "save", "saveAs", "build", "review-build", "importDiagram"])
+for (const name of ["new", "newSample", "open", "save", "saveAs", "build", "review-build", "importDiagram",
+  "openRepository", "refreshManifest"])
   byId(name).onclick = () => projectAction(name);
 byId("export").onclick = () => projectAction("export");
 const shortcuts = byId("shortcuts-dialog");
@@ -1533,8 +1588,9 @@ window.studio.onProject(state => {
   receive(state).catch(diagnostic);
 });
 window.studio.onConflict(diagnostic);
-Promise.all([window.studio.workspacePreferences(), window.studio.state()]).then(([initial, state]) => {
+Promise.all([window.studio.workspacePreferences(), window.studio.state()]).then(async ([initial, state]) => {
   bindWorkspace({workspace: byId("workspace"), diagram: mount, buttons: document.querySelectorAll("button[data-mode]"),
     editor, initial, persist: value => window.studio.saveWorkspacePreferences(value).catch(diagnostic)});
-  return receive(state);
+  await receive(state);
+  if (!state.file && !state.dirty && !projectActionPending) await fitOpenedCanvas(true);
 }).catch(diagnostic);

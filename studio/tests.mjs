@@ -36,13 +36,25 @@ test("Checkout startup isolates managed tools and finds Chrome or Edge without l
 });
 
 test("Manifest open recognizes exact technical files and refuses unrelated or remote paths", async () => {
-  const {isTechnicalSource, readTechnicalSource} = await import("./dist/runner.mjs");
-  for (const file of ["go.mod", "pyproject.toml", "package-lock.json", "npm-shrinkwrap.json"])
+  const {isTechnicalSource, readTechnicalSource, repositoryManifests} = await import("./dist/runner.mjs");
+  for (const file of ["go.mod", "go.work", "pyproject.toml", "package-lock.json", "npm-shrinkwrap.json"])
     assert.ok(isTechnicalSource(join(tmpdir(), file)));
-  for (const file of ["go.work", "openapi.json", "requirements.toml", "sample.mod", "diagram.json"])
+  for (const file of ["openapi.json", "requirements.toml", "sample.mod", "diagram.json"])
     assert.equal(isTechnicalSource(join(tmpdir(), file)), false);
   await assert.rejects(readTechnicalSource("go.mod"), /Choose a local/);
   await assert.rejects(readTechnicalSource("//remote/share/go.mod"), /Choose a local/);
+  await assert.rejects(repositoryManifests("//remote/share/project"), /Choose a regular local/);
+  const folder = await mkdtemp(join(tmpdir(), "de manifest roots "));
+  try {
+    await mkdir(join(folder, "subdirectory"));
+    await mkdir(join(folder, "go.work"));
+    await writeFile(join(folder, "subdirectory", "pyproject.toml"), "");
+    await writeFile(join(folder, "go.mod"), "");
+    await writeFile(join(folder, "package-lock.json"), "{}");
+    assert.deepEqual(await repositoryManifests(folder), ["go.mod", "package-lock.json"].map(path => join(folder, path)));
+  } finally {
+    await rm(folder, {recursive: true, force: true});
+  }
 });
 
 test("Open loads native diagrams into an unsaved project while normal project loading stays strict", async () => {

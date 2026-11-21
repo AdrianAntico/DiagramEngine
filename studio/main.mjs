@@ -8,7 +8,7 @@ import {readFile, writeFile, mkdir, rename, unlink} from "node:fs/promises";
 import {applyRevision, projectHistory, projectSnapshot, project, fromNativeDiagram, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile, reviewBuild, chooseBuildConflict} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {readReference} from "./references.mjs";
-import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, operatorProposal, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource} from "./runner.mjs";
+import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, operatorProposal, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource, repositoryManifests, technicalSourceIdentity} from "./runner.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
 import {designSettings} from "./design-profiles.mjs";
 import {assertLayerEdit,layerView} from "../js/desktop-layers.js";
@@ -51,7 +51,8 @@ const recent = async () => {
 function response() {
   const {history, ...summary} = current.value;
   return {file, token: current.token, project: stringifyData(summary),
-    diagram: stringifyData(effective(current.value)), dirty: changed, ...historyStatus()};
+    diagram: stringifyData(effective(current.value)), dirty: changed,
+    hasManifestSource: Boolean(technicalSourceIdentity(summary.base)), ...historyStatus()};
 }
 function emit(opened = false) { window.webContents.send("studio:project", {...response(), opened}); }
 function projectProgress(message) { window.webContents.send("studio:project-progress", message); }
@@ -152,11 +153,26 @@ async function confirmLeave() {
   if (answer.response === 1) return saveProject();
   return answer.response === 2;
 }
+function firstSourceView(diagram, layout) {
+  if (layout.reason !== "scope" && !(layout.after?.minimum < 11)) return null;
+  const identity = technicalSourceIdentity(diagram);
+  if (!identity) return null;
+  const world = positions(diagram), origin = world.get(key(identity.root));
+  const neighbors = diagram.edges.flatMap(edge => {
+    const peer = edge.source === identity.root ? edge.target : edge.target === identity.root ? edge.source : null;
+    if (peer === null || peer === identity.root) return [];
+    const point = world.get(key(peer));
+    return [{node: peer, edge: edge.id, distance: Math.hypot(point.x - origin.x, point.y - origin.y)}];
+  });
+  neighbors.sort((a, b) => a.distance - b.distance);
+  const closest = neighbors[0];
+  return closest ? {nodes: [identity.root, closest.node], edges: [closest.edge]} : {nodes: [identity.root], edges: []};
+}
 async function openPath(target) {
   const manifest = isTechnicalSource(target);
   const extension = extname(target).toLowerCase();
-  if (!manifest && [".mod", ".toml"].includes(extension))
-    throw Error("Choose go.mod or pyproject.toml to open a Go or Python manifest.");
+  if (!manifest && [".mod", ".work", ".toml"].includes(extension))
+    throw Error("Choose go.mod, go.work or pyproject.toml to open a Go or Python manifest.");
   projectProgress("Opening " + basename(target) + " ...");
   // A JSON project keeps its format even when its basename looks like a lockfile.
   let loaded = !manifest || extension === ".json"
@@ -164,29 +180,51 @@ async function openPath(target) {
       if (error.message !== "Invalid Studio project") throw error;
       throw Error("Choose a Studio project, a native DiagramEngine diagram, or a supported manifest.");
     }) : null;
-  const source = loaded === null;
-  if (source) {
-    projectProgress("Reading technical declarations from " + basename(target) + " ...");
-    loaded = {value: fromNativeDiagram(await readTechnicalSource(target)), token: null};
+  let source;
+  if (loaded === null) {
+    projectProgress("Reading and composing " + basename(target) + " ...");
+    const {diagram, ...layout} = await readTechnicalSource(target);
+    source = {manifest: basename(target), ...layout, focus: firstSourceView(diagram, layout)};
+    loaded = {value: fromNativeDiagram(diagram), token: null};
   }
   const sameFile = file && resolve(target).toLowerCase() === resolve(file).toLowerCase();
   if (!await confirmLeave()) return false;
   if (loaded.token === null) {
     await assign(null, loaded, {restore: true});
-    return source ? "source" : "diagram";
+    return source || "diagram";
   }
   await assign(target, sameFile ? await load(target) : loaded);
   return true;
 }
+const manifestFilters = [
+  {name: "Go, Python and npm manifests", extensions: ["mod", "work", "toml", "json"]},
+];
 async function openProject() {
   const answer = await dialog.showOpenDialog(window, {
     title: "Open a Studio project, native diagram, or Go, Python, or npm manifest", properties: ["openFile"],
     filters: [
-      {name: "Projects, diagrams, and manifests", extensions: ["json", "destudio", "mod", "toml"]},
-      {name: "Go and Python manifests", extensions: ["mod", "toml"]},
+      {name: "Projects, diagrams, and manifests", extensions: ["json", "destudio", "mod", "work", "toml"]},
+      ...manifestFilters,
     ],
   });
   return answer.canceled ? false : openPath(answer.filePaths[0]);
+}
+async function openRepository() {
+  const answer = await dialog.showOpenDialog(window, {
+    title: "Choose a local repository folder", properties: ["openDirectory"],
+  });
+  if (answer.canceled) return false;
+  const files = await repositoryManifests(answer.filePaths[0]);
+  if (!files.length)
+    throw Error("This folder has no supported manifest at its root. Choose a folder containing go.mod, go.work, pyproject.toml or an npm lockfile.");
+  if (files.length === 1) return openPath(files[0]);
+  const choice = await dialog.showMessageBox(window, {
+    type: "question", buttons: ["Cancel", ...files.map(path => basename(path))],
+    message: "Which manifest should Studio diagram?",
+    detail: "The diagram will show the declarations in the selected manifest.",
+    defaultId: 1, cancelId: 0,
+  });
+  return choice.response > 0 ? openPath(files[choice.response - 1]) : false;
 }
 async function saveProject(forceDialog = false) {
   let path = file;
@@ -336,6 +374,7 @@ const actions = {
   new: () => newProject(null),
   newSample: () => newProject("approval"),
   open: openProject,
+  openRepository,
   importDiagram,
   save: () => saveProject(),
   saveAs: () => saveProject(true),
@@ -348,6 +387,7 @@ function menus() {
       {label: "New Blank Project", accelerator: "Ctrl+N", click: command("new")},
       {label: "New from Sample", click: command("newSample")},
       {label: "Open Project", accelerator: "Ctrl+O", click: command("open")},
+      {label: "Open Repository…", click: command("openRepository")},
       {label: "Save Project", accelerator: "Ctrl+S", click: command("save")},
       {label: "Save Project As…", accelerator: "Ctrl+Shift+S", click: command("saveAs")},
       {type: "separator"},
@@ -376,12 +416,31 @@ function reviewOperation({before, after, ...description}) {
 }
 
 function buildReviewResponse(draft) {
-  const {id, start, base, result} = draft;
+  const {id, start, base, result, kind} = draft;
   const currentDiagram = effective(start), nextDiagram = result.diagram ?? base;
   const diagrams = [currentDiagram, nextDiagram];
   const previews = diagrams.every(diagram =>
     diagram.nodes.length <= 350 && diagram.edges.length <= 700) ? diagrams.map(diagram => stringifyData(diagram)) : [];
   const canPreview = previews.length && previews.every(raw => Buffer.byteLength(raw) <= 4 * 1024 * 1024);
+  let describeChange = reviewOperation;
+  let changes = result.changes;
+  if (kind === "manifest") {
+    const nodes = new Map(diagrams.flatMap(diagram => diagram.nodes.map(node => [key(node.id), node.label])));
+    const edges = new Map(diagrams.flatMap(diagram => diagram.edges.map(edge => [key(edge.id), edge])));
+    const display = value => value?.replace(/\s+/g, " ").trim().slice(0, 140);
+    describeChange = operation => {
+      const edge = operation.kind === "edges" && edges.get(key(operation.id));
+      const name = edge ? [nodes.get(key(edge.source)), nodes.get(key(edge.target))].filter(Boolean).join(" → ") :
+        operation.kind === "nodes" ? nodes.get(key(operation.id)) : null;
+      return {...reviewOperation(operation), objectLabel: display(name) || null};
+    };
+    const layoutOnly = change =>
+      (change.kind === "nodes" && change.path?.[0] === "NodeParams" &&
+        ["x", "y", "width", "height"].includes(change.path[1])) ||
+      (change.kind === "edges" && change.path?.[0] === "EdgeParams" &&
+        ["waypoints", "label_offset_x", "label_offset_y"].includes(change.path[1]));
+    if (changes) changes = [...changes.filter(change => !layoutOnly(change)), ...changes.filter(layoutOnly)];
+  }
   let conflict = null;
   if (result.conflict) {
     const {operation, incoming, metadataKey} = result.conflict;
@@ -392,20 +451,20 @@ function buildReviewResponse(draft) {
           alternatives.some(values => !isDeepStrictEqual(values[index], alternatives[0][index])),
       })).filter(field => field.visible);
       const describe = values => Object.fromEntries(fields.map(({index, name}) => [name, values[index]]));
-      conflict = {...result.conflict, operation: reviewOperation({
+      conflict = {...result.conflict, operation: describeChange({
         ...operation, before: describe(operation.before), after: describe(operation.after),
       }), incoming: reviewValue(describe(incoming))};
     } else if (metadataKey === undefined) {
-      conflict = {...result.conflict, operation: reviewOperation(operation), incoming: reviewValue(incoming)};
+      conflict = {...result.conflict, operation: describeChange(operation), incoming: reviewValue(incoming)};
     } else {
       const read = value => Object.hasOwn(value, metadataKey) ? value[metadataKey] : undefined;
-      conflict = {...result.conflict, operation: reviewOperation({
+      conflict = {...result.conflict, operation: describeChange({
         ...operation, before: read(operation.before), after: read(operation.after),
       }), incoming: reviewValue(read(incoming)), present: Object.hasOwn(incoming, metadataKey)};
     }
   }
-  return {review: stringifyData({id, conflict, ready: !!result.proposal,
-    changes: result.changes?.slice(0, 200).map(reviewOperation) ?? null, changeCount: result.changes?.length ?? null,
+  return {review: stringifyData({id, kind: kind || "build", conflict, ready: !!result.proposal,
+    changes: changes?.slice(0, 200).map(describeChange) ?? null, changeCount: changes?.length ?? null,
     current: canPreview ? previews[0] : null, next: canPreview ? previews[1] : null})};
 }
 
@@ -827,8 +886,16 @@ app.whenReady().then(async () => {
       throw error;
     }
   });
-  request("viewport", async (viewport, expected) => {
+  request("viewport", async (viewport, expected, starterRevision) => {
     if (expected !== current.token) throw Error("Project changed before the view was applied.");
+    if (starterRevision) {
+      if (!file && !changed && current.value.revision === starterRevision) {
+        const proposed = updateViewport(current.value, viewport);
+        current.value = {...current.value, base: {...current.value.base,
+          ViewportParams: effective(proposed).ViewportParams}};
+      }
+      return false;
+    }
     return retainEdit(updateViewport(current.value, viewport));
   });
   request("visual", async (raw, expected) => {
@@ -860,6 +927,28 @@ app.whenReady().then(async () => {
     }
     await retainRevision(result.proposal, "build");
     return response();
+  });
+  request("refreshManifest", async () => {
+    const start = current.value, expected = current.token, path = file;
+    const identity = !start.source.trim() && technicalSourceIdentity(start.base);
+    if (!identity) throw Error("Open a supported manifest before reviewing a refresh.");
+    const choice = await dialog.showOpenDialog(window, {
+      title: "Choose the updated manifest for " + identity.name, properties: ["openFile"],
+      filters: manifestFilters,
+    });
+    if (choice.canceled) return false;
+    projectProgress("Reading the new manifest and comparing it with your edits ...");
+    const {diagram} = await readTechnicalSource(choice.filePaths[0]);
+    const incoming = technicalSourceIdentity(diagram);
+    if (incoming?.kind !== identity.kind || incoming.name !== identity.name)
+      throw Error("The selected manifest describes a different project. Choose an updated file for " + identity.name + ".");
+    await verifyReviewRevision(start, expected, path, "manifest refresh");
+    if ((identity.sha256 && identity.sha256 === incoming.sha256) || isDeepStrictEqual(diagram, start.base))
+      return "unchanged";
+    const result = reviewBuild(start, diagram);
+    stagedBuild = {id: randomUUID(), start, expected, path, base: diagram, result, decisions: [], viewport: null,
+      kind: "manifest"};
+    return buildReviewResponse(stagedBuild);
   });
   request("buildReview", async (id, choice) => {
     const draft = stagedBuild;

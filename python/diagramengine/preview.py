@@ -97,7 +97,7 @@ def _page(browser, frame, timeout_ms, content, images=None):
         context.close()
 
 
-def _render(browser, value, native, frame, minimum_label_size, measure, timeout_ms, pdf=False):
+def _render(browser, value, native, frame, minimum_label_size, measure, timeout_ms, pdf=False, *, capture=True):
     content = (
         "<!doctype html><html lang=en><meta charset=utf-8>"
         """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; """
@@ -116,6 +116,9 @@ def _render(browser, value, native, frame, minimum_label_size, measure, timeout_
             "parents": [(node["id"], node["NodeParams"]["parent"]) for node in value["nodes"]],
             "groups": [node["id"] for node in value["nodes"] if node["NodeParams"]["shape"] == "group"],
         })
+        if not capture:
+            rendered.pop("svg")
+            return rendered
         png = page.screenshot(animations="disabled")
         paper = None
         if pdf:
@@ -379,7 +382,7 @@ def _compare_previews(candidates, destination, width, height, minimum_label_size
     return report
 
 
-def _layout_changes_allowed(original, proposed, reflow, node, timeout):
+def _layout_changes_allowed(original, proposed, reflow, node, timeout, *, enlarge=False):
     changes = _kernel({"operation": "compareRevisions", "before": original, "after": proposed,
                        "protectLayers": True}, node, timeout)
     for change in changes:
@@ -389,12 +392,16 @@ def _layout_changes_allowed(original, proposed, reflow, node, timeout):
                 ["LayoutParams", "algorithm"], ["LayoutParams", "direction"], ["LayoutParams", "fit_groups"]):
             continue
         if kind == "nodes":
+            if enlarge and path == ["NodeStyleParams", "font_size"] and after >= before:
+                continue
             geometry = ("x", "y", "width", "height") if reflow else ("x", "y")
             if path in (["NodeParams", field] for field in geometry):
                 continue
             if path == ["ports"] and _json_bytes(after[:len(before)]) == _json_bytes(before):
                 continue
         if kind == "edges":
+            if enlarge and path == ["EdgeStyleParams", "font_size"] and after >= before:
+                continue
             if path in (["EdgeParams", "source_port"], ["EdgeParams", "target_port"]) and before is None:
                 continue
             if path == ["EdgeParams", "waypoints"] and (reflow or not before):

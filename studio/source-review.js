@@ -7,7 +7,8 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
 
   function describe(operation, metadataKey) {
     const kind = operation.kind === "nodes" ? "Node" : operation.kind === "edges" ? "Connection" : "Diagram";
-    const identity = Object.hasOwn(operation, "id") ? " " + nativeJSON(operation.id) : "";
+    const identity = operation.objectLabel ? " " + operation.objectLabel :
+      Object.hasOwn(operation, "id") ? " " + nativeJSON(operation.id) : "";
     const field = metadataKey !== undefined ? "metadata[" + nativeJSON(metadataKey) + "]" :
       operation.field === "shape" ? "Shape geometry" :
       operation.path?.join(".") || operation.field || operation.paths?.map(path => path.join(".")).join(", ");
@@ -58,19 +59,24 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
 
   function show(raw) {
     draft = JSON.parse(raw);
-    const {current, next, conflict, changes, changeCount} = draft;
+    const {current, next, conflict, changes, changeCount, kind} = draft;
+    const manifest = kind === "manifest";
+    byId("title").textContent = manifest ? "Review manifest update" : "Review source build";
+    actions.find(button => button.dataset.buildChoice === "apply").textContent =
+      manifest ? "Apply manifest update" : "Apply build as one edit";
     const canPreview = !!current && !!next;
     byId("views").hidden = !canPreview;
     byId("fit").hidden = !canPreview;
     byId("note").textContent = (conflict
-      ? "Review the competing values. Your current project stays intact until you apply a build."
-      : "Inspect the proposed diagram. Applying keeps compatible canvas edits and replaces the source build in one undoable edit.") +
+      ? "Review the competing values. Your current project stays intact until you apply the update."
+      : "Inspect the proposed diagram. Applying keeps compatible canvas edits and updates the diagram in one undoable edit.") +
       (canPreview ? "" : " Larger diagrams use the change list without two live previews.");
     byId("conflict").hidden = !conflict;
     byId("next-heading").textContent = conflict ? "New source as built" : "Proposed result";
     if (conflict) {
       const op = conflict.operation;
       byId("field").textContent = conflict.type === "viewport" ? "Canvas view" : describe(op, conflict.metadataKey);
+      byId("field").title = Object.hasOwn(op, "id") ? "Native ID " + nativeJSON(op.id) : "";
       byId("before").textContent = op.before;
       byId("visual-value").textContent = op.after;
       byId("incoming").textContent = conflict.present ? conflict.incoming : "Absent in new source";
@@ -83,6 +89,7 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
       const item = document.createElement("li");
       const label = document.createElement("strong");
       label.textContent = describe(change) + " · " + change.change;
+      if (change.objectLabel) label.title = "Native ID " + nativeJSON(change.id);
       const values = document.createElement("span");
       values.textContent = change.before + " → " + change.after;
       item.append(label, values);
@@ -110,6 +117,7 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
     busy = true;
     updateActions();
     try {
+      const subject = draft.kind === "manifest" ? "Manifest update" : "Build";
       const next = await window.studio.buildReview(draft.id, choice);
       if (next?.review) show(next.review);
       else {
@@ -117,8 +125,8 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
         dialog.close();
         if (next) {
           await receive(next);
-          status("Build applied. Choose Save project to keep it.");
-        } else status("Build review cancelled.");
+          status(subject + " applied. Choose Save project to keep it.");
+        } else status(subject + " review cancelled.");
       }
     } catch (error) {
       if (dialog.open) byId("error").textContent = error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, "");

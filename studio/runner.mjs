@@ -64,37 +64,71 @@ export function requireBuildSource(value) {
   if (!value.source.trim()) throw Error("Write source and assign the result to diagram before building.");
 }
 
-const sourceNames = new Set(["go.mod", "pyproject.toml", "package-lock.json", "npm-shrinkwrap.json"]);
+const sourceNames = new Set(["go.mod", "go.work", "pyproject.toml", "package-lock.json", "npm-shrinkwrap.json"]);
 
 export const isTechnicalSource = path => sourceNames.has(basename(path).toLowerCase());
 
-const sourceIntake = String.raw`from pathlib import Path
-import sys
-from diagramengine import Save
-from diagramengine.source_workflow import _read_source
+const localPath = path => isAbsolute(path) && !/^[/\\]{2}/.test(path);
 
-_, diagram = _read_source(Path(sys.argv[1]), "auto", None)
-Save(diagram, sys.argv[2])
-`;
+export async function repositoryManifests(folder) {
+  if (!localPath(folder) || !(await lstat(folder)).isDirectory())
+    throw Error("Choose a regular local repository directory.");
+  const matches = await Promise.all([...sourceNames].map(async name => {
+    const path = join(folder, name);
+    const file = await lstat(path).catch(error => {
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    });
+    return file?.isFile() ? path : null;
+  }));
+  return matches.filter(Boolean);
+}
 
-export async function readTechnicalSource(path) {
-  if (!isTechnicalSource(path) || !isAbsolute(path) || /^[/\\]{2}/.test(path))
-    throw Error("Choose a local go.mod, pyproject.toml, package-lock.json or npm-shrinkwrap.json.");
+export function technicalSourceIdentity({metadata, nodes}) {
+  const find = role => nodes?.find(node => node.metadata?.role === role);
+  if (metadata?.go_source?.input === "go.mod") {
+    const root = find("source_module"), name = root?.metadata.module;
+    if (name) return {name, root: root.id, kind: "go", sha256: metadata.go_source.source_sha256?.["go.mod"]};
+  }
+  if (metadata?.source?.format === "python-project-toml") {
+    const root = find("project"), name = root?.metadata.normalized_name;
+    if (name) return {name, root: root.id, kind: "python", sha256: metadata.source.sha256};
+  }
+  if (metadata?.npm_lock_source?.package_paths?.length === 1) {
+    const root = find("selected"), name = root?.metadata.package_name;
+    if (name) return {name, root: root.id, kind: "npm", sha256: metadata.npm_lock_source.sha256};
+  }
+  return null;
+}
+
+export async function readTechnicalSource(path, {compose = true} = {}) {
+  if (!isTechnicalSource(path) || !localPath(path) || !(await lstat(path)).isFile())
+    throw Error("Choose a local go.mod, go.work, pyproject.toml, package-lock.json or npm-shrinkwrap.json.");
   const work = await mkdtemp(join(tmpdir(), "diagramengine-source-open-"));
+  const decode = async (name, title) => {
+    const bytes = await readBoundedFile(join(work, name), 32 * 1024 * 1024, title);
+    return parseData(new TextDecoder("utf-8", {fatal: true}).decode(bytes));
+  };
   try {
-    const output = join(work, "source.diagram.json");
     try {
-      await runInterpreter("python", ["-c", sourceIntake, path, output],
-        {cwd: work, timeout: 20000, maxBuffer: 1024 * 1024, windowsHide: true});
+      await runInterpreter("python", ["-m", "diagramengine._source_open", path, work, compose ? "compose" : "read"],
+        {cwd: work, timeout: compose ? 23000 : 15000, maxBuffer: 1024 * 1024, windowsHide: true});
     } catch (error) {
       const reason = error.stderr?.trim().split(/\r?\n/).at(-1);
-      if (error.code === "ENOENT" || /No module named ['"]diagramengine|cannot import name '_read_source'|Python was not found/i.test(reason ?? ""))
-        throw Error("Opening a manifest needs a Python environment with this version of DiagramEngine. Set DIAGRAMENGINE_PYTHON to its interpreter.");
-      if (error.killed) throw Error("The manifest import exceeded 20 seconds. Choose a smaller manifest.");
+      if (error.code === "ENOENT" || /No module named ['"]?diagramengine|Python was not found/i.test(reason ?? ""))
+        throw Error("Opening a manifest needs the matching DiagramEngine Python tools. Start Studio from the Windows launcher.");
+      if (error.killed && compose) {
+        // The worker writes the parsed graph before starting optional review.
+        const diagram = await decode("source.diagram.json", "Editable source diagram").catch(() => null);
+        if (diagram) return {diagram, layout: "retained", reason: "review-unavailable"};
+      }
+      if (error.killed) throw Error("The manifest could not be read within the time limit. Choose a smaller source.");
       throw Error(reason?.replace(/^\w*Error: (?:DIAGRAMENGINE: )?/, "") || error.message);
     }
-    const bytes = await readBoundedFile(output, 32 * 1024 * 1024, "Editable source diagram");
-    return parseData(new TextDecoder("utf-8", {fatal: true}).decode(bytes));
+    const review = compose ? await decode("layout.json", "First layout review") : {};
+    const diagram = await decode(review.layout === "composed" ? "composed.diagram.json" : "source.diagram.json",
+      "Editable source diagram");
+    return {diagram, ...review};
   } finally {
     await rm(work, {recursive: true, force: true});
   }
