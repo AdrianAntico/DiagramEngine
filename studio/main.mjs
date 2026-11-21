@@ -1,4 +1,4 @@
-import {app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme} from "electron";
+import {app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme} from "electron";
 import {join, basename, dirname, extname, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {createHash, randomUUID} from "node:crypto";
@@ -7,7 +7,7 @@ import {watch} from "node:fs";
 import {readFile, writeFile, mkdir, rename, unlink} from "node:fs/promises";
 import {applyRevision, projectHistory, projectSnapshot, project, fromNativeDiagram, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile, reviewBuild, chooseBuildConflict} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
-import {readReference} from "./references.mjs";
+import {readClipboardReference, readReference} from "./references.mjs";
 import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, operatorProposal, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource, repositoryManifests, technicalSourceIdentity, matchesTechnicalSource} from "./runner.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
 import {designSettings} from "./design-profiles.mjs";
@@ -656,6 +656,16 @@ app.whenReady().then(async () => {
     await retainEdit(check({...current.value, references: [...current.value.references, ...imported]}));
     emit();
     return imported.length;
+  });
+  request("pasteReference", async (expected, preferText = false) => {
+    if (expected !== current.token) throw Error("Project changed before pasting the reference");
+    if (typeof preferText !== "boolean") throw Error("Invalid clipboard reference preference");
+    const reference = await readClipboardReference(clipboard, preferText);
+    if (expected !== current.token) throw Error("Project changed while reading the clipboard");
+    if (!reference) return null;
+    await retainEdit(check({...current.value, references: [...current.value.references, reference]}));
+    emit();
+    return {id: reference.id, name: reference.name};
   });
   request("handoff", async (expected, mode) => {
     if (expected !== current.token) throw Error("Project changed before preparing the handoff");

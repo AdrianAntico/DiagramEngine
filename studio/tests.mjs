@@ -1,4 +1,5 @@
 import test from "node:test";
+import "./clipboard-reference.test.mjs";
 import {extractDiagramGoal} from "./operator-goals.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
 import {previewChannel, studioEnvironment} from "./start-python.mjs";

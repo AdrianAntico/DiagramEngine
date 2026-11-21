@@ -5,6 +5,7 @@ import {basename, extname} from "node:path";
 const imageTypes = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"};
 const textTypes = [".md", ".txt", ".py", ".r", ".sql", ".json", ".yaml", ".yml", ".dot", ".mmd"];
 const max = 8 * 1024 * 1024;
+const maxClipboardPixels = 16_000_000;
 
 function signature(bytes, type) {
   if (type === "image/png") return bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"));
@@ -44,4 +45,25 @@ export async function readReference(path) {
   const bytes = await readBoundedFile(path, max, "Reference");
   const content = type === "text/plain" ? new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(bytes) : bytes.toString("base64");
   return checkReferences([{id: randomUUID(), name, type, content}])[0];
+}
+
+export async function readClipboardReference(clipboard, preferText = false) {
+  const type = "image/png";
+  const items = await clipboard.read();
+  if (preferText && items.some(item => item.types.includes("text/plain"))) return null;
+  const item = items.find(item => item.types.includes(type));
+  if (!item) return null;
+
+  const blob = await item.getType(type);
+  if (blob.size > max) throw Error("The pasted image exceeds the 8 MiB reference limit.");
+  const bytes = Buffer.from(await blob.arrayBuffer());
+  if (bytes.length < 33 || !signature(bytes, type) || bytes.readUInt32BE(8) !== 13 ||
+      bytes.toString("ascii", 12, 16) !== "IHDR") throw Error("Invalid raster image");
+  const width = bytes.readUInt32BE(16), height = bytes.readUInt32BE(20);
+  if (!width || !height) throw Error("Invalid raster image");
+  if (width * height > maxClipboardPixels) throw Error("Paste an image of at most 16 million pixels.");
+
+  return checkReferences([{
+    id: randomUUID(), name: "Pasted image.png", type, content: bytes.toString("base64"),
+  }])[0];
 }
