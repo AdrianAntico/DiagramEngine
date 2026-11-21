@@ -382,6 +382,13 @@ def Update(document,target=None,kind='node',label=None,title=None,source_id=None
                 removed|=more
             removededges|={_key(x['id']) for x in d['edges'] if _key(x['source']) in removed or _key(x['target']) in removed}
         d['nodes']=[n for n in d['nodes'] if _key(n['id']) not in removed];d['edges']=[n for n in d['edges'] if _key(n['id']) not in removededges]
+        motion = d["metadata"].get("diagramEngineMotion")
+        if motion is not None and (removed or removededges):
+            dropped = {"node": removed, "edge": removededges}
+            motion["tracks"] = [track for track in motion["tracks"]
+                                if _key(track["target"]) not in dropped[track["kind"]]]
+            if not motion["tracks"] and not motion["events"]:
+                del d["metadata"]["diagramEngineMotion"]
     return _validate(_positions(d,before))
 
 def RenamePort(document, node_id, port_id: str, new_id: str, *, node: str = "node", timeout: float = 60):
@@ -1025,8 +1032,9 @@ from .source_workflow import PublishSource
 from .visual_delivery import InspectPreview, ExportReviewedDiagram
 from .publication import PreparePublication
 from .analytical_slides import ChartSeries, ChartSlideParams, TableSlideParams, TextSlideParams, ExportCompositionSlides
-from .motion import (EvaluateMotion, ExportMotion, MotionEvent, MotionExpression, MotionKeyframe, MotionSignal,
-                     MotionTimeline, MotionTrack, MotionVariable, SampleMotionSignal, WithMotion, motion_exports)
+from .motion import (CamLift, EvaluateMotion, ExportMotion, MotionEvent, MotionExpression, MotionKeyframe,
+                     MotionSignal, MotionTimeline, MotionTrack, MotionVariable, SampleMotionSignal,
+                     SliderCrank, WithMotion, motion_exports)
 
 
 def Discover(operation=None):

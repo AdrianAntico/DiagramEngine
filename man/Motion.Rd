@@ -10,6 +10,8 @@
 \alias{EvaluateMotion}
 \alias{SampleMotionSignal}
 \alias{ExportMotion}
+\alias{SliderCrank}
+\alias{CamLift}
 \title{Author and sample native diagram motion}
 \description{Attach a data-only timeline to a native diagram. The same timeline drives arbitrary-time
 evaluation, playback in Diagram Studio and standalone HTML, and deterministic frame exports.}
@@ -19,6 +21,8 @@ MotionVariable(name, value, minimum, maximum, label = "", unit = "")
 MotionSignal(name, keyframes, interpolation = "linear")
 MotionEvent(name, time, label = "")
 MotionExpression(operation, ...)
+SliderCrank(angle, crank_radius, rod_length, component = "piston_displacement")
+CamLift(angle, opening, duration, peak, period = 2 * pi)
 MotionTrack(kind, target, property, keyframes = list(), expression = NULL,
             interpolation = "linear", prefix = "", suffix = "", decimals = 0L)
 MotionTimeline(duration, tracks = list(), parameters = list(), signals = list(),
@@ -32,13 +36,17 @@ ExportMotion(document, path, format = NULL, start = 0, stop = NULL, fps = NULL,
              channel = NULL, ffmpeg = NULL, timeout = 60)
 }
 \arguments{
- \item{time, times, duration, start, stop}{Time values in seconds.}
+ \item{time, times, duration, start, stop}{Time values in seconds. For \code{CamLift}, duration is the opening interval in radians.}
  \item{value}{Default, sampled, or illustrated value. Geometry uses lists of coordinate pairs.}
  \item{name, label, unit}{Stable identifier, readable label, and optional display unit.}
  \item{minimum, maximum}{Finite inclusive bounds for a live parameter.}
  \item{keyframes}{Ordered list of \code{MotionKeyframe} records.}
  \item{interpolation}{\code{"linear"} or \code{"step"}. Text and visibility keyframes require step interpolation.}
  \item{operation, ...}{Allowlisted expression operator and its operands.}
+ \item{angle, opening, period}{Angles in radians.}
+ \item{crank_radius, rod_length, peak}{Consistent length units for the crank, rod and peak follower lift.}
+ \item{component}{Slider-crank result. Use \code{"pin_lateral"}, \code{"pin_axial"}, \code{"piston_axial"},
+ \code{"piston_displacement"}, \code{"rod_angle"}, or \code{"rod_axial"}. The rod angle is in radians.}
  \item{kind, target, property}{Object kind, original typed identity, and the property to sample.}
  \item{expression}{A literal or an expression built with \code{MotionExpression}.}
  \item{prefix, suffix, decimals}{Formatting applied to a numeric \code{"value"} indicator.}

@@ -59,7 +59,8 @@ function mode(value) {
 
 function modulo(a,b) {
  if(b<=0)refuse('modulo requires a positive period');
- return ((a%b)+b)%b;
+ const remainder=a%b;
+ return remainder<0?remainder+b:remainder;
 }
 
 const mathOperations = new Map([
@@ -70,7 +71,32 @@ const mathOperations = new Map([
  ['lt', [2,(a,b)=>a<b]], ['lte', [2,(a,b)=>a<=b]],
 ]);
 
-function compileExpression(value,parameters,signals,limit,depth=0) {
+const crankComponents = new Set(['pin_lateral','pin_axial','piston_axial','piston_displacement','rod_angle','rod_axial']);
+
+function sliderCrank(component,angle,radius,length) {
+ if(radius<=0||length<=radius)refuse('slider-crank needs a positive radius and a longer connecting rod');
+ const lateral=radius*Math.sin(angle),axial=radius*Math.cos(angle);
+ const rise=length*Math.sqrt(1-(lateral/length)**2);
+ switch(component){
+ case 'pin_lateral':return lateral;
+ case 'pin_axial':return axial;
+ case 'piston_axial':return axial+rise;
+ case 'piston_displacement':return radius-axial+(lateral/length)*lateral/(1+rise/length);
+ case 'rod_angle':return Math.atan2(rise,lateral);
+ case 'rod_axial':return rise;
+ }
+}
+
+function camLift(angle,opening,duration,peak,period) {
+ if(period<=0||duration<=0||duration>period||peak<0)
+  refuse('cam lift requires a nonnegative lift and an opening interval within a positive period');
+ const phase=modulo(angle-opening,period);
+ if(phase>=duration)return 0;
+ const rise=Math.sin(Math.PI*phase/duration);
+ return peak*rise*rise;
+}
+
+function compileExpression(value,parameters,signals,events,limit,depth=0) {
  if(++limit.count>8192||depth>22)refuse('expression exceeds the supported complexity');
  if(typeof value==='number'){finite(value);return ()=>value;}
  if(typeof value==='boolean'||typeof value==='string'){if(typeof value==='string')text(value,240);return ()=>value;}
@@ -82,17 +108,31 @@ function compileExpression(value,parameters,signals,limit,depth=0) {
   if(!members.has(variable))refuse('expression references undeclared '+operation+' '+variable);
   return context=>context[operation].get(variable);
  }
+ if(operation==='event'&&args.length===1){
+  const id=name(args[0]),event=events.get(id);
+  if(!event)refuse('expression references undeclared event '+id);
+  return context=>context.time>=event.time;
+ }
+ const compile=item=>compileExpression(item,parameters,signals,events,limit,depth+1);
  if(operation==='if'&&args.length===3){
-  const [condition,yes,no]=args.map(item=>compileExpression(item,parameters,signals,limit,depth+1));
+  const [condition,yes,no]=args.map(compile);
   return context=>{
    const test=condition(context);
    if(typeof test!=='boolean')refuse('conditional requires a Boolean comparison');
    return (test?yes:no)(context);
   };
  }
+ if(operation==='slider-crank'&&args.length===4&&crankComponents.has(args[0])){
+  const [component,...operands]=args,inputs=operands.map(compile);
+  return context=>finite(sliderCrank(component,...inputs.map(input=>finite(input(context)))));
+ }
+ if(operation==='cam-lift'&&args.length===5){
+  const inputs=args.map(compile);
+  return context=>finite(camLift(...inputs.map(input=>finite(input(context)))));
+ }
  const contract=mathOperations.get(operation);
  if(!contract||args.length!==contract[0])refuse('unknown operation or argument count for '+operation);
- const inputs=args.map(item=>compileExpression(item,parameters,signals,limit,depth+1));
+ const inputs=args.map(compile);
  return context=>{
   const result=contract[1](...inputs.map(input=>finite(input(context))));
   return typeof result==='boolean'?result:finite(result);
@@ -185,7 +225,7 @@ function compileVariables(variables) {
  return result;
 }
 
-function compileTrack(track,index,targets,duration,parameters,signals,budget) {
+function compileTrack(track,index,targets,duration,parameters,signals,events,budget) {
  fields(track,['kind','target','property','keyframes','expression','interpolation','prefix','suffix','decimals'],
   'track record is incomplete');
  const {kind,target,property,interpolation,expression,keyframes,prefix,suffix,decimals}=track;
@@ -206,7 +246,7 @@ function compileTrack(track,index,targets,duration,parameters,signals,budget) {
  if(expression!==null&&(!Array.isArray(keyframes)||keyframes.length))
   refuse('track must choose one expression or a set of keyframes');
  const sampler=expression===null?compileSamples(keyframes,interpolation,duration,property,budget):
-  compileExpression(expression,parameters,signals,budget);
+  compileExpression(expression,parameters,signals,events,budget);
  return {kind,target,property,
   sample:context=>valueFor(property,sampler(expression===null?context.time:context)),
   display:property==='value'?value=>prefix+value.toFixed(decimals)+suffix:null};
@@ -229,21 +269,21 @@ export function compileMotion(document,definition=document.metadata[motionField]
   if(signals.has(id)||parameters.has(id))refuse('signal name is duplicated: '+id);
   signals.set(id,compileSamples(signal.keyframes,signal.interpolation,duration,'value',budget));
  }
- const index={node:new Map(document.nodes.map(record=>[key(record.id),record])),
-  edge:new Map(document.edges.map(record=>[key(record.id),record]))};
- const targets=new Set();
- const tracks=sequence(definition.tracks,trackLimit,'has too many tracks').map(track=>
-  compileTrack(track,index,targets,duration,parameters,signals,budget));
- const eventNames=new Set();
+ const eventIndex=new Map();
  const events=sequence(definition.events,512,'has too many events').map(event=>{
   fields(event,['name','time','label'],'event needs a name, time and label');
   const id=name(event.name);
-  if(eventNames.has(id))refuse('event name is duplicated: '+id);
-  eventNames.add(id);
+  if(eventIndex.has(id))refuse('event name is duplicated: '+id);
+  eventIndex.set(id,event);
   bounded(event.time,0,duration,'event is outside the timeline');
   text(event.label);
   return event;
  }).sort((a,b)=>a.time-b.time);
+ const index={node:new Map(document.nodes.map(record=>[key(record.id),record])),
+  edge:new Map(document.edges.map(record=>[key(record.id),record]))};
+ const targets=new Set();
+ const tracks=sequence(definition.tracks,trackLimit,'has too many tracks').map(track=>
+  compileTrack(track,index,targets,duration,parameters,signals,eventIndex,budget));
  if(!tracks.length&&!events.length)refuse('requires at least one track or event');
  return {definition,parameters,signals,tracks,events};
 }

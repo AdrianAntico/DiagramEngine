@@ -6,11 +6,11 @@
 python examples/engine-motion.py output
 ```
 
-Open `single-cylinder.html` for a sectional view of the piston, wrist pin, connecting rod, crank and valves through one four-stroke cycle. The phase strip and live panel show the crank angle, piston travel from top dead centre and engine speed. Intake and exhaust use idealized 180° windows with zero overlap.
+Open `single-cylinder.html` for a sectional view of the piston, wrist pin, connecting rod, crank and valves through one four-stroke cycle. The phase strip and live panel show the crank angle, piston travel from top dead centre, engine speed and both valve lifts. Intake and exhaust use idealized 180° windows with zero overlap. Set the valve timing offset in **Simulation parameters**. Call the example's `single_cylinder()` with bore, stroke, rod centre distance and compression ratio to generate a different section within the illustrated dimension range.
 
 Open `ls1-v8.html` for eight synchronized cylinders. The unrolled two-bank view puts each cylinder on its own vertical bore axis. The crossed crank throws use the shared journal pairs 1/2, 3/4, 5/6 and 7/8. Cylinder 1 starts on its firing TDC, and the highlighted firing slot advances through 1–8–7–2–6–5–4–3 at 90° increments. The slot indicates the most recent firing event. The individual stroke labels show which cylinders remain on the full 180° power stroke.
 
-The example uses the LS1's 99 mm nominal bore, 92 mm stroke and 6.098 in rod centre distance. It models rigid planar kinematics. Valve lift, gas colors and timing labels are explanatory. The study has no pressure, thermodynamics, inertia, load, flex or production cam profile. [Chevrolet's 2001 Corvette specifications](https://www.chevrolet.com/ownercenter/content/dam/gmownercenter/gmna/dynamic/manuals/2001/chevrolet/corvette/2001_chevrolet_corvette_owners.pdf) · [GM LS connecting-rod specifications](https://www.chevrolet.com/content/dam/chevrolet/na/us/english/index/performance/order-catalog/Chevrolet_Performance_Catalog.pdf)
+The example uses the 2002 Corvette LS1's 99 mm nominal bore, 92 mm stroke and 10.1:1 compression ratio with a 6.098 in rod centre distance. It models rigid planar kinematics. Valve lift, gas colors and timing labels are explanatory. The study has no pressure, thermodynamics, inertia, load, flex or production cam profile. [Chevrolet's 2002 Corvette service specifications](https://news.chevrolet.com/content/dam/company/no_search/heritage-archive-docs/vehicle-information-kits/chevrolet/2002-Chevrolet-Corvette.pdf) · [GM LS connecting-rod specifications](https://www.chevrolet.com/content/dam/chevrolet/na/us/english/index/performance/order-catalog/Chevrolet_Performance_Catalog.pdf)
 
 ## Playback and native files
 

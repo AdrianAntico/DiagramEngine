@@ -310,6 +310,12 @@ Update <- function(document,target=NULL,kind="node",label=NULL,title=NULL,source
    removededges <- unique(c(removededges,vapply(Filter(function(x).de_key(x$source) %in% removed||.de_key(x$target) %in% removed,d$edges),function(x).de_key(x$id),character(1))))
   }
   d$nodes <- Filter(function(n)!.de_key(n$id) %in% removed,d$nodes);d$edges <- Filter(function(n)!.de_key(n$id) %in% removededges,d$edges)
+  motion <- d$metadata[["diagramEngineMotion"]]
+  if (!is.null(motion) && (length(removed) || length(removededges))) {
+   dropped <- list(node = removed, edge = removededges)
+   motion$tracks <- Filter(function(track) !.de_key(track$target) %in% dropped[[track$kind]], motion$tracks)
+   d$metadata[["diagramEngineMotion"]] <- if (length(motion$tracks) || length(motion$events)) motion else NULL
+  }
  }
  # The input was fully validated by Open. Non-structural edits cannot alter
  # endpoint, port or containment invariants; validate only their changed record.

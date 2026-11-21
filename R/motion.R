@@ -1,5 +1,6 @@
 .de_motion_names <- c("MotionKeyframe", "MotionVariable", "MotionSignal", "MotionEvent", "MotionExpression",
-                      "MotionTrack", "MotionTimeline", "WithMotion", "EvaluateMotion", "SampleMotionSignal", "ExportMotion")
+                      "MotionTrack", "MotionTimeline", "WithMotion", "EvaluateMotion", "SampleMotionSignal",
+                      "ExportMotion", "SliderCrank", "CamLift")
 
 MotionKeyframe <- function(time, value) list(time = time, value = value)
 
@@ -15,6 +16,14 @@ MotionEvent <- function(name, time, label = "") list(name = name, time = time, l
 
 MotionExpression <- function(operation, ...) {
   unname(c(list(operation), list(...)))
+}
+
+SliderCrank <- function(angle, crank_radius, rod_length, component = "piston_displacement") {
+  MotionExpression("slider-crank", component, angle, crank_radius, rod_length)
+}
+
+CamLift <- function(angle, opening, duration, peak, period = 2 * pi) {
+  MotionExpression("cam-lift", angle, opening, duration, peak, period)
 }
 
 MotionTrack <- function(kind, target, property, keyframes = list(), expression = NULL,

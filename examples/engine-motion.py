@@ -5,8 +5,8 @@ from math import atan2, cos, degrees, pi, sin, sqrt
 from pathlib import Path
 
 from diagramengine import (
-    Code, Diagram, EditorParams, Export, MotionExpression, MotionTimeline, MotionTrack,
-    MotionVariable, Node, NodeParams, NodeStyleParams, Save, ThemeParams, WithMotion,
+    CamLift, Code, Diagram, EditorParams, Export, MotionExpression, MotionTimeline, MotionTrack,
+    MotionVariable, Node, NodeParams, NodeStyleParams, Save, SliderCrank, ThemeParams, WithMotion,
 )
 
 
@@ -28,6 +28,8 @@ PHASE_BACKGROUNDS = ("#1b455e", "#382956", "#654027", "#224a4b")
 STROKE_MM = 92.0
 THROW_MM = STROKE_MM / 2
 ROD_MM = 6.098 * 25.4
+BORE_MM = 99.0
+COMPRESSION_RATIO = 10.1
 DURATION = 8
 SPEED = 15
 
@@ -73,16 +75,11 @@ def rod_outline(center_distance, scale, angle):
 
 def circle_rod(center_x, center_y, throw, rod, theta):
     """Draw in the screen plane, with zero degrees at top dead centre."""
-    wave = expr("sin", theta)
-    crank_x = expr("add", center_x, expr("mul", throw, wave))
-    crank_y = expr("sub", center_y, expr("mul", throw, expr("cos", theta)))
-    across = expr("mul", throw, wave)
-    # The vertical component of the rod is positive because the piston is
-    # above the crank. A cosine double angle keeps its expression compact.
-    rod_drop = expr("sqrt", expr("sub", rod * rod - throw * throw / 2,
-                                  expr("mul", -throw * throw / 2, expr("cos", expr("mul", 2, theta)))))
-    piston_y = expr("sub", crank_y, rod_drop)
-    angle = expr("mul", 180 / pi, expr("atan2", rod_drop, across))
+    crank_x = expr("add", center_x, SliderCrank(theta, throw, rod, "pin_lateral"))
+    crank_y = expr("sub", center_y, SliderCrank(theta, throw, rod, "pin_axial"))
+    piston_y = expr("sub", center_y, SliderCrank(theta, throw, rod, "piston_axial"))
+    rod_drop = SliderCrank(theta, throw, rod, "rod_axial")
+    angle = expr("mul", 180 / pi, SliderCrank(theta, throw, rod, "rod_angle"))
     return crank_x, crank_y, piston_y, rod_drop, angle
 
 
@@ -154,14 +151,15 @@ def crank_degrees():
 
 
 def valve_lift(phase, start, maximum):
-    angle = expr("mul", pi / 180, expr("sub", phase, start))
-    return expr("if", expr("lt", phase, start), 0,
-                expr("if", expr("lt", phase, start + 180), expr("mul", maximum, expr("sin", angle)), 0))
+    return CamLift(expr("mul", pi / 180, phase), expr("mul", pi / 180, start),
+                   pi, maximum, period=4*pi)
 
 
-def cylinder(nodes, tracks, name, cx, cy, scale, phase, initial_phase, *, detailed=False):
-    throw, rod = THROW_MM * scale, ROD_MM * scale
-    bore = 99 * scale
+def cylinder(nodes, tracks, name, cx, cy, scale, phase, initial_phase, *, detailed=False,
+             specification=(BORE_MM, STROKE_MM, ROD_MM, COMPRESSION_RATIO)):
+    bore_mm, stroke_mm, rod_mm, compression = specification
+    throw, rod = stroke_mm / 2 * scale, rod_mm * scale
+    bore = bore_mm * scale
     mid = cy - rod - throw
     initial_theta = initial_phase * pi / 180
     initial_across = throw * sin(initial_theta)
@@ -182,7 +180,7 @@ def cylinder(nodes, tracks, name, cx, cy, scale, phase, initial_phase, *, detail
     left, right = cx - bore / 2, cx + bore / 2
     crown_top = mid - piston_height * .66
     wall_bottom = mid + 2 * throw + piston_height
-    well = 15 * scale
+    well = stroke_mm / (compression - 1) * scale
     body("chamber", left, crown_top - well, bore, wall_bottom - crown_top + well,
          fill=PAPER, border=LINE, shape="rectangle", z=2)
     body("gas", left + 2, crown_top - well, bore - 4, well - 3,
@@ -229,25 +227,34 @@ def cylinder(nodes, tracks, name, cx, cy, scale, phase, initial_phase, *, detail
             x, y = cx + offset * scale - 8 * scale, crown_top - 33 * scale
             body(name, x, y, 16 * scale, 30 * scale, fill=tint, border_width=0, shape="path", z=15,
                  path="M .45 0 L .55 0 L .55 .84 L .98 .94 L .98 1 L .02 1 L .02 .94 L .45 .84 Z")
-            animate(tracks, turn + name, y=expr("add", y, valve_lift(phase, start, 9 * scale)))
+            timing = expr("add", start, expr("parameter", "cam-offset"))
+            animate(tracks, turn + name, y=expr("add", y, valve_lift(phase, timing, 9 * scale)))
     return piston_y, mid
 
 
-def timeline(nodes, tracks, identity, title):
+def timeline(nodes, tracks, identity, title,
+             specification=(BORE_MM, STROKE_MM, ROD_MM, COMPRESSION_RATIO), detailed=False):
+    bore, stroke, rod, compression = specification
+    parameters = [MotionVariable("rpm", SPEED, 5, 60, "Engine speed", "rpm")]
+    if detailed:
+        parameters.append(MotionVariable("cam-offset", 0, -30, 30, "Valve timing offset", "crank degrees"))
     return WithMotion(
         Diagram(nodes, id=identity, title=title,
                 ThemeParams=ThemeParams(mode="ink", background=PAPER, foreground=TITLE, accent=BLUE,
                                         grid_color=PAPER, muted=MUTED, font_family="Arial"),
                 EditorParams=EditorParams(inspector=False, height=800),
-                metadata={"mechanics": "rigid planar slider-crank", "stroke_mm": STROKE_MM,
-                          "rod_center_distance_mm": ROD_MM}),
-        MotionTimeline(DURATION, tracks, parameters=[MotionVariable("rpm", SPEED, 5, 60,
-                                                                      "Engine speed", "rpm")],
-                       fps=60, loop=True),
+                metadata={"mechanics": "rigid planar slider-crank", "bore_mm": bore, "stroke_mm": stroke,
+                          "rod_center_distance_mm": rod, "compression_ratio": compression}),
+        MotionTimeline(DURATION, tracks, parameters=parameters, fps=60, loop=True),
     )
 
 
-def single_cylinder():
+def single_cylinder(bore_mm=BORE_MM, stroke_mm=STROKE_MM, rod_mm=ROD_MM,
+                    compression_ratio=COMPRESSION_RATIO):
+    if not (70 <= bore_mm <= 115 and 55 <= stroke_mm <= 105 and 115 <= rod_mm <= 170
+            and 7 <= compression_ratio <= 14):
+        raise ValueError("Cylinder dimensions are outside the sectional study's supported drawing range")
+    specification = (bore_mm, stroke_mm, rod_mm, compression_ratio)
     nodes, tracks = [], []
     chassis(nodes, "single", 1210, 744, "MECHANICAL STUDIES / 01", "Anatomy of a four-stroke cycle",
             "One cylinder  ·  720° of crank rotation  ·  Sectional schematic")
@@ -266,7 +273,8 @@ def single_cylinder():
                  border_width=0, opacity=.49, z=3)
     phase = phase_at(crank_degrees(), 0)
     scale = 1.16
-    piston_y, tdc = cylinder(nodes, tracks, "mono", 379, 507, scale, phase, 0, detailed=True)
+    piston_y, tdc = cylinder(nodes, tracks, "mono", 379, 507, scale, phase, 0,
+                            detailed=True, specification=specification)
     left = [
         ("intake", "Intake valve", 203, BLUE),
         ("crown", "Piston crown", 264, TITLE),
@@ -284,16 +292,23 @@ def single_cylinder():
     label(nodes, "live.heading", "LIVE INSTRUMENTATION", 768, 187, 389, 28, color=BLUE, font=14)
     draw(nodes, "live.stroke", 793, 225, 339, 57, label="Intake", font=26, fill="#233c56", border_width=0, z=5)
     animate(tracks, "live.stroke", label=phase_value(phase, PHASES), fill=phase_value(phase, PHASE_BACKGROUNDS))
-    for ident, title, y, initial in [("angle", "Crank angle", 310, "0.0°"),
-                                     ("travel", "Piston travel from TDC", 382, "0.0 mm"),
-                                     ("rpm", "Engine speed", 454, "15 rpm")]:
-        label(nodes, "live." + ident + ".label", title, 788, y, 208, 40, color=MUTED)
-        draw(nodes, "live." + ident, 1000, y, 135, 40, label=initial, font=20, fill=PAPER, radius=8)
+    for ident, title, y, initial in [("angle", "Crank angle", 303, "0.0°"),
+                                     ("travel", "Piston travel from TDC", 356, "0.0 mm"),
+                                     ("rpm", "Engine speed", 409, "15 rpm")]:
+        label(nodes, "live." + ident + ".label", title, 788, y, 208, 38, color=MUTED)
+        draw(nodes, "live." + ident, 1000, y, 135, 38, label=initial, font=20, fill=PAPER, radius=8)
     readout(tracks, "live.angle", phase, suffix="°", decimals=1)
     readout(tracks, "live.travel", expr("div", expr("sub", piston_y, tdc), scale), suffix=" mm", decimals=1)
     readout(tracks, "live.rpm", expr("parameter", "rpm"), suffix=" rpm")
-    label(nodes, "live.dimensions", "92 mm stroke  /  154.89 mm rod centres", 758, 526, 406, 28)
-    label(nodes, "live.scope", "Idealized valve timing, with no valve overlap.", 751, 560, 423, 25, font=13)
+    for ident, title, x, start, tint in [("intake", "Intake lift", 773, 0, BLUE),
+                                        ("exhaust", "Exhaust lift", 960, 540, GREEN)]:
+        label(nodes, "live." + ident + ".label", title, x, 453, 175, 23, color=tint, font=13)
+        draw(nodes, "live." + ident, x + 24, 481, 128, 36, label="0.0 mm", font=18, fill=PAPER, radius=8)
+        timing = expr("add", start, expr("parameter", "cam-offset"))
+        readout(tracks, "live." + ident, valve_lift(phase, timing, 9), suffix=" mm", decimals=1)
+    label(nodes, "live.dimensions", f"{bore_mm:g} mm bore  /  {stroke_mm:g} mm stroke", 759, 525, 404, 25)
+    label(nodes, "live.scope", f"{rod_mm:.2f} mm rod centres  /  {compression_ratio:g}:1 compression",
+          751, 556, 422, 25, font=13)
 
     for index, (text, tint) in enumerate(zip(PHASES, PHASE_COLORS)):
         x = 30 + 289 * index
@@ -302,7 +317,8 @@ def single_cylinder():
         label(nodes, f"stroke.{index}.range", f"{180*index}°–{180*(index+1)}°", x + 12, 670, 258, 16, font=13)
     draw(nodes, "stroke.cursor", 30, 706, 10, 12, shape="ellipse", fill=TITLE, border_width=0, z=9)
     animate(tracks, "stroke.cursor", x=expr("add", 30, expr("mul", 1140/720, phase)))
-    return timeline(nodes, tracks, "single-cylinder", "Anatomy of a four-stroke cycle")
+    return timeline(nodes, tracks, "single-cylinder", "Anatomy of a four-stroke cycle",
+                    specification, detailed=True)
 
 
 def ls1_v8():

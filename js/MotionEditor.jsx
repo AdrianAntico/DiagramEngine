@@ -186,11 +186,20 @@ export function MotionEditor({document, onSave, onCancel, selection}) {
       dialog.current?.querySelector("details[open] > summary")?.focus();
     }
   }, [openTrack]);
-  const change = updates => setDraft(value => ({...value, ...updates}));
-  const editTrack = (index, updates) => setDraft(value => ({...value, tracks:
-    value.tracks.map((track, row) => row === index ? {...track, ...updates} : track)}));
-  const editParameter = (index, updates) => setDraft(value => ({...value, parameters:
-    value.parameters.map((parameter, row) => row === index ? {...parameter, ...updates} : parameter)}));
+  const change = updates => {
+    setProblem("");
+    setDraft(value => ({...value, ...updates}));
+  };
+  const editTrack = (index, updates) => {
+    setProblem("");
+    setDraft(value => ({...value, tracks:
+      value.tracks.map((track, row) => row === index ? {...track, ...updates} : track)}));
+  };
+  const editParameter = (index, updates) => {
+    setProblem("");
+    setDraft(value => ({...value, parameters:
+      value.parameters.map((parameter, row) => row === index ? {...parameter, ...updates} : parameter)}));
+  };
   const act = run => {
     try { setProblem(""); run(); }
     catch (error) { setProblem(error.message); }

@@ -1,4 +1,4 @@
-import {edgePath, edgePorts, key, positions, stencilPaths, svg, theme} from './model';
+import {edgePath, edgePorts, key, portPoint, positions, stencilPaths, svg, theme} from './model';
 
 const identity=[1,0,0,1,0,0];
 const ns='http://www.w3.org/2000/svg';
@@ -61,6 +61,9 @@ function edgeCaption(root,path,record,design) {
   label.setAttribute('font-size',record.EdgeStyleParams.font_size);
   label.setAttribute('font-family',record.EdgeStyleParams.font_family||design.font);
   label.setAttribute('fill',record.EdgeStyleParams.label_color||record.EdgeStyleParams.color||design.accent);
+  const midpoint=path.getPointAtLength(path.getTotalLength()/2);
+  plate.setAttribute('x',midpoint.x+record.EdgeParams.label_offset_x);
+  plate.setAttribute('y',midpoint.y+record.EdgeParams.label_offset_y);
   caption.append(plate,label);
   path.after(caption);
  }
@@ -111,9 +114,10 @@ export function prepareMotionSurface(container,source,plan) {
  for(const id of spatial)for(const child of children.get(id)??[])spatial.add(child);
  const nodeEdits=new Map([...new Set([...changed,...spatial])].map(id=>{
   const element=elements.get('data-node-id').get(id),record=nodes.get(id);
+  const portElements=record.ports.length?[...element.children].slice(-2*record.ports.length):[];
   return [id,{element,record,
    shape:element.querySelector('path[fill],rect[fill],ellipse[fill],polygon[fill]'),
-   label:element.querySelector(':scope > text')}];
+   label:element.querySelector(':scope > text'),portElements}];
  }));
  const edgeTracks=new Set(plan.tracks.filter(track=>track.kind==='edge').map(track=>key(track.target)));
  const design=theme(source);
@@ -146,7 +150,7 @@ export function prepareMotionSurface(container,source,plan) {
    geometry.set(id,result);
    return result;
   }
-  for(const [id,{element,record,shape,label}] of nodeEdits){
+  for(const [id,{element,record,shape,label,portElements}] of nodeEdits){
    const props=changes.node.get(id)??{},position=pose(id),g=record.NodeParams;
    if(spatial.has(id)){
     element.setAttribute('transform','matrix('+position.matrix.join(' ')+')');
@@ -155,8 +159,16 @@ export function prepareMotionSurface(container,source,plan) {
    if(props.fill!==undefined)shape?.setAttribute('fill',props.fill);
    if(props.stroke!==undefined)shape?.setAttribute('stroke',props.stroke);
    if(props.vertices!==undefined){
-    const outline=stencilPaths({...g,vertices:props.vertices},record.NodeStyleParams.border_width/2);
+    const geometry={...g,vertices:props.vertices};
+    const outline=stencilPaths(geometry,record.NodeStyleParams.border_width/2);
     if(outline?.body)shape?.setAttribute('d',outline.body);
+    for(const [i,port] of record.ports.entries()){
+     const at=portPoint(geometry,port.side,port.offset),[dot,text]=portElements.slice(i*2,i*2+2);
+     dot.setAttribute('cx',at.x);
+     dot.setAttribute('cy',at.y);
+     text.setAttribute('x',at.x+(port.side==='right'?-7:7));
+     text.setAttribute('y',at.y-5);
+    }
    }
    if(props.label!==undefined)setLabel(label,props.label,g.width/2,g.height/2+record.NodeStyleParams.font_size*.34);
   }

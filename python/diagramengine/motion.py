@@ -50,10 +50,24 @@ class MotionEvent:
 
 def MotionExpression(operation: Literal["time", "parameter", "signal", "add", "sub", "mul", "div",
                                        "neg", "sin", "cos", "sqrt", "atan2", "abs", "floor",
-                                       "min", "max", "mod", "lt", "lte", "if"],
+                                       "min", "max", "mod", "lt", "lte", "if", "event",
+                                       "slider-crank", "cam-lift"],
                      *operands: float | bool | str | tuple) -> tuple:
     """Compose an allowlisted operation with literal values or expressions."""
     return (operation, *operands)
+
+
+def SliderCrank(angle: float | tuple, crank_radius: float | tuple, rod_length: float | tuple,
+                component: Literal["pin_lateral", "pin_axial", "piston_axial", "piston_displacement",
+                                   "rod_angle", "rod_axial"] = "piston_displacement") -> tuple:
+    """Rigid slider-crank channel, measured along or across the piston axis."""
+    return MotionExpression("slider-crank", component, angle, crank_radius, rod_length)
+
+
+def CamLift(angle: float | tuple, opening: float | tuple, duration: float | tuple, peak: float | tuple,
+            period: float | tuple = math.tau) -> tuple:
+    """Smooth periodic valve or follower lift with all angles in radians."""
+    return MotionExpression("cam-lift", angle, opening, duration, peak, period)
 
 
 @dataclass(frozen=True)
@@ -257,4 +271,5 @@ def ExportMotion(document, path, *, format: Literal["svg", "png", "pdf", "mp4"] 
 
 
 motion_exports = ("MotionKeyframe", "MotionVariable", "MotionSignal", "MotionEvent", "MotionExpression",
-                  "MotionTrack", "MotionTimeline", "WithMotion", "EvaluateMotion", "SampleMotionSignal", "ExportMotion")
+                  "MotionTrack", "MotionTimeline", "WithMotion", "EvaluateMotion", "SampleMotionSignal",
+                  "ExportMotion", "SliderCrank", "CamLift")
