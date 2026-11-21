@@ -17,7 +17,7 @@ The [migration record](migration/README.md) preserves the original Unified Studi
 | Normal engineering | Keyboard and accessibility semantics | Keep direct selection, focus, labels and keyboard editing working. Correct serious usability defects as encountered. |
 | Deferred | Specialized screen-reader qualification | Behind core authoring, routing, publication, performance and API quality. Interactive testing is authorized. Prior Narrator/helper integrity findings remain recorded. |
 | Medium | Native PowerPoint | Hidden PowerPoint 16 edit/save/reopen passes for two decks. Native launch/UIA reads pass. Complete manual editing when reliable desktop capture and control are available. |
-| High | Reference reconstruction | Expand admissible recognition of incomplete, crossed, low-contrast, and hand-drawn references. Use matched evidence and inspect the staged native result. |
+| High | Reference reconstruction | Improve initial text and connector recall on dense technical diagrams and independently annotate photograph and scan cases. Record correction effort as well as native matching. [Offline reconstruction qualification](../docs/qualification/INCREMENTAL-RECONSTRUCTION.md) |
 
 ## Current qualification state
 

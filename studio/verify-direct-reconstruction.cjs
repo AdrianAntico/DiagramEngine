@@ -4,8 +4,8 @@ const {mkdir, mkdtemp, readFile, writeFile} = require("node:fs/promises");
 const {dirname, join, resolve} = require("node:path");
 const {_electron} = require(process.env.DIAGRAMENGINE_PLAYWRIGHT || "playwright");
 
-const [executable, evidence, flowchart, dense] = process.argv.slice(2);
-if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTRON EVIDENCE FLOWCHART_PNG DENSE_PNG");
+const [executable, evidence, flowchart, dense, lowResolution] = process.argv.slice(2);
+if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTRON EVIDENCE FLOWCHART_PNG DENSE_PNG [LOW_RESOLUTION_PNG]");
 
 (async () => {
   await mkdir(evidence, {recursive:true});
@@ -82,8 +82,10 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
     });
     const started = Date.now();
     await button("Convert image").click();
-    await page.getByRole("heading", {name:"Editable reconstruction"}).waitFor();
+    await page.getByRole("heading", {name:"Current reconstruction"}).waitFor();
+    await page.locator(draft + " .react-flow__node").first().waitFor();
     const firstDraftTimeMs = Date.now() - started;
+    await page.getByRole("heading", {name:"Editable reconstruction"}).waitFor();
     await page.waitForFunction(selector => document.querySelector(selector).diagramEngine?.Inspect().mode === "author", draft);
     await page.waitForFunction(() => !document.querySelector("#apply-reconstruction").disabled);
     assert.ok(await page.evaluate(() => window.conversionPhases.has("initial")));
@@ -194,13 +196,28 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
       assert.ok(denseGraph.nodes > 0);
     }
     assert.equal(JSON.parse((await reopened.evaluate(() => window.studio.state())).project).references.length, 3);
+    let restoredConnections = null;
+    if (lowResolution) {
+      if (denseGraph) await freshButton("Discard preview").click();
+      await drop(lowResolution);
+      await freshButton("Convert image").click();
+      await reopened.getByRole("heading", {name:"Editable reconstruction"}).waitFor();
+      await reopened.waitForFunction(() => !document.querySelector("#apply-reconstruction").disabled);
+      const recovered = await reopened.$eval(draft, root => root.diagramEngine.Save());
+      const labelById = id => recovered.nodes.find(node => node.id === id).label;
+      assert.deepEqual(recovered.nodes.map(node => node.label), labels);
+      assert.deepEqual(recovered.edges.map(edge => [labelById(edge.source),labelById(edge.target),edge.EdgeParams.direction]),
+        [[labels[0],labels[1],"directed"],[labels[1],labels[2],"directed"],[labels[1],labels[3],"directed"]]);
+      assert.ok(recovered.edges.every(edge => edge.EdgeParams.source_port && edge.EdgeParams.target_port));
+      restoredConnections = recovered.edges.length;
+    }
     assert.deepEqual(await freshDoc(), applied);
     assert.equal(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isVisible()), false);
     assert.deepEqual(errors, []);
     const result = {firstDraftTimeMs, draftTimeMs, nativeNodes:labels.length, directedEdges:reconstructed.edges.length,
       progress:true, stoppedWithDraft:true, osDropThroughChromium:true, editableNodeAndConnector:true,
       modalCalls:0, undoRedo:true, freshProcessReopen:true,
-      denseInputFeedback:denseError || "Editable draft available", denseGraph, hidden:true};
+      denseInputFeedback:denseError || "Editable draft available", denseGraph, restoredConnections, hidden:true};
     await writeFile(join(folder, "result.json"), JSON.stringify(result, null, 2));
     console.log(JSON.stringify({folder, ...result}, null, 2));
   } finally {

@@ -62,6 +62,8 @@ The [professional workflow qualification](../qualification/PRODUCT-READY-DEVELOP
 
 ## K01 · Image → editable diagram
 
+The offline Studio path now shows an editable candidate, refines it using native renders, and keeps the best result through cancellation. Clean flowchart fidelity and bounded low-resolution link recovery improved. Dense architecture, scans, and photographs still lack the recall needed for a higher readiness rating. [Incremental reconstruction evidence](../qualification/INCREMENTAL-RECONSTRUCTION.md)
+
 Reconstruct a visual reference as native, editable shapes and connections.
 
 - **Workflow** Select a reference in Compare, interpret locally or import a proposal, preview faithful and redesigned native diagrams, review uncertain objects, then apply, edit, save and publish. The guarded coding-agent handoff remains available.

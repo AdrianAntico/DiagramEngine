@@ -24,6 +24,8 @@ def _save_evidence(folder, result, report, final):
     (folder / "description.json").write_text(
         _json({"observations": result["observations"], "proposal": result["proposal"]}), encoding="utf-8",
     )
+    if result["reinspection"]:
+        (folder / "reinspection.json").write_text(_json(result["reinspection"]), encoding="utf-8")
     (folder / "report.json").write_text(_json(report), encoding="utf-8")
 
 
@@ -90,7 +92,8 @@ def deliver_reconstruction(image_bytes, *, output, progress=None, evidence=None,
     summary = {field: result[field] for field in ("score", "initial_score", "stop_reason")}
     summary.update(evaluated=len(trajectory), accepted=sum(item["accepted"] for item in trajectory),
                    issue_count=len(ledger), source_regions=len(result["proposal"]["nodes"]),
-                   source_connections=len(result["proposal"]["connections"]))
+                   source_connections=len(result["proposal"]["connections"]),
+                   reinspected_connections=len(result["reinspection"]))
     optimization = {**summary, "ledger": ledger[:24]}
     final = {**final, "metadata": {**final["metadata"], "reconstruction": {
         **final["metadata"]["reconstruction"], "optimization": optimization,

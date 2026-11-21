@@ -117,10 +117,14 @@ def run(output, manifest, trial_limit, time_limit):
                 report = json.loads((artifacts / "report.json").read_text(encoding="utf-8"))
                 initial = Inspect(Open(artifacts / "initial.diagram.json"))["document"]
                 final = Inspect(Open(artifacts / "final.diagram.json"))["document"]
-                state = lambda d: (d["id"], [n["id"] for n in d["nodes"]],
-                                   [(e["id"], e["source"], e["target"], e["EdgeParams"]["direction"]) for e in d["edges"]])
+                def edges(document):
+                    return {(e["id"], e["source"], e["target"], e["EdgeParams"]["direction"]) for e in document["edges"]}
+
+                before, after = edges(initial), edges(final)
+                same_nodes = [n["id"] for n in initial["nodes"]] == [n["id"] for n in final["nodes"]]
                 receipt.update(status="editable", initial=_measure(initial, case), final=_measure(final, case),
-                               identity_and_topology_retained=state(initial) == state(final),
+                               existing_structure_retained=initial["id"] == final["id"] and same_nodes and before <= after,
+                               added_relationships=len(after - before),
                                **{key: report[key] for key in
                                   ("initial_score", "score", "evaluated", "accepted", "issue_count", "stop_reason")})
         receipt["wall_seconds"] = round(perf_counter() - started, 3)
