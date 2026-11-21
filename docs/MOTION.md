@@ -55,3 +55,6 @@ Frame and video exports need the installed Python preview environment and a conf
 - [Single-cylinder and LS1 V8 studies](ENGINE-MOTION-EXAMPLES.md) use independently verified rigid slider-crank geometry and four-stroke phases. Gas and valve effects illustrate timing.
 - [Four-bar linkage](../examples/four-bar-motion.py) follows the published dimensions from the University of Almería. It accepts a prepared encoder series or a live encoder observation and preserves native links and joints. [Independent geometry and browser verifier](../tools/verify_four_bar_motion.py)
 - [Pump transfer with prepared telemetry](../examples/pump-transfer-motion.py) uses supplied illustrative readings, native flow connectors, and inspectable cues to show a lead-to-reserve handover.
+- [OpenTelemetry pipeline replay](../examples/otel-pipeline-motion.py) animates a trace batch through a public collector topology using synthetic span counters and explicit events.
+- [Damped oscillator](../examples/damped-oscillator-motion.py) plays an independently checked spring response. [Numeric and rendered verification](../tools/verify_damped_motion.py)
+- [Inspection cell](../examples/inspection-cell-motion.py) follows two prepared part measurements through an acceptance or review branch.

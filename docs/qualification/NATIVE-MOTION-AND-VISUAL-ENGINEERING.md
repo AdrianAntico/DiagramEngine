@@ -10,6 +10,9 @@ Run the examples with the installed package and open their HTML readers. The rea
 python examples/engine-motion.py motion-engine
 python examples/four-bar-motion.py motion-linkage
 python examples/pump-transfer-motion.py motion-pump
+python examples/otel-pipeline-motion.py motion-pipeline
+python examples/damped-oscillator-motion.py motion-oscillator
+python examples/inspection-cell-motion.py motion-inspection
 python tools/verify_motion_editor.py motion-editor-evidence --channel chrome
 ```
 
@@ -22,6 +25,9 @@ The figure was exported from the archive-installed `e3058ed0cdf5cd8cde85aebe0eee
 | Engine mechanism | Independent checks measured crank throw, rod length, piston travel, cam lift, cylinder phasing, and all eight firing transitions from actual sampled positions. See the [mechanical studies](../ENGINE-MOTION-EXAMPLES.md). |
 | Four-bar mechanism | Eight independently solved poses agreed within 2.49 × 10⁻¹⁶ m. Named identities, dashboard values, and all ten connector terminals were checked in Chrome. The example replays prepared encoder samples and accepts explicit live readings. [Published exercise](https://ingmec.ual.es/tmm/L02_05_example1.html) |
 | Pump transfer | Two cues switch a process diagram using nine supplied synthetic observations. Before/at boundary checks, seek and rewind, actual readouts, and four attached native routes passed. [Runnable study](../../examples/pump-transfer-motion.py) |
+| Collector pipeline | Synthetic span counts and two cues animate a native trace batch over five connectors. Installed verification checked all prepared samples, adjacent cue boundaries, and actual browser seek and rewind. [Public OpenTelemetry topology](https://opentelemetry.io/docs/collector/deploy/other/agent-to-gateway/) |
+| Damped oscillator | A separate numerical integrator checked six positions and velocities. The maximum errors were 9.29 × 10⁻¹² m and 2.63 × 10⁻¹¹ m/s. Actual Chrome readouts and spring attachment matched the expected pose. [Independent verifier](../../tools/verify_damped_motion.py) |
+| Manufacturing inspection | Two synthetic parts follow different branches. Exact R/Python replay, five adjacent cue-boundary observations, and Chrome rewind preserved all four native attachments and the displayed 6.10 mm and 6.28 mm values. [Runnable study](../../examples/inspection-cell-motion.py) |
 | Editing and persistence | The installed Chrome workflow checked typed selection, keyframe validation, parameter expressions, and Undo/Redo. A hidden Electron process edited and saved the single-cylinder project, then a fresh process reopened the same motion records. |
 | Publication | The V8 pose was rendered as SVG and PNG. The sampled PDF contained extractable readouts and native vector draw operations. An eight-frame H.264 clip decoded as 640 × 360 at 8 fps. The authored PowerPoint study contains 158 editable static shapes and the exact motion definition in its companion. |
 | Playback | Five one-second Chrome trials in one 1560 × 1000 viewport recorded 60–61 distinct rendered V8 poses per second, with 16.7–16.8 ms p95 frame intervals. The paused controls produced zero pose updates. These results cover the flagship on the measured machine. |
