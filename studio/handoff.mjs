@@ -1,7 +1,7 @@
 import {lstat, mkdir, mkdtemp, rename, rm, writeFile} from "node:fs/promises";
 import {dirname, join, resolve} from "node:path";
 import {readBoundedFile} from "./read-file.mjs";
-import {check, parseData, stringifyData, effective, rebuilt, token} from "./project.mjs";
+import {check, parseData, stringifyData, effective, projectSnapshot, rebuilt, token} from "./project.mjs";
 
 function handoffToken(value) {
   const {history, ...project} = value;
@@ -48,12 +48,12 @@ export async function writeHandoff(value, directory, mode = "faithful") {
       "For an uncertain node or connection, write a plain-text explanation (up to 600 characters) in that object's metadata.reconstructionUncertainty. Studio lists these notes in Compare and can focus each object.",
       "Use DiagramEngine's public R or Python API. Save the result as native diagram JSON and return the authored source.",
       "Keep shapes, connectors, groups and labels independently editable.",
-      "Review the result with Studio's Adopt result command in Compare. Use Check handoff receipt with the original request.json.",
+      "Review the result with Studio's Adopt result command in Compare. Use Choose source or receipt with the original request.json to check the handoff.",
       "For guarded CLI adoption, run studio-cli adopt WORKSPACE DIAGRAM_JSON --handoff=REQUEST_JSON.",
       "To attach source, insert SOURCE_FILE and r or python before --handoff=REQUEST_JSON.",
       "When request.json lists a base diagram, it shows the diagram before the current visual edits. Compare it with the current diagram before choosing what to keep.",
       "Keep the diagram ID and IDs of edited elements when returning a reconstruction that should carry those edits.",
-      "Confirm replay in Studio or add --replay-overrides in the CLI. Conflicts preserve the current project.",
+      "In Studio, adopt the result as one undoable edit or choose to replay compatible edits. In the CLI, opt into replay with --replay-overrides.",
       "If Studio changed after the handoff was prepared, reconcile those changes before adopting a replacement.",
       "",
     ].join("\n"), {flag: "wx"});
@@ -70,24 +70,45 @@ export async function readText(path, max) {
   return new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(bytes);
 }
 
+export async function verifyHandoff(value, handoff) {
+  const request = parseData(await readText(handoff, 512 * 1024));
+  if (request?.projectToken !== handoffToken(value))
+    throw Error("This handoff does not match the current project. Prepare a fresh handoff or review the result in a separate workspace.");
+}
+
+export async function previewAdoption(value, diagram) {
+  const base = parseData(await readText(diagram, 32 * 1024 * 1024));
+  const replacement = replaceDiagram({...value, operations: []}, base);
+  const {operations} = projectSnapshot(value);
+  const hasVisualEdits = operations.length > 0;
+  const offer = {replacement, hasVisualEdits, replay: null};
+  if (hasVisualEdits && base.id === value.base.id) {
+    try { offer.replay = replaceDiagram({...value, operations}, base, "", value.language, true); }
+    catch (error) {
+      // The replacement itself has already passed validation. Any failure while
+      // adding the current edits leaves clean adoption available.
+      offer.replayIssue = error.message;
+    }
+  }
+  return offer;
+}
+
 export async function adoptResult(value, diagram, source, language, handoff, replay = false) {
   value = check(value);
-  if (value.operations.length && !replay) throw Error("Use a separate workspace or explicitly replay visual overrides before replacing the diagram.");
-  if (handoff) {
-    const request = parseData(await readText(handoff, 512 * 1024));
-    if (request?.projectToken !== handoffToken(value))
-      throw Error("This handoff does not match the current project. Prepare a fresh handoff or review the result in a separate workspace.");
-  }
+  if (projectSnapshot(value).operations.length && !replay)
+    throw Error("Use a separate workspace or explicitly replay visual overrides before replacing the diagram.");
+  if (handoff) await verifyHandoff(value, handoff);
   const base = parseData(await readText(diagram, 32 * 1024 * 1024));
   return replaceDiagram(value, base, source ? await readText(source, 1000000) : "",
     language || value.language, replay);
 }
 
 export function replaceDiagram(value, base, source = "", language = value.language, replay = false) {
-  if (value.operations.length && !replay)
+  const hasVisualEdits = projectSnapshot(value).operations.length > 0;
+  if (hasVisualEdits && !replay)
     throw Error("Use a separate workspace or explicitly replay visual overrides before replacing the diagram.");
-  if (value.operations.length && base?.id !== value.base.id)
+  if (hasVisualEdits && base?.id !== value.base.id)
     throw Error("Replay requires the same diagram ID. Review a different diagram in a separate workspace.");
-  const adopted = value.operations.length ? rebuilt(value, base) : {...value, base};
+  const adopted = hasVisualEdits ? rebuilt(value, base) : {...value, base, operations: []};
   return check({...adopted, source, language});
 }

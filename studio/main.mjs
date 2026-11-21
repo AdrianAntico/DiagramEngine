@@ -6,7 +6,7 @@ import {isDeepStrictEqual} from "node:util";
 import {watch} from "node:fs";
 import {readFile, writeFile, mkdir, rename, unlink} from "node:fs/promises";
 import {applyRevision, projectHistory, projectSnapshot, project, fromNativeDiagram, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile, reviewBuild, chooseBuildConflict} from "./project.mjs";
-import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
+import {writeHandoff, previewAdoption, readText, replaceDiagram, verifyHandoff} from "./handoff.mjs";
 import {readClipboardReference, readReference} from "./references.mjs";
 import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, operatorProposal, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource, repositoryManifests, technicalSourceIdentity, matchesTechnicalSource} from "./runner.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
@@ -833,51 +833,55 @@ app.whenReady().then(async () => {
   });
   request("adopt", async expected => {
     if (expected !== current.token) throw Error("Project changed before adoption");
-    const replay = current.value.operations.length > 0;
-    if (replay) {
-      const options = await dialog.showMessageBox(window, {
-        type: "question", cancelId: 0, defaultId: 0,
-        buttons: ["Cancel", "Replay visual edits"],
-        message: "Keep current visual edits on the reconstruction?",
-        detail: "Studio will apply compatible edits to the returned diagram. If an edit conflicts, your current project stays open.",
-      });
-      if (options.response !== 1) return false;
-    }
+    const snapshot = current.value;
     const diagram = await dialog.showOpenDialog(window, {title: "Choose the reconstructed native diagram",
       properties: ["openFile"], filters: [{name: "Native diagram", extensions: ["json"]}]});
     if (diagram.canceled) return false;
-    const options = await dialog.showMessageBox(window, {type: "question", cancelId: 0, defaultId: 1,
-      buttons: ["Cancel", "Adopt diagram", "Attach R or Python source"],
-      message: "Replace the current diagram with the reconstruction?",
-      detail: "Existing source will be replaced. Reference files and context stay with the project."});
-    if (options.response === 0) return false;
-    let source, language;
-    if (options.response === 2) {
-      const chosen = await dialog.showOpenDialog(window, {title: "Choose the reconstruction source",
-        properties: ["openFile"], filters: [{name: "R or Python", extensions: ["r", "py"]}]});
-      if (chosen.canceled) return false;
-      source = chosen.filePaths[0];
-      language = /[.]r$/i.test(source) ? "r" : "python";
-      if (!/[.](r|py)$/i.test(source)) throw Error("Choose R or Python source.");
-    }
-    const verification = await dialog.showMessageBox(window, {
-      type: "question", buttons: ["Cancel", "Check handoff receipt", "Continue without receipt"],
-      defaultId: 1, cancelId: 0, message: "Check the original handoff before adopting?",
-      detail: "Choose the original request.json to confirm the project has not changed since the handoff.",
-    });
-    if (verification.response === 0) return false;
-    let receipt;
-    if (verification.response === 1) {
-      const chosen = await dialog.showOpenDialog(window, {
-        title: "Choose the original handoff request.json", properties: ["openFile"],
-        filters: [{name: "Handoff receipt", extensions: ["json"]}],
+    const path = diagram.filePaths[0];
+    const {replacement, hasVisualEdits, replay, replayIssue} = await previewAdoption(snapshot, path);
+    const buttons = ["Cancel", "Adopt diagram"];
+    const replayId = replay ? buttons.push("Adopt and replay edits") - 1 : -1;
+    const attachmentsId = buttons.push("Choose source or receipt…") - 1;
+    const editDetail = hasVisualEdits && !replay
+      ? replayIssue ? `Replay is unavailable. ${replayIssue}` : "This result has a different diagram identity."
+      : "";
+    let source, receipt;
+    while (true) {
+      const {response} = await dialog.showMessageBox(window, {
+        type: "question", buttons, cancelId: 0, defaultId: 1,
+        message: `Adopt ${basename(path)}?`,
+        detail: [
+          "Adopt diagram replaces the diagram, source and canvas edits. References and context stay. Use Undo to restore the previous diagram and source.",
+          editDetail, source && `Attach source file ${source.name}.`, receipt && `Verified handoff receipt ${receipt}.`,
+        ].filter(Boolean).join("\n\n"),
       });
-      if (chosen.canceled) return false;
-      receipt = chosen.filePaths[0];
+      if (response !== attachmentsId) {
+        if (response !== 1 && !(replay && response === replayId)) return false;
+        if (expected !== current.token || snapshot !== current.value) throw Error("Project changed during adoption");
+        const next = response === 1 ? replacement : replay;
+        await retainRevision(source ? {...next, source: source.text, language: source.language} : next, "build");
+        emit();
+        return true;
+      }
+      const selected = await dialog.showOpenDialog(window, {
+        title: "Choose optional R or Python source and original handoff receipt",
+        defaultPath: dirname(path), properties: ["openFile", "multiSelections"],
+        filters: [{name: "Source or request.json", extensions: ["r", "py", "json"]}],
+      });
+      if (selected.canceled) continue;
+      const receipts = selected.filePaths.filter(item => extname(item).toLowerCase() === ".json");
+      const sources = selected.filePaths.filter(item => /[.](r|py)$/i.test(item));
+      if (receipts.length > 1 || sources.length > 1 || receipts.length + sources.length !== selected.filePaths.length)
+        throw Error("Choose up to one R or Python source file and one original handoff receipt.");
+      if (receipts.length) {
+        await verifyHandoff(snapshot, receipts[0]);
+        receipt = basename(receipts[0]);
+      }
+      if (sources.length) {
+        const file = sources[0];
+        source = {name: basename(file), text: await readText(file, 1000000), language: /[.]r$/i.test(file) ? "r" : "python"};
+      }
     }
-    await retainRevision(await adoptResult(current.value, diagram.filePaths[0], source, language, receipt, replay), "build");
-    emit();
-    return true;
   });
   request("projectHistory", async (direction, expected) => {
     if (expected !== current.token) throw Error("The project changed before applying history.");

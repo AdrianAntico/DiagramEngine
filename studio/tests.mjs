@@ -8,7 +8,7 @@ import {mkdir, mkdtemp, readFile, realpath, rm, writeFile} from "node:fs/promise
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
-import {project, save, load, projectHistory, projectSnapshot, saveProjectEdit, saveWithHistory, applyRevision, effective, makeOperations, rebuilt, reviewBuild, chooseBuildConflict, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check} from "./dist/project.mjs";
+import {project, save, load, projectHistory, projectSnapshot, saveProjectEdit, saveWithHistory, applyRevision, effective, makeOperations, rebuilt, reviewBuild, chooseBuildConflict, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check, stringifyData} from "./dist/project.mjs";
 
 test("Checkout startup isolates managed tools and finds Chrome or Edge without launching a browser", async () => {
   const original = {ELECTRON_RUN_AS_NODE: "1", diagramengine_studio_profile: "old",
@@ -519,6 +519,74 @@ test("Portable project retains an inert reference and rejects unsafe filenames",
     assert.throws(() => check({...value, references: [{...reference, name: "../design.py"}]}), /reference record/);
     assert.throws(() => check({...value, references: [{...reference, type: "image/svg+xml"}]}), /Unsupported/);
     assert.throws(() => check({...value, references: [{...reference, name: "preview.png", type: "image/png"}]}), /raster/);
+  } finally {
+    await rm(folder, {recursive: true, force: true});
+  }
+});
+
+test("Reconstruction adoption offers clean replacement with Undo and only compatible replay", async () => {
+  const {build} = await import("esbuild");
+  const {outputFiles: [bundle]} = await build({
+    entryPoints: [fileURLToPath(new URL("./handoff.mjs", import.meta.url))],
+    bundle: true, platform: "node", format: "esm", write: false,
+  });
+  const {previewAdoption, adoptResult} = await import("data:text/javascript;base64," +
+    Buffer.from(bundle.contents).toString("base64"));
+  const folder = await mkdtemp(join(tmpdir(), "de-adoption-review-"));
+  try {
+    const file = join(folder, "returned.json");
+    const projectFile = join(folder, "adopted.destudio");
+    const value = {...project(), source: "# original source\n", context: "Preserve declared dependencies",
+      references: [{id: "00000000-0000-0000-0000-000000000001", name: "intent.txt", type: "text/plain", content: "Input"}]};
+    const viewed = updateViewport(value, {...value.base.ViewportParams, x: 123});
+    const unrelated = {...project("Returned reconstruction", "pipeline").base,
+      metadata: {zero: -0, measurement: 1.0000000000000002}};
+    const written = diagram => writeFile(file, stringifyData(diagram));
+    await written(unrelated);
+    const cameraOnly = await previewAdoption(viewed, file);
+    assert.equal(cameraOnly.hasVisualEdits, false);
+    assert.equal(cameraOnly.replay, null);
+    assert.deepEqual(effective(await adoptResult(viewed, file)), unrelated);
+    const editedDiagram = effective(viewed);
+    editedDiagram.nodes[0].label = "Local authored edit";
+    const edited = updateVisual(viewed, editedDiagram);
+    const proposed = await previewAdoption(edited, file);
+    assert.equal(proposed.hasVisualEdits, true);
+    assert.equal(proposed.replay, null);
+    assert.deepEqual(effective(proposed.replacement), unrelated);
+    assert.deepEqual(proposed.replacement.operations, []);
+    assert.equal(proposed.replacement.source, "");
+    assert.deepEqual(proposed.replacement.references, value.references);
+    assert.equal(proposed.replacement.context, value.context);
+    const entry = {previous: projectSnapshot(edited), next: projectSnapshot(proposed.replacement), origin: "build"};
+    await saveWithHistory(projectFile, proposed.replacement, null, [entry], 1);
+    const {value: reopened} = await load(projectFile);
+    const [history] = projectHistory(reopened).entries;
+    const undone = applyRevision(reopened, history.next, history.previous);
+    assert.deepEqual(projectSnapshot(undone), projectSnapshot(edited));
+    assert.deepEqual(undone.references, value.references);
+    assert.equal(undone.context, value.context);
+    assert.deepEqual(effective(applyRevision(undone, history.previous, history.next)), unrelated);
+
+    const compatible = structuredClone(value.base);
+    compatible.ViewportParams.x = 456;
+    compatible.nodes[1].label = "Returned change";
+    await written(compatible);
+    const cleanOrReplayed = await previewAdoption(edited, file);
+    assert.deepEqual(effective(cleanOrReplayed.replacement), compatible);
+    const replayed = effective(cleanOrReplayed.replay);
+    assert.equal(replayed.nodes[0].label, "Local authored edit");
+    assert.equal(replayed.nodes[1].label, "Returned change");
+    assert.deepEqual(replayed.ViewportParams, compatible.ViewportParams);
+
+    compatible.nodes[0].label = "Conflicting returned change";
+    await written(compatible);
+    const conflicted = await previewAdoption(edited, file);
+    assert.equal(conflicted.replay, null);
+    assert.match(conflicted.replayIssue, /override conflicts/);
+    assert.deepEqual(effective(conflicted.replacement), compatible);
+    assert.deepEqual(effective(edited), editedDiagram);
+    await assert.rejects(adoptResult(edited, file, null, null, null, true), /override conflicts/);
   } finally {
     await rm(folder, {recursive: true, force: true});
   }

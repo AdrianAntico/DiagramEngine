@@ -32,6 +32,10 @@ if (!candidate) throw Error("Use node studio/verify-reference-workspace.cjs PORT
     await button("Add files").click();
     await page.locator("#reference-preview img").waitFor();
     await page.getByLabel("Context for your coding agent").fill("Preserve nested groups and named port attachments.");
+    await page.evaluate(() => {
+      const editor = document.querySelector("#diagram").diagramEngine;
+      editor.Update({target:editor.Save().nodes[0].id, kind:"node", label:"Locally edited before adoption"});
+    });
     const review = process.env.DIAGRAMENGINE_VERIFY_RECONSTRUCTION_REVIEW === "1";
     if (review) await page.getByLabel("Reconstruction mode").selectOption("redesign");
     await button("Prepare agent handoff").click();
@@ -41,21 +45,45 @@ if (!candidate) throw Error("Use node studio/verify-reference-workspace.cjs PORT
     const receipt = join(folder,handoff,"request.json");
     assert.ok((await readdir(join(folder,handoff))).includes("request.json"));
     assert.equal(JSON.parse(await readFile(receipt,"utf8")).mode,review ? "redesign" : "faithful");
-    await app.evaluate(({dialog},paths)=>{
-      dialog.showOpenDialog = async (_window,options) => ({canceled:false,filePaths:[
-        options.title?.includes("request.json")?paths.receipt:paths.returned,
-      ]});
-    },{receipt,returned:requested.returned});
+    const state = () => page.evaluate(async () => {
+      const snapshot = await window.studio.state();
+      return {diagram:JSON.parse(snapshot.diagram), project:JSON.parse(snapshot.project)};
+    });
+    const before = await state();
+    assert.equal(before.diagram.nodes[0].label, "Locally edited before adoption");
+    await app.evaluate(({dialog},returned)=>{
+      globalThis.adoptionPrompts = [];
+      dialog.showOpenDialog = async (_window,options) => {
+        globalThis.adoptionPrompts.push(options.title);
+        return {canceled:false,filePaths:[returned]};
+      };
+      dialog.showMessageBox = async (_window,options) => {
+        globalThis.adoptionPrompts.push(options.buttons);
+        return {response:options.buttons.indexOf("Adopt diagram")};
+      };
+    },requested.returned);
     await button("Adopt result").click();
     await page.waitForFunction(()=>document.querySelector("#status").textContent.startsWith("Reconstruction adopted") ||
       document.querySelector("#workspace-alert").textContent);
     assert.equal(await page.locator("#workspace-alert").textContent(),"");
     const retained = await page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save());
     const source = JSON.parse(await readFile(requested.returned,"utf8"));
+    assert.deepEqual(await app.evaluate(() => globalThis.adoptionPrompts), [
+      "Choose the reconstructed native diagram", ["Cancel","Adopt diagram","Choose source or receipt…"],
+    ]);
     assert.deepEqual(retained.nodes,source.nodes);
     assert.deepEqual(retained.edges,source.edges);
     assert.equal(retained.metadata.successor,source.metadata.successor);
     assert.ok(Object.is(retained.metadata.zero,-0));
+    const adopted = await state();
+    assert.equal(adopted.project.context,before.project.context);
+    assert.deepEqual(adopted.project.references,before.project.references);
+    await button("Undo project edit").press("Enter");
+    await page.waitForFunction(() =>
+      document.querySelector("#diagram").diagramEngine.Save().nodes[0].label === "Locally edited before adoption");
+    assert.deepEqual((await state()).diagram.nodes,before.diagram.nodes);
+    await button("Redo project edit").press("Enter");
+    await page.waitForFunction(id => document.querySelector("#diagram").diagramEngine.Save().id === id,source.id);
     if (review) {
       const item = source.nodes.find(node=>node.metadata?.reconstructionUncertainty);
       const nodeLabel = item.label || String(item.id);
