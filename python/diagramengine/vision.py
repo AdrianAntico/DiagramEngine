@@ -279,8 +279,7 @@ def main():
                                                            normalize_lighting=args.normalize_lighting)
                     if "native_units_per_pixel" in observations.get("analysis", {}):
                         prepared = True
-                    result = _preview(proposal, args.node, observations=observations if prepared else None,
-                                      frame=frame_report)
+                    result = _preview(proposal, args.node, observations=observations, frame=frame_report)
                     if prepared:
                         result["observations"] = observations
                 else:

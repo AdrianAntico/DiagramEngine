@@ -1,19 +1,24 @@
 """Recover repeated painted dashes without inferring direction from style."""
 
+from hashlib import sha256
 from importlib.util import find_spec
 from io import BytesIO
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase, skipUnless
 from unittest.mock import patch
 
-from diagramengine import Code
+from diagramengine import Code, ReconstructRaster
 from diagramengine.raster_reconstruction import observe_image
 from diagramengine.reconstruction import reconstruct
+from diagramengine.vision import main as vision_main
 
 
 @skipUnless(find_spec("PIL") and find_spec("numpy"), "Offline raster needs Pillow and NumPy")
 class RasterDashedRoutes(TestCase):
     @staticmethod
-    def read(kind="forward", rotation=None):
+    def raster(kind="forward", rotation=None):
         from PIL import Image, ImageDraw
 
         image = Image.new("RGB", (655, 255), "white")
@@ -38,8 +43,12 @@ class RasterDashedRoutes(TestCase):
             image = image.transpose(getattr(Image.Transpose, rotation))
         raster = BytesIO()
         image.save(raster, format="PNG")
+        return raster.getvalue()
+
+    @classmethod
+    def read(cls, kind="forward", rotation=None):
         with patch("diagramengine.raster_reconstruction._read_words", return_value=[]):
-            return observe_image(raster.getvalue())
+            return observe_image(cls.raster(kind, rotation))
 
     def test_recovers_direction_ports_style_and_replay_in_both_axes(self):
         for rotation, axis, sides in (
@@ -70,6 +79,26 @@ class RasterDashedRoutes(TestCase):
         _, proposal = self.read("both")
         edge, = proposal["connections"]
         self.assertEqual(edge["direction"], "bidirectional")
+
+    def test_unprepared_studio_preview_retains_reference_on_native_variants_and_source(self):
+        data = self.raster()
+        with TemporaryDirectory() as folder, patch("diagramengine.raster_reconstruction._read_words", return_value=[]):
+            image = Path(folder) / "reference.png"
+            output = Path(folder) / "preview.json"
+            image.write_bytes(data)
+            with patch("sys.argv", ["vision", "preview", str(image), str(output), "--provider", "raster"]):
+                vision_main()
+            native = ReconstructRaster(image)["document"]
+            preview = json.loads(output.read_bytes())
+        self.assertNotIn("observations", preview)
+        self.assertEqual(preview["faithful"]["diagram"], native)
+        for key in ("faithful", "redesign"):
+            variant = preview[key]
+            expected = {"sha256": sha256(data).hexdigest(), "width": 655, "height": 255, "format": "PNG"}
+            self.assertEqual(variant["diagram"]["metadata"]["reconstruction"]["reference"], expected)
+            generated = {}
+            exec(variant["source"], generated)
+            self.assertEqual(generated["diagram"], variant["diagram"])
 
     def test_withholds_disconnected_heads_inconsistent_paint_and_crossings(self):
         for kind in ("headless", "irregular", "detached", "different paint", "crossing"):
