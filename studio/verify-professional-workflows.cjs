@@ -263,7 +263,7 @@ async function workflow(key,task){
   const apply=props.getByRole("button",{name:"Apply properties",exact:true});
   const applyDraft=()=>directKeys?useShortcut("Control+Enter"):press(apply);
   if(key==="science"){
-   await press(props.getByText("Metadata / supplied JSON data",{exact:true}));
+   await press(props.locator('details[data-workspace-section="metadata"] > summary'));
    await fill(props.getByLabel("Metadata",{exact:true}),'{"offset":-0,"ulp":1.0000000000000002}');
   }
   await applyDraft();
