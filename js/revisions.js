@@ -299,7 +299,7 @@ function reconciliationConflict(error, id) {
   };
 }
 
-export function reconcileRevisions(base, reviewed, incoming, decisions = []) {
+export function reconcileRevisions(base, reviewed, incoming, decisions = [], collectConflicts = false) {
   base = validate(base);
   incoming = validate(incoming);
   ensure(key(base.id) === key(incoming.id), "Document identity cannot change in reconciliation");
@@ -315,12 +315,21 @@ export function reconcileRevisions(base, reviewed, incoming, decisions = []) {
   ensure(decisions.every((item, i) => decisions.findIndex(other => equal(other.conflict, item.conflict)) === i),
     "Duplicate reconciliation decision");
 
-  const used = new Set();
+  const used = new Set(), pending = [];
+  const limit = Symbol("publication decision limit");
+  const refused = conflict => ({status: "conflict", document: null, changes: [], conflict});
   const decide = error => {
     error.choices = ["visual", "source"];
     const receipt = reconciliationConflict(error, base.id);
     const index = decisions.findIndex(decision => equal(decision.conflict, receipt));
-    if (index < 0) throw error;
+    if (index < 0) {
+      if (!collectConflicts) throw error;
+      if (pending.length + decisions.length >= 32) throw limit;
+      pending.push(receipt);
+      // Continue inspecting the remaining operations on the incoming value.
+      // The provisional document is discarded whenever a choice is pending.
+      return "source";
+    }
     used.add(index);
     return decisions[index].choice;
   };
@@ -345,8 +354,14 @@ export function reconcileRevisions(base, reviewed, incoming, decisions = []) {
       conflict: {reason: "stale_decision", message: "A supplied decision does not match a current conflict",
         unused_decisions: decisions.flatMap((_, index) => used.has(index) ? [] : [index + 1])},
     };
+    if (pending.length) {
+      const result = refused(pending[0]);
+      return pending.length === 1 ? result : {...result, conflicts: pending};
+    }
     return {status: "ready", document, changes: compareRevisions(incoming, document), conflict: null};
   } catch (error) {
+    if (error === limit) return refused({reason: "decision_limit",
+      message: "A refresh can resolve up to 32 conflicts. Submit a reviewed diagram with fewer competing changes."});
     let conflict;
     if (error instanceof RevisionConflict) {
       conflict = reconciliationConflict(error, base.id);
@@ -355,6 +370,8 @@ export function reconcileRevisions(base, reviewed, incoming, decisions = []) {
     } else {
       throw error;
     }
-    return {status: "conflict", document: null, changes: [], conflict};
+    // A structural error makes the provisional combination uncertain. Show
+    // the original first-review flow until that choice has been resolved.
+    return refused(pending[0] ?? conflict);
   }
 }

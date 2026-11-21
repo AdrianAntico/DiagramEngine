@@ -84,3 +84,40 @@ def test_host_updates_continue_playback_and_retain_partial_overrides(rack, tmp_p
             page.get_by_role("button", name="Pause", exact=True).click()
             page.get_by_role("button", name="Close motion", exact=True).click()
             assert root.evaluate("el=>typeof el.diagramEngine.UpdateMotionInputs") == "undefined"
+
+
+def test_static_reader_can_open_motion_without_starting_its_player(rack, tmp_path):
+    playwright = pytest.importorskip("playwright.sync_api")
+    plain = de.Diagram([de.Node("static", "Static")], id="ordinary-reader")
+    html = tmp_path / "ordinary.html"
+    de.Export(plain, html, mode="reader")
+    with playwright.sync_playwright() as pw:
+        try:
+            browser = pw.chromium.launch(channel=os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL", "chrome"), headless=True)
+        except playwright.Error as error:
+            pytest.skip(f"headless browser unavailable: {error}")
+        with browser:
+            page = browser.new_page()
+            page.goto(html.as_uri())
+            root = page.locator("[data-de-mount]")
+            motion = page.get_by_role("button", name="Motion", exact=True)
+            assert motion.count() == 0
+            assert page.get_by_role("button", name="Edit motion", exact=True).count() == 0
+            assert root.evaluate("el=>typeof el.diagramEngine.MotionFrameSVG") == "undefined"
+            root.evaluate("""(el,doc)=>{el.hostWitness=el.diagramEngine;el.diagramEngine.Open(doc);}""", rack)
+            motion.wait_for()
+            assert root.evaluate("el=>el.hostWitness===el.diagramEngine")
+            assert root.evaluate("el=>typeof el.diagramEngine.SeekMotion") == "undefined"
+            motion.click()
+            page.get_by_role("dialog", name="Motion preview").wait_for()
+            assert root.evaluate("el=>typeof el.diagramEngine.SeekMotion") == "function"
+            page.get_by_role("button", name="Close motion", exact=True).click()
+            page.wait_for_function("document.activeElement?.textContent==='Motion'")
+            assert root.evaluate("el=>typeof el.diagramEngine.SeekMotion") == "undefined"
+            motion.click()
+            page.get_by_role("dialog", name="Motion preview").wait_for()
+            root.evaluate("(el,doc)=>el.diagramEngine.Open(doc)", plain)
+            motion.wait_for(state="detached")
+            page.get_by_role("dialog", name="Motion preview").wait_for(state="detached")
+            assert root.evaluate("el=>typeof el.diagramEngine.SeekMotion") == "undefined"
+            assert root.evaluate("el=>el.hostWitness===el.diagramEngine")

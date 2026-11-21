@@ -24,7 +24,9 @@ export function publicationReview(payload, publication, pages, make, navigate, d
  reveal.open=true;
  reveal.append(make('summary','Publication review'));
  if(review.status==='conflict') {
-  reveal.append(make('p','Unresolved conflict. The previous publication is open.'));
+  reveal.append(make('p',review.conflicts?
+   'The source refresh has unresolved conflicts. The previous publication is open.':
+   'Unresolved conflict. The previous publication is open.'));
  } else {
   const affected=review.changedPages.length,removed=review.removedPages.length;
   const introduced=review.newPages?.length??0,unchanged=pages.length-affected;
@@ -88,46 +90,101 @@ export function publicationReview(payload, publication, pages, make, navigate, d
   button.addEventListener('click',()=>open(item.page,{kind:item.kind,id:change.id}));
   return button;
  };
+ const conflictTitle=conflict=>{
+  const operation=conflict.operation,entry=operation&&entryForChange(operation);
+  const field=conflict.metadata_key??operation?.field??operation?.path?.at(-1);
+  return entry?entry.label+(field?' · '+field:''):conflict.message;
+ };
+ const conflictValues=(notice,conflict)=>{
+  const operation=conflict.operation;
+  if(!operation)return;
+  const technical=make('details');
+  technical.append(make('summary','Native conflict detail'),make('p',conflict.message));
+  notice.append(technical);
+  const action=focusChange(operation);
+  if(action) notice.append(action);
+  const authored=[['Saved base',operation.before],['Reviewed edit',operation.after],
+   ['Incoming source',conflict.incoming,conflict.incoming_present!==false]];
+  const field=conflict.metadata_key;
+  const values=typeof field==='string'?authored.map(([label,record])=>{
+   const present=record!==null&&typeof record==='object'&&Object.hasOwn(record,field);
+   return [label,present?record[field]:null,present];
+  }):authored;
+  notice.append(exactValues(values));
+ };
  if(review.conflict) {
   const notice=make('section'),conflict=review.conflict;
-  notice.append(make('h3','Conflict'));
-  const entry=conflict.operation&&entryForChange(conflict.operation);
-  if(entry){
-   const field=conflict.metadata_key??conflict.operation.path?.at(-1);
-   notice.append(make('p',entry.label+(field?' · '+field:'')));
-   const technical=make('details');
-   technical.append(make('summary','Native conflict detail'),make('p',conflict.message));
-   notice.append(technical);
-  }else notice.append(make('p',conflict.message));
-  if(conflict.operation) {
-   const action=focusChange(conflict.operation);
-   if(action) notice.append(action);
-   const authored=[['Saved base',conflict.operation.before],['Reviewed edit',conflict.operation.after],
-    ['Incoming source',conflict.incoming,conflict.incoming_present!==false]];
-   if(typeof conflict.metadata_key==='string') {
-    const field=conflict.metadata_key;
-    const alternatives=authored.map(([label,record])=>{
-     const present=record!==null&&typeof record==='object'&&Object.hasOwn(record,field);
-     return [label,present?record[field]:null,present];
+  const conflicts=review.conflicts??[conflict];
+  const files=(review.decisionFiles??[]).filter(file=>
+   ['use-incoming.json','keep-reviewed.json'].includes(file?.path));
+  const save=(path,selected)=>download(path,stringifyData({
+   ...review.choiceBundle,decisions:[...review.choiceBundle.decisions,...selected],
+  },2)+'\n','application/json');
+  if(conflicts.length>1){
+   notice.append(make('h3',count(conflicts.length,'conflict')));
+   if(files.length)notice.append(make('p',
+    'Choose a value for each conflict. Download the decisions, then publish again into a new output folder.'));
+   const selected=new Map(),actions=make('div'),button=make('button','Download decisions'),status=make('span');
+   actions.className='de-publication-paging';
+   button.type='button';
+   button.disabled=true;
+   status.setAttribute('aria-live','polite');
+   const update=()=>{
+    button.disabled=selected.size!==conflicts.length;
+    status.textContent=selected.size+' of '+conflicts.length+' chosen';
+   };
+   update();
+   for(const [index,item] of conflicts.entries()){
+    const detail=make('details'),title=conflictTitle(item);
+    detail.className='de-publication-conflict';
+    detail.open=index===0;
+    detail.append(make('summary',title));
+    conflictValues(detail,item);
+    if(files.length){
+     const label=make('label','Decision '),select=make('select'),empty=make('option','Choose a value');
+     empty.value='';
+     select.setAttribute('aria-label','Choice '+(index+1)+' for '+title);
+     select.append(empty);
+     for(const file of files){
+      if(!item.choices?.includes(file.choice))continue;
+      const option=make('option',file.label);
+      option.value=file.choice;
+      select.append(option);
+     }
+     select.addEventListener('change',()=>{
+      if(select.value)selected.set(index,{choice:select.value,conflict:item});
+      else selected.delete(index);
+      update();
+     });
+     label.append(select);
+     detail.append(label);
+    }
+    notice.append(detail);
+   }
+   if(files.length){
+    button.addEventListener('click',()=>{
+     if(selected.size===conflicts.length)save('decisions.json',conflicts.map((_,i)=>selected.get(i)));
     });
-    notice.append(exactValues(alternatives));
-   } else notice.append(exactValues(authored));
+    actions.append(button,status);
+    notice.append(actions);
+   }
+  }else{
+   notice.append(make('h3','Conflict'),make('p',conflictTitle(conflict)));
+   conflictValues(notice,conflict);
+   if(files.length){
+    const actions=make('div');
+    actions.className='de-publication-paging';
+    for(const file of files){
+     if(!conflict.choices?.includes(file.choice))continue;
+     const button=make('button',file.label);
+     button.type='button';
+     button.addEventListener('click',()=>save(file.path,[{choice:file.choice,conflict}]));
+     actions.append(button);
+    }
+    notice.append(make('p','Download one choice. Run Publish source again with that decision file and a new output folder.'),actions);
+   }
   }
   if(review.choiceNote)notice.append(make('p',review.choiceNote));
-  if(Array.isArray(review.decisionFiles)&&review.decisionFiles.length){
-   const actions=make('div');
-   actions.className='de-publication-paging';
-   for(const file of review.decisionFiles) {
-    if(!['use-incoming.json','keep-reviewed.json'].includes(file?.path)||!conflict.choices?.includes(file.choice)) continue;
-    const button=make('button',file.label);
-    button.type='button';
-    button.addEventListener('click',()=>download(file.path,stringifyData({
-     ...review.choiceBundle,decisions:[...review.choiceBundle.decisions,{choice:file.choice,conflict}],
-    },2)+'\n','application/json'));
-    actions.append(button);
-   }
-   notice.append(make('p','Download one choice. Run Publish source again with that decision file and a new output folder.'),actions);
-  }
   reveal.append(notice);
  }
  for(const [name,changes] of [['Source changes',review.sourceChanges],['Replayed review edits',review.reviewedChanges]]) {

@@ -1,21 +1,9 @@
-import {edgePath, edgePorts, key, portPoint, positions, stencilPaths, svg, theme} from './model';
+import {edgePath, edgePorts, key, portPoint, positions, projectRouteContext, routeContext,
+ stencilPaths, svg, theme} from './model';
+import {affineBounds,boxAffine,composeAffine,identityAffine} from './affine';
 
-const identity=[1,0,0,1,0,0];
 const ns='http://www.w3.org/2000/svg';
 const moving=new Set(['x','y','width','height','rotation','scale','vertices','visible','opacity']);
-
-function multiply([a,b,c,d,x,y],[e,f,g,h,u,v]) {
- return [a*e+c*f,b*e+d*f,a*g+c*h,b*g+d*h,a*u+c*v+x,b*u+d*v+y];
-}
-
-function localTransform(node,coords) {
- const {x,y,width,height}=node.NodeParams;
- const w=coords.width??width,h=coords.height??height;
- const radians=((coords.rotation??0)%360)*Math.PI/180;
- const scale=coords.scale??1,c=Math.cos(radians)*scale,s=Math.sin(radians)*scale;
- return {rigid:[c,s,-s,c,(coords.x??x)+w/2-c*w/2+s*h/2,(coords.y??y)+h/2-s*w/2-c*h/2],
-  ratio:[w/width,0,0,h/height,0,0]};
-}
 
 function endpoint(value,shape) {
  const [a,b,c,d,x,y]=shape.matrix;
@@ -97,16 +85,6 @@ function changeRecords(receipt) {
 }
 
 export function prepareMotionSurface(container,source,plan) {
- const template=document.createElement('template');
- template.innerHTML=svg(source,false);
- const picture=template.content.firstElementChild;
- container.replaceChildren(picture);
- picture.removeAttribute('width');
- picture.removeAttribute('height');
- const staticViewBox=picture.getAttribute('viewBox');
- const elements=new Map(['data-node-id','data-edge-id','data-edge-label-id'].map(attribute=>[
-  attribute,new Map([...picture.querySelectorAll('['+attribute+']')].map(element=>[
-   key(JSON.parse(element.getAttribute(attribute))),element]))]));
  const nodes=new Map(source.nodes.map(record=>[key(record.id),record])),world=positions(source);
  const children=new Map();
  for(const record of nodes.values()){
@@ -118,6 +96,21 @@ export function prepareMotionSurface(container,source,plan) {
  const changed=new Set(plan.tracks.filter(track=>track.kind==='node').map(track=>key(track.target)));
  const spatial=new Set(plan.tracks.filter(track=>track.kind==='node'&&moving.has(track.property)).map(track=>key(track.target)));
  for(const id of spatial)for(const child of children.get(id)??[])spatial.add(child);
+ const waypointTracks=new Set(plan.tracks.filter(track=>track.kind==='edge'&&track.property==='waypoints')
+  .map(track=>key(track.target)));
+ const automaticallyRouted=new Set(spatial.size?source.edges.filter(edge=>edge.EdgeParams.routing==='orthogonal'&&
+  !edge.EdgeParams.waypoints.length&&!waypointTracks.has(key(edge.id))).map(edge=>key(edge.id)):[]);
+ const authoredRouting=automaticallyRouted.size?routeContext(source):null;
+ const template=document.createElement('template');
+ template.innerHTML=svg(source,false,authoredRouting);
+ const picture=template.content.firstElementChild;
+ container.replaceChildren(picture);
+ picture.removeAttribute('width');
+ picture.removeAttribute('height');
+ const staticViewBox=picture.getAttribute('viewBox');
+ const elements=new Map(['data-node-id','data-edge-id','data-edge-label-id'].map(attribute=>[
+  attribute,new Map([...picture.querySelectorAll('['+attribute+']')].map(element=>[
+   key(JSON.parse(element.getAttribute(attribute))),element]))]));
  const nodeEdits=new Map([...new Set([...changed,...spatial])].map(id=>{
   const element=elements.get('data-node-id').get(id),record=nodes.get(id);
   const portElements=record.ports.length?[...element.children].slice(-2*record.ports.length):[];
@@ -128,13 +121,14 @@ export function prepareMotionSurface(container,source,plan) {
  const edgeTracks=new Set(plan.tracks.filter(track=>track.kind==='edge').map(track=>key(track.target)));
  const design=theme(source);
  const edgeEdits=source.edges.filter(edge=>spatial.has(key(edge.source))||spatial.has(key(edge.target))||
-  edgeTracks.has(key(edge.id))).map(record=>{
+  edgeTracks.has(key(edge.id))||automaticallyRouted.has(key(edge.id))).map(record=>{
   const id=key(record.id),path=elements.get('data-edge-id').get(id);
   const markerId=(path.getAttribute('marker-end')??'').slice(5,-1);
   const marker=markerId?picture.querySelector('#'+markerId)?.firstElementChild:null;
   const wantsLabel=record.label||plan.tracks.some(track=>track.kind==='edge'&&key(track.target)===id&&
    (track.property==='label'||track.property==='value'));
-  return {id,record,path,marker,caption:wantsLabel?edgeCaption(elements,path,record,design):null};
+  return {id,record,path,marker,automatic:automaticallyRouted.has(id),
+   caption:wantsLabel?edgeCaption(elements,path,record,design):null};
  });
  const render=receipt=>{
   const changes=changeRecords(receipt),geometry=new Map();
@@ -144,9 +138,9 @@ export function prepareMotionSurface(container,source,plan) {
    let result;
    if(spatial.has(id)){
     const parent=record.NodeParams.parent;
-    const above=parent===null?{rigid:identity,visible:true,opacity:1}:pose(key(parent));
-    const local=localTransform(record,props),rigid=multiply(above.rigid,local.rigid);
-    result={rigid,matrix:multiply(rigid,local.ratio),visible:above.visible&&(props.visible??true),
+    const above=parent===null?{rigid:identityAffine,visible:true,opacity:1}:pose(key(parent));
+    const local=boxAffine(record.NodeParams,props),rigid=composeAffine(above.rigid,local.rigid);
+    result={rigid,matrix:composeAffine(rigid,local.ratio),visible:above.visible&&(props.visible??true),
      opacity:above.opacity*(props.opacity??record.NodeStyleParams.opacity)};
    }else{
     const {x,y}=world.get(id);
@@ -156,6 +150,14 @@ export function prepareMotionSurface(container,source,plan) {
    geometry.set(id,result);
    return result;
   }
+  const routing=authoredRouting?projectRouteContext(authoredRouting,Array.from(spatial,id=>{
+   const {width,height}=nodes.get(id).NodeParams,position=pose(id),matrix=position.matrix;
+   const bounds=affineBounds(matrix,{x:0,y:0,right:width,bottom:height});
+   const header=authoredRouting.headers.get(id);
+   const head=header?affineBounds(matrix,{x:header.x-header.originX,y:header.y-header.originY,
+    right:header.right-header.originX,bottom:header.bottom-header.originY}):undefined;
+   return [id,{bounds,head,occupied:position.visible&&position.opacity>0}];
+  })):null;
   for(const [id,{element,record,shape,label,portElements}] of nodeEdits){
    const props=changes.node.get(id)??{},position=pose(id),g=record.NodeParams;
    if(spatial.has(id)){
@@ -178,7 +180,7 @@ export function prepareMotionSurface(container,source,plan) {
    }
    if(props.label!==undefined)setLabel(label,props.label,g.width/2,g.height/2+record.NodeStyleParams.font_size*.34);
   }
-  for(const {id,record,path,marker,caption} of edgeEdits){
+  for(const {id,record,path,marker,automatic,caption} of edgeEdits){
    const props=changes.edge.get(id)??{},from=key(record.source),to=key(record.target);
    const a=pose(from),b=pose(to);
    const vertexNode=identity=>{
@@ -200,13 +202,11 @@ export function prepareMotionSurface(container,source,plan) {
    }
    if(from===to){
     const g=nodes.get(from).NodeParams;
-    const corners=[{x:0,y:0},{x:g.width,y:0},{x:g.width,y:g.height},{x:0,y:g.height}].map(p=>endpoint(p,a));
-    const xs=corners.map(p=>p.x),ys=corners.map(p=>p.y);
-    sourcePort.owner={x:Math.min(...xs),y:Math.min(...ys),
-     width:Math.max(...xs)-Math.min(...xs),height:Math.max(...ys)-Math.min(...ys)};
+    const box=affineBounds(a.matrix,{x:0,y:0,right:g.width,bottom:g.height});
+    sourcePort.owner={x:box.x,y:box.y,width:box.right-box.x,height:box.bottom-box.y};
    }
-   const reroute=spatial.has(from)||spatial.has(to)||props.waypoints!==undefined;
-   const [route,x,y]=reroute?edgePath(edge,sourcePort,targetPort,from===to):[];
+   const reroute=automatic||spatial.has(from)||spatial.has(to)||props.waypoints!==undefined;
+   const [route,x,y]=reroute?edgePath(edge,sourcePort,targetPort,from===to,automatic?routing:null):[];
    if(reroute)attribute(path,'d',route);
    const alpha=props.opacity??record.EdgeStyleParams.opacity,shown=(props.visible??true)&&a.visible&&b.visible;
    visibility(path,shown,alpha);
@@ -239,12 +239,21 @@ export function prepareMotionSurface(container,source,plan) {
   const box=picture.getBBox();
   if(box.width&&box.height)picture.setAttribute('viewBox',[box.x-32,box.y-32,box.width+64,box.height+64].join(' '));
  };
- const zoom=factor=>{
+ const zoom=(factor,anchor)=>{
   const {x,y,width,height}=picture.viewBox.baseVal;
   const [, , startWidth]=staticViewBox.split(' ').map(Number);
   const wide=Math.min(startWidth*4,Math.max(startWidth/16,width*factor));
   const tall=height*wide/width;
-  picture.setAttribute('viewBox',[x+(width-wide)/2,y+(height-tall)/2,wide,tall].join(' '));
+  let dx=0,dy=0;
+  if(anchor){
+   const rect=picture.getBoundingClientRect();
+   if(rect.width&&rect.height){
+    const delta=Math.max(width/rect.width,height/rect.height)*(1-wide/width);
+    dx=(anchor.x-rect.left-rect.width/2)*delta;
+    dy=(anchor.y-rect.top-rect.height/2)*delta;
+   }
+  }
+  picture.setAttribute('viewBox',[x+(width-wide)/2+dx,y+(height-tall)/2+dy,wide,tall].join(' '));
  };
  const pan=(dx,dy)=>{
   const {x,y,width,height}=picture.viewBox.baseVal,viewport=picture.getBoundingClientRect();

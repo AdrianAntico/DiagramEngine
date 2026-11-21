@@ -14,6 +14,7 @@ from .r_package_source import RDependencyField
 from .python_project_source import PythonProjectView
 from .source_hierarchy import SourceStrategy, _write_receipt
 from .source_workflow import SourceKind
+from ._motion_host import evaluate_motion, inspect_motion
 from .github_actions_source import ImportGitHubWorkflow, _save_workflow_import
 from ._source_delivery_bridge import _delivery_paths, _delivery_response, _save_selected_publication
 
@@ -38,6 +39,20 @@ def main():
         if name=='arrange':c.add_argument('--algorithm',choices=['dagre','grid','elk-layered','elk-radial'],default='elk-layered');c.add_argument('--direction',choices=['LR','RL','TB','BT'],default='LR')
         else:c.add_argument('--format',required=True)
         if name=='import':c.add_argument('--page',help='Select one named VSDX page')
+    motion_info=commands.add_parser('inspect-motion',help='Read paged metadata from a native motion timeline')
+    motion_info.add_argument('--section',choices=['tracks','parameters','signals','events'],default='tracks')
+    motion=commands.add_parser('evaluate-motion',help='Sample an exact native reference time')
+    motion.add_argument('--time',type=float,required=True,help='Authored reference time in seconds')
+    motion.add_argument('--parameters',type=json.loads,help='JSON object of named control values')
+    motion.add_argument('--signals',type=json.loads,help='JSON object of named prepared signal overrides')
+    motion.add_argument('--section',choices=['changes','events'],default='changes')
+    motion.add_argument('--output',help='New workspace JSON file for the complete sample, with a compact stdout receipt')
+    for parser in (motion_info,motion):
+        parser.add_argument('input')
+        parser.add_argument('--kind',choices=['node','edge'])
+        parser.add_argument('--target',type=json.loads,help='Original JSON integer or quoted string identity, with --kind')
+        parser.add_argument('--offset',type=int,default=0)
+        parser.add_argument('--limit',type=int,default=12)
     preview=commands.add_parser('preview',help='Write an actual headless SVG, PNG and visual review')
     preview.add_argument('input');preview.add_argument('output',help='New workspace directory')
     preview.add_argument('--width',type=int,default=1440);preview.add_argument('--height',type=int,default=900)
@@ -222,7 +237,17 @@ def main():
             print(json.dumps(result,ensure_ascii=True,allow_nan=False));return
         source=workspace_path(args.workspace,args.input,
                               allow_root=args.command in ('import-python-source','import-javascript-source','import-r-package-source'))
-        if args.command=='publish-source':
+        if args.command=='inspect-motion':
+            result=inspect_motion(source,section=args.section,kind=args.kind,target=args.target,
+                                  offset=args.offset,limit=args.limit)
+        elif args.command=='evaluate-motion':
+            destination=None if args.output is None else workspace_path(args.workspace,args.output)
+            result=evaluate_motion(source,args.time,parameters=args.parameters,signals=args.signals,
+                                   section=args.section,kind=args.kind,target=args.target,offset=args.offset,
+                                   limit=args.limit,output=destination)
+            if args.output is not None:
+                result['output']=args.output
+        elif args.command=='publish-source':
             destination=workspace_path(args.workspace,args.output)
             previous=None if args.previous is None else workspace_path(args.workspace,args.previous)
             settings=SourceDeliveryParams(args.max_candidates,args.refinement_passes,args.max_review_pages,args.redesign_trials,
@@ -236,7 +261,7 @@ def main():
             print(json.dumps({**result,'output':args.output},ensure_ascii=True,allow_nan=False))
             if result['status']=='conflict':raise SystemExit(2)
             return
-        if args.command=='import':
+        elif args.command=='import':
             value=Import(source,args.format,page=args.page);Export(value,workspace_path(args.workspace,args.output),'json');result={'imported':True,'output':args.output}
         elif args.command=='import-python-source':
             value=ImportPythonSource(source,args.files,id=args.id,title=args.title)

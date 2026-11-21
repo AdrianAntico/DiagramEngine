@@ -14,6 +14,7 @@ from typing import NamedTuple
 
 from .raster_block_arrows import block_arrow_routes, chromatic_backdrop
 from .raster_diagonals import curved_oval_routes, diagonal_oval_routes
+from .raster_hollow_dashes import hollow_dashed_routes
 from .raster_neutral_frames import _Frame, neutral_frames
 from .raster_open_routes import open_head_routes, same_stroke
 from .raster_polygon_routes import polygon_arrow_routes
@@ -1335,6 +1336,41 @@ def _dashed_strokes(orientation, ink, rgb, first, last, np, inverted, centered):
         yield anchors, heads, _hex(samples, np, inverted), int(b - a), evidence
 
 
+def _hollow_dashed_strokes(orientation, ink, free, rgb, first, last, np, inverted, leaves):
+    _, top, right, bottom, source = first
+    other_left, other_top, _, other_bottom, target = last
+    start, stop = max(top, other_top) + 3, min(bottom, other_bottom) - 2
+    if other_left - right < 28 or stop - start < 15:
+        return
+    mask = free[start:stop, right + 1:other_left]
+    pixels = rgb[start:stop, right + 1:other_left]
+    contacts = (mask[:, 0] & mask[:, -1] &
+                ink[start:stop, right] & ink[start:stop, other_left])
+    for row, width, reverse, head_length, cavity, intervals, samples in hollow_dashed_routes(
+            mask, pixels, contacts, np, lambda row: _runs(row, np)):
+        position = start + row
+        if any(index not in (source, target) and x0 < other_left and x1 > right and y0 <= position <= y1
+               for x0, y0, x1, y1, index in leaves):
+            continue
+        a, b, length, span = cavity["cavity_bounds"]
+        long = other_left - a - length if reverse else right + 1 + a
+        cross = start + b
+        sides = ("right", "left") if orientation == "horizontal" else ("bottom", "top")
+        bounds = [long, cross, length, span] if orientation == "horizontal" else [cross, long, span, length]
+        anchors = (
+            {"side": sides[0], "offset": (position - top) / (bottom - top)},
+            {"side": sides[1], "offset": (position - other_top) / (other_bottom - other_top)},
+        )
+        dash_evidence = {
+            "position": position, "painted_runs": [[right + 1 + a, right + 1 + b] for a, b in intervals],
+        }
+        hollow_evidence = {
+            "end": "end" if reverse else "start", "position": position, "head_length": head_length,
+            "cavity_bounds": bounds, "cavity_pixels": cavity["cavity_pixels"],
+        }
+        yield anchors, (not reverse, reverse), _hex(samples, np, inverted), width, dash_evidence, hollow_evidence
+
+
 def _inside_hollow_head(mask, row, np):
     segments = list(_runs(mask[row], np))
     if len(segments) != 2:
@@ -1483,7 +1519,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
         if (caption is not None or hollow is not None or block is not None or dashes is not None) and key in recorded:
             return
         regions = frozenset(layers)
-        if measured_head is not None and any(
+        if measured_head is not None and path is not None and any(
                 same_stroke(path, prior, np) for prior in recorded_paths.get(regions, ())):
             return
         if axis == "curved" and measured_head is None and any(
@@ -1568,7 +1604,10 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
             edge["arrowhead"] = "triangle" if shape == "filled_triangle" else "arrow"
             if shape in ("hollow_triangle", "notched_arrow"):
                 name = "hollow triangle" if shape == "hollow_triangle" else "notched arrowhead"
-                edge["uncertainty"] = f"Review the {name}, approximated by an editable open arrowhead."
+                if dashes is not None:
+                    edge["uncertainty"] = "Review the dashed shaft and hollow head. The draft uses an editable open arrowhead."
+                else:
+                    edge["uncertainty"] = f"Review the {name}, approximated by an editable open arrowhead."
             else:
                 edge["uncertainty"] = "Review the measured arrowhead and both attachments."
         connections.append(edge)
@@ -1636,6 +1675,14 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                 if all(_unique_receiver({"end": end, "position": position}, a, b, normalized, cardinal)
                        for end in ("start", "end")):
                     record(orientation, (a[4], b[4]), anchors, heads, stroke_color, width, dashes=dashes)
+            if not any(centered):
+                for anchors, heads, stroke_color, width, dashes, hollow in _hollow_dashed_strokes(
+                        orientation, mask, corridor, pixels, a, b, np, inverted, normalized):
+                    if all(_unique_receiver({"end": end, "position": dashes["position"]},
+                                            a, b, normalized, cardinal) for end in ("start", "end")):
+                        lengths = tuple(hollow["head_length"] if marked else None for marked in heads)
+                        record(orientation, (a[4], b[4]), anchors, heads, stroke_color, width,
+                               dashes=dashes, hollow=hollow, measured_head=(lengths, "hollow_triangle"))
     def head(mask, row):
         return _head(mask, row, np)
 

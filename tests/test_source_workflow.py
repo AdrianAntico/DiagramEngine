@@ -40,6 +40,51 @@ def test_publish_preflights_existing_directory_and_explicit_scope(tmp_path):
     assert sorted(item.name for item in tmp_path.iterdir()) == ["approved", "compose.json"]
 
 
+def test_refresh_binds_the_complete_conflict_list(tmp_path):
+    base, source, reviewed = _conflicting_files(tmp_path)
+    pending = de.RefreshPublication(base, source, reviewed=reviewed)
+    assert pending["publication"] is None
+    assert len(pending["conflicts"]) == 2
+    pending["conflicts"].reverse()
+    with pytest.raises(ValueError, match="receipt does not match"):
+        de.ExportPublicationReview(base, pending, tmp_path / "tampered.html")
+    assert not (tmp_path / "tampered.html").exists()
+
+
+def test_refresh_refuses_more_than_32_choices_without_delivering_a_book(tmp_path):
+    fields = [f"field{i}" for i in range(33)]
+    draft = de.Diagram([de.Node("x", "One node")], metadata=dict.fromkeys(fields, 0), id="review-limit")
+    incoming = de.Update(draft, metadata=dict.fromkeys(fields, 1))
+    reviewed = de.Update(draft, metadata=dict.fromkeys(fields, 2))
+    previous, current, edited = (tmp_path / f"{name}.diagram.json" for name in ("base", "incoming", "reviewed"))
+    for path, value in ((previous, de.ComposePublication(draft)), (current, incoming), (edited, reviewed)):
+        de.Save(value, path)
+    result = de.PublishSource(current, tmp_path / "refused", previous=previous, reviewed=edited)
+    assert result["conflict"]["reason"] == "decision_limit"
+    assert result["conflict"]["choices"] == []
+    assert result["status"] == "conflict"
+    assert not (tmp_path / "refused" / "publication.diagram.json").exists()
+
+
+def test_refresh_keeps_the_first_review_path_when_provisional_merge_is_invalid():
+    draft = de.Diagram([de.Node("a", "A"), de.Node("b", "B"), de.Node("c", "C")], id="review-structure")
+    reviewed = de.Update(de.Update(draft, "a", label="Reviewed A"), "b", label="Reviewed B")
+    reviewed = de.Update(reviewed, edges=[de.Edge("new", "a", "c")])
+    incoming = de.Update(de.Update(draft, "a", label="Incoming A"), "b", label="Incoming B")
+    incoming = de.Update(incoming, remove_nodes=["c"])
+    book = de.ComposePublication(draft)
+    proposal = de.RefreshPublication(book, incoming, reviewed=reviewed)
+    assert proposal["status"] == "conflict" and proposal["publication"] is None
+    assert proposal["conflict"]["operation"]["id"] == "a"
+    assert "conflicts" not in proposal
+    decisions = [{"conflict": proposal["conflict"], "choice": "visual"}]
+    proposal = de.RefreshPublication(book, incoming, reviewed=reviewed, decisions=decisions)
+    decisions.append({"conflict": proposal["conflict"], "choice": "source"})
+    blocked = de.RefreshPublication(book, incoming, reviewed=reviewed, decisions=decisions)
+    assert blocked["conflict"]["reason"] == "invalid_combination"
+    assert blocked["publication"] is None
+
+
 def test_go_receipt_uses_the_digest_from_the_parsed_input(tmp_path):
     source = tmp_path / "go.mod"
     source.write_bytes(b"module example.org/fixture\n\ngo 1.23\n\nrequire example.org/dependency v1.2.3\n")
@@ -72,7 +117,7 @@ def _conflicting_files(workspace):
     return base, current, review
 
 
-def test_conflicted_cli_delivers_review_and_can_collect_successive_choices(tmp_path):
+def test_conflicted_cli_delivers_all_choices_and_can_resume_partial_review(tmp_path):
     base, source, reviewed = _conflicting_files(tmp_path)
     prior = base.read_bytes()
     cmd = [sys.executable, "-m", "diagramengine", "--workspace", str(tmp_path), "publish-source",
@@ -82,6 +127,7 @@ def test_conflicted_cli_delivers_review_and_can_collect_successive_choices(tmp_p
     assert result.returncode == 2, result.stderr
     receipt = json.loads(result.stdout)
     assert receipt["status"] == "conflict"
+    assert receipt["conflict"]["count"] == 2
     assert len(json.dumps(receipt)) < 1600
     assert (tmp_path / "first" / "review.html").is_file()
     assert set(p.name for p in (tmp_path / "first").iterdir()) == {
@@ -90,10 +136,13 @@ def test_conflicted_cli_delivers_review_and_can_collect_successive_choices(tmp_p
     }
     assert de.Open(tmp_path / "first" / "incoming.diagram.json") == de.Open(source)
     decision = json.loads((tmp_path / "first" / "keep-reviewed.json").read_text("utf-8"))
-    assert len(decision["decisions"]) == 1
+    assert [row["conflict"]["operation"]["id"] for row in decision["decisions"]] == [1, "1"]
+    assert all(row["choice"] == "visual" for row in decision["decisions"])
     next_dir = tmp_path / "second"
+    decision["decisions"] = decision["decisions"][:1]
     second = de.PublishSource(source, next_dir, previous=base, reviewed=reviewed, decisions=decision)
     assert second["status"] == "conflict"
+    assert second["conflict"]["count"] == 1
     both = json.loads((next_dir / "use-incoming.json").read_text("utf-8"))
     assert both["inputs"] == decision["inputs"]
     assert both["decisions"][:1] == decision["decisions"]
@@ -125,14 +174,23 @@ def test_browser_download_replays_exact_conflict_and_reviewed_receipt(tmp_path):
         page = browser.new_page()
         page.goto((out / "review.html").as_uri())
         panel = page.get_by_role("region", name="Publication review")
+        assert panel.get_by_role("heading", name="2 conflicts").is_visible()
+        button = panel.get_by_role("button", name="Download decisions")
+        assert button.is_disabled()
+        panel.get_by_role("combobox", name="Choice 1 for Input · label").select_option("visual")
+        panel.get_by_text("Output · label", exact=True).click()
+        panel.get_by_role("combobox", name="Choice 2 for Output · label").select_option("source")
         with page.expect_download(timeout=5000) as download:
-            panel.get_by_role("button", name="Keep reviewed edit").click()
+            button.click()
+        assert download.value.suggested_filename == "decisions.json"
         download.value.save_as(tmp_path / "choice.json")
-    choice = json.loads((tmp_path / "choice.json").read_text("utf-8"))
-    assert choice == json.loads((out / "keep-reviewed.json").read_text("utf-8"))
-    second = tmp_path / "other"
-    assert de.PublishSource(source, second, previous=base, reviewed=reviewed, decisions=choice)["status"] == "conflict"
-    accepted = json.loads((second / "use-incoming.json").read_text("utf-8"))
+    accepted = json.loads((tmp_path / "choice.json").read_text("utf-8"))
+    all_reviewed = json.loads((out / "keep-reviewed.json").read_text("utf-8"))
+    assert accepted["inputs"] == all_reviewed["inputs"]
+    assert [entry["conflict"] for entry in accepted["decisions"]] == [
+        entry["conflict"] for entry in all_reviewed["decisions"]
+    ]
+    assert [entry["choice"] for entry in accepted["decisions"]] == ["visual", "source"]
     delivery = de.PublishSource(source, tmp_path / "final", previous=base, reviewed=reviewed, decisions=accepted,
                                 SourceDeliveryParams=de.SourceDeliveryParams(1, 0, 20, 0))
     assert delivery["status"] == "ready"

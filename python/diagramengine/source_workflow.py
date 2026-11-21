@@ -128,6 +128,7 @@ def _deliver(stage, destination):
 
 def _conflict_delivery(stage, source, previous, proposal, provenance, bundle, node):
     conflict = proposal["conflict"]
+    pending = proposal.get("conflicts", [conflict])
     files = {"incoming": "incoming.diagram.json", "review": "review.json", "reader": "review.html",
              "receipt": "delivery.json"}
     choices = []
@@ -143,7 +144,7 @@ def _conflict_delivery(stage, source, previous, proposal, provenance, bundle, no
             "visual": ("keep-reviewed.json", "Keep reviewed edit"),
         }[choice]
         (stage / path).write_bytes(_json_bytes({**bundle, "decisions": [
-            *prior, {"choice": choice, "conflict": conflict},
+            *prior, *({"choice": choice, "conflict": item} for item in pending),
         ]}))
         choices.append({"choice": choice, "label": label, "path": path})
     Save(source, stage / files["incoming"])
@@ -152,7 +153,7 @@ def _conflict_delivery(stage, source, previous, proposal, provenance, bundle, no
                               choice_bundle=bundle, choice_note=note, node=node)
     return {"format": "DiagramEngineSourcePublication", "version": 1, "status": "conflict",
             "artifacts": files, "source": provenance,
-            "conflict": {"reason": conflict["reason"], "choices": choices,
+            "conflict": {"reason": conflict["reason"], "count": len(pending), "choices": choices,
                          "note": note, "reconciliationReceipt": proposal["reviewReceipt"]}}
 
 
@@ -190,8 +191,9 @@ def PublishSource(
     saves a browser review of the changed pages in the delivered edition.
     Supply a separately edited source diagram as
     reviewed. Conflicts return status="conflict" with a standalone review and
-    native choice files when a resolution is supported. Pass a decoded choice
-    file as decisions and use a new output directory to resume.
+    native choice files when a resolution is supported. Resolve eligible competing
+    fields together in the browser review. Pass a decoded choice file as decisions
+    and use a new output directory to resume.
     """
     if any(type(value) is not bool for value in (powerpoint, vector, code, evidence)):
         _fail("powerpoint, vector, code and evidence must be boolean")

@@ -15,9 +15,16 @@ function overridesWith(current,patch,declared,kind) {
  return result;
 }
 
+function gesture(pointers) {
+ const [first,second]=pointers.values();
+ if(!second)return first;
+ return {x:(first.x+second.x)/2,y:(first.y+second.y)/2,
+  span:Math.hypot(second.x-first.x,second.y-first.y)};
+}
+
 export function MotionPlayer({document,api,downloadFrame}) {
  const surface=useRef(null),slider=useRef(null),liveTime=useRef(null),engine=useRef(null);
- const drag=useRef(null);
+ const pointers=useRef(new Map());
  const moment=useRef(0),rate=useRef(1),frame=useRef(0),playing=useRef(false);
  const wall=useRef(null),hasProblem=useRef(false);
  const [running,setRunning]=useState(false);
@@ -100,6 +107,14 @@ export function MotionPlayer({document,api,downloadFrame}) {
 
  useEffect(()=>{
   const pauseWhenHidden=()=>{if(window.document.hidden&&playing.current)pause();};
+  const canvas=surface.current;
+  const wheel=event=>{
+   if((!event.ctrlKey&&!event.metaKey)||!engine.current)return;
+   event.preventDefault();
+   engine.current.view.zoom(Math.exp(Math.max(-2,Math.min(2,event.deltaY*.002))),
+    {x:event.clientX,y:event.clientY});
+  };
+  canvas.addEventListener('wheel',wheel,{passive:false});
   try{
    const plan=compileMotion(document);
    const view=prepareMotionSurface(surface.current,document,plan);
@@ -130,6 +145,7 @@ export function MotionPlayer({document,api,downloadFrame}) {
    wall.current=null;
    cancelAnimationFrame(frame.current);
    engine.current=null;
+   canvas.removeEventListener('wheel',wheel);
    window.document.removeEventListener('visibilitychange',pauseWhenHidden);
    delete api.SeekMotion;
    delete api.UpdateMotionInputs;
@@ -180,23 +196,34 @@ export function MotionPlayer({document,api,downloadFrame}) {
  return <section className="de-motion-player" aria-label="Motion playback">
   <div className="de-motion-picture" ref={surface} tabIndex={0} role="region" aria-label="Animated diagram"
    onKeyDown={event=>{
+    const view=engine.current?.view;
+    if(!view)return;
     const offset={ArrowLeft:[-32,0],ArrowRight:[32,0],ArrowUp:[0,-32],ArrowDown:[0,32]}[event.key];
-    if(!offset||!engine.current)return;
+    if(offset)view.pan(...offset);
+    else if(event.key==='+'||event.key==='=')view.zoom(.75);
+    else if(event.key==='-')view.zoom(4/3);
+    else if(event.key==='0'||event.key==='Home')view.reset();
+    else if(event.key===' ')play();
+    else return;
     event.preventDefault();
-    engine.current.view.pan(...offset);
+    event.stopPropagation();
    }}
    onPointerDown={event=>{
-    if(event.button!==0||!engine.current)return;
-    drag.current={id:event.pointerId,x:event.clientX,y:event.clientY};
+    const points=pointers.current;
+    if(event.button!==0||!engine.current||points.size>=2)return;
+    points.set(event.pointerId,{x:event.clientX,y:event.clientY});
     event.currentTarget.setPointerCapture(event.pointerId);
    }}
    onPointerMove={event=>{
-    const before=drag.current;
-    if(before?.id!==event.pointerId)return;
-    engine.current.view.pan(before.x-event.clientX,before.y-event.clientY);
-    drag.current={id:event.pointerId,x:event.clientX,y:event.clientY};
+    const points=pointers.current;
+    if(!points.has(event.pointerId)||!engine.current)return;
+    const before=gesture(points);
+    points.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    const after=gesture(points),view=engine.current.view;
+    view.pan(before.x-after.x,before.y-after.y);
+    if(before.span>1&&after.span>1)view.zoom(before.span/after.span,after);
    }}
-   onLostPointerCapture={()=>{drag.current=null;}}/>
+   onLostPointerCapture={event=>{pointers.current.delete(event.pointerId);}}/>
   <div className="de-motion-transport">
    <button type="button" onClick={play} disabled={!settings}>{running?'Pause':'Play'}</button>
    <button type="button" onClick={()=>step(-1)} disabled={!settings}>Previous frame</button>

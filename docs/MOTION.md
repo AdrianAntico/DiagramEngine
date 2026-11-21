@@ -1,6 +1,8 @@
 # Native motion
 
-Add a timeline to an editable DiagramEngine page. **Edit motion** attaches keyframes or expressions to selected native objects. **Timeline cues** lets you set a cue's label and time in the editor and jump to it during playback. **Motion** opens the same playback controls in Diagram Studio and standalone HTML. Readers start paused and offer frame stepping, a time slider, playback speed, and any declared simulation parameters. **Fit frame** fits the current pose. Use the zoom buttons and drag the preview or focus the animated diagram and pan with the arrow keys. Playback leaves the authored camera and contents intact.
+Add a timeline to an editable DiagramEngine page. **Edit motion** attaches keyframes or expressions to selected native objects. **Timeline cues** lets you set a cue's label and time in the editor and jump to it during playback. **Motion** opens the same playback controls in Diagram Studio and standalone HTML. Readers start paused and offer frame stepping, a time slider, playback speed, and any declared simulation parameters. **Fit frame** fits the current pose. Drag or pinch on a touch screen, or use Ctrl/Command plus the wheel to zoom around the pointer. In the focused preview, the arrow keys pan, + and − zoom, Home resets the view, and Space plays or pauses. Playback leaves the authored camera and contents intact.
+
+Motion is a first-party extension in this repository. The document and its editing transaction stay in Core. Motion owns temporal data and browser controls, and it drives Core geometry, routes and SVG. [Extension boundary and embedding](qualification/MOTION-EXTENSION.md)
 
 ## Create a moving diagram
 
@@ -59,17 +61,19 @@ The joint constructors return native scalar expressions. Each argument can be a 
 
 The three joint constructors expose `x`, `y`, or `rotation`. `FourBar` exposes `crank_pin_x`, `crank_pin_y`, `rocker_pin_x`, `rocker_pin_y`, `coupler_angle`, or `rocker_angle`. Its fixed pivots are at (0, 0) and (ground length, 0). The open assembly uses the left-hand normal to the vector from the crank pin to the rocker's fixed pivot. The crossed assembly uses the opposite normal. Both branches meet at a tangent. Coincident centers or an infeasible set of link lengths at the sampled angle refuse with a motion error. The constructors solve prescribed planar kinematics. Loads, contacts, and joint dynamics are outside their scope.
 
-All mechanism inputs and angular results use radians and all distances for a given linkage use the same units. A node's rotation track takes degrees about its current box center. Convert a joint position into the node's top-left coordinates and a joint angle into degrees when wiring a motion track. Positions are absolute in the parent coordinate frame, with positive Y down on screen. Uniform scale and rotation propagate through nested groups. Named connector sites follow their geometry. Animated orthogonal paths use a bounded local route. Arbitrary moving obstacles can still need an authored waypoint track.
+All mechanism inputs and angular results use radians and all distances for a given linkage use the same units. A node's rotation track takes degrees about its current box center. Convert a joint position into the node's top-left coordinates and a joint angle into degrees when wiring a motion track. Positions are absolute in the parent coordinate frame, with positive Y down on screen. Uniform scale and rotation propagate through nested groups. Named connector sites follow their geometry. Animated orthogonal paths use Core's bounded obstacle-aware routing with the currently posed geometry. Authored waypoints retain precedence. Dense or impassable frames can need an explicit route. [Motion-routing qualification](qualification/MOTION-ROUTING.md)
 
 ## Publish and reuse
 
 - **Native project or JSON** keeps the authored diagram, original editable objects, and its full timeline.
 - **Standalone HTML** keeps interactive playback. Author mode also includes timeline editing. Use the existing `Export` operation.
 - **SVG, PNG, or PDF** can publish any sampled pose through `ExportMotion`. In the motion player, **Download SVG frame** captures the reviewed pose and view directly. SVG and PDF retain vector geometry and text where the underlying objects are vector. Standard exports of the authored diagram use its static geometry.
-- **MP4** samples a reference range or a list of `MotionPlaybackSegment(seconds, rate, parameters)` intervals through `ExportMotion`. Intervals carry the phase forward through rate and parameter changes. The supported limit is 1,440 frames and 2.8 gigapixels with optional FFmpeg and libx264. Video and static frames carry no editable motion controls.
+- **MP4** samples a reference range or a list of `MotionPlaybackSegment(seconds, rate, parameters)` intervals through `ExportMotion`. Intervals carry the phase forward through rate and parameter changes. The supported limit is 1,440 frames and 2.8 gigapixels with optional FFmpeg and libx264. Optional `MotionExposure(shutter=.65, samples=5)` combines sampled poses for high-speed footage. The render budget includes all subframes. Video and static frames carry no editable motion controls. [Exposure comparison](qualification/MOTION-EXPOSURE.md)
 - **PowerPoint** keeps editable static nodes and supported attached connectors through the standard export. Timeline playback stays in the native document and HTML reader.
 
 Frame and video exports need the installed Python preview environment and a configured headless browser. R uses the same exporter through `DIAGRAMENGINE_PYTHON`. An animated native PDF or PowerPoint playback format is outside the supported contract.
+
+Native timeline inspection and reference-time sampling are also available through the CLI and official MCP adapter. [Motion agent hosts](MOTION-AGENT-HOSTS.md)
 
 ## Engineering examples
 

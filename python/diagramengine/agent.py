@@ -14,6 +14,7 @@ from .r_package_source import RDependencyField
 from .python_project_source import PythonProjectView
 from .source_hierarchy import _write_receipt
 from .source_workflow import SourceKind
+from ._motion_host import evaluate_motion, inspect_motion
 from .github_actions_source import _save_workflow_import
 from ._source_delivery_bridge import _delivery_paths, _delivery_response, _save_selected_publication
 
@@ -147,7 +148,8 @@ def server(workspace):
         status=(Literal['ready','conflict'], ...), publication=(dict|None, ...),
         sourceChanges=(list[dict], ...), reviewedChanges=(list[dict], ...),
         changedPages=(list[StrictStr|StrictInt], ...), removedPages=(list[StrictStr|StrictInt], ...),
-        conflict=(dict|None, ...), reviewReceipt=(dict, ...))
+        conflict=(dict|None, ...), reviewReceipt=(dict, ...),
+        conflicts=(list[dict]|None, None), choiceInputs=(dict|None, None))
     m=MCPServer('DiagramEngine',version=version('diagramengine'),instructions='Create typed nodes and edges, then a native diagram. Inspect before updating. All edits return native values; save explicitly. Arrange is explicit. No workflow execution or inferred scientific relationships. File paths are relative to the configured workspace.')
 
     @m.tool(structured_output=True)
@@ -251,6 +253,33 @@ def server(workspace):
     def source_plan(value):
         return native_call(de._read_native, source_location(value)) if isinstance(value, str) else value
 
+    MotionOffset = Annotated[StrictInt, Field(ge=0, le=512)]
+    MotionPageSize = Annotated[StrictInt, Field(ge=1, le=32)]
+    MotionNumber = StrictFloat | StrictInt
+
+    @m.tool(structured_output=True)
+    def diagram_inspect_motion(document: dict|StrictStr,
+                               section: Literal['tracks','parameters','signals','events']='tracks',
+                               kind: Literal['node','edge']|None=None, target: StrictStr|StrictInt|None=None,
+                               offset: MotionOffset=0, limit: MotionPageSize=12)->dict[str,Any]:
+        """Inspect typed motion tracks, control settings, sampled signal bounds or declared cues, with paged results."""
+        return native_call(inspect_motion, source_location(document), section=section, kind=kind,
+                           target=target, offset=offset, limit=limit)
+
+    @m.tool(structured_output=True)
+    async def diagram_evaluate_motion(document: dict|StrictStr, time: MotionNumber,
+                                      parameters: dict[StrictStr,MotionNumber]|None=None,
+                                      signals: dict[StrictStr,MotionNumber]|None=None,
+                                      section: Literal['changes','events']='changes',
+                                      kind: Literal['node','edge']|None=None, target: StrictStr|StrictInt|None=None,
+                                      offset: MotionOffset=0, limit: MotionPageSize=12,
+                                      output: StrictStr|None=None)->dict[str,Any]:
+        """Sample an exact native reference time. Page changed values or reached cues, or save a complete JSON receipt."""
+        result = await to_thread(native_call, evaluate_motion, source_location(document), time,
+                                parameters=parameters, signals=signals, section=section, kind=kind,
+                                target=target, offset=offset, limit=limit, output=source_location(output))
+        return result if output is None else {**result, 'output': output}
+
     @m.tool(structured_output=True)
     def diagram_source_index(document: dict|str, output: str|None=None)->dict[str,Any]:
         """Read source evidence from a native diagram or workspace file. Optionally save the index as JSON."""
@@ -347,18 +376,20 @@ def server(workspace):
 
     @m.tool(structured_output=True)
     def diagram_refresh_publication(previous: dict|str, incoming: dict|str, reviewed: dict|str|None=None,
-                                    frame: FrameInput|None=None, decisions: list[dict]|None=None)->dict[str,Any]:
-        """Review an incoming source revision and apply any choices bound to exact current conflicts."""
+                                    frame: FrameInput|None=None,
+                                    decisions: dict|list[dict]|StrictStr|None=None)->dict[str,Any]:
+        """Review a source revision with a native decision list, a bound choice object or a workspace choice file."""
         return native_call(de.RefreshPublication, source_location(previous), source_location(incoming),
                            reviewed=source_location(reviewed),
-                           PublicationParams=publication_frame(frame),decisions=decisions)
+                           PublicationParams=publication_frame(frame),decisions=decision_input(decisions))
 
     @m.tool(structured_output=True)
     def diagram_export_publication_review(previous: dict|str, proposal: PublicationReviewInput, path: str)->dict[str,Any]:
-        """Export a standalone reader showing an explicit publication refresh proposal or its unresolved conflict."""
+        """Export a standalone reader showing a publication refresh proposal or its unresolved conflicts."""
         if (proposal.status == 'ready') != (proposal.publication is not None):
             raise ToolError('DIAGRAMENGINE: A ready review requires a detached native publication value')
-        native_call(de.ExportPublicationReview, source_location(previous), proposal.model_dump(), workspace_path(root, path))
+        native_call(de.ExportPublicationReview, source_location(previous), proposal.model_dump(exclude_unset=True),
+                    workspace_path(root, path))
         return {'path':path,'exported':True}
 
     @m.tool(structured_output=True)

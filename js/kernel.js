@@ -18,7 +18,7 @@ import {renamePort} from './port-edit';
 import {composePublication,composeSourceArchitecture,composeSourcePublication,finalizePublicationReview,recomposeDependencyPages,refineSourceDeliveryPage,refreshPublication,verifyPublicationReview} from './publication';
 import {buildSourceIndex,decomposeSource,sourceDeliveryPlans,sourceRedesignPlans} from './source-hierarchy';
 import {sourceWorkspace} from './source-workspace';
-import {compileMotion,motionField,sampleMotion} from './motion';
+import {compileMotion,replaceMotion,sampleMotion} from './motion';
 import {reviewRoutes,separateEditableCaptions} from './route-review';
 import {separateChannels} from './channel-refinement';
 import {assertLayerEdit} from './desktop-layers';
@@ -91,17 +91,7 @@ try{const request=parseData(readFileSync(0,'utf8'));let value;
  else if(request.operation==='sourceIndex')value=buildSourceIndex(request.document);
  else if(request.operation==='decomposeSource')value=decomposeSource(request.document,request.options);
  else if(request.operation==='sourceWorkspace')value=sourceWorkspace(request.document,request.plan,request.component);
- else if(request.operation==='withMotion'){
-  const document=validate(request.document);
-  const metadata={...document.metadata};
-  if(request.timeline===null)delete metadata[motionField];
-  else {
-   const plan=compileMotion(document,request.timeline);
-   sampleMotion(plan,0);
-   metadata[motionField]=request.timeline;
-  }
-  value={...document,metadata};
- }
+ else if(request.operation==='withMotion')value=replaceMotion(validate(request.document),request.timeline);
  else if(request.operation==='evaluateMotion'){
   const document=validate(request.document);
   value=sampleMotion(compileMotion(document),request.time,request.parameters,request.signals);

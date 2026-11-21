@@ -967,6 +967,7 @@ export function port(n,world,name,role,direction='LR',side){
 function nativeEdgePath(e,source,target){const args={sourceX:source.x,sourceY:source.y,targetX:target.x,targetY:target.y,sourcePosition:source.position,targetPosition:target.position};return (e.EdgeParams.routing==='straight'?getStraightPath:e.EdgeParams.routing==='orthogonal'?getSmoothStepPath:getBezierPath)(args);}
 const literal=(x,lang)=>{if(x===null)return lang==='r'?'NULL':'None';if(typeof x==='boolean')return lang==='r'?(x?'TRUE':'FALSE'):(x?'True':'False');if(typeof x==='string')return lang==='r'?JSON.stringify(x).replace(/[^\x00-\x7f]/gu,c=>{const p=c.codePointAt(0);return String.fromCharCode(92)+(p<=65535?'u'+p.toString(16).padStart(4,'0'):'U'+p.toString(16).padStart(8,'0'));}):JSON.stringify(x);if(typeof x==='number')return nativeNumber(x);if(Array.isArray(x))return (lang==='r'?'list(':'[')+x.map(v=>literal(v,lang)).join(', ')+(lang==='r'?')':']');if(lang==='r'&&!Object.keys(x).length)return 'structure(list(), names=character())';return (lang==='r'?'list(':'{')+Object.entries(x).map(([k,v])=>JSON.stringify(k)+(lang==='r'?' = ':': ')+literal(v,lang)).join(', ')+(lang==='r'?')':'}');};
 // Derived presentation geometry only: no routing state is persisted in the document.
+const routeClearance=8;
 const routeTiles=(x,y,right,bottom)=>[Math.floor(x/160),Math.floor(y/160),Math.floor(right/160),Math.floor(bottom/160)];
 const tileCount=([left,top,right,bottom])=>(right-left+1)*(bottom-top+1);
 const intersectsTiles=(a,b)=>a[0]<=b[2]&&a[2]>=b[0]&&a[1]<=b[3]&&a[3]>=b[1];
@@ -1038,7 +1039,8 @@ export function routeContext(d,previous=null){
  for(let i=0;i<d.nodes.length;i++){
   const n=d.nodes[i],id=key(n.id),p=world.get(id),g=n.NodeParams;
   index.set(id,n);
-  const next={id,order:i,group:g.shape==='group',x:p.x-8,y:p.y-8,right:p.x+g.width+8,bottom:p.y+g.height+8};
+  const next={id,order:i,group:g.shape==='group',x:p.x-routeClearance,y:p.y-routeClearance,
+   right:p.x+g.width+routeClearance,bottom:p.y+g.height+routeClearance};
   let header;
   if(next.group&&n.label){
    const style=n.NodeStyleParams,face=style.font_family||font;
@@ -1128,6 +1130,64 @@ export function routeContext(d,previous=null){
   (vertical??=segmentIndex(rects,tiles,true))(line,low,high):
   (horizontal??=segmentIndex(rects,tiles,false))(line,low,high);
  return {index,lanes,rects,tiles,edges:d.edges,buckets,large,query,cache,rectById,count,headers};
+}
+function sameRouteBounds(a,b){
+ return a===b||(a&&b&&a.x===b.x&&a.y===b.y&&a.right===b.right&&a.bottom===b.bottom);
+}
+
+// Replace animated bounds without rebuilding the static tile and segment
+// indexes. Starting from authored paths makes seeks and playback agree.
+export function projectRouteContext(base,projections){
+ const changes=new Map(),dirty=[],current=[];
+ for(const [id,{bounds,head,occupied}] of projections){
+  const before=base.rectById.get(id),priorHead=base.headers.get(id);
+  const rect={...before,x:bounds.x-routeClearance,y:bounds.y-routeClearance,
+   right:bounds.right+routeClearance,bottom:bounds.bottom+routeClearance};
+  const header=occupied?head:undefined;
+  if(occupied&&sameRouteBounds(before,rect)&&sameRouteBounds(priorHead,header))continue;
+  changes.set(id,{before,rect,header,occupied});
+  dirty.push(routeTiles(before.x,before.y,before.right,before.bottom));
+  if(occupied){
+   const tiles=routeTiles(rect.x,rect.y,rect.right,rect.bottom);
+   dirty.push(tiles);
+   current.push({rect,tiles});
+  }
+ }
+ const routed=new Map(),cache={
+  get:id=>{
+   if(routed.has(id))return routed.get(id);
+   const result=base.cache.get(id);
+   return result&&(!dirty.length||!result.global&&!dirty.some(tile=>intersectsTiles(tile,result.footprint)))?
+    result:undefined;
+  },
+  set:(id,result)=>routed.set(id,result),
+ };
+ if(!changes.size)return {...base,cache};
+ const queries=new Map();
+ const count=(vertical,line,low,high)=>{
+  const hits=box=>vertical?box.x<line&&line<box.right&&box.y<high&&low<box.bottom:
+   box.y<line&&line<box.bottom&&box.x<high&&low<box.right;
+  let total=base.count(vertical,line,low,high);
+  for(const {before,rect,occupied} of changes.values()){
+   if(hits(before))total--;
+   if(occupied&&hits(rect))total++;
+  }
+  return total;
+ };
+ return {...base,projected:true,
+  rectById:{get:id=>changes.get(id)?.rect??base.rectById.get(id)},
+  headers:{get:id=>changes.has(id)?changes.get(id).header:base.headers.get(id)},
+  occupied:id=>changes.get(id)?.occupied??true,
+  query:bounds=>{
+   const tile=bounds.join(':'),known=queries.get(tile);
+   if(known)return known;
+   const found=base.query(bounds).filter(rect=>!changes.has(rect.id));
+   for(const {rect,tiles} of current)if(intersectsTiles(tiles,bounds))found.push(rect);
+   if(queries.size<256)queries.set(tile,found);
+   return found;
+  },
+  count,cache,
+ };
 }
 const directionVector=side=>side==='left'?[-1,0]:side==='right'?[1,0]:side==='top'?[0,-1]:[0,1];
 const loopSides=['top','right','bottom','left'];
@@ -1359,15 +1419,17 @@ function automaticOrthogonalPath(e,source,target,context,inside,freeLeg=false){
   const fitLead=(port,turn,[dx,dy],id)=>{
    const endpoint=context.rectById.get(id);
    const exit=dx>0?endpoint.right-port.x:dx<0?port.x-endpoint.x:dy>0?endpoint.bottom-port.y:port.y-endpoint.y;
-   let available=stub;
+   const minimum=Math.max(0,exit),length=context.projected?Math.max(stub,minimum+2):stub;
+   if(length>stub){turn.x=port.x+dx*length;turn.y=port.y+dy*length;}
+   let available=length;
    for(const r of near){
     if(r.id===id||!segmentHits(port,turn,r))continue;
     const clearance=dx>0?r.x-port.x:dx<0?port.x-r.right:dy>0?r.y-port.y:port.y-r.bottom;
     available=Math.min(available,clearance);
    }
-   if(available===stub||available<Math.max(0,exit))return;
-   const length=(Math.max(0,exit)+available)/2;
-   turn.x=port.x+dx*length;turn.y=port.y+dy*length;
+   if(available===length||available<minimum)return;
+   const inset=(minimum+available)/2;
+   turn.x=port.x+dx*inset;turn.y=port.y+dy*inset;
   };
   fitLead(source,S,a,sourceId);fitLead(target,T,b,targetId);
  }
@@ -1407,12 +1469,12 @@ function automaticOrthogonalPath(e,source,target,context,inside,freeLeg=false){
   const vertical=p.x===q.x;
   let count=context.count(vertical,vertical?p.x:p.y,vertical?top:left,vertical?bottom:right);
   for(const id of ignore){
-   if(segmentHits(p,q,context.rectById.get(id)))count--;
+   if((context.occupied?.(id)??true)&&segmentHits(p,q,context.rectById.get(id)))count--;
    const header=freeLeg?null:context.headers.get(id);
    if(header&&segmentHits(p,q,header))count++;
   }
-  if(!freeLeg&&first&&!ignore.has(sourceId)&&segmentHits(p,q,context.rectById.get(sourceId)))count--;
-  if(!freeLeg&&last&&!ignore.has(targetId)&&segmentHits(p,q,context.rectById.get(targetId)))count--;
+  if(!freeLeg&&first&&!ignore.has(sourceId)&&(context.occupied?.(sourceId)??true)&&segmentHits(p,q,context.rectById.get(sourceId)))count--;
+  if(!freeLeg&&last&&!ignore.has(targetId)&&(context.occupied?.(targetId)??true)&&segmentHits(p,q,context.rectById.get(targetId)))count--;
   segments.set(k,count);
   return count;
  };
@@ -1690,7 +1752,7 @@ const svgEffectMargin=s=>Math.max(40,(s.border_width??s.width??0)/2+4,
  (s.shadow_color?Math.max(Math.abs(s.shadow_x),Math.abs(s.shadow_y))+2*s.shadow_radius:0)+
  (s.halo_color?2*s.halo_radius:0)+(s.glow_color?2*s.glow_radius:0));
 export const svgCaptionPadding=40;
-export function svg(d,includeMetadata=true){validate(d);const routing=d.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(d):null;const scope='de-svg-'+crypto.randomUUID(),world=positions(d),nodeIndex=new Map(d.nodes.map((n,i)=>[key(n.id),{n,i}])),edgeIndex=new Map(d.edges.map((e,i)=>[key(e.id),i])),t=theme(d),xs=d.nodes.map(n=>world.get(key(n.id)).x),ys=d.nodes.map(n=>world.get(key(n.id)).y),initialMinX=(xs.length?Math.min(...xs):0)-40,initialMinY=(ys.length?Math.min(...ys):0)-40,initialMaxX=(xs.length?Math.max(...d.nodes.map(n=>world.get(key(n.id)).x+n.NodeParams.width)):400)+40,initialMaxY=(ys.length?Math.max(...d.nodes.map(n=>world.get(key(n.id)).y+n.NodeParams.height)):300)+40;
+export function svg(d,includeMetadata=true,preparedRouting=null){validate(d);const routing=preparedRouting??(d.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(d):null);const scope='de-svg-'+crypto.randomUUID(),world=positions(d),nodeIndex=new Map(d.nodes.map((n,i)=>[key(n.id),{n,i}])),edgeIndex=new Map(d.edges.map((e,i)=>[key(e.id),i])),t=theme(d),xs=d.nodes.map(n=>world.get(key(n.id)).x),ys=d.nodes.map(n=>world.get(key(n.id)).y),initialMinX=(xs.length?Math.min(...xs):0)-40,initialMinY=(ys.length?Math.min(...ys):0)-40,initialMaxX=(xs.length?Math.max(...d.nodes.map(n=>world.get(key(n.id)).x+n.NodeParams.width)):400)+40,initialMaxY=(ys.length?Math.max(...d.nodes.map(n=>world.get(key(n.id)).y+n.NodeParams.height)):300)+40;
  let minX=initialMinX,minY=initialMinY,maxX=initialMaxX,maxY=initialMaxY;
  const objects=[...d.edges.map(edge=>({edge,z:edge.EdgeParams.z_index})),...d.nodes.map(node=>({node,z:node.NodeParams.z_index+(node.NodeParams.shape==='group'?-100:0)}))].sort((a,b)=>a.z-b.z),defs=['<filter id="'+scope+'-shadow" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-opacity="0.08"/></filter>'],body=[];
  for(const item of objects){if(item.edge){const e=item.edge,p=e.EdgeParams,s=e.EdgeStyleParams,from=nodeIndex.get(key(e.source)).n,to=nodeIndex.get(key(e.target)).n,[a,b]=edgePorts(e,from,world.get(key(from.id)),to,world.get(key(to.id)),d.LayoutParams),[path,x,y,route]=edgePath(e,a,b,same(from.id,to.id),routing),color=s.color||t.accent,marker=scope+'-arrow-'+edgeIndex.get(key(e.id)),font=s.font_family||t.font,stroke=marker+'-stroke';

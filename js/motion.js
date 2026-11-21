@@ -392,6 +392,17 @@ export function sampleMotion(plan,time,overrides={},live={}) {
   events:plan.events.filter(event=>event.time<=time)};
 }
 
+export function replaceMotion(document,timeline) {
+ if(timeline===undefined)refuse('requires an explicit timeline or null');
+ const metadata={...document.metadata};
+ if(timeline===null)delete metadata[motionField];
+ else{
+  sampleMotion(compileMotion(document,timeline),0);
+  metadata[motionField]=timeline;
+ }
+ return {...document,metadata};
+}
+
 export function renameMotionTarget(document,kind,target,replacement) {
  const timeline=document.metadata[motionField];
  if(!timeline)return;

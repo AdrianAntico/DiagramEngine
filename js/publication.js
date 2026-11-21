@@ -1470,7 +1470,9 @@ function previousSource(appendix,receipt) {
 }
 
 const reportFields=['status','sourceChanges','reviewedChanges','changedPages','removedPages','conflict'];
-const reportOf=value=>Object.fromEntries(reportFields.map(field=>[field,value[field]]));
+const reportOf=value=>Object.fromEntries(
+ [...reportFields,...(Object.hasOwn(value,'conflicts')?['conflicts']:[])].map(field=>[field,value[field]]),
+);
 const resultFingerprint=(previousSha256,report,publication)=>nativeFingerprint({previousSha256,...report,publication});
 
 function bindReview(previous,proposal) {
@@ -1496,6 +1498,9 @@ export function verifyPublicationReview(previous,proposal) {
  const report=reportOf(proposal);
  if(resultFingerprint(receipt.previousSha256,report,proposal.publication)!==receipt.resultSha256)
   fail('Publication review receipt does not match the proposed result');
+ if(Object.hasOwn(report,'conflicts')&&(!Array.isArray(report.conflicts)||report.conflicts.length<2||
+    report.conflicts.length>32||!equal(report.conflicts[0],report.conflict)))
+  fail('Publication review has an invalid conflict list');
  const pages=(report.status==='ready'?proposal.publication:previous).pages;
  const titles=new Map(previous.pages.map(page=>[key(page.id),page.title]));
  return {...report,
@@ -1545,11 +1550,12 @@ export function refreshPublication(previous,incoming,reviewed,frame,decisions) {
    fail('Publication choice file belongs to a different source or review. Run without decisions to review this revision.');
   decisions=decisions.decisions;
  }
- const proposed=reconcileRevisions(base,reviewed??original,incoming,decisions);
+ const proposed=reconcileRevisions(base,reviewed??original,incoming,decisions,true);
  const sourceChanges=compareRevisions(base,incoming);
  if(proposed.status==='conflict')
   return {...bindReview(previous,{status:'conflict',publication:null,sourceChanges,reviewedChanges:[],
-   changedPages:[],removedPages:[],conflict:proposed.conflict}),choiceInputs:choiceInputs()};
+   changedPages:[],removedPages:[],conflict:proposed.conflict,
+   ...(proposed.conflicts?{conflicts:proposed.conflicts}:{})}),choiceInputs:choiceInputs()};
  const selectedFrame=frame??index.frame;
  const plan=index.sourceHierarchy?decomposeSource(proposed.document,index.sourceHierarchy.options):null;
  const ordinary=()=>plan?composeSourcePublication(proposed.document,plan,selectedFrame,previous):
