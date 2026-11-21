@@ -40,6 +40,49 @@ def test_native_frame_packs_independent_panels():
     assert packed["edges"] == []
 
 
+def test_typography_reflow_keeps_labelled_components_in_their_own_lanes(tmp_path):
+    nodes, edges = [], []
+    for lane in range(9):
+        a, b, c = lane, str(lane), f"published-{lane}"
+        for identity, role in ((a, "Prepared observations"), (b, "Check metadata"), (c, "Publish report")):
+            nodes.append(Node(identity, f"{role}\nReview team {lane}", NodeParams=NodeParams(width=235, height=92),
+                              metadata={"zero": -0.0, "ulp": math.nextafter(1.0, 2.0)}))
+        edges.extend([
+            Edge(f"inspect-{lane}", a, b, "validates", EdgeParams=EdgeParams(routing="orthogonal")),
+            Edge(f"deliver-{lane}", b, c, "released", EdgeParams=EdgeParams(
+                routing="orthogonal", direction="bidirectional" if lane == 2 else "directed")),
+        ])
+    source = Diagram(nodes, edges, LayoutParams=LayoutParams(algorithm="elk-layered", gap=38, rank_gap=92))
+    saved = tmp_path / "source.diagram.json"
+    Save(source, saved)
+
+    draft = ArrangeForFrame(source, 1440, 900, reflow=True, minimum_font_size=16)
+    assert all(node["NodeParams"]["height"] < 92 for node in draft["nodes"])
+    assert all(node["NodeStyleParams"]["font_size"] >= 16 for node in draft["nodes"])
+    assert all(edge["EdgeStyleParams"]["font_size"] >= 16 for edge in draft["edges"])
+    assert draft["LayoutParams"] == source["LayoutParams"]
+    assert [(n["id"], n["label"], n["ports"], n["metadata"]) for n in draft["nodes"]] == [
+        (n["id"], n["label"], n["ports"], n["metadata"]) for n in source["nodes"]
+    ]
+    assert all(math.copysign(1, n["metadata"]["zero"]) == -1 for n in draft["nodes"])
+    fields = ("direction", "source_port", "target_port")
+    assert [(e["id"], e["source"], e["target"], e["label"], tuple(e["EdgeParams"][f] for f in fields))
+            for e in draft["edges"]] == [
+        (e["id"], e["source"], e["target"], e["label"], tuple(e["EdgeParams"][f] for f in fields))
+        for e in source["edges"]
+    ]
+    routes = ReviewRoutes(draft)
+    assert routes["intersections"]["complete"] and not routes["intersections"]["pairs"]
+    assert routes["overlaps"]["complete"] and not routes["overlaps"]["pairs"]
+    assert routes["captions"]["complete"] and not routes["captions"]["problems"]
+    assert source == Open(saved)
+
+    pinned = Update(source, target=0, ports=[Port("published", side="right", offset=.5, direction="output")])
+    anchored = ArrangeForFrame(pinned, 1440, 900, reflow=True, minimum_font_size=16)
+    assert anchored["nodes"][0]["ports"] == pinned["nodes"][0]["ports"]
+    assert all(node["NodeParams"]["height"] >= 92 for node in anchored["nodes"])
+
+
 def test_protected_connected_frame_keeps_authored_ports_and_sizes(tmp_path):
     source = Diagram([
         Node(1, "Source", NodeParams=NodeParams(x=20, y=20, width=138, height=80),

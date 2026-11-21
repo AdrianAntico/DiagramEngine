@@ -9,6 +9,7 @@ const directions={LR:'RIGHT',RL:'LEFT',TB:'DOWN',BT:'UP'};
 const sides={left:'WEST',right:'EAST',top:'NORTH',bottom:'SOUTH'};
 const wireLimit=schema.params.EdgeParams.waypoints.max_items;
 const rectangularPortShapes=new Set(['rectangle','roundrect']);
+const framePadding=40;
 
 export async function arrangeForSlide(document,makeSolver,{width=1080,height=608,reflow=false,minimumFontSize=0}={}){
  if(!Number.isFinite(width)||!Number.isFinite(height)||width<160||height<160||width>4000||height>4000||typeof reflow!=='boolean')fail('Choose a viewing frame between 160 and 4000 pixels');
@@ -31,7 +32,8 @@ export async function arrangeForSlide(document,makeSolver,{width=1080,height=608
   for(const edge of prepared.edges)if(importedPolyline(edge))edge.EdgeParams.routing='orthogonal';
   const compact=minimumFontSize&&compactTypography(document,prepared,minimumFontSize);
   if(compact)return chooseTypographyReflow(prepared,compact,makeSolver,frame);
-  return reflowForFrame(prepared,makeSolver,frame,Boolean(external.length),minimumFontSize===0?document:null);
+  const ordinary=await reflowForFrame(prepared,makeSolver,frame,Boolean(external.length),minimumFontSize===0?document:null);
+  return minimumFontSize?chooseDisconnectedFrame(document,prepared,ordinary,makeSolver,frame):ordinary;
  }
  // Pack independent sections intact before considering any route changes.
  const intact=arrangeSlideBlocks(document,frame,true,true);
@@ -298,6 +300,92 @@ const authoredRoute=edge=>{
  return p.waypoints.length||p.label_offset_x!==0||p.label_offset_y!==0;
 };
 
+function frameComponents(nodes,edges){
+ const neighbors=new Map(nodes.map(node=>[key(node.id),[]]));
+ for(const edge of edges){
+  const source=key(edge.source),target=key(edge.target);
+  neighbors.get(source).push(target);
+  neighbors.get(target).push(source);
+ }
+ const visited=new Map(),components=[];
+ for(const node of nodes){
+  const start=key(node.id);
+  if(visited.has(start))continue;
+  const members=[start],component={nodes:[],edges:[]};
+  visited.set(start,component);components.push(component);
+  for(const id of members)for(const next of neighbors.get(id)){
+   if(visited.has(next))continue;
+   visited.set(next,component);members.push(next);
+  }
+ }
+ for(const node of nodes)visited.get(key(node.id)).nodes.push(node);
+ for(const edge of edges)visited.get(key(edge.source)).edges.push(edge);
+ return components;
+}
+
+async function chooseDisconnectedFrame(original,prepared,ordinary,makeSolver,frame){
+ // Independently arranged sections keep their solved routes and captions.
+ // Only explicit typography reflow can change these plain card dimensions.
+ if(!original.edges.some(edge=>edge.label)||original.edges.length>60||
+    original.edges.some(edge=>authoredRoute(edge)||edge.source===edge.target||edge.EdgeParams.routing!=='orthogonal')||
+    original.nodes.some(node=>{
+     const g=node.NodeParams,s=node.NodeStyleParams;
+     return g.parent!==null||!rectangularPortShapes.has(g.shape)||g.clip_path||s.mask_path||s.label_angle||
+      node.NodeContentParams.kind!=='plain'||node.ImageParams.src||node.ports.length||!node.label.trim();
+    }))return ordinary;
+ const draft=clone(prepared);
+ for(const node of draft.nodes){
+  const g=node.NodeParams,s=node.NodeStyleParams,lines=node.label.split('\n');
+  const preferred=Math.max(...lines.map(line=>plainWordWidth(line,s)));
+  if(lines.length>4||preferred>s.font_size*30)return ordinary;
+  // Reserve the SVG text insets and conservative line height, independent of
+  // source node padding. Underestimated glyph bounds must never drive packing.
+  g.width=Math.max(82,Math.ceil(preferred*1.035)+24);
+  g.height=Math.max(s.radius*2,Math.ceil(lines.length*s.font_size*1.4+12));
+ }
+ const components=frameComponents(draft.nodes,draft.edges);
+ if(components.length<2||components.length>24)return ordinary;
+ const gap=Math.max(6,...draft.nodes.map(node=>Math.ceil(node.NodeStyleParams.border_width*2)));
+ const layout=draft.LayoutParams;
+ try{
+  const before=measurePlacement(ordinary,frame),prior=visualScore(before);
+  if(!prior)return ordinary;
+  const positionsById=new Map(),routesById=new Map();
+  let y=0;
+  for(const component of components){
+   const solved=await arrangeGraph({...draft,...component,LayoutParams:{...layout,
+    algorithm:'elk-layered',gap,rank_gap:Math.min(layout.rank_gap,48)}},null,[],makeSolver);
+   const box=measurePlacement({...solved,LayoutParams:layout},frame);
+   const dx=framePadding-box.left,dy=y+framePadding-box.top;
+   for(const node of solved.nodes){
+    const g=node.NodeParams;
+    positionsById.set(key(node.id),{...node,NodeParams:{...g,x:g.x+dx,y:g.y+dy}});
+   }
+   for(const edge of solved.edges)routesById.set(key(edge.id),translateWaypoints(edge,dx,dy));
+   y+=box.bottom-box.top-framePadding*2+gap;
+  }
+  const placed={...draft,nodes:draft.nodes.map(node=>positionsById.get(key(node.id))),
+   edges:draft.edges.map(edge=>routesById.get(key(edge.id)))};
+  const packed=arrangeSlideBlocks(placed,frame,false,true,gap);
+  let selected=ordinary,fitted=before.smallest*before.scale*1.05;
+  for(const candidate of [packed,placed].filter(Boolean)){
+   const separated=separateSlideCaptions(candidate);
+   if(separated.remaining)continue;
+   const after=measurePlacement(separated.document,frame),next=visualScore(after);
+   // A few fitted pixels of air between caption and connector may avoid
+   // an overlap without weakening the association.
+   if(!next||next.pairs>prior.pairs||next.crossing>prior.crossing||next.overlap>prior.overlap||
+      next.detached>prior.detached||next.worst>Math.max(5,prior.worst+1))continue;
+   const size=after.smallest*after.scale;
+   if(size>fitted){selected=after.document;fitted=size;}
+  }
+  return selected;
+ }catch(error){
+  if(/cancelled/i.test(error.message)||!error.message.startsWith('DIAGRAMENGINE:'))throw error;
+ }
+ return ordinary;
+}
+
 function slideEdgeGeometry(edge,world,context,layout,index=context.index){
  const from=index.get(key(edge.source)),to=index.get(key(edge.target));
  return edgePath(edge,...edgePorts(edge,from,world.get(key(from.id)),to,world.get(key(to.id)),layout),false,context);
@@ -315,7 +403,10 @@ function measurePlacement(document,frame,sharedRouting=null){
  const font=theme(document).font;
  const routes=[],gaps=[],fixed=bpmnLabelObstacles(document,world,font),obstacles=[];
  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity,smallest=Infinity;
- const include=(x,y,width=0,height=0)=>{left=Math.min(left,x-40);top=Math.min(top,y-40);right=Math.max(right,x+width+40);bottom=Math.max(bottom,y+height+40);};
+ const include=(x,y,width=0,height=0)=>{
+  left=Math.min(left,x-framePadding);top=Math.min(top,y-framePadding);
+  right=Math.max(right,x+width+framePadding);bottom=Math.max(bottom,y+height+framePadding);
+ };
  for(const node of document.nodes){
   const at=world.get(key(node.id)),g=node.NodeParams;include(at.x,at.y,g.width,g.height);
   if(fixed.length)obstacles.push({...at,width:g.width,height:g.shape==='group'?Math.min(g.height,document.LayoutParams.header):g.height,id:node.id});
@@ -796,7 +887,7 @@ function refineCaptions(selected,frame){
  return best;
 }
 
-function arrangeSlideBlocks(document,frame={width:1080,height:608},separateExternal=true,keepConnected=false){
+function arrangeSlideBlocks(document,frame={width:1080,height:608},separateExternal=true,keepConnected=false,blockGap=null){
  const {nodes,edges,LayoutParams:layout}=document;
  const roots=nodes.filter(node=>node.NodeParams.parent===null);
  if(roots.length<2){
@@ -855,7 +946,7 @@ function arrangeSlideBlocks(document,frame={width:1080,height:608},separateExter
   const box=bounds.get(node.id);
   return {id:node.id,width:box.right-box.left,height:box.bottom-box.top,x:box.left,y:box.top};
  }).sort((a,b)=>(reverse?-1:1)*(horizontal?a.x-b.x:a.y-b.y)||(horizontal?a.y-b.y:a.x-b.x));
- const gap=Math.max(48,layout.rank_gap,layout.gap);
+ const gap=blockGap??Math.max(48,layout.rank_gap,layout.gap);
  const currentWidth=Math.max(...items.map(item=>item.x+item.width))-Math.min(...items.map(item=>item.x));
  const currentHeight=Math.max(...items.map(item=>item.y+item.height))-Math.min(...items.map(item=>item.y));
  const fittedScale=(width,height)=>Math.min(frame.width/(width+80),frame.height/(height+80));

@@ -14,9 +14,10 @@
 }
 \details{The frame guides layout selection. Export dimensions are selected in
 the export API. Default packing keeps the geometry of protected sections
-together. A font floor can size cards to fit their labels in a small flat
-diagram with automatic unlabeled connections. The solver compares fitted type
-and connector clarity before choosing that layout. Supports 2 to 75 shapes
+together. A font floor can size plain rectangular cards to fit their labels.
+For eligible flat diagrams made of disconnected components, the solver can
+arrange those components separately and keep the captioned routes together.
+It compares fitted type and connector clarity before choosing that layout. Supports 2 to 75 shapes
 and up to 150 orthogonal connections. Automatic orthogonal self-loops require
 explicit reflow.}
 \value{A detached native Diagram with the same identities and declared relationships.}

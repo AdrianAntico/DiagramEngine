@@ -72,7 +72,7 @@ assert.deepEqual(source,original);
 console.log(JSON.stringify({frames:4,reflowExplicit:true,typedIds:true,metadataExact:true,sourceUnchanged:true,onlyAuthorizedGeometry:true,differentArrangements:true,mixedDirections:true,cancellation:true,invalidFramesRefuse:true}));
 
 // Preserve the compact nested proposal while the final pass clears corridors.
-const nested=m.parseData(await readFile('tests/fixtures/publication-nested.json','utf8'));
+const nested=m.validate(m.parseData(await readFile('tests/fixtures/publication-nested.json','utf8')));
 const nestedBefore=structuredClone(nested),proposal=await m.arrangeForSlide(nested,m.solver,{width:794,height:1123,reflow:true});
 const world=m.positions(proposal),context=m.routeContext(proposal);let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
 const include=(x,y,w=0,h=0)=>{left=Math.min(left,x-40);top=Math.min(top,y-40);right=Math.max(right,x+w+40);bottom=Math.max(bottom,y+h+40);};

@@ -410,11 +410,12 @@ layout of authored sections and moves connected protected sections together.
 Set `reflow` explicitly to let the solver resize shapes for their labels,
 move group contents, and rebuild eligible routes. `minimum_font_size` sets
 a native font floor from 6 to 100 pixels during reflow. Zero retains authored
-text sizes. With a font floor, a small flat graph of plain rectangular cards
-and automatic unlabeled connections can also try widths and heights based on
-the label. This gives long identifiers room and keeps short names compact.
-The proposal compares fitted text and checks connector crossings and shared
-channels before selecting the compact layout. Frame width and height range
+text sizes. With a font floor, eligible flat graphs can size plain rectangular
+cards to their label. For a graph with separate labelled components, explicit
+reflow can fit each component with its captioned routes intact and pack the
+results into the frame. The solver compares fitted text, connector crossings,
+and shared channels with the ordinary reflow before choosing a compact
+candidate. Frame width and height range
 from 160 to 4,000 pixels and guide layout selection. Export dimensions are
 controlled by the export API.
 
