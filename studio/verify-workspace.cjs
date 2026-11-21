@@ -68,9 +68,13 @@ if (!release || !evidence) throw Error("Use node studio/verify-workspace.cjs POR
       window.verifiedEditor = editor;
       editor.Select([editor.Save().nodes[0].id]);
     });
-    if (!await button("Diagram properties").isVisible()) await button("Canvas tools").click();
-    await button("Diagram properties").click();
     const inspector = page.getByRole("complementary", {name:"Diagram inspector"});
+    await page.getByRole("tab",{name:"Properties",exact:true}).click();
+    await inspector.getByText("Shape properties",{exact:true}).waitFor();
+    await inspector.getByLabel("Label",{exact:true}).waitFor();
+    assert.equal(await inspector.getByLabel("Identity type",{exact:true}).isVisible(),false);
+    await button("Canvas tools").click();
+    await button("Diagram properties").click();
     const title = inspector.getByLabel("Title",{exact:true});
     await title.fill("Unapplied inspector draft");
     const before = await native();
@@ -107,15 +111,21 @@ if (!release || !evidence) throw Error("Use node studio/verify-workspace.cjs POR
     await page.mouse.up();
     await settle();
     assert.ok((await geometry()).inspector.width < original + 110);
-    await inspector.getByText("ThemeParams",{exact:true}).click();
-    await inspector.getByText("LayoutParams",{exact:true}).click();
-    await inspector.getByText("Metadata / supplied JSON data",{exact:true}).click();
+    for (const field of ["ThemeParams","LayoutParams","metadata"])
+      await inspector.locator('details[data-workspace-section="'+field+'"] > summary').click();
     await settle();
     const expanded = await geometry();
     assert.ok(expanded.inspector.scroll > expanded.inspector.client);
     assert.equal(expanded.inspector.overflow,"auto");
     assert.equal(expanded.canvas.height,standard.canvas.height);
     assert.equal(expanded.canvas.y,standard.canvas.y);
+    assert.ok(await inspector.getByRole("button",{name:"Apply properties",exact:true}).evaluate(button=>{
+      const panel=button.closest('[role=tabpanel]');
+      panel.scrollTop=0;
+      const box=button.getBoundingClientRect(), view=panel.getBoundingClientRect();
+      return getComputedStyle(button.closest("footer")).position==="sticky"&&
+        box.top>=view.top&&box.bottom<=view.bottom+1;
+    }));
     await capture("properties-expanded");
 
     const layersTab=page.getByRole("tab",{name:"Layers",exact:true});

@@ -563,7 +563,16 @@ function Field({name,spec,value,onChange,doc,element}){const label=name.replaceA
 
 }
 
-function Params({name,value,set,doc,element,excludePorts=false}){return <details className="de-param" data-workspace-section={name} open={name==='NodeParams'||name==='EdgeParams'||name==='NodeContentParams'&&value.kind!=='plain'}><summary>{name}</summary>{Object.entries(schema.params[name]).filter(([k,s])=>(k!=='path'||value.shape==='path')&&(!k.startsWith('sector_')||value.shape==='sector')&&(s.type!=='points'||k==='vertices'&&value.shape==='polygon')&&!(excludePorts&&['source_port','target_port'].includes(k))).map(([k,s])=><Field key={k} name={k} spec={s} value={value[k]} doc={doc} element={element} onChange={v=>set(k==='shape'&&name==='NodeParams'?{...value,shape:v,vertices:v==='polygon'?starterVertices:[],path:v==='path'?starterPath:''}:{...value,[k]:v})}/>)}</details>;}
+const desktopPropertySections={
+ ThemeParams:'Theme',LayoutParams:'Layout',EditorParams:'Editor settings',
+ InteractionParams:'Interaction',ViewportParams:'Canvas view',NodeParams:'Shape and position',
+ NodeStyleParams:'Shape appearance',ImageParams:'Image',NodeContentParams:'Technical content',
+ EdgeParams:'Routing and arrowheads',EdgeStyleParams:'Connection appearance',
+};
+function Params({name,value,set,doc,element,excludePorts=false,desktopWorkspace=false}){
+ const open=name==='NodeContentParams'&&value.kind!=='plain'||!desktopWorkspace&&(name==='NodeParams'||name==='EdgeParams');
+ return <details className="de-param" data-workspace-section={name} open={open}>
+  <summary title={desktopWorkspace?name:undefined}>{desktopWorkspace?(desktopPropertySections[name]??name):name}</summary>{Object.entries(schema.params[name]).filter(([k,s])=>(k!=='path'||value.shape==='path')&&(!k.startsWith('sector_')||value.shape==='sector')&&(s.type!=='points'||k==='vertices'&&value.shape==='polygon')&&!(excludePorts&&['source_port','target_port'].includes(k))).map(([k,s])=><Field key={k} name={k} spec={s} value={value[k]} doc={doc} element={element} onChange={v=>set(k==='shape'&&name==='NodeParams'?{...value,shape:v,vertices:v==='polygon'?starterVertices:[],path:v==='path'?starterPath:''}:{...value,[k]:v})}/>)}</details>;}
 
 function SelectionInspector({store,setActive}){
 
@@ -746,16 +755,18 @@ function Inspector({store,active,setActive,desktopWorkspace=false,findEditFocus}
 
  store.commit(next,makeRoom?'resize and make room':'properties');if(kind==='node')store.select([...new Set([...state.selection.nodes.map(id=>key(id)===key(current.id)?newId:id),newId])],state.selection.edges);else if(kind==='edge')store.select(state.selection.nodes,[...new Set([...state.selection.edges.map(id=>key(id)===key(current.id)?newId:id),newId])]);setDirty(false);setActive({kind,key:kind==='diagram'?'':key(newId)});}catch(e){store.say(e.message);}};
 
+ const identityFields=<>
+  <label className="de-field"><span>Identity type</span><select aria-label="Identity type" value={idType} onChange={e=>{setIdType(e.target.value);setDirty(true);}}><option value="string">String</option><option value="number">Safe integer</option></select></label>
+
+ <label className="de-field"><span>Identity</span><input aria-label="Identity" value={identity} onChange={e=>{setIdentity(e.target.value);setDirty(true);}}/></label>
+ </>;
  return <aside className="de-inspector" aria-label="Diagram inspector" onKeyDown={event=>{
   if(!desktopWorkspace||event.defaultPrevented||event.nativeEvent.isComposing||
    event.key!=='Enter'||!(event.ctrlKey||event.metaKey)||event.altKey||event.shiftKey||!dirty||applyDisabled)return;
   event.preventDefault();event.stopPropagation();apply();
- }}><header><strong>{kind==='diagram'?'Diagram':kind==='node'?'Node':'Connection'} properties</strong><button onClick={()=>setActive({kind:'diagram',key:''})}>Diagram</button></header>
+ }}><header><strong>{kind==='diagram'?'Diagram':kind==='node'?(desktopWorkspace?'Shape':'Node'):'Connection'} properties</strong><button title={desktopWorkspace?"Open diagram properties":undefined} onClick={()=>setActive({kind:'diagram',key:''})}>Diagram</button></header>
 
- <label className="de-field"><span>Identity type</span><select aria-label="Identity type" value={idType} onChange={e=>{setIdType(e.target.value);setDirty(true);}}><option value="string">String</option><option value="number">Safe integer</option></select></label>
-
- <label className="de-field"><span>Identity</span><input aria-label="Identity" value={identity} onChange={e=>{setIdentity(e.target.value);setDirty(true);}}/></label>
-
+ {!desktopWorkspace&&identityFields}
  <label className="de-field"><span>{kind==='diagram'?'Title':'Label'}</span><textarea ref={labelField} data-properties-label aria-label={kind==='diagram'?'Title':'Label'} value={draft[kind==='diagram'?'title':'label']} onChange={e=>set(kind==='diagram'?'title':'label',e.target.value)}/></label>
 
  {kind==='edge'&&<fieldset className="de-param"><legend>Connection endpoints</legend>
@@ -773,7 +784,7 @@ function Inspector({store,active,setActive,desktopWorkspace=false,findEditFocus}
   {attachmentPending&&<p role="status">Choose a port or an untyped connection for the changed endpoint.</p>}
  </fieldset>}
 
- {(kind==='diagram'?['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']:kind==='node'?['NodeParams','NodeStyleParams','ImageParams','NodeContentParams']:['EdgeParams','EdgeStyleParams']).map(name=><Params key={name} name={name} value={draft[name]} set={v=>set(name,v)} doc={d} element={draft} excludePorts={name==='EdgeParams'}/>)}
+ {(kind==='diagram'?['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams']:kind==='node'?['NodeParams','NodeStyleParams','ImageParams','NodeContentParams']:['EdgeParams','EdgeStyleParams']).map(name=><Params key={name} name={name} value={draft[name]} set={v=>set(name,v)} doc={d} element={draft} excludePorts={name==='EdgeParams'} desktopWorkspace={desktopWorkspace}/>)}
 
  {kind==='edge'&&d.EditorParams.editable&&<section aria-label="Connector waypoints" className="de-param">
   <p>{current.EdgeParams.waypoints.length} waypoints. Drag a numbered handle or use its arrow keys. Delete removes the focused waypoint.</p>
@@ -829,9 +840,10 @@ function Inspector({store,active,setActive,desktopWorkspace=false,findEditFocus}
   {conditional&&<label>Sequence condition<input value={bpmn.condition??''} onChange={e=>setBpmn('condition',e.target.value)}/></label>}
   {semanticKind==='bpmn-timer-catch'&&<label>Timer duration<input value={bpmn.timerDuration??''} placeholder="PT15M" onChange={e=>setBpmn('timerDuration',e.target.value)}/></label>}
  </fieldset>}
- <details className="de-param" data-workspace-section="metadata"><summary>Metadata / supplied JSON data</summary><textarea aria-label="Metadata" value={meta} rows={7} onChange={e=>{setMeta(e.target.value);setDirty(true);}}/></details>
+ {desktopWorkspace&&<details className="de-param"><summary>{kind==='diagram'?'Diagram identity':'Object identity'}</summary>{identityFields}</details>}
+ <details className="de-param" data-workspace-section="metadata"><summary>{desktopWorkspace?'Metadata':'Metadata / supplied JSON data'}</summary><textarea aria-label="Metadata" value={meta} rows={7} onChange={e=>{setMeta(e.target.value);setDirty(true);}}/></details>
 
- <footer className="de-inspector-actions">{dirty&&stale(state)&&<p role="alert">Changed externally; reload properties first.</p>}<button data-studio-command="Properties" className="de-primary" disabled={applyDisabled} aria-keyshortcuts={desktopWorkspace?'Control+Enter Meta+Enter':undefined} onClick={()=>apply()}>Apply properties</button>
+ <footer className="de-inspector-actions">{dirty&&stale(state)&&<p role="alert">Changed externally; reload properties first.</p>}<button data-studio-command="Properties" className="de-primary" disabled={applyDisabled||desktopWorkspace&&!dirty} aria-keyshortcuts={desktopWorkspace?'Control+Enter Meta+Enter':undefined} onClick={()=>apply()}>Apply properties</button>
  {changesSize&&<button disabled={!d.EditorParams.editable} onClick={()=>apply(true)}>Apply size and make room</button>}
  <button onClick={load}>Reload properties</button></footer>
 
@@ -1365,6 +1377,11 @@ function ComponentLibrary({editable,insert}){
 }
 
 const dockTabs=[['layers','Layers'],['shapes','Shape library'],['find','Find'],['properties','Properties']];
+function propertyTarget(nodes,edges){
+ const count=nodes.length+edges.length;
+ return count>1?{kind:'selection',key:''}:count===1?
+  {kind:nodes.length?'node':'edge',key:key(nodes[0]??edges[0])}:{kind:'diagram',key:''};
+}
 function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const state=useSyncExternalStore(store.subscribe,store.snapshot),d=state.doc,reader=state.mode==='reader',t=theme(d),[active,setActive]=useState({kind:'diagram',key:''}),[shape,setShape]=useState('roundrect'),[preview,setPreview]=useState(null),[visioDraft,setVisioDraft]=useState(null),[format,setFormat]=useState('python'),[codeMode,setCodeMode]=useState('concise'),[editing,setEditing]=useState(null),[connecting,setConnecting]=useState(null),[contextMenu,setContextMenu]=useState(null),[guides,setGuides]=useState([]),[componentName,setComponentName]=useState(""),componentFile=useRef(null),componentPoint=useRef(null),componentDialog=useRef(null),componentTrigger=useRef(null),templateDialog=useRef(null),templateTrigger=useRef(null),templateRevision=useRef(null),gesture=useRef(null),captionCleanup=useRef(null),captionClick=useRef(null),captionFocus=useRef(null),viewportGesture=useRef(null),file=useRef(),arrangeControl=useRef(null),dataCache=useRef(new Map()),nodeCache=useRef(new Map()),edgeCache=useRef(new Map()),edgeList=useRef([]),routeCache=useRef(),portCache=useRef(),reconnecting=useRef(null),themeCache=useRef();if(!themeCache.current||themeCache.current.source!==d.ThemeParams)themeCache.current={source:d.ThemeParams,value:t};const stableTheme=themeCache.current.value;
 
  const [activeLayer,setActiveLayer]=useState(baseLayer),[recentShapes,setRecentShapes]=useState([]);
@@ -1702,10 +1719,8 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  const currentActive=canvasLayers?.[active.kind+'s']?.get(active.key)?.editable===false?{kind:'diagram',key:''}:active;
  const selectLayerObjects=(nodes,edges)=>{
   store.select(nodes,edges);
-  const count=nodes.length+edges.length;
-  setActive(count>1?{kind:'selection',key:''}:count===1?
-   {kind:nodes.length?'node':'edge',key:key(nodes[0]??edges[0])}:{kind:'diagram',key:''});
-  if(count&&!desktopWorkspace)setInspectorOpen(true);
+  setActive(propertyTarget(nodes,edges));
+  if(nodes.length+edges.length&&!desktopWorkspace)setInspectorOpen(true);
  };
  const showDiagramProperties=()=>{
   setActive({kind:'diagram',key:''});
@@ -1761,6 +1776,11 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   return true;
  };
  const selectedNodes=state.selection.nodes,selectedEdges=state.selection.edges,editable=!reader&&d.EditorParams.editable;
+ useLayoutEffect(()=>{
+  if(!desktopWorkspace)return;
+  const target=propertyTarget(selectedNodes,selectedEdges);
+  setActive(value=>value.kind===target.kind&&value.key===target.key?value:target);
+ },[desktopWorkspace,selectedNodes,selectedEdges]);
  const arranging=api._layoutRunning();
  const [slidePreview,setSlidePreview]=useState(null);
  const slidePreviewControl=useRef(null);
@@ -2638,7 +2658,10 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  const desktopAuthor=desktopWorkspace&&!reader;
  const totalSelected=selectedNodes.length+selectedEdges.length;
  const toolsId=scope+'-canvas-tools';
- const openSelectionProperties=()=>editFoundObject(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0]);
+ const openSelectionProperties=()=>{
+  dismissCanvasTools();
+  editFoundObject(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0]);
+ };
  const motionControl=(playable||editable)&&<MotionExtension key={state.openVersion} canPlay={playable} canEdit={editable} store={store} api={api}
    Dialog={AuthoringDialog} downloadFrame={value=>download('motion-frame.svg',value,'image/svg+xml')}/>;
  const focusSelection=<button {...named("Focus selection",!selectedNodes.length&&!selectedEdges.length,{title:"Focus selected nodes or connections (F); Home fits the whole diagram"})} onClick={()=>run(()=>fitContent(selectedNodes,selectedEdges))}>Focus selection</button>;
@@ -2649,7 +2672,8 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  const printControl=<button {...named("Print / PDF")} onClick={()=>run(()=>printPreview(store.get()))}>Print / PDF</button>;
  const creationTools=<>{editable&&!d.nodes.length&&<button type="button" ref={templateTrigger} {...named("Start from template")} onClick={()=>{templateRevision.current=store.getRevision();templateDialog.current?.showModal();}}>Start from template</button>}<select aria-label="New shape" value={shape} onChange={e=>setShape(e.target.value)}><optgroup label="Shapes">{schema.params.NodeParams.shape.choices.map(v=><option key={v} value={v}>{desktopAuthor?({roundrect:'Rounded rectangle',ellipse:'Ellipse',diamond:'Diamond',document:'Document',database:'Database',group:'Group',image:'Image',note:'Note',rectangle:'Rectangle'}[v]||elementName(v)):v}</option>)}</optgroup><optgroup label="Technical elements">{technicalKinds.map(v=><option key={v} value={v}>{elementName(v)}</option>)}</optgroup></select><button data-studio-command="Diagram" {...named("Add node",!editable||desktopWorkspace&&!insertionLayer,{className:"de-primary"})} onClick={()=>createNode(shape)}>Add node</button>
 
- {connectedSource&&<div className="de-connected-actions">
+ <button ref={connectionTrigger} data-studio-command="Diagram" {...named("Add connection",!editable||!d.InteractionParams.connectable||connectionNodes.length<1||desktopWorkspace&&!insertionLayer,{title:"Choose source and target, or drag a connection handle"})} onClick={beginConnection}>Add connection</button></>;
+ const connectedTools=connectedSource&&<div className="de-connected-actions">
   {outputs.length>1&&<select aria-label="Connected shape output port" value={output?.id??''}
    onChange={event=>setChosenPort({source:connectedSource.id,port:event.target.value})}>
    <option value="">Choose an output port</option>
@@ -2661,8 +2685,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   <button data-studio-command="Diagram" {...named("Add connected shape",!canConnectShape,{title:canConnectShape?
    'Add '+elementName(shape)+' to the '+connectionSide(d.LayoutParams,output)+' and connect it. Shift+Enter on the canvas adds it with a name.':
    'Select an available output and a visible, unlocked layer'})} onClick={()=>addConnectedShape()}>Add connected shape</button>
- </div>}
- <button ref={connectionTrigger} data-studio-command="Diagram" {...named("Add connection",!editable||!d.InteractionParams.connectable||connectionNodes.length<1||desktopWorkspace&&!insertionLayer,{title:"Choose source and target, or drag a connection handle"})} onClick={beginConnection}>Add connection</button></>;
+ </div>;
  const clipboardTools=<><button {...named("Copy",!selectedNodes.length)} onClick={copySelection}>Copy</button><button {...named("Paste",!editable)} onClick={pasteSelection}>Paste</button>
  {(!desktopWorkspace||!d.EditorParams.palette)&&<button ref={componentTrigger} {...named("Components")} onClick={()=>componentDialog.current?.showModal()}>Components</button>}
 
@@ -2678,15 +2701,24 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  const layoutTools=<><button data-studio-command="Diagram" {...named("Fit labels",!editable||!d.nodes.length)} onClick={()=>run(()=>store.commit(fitLabels(store.get(),selectedNodes.length?selectedNodes:null),'fit labels'))}>Fit labels</button><button ref={arrangeControl} data-studio-command="Diagram" {...named("Arrange",!editable||arranging)} onClick={()=>run(()=>api.Layout())}>Arrange</button><button data-studio-command="Diagram" {...named("Arrange selection",!editable||arranging||!selectedNodes.length)} onClick={()=>run(()=>api.Layout(selectedNodes))}>Arrange selection</button>{!desktopAuthor&&cancelLayout}<button data-studio-command="Diagram" {...named("Fit containers",!editable||!d.nodes.some(n=>n.NodeParams.shape==='group'))} onClick={()=>run(()=>store.commit(fitContainers(store.get()),'fit containers'))}>Fit containers</button><button data-studio-command="Diagram" {...named("Separate captions",!editable||!d.edges.some(e=>e.label),{title:"Move conflicting captions only; leaves nodes and endpoints unchanged"})} onClick={()=>run(()=>api.SeparateCaptions(selectedEdges.length?selectedEdges:null))}>Separate captions</button></>;
  const fitControl=<button data-studio-command="Diagram" {...named("Fit")} onClick={()=>fitContent()}>Fit</button>;
  const alignmentTools=<><details className="de-tool-details" onToggle={event=>{if(event.currentTarget.open||desktopAuthor&&!event.currentTarget.closest(":popover-open"))return;const summary=event.currentTarget.querySelector("summary");if(summary&&document.activeElement!==summary&&!event.currentTarget.contains(document.activeElement))summary.focus();}} onKeyDown={event=>{if(event.target.closest("input,textarea,select"))return;if(event.key===" "&&event.target.tagName==="SUMMARY"){event.preventDefault();event.currentTarget.open=!event.currentTarget.open;return;}if(event.key!=="Escape")return;event.preventDefault();event.stopPropagation();event.currentTarget.open=false;event.currentTarget.querySelector("summary")?.focus();}}><summary>Align & layers</summary>{desktopWorkspace&&<button ref={slidePreviewControl} data-studio-command="Diagram" {...named("Preview slide layout",!editable||arranging||d.nodes.length<2||d.nodes.length>75)} onClick={()=>startSlidePreview()}>Preview slide layout</button>}<button data-studio-command="Diagram" {...named("Check connector routes")} onClick={checkRoutes}>Check connector routes</button><button {...named("Arrange around selection",!editable||arranging||!selectedNodes.length,{title:"Keep selected sibling positions; arrange their siblings around them"})} onClick={()=>run(()=>api.Layout(null,selectedNodes))}>Arrange around selection</button>{[['left','Align left'],['right','Align right'],['top','Align top'],['bottom','Align bottom'],['center-x','Center horizontally'],['center-y','Center vertically'],['distribute-x','Distribute horizontally'],['distribute-y','Distribute vertically']].map(([v,label])=><button key={v} data-studio-command="Alignment" {...named(label,!editable||selectedNodes.length<2)} onClick={()=>run(()=>api.Align(selectedNodes,v))}>{label}</button>)}{[['Front',true,'Bring selection to front'],['Back',false,'Send selection to back']].map(([name,front,label])=><button key={name} {...named(label,!editable||(!selectedNodes.length&&!selectedEdges.length))} onClick={()=>shiftLayer(front)}>{name}</button>)}</details></>;
- const diagramProperties=<button data-studio-command="Diagram" {...named("Diagram properties")} onClick={showDiagramProperties}>Diagram properties</button>;
+ const diagramProperties=<button data-studio-command="Diagram"
+  {...named("Diagram properties",false,{title:desktopAuthor?"Open document settings and title":undefined})}
+  onClick={showDiagramProperties}>Diagram properties</button>;
  const downloadTools=<><select aria-label="Export format" value={format} onChange={e=>setFormat(e.target.value)}>{['python','r','json','html','svg','png','mermaid','dot','drawio','bpmn'].map(v=><option key={v}>{v}</option>)}</select><button {...named("Export")} onClick={()=>run(()=>exportFile(format))}>Export</button>{['python','r'].includes(format)&&<><select aria-label="Code mode" value={codeMode} onChange={e=>setCodeMode(e.target.value)}><option value="concise">Concise code</option><option value="complete">Complete code</option></select><button {...named("View code")} onClick={()=>run(()=>exportFile('preview'))}>View code</button></>}</>;
  const editSelection=totalSelected>1&&<button data-studio-command="Diagram" {...named("Edit selection")} onClick={()=>{setActive({kind:'selection',key:''});if(desktopWorkspace)chooseDock('properties');else if(!d.EditorParams.inspector)store.commit({...clone(store.get()),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector');}}>Edit selection</button>;
  const editLabel=<button data-studio-command="Diagram" {...named("Edit label",!editable||(selectedNodes.length+selectedEdges.length!==1))} onClick={()=>labelEdit(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0])}>Edit label</button>;
- const styleTools=<>{desktopWorkspace&&editable&&styleKind&&<>
- <button data-studio-command="Selection" onClick={()=>setStyleDialog({openVersion:state.openVersion,revision:state.revision,kind:styleKind,ids:styleIds})}>Quick styles</button>
- <button disabled={styleIds.length!==1} onClick={copyAppearance}>Copy appearance</button>
- <button disabled={!styleSample} onClick={()=>applyAppearance(styleSample.patch,'apply appearance')}>Apply appearance</button>
- </>}</>;
+ const quickStyles=desktopWorkspace&&editable&&styleKind&&<button data-studio-command="Selection"
+  onClick={()=>setStyleDialog({openVersion:state.openVersion,revision:state.revision,kind:styleKind,ids:styleIds})}>Quick styles</button>;
+ const copyStyles=desktopWorkspace&&editable&&styleKind&&<>
+  <button data-studio-command="Selection" disabled={styleIds.length!==1} onClick={()=>{
+   copyAppearance();
+   if(desktopAuthor)dismissCanvasTools();
+  }}>Copy appearance</button>
+  <button data-studio-command="Selection" disabled={!styleSample} onClick={()=>{
+   applyAppearance(styleSample.patch,'apply appearance');
+   if(desktopAuthor)dismissCanvasTools();
+  }}>Apply appearance</button>
+ </>;
  const reattach=<>{desktopWorkspace&&selectedConnection!==null&&canReattach(selectedConnection)&&
  <button data-studio-command="Selection" data-studio-command-aliases="move change source target port endpoint reconnect"
   onClick={event=>beginReattachment(selectedConnection,event.currentTarget)}>Reattach connection</button>}</>;
@@ -2715,23 +2747,21 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   {creationTools}
   {desktopAuthor?<>
    {fitControl}{cancelLayout}
-   {totalSelected>0&&<div className="de-selection-actions" role="group" aria-label="Selection actions">
-    {editLabel}{reattach}
-    {totalSelected===1&&editable&&<button data-studio-command="Selection" data-studio-command-aliases="selected object inspect properties"
-     onClick={openSelectionProperties}>Object properties</button>}
-    {editSelection}
-    {styleTools}
-   </div>}
-   {totalSelected===0&&diagramProperties}
    <button ref={canvasToolsButton} type="button" popoverTarget={toolsId} data-de-canvas-tools>Canvas tools</button>
    <div ref={canvasTools} id={toolsId} popover="auto" className="de-desktop-tools" onKeyDown={event=>{
     if(event.key==='Escape'&&!event.defaultPrevented)event.stopPropagation();
    }}>
-    <section aria-label="Editing"><h3>Editing</h3>{clipboardTools}
-     {totalSelected>0&&diagramProperties}{selectionTools}</section>
+    <section aria-label="Editing"><h3>Editing</h3>{clipboardTools}{diagramProperties}
+     {totalSelected===1&&editable&&<button data-studio-command="Selection" data-studio-command-aliases="selected object inspect properties"
+      title="Open the selected object's properties and focus its label" onClick={openSelectionProperties}>Object properties</button>}
+     {selectionTools}</section>
+    {copyStyles&&<section aria-label="Appearance"><h3>Appearance</h3>{copyStyles}</section>}
     <section aria-label="Layout and routing"><h3>Layout and routing</h3>{focusSelection}{layoutTools}{alignmentTools}</section>
     <section aria-label="Output and playback"><h3>Output and playback</h3>{downloadTools}{printControl}{motionControl}{scenarioControl}</section>
    </div>
+   {totalSelected>0&&<div className="de-selection-actions" role="group" aria-label="Selection actions">
+    {editLabel}{reattach}{connectedTools}{editSelection}{quickStyles}
+   </div>}
   </>:<>{clipboardTools}{layoutTools}{fitControl}{alignmentTools}{diagramProperties}{downloadTools}</>}
  </nav>}
 
@@ -2764,7 +2794,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  <button {...named("Cancel move")} onClick={()=>{setTransfer(null);api._canvas.focus();}}>Cancel move</button></div>}
  {!reader&&(!desktopAuthor||!d.EditorParams.toolbar)&&<div className="de-context" aria-label="Selection styling">
   {totalSelected===0?<span className="de-selection-hint">Select objects to edit together. Shift-click adds to selection.</span>:
-   <><strong>{selectedNodes.length} nodes / {selectedEdges.length} connections</strong>{editSelection}{editLabel}{styleTools}{reattach}{selectionTools}</>}
+   <><strong>{selectedNodes.length} nodes / {selectedEdges.length} connections</strong>{editSelection}{editLabel}{quickStyles}{copyStyles}{reattach}{selectionTools}</>}
  </div>}
 
  <div className={'de-workspace' +(!inspectorVisible?' de-no-inspector':'')} data-dock={bottomDock?'bottom':'side'}><div className="de-canvas" ref={v=>api._canvas=v} role="region" aria-label="Diagram canvas" tabIndex={desktopWorkspace&&!reader?0:-1} onKeyDownCapture={event=>{

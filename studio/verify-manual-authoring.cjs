@@ -119,7 +119,12 @@ if (!release || !evidence) throw Error("Use node studio/verify-manual-authoring.
     }
     await page.locator('.react-flow__node svg [fill="#78350f"]').waitFor();
 
+    const openCanvasTools = async () => {
+      if (!await page.locator("#diagram .de-desktop-tools:popover-open").count())
+        await button("Canvas tools").click();
+    };
     const priorCopy = (await snapshot()).revision;
+    await openCanvasTools();
     await button("Copy appearance").press("Enter");
     assert.equal((await snapshot()).revision, priorCopy);
     await button("Hide panel").click();
@@ -127,6 +132,7 @@ if (!release || !evidence) throw Error("Use node studio/verify-manual-authoring.
     await select(["1", before.nodes[2].id]);
     await button("Edit selection").press("Enter");
     await page.locator(".de-inspector").getByText("Edit selection",{exact:true}).waitFor();
+    await openCanvasTools();
     await button("Apply appearance").press("Enter");
     const copied = await state();
     assert.equal(copied.nodes[1].NodeStyleParams.radius, 6);
@@ -143,8 +149,10 @@ if (!release || !evidence) throw Error("Use node studio/verify-manual-authoring.
     await capture("styled-pipeline");
 
     await select([], [before.edges[0].id]);
+    await openCanvasTools();
     await button("Copy appearance").press("Enter");
     await select([], [before.edges[1].id]);
+    await openCanvasTools();
     await button("Apply appearance").press("Enter");
     const afterEdge = await state();
     assert.equal(afterEdge.edges[1].EdgeStyleParams.color, "#ec4899");
@@ -172,6 +180,7 @@ if (!release || !evidence) throw Error("Use node studio/verify-manual-authoring.
     await page.waitForFunction(() => window.manualReopened === true);
     assert.deepEqual(await state(), saved);
     await select([], [before.edges[1].id]);
+    await openCanvasTools();
     await button("Apply appearance").waitFor();
     assert.equal(await button("Apply appearance").isDisabled(), true);
     await button("Export diagram").click();
