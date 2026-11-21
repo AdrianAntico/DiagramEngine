@@ -1527,7 +1527,7 @@ function wrapped(text,width,size,font,weight){
 }
 // The host cannot measure installed fonts. Leave margin for wider glyphs
 // when sizing technical cards, using the same word and paragraph breaks.
-function estimatedCompartmentWidth(text,size,weight){
+export function estimatedCompartmentWidth(text,size,weight){
  let units=0;
  for(const ch of text){
   if(/\s|[ilI.,:;!|'`]/u.test(ch))units+=.4;

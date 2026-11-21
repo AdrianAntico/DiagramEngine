@@ -410,8 +410,13 @@ layout of authored sections and moves connected protected sections together.
 Set `reflow` explicitly to let the solver resize shapes for their labels,
 move group contents, and rebuild eligible routes. `minimum_font_size` sets
 a native font floor from 6 to 100 pixels during reflow. Zero retains authored
-text sizes. Frame width and height range from 160 to 4,000 pixels and guide
-layout selection. Export dimensions are controlled by the export API.
+text sizes. With a font floor, a small flat graph of plain rectangular cards
+and automatic unlabeled connections can also try widths and heights based on
+the label. This gives long identifiers room and keeps short names compact.
+The proposal compares fitted text and checks connector crossings and shared
+channels before selecting the compact layout. Frame width and height range
+from 160 to 4,000 pixels and guide layout selection. Export dimensions are
+controlled by the export API.
 
 `FitLabels(document, ids=None, *, node="node", timeout=60)` sizes native shapes
 without moving them. R uses `ids=NULL` for all labels. Use a list for mixed

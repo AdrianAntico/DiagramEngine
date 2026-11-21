@@ -225,6 +225,19 @@ def test_automatic_loop_can_keep_compact_spread_routes_and_exact_relationships()
     assert not source["nodes"][5]["ports"]
     assert source["edges"][4]["EdgeParams"]["source_port"] is None
 
+    readable = ArrangeForFrame(source, 1280, 760, reflow=True, minimum_font_size=24)
+    assert [node["label"] for node in readable["nodes"]] == list(labels)
+    assert all(node["NodeStyleParams"]["font_size"] == 24 for node in readable["nodes"])
+    long_identifier = readable["nodes"][2]["NodeParams"]
+    assert long_identifier["width"] > source["nodes"][2]["NodeParams"]["width"]
+    assert long_identifier["height"] < 65
+    routes = ReviewRoutes(readable)
+    assert routes["intersections"]["complete"] and not routes["intersections"]["pairs"]
+    assert routes["overlaps"]["complete"] and not routes["overlaps"]["pairs"]
+    assert all(route["collisions"] == 0 for route in routes["routes"])
+    assert [(edge["source"], edge["target"]) for edge in readable["edges"]] == list(endpoints)
+    assert source["nodes"][2]["NodeStyleParams"]["font_size"] == 14
+
 
 def test_hub_reflow_packs_intact_mixed_width_arms_into_readable_banks(tmp_path):
     nodes = [

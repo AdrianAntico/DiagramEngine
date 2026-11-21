@@ -1,4 +1,4 @@
-import {bpmnExternalLabel,bpmnLabelObstacles,clone,defaultSides,defaults,edgePath,edgePorts,fail,fitContainers,fitLabels,key,positions,routeCaptionGap,routeContext,schema,sectionOwner,separateCaptions,theme,labelMeasure,translateWaypoints,validate} from './model';
+import {bpmnExternalLabel,bpmnLabelObstacles,clone,defaultSides,defaults,edgePath,edgePorts,estimatedCompartmentWidth,estimatedPlainLabelHeight,fail,fitContainers,fitLabels,key,positions,routeCaptionGap,routeContext,schema,sectionOwner,separateCaptions,theme,labelMeasure,translateWaypoints,validate} from './model';
 import {arrangeGraph} from './layout';
 import {foldHubTree} from './hub-layout';
 import {arrangeAdjacentStages} from './stage-layout';
@@ -29,6 +29,8 @@ export async function arrangeForSlide(document,makeSolver,{width=1080,height=608
  if(reflow){
   const prepared=publicationTypography(document,minimumFontSize);
   for(const edge of prepared.edges)if(importedPolyline(edge))edge.EdgeParams.routing='orthogonal';
+  const compact=minimumFontSize&&compactTypography(document,prepared,minimumFontSize);
+  if(compact)return chooseTypographyReflow(prepared,compact,makeSolver,frame);
   return reflowForFrame(prepared,makeSolver,frame,Boolean(external.length),minimumFontSize===0?document:null);
  }
  // Pack independent sections intact before considering any route changes.
@@ -230,6 +232,65 @@ function publicationTypography(document,minimum){
  // Calculate intrinsic shape sizes before arrangement. The subsequent solver
  // allocates container space and moves neighboring groups together.
  return fitLabels(draft,null,{expandContainers:false});
+}
+
+const plainWordWidth=(word,style)=>estimatedCompartmentWidth(word,style.font_size,style.font_weight);
+const widestWord=(label,style)=>Math.max(...label.split(/\s+/u).map(word=>plainWordWidth(word,style)));
+
+function compactTypography(original,prepared,minimum){
+ // A second, content-sized layout is useful for plain imported card graphs.
+ // Keep custom outlines, named attachments, captions, and manual waypoints on
+ // the ordinary path. The additional solver pass is bounded to small graphs.
+ if(original.nodes.length>32||original.edges.length>60||original.edges.some(edge=>authoredRoute(edge)||edge.label)||
+    original.nodes.some(node=>{
+     const g=node.NodeParams,s=node.NodeStyleParams;
+     return g.parent!==null||!rectangularPortShapes.has(g.shape)||g.clip_path||s.mask_path||s.label_angle||
+      node.NodeContentParams.kind!=='plain'||node.ImageParams.src||node.ports.length||!node.label.trim()||s.font_size>=minimum;
+    }))return null;
+ const draft=clone(prepared);
+ for(const node of draft.nodes){
+  const g=node.NodeParams,s=node.NodeStyleParams;
+  const maxTextWidth=s.font_size*18;
+  if(widestWord(node.label,s)>maxTextWidth)return null;
+  const preferred=Math.max(...node.label.split('\n').map(line=>plainWordWidth(line,s)));
+  // Match the renderer's 12 px inset on each side and use the same wrapping
+  // estimate in both installed hosts. A small allowance covers glyph bearings.
+  g.width=Math.max(82,Math.ceil(Math.min(maxTextWidth,preferred)*1.035)+24);
+  g.height=estimatedPlainLabelHeight(node.label,g.width-24,s.font_size,s.font_weight);
+ }
+ return validate(draft);
+}
+
+async function chooseTypographyReflow(standard,compact,makeSolver,frame){
+ let baseline,alternative,refusal,best=null;
+ try{baseline=await reflowForFrame(standard,makeSolver,frame);}
+ catch(error){
+  if(/cancelled/i.test(error.message)||!error.message.startsWith('DIAGRAMENGINE:'))throw error;
+  refusal=error;
+ }
+ const before=baseline&&measurePlacement(baseline,frame);
+ const prior=before&&visualScore(before);
+ const oldFans=prior&&routeOverlaps(baseline,before.routes,{fans:true});
+ const avoidsBreaks=baseline?.nodes.some(node=>widestWord(node.label,node.NodeStyleParams)>node.NodeParams.width-24);
+ const review=oldFans?.complete&&!oldFans.unassessed?after=>{
+  // A modest scale trade can keep long identifiers intact. Evaluate each
+  // compact solver route against the standard layout, even when the compact
+  // layout's largest alternative is too crowded to keep.
+  if(after.scale<before.scale*(avoidsBreaks?.90:1.01)||best&&after.scale<=best.scale)return;
+  const next=visualScore(after);
+  if(!next||next.pairs>prior.pairs||next.crossing>prior.crossing||next.overlap>prior.overlap)return;
+  const newFans=routeOverlaps(after.document,after.routes,{fans:true});
+  if(newFans.complete&&!newFans.unassessed&&newFans.pairs.length<=oldFans.pairs.length&&
+     newFans.ink*after.scale<=oldFans.ink*before.scale)best=after;
+ }:null;
+ try{alternative=await reflowForFrame(compact,makeSolver,frame,false,null,review);}
+ catch(error){
+  if(/cancelled/i.test(error.message)||!error.message.startsWith('DIAGRAMENGINE:'))throw error;
+  if(!baseline)throw refusal??error;
+ }
+ if(!baseline)return alternative;
+ if(review&&alternative)review(measurePlacement(alternative,frame));
+ return best?.document??baseline;
 }
 
 const authoredRoute=edge=>{
@@ -528,7 +589,7 @@ function choosePlacement(candidates){
  return best;
 }
 
-async function reflowForFrame(document,makeSolver,frame,considerSourcePlacement=false,authored=null){
+async function reflowForFrame(document,makeSolver,frame,considerSourcePlacement=false,authored=null,reviewRouted=null){
  // Reflow is separately authorized by the preview checkbox. It deliberately
  // replaces placement and pins in the proposal; the actual source stays intact.
  const base=clone(document);
@@ -625,6 +686,7 @@ async function reflowForFrame(document,makeSolver,frame,considerSourcePlacement=
      }
      if(candidate.scale>=floor||allowRoutingTrade)
       consider(candidate,{compareFans:true,allowRoutingTrade});
+     reviewRouted?.(candidate);
     }catch(error){
      if(/cancelled/i.test(error.message))throw error;
     }
