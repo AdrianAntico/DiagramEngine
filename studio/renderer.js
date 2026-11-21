@@ -1836,11 +1836,21 @@ function showReconstructionNotes(diagram, preview = null, projectSession = token
   const waiting = findings.filter(finding => deferredFindings.has(finding.key)).length;
   const remaining = findings.filter(finding => !deferredFindings.has(finding.key));
   const filter = reviewFilter.value;
+  const activeCounts = new Map();
+  for (const item of remaining) activeCounts.set(item.group, (activeCounts.get(item.group) ?? 0) + 1);
   const options = [new Option(`All findings (${remaining.length})`, "all")];
+  const breakdown = [];
+  const singular = {relationships:"connection", objects:"shape or group", labels:"label", appearance:"appearance detail"};
   for (const [group, name] of Object.entries(findingGroups)) {
-    const count = remaining.filter(item => item.group === group).length;
-    if (count) options.push(new Option(`${name} (${count})`, group));
+    const count = activeCounts.get(group);
+    if (!count) continue;
+    options.push(new Option(`${name} (${count})`, group));
+    const singular = {relationships:"connection", objects:"shape or group", labels:"label", appearance:"appearance detail"};
+    breakdown.push(`${count} ${count === 1 ? singular[group] : group === "appearance" ? "appearance details" : name.toLowerCase()}`);
   }
+  const breakdownLabel = byId("reconstruction-review-breakdown");
+  breakdownLabel.hidden = !breakdown.length;
+  breakdownLabel.textContent = breakdown.join(" ? ");
   if (!reviewFilter.options.length || Array.from(reviewFilter.options).some((option, index) =>
       options[index]?.text !== option.text || options[index]?.value !== option.value) ||
       options.length !== reviewFilter.options.length) reviewFilter.replaceChildren(...options);
@@ -1860,7 +1870,10 @@ function showReconstructionNotes(diagram, preview = null, projectSession = token
       `Compared ${report.evaluated} candidate edits and kept ${report.accepted}.` : "";
     const retained = Number.isSafeInteger(report.issue_count) && report.issue_count > observationCount ?
       ` The project stores ${observationCount} of ${report.issue_count} initial observations.` : "";
-    byId("conversion-summary").textContent = `Recorded at conversion. ${comparison}${retained}`;
+    const codes = new Set(Array.isArray(report.ledger) ? report.ledger.map(item => item?.code) : []);
+    const coverage = codes.has("feedback_unavailable") ? " The image comparison was unavailable." :
+      codes.has("feedback_coverage_limit") ? " The image comparison covered some regions." : "";
+    byId("conversion-summary").textContent = `Recorded at conversion. ${comparison}${retained}${coverage}`;
   }
   review.hidden = !findings.length && !report && !review.open;
   if (openReview) {

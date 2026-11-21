@@ -409,3 +409,4 @@ main[data-mode=reference] #code-pane { display:none; }
 .reconstruction-source-area canvas { display:block; max-width:100%; height:auto; border:1px solid var(--border); border-radius:4px; }
 #reconstruction-show-deferred { justify-self:start; }
 #reconstruction-review[hidden], #reconstruction-note-pages[hidden], #conversion-findings[hidden] { display:none; }
+#reconstruction-review-breakdown { flex-basis:100%; font-size:.85rem; font-weight:400; line-height:1.4; color:var(--muted); }
