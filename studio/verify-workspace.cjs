@@ -210,7 +210,7 @@ if (!release || !evidence) throw Error("Use node studio/verify-workspace.cjs POR
     await capture("split");
     await button("Code").click();
     await capture("code");
-    await button("Compare").click();
+    await page.locator('.tabs [data-mode="reference"]').click();
     await capture("compare");
     await page.waitForFunction(async () => (await window.studio.workspacePreferences()).mode === "reference");
     const preferences = JSON.parse(await readFile(join(profile,"workspace.json"),"utf8"));

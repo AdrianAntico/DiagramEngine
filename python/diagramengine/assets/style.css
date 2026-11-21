@@ -878,7 +878,10 @@ svg.react-flow__connectionline {
 .de-motion-parameters label{display:grid;gap:3px}
 .de-motion-cues ul{display:flex;flex-wrap:wrap;gap:8px;max-height:150px;overflow:auto;list-style:none;padding:4px;margin:4px 0}
 .de-desktop-workspace .de-desktop-toolbar{align-items:center}
-.de-desktop-workspace .de-selection-actions{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding-inline:7px;border-inline-start:1px solid var(--de-line);min-inline-size:0}
+.de-desktop-workspace .de-selection-actions{display:flex;flex:1 0 min(290px,100%);gap:5px;align-items:center;padding-inline:7px;border-inline-start:1px solid var(--de-line);min-inline-size:0;min-block-size:35px;overflow-x:auto;scrollbar-width:thin}
+.de-desktop-workspace .de-selection-actions > button,.de-desktop-workspace .de-selection-actions .de-connected-actions{flex:none;white-space:nowrap}
+.de-desktop-workspace .de-selection-actions .de-connected-actions{flex-wrap:nowrap}
+.de-desktop-workspace .de-selection-actions .de-selection-hint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .de-desktop-workspace .de-properties .de-inspector-actions{position:sticky;inset-block-end:0;background:var(--de-node);padding:8px 12px;margin:8px -12px -12px}
 .de-desktop-workspace .de-properties .de-inspector-actions [role=alert]{margin:0 0 4px}
 .de-desktop-workspace [data-de-canvas-tools]::after{content:"";display:inline-block;margin-inline-start:.55em;vertical-align:.2em;border:.31em solid transparent;border-top-color:currentColor;border-bottom:0}

@@ -51,7 +51,7 @@ if (!proposal)
     const hash = async file => createHash("sha256").update(await readFile(file)).digest("hex");
 
     await page.waitForFunction(() => document.querySelector("#diagram").diagramEngine?.flow);
-    await button("Compare").click();
+    await page.locator('.tabs [data-mode="reference"]').click();
     await button("Add files").click();
     const reference = page.locator("#reference-list");
     await reference.selectOption({label: basename(raster)});

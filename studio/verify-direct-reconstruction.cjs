@@ -67,7 +67,7 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
     const draft = "#reconstruction-preview-diagram";
     const target = "#diagram";
 
-    await button("Compare").click();
+    await page.locator('.tabs [data-mode="reference"]').click();
     await button("Paste image").click();
     await page.getByText("Copy an image to the clipboard, then choose Paste image.").waitFor();
     await button("Diagram").click();
@@ -145,6 +145,8 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
     const editor = page.getByRole("dialog", {name:"Edit node label"});
     await editor.getByRole("textbox", {name:"Direct label"}).fill("Collect and verify requests");
     await editor.getByRole("button", {name:"Save label", exact:true}).click();
+    await editor.waitFor({state:"hidden"});
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const connection = page.locator(draft + " .react-flow__edge").first();
     await connection.waitFor();
     const edgePoint = await connection.locator(".react-flow__edge-path").evaluate(path => {
@@ -235,6 +237,7 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
     assert.deepEqual(await freshDoc(), applied);
     await freshButton("Discard preview").click();
 
+    await freshButton("Convert image").waitFor();
     await drop(dense);
     await reopened.waitForFunction(b64 => document.querySelector("#reference-preview img")?.src.endsWith(b64), complex);
     await freshButton("Convert image").click();
@@ -294,7 +297,7 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
         assert.deepEqual(result.viewport, before.viewport);
         sizes.push({window:[result.width,result.height], canvas:[result.rect.width,result.rect.height]});
       }
-      for (const [mode, pane] of [["Diagram","#diagram"],["Code","#code-pane"],["Split","#diagram"],["Compare",draft]]) {
+      for (const [mode, pane] of [["Diagram","#diagram"],["Code","#code-pane"],["Split","#diagram"],["Image",draft]]) {
         await freshButton(mode).click();
         await reopened.locator(pane).waitFor();
         assert.deepEqual(await freshDoc(),applied);

@@ -30,7 +30,7 @@ const assets=resolve(release,"resources","app","dist");
    page.on("pageerror",error=>pageErrors.push(error.message));
    await page.waitForFunction(()=>!!document.querySelector("#diagram").diagramEngine);
    assert.equal(await page.title(),"Diagram Studio");
-   assert.deepEqual(await page.locator(".tabs button").allTextContents(),["Diagram","Code","Split","Compare"]);
+   assert.deepEqual(await page.locator(".tabs button").allTextContents(),["Diagram","Code","Split","Image"]);
    assert.equal(await page.locator("iframe").count(),0);
    assert.equal(await page.getByRole("button",{name:/add to board|create chart|create table|create text/i}).count(),0);
    const hidden=()=>app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().every(w=>!w.isVisible()));

@@ -21,7 +21,8 @@ button.accent:enabled:hover { background: #094951; }
 .project { justify-content: space-between; border-bottom: 1px solid #c8d8e4; background: #f8fbfd; }
 .project-identity { min-width:0; }
 .project-file-state { display:flex; flex-wrap:wrap; align-items:center; gap:3px 8px; }
-.project-file-state #path:empty { display:none; }
+.project-file-state #path:empty,.project-file-state small[hidden] { display:none; }
+#draft-save-state { color:var(--muted); }
 .project-file-state #project-save-state { color:var(--muted); white-space:nowrap; }
 .project-file-state #project-save-state[data-unsaved] { color:var(--ink); font-weight:650; }
 #diagram .de-header button:is([aria-label=Save],[aria-label=Open],[aria-label=Undo],[aria-label=Redo]) { display:none; }
@@ -212,6 +213,7 @@ main[data-mode=reference] #code-pane { display:none; }
 .reconstruction-preview-header h2 { margin:0; font-size:1rem; }
 .reconstruction-preview-header .reference-controls { padding:0; }
 #reconstruction-edit-status { margin:4px 0 0; color:var(--muted); font-size:13px; }
+#reconstruction-edit-status:empty { display:none; }
 #reconstruction-edit-status[data-connection-review] { color:var(--ink); padding:4px 8px; border-inline-start:3px solid #b8792b; }
 #reconstruction-preview-diagram .de-header :is(button[aria-label="Open"],button[aria-label="Save"]) { display:none; }
 .reference-controls select { max-width:220px; }

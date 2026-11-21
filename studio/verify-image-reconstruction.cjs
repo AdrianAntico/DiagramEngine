@@ -32,7 +32,7 @@ if (!reference) throw Error("Use node studio/verify-image-reconstruction.cjs POR
       dialog.showMessageBox = async () => ({response: 1});
     }, {reference: resolve(reference), project: path, powerpoint});
     const button = name => page.getByRole("button", {name, exact: true});
-    await button("Compare").click();
+    await page.locator('.tabs [data-mode="reference"]').click();
     await button("Add files").click();
     await page.locator("#reference-preview img").waitFor();
     await openReconstructionTools(page);

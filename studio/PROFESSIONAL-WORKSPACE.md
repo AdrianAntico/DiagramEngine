@@ -1,10 +1,10 @@
 # Professional workspace
 
-The [Windows workspace overhaul](../docs/qualification/STUDIO-WORKSPACE-OVERHAUL.md) documents the scroll failure, the repaired Compare workflow, and the packaged tests.
+The [Windows workspace overhaul](../docs/qualification/STUDIO-WORKSPACE-OVERHAUL.md) documents the scroll failure, the repaired Image workflow, and the packaged tests.
 
 The authoring dock uses one resizable area for Layers, Shape library, Find, and Properties. It sits beside the drawing in a wide view and below it in a narrow view. Its panels scroll separately. Properties stays mounted through a panel switch so an unapplied edit survives while the selection is still current. The canvas and its native editor stay mounted. A bounded workspace keeps the source, code, and Properties scroll positions separate from the canvas. Changing a divider or window size preserves the camera. Use **Fit** or pan when you want to reframe the drawing.
 
-Select a tab with the pointer or use Left/Right and Home/End from the focused tab. Use Hide panel to recover the full canvas. The dock divider accepts pointer dragging and arrow keys. Studio remembers the active tab and the separate wide and narrow proportions. Split and Compare retain separate proportions for their code and reference panes.
+Select a tab with the pointer or use Left/Right and Home/End from the focused tab. Use Hide panel to recover the full canvas. The dock divider accepts pointer dragging and arrow keys. Studio remembers the active tab and the separate wide and narrow proportions. Split and Image retain separate proportions for their code and reference panes.
 
 Find matches labels, typed identities, or layer names. A result shows its assigned layer and indicates the selected object. Search results for hidden or locked objects remain visible, and their focus buttons are disabled until they can be selected. Toggle the layer through Layers, then return to Find. Shapes and reusable components are available from one dock tab. Studio saves components through the native file chooser and confirms only a completed write. In a diagram with the palette disabled, Components remains in the toolbar.
 
@@ -32,7 +32,7 @@ With a packaged Windows build and Playwright installed, point `DIAGRAMENGINE_PLA
 | Driver | Workflow |
 | --- | --- |
 | `node studio/verify-direct-reconstruction.cjs EXE EVIDENCE FLOWCHART_PNG INFOGRAPHIC_PNG` | Paste and convert, edit the native draft, save and reopen, export SVG, and reproduce the dense-image scroll trace inside the fixed workspace. |
-| `node studio/verify-workspace.cjs PORTABLE EVIDENCE SCALE` | Check the four device sizes at each scale, switch dock panels, scroll long forms, resize with pointer and keyboard, preserve drafts and editor state, reload preferences, and exercise Split, Compare, and project history. |
+| `node studio/verify-workspace.cjs PORTABLE EVIDENCE SCALE` | Check the four device sizes at each scale, switch dock panels, scroll long forms, resize with pointer and keyboard, preserve drafts and editor state, reload preferences, and exercise Split, Image, and project history. |
 | `node studio/verify-layers.cjs PORTABLE EVIDENCE 1.25` | Build a small branched process from blank. Edit a typed architecture with nested groups and cross-layer connectors. Reopen a saved architecture, locate and revise a connection, then export native JSON and SVG. |
 | `node studio/verify-navigation.cjs PORTABLE EVIDENCE` | Navigate 252 nodes and 231 connections in an illustrative regional service architecture. Find and focus a distant node, zoom, edit its label, hide its layer, and verify that hidden content remains discoverable. |
 

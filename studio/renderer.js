@@ -1219,7 +1219,7 @@ function updateReconstructionEditControls() {
   byId("discard-reconstruction").disabled = reconstructionBusy;
   const summary = byId("reconstruction-edit-status");
   const needsConnectionReview = draft?.rasterConnections === 0;
-  let message = draft?.editing ? "Select an object to edit the draft." : "";
+  let message = "";
   if (needsConnectionReview && !draft.inProgress)
     message = "No connections were recovered. Add the links you can confirm in the source.";
   else if (changed) message = "Your edits are in this draft.";
@@ -1310,7 +1310,7 @@ function discardReconstruction(refresh = true) {
   previewDiagram.diagramEngine?.Destroy();
   previewPanel.hidden = true;
   byId("reconstruction-review-actions").hidden = true;
-  updateReconstructionEditControls();
+  updateReconstructionControls();
   if (refresh && mount.diagramEngine) showReconstructionNotes(mount.diagramEngine.Save());
 }
 async function showReconstructionPreview() {
@@ -1978,6 +1978,8 @@ function refreshWorkspaceActions() {
     else button.removeAttribute("title");
   }
   const draft = inDraft();
+  byId("project-save-state").hidden = byId("path").hidden = draft;
+  byId("draft-save-state").hidden = !draft;
   const allowed = draft
     ? (reconstructionDraft.editing && !reconstructionBusy ? previewDiagram.diagramEngine?.Inspect().history : null)
     : projectHistoryAvailability;
@@ -1994,8 +1996,6 @@ function setHistoryControls({undo, redo}) {
   refreshWorkspaceActions();
 }
 window.studio.onHistory(setHistoryControls);
-for (const mode of document.querySelectorAll("button[data-mode]"))
-  mode.addEventListener("click", () => queueMicrotask(refreshWorkspaceActions));
 async function restoreHistory(direction) {
   if (historyPending || projectActionPending || byId("project-" + direction).disabled) return;
   if (inDraft()) {
@@ -2065,7 +2065,8 @@ Promise.all([window.studio.workspacePreferences(), window.studio.state()]).then(
   const fresh = !state.file && !state.dirty;
   const preferences = fresh && !initial.dock ? {...initial, dock:"closed"} : initial;
   bindWorkspace({workspace: byId("workspace"), diagram: mount, buttons: document.querySelectorAll("button[data-mode]"),
-    editor, initial: preferences, persist: value => window.studio.saveWorkspacePreferences(value).catch(diagnostic)});
+    editor, initial: preferences, onModeChange:refreshWorkspaceActions,
+    persist: value => window.studio.saveWorkspacePreferences(value).catch(diagnostic)});
   await receive(state);
   if (fresh && !projectActionPending) await fitOpenedCanvas(true);
 }).catch(diagnostic);

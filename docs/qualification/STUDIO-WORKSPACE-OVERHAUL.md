@@ -33,3 +33,11 @@ Set `DIAGRAMENGINE_PLAYWRIGHT` to the installed Playwright module. Run these dri
 - All 42 Studio Node tests passed. The bundled R and Python editors matched the compiled Studio asset. Generated R and Python rebuilt an edited native project with the same parsed document and exact numeric values. PowerPoint structure for that graph contained five native shape or text records and three attached connectors. Night mode and its contrast passed in the sampled controls and persisted across packaged processes.
 
 The original infographic remains a difficult reconstruction input. Its automatic draft recovered 27 objects and no confirmed connections. The maintained flowchart recovered four labeled shapes and three directed relationships. Commercial readiness still needs unaided customer testing and stronger recall for dense references.
+
+## Everyday editing follow-up
+
+The packaged baseline switched to the reference workspace when its file picker was cancelled. It also saved the original project from the visible reconstruction draft and suggested the filename `studio.json`. The revised Image workspace stays put on cancellation and identifies the displayed draft. Save and Export are available after applying it. Returning to Diagram lets the user save the original without invalidating a matching staged draft. New saves suggest a title-based `.destudio` filename. Save As keeps the current filename.
+
+Properties now follows the selected native shape or connection. Label and title fields come first, advanced identity details are collapsed, and Apply stays visible in long forms. The main canvas tools stay in place on selection changes. The initial authoring check exposed a toolbar variable that shadowed the model's selection-style operation. Quick styles and appearance reuse call the native operation after the correction.
+
+Run `studio/verify-draft-scope.cjs` against the installed package with a flowchart PNG and `tests/fixtures/artifact-release-review.json`. The driver verifies actual Studio Save and Save As dialogs, scopes the disabled commands, and checks that the file holds the native identity the user intended to save.

@@ -2705,7 +2705,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   {...named("Diagram properties",false,{title:desktopAuthor?"Open document settings and title":undefined})}
   onClick={showDiagramProperties}>Diagram properties</button>;
  const downloadTools=<><select aria-label="Export format" value={format} onChange={e=>setFormat(e.target.value)}>{['python','r','json','html','svg','png','mermaid','dot','drawio','bpmn'].map(v=><option key={v}>{v}</option>)}</select><button {...named("Export")} onClick={()=>run(()=>exportFile(format))}>Export</button>{['python','r'].includes(format)&&<><select aria-label="Code mode" value={codeMode} onChange={e=>setCodeMode(e.target.value)}><option value="concise">Concise code</option><option value="complete">Complete code</option></select><button {...named("View code")} onClick={()=>run(()=>exportFile('preview'))}>View code</button></>}</>;
- const editSelection=totalSelected>1&&<button data-studio-command="Diagram" {...named("Edit selection")} onClick={()=>{setActive({kind:'selection',key:''});if(desktopWorkspace)chooseDock('properties');else if(!d.EditorParams.inspector)store.commit({...clone(store.get()),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector');}}>Edit selection</button>;
+ const selectionEditButton=totalSelected>1&&<button data-studio-command="Diagram" {...named("Edit selection")} onClick={()=>{setActive({kind:'selection',key:''});if(desktopWorkspace)chooseDock('properties');else if(!d.EditorParams.inspector)store.commit({...clone(store.get()),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector');}}>Edit selection</button>;
  const editLabel=<button data-studio-command="Diagram" {...named("Edit label",!editable||(selectedNodes.length+selectedEdges.length!==1))} onClick={()=>labelEdit(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0])}>Edit label</button>;
  const quickStyles=desktopWorkspace&&editable&&styleKind&&<button data-studio-command="Selection"
   onClick={()=>setStyleDialog({openVersion:state.openVersion,revision:state.revision,kind:styleKind,ids:styleIds})}>Quick styles</button>;
@@ -2759,9 +2759,10 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
     <section aria-label="Layout and routing"><h3>Layout and routing</h3>{focusSelection}{layoutTools}{alignmentTools}</section>
     <section aria-label="Output and playback"><h3>Output and playback</h3>{downloadTools}{printControl}{motionControl}{scenarioControl}</section>
    </div>
-   {totalSelected>0&&<div className="de-selection-actions" role="group" aria-label="Selection actions">
-    {editLabel}{reattach}{connectedTools}{editSelection}{quickStyles}
-   </div>}
+   <div className="de-selection-actions" role="group" aria-label="Selection actions">
+    {totalSelected>0?<>{editLabel}{reattach}{connectedTools}{selectionEditButton}{quickStyles}</>:
+      <span className="de-selection-hint">Select a shape or connection to edit it.</span>}
+   </div>
   </>:<>{clipboardTools}{layoutTools}{fitControl}{alignmentTools}{diagramProperties}{downloadTools}</>}
  </nav>}
 
@@ -2794,7 +2795,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  <button {...named("Cancel move")} onClick={()=>{setTransfer(null);api._canvas.focus();}}>Cancel move</button></div>}
  {!reader&&(!desktopAuthor||!d.EditorParams.toolbar)&&<div className="de-context" aria-label="Selection styling">
   {totalSelected===0?<span className="de-selection-hint">Select objects to edit together. Shift-click adds to selection.</span>:
-   <><strong>{selectedNodes.length} nodes / {selectedEdges.length} connections</strong>{editSelection}{editLabel}{quickStyles}{copyStyles}{reattach}{selectionTools}</>}
+   <><strong>{selectedNodes.length} nodes / {selectedEdges.length} connections</strong>{selectionEditButton}{editLabel}{quickStyles}{copyStyles}{reattach}{selectionTools}</>}
  </div>}
 
  <div className={'de-workspace' +(!inspectorVisible?' de-no-inspector':'')} data-dock={bottomDock?'bottom':'side'}><div className="de-canvas" ref={v=>api._canvas=v} role="region" aria-label="Diagram canvas" tabIndex={desktopWorkspace&&!reader?0:-1} onKeyDownCapture={event=>{

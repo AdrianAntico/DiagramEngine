@@ -60,7 +60,7 @@ if (!input) throw Error("Use node studio/verify-reconstruction-draft.cjs ELECTRO
       await writeFile(join(folder,name+".png"),Buffer.from(image,"base64"));
     };
 
-    await click("Compare");
+    await page.locator('.tabs [data-mode="reference"]').click();
     await click("Add files");
     await page.locator("#reference-preview img").waitFor();
     const original = await inspect(active);

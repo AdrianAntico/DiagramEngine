@@ -88,7 +88,7 @@ function archiveNote(item, resolution) {
 }
 
 async function enterReview(page, button) {
-  if (await page.locator("#workspace").getAttribute("data-mode") !== "reference") await button("Compare").click();
+  if (await page.locator("#workspace").getAttribute("data-mode") !== "reference") await page.locator('.tabs [data-mode="reference"]').click();
   if (mode === "candidate") await openFindings(page);
   else {
     const heading = page.getByText("Review uncertain objects",{exact:true});
@@ -114,7 +114,7 @@ async function enterReview(page, button) {
   let persisted;
 
   await session(studio,folder,paths,async ({page,button,snapshot,capture}) => {
-    await button("Compare").click();
+    await page.locator('.tabs [data-mode="reference"]').click();
     await button("Add files").click();
     await page.locator("#reference-preview img").waitFor();
     const untouched = await snapshot(active);
@@ -289,7 +289,7 @@ async function enterReview(page, button) {
       await button("Open project").click();
       await page.waitForFunction(() => document.querySelector("#project-save-state").textContent === "Saved");
       assert.deepEqual((await snapshot(active)).document,persisted);
-      await button("Compare").click();
+      await page.locator('.tabs [data-mode="reference"]').click();
       await page.locator("#reconstruction-review").waitFor({state:"hidden"});
     });
     result.freshReopen = true;

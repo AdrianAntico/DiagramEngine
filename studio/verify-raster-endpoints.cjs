@@ -45,7 +45,7 @@ const referenceHash = "3dd644fe316a2caefc8b1b859abbd727dd3221a3d3d5498545c49ec5e
     const inspector = selector => page.$eval(selector, element => element.diagramEngine.Inspect());
     await page.waitForFunction(() => document.querySelector("#diagram")?.diagramEngine?.flow);
     const original = (await inspector("#diagram")).document;
-    await button("Compare").click();
+    await page.locator('.tabs [data-mode="reference"]').click();
     const details = page.locator("#raster-connection-guide");
     assert.ok(await details.isHidden());
     await button("Add files").click();

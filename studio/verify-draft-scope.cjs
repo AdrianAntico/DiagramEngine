@@ -58,6 +58,7 @@ if (!proposal || !["baseline","candidate"].includes(mode))
     assert.equal(modeAfterCancelledImport, mode === "baseline" ? "reference" : "visual");
 
     const tab = page.locator('.tabs [data-mode="reference"]');
+    assert.equal(await tab.textContent(), mode === "baseline" ? "Compare" : "Image");
     await tab.click();
     await button("Add files").click();
     await page.locator("#reference-preview img").waitFor();
@@ -66,10 +67,12 @@ if (!proposal || !["baseline","candidate"].includes(mode))
     await page.locator("#reconstruction-provider").selectOption("proposal");
     await button("Generate preview").click();
     await button("Apply preview").waitFor();
+    await page.waitForFunction(() => !document.querySelector("#apply-reconstruction").disabled);
     const staged = await snapshot(draft);
     assert.notEqual(staged.id, original.id);
 
     if (mode === "candidate") {
+      assert.ok(await page.getByText("Image draft", {exact:true}).isVisible());
       assert.ok(await button("Save project").isDisabled());
       assert.ok(await button("Export diagram").isDisabled());
       await runFileCommand("Save Project");
@@ -91,7 +94,7 @@ if (!proposal || !["baseline","candidate"].includes(mode))
       await page.waitForFunction(id => document.querySelector("#diagram").diagramEngine.Save().id === id, staged.id);
       assert.equal(await page.locator("#title").textContent(), staged.title);
       await runFileCommand("Save Project As…");
-      await page.getByText("Saved", {exact:true}).waitFor();
+      await page.waitForFunction(() => document.querySelector("#path").textContent === "converted.destudio");
       assert.equal(JSON.parse(await readFile(savedDraft,"utf8")).base.id, staged.id);
       Object.assign(result,{draftSurvivedOriginalSave:true, afterApplySaved:true, nativeTitle:staged.title});
     }

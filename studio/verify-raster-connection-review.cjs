@@ -42,7 +42,7 @@ const digest = bytes => createHash("sha256").update(bytes).digest("hex");
     await page.waitForFunction(() => document.querySelector("#diagram")?.diagramEngine?.flow);
     if (await button("Night mode").getAttribute("aria-pressed") !== "true") await button("Night mode").click();
     await page.waitForFunction(() => document.documentElement.dataset.appearance === "dark");
-    await button("Compare").click();
+    await page.locator('.tabs [data-mode="reference"]').click();
     await button("Add files").click();
     const referenceRegion = page.locator("#reference-preview");
     const sourceImage = referenceRegion.locator("img");

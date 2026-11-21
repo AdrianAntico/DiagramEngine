@@ -55,7 +55,6 @@ if (!release || !evidence) throw Error("Use node studio/verify-manual-authoring.
     const sample = await state();
     assert.equal(sample.nodes.length, 5);
     await button("Code").click();
-    await button("File").click();
     await button("New blank project").press("Enter");
     await button("Start from template").waitFor();
     const blank = await state();
@@ -110,6 +109,11 @@ if (!release || !evidence) throw Error("Use node studio/verify-manual-authoring.
       await button("Quick styles").press("Enter");
       const revision = (await snapshot()).revision;
       await styles.getByRole("button", {name, exact:true}).press("Enter");
+      await page.waitForFunction(revision => document.querySelector("#diagram").diagramEngine.Inspect().revision > revision, revision).catch(async error => {
+        const status = await page.locator("#diagram .de-status").textContent();
+        throw Error("Quick style " + name + " did not apply. " + status + " " + error.message);
+      });
+      await styles.waitFor({state:"hidden"});
       const applied = await snapshot();
       assert.equal(applied.revision, revision + 1);
       assert.equal(applied.document.nodes[0].NodeStyleParams.fill, fill);
@@ -127,6 +131,8 @@ if (!release || !evidence) throw Error("Use node studio/verify-manual-authoring.
     await openCanvasTools();
     await button("Copy appearance").press("Enter");
     assert.equal((await snapshot()).revision, priorCopy);
+    await page.getByRole("tab", {name:"Properties",exact:true}).click();
+    assert.equal(await page.locator(".de-inspector").getByLabel("Label",{exact:true}).inputValue(),"Prepared observations");
     await button("Hide panel").click();
     await page.locator(".de-inspector").waitFor({state:"hidden"});
     await select(["1", before.nodes[2].id]);

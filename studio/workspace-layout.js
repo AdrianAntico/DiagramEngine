@@ -1,6 +1,6 @@
 import {workspacePreferences} from "./workspace-preferences.mjs";
 
-export function bindWorkspace({workspace, diagram, buttons, editor, initial, persist}) {
+export function bindWorkspace({workspace, diagram, buttons, editor, initial, persist, onModeChange}) {
   const settings = workspacePreferences(initial);
   diagram.dataset.studioPanel = settings.dock ?? "properties";
   diagram.addEventListener("diagramengine:workspace-panel", event => {
@@ -79,6 +79,7 @@ export function bindWorkspace({workspace, diagram, buttons, editor, initial, per
     workspace.dataset.mode = mode;
     for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
     position();
+    onModeChange();
     if (save) persist(settings);
   }
   for (const button of buttons) button.onclick = () => choose(button.dataset.mode, true);

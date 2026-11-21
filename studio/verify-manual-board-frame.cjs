@@ -72,7 +72,7 @@ if (!suggestedReport) throw Error(
     const ready = () => page.waitForFunction(selector=>!!document.querySelector(selector).diagramEngine,preview);
     await page.waitForFunction(()=>!!document.querySelector("#diagram").diagramEngine);
     const prior = await native("#diagram");
-    await button("Compare").click();
+    await page.locator('.tabs [data-mode="reference"]').click();
     await button("Add files").click();
     await page.locator("#reference-preview img").waitFor();
     if (!await page.locator("#reference-advanced").evaluate(details => details.open))
@@ -172,7 +172,7 @@ if (!suggestedReport) throw Error(
     await button("Open project").click();
     await page.waitForFunction(()=>window.boardReopened);
     assert.deepEqual(await native("#diagram"),faithful);
-    await button("Compare").click();
+    await page.locator('.tabs [data-mode="reference"]').click();
     await button("Add files").click();
     await page.locator("#reference-list").selectOption({label:require("node:path").basename(suggestedReference)});
     if (!await page.locator("#reconstruction-frame-tools").evaluate(node=>node.open))

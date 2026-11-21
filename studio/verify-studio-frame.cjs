@@ -33,7 +33,7 @@ if (!reference) throw Error("Use node studio/verify-studio-frame.cjs PORTABLE EV
     const native = selector=>page.$eval(selector,root=>root.diagramEngine.Save());
     await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine);
     const before = await native("#diagram");
-    await button("Compare").click();
+    await page.locator('.tabs [data-mode="reference"]').click();
     await button("Add files").click();
     await page.locator("#reference-preview img").waitFor();
     if (!await page.locator("#reference-advanced").evaluate(details => details.open))
