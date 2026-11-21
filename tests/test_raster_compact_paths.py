@@ -44,6 +44,22 @@ class RasterCompactPaths(TestCase):
                 self.assertEqual(stroke["terminal_geometry"], "markerless_at_both_contacts")
                 self.assertEqual(reconstruct(proposal)["edges"][0]["EdgeParams"]["direction"], "undirected")
 
+    def test_source_pixel_text_bounds_remain_usable_by_routing(self):
+        from PIL import Image, ImageDraw
+
+        image = Image.new("RGB", (240, 185), "white")
+        pen = ImageDraw.Draw(image)
+        pen.rectangle((18, 100, 82, 149), outline="black", width=2)
+        pen.rectangle((148, 100, 217, 149), outline="black", width=2)
+        pen.ellipse((107, 18, 131, 42), outline="black")
+        stream = BytesIO()
+        image.save(stream, "PNG")
+        enlarged_word = {"text": "Review", "x": 179, "y": 203, "w": 45, "h": 13, "line": 0}
+        with patch("diagramengine.raster_reconstruction._read_words", return_value=[enlarged_word]):
+            _, proposal = observe_image(stream.getvalue())
+        self.assertEqual(len(proposal["nodes"]), 3)
+        self.assertEqual(proposal["connections"], [])
+
     @staticmethod
     def dashed_reference(mode):
         from PIL import Image, ImageDraw

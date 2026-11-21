@@ -2008,8 +2008,14 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
         # reads an enlarged copy and returns its boxes in source coordinates.
         enlarged = flattened.resize((flattened.width * native_scale, flattened.height * native_scale),
                                     Image.Resampling.LANCZOS)
-        words = [{**word, **{key: word[key] / native_scale for key in ("x", "y", "w", "h")},
-                  "ocr_preparation": "uniform_raster_enlargement"} for word in _read_words(enlarged)]
+        words = []
+        for word in _read_words(enlarged):
+            left = math.floor(word["x"] / native_scale)
+            top = math.floor(word["y"] / native_scale)
+            right = math.ceil((word["x"] + word["w"]) / native_scale)
+            bottom = math.ceil((word["y"] + word["h"]) / native_scale)
+            words.append({**word, "x": left, "y": top, "w": right - left, "h": bottom - top,
+                          "ocr_preparation": "uniform_raster_enlargement"})
     else:
         words = _read_words(flattened)
     nodes, containers, unassigned = _boxes_to_nodes(boxes, rgb, ink, words, np,
