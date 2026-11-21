@@ -187,6 +187,45 @@ def test_explicit_reflow_retains_and_assesses_automatic_orthogonal_self_loop(tmp
     assert Open(tmp_path / "proposal.diagram.json") == result
 
 
+def test_automatic_loop_can_keep_compact_spread_routes_and_exact_relationships():
+    labels = (
+        "Categories", "CustomerCustomerDemo", "CustomerDemographics", "Customers",
+        "EmployeeTerritories", "Employees", "Order Details", "Orders", "Products",
+        "Regions", "Shippers", "Suppliers", "Territories",
+    )
+    endpoints = (
+        (1, 2), (1, 3), (4, 12), (4, 5), (5, 5), (6, 8), (6, 7),
+        (7, 10), (7, 3), (7, 5), (8, 11), (8, 0), (12, 9),
+    )
+    source = Diagram(
+        [Node(i, label, NodeParams=NodeParams(width=max(124, 8 * len(label) + 28), height=50))
+         for i, label in enumerate(labels)],
+        [Edge(i, start, end, EdgeParams=EdgeParams(routing="orthogonal"),
+              metadata={"zero": -0.0}) for i, (start, end) in enumerate(endpoints)],
+        LayoutParams=LayoutParams(algorithm="elk-layered", direction="LR"),
+    )
+    proposal = ArrangeForFrame(source, 1280, 760, reflow=True)
+
+    review = ReviewRoutes(proposal)
+    assert not review["coverage"]["unassessed"]
+    assert not review["intersections"]["pairs"]
+    assert not review["overlaps"]["pairs"]
+    assert all(route["collisions"] == 0 for route in review["routes"])
+    assert [(edge["source"], edge["target"]) for edge in proposal["edges"]] == list(endpoints)
+    assert [edge["id"] for edge in proposal["edges"]] == list(range(len(endpoints)))
+    assert [node["NodeStyleParams"] for node in proposal["nodes"]] == [
+        node["NodeStyleParams"] for node in source["nodes"]
+    ]
+    loop = proposal["edges"][4]["EdgeParams"]
+    ports = {port["id"]: port for port in proposal["nodes"][5]["ports"]}
+    start, end = ports[loop["source_port"]], ports[loop["target_port"]]
+    assert start["side"] == end["side"] and start["offset"] != end["offset"]
+    assert not loop["waypoints"]
+    assert math.copysign(1, proposal["edges"][4]["metadata"]["zero"]) == -1
+    assert not source["nodes"][5]["ports"]
+    assert source["edges"][4]["EdgeParams"]["source_port"] is None
+
+
 def test_hub_reflow_packs_intact_mixed_width_arms_into_readable_banks(tmp_path):
     nodes = [
         Node(1, "Collect", NodeParams=NodeParams(width=100, height=60, shape="ellipse")),

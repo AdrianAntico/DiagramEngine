@@ -111,6 +111,8 @@ Caption placement review also names unrelated orthogonal connectors that cross c
 **Check connector routes** names unrelated orthogonal connection intersections separately from obstacle collisions and shared channels. Focus either named connection to inspect it. Crossings may be intentional and never create an inferred junction. Shared-endpoint relationships and curves need visual inspection. Bounded scans report incomplete work. The slide preview also compares crossing-pair counts and warns when a proposal introduces more intersections; review that tradeoff alongside fitted text size before Apply.
 
 
+For a flat diagram without authored ports or waypoints, explicit frame reflow can spread route attachments and give automatic self-loops distinct native ports on a clear side. When an uncaptioned diagram is severely crowded, it can choose a route proposal that removes at least three quarters of unrelated crossing pairs. Its estimated fitted type must remain at least 17.5 px and at least 87.5% of the prior size, and validated route contacts and shared channels must not increase. The preview shows the measured result for inspection before Apply. Authored diagrams stay intact until Apply, and Undo restores the original.
+
 Default connection anchors appear when their shape is hovered, selected or keyboard-focused, and while a connection is being dragged. Authored named ports remain visible. Quiet default anchors retain their layout boxes and identities, so routed connections and hit testing use the same geometry. Reader mode keeps its existing non-editing presentation.
 
 ### Long automatic detours
