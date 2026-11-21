@@ -86,6 +86,7 @@ function showSaveState(unsaved) {
   const label = unsaved ? "Unsaved changes" : file ? "Saved" : "New project";
   if (badge.textContent !== label) badge.textContent = label;
   badge.toggleAttribute("data-unsaved", unsaved);
+  byId("save").toggleAttribute("data-unsaved", unsaved);
   const path = byId("path");
   path.textContent = file ? leafName(file) : "";
   path.title = file || "";
@@ -119,7 +120,9 @@ function flushSource() {
 }
 function flushVisual() {
   if (!mount.diagramEngine || applying || importingDiagram) return pending;
-  const raw = nativeJSON(mount.diagramEngine.Save()), expected = token;
+  const nativeDiagram = mount.diagramEngine.Save();
+  byId("title").textContent = nativeDiagram.title || "Untitled diagram";
+  const raw = nativeJSON(nativeDiagram), expected = token;
   return queue(async () => {
     const changed = await window.studio.visual(raw, expected);
     if (changed) { showSaveState(true); status("Visual changes saved to recovery"); }
@@ -182,7 +185,7 @@ async function receive(state) {
     file = state.file;
     token = state.token;
     showSaveState(state.dirty);
-    byId("title").textContent = p.title;
+    byId("title").textContent = incoming.title || p.title;
     byId("revision").textContent = p.revision.slice(0, 8);
     showOverrides(p.operations);
     status(state.dirty ? "Unsaved changes. Recovery available." : "Ready");
@@ -283,6 +286,13 @@ async function projectAction(name, recentPath) {
   if (!["new", "newSample", "open", "close", "save", "saveAs", "export", "build", "review-build",
     "openRecent", "openRepository", "refreshManifest", "importDiagram"].includes(name)) return;
   if (projectActionPending || historyPending || document.querySelector("dialog[open]")) return;
+  const outputBlocked = outputUnavailable();
+  if (outputBlocked && outputActions.includes(name)) {
+    status(outputBlocked);
+    const apply = byId("apply-reconstruction");
+    if (inDraft() && !apply.disabled) apply.focus({preventScroll:true});
+    return;
+  }
   projectActionPending = true;
   byId("workspace-alert").textContent = "";
   const building = name === "build" || name === "review-build";
@@ -433,7 +443,8 @@ referenceActualSize.onclick = () => setReferenceActualSize(!referencePreview.has
 function showReference() {
   const ref = references.find(item => item.id === referenceList.value);
   const content = document.createElement(!ref ? "p" : ref.type === "text/plain" ? "pre" : "img");
-  if (!ref) content.textContent = "Paste or drop an image here.";
+  referencePreview.toggleAttribute("data-empty", !ref);
+  if (!ref) content.textContent = "Drop an image here to turn it into an editable diagram.";
   else if (ref.type === "text/plain") content.textContent = ref.content;
   else {
     content.alt = ref.name;
@@ -784,10 +795,10 @@ for (const id of ["import-reference", "add-reference"]) byId(id).onclick = async
   try {
     await pending;
     const existing = new Set(references.map(ref => ref.id));
-    showCompare();
     const expected = token;
     const count = await window.studio.references(expected);
     if (count) {
+      showCompare();
       let added = references.filter(ref => !existing.has(ref.id));
       if (!added.length) {
         const state = await window.studio.state();
@@ -801,7 +812,7 @@ for (const id of ["import-reference", "add-reference"]) byId(id).onclick = async
         next.focus({preventScroll:true});
       }
       referenceFeedback(count === 1 ? "Reference imported." : count + " references imported.");
-    }
+    } else status("Image selection cancelled.");
   } catch (error) { diagnostic(error); }
 };
 let pastingReference = false;
@@ -1169,8 +1180,9 @@ function updateReconstructionControls() {
   stop.textContent = reconstructionJob?.stopping ? "Stopping…" :
     reconstructionDraft?.direct ? "Stop and edit draft" : "Cancel conversion";
   const convert = byId("convert-image");
-  convert.hidden = !compatible;
-  convert.disabled = reconstructionBusy || pastingReference || !compatible;
+  byId("reference-advanced").hidden = !compatible;
+  convert.hidden = !compatible || Boolean(reconstructionJob) || Boolean(reconstructionDraft?.direct && !previewPanel.hidden);
+  convert.disabled = convert.hidden || reconstructionBusy || pastingReference;
   byId("paste-reference").disabled = byId("paste-reference-menu").disabled = reconstructionBusy || pastingReference;
   byId("generate-reconstruction").disabled = reconstructionBusy || !compatible ||
     (reconstructionProvider.value === "ollama" && !reconstructionModel.value);
@@ -1198,7 +1210,7 @@ function updateReconstructionEditControls() {
   editPreview.hidden = Boolean(draft?.direct);
   editPreview.disabled = reconstructionBusy || !preview;
   byId("open-reconstruction-review").disabled = Boolean(draft?.inProgress);
-  refreshHistoryControls();
+  refreshWorkspaceActions();
   editPreview.textContent = draft?.editing ? "Finish editing" : "Edit preview";
   resetPreview.hidden = !changed;
   resetPreview.disabled = reconstructionBusy;
@@ -1950,8 +1962,21 @@ function showDiagram() {
 }
 let historyPending = false;
 let projectHistoryAvailability = {undo:false, redo:false};
-const inDraft = () => Boolean(reconstructionDraft) && byId("workspace").dataset.mode === "reference";
-function refreshHistoryControls() {
+const inDraft = () => Boolean(reconstructionDraft) && !previewPanel.hidden && workspace.dataset.mode === "reference";
+const outputActions = ["save", "saveAs", "export"];
+function outputUnavailable() {
+  if (reconstructionJob) return "Finish or stop image conversion before saving or exporting.";
+  return inDraft() ? "Apply the draft before saving or exporting it." : "";
+}
+function refreshWorkspaceActions() {
+  const reason = outputUnavailable();
+  for (const action of outputActions) {
+    const button = byId(action);
+    button.disabled = Boolean(reason);
+    if (reason) button.title = reason;
+    else if (action === "save") button.title = "Save Studio project (Ctrl+S)";
+    else button.removeAttribute("title");
+  }
   const draft = inDraft();
   const allowed = draft
     ? (reconstructionDraft.editing && !reconstructionBusy ? previewDiagram.diagramEngine?.Inspect().history : null)
@@ -1966,11 +1991,11 @@ function refreshHistoryControls() {
 }
 function setHistoryControls({undo, redo}) {
   projectHistoryAvailability = {undo, redo};
-  refreshHistoryControls();
+  refreshWorkspaceActions();
 }
 window.studio.onHistory(setHistoryControls);
 for (const mode of document.querySelectorAll("button[data-mode]"))
-  mode.addEventListener("click", () => queueMicrotask(refreshHistoryControls));
+  mode.addEventListener("click", () => queueMicrotask(refreshWorkspaceActions));
 async function restoreHistory(direction) {
   if (historyPending || projectActionPending || byId("project-" + direction).disabled) return;
   if (inDraft()) {

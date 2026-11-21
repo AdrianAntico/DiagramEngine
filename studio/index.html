@@ -44,7 +44,7 @@
     <button data-mode="visual" aria-pressed="true">Diagram</button>
     <button data-mode="code" aria-pressed="false">Code</button>
     <button data-mode="split" aria-pressed="false">Split</button>
-    <button data-mode="reference" title="Compare the diagram with a reference file" aria-pressed="false">Compare</button>
+    <button data-mode="reference" title="Paste, convert or compare a reference image" aria-pressed="false">Image</button>
   </nav>
   <div class="workspace-actions">
     <button id="build" data-studio-command="Source" data-studio-command-code>Build diagram</button>
@@ -103,7 +103,7 @@
   </section>
   <section id="reference-pane" aria-labelledby="reference-heading">
     <div class="reference-top">
-      <div class="pane-header"><h2 id="reference-heading">Source image</h2></div>
+      <div class="pane-header"><h2 id="reference-heading">Image to diagram</h2></div>
       <div class="reference-controls reference-intake">
         <button type="button" id="paste-reference" aria-keyshortcuts="Control+V Meta+V">Paste image</button>
         <button id="add-reference">Add files</button>
@@ -113,7 +113,7 @@
       <p id="conversion-status" class="context-label" role="status"></p>
       <p id="conversion-error" class="context-label" role="alert"></p>
     </div>
-    <div id="reference-preview"><p>Paste or drop an image here.</p></div>
+    <div id="reference-preview" data-empty><p>Drop an image here to turn it into an editable diagram.</p></div>
     <details id="reference-files" class="context-label" hidden>
       <summary>Reference files</summary>
       <div class="reference-controls">
@@ -122,7 +122,7 @@
         <button type="button" id="reference-actual-size" aria-pressed="false" aria-controls="reference-preview" hidden>Actual size</button>
       </div>
     </details>
-    <details id="reference-advanced" class="context-label">
+    <details id="reference-advanced" class="context-label" hidden>
       <summary>Conversion options</summary>
       <details id="raster-connection-guide" class="context-label" hidden>
         <summary>Confirm a connection on the reference</summary>
@@ -252,7 +252,7 @@
           <button type="button" id="reset-reconstruction-edits" hidden>Reset preview edits</button>
         </div>
       </div>
-      <p id="reconstruction-apply-help" class="context-label">Using this diagram replaces the current diagram and source. Undo restores them.</p>
+      <p id="reconstruction-apply-help" class="context-label">Apply the draft to replace the current diagram and source. Undo restores them.</p>
       <div id="reconstruction-preview-diagram"></div>
     </div>
   </section>

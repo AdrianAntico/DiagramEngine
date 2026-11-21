@@ -65,6 +65,11 @@ function currentReconstruction(snapshot, expected) {
       value.context === snapshot.context && isDeepStrictEqual(projectSnapshot(value), projectSnapshot(snapshot))));
 }
 
+function reconstructionIsCurrent(stage) {
+  return stage.direct ? currentReconstruction(stage.snapshot, stage.expected) :
+    stage.snapshot === current.value && stage.expected === current.token;
+}
+
 function reconstructionStage({id, expected, snapshot, result, reference, direct, guide, checkReference}) {
   const variants = {};
   for (const mode of ["faithful", "redesign"]) {
@@ -278,9 +283,16 @@ async function saveProject(forceDialog = false) {
     if (answer.canceled) return false;
     path = answer.filePath;
   }
+  const stage = stagedReconstruction;
+  const retainDraft = stage && reconstructionIsCurrent(stage);
   const result = await saveWithHistory(path, current.value, path === file ? current.token : null,
     historyEntries, historyCursor);
   await assign(path, result, {broadcast: false});
+  // Saving the current diagram changes its disk token even when the staged inputs match.
+  if (retainDraft && stage === stagedReconstruction) {
+    stage.snapshot = current.value;
+    stage.expected = current.token;
+  }
   window.webContents.send("studio:saved", {
     file, token: current.token, revision: current.value.revision, recent: await recent(),
     operations: current.value.operations,
@@ -861,9 +873,7 @@ app.whenReady().then(async () => {
     if (pendingReconstruction) throw Error("Wait for the conversion or stop it before applying the draft.");
     const stage = stagedReconstruction;
     function requireCurrent() {
-      if (!stage || stagedReconstruction !== stage || stage.id !== id ||
-          !(stage.direct ? currentReconstruction(stage.snapshot, stage.expected) :
-            stage.snapshot === current.value && stage.expected === current.token))
+      if (!stage || stagedReconstruction !== stage || stage.id !== id || !reconstructionIsCurrent(stage))
         throw Error("The reconstruction preview is stale. Generate a fresh preview.");
     }
     requireCurrent();
