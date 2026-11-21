@@ -2,6 +2,19 @@ import React,{useEffect,useRef,useState} from 'react';
 import {compileMotion,motionRate,sampleMotion} from './motion';
 import {prepareMotionSurface} from './motion-surface';
 
+function overridesWith(current,patch,declared,kind) {
+ if(patch===undefined)return current;
+ if(patch===null)return {};
+ if(typeof patch!=='object'||Array.isArray(patch))throw Error('Motion '+kind+' must be a named record or null.');
+ const result={...current};
+ for(const [name,value] of Object.entries(patch)){
+  if(!declared.has(name))throw Error('Unknown motion '+kind+' '+name+'.');
+  if(value===null)delete result[name];
+  else result[name]=value;
+ }
+ return result;
+}
+
 export function MotionPlayer({document,api,downloadFrame}) {
  const surface=useRef(null),slider=useRef(null),liveTime=useRef(null),engine=useRef(null);
  const drag=useRef(null);
@@ -35,7 +48,40 @@ export function MotionPlayer({document,api,downloadFrame}) {
    const clock=engine.current.plan.definition.clock;
    if(clock)setClockSpeed(snapshot.parameters[clock.parameter]);
   }
-  if(hasProblem.current){hasProblem.current=false;setProblem('');}
+  if(announce&&hasProblem.current){hasProblem.current=false;setProblem('');}
+ }
+
+ function projectedTime(now) {
+  const {plan}=engine.current,{duration,loop}=plan.definition;
+  const delta=wall.current===null?0:
+   Math.max(0,now-wall.current)*.001*motionRate(plan,parameters.current,rate.current);
+  const at=moment.current+delta;
+  return {time:loop&&delta>0&&at>=duration?at%duration:Math.min(at,duration),ended:!loop&&at>=duration};
+ }
+
+ function syncParameterFields(receipt) {
+  for(const [name,input] of parameterFields.current)
+   if(input.valueAsNumber!==receipt.parameters[name])input.value=receipt.parameters[name];
+ }
+
+ function updateInputs(patch) {
+  if(!patch||typeof patch!=='object'||Array.isArray(patch)||
+     Object.keys(patch).some(name=>name!=='parameters'&&name!=='signals'))
+   throw Error('Motion input updates need a parameters or signals record.');
+  const {plan}=engine.current;
+  const pendingParameters=overridesWith(parameters.current,patch.parameters,plan.parameters,'parameter');
+  const pendingSignals=overridesWith(signals.current,patch.signals,plan.signals,'signal');
+  const now=performance.now(),position=projectedTime(now);
+  const receipt=sampleMotion(plan,position.time,pendingParameters,pendingSignals);
+  draw(receipt,true);
+  parameters.current=pendingParameters;
+  signals.current=pendingSignals;
+  if(playing.current){
+   if(position.ended)pause();
+   else wall.current=Math.max(now,wall.current);
+  }
+  syncParameterFields(receipt);
+  return receipt;
  }
 
  function seek(time,announce=false) {
@@ -72,9 +118,10 @@ export function MotionPlayer({document,api,downloadFrame}) {
     parameters.current={...parameterValues};
     signals.current={...signalValues};
     draw(receipt,true);
-    for(const [name,input] of parameterFields.current)input.value=receipt.parameters[name];
+    syncParameterFields(receipt);
     return receipt;
    };
+   api.UpdateMotionInputs=updateInputs;
    api.MotionFrameSVG=view.snapshot;
    window.document.addEventListener('visibilitychange',pauseWhenHidden);
   }catch(error){hasProblem.current=true;setProblem(error.message);}
@@ -85,20 +132,17 @@ export function MotionPlayer({document,api,downloadFrame}) {
    engine.current=null;
    window.document.removeEventListener('visibilitychange',pauseWhenHidden);
    delete api.SeekMotion;
+   delete api.UpdateMotionInputs;
    delete api.MotionFrameSVG;
   };
  },[document,api]);
 
  function advance(now) {
   if(!playing.current||!engine.current||wall.current===null)return;
-  const elapsed=Math.max(0,now-wall.current)*.001;
+  const {time,ended}=projectedTime(now);
   wall.current=Math.max(now,wall.current);
-  const {plan}=engine.current,{duration,loop}=plan.definition;
-  const delta=elapsed*motionRate(plan,parameters.current,rate.current);
-  if(!delta)return;
-  const at=moment.current+delta;
-  if(!loop&&at>=duration){pause();seek(duration,true);return;}
-  seek(loop?at%duration:at);
+  if(ended){pause();seek(time,true);}
+  else if(time!==moment.current)seek(time);
  }
 
  function changeSpeed(value) {
@@ -211,10 +255,8 @@ export function MotionPlayer({document,api,downloadFrame}) {
      onChange={event=>{
       const next=event.currentTarget.valueAsNumber;
       if(!Number.isFinite(next)||next<variable.minimum||next>variable.maximum)return;
-      advance(performance.now());
-      const prior=parameters.current;
-      parameters.current={...prior,[variable.name]:next};
-      if(!seek(moment.current,true))parameters.current=prior;
+      try{updateInputs({parameters:{[variable.name]:next}});}
+      catch(error){hasProblem.current=true;setProblem(error.message);}
      }}
      onBlur={event=>{event.currentTarget.value=parameters.current[variable.name]??variable.value;}}/>
    </label>)}</div>

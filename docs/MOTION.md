@@ -36,6 +36,8 @@ Use a named `MotionVariable` for a bounded control, `MotionSignal` for prepared 
 
 Parameter overrides apply to the preview. Set a new default in **Edit motion** to persist it.
 
+Once the browser's **Motion** preview is open, a host can call `UpdateMotionInputs({parameters: {rpm: 800}, signals: {pressure: 2.1}})` to apply measured values without seeking or pausing. Supply only names declared on that timeline. Omitted names keep their overrides. A named null returns that input to its authored default or prepared sample, and a null `parameters` or `signals` record clears all overrides of that kind. Each update validates the complete resulting pose before applying it and returns its sampled receipt. An invalid update leaves playback and the previously accepted values intact. `SeekMotion` explicitly pauses at a reference time and replaces its overrides. Closing the preview discards live overrides.
+
 Bind a `MotionClock("rpm", reference=15)` to a declared nonnegative `MotionVariable` when that parameter controls the rate of a mechanism. Author its geometry in reference seconds. At the reference value one elapsed second advances the timeline by one second at 1× playback. Live changes affect future elapsed intervals and preserve the current pose. Seek and frame stepping always use reference time. A repeating timeline should cover a full authored cycle, including its slowest periodic mechanism. **Inspect 1/40×**, **Slow 1/10×**, and **Real time 1×** expose the difference between physical RPM and presentation speed. At real-time high RPM, a 60 Hz display can show very different orientations in consecutive images. Use slow motion to inspect joints.
 
 Expression operations are `time`, `parameter`, `signal`, `event`, `add`, `sub`, `mul`, `div`, `neg`, `sin`, `cos`, `sqrt`, `atan2`, `abs`, `floor`, `min`, `max`, `mod`, `lt`, `lte`, and `if`.
@@ -73,6 +75,7 @@ Frame and video exports need the installed Python preview environment and a conf
 
 [Mechanical motion audit, rendered V8 cutaway and reproducible film](qualification/MECHANICAL-MOTION.md)
 
+- [Rack-and-pinion drive with retained host inputs](qualification/LIVE-MOTION-INPUTS.md) uses supplied encoder and torque readings to move an editable mechanism.
 - [Single-cylinder and LS1 V8 studies](ENGINE-MOTION-EXAMPLES.md) use independently verified rigid slider-crank geometry and four-stroke phases. Gas and valve effects illustrate timing.
 - [Four-bar linkage](../examples/four-bar-motion.py) follows the published dimensions from the University of Almería. It accepts a prepared encoder series or a live encoder observation and preserves native links and joints. [Independent geometry and browser verifier](../tools/verify_four_bar_motion.py)
 - [Pump transfer with prepared telemetry](../examples/pump-transfer-motion.py) uses supplied illustrative readings, native flow connectors, and inspectable cues to show a lead-to-reserve handover.
