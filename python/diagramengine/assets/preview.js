@@ -129,8 +129,19 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
   }
   return Number.isFinite(minimum) ? [minimum,maximum] : null;
  };
- const plainPaint = style => style.opacity === '1' && style.fillOpacity === '1' &&
-  style.filter === 'none' && style.maskImage === 'none' && style.mixBlendMode === 'normal';
+ const plainPaint = (style, backingShadow = false) => style.opacity === '1' && style.fillOpacity === '1' &&
+  (style.filter === 'none' || backingShadow) && style.maskImage === 'none' && style.mixBlendMode === 'normal';
+ const nativeBackingShadow = rect => {
+  // The SVG export's simple drop shadow composites beneath SourceGraphic.
+  // Inside the opaque rectangle its presence leaves the fill unchanged.
+  if (rect.style.filter) return false;
+  const reference = /^url\(#([^()]+-shadow)\)$/.exec(rect.getAttribute('filter') ?? '');
+  const filter = reference && document.getElementById(reference[1]);
+  const operation = filter?.firstElementChild;
+  return filter?.localName === 'filter' && filter.ownerSVGElement === svg &&
+   filter.parentElement?.localName === 'defs' && filter.children.length === 1 &&
+   operation.localName === 'feDropShadow' && !operation.hasAttribute('in');
+ };
  const roundedCorners = (rect, box) => {
   const rx = Math.min(box.width / 2, rect.rx.baseVal.value);
   const ry = Math.min(box.height / 2, rect.hasAttribute('ry') ? rect.ry.baseVal.value : rect.rx.baseVal.value);
@@ -443,7 +454,7 @@ async ({minimum, nodeLabels, edgeLabels, edges, groups, parents}) => {
    layer = section;
   }
   const backing = getComputedStyle(rect);
-  if (!plainPaint(backing) || backing.clipPath !== 'none') return null;
+  if (!plainPaint(backing, nativeBackingShadow(rect)) || backing.clipPath !== 'none') return null;
   const ink = rgb(style.fill);
   if (!ink) return null;
 

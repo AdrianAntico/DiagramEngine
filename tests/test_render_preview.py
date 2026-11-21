@@ -132,7 +132,7 @@ def test_slanted_rectangular_polygon_keeps_authored_label_lines(tmp_path):
 @pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
                     reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the browser verification")
 def test_solid_text_contrast_findings_clear_after_native_style_edits(tmp_path):
-    solid = de.NodeStyleParams(fill="#ffffff", color="#ffffff", shadow=False)
+    solid = de.NodeStyleParams(fill="#ffffff", color="#ffffff", shadow=True)
     gradient = de.NodeStyleParams(fill_stops=[[0, "#ffffff", 1], [1, "#eeeeee", .75]],
                                   color="#ffffff", shadow=False)
     original = de.Diagram(
@@ -156,7 +156,7 @@ def test_solid_text_contrast_findings_clear_after_native_style_edits(tmp_path):
         ("edge", "wire", 1, ("low-contrast-text",)),
     }
     styled = de.Update(original, 1, NodeStyleParams=de.NodeStyleParams(
-        fill="#ffffff", color="#17374a", shadow=False,
+        fill="#ffffff", color="#17374a", shadow=True,
     ))
     styled = de.Update(styled, "wire", kind="edge", EdgeStyleParams=de.EdgeStyleParams(color="#385872"))
     after = de.RenderPreview(styled, tmp_path / "after", **browser)
