@@ -36,7 +36,7 @@ test("Checkout startup isolates managed tools and finds Chrome or Edge without l
 });
 
 test("Manifest open recognizes exact technical files and refuses unrelated or remote paths", async () => {
-  const {isTechnicalSource, readTechnicalSource, repositoryManifests} = await import("./dist/runner.mjs");
+  const {isTechnicalSource, readTechnicalSource, repositoryManifests, matchesTechnicalSource} = await import("./dist/runner.mjs");
   for (const file of ["go.mod", "go.work", "pyproject.toml", "package-lock.json", "npm-shrinkwrap.json"])
     assert.ok(isTechnicalSource(join(tmpdir(), file)));
   for (const file of ["openapi.json", "requirements.toml", "sample.mod", "diagram.json"])
@@ -52,6 +52,10 @@ test("Manifest open recognizes exact technical files and refuses unrelated or re
     await writeFile(join(folder, "go.mod"), "");
     await writeFile(join(folder, "package-lock.json"), "{}");
     assert.deepEqual(await repositoryManifests(folder), ["go.mod", "package-lock.json"].map(path => join(folder, path)));
+    const digest = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    assert.equal(await matchesTechnicalSource(join(folder, "go.mod"), {kind:"go", sha256:digest}), true);
+    assert.equal(await matchesTechnicalSource(join(folder, "go.mod"), {kind:"python", sha256:digest}), false);
+    assert.equal(await matchesTechnicalSource("//remote/share/go.mod", {kind:"go", sha256:digest}), false);
   } finally {
     await rm(folder, {recursive: true, force: true});
   }

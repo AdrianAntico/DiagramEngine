@@ -2,6 +2,8 @@
 
 The active [competitive core-quality ledger](QUALITY-LEDGER.md) records concrete rendered weaknesses, verified improvements and the next engineering work.
 
+The [first-impression qualification](../docs/qualification/FIRST-IMPRESSION.md) records the current Windows pilot, live manifest review, measured layout tradeoffs, and remaining adoption barriers.
+
 The [package delivery record](../docs/qualification/PACKAGE-DELIVERY.md) covers the packaged Commands workflow, bundled source execution, and native Office checks.
 
 The [migration record](migration/README.md) preserves the original Unified Studio backlog and clarifies ownership for the analytical work. This backlog tracks standalone diagram authoring only.

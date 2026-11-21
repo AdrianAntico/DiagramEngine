@@ -8,7 +8,7 @@ import {readFile, writeFile, mkdir, rename, unlink} from "node:fs/promises";
 import {applyRevision, projectHistory, projectSnapshot, project, fromNativeDiagram, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile, reviewBuild, chooseBuildConflict} from "./project.mjs";
 import {writeHandoff, adoptResult, readText, replaceDiagram} from "./handoff.mjs";
 import {readReference} from "./references.mjs";
-import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, operatorProposal, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource, repositoryManifests, technicalSourceIdentity} from "./runner.mjs";
+import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, operatorProposal, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource, repositoryManifests, technicalSourceIdentity, matchesTechnicalSource} from "./runner.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
 import {designSettings} from "./design-profiles.mjs";
 import {assertLayerEdit,layerView} from "../js/desktop-layers.js";
@@ -367,7 +367,7 @@ async function importDiagram() {
 }
 async function newProject(template) {
   if (!await confirmLeave()) return false;
-  await assign(null, {value: project(undefined, template), token: null});
+  await assign(null, {value: project(template === "approval" ? "Approval workflow" : undefined, template), token: null});
   return true;
 }
 const actions = {
@@ -501,7 +501,7 @@ function designPreviews(before, after, layers) {
 
 app.whenReady().then(async () => {
   await mkdir(app.getPath("userData"), {recursive: true});
-  current = {value: project(), token: null};
+  current = {value: project("Approval workflow"), token: null};
   window = new BrowserWindow({show: !background, width: 1440, height: 940,
     title: "Diagram Studio", backgroundColor: "#edf3f8",
     webPreferences: {preload: join(directory, "preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false}});
@@ -937,6 +937,10 @@ app.whenReady().then(async () => {
       filters: manifestFilters,
     });
     if (choice.canceled) return false;
+    if (await matchesTechnicalSource(choice.filePaths[0], identity)) {
+      await verifyReviewRevision(start, expected, path, "manifest refresh");
+      return "unchanged";
+    }
     projectProgress("Reading the new manifest and comparing it with your edits ...");
     const {diagram} = await readTechnicalSource(choice.filePaths[0]);
     const incoming = technicalSourceIdentity(diagram);

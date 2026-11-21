@@ -286,3 +286,33 @@ def test_first_source_view_requires_measured_improvement_when_route_crowding_is_
     assert not _improves(original, {**original, "minimum": 5.1})
     assert not _improves(original, {**improved, "clipped": 1})
     assert not _improves(original, {**improved, "labels": 74})
+
+
+def test_first_source_view_keeps_verified_candidate_if_later_render_fails(monkeypatch):
+    from contextlib import nullcontext
+    from diagramengine import _source_open as opening
+
+    playwright = pytest.importorskip("playwright.sync_api")
+    source = de.Diagram([de.Node("a", "First"), de.Node("b", "Second")])
+    first, second = (dict(source, title=name) for name in ("Verified layout", "Unavailable layout"))
+    original = dict.fromkeys(opening._TEXT_HARMS, 0)
+    original.update(labels=2, covered=2, minimum=8, small=2,
+                    crossings=0, shared=0, crowded=0, crowdingComplete=True)
+    improved = {**original, "covered": 1, "minimum": 10}
+    measured = iter((original, improved))
+    drafts = iter((first, second))
+    monkeypatch.setattr(opening, "ArrangeForFrame", lambda *_args, **_kw: next(drafts))
+    monkeypatch.setattr(opening, "_browser", lambda *_args: nullcontext(None))
+    monkeypatch.setattr(opening, "_layout_changes_allowed", lambda *_args, **_kw: True)
+    monkeypatch.setattr(opening, "_checked", lambda report: report)
+
+    def render(_browser, candidate, *_args, **_kw):
+        if candidate["title"] == second["title"]:
+            raise playwright.Error("Preview is no longer available")
+        return next(measured)
+
+    monkeypatch.setattr(opening, "_render", render)
+    chosen, receipt = opening._compose(source, "chrome")
+    assert chosen["title"] == first["title"]
+    assert receipt["layout"] == "composed"
+    assert receipt["after"] == improved

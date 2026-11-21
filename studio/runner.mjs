@@ -64,7 +64,8 @@ export function requireBuildSource(value) {
   if (!value.source.trim()) throw Error("Write source and assign the result to diagram before building.");
 }
 
-const sourceNames = new Set(["go.mod", "go.work", "pyproject.toml", "package-lock.json", "npm-shrinkwrap.json"]);
+const sourceNames = new Map([["go.mod", "go"], ["go.work", "go-workspace"], ["pyproject.toml", "python"],
+  ["package-lock.json", "npm"], ["npm-shrinkwrap.json", "npm"]]);
 
 export const isTechnicalSource = path => sourceNames.has(basename(path).toLowerCase());
 
@@ -73,7 +74,7 @@ const localPath = path => isAbsolute(path) && !/^[/\\]{2}/.test(path);
 export async function repositoryManifests(folder) {
   if (!localPath(folder) || !(await lstat(folder)).isDirectory())
     throw Error("Choose a regular local repository directory.");
-  const matches = await Promise.all([...sourceNames].map(async name => {
+  const matches = await Promise.all([...sourceNames.keys()].map(async name => {
     const path = join(folder, name);
     const file = await lstat(path).catch(error => {
       if (error.code !== "ENOENT") throw error;
@@ -82,6 +83,15 @@ export async function repositoryManifests(folder) {
     return file?.isFile() ? path : null;
   }));
   return matches.filter(Boolean);
+}
+
+export async function matchesTechnicalSource(path, {kind, sha256}) {
+  if (!/^[a-f0-9]{64}$/.test(sha256) || !localPath(path) || sourceNames.get(basename(path).toLowerCase()) !== kind)
+    return false;
+  const file = await lstat(path);
+  if (!file.isFile() || file.size > 16 * 1024 * 1024) return false;
+  const bytes = await readBoundedFile(path, 16 * 1024 * 1024, "Manifest");
+  return createHash("sha256").update(bytes).digest("hex") === sha256;
 }
 
 export function technicalSourceIdentity({metadata, nodes}) {

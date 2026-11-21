@@ -1589,8 +1589,10 @@ window.studio.onProject(state => {
 });
 window.studio.onConflict(diagnostic);
 Promise.all([window.studio.workspacePreferences(), window.studio.state()]).then(async ([initial, state]) => {
+  const fresh = !state.file && !state.dirty;
+  const preferences = fresh && !initial.dock ? {...initial, dock:"closed"} : initial;
   bindWorkspace({workspace: byId("workspace"), diagram: mount, buttons: document.querySelectorAll("button[data-mode]"),
-    editor, initial, persist: value => window.studio.saveWorkspacePreferences(value).catch(diagnostic)});
+    editor, initial: preferences, persist: value => window.studio.saveWorkspacePreferences(value).catch(diagnostic)});
   await receive(state);
-  if (!state.file && !state.dirty && !projectActionPending) await fitOpenedCanvas(true);
+  if (fresh && !projectActionPending) await fitOpenedCanvas(true);
 }).catch(diagnostic);

@@ -8,6 +8,8 @@ The [bilingual gallery](#current-gallery) includes the source for this architect
 
 [Start in R or Python](#quick-start) · [Open Studio](studio/README.md) · [Reconstruct a reference](studio/README.md#reconstruct-from-a-reference) · [Editable PowerPoint](docs/POWERPOINT.md) · [API reference](docs/API.md) · [Verification and limits](studio/ACCEPTANCE.md)
 
+On Windows, double-click **Start Diagram Studio.cmd** at the checkout root to open an editable sample. You can start from a blank diagram or open a local repository from Studio. [Windows setup](studio/README.md#start-from-a-windows-checkout) · [Hands-on evaluation](studio/EVALUATION.md)
+
 ## Work in Studio
 
 Track the eleven strategic capabilities, current evidence and next engineering priorities in the [capability roadmap](docs/roadmap/DIAGRAMENGINE-10-KILLER-CAPABILITIES.md).

@@ -71,6 +71,8 @@ def _compose(source, channel, timeout=15):
     measure = files(__package__).joinpath("assets/preview.js").read_text(encoding="utf-8")
     original, native = _document(source)
     with _browser(None if channel == "chromium" else channel, max(1, int(remaining() * 1000))) as browser:
+        from playwright.sync_api import Error as PreviewError
+
         def inspect(document, prepared):
             return _checked(_render(browser, document, prepared, _FRAME, 14, measure,
                                     max(1, int(remaining() * 1000)), capture=False))
@@ -98,6 +100,10 @@ def _compose(source, channel, timeout=15):
                 after = inspect(candidate, prepared)
                 if _improves(before, after) and _priority(after) < _priority(selected):
                     best, selected = candidate, after
+            except PreviewError:
+                # A later optional render cannot invalidate a candidate
+                # whose native fields and paint have already been checked.
+                break
             except (TimeoutError, ValueError):
                 continue
             # Stop once the starting direction already fits all text cleanly.
