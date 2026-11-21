@@ -875,7 +875,7 @@ def _read_isolated_digits(image, candidates, ink, np):
 
 
 def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *,
-                    outlines=None, solid=None, inverted=False, image=None, native_scale=1):
+                    outlines=None, solid=None, inverted=False, image=None, native_scale=1, group_headers=()):
     outlines = outlines or {}
     solid = solid or set()
     ids = [f"node-{left}-{top}" for left, top, _, _ in boxes]
@@ -967,11 +967,16 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *,
             region = rgb[top + 3:bottom - 2, left + 3:right - 2]
             light = region[~ink[top + 3:bottom - 2, left + 3:right - 2]]
             border = rgb[top, left:right + 1]
+        lines = assigned[i].values()
+        if i in containers and (left, top, right, bottom) in group_headers:
+            first_child = min(boxes[index][1] for index, parent in enumerate(parents) if parent == i)
+            header_stop = min(first_child, top + min(52, max(24, (bottom - top) / 4)))
+            lines = [[word for word in line if word["y"] + word["h"] <= header_stop] for line in lines]
         label = "\n".join(
             " ".join(word["text"] for word in sorted(line, key=lambda word: word["x"]))
-            for line in assigned[i].values()
+            for line in lines if line
         )
-        box_text = [word for line in assigned[i].values() for word in line]
+        box_text = [word for line in lines for word in line]
         node = {
             "id": ids[i], "label": label[:500], "x": left, "y": top,
             "width": right - left, "height": bottom - top,
@@ -2129,7 +2134,7 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
                                                    observations["text"] if observations is not None else None,
                                                    outlines=outlines, solid={i for i, box in enumerate(boxes) if box in solid},
                                                    inverted=inverted, image=flattened if contrast is None else None,
-                                                   native_scale=native_scale)
+                                                   native_scale=native_scale, group_headers=dark_containers)
     local_cards = {box for box in dark_outlines if 32 <= box[2] - box[0] <= 280 and 32 <= box[3] - box[1] <= 105}
     record_text = refine_record_labels(flattened, boxes, record_rules, nodes, words, np,
                                       native_scale=native_scale, local_cards=local_cards)

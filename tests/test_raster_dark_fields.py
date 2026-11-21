@@ -125,6 +125,29 @@ class DarkRasterFields(unittest.TestCase):
         self.assertTrue(32 <= x <= 38 and 77 <= y <= 83)
         self.assertTrue(147 <= width <= 155 and 65 <= height <= 75)
 
+    def test_recovered_container_label_uses_header_and_keeps_interior_evidence(self):
+        from PIL import Image, ImageDraw
+        import numpy as np
+
+        from diagramengine.raster_reconstruction import _boxes_to_nodes
+
+        field = Image.new("RGB", (260, 260), "white")
+        boxes = [(20, 25, 230, 220), (40, 90, 120, 160), (135, 90, 210, 160)]
+        pen = ImageDraw.Draw(field)
+        for box in boxes:
+            pen.rectangle(box, outline="black")
+        words = [
+            {"text": "Processing", "x": 40, "y": 40, "w": 50, "h": 11, "line": 0},
+            {"text": "Interior note", "x": 45, "y": 186, "w": 60, "h": 11, "line": 1},
+        ]
+        rgb = np.asarray(field)
+        evidence = []
+        nodes, _, _ = _boxes_to_nodes(boxes, rgb, rgb[:,:,0] == 0, words, np, evidence, group_headers={boxes[0]})
+        self.assertEqual(nodes[0]["shape"], "group")
+        self.assertEqual(nodes[0]["label"], "Processing")
+        self.assertEqual(evidence[1]["text"], "Interior note")
+        self.assertEqual(evidence[1]["region"], nodes[0]["id"])
+
     def test_mixed_perimeter_is_not_inverted_as_a_uniform_dark_field(self):
         from PIL import ImageDraw
 
