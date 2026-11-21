@@ -68,7 +68,11 @@ With the matching bundled interpreter, run `studio/verify-task-fixtures.py`
 with a new evidence directory to execute the three programmatic task witnesses.
 `studio/verify-reference-workspace.cjs` verifies the guarded reference
 adoption with the portable folder, an evidence directory, a PNG reference,
-and the generated architecture JSON.
+and the generated architecture JSON. `studio/verify-direct-reconstruction.cjs`
+exercises clipboard intake, direct conversion, native draft editing, undo/redo,
+and save/reopen in hidden Electron. It uses an injected bitmap instead of writing
+to the system clipboard and also checks that a dense image refusal preserves the
+original reference and active diagram.
 
 The optional hidden desktop test needs Playwright resolvable from Node. Set `DIAGRAMENGINE_PLAYWRIGHT` to the module directory if it is installed outside this checkout. Put the evidence directory outside the source checkout and create it first. The test uses a separate Studio profile and writes a project, PowerPoint deck, and screenshots.
 

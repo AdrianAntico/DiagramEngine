@@ -31,13 +31,17 @@ if (!candidate) throw Error("Use node studio/verify-reference-workspace.cjs PORT
     await button("Compare").click();
     await button("Add files").click();
     await page.locator("#reference-preview img").waitFor();
+    await page.getByText("Coding agent handoff",{exact:true}).click();
     await page.getByLabel("Context for your coding agent").fill("Preserve nested groups and named port attachments.");
     await page.evaluate(() => {
       const editor = document.querySelector("#diagram").diagramEngine;
       editor.Update({target:editor.Save().nodes[0].id, kind:"node", label:"Locally edited before adoption"});
     });
     const review = process.env.DIAGRAMENGINE_VERIFY_RECONSTRUCTION_REVIEW === "1";
-    if (review) await page.getByLabel("Reconstruction mode").selectOption("redesign");
+    if (review) {
+      await page.locator("#reconstruction-tools summary").click();
+      await page.getByLabel("Reconstruction mode").selectOption("redesign");
+    }
     await button("Prepare agent handoff").click();
     await page.getByText("Handoff ready.",{exact:true}).waitFor();
     const handoff = (await readdir(folder)).find(name=>name.startsWith("diagramengine-handoff-"));

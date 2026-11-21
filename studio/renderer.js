@@ -764,22 +764,33 @@ function referenceFeedback(message = "", error = "") {
   byId("conversion-status").textContent = message;
   byId("conversion-error").textContent = error;
 }
-function selectImportedReference(id) {
-  if (!references.some(ref => ref.id === id)) return;
+async function selectImportedReference(id, expected) {
+  if (!references.some(ref => ref.id === id)) {
+    const state = await window.studio.state();
+    if (state.token !== expected || !JSON.parse(state.project).references.some(ref => ref.id === id)) return false;
+    if (!references.some(ref => ref.id === id)) await receive(state);
+  }
+  if (expected !== token || !references.some(ref => ref.id === id)) return false;
   referenceList.value = id;
   referenceList.onchange();
+  return true;
 }
 for (const id of ["import-reference", "add-reference"]) byId(id).onclick = async () => {
   try {
     await pending;
     const existing = new Set(references.map(ref => ref.id));
     showCompare();
-    const count = await window.studio.references(token);
+    const expected = token;
+    const count = await window.studio.references(expected);
     if (count) {
-      const added = references.filter(ref => !existing.has(ref.id));
+      let added = references.filter(ref => !existing.has(ref.id));
+      if (!added.length) {
+        const state = await window.studio.state();
+        if (state.token !== expected) return;
+        added = JSON.parse(state.project).references.filter(ref => !existing.has(ref.id));
+      }
       const primary = added.find(ref => ref.type.startsWith("image/")) ?? added[0];
-      if (primary) {
-        selectImportedReference(primary.id);
+      if (primary && await selectImportedReference(primary.id, expected)) {
         (byId("convert-image").disabled ? referenceList : byId("convert-image")).focus();
       }
       referenceFeedback(count === 1 ? "Reference imported." : count + " references imported.");
@@ -794,7 +805,8 @@ async function pasteReference(shortcut = false) {
   let imported;
   try {
     await pending;
-    const added = await window.studio.pasteReference(token, shortcut);
+    const expected = token;
+    const added = await window.studio.pasteReference(expected, shortcut);
     if (!added) {
       if (!shortcut) {
         showCompare();
@@ -803,8 +815,8 @@ async function pasteReference(shortcut = false) {
       return false;
     }
     showCompare();
-    selectImportedReference(added.id);
-    imported = true;
+    imported = await selectImportedReference(added.id, expected);
+    if (!imported) return;
     referenceFeedback("Image pasted.");
   } catch (error) {
     showCompare();
@@ -812,7 +824,9 @@ async function pasteReference(shortcut = false) {
   } finally {
     pastingReference = false;
     updateReconstructionControls();
-    if (imported) byId("convert-image").focus();
+    if (imported) requestAnimationFrame(() => {
+      if (!byId("convert-image").disabled) byId("convert-image").focus();
+    });
   }
 }
 for (const id of ["paste-reference", "paste-reference-menu"])
@@ -1399,7 +1413,7 @@ async function generateReconstruction(confirmed = null, direct = false) {
   } catch (error) {
     if (direct) {
       status("");
-      referenceFeedback("", operatorMessage(error) + " Your reference and current diagram are still open.");
+      referenceFeedback("", operatorMessage(error).trim().replace(/[.!?]$/, "") + ". Your reference and current diagram are still open.");
     } else diagnostic(error);
   } finally { reconstructionBusy = false; updateReconstructionControls(); }
 }
