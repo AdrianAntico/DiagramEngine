@@ -49,7 +49,8 @@ function observationBounds(evidence) {
 export function collectReconstructionFindings(diagram) {
   const findings = new Map(), reviewed = new Set();
   const objects = {nodes: new Map(), edges: new Map()};
-  const report = diagram?.metadata?.reconstruction?.optimization;
+  const optimization = diagram?.metadata?.reconstruction?.optimization;
+  const report = optimization && typeof optimization === "object" && !Array.isArray(optimization) ? optimization : null;
   const ledger = Array.isArray(report?.ledger) ? report.ledger : [];
   const counts = Object.fromEntries(Object.keys(findingGroups).map(group => [group, 0]));
   const add = (key, group, kind, object) => {
@@ -71,7 +72,7 @@ export function collectReconstructionFindings(diagram) {
     }
   }
   for (const [index, item] of ledger.entries()) {
-    if (!Object.hasOwn(observations, item?.code)) continue;
+    if (typeof item?.code !== "string" || !Object.hasOwn(observations, item.code)) continue;
     const [group, text] = observations[item.code];
     const kind = item.target?.kind === "node" ? "nodes" : item.target?.kind === "edge" ? "edges" : null;
     const object = objects[kind]?.get(item.target.id);

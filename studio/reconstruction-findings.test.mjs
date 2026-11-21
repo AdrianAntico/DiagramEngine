@@ -40,3 +40,11 @@ test("conversion observations enrich one card without reviving accepted labels",
   assert.equal(findings[2].note,"Check source text");
   assert.equal(findings[2].observations.length,2);
 });
+
+test("ordinary native documents can carry unrelated legacy comparison metadata", () => {
+  const withoutReport = {nodes:[node("n",note("Read me"))], edges:[],
+    metadata:{reconstruction:{optimization:"old freeform notes"}}};
+  assert.equal(collectReconstructionFindings(withoutReport).report,null);
+  const withObservation = document(withoutReport.nodes, [], [{code:{toString:42}}]);
+  assert.deepEqual(collectReconstructionFindings(withObservation).findings.map(item => item.note),["Read me"]);
+});
