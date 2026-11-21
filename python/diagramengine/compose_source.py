@@ -75,6 +75,8 @@ def _yaml_root(text, subject="Compose", stream=False):
     if stream:
         BoundedLoader.add_implicit_resolver(_TAG + "int",
             re.compile(r"^(?:0|[1-9][0-9]{0,8})$"), list("0123456789"))
+        BoundedLoader.add_implicit_resolver(_TAG + "null",
+            re.compile(r"^(?:~|null|Null|NULL)?$"), ["~", "n", "N", ""])
     try:
         if stream:
             documents = []
@@ -109,6 +111,10 @@ class _Input:
             self._yaml = None
         else:
             self.root, self._yaml = _yaml_root(text, subject, stream)
+
+    def is_null(self, value):
+        return value is None or (self._yaml is not None and
+            isinstance(value, self._yaml.ScalarNode) and value.tag == _TAG + "null")
 
     def scalar(self, value):
         if self._yaml is None:

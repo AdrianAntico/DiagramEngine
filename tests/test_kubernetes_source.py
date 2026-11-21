@@ -94,10 +94,19 @@ apiVersion: v1
 kind: Pod
 metadata: {name: primary, labels: {app: 'true'}}
 spec: {containers: [{name: api, image: 'example.test/billing:v2'}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: managed-externally, namespace: null}
+spec: {selector: null, ports: [{port: 443, protocol: null}]}
 """, encoding="utf-8")
     diagram = ImportKubernetes(path)
     assert len(diagram["edges"]) == 1
-    assert diagram["nodes"][-1]["metadata"]["servicePorts"] == [{"port": 80, "protocol": "TCP", "targetPort": "http"}]
+    by_name = {node["metadata"]["source"]["name"]: node["metadata"] for node in diagram["nodes"]}
+    assert by_name["billing"]["servicePorts"] == [{"port": 80, "protocol": "TCP", "targetPort": "http"}]
+    assert by_name["managed-externally"]["servicePorts"] == [{"port": 443, "protocol": "TCP"}]
+    assert by_name["managed-externally"]["source"]["namespace"] == "default"
+    assert {row["reason"] for row in diagram["metadata"]["source"]["observations"]} == {"service_has_no_local_selector"}
     path.write_text(path.read_text("utf-8").replace("port: 80", 'port: "80"'), encoding="utf-8")
     with pytest.raises(ValueError, match="needs an integer"):
         ImportKubernetes(path)

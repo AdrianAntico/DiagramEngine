@@ -103,7 +103,7 @@ class _Bundle:
         self.declaration_count = 0
 
     def fields(self, node):
-        if node is None:
+        if self.syntax.is_null(node):
             return {}
         values = self.syntax.mapping(node)
         if values is None:
@@ -111,7 +111,7 @@ class _Bundle:
         return {name: entry.value for name, entry in values.items()}
 
     def items(self, node):
-        if node is None:
+        if self.syntax.is_null(node):
             return []
         values = self.syntax.sequence(node)
         if values is None:
@@ -121,8 +121,8 @@ class _Bundle:
     def at(self, node, *parts):
         for name in parts:
             node = self.fields(node).get(name)
-            if node is None:
-                break
+            if self.syntax.is_null(node):
+                return None
         return node
 
     def value(self, node, *parts):
@@ -185,7 +185,7 @@ class _Bundle:
             self.resources[resource.key] = resource
 
         for document in self.syntax.root:
-            if document is not None and (self.syntax.scalar(document) != "" or getattr(document, "style", None)):
+            if not self.syntax.is_null(document):
                 add(document)
 
 
