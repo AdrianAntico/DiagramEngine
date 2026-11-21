@@ -1196,19 +1196,39 @@ function pageContent(page) {
 }
 
 function layoutInputs(page) {
- // Labels can be refreshed in place when the existing boxes still admit
- // them. Explicit content sections, relationship geometry and visible
- // semantic roles still participate in the planning comparison.
+ // Node labels and edge captions can be refreshed in place when their
+ // measured footprints still fit. Other presentation inputs remain exact.
  return {...page,nodes:page.nodes.map(node=>({...node,label:'',
   metadata:{bpmn:node.metadata.bpmn??null,publicationRole:node.metadata.publicationRole??null}})),
-  edges:page.edges.map(edge=>({...edge,metadata:{bpmn:edge.metadata.bpmn??null,
+  edges:page.edges.map(edge=>({...edge,label:'',metadata:{bpmn:edge.metadata.bpmn??null,
    source_connections:edge.metadata.source_connections??null}}))};
 }
 
 const draftFingerprint=(frame,draft,lanes)=>digest(lanes?{frame,draft,lanes}:{frame,draft});
 const savedLanes=page=>dependencyLaneVariants.includes(page?.metadata?.dependencyLaneVariant)?page.metadata.dependencyLaneVariant:null;
 
-function carryReviewedLayout(old, previousPlan, draft, frame) {
+function retainedCaptionMetrics(previous, page, frame, relationships) {
+ const prior=captionReview(previous),current=captionReview(page);
+ if(!prior.complete||!current.complete) return null;
+ const existing=new Map(prior.problems.map(issue=>[key(issue.id),issue]));
+ for(const issue of current.problems) {
+  const before=existing.get(key(issue.id));
+  if(!before) return null;
+  for(const field of ['nodes','captions','connections']) {
+   const contacts=new Set(before[field].map(key));
+   if(issue[field].some(id=>!contacts.has(key(id)))) return null;
+  }
+ }
+ const before=measure(previous,frame,relationships),after=measure(page,frame,relationships);
+ const fitFloor=Math.min(before.fit??frame.minimum_label,frame.minimum_label);
+ if(before.incomplete||after.incomplete||(after.fit!==null&&after.fit+.01<fitFloor)||
+    after.collisions>before.collisions||after.crossings>before.crossings||after.sharedPairs>before.sharedPairs||
+    after.detachedCaptions>before.detachedCaptions||after.maxCaptionGap>Math.max(12,before.maxCaptionGap)+.01)
+  return null;
+ return {...after,captionConflicts:current.problems.length};
+}
+
+function carryReviewedLayout(old, previousPlan, draft, frame, relationships) {
  const previousDraft=previousPlan?.draft;
  if(!previousDraft||old.metadata.publicationLayout!==draftFingerprint(frame,previousDraft,previousPlan.lanes)||
     !equal(pageContent(old),pageContent(previousDraft))||
@@ -1216,7 +1236,7 @@ function carryReviewedLayout(old, previousPlan, draft, frame) {
  const nodes=old.nodes.map((node,i)=>({...node,label:draft.nodes[i].label,metadata:draft.nodes[i].metadata}));
  const changed=nodes.filter((node,i)=>node.label!==old.nodes[i].label);
  if(changed.some(node=>node.NodeStyleParams.label_angle||bpmnExternalLabel(node))) return null;
- const edges=old.edges.map((edge,i)=>({...edge,metadata:draft.edges[i].metadata}));
+ const edges=old.edges.map((edge,i)=>({...edge,label:draft.edges[i].label,metadata:draft.edges[i].metadata}));
  const result={...old,nodes,edges};
  if(changed.length) {
   const ids=changed.map(node=>node.id),selected=new Set(ids.map(key));
@@ -1233,7 +1253,11 @@ function carryReviewedLayout(old, previousPlan, draft, frame) {
    if(['width','height'].some(field=>node.NodeParams[field]>before.nodes[i].NodeParams[field])) return null;
   }
  }
- return result;
+ if(edges.some((edge,i)=>edge.label!==old.edges[i].label)) {
+  const metrics=retainedCaptionMetrics(old,result,frame,relationships);
+  return metrics?{page:result,metrics}:null;
+ }
+ return {page:result};
 }
 
 const reviewedPaint={
@@ -1341,11 +1365,12 @@ export function composePublication(document, frame, previous=null, hierarchy=nul
    if(equalNative(old.metadata.publication,metadata.publication)) reused.push(draft.id);
   } else {
    const oldDraft=old&&previousDraft(draft);
-   result=old&&oldDraft?.lanes===lanes&&carryReviewedLayout(old,oldDraft,draft,frame);
-   if(result) {
+   const carried=old&&oldDraft?.lanes===lanes&&carryReviewedLayout(old,oldDraft,draft,frame,relationships);
+   if(carried) {
     retainedLayouts.push(draft.id);
     laneVariant=savedLanes(old);
-    metrics=measure(result,frame,relationships);
+    result=carried.page;
+    metrics=carried.metrics??measure(result,frame,relationships);
    } else {
     if(old) rebuiltLayouts.push(draft.id);
     ({page:result,metrics,laneVariant}=arrangeEditorialPage(draft,frame,relationships,editorial,null,lanes??savedLanes(old),stages));
