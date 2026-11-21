@@ -186,6 +186,8 @@ def main():
         parser.add_argument('--refinement-passes',type=int,default=1)
         parser.add_argument('--max-review-pages',type=int,default=200)
         parser.add_argument('--redesign-trials',type=int,default=4,help='Limit structural redesign attempts after rendered review')
+        parser.add_argument('--objective',choices=('balanced','briefing','trace'),default='balanced',
+                            help='Balance the review, favor the opening view, or shorten relationship navigation')
         parser.add_argument('--timeout',type=float,default=120)
         parser.add_argument('--channel',choices=['chrome','msedge'])
         parser.add_argument('--width',type=int);parser.add_argument('--height',type=int)
@@ -218,7 +220,8 @@ def main():
         if args.command=='publish-source':
             destination=workspace_path(args.workspace,args.output)
             previous=None if args.previous is None else workspace_path(args.workspace,args.previous)
-            settings=SourceDeliveryParams(args.max_candidates,args.refinement_passes,args.max_review_pages,args.redesign_trials)
+            settings=SourceDeliveryParams(args.max_candidates,args.refinement_passes,args.max_review_pages,args.redesign_trials,
+                                          objective=args.objective)
             reviewed=None if args.reviewed is None else workspace_path(args.workspace,args.reviewed)
             decisions=None if args.decisions is None else _read_native(workspace_path(args.workspace,args.decisions))
             result=PublishSource(source,destination,_source_publication_options(args),settings,
@@ -348,7 +351,8 @@ def main():
                     None if args.review_output is None else workspace_path(args.workspace,args.review_output))
                 previous=None if args.previous is None else workspace_path(args.workspace,args.previous)
                 evidence=None if args.evidence is None else workspace_path(args.workspace,args.evidence)
-                settings=SourceDeliveryParams(args.max_candidates,args.refinement_passes,args.max_review_pages,args.redesign_trials)
+                settings=SourceDeliveryParams(args.max_candidates,args.refinement_passes,args.max_review_pages,args.redesign_trials,
+                                              objective=args.objective)
                 reviewed=None if args.reviewed is None else workspace_path(args.workspace,args.reviewed)
                 decisions=None if args.decisions is None else _read_native(workspace_path(args.workspace,args.decisions))
                 selected=SelectSourcePublication(d,_source_publication_options(args),settings,previous,

@@ -92,7 +92,7 @@ PowerPoint editable objects and fidelity are documented in the [PowerPoint guide
 
 Choose **Export diagram**, select **Editable PowerPoint**, and choose **Multi-scale publication** for linked levels of detail. The deck and HTML reader share the same native overview, component and relationship views, and exact original appendix. Search for original objects and trace their connections in the reader. This workflow uses the installed DiagramEngine Python package with its slides dependencies and the Node runtime embedded in Studio. [Multi-scale publication guide](../docs/MULTISCALE-PUBLICATION.md)
 
-Choose **Quality-reviewed publication** to compare rendered source layouts before the same export. Keep the `.review.json` decision report with the deck and companions. The Python environment needs `diagramengine[slides,preview]` and installed Chrome, or Edge with `DIAGRAMENGINE_PREVIEW_CHANNEL=msedge`. [Quality-reviewed publication](../docs/SOURCE-HIERARCHY.md#select-a-quality-reviewed-publication)
+Choose **Quality-reviewed publication** to compare rendered source layouts before the same export. Choose **Briefing** to favor opening-page readability, **Relationship tracing** to favor fewer links to reach editable connectors, or **Balanced** for the default review. Keep the `.review.json` decision report with the deck and companions. The Python environment needs `diagramengine[slides,preview]` and installed Chrome, or Edge with `DIAGRAMENGINE_PREVIEW_CHANNEL=msedge`. [Quality-reviewed publication](../docs/SOURCE-HIERARCHY.md#select-a-quality-reviewed-publication)
 
 ### Publish grouped diagrams
 

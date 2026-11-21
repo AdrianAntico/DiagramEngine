@@ -71,7 +71,7 @@ def _delivery_response(selected, output, review_output):
     review = selected["review"]
     rendered = next(record for record in review["candidates"] if record["id"] == review["selected"])
     result["review"] = {key: review[key] for key in ("format", "version", "selected", "selectionComplete",
-                        "selectionStatus", "findings", "uniquePageMeasurements", "elapsedSeconds")}
+                        "selectionStatus", "objective", "findings", "uniquePageMeasurements", "elapsedSeconds")}
     result["review"].update(selectedMetrics=rendered["summary"],
                             candidates=[{key: record[key] for key in ("id", "status", "reason") if key in record}
                                         for record in review["candidates"]])

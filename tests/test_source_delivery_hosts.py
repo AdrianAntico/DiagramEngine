@@ -98,13 +98,14 @@ def test_delivery_cli_emits_actual_rendered_review_and_saves_native_book(tmp_pat
         [sys.executable, "-m", "diagramengine", "--workspace", str(tmp_path),
          "select-source-publication", "input.json", "reviewed.json", "--evidence", "review",
          "--max-candidates", "1", "--refinement-passes", "0", "--max-review-pages", "20",
-         "--redesign-trials", "0", "--review-output", "receipt.json"],
+         "--redesign-trials", "0", "--objective", "briefing", "--review-output", "receipt.json"],
         capture_output=True, text=True, check=True, timeout=45,
     )
     receipt = json.loads(result.stdout)
     assert receipt["pages"] >= 2
     assert receipt["review"]["format"] == "DiagramEngineSourceDeliveryReview"
     assert receipt["review"]["selected"]
+    assert receipt["review"]["objective"] == "briefing"
     assert receipt["reviewOutput"] == "receipt.json"
     full = json.loads((tmp_path / "receipt.json").read_text("utf-8"))
     assert full == json.loads((tmp_path / "review" / "review.json").read_text("utf-8"))
@@ -129,15 +130,17 @@ def test_delivery_mcp_discovers_quality_limits_and_saves_native_book(tmp_path):
         async with mcp.Client(stdio_client(params, errlog=sys.stderr), read_timeout_seconds=45) as client:
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
             schema = json.dumps(tools["diagram_select_source_publication"].input_schema)
-            assert all(name in schema for name in ("max_review_pages", "refinement_passes", "redesign_trials", "review_output"))
+            assert all(name in schema for name in ("max_review_pages", "refinement_passes", "redesign_trials", "review_output",
+                                                    "objective", "briefing", "trace"))
             result = await client.call_tool("diagram_select_source_publication", {
                 "document": "input.json", "output": "reviewed.json", "review_output": "receipt.json",
                 "options": {"max_candidates": 1, "refinement_passes": 0, "max_review_pages": 20,
-                            "redesign_trials": 0},
+                            "redesign_trials": 0, "objective": "trace"},
             })
             assert not result.is_error, result.content
             assert result.structured_content["review"]["format"] == "DiagramEngineSourceDeliveryReview"
             assert result.structured_content["reviewOutput"] == "receipt.json"
+            assert result.structured_content["review"]["objective"] == "trace"
             assert result.structured_content["review"]["selectedMetrics"]["structural"]["editableRelationships"] == 1
             assert "publication" not in result.structured_content
 

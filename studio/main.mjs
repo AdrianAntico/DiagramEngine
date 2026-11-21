@@ -288,10 +288,20 @@ async function exportDialog() {
         view = options[response]?.[1];
         if (!view) return false;
       }
+      let objective = "balanced";
+      if (view === "source-delivery") {
+        const {response} = await dialog.showMessageBox(window, {
+          type: "question", buttons: ["Cancel", "Balanced", "Briefing", "Relationship tracing"],
+          defaultId: 1, cancelId: 0, message: "What should the publication emphasize?",
+          detail: "Briefing prioritizes readability on the opening page. Relationship tracing prioritizes fewer page links to reach editable connector detail.",
+        });
+        objective = [null, "balanced", "briefing", "trace"][response];
+        if (!objective) return false;
+      }
       projectProgress(view === "source-delivery"
         ? "Reviewing rendered pages and preparing editable PowerPoint ..."
         : "Preparing editable PowerPoint ...");
-      const review = await exportPowerPoint(current.value, answer.filePath, undefined, view);
+      const review = await exportPowerPoint(current.value, answer.filePath, undefined, view, objective);
       if (review?.findings.length) {
         const reminders = review.findings.slice(0, 4).map(item => item.message).join("\n");
         await dialog.showMessageBox(window, {

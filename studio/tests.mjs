@@ -662,6 +662,7 @@ test("Multi-scale and source hierarchy PowerPoint preflight all companion paths"
     const deck = join(folder, "book.pptx"), html = join(folder, "book.html");
     await writeFile(html, "another writer");
     await assert.rejects(exportPowerPoint(project(), deck, undefined, "unknown"), /Choose a single diagram/);
+    await assert.rejects(exportPowerPoint(project(), deck, undefined, "single", "trace"), /Choose a publication objective/);
     for (const view of ["multiscale", "source-hierarchy", "source-delivery"])
       await assert.rejects(exportPowerPoint(project(), deck, undefined, view), /already exists: book\.html/);
     assert.deepEqual(await readdir(folder), ["book.html"]);

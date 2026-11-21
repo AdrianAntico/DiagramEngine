@@ -400,11 +400,11 @@ from pathlib import Path
 import sys
 from diagramengine import ComposePublication, Export
 
-source, output, node, view = sys.argv[1:]
+source, output, node, view, objective = sys.argv[1:]
 if view == "source-delivery":
-    from diagramengine import SelectSourcePublication
-    result = SelectSourcePublication(source, node=node, channel=os.environ.get(
-        "DIAGRAMENGINE_PREVIEW_CHANNEL", "chrome"))
+    from diagramengine import SelectSourcePublication, SourceDeliveryParams
+    result = SelectSourcePublication(source, SourceDeliveryParams=SourceDeliveryParams(objective=objective),
+        node=node, channel=os.environ.get("DIAGRAMENGINE_PREVIEW_CHANNEL", "chrome"))
     publication = result["publication"]
     review = json.dumps(result["review"], ensure_ascii=True, allow_nan=False)
     Path(output).with_suffix(".review.json").write_text(review + "\\n", encoding="utf-8")
@@ -418,10 +418,12 @@ Export(publication, output, format="pptx")
 Export(publication, Path(output).with_suffix(".html"), mode="reader")
 `;
 
-export async function exportPowerPoint(value, output, interpreter, view = "single") {
+export async function exportPowerPoint(value, output, interpreter, view = "single", objective = "balanced") {
   if (!["single", "overview", "multiscale", "source-hierarchy", "source-delivery"].includes(view))
     throw Error("Choose a single diagram, overview/detail, multi-scale, source hierarchy or quality-reviewed publication.");
   const qualityReview = view === "source-delivery";
+  if (!["balanced", "briefing", "trace"].includes(objective) || (!qualityReview && objective !== "balanced"))
+    throw Error("Choose a publication objective for quality-reviewed export.");
   const multiscale = view === "multiscale" || view === "source-hierarchy" || qualityReview;
   const companions = [".diagram.json", ".slides.json"];
   if (view !== "single") companions.push(".html");
@@ -434,7 +436,7 @@ export async function exportPowerPoint(value, output, interpreter, view = "singl
     const arguments_ = view === "overview"
       ? [fileURLToPath(new URL("./publication-views.py", import.meta.url)), input, staged]
       : ["-c", multiscale ? multiscalePowerPoint : single, input, staged];
-    if (multiscale) arguments_.push(process.execPath, view);
+    if (multiscale) arguments_.push(process.execPath, view, objective);
     const options = {timeout: qualityReview ? 240000 : multiscale ? 180000 : 60000,
       windowsHide: true, maxBuffer: 1048576};
     // The packaged Electron executable can run the native compiler with its embedded Node.
@@ -446,7 +448,8 @@ export async function exportPowerPoint(value, output, interpreter, view = "singl
     }
     if (qualityReview) {
       const review = JSON.parse(await readFile(join(work, "export.review.json"), "utf8"));
-      if (!["reviewed", "needs-review"].includes(review.selectionStatus) || !Array.isArray(review.findings))
+      if (review.objective !== objective || !["reviewed", "needs-review"].includes(review.selectionStatus) ||
+          !Array.isArray(review.findings))
         throw Error("The installed DiagramEngine did not report its publication review status.");
       findings = review.findings;
     }
