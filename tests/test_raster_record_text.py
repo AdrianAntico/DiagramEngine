@@ -1,6 +1,7 @@
 """Record crop evidence stays separate from page OCR and supports native review."""
 
 from io import BytesIO
+import os
 import unittest
 from unittest.mock import patch
 
@@ -48,6 +49,27 @@ class RasterRecordText(unittest.TestCase):
             findings = {item["code"] for item in review_image(stream.getvalue(), candidate)["findings"]}
             self.assertIn("record_has_unresolved_crop_rows", findings)
             self.assertNotIn("compartment_text_differs_from_local_ocr", findings)
+
+    def test_opt_in_compact_title_uses_the_measured_single_line(self):
+        image = Image.new("RGB", (88, 60), "white")
+        pen = ImageDraw.Draw(image)
+        pen.rectangle((20, 15, 62, 42), outline="black")
+        for x in (26, 32, 38, 44, 50):
+            pen.rectangle((x, 23, x + 1, 30), fill="black")
+        stream = BytesIO()
+        image.save(stream, format="PNG")
+        enlarged = [{"text": "Conft", "x": 52, "y": 46, "w": 56, "h": 16, "line": 0}]
+        with (patch.dict(os.environ, {"DIAGRAMENGINE_TESSDATA": "test"}),
+              patch("diagramengine.raster_reconstruction._read_words", return_value=enlarged),
+              patch("diagramengine.raster_record_text._read_windows_rows", return_value=["Conft", "Confq"]),
+              patch("diagramengine.raster_record_text._read_tesseract_rows", return_value=[("Config", 93)])):
+            observed, draft = observe_image(stream.getvalue())
+        native, = draft["nodes"]
+        region, = observed["regions"]
+        self.assertEqual(native["label"], "Config")
+        self.assertIn("compact title", native["uncertainty"])
+        self.assertEqual(region["compact_title_rows"][0]["selected"], "Config")
+        self.assertEqual(observed["text"][0]["text"], "Conft")
 
     def test_disagreeing_low_confidence_reading_abstains(self):
         row = {}

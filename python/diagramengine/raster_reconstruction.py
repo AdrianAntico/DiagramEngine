@@ -2091,7 +2091,8 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
             **({"outline_preparation": "local_flat_backing"} if boxes[i] in local else {}),
             **({"horizontal_rules": [list(rule) for rule in record_rules[boxes[i]]]} if boxes[i] in record_rules else {}),
             **({"interior_badges": symbol_evidence[boxes[i]]} if boxes[i] in symbol_evidence else {}),
-            **({"record_crop_rows": record_text[node["id"]]} if node["id"] in record_text else {}),
+            **({("record_crop_rows" if boxes[i] in record_rules else "compact_title_rows"):
+                record_text[node["id"]]} if node["id"] in record_text else {}),
             **({"outline_fit": _polygon_fit(polygons[boxes[i]].polygon)} if boxes[i] in polygons else {}),
             **({"outline_fit": {"method": "closed-quadrilateral",
                                 "envelope_overlap": [round(value, 4) for value in outlines[i].sketch.overlap]}}

@@ -71,7 +71,7 @@ def _line_crops(image, box, rules, np):
     from PIL import Image
 
     left, top, right, bottom = box
-    starts, stops = zip(*rules)
+    starts, stops = zip(*rules) if rules else ((), ())
     for band, (y, stop) in enumerate(zip((top + 2, *(s + 2 for s in stops)), (*starts, bottom - 1))):
         x = left + 4
         if stop <= y or right - 3 <= x:
@@ -88,6 +88,8 @@ def _line_crops(image, box, rules, np):
                 yield band, [x + left_badge, y + int(lo) + badge_top, right_badge - left_badge, badge_height], None
                 line[:, :right_badge] = False
             rows, columns = np.where(line)
+            if not len(columns):
+                continue
             a, b = int(columns.min()), int(columns.max()) + 1
             if b - a < 5:
                 continue
@@ -188,15 +190,24 @@ def merge_record_lines(rows, page_lines):
 
 def refine_record_labels(image, boxes, rules, nodes, words, np, *, native_scale=1):
     """Keep local crop readings separate from page OCR and connector evidence."""
-    if not rules:
+    compact_titles = native_scale > 1 and bool(environ.get("DIAGRAMENGINE_TESSDATA"))
+    if not rules and not compact_titles:
         return {}
     records = {}
     pending = []
     for box, node in zip(boxes, nodes):
-        if box not in rules or node["shape"] != "rectangle":
+        if node["shape"] != "rectangle":
+            continue
+        dividers = rules.get(box, ())
+        if not dividers:
+            left, top, right, bottom = box
+            if not compact_titles or not (19 <= right - left <= 45 and 19 <= bottom - top < 35):
+                continue
+        crops = list(_line_crops(image, box, dividers, np))
+        if not dividers and len(crops) != 1:
             continue
         rows = []
-        for band, bounds, crop in _line_crops(image, box, rules[box], np):
+        for band, bounds, crop in crops:
             row = {"band": band, "bounds": bounds, "status": "unresolved"}
             rows.append(row)
             if crop is None:
@@ -231,5 +242,6 @@ def refine_record_labels(image, boxes, rules, nodes, words, np, *, native_scale=
                    (node["width"] * native_scale - 24) / (.68 * max(1, max(map(len, lines)))),
                    (node["height"] * native_scale - 24) / (1.4 * len(lines)))
         node["font_size"] = max(6, round(font, 1))
-        node["uncertainty"] = "Review the text read from local OCR, including measured record rows."
+        node["uncertainty"] = ("Review the text read from local OCR, including measured record rows."
+                               if box in rules else "Review the compact title read from a local OCR crop.")
     return records
