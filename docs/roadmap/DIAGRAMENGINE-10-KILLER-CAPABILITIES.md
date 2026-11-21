@@ -58,6 +58,8 @@ The [professional workflow qualification](../qualification/PRODUCT-READY-DEVELOP
 
 [Native motion and visual engineering](../qualification/NATIVE-MOTION-AND-VISUAL-ENGINEERING.md) adds K07 playback, authoring, and deterministic sampled state. It records independent mechanical and process demonstrations, a measured Graphviz comparison, and further K01, K03, K06 and K08 evidence. Product readiness remains unqualified.
 
+[Raster topology and editable delivery](../qualification/RASTER-TOPOLOGY-AND-EDITABLE-DELIVERY.md) records matched public-image and literal-source measurements alongside native correction, objective-aware briefing, multi-release refresh and deterministic Motion evidence. The existing scores remain in place.
+
 ## K01 · Image → editable diagram
 
 Reconstruct a visual reference as native, editable shapes and connections.
