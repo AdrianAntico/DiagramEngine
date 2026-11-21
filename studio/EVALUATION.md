@@ -30,6 +30,12 @@ Copy the two pilot manifest folders into your output folder and give your coding
 
 Before the refresh, change the fill of an unchanged dependency in Studio and export the reviewed source as Diagram JSON. The second release upgrades Viper from 1.19.0 to 1.20.1, adds YAML, and removes Sync. Check the reviewed fill, the new declarations, and the linked reader. To exercise a conflict, also edit the `v1.19.0` connector caption pointing into Viper in your reviewed source. The incoming release changes that same caption. The [file-first walkthrough](../docs/SOURCE-HIERARCHY.md#publish-directly-from-a-local-source) lists the workflow through the public API and CLI.
 
+## Try two editions of a Kubernetes workload diagram
+
+Save the Online Boutique v0.8.0 and v0.10.7 manifests in separate folders as `kubernetes-manifests.yaml`. Open v0.8.0 in Studio. Find the `frontend` Service and change its fill, then choose **Review updated manifest** and select v0.10.7. Confirm that the preview adds the declared ServiceAccounts and their workload connections. Apply the update, check the reviewed fill, then Undo and Redo. Save a project and reopen it. The editable source describes declared resources and bindings. [v0.8.0 manifest](https://github.com/GoogleCloudPlatform/microservices-demo/blob/v0.8.0/release/kubernetes-manifests.yaml) · [v0.10.7 manifest](https://github.com/GoogleCloudPlatform/microservices-demo/blob/v0.10.7/release/kubernetes-manifests.yaml) · [Source limits](../docs/KUBERNETES-SOURCE.md)
+
+Export **Editable PowerPoint → Quality-reviewed publication**. Choose **Briefing** or **Relationship tracing** based on what your reader needs to do. Open the linked reader, follow a connection between a Service and workload, and check the review file for warnings before sharing.
+
 ## Capture the first point of friction
 
 Fill out one [observation card](pilot/OBSERVATION.md) when you hesitate, need help, or hit an error. A version, input, goal, and the last action before the issue are enough. If you repeat a task elsewhere, keep the same input and intended outcome.

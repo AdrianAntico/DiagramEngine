@@ -317,7 +317,7 @@ async function projectAction(name, recentPath) {
         const focused = (done.focus || done.reason !== "scope") && await fitOpenedCanvas(false, done.focus) && done.focus;
         const description = "Opened " + done.manifest + (done.layout === "composed" ?
           " with a visually checked layout." : " as an editable diagram.");
-        const hint = focused ? " Starting near the project root. Use Fit to see the whole diagram." :
+        const hint = focused ? " Showing a source object and its nearby connections. Use Fit to see the whole diagram." :
           (done.reason === "scope" || done.after?.small > 0) ?
           " For dense diagrams, Export diagram offers a reviewed multi-page publication." :
           done.reason === "review-unavailable" ? " Layout review was unavailable. Use Arrange to adjust the imported layout." : "";

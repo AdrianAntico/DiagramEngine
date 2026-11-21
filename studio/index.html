@@ -26,7 +26,7 @@
       <button id="import-reference" data-studio-command="Project" popovertarget="project-menu" popovertargetaction="hide">Import reference</button>
       <label class="recent">Recent <select id="recent"><option value="">Choose a project</option></select></label>
     </div>
-    <button id="open" data-studio-command="Project" data-studio-command-aliases="import technical source manifest go mod toml npm lockfile native diagram" title="Open a Studio project, native diagram, or go.mod, pyproject.toml, or npm lockfile (Ctrl+O)">Open project</button>
+    <button id="open" data-studio-command="Project" data-studio-command-aliases="import technical source manifest go mod toml npm lockfile Kubernetes YAML native diagram" title="Open a Studio project, native diagram, or technical manifest (Ctrl+O)">Open project</button>
     <button id="save" data-studio-command="Project" class="accent" title="Save Studio project (Ctrl+S)">Save project</button>
     <button id="theme" data-studio-command="Appearance" type="button" aria-pressed="false" title="Toggle workspace night mode; diagram styling is preserved">Night mode</button>
     <button id="commands" type="button" aria-keyshortcuts="Control+Shift+P" title="Find commands (Ctrl+Shift+P)">Commands</button>
@@ -314,6 +314,10 @@
     <details id="source-review-list" open>
       <summary id="source-review-count"></summary>
       <ol id="source-review-changes"></ol>
+    </details>
+    <details id="source-review-layout" hidden>
+      <summary id="source-review-layout-count"></summary>
+      <ol id="source-review-layout-changes"></ol>
     </details>
   </div>
   <footer class="source-review-choices">

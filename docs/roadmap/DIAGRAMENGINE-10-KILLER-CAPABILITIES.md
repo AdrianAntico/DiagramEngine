@@ -54,6 +54,8 @@ The [professional workflow qualification](../qualification/PRODUCT-READY-DEVELOP
 
 [Product excellence qualification](../qualification/PRODUCT-EXCELLENCE.md) records Windows setup, new static comparisons, downloaded source-conflict choices, linked vector exports and actual Office editing.
 
+[Autonomous visual engineering qualification](../qualification/COMMERCIAL-VISUAL-ENGINEERING.md) extends K01, K03, K06, K08 and K11 with objective-aware architecture selection, a three-edition Kubernetes maintenance workflow, independent renderer comparisons, editable dashed-connector recovery, and installed Studio and Office evidence.
+
 ## K01 · Image → editable diagram
 
 Reconstruct a visual reference as native, editable shapes and connections.

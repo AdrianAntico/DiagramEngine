@@ -53,6 +53,8 @@ Use `ComposePublication()` in R or Python for navigable overviews, subsystem vie
 
 Use Python `PublishSource()`, the `publish-source` CLI command, or `diagram_publish_source` over MCP to turn a local technical source into a measured, editable publication. Open its linked reader, revise the exact source diagram in Studio, and carry compatible edits forward when the source changes. [Source-to-publication workflow](docs/SOURCE-HIERARCHY.md#publish-directly-from-a-local-source)
 
+Choose **Briefing** for an opening view or **Relationship tracing** for fast access to exact editable connectors. Open prepared Kubernetes manifests in R, Python, or Studio to trace declared resource relationships and review changes across releases. [Publication objectives](docs/SOURCE-HIERARCHY.md#select-a-quality-reviewed-publication) · [Kubernetes workflows](docs/KUBERNETES-SOURCE.md)
+
 ## Reuse a visual design system
 
 Apply a coordinated theme, typography, gradients, group styles and connector treatment to existing diagrams with `DesignParams()` and `Restyle()`. Protect explicit design exceptions by typed identity. The [bilingual design-system example](docs/DESIGN-SYSTEMS.md) publishes the same editable graph in two visual systems.

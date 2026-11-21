@@ -434,6 +434,7 @@ function buildReviewResponse(draft) {
   const canPreview = previews.length && previews.every(raw => Buffer.byteLength(raw) <= 4 * 1024 * 1024);
   let describeChange = reviewOperation;
   let changes = result.changes;
+  let layoutChanges = [];
   let manifestChanges = null;
   if (kind === "manifest") {
     const prior = new Map(start.base.edges.map(edge => [key(edge.id), edge]));
@@ -462,7 +463,17 @@ function buildReviewResponse(draft) {
       if (field === "metadata" || field === "NodeContentParams") return 1;
       return 2;
     };
-    if (changes) changes = changes.slice().sort((left, right) => precedence(left) - precedence(right));
+    if (changes) {
+      const layoutField = change => {
+        const [record, field] = change.path ?? [];
+        return record === "LayoutParams" || record === "ViewportParams" ||
+          record === "NodeParams" && ["x", "y", "width", "height"].includes(field) ||
+          record === "EdgeParams" && ["waypoints", "label_offset_x", "label_offset_y"].includes(field);
+      };
+      layoutChanges = changes.filter(layoutField);
+      changes = changes.filter(change => !layoutField(change))
+        .sort((left, right) => precedence(left) - precedence(right));
+    }
   }
   let conflict = null;
   if (result.conflict) {
@@ -488,6 +499,7 @@ function buildReviewResponse(draft) {
   }
   return {review: stringifyData({id, kind: kind || "build", conflict, manifestChanges, ready: !!result.proposal,
     changes: changes?.slice(0, 200).map(describeChange) ?? null, changeCount: changes?.length ?? null,
+    layoutChanges: layoutChanges.slice(0, 200).map(describeChange), layoutChangeCount: layoutChanges.length,
     current: canPreview ? previews[0] : null, next: canPreview ? previews[1] : null})};
 }
 

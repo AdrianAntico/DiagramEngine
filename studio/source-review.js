@@ -60,7 +60,7 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
 
   function show(raw) {
     draft = JSON.parse(raw);
-    const {current, next, conflict, changes, changeCount, kind, manifestChanges} = draft;
+    const {current, next, conflict, changes, changeCount, layoutChanges, layoutChangeCount, kind, manifestChanges} = draft;
     const manifest = kind === "manifest";
     byId("title").textContent = manifest ? "Review manifest update" : "Review source build";
     actions.find(button => button.dataset.buildChoice === "apply").textContent =
@@ -89,10 +89,11 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
       byId("incoming").textContent = conflict.present ? conflict.incoming : "Absent in new source";
     }
     byId("list").hidden = !!conflict;
+    const count = (visible, total, label) => total > visible ?
+      "Showing " + visible + " of " + total + " " + label + "s" : total + " " + label + (total === 1 ? "" : "s");
     byId("count").textContent = changes === null ? "The source changed the diagram identity" :
-      changeCount > changes.length ? "Showing the first " + changes.length + " of " + changeCount + " changes" :
-      changeCount + (changeCount === 1 ? " change" : " changes");
-    byId("changes").replaceChildren(...(changes ?? []).map(change => {
+      count(changes.length, changeCount, manifest ? "manifest record change" : "change");
+    const makeChange = change => {
       const item = document.createElement("li");
       const label = document.createElement("strong");
       label.textContent = describe(change) + " · " + change.change;
@@ -123,7 +124,12 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
         item.append(details);
       }
       return item;
-    }));
+    };
+    byId("changes").replaceChildren(...(changes ?? []).map(makeChange));
+    byId("layout").hidden = !!conflict || !layoutChangeCount;
+    byId("layout").open = false;
+    byId("layout-count").textContent = count(layoutChanges.length, layoutChangeCount, "layout or route change");
+    byId("layout-changes").replaceChildren(...layoutChanges.map(makeChange));
     byId("error").textContent = "";
     if (!dialog.open) dialog.showModal();
     preview(views[0], current);

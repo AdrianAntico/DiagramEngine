@@ -137,12 +137,12 @@ body:not(:has(#workspace:is([data-mode=code],[data-mode=split]))) #build { displ
 .design-options label { white-space:normal; }
 #design-review p { font-size:.88rem; margin:8px 0; }
 #design-guide { color:var(--muted); }
-#source-review-list { margin:12px 0 0; padding:0; }
-#source-review-changes { max-height:210px; overflow:auto; padding-inline-start:25px; }
-#source-review-changes li { padding:5px 0; overflow-wrap:anywhere; }
-#source-review-changes li > span { margin-inline:8px; color:var(--muted); white-space:pre-wrap; }
-#source-review-changes .manifest-record { margin-top:4px; color:var(--muted); }
-#source-review-changes .manifest-record pre { max-height:8em; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
+:is(#source-review-list,#source-review-layout) { margin:12px 0 0; padding:0; }
+:is(#source-review-changes,#source-review-layout-changes) { max-height:210px; overflow:auto; padding-inline-start:25px; }
+:is(#source-review-changes,#source-review-layout-changes) li { padding:5px 0; overflow-wrap:anywhere; }
+:is(#source-review-changes,#source-review-layout-changes) li > span { margin-inline:8px; color:var(--muted); white-space:pre-wrap; }
+#source-review .manifest-record { margin-top:4px; color:var(--muted); }
+#source-review .manifest-record pre { max-height:8em; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
 @media (max-width:650px) {
   :is(#source-review-views,#design-views):not([hidden]),.source-review-values { grid-template-columns:minmax(0,1fr); }
   :is(#source-review-views,#design-views) .de-app { height:240px !important; }
