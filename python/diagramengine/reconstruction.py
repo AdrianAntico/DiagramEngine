@@ -70,6 +70,7 @@ _CONNECTION = _object({
     "direction": _choices("directed", "undirected", "bidirectional"),
     "routing": _choices("curve", "straight", "orthogonal"),
     "arrowhead": _choices("triangle", "arrow", "circle", "none"), "color": _COLOR,
+    "dash": _choices("solid", "dashed", "dotted"),
     "width": _number(0.5, 15), "waypoints": _array(_array(_COORDINATE, 2, 2), 64),
     "source_anchor": _ANCHOR, "target_anchor": _ANCHOR,
     "source_port": _PORT_NAME, "target_port": _PORT_NAME, "uncertainty": _NOTE,
@@ -206,6 +207,7 @@ def _converted_edges(records, ports, redesign):
                                   item.get("target_anchor"), f"connections[{index}].target_port"),
             ),
             EdgeStyleParams=EdgeStyleParams(color=item.get("color"), width=item.get("width", 2),
+                                           dash=item.get("dash", "solid"),
                                            font_size=16 if redesign and item.get("label") else 12),
             metadata=_metadata(item),
         ))

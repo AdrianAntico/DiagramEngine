@@ -1253,6 +1253,87 @@ def _unique_receiver(contact, first, last, leaves, cardinal):
                    for *box, index in leaves)
 
 
+def _dash_head(ink, pixels, row, color, np):
+    # A broad endpoint is a head only if both diagonal wings use the
+    # same paint as the repeated shaft. The contour can have its own color.
+    width = min(38, ink.shape[1])
+    paint = np.abs(pixels[:, :width].astype(np.int16) - color).max(axis=2) <= 32
+    painted_ink = ink[:, :width] & paint
+    return bool(painted_ink[row, 1:8].all()) and _head(painted_ink, row, np)
+
+
+def _regular_dashes(runs, shaft_width, np):
+    if len(runs) < 6:
+        return False
+    # The first dash can be clipped by the source contour. The last can
+    # merge with the arrowhead. The interior provides four whole periods.
+    widths = [b - a for a, b in runs[1:-1]]
+    gaps = [b[0] - a[1] for a, b in zip(runs, runs[1:])]
+    typical_width, typical_gap = np.median(widths), np.median(gaps)
+    return (shaft_width + 2 <= typical_width <= 48 and 2 <= typical_gap <= 30
+            and max(abs(width - typical_width) for width in widths) <= 2
+            and max(abs(gap - typical_gap) for gap in gaps) <= 2)
+
+
+def _dashed_strokes(orientation, ink, rgb, first, last, np, inverted, centered):
+    _, top, right, bottom = first
+    other_left, other_top, _, other_bottom = last
+    start, stop = max(top, other_top) + 3, min(bottom, other_bottom) - 2
+    if other_left - right < 44 or stop - start < 15:
+        return
+    mask = ink[start:stop, right + 1:other_left]
+    pixels = rgb[start:stop, right + 1:other_left]
+    contacts = np.flatnonzero(mask[:, 0] & mask[:, -1])
+    occupied = np.count_nonzero(mask[contacts], axis=1) / mask.shape[1]
+    possible = np.zeros(mask.shape[0], dtype=bool)
+    possible[contacts[(.25 <= occupied) & (occupied <= .92)]] = True
+    for a, b in _runs(possible, np):
+        row = int((a + b - 1) // 2)
+        position = start + row
+        if b - a > 5 or not 7 <= row < mask.shape[0] - 7:
+            continue
+        if ((centered[0] and abs(2 * position - top - bottom) > 3) or
+                (centered[1] and abs(2 * position - other_top - other_bottom) > 3)):
+            continue
+        if not (ink[position, right] and ink[position, other_left]):
+            continue
+        runs = [(int(x), int(y)) for x, y in _runs(mask[row], np)]
+        if not _regular_dashes(runs, b - a, np):
+            continue
+        samples = np.concatenate([pixels[row, x + 1:y - 1] for x, y in runs[1:-1]])
+        color = np.rint(np.median(samples, axis=0)).astype(np.int16)
+        if np.abs(samples.astype(np.int16) - color).max() > 32:
+            continue
+        heads = (_dash_head(mask, pixels, row, color, np),
+                 _dash_head(mask[:, ::-1], pixels[:, ::-1], row, color, np))
+        if not any(heads):
+            continue
+        body_start = 19 if heads[0] else 0
+        body_stop = mask.shape[1] - (19 if heads[1] else 0)
+        # Reject perpendicular marks, parallel paint, and branches in the
+        # corridor. Their relation to the repeating dashes is unknown.
+        if (mask[row - 7:a - 1, body_start:body_stop].any() or
+                mask[b + 1:row + 8, body_start:body_stop].any()):
+            continue
+        # A non-arrow end must still have a matching dash at the observed
+        # contour. Exclude one antialiased pixel immediately against the box.
+        first_sample = min(2, runs[0][1] - 1)
+        last_sample = max(mask.shape[1] - 3, runs[-1][0])
+        if any(not head and np.abs(pixels[row, index] - color).max() > 32
+               for head, index in zip(heads, (first_sample, last_sample))):
+            continue
+        sides = ("right", "left") if orientation == "horizontal" else ("bottom", "top")
+        anchors = (
+            {"side": sides[0], "offset": 0.5 if centered[0] else (position - top) / (bottom - top)},
+            {"side": sides[1], "offset": 0.5 if centered[1] else (position - other_top) / (other_bottom - other_top)},
+        )
+        evidence = {
+            "position": position,
+            "painted_runs": [[right + 1 + x, right + 1 + y] for x, y in runs],
+        }
+        yield anchors, heads, _hex(samples, np, inverted), int(b - a), evidence
+
+
 def _inside_hollow_head(mask, row, np):
     segments = list(_runs(mask[row], np))
     if len(segments) != 2:
@@ -1383,11 +1464,11 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
     recorded = set()
 
     def record(axis, layers, anchors, heads, color, width, path=None, crossing=None, caption=None,
-               head_lengths=None, contact=None, hollow=None, head_preparation=None, block=None):
+               head_lengths=None, contact=None, hollow=None, head_preparation=None, block=None, dashes=None):
         first, second = (nodes[i]["id"] for i in layers)
         key = frozenset((node_id, anchor["side"], anchor["offset"])
                         for node_id, anchor in zip((first, second), anchors))
-        if (caption is not None or hollow is not None or block is not None) and key in recorded:
+        if (caption is not None or hollow is not None or block is not None or dashes is not None) and key in recorded:
             return
         if axis == "curved" and any(
                 all(any(region == prior_region and side == prior_side and abs(offset - prior_offset) <= .035
@@ -1422,6 +1503,8 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                 stroke["hollow_head"] = hollow
             if block is not None:
                 stroke["filled_block_arrow"] = block
+            if dashes is not None:
+                stroke["dash_pattern"] = dashes
             stroke_observations.append(stroke)
         if connection_id is None:
             return
@@ -1458,6 +1541,9 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
         if caption is not None:
             edge["label"] = caption["text"]
             edge["uncertainty"] = "Review the recognized caption and the connection behind its visible plate."
+        if dashes is not None:
+            edge["dash"] = "dashed"
+            edge["uncertainty"] = "Review the repeated dashes, arrow direction and both attachments."
         connections.append(edge)
         recorded.add(key)
         if len(connections) > 500:
@@ -1496,6 +1582,12 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                     orientation, mask, corridor, pixels, a[:4], b[:4], np, inverted, centered):
                 if _unique_receiver(hollow, a, b, normalized, cardinal):
                     record(orientation, (a[4], b[4]), anchors, heads, stroke_color, width, hollow=hollow)
+            for anchors, heads, stroke_color, width, dashes in _dashed_strokes(
+                    orientation, mask, pixels, a[:4], b[:4], np, inverted, centered):
+                position = dashes["position"]
+                if all(_unique_receiver({"end": end, "position": position}, a, b, normalized, cardinal)
+                       for end in ("start", "end")):
+                    record(orientation, (a[4], b[4]), anchors, heads, stroke_color, width, dashes=dashes)
     def runs(row):
         return _runs(row, np)
 
