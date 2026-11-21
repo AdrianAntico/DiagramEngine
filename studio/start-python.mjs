@@ -4,7 +4,7 @@ import {lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile} from 
 import {tmpdir} from "node:os";
 import {basename, dirname, isAbsolute, join, relative, sep} from "node:path";
 
-const extras = "agent,compose,kubernetes,preview,python-project,reconstruction,slides";
+const extras = "agent,compose,kubernetes,preview,python-project,reconstruction,slides,workflows";
 const timeout = 240_000;
 const healthTimeout = 30_000;
 const missing = async (path, read) => {
@@ -161,7 +161,7 @@ export async function selectPython(root, {editorOnly = false} = {}) {
     const cause = isAbsolute(override) ? toolingProblem(override, root) : "Use the full interpreter path";
     if (cause) {
       throw Error("The configured DIAGRAMENGINE_PYTHON could not load the Studio tools. " + cause + ". " +
-        "Install this checkout with its agent, compose, kubernetes, preview, python-project, reconstruction and slides extras " +
+        "Install this checkout with its agent, compose, kubernetes, preview, python-project, reconstruction, slides and workflows extras " +
         "in that environment, unset the override for managed setup, or use --editor-only.");
     }
     return {path: override, managed: false};

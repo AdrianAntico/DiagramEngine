@@ -38,10 +38,12 @@ test("Checkout startup isolates managed tools and finds Chrome or Edge without l
 test("Manifest open recognizes exact technical files and refuses unrelated or remote paths", async () => {
   const {isTechnicalSource, readTechnicalSource, repositoryManifests, matchesTechnicalSource} = await import("./dist/runner.mjs");
   for (const file of ["go.mod", "go.work", "pyproject.toml", "package-lock.json", "npm-shrinkwrap.json",
-    "kubernetes.yaml", "KUBERNETES-MANIFESTS.YML", "kubernetes.json"])
+    "kubernetes.yaml", "KUBERNETES-MANIFESTS.YML", "kubernetes.json", "github-actions.yml"])
     assert.ok(isTechnicalSource(join(tmpdir(), file)));
   for (const file of ["openapi.json", "requirements.toml", "sample.mod", "diagram.json"])
     assert.equal(isTechnicalSource(join(tmpdir(), file)), false);
+  assert.equal(isTechnicalSource(join(tmpdir(), ".github", "workflows", "ci.yaml")), true);
+  assert.equal(isTechnicalSource(join(tmpdir(), ".github", "workflows", "nested", "ci.yaml")), false);
   await assert.rejects(readTechnicalSource("go.mod"), /Choose a local/);
   await assert.rejects(readTechnicalSource("//remote/share/go.mod"), /Choose a local/);
   await assert.rejects(repositoryManifests("//remote/share/project"), /Choose a regular local/);
@@ -52,10 +54,15 @@ test("Manifest open recognizes exact technical files and refuses unrelated or re
     await writeFile(join(folder, "subdirectory", "pyproject.toml"), "");
     await writeFile(join(folder, "go.mod"), "");
     await writeFile(join(folder, "package-lock.json"), "{}");
-    assert.deepEqual(await repositoryManifests(folder), ["go.mod", "package-lock.json"].map(path => join(folder, path)));
+    await mkdir(join(folder, ".github", "workflows"), {recursive: true});
+    const workflow = join(folder, ".github", "workflows", "ci.yml");
+    await writeFile(workflow, "");
+    await writeFile(join(folder, ".github", "workflows", "notes.txt"), "");
+    assert.deepEqual(await repositoryManifests(folder), [join(folder, "go.mod"), join(folder, "package-lock.json"), workflow]);
     const digest = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
     assert.equal(await matchesTechnicalSource(join(folder, "go.mod"), {kind:"go", sha256:digest}), true);
     assert.equal(await matchesTechnicalSource(join(folder, "go.mod"), {kind:"python", sha256:digest}), false);
+    assert.equal(await matchesTechnicalSource(workflow, {kind:"github-actions", sha256:digest}), true);
     assert.equal(await matchesTechnicalSource("//remote/share/go.mod", {kind:"go", sha256:digest}), false);
   } finally {
     await rm(folder, {recursive: true, force: true});

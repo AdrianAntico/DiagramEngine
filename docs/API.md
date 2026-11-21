@@ -589,6 +589,10 @@ Python `ImportCompose(path, services=None, *, id="compose-services", title=None)
 
 `ImportKubernetes(path, namespaces=None, *, id="kubernetes-manifests", title=None)` recovers declared workload, Service and Ingress relationships from prepared JSON or YAML. R offers the same arguments with `NULL` defaults and uses the installed Python adapter for source intake. Use the `kubernetes` extra for YAML. [Kubernetes source semantics and refresh](KUBERNETES-SOURCE.md)
 
+## ImportGitHubWorkflow
+
+`ImportGitHubWorkflow(path, jobs=None, *, id=None, title=None)` maps declared job prerequisites and opaque reusable workflow calls from one prepared GitHub Actions YAML file. Selecting jobs includes their transitive prerequisites. R offers the same arguments with `NULL` defaults and uses the installed Python importer. Install the `workflows` Python extra. [GitHub Actions source semantics and refresh](GITHUB-ACTIONS-SOURCE.md)
+
 ## ImportNpmLock
 
 Python `ImportNpmLock(path, package_paths=None, *, id="npm-lock-dependencies", title=None, include_optional=True, include_dev=False)` creates an editable diagram from a local npm v2/v3 lockfile. MCP and the workspace CLI preserve exact locations, declared relationship evidence and review observations. [npm lockfile workflow](NPM-LOCK-SOURCE.md)

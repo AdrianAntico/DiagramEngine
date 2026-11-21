@@ -14,6 +14,7 @@ from .r_package_source import RDependencyField
 from .python_project_source import PythonProjectView
 from .source_hierarchy import SourceStrategy, _write_receipt
 from .source_workflow import SourceKind
+from .github_actions_source import ImportGitHubWorkflow
 from ._source_delivery_bridge import _delivery_paths, _delivery_response, _save_selected_publication
 
 
@@ -125,6 +126,10 @@ def main():
     kubernetes.add_argument('input');kubernetes.add_argument('output')
     kubernetes.add_argument('--namespace',dest='namespaces',action='append',help='Limit to this literal namespace. Repeat to include several.')
     kubernetes.add_argument('--id',default='kubernetes-manifests');kubernetes.add_argument('--title')
+    github_workflow=commands.add_parser('import-github-workflow',help='Read local GitHub Actions job prerequisites and reusable calls')
+    github_workflow.add_argument('input');github_workflow.add_argument('output')
+    github_workflow.add_argument('--job',dest='jobs',action='append',help='Select an exact job with its prerequisites (repeatable)')
+    github_workflow.add_argument('--id');github_workflow.add_argument('--title')
     npm=commands.add_parser('import-npm-lock',help='Read declared package relationships from a local npm lockfile')
     npm.add_argument('input');npm.add_argument('output')
     npm.add_argument('--package-path',action='append',dest='packages',help='Exact packages-map location (repeatable)')
@@ -278,6 +283,14 @@ def main():
                                 include_optional=not args.exclude_optional,include_dev=args.include_dev)
             Export(value,workspace_path(args.workspace,args.output),'json')
             result={'imported':True,'output':args.output,'source':value['metadata']['npm_lock_source']}
+        elif args.command=='import-github-workflow':
+            value=ImportGitHubWorkflow(source,args.jobs,id=args.id,title=args.title)
+            Export(value,workspace_path(args.workspace,args.output),'json')
+            metadata=value['metadata']['source']
+            result={'imported':True,'output':args.output,
+                    'source':{key:metadata[key] for key in ('format','file','sha256')},
+                    'jobs':sum(node['metadata']['kind']=='github-actions-job' for node in value['nodes']),
+                    'connections':len(value['edges'])}
         elif args.command=='import-go-module':
             value=ImportGoModule(source,members=args.members,include_indirect=not args.exclude_indirect,
                                  id=args.id,title=args.title)

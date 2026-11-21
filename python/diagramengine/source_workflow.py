@@ -8,18 +8,20 @@ from tempfile import TemporaryDirectory
 from typing import Literal, get_args
 
 from . import (
-    Export, ImportCompose, ImportGoModule, ImportKubernetes, ImportNpmLock, ImportOpenAPI,
+    Export, ImportCompose, ImportGitHubWorkflow, ImportGoModule, ImportKubernetes, ImportNpmLock, ImportOpenAPI,
     ImportPythonProject, ImportSQLiteSchema, Open, PublicationParams, Save,
     SelectSourcePublication, SourceDeliveryParams, _fail,
 )
 from ._source_delivery_bridge import _delivery_response
+from .github_actions_source import _looks_like_workflow, _require_compatible_actions
 from .kubernetes_source import _require_compatible_kubernetes
 from .multiscale import _write_publication_review
 from .preview import _json_bytes, _mkdir
 from ._publication_vectors import export_publication_vectors
 from .source_delivery import _DEFAULT_DELIVERY, _SourceRefreshConflict, _settings
 
-SourceKind = Literal["auto", "native", "compose", "go", "npm", "python-project", "sqlite", "openapi", "kubernetes"]
+SourceKind = Literal["auto", "native", "compose", "go", "npm", "python-project", "sqlite", "openapi", "kubernetes",
+                     "github-actions"]
 _NAMED_SOURCES = {
     "compose.yaml": "compose", "compose.yml": "compose", "compose.json": "compose",
     "docker-compose.yaml": "compose", "docker-compose.yml": "compose", "docker-compose.json": "compose",
@@ -33,6 +35,7 @@ _ADAPTERS = {
     "npm": (ImportNpmLock, "package_paths"), "python-project": (ImportPythonProject, None),
     "sqlite": (ImportSQLiteSchema, "tables"), "openapi": (ImportOpenAPI, "operations"),
     "kubernetes": (ImportKubernetes, "namespaces"),
+    "github-actions": (ImportGitHubWorkflow, "jobs"),
 }
 
 
@@ -44,6 +47,8 @@ def _read_source(path, kind, selection):
     if kind == "auto":
         name = path.name.lower()
         kind = _NAMED_SOURCES.get(name)
+        if _looks_like_workflow(path):
+            kind = "github-actions"
         if name.endswith(".diagram.json"):
             kind = "native"
         if path.suffix.lower() in (".sqlite", ".sqlite3", ".db"):
@@ -92,12 +97,16 @@ def _provenance(ingested, kind):
     return result
 
 
-def _kubernetes_prior(previous, source):
+def _checked_prior(previous, source, label, check):
     book = Open(previous)
     if book["format"] != "DiagramEngineDocument" or not book["pages"]:
-        _fail("Refresh Kubernetes from its earlier editable publication")
-    _require_compatible_kubernetes(book["pages"][-1], source)
+        _fail(f"Refresh {label} from its earlier editable publication")
+    check(book["pages"][-1], source)
     return book
+
+
+def _kubernetes_prior(previous, source):
+    return _checked_prior(previous, source, "Kubernetes", _require_compatible_kubernetes)
 
 
 def _deliver(stage, destination):
@@ -170,7 +179,8 @@ def PublishSource(
 
     Auto detection recognizes conventional filenames. For other names set
     source_kind explicitly. selection limits Compose services, Go workspace members,
-    npm package paths, SQLite tables, OpenAPI operation IDs, or Kubernetes namespaces. Other importers
+    npm package paths, SQLite tables, OpenAPI operation IDs, Kubernetes namespaces or GitHub Actions
+    jobs and their prerequisites. Other importers
     and customized adapter settings can produce a native source with Save.
 
     A ready delivery saves the editable book, linked HTML reader, full rendered
@@ -193,6 +203,8 @@ def PublishSource(
         _fail("Supply a single native source diagram, rather than an existing book")
     if kind == "kubernetes" and previous is not None:
         previous = _kubernetes_prior(previous, native)
+    if kind == "github-actions" and previous is not None:
+        previous = _checked_prior(previous, native, "GitHub Actions", _require_compatible_actions)
     provenance = {"id": native["id"], "title": native["title"][:180], **_provenance(native, kind)}
     with TemporaryDirectory(prefix=".diagramengine-source-", dir=destination.parent) as temporary:
         stage = Path(temporary)

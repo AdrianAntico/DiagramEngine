@@ -8,6 +8,7 @@ import sys
 from time import monotonic
 
 from . import ArrangeForFrame, Open, Save, _fail
+from .github_actions_source import _require_compatible_actions
 from .kubernetes_source import _require_compatible_kubernetes
 from .preview import _browser, _document, _layout_changes_allowed, _render
 from .source_workflow import _read_source
@@ -120,17 +121,23 @@ def _compose(source, channel, timeout=15):
 
 def _main(source_path, folder, mode, previous_path=None):
     prior = Open(previous_path) if previous_path is not None else None
-    namespaces = None
+    selection, prior_kind = None, None
     if prior is not None:
         info = prior["metadata"].get("source") if prior["format"] == "DiagramEngine" else None
-        if not isinstance(info, dict) or info.get("format") != "kubernetes-manifest":
-            _fail("Refresh from an earlier Kubernetes source")
-        namespaces = info.get("namespaces")
-    kind, source = _read_source(Path(source_path), "auto", namespaces)
-    if prior is not None:
-        if kind != "kubernetes":
-            _fail("Use a supported Kubernetes manifest to refresh these declarations")
+        format = info.get("format") if isinstance(info, dict) else None
+        if format == "kubernetes-manifest":
+            prior_kind, selection = "kubernetes", info.get("namespaces")
+        elif format == "github-actions-workflow":
+            prior_kind, selection = "github-actions", info.get("selected_jobs")
+        else:
+            _fail("Refresh from an earlier Kubernetes or GitHub Actions source")
+    kind, source = _read_source(Path(source_path), "auto", selection)
+    if prior_kind is not None and kind != prior_kind:
+        _fail("Use the same kind of prepared source to refresh these declarations")
+    if prior_kind == "kubernetes":
         _require_compatible_kubernetes(prior, source)
+    elif prior_kind == "github-actions":
+        _require_compatible_actions(prior, source)
     output = Path(folder)
     Save(source, output / "source.diagram.json")
     if mode == "read":

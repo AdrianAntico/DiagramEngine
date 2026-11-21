@@ -1,7 +1,7 @@
 import {execFile} from "node:child_process";
 import {createHash} from "node:crypto";
 import {promisify} from "node:util";
-import {copyFile, mkdtemp, readFile, writeFile, rm, lstat, link, unlink} from "node:fs/promises";
+import {copyFile, mkdtemp, readFile, writeFile, rm, lstat, link, unlink, opendir} from "node:fs/promises";
 import {join, basename, dirname, isAbsolute} from "node:path";
 import {constants, existsSync} from "node:fs";
 import {tmpdir} from "node:os";
@@ -67,28 +67,50 @@ export function requireBuildSource(value) {
 const sourceNames = new Map([["go.mod", "go"], ["go.work", "go-workspace"], ["pyproject.toml", "python"],
   ["package-lock.json", "npm"], ["npm-shrinkwrap.json", "npm"],
   ["kubernetes.yaml", "kubernetes"], ["kubernetes.yml", "kubernetes"], ["kubernetes.json", "kubernetes"],
-  ["kubernetes-manifests.yaml", "kubernetes"], ["kubernetes-manifests.yml", "kubernetes"]]);
+  ["kubernetes-manifests.yaml", "kubernetes"], ["kubernetes-manifests.yml", "kubernetes"],
+  ["github-actions.yml", "github-actions"], ["github-actions.yaml", "github-actions"]]);
 
-export const isTechnicalSource = path => sourceNames.has(basename(path).toLowerCase());
+function technicalSourceKind(path) {
+  const parent = dirname(path);
+  if (/\.ya?ml$/i.test(basename(path)) && basename(parent).toLowerCase() === "workflows" &&
+      basename(dirname(parent)).toLowerCase() === ".github") return "github-actions";
+  return sourceNames.get(basename(path).toLowerCase());
+}
+
+export const isTechnicalSource = path => technicalSourceKind(path) !== undefined;
 
 const localPath = path => isAbsolute(path) && !/^[/\\]{2}/.test(path);
+
+async function existingPath(path) {
+  return lstat(path).catch(error => {
+    if (error.code !== "ENOENT") throw error;
+    return null;
+  });
+}
 
 export async function repositoryManifests(folder) {
   if (!localPath(folder) || !(await lstat(folder)).isDirectory())
     throw Error("Choose a regular local repository directory.");
   const matches = await Promise.all([...sourceNames.keys()].map(async name => {
     const path = join(folder, name);
-    const file = await lstat(path).catch(error => {
-      if (error.code !== "ENOENT") throw error;
-      return null;
-    });
+    const file = await existingPath(path);
     return file?.isFile() ? path : null;
   }));
-  return matches.filter(Boolean);
+  const github = join(folder, ".github"), workflows = join(github, "workflows");
+  const workflowMatches = [];
+  if ((await existingPath(github))?.isDirectory() && (await existingPath(workflows))?.isDirectory()) {
+    for await (const file of await opendir(workflows)) {
+      if (!file.isFile() || !/\.ya?ml$/i.test(file.name)) continue;
+      if (workflowMatches.length >= 128)
+        throw Error("This repository lists more than 128 workflows. Open one workflow by file instead.");
+      workflowMatches.push(join(workflows, file.name));
+    }
+  }
+  return [...matches.filter(Boolean), ...workflowMatches.sort()];
 }
 
 export async function matchesTechnicalSource(path, {kind, sha256}) {
-  if (!/^[a-f0-9]{64}$/.test(sha256) || !localPath(path) || sourceNames.get(basename(path).toLowerCase()) !== kind)
+  if (!/^[a-f0-9]{64}$/.test(sha256) || !localPath(path) || technicalSourceKind(path) !== kind)
     return false;
   const file = await lstat(path);
   if (!file.isFile() || file.size > 16 * 1024 * 1024) return false;
@@ -114,12 +136,16 @@ export function technicalSourceIdentity({metadata, nodes}) {
     const root = find("entry") ?? find("service") ?? find("workload");
     if (root) return {name: "the Kubernetes declarations", root: root.id, kind: "kubernetes", sha256: metadata.source.sha256};
   }
+  if (metadata?.source?.format === "github-actions-workflow") {
+    const root = find("job"), name = metadata.source.file;
+    if (root && name) return {name, root: root.id, kind: "github-actions", sha256: metadata.source.sha256};
+  }
   return null;
 }
 
 export async function readTechnicalSource(path, {compose = true, previous = null} = {}) {
   if (!isTechnicalSource(path) || !localPath(path) || !(await lstat(path)).isFile())
-    throw Error("Choose a local Go, Python, npm, or Kubernetes manifest with a supported filename.");
+    throw Error("Choose a local Go, Python, npm, Kubernetes, or GitHub Actions file with a supported filename.");
   const work = await mkdtemp(join(tmpdir(), "diagramengine-source-open-"));
   const decode = async (name, title) => {
     const bytes = await readBoundedFile(join(work, name), 32 * 1024 * 1024, title);

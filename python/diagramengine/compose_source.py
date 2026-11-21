@@ -47,10 +47,12 @@ def _invalid_json_constant(_, subject="Compose"):
     _fail(f"{subject} JSON must use standard finite numbers")
 
 
-def _yaml_root(text, subject="Compose", stream=False):
+def _yaml_root(text, subject="Compose", stream=False, *, extra=None):
     try:
         import yaml
     except ImportError:
+        if extra is not None:
+            _fail(f"Install diagramengine[{extra}] to read {subject} YAML")
         if subject == "Compose":
             _fail("Install diagramengine[compose] to read Compose YAML, or supply a Compose JSON file")
         _fail(f"Install diagramengine[{subject.lower()}] to read {subject} YAML, or supply a {subject} JSON file")
@@ -95,12 +97,14 @@ def _yaml_root(text, subject="Compose", stream=False):
 class _Input:
     """Read only selected syntax nodes. YAML aliases never construct objects."""
 
-    def __init__(self, text, json_input, *, subject="Compose", stream=False):
+    def __init__(self, text, json_input, *, subject="Compose", stream=False, extra=None,
+                 allow_merge=True):
         self._subject = subject
         self._stream = stream
         self._maps = {}
         self._active = set()
         self._entry_count = 0
+        self._allow_merge = allow_merge
         if json_input:
             try:
                 parsed = json.loads(text, object_pairs_hook=lambda entries: _json_object(entries, subject),
@@ -110,7 +114,7 @@ class _Input:
                 _fail(f"Use a valid UTF-8 {subject} JSON document")
             self._yaml = None
         else:
-            self.root, self._yaml = _yaml_root(text, subject, stream)
+            self.root, self._yaml = _yaml_root(text, subject, stream, extra=extra)
 
     def is_null(self, value):
         return value is None or (self._yaml is not None and
@@ -159,6 +163,8 @@ class _Input:
             inherited = None
             for key, item in value.value:
                 if key.tag == _TAG + "merge":
+                    if not self._allow_merge:
+                        _fail(f"{self._subject} does not support YAML merge keys")
                     if inherited is not None:
                         _fail(f"{self._subject} YAML contains duplicate mapping keys")
                     inherited = item

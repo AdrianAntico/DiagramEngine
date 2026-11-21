@@ -668,6 +668,12 @@ def server(workspace):
         return native_call(de.ImportKubernetes,native_call(workspace_path,root,path),namespaces,id=id,title=title)
 
     @m.tool(structured_output=True)
+    def diagram_import_github_workflow(path: str, jobs: Annotated[list[StrictStr],Field(min_length=1,max_length=256)]|None=None,
+                                      id: str|StrictInt|None=None, title: str|None=None)->dict[str,Any]:
+        """Read a local Actions workflow. A job selection includes its declared prerequisites."""
+        return native_call(de.ImportGitHubWorkflow,native_call(workspace_path,root,path),jobs,id=id,title=title)
+
+    @m.tool(structured_output=True)
     def diagram_import_npm_lock(path: str, package_paths: Annotated[list[StrictStr],Field(min_length=1,max_length=256)]|None=None,
                                 id: str|StrictInt='npm-lock-dependencies', title: str|None=None,
                                 include_optional: StrictBool=True, include_dev: StrictBool=False)->dict[str,Any]:

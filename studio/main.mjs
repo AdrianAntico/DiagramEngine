@@ -172,7 +172,7 @@ async function openPath(target) {
   const manifest = isTechnicalSource(target);
   const extension = extname(target).toLowerCase();
   if (!manifest && [".mod", ".work", ".toml", ".yaml", ".yml"].includes(extension))
-    throw Error("Choose a supported manifest filename, such as go.mod, pyproject.toml or kubernetes.yaml.");
+    throw Error("Choose a supported manifest or a YAML file under .github/workflows.");
   projectProgress("Opening " + basename(target) + " ...");
   // A JSON project keeps its format even when its basename looks like a lockfile.
   let loaded = !manifest || extension === ".json"
@@ -197,7 +197,7 @@ async function openPath(target) {
   return true;
 }
 const manifestFilters = [
-  {name: "Go, Python, npm and Kubernetes manifests", extensions: ["mod", "work", "toml", "json", "yaml", "yml"]},
+  {name: "Technical manifests and workflows", extensions: ["mod", "work", "toml", "json", "yaml", "yml"]},
 ];
 async function openProject() {
   const answer = await dialog.showOpenDialog(window, {
@@ -216,8 +216,17 @@ async function openRepository() {
   if (answer.canceled) return false;
   const files = await repositoryManifests(answer.filePaths[0]);
   if (!files.length)
-    throw Error("This folder has no supported manifest at its root. Choose a folder with a Go, Python, npm, or Kubernetes manifest.");
+    throw Error("Choose a repository with a supported manifest or YAML workflows in .github/workflows.");
   if (files.length === 1) return openPath(files[0]);
+  if (files.length > 6) {
+    const choice = await dialog.showOpenDialog(window, {
+      title: "Choose a manifest or workflow from this repository",
+      defaultPath: dirname(files.at(-1)), properties: ["openFile"], filters: manifestFilters,
+    });
+    if (choice.canceled) return false;
+    if (!files.includes(choice.filePaths[0])) throw Error("Choose one of this repository's supported files.");
+    return openPath(choice.filePaths[0]);
+  }
   const choice = await dialog.showMessageBox(window, {
     type: "question", buttons: ["Cancel", ...files.map(path => basename(path))],
     message: "Which manifest should Studio diagram?",
@@ -978,7 +987,7 @@ app.whenReady().then(async () => {
     }
     projectProgress("Reading the new manifest and comparing it with your edits ...");
     const {diagram} = await readTechnicalSource(choice.filePaths[0],
-      {previous: identity.kind === "kubernetes" ? start.base : null});
+      {previous: ["kubernetes", "github-actions"].includes(identity.kind) ? start.base : null});
     const incoming = technicalSourceIdentity(diagram);
     if (incoming?.kind !== identity.kind || incoming.name !== identity.name)
       throw Error("The selected manifest describes a different project. Choose an updated file for " + identity.name + ".");
