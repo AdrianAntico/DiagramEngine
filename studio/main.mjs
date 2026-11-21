@@ -424,7 +424,18 @@ function buildReviewResponse(draft) {
   const canPreview = previews.length && previews.every(raw => Buffer.byteLength(raw) <= 4 * 1024 * 1024);
   let describeChange = reviewOperation;
   let changes = result.changes;
+  let manifestChanges = null;
   if (kind === "manifest") {
+    const prior = new Map(start.base.edges.map(edge => [key(edge.id), edge]));
+    const incoming = new Map(base.edges.map(edge => [key(edge.id), edge]));
+    manifestChanges = {added: 0, revised: 0, removed: 0};
+    for (const [id, edge] of incoming) {
+      const previous = prior.get(id);
+      if (!previous) manifestChanges.added++;
+      else if (edge.label !== previous.label || edge.source !== previous.source || edge.target !== previous.target)
+        manifestChanges.revised++;
+    }
+    for (const id of prior.keys()) if (!incoming.has(id)) manifestChanges.removed++;
     const nodes = new Map(diagrams.flatMap(diagram => diagram.nodes.map(node => [key(node.id), node.label])));
     const edges = new Map(diagrams.flatMap(diagram => diagram.edges.map(edge => [key(edge.id), edge])));
     const display = value => value?.replace(/\s+/g, " ").trim().slice(0, 140);
@@ -434,12 +445,14 @@ function buildReviewResponse(draft) {
         operation.kind === "nodes" ? nodes.get(key(operation.id)) : null;
       return {...reviewOperation(operation), objectLabel: display(name) || null};
     };
-    const layoutOnly = change =>
-      (change.kind === "nodes" && change.path?.[0] === "NodeParams" &&
-        ["x", "y", "width", "height"].includes(change.path[1])) ||
-      (change.kind === "edges" && change.path?.[0] === "EdgeParams" &&
-        ["waypoints", "label_offset_x", "label_offset_y"].includes(change.path[1]));
-    if (changes) changes = [...changes.filter(change => !layoutOnly(change)), ...changes.filter(layoutOnly)];
+    const precedence = change => {
+      if (!["nodes", "edges"].includes(change.kind)) return 3;
+      const field = change.path?.[0];
+      if (!field || ["label", "source", "target"].includes(field)) return 0;
+      if (field === "metadata" || field === "NodeContentParams") return 1;
+      return 2;
+    };
+    if (changes) changes = changes.slice().sort((left, right) => precedence(left) - precedence(right));
   }
   let conflict = null;
   if (result.conflict) {
@@ -463,7 +476,7 @@ function buildReviewResponse(draft) {
       }), incoming: reviewValue(read(incoming)), present: Object.hasOwn(incoming, metadataKey)};
     }
   }
-  return {review: stringifyData({id, kind: kind || "build", conflict, ready: !!result.proposal,
+  return {review: stringifyData({id, kind: kind || "build", conflict, manifestChanges, ready: !!result.proposal,
     changes: changes?.slice(0, 200).map(describeChange) ?? null, changeCount: changes?.length ?? null,
     current: canPreview ? previews[0] : null, next: canPreview ? previews[1] : null})};
 }

@@ -15,28 +15,29 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
     return [kind + identity, field].filter(Boolean).join(" / ");
   }
 
-  function frame(operation) {
+  async function frame(operation) {
     const kind = operation?.kind;
-    for (const view of views) {
+    const applied = await Promise.all(views.map(async view => {
       const reader = view.diagramEngine;
-      if (!reader) continue;
+      if (!reader) return false;
       const found = ["nodes", "edges"].includes(kind) &&
         reader.Save()[kind].some(record => record.id === operation.id);
       const nodes = found && kind === "nodes" ? [operation.id] : [];
       const edges = found && kind === "edges" ? [operation.id] : [];
       reader.Select(nodes, edges);
-      reader.Fit(found ? nodes : null, edges, found).catch(() => {});
-    }
+      return reader.Fit(found ? nodes : null, edges, found).catch(() => false);
+    }));
+    return applied.every(Boolean);
   }
 
   async function frameWhenReady(currentDraft, operation) {
-    for (let frameIndex = 0; frameIndex < 12; frameIndex++) {
+    for (let frameIndex = 0; frameIndex < 16; frameIndex++) {
       await new Promise(resolve => requestAnimationFrame(resolve));
       if (currentDraft !== draft || !dialog.open) return;
-      if (views.every(view => view.diagramEngine?.flow?.viewportInitialized)) {
-        frame(operation);
-        return;
-      }
+      if (views.every(view => {
+        const surface = view.querySelector(".react-flow");
+        return view.diagramEngine?.flow?.viewportInitialized && surface?.clientWidth && surface.clientHeight;
+      }) && await frame(operation)) return;
     }
   }
 
@@ -59,7 +60,7 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
 
   function show(raw) {
     draft = JSON.parse(raw);
-    const {current, next, conflict, changes, changeCount, kind} = draft;
+    const {current, next, conflict, changes, changeCount, kind, manifestChanges} = draft;
     const manifest = kind === "manifest";
     byId("title").textContent = manifest ? "Review manifest update" : "Review source build";
     actions.find(button => button.dataset.buildChoice === "apply").textContent =
@@ -71,6 +72,12 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
       ? "Review the competing values. Your current project stays intact until you apply the update."
       : "Inspect the proposed diagram. Applying keeps compatible canvas edits and updates the diagram in one undoable edit.") +
       (canPreview ? "" : " Larger diagrams use the change list without two live previews.");
+    const totals = byId("manifest-changes");
+    totals.hidden = !manifestChanges;
+    if (manifestChanges) {
+      const {added, revised, removed} = manifestChanges;
+      totals.textContent = "Connections · " + added + " added · " + revised + " with changed labels or endpoints · " + removed + " removed";
+    }
     byId("conflict").hidden = !conflict;
     byId("next-heading").textContent = conflict ? "New source as built" : "Proposed result";
     if (conflict) {
