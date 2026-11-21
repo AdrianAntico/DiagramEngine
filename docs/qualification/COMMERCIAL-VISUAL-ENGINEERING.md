@@ -47,6 +47,32 @@ A five-region payment flowchart with real Windows OCR recovered all five labels 
 
 The local single-page comparison rendered the same 35 Online Boutique nodes and 23 typed directed relationships in DiagramEngine, Graphviz, PlantUML, Mermaid, and D2. All passed rendered identity and endpoint checks and had zero unrelated crossing pairs in the frozen comparison. At 1440 × 900 with the same inset the ordinary DiagramEngine layout fitted to 6.91 px minimum type. Graphviz reached 15.49 px, PlantUML 12.17 px, Mermaid 10.20 px, and D2 6.86 px. The source publication above uses multiple linked pages and serves a different reading task. The experiment covers these actual renderer versions and this topology. Commercial UX, human adoption, and broader one-page layout quality remain open.
 
+Those results prompted an additional native `ArrangeForFrame` candidate for disconnected, captioned diagrams. It lays out each connected section, sizes plain cards for their text, and packs the sections with their routes and captions intact. The proposal must improve fitted type while maintaining or improving assessed routes. This explicit reflow keeps typed identities, labels, topology, colors, arrow semantics, and metadata.
+
+| Same-frame reflow with a 16-unit native type floor | Minimum fitted text before → after | Crossing pairs before → after | Shared pairs before → after |
+| --- | ---: | ---: | ---: |
+| Online Boutique, 35 entities and 23 connections | 12.27 → 15.47 px | 21 → 0 | 1 → 0 |
+| Independent multi-team handoffs, 27 entities and 18 connections | 13.12 → 16.71 px | 47 → 0 | 4 → 0 |
+
+Both candidate renders had zero clipped, covered, or split labels and zero caption-route conflicts. The Online Boutique result approached the measured Graphviz text size and remained below 16 px. The candidate is limited to flat plain cards with automatic ports and routes. R and Python produced the same native reflow and preserved signed zero, typed IDs, and bidirectional arrows in the held-out case.
+
+<details>
+<summary>Compare the Online Boutique single-page reflow at 1440 × 900</summary>
+
+![Prior explicit reflow with crossing routes between disconnected workloads](../images/kubernetes-frame-before.png)
+
+![Current explicit reflow keeps connected Service, workload and account chains together](../images/kubernetes-frame-after.png)
+
+</details>
+
+```python
+from diagramengine import ArrangeForFrame, Open, RenderPreview
+
+source = Open("edition-3/source.diagram.json")
+preview = ArrangeForFrame(source, width=1440, height=900, reflow=True, minimum_font_size=16)
+RenderPreview(preview, "single-page-review", width=1440, height=900, channel="chrome")
+```
+
 ## First use and remaining work
 
 Run `node studio/start-windows.mjs` from the checkout, or double-click **Start Diagram Studio.cmd**. A same-workstation setup simulation used a fresh source directory and isolated local data. It installed locked Node and Electron dependencies and a checkout-matched Python environment without opening a window. Independent clean-machine and human pilot checks remain open. [One-week evaluation](../../studio/EVALUATION.md)
