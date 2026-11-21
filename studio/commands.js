@@ -6,7 +6,13 @@ function commandSurface(button) {
       button.closest("[hidden], [inert]")) return null;
   const disclosure = button.closest("details:not([open])");
   if ((disclosure || button).getClientRects().length) return {disclosure};
-  if (button.closest("#project-menu")) return {focus: document.getElementById("project-more")};
+  const popover = button.closest("[popover]");
+  if (popover?.id) {
+    const trigger = [...document.querySelectorAll("button[popovertarget]")].find(candidate =>
+      candidate.popoverTargetElement === popover && !popover.contains(candidate) &&
+      candidate.getClientRects().length);
+    if (trigger) return {focus: trigger};
+  }
   if (button.hasAttribute("data-studio-command-code")) {
     const reveal = document.querySelector('.tabs button[data-mode="code"]');
     if (reveal?.getClientRects().length) return {reveal};

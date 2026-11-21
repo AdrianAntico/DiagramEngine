@@ -64,12 +64,13 @@ footer { justify-content: space-between; padding-block: 7px; background: #f8fbfd
 #theme[aria-pressed=true] { background:var(--inset); border-color:#54c6cd; }
 .project .workspace-actions button, .project .tabs button { padding:5px 9px; }
 body:not(:has(#workspace:is([data-mode=code],[data-mode=split]))) #build { display:none; }
-#project-menu { margin:6px 0 0; inset:auto; position-area:bottom span-right;
+#project-menu,#workspace-tools { margin:6px 0 0; inset:auto; position-area:bottom span-right;
   position-try-fallbacks:flip-inline,flip-block,flip-block flip-inline;
   width:min(300px,calc(100% - 36px)); padding:8px; border:1px solid var(--border); border-radius:10px;
   color:var(--ink); background:var(--panel); box-shadow:0 9px 26px #09152332; }
-#project-menu:popover-open { display:grid; gap:4px; }
-#project-menu button { text-align:left; }
+#workspace-tools { position-area:bottom span-left; width:min(224px,calc(100% - 28px)); }
+#project-menu:popover-open,#workspace-tools:popover-open { display:grid; gap:4px; }
+#project-menu button,#workspace-tools button { text-align:start; }
 #project-menu .recent { padding:5px; display:grid; gap:4px; }
 #project-menu .recent select { max-width:100%; }
 #shortcuts-dialog { width:min(510px,calc(100% - 32px)); max-height:calc(100% - 32px);
@@ -159,8 +160,13 @@ main[data-mode=reference] #code-pane { display:none; }
 .reference-controls { padding:12px 14px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
 .reference-controls[hidden] { display:none; }
 #reconstruction-models, #reference-handoff .reference-controls { padding-inline:0; }
-.reference-intake { padding-bottom:0; }
-#conversion-help { color:var(--muted); }
+.reference-top { position:sticky; inset-block-start:0; z-index:2; background:var(--panel);
+  border-bottom:1px solid var(--border); }
+#reference-pane .reference-top .pane-header { border-bottom:0; padding-block:10px 0; }
+.reference-intake { padding-block:8px 10px; }
+#reference-files .reference-controls,#reference-advanced .reference-controls { padding-inline:0; }
+#reference-advanced > details { margin-inline:0; }
+#reference-pane #reference-preview { margin-block-start:10px; }
 #conversion-status:empty, #conversion-error:empty { display:none; }
 #conversion-issues { padding-inline-start:20px; }
 #conversion-issues li + li { margin-block-start:6px; }

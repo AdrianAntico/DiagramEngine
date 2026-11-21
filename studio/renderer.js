@@ -432,7 +432,7 @@ referenceActualSize.onclick = () => setReferenceActualSize(!referencePreview.has
 function showReference() {
   const ref = references.find(item => item.id === referenceList.value);
   const content = document.createElement(!ref ? "p" : ref.type === "text/plain" ? "pre" : "img");
-  if (!ref) content.textContent = "Paste or drop an image, or choose Add files.";
+  if (!ref) content.textContent = "Paste or drop an image here.";
   else if (ref.type === "text/plain") content.textContent = ref.content;
   else {
     content.alt = ref.name;
@@ -442,6 +442,8 @@ function showReference() {
   referenceActualSize.hidden = content.tagName !== "IMG";
   if (referenceActualSize.hidden || referencePreview.dataset.referenceId !== ref?.id) setReferenceActualSize(false);
   referencePreview.dataset.referenceId = ref?.id ?? "";
+  byId("reference-files").hidden = !ref;
+  byId("select-reference-file").hidden = references.length < 2;
   const guide = reconstructionDraft?.referenceGuide;
   const guideOpen = rasterGuide.open && !rasterGuide.hidden && guide?.referenceId === ref?.id &&
     !(boardFrame && boardFrameTools.open);
@@ -793,7 +795,9 @@ for (const id of ["import-reference", "add-reference"]) byId(id).onclick = async
       }
       const primary = added.find(ref => ref.type.startsWith("image/")) ?? added[0];
       if (primary && await selectImportedReference(primary.id, expected)) {
-        (byId("convert-image").disabled ? referenceList : byId("convert-image")).focus();
+        const next = byId("convert-image").disabled ? byId("reference-files").querySelector("summary") :
+          byId("convert-image");
+        next.focus({preventScroll:true});
       }
       referenceFeedback(count === 1 ? "Reference imported." : count + " references imported.");
     }
@@ -1163,7 +1167,9 @@ function updateReconstructionControls() {
   stop.disabled = Boolean(reconstructionJob?.stopping);
   stop.textContent = reconstructionJob?.stopping ? "Stopping…" :
     reconstructionDraft?.direct ? "Stop and edit draft" : "Cancel conversion";
-  byId("convert-image").disabled = reconstructionBusy || pastingReference || !compatible;
+  const convert = byId("convert-image");
+  convert.hidden = !compatible;
+  convert.disabled = reconstructionBusy || pastingReference || !compatible;
   byId("paste-reference").disabled = byId("paste-reference-menu").disabled = reconstructionBusy || pastingReference;
   byId("generate-reconstruction").disabled = reconstructionBusy || !compatible ||
     (reconstructionProvider.value === "ollama" && !reconstructionModel.value);
@@ -1188,6 +1194,7 @@ function updateReconstructionEditControls() {
   const draft = reconstructionDraft;
   const preview = previewDiagram.diagramEngine;
   const changed = !!preview && !!draft && (draft.edits.has(draft.mode) || draft.changed);
+  editPreview.hidden = Boolean(draft?.direct);
   editPreview.disabled = reconstructionBusy || !preview;
   editPreview.textContent = draft?.editing ? "Finish editing" : "Edit preview";
   resetPreview.hidden = !changed;
@@ -1197,16 +1204,10 @@ function updateReconstructionEditControls() {
   byId("discard-reconstruction").disabled = reconstructionBusy;
   const summary = byId("reconstruction-edit-status");
   const needsConnectionReview = draft?.rasterConnections === 0;
-  let message = draft?.editing ? "Edit this draft, then apply it to your project."
-    : changed ? "This preview includes your edits." : "";
-  if (needsConnectionReview) {
-    const action = draft.editing ? "use Add connection" : "choose Edit preview";
-    message = `No connections detected in the image. Compare the reference and ${action} to add any links you confirm.`;
-  } else if (draft?.rasterConnections > 0) {
-    const count = draft.rasterConnections;
-    message = count + (count === 1 ? " connection detected." : " connections detected.") +
-      " Compare the reference for any remaining links.";
-  }
+  let message = draft?.editing ? "Select an object to edit the draft." : "";
+  if (needsConnectionReview && !draft.inProgress)
+    message = "No connections were recovered. Add the links you can confirm in the source.";
+  else if (changed) message = "Your edits are in this draft.";
   summary.toggleAttribute("data-connection-review", needsConnectionReview);
   if (summary.textContent !== message) summary.textContent = message;
   redrawRasterGuide();
@@ -1376,7 +1377,7 @@ async function showReconstructionPreview() {
   previewPanel.hidden = false;
   byId("reconstruction-preview-title").textContent = draft.inProgress ? "Current reconstruction" :
     draft.direct ? "Editable reconstruction" : reconstructionMode.selectedOptions[0].textContent + " preview";
-  const preview = retained ?? DiagramEngineRuntime.mount(previewDiagram, raw, {mode:"reader"});
+  const preview = retained ?? DiagramEngineRuntime.mount(previewDiagram, raw, {mode:"reader",desktopWorkspace:true});
   if (retained) preview.Open(raw);
   draft.reuse = false;
   draft.changed = false;
@@ -1406,7 +1407,7 @@ async function showReconstructionPreview() {
     if (draft.direct) {
       const progressMessage = draft.stopped ? "Conversion stopped. The best available draft is ready to edit." :
         draft.interrupted ? "Conversion ended early. The best available draft is ready to edit." :
-          "Editable draft ready. Compare it with the original and check the labels and connections.";
+          "Draft ready to edit.";
       referenceFeedback(progressMessage);
       if (byId("workspace").dataset.mode === "reference") byId("reconstruction-preview-title").focus();
     } else status(message);
@@ -1605,7 +1606,10 @@ async function generateReconstruction(confirmed = null) {
     showProposalReferenceCheck(result.referenceCheck);
     showRasterGuide(result.referenceGuide);
     byId("reconstruction-review-actions").hidden = false;
-    if (confirmed) byId("reconstruction-tools").open = true;
+    if (confirmed) {
+      byId("reference-advanced").open = true;
+      byId("reconstruction-tools").open = true;
+    }
     await showReconstructionPreview();
   } catch (error) { diagnostic(error); }
   finally { reconstructionBusy = false; updateReconstructionControls(); }

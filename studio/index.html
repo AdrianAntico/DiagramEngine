@@ -18,7 +18,6 @@
   <nav aria-label="Project actions" class="file-actions">
     <button id="project-more" popovertarget="project-menu">File</button>
     <div id="project-menu" popover aria-label="Project file actions">
-      <button id="new" data-studio-command="Project" popovertarget="project-menu" popovertargetaction="hide">New blank project</button>
       <button id="newSample" data-studio-command="Project" popovertarget="project-menu" popovertargetaction="hide">New from sample</button>
       <button id="openRepository" data-studio-command="Project" data-studio-command-aliases="import repository folder manifest dependencies architecture" popovertarget="project-menu" popovertargetaction="hide">Open repository…</button>
       <button id="saveAs" data-studio-command="Project" popovertarget="project-menu" popovertargetaction="hide">Save project as…</button>
@@ -27,11 +26,11 @@
       <button id="import-reference" data-studio-command="Project" popovertarget="project-menu" popovertargetaction="hide">Import reference</button>
       <label class="recent">Recent <select id="recent"><option value="">Choose a project</option></select></label>
     </div>
+    <button id="new" aria-label="New blank project" data-studio-command="Project" title="Create a blank project (Ctrl+N)">New</button>
     <button id="open" data-studio-command="Project" data-studio-command-aliases="import technical source manifest go mod toml npm lockfile Kubernetes YAML native diagram" title="Open a Studio project, native diagram, or technical manifest (Ctrl+O)">Open project</button>
     <button id="save" data-studio-command="Project" class="accent" title="Save Studio project (Ctrl+S)">Save project</button>
-    <button id="theme" data-studio-command="Appearance" type="button" aria-pressed="false" title="Toggle workspace night mode; diagram styling is preserved">Night mode</button>
+    <button id="theme" data-studio-command="Appearance" type="button" aria-pressed="false" title="Change the workspace appearance">Night mode</button>
     <button id="commands" type="button" aria-keyshortcuts="Control+Shift+P" title="Find commands (Ctrl+Shift+P)">Commands</button>
-    <button id="shortcuts" type="button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (F1)">?</button>
   </nav>
 </header>
 <div class="project">
@@ -52,8 +51,12 @@
     <button id="refreshManifest" data-studio-command="Source" data-studio-command-aliases="refresh source update technical manifest compare" hidden>Review updated manifest</button>
     <button id="project-undo" data-studio-command="Project" type="button" aria-label="Undo project edit" disabled>Undo</button>
     <button id="project-redo" data-studio-command="Project" type="button" aria-label="Redo project edit" disabled>Redo</button>
-    <button id="visual-design" data-studio-command="Appearance" type="button">Visual design</button>
-    <button id="dependencies" data-studio-command="Diagram" aria-label="Analyze dependencies" type="button">Dependencies</button>
+    <button id="workspace-tools-button" type="button" popovertarget="workspace-tools">Tools</button>
+    <div id="workspace-tools" popover aria-label="Workspace tools">
+      <button id="visual-design" data-studio-command="Appearance" type="button" popovertarget="workspace-tools" popovertargetaction="hide">Visual design</button>
+      <button id="dependencies" data-studio-command="Diagram" aria-label="Analyze dependencies" type="button" popovertarget="workspace-tools" popovertargetaction="hide">Analyze dependencies</button>
+      <button id="shortcuts" type="button" data-studio-command="Workspace" popovertarget="workspace-tools" popovertargetaction="hide" title="Keyboard shortcuts (F1)">Keyboard shortcuts</button>
+    </div>
     <button id="export" data-studio-command="Project" data-studio-command-aliases="publish editable PowerPoint PPTX SVG vector presentation">Export diagram</button>
   </div>
 </div>
@@ -99,93 +102,100 @@
     <details><summary id="overrides">Visual overrides</summary><p>These operations run after the handwritten source builds.</p><pre id="operations"></pre><label>Override <select id="override-list"></select></label> <button id="remove-override">Remove selected override</button> <button id="clear">Discard all overrides</button></details>
   </section>
   <section id="reference-pane" aria-labelledby="reference-heading">
-    <div class="pane-header"><h2 id="reference-heading">Reference</h2></div>
-    <div class="reference-controls reference-intake">
-      <button type="button" id="paste-reference" aria-keyshortcuts="Control+V Meta+V">Paste image</button>
-      <button id="add-reference">Add files</button>
-      <button type="button" id="convert-image" class="accent" disabled aria-describedby="conversion-help">Convert image</button>
-      <button type="button" id="stop-conversion" hidden>Cancel conversion</button>
-    </div>
-    <p id="conversion-help" class="context-label">Paste or drop an image, then convert it into an editable draft on this computer.</p>
-    <p id="conversion-status" class="context-label" role="status"></p>
-    <p id="conversion-error" class="context-label" role="alert"></p>
-    <div class="reference-controls">
-      <label>File <select id="reference-list"></select></label>
-      <button id="remove-reference">Remove file</button>
-      <button type="button" id="reference-actual-size" aria-pressed="false" aria-controls="reference-preview" hidden>Actual size</button>
-    </div>
-    <div id="reference-preview"><p>Paste or drop an image, or choose Add files.</p></div>
-    <details id="raster-connection-guide" class="context-label" hidden>
-      <summary>Confirm a connection on the reference</summary>
-      <p>Click the source and then the arrow's target on the reference image, or choose both below.</p>
-      <div class="reference-controls">
-        <label>Source region <select id="raster-connection-source"></select></label>
-        <label>Target region <select id="raster-connection-target"></select></label>
-        <button type="button" id="review-raster-connection">Review connection</button>
+    <div class="reference-top">
+      <div class="pane-header"><h2 id="reference-heading">Source image</h2></div>
+      <div class="reference-controls reference-intake">
+        <button type="button" id="paste-reference" aria-keyshortcuts="Control+V Meta+V">Paste image</button>
+        <button id="add-reference">Add files</button>
+        <button type="button" id="convert-image" class="accent" hidden disabled>Convert image</button>
+        <button type="button" id="stop-conversion" hidden>Cancel conversion</button>
       </div>
-      <p id="raster-connection-status" role="status"></p>
-    </details>
-    <details id="reconstruction-frame-tools" class="context-label">
-      <summary>Correct a skewed board</summary>
-      <button id="suggest-board-frame" type="button" disabled>Suggest board corners</button>
-      <p id="board-frame-status" role="status"></p>
-      <fieldset id="board-frame-confirmation" hidden>
-        <legend>Review board frame</legend>
-        <p id="board-frame-instructions">Choose a corner and click the image above, or enter its source-pixel coordinates.</p>
-        <label>Place corner <select id="board-frame-corner" aria-label="Place corner" aria-describedby="board-frame-instructions">
-          <option>Top left</option><option>Top right</option><option>Bottom right</option><option>Bottom left</option>
-        </select></label>
-        <div class="board-frame-coordinates">
-          <span>Top left</span>
-          <label>X <input id="board-frame-tl-x" aria-label="Top left X" type="number" min="0" step="any" required></label>
-          <label>Y <input id="board-frame-tl-y" aria-label="Top left Y" type="number" min="0" step="any" required></label>
-          <span>Top right</span>
-          <label>X <input id="board-frame-tr-x" aria-label="Top right X" type="number" min="0" step="any" required></label>
-          <label>Y <input id="board-frame-tr-y" aria-label="Top right Y" type="number" min="0" step="any" required></label>
-          <span>Bottom right</span>
-          <label>X <input id="board-frame-br-x" aria-label="Bottom right X" type="number" min="0" step="any" required></label>
-          <label>Y <input id="board-frame-br-y" aria-label="Bottom right Y" type="number" min="0" step="any" required></label>
-          <span>Bottom left</span>
-          <label>X <input id="board-frame-bl-x" aria-label="Bottom left X" type="number" min="0" step="any" required></label>
-          <label>Y <input id="board-frame-bl-y" aria-label="Bottom left Y" type="number" min="0" step="any" required></label>
-        </div>
-        <div class="reference-controls board-frame-working-size">
-          <label>Working width <input id="board-frame-width" type="number" min="40" max="4000" step="1" required></label>
-          <label>Working height <input id="board-frame-height" type="number" min="40" max="4000" step="1" required></label>
-          <button id="confirm-board-frame" type="button">Confirm frame and preview</button>
-        </div>
-      </fieldset>
-    </details>
-    <details id="reconstruction-tools" class="context-label">
-      <summary>Reconstruct from image</summary>
-      <label>Reconstruction mode <select id="reconstruction-mode">
-        <option value="faithful">Faithful Reconstruction</option>
-        <option value="redesign">Professional Redesign</option>
-      </select></label>
+      <p id="conversion-status" class="context-label" role="status"></p>
+      <p id="conversion-error" class="context-label" role="alert"></p>
+    </div>
+    <div id="reference-preview"><p>Paste or drop an image here.</p></div>
+    <details id="reference-files" class="context-label" hidden>
+      <summary>Reference files</summary>
       <div class="reference-controls">
-        <label>Interpretation <select id="reconstruction-provider">
-          <option value="raster">Offline flowchart reader</option>
-          <option value="ollama">Local Ollama vision</option>
-          <option value="proposal">Import structured proposal</option>
-        </select></label>
-        <div id="reconstruction-models" class="reference-controls" hidden>
-          <button id="reconstruction-list-models">List local models</button>
-          <label>Model <select id="reconstruction-model" disabled></select></label>
-        </div>
-        <button id="generate-reconstruction" class="accent" disabled>Generate preview</button>
+        <label id="select-reference-file">File <select id="reference-list"></select></label>
+        <button id="remove-reference">Remove file</button>
+        <button type="button" id="reference-actual-size" aria-pressed="false" aria-controls="reference-preview" hidden>Actual size</button>
       </div>
-      <p id="reconstruction-provider-help">Reads supported boxes, diamonds and ovals on this computer.</p>
-      <label id="photo-lighting-control">
-        <input type="checkbox" id="normalize-photo-lighting"> Normalize uneven lighting on paper or a whiteboard
-      </label>
-      <label id="proposal-reference-control" hidden>
-        <input type="checkbox" id="check-proposal-reference"> Check against reference
-      </label>
-      <details id="proposal-reference-result" hidden>
-        <summary>Reference check for the imported proposal</summary>
-        <p id="proposal-reference-status" role="status"></p>
-        <p>The check uses the original proposal in source image pixels. Preview edits and redesigns are separate.</p>
-        <ul id="proposal-reference-issues"></ul>
+    </details>
+    <details id="reference-advanced" class="context-label">
+      <summary>Conversion options</summary>
+      <details id="raster-connection-guide" class="context-label" hidden>
+        <summary>Confirm a connection on the reference</summary>
+        <p>Click the source and then the arrow's target on the reference image, or choose both below.</p>
+        <div class="reference-controls">
+          <label>Source region <select id="raster-connection-source"></select></label>
+          <label>Target region <select id="raster-connection-target"></select></label>
+          <button type="button" id="review-raster-connection">Review connection</button>
+        </div>
+        <p id="raster-connection-status" role="status"></p>
+      </details>
+      <details id="reconstruction-frame-tools" class="context-label">
+        <summary>Correct a skewed board</summary>
+        <button id="suggest-board-frame" type="button" disabled>Suggest board corners</button>
+        <p id="board-frame-status" role="status"></p>
+        <fieldset id="board-frame-confirmation" hidden>
+          <legend>Review board frame</legend>
+          <p id="board-frame-instructions">Choose a corner and click the image above, or enter its source-pixel coordinates.</p>
+          <label>Place corner <select id="board-frame-corner" aria-label="Place corner" aria-describedby="board-frame-instructions">
+            <option>Top left</option><option>Top right</option><option>Bottom right</option><option>Bottom left</option>
+          </select></label>
+          <div class="board-frame-coordinates">
+            <span>Top left</span>
+            <label>X <input id="board-frame-tl-x" aria-label="Top left X" type="number" min="0" step="any" required></label>
+            <label>Y <input id="board-frame-tl-y" aria-label="Top left Y" type="number" min="0" step="any" required></label>
+            <span>Top right</span>
+            <label>X <input id="board-frame-tr-x" aria-label="Top right X" type="number" min="0" step="any" required></label>
+            <label>Y <input id="board-frame-tr-y" aria-label="Top right Y" type="number" min="0" step="any" required></label>
+            <span>Bottom right</span>
+            <label>X <input id="board-frame-br-x" aria-label="Bottom right X" type="number" min="0" step="any" required></label>
+            <label>Y <input id="board-frame-br-y" aria-label="Bottom right Y" type="number" min="0" step="any" required></label>
+            <span>Bottom left</span>
+            <label>X <input id="board-frame-bl-x" aria-label="Bottom left X" type="number" min="0" step="any" required></label>
+            <label>Y <input id="board-frame-bl-y" aria-label="Bottom left Y" type="number" min="0" step="any" required></label>
+          </div>
+          <div class="reference-controls board-frame-working-size">
+            <label>Working width <input id="board-frame-width" type="number" min="40" max="4000" step="1" required></label>
+            <label>Working height <input id="board-frame-height" type="number" min="40" max="4000" step="1" required></label>
+            <button id="confirm-board-frame" type="button">Confirm frame and preview</button>
+          </div>
+        </fieldset>
+      </details>
+      <details id="reconstruction-tools" class="context-label">
+        <summary>Reconstruct from image</summary>
+        <label>Reconstruction mode <select id="reconstruction-mode">
+          <option value="faithful">Faithful Reconstruction</option>
+          <option value="redesign">Professional Redesign</option>
+        </select></label>
+        <div class="reference-controls">
+          <label>Interpretation <select id="reconstruction-provider">
+            <option value="raster">Offline flowchart reader</option>
+            <option value="ollama">Local Ollama vision</option>
+            <option value="proposal">Import structured proposal</option>
+          </select></label>
+          <div id="reconstruction-models" class="reference-controls" hidden>
+            <button id="reconstruction-list-models">List local models</button>
+            <label>Model <select id="reconstruction-model" disabled></select></label>
+          </div>
+          <button id="generate-reconstruction" class="accent" disabled>Generate preview</button>
+        </div>
+        <p id="reconstruction-provider-help">Reads supported boxes, diamonds and ovals on this computer.</p>
+        <label id="photo-lighting-control">
+          <input type="checkbox" id="normalize-photo-lighting"> Normalize uneven lighting on paper or a whiteboard
+        </label>
+        <label id="proposal-reference-control" hidden>
+          <input type="checkbox" id="check-proposal-reference"> Check against reference
+        </label>
+        <details id="proposal-reference-result" hidden>
+          <summary>Reference check for the imported proposal</summary>
+          <p id="proposal-reference-status" role="status"></p>
+          <p>The check uses the original proposal in source image pixels. Preview edits and redesigns are separate.</p>
+          <ul id="proposal-reference-issues"></ul>
+        </details>
       </details>
     </details>
     <details id="conversion-findings" class="context-label" hidden>
@@ -229,6 +239,7 @@
         </div>
         <div id="reconstruction-review-actions" class="reference-controls" hidden>
           <button id="apply-reconstruction" class="accent" aria-describedby="reconstruction-apply-help">Apply preview</button>
+          <button type="button" id="open-reconstruction-review" aria-controls="reconstruction-review" aria-expanded="false" hidden>Review findings</button>
           <button id="discard-reconstruction">Discard preview</button>
           <button type="button" id="edit-reconstruction">Edit preview</button>
           <button type="button" id="reset-reconstruction-edits" hidden>Reset preview edits</button>
