@@ -1,6 +1,6 @@
 import dot from '@dagrejs/graphlib-dot';
 import {XMLParser,XMLValidator} from 'fast-xml-parser';
-import {clone,defaults,newNode,newEdge,stringifyData,validate,parseJSON,key,fail,theme,contentHeader,positions,sectionOwner,translateWaypoints,schema} from './model';
+import {clone,defaults,newNode,newEdge,stringifyData,validate,parseJSON,key,fail,theme,contentHeader,positions,sectionOwner,translateWaypoints,schema,arrange,defaultSides} from './model';
 
 import {importBpmn,exportBpmn} from './bpmn';
 const formats=['mermaid','dot','drawio','bpmn'];
@@ -191,6 +191,49 @@ function readDrawioWaypoints(value){
  });
 }
 
+const mermaidDirection=value=>value==='TD'?'TB':value;
+function mermaidSubgraph(line) {
+ const match=line.match(/^subgraph\s+([A-Za-z_][\w-]*)(?:\s*\[(?:"([^"]*)"|([^\[\]"]+))\])?$/);
+ if(!match)fail('Use a literal Mermaid subgraph identifier and optional label');
+ const [,id,quoted,unquoted]=match;
+ return {id,label:quoted??unquoted?.trim()??id};
+}
+
+function arrangeMermaidGroups(document, nodes, directions) {
+ const root=document.LayoutParams.direction, ancestors=new Map(), external=new Set(), connections=[];
+ for(const node of document.nodes){
+  const parents=new Set();
+  for(let parent=node.NodeParams.parent;parent!==null;parent=nodes.get(parent).NodeParams.parent)parents.add(parent);
+  ancestors.set(node.id,parents);
+ }
+ for(const edge of document.edges){
+  const source=ancestors.get(edge.source),target=ancestors.get(edge.target);
+  for(const parent of source)if(parent!==edge.target&&!target.has(parent))external.add(parent);
+  for(const parent of target)if(parent!==edge.source&&!source.has(parent))external.add(parent);
+  connections.push([edge,[...source].find(parent=>target.has(parent))??null]);
+ }
+ const scopeDirections=new Map([[null,root]]);
+ for(const node of document.nodes){
+  if(node.NodeParams.shape!=='group')continue;
+  const parent=node.NodeParams.parent, inherited=scopeDirections.get(parent===null?null:key(parent));
+  const declared=directions.get(node.id),effective=declared&&!external.has(node.id)?declared:inherited;
+  scopeDirections.set(key(node.id),effective);
+  if(declared)node.metadata.interchange={mermaidDirection:{declared,effective}};
+ }
+ for(const [edge,parent] of connections){
+  const direction=scopeDirections.get(parent===null?null:key(parent));
+  if(direction===root)continue;
+  const [sourceSide,targetSide]=defaultSides(direction);
+  for(const [role,side] of [['source',sourceSide],['target',targetSide]]){
+   const node=nodes.get(edge[role]),id='mermaid-'+side;
+   if(!node.ports.some(port=>port.id===id))node.ports.push({...defaults('Port'),id,side});
+   edge.EdgeParams[role+'_port']=id;
+  }
+ }
+ document.LayoutParams.fit_groups=true;
+ return arrange(validate(document),null,[],scopeDirections);
+}
+
 export async function exportInterchange(document,format){scope(format);if(format==='bpmn')return exportBpmn(validate(clone(document)));const d=validate(clone(document)),ids=new Map(d.nodes.map((n,i)=>[key(n.id),'n'+i])),t=theme(d);let body;
  if(format==='mermaid'){
   const lines=['flowchart '+d.LayoutParams.direction],children=parent=>d.nodes.filter(n=>n.NodeParams.parent===parent);
@@ -199,7 +242,10 @@ export async function exportInterchange(document,format){scope(format);if(format
    for(const n of children(parent)){
     const id=ids.get(key(n.id)),pad='  '.repeat(depth),shape=n.NodeParams.shape,label=text(visibleLabel(n));
     if(shape==='group'){
-     lines.push(pad+'subgraph '+id+'["'+label+'"]');emit(n.id,depth+1);lines.push(pad+'end');
+     lines.push(pad+'subgraph '+id+'["'+label+'"]');
+     const direction=n.metadata.interchange?.mermaidDirection?.declared;
+     if(['LR','RL','TB','BT'].includes(direction))lines.push(pad+'  direction '+direction);
+     emit(n.id,depth+1);lines.push(pad+'end');
     }else if(Object.hasOwn(mermaidFlowchart,shape)){
      lines.push(pad+id+'@{ shape: '+mermaidFlowchart[shape]+', label: "'+label+'" }');
     }else{
@@ -332,10 +378,35 @@ export async function importInterchange(text,format,preserve=true,inflate=inflat
   }
  }else if(format==='mermaid'){
   // Deliberately bounded literal flowcharts. Unsupported directives and syntax refuse.
-  if(/(?:^|\n)\s*%%\s*\{/.test(body))fail('Mermaid configuration directives are unsupported');const lines=body.split(/\n/).map(s=>s.trim()).filter(s=>s&&!s.startsWith('%%')),header=lines.shift()?.match(/^(?:flowchart|graph) (LR|RL|TB|TD|BT)$/);if(!header)fail('Mermaid import supports literal flowchart LR/RL/TB/TD/BT');d.LayoutParams.direction=header[1]==='TD'?'TB':header[1];const stack=[],known=new Map();
+  if(/(?:^|\n)\s*%%\s*\{/.test(body))fail('Mermaid configuration directives are unsupported');
+  const lines=body.split(/\n/).map(s=>s.trim()).filter(s=>s&&!s.startsWith('%%'));
+  const header=lines.shift()?.match(/^(?:flowchart|graph)\s+(LR|RL|TB|TD|BT)$/);
+  if(!header)fail('Mermaid import supports literal flowchart LR/RL/TB/TD/BT');
+  d.LayoutParams.direction=mermaidDirection(header[1]);
+  const stack=[],known=new Map(),groups=new Map(),directions=new Map();
+  for(const line of lines){
+   if(!/^subgraph(?:\s|$)/.test(line))continue;
+   const group=mermaidSubgraph(line);
+   if(groups.has(group.id))fail('Duplicate Mermaid subgraph declaration');
+   groups.set(group.id,group);
+  }
   const text=s=>s.replaceAll('<br/>','\n').replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&quot;','"').replaceAll('&amp;','&');
   const add=(id,label,shape)=>{if(known.has(id))fail('Duplicate Mermaid node declaration');const n=newNode(id,text(label),0,0,shape);n.NodeParams.parent=stack.at(-1)??null;known.set(id,n);d.nodes.push(n);};
-  for(const line of lines){let a;if(a=line.match(/^subgraph ([A-Za-z_][\w-]*)\["(.*)"\]$/)){add(a[1],a[2],'group');stack.push(a[1]);continue;}if(line==='end'){if(!stack.length)fail('Unmatched Mermaid end');stack.pop();continue;}
+  for(const line of lines){
+   if(/^subgraph(?:\s|$)/.test(line)){
+    const {id,label}=mermaidSubgraph(line);
+    add(id,label,'group');
+    stack.push(id);
+    continue;
+   }
+   if(line==='end'){if(!stack.length)fail('Unmatched Mermaid end');stack.pop();continue;}
+   if(/^direction\s/.test(line)){
+    const match=line.match(/^direction\s+(LR|RL|TB|TD|BT)$/),parent=stack.at(-1);
+    if(!match||!parent)fail('Mermaid direction requires a subgraph and LR/RL/TB/TD/BT');
+    if(directions.has(parent))fail('Duplicate Mermaid subgraph direction');
+    directions.set(parent,mermaidDirection(match[1]));
+    continue;
+   }
    // Parse one literal node/edge chain without evaluating Mermaid directives or HTML.
    // Common inline declarations are structural data, not a separate Mermaid renderer.
    let remaining=line;const declared=[];
@@ -367,8 +438,20 @@ export async function importInterchange(text,format,preserve=true,inflate=inflat
    while(remaining.trim()){
     remaining=remaining.trimStart();const arrow=remaining.match(/^(<-->|-->|<--|---)/);if(!arrow)fail('Unsupported Mermaid syntax: '+line.slice(0,100));remaining=remaining.slice(arrow[0].length).trimStart();let label='';if(remaining.startsWith('|"')){const end=remaining.indexOf('"|',2);if(end<0)fail('Unclosed Mermaid edge label');label=remaining.slice(2,end);if(label.includes('"'))fail('Use &quot; inside literal Mermaid labels');remaining=remaining.slice(end+2);}const target=endpoint(),e=edge('edge-'+d.edges.length,source,target,text(label));e.EdgeParams.direction={'-->':'directed','---':'undirected','<--':'directed','<-->':'bidirectional'}[arrow[0]];if(arrow[0]==='<--')[e.source,e.target]=[e.target,e.source];d.edges.push(e);source=target;count++;
    }
-   for(const n of declared){const previous=known.get(n.id);if(previous){if(n.label!==null&&(previous.label!==text(n.label)||previous.NodeParams.shape!==n.shape))fail('Conflicting Mermaid node declaration');if(!count&&n.label!==null)fail('Duplicate Mermaid node declaration');}else add(n.id,n.label??n.id,n.shape);}
-  }if(stack.length)fail('Unclosed Mermaid subgraph');
+   for(const n of declared){
+    if(groups.has(n.id)){
+     if(n.label!==null)fail('A Mermaid subgraph cannot also declare a node');
+     continue;
+    }
+    const previous=known.get(n.id);
+    if(previous){
+     if(n.label!==null&&(previous.label!==text(n.label)||previous.NodeParams.shape!==n.shape))fail('Conflicting Mermaid node declaration');
+     if(!count&&n.label!==null)fail('Duplicate Mermaid node declaration');
+    }else add(n.id,n.label??n.id,n.shape);
+   }
+  }
+  if(stack.length)fail('Unclosed Mermaid subgraph');
+  if(groups.size)return arrangeMermaidGroups(d,known,directions);
  }else{
   const parsed=parseDrawioXML(body),diagrams=parsed.mxfile?.diagram;
   let diagram=Array.isArray(diagrams)?(diagrams.length===1?diagrams[0]:null):diagrams;
@@ -410,8 +493,8 @@ export async function importInterchange(text,format,preserve=true,inflate=inflat
    }
   }
  }
- // External DOT/Mermaid contain topology rather than native positions. Explicitly
- // leave placement to Arrange, rather than implying imported coordinates existed.
+ // Other literal DOT and Mermaid documents contain topology without coordinates.
+ // Keep their initial placement independent of the chosen arrangement algorithm.
  if(format!=='drawio')d.nodes.forEach((n,i)=>{n.NodeParams.x=(i%3)*260;n.NodeParams.y=Math.floor(i/3)*160;});
  return validate(d);
 }

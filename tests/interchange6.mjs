@@ -14,6 +14,54 @@ await refuse(()=>m.importInterchange('flowchart LR\n%%{init: {}}','mermaid'));
 for(const text of ['<mxGraphModel><script>ignored</script><root><mxCell id="0"/></root></mxGraphModel>','<mxGraphModel><root><script>ignored</script><mxCell id="0"/></root></mxGraphModel>','<mxGraphModel><root><mxCell id="0"/><mxCell id="extra" parent="0"/></root></mxGraphModel>'])await refuse(()=>m.importInterchange(text,'drawio'));
 const inline=await m.importInterchange('flowchart LR\nsource["Exact &quot; observations"] -->|"prepared"| model{"Validate"} --> result(["Report"])\nsource --> result','mermaid');check(inline.nodes.length===3&&inline.edges.length===3);check(inline.nodes[0].label==='Exact " observations');check(inline.nodes[1].NodeParams.shape==='diamond');check(inline.nodes[2].NodeParams.shape==='ellipse');check(inline.edges[0].label==='prepared');const implicit=await m.importInterchange('flowchart LR\na --> b','mermaid');check(implicit.nodes.map(n=>n.label).join(',')==='a,b');
 for(const text of ['flowchart LR\na["one"] --> b\na["different"] --> b','flowchart LR\na["safe"] --> b; click a "https://invalid"','flowchart LR\na -->|bad| b','flowchart LR\na["unfinished" --> b'])await refuse(()=>m.importInterchange(text,'mermaid'));
+const nestedMermaid=[
+ 'flowchart LR',
+ 'A --> TOP --> B',
+ 'subgraph TOP [Assembly]',
+ ' direction TB',
+ ' subgraph B1',
+ '  direction RL',
+ '  i1 --> f1',
+ ' end',
+ ' subgraph B2["Branch two"]',
+ '  direction BT',
+ '  i2 --> f2',
+ ' end',
+ 'end',
+ 'B1 --> B2',
+].join('\n');
+const nested=await m.importInterchange(nestedMermaid,'mermaid',false);
+const nestedById=new Map(nested.nodes.map(node=>[node.id,node]));
+const bounds=id=>nestedById.get(id).NodeParams;
+const direction=id=>nestedById.get(id).metadata.interchange.mermaidDirection;
+assert.deepEqual(nested.edges.map(edge=>[edge.source,edge.target]),[
+ ['A','TOP'],['TOP','B'],['i1','f1'],['i2','f2'],['B1','B2'],
+]);assertions++;
+check(nested.nodes.filter(node=>node.NodeParams.shape==='group').length===3);
+check(nestedById.get('TOP').label==='Assembly'&&nestedById.get('B2').label==='Branch two');
+check(bounds('B1').parent==='TOP'&&bounds('B2').parent==='TOP'&&bounds('i1').parent==='B1'&&bounds('f2').parent==='B2');
+check(bounds('A').x<bounds('TOP').x&&bounds('TOP').x<bounds('B').x&&bounds('B1').y<bounds('B2').y);
+check(bounds('i1').x>bounds('f1').x&&bounds('i2').y>bounds('f2').y);
+for(const id of ['B1','B2','i1','f1','i2','f2']){
+ const child=bounds(id),parent=bounds(child.parent);
+ check(child.x>=0&&child.y>=0&&child.x+child.width<=parent.width&&child.y+child.height<=parent.height);
+}
+assert.deepEqual(['TOP','B1','B2'].map(id=>direction(id).effective),['TB','RL','BT']);assertions++;
+check(nested.edges[4].EdgeParams.source_port==='mermaid-bottom'&&nested.edges[4].EdgeParams.target_port==='mermaid-top');
+const groupPacket=await m.exportInterchange(nested,'mermaid');
+assert.deepEqual(await m.importInterchange(groupPacket,'mermaid'),nested);assertions++;
+const literalGroups=await m.importInterchange(groupPacket,'mermaid',false);
+check(literalGroups.nodes.find(node=>node.label==='Assembly').metadata.interchange.mermaidDirection.effective==='TB');
+const exposed=await m.importInterchange(nestedMermaid+'\nA --> f1','mermaid',false);
+const exposedById=new Map(exposed.nodes.map(node=>[node.id,node]));
+check(exposedById.get('TOP').metadata.interchange.mermaidDirection.effective==='LR');
+check(exposedById.get('B1').metadata.interchange.mermaidDirection.effective==='LR');
+check(exposedById.get('i1').NodeParams.x<exposedById.get('f1').NodeParams.x);
+check(exposedById.get('B2').metadata.interchange.mermaidDirection.effective==='BT');
+for(const source of ['direction TB\na --> b','subgraph a\ndirection UP\nb\nend',
+ 'subgraph a\ndirection TB\ndirection LR\nb\nend','subgraph a\na["conflict"]\nend',
+ 'subgraph a\nb\nend\nsubgraph a\nc\nend'])
+ await refuse(()=>m.importInterchange('flowchart LR\n'+source,'mermaid'));
 const rawPage=fs.readFileSync('tests/external-pipeline.drawio','utf8').replace('Incoming records','Incoming records \u03bb');
 const compressed=xml=>deflateRawSync(encodeURIComponent(xml)).toString('base64');
 const drawioPage=body=>'<mxfile><diagram id="intake" name="Review">'+body+'</diagram></mxfile>';
