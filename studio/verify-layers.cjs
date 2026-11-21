@@ -102,6 +102,7 @@ if (!release || !evidence) throw Error("Use node studio/verify-layers.cjs PORTAB
     await page.getByRole("dialog",{name:"Quick styles"}).getByRole("button",{name:"Decision"}).click();
     const process=await current();
     await select([process.nodes[0].id,process.nodes[1].id]);
+    if (await button("Canvas tools").isVisible()) await button("Canvas tools").click();
     await page.getByText("Align & layers",{exact:true}).click();
     await button("Align top").click();
     await page.getByText("Align & layers",{exact:true}).click();

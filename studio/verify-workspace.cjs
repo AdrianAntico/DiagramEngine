@@ -68,6 +68,7 @@ if (!release || !evidence) throw Error("Use node studio/verify-workspace.cjs POR
       window.verifiedEditor = editor;
       editor.Select([editor.Save().nodes[0].id]);
     });
+    if (!await button("Diagram properties").isVisible()) await button("Canvas tools").click();
     await button("Diagram properties").click();
     const inspector = page.getByRole("complementary", {name:"Diagram inspector"});
     const title = inspector.getByLabel("Title",{exact:true});

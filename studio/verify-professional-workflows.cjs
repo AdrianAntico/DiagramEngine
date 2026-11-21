@@ -38,7 +38,11 @@ async function session(folder,profile,paths,job) {
   const commandKeys=keyboardOnly&&process.env.DIAGRAMENGINE_COMMAND_KEYS==="1";
   let tabs=0,workspaceJumps=0,directActions=0,commandRuns=0;
   const invoke=async name=>{
-   if(!commandKeys){await press(button(name));return;}
+   if(!commandKeys){
+    const action=button(name),tools=button("Canvas tools");
+    if(!await action.isVisible()&&await tools.isVisible()&&!await page.locator(".de-desktop-tools:popover-open").count())await press(tools);
+    await press(action);return;
+   }
    await page.keyboard.press("Control+Shift+p");
    const search=page.getByRole("combobox",{name:"Find an available command",exact:true});
    await search.and(page.locator(":focus")).waitFor();
