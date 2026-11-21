@@ -11,6 +11,7 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
   await mkdir(evidence, {recursive:true});
   const folder = await mkdtemp(join(resolve(evidence), "direct-"));
   const project = join(folder, "reconstruction.destudio");
+  const svg = join(folder, "reconstruction.svg");
   const [simple, complex] = await Promise.all([flowchart, dense].map(async path => (await readFile(path)).toString("base64")));
   const binary = resolve(executable);
   const checkout = existsSync(join(dirname(binary), "resources", "app")) ? [] : [resolve(__dirname)];
@@ -25,8 +26,16 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
     await app.close().catch(() => {});
   }
   let app = await launch("profile");
-  const ceiling = setTimeout(() => app?.process().kill(), 100000);
+  const ceiling = setTimeout(() => app?.process().kill(), 120000);
   ceiling.unref();
+  async function capture(name) {
+    const image = await app.evaluate(async ({BrowserWindow}) => {
+      const window = BrowserWindow.getAllWindows()[0];
+      if (window.isVisible()) throw Error("Verification window is visible.");
+      return (await window.webContents.capturePage(undefined, {stayHidden:true,stayAwake:false})).toPNG().toString("base64");
+    });
+    await writeFile(join(folder, name + ".png"), Buffer.from(image, "base64"));
+  }
   try {
     const page = await app.firstWindow();
     const errors = [];
@@ -47,8 +56,9 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
       };
       dialog.showMessageBox = async () => { globalThis.modalCalls++; return {response:0}; };
       dialog.showOpenDialog = async () => ({canceled:false, filePaths:[paths.project]});
-      dialog.showSaveDialog = async () => ({canceled:false, filePath:paths.project});
-    }, {project});
+      dialog.showSaveDialog = async (_, options) => ({canceled:false,
+        filePath:options.defaultPath === "diagram.json" ? paths.svg : paths.project});
+    }, {project, svg});
     await page.waitForFunction(() => document.querySelector("#diagram").diagramEngine?.flow);
     const button = name => page.getByRole("button", {name, exact:true});
     const doc = id => page.$eval(id, root => root.diagramEngine.Save());
@@ -99,7 +109,20 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
       [[labels[0], labels[1], "directed"], [labels[1], labels[2], "directed"], [labels[1], labels[3], "directed"]]);
     assert.deepEqual(await doc(target), original);
 
-    await page.locator(draft + " .react-flow__node").filter({hasText:labels[0]}).dblclick();
+    await capture("01-editable-draft");
+    const first = page.locator(draft + " .react-flow__node").filter({hasText:labels[0]});
+    const box = await first.boundingBox();
+    assert.ok(box?.width && box.height);
+    const center = {x:box.x + box.width / 2, y:box.y + box.height / 2};
+    await page.mouse.move(center.x, center.y);
+    await page.mouse.down();
+    await page.mouse.move(center.x + 28, center.y + 12, {steps:4});
+    await page.mouse.up();
+    await page.waitForFunction(({draft, initial}) => {
+      const node = document.querySelector(draft).diagramEngine.Save().nodes.find(node => node.id === initial.id);
+      return node.NodeParams.x !== initial.NodeParams.x && node.NodeParams.y !== initial.NodeParams.y;
+    }, {draft, initial:reconstructed.nodes[0]});
+    await first.dblclick();
     const editor = page.getByRole("dialog", {name:"Edit node label"});
     await editor.getByRole("textbox", {name:"Direct label"}).fill("Collect and verify requests");
     await editor.getByRole("button", {name:"Save label", exact:true}).click();
@@ -119,6 +142,7 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
     assert.equal(await page.locator("#workspace-alert").textContent(), "");
     const applied = await doc(target);
     assert.equal(applied.nodes[0].label, "Collect and verify requests");
+    assert.notEqual(applied.nodes[0].NodeParams.x,reconstructed.nodes[0].NodeParams.x);
     assert.equal(applied.edges.filter(edge => edge.label === "Validated request").length, 1);
     assert.deepEqual(applied.edges.map(({id,source,target})=>({id,source,target})),
       reconstructed.edges.map(({id,source,target})=>({id,source,target})));
@@ -130,6 +154,13 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
     await page.waitForFunction(id => document.querySelector("#diagram").diagramEngine.Save().id === id, applied.id);
     await button("Save project").click();
     await page.getByText("Saved", {exact:true}).waitFor();
+    await button("Export diagram").click();
+    await page.waitForFunction(() => document.querySelector("#status").textContent === "Diagram exported." ||
+      document.querySelector("#workspace-alert").textContent);
+    assert.equal(await page.locator("#workspace-alert").textContent(), "");
+    const exported = await readFile(svg, "utf8");
+    assert.match(exported, /^<svg /);
+    assert.match(exported, /Collect and verify requests/);
     assert.deepEqual(errors, []);
     await close(app);
 
@@ -186,6 +217,7 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
         document.querySelector("#reconstruction-preview-title").textContent === "Editable reconstruction"));
     const denseError = await reopened.locator("#conversion-error").textContent();
     let denseGraph = null;
+    let layout = null;
     if (denseError) {
       assert.match(denseError, /current diagram/);
       assert.notEqual(process.env.DIAGRAMENGINE_EXPECT_DENSE_PARTIAL, "1");
@@ -194,6 +226,60 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
       const partial = await reopened.$eval(draft, root => root.diagramEngine.Save());
       denseGraph = {nodes:partial.nodes.length, edges:partial.edges.length};
       assert.ok(denseGraph.nodes > 0);
+      const measure = () => reopened.evaluate(selector => {
+        const source = document.querySelector("#reference-pane");
+        const root = document.querySelector(selector);
+        const canvas = root.querySelector(".de-canvas") ?? root.querySelector(".react-flow");
+        const rect = canvas.getBoundingClientRect().toJSON();
+        const sourceRect = source.getBoundingClientRect().toJSON();
+        const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+        return {rect, sourceRect, width:innerWidth, height:innerHeight,
+          hit:canvas.contains(document.elementFromPoint(x, y)), scroll:source.scrollTop,
+          scrollRange:source.scrollHeight - source.clientHeight,
+          workspace:document.querySelector("#workspace").scrollTop, page:scrollY,
+          viewport:root.diagramEngine.flow.getViewport()};
+      }, draft);
+      await freshButton("Review findings").click();
+      await reopened.locator("#reconstruction-review").waitFor();
+      await reopened.locator("#reference-advanced > summary").click();
+      await reopened.locator("#reconstruction-tools > summary").click();
+      const before = await measure();
+      assert.ok(before.scrollRange > 40, JSON.stringify(before));
+      assert.ok(before.hit, JSON.stringify(before));
+      await reopened.mouse.move(before.sourceRect.x + 20, before.sourceRect.bottom - 35);
+      await reopened.mouse.wheel(0, 470);
+      await reopened.waitForFunction(start => document.querySelector("#reference-pane").scrollTop > start, before.scroll);
+      const after = await measure();
+      assert.equal(after.workspace, 0);
+      assert.equal(after.page, 0);
+      assert.deepEqual(after.rect, before.rect);
+      assert.deepEqual(after.viewport, before.viewport);
+      assert.ok(after.hit);
+      await capture("02-dense-reference-after-wheel");
+      const sizes = [];
+      for (const [width, height] of [[1040, 710], [780, 760], [1400, 920]]) {
+        await app.evaluate(({BrowserWindow}, [w,h]) => BrowserWindow.getAllWindows()[0].setContentSize(w,h), [width,height]);
+        await reopened.waitForFunction(w => Math.abs(innerWidth - w) <= 2, width);
+        await reopened.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const result = await measure();
+        assert.ok(result.rect.height >= 100 && result.rect.bottom <= result.height + 1 && result.hit, JSON.stringify(result));
+        assert.deepEqual(result.viewport, before.viewport);
+        sizes.push({window:[result.width,result.height], canvas:[result.rect.width,result.rect.height]});
+      }
+      for (const [mode, pane] of [["Diagram","#diagram"],["Code","#code-pane"],["Split","#diagram"],["Compare",draft]]) {
+        await freshButton(mode).click();
+        await reopened.locator(pane).waitFor();
+        assert.deepEqual(await freshDoc(),applied);
+      }
+      assert.deepEqual(await reopened.$eval(draft, root => root.diagramEngine.Save()),partial);
+      const draftScope = reopened.locator(draft);
+      await draftScope.getByRole("button", {name:"Fit",exact:true}).click();
+      await reopened.waitForFunction(selector => Array.from(document.querySelectorAll(selector + " .react-flow__node"))
+        .some(node => node.contains(document.elementFromPoint(
+          node.getBoundingClientRect().left + node.clientWidth * 0.1,
+          node.getBoundingClientRect().top + node.clientHeight * 0.1))), draft);
+      await capture("03-dense-reference-after-fit");
+      layout = {referenceWheelBefore:before, referenceWheelAfter:after, sizes, modes:4};
     }
     assert.equal(JSON.parse((await reopened.evaluate(() => window.studio.state())).project).references.length, 3);
     let restoredConnections = null;
@@ -217,7 +303,8 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
     const result = {firstDraftTimeMs, draftTimeMs, nativeNodes:labels.length, directedEdges:reconstructed.edges.length,
       progress:true, stoppedWithDraft:true, osDropThroughChromium:true, editableNodeAndConnector:true,
       modalCalls:0, undoRedo:true, freshProcessReopen:true,
-      denseInputFeedback:denseError || "Editable draft available", denseGraph, restoredConnections, hidden:true};
+      denseInputFeedback:denseError || "Editable draft available", denseGraph, restoredConnections, layout,
+      svgExport:true, hidden:true};
     await writeFile(join(folder, "result.json"), JSON.stringify(result, null, 2));
     console.log(JSON.stringify({folder, ...result}, null, 2));
   } finally {

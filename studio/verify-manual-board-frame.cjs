@@ -75,6 +75,8 @@ if (!suggestedReport) throw Error(
     await button("Compare").click();
     await button("Add files").click();
     await page.locator("#reference-preview img").waitFor();
+    if (!await page.locator("#reference-advanced").evaluate(details => details.open))
+      await page.locator("#reference-advanced > summary").click();
     await page.getByText("Correct a skewed board",{exact:true}).click();
     await suggestion.click();
     await abstained.waitFor();
@@ -174,6 +176,8 @@ if (!suggestedReport) throw Error(
     await button("Add files").click();
     await page.locator("#reference-list").selectOption({label:require("node:path").basename(suggestedReference)});
     if (!await page.locator("#reconstruction-frame-tools").evaluate(node=>node.open))
+      if (!await page.locator("#reference-advanced").evaluate(details => details.open))
+        await page.locator("#reference-advanced > summary").click();
       await page.getByText("Correct a skewed board",{exact:true}).click();
     await suggestion.click();
     await page.getByRole("img",{name:"Suggested four-corner board outline"}).waitFor();

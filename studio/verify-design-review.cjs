@@ -129,6 +129,7 @@ if (!input) throw Error("Use node studio/verify-design-review.cjs ELECTRON EVIDE
     assert.deepEqual(await readDiagram(), styled);
 
     await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setContentSize(620, 800));
+    await button("Tools").click();
     await button("Visual design").press("Enter");
     await dialog.getByLabel("Design profile").selectOption("night");
     await preview();
@@ -143,6 +144,7 @@ if (!input) throw Error("Use node studio/verify-design-review.cjs ELECTRON EVIDE
     await page.keyboard.press("Escape");
     await dialog.waitFor({state:"hidden"});
     assert.deepEqual(await readDiagram(), styled);
+    await button("Tools").click();
     await button("Visual design").press("Enter");
     await dialog.getByLabel("Design profile").selectOption("print");
     await dialog.getByLabel("Keep current colors and effects").check();

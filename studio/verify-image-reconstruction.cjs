@@ -34,6 +34,8 @@ if (!reference) throw Error("Use node studio/verify-image-reconstruction.cjs POR
     await button("Compare").click();
     await button("Add files").click();
     await page.locator("#reference-preview img").waitFor();
+    if (!await page.locator("#reference-advanced").evaluate(details => details.open))
+      await page.locator("#reference-advanced > summary").click();
     await page.getByText("Reconstruct from image", {exact: true}).click();
     await button("Generate preview").click();
     const reader = "#reconstruction-preview-diagram";

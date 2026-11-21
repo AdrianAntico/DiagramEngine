@@ -36,7 +36,11 @@ if (!reference) throw Error("Use node studio/verify-studio-frame.cjs PORTABLE EV
     await button("Compare").click();
     await button("Add files").click();
     await page.locator("#reference-preview img").waitFor();
+    if (!await page.locator("#reference-advanced").evaluate(details => details.open))
+      await page.locator("#reference-advanced > summary").click();
     await page.getByText("Reconstruct from image",{exact:true}).click();
+    if (!await page.locator("#reference-advanced").evaluate(details => details.open))
+      await page.locator("#reference-advanced > summary").click();
     await page.getByText("Correct a skewed board",{exact:true}).click();
     await button("Suggest board corners").click();
     const outline = page.getByRole("img",{name:"Suggested four-corner board outline"});

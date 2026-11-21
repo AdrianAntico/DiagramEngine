@@ -91,6 +91,7 @@ if (!control) throw Error("Use node studio/verify-dependencies.cjs ELECTRON EVID
     await select([1], [1, "1", "publish"]);
     const typedBefore = await inspect();
     assert.ok(Object.is(typedBefore.document.nodes[0].metadata.values[0], -0));
+    await button("Tools").click();
     await button("Analyze dependencies").press("Enter");
     await analysis.press("Enter");
     await dialog.getByText("Cycle witness steps (2)", {exact:true}).waitFor();
@@ -116,11 +117,13 @@ if (!control) throw Error("Use node studio/verify-dependencies.cjs ELECTRON EVID
     assert.ok(Object.is((await load(controlProject)).value.base.nodes[0].metadata.values[0], -0));
 
     await select([], ["association"]);
+    await button("Tools").click();
     await button("Analyze dependencies").press("Enter");
     await dialog.getByRole("alert").getByText("Dependency connectors must have one arrow direction.", {exact:false}).waitFor();
     assert.equal(await analysis.isEnabled(), false);
     await button("Close").press("Enter");
     await select([1], []);
+    await button("Tools").click();
     await button("Analyze dependencies").press("Enter");
     await analysis.press("Enter");
     await dialog.getByText("Prerequisite-first order (1)", {exact:true}).waitFor();

@@ -50,6 +50,8 @@ const referenceHash = "3dd644fe316a2caefc8b1b859abbd727dd3221a3d3d5498545c49ec5e
     assert.ok(await details.isHidden());
     await button("Add files").click();
     await page.waitForFunction(() => document.querySelector("#reference-preview img")?.naturalWidth === 960);
+    if (!await page.locator("#reference-advanced").evaluate(details => details.open))
+      await page.locator("#reference-advanced > summary").click();
     await page.getByText("Reconstruct from image", {exact:true}).click();
     await button("Generate preview").click();
     await page.waitForFunction(sel => document.querySelector(sel)?.diagramEngine?.Inspect().document.edges.length === 3, draft);

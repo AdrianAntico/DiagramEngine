@@ -49,6 +49,7 @@ const digest = bytes => createHash("sha256").update(bytes).digest("hex");
     await page.waitForFunction(() => document.querySelector("#reference-preview img")?.naturalWidth === 960);
     assert.equal(await sourceImage.evaluate(img => getComputedStyle(img).backgroundColor), "rgb(255, 255, 255)");
     assert.equal(digest(Buffer.from((await sourceImage.getAttribute("src")).split(",")[1], "base64")), referenceDigest);
+    await page.locator("#reference-files > summary").click();
     const fit = await sourceImage.boundingBox();
     assert.ok(fit.width < 960 && fit.height < 1212);
     await button("Actual size").press("Space");
@@ -72,6 +73,8 @@ const digest = bytes => createHash("sha256").update(bytes).digest("hex");
     const active = "#diagram", draft = "#reconstruction-preview-diagram";
     const inspect = selector => page.$eval(selector, element => element.diagramEngine.Inspect());
     const original = (await inspect(active)).document;
+    if (!await page.locator("#reference-advanced").evaluate(details => details.open))
+      await page.locator("#reference-advanced > summary").click();
     await page.getByText("Reconstruct from image", {exact:true}).click();
     await button("Generate preview").click();
     const review = page.locator("#reconstruction-edit-status[data-connection-review]");

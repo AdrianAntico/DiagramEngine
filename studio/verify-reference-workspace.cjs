@@ -39,7 +39,8 @@ if (!candidate) throw Error("Use node studio/verify-reference-workspace.cjs PORT
     });
     const review = process.env.DIAGRAMENGINE_VERIFY_RECONSTRUCTION_REVIEW === "1";
     if (review) {
-      await page.locator("#reconstruction-tools summary").click();
+      await page.locator("#reference-advanced > summary").click();
+      await page.locator("#reconstruction-tools > summary").click();
       await page.getByLabel("Reconstruction mode").selectOption("redesign");
     }
     await button("Prepare agent handoff").click();

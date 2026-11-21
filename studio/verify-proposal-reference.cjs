@@ -57,6 +57,8 @@ if (!proposal)
     await reference.selectOption({label: basename(raster)});
     await page.locator("#reference-preview img").waitFor();
     const before = await readProject(), active = await page.locator("#diagram").evaluate(save);
+    if (!await page.locator("#reference-advanced").evaluate(details => details.open))
+      await page.locator("#reference-advanced > summary").click();
     await page.getByText("Reconstruct from image", {exact: true}).click();
     const check = page.getByRole("checkbox", {name: "Check against reference"});
     assert.ok(await check.isHidden());
