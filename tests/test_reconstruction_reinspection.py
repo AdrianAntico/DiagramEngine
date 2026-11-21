@@ -27,9 +27,16 @@ def _faint_flowchart():
     return np.asarray(thumbnail), evidence, proposal
 
 
-def test_both_scaled_readings_confirm_without_mutating_original(monkeypatch):
+def test_both_scaled_readings_confirm_without_ocr_or_mutating_original(monkeypatch):
     monkeypatch.setattr("diagramengine.raster_reconstruction._read_words", lambda _: [])
     pixels, evidence, proposal = _faint_flowchart()
+
+    def unexpected_ocr(*_args, **_kwargs):
+        pytest.fail("The geometry recheck should not run OCR")
+
+    for name in ("_read_words", "_read_isolated_labels", "_read_isolated_digits",
+                 "refine_record_labels", "read_frame_titles"):
+        monkeypatch.setattr("diagramengine.raster_reconstruction." + name, unexpected_ocr)
     before = deepcopy((evidence, proposal))
     assert proposal["connections"] == [] and len(evidence["strokes"]) == 3
     confirmed = reader.reinspect_faint_connections(pixels, evidence, proposal, lambda: False)

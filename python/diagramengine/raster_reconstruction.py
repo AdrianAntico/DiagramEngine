@@ -1968,7 +1968,7 @@ def _paper_outlines(ink, contrast, boxes, detected, np, Image):
     return chosen
 
 
-def _read_raster(source, observations=None, rectification=None, normalize_lighting=False):
+def _read_raster(source, observations=None, rectification=None, normalize_lighting=False, *, read_text=True):
     np, Image = _raster_dependencies()
     flattened, format_name = _decode_raster(source, Image)
     if observations is not None:
@@ -2105,7 +2105,9 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
         raise ValueError("No supported closed outlines were found. Choose another provider for this image")
     native_scale = max(native_scale, math.ceil(max(max(36 / (right - left), 30 / (bottom - top))
                                                    for left, top, right, bottom in boxes)))
-    if native_scale > 1 and flattened.width * flattened.height * native_scale ** 2 <= 4_000_000:
+    if not read_text:
+        words = []
+    elif native_scale > 1 and flattened.width * flattened.height * native_scale ** 2 <= 4_000_000:
         # The original low-resolution lettering stays the authority. OCR
         # reads an enlarged copy and returns its boxes in source coordinates.
         enlarged = flattened.resize((flattened.width * native_scale, flattened.height * native_scale),
@@ -2133,12 +2135,15 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
     nodes, containers, unassigned = _boxes_to_nodes(boxes, rgb, node_ink, words, np,
                                                    observations["text"] if observations is not None else None,
                                                    outlines=outlines, solid={i for i, box in enumerate(boxes) if box in solid},
-                                                   inverted=inverted, image=flattened if contrast is None else None,
+                                                   inverted=inverted,
+                                                   image=flattened if read_text and contrast is None else None,
                                                    native_scale=native_scale, group_headers=dark_containers)
-    local_cards = {box for box in dark_outlines if 32 <= box[2] - box[0] <= 280 and 32 <= box[3] - box[1] <= 105}
-    record_text = refine_record_labels(flattened, boxes, record_rules, nodes, words, np,
-                                      native_scale=native_scale, local_cards=local_cards)
-    group_titles = read_frame_titles(flattened, color_frames, boxes, nodes, np)
+    record_text, group_titles = {}, {}
+    if read_text:
+        local_cards = {box for box in dark_outlines if 32 <= box[2] - box[0] <= 280 and 32 <= box[3] - box[1] <= 105}
+        record_text = refine_record_labels(flattened, boxes, record_rules, nodes, words, np,
+                                           native_scale=native_scale, local_cards=local_cards)
+        group_titles = read_frame_titles(flattened, color_frames, boxes, nodes, np)
     for node, box in zip(nodes, boxes):
         if box in repaired:
             node["uncertainty"] += " Small gaps in the photographed outline required reviewable closure."
@@ -2255,12 +2260,15 @@ def _observe_record_text(regions, text):
             region["record_text"]["crop_rows"] = crops
 
 
-def observe_image(image_bytes, *, rectification=None, normalize_lighting=False):
-    """Return the bounded raster observations and their independent native proposal."""
+def observe_image(image_bytes, *, rectification=None, normalize_lighting=False, read_text=True):
+    """Return bounded observations and a proposal. Geometry-only rechecks skip OCR."""
+    if type(read_text) is not bool:
+        raise ValueError("read_text must be a boolean")
     observations = {
         "reference": {"sha256": _image_digest(image_bytes)},
         "regions": [], "text": [], "strokes": [],
     }
-    proposal = _read_raster(BytesIO(image_bytes), observations, rectification, normalize_lighting)
-    _observe_record_text(observations["regions"], observations["text"])
+    proposal = _read_raster(BytesIO(image_bytes), observations, rectification, normalize_lighting, read_text=read_text)
+    if read_text:
+        _observe_record_text(observations["regions"], observations["text"])
     return observations, proposal

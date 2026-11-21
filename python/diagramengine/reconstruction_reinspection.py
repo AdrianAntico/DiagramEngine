@@ -49,7 +49,7 @@ def _read_scaled(image, method):
     scaled = image.resize((image.width * 2, image.height * 2), method)
     with BytesIO() as buffer:
         scaled.save(buffer, format="PNG")
-        observed, proposal = observe_image(buffer.getvalue())
+        observed, proposal = observe_image(buffer.getvalue(), read_text=False)
     regions = [{**region, "bounds": [value / 2 for value in region["bounds"]]} for region in observed["regions"]]
     strokes = {stroke["proposal_connection"]: stroke for stroke in observed["strokes"]
                if stroke["proposal_connection"] is not None}
