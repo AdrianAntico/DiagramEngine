@@ -15,6 +15,7 @@ from typing import NamedTuple
 from .raster_block_arrows import block_arrow_routes, chromatic_backdrop
 from .raster_diagonals import curved_oval_routes, diagonal_oval_routes
 from .raster_neutral_frames import _Frame, neutral_frames
+from .raster_open_routes import open_head_routes, same_stroke
 from .raster_polygon_routes import polygon_arrow_routes
 from .raster_routes import _components, caption_routes, outline_distances, orthogonal_routes, outside_shapes
 
@@ -1459,18 +1460,33 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
     radial = {i: model.shape for i, model in (outlines or {}).items() if model.shape in ("ellipse", "diamond")}
     cardinal = set(radial) | {i for i, model in (outlines or {}).items() if model.half_cap is not None}
     sketches = {i for i, model in (outlines or {}).items() if model.points is not None}
+    flat_sketches = set()
+    for i in sketches:
+        points = (outlines or {})[i].points
+        if len(points) != 4:
+            continue
+        left, top, right, bottom = boxes[i]
+        if all(any(abs(x - u) <= 1.5 and abs(y - v) <= 1.5 for x, y in points)
+               for u, v in ((left, top), (right, top), (right, bottom), (left, bottom))):
+            flat_sketches.add(i)
     connections = []
     branches = []
     recorded = set()
+    recorded_paths = {}
 
     def record(axis, layers, anchors, heads, color, width, path=None, crossing=None, caption=None,
-               head_lengths=None, contact=None, hollow=None, head_preparation=None, block=None, dashes=None):
+               head_lengths=None, contact=None, hollow=None, head_preparation=None, block=None, dashes=None,
+               measured_head=None):
         first, second = (nodes[i]["id"] for i in layers)
         key = frozenset((node_id, anchor["side"], anchor["offset"])
                         for node_id, anchor in zip((first, second), anchors))
         if (caption is not None or hollow is not None or block is not None or dashes is not None) and key in recorded:
             return
-        if axis == "curved" and any(
+        regions = frozenset(layers)
+        if measured_head is not None and any(
+                same_stroke(path, prior, np) for prior in recorded_paths.get(regions, ())):
+            return
+        if axis == "curved" and measured_head is None and any(
                 all(any(region == prior_region and side == prior_side and abs(offset - prior_offset) <= .035
                         for prior_region, prior_side, prior_offset in claimed)
                     for region, side, offset in key)
@@ -1505,6 +1521,9 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                 stroke["filled_block_arrow"] = block
             if dashes is not None:
                 stroke["dash_pattern"] = dashes
+            if measured_head is not None:
+                lengths, shape = measured_head
+                stroke["arrowhead_geometry"] = {"shape": shape, "lengths": [length or None for length in lengths]}
             stroke_observations.append(stroke)
         if connection_id is None:
             return
@@ -1544,10 +1563,37 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
         if dashes is not None:
             edge["dash"] = "dashed"
             edge["uncertainty"] = "Review the repeated dashes, arrow direction and both attachments."
+        if measured_head is not None:
+            _, shape = measured_head
+            edge["arrowhead"] = "triangle" if shape == "filled_triangle" else "arrow"
+            if shape in ("hollow_triangle", "notched_arrow"):
+                name = "hollow triangle" if shape == "hollow_triangle" else "notched arrowhead"
+                edge["uncertainty"] = f"Review the {name}, approximated by an editable open arrowhead."
+            else:
+                edge["uncertainty"] = "Review the measured arrowhead and both attachments."
         connections.append(edge)
         recorded.add(key)
+        if path is not None and measured_head is None:
+            recorded_paths.setdefault(regions, []).append(path)
         if len(connections) > 500:
             raise ValueError("Screenshot has too many connector candidates for offline interpretation")
+
+    def runs(row):
+        return _runs(row, np)
+
+    def color(pixels):
+        return _hex(pixels, np, inverted)
+
+    ovals = {i for i, shape in radial.items() if shape == "ellipse" and i not in containers}
+    measured_contacts = [i for i in range(len(boxes))
+                         if i not in containers and (i not in cardinal and i not in sketches
+                                                     or i in ovals or i in flat_sketches)]
+
+    def record_measured_routes(free):
+        for route, heads, shape in open_head_routes(
+                boxes, measured_contacts, ovals, free, ink, rgb, np, runs, color):
+            record("curved", route.layers, route.anchors, route.heads, route.color, route.width,
+                   route.path, measured_head=(heads, shape))
 
     if len(containers | sketches) == len(boxes):
         polygons = {i: np.array(model.polygon.points) for i, model in (outlines or {}).items()
@@ -1560,6 +1606,8 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                 head_lengths = [length if head else None for head in route.heads]
                 record("curved", route.layers, route.anchors, route.heads, route.color, route.width,
                        route.path, head_lengths=head_lengths, head_preparation=method)
+        if len(measured_contacts) >= 2:
+            record_measured_routes(outside_shapes(ink, boxes, containers, np, cardinal=radial))
         return connections
 
     leaves = [(i, box) for i, box in enumerate(boxes) if i not in containers and i not in sketches]
@@ -1588,14 +1636,8 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                 if all(_unique_receiver({"end": end, "position": position}, a, b, normalized, cardinal)
                        for end in ("start", "end")):
                     record(orientation, (a[4], b[4]), anchors, heads, stroke_color, width, dashes=dashes)
-    def runs(row):
-        return _runs(row, np)
-
     def head(mask, row):
         return _head(mask, row, np)
-
-    def color(pixels):
-        return _hex(pixels, np, inverted)
 
     # The bent and captioned route readers use flat side contacts.
     excluded = containers | cardinal | sketches
@@ -1606,14 +1648,14 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
     for route, caption in caption_routes(words, boxes, excluded, free, rgb, np, runs, head, color):
         record("horizontal", route.layers, route.anchors, route.heads, route.color, route.width,
                route.path, caption=caption)
-    ovals = [i for i, shape in radial.items() if shape == "ellipse" and i not in containers]
-    for route, lengths in diagonal_oval_routes(boxes, ovals, free, ink, rgb, np, runs, color):
+    for route, lengths in diagonal_oval_routes(boxes, sorted(ovals), free, ink, rgb, np, runs, color):
         record("diagonal", route.layers, route.anchors, route.heads, route.color, route.width,
                route.path, head_lengths=lengths)
-    for route, lengths, separate in curved_oval_routes(boxes, ovals, free, ink, rgb, np, runs, color):
+    for route, lengths, separate in curved_oval_routes(boxes, sorted(ovals), free, ink, rgb, np, runs, color):
         record("curved", route.layers, route.anchors, route.heads, route.color, route.width,
                route.path, head_lengths=lengths,
                head_preparation="separate_taper_axis" if separate else None)
+    record_measured_routes(free)
     if block_context is not None:
         backdrop, bright = block_context
         nonrectangular = {i for i, model in (outlines or {}).items() if model.shape != "rectangle"}
