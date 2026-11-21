@@ -33,6 +33,36 @@ class PowerPoint(unittest.TestCase):
      Export(card(height,content),path)
     self.assertFalse(path.exists())
 
+ def test_explicit_arial_rows_rescue_falsely_wrapped_technical_text(self):
+  from diagramengine.pptx import drawing
+  style=NodeStyleParams(font_family='Arial',font_size=14)
+  def card(body):
+   return Diagram([Node('input','Input schema',NodeParams(x=0,y=0,width=300,height=120),
+                        NodeStyleParams=style,NodeContentParams=NodeContentParams(kind='erd-entity',details=body))])
+  exact='source: resourceReferenceChoice\nparameters: array\nformat: string'
+  document=card(exact)
+  ns={'p':'http://schemas.openxmlformats.org/presentationml/2006/main',
+      'a':'http://schemas.openxmlformats.org/drawingml/2006/main'}
+  with tempfile.TemporaryDirectory() as folder:
+   path=Path(folder)/'typed.pptx'
+   Export(document,path)
+   with ZipFile(path) as archive:
+    root=E.fromstring(archive.read('ppt/slides/slide1.xml'))
+    payload=json.loads(E.fromstring(archive.read('customXml/item1.xml')).text)
+   tx=root.findall('.//p:txBody',ns)
+   self.assertEqual(len(tx),2)
+   self.assertTrue(all(body.find('a:bodyPr/a:noAutofit',ns) is not None for body in tx))
+   self.assertEqual(tx[1].find('a:bodyPr',ns).get('lIns'),'76200')
+   self.assertEqual([part.text for part in tx[1].findall('.//a:t',ns)],exact.split('\n'))
+   self.assertEqual({run.get('sz') for run in root.findall('.//a:rPr',ns)},{'1050'})
+   self.assertEqual(payload['document'],document)
+   path.unlink()
+   with self.assertRaisesRegex(ValueError,'Technical compartments exceed node height'):
+    Export(card(exact.replace(exact.split('\n')[0],'W'*34)),path)
+   self.assertFalse(path.exists())
+   with self.assertRaisesRegex(ValueError,'Technical compartments exceed node height'):
+    drawing(document,scale=.05)
+
  def test_compartment_dividers_have_distinct_typed_names(self):
   from diagramengine.pptx import drawing
   card=NodeContentParams(kind='service',details='Review record',footer='Signed')

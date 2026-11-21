@@ -331,25 +331,27 @@ def _office_path_lines(label, size, font, width, height):
     return label[:index], label[index:]
 
 
-def _compact_compartments(n, values):
+def _compact_compartments(n, values, scale):
     style, geometry = n["NodeStyleParams"], n["NodeParams"]
     if (style["font_family"] or "").strip().lower() != "arial" or len(values) < 2:
         return None
     size = style["font_size"]
     step, border = size * 1.4, style["border_width"]
     lines = [text.split("\n") for _, text in values]
-    ordinary = sum(max(0 if i else 40, len(rows) * step + 16) for i, rows in enumerate(lines))
-    if ordinary <= geometry["height"] + .01:
+    if round(size * scale * 75) < 100:
         return None
-    x = max(1, border)
     amount = sum(map(len, lines)) * step + (len(values) - 1) * border
     pad = min(8, (geometry["height"] - amount) / (2 * len(values)))
     if pad < 1:
         return None
     advances = _compact_arial_advances()
-    if any(sum(advances.get(character, math.inf) for character in line) * size > geometry["width"] - 2 * x
-           for rows in lines for line in rows):
+    widest = max(sum(advances.get(character, math.inf) for character in line) * size
+                 for rows in lines for line in rows)
+    minimum_inset = max(1, border)
+    available_inset = (geometry["width"] - widest) / 2
+    if available_inset < minimum_inset:
         return None
+    x = max(minimum_inset, min(8, available_inset))
     parts, y = [], 0
     for i, ((role, text), rows) in enumerate(zip(values, lines)):
         divider = border if i else 0
@@ -359,19 +361,19 @@ def _compact_compartments(n, values):
     return parts
 
 
-def _sections(n):
+def _sections(n, scale=1):
     from . import _content_header
     c=n['NodeContentParams'];size=n['NodeStyleParams']['font_size']
     if c['kind'] not in ('uml-class','uml-component','erd-entity','service','bpmn-task'):return []
     values=[('header',_content_header(c,n['label']))]+[(k,c[k]) for k in ('details','footer') if c[k]]
-    compact = _compact_compartments(n, values)
-    if compact is not None:
-        return compact
     result=[];y=0
     for role,text in values:
         lines=sum(max(1,math.ceil(len(line)*size*.65/(n['NodeParams']['width']-24))) for line in text.split('\n'))
         height=max(40 if role=='header' else 0,lines*size*1.4+16)
         result.append((role,text,y,height,None));y+=height
+    # The general estimate can reserve extra rows for narrow Arial text.
+    if y > n['NodeParams']['height'] + .01:
+        return _compact_compartments(n, values, scale) or result
     return result
 
 def _nv(tag,id,name,descr=''):
@@ -614,7 +616,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
             labelid=nextid()
             mapping.append({'kind':'node-label','id':n['id'],'object':labelid})
             result+='<p:sp>'+_nv('sp',labelid,nm('node-label',n['id']))+'<p:spPr>'+_xfrm(x+lx,y+ly,lw,lh)+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>'+_text(n['label'],s['font_size'],s['font_family'] or theme['font'],s['color'] or theme['foreground'],s['font_weight']>=600,opacity=s['opacity'],padding=False)+'</p:sp>'
-        sections=_sections(n)
+        sections=_sections(n, scale)
         if sections:
             if sum(v[3] for v in sections)>g['height']+.01:raise ValueError('DIAGRAMENGINE: Technical compartments exceed node height; enlarge node or use browser Fit labels before PowerPoint export')
             result=result.replace(text,'',1)
@@ -956,7 +958,7 @@ def drawing(d,*,scale=1,id_base=1,naming='legacy',component_id=None,enforce_limi
         result=[]
         for n in children_by_parent.get(parent,()):
             k=_key(n['id']);g=n['NodeParams'];x,y=world[k][0]-origin[0],world[k][1]-origin[1];mapping.append({'kind':'node','id':n['id'],'object':ids[k]})
-            if g['shape']=='group' or _sections(n):
+            if g['shape']=='group' or _sections(n, scale):
                 container=nextid();xf='<a:xfrm><a:off x="'+_emu(x)+'" y="'+_emu(y)+'"/><a:ext cx="'+_emu(g['width'])+'" cy="'+_emu(g['height'])+'"/><a:chOff x="0" y="0"/><a:chExt cx="'+_emu(g['width'])+'" cy="'+_emu(g['height'])+'"/></a:xfrm>'
                 mapping.append({'kind':'content-group' if g['shape']!='group' else 'group','id':n['id'],'object':container})
                 result.append('<p:grpSp>'+_nv('grpSp',container,nm('group',n['id']))+'<p:grpSpPr>'+xf+'</p:grpSpPr>'+shape(n,0,0,ids[k],g['shape']=='group')+(contents(k) if g['shape']=='group' else '')+'</p:grpSp>')

@@ -394,18 +394,21 @@
   if(!identical(tolower(trimws(first(s$font_family,""))),"arial")||length(values)<2L)return(NULL)
   size <- s$font_size;step <- size*1.4; border <- s$border_width
   rows <- strsplit(paste0(unlist(values,use.names=FALSE),"\n"),"\n",fixed=TRUE)
-  count <- lengths(rows);ordinary <- sum(pmax(c(40,rep(0,length(values)-1L)),count*step+16))
-  if(ordinary<=g$height+.01)return(NULL)
-  x <- max(1,border);amount <- sum(count)*step+(length(values)-1L)*border
+  count <- lengths(rows)
+  amount <- sum(count)*step+(length(values)-1L)*border
   pad <- min(8,(g$height-amount)/(2*length(values)))
   if(pad<1)return(NULL)
   advances <- arial_advances()
-  fits <- function(text){
+  row_width <- function(text){
    glyphs <- as.character(utf8ToInt(enc2utf8(text)))
    units <- advances[glyphs]
-   !anyNA(units)&&sum(units)*size<=g$width-2*x
+   if(anyNA(units))Inf else sum(units)*size
   }
-  if(!all(vapply(unlist(rows,use.names=FALSE),fits,logical(1))))return(NULL)
+  widest <- max(vapply(unlist(rows,use.names=FALSE),row_width,numeric(1)))
+  minimum_inset <- max(1,border)
+  available_inset <- (g$width-widest)/2
+  if(available_inset<minimum_inset)return(NULL)
+  x <- max(minimum_inset,min(8,available_inset))
   out <- list();y <- 0
   for(i in seq_along(values)){
    divider <- if(i==1L)0 else border
@@ -419,9 +422,21 @@
   c <- n$NodeContentParams;size <- n$NodeStyleParams$font_size
   if(!c$kind %in% c("uml-class","uml-component","erd-entity","service","bpmn-task"))return(list())
   values <- list(header=.de_content_header(c,n$label));for(k in c("details","footer"))if(nzchar(c[[k]]))values[[k]] <- c[[k]]
-  compact <- compact_compartments(n,values)
-  if(!is.null(compact))return(compact)
-  y <- 0;out <- list();for(role in names(values)){body <- values[[role]];lines <- sum(pmax(1,ceiling(nchar(strsplit(paste0(body,"\n"),"\n",fixed=TRUE)[[1]],type="chars")*size*.65/(n$NodeParams$width-24))));h <- max(if(role=="header")40 else 0,lines*size*1.4+16);out[[length(out)+1L]] <- list(role=role,text=body,y=y,height=h);y <- y+h};out
+  y <- 0;out <- list()
+  for(role in names(values)){
+   body <- values[[role]]
+   rows <- strsplit(paste0(body,"\n"),"\n",fixed=TRUE)[[1]]
+   lines <- sum(pmax(1,ceiling(nchar(rows,type="chars")*size*.65/(n$NodeParams$width-24))))
+   h <- max(if(role=="header")40 else 0,lines*size*1.4+16)
+   out[[length(out)+1L]] <- list(role=role,text=body,y=y,height=h)
+   y <- y+h
+  }
+  # The general estimate can reserve extra rows for narrow Arial text.
+  if(y>n$NodeParams$height+.01){
+   compact <- compact_compartments(n,values)
+   if(!is.null(compact))return(compact)
+  }
+  out
  }
  shape <- function(n,x,y,id,group=FALSE){
   g <- n$NodeParams;s <- n$NodeStyleParams;if(n$NodeContentParams$kind=="bpmn-end")s$border_width <- s$border_width*3

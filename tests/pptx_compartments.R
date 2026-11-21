@@ -32,3 +32,24 @@ stopifnot(identical(Inspect(small), Inspect(compact(74))),
           grepl('<a:spcPts val="945"/>', compact_xml, fixed=TRUE))
 refusal <- tryCatch(Export(compact(54), tempfile(fileext=".pptx")), error=conditionMessage)
 stopifnot(is.character(refusal), grepl("Technical compartments exceed node height", refusal, fixed=TRUE))
+
+# The same 300px Arial card has room for its three explicit lines. The general
+# character estimate allocates an unnecessary wrap for the first line.
+schema_card <- function(first_line){
+  body <- paste(first_line,"parameters: array","format: string",sep="\n")
+  Diagram(list(Node("input","Input schema",
+    NodeParams=NodeParams(x=0,y=0,width=300,height=120),
+    NodeStyleParams=NodeStyleParams(font_family="Arial",font_size=14),
+    NodeContentParams=NodeContentParams(kind="erd-entity",details=body))))
+}
+schema_path <- tempfile(fileext=".pptx")
+schema_source <- schema_card("source: resourceReferenceChoice")
+Export(schema_source,schema_path)
+schema_xml <- paste(readLines(unz(schema_path,"ppt/slides/slide1.xml"),warn=FALSE),collapse="")
+stopifnot(lengths(regmatches(schema_xml,gregexpr("<a:noAutofit/>",schema_xml,fixed=TRUE)))==2L,
+          grepl('sz="1050"',schema_xml,fixed=TRUE),
+          grepl('lIns="76200"',schema_xml,fixed=TRUE),
+          grepl("source: resourceReferenceChoice",schema_xml,fixed=TRUE),
+          isTRUE(all.equal(Inspect(Open(sub("\\.pptx$",".diagram.json",schema_path))),Inspect(schema_source),tolerance=0)))
+wide <- tryCatch(Export(schema_card(strrep("W",34L)),tempfile(fileext=".pptx")),error=conditionMessage)
+stopifnot(is.character(wide),grepl("Technical compartments exceed node height",wide,fixed=TRUE))
