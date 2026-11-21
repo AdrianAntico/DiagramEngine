@@ -361,6 +361,7 @@ def _sketch_outline(region, ink, left, top, density, np):
 
 def _enclosed_outlines(ink, boxes, np, *, compact=False):
     candidates = {}
+    compact_candidates = set()
     budget = 2 * ink.size
     # Even when arrows meet the outside border, the enclosed field stays
     # a separate connected component. Open outlines share the background.
@@ -374,7 +375,7 @@ def _enclosed_outlines(ink, boxes, np, *, compact=False):
         short = compact and (min(width, height) < 28 or width < 35)
         if min(width, height) < (18 if compact else 28) or max(width / height, height / width) > (3 if short else 12):
             continue
-        if short and compact and any(_contains(box, (left, top, right, bottom), inset=2) for box in boxes):
+        if short and any(_contains(box, (left, top, right, bottom), inset=2) for box in boxes):
             continue
         if any(_overlap(box, (left, top, right, bottom)) and
                not _contains(box, (left, top, right, bottom), inset=6) for box in boxes):
@@ -416,6 +417,7 @@ def _enclosed_outlines(ink, boxes, np, *, compact=False):
                 continue
             if min(outline[2] - outline[0], outline[3] - outline[1]) < 19:
                 continue
+            short = True
         if any(_overlap(box, outline) and not _contains(box, outline) for box in boxes):
             continue
         if radius is not None:
@@ -423,11 +425,24 @@ def _enclosed_outlines(ink, boxes, np, *, compact=False):
                                                        xs[1] - right, ys[1] - bottom])))
             model = model._replace(radius=radius)
         candidates[outline] = model
+        if short:
+            compact_candidates.add(outline)
         if len(candidates) + len(boxes) > 250:
             raise ValueError("Screenshot has too many outline candidates for offline interpretation")
+    # A compact mark entirely inside another measured shape may be a badge.
     return {outline: model for outline, model in candidates.items()
-            if not any(outline != other and _overlap(outline, other)
+            if (outline not in compact_candidates or not any(
+                _contains(other, outline) for other in (*boxes, *candidates)))
+            and not any(outline != other and _overlap(outline, other)
                        and not _contains(outline, other) and not _contains(other, outline) for other in candidates)}
+
+
+def _peripheral_badge(inner, outer):
+    left, top, right, bottom = inner
+    x, y, r, b = outer
+    return (_contains(outer, inner) and right - left <= .36 * (r - x)
+            and bottom - top <= .55 * (b - y) and left - x <= .16 * (r - x)
+            and top - y <= .18 * (b - y))
 
 
 def _capsule_half_cap(region, np):
@@ -1996,6 +2011,12 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
         repaired = _paper_outlines(ink, contrast, boxes, detected, np, Image)
         detected.update(repaired)
         solid = {}
+    if contrast is None:
+        # A small peripheral oval inside a leaf quadrilateral can be found
+        # by both outline and fill detection. It is a mark on the leaf.
+        quadrilaterals = [box for box, model in detected.items() if model.sketch is not None]
+        detected = {box: model for box, model in detected.items() if model.shape != "ellipse"
+                    or not any(_peripheral_badge(box, outer) for outer in quadrilaterals)}
     boxes = sorted((*boxes, *detected), key=lambda box: (box[1], box[0], -box[3], -box[2]))
     outlines = {i: detected.get(box, _RECTANGLE) for i, box in enumerate(boxes)
                 if backdrop is not None or box in detected}

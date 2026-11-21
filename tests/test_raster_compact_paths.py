@@ -44,6 +44,17 @@ class RasterCompactPaths(TestCase):
                 self.assertEqual(stroke["terminal_geometry"], "markerless_at_both_contacts")
                 self.assertEqual(reconstruct(proposal)["edges"][0]["EdgeParams"]["direction"], "undirected")
 
+    def test_compact_badge_inside_an_independently_measured_frame(self):
+        from PIL import Image, ImageDraw
+
+        image = Image.new("RGB", (220, 135), "white")
+        pen = ImageDraw.Draw(image)
+        pen.polygon(((20, 26), (182, 20), (185, 101), (22, 107)), outline="black", width=1)
+        pen.ellipse((34, 39, 57, 62), outline="black", fill="#cdebd2", width=2)
+        evidence, proposal = self.observe(image)
+        self.assertEqual(len(evidence["regions"]), 1)
+        self.assertEqual(len(proposal["nodes"]), 1)
+
     def test_source_pixel_text_bounds_remain_usable_by_routing(self):
         from PIL import Image, ImageDraw
 
