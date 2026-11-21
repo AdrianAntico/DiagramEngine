@@ -608,6 +608,13 @@ def _redesign(renderer, source, book, selected, whole, settings, node, candidate
     return book, selected, history
 
 
+class _SourceRefreshConflict(ValueError):
+    def __init__(self, previous, proposal):
+        super().__init__("DIAGRAMENGINE: Resolve the source and reviewed publication conflict with RefreshPublication before automatic review")
+        self.previous = previous
+        self.proposal = proposal
+
+
 def SelectSourcePublication(
     document,
     PublicationParams: _PublicationParams | None = None,
@@ -615,6 +622,7 @@ def SelectSourcePublication(
     previous=None,
     *,
     reviewed=None,
+    decisions: list[dict] | tuple[dict, ...] | None = None,
     channel: str | None = None,
     evidence: str | Path | None = None,
     node: str = "node",
@@ -623,10 +631,13 @@ def SelectSourcePublication(
     """Compare fully rendered native books and return an editable publication and review.
 
     Existing publications retain the saved strategy and eligible reviewed presentation on refresh.
-    Optionally supply a separately edited copy of the original diagram with previous.
+    Supply a separately edited original with reviewed and current conflict choices with decisions.
     """
-    if reviewed is not None and previous is None:
-        _fail("A reviewed source diagram requires a previous publication")
+    if previous is None:
+        if reviewed is not None:
+            _fail("A reviewed source diagram requires a previous publication")
+        if decisions is not None:
+            _fail("Reconciliation decisions require a previous publication")
     settings = _DEFAULT_DELIVERY if SourceDeliveryParams is None else SourceDeliveryParams
     channel, destination = _settings(settings, channel, evidence, timeout)
     started = monotonic()
@@ -651,9 +662,9 @@ def SelectSourcePublication(
         else:
             previous = Open(previous)
             refresh = RefreshPublication(previous, source, reviewed=reviewed, PublicationParams=PublicationParams,
-                                         node=node, timeout=_remaining(deadline))
+                                         decisions=decisions, node=node, timeout=_remaining(deadline))
             if refresh["status"] != "ready":
-                _fail("Resolve the source and reviewed publication conflict with RefreshPublication before automatic review")
+                raise _SourceRefreshConflict(previous, refresh)
             baseline = refresh["publication"]
             refresh_report = {key: value for key, value in refresh.items() if key != "publication"}
             baseline_seconds = monotonic() - generation_start

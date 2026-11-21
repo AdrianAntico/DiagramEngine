@@ -8,7 +8,7 @@ SourceDeliveryParams(max_candidates = 4L, refinement_passes = 1L,
 
 SelectSourcePublication(document, PublicationParams = NULL, SourceDeliveryParams = NULL,
                         previous = NULL, channel = NULL, evidence = NULL,
-                        node = "node", timeout = 120, reviewed = NULL)
+                        node = "node", timeout = 120, reviewed = NULL, decisions = NULL)
 }
 \arguments{
   \item{document}{One native source diagram or a path accepted by \code{Open}.}
@@ -16,6 +16,7 @@ SelectSourcePublication(document, PublicationParams = NULL, SourceDeliveryParams
   \item{SourceDeliveryParams}{Optional settings from the named constructor.}
   \item{previous}{Optional previous native publication to reconcile and review.}
   \item{reviewed}{Optional separately edited source diagram or file, used with \code{previous}.}
+  \item{decisions}{Optional list of current conflict choices, as in \code{RefreshPublication}.}
   \item{max_candidates}{Maximum generation candidates from 1 through 5, including the whole-source candidate.}
   \item{refinement_passes}{Maximum targeted refinement passes from 0 through 3.}
   \item{max_review_pages}{Maximum rendered page trials from 1 through 500.}

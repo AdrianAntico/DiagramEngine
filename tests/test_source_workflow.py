@@ -8,6 +8,7 @@ import os
 import runpy
 import subprocess
 import sys
+from xml.etree import ElementTree
 from zipfile import ZipFile
 
 import pytest
@@ -56,6 +57,82 @@ def test_native_provenance_is_bounded_and_remains_supplied():
     assert _provenance(forged, "native") == {"kind": "native", "sha256": None, "authority": "supplied"}
 
 
+def _conflicting_files(workspace):
+    original = de.Diagram(
+        [de.Node(1, "Input"), de.Node("1", "Output")], [de.Edge("flow", 1, "1")],
+        id="refresh-conflicts", title="Review multiple changes",
+    )
+    local = de.Update(de.Update(original, 1, label="Reviewed input"), "1", label="Reviewed output")
+    incoming = de.Update(de.Update(original, 1, label="Source input"), "1", label="Source output")
+    base = workspace / "prior.diagram.json"
+    current = workspace / "incoming.diagram.json"
+    review = workspace / "edited.diagram.json"
+    for path, value in ((base, de.ComposePublication(original)), (current, incoming), (review, local)):
+        de.Save(value, path)
+    return base, current, review
+
+
+def test_conflicted_cli_delivers_review_and_can_collect_successive_choices(tmp_path):
+    base, source, reviewed = _conflicting_files(tmp_path)
+    prior = base.read_bytes()
+    cmd = [sys.executable, "-m", "diagramengine", "--workspace", str(tmp_path), "publish-source",
+           source.name, "first", "--previous", base.name, "--reviewed", reviewed.name,
+           "--powerpoint", "--code", "--evidence"]
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 2, result.stderr
+    receipt = json.loads(result.stdout)
+    assert receipt["status"] == "conflict"
+    assert len(json.dumps(receipt)) < 1600
+    assert (tmp_path / "first" / "review.html").is_file()
+    assert set(p.name for p in (tmp_path / "first").iterdir()) == {
+        "incoming.diagram.json", "review.json", "review.html", "use-incoming.json",
+        "keep-reviewed.json", "delivery.json",
+    }
+    assert de.Open(tmp_path / "first" / "incoming.diagram.json") == de.Open(source)
+    decision = json.loads((tmp_path / "first" / "keep-reviewed.json").read_text("utf-8"))
+    assert len(decision) == 1
+    next_dir = tmp_path / "second"
+    second = de.PublishSource(source, next_dir, previous=base, reviewed=reviewed, decisions=decision)
+    assert second["status"] == "conflict"
+    both = json.loads((next_dir / "use-incoming.json").read_text("utf-8"))
+    assert both[:1] == decision
+    assert both[0]["conflict"]["operation"]["id"] != both[1]["conflict"]["operation"]["id"]
+    assert base.read_bytes() == prior
+    proposal = de.RefreshPublication(base, source, reviewed=reviewed, decisions=both)
+    assert proposal["status"] == "ready"
+    original = proposal["publication"]["pages"][-1]
+    assert original["edges"] == de.Open(source)["edges"]
+    assert sum(node["label"].startswith("Reviewed") for node in original["nodes"]) == 1
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for browser verification")
+def test_browser_download_replays_exact_conflict_and_reviewed_receipt(tmp_path):
+    from playwright.sync_api import sync_playwright
+
+    base, source, reviewed = _conflicting_files(tmp_path)
+    out = tmp_path / "inspect"
+    result = de.PublishSource(source, out, previous=base, reviewed=reviewed)
+    assert result["status"] == "conflict"
+    with sync_playwright() as playwright, playwright.chromium.launch(
+            channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"], headless=True) as browser:
+        page = browser.new_page()
+        page.goto((out / "review.html").as_uri())
+        panel = page.get_by_role("region", name="Publication review")
+        with page.expect_download(timeout=5000) as download:
+            panel.get_by_role("button", name="Keep reviewed edit").click()
+        download.value.save_as(tmp_path / "choice.json")
+    choice = json.loads((tmp_path / "choice.json").read_text("utf-8"))
+    assert choice == json.loads((out / "keep-reviewed.json").read_text("utf-8"))
+    second = tmp_path / "other"
+    assert de.PublishSource(source, second, previous=base, reviewed=reviewed, decisions=choice)["status"] == "conflict"
+    accepted = json.loads((second / "use-incoming.json").read_text("utf-8"))
+    delivery = de.PublishSource(source, tmp_path / "final", previous=base, reviewed=reviewed, decisions=accepted,
+                                SourceDeliveryParams=de.SourceDeliveryParams(1, 0, 20, 0))
+    assert delivery["status"] == "ready"
+    assert delivery["refresh"]["reviewedChanges"] == 1
+
+
 def _cli(tmp_path, *args, timeout=60):
     return subprocess.run([sys.executable, "-m", "diagramengine", "--workspace", str(tmp_path), *args],
                           capture_output=True, text=True, check=True, timeout=timeout)
@@ -71,7 +148,7 @@ def test_cli_to_mcp_reviewed_refresh_preserves_exact_source_and_native_exports(t
     _manifest(source, "1")
     options = ["--max-candidates", "1", "--refinement-passes", "0", "--redesign-trials", "0"]
     result = json.loads(_cli(tmp_path, "publish-source", source.name, "release",
-                             "--powerpoint", "--code", "--evidence", *options).stdout)
+                             "--powerpoint", "--code", "--evidence", "--vector", *options).stdout)
     assert len(json.dumps(result)) < 4000
     release = tmp_path / result["output"]
     book_path = release / result["artifacts"]["publication"]
@@ -83,6 +160,24 @@ def test_cli_to_mcp_reviewed_refresh_preserves_exact_source_and_native_exports(t
     assert result["review"]["selectedMetrics"]["structural"]["editableRelationships"] == 1
     assert "diagramengine" in (release / "publication.html").read_text("utf-8").lower()
     assert any((release / "rendered").glob("**/*.png"))
+    manifest = release / result["artifacts"]["svg"]
+    vectors = json.loads(manifest.read_text("utf-8"))
+    pdf = release / result["artifacts"]["pdf"]
+    assert sha256(pdf.read_bytes()).hexdigest() == vectors["pdfSha256"]
+    assert pdf.read_bytes().startswith(b"%PDF")
+    assert [entry["id"] for entry in vectors["pages"]] == [page["id"] for page in de.Open(book_path)["pages"]]
+    links = []
+    for entry in vectors["pages"]:
+        svg = (manifest.parent / entry["file"]).read_bytes()
+        assert sha256(svg).hexdigest() == entry["sha256"]
+        links.extend(anchor.get("href") for anchor in ElementTree.fromstring(svg).iter("{http://www.w3.org/2000/svg}a"))
+    assert all((manifest.parent / target).exists() for target in links)
+    if find_spec("pypdf"):
+        from pypdf import PdfReader
+        printed = PdfReader(pdf)
+        assert len(printed.pages) == len(vectors["pages"])
+        assert any(annotation.get_object().get("/Dest")
+                   for page in printed.pages for annotation in page.get("/Annots", []))
     with ZipFile(release / "publication.pptx") as pptx:
         assert any(b"<p:cxnSp>" in pptx.read(name) for name in pptx.namelist()
                    if name.startswith("ppt/slides/slide") and name.endswith(".xml"))

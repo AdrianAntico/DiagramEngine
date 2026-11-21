@@ -13,7 +13,10 @@ from . import (
     SelectSourcePublication, SourceDeliveryParams, _fail,
 )
 from ._source_delivery_bridge import _delivery_response
+from .multiscale import _write_publication_review
 from .preview import _json_bytes, _mkdir
+from ._publication_vectors import export_publication_vectors
+from .source_delivery import _DEFAULT_DELIVERY, _SourceRefreshConflict, _settings
 
 SourceKind = Literal["auto", "native", "compose", "go", "npm", "python-project", "sqlite", "openapi"]
 _NAMED_SOURCES = {
@@ -102,6 +105,28 @@ def _deliver(stage, destination):
         rollback.pop_all()
 
 
+def _conflict_delivery(stage, source, previous, proposal, provenance, decisions, node):
+    conflict = proposal["conflict"]
+    files = {"incoming": "incoming.diagram.json", "review": "review.json", "reader": "review.html",
+             "receipt": "delivery.json"}
+    choices = []
+    for choice in conflict.get("choices", ()):
+        path, label = {
+            "source": ("use-incoming.json", "Use incoming source"),
+            "visual": ("keep-reviewed.json", "Keep reviewed edit"),
+        }[choice]
+        (stage / path).write_bytes(_json_bytes([*(decisions or ()), {"choice": choice, "conflict": conflict}]))
+        choices.append({"choice": choice, "label": label, "path": path})
+    Save(source, stage / files["incoming"])
+    (stage / files["review"]).write_bytes(_json_bytes(proposal))
+    _write_publication_review(previous, proposal, stage / files["reader"], decision_files=choices,
+                              decisions=decisions, node=node)
+    return {"format": "DiagramEngineSourcePublication", "version": 1, "status": "conflict",
+            "artifacts": files, "source": provenance,
+            "conflict": {"reason": conflict["reason"], "choices": choices,
+                         "reconciliationReceipt": proposal["reviewReceipt"]}}
+
+
 def PublishSource(
     source: str | Path,
     output: str | Path,
@@ -112,7 +137,9 @@ def PublishSource(
     selection: list[str] | tuple[str, ...] | None = None,
     previous: str | Path | None = None,
     reviewed: str | Path | None = None,
+    decisions: list[dict] | tuple[dict, ...] | None = None,
     powerpoint: bool = False,
+    vector: bool = False,
     code: bool = False,
     evidence: bool = False,
     channel: Literal["chrome", "msedge"] | None = None,
@@ -126,57 +153,75 @@ def PublishSource(
     npm package paths, SQLite tables, or OpenAPI operation IDs. Other importers
     and customized adapter settings can produce a native source with Save.
 
-    The editable book, linked HTML reader, full rendered review and a delivery
-    receipt are always saved. Optional PowerPoint and code export the same native
-    book. Pass the previous editable book to retain its accepted architecture
+    A ready delivery saves the editable book, linked HTML reader, full rendered
+    review and a delivery receipt. Optional PowerPoint, vector PDF and SVG pages,
+    and code export the same native book. Pass the previous editable book to retain its accepted architecture
     and eligible reviewed edits. Supply a separately edited source diagram as
-    reviewed. Review findings remain explicit.
+    reviewed. Conflicts return status="conflict" with a standalone review and
+    native choice files when a resolution is supported. Pass one choice file's
+    decoded list as decisions and use a new output directory to resume.
     """
-    if any(type(value) is not bool for value in (powerpoint, code, evidence)):
-        _fail("powerpoint, code and evidence must be boolean")
+    if any(type(value) is not bool for value in (powerpoint, vector, code, evidence)):
+        _fail("powerpoint, vector, code and evidence must be boolean")
     destination = Path(output)
     if destination.exists() or destination.is_symlink() or not destination.parent.is_dir():
         _fail("Choose a new delivery directory under an existing parent")
     kind, native = _read_source(Path(source), source_kind, selection)
     if native["format"] != "DiagramEngine":
         _fail("Supply a single native source diagram, rather than an existing book")
+    provenance = {"id": native["id"], "title": native["title"][:180], **_provenance(native, kind)}
     with TemporaryDirectory(prefix=".diagramengine-source-", dir=destination.parent) as temporary:
         stage = Path(temporary)
-        selected = SelectSourcePublication(
-            native, PublicationParams, SourceDeliveryParams, previous,
-            reviewed=reviewed, channel=channel, evidence=stage / "rendered" if evidence else None,
-            node=node, timeout=timeout,
-        )
-        book = selected["publication"]
-        artifacts = {"publication": "publication.diagram.json", "source": "source.diagram.json",
-                     "reader": "publication.html",
-                     "review": "review.json", "receipt": "delivery.json"}
-        original = book["pages"][-1]
-        Save(book, stage / artifacts["publication"])
-        Save(original, stage / artifacts["source"])
-        Export(book, stage / artifacts["reader"], "html", "reader")
-        (stage / artifacts["review"]).write_bytes(_json_bytes(selected["review"]))
-        if powerpoint:
-            artifacts["powerpoint"] = "publication.pptx"
-            Export(book, stage / artifacts["powerpoint"], "pptx")
-        if code:
-            artifacts.update(python="publication.py", r="publication.R")
-            Export(book, stage / artifacts["python"], "python")
-            Export(book, stage / artifacts["r"], "r")
-        if evidence:
-            artifacts["rendered"] = "rendered"
-        compact = _delivery_response(selected, artifacts["publication"], artifacts["review"])
-        receipt = {
-            "format": "DiagramEngineSourcePublication", "version": 1, "artifacts": artifacts,
-            "pages": compact["pages"], "review": compact["review"],
-            "source": {"id": original["id"], "title": original["title"][:180], **_provenance(native, kind)},
-        }
-        refresh = selected["review"].get("refresh")
-        if refresh is not None:
-            receipt["refresh"] = {name: len(refresh[name]) for name in (
-                "sourceChanges", "reviewedChanges", "changedPages", "removedPages",
-            )}
-            receipt["refresh"]["reconciliationReceipt"] = refresh["reviewReceipt"]
-        (stage / artifacts["receipt"]).write_bytes(_json_bytes(receipt))
+        try:
+            selected = SelectSourcePublication(
+                native, PublicationParams, SourceDeliveryParams, previous,
+                reviewed=reviewed, decisions=decisions, channel=channel,
+                evidence=stage / "rendered" if evidence else None, node=node, timeout=timeout,
+            )
+        except _SourceRefreshConflict as error:
+            receipt = _conflict_delivery(stage, native, error.previous, error.proposal, provenance, decisions, node)
+        else:
+            receipt = _publish_selected(stage, selected, provenance, powerpoint, code, evidence)
+            if vector:
+                browser_channel, _ = _settings(_DEFAULT_DELIVERY if SourceDeliveryParams is None else SourceDeliveryParams, channel, None, timeout)
+                reader = stage / receipt["artifacts"]["reader"]
+                export_publication_vectors(selected["publication"], reader.read_text("utf-8"),
+                                           stage, selected["review"]["frame"], browser_channel, timeout)
+                receipt["artifacts"].update(pdf="publication.pdf", svg="svg-pages/manifest.json")
+        (stage / receipt["artifacts"]["receipt"]).write_bytes(_json_bytes(receipt))
         _deliver(stage, destination)
     return {"output": str(destination), **receipt}
+
+
+def _publish_selected(stage, selected, provenance, powerpoint, code, evidence):
+    book = selected["publication"]
+    artifacts = {"publication": "publication.diagram.json", "source": "source.diagram.json",
+                 "reader": "publication.html",
+                 "review": "review.json", "receipt": "delivery.json"}
+    original = book["pages"][-1]
+    Save(book, stage / artifacts["publication"])
+    Save(original, stage / artifacts["source"])
+    Export(book, stage / artifacts["reader"], "html", "reader")
+    (stage / artifacts["review"]).write_bytes(_json_bytes(selected["review"]))
+    if powerpoint:
+        artifacts["powerpoint"] = "publication.pptx"
+        Export(book, stage / artifacts["powerpoint"], "pptx")
+    if code:
+        artifacts.update(python="publication.py", r="publication.R")
+        Export(book, stage / artifacts["python"], "python")
+        Export(book, stage / artifacts["r"], "r")
+    if evidence:
+        artifacts["rendered"] = "rendered"
+    compact = _delivery_response(selected, artifacts["publication"], artifacts["review"])
+    receipt = {
+        "format": "DiagramEngineSourcePublication", "version": 1, "status": "ready", "artifacts": artifacts,
+        "pages": compact["pages"], "review": compact["review"],
+        "source": provenance,
+    }
+    refresh = selected["review"].get("refresh")
+    if refresh is not None:
+        receipt["refresh"] = {name: len(refresh[name]) for name in (
+            "sourceChanges", "reviewedChanges", "changedPages", "removedPages",
+        )}
+        receipt["refresh"]["reconciliationReceipt"] = refresh["reviewReceipt"]
+    return receipt

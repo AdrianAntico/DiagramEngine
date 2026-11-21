@@ -171,9 +171,11 @@ def main():
     publish.add_argument('--source-kind',choices=get_args(SourceKind),default='auto')
     publish.add_argument('--select',action='append',help='Exact source name to include. Repeat to include several.')
     publish.add_argument('--powerpoint',action='store_true',help='Export an editable native PowerPoint deck')
+    publish.add_argument('--vector',action='store_true',help='Export the linked PDF and editable-vector SVG pages')
     publish.add_argument('--code',action='store_true',help='Export exact reconstruction programs in Python and R')
     publish.add_argument('--evidence',action='store_true',help='Save rendered candidate artwork')
     for parser in (delivery, publish):
+        parser.add_argument('--decisions',help='Workspace file of current reconciliation choices')
         parser.add_argument('--previous',help='Preserve compatible review work and the strategy of a prior native book')
         parser.add_argument('--reviewed',help='Edited native source diagram for reconciliation with --previous')
         parser.add_argument('--max-candidates',type=int,default=4)
@@ -214,11 +216,14 @@ def main():
             previous=None if args.previous is None else workspace_path(args.workspace,args.previous)
             settings=SourceDeliveryParams(args.max_candidates,args.refinement_passes,args.max_review_pages,args.redesign_trials)
             reviewed=None if args.reviewed is None else workspace_path(args.workspace,args.reviewed)
+            decisions=None if args.decisions is None else _read_native(workspace_path(args.workspace,args.decisions))
             result=PublishSource(source,destination,_source_publication_options(args),settings,
                                  source_kind=args.source_kind,selection=args.select,previous=previous,reviewed=reviewed,
-                                 powerpoint=args.powerpoint,code=args.code,evidence=args.evidence,
+                                 decisions=decisions,powerpoint=args.powerpoint,vector=args.vector,code=args.code,evidence=args.evidence,
                                  channel=args.channel,timeout=args.timeout)
-            print(json.dumps({**result,'output':args.output},ensure_ascii=True,allow_nan=False));return
+            print(json.dumps({**result,'output':args.output},ensure_ascii=True,allow_nan=False))
+            if result['status']=='conflict':raise SystemExit(2)
+            return
         if args.command=='import':
             value=Import(source,args.format,page=args.page);Export(value,workspace_path(args.workspace,args.output),'json');result={'imported':True,'output':args.output}
         elif args.command=='import-python-source':
@@ -335,8 +340,9 @@ def main():
                 evidence=None if args.evidence is None else workspace_path(args.workspace,args.evidence)
                 settings=SourceDeliveryParams(args.max_candidates,args.refinement_passes,args.max_review_pages,args.redesign_trials)
                 reviewed=None if args.reviewed is None else workspace_path(args.workspace,args.reviewed)
+                decisions=None if args.decisions is None else _read_native(workspace_path(args.workspace,args.decisions))
                 selected=SelectSourcePublication(d,_source_publication_options(args),settings,previous,
-                                                 reviewed=reviewed,channel=args.channel,evidence=evidence,timeout=args.timeout)
+                                                 reviewed=reviewed,decisions=decisions,channel=args.channel,evidence=evidence,timeout=args.timeout)
                 _save_selected_publication(destination,selected['publication'],
                     review_path=review_path,review=selected['review'])
                 result=_delivery_response(selected,args.output,args.review_output)

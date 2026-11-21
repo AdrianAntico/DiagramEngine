@@ -67,13 +67,20 @@ def RefreshPublication(previous, incoming, *, reviewed=None, PublicationParams: 
 
 def ExportPublicationReview(previous, proposal, path):
     """Write a standalone, read-only review of a native publication refresh."""
+    return _write_publication_review(previous, proposal, path)
+
+
+def _write_publication_review(previous, proposal, path, *, decision_files=None, decisions=None, node="node"):
     import html
     from pathlib import Path
 
     from . import _render_native
 
     before = Open(previous)
-    report = _kernel(dict(operation="verifyPublicationReview", previous=before, proposal=proposal))
+    report = _kernel(dict(operation="verifyPublicationReview", previous=before, proposal=proposal), node)
+    if decision_files:
+        report["decisionFiles"] = decision_files
+        report["decisions"] = decisions or []
     book = Open(proposal.get("publication")) if report["status"] == "ready" else before
     markup = _render_native(book, True, "reader", standalone=True, review=report)
     output = ('<!doctype html><html lang="en"><meta charset="utf-8">'

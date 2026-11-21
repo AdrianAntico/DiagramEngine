@@ -300,6 +300,7 @@ def server(workspace):
                                                 options: SourceDeliveryInput|None=None,
                                                 previous: dict|str|None=None,
                                                 reviewed: dict|str|None=None,
+                                                decisions: list[dict]|str|None=None,
                                                 channel: Literal['chrome','msedge']|None=None,
                                                 evidence: str|None=None, output: str|None=None,
                                                 review_output: str|None=None,
@@ -309,7 +310,8 @@ def server(workspace):
         settings = de.SourceDeliveryParams() if options is None else params('SourceDeliveryParams', options)
         selected = await to_thread(native_call, de.SelectSourcePublication, source_location(document),
                                    publication_frame(frame), settings,
-                                   source_location(previous), reviewed=source_location(reviewed), channel=channel,
+                                   source_location(previous), reviewed=source_location(reviewed),
+                                   decisions=decision_input(decisions), channel=channel,
                                    evidence=source_location(evidence), timeout=timeout)
         if destination is None:
             return selected
@@ -317,23 +319,28 @@ def server(workspace):
                     review_path=review_path, review=selected['review'])
         return _delivery_response(selected, output, review_output)
 
+    def decision_input(value):
+        return native_call(de._read_native, source_location(value)) if isinstance(value,str) else value
+
     @m.tool(structured_output=True)
     async def diagram_publish_source(source: str, output: str, source_kind: SourceKind='auto',
                                      selection: list[StrictStr]|None=None, previous: str|None=None,
-                                     reviewed: str|None=None,
+                                     reviewed: str|None=None, decisions: list[dict]|str|None=None,
                                      frame: FrameInput|None=None, options: SourceDeliveryInput|None=None,
-                                     powerpoint: StrictBool=False, code: StrictBool=False,
+                                     powerpoint: StrictBool=False, vector: StrictBool=False, code: StrictBool=False,
                                      evidence: StrictBool=False, channel: Literal['chrome','msedge']|None=None,
                                      timeout: bounded_number(0,120)=120)->dict[str,Any]:
         """Import one local technical source, review actual renders and save a linked editable publication.
 
-        The response is compact. Read review.json for the full rendered findings.
+        The response is compact. A conflict writes review.html and supported choices. Pass the
+        workspace-relative choice file as decisions and a fresh output directory to continue.
         """
         result = await to_thread(native_call, de.PublishSource, source_location(source), source_location(output),
                                  publication_frame(frame), params('SourceDeliveryParams', options),
                                  source_kind=source_kind, selection=selection, previous=source_location(previous),
-                                 reviewed=source_location(reviewed),
-                                 powerpoint=powerpoint, code=code, evidence=evidence, channel=channel, timeout=timeout)
+                                 reviewed=source_location(reviewed), decisions=decision_input(decisions),
+                                 powerpoint=powerpoint, vector=vector, code=code, evidence=evidence,
+                                 channel=channel, timeout=timeout)
         return {**result, 'output':output}
 
     @m.tool(structured_output=True)

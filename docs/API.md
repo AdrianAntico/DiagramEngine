@@ -557,7 +557,7 @@ Use `SourceDeliveryParams(max_candidates=4, refinement_passes=1, max_review_page
 
 ## PublishSource
 
-Python `PublishSource(source, output, PublicationParams=None, SourceDeliveryParams=None, *, source_kind="auto", selection=None, previous=None, reviewed=None, powerpoint=False, code=False, evidence=False, channel=None, node="node", timeout=120)` delivers a local technical source as a native book, linked reader, and rendered review. It also saves the exact source diagram for Studio and returns a compact receipt. The same workflow is available as CLI `publish-source` and MCP `diagram_publish_source`. R can edit and reconstruct the saved artifacts, and use `SelectSourcePublication` to review a prepared native source. [File-first publishing and refresh](SOURCE-HIERARCHY.md#publish-directly-from-a-local-source)
+Python `PublishSource(source, output, PublicationParams=None, SourceDeliveryParams=None, *, source_kind="auto", selection=None, previous=None, reviewed=None, decisions=None, powerpoint=False, vector=False, code=False, evidence=False, channel=None, node="node", timeout=120)` delivers a local technical source as a native book, linked reader, and rendered review. It also saves the exact source diagram for Studio and returns a compact receipt. Request linked PDF and SVG with vector=True. Conflicted refreshes return review files and the current supported choices without publishing a candidate. The same workflow is available as CLI `publish-source` and MCP `diagram_publish_source`. R can edit and reconstruct the saved artifacts, and use `SelectSourcePublication` to review a prepared native source. [File-first publishing and refresh](SOURCE-HIERARCHY.md#publish-directly-from-a-local-source)
 
 ## ImportOpenAPI
 

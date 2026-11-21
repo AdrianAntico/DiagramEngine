@@ -3284,7 +3284,7 @@ export function mountDocument(root,payload,{mode='author',review=null}={}){
  bar.append(status);
  root.append(bar);
  const reviewPanel=publicationReview(review,publication,book.pages,make,
-  (destination,selection)=>run(()=>navigatePublication(destination,selection)));
+  (destination,selection)=>run(()=>navigatePublication(destination,selection)),download);
  if(reviewPanel)root.append(reviewPanel);
  if(publicationUi)root.append(publicationUi.panel);
  root.append(canvas);

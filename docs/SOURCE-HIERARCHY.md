@@ -134,6 +134,7 @@ receipt = PublishSource(
     "architecture-review",
     PublicationParams(width=1440, height=900),
     powerpoint=True,
+    vector=True,
     code=True,
     evidence=True,
     channel="chrome",
@@ -142,10 +143,10 @@ print(receipt["review"]["selectionStatus"], receipt["review"]["findings"])
 ```
 
 ```text
-python -m diagramengine --workspace . publish-source compose.yaml architecture-review --channel chrome --powerpoint --code --evidence
+python -m diagramengine --workspace . publish-source compose.yaml architecture-review --channel chrome --powerpoint --vector --code --evidence
 ```
 
-Alongside the editable `publication.diagram.json` and navigable `publication.html`, the output contains `source.diagram.json` for Studio, `review.json` with per-page findings and `delivery.json` with the artifact names and compact decision. `--powerpoint` adds a deck of native shapes, labels and connectors. `--code` adds Python and R reconstruction programs for the book. `--evidence` retains render samples. Use a new output directory under an existing parent. The installed Python package needs its `preview` extra, Node.js 18 or newer and a supported browser. Compose YAML needs the `compose` extra. Editable Office output needs `slides`. Python project declarations need `python-project`.
+Alongside the editable `publication.diagram.json` and navigable `publication.html`, the output contains `source.diagram.json` for Studio, `review.json` with per-page findings and `delivery.json` with the artifact names and compact decision. `--powerpoint` adds a deck of native shapes, labels and connectors. `--code` adds Python and R reconstruction programs for the book. `--vector` adds a linked vector PDF and individual SVG pages with an ordered manifest and file hashes. The print view uses A4 and picks an orientation for each page. Keep the SVG pages together to follow their relative links. `--evidence` retains render samples. Use a new output directory under an existing parent. The installed Python package needs its `preview` extra, Node.js 18 or newer and a supported browser. Compose YAML needs the `compose` extra. Editable Office output needs `slides`. Python project declarations need `python-project`.
 
 Conventional Docker Compose filenames, `go.mod`, `go.work`, `package-lock.json`, `npm-shrinkwrap.json`, `pyproject.toml`, `openapi.json`, SQLite extensions and `*.diagram.json` are recognized automatically. For other names, select the source kind with `--source-kind`. Use `--select` once per service, Go workspace member, npm package path, table or OpenAPI operation ID. OpenAPI always requires explicit operation IDs. For Python, JavaScript or R repository source inspection and other adapter-specific settings, first use the relevant importer and save its result as native diagram JSON.
 
@@ -155,6 +156,10 @@ To revise a source diagram visually, choose **Open project** in Studio and selec
 python -m diagramengine --workspace . publish-source compose.yaml architecture-next --previous architecture-review/publication.diagram.json --reviewed reviewed.diagram.json --channel chrome
 ```
 
-The refresh uses native three-way reconciliation. It retains eligible edits and page layouts and records source changes, reviewed changes, and affected pages in `review.json`. If the same field changed incompatibly, use `RefreshPublication` with the previous book, the newly imported source and the reviewed diagram. When the rendered receipt reports `needs-review`, inspect the affected pages before sharing a publication. Earlier output stays available.
+The refresh uses native three-way reconciliation. It retains eligible edits and page layouts and records source changes, reviewed changes, and affected pages in `review.json`. Earlier output stays available. When the rendered receipt reports `needs-review`, inspect the affected pages before sharing a publication.
+
+If the same field changed incompatibly, the output directory holds a read-only `review.html`, the exact incoming diagram, and a review receipt. The CLI reports exit code 2 and the decision paths on stdout. Open the review to see the saved, reviewed and incoming values. Where the engine supports a choice, download **Use incoming source** or **Keep reviewed edit**. Add `--decisions architecture-next/use-incoming.json` to the same command, and choose a fresh output directory. The choice file carries earlier decisions if there are several conflicts. For a new source revision, generate a fresh review. The native resolver checks every choice against the current conflict.
+
+Use the decoded choice list as `decisions` with Python `PublishSource` or `SelectSourcePublication`, or with R `SelectSourcePublication` for a prepared native source. MCP `diagram_publish_source` accepts the workspace-relative decision file directly. It returns `status: "conflict"` with artifact paths while a decision is needed.
 
 For MCP, pass the same values as workspace-relative `source`, `output`, `previous` and `reviewed` to `diagram_publish_source`. Then pass the saved workspace path straight to `diagram_export` or `diagram_code`. Set `output` on `diagram_code` to receive a file reference. `diagram_render_preview` accepts a saved single diagram path, such as the source appendix, for one-page review. The MCP tools keep large native graph payloads on disk. Use an export path separate from the input and its PowerPoint companion paths. Source fingerprints reported for prepared native input are supplied metadata. Fingerprints for supported manifest intake come from the parsed input. [Workspace and workflow guidance](AGENT-VISUAL-REVIEW.md)

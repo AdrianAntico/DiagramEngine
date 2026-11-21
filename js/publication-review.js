@@ -13,7 +13,7 @@ function category(change) {
  return 'Content';
 }
 
-export function publicationReview(payload, publication, pages, make, navigate) {
+export function publicationReview(payload, publication, pages, make, navigate, download) {
  if(typeof payload!=='string'||!publication) return null;
  const review=parseData(payload);
  const panel=make('section'),reveal=make('details');
@@ -64,6 +64,20 @@ export function publicationReview(payload, publication, pages, make, navigate) {
     });
     notice.append(exactValues(alternatives));
    } else notice.append(exactValues(authored));
+  }
+  if(Array.isArray(review.decisionFiles)&&review.decisionFiles.length){
+   const actions=make('div');
+   actions.className='de-publication-paging';
+   for(const file of review.decisionFiles) {
+    if(!['use-incoming.json','keep-reviewed.json'].includes(file?.path)||!conflict.choices?.includes(file.choice)) continue;
+    const button=make('button',file.label);
+    button.type='button';
+    button.addEventListener('click',()=>download(file.path,stringifyData([
+     ...review.decisions,{choice:file.choice,conflict},
+    ],2)+'\n','application/json'));
+    actions.append(button);
+   }
+   notice.append(make('p','Download one choice. Run Publish source again with that decision file and a new output folder.'),actions);
   }
   reveal.append(notice);
  }
