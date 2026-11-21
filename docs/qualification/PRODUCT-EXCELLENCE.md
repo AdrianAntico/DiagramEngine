@@ -1,4 +1,4 @@
-﻿# Product excellence qualification
+# Product excellence qualification
 
 The baseline is `350027e1a85893b392d67996d22c0a9d27648c04`. This qualification covers executable workflows, installed packages, and rendered output on independent sources. The Studio and tool sessions were scripted. Human pilot evidence and untouched-machine installation remain open.
 
@@ -43,4 +43,3 @@ The Viper workflow uses the actual [v1.18.2](https://github.com/spf13/viper/blob
 | High | Human task effort and commercial fit are unmeasured | The week of hands-on tasks covers cold start, authoring, compare and refresh, and Office. Automated runs establish capabilities on the named inputs. |
 
 These witnesses strengthen K03, K04, K06, K08, K10 and K11. Competitive superiority or Product-Ready 10 requires broader independent evidence, including real users and larger sets of representative diagrams.
-
