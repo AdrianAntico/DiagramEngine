@@ -73,6 +73,23 @@ def check(folder, channel):
         assert retained["parameters"][0]["value"] == 0.6
         assert retained["tracks"][1]["expression"] == ["parameter", "reserve"]
         page.get_by_role("button", name="Edit motion", exact=True).click()
+        editor.locator("summary", has_text="Timeline cues").click()
+        editor.get_by_role("button", name="Add cue", exact=True).click()
+        editor.get_by_label("Cue label").fill("Reserve starts")
+        editor.get_by_label("Cue time (s)").fill("0.75")
+        editor.get_by_role("button", name="Save motion", exact=True).click()
+        editor.wait_for(state="hidden")
+        retained = mount.evaluate(getter)
+        assert retained["events"] == [{"name": "cue1", "label": "Reserve starts", "time": .75}]
+        page.get_by_role("button", name="Motion", exact=True).click()
+        player = page.get_by_role("dialog", name="Motion preview")
+        player.locator("summary", has_text="Timeline cues").click()
+        player.get_by_role("button", name="Reserve starts · 0.75 s", exact=True).click()
+        assert player.get_by_role("status").inner_text() == "Reserve starts"
+        assert float(player.get_by_role("slider", name="Time").input_value()) == .75
+        player.get_by_role("button", name="Close motion", exact=True).click()
+        player.wait_for(state="hidden")
+        page.get_by_role("button", name="Edit motion", exact=True).click()
         editor.get_by_role("button", name="Remove motion", exact=True).click()
         editor.get_by_role("button", name="Cancel", exact=True).click()
         assert mount.evaluate(getter) == retained

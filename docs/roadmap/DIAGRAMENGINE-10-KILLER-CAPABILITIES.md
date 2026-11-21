@@ -56,6 +56,8 @@ The [professional workflow qualification](../qualification/PRODUCT-READY-DEVELOP
 
 [Autonomous visual engineering qualification](../qualification/COMMERCIAL-VISUAL-ENGINEERING.md) extends K01, K03, K06, K08 and K11 with objective-aware architecture selection, a three-edition Kubernetes maintenance workflow, independent renderer comparisons, editable dashed-connector recovery, and installed Studio and Office evidence.
 
+[Native motion and visual engineering](../qualification/NATIVE-MOTION-AND-VISUAL-ENGINEERING.md) adds K07 playback, authoring, and deterministic sampled state. It records independent mechanical and process demonstrations, a measured Graphviz comparison, and further K01, K03, K06 and K08 evidence. Product readiness remains unqualified.
+
 ## K01 · Image → editable diagram
 
 Reconstruct a visual reference as native, editable shapes and connections.

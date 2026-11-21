@@ -19,18 +19,22 @@ export function MotionPlayer({document,api}) {
   setRunning(false);
  };
 
+ function draw(snapshot,announce) {
+  engine.current.view.render(snapshot);
+  const time=snapshot.time,formatted=time.toFixed(3);
+  moment.current=time;
+  slider.current.value=String(time);
+  slider.current.setAttribute('aria-valuetext',formatted+' seconds');
+  liveTime.current.textContent=formatted+' s';
+  if(announce)setSummary(snapshot.events.at(-1)?.label||'');
+  setProblem('');
+ }
+
  function seek(time,announce=false) {
   const current=engine.current;
   if(!current)return false;
   try{
-   const snapshot=sampleMotion(current.plan,time,parameters.current,signals.current);
-   current.view.render(snapshot);
-   moment.current=time;
-   slider.current.value=String(time);
-   slider.current.setAttribute('aria-valuetext',time.toFixed(3)+' seconds');
-   liveTime.current.textContent=time.toFixed(3)+' s';
-   if(announce)setSummary(snapshot.events.at(-1)?.label||'');
-   setProblem('');
+   draw(sampleMotion(current.plan,time,parameters.current,signals.current),announce);
    return true;
   }catch(error){
    pause();
@@ -40,6 +44,7 @@ export function MotionPlayer({document,api}) {
  }
 
  useEffect(()=>{
+  const pauseWhenHidden=()=>{if(window.document.hidden&&playing.current)pause();};
   try{
    const plan=compileMotion(document);
    const view=prepareMotionSurface(surface.current,document,plan);
@@ -57,14 +62,16 @@ export function MotionPlayer({document,api}) {
     pause();
     parameters.current={...parameterValues};
     signals.current={...signalValues};
-    seek(time,true);
+    draw(receipt,true);
     return receipt;
    };
+   window.document.addEventListener('visibilitychange',pauseWhenHidden);
   }catch(error){setProblem(error.message);}
   return ()=>{
    playing.current=false;
    cancelAnimationFrame(frame.current);
    engine.current=null;
+   window.document.removeEventListener('visibilitychange',pauseWhenHidden);
    delete api.SeekMotion;
   };
  },[document,api]);
@@ -142,6 +149,14 @@ export function MotionPlayer({document,api}) {
     disabled={!settings} onInput={event=>{pause();seek(event.currentTarget.valueAsNumber,true);}}/>
    <span ref={liveTime}>0.000 s</span>
   </label>
+  {settings?.events.length>0&&<details className="de-motion-cues">
+   <summary>Timeline cues</summary>
+   <ul>{settings.events.toSorted((a,b)=>a.time-b.time).map(event=><li key={event.name}>
+    <button type="button" onClick={()=>{pause();seek(event.time,true);}}>
+     {event.label||event.name} · {event.time} s
+    </button>
+   </li>)}</ul>
+  </details>}
   {settings?.parameters.length>0&&<details className="de-motion-parameters">
    <summary>Simulation parameters</summary>
    <div>{settings.parameters.map(variable=><label key={variable.name}>

@@ -35,6 +35,7 @@ function layoutDraft(base) {
     tracks: base.tracks.map((track, index) => ({...track, rowKey: index, expressionDriven: track.expression !== null,
       keyframes: track.keyframes.map((frame, rowKey) => ({...frame, rowKey}))})),
     parameters: base.parameters.map((parameter, rowKey) => ({...parameter, rowKey})),
+    events: base.events.map((event, rowKey) => ({...event, rowKey})),
   };
 }
 
@@ -51,7 +52,8 @@ function timelineFrom(draft) {
     ...parameter, value: number(parameter.value, "Parameter default"),
     minimum: number(parameter.minimum, "Parameter minimum"), maximum: number(parameter.maximum, "Parameter maximum"),
   }));
-  return {...draft, tracks, parameters, duration: number(draft.duration, "Duration"),
+  const events = draft.events.map(({rowKey, ...event}) => ({...event, time: number(event.time, "Cue time")}));
+  return {...draft, tracks, parameters, events, duration: number(draft.duration, "Duration"),
     fps: number(draft.fps, "Frames per second"), rate: number(draft.rate, "Playback rate")};
 }
 
@@ -75,7 +77,7 @@ function initialValue(kind, object, property) {
 
 function Input({label, value, onChange, numeric = false, ...attributes}) {
   return <label>{label}<input value={numeric ? numericText(value) : value}
-    inputMode={numeric ? "decimal" : undefined} onChange={event => onChange(event.target.value)} {...attributes}/></label>;
+    inputMode={numeric ? "decimal" : undefined} onChange={event => onChange?.(event.target.value)} {...attributes}/></label>;
 }
 
 function FrameValue({property, value, onChange}) {
@@ -200,6 +202,9 @@ export function MotionEditor({document, onSave, onCancel, selection}) {
     setDraft(value => ({...value, parameters:
       value.parameters.map((parameter, row) => row === index ? {...parameter, ...updates} : parameter)}));
   };
+  const editCue = (index, updates) => {
+    change({events: draft.events.map((event, row) => row === index ? {...event, ...updates} : event)});
+  };
   const act = run => {
     try { setProblem(""); run(); }
     catch (error) { setProblem(error.message); }
@@ -298,8 +303,31 @@ export function MotionEditor({document, onSave, onCancel, selection}) {
           }}>Add parameter</button>
           {draft.signals.length > 0 && <ul>{draft.signals.map(signal =>
             <li key={signal.name}>{signal.name} · {signal.keyframes.length} samples</li>)}</ul>}
-          {draft.events.length > 0 && <ul>{draft.events.map(event =>
-            <li key={event.name}>{event.label || event.name} · {numericText(event.time)} s</li>)}</ul>}
+        </details>
+        <details className="de-motion-advanced">
+          <summary>Timeline cues</summary>
+          {draft.events.map((cue, index) => <fieldset key={cue.rowKey}>
+            <legend>Cue {index + 1}</legend>
+            <div className="de-motion-grid">
+              <Input label="Cue ID" value={cue.name} readOnly/>
+              <Input label="Cue label" value={cue.label} maxLength={120}
+                onChange={label => editCue(index, {label})}/>
+              <Input label="Cue time (s)" value={cue.time} numeric
+                onChange={time => editCue(index, {time})}/>
+            </div>
+            <button type="button" aria-label={"Remove cue " + (index + 1)}
+              onClick={() => change({events: draft.events.filter((_, row) => row !== index)})}>Remove</button>
+          </fieldset>)}
+          <button type="button" disabled={draft.events.length >= 512} onClick={() => act(() => {
+            const names = new Set(draft.events.map(event => event.name));
+            let index = 1;
+            while (names.has("cue" + index)) index++;
+            const time = number(draft.duration, "Duration") / 2;
+            change({events: [...draft.events, {name: "cue" + index, label: "Cue " + index,
+              time, rowKey: nextKey.current++}]});
+          })}>Add cue</button>
+          {draft.events.length > 0 && <p>Use an event expression such as {stringifyData(["event", draft.events[0].name])}
+            {" "}to drive a Boolean track after a cue's time.</p>}
         </details>
       </>}
     </div>

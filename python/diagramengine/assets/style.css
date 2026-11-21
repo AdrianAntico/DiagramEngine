@@ -873,6 +873,7 @@ svg.react-flow__connectionline {
 .de-motion-seek span{font-variant-numeric:tabular-nums;min-width:5em}
 .de-motion-parameters>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-top:8px}
 .de-motion-parameters label{display:grid;gap:3px}
+.de-motion-cues ul{display:flex;flex-wrap:wrap;gap:8px;max-height:150px;overflow:auto;list-style:none;padding:4px;margin:4px 0}
 
 .de-authoring-dialog:has(.de-motion-editor) {
   width: min(720px, calc(100% - 24px));

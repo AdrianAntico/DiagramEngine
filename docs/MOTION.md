@@ -1,6 +1,6 @@
 # Native motion
 
-Add a timeline to an editable DiagramEngine page. **Edit motion** attaches keyframes or expressions to selected native objects. **Motion** opens the same playback controls in Diagram Studio and standalone HTML. Readers start paused and offer frame stepping, a time slider, playback speed, and any declared simulation parameters. **Fit frame** fits the current pose. Use the zoom buttons and drag the preview or focus the animated diagram and pan with the arrow keys. Playback leaves the authored camera and contents intact.
+Add a timeline to an editable DiagramEngine page. **Edit motion** attaches keyframes or expressions to selected native objects. **Timeline cues** lets you set a cue's label and time in the editor and jump to it during playback. **Motion** opens the same playback controls in Diagram Studio and standalone HTML. Readers start paused and offer frame stepping, a time slider, playback speed, and any declared simulation parameters. **Fit frame** fits the current pose. Use the zoom buttons and drag the preview or focus the animated diagram and pan with the arrow keys. Playback leaves the authored camera and contents intact.
 
 ## Create a moving diagram
 
@@ -50,5 +50,8 @@ Frame and video exports need the installed Python preview environment and a conf
 
 ## Engineering examples
 
+[Rendered V8 and reproducible qualification](qualification/NATIVE-MOTION-AND-VISUAL-ENGINEERING.md)
+
 - [Single-cylinder and LS1 V8 studies](ENGINE-MOTION-EXAMPLES.md) use independently verified rigid slider-crank geometry and four-stroke phases. Gas and valve effects illustrate timing.
 - [Four-bar linkage](../examples/four-bar-motion.py) follows the published dimensions from the University of Almería. It accepts a prepared encoder series or a live encoder observation and preserves native links and joints. [Independent geometry and browser verifier](../tools/verify_four_bar_motion.py)
+- [Pump transfer with prepared telemetry](../examples/pump-transfer-motion.py) uses supplied illustrative readings, native flow connectors, and inspectable cues to show a lead-to-reserve handover.

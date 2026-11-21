@@ -1,0 +1,41 @@
+# Native motion and visual engineering qualification
+
+The release adds deterministic motion to the native diagram, an authoring panel in Studio and HTML, typed kinematic drivers, timed cues, and sampled frame and video exports. The visual engineering work also improves source ingestion, connector reconstruction, publication layout, and editable Office routing.
+
+## Reproduce the installed motion studies
+
+Run the examples with the installed package and open their HTML readers. The readers start paused. Open **Motion** and use the time slider, frame buttons, or named cues. The native JSON passes through R and Python, and the generated sources reproduce the same diagram and motion model.
+
+```console
+python examples/engine-motion.py motion-engine
+python examples/four-bar-motion.py motion-linkage
+python examples/pump-transfer-motion.py motion-pump
+python tools/verify_motion_editor.py motion-editor-evidence --channel chrome
+```
+
+![Native LS1 V8 at a cycle angle of 495 degrees](../images/native-motion-v8.png)
+
+The figure was exported from the archive-installed `e3058ed0cdf5cd8cde85aebe0eee114232a36044` with local Chrome at 1280 × 720. Timestamp 5.5 s, 15 rpm. Figure SHA-256 `d438d159c0900f96c6c09cfcf776b4491aa1358c5a077e1994da87f51ecb2e16`.
+
+| Workflow | Observed result |
+| --- | --- |
+| Engine mechanism | Independent checks measured crank throw, rod length, piston travel, cam lift, cylinder phasing, and all eight firing transitions from actual sampled positions. See the [mechanical studies](../ENGINE-MOTION-EXAMPLES.md). |
+| Four-bar mechanism | Eight independently solved poses agreed within 2.49 × 10⁻¹⁶ m. Named identities, dashboard values, and all ten connector terminals were checked in Chrome. The example replays prepared encoder samples and accepts explicit live readings. [Published exercise](https://ingmec.ual.es/tmm/L02_05_example1.html) |
+| Pump transfer | Two cues switch a process diagram using nine supplied synthetic observations. Before/at boundary checks, seek and rewind, actual readouts, and four attached native routes passed. [Runnable study](../../examples/pump-transfer-motion.py) |
+| Editing and persistence | The installed Chrome workflow checked typed selection, keyframe validation, parameter expressions, and Undo/Redo. A hidden Electron process edited and saved the single-cylinder project, then a fresh process reopened the same motion records. |
+| Publication | The V8 pose was rendered as SVG and PNG. The sampled PDF contained extractable readouts and native vector draw operations. An eight-frame H.264 clip decoded as 640 × 360 at 8 fps. The authored PowerPoint study contains 158 editable static shapes and the exact motion definition in its companion. |
+| Playback | Five one-second Chrome trials in one 1560 × 1000 viewport recorded 60–61 distinct rendered V8 poses per second, with 16.7–16.8 ms p95 frame intervals. The paused controls produced zero pose updates. These results cover the flagship on the measured machine. |
+
+## Source maintenance and visual engineering
+
+| Workflow | Observed result |
+| --- | --- |
+| Continuous source editions | The uv GitHub Actions CI study used three tagged releases with 53, 65, and 72 declared jobs, and 50, 62, and 69 prerequisites. A review choice resolved a real name conflict and preserved an independent fill change through the next refresh and native Studio reopening. The largest publications retain readability findings. [GitHub Actions source intake](../GITHUB-ACTIONS-SOURCE.md) |
+| Objective-aware composition | The Airflow branch-label candidate improved from 16.32 to 23.83 px minimum fitted text and eliminated its crowded channel pair. The quality gate selected it with 7/7 paths reading forward, up from 4/7 in the previously selected whole view. [Airflow branch-label example](https://airflow.apache.org/docs/apache-airflow/2.10.5/_modules/airflow/example_dags/example_branch_labels.html) |
+| Matched layout comparison | On the common 11-job Ruff release graph at 1440 × 900, Graphviz dot measured one non-incident crossing and a 28.16 px minimum label. DiagramEngine's selected whole view measured seven crossings and 15.55 px under the same presentation measurement. All 23 directed relationships were present in both. [Ruff release workflow](https://github.com/astral-sh/ruff/blob/beea8cdfec826802a7d9ecada3b38156eb693e77/.github/workflows/release.yml) |
+| Raster reconstruction | Two official PlantUML examples each improved from zero to one correctly recovered open-ended relationship. Named contacts remained editable in Chrome and transferable to an attached PowerPoint connector. The low-resolution Graphviz UML reference still yielded zero. [Supported image inputs](../IMAGE-RECONSTRUCTION.md) |
+| Editable authored routes | On a district-cooling diagram, PowerPoint 16 verified seven individually editable line segments and six shared joints. End connections, moved geometry, an edited caption, and the exact native companion survived Save As and reopening. Actual Office renders eliminated the earlier route pixels through both selected obstructions. [PowerPoint routing and bounds](../POWERPOINT.md) |
+
+## Scope
+
+Motion represents planar kinematics and explicitly supplied simulation values. The mechanical demonstrations use idealized valves and illustrative gas effects. Standard editable PowerPoint uses static native geometry, while HTML and the native project retain playback. Continuous obstacle avoidance during motion and target-native animation in Office remain open. This evidence covers the named workflows. Broad customer task studies, stronger dense static layouts, and reconstruction of the low-resolution UML reference remain open.
