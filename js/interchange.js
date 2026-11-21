@@ -1,6 +1,6 @@
 import dot from '@dagrejs/graphlib-dot';
 import {XMLParser,XMLValidator} from 'fast-xml-parser';
-import {clone,defaults,newNode,newEdge,stringifyData,validate,parseJSON,key,fail,theme,contentHeader,positions,sectionOwner,translateWaypoints} from './model';
+import {clone,defaults,newNode,newEdge,stringifyData,validate,parseJSON,key,fail,theme,contentHeader,positions,sectionOwner,translateWaypoints,schema} from './model';
 
 import {importBpmn,exportBpmn} from './bpmn';
 const formats=['mermaid','dot','drawio','bpmn'];
@@ -103,6 +103,20 @@ function readDrawioLabel(value,style){
 function requireKeys(value,allowed,where){for(const k of Object.keys(value))if(!(k==='#text'&&typeof value[k]==='string'&&!value[k].trim())&&!allowed.includes(k))fail('Unsupported '+where+' property: '+k);}
 function edge(id,a,b,label=''){const e=newEdge(id,a,b);e.label=label;return e;}
 function dotText(value){return String(value).replace(/\\([\\nlr])/g,(_,c)=>c==='\\'?'\\':'\n');}
+async function dotIdentities(ids){
+ const valid=/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/;
+ const original=new Map(ids.filter(id=>valid.test(id)).map(id=>[id,id]));
+ const used=new Set(original.keys());
+ for(const raw of ids.filter(id=>!original.has(id)).sort()){
+  // Quoting before hashing retains spaces and line endings in the literal ID.
+  const prefix='dot:'+await digest(JSON.stringify(raw));
+  let id=prefix,suffix=1;
+  while(used.has(id))id=prefix+':'+(++suffix);
+  used.add(id);
+  original.set(raw,id);
+ }
+ return original;
+}
 function labels(value){if(typeof value!=='string')fail('Expected literal label');return value;}
 function num(value,where){if(value===undefined)return undefined;const n=Number(value);if(!Number.isFinite(n))fail('Nonfinite '+where);return n;}
 
@@ -245,9 +259,77 @@ export async function importInterchange(text,format,preserve=true,inflate=inflat
  if(match){body=body.slice(match[0].length);if(preserve){if(await digest(body)!==match[1])fail('External diagram changed; native companion is stale. Import with preserve=False to parse supported external structure explicitly');return parseJSON(decode(match[2]));}}
  const d=base(format);
  if(format==='dot'){
-  let g;try{g=dot.read(body);}catch(e){fail('DOT parse failed: '+e.message);}if(!g.isDirected())fail('Only directed DOT graphs are supported');requireKeys(g.graph(),['id','label','rankdir'],'DOT graph');if(g.graph().rankdir){if(!['LR','RL','TB','BT'].includes(g.graph().rankdir))fail('Unsupported DOT rankdir');d.LayoutParams.direction=g.graph().rankdir;}d.title=g.graph().label?dotText(g.graph().label):d.title;
-  for(const id of g.nodes()){const a=g.node(id)||{};requireKeys(a,['label','shape','width','height','color','fillcolor','fontcolor','fontsize','fontname','style'],'DOT node');const group=g.children(id).length>0,shape=shapeFromDot[a.shape||'box'];if(!Object.hasOwn(shapeFromDot,a.shape||'box'))fail('Unsupported DOT shape: '+a.shape);const n=newNode(id,dotText(a.label??id),0,0,group?'group':shape);n.NodeParams.parent=g.parent(id)??null;if(a.width!==undefined)n.NodeParams.width=num(a.width,'DOT width')*96;if(a.height!==undefined)n.NodeParams.height=num(a.height,'DOT height')*96;for(const [field,target] of [['color','border_color'],['fillcolor','fill'],['fontcolor','color'],['fontname','font_family']])if(a[field]!==undefined)n.NodeStyleParams[target]=a[field];if(a.fontsize!==undefined)n.NodeStyleParams.font_size=num(a.fontsize,'DOT fontsize');if(a.style!==undefined&&!['filled','rounded','solid','dashed','dotted','filled,rounded','rounded,filled'].includes(a.style))fail('Unsupported DOT style');if(a.style?.includes('rounded'))n.NodeParams.shape='roundrect';if(['dashed','dotted'].includes(a.style))n.NodeStyleParams.border_style=a.style;d.nodes.push(n);}
-  for(const [i,v] of g.edges().entries()){const a=g.edge(v)||{};requireKeys(a,['label','dir','color','style','penwidth'],'DOT edge');const e=edge('edge-'+i,v.v,v.w,dotText(a.label||''));if(a.dir){const arrow={forward:'directed',back:'directed',both:'bidirectional',none:'undirected'}[a.dir];if(!arrow)fail('Unsupported DOT direction');e.EdgeParams.direction=arrow;if(a.dir==='back')[e.source,e.target]=[e.target,e.source];}if(a.color!==undefined)e.EdgeStyleParams.color=a.color;if(a.penwidth!==undefined)e.EdgeStyleParams.width=num(a.penwidth,'DOT penwidth');if(a.style!==undefined){if(!['solid','dashed','dotted'].includes(a.style))fail('Unsupported DOT edge style');e.EdgeStyleParams.dash=a.style;}d.edges.push(e);}
+  let g;
+  try{g=dot.read(body);}catch(e){fail('DOT parse failed: '+e.message);}
+  if(!g.isDirected())fail('Only directed DOT graphs are supported');
+  const graph=g.graph();
+  requireKeys(graph,['id','label','rankdir','fontname'],'DOT graph');
+  if(g.nodeCount()>schema.limits.nodes||g.edgeCount()>schema.limits.edges)
+   fail('DOT graph exceeds native node or connection limits');
+  if(graph.rankdir){
+   if(!['LR','RL','TB','BT'].includes(graph.rankdir))fail('Unsupported DOT rankdir');
+   d.LayoutParams.direction=graph.rankdir;
+  }
+  d.title=graph.label?dotText(graph.label):d.title;
+  const defaultFont=theme(d).font;
+  if(graph.fontname!==undefined)d.ThemeParams.font_family=graph.fontname;
+  const typography=(style,a)=>{
+   if(a.fontname!==undefined)style.font_family=a.fontname;
+   // Graph label fonts in DOT do not set node or edge defaults.
+   else if(graph.fontname!==undefined)style.font_family=defaultFont;
+   if(a.fontsize!==undefined)style.font_size=num(a.fontsize,'DOT fontsize');
+  };
+  const ids=g.nodes(),nativeIds=await dotIdentities(ids);
+  for(const raw of ids){
+   const id=nativeIds.get(raw),a=g.node(raw)||{};
+   requireKeys(a,['label','shape','width','height','color','fillcolor','fontcolor','fontsize','fontname','style'],'DOT node');
+   const group=g.children(raw).length>0,shape=shapeFromDot[a.shape||'box'];
+   if(!Object.hasOwn(shapeFromDot,a.shape||'box'))fail('Unsupported DOT shape: '+a.shape);
+   const n=newNode(id,dotText(a.label??raw),0,0,group?'group':shape);
+   n.NodeParams.parent=nativeIds.get(g.parent(raw))??null;
+   if(id!==raw)n.metadata.interchange={sourceId:raw};
+   if(a.width!==undefined)n.NodeParams.width=num(a.width,'DOT width')*96;
+   if(a.height!==undefined){
+    const height=num(a.height,'DOT height');
+    if(height<=0)fail('DOT height must be positive');
+    // Imported nodes use DOT's minimum-height semantics. Fixed-size modes refuse.
+    n.NodeParams.height=Math.max(height*96,schema.params.NodeParams.height.min);
+   }
+   for(const [field,target] of [['color','border_color'],['fillcolor','fill'],['fontcolor','color']])
+    if(a[field]!==undefined)n.NodeStyleParams[target]=a[field];
+   typography(n.NodeStyleParams,a);
+   if(a.style!==undefined&&!['filled','rounded','solid','dashed','dotted','filled,rounded','rounded,filled'].includes(a.style))
+    fail('Unsupported DOT style');
+   if(a.style?.includes('rounded'))n.NodeParams.shape='roundrect';
+   if(['dashed','dotted'].includes(a.style))n.NodeStyleParams.border_style=a.style;
+   d.nodes.push(n);
+  }
+  for(const [i,v] of g.edges().entries()){
+   const a=g.edge(v)||{};
+   requireKeys(a,['label','dir','color','style','penwidth','fontname','fontsize','arrowhead'],'DOT edge');
+   const e=edge('edge-'+i,nativeIds.get(v.v),nativeIds.get(v.w),dotText(a.label||''));
+   if(a.dir){
+    const direction={forward:'directed',back:'directed',both:'bidirectional',none:'undirected'};
+    if(!Object.hasOwn(direction,a.dir))fail('Unsupported DOT direction');
+    e.EdgeParams.direction=direction[a.dir];
+    if(a.dir==='back')[e.source,e.target]=[e.target,e.source];
+   }
+   if(a.arrowhead!==undefined){
+    if(!['normal','none'].includes(a.arrowhead))fail('Unsupported DOT arrowhead: '+a.arrowhead);
+    if(a.arrowhead==='none'){
+     if(a.dir==='both')fail('Asymmetric DOT arrowheads are unsupported');
+     if(!a.dir||a.dir==='forward')e.EdgeParams.arrowhead='none';
+    }
+   }
+   typography(e.EdgeStyleParams,a);
+   if(a.color!==undefined)e.EdgeStyleParams.color=a.color;
+   if(a.penwidth!==undefined)e.EdgeStyleParams.width=num(a.penwidth,'DOT penwidth');
+   if(a.style!==undefined){
+    if(!['solid','dashed','dotted'].includes(a.style))fail('Unsupported DOT edge style');
+    e.EdgeStyleParams.dash=a.style;
+   }
+   d.edges.push(e);
+  }
  }else if(format==='mermaid'){
   // Deliberately bounded literal flowcharts. Unsupported directives and syntax refuse.
   if(/(?:^|\n)\s*%%\s*\{/.test(body))fail('Mermaid configuration directives are unsupported');const lines=body.split(/\n/).map(s=>s.trim()).filter(s=>s&&!s.startsWith('%%')),header=lines.shift()?.match(/^(?:flowchart|graph) (LR|RL|TB|TD|BT)$/);if(!header)fail('Mermaid import supports literal flowchart LR/RL/TB/TD/BT');d.LayoutParams.direction=header[1]==='TD'?'TB':header[1];const stack=[],known=new Map();
