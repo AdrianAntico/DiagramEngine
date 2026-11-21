@@ -1,4 +1,4 @@
-import {useLayoutEffect, useMemo, useRef, useState} from "react";
+import React, {useLayoutEffect, useMemo, useRef, useState} from "react";
 import {key, parseData, stringifyData} from "./model.js";
 import {compileMotion, motionField, motionProperties, sampleMotion} from "./motion.js";
 

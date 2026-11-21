@@ -16,6 +16,7 @@ def check(folder, channel):
     Export(diagram, html)
     with sync_playwright() as playwright, playwright.chromium.launch(headless=True, channel=channel) as browser:
         page = browser.new_page(viewport={"width": 1200, "height": 840})
+        page.set_default_timeout(8000)
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(html.as_uri())
