@@ -33,6 +33,9 @@ export function applyRevision(value, expected, replacement) {
   ensure(revisionFingerprint(projectSnapshot(value), stringifyData) === revisionFingerprint(expected, stringifyData),
     "The project has changed since this history step.");
   const next = {...value, ...replacement};
+  // A replacement diagram owns a different coordinate space. Use its
+  // authored camera when traversing that history boundary.
+  if (key(expected.base.id) !== key(replacement.base.id)) return next;
   const view = effective(value).ViewportParams;
   const {min_zoom, max_zoom} = effective(next).InteractionParams;
   return view.zoom >= min_zoom && view.zoom <= max_zoom ? updateViewport(next, view) : next;

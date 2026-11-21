@@ -7,7 +7,7 @@ import {mkdir, mkdtemp, readFile, realpath, rm, writeFile} from "node:fs/promise
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
-import {project, save, load, projectHistory, saveProjectEdit, saveWithHistory, applyRevision, effective, makeOperations, rebuilt, reviewBuild, chooseBuildConflict, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check} from "./dist/project.mjs";
+import {project, save, load, projectHistory, projectSnapshot, saveProjectEdit, saveWithHistory, applyRevision, effective, makeOperations, rebuilt, reviewBuild, chooseBuildConflict, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check} from "./dist/project.mjs";
 
 test("Checkout startup isolates managed tools and finds Chrome or Edge without launching a browser", async () => {
   const original = {ELECTRON_RUN_AS_NODE: "1", diagramengine_studio_profile: "old",
@@ -89,6 +89,18 @@ test("Open loads native diagrams into an unsaved project while normal project lo
   } finally {
     await rm(folder, {recursive: true, force: true});
   }
+});
+
+test("History restores the destination camera across diagram replacements", () => {
+  const original = project("Approval flow");
+  original.base.ViewportParams = {x:48, y:-60, zoom:1.25};
+  const replacement = project("Reconstructed source");
+  replacement.base.ViewportParams = {x:8, y:24, zoom:0.8};
+  const before = projectSnapshot(original), after = projectSnapshot(replacement);
+  const editedView = updateViewport(replacement, {x:200, y:100, zoom:1.1});
+  const restored = applyRevision(editedView, after, before);
+  assert.deepEqual(effective(restored), effective(original));
+  assert.deepEqual(effective(applyRevision(restored, before, after)), effective(replacement));
 });
 
 test("Explicit requests preserve typed targets and leave unsupported clauses for review", () => {

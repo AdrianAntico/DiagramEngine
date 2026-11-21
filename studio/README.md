@@ -34,6 +34,8 @@ Night mode is an editing-interface preference. To restyle the diagram itself, us
 4. Use **Save project** to retain source, references, visual edits, and recent diagram and source history in a `.destudio` file. Choose **Open project** to resume. To start from a native DiagramEngine file, select it using **Open project**. Studio opens a new draft and preserves the original diagram file.
 5. Use **Export diagram** for native JSON, SVG, R, Python, Mermaid, Graphviz, draw.io, or editable PowerPoint. SVG publishes the visible layers without embedding the native document. Editable PowerPoint writes the deck and companion JSON files together and needs Python with DiagramEngine's slides dependencies.
 
+Undo and Redo keep your current view while editing one diagram. When an operation replaces the entire diagram, such as applying an image reconstruction, history restores the destination diagram's authored view.
+
 Use **Commands** (Ctrl+Shift+P) and search for `technical manifest` or `editable PowerPoint` to find the respective Open or Export action. Studio announces active source reading or publication in its status bar. Editing resumes when the action finishes or is cancelled.
 
 The visual editor, save/reopen, and source generation work without R, Python, or Shiny installed. Running handwritten source needs the corresponding installed DiagramEngine package. **Build diagram** explicitly executes trusted source with your operating-system permissions. Studio can generate source from the current diagram and replay compatible visual overrides after a rebuild. Conflicts leave your prior diagram intact.

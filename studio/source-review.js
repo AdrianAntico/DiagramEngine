@@ -97,9 +97,13 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
       const label = document.createElement("strong");
       label.textContent = describe(change) + " · " + change.change;
       if (change.objectLabel) label.title = "Native ID " + nativeJSON(change.id);
-      const values = document.createElement("span");
-      values.textContent = change.before + " → " + change.after;
-      item.append(label, values);
+      item.append(label);
+      const fullRecord = manifest && change.before.length + change.after.length > 180;
+      if (!fullRecord) {
+        const values = document.createElement("span");
+        values.textContent = change.before + " → " + change.after;
+        item.append(values);
+      }
       if (canPreview && ["nodes", "edges"].includes(change.kind)) {
         const focus = document.createElement("button");
         focus.type = "button";
@@ -107,6 +111,16 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
         focus.setAttribute("aria-label", "Locate " + describe(change));
         focus.onclick = () => frame(change);
         item.append(focus);
+      }
+      if (fullRecord) {
+        const details = document.createElement("details");
+        details.className = "manifest-record";
+        const summary = document.createElement("summary");
+        summary.textContent = "Record details";
+        const values = document.createElement("pre");
+        values.textContent = change.before + "\n→\n" + change.after;
+        details.append(summary, values);
+        item.append(details);
       }
       return item;
     }));

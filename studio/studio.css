@@ -141,6 +141,8 @@ body:not(:has(#workspace:is([data-mode=code],[data-mode=split]))) #build { displ
 #source-review-changes { max-height:210px; overflow:auto; padding-inline-start:25px; }
 #source-review-changes li { padding:5px 0; overflow-wrap:anywhere; }
 #source-review-changes li > span { margin-inline:8px; color:var(--muted); white-space:pre-wrap; }
+#source-review-changes .manifest-record { margin-top:4px; color:var(--muted); }
+#source-review-changes .manifest-record pre { max-height:8em; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
 @media (max-width:650px) {
   :is(#source-review-views,#design-views):not([hidden]),.source-review-values { grid-template-columns:minmax(0,1fr); }
   :is(#source-review-views,#design-views) .de-app { height:240px !important; }
