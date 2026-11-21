@@ -179,7 +179,8 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
     await reopened.waitForFunction(b64 => document.querySelector("#reference-preview img")?.src.endsWith(b64), complex);
     await freshButton("Convert image").click();
     await reopened.waitForFunction(() => document.querySelector("#conversion-error").textContent ||
-      document.querySelector("#reconstruction-preview-title").textContent === "Editable reconstruction");
+      (!document.querySelector("#reconstruction-preview-panel").hidden &&
+        document.querySelector("#reconstruction-preview-title").textContent === "Editable reconstruction"));
     const denseError = await reopened.locator("#conversion-error").textContent();
     if (denseError) assert.match(denseError, /current diagram/);
     else await reopened.waitForFunction(() => !document.querySelector("#apply-reconstruction").disabled);

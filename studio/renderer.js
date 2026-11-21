@@ -1159,7 +1159,7 @@ function updateReconstructionControls() {
   byId("remove-reference").disabled = reconstructionBusy || !referenceList.value;
   byId("add-reference").disabled = byId("import-reference").disabled = reconstructionBusy || pastingReference;
   const stop = byId("stop-conversion");
-  stop.hidden = !reconstructionJob || reconstructionJob.abandoned;
+  stop.hidden = !reconstructionJob || reconstructionJob.abandoned || reconstructionJob.finishing;
   stop.disabled = Boolean(reconstructionJob?.stopping);
   stop.textContent = reconstructionJob?.stopping ? "Stopping…" :
     reconstructionDraft?.direct ? "Stop and edit draft" : "Cancel conversion";
@@ -1498,9 +1498,23 @@ byId("suggest-board-frame").onclick = async () => {
     boardFrameStatus.textContent = operatorMessage(error);
   } finally { reconstructionBusy = false; updateReconstructionControls(); }
 };
+async function presentConversionDraft(draft) {
+  reconstructionDraft = draft;
+  showProposalReferenceCheck(draft.referenceCheck);
+  showRasterGuide(draft.referenceGuide);
+  byId("reconstruction-review-actions").hidden = false;
+  await showReconstructionPreview();
+}
+
+async function restorePreviousDraft(job) {
+  if (!job.started) return;
+  discardReconstruction();
+  if (job.previous) await presentConversionDraft(job.previous);
+}
+
 async function convertReference() {
   if (reconstructionBusy || pastingReference) return;
-  const job = {id:crypto.randomUUID(), referenceId:referenceList.value};
+  const job = {id:crypto.randomUUID(), referenceId:referenceList.value, previous:reconstructionDraft};
   reconstructionJob = job;
   reconstructionBusy = true;
   updateReconstructionControls();
@@ -1512,23 +1526,25 @@ async function convertReference() {
       if (!job.abandoned) referenceFeedback("Conversion canceled.");
       return;
     }
+    retainReconstructionPreview();
     discardReconstruction();
+    job.started = true;
     delete byId("conversion-status").dataset.phase;
     referenceFeedback("Reading the image on this computer…");
     const result = await window.studio.optimizeReconstruction(token, job.referenceId, job.id, normalizePhotoLighting.checked);
+    job.finishing = true;
+    updateReconstructionControls();
     if (job.abandoned) return;
     if (!result) {
-      discardReconstruction();
+      await restorePreviousDraft(job);
       referenceFeedback("Conversion canceled.");
       return;
     }
-    reconstructionDraft = {...result, edits:new Map(), editing:true, direct:true, reuse:Boolean(reconstructionDraft)};
-    showRasterGuide(result.referenceGuide);
-    byId("reconstruction-review-actions").hidden = false;
-    await showReconstructionPreview();
+    await presentConversionDraft({...result, edits:new Map(), editing:true, direct:true, reuse:Boolean(reconstructionDraft)});
   } catch (error) {
     if (job.abandoned) return;
-    discardReconstruction();
+    job.finishing = true;
+    await restorePreviousDraft(job);
     status("");
     referenceFeedback("", operatorMessage(error).trim().replace(/[.!?]$/, "") + ". Your reference and current diagram are still open.");
   } finally {
@@ -1542,7 +1558,7 @@ function stopConversion(abandoned = false) {
   const job = reconstructionJob;
   if (!job) return;
   job.abandoned ||= abandoned;
-  if (job.stopping) return;
+  if (job.stopping || job.finishing) return;
   job.stopping = true;
   updateReconstructionControls();
   if (!job.abandoned) referenceFeedback("Stopping conversion…");
@@ -1553,13 +1569,14 @@ function stopConversion(abandoned = false) {
 
 window.studio.onReconstructionProgress(update => {
   const job = reconstructionJob;
-  if (!job || job.abandoned || job.id !== update.id) return;
+  if (!job || job.abandoned || job.finishing || job.id !== update.id) return;
   if (!job.stopping) referenceFeedback(update.message);
   const status = byId("conversion-status");
   status.dataset.phase = update.phase;
   if (!update.faithful || reconstructionDraft?.faithful === update.faithful) return;
   reconstructionDraft = {...update, edits:new Map(), direct:true, inProgress:true, reuse:Boolean(reconstructionDraft)};
   byId("reconstruction-review-actions").hidden = false;
+  updateReconstructionControls();
   showReconstructionPreview().catch(error => {
     if (!job.abandoned) diagnostic(error);
   });

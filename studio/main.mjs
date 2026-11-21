@@ -770,7 +770,6 @@ app.whenReady().then(async () => {
     if (!reference) throw Error("Select a PNG, JPEG or WebP reference in Compare.");
     const controller = new AbortController();
     pendingReconstruction = true;
-    stagedReconstruction = undefined;
     const promise = optimizeReference({reference, normalizeLighting, signal:controller.signal,
       onProgress:({phase, message, faithful}) => {
         if (window.isDestroyed() || !currentReconstruction(snapshot, expected)) {
@@ -859,6 +858,7 @@ app.whenReady().then(async () => {
     }
   }, false);
   request("applyReconstruction", async (id, mode, edited = null) => {
+    if (pendingReconstruction) throw Error("Wait for the conversion or stop it before applying the draft.");
     const stage = stagedReconstruction;
     function requireCurrent() {
       if (!stage || stagedReconstruction !== stage || stage.id !== id ||

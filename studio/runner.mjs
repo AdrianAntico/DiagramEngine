@@ -337,7 +337,12 @@ function readReconstructionProgress(path, onProgress) {
 export async function optimizeReference({reference, normalizeLighting, signal, onProgress}) {
   const work = await mkdtemp(join(tmpdir(), "diagramengine-optimize-"));
   const controller = new AbortController();
-  let finished;
+  let finished, best;
+  function preserveBest(error) {
+    if (best) return {faithful:best.faithful, interrupted:true};
+    if (signal.aborted) return null;
+    throw error;
+  }
   try {
     const input = join(work, "input" + reference.name.slice(reference.name.lastIndexOf(".")));
     const output = join(work, "result.json");
@@ -350,7 +355,7 @@ export async function optimizeReference({reference, normalizeLighting, signal, o
     const runningElectron = Boolean(process.versions.electron);
     if (runningElectron) args.push("--node", process.execPath);
     if (normalizeLighting) args.push("--normalize-lighting");
-    let best, running = true, cancellation;
+    let running = true, cancellation;
     const poll = readReconstructionProgress(progress, event => {
       onProgress(event);
       if (event.faithful) best = event;
@@ -369,14 +374,11 @@ export async function optimizeReference({reference, normalizeLighting, signal, o
     }
     await poll();
     const problem = await finished;
-    if (problem) {
-      if (!best && signal.aborted) return null;
-      if (best) return {faithful:best.faithful,
-        interrupted:true, stopped:signal.aborted};
-      throw problem;
-    }
+    if (problem) throw problem;
     return parseData(new TextDecoder("utf-8", {fatal:true}).decode(
       await readBoundedFile(output, reconstructionRecordLimit, "Reconstruction result")));
+  } catch (error) {
+    return preserveBest(error);
   } finally {
     controller.abort();
     await finished;
