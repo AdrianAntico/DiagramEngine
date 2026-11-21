@@ -1585,8 +1585,7 @@ function breakLabelWord(word,width,measure,segments,lastWord){
  // Use path segments before compound separators when the same space suffices.
  return (pathParts&&tryBreak(pathParts))||tryBreak(parts)||hard;
 }
-function wrapped(text,width,size,font,weight){
- const ctx=document.createElement('canvas').getContext('2d');
+function wrapped(text,width,size,font,weight,ctx=document.createElement('canvas').getContext('2d')){
  ctx.font=`${weight} ${size}px ${font}`;
  return wrapMeasured(text,width,value=>ctx.measureText(value).width);
 }
@@ -1752,6 +1751,24 @@ const svgEffectMargin=s=>Math.max(40,(s.border_width??s.width??0)/2+4,
  (s.shadow_color?Math.max(Math.abs(s.shadow_x),Math.abs(s.shadow_y))+2*s.shadow_radius:0)+
  (s.halo_color?2*s.halo_radius:0)+(s.glow_color?2*s.glow_radius:0));
 export const svgCaptionPadding=40;
+export function nodeSVGLabel(node,font,ctx) {
+ const g=node.NodeParams,s=node.NodeStyleParams,size=s.font_size,isGroup=g.shape==='group';
+ const external=bpmnExternalLabel(node),polygon=external?null:rectangularPolygonLabel(node,font);
+ const lines=polygon?.lines??wrapped(isGroup?node.label.toUpperCase():node.label,
+  external?.width??nodeLabelWidth(g),size,font,s.font_weight,ctx);
+ const x=external?external.x+external.width/2:isGroup?14:g.width/2;
+ const y=external?external.y+size:isGroup?10+size*.9:g.height/2-(lines.length-1)*size*.7+size*.35;
+ return {lines,x,y,step:size*1.4,external,inset:polygon?.inset};
+}
+
+export function edgeSVGCaption(label,size,font,ctx=document.createElement('canvas').getContext('2d')) {
+ const lines=wrapped(label,220,size,font,400,ctx);
+ ctx.font=`${size}px ${font}`;
+ const width=Math.min(240,Math.max(...lines.map(line=>ctx.measureText(line).width))+14);
+ const step=size*1.4;
+ return {lines,width,height:lines.length*step+6,step};
+}
+
 export function svg(d,includeMetadata=true,preparedRouting=null){validate(d);const routing=preparedRouting??(d.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(d):null);const scope='de-svg-'+crypto.randomUUID(),world=positions(d),nodeIndex=new Map(d.nodes.map((n,i)=>[key(n.id),{n,i}])),edgeIndex=new Map(d.edges.map((e,i)=>[key(e.id),i])),t=theme(d),xs=d.nodes.map(n=>world.get(key(n.id)).x),ys=d.nodes.map(n=>world.get(key(n.id)).y),initialMinX=(xs.length?Math.min(...xs):0)-40,initialMinY=(ys.length?Math.min(...ys):0)-40,initialMaxX=(xs.length?Math.max(...d.nodes.map(n=>world.get(key(n.id)).x+n.NodeParams.width)):400)+40,initialMaxY=(ys.length?Math.max(...d.nodes.map(n=>world.get(key(n.id)).y+n.NodeParams.height)):300)+40;
  let minX=initialMinX,minY=initialMinY,maxX=initialMaxX,maxY=initialMaxY;
  const objects=[...d.edges.map(edge=>({edge,z:edge.EdgeParams.z_index})),...d.nodes.map(node=>({node,z:node.NodeParams.z_index+(node.NodeParams.shape==='group'?-100:0)}))].sort((a,b)=>a.z-b.z),defs=['<filter id="'+scope+'-shadow" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-opacity="0.08"/></filter>'],body=[];
@@ -1765,7 +1782,7 @@ export function svg(d,includeMetadata=true,preparedRouting=null){validate(d);con
  for(const point of footprint){minX=Math.min(minX,point.x-margin);minY=Math.min(minY,point.y-margin);maxX=Math.max(maxX,point.x+margin);maxY=Math.max(maxY,point.y+margin);}
  defs.push(`<marker id="${marker}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="${p.arrow_size}" markerHeight="${p.arrow_size}" orient="auto-start-reverse">${p.arrowhead==='circle'?`<circle cx="5" cy="5" r="4" fill="${color}"/>`:`<path d="M 0 0 L 10 5 L 0 10${p.arrowhead==='arrow'?'':' Z'}" fill="${p.arrowhead==='arrow'?'none':color}" stroke="${color}"/>`}</marker>`);
  body.push(`<path ${glowStyle(s)?`style="filter:${glowStyle(s)}"`:''} data-edge-id="${escape(JSON.stringify(e.id))}" d="${path}" fill="none" stroke="${s.stroke_end?`url(#${stroke})`:color}" stroke-width="${s.width}" opacity="${s.opacity}" stroke-dasharray="${s.dash==='dashed'?'7 5':s.dash==='dotted'?'2 4':''}" ${p.direction!=='undirected'&&p.arrowhead!=='none'?`marker-end="url(#${marker})"`:''} ${p.direction==='bidirectional'&&p.arrowhead!=='none'?`marker-start="url(#${marker})"`:''}/>`);
- if(e.label){const lx=x+p.label_offset_x,ly=y+p.label_offset_y;const lines=wrapped(e.label,220,s.font_size,font,400),w=Math.min(240,Math.max(...lines.map(line=>{const c=document.createElement('canvas').getContext('2d');c.font=`${s.font_size}px ${font}`;return c.measureText(line).width;}))+14),h=lines.length*s.font_size*1.4+6;minX=Math.min(minX,lx-w/2-svgCaptionPadding);minY=Math.min(minY,ly-h/2-svgCaptionPadding);maxX=Math.max(maxX,lx+w/2+svgCaptionPadding);maxY=Math.max(maxY,ly+h/2+svgCaptionPadding);body.push(`<g data-edge-label-id="${escape(JSON.stringify(e.id))}" opacity="${s.opacity}"><rect x="${lx-w/2}" y="${ly-h/2}" width="${w}" height="${h}" rx="5" fill="${t.node}" stroke="${t.grid}"/><text text-anchor="middle" font-size="${s.font_size}" fill="${s.label_color||color}" font-family="${escape(font)}">${lines.map((line,i)=>`<tspan x="${lx}" y="${ly-h/2+3+s.font_size+i*s.font_size*1.4}">${escape(line)}</tspan>`).join('')}</text></g>`);}
+ if(e.label){const lx=x+p.label_offset_x,ly=y+p.label_offset_y;const {lines,width:w,height:h,step}=edgeSVGCaption(e.label,s.font_size,font);minX=Math.min(minX,lx-w/2-svgCaptionPadding);minY=Math.min(minY,ly-h/2-svgCaptionPadding);maxX=Math.max(maxX,lx+w/2+svgCaptionPadding);maxY=Math.max(maxY,ly+h/2+svgCaptionPadding);body.push(`<g data-edge-label-id="${escape(JSON.stringify(e.id))}" opacity="${s.opacity}"><rect x="${lx-w/2}" y="${ly-h/2}" width="${w}" height="${h}" rx="5" fill="${t.node}" stroke="${t.grid}"/><text text-anchor="middle" font-size="${s.font_size}" fill="${s.label_color||color}" font-family="${escape(font)}">${lines.map((line,i)=>`<tspan x="${lx}" y="${ly-h/2+3+s.font_size+i*step}">${escape(line)}</tspan>`).join('')}</text></g>`);}
  }else{const n=item.node,g=n.NodeParams,s=n.NodeContentParams.kind==='bpmn-end'?{...n.NodeStyleParams,border_width:n.NodeStyleParams.border_width*3}:n.NodeStyleParams,p=world.get(key(n.id)),isGroup=g.shape==='group',font=s.font_family||t.font,size=s.font_size,paint=scope+'-paint-'+nodeIndex.get(key(n.id)).i,glow=glowStyle(s),gradient=gradientPaint(s),attrs=`fill="${gradient?`url(#${paint})`:s.fill||t.node}" fill-opacity="${gradient?1:s.fill_opacity}" stroke="${s.stroke_end?`url(#${paint}-stroke)`:s.border_color||t.accent}" stroke-width="${s.border_width}" stroke-dasharray="${s.border_style==='dashed'?'7 5':s.border_style==='dotted'?'2 4':''}"${isGroup?' opacity="0.55"':''}${glow?` style="filter:${glow}"`:s.shadow?` filter="url(#${scope}-shadow)"`:''}`;
  if(gradient){const {tag,attrs}=gradient;defs.push(`<${tag} id="${paint}" ${Object.entries(attrs).map(([k,v])=>k+'="'+v+'"').join(' ')}>${fillStops(s,t.node).map(([offset,color,alpha])=>`<stop offset="${offset}" stop-color="${color}" stop-opacity="${alpha}"/>`).join('')}</${tag}>`);}
  const margin=svgEffectMargin(s);
@@ -1803,17 +1820,15 @@ export function svg(d,includeMetadata=true,preparedRouting=null){validate(d);con
  }
  const image=g.shape==='image'&&n.ImageParams.src;
  if(image)shape+=`<image href="${escape(n.ImageParams.src)}" width="${g.width}" height="${g.height}" preserveAspectRatio="xMidYMid ${n.ImageParams.fit==='contain'?'meet':'slice'}"><title>${escape(n.ImageParams.alt)}</title></image>`;
- const external=bpmnExternalLabel(n);
- const polygonLabel=external?null:rectangularPolygonLabel(n,font);
- const lines=polygonLabel?.lines??wrapped(isGroup?n.label.toUpperCase():n.label,external?.width??nodeLabelWidth(g),size,font,s.font_weight),start=external?external.y+size:isGroup?10+size*.9:g.height/2-(lines.length-1)*size*0.7+size*0.35,clip=scope+'-clip-'+nodeIndex.get(key(n.id)).i;
- const clipX=polygonLabel?.inset??8,clipY=polygonLabel?.inset??4;
+ const {lines,x:labelX,y:start,step:labelStep,external,inset}=nodeSVGLabel(n,font);
+ const clip=scope+'-clip-'+nodeIndex.get(key(n.id)).i,clipX=inset??8,clipY=inset??4;
  defs.push(`<clipPath id="${clip}"><rect x="${clipX}" y="${clipY}" width="${g.width-2*clipX}" height="${g.height-2*clipY}"/></clipPath>`);
  if(image&&n.label){
   const {width,height}=labelMeasure(n.label,size,font,s.font_weight,g.width-24);
   shape+=`<rect data-image-label-background="" x="${(g.width-width)/2}" y="${(g.height-height)/2}" width="${width}" height="${height}" rx="4" fill="${s.fill||t.node}" clip-path="url(#${clip})"/>`;
  }
  if(external){minX=Math.min(minX,p.x+external.x-40);minY=Math.min(minY,p.y+external.y-40);maxX=Math.max(maxX,p.x+external.x+external.width+40);maxY=Math.max(maxY,p.y+external.y+lines.length*size*1.4+40);}
- const sections=contentSections(n,t);if(sections.length)defs.push(`<clipPath id="${clip}-body"><rect x="0" y="0" width="${g.width}" height="${g.height}"/></clipPath>`);const content=sections.map((v,j)=>`${j?`<line x1="0" y1="${v.y}" x2="${g.width}" y2="${v.y}" stroke="${s.border_color||t.accent}" stroke-width="${s.border_width}"/>`:''}<text data-content-role="${v.role}" text-anchor="${v.role==='header'?'middle':'start'}" font-family="${escape(font)}" font-size="${size}" font-weight="${v.role==='header'?s.font_weight:400}" fill="${s.color||t.foreground}">${v.lines.map((line,i)=>`<tspan x="${v.role==='header'?g.width/2:(v.padding?.x??12)}" y="${v.y+(v.padding?.top??8)+size+i*size*1.4}">${escape(line)}</tspan>`).join('')}</text>`).join('');const label=lines.map((line,i)=>`<tspan x="${external?external.x+external.width/2:isGroup?14:g.width/2}" y="${start+i*size*1.4}">${escape(line)}</tspan>`).join('');body.push(`<g data-node-id="${escape(JSON.stringify(n.id))}" transform="translate(${p.x} ${p.y})" opacity="${s.opacity}">${shape}<text ${s.label_angle&&!external&&!isGroup&&!sections.length?`transform="rotate(${s.label_angle} ${g.width/2} ${g.height/2})"`:''} ${external?'':'clip-path="url(#'+clip+')"'} text-anchor="${isGroup?'start':'middle'}" font-family="${escape(font)}" font-size="${size}" font-weight="${s.font_weight}" fill="${s.color||t.foreground}">${sections.length?'':label}</text>${sections.length?`<g clip-path="url(#${clip}-body)">${content}</g>`:''}${n.ports.map(q=>{const a=port(n,{x:0,y:0},q.id,'source');return `<circle cx="${a.x}" cy="${a.y}" r="3" fill="${t.accent}"/><text x="${a.x+(q.side==='right'?-7:7)}" y="${a.y-5}" text-anchor="${q.side==='right'?'end':'start'}" font-size="9" font-family="${escape(font)}" fill="${t.muted}">${escape(q.label)}</text>`;}).join('')}</g>`);
+ const sections=contentSections(n,t);if(sections.length)defs.push(`<clipPath id="${clip}-body"><rect x="0" y="0" width="${g.width}" height="${g.height}"/></clipPath>`);const content=sections.map((v,j)=>`${j?`<line x1="0" y1="${v.y}" x2="${g.width}" y2="${v.y}" stroke="${s.border_color||t.accent}" stroke-width="${s.border_width}"/>`:''}<text data-content-role="${v.role}" text-anchor="${v.role==='header'?'middle':'start'}" font-family="${escape(font)}" font-size="${size}" font-weight="${v.role==='header'?s.font_weight:400}" fill="${s.color||t.foreground}">${v.lines.map((line,i)=>`<tspan x="${v.role==='header'?g.width/2:(v.padding?.x??12)}" y="${v.y+(v.padding?.top??8)+size+i*size*1.4}">${escape(line)}</tspan>`).join('')}</text>`).join('');const label=lines.map((line,i)=>`<tspan x="${labelX}" y="${start+i*labelStep}">${escape(line)}</tspan>`).join('');body.push(`<g data-node-id="${escape(JSON.stringify(n.id))}" transform="translate(${p.x} ${p.y})" opacity="${s.opacity}">${shape}<text ${s.label_angle&&!external&&!isGroup&&!sections.length?`transform="rotate(${s.label_angle} ${g.width/2} ${g.height/2})"`:''} ${external?'':'clip-path="url(#'+clip+')"'} text-anchor="${isGroup?'start':'middle'}" font-family="${escape(font)}" font-size="${size}" font-weight="${s.font_weight}" fill="${s.color||t.foreground}">${sections.length?'':label}</text>${sections.length?`<g clip-path="url(#${clip}-body)">${content}</g>`:''}${n.ports.map(q=>{const a=port(n,{x:0,y:0},q.id,'source');return `<circle cx="${a.x}" cy="${a.y}" r="3" fill="${t.accent}"/><text x="${a.x+(q.side==='right'?-7:7)}" y="${a.y-5}" text-anchor="${q.side==='right'?'end':'start'}" font-size="9" font-family="${escape(font)}" fill="${t.muted}">${escape(q.label)}</text>`;}).join('')}</g>`);
  }}return `<svg xmlns="http://www.w3.org/2000/svg" width="${maxX-minX}" height="${maxY-minY}" viewBox="${minX} ${minY} ${maxX-minX} ${maxY-minY}" style="background:${t.background}" role="img"><title>${escape(d.title)}</title>${includeMetadata?'<metadata>'+escape(stringifyData(d))+'</metadata>':''}<defs>${defs.join('')}</defs>${body.join('')}</svg>`;
 }
 

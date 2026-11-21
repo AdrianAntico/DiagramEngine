@@ -3,6 +3,10 @@
   max-height: min(88dvh, 740px);
 }
 
+.de-motion-cue-status:empty {
+  margin: 0;
+}
+
 .de-motion-editor {
   display: flex;
   flex-direction: column;

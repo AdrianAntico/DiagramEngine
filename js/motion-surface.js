@@ -1,5 +1,5 @@
-import {edgePath, edgePorts, key, portPoint, positions, projectRouteContext, routeContext,
- stencilPaths, svg, theme} from './model';
+import {edgePath, edgePorts, edgeSVGCaption, key, nodeSVGLabel, portPoint, positions, projectRouteContext,
+ routeContext, stencilPaths, svg, theme} from './model';
 import {affineBounds,boxAffine,composeAffine,identityAffine} from './affine';
 
 const ns='http://www.w3.org/2000/svg';
@@ -62,16 +62,24 @@ function edgeCaption(root,path,record,design) {
   path.after(caption);
  }
  const plate=caption.querySelector('rect'),label=caption.querySelector('text');
- const rect={x:Number(plate.getAttribute('x')),y:Number(plate.getAttribute('y')),
-  width:Number(plate.getAttribute('width')),height:Number(plate.getAttribute('height'))};
- return {caption,plate,label,rect};
+ const x=Number(plate.getAttribute('x'))+Number(plate.getAttribute('width'))/2;
+ const y=Number(plate.getAttribute('y'))+Number(plate.getAttribute('height'))/2;
+ return {caption,plate,label,x,y,contents:record.label,
+  font:record.EdgeStyleParams.font_family||design.font};
 }
 
-function setLabel(label,contents,x,y) {
- if(label.textContent===contents&&label.children.length===0)return;
- label.textContent=contents;
- label.setAttribute('x',x);
- label.setAttribute('y',y);
+function setLabelLines(label,contents,lines,x,y,step) {
+ attribute(label,'x',x);
+ attribute(label,'y',y);
+ attribute(label,'aria-label',contents);
+ const spans=lines.map((line,i)=>{
+  const span=document.createElementNS(ns,'tspan');
+  span.setAttribute('x',x);
+  span.setAttribute('y',y+i*step);
+  span.textContent=line;
+  return span;
+ });
+ label.replaceChildren(...spans);
 }
 
 function changeRecords(receipt) {
@@ -116,9 +124,11 @@ export function prepareMotionSurface(container,source,plan) {
   const portElements=record.ports.length?[...element.children].slice(-2*record.ports.length):[];
   return [id,{element,record,
    shape:element.querySelector('path[fill],rect[fill],ellipse[fill],polygon[fill]'),
-   label:element.querySelector(':scope > text'),portElements}];
+   label:element.querySelector(':scope > text'),contents:record.label,portElements}];
  }));
  const edgeTracks=new Set(plan.tracks.filter(track=>track.kind==='edge').map(track=>key(track.target)));
+ const textContext=plan.tracks.some(track=>track.property==='label'||track.property==='value')?
+  document.createElement('canvas').getContext('2d'):undefined;
  const design=theme(source);
  const edgeEdits=source.edges.filter(edge=>spatial.has(key(edge.source))||spatial.has(key(edge.target))||
   edgeTracks.has(key(edge.id))||automaticallyRouted.has(key(edge.id))).map(record=>{
@@ -158,7 +168,8 @@ export function prepareMotionSurface(container,source,plan) {
     right:header.right-header.originX,bottom:header.bottom-header.originY}):undefined;
    return [id,{bounds,head,occupied:position.visible&&position.opacity>0}];
   })):null;
-  for(const [id,{element,record,shape,label,portElements}] of nodeEdits){
+  for(const [id,entry] of nodeEdits){
+   const {element,record,shape,label,portElements}=entry;
    const props=changes.node.get(id)??{},position=pose(id),g=record.NodeParams;
    if(spatial.has(id)){
     attribute(element,'transform','matrix('+position.matrix.join(' ')+')');
@@ -178,7 +189,12 @@ export function prepareMotionSurface(container,source,plan) {
      attribute(text,'y',at.y-5);
     }
    }
-   if(props.label!==undefined)setLabel(label,props.label,g.width/2,g.height/2+record.NodeStyleParams.font_size*.34);
+   if(props.label!==undefined&&props.label!==entry.contents){
+    const node={...record,label:props.label},s=node.NodeStyleParams;
+    const {lines,x,y,step}=nodeSVGLabel(node,s.font_family||design.font,textContext);
+    setLabelLines(label,props.label,lines,x,y,step);
+    entry.contents=props.label;
+   }
   }
   for(const {id,record,path,marker,automatic,caption} of edgeEdits){
    const props=changes.edge.get(id)??{},from=key(record.source),to=key(record.target);
@@ -216,20 +232,21 @@ export function prepareMotionSurface(container,source,plan) {
      if(marker?.hasAttribute(color)&&marker.getAttribute(color)!=='none')attribute(marker,color,props.stroke);
    }
    if(caption){
-    const {caption:group,plate,label,rect}=caption;
+    const {caption:group,plate,label,x:textX,y:textY,font}=caption;
     const visible=shown&&(props.label??record.label)!=='';
     visibility(group,visible,alpha);
-    const textX=rect.x+rect.width/2,textY=rect.y+rect.height/2;
     const centerX=reroute?x+record.EdgeParams.label_offset_x:textX;
     const centerY=reroute?y+record.EdgeParams.label_offset_y:textY;
     attribute(group,'transform','translate('+(centerX-textX)+' '+(centerY-textY)+')');
-    if(props.label!==undefined){
-     const font=record.EdgeStyleParams.font_size,width=Math.max(18,14+[...props.label].length*font*.66);
+    if(props.label!==undefined&&props.label!==caption.contents){
+     const size=record.EdgeStyleParams.font_size;
+     const {lines,width,height,step}=edgeSVGCaption(props.label,size,font,textContext),top=textY-height/2;
      attribute(plate,'x',textX-width/2);
-     attribute(plate,'y',textY-font*.85);
+     attribute(plate,'y',top);
      attribute(plate,'width',width);
-     attribute(plate,'height',font*1.7);
-     setLabel(label,props.label,textX,textY+font*.34);
+     attribute(plate,'height',height);
+     setLabelLines(label,props.label,lines,textX,top+3+size,step);
+     caption.contents=props.label;
     }
    }
   }

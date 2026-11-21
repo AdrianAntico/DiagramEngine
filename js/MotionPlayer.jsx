@@ -25,7 +25,8 @@ function gesture(pointers) {
 const cueProperties=new Set(['fill','stroke','visible']);
 
 export function MotionPlayer({document,api,downloadFrame}) {
- const surface=useRef(null),slider=useRef(null),liveTime=useRef(null),engine=useRef(null);
+ const surface=useRef(null),slider=useRef(null),liveTime=useRef(null),cueStatus=useRef(null),engine=useRef(null);
+ const activeCue=useRef(null);
  const pointers=useRef(new Map());
  const moment=useRef(0),rate=useRef(1),frame=useRef(0),playing=useRef(false);
  const wall=useRef(null),hasProblem=useRef(false);
@@ -33,7 +34,6 @@ export function MotionPlayer({document,api,downloadFrame}) {
  const [speed,setSpeed]=useState(1);
  const [clockSpeed,setClockSpeed]=useState(null);
  const [problem,setProblem]=useState('');
- const [summary,setSummary]=useState('');
  const [settings,setSettings]=useState(null);
  const parameters=useRef({}),signals=useRef({});
  const parameterFields=useRef(new Map());
@@ -52,8 +52,12 @@ export function MotionPlayer({document,api,downloadFrame}) {
   slider.current.value=String(time);
   slider.current.setAttribute('aria-valuetext',formatted+' seconds');
   liveTime.current.textContent=formatted+' s';
+  const cue=snapshot.events.at(-1)??null;
+  if(cue!==activeCue.current){
+   activeCue.current=cue;
+   cueStatus.current.textContent=cue?(cue.label||cue.name):'';
+  }
   if(announce){
-   setSummary(snapshot.events.at(-1)?.label||'');
    const clock=engine.current.plan.definition.clock;
    if(clock)setClockSpeed(snapshot.parameters[clock.parameter]);
   }
@@ -127,6 +131,8 @@ export function MotionPlayer({document,api,downloadFrame}) {
    rate.current=definition.rate;
    setSpeed(definition.rate);
    engine.current={plan,view};
+   activeCue.current=null;
+   cueStatus.current.textContent='';
    setSettings(definition);
    seek(0,true);
    api.SeekMotion=(time,parameterValues={},signalValues={})=>{
@@ -300,7 +306,7 @@ export function MotionPlayer({document,api,downloadFrame}) {
      onBlur={event=>{event.currentTarget.value=parameters.current[variable.name]??variable.value;}}/>
    </label>)}</div>
   </details>}
-  {summary&&<p role="status">{summary}</p>}
+  <p ref={cueStatus} role="status" className="de-motion-cue-status"/>
   {problem&&<p role="alert">{problem}</p>}
  </section>;
 }
