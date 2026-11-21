@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {compileMotion,sampleMotion} from './motion';
 import {prepareMotionSurface} from './motion-surface';
 
-export function MotionPlayer({document,api}) {
+export function MotionPlayer({document,api,downloadFrame}) {
  const surface=useRef(null),slider=useRef(null),liveTime=useRef(null),engine=useRef(null);
  const drag=useRef(null);
  const moment=useRef(0),rate=useRef(1),frame=useRef(0),playing=useRef(false);
@@ -65,6 +65,7 @@ export function MotionPlayer({document,api}) {
     draw(receipt,true);
     return receipt;
    };
+   api.MotionFrameSVG=view.snapshot;
    window.document.addEventListener('visibilitychange',pauseWhenHidden);
   }catch(error){setProblem(error.message);}
   return ()=>{
@@ -73,6 +74,7 @@ export function MotionPlayer({document,api}) {
    engine.current=null;
    window.document.removeEventListener('visibilitychange',pauseWhenHidden);
    delete api.SeekMotion;
+   delete api.MotionFrameSVG;
   };
  },[document,api]);
 
@@ -143,6 +145,10 @@ export function MotionPlayer({document,api}) {
    <button type="button" onClick={()=>engine.current?.view.zoom(.75)} disabled={!settings}>Zoom in</button>
    <button type="button" onClick={()=>engine.current?.view.zoom(4/3)} disabled={!settings}>Zoom out</button>
    <button type="button" onClick={()=>engine.current?.view.reset()} disabled={!settings}>Reset view</button>
+   <button type="button" onClick={()=>{
+    pause();
+    downloadFrame(engine.current.view.snapshot());
+   }} disabled={!settings}>Download SVG frame</button>
   </div>
   <label className="de-motion-seek">Time
    <input ref={slider} type="range" min={0} max={1} step="any" defaultValue={0}

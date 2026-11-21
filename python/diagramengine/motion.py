@@ -136,10 +136,7 @@ def SampleMotionSignal(name: str, times, function, interpolation: Literal["linea
 _SNAPSHOT = """({time, parameters, signals, width, height}) => {
     const api = document.querySelector('[data-de-mount]').diagramEngine;
     api.SeekMotion(time, parameters, signals);
-    const svg = document.querySelector('.de-motion-picture svg').cloneNode(true);
-    svg.setAttribute('width', width);
-    svg.setAttribute('height', height);
-    return new XMLSerializer().serializeToString(svg);
+    return api.MotionFrameSVG(width, height);
 }"""
 
 _RASTERIZE = """async ({svg, width, height}) => {

@@ -42,7 +42,7 @@ Node tracks cover position, width, height, rotation, scale, opacity, fill, strok
 
 - **Native project or JSON** keeps the authored diagram, original editable objects, and its full timeline.
 - **Standalone HTML** keeps interactive playback. Author mode also includes timeline editing. Use the existing `Export` operation.
-- **SVG, PNG, or PDF** can publish any sampled pose through `ExportMotion`. SVG and PDF retain vector geometry and text where the underlying objects are vector. Standard exports of the authored diagram still use its static geometry.
+- **SVG, PNG, or PDF** can publish any sampled pose through `ExportMotion`. In the motion player, **Download SVG frame** captures the reviewed pose and view directly. SVG and PDF retain vector geometry and text where the underlying objects are vector. Standard exports of the authored diagram use its static geometry.
 - **MP4** samples a specified time range and rate through `ExportMotion`. It uses optional FFmpeg with libx264 and supports at most 480 frames and 180 megapixels per export. Use a short range for a small evidence clip. Video and static frames carry no editable motion controls.
 - **PowerPoint** keeps editable static nodes and supported attached connectors through the standard export. Timeline playback stays in the native document and HTML reader.
 

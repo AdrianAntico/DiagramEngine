@@ -87,6 +87,12 @@ def check(folder, channel):
         player.get_by_role("button", name="Reserve starts · 0.75 s", exact=True).click()
         assert player.get_by_role("status").inner_text() == "Reserve starts"
         assert float(player.get_by_role("slider", name="Time").input_value()) == .75
+        with page.expect_download() as transfer:
+            player.get_by_role("button", name="Download SVG frame", exact=True).click()
+        path = folder / "reviewed-frame.svg"
+        transfer.value.save_as(path)
+        content = path.read_text(encoding="utf-8")
+        assert 'data-motion-time="0.75"' in content and "0.60 MW" in content
         player.get_by_role("button", name="Close motion", exact=True).click()
         player.wait_for(state="hidden")
         page.get_by_role("button", name="Edit motion", exact=True).click()

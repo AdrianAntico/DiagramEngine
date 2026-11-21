@@ -2625,7 +2625,8 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
 
  {motionPreview&&<AuthoringDialog label="Motion preview" className="de-motion-dialog" cancel={closeMotion}>
   <header><strong>Motion preview</strong><button type="button" onClick={closeMotion}>Close motion</button></header>
-  <MotionPlayer document={motionPreview} api={api}/>
+  <MotionPlayer document={motionPreview} api={api}
+   downloadFrame={value=>download('motion-frame.svg',value,'image/svg+xml')}/>
  </AuthoringDialog>}
  {motionEdit&&<AuthoringDialog label="Edit motion" className="de-motion-dialog" cancel={closeMotionEditor}>
   <header><strong>Edit motion</strong></header>

@@ -246,5 +246,14 @@ export function prepareMotionSurface(container,source,plan) {
   const units=Math.max(width/viewport.width,height/viewport.height);
   picture.setAttribute('viewBox',[x+dx*units,y+dy*units,width,height].join(' '));
  };
- return {render,fit,zoom,pan,reset:()=>picture.setAttribute('viewBox',staticViewBox)};
+ const snapshot=(width=null,height=null)=>{
+  const output=picture.cloneNode(true),view=picture.viewBox.baseVal;
+  const dimensions=[['width',width??view.width],['height',height??view.height]];
+  for(const [dimension,value] of dimensions){
+   if(!Number.isFinite(value)||value<=0)throw Error('Motion frame requires positive finite dimensions.');
+   output.setAttribute(dimension,value);
+  }
+  return new XMLSerializer().serializeToString(output);
+ };
+ return {render,fit,zoom,pan,snapshot,reset:()=>picture.setAttribute('viewBox',staticViewBox)};
 }
