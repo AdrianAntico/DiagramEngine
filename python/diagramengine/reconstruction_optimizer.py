@@ -9,12 +9,12 @@ from math import ceil, isfinite
 from statistics import median
 from time import monotonic
 
-from . import EdgeParams, EdgeStyleParams, NodeParams, NodeStyleParams, Open, Update, _key
-from .image_review import _overlap_fraction
+from . import Edge, EdgeParams, EdgeStyleParams, NodeParams, NodeStyleParams, Open, Port, Update, _key
 from .raster_reconstruction import (
     _decode_raster, _paper_illumination, _raster_dependencies, _rectify, observe_image,
 )
 from .reconstruction import reconstruct
+from .reconstruction_reinspection import _region_pairs, reinspect_faint_connections
 
 
 # Perception includes OCR and several contour searches. Keep repeated full-frame
@@ -58,26 +58,6 @@ def _relationship(edge, identities=None):
     direction = edge["direction"]
     endpoints = (a, b) if direction == "directed" else tuple(sorted((a, b)))
     return direction, endpoints
-
-
-def _region_pairs(reference, rendered):
-    """Only admit mutual best footprints that are separated from the alternatives."""
-    forward, reverse = defaultdict(list), defaultdict(list)
-    for expected in reference:
-        for actual in rendered:
-            iou = _overlap_fraction(expected["bounds"], actual["bounds"])
-            if iou >= 0.45:
-                forward[expected["id"]].append((iou, actual["id"]))
-                reverse[actual["id"]].append((iou, expected["id"]))
-
-    def choose(peers):
-        ranked = sorted(peers, key=lambda item: item[0], reverse=True)
-        if not ranked or (len(ranked) > 1 and ranked[0][0] - ranked[1][0] < 0.10):
-            return None
-        return ranked[0][1]
-
-    return {source: actual for source, peers in forward.items()
-            if (actual := choose(peers)) is not None and choose(reverse[actual]) == source}
 
 
 def _color_distance(first, second):
@@ -299,7 +279,7 @@ def _adjust_color(native, source, rendered):
                          for i in (1, 3, 5))
 
 
-def _candidates(document, assessment, factor):
+def _candidates(document, assessment, factor, reinspections):
     model = {node["id"]: node for node in document["nodes"]}
     actions = []
     for identity, (expected, measured) in assessment.matches.items():
@@ -354,6 +334,13 @@ def _candidates(document, assessment, factor):
                     actions.append((priority, {"kind": "calibrate_label", "target": identity,
                                               "parameters": {"font_size": value}, "evidence": evidence}))
 
+    native_edges = {edge["id"] for edge in document["edges"]}
+    for item in reinspections:
+        expected = item["connection"]
+        identity = expected["id"]
+        if identity not in native_edges and identity in assessment.unmatched_connections:
+            actions.append((2000, {"kind": "restore_connection", "target": identity,
+                            "parameters": expected, "evidence": item}))
     for edge in document["edges"]:
         identity = edge["id"]
         evidence = assessment.unmatched_connections.get(identity)
@@ -380,7 +367,40 @@ def _candidates(document, assessment, factor):
     return [action for _, action in actions]
 
 
+def _restore_connection(document, connection, source_stroke):
+    """Validate assembled native ports and edge before any caller sees the edit."""
+    working = document
+    identity = connection["id"]
+    attachments = {}
+    for role in ("source", "target"):
+        node_id, anchor = connection[role], connection[role + "_anchor"]
+        node = next(item for item in working["nodes"] if _key(item["id"]) == _key(node_id))
+        ports = node["ports"]
+        reusable = next((port for port in ports if port["side"] == anchor["side"] and
+                         port["offset"] == anchor["offset"] and port["direction"] == "both" and
+                         port["value_type"] == "" and port["max_connections"] is None), None)
+        if reusable is not None:
+            attachments[role + "_port"] = reusable["id"]
+            continue
+        identifier = identity + "-" + role
+        occupied = {port["id"] for port in ports}
+        if identifier in occupied:
+            # Source-derived IDs normally cannot be occupied in the compiled
+            # draft, but an existing user port remains authoritative.
+            raise ValueError("A refinement port would conflict with an existing native port")
+        attachments[role + "_port"] = identifier
+        working = Update(working, target=node_id, ports=[*(Port(**item) for item in ports), Port(identifier, **anchor)])
+    added = Edge(identity, connection["source"], connection["target"],
+                 EdgeParams=EdgeParams(direction="directed", routing="straight", arrowhead="triangle", **attachments),
+                 EdgeStyleParams=EdgeStyleParams(width=connection["width"], color=connection["color"]),
+                 metadata={"reconstructionReinspection": {"stroke": source_stroke["id"], "scale": 2,
+                                                           "methods": ["nearest", "lanczos"]}})
+    return Update(working, edges=[added])
+
+
 def _apply(document, action):
+    if action["kind"] == "restore_connection":
+        return _restore_connection(document, action["parameters"], action["evidence"]["origin"])
     identity = action["target"]
     kind = "edge" if action["kind"] in ("clarify_connection", "calibrate_arrow") else "node"
     item = next(item for item in document[kind + "s"] if _key(item["id"]) == _key(identity))
@@ -394,6 +414,10 @@ def _apply(document, action):
 def _decision(previous, candidate, action):
     if candidate.issues - previous.issues:
         return "structural_regression"
+    if action["kind"] == "restore_connection":
+        outstanding = ("connection_unmatched", "edge", _key(action["target"]))
+        if outstanding in candidate.issues or outstanding not in previous.issues:
+            return "restored_link_still_unobserved"
     if previous.issues - candidate.issues:
         return "structural_improvement"
     if action["kind"] == "clarify_connection":
@@ -432,7 +456,19 @@ def _working_rgb(image_bytes, rectification, normalize_lighting):
     return np.asarray(image)
 
 
-def _assess_png(png, frame, reference_rgb, observations, proposal):
+def _with_confirmed_connections(observations, proposal, confirmations):
+    if not confirmations:
+        return observations, proposal
+    ids = {item["origin"]["id"]: item["connection"]["id"] for item in confirmations}
+    resolved_strokes = [{**stroke, "proposal_connection": ids[stroke["id"]]} if stroke["id"] in ids else stroke
+                        for stroke in observations["strokes"]]
+    return {**observations, "strokes": resolved_strokes}, {
+        **proposal, "connections": [*proposal["connections"], *(item["connection"] for item in confirmations)],
+    }
+
+
+def _assess_png(png, frame, reference_rgb, observations, proposal, *,
+                recheck_rendered=False, should_stop=lambda: False):
     np, Image = _raster_dependencies()
     if not isinstance(png, bytes) or len(png) > 8 * 1024 * 1024:
         raise ValueError("The candidate renderer must return bounded PNG bytes")
@@ -441,6 +477,13 @@ def _assess_png(png, frame, reference_rgb, observations, proposal):
         raise ValueError("The candidate must use the same pixel frame as the reference")
     rendered_evidence, rendered_proposal = observe_image(png)
     rendered_rgb = np.asarray(rendered)
+    if recheck_rendered:
+        # Browser antialiasing can distribute a one-pixel native stroke across
+        # two rows. Apply the same agreement check to its measured footprint.
+        confirmed = reinspect_faint_connections(rendered_rgb, rendered_evidence, rendered_proposal, should_stop,
+                                                max_width=2)
+        rendered_evidence, rendered_proposal = _with_confirmed_connections(rendered_evidence, rendered_proposal,
+                                                                           confirmed)
     error = float(np.abs(np.subtract(reference_rgb, rendered_rgb, dtype=np.int16)).mean() / 255)
     return _assess(observations, proposal, rendered_evidence, rendered_proposal, error, reference_rgb, rendered_rgb)
 
@@ -485,10 +528,15 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
     best = initial
     initial_png = best_png = None
     initial_assessment = assessment = None
+    compared_observations, compared_proposal = observations, proposal
+    reinspection = []
     trajectory = []
     limitation = None
     stop = "trial_budget"
     attempted = set()
+
+    def should_stop():
+        return canceled() or elapsed() >= max_seconds
 
     if canceled():
         stop = "canceled"
@@ -501,7 +549,11 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
         try:
             reference_rgb = _working_rgb(image_bytes, rectification, normalize_lighting)
             initial_png = best_png = render_candidate(initial, frame)
-            initial_assessment = assessment = _assess_png(initial_png, frame, reference_rgb, observations, proposal)
+            reinspection = reinspect_faint_connections(reference_rgb, observations, proposal, should_stop)
+            compared_observations, compared_proposal = _with_confirmed_connections(observations, proposal, reinspection)
+            initial_assessment = assessment = _assess_png(initial_png, frame, reference_rgb, compared_observations,
+                                                           compared_proposal, recheck_rendered=bool(reinspection),
+                                                           should_stop=should_stop)
         except (ValueError, RuntimeError, OSError, ImportError) as error:
             stop = "canceled" if canceled() else "feedback_unavailable"
             if stop != "canceled":
@@ -509,12 +561,13 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
 
     if assessment is not None:
         for iteration in range(1, max_trials + 1):
-            if canceled() or elapsed() >= max_seconds:
+            if should_stop():
                 stop = "canceled" if canceled() else "time_budget"
                 break
             action = None
-            for candidate in _candidates(best, assessment, factor):
-                fingerprint = candidate["kind"], _key(candidate["target"]), tuple(candidate["parameters"].items())
+            for candidate in _candidates(best, assessment, factor, reinspection):
+                fingerprint = (candidate["kind"], _key(candidate["target"]),
+                               () if candidate["kind"] == "restore_connection" else tuple(candidate["parameters"].items()))
                 if fingerprint not in attempted:
                     attempted.add(fingerprint)
                     action = candidate
@@ -531,7 +584,8 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
             try:
                 proposed = _apply(best, action)
                 png = render_candidate(proposed, frame)
-                trial = _assess_png(png, frame, reference_rgb, observations, proposal)
+                trial = _assess_png(png, frame, reference_rgb, compared_observations, compared_proposal,
+                                    recheck_rendered=bool(reinspection), should_stop=should_stop)
                 trial_score = trial.score
                 output_digest = sha256(png).hexdigest()
                 reason = "canceled" if canceled() else _decision(assessment, trial, action)
@@ -572,7 +626,8 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
     notify("finished", "The best editable draft is ready.", stop_reason=stop)
     return {
         "initial": initial, "diagram": best, "initial_png": initial_png, "png": best_png,
-        "observations": observations, "proposal": proposal, "ledger": ledger, "trajectory": trajectory,
+        "observations": observations, "proposal": proposal, "reinspection": reinspection,
+        "ledger": ledger, "trajectory": trajectory,
         "initial_score": initial_assessment.score if initial_assessment is not None else None,
         "score": assessment.score if assessment is not None else None, "stop_reason": stop,
         "elapsed_seconds": elapsed(), "frame": frame,
