@@ -7,7 +7,8 @@ from pathlib import Path
 import sys
 from time import monotonic
 
-from . import ArrangeForFrame, Save
+from . import ArrangeForFrame, Open, Save, _fail
+from .kubernetes_source import _require_compatible_kubernetes
 from .preview import _browser, _document, _layout_changes_allowed, _render
 from .source_workflow import _read_source
 
@@ -117,8 +118,19 @@ def _compose(source, channel, timeout=15):
     return best, receipt
 
 
-def _main(source_path, folder, mode):
-    _, source = _read_source(Path(source_path), "auto", None)
+def _main(source_path, folder, mode, previous_path=None):
+    prior = Open(previous_path) if previous_path is not None else None
+    namespaces = None
+    if prior is not None:
+        info = prior["metadata"].get("source") if prior["format"] == "DiagramEngine" else None
+        if not isinstance(info, dict) or info.get("format") != "kubernetes-manifest":
+            _fail("Refresh from an earlier Kubernetes source")
+        namespaces = info.get("namespaces")
+    kind, source = _read_source(Path(source_path), "auto", namespaces)
+    if prior is not None:
+        if kind != "kubernetes":
+            _fail("Use a supported Kubernetes manifest to refresh these declarations")
+        _require_compatible_kubernetes(prior, source)
     output = Path(folder)
     Save(source, output / "source.diagram.json")
     if mode == "read":

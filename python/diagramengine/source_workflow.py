@@ -13,6 +13,7 @@ from . import (
     SelectSourcePublication, SourceDeliveryParams, _fail,
 )
 from ._source_delivery_bridge import _delivery_response
+from .kubernetes_source import _require_compatible_kubernetes
 from .multiscale import _write_publication_review
 from .preview import _json_bytes, _mkdir
 from ._publication_vectors import export_publication_vectors
@@ -95,19 +96,7 @@ def _kubernetes_prior(previous, source):
     book = Open(previous)
     if book["format"] != "DiagramEngineDocument" or not book["pages"]:
         _fail("Refresh Kubernetes from its earlier editable publication")
-    before = book["pages"][-1]
-    info = before["metadata"].get("source")
-    if (not isinstance(info, dict) or info.get("format") != "kubernetes-manifest" or
-            info.get("namespaces") != source["metadata"]["source"]["namespaces"]):
-        _fail("Refresh Kubernetes with an earlier Kubernetes publication using the same namespace selection")
-
-    def resources(diagram):
-        return {node["id"] for node in diagram["nodes"]
-                if isinstance(record := node["metadata"].get("source"), dict) and record.get("kind") in
-                ("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob", "Service", "Ingress")}
-
-    if not resources(before) & resources(source):
-        _fail("No shared Kubernetes workload, Service or Ingress identifies this as a compatible refresh")
+    _require_compatible_kubernetes(book["pages"][-1], source)
     return book
 
 

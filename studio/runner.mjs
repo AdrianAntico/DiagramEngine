@@ -110,10 +110,14 @@ export function technicalSourceIdentity({metadata, nodes}) {
     const root = find("selected"), name = root?.metadata.package_name;
     if (name) return {name, root: root.id, kind: "npm", sha256: metadata.npm_lock_source.sha256};
   }
+  if (metadata?.source?.format === "kubernetes-manifest") {
+    const root = find("entry") ?? find("service") ?? find("workload");
+    if (root) return {name: "the Kubernetes declarations", root: root.id, kind: "kubernetes", sha256: metadata.source.sha256};
+  }
   return null;
 }
 
-export async function readTechnicalSource(path, {compose = true} = {}) {
+export async function readTechnicalSource(path, {compose = true, previous = null} = {}) {
   if (!isTechnicalSource(path) || !localPath(path) || !(await lstat(path)).isFile())
     throw Error("Choose a local Go, Python, npm, or Kubernetes manifest with a supported filename.");
   const work = await mkdtemp(join(tmpdir(), "diagramengine-source-open-"));
@@ -123,7 +127,13 @@ export async function readTechnicalSource(path, {compose = true} = {}) {
   };
   try {
     try {
-      await runInterpreter("python", ["-m", "diagramengine._source_open", path, work, compose ? "compose" : "read"],
+      const args = ["-m", "diagramengine._source_open", path, work, compose ? "compose" : "read"];
+      if (previous !== null) {
+        const prior = join(work, "previous.diagram.json");
+        await writeFile(prior, stringifyData(previous));
+        args.push(prior);
+      }
+      await runInterpreter("python", args,
         {cwd: work, timeout: compose ? 23000 : 15000, maxBuffer: 1024 * 1024, windowsHide: true});
     } catch (error) {
       const reason = error.stderr?.trim().split(/\r?\n/).at(-1);

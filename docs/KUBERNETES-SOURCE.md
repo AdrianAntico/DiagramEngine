@@ -31,7 +31,7 @@ python -m diagramengine --workspace . publish-source next.yaml next-edition --so
 
 The result includes a compact delivery receipt, the native original and book, a linked reader, and the full rendered review. Pass a separately edited original with `--reviewed` to carry eligible human edits into a new edition. For conflicting edits, review the source and diagram together and use the generated reconciliation choices. Each refresh keeps the same namespace selection and must share at least one workload, Service or Ingress identity with the prior publication. Use successive manifests of the same system. Local resource names do not identify a live cluster.
 
-The CLI `import-kubernetes INPUT OUTPUT` accepts repeated `--namespace` flags. MCP offers `diagram_import_kubernetes` and `diagram_publish_source` with workspace-relative paths. In Studio, open a conventional `kubernetes.yaml`, `kubernetes.yml`, `kubernetes.json`, or `kubernetes-manifests.yaml` or `.yml`; use the published native original for a selected scope. Studio import runs the installed parser and can review a first layout without changing the manifest.
+The CLI `import-kubernetes INPUT OUTPUT` accepts repeated `--namespace` flags. MCP offers `diagram_import_kubernetes` and `diagram_publish_source` with workspace-relative paths. In Studio, open a conventional `kubernetes.yaml`, `kubernetes.yml`, `kubernetes.json`, or `kubernetes-manifests.yaml` or `.yml`. For a selected scope, open the published native original. **Review updated manifest** uses the same compatibility check for a single native draft and previews the changes before applying. Studio can review a first layout without changing the manifest.
 
 ## Interpreting the graph
 

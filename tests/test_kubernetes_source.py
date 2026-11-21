@@ -1,10 +1,13 @@
 """Literal source topology, stable identities, and bounded refusal behavior."""
 
 import json
+import shutil
+import subprocess
 
 import pytest
 
-from diagramengine import ComposePublication, Discover, ImportKubernetes, Save
+from diagramengine import ComposePublication, Discover, ImportKubernetes, Open, Save
+from diagramengine._source_open import _main as studio_source
 from diagramengine.source_workflow import _kubernetes_prior, _read_source
 
 
@@ -118,3 +121,42 @@ def test_refusals_and_prior_scope(tmp_path):
     path.write_text('{"kind":"Pod","kind":"Service","apiVersion":"v1","metadata":{"name":"service"}}', "utf-8")
     with pytest.raises(ValueError, match="duplicate mapping keys"):
         ImportKubernetes(path)
+
+
+def test_studio_source_refresh_retains_namespace_and_refuses_unrelated_sources(tmp_path):
+    path = tmp_path / "kubernetes.json"
+    primary = deployment("primary", {"app": "billing"})
+    previous = tmp_path / "prior.diagram.json"
+    Save(ImportKubernetes(manifest(path, [primary]), ["shop"]), previous)
+    result = tmp_path / "accepted"
+    result.mkdir()
+    manifest(path, [primary, deployment("unrelated", {"app": "billing"}, "outside"),
+                    deployment("added", {"app": "billing"})])
+    studio_source(path, result, "read", previous)
+    graph = Open(result / "source.diagram.json")
+    assert graph["metadata"]["source"]["namespaces"] == ["shop"]
+    assert {node["metadata"]["source"]["name"] for node in graph["nodes"]} == {"added", "primary"}
+    manifest(path, [deployment("different-project", {"app": "billing"})])
+    with pytest.raises(ValueError, match="No shared Kubernetes"):
+        studio_source(path, result, "read", previous)
+    assert Open(result / "source.diagram.json") == graph
+
+
+@pytest.mark.skipif(not shutil.which("Rscript"), reason="Rscript is required for installed parity")
+def test_installed_r_import_returns_same_native_document(tmp_path):
+    path = manifest(tmp_path / "manifest.json", [deployment("primary", {"app": "billing"})])
+    destination = tmp_path / "from-r.json"
+    script = """
+args <- commandArgs(trailingOnly = TRUE)
+library(DiagramEngine)
+stopifnot(identical(names(formals(ImportKubernetes)), c('path', 'namespaces', 'id', 'title')))
+Save(ImportKubernetes(args[[1]], 'shop', title = 'Prepared service'), args[[2]])
+"""
+    program = tmp_path / "import.R"
+    program.write_text(script, encoding="utf-8")
+    result = subprocess.run(["Rscript", "--vanilla", str(program), str(path), str(destination)],
+                            capture_output=True, text=True, timeout=40)
+    if "there is no package called" in result.stderr and "DiagramEngine" in result.stderr:
+        pytest.skip("DiagramEngine is unavailable in the R library")
+    assert result.returncode == 0, result.stderr
+    assert Open(destination) == ImportKubernetes(path, ["shop"], title="Prepared service")

@@ -22,6 +22,7 @@ _POD_SPEC = {
     **dict.fromkeys(("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job"), ("spec", "template", "spec")),
     "CronJob": ("spec", "jobTemplate", "spec", "template", "spec"),
 }
+_REFRESH_KINDS = (*_POD_SPEC, "Service", "Ingress")
 _APIS = {
     **dict.fromkeys(("Namespace", "Pod", "Service", "ConfigMap", "Secret", "ServiceAccount",
                      "PersistentVolumeClaim"), ("v1",)),
@@ -46,6 +47,21 @@ _LINK_STYLE = {
     "account": ("account", "#A3B6D0", "dashed"), "config": ("configuration", "#BDC1F3", "dashed"),
     "storage": ("storage", "#EBC894", "solid"), "scales": ("scales", "#B0E0C0", "dotted"),
 }
+
+
+def _require_compatible_kubernetes(prior, incoming):
+    info = prior["metadata"].get("source")
+    if (not isinstance(info, dict) or info.get("format") != "kubernetes-manifest" or
+            info.get("namespaces") != incoming["metadata"]["source"]["namespaces"]):
+        _fail("Refresh Kubernetes with an earlier Kubernetes source using the same namespace selection")
+
+    def tracked_resources(diagram):
+        return {node["id"] for node in diagram["nodes"]
+                if isinstance(record := node["metadata"].get("source"), dict) and
+                record.get("kind") in _REFRESH_KINDS}
+
+    if not tracked_resources(prior) & tracked_resources(incoming):
+        _fail("No shared Kubernetes workload, Service or Ingress identifies this as a compatible refresh")
 
 
 def _name(value, *, maximum=253):
@@ -347,7 +363,7 @@ def ImportKubernetes(path: str | Path, namespaces: list[str] | tuple[str, ...] |
             len(set(namespaces)) != len(namespaces)):
         _fail("Choose up to 64 distinct literal Kubernetes namespaces")
     try:
-        if not stat.S_ISREG(source.stat().st_mode):
+        if not stat.S_ISREG(source.lstat().st_mode):
             _fail("Choose a regular Kubernetes manifest file")
         with source.open("rb") as stream:
             payload = stream.read(_MAX_BYTES + 1)

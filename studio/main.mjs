@@ -965,7 +965,8 @@ app.whenReady().then(async () => {
       return "unchanged";
     }
     projectProgress("Reading the new manifest and comparing it with your edits ...");
-    const {diagram} = await readTechnicalSource(choice.filePaths[0]);
+    const {diagram} = await readTechnicalSource(choice.filePaths[0],
+      {previous: identity.kind === "kubernetes" ? start.base : null});
     const incoming = technicalSourceIdentity(diagram);
     if (incoming?.kind !== identity.kind || incoming.name !== identity.name)
       throw Error("The selected manifest describes a different project. Choose an updated file for " + identity.name + ".");
