@@ -1,11 +1,20 @@
 """Export the selected book through the installed reader's linked print view."""
 
 from hashlib import sha256
-import re
 from time import monotonic
 
 from . import _fail
 from .preview import _browser, _json_bytes, _page
+
+
+_SERIALIZE_PAGE = r"""(picture) => {
+    const draft = picture.cloneNode(true);
+    for (const link of draft.querySelectorAll('a[href]')) {
+        const page = link.getAttribute('href').match(/^#de-print-page-(\d+)$/);
+        if (page) link.setAttribute('href','page-'+page[1].padStart(4,'0')+'.svg');
+    }
+    return new XMLSerializer().serializeToString(draft);
+}"""
 
 
 def export_publication_vectors(book, reader, output, frame, channel, timeout):
@@ -31,10 +40,7 @@ def export_publication_vectors(book, reader, output, frame, channel, timeout):
             preview = opened.value
             figures = preview.locator("main > svg")
             for index, native in enumerate(book["pages"], 1):
-                art = figures.nth(index - 1).evaluate("(image) => new XMLSerializer().serializeToString(image)",
-                                                      timeout=remaining())
-                svg = re.sub(r'href="#de-print-page-(\d+)"',
-                             lambda match: f'href="page-{int(match[1]):04}.svg"', art).encode("utf-8")
+                svg = figures.nth(index - 1).evaluate(_SERIALIZE_PAGE, timeout=remaining()).encode("utf-8")
                 filename = f"page-{index:04}.svg"
                 (papers / filename).write_bytes(svg)
                 records.append({"id": native["id"], "title": native["title"], "file": filename,
