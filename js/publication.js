@@ -599,14 +599,16 @@ function summaryEdges(plan, edgeHomes, identify, frame) {
 
 function checkArchitecture(value) {
  if(value===null)return null;
- if(!value||Object.keys(value).length!==3||value.version!==1||
+ if(!value||Object.keys(value).length!==3||
+    (value.version!==1&&!(value.version===2&&value.kind==='dependency-atlas'))||
     !['dependency-pages','dependency-atlas','dependency-catalog','relationship-sheets'].includes(value.kind)||
     !['lanes','columns'].includes(value.variant))
   fail('Invalid native publication architecture');
  return value;
 }
 
-function dependencyAtlas(source, hierarchy, frame, nodes, identify, addPlan, nodeHomes, edgeHomes, overviewId, variant) {
+function dependencyAtlas(source, hierarchy, frame, nodes, identify, addPlan, nodeHomes, edgeHomes, overviewId, architecture) {
+ const {variant,version}=architecture;
  // An atlas can represent a shared dependency interface only where every
  // displayed relationship has the same actual endpoint and its own peer.
  if(source.edges.length<6||source.nodes.some(node=>node.NodeParams.parent!==null))
@@ -645,6 +647,13 @@ function dependencyAtlas(source, hierarchy, frame, nodes, identify, addPlan, nod
   const groups=[];
   for(let start=0;start<scope.members.length;start+=capacity)
    groups.push(scope.members.slice(start,start+capacity));
+  // Newly reviewed atlases share an undersized last sheet with its neighbour.
+  // Saved version 1 atlases retain their original page and attachment layouts.
+  if(version===2&&groups.length>1&&groups.at(-1).length<=Math.floor(capacity/3)) {
+   const tail=groups.at(-2).concat(groups.at(-1));
+   const split=Math.ceil(tail.length/2);
+   groups.splice(groups.length-2,2,tail.slice(0,split),tail.slice(split));
+  }
   const scopeId=identify('dependency-scope-view',scope.id);
   overview.entries.push(scopeCard);
   overview.links.push({node:scopeCard.node.id,page:scopeId});
@@ -652,8 +661,10 @@ function dependencyAtlas(source, hierarchy, frame, nodes, identify, addPlan, nod
    id:scopeId,title:scope.title,parent:overviewId,kind:'subsystem',entries:[],links:[],edges:[],related:[],
   }:null;
   if(index)addPlan(index);
-  for(const [i,members] of groups.entries()) {
-   const range=(i*capacity+1)+'–'+(i*capacity+members.length)+' of '+scope.members.length;
+  let offset=0;
+  for(const members of groups) {
+   const range=(version===2&&members.length===1?offset+1:(offset+1)+'–'+(offset+members.length))+' of '+scope.members.length;
+   offset+=members.length;
    const id=index?identify('dependency-sheet',scope.id,nodes.get(members[0]).node.id):scopeId;
    const title=groups.length===1?scope.title:scope.title+' · '+range;
    if(index) {
@@ -947,7 +958,7 @@ function planPublication(document, frame, hierarchy=null, architecture=null) {
   if(kind!=='overview'&&entries.some(entry=>entry.children?.length)) plan.kind='subsystem';
  }
  if(architecture?.kind==='dependency-atlas')
-  dependencyAtlas(source,hierarchy,bodyFrame,nodes,identify,addPlan,nodeHomes,edgeHomes,overviewId,architecture.variant);
+  dependencyAtlas(source,hierarchy,bodyFrame,nodes,identify,addPlan,nodeHomes,edgeHomes,overviewId,architecture);
  else if(architecture?.kind==='dependency-catalog')
   dependencyCatalog(source,bodyFrame,nodes,identify,addPlan,nodeHomes,edgeHomes,overviewId,architecture.variant);
  else {

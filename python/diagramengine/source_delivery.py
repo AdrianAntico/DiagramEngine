@@ -581,7 +581,8 @@ def _redesign(renderer, source, book, selected, whole, settings, node, candidate
                                             "options": hierarchy["options"]}, node, _remaining(renderer.deadline))
                     request = {"operation": "composeSourceArchitecture", "document": source, "plan": plan,
                                "previous": book, "frame": renderer.frame,
-                               "architecture": {"version": 1, "kind": architecture, "variant": variant}}
+                               "architecture": {"version": 2 if architecture == "dependency-atlas" else 1,
+                                                "kind": architecture, "variant": variant}}
                     proposal = Open(_kernel(request, node, _remaining(renderer.deadline)))
                 generation_seconds = monotonic() - started
                 candidate = _candidate(renderer, proposal, source, name, name)

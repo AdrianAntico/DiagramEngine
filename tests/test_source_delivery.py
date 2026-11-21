@@ -182,6 +182,32 @@ def test_native_dependency_atlas_keeps_exact_attachments_and_refreshes():
     assert book["pages"][0]["metadata"]["publicationIndex"]["sourceArchitecture"] == architecture
 
 
+def test_dependency_atlas_balances_sparse_final_sheets_without_upgrading_a_reviewed_book():
+    original = de.Diagram(
+        [de.Node("source", "Dependency hub"), *[de.Node(str(i), f"Module {i}") for i in range(15)]],
+        [de.Edge(i, "source", str(i), label=f"2.{i}.0") for i in range(15)],
+        id="balanced-atlas",
+    )
+
+    def compose(version):
+        return de.Open(de._kernel({"operation": "composeSourceArchitecture", "document": original,
+                                  "plan": None, "previous": None,
+                                  "frame": {"width": 1440, "height": 900, "minimum_label": 16, "max_pages": 40},
+                                  "architecture": {"version": version, "kind": "dependency-atlas",
+                                                   "variant": "columns"}}, "node", 30))
+
+    for version, expected in ((1, [14, 1]), (2, [8, 7])):
+        book = compose(version)
+        assert _validate_book(book, original)["editableRelationships"] == 15
+        sheets = [page for page in book["pages"][:-1]
+                  if page["metadata"]["publication"]["kind"] == "relationships"]
+        assert [len(page["edges"]) for page in sheets] == expected
+        refreshed = de.RefreshPublication(book, original)["publication"]
+        index = refreshed["pages"][0]["metadata"]["publicationIndex"]
+        assert index["sourceArchitecture"]["version"] == version
+        assert index["reusedPages"] == [page["id"] for page in book["pages"][:-1]]
+
+
 def test_multi_hub_dependency_catalog_keeps_exact_index_and_reuses_pages():
     sources = [1, "1", *[f"service-{i}" for i in range(11)]]
     hubs = ["storage", "queue"]
