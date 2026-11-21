@@ -90,7 +90,7 @@ Use typed UML-class, UML-component, ERD-entity, service and bounded BPMN content
 
 Named `Port()` records now support literal `value_type` and `max_connections` constraints. Both languages, prepared tables, browser connection controls, and the existing MCP update operation share those native rules. They validate declared interfaces; they do not infer scientific compatibility or execute workflows.
 
-Import declared Mermaid flowcharts, Graphviz DOT and single-page diagrams.net XML, including compressed pages. Export Mermaid, DOT and uncompressed diagrams.net XML. Hash-bound native companions preserve exact DiagramEngine structure; external parsing uses explicit supported subsets and rejects unsupported syntax. Optional MCP stdio tools expose the same typed operations, with an explicit workspace and no second document registry.
+Import declared Mermaid flowcharts, Graphviz DOT and single-page diagrams.net XML, including compressed pages. Export Mermaid, DOT and uncompressed diagrams.net XML. Hash-bound native companions preserve exact DiagramEngine structure; external parsing uses explicit supported subsets and rejects unsupported syntax. DOT import retains incompatible quoted IDs in source metadata and assigns stable editable native identities. Optional MCP stdio tools expose the same typed operations, with an explicit workspace and no second document registry. [Verified Bazel and Ninja examples](docs/qualification/NATIVE-MOTION-AND-VISUAL-ENGINEERING.md#source-maintenance-and-visual-engineering)
 
 [Technical APIs and limits](docs/TECHNICAL-DIAGRAMMING.md) | [Installed verification](docs/qualification/TECHNICAL-DIAGRAMMING-8.0.md) | [Existing alignment and routing assistance](docs/GRAPH-AUTHORING.md)
 
